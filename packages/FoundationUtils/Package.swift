@@ -2,6 +2,16 @@
 
 import PackageDescription
 
+#if os(Linux)
+let package = Package(
+    name: "FoundationUtils",
+    products: [.library(name: "FoundationUtils", targets: ["FoundationUtils"])],
+    targets: [
+        .target(name: "FoundationUtils", exclude: ["FileDownload.swift", "ResourcesQueue.swift"]),
+        .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils"]),
+    ]
+)
+#else
 let package = Package(
     name: "FoundationUtils",
     platforms: [.macOS(.v10_13)],
@@ -39,3 +49,4 @@ let package = Package(
             resources: [.copy("Fixtures")]),
     ]
 )
+#endif

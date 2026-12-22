@@ -10,7 +10,10 @@ meta returnKey = "primary"
 meta modalBackground = "card"
 meta headerContentInset = 56
 meta activePageChrome = true
+requires account
 
+import walletPhrase
+import walletTheme
 import ui
 import app
 

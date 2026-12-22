@@ -8,20 +8,20 @@ import LoomUI
 @testable import InlineStickerLayer
 import InputView
 import InputTextView
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors
 import TelegramTheme
 
 extension NSMutableAttributedString {
-    func add(link: Any, for range: NSRange, color: NSColor = theme.colors.link) {
+    func add(link: Any, for range: NSRange, color: PlatformColor = theme.colors.link) {
         addAttribute(.link, value: link, range: range)
-        addAttribute(.foregroundColor, value: color, range: range)
+        addAttribute(.foregroundColor, value: color.nsColor, range: range)
     }
 }
 
 extension NSAttributedString {
     var range: NSRange { NSMakeRange(0, length) }
 
-    static func initialize(string:String?, color:NSColor? = nil, font:NSFont? = .normal(.text)) -> NSAttributedString {
+    static func initialize(string:String?, color:PlatformColor? = nil, font:LoomFont? = .normal(.text)) -> NSAttributedString {
         guard let string, !string.isEmpty else {
             return NSAttributedString(string: "")
         }
@@ -31,7 +31,7 @@ extension NSAttributedString {
         let attr = NSMutableAttributedString(string: string)
         let range = NSRange(location: 0, length: attr.length)
         if let color {
-            attr.addAttribute(.foregroundColor, value: color, range: range)
+            attr.addAttribute(.foregroundColor, value: color.nsColor, range: range)
         }
         if let font {
             attr.addAttribute(.font, value: font, range: range)
@@ -42,7 +42,7 @@ extension NSAttributedString {
 
 extension ChatLoomFoldedText {
     init(string: NSAttributedString, revealed: Set<Int>, interactions: TextViewInteractions, strokeLinks: Bool,
-         spoilerColor: NSColor?, mayItems: Bool, selectText: NSColor, width: CGFloat,
+         spoilerColor: PlatformColor?, mayItems: Bool, selectText: PlatformColor, width: CGFloat,
          identifiesBlocks: Bool = true, thinking: Bool = false) {
         let ranges = string.quoteSplitRanges
         let paragraphs = ranges.enumerated().map { index, range in
@@ -132,9 +132,9 @@ extension TelegramTextLayout {
         return label.bridged
     }
 
-    convenience init(_ string: NSAttributedString, width: CGFloat = .greatestFiniteMagnitude, lineLimit: Int = 0, alignment: NSTextAlignment = .left,
+    convenience init(_ string: NSAttributedString, width: CGFloat = .greatestFiniteMagnitude, lineLimit: Int = 0, alignment: LoomTextAlignment = .leading,
                      truncation: CTLineTruncationType = .end, cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
-                     truncationColor: NSColor? = nil, isBigEmoji: Bool = false, centersOnlyFirstLine: Bool = false, value: ChatTextValue? = nil) {
+                     truncationColor: PlatformColor? = nil, isBigEmoji: Bool = false, centersOnlyFirstLine: Bool = false, value: ChatTextValue? = nil) {
         let label = LoomCoreTextBackend.Label(input: string)
         let marks = ReferenceMarks(string)
         let blocks: [TextSystem.AttributedParagraphBlock] = marks.quotes.map { range, quote in
@@ -196,10 +196,10 @@ extension ChatTextSpans {
             switch block.mark {
             case let .pre(language):
                 let header = quotes?.quotes.first { $0.range == block.range }?.header
-                    ?? LoomCoreTextBackend.LabelLayout(LoomCoreTextBackend.Label(blockStyle.header(language), font: Blocks.headerFont, color: blockStyle.code))
-                return (block.range, TextViewBlockQuoteData(id: index, colors: .init(main: blockStyle.codeColors.main, secondary: blockStyle.codeColors.secondary, tertiary: blockStyle.codeColors.tertiary), isCode: true, space: 4, header: header), language ?? "")
-            case let .quote(collapsable): return (block.range, TextViewBlockQuoteData(id: index, colors: .init(main: blockStyle.quote.main, secondary: blockStyle.quote.secondary, tertiary: blockStyle.quote.tertiary), space: 4, collapsable: collapsable), nil)
-            default: return (block.range, TextViewBlockQuoteData(id: index, colors: .init(main: blockStyle.quote.main, secondary: blockStyle.quote.secondary, tertiary: blockStyle.quote.tertiary)), nil)
+                    ?? LoomCoreTextBackend.LabelLayout(LoomCoreTextBackend.Label(blockStyle.header(language), font: Blocks.headerFont, color: blockStyle.code.cgColor))
+                return (block.range, TextViewBlockQuoteData(id: index, colors: .init(main: blockStyle.codeColors.main.cgColor, secondary: blockStyle.codeColors.secondary?.cgColor, tertiary: blockStyle.codeColors.tertiary?.cgColor), isCode: true, space: 4, header: header), language ?? "")
+            case let .quote(collapsable): return (block.range, TextViewBlockQuoteData(id: index, colors: .init(main: blockStyle.quote.main.cgColor, secondary: blockStyle.quote.secondary?.cgColor, tertiary: blockStyle.quote.tertiary?.cgColor), space: 4, collapsable: collapsable), nil)
+            default: return (block.range, TextViewBlockQuoteData(id: index, colors: .init(main: blockStyle.quote.main.cgColor, secondary: blockStyle.quote.secondary?.cgColor, tertiary: blockStyle.quote.tertiary?.cgColor)), nil)
             }
         }
     }

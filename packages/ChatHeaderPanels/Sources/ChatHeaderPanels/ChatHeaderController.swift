@@ -1,7 +1,7 @@
 import ChatCore
 import ChatHistoryModel
 import HeaderStackFacts
-import LoomAppKit; import FoundationUtils
+import LoomUI; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import OnDeviceSpeech
@@ -444,12 +444,12 @@ public class ChatHeaderController {
 }
 
 public struct ChatSearchInteractions {
-    public let jump:(Message)->Void
+    public let jump: (Message, TableScrollState?) -> Void
     public let calendarAction:(Date)->Void
     public let cancel:()->Void
     public let searchRequest:(String, PeerId?, SearchMessagesState?, [EmojiTag]) -> Signal<([Message], SearchMessagesState?, Int32), NoError>
 
-    public init(jump: @escaping (Message) -> Void, calendarAction: @escaping (Date) -> Void, cancel: @escaping () -> Void, searchRequest: @escaping (String, PeerId?, SearchMessagesState?, [EmojiTag]) -> Signal<([Message], SearchMessagesState?, Int32), NoError>) {
+    public init(jump: @escaping (Message, TableScrollState?) -> Void, calendarAction: @escaping (Date) -> Void, cancel: @escaping () -> Void, searchRequest: @escaping (String, PeerId?, SearchMessagesState?, [EmojiTag]) -> Signal<([Message], SearchMessagesState?, Int32), NoError>) {
         self.jump = jump
         self.calendarAction = calendarAction
         self.cancel = cancel

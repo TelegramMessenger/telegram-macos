@@ -17,6 +17,9 @@ let package = Package(
         .library(name: "LiveCaptionsCore", targets: ["LiveCaptionsCore"]),
         .library(name: "LiveCaptionsServer", targets: ["LiveCaptionsServer"]),
     ],
+    dependencies: [
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+    ],
     targets: [
         .target(
             name: "TinyASR",
@@ -50,6 +53,7 @@ let package = Package(
                 "LiveCaptions",
                 "LiveCaptionsCore",
                 "LiveCaptionsStreams",
+                .product(name: "ServiceSandbox", package: "PlatformMac"),
             ],
             path: "Sources/LiveCaptionsServer"),
         .testTarget(
@@ -63,7 +67,8 @@ let package = Package(
     ]
 )
 
-#if os(Linux)
+#if !os(macOS)
+package.dependencies.removeAll()
 package.products.removeAll { $0.name != "LiveCaptions" }
 package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsCoreTests"].contains($0.name) }
 package.targets.first { $0.name == "LiveCaptions" }?.exclude = ["LiveCaptionsClient.swift", "LiveCaptionsXPCProtocols.swift"]

@@ -5,9 +5,9 @@ import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramTheme
-import LoomAppKit
 
-public final class PaidReactionTarget {
+public final class PaidReactionTarget: LoomBoundLibrary {
+    private let environment: LoomUIEnvironment, images: any LoomPeerAvatarSource
     private let message: EngineMessage?
     private let stream: EnginePeer?
     private let leaders: [GroupCallMessagesContext.TopStarsItem]
@@ -17,8 +17,13 @@ public final class PaidReactionTarget {
     public private(set) var peer: Peer?
     let maximum: Int
 
-    init(context: any AccountContextProtocol, message: EngineMessage?, live: (EnginePeer, [GroupCallMessagesContext.TopStarsItem], (Int) -> Void)?) {
-        self.context = context
+    public init?(_ arguments: LoomScreenArguments) {
+        let message = arguments.native("message", as: Message.self).map { EngineMessage($0) }
+        let live: (EnginePeer, [GroupCallMessagesContext.TopStarsItem], (Int) -> Void)? = arguments.native("live")
+        guard let context = arguments.context, (message == nil) != (live == nil), let provider = context as? LoomUIContextProviding,
+              let environment = InputDataUIHooks.shared.loomEnvironment(arguments.native("presentation") ?? theme) else { return nil }
+        (self.context, self.environment) = (context, environment)
+        images = LoomPeerAvatars.make(account: context.account, fallback: provider.loomImages, placeholderFont: { .avatar($0.width == 50 ? 18 : 13) })
         maximum = max(1, Int(context.appConfiguration.getGeneralValue("stars_paid_reaction_amount_max", orElse: 1)))
         self.message = message
         stream = live?.0
@@ -42,21 +47,14 @@ public final class PaidReactionTarget {
     public var binding: (message: EngineMessage?, stream: EnginePeer?, snapshot: [GroupCallMessagesContext.TopStarsItem], update: (Peer?) -> Void, send: (Int, TelegramPaidReactionPrivacy, String, LoomCall) -> Void) {
         (message, stream, leaders, { [weak self] in self?.peer = $0 }, send)
     }
-}
 
-extension StarsLoomScreens {
-    static func reaction(_ environment: LoomUIEnvironment, _ args: LoomScreenArguments) -> LoomScreenConfiguration? {
-        let message = args.native("message", as: Message.self).map { EngineMessage($0) }
-        let live: (EnginePeer, [GroupCallMessagesContext.TopStarsItem], (Int) -> Void)? = args.native("live")
-        guard let context = args.context, (message == nil) != (live == nil), let provider = context as? LoomUIContextProviding,
-              let appearance = InputDataUIHooks.shared.loomEnvironment(args.native("presentation") ?? theme) else { return nil }
-        let target = PaidReactionTarget(context: context, message: message, live: live)
-        let images = LoomPeerAvatars.make(account: context.account, fallback: provider.loomImages, placeholderFont: { .avatar($0.width == 50 ? 18 : 13) })
-        return LoomScreenConfiguration(environment: appearance, state: ["live": .bool(live != nil), "maximum": .int(target.maximum)], images: images,
-            meta: live == nil ? [:] : ["analytics": "stories.live.stars"], configure: { content in
-                _ = (content as? LoomScreenModal)?.screen.hostObject("paidReaction") { target }
-                context.reactions.forceSendStarReactions?()
-                context.starsContext.load(force: true)
-            })
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        (screen.environment, screen.images) = (environment, images)
+        screen.state.merge(["live": .bool(stream != nil), "maximum": .int(maximum)]) { $1 }
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        context?.reactions.forceSendStarReactions?()
+        context?.starsContext.load(force: true)
     }
 }

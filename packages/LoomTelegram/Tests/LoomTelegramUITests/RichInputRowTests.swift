@@ -107,7 +107,7 @@ final class RichInputRowTests: XCTestCase {
         window.contentView = view
         view.updateNow()
         let rich = try XCTUnwrap(view.element(id: "fact"))
-        XCTAssertEqual(rich.frame, CGRect(x: 14, y: 12, width: 400 - 14 - 18, height: 16))
+        XCTAssertEqual(rich.frame, CGRect(x: 14, y: 12, width: 400 - 14 - 14, height: 16))
         XCTAssertEqual(rich.parent?.frame.height, 40)
     }
 

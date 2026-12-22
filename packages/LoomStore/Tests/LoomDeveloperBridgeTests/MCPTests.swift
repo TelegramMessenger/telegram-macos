@@ -1,10 +1,23 @@
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
+import Foundation
 import XCTest
 import LoomDeveloperBridge
 @testable import LoomDeveloperClient
 
 private final class BridgeHarness {
-    let root = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("loom-" + UUID().uuidString)
+    let root: URL = {
+        #if os(macOS)
+        return URL(fileURLWithPath: "/private/tmp").appendingPathComponent("loom-" + UUID().uuidString)
+        #else
+        return FileManager.default.temporaryDirectory.appendingPathComponent("loom-" + UUID().uuidString)
+        #endif
+    }()
     let url: URL, cli: URL, pairs: DeveloperPairings, mcp: DeveloperMCP
     var calls: [String] = [], received: [(String, [String: String])] = []
     private var listener: DeveloperListener!

@@ -91,48 +91,47 @@ private final class ParticleAnimation {
         let decay = pow(damping, frames)
         let bottom = boundsHeight + (effect == .confetti ? 30 : 0)
         var finished = true
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let turbulence: [Float] = effect == .confetti ? (0..<20).map { _ in Float.random(in: -9..<9) } : []
-        for (index, particle) in particles.enumerated() {
-            var velocity = particle.velocity
-            var position = particle.position
-            position.x += CGFloat(velocity.x * dt)
-            position.y += CGFloat(velocity.y * dt)
-            particle.position = position
-            switch effect {
-            case .confetti:
-                particle.rotationAngle += particle.angularVelocity * dt
-                particle.transform = CATransform3DMakeRotation(CGFloat(particle.rotationAngle), 0, 0, 1)
-                velocity.y += 9.8 * particle.mass * dt
-                velocity.x += turbulence[index % turbulence.count] * frames.squareRoot()
-            case .strike:
-                if launching {
-                    let y = -Float.random(in: 40..<50)
-                    let x = arc4random64() % 2 == 0 ? -Float.random(in: 5..<10) : Float.random(in: 5..<10)
-                    velocity.x += x * particle.mass * dt
-                    velocity.y += y * particle.mass * dt
-                } else {
-                    velocity.y += 6 * particle.mass * dt
+        withoutLayerActions {
+            let turbulence: [Float] = effect == .confetti ? (0..<20).map { _ in Float.random(in: -9..<9) } : []
+            for (index, particle) in particles.enumerated() {
+                var velocity = particle.velocity
+                var position = particle.position
+                position.x += CGFloat(velocity.x * dt)
+                position.y += CGFloat(velocity.y * dt)
+                particle.position = position
+                switch effect {
+                case .confetti:
+                    particle.rotationAngle += particle.angularVelocity * dt
+                    particle.transform = CATransform3DMakeRotation(CGFloat(particle.rotationAngle), 0, 0, 1)
+                    velocity.y += 9.8 * particle.mass * dt
+                    velocity.x += turbulence[index % turbulence.count] * frames.squareRoot()
+                case .strike:
+                    if launching {
+                        let y = -Float.random(in: 40..<50)
+                        let x = arc4random64() % 2 == 0 ? -Float.random(in: 5..<10) : Float.random(in: 5..<10)
+                        velocity.x += x * particle.mass * dt
+                        velocity.y += y * particle.mass * dt
+                    } else {
+                        velocity.y += 6 * particle.mass * dt
+                    }
+                    var scale: CGFloat = 1
+                    if position.y > frameHeight / 2, currentTime > start + length + 0.35 {
+                        scale -= (position.y - frameHeight / 2) / (frameHeight / 3)
+                    }
+                    let appear = CustomReactionStrikeLayer.appearance(time: currentTime)
+                    particle.transform = CATransform3DMakeScale(scale * appear, scale * appear, scale)
+                    particle.opacity = Float(scale)
                 }
-                var scale: CGFloat = 1
-                if position.y > frameHeight / 2, currentTime > start + length + 0.35 {
-                    scale -= (position.y - frameHeight / 2) / (frameHeight / 3)
+                if position.y > 0 {
+                    velocity.x *= decay
+                    velocity.y *= decay
                 }
-                let appear = CustomReactionStrikeLayer.appearance(time: currentTime)
-                particle.transform = CATransform3DMakeScale(scale * appear, scale * appear, scale)
-                particle.opacity = Float(scale)
-            }
-            if position.y > 0 {
-                velocity.x *= decay
-                velocity.y *= decay
-            }
-            particle.velocity = velocity
-            if position.y < bottom {
-                finished = false
+                particle.velocity = velocity
+                if position.y < bottom {
+                    finished = false
+                }
             }
         }
-        CATransaction.commit()
         return finished
     }
 }
@@ -147,13 +146,13 @@ private final class Confetti {
         self.surface = surface
         let frame = surface.bounds
         
-        let colors: [NSColor] = ([
+        let colors: [PlatformColor] = ([
             0x56CE6B,
             0xCD89D0,
             0x1E9AFF,
             0xFF8724
-            ] as [UInt32]).map(NSColor.init(rgb:)).map { presentation.contentFilter.apply($0) }
-        let star = stars ? TelegramThemeHooks.shared.image(.iconPeerPremium)._cgImage : nil
+            ] as [UInt32]).map { PlatformColor($0) }.map { presentation.contentFilter.apply($0) }
+        let star = stars ? TelegramThemeHooks.shared.image(.iconPeerPremium).cgImage : nil
         let largeSize = stars ? CGSize(width: 12, height: 12) : CGSize(width: 8, height: 8)
         let sprites = colors.map { ($0, largeSize, star) } + colors.map { ($0, CGSize(width: 2, height: 6), nil as CGImage?) }
 
@@ -207,7 +206,7 @@ private final class Confetti {
         self.displayLink?.isPaused = false
     }
 
-    private func add(_ particle: ParticleLayer, color: NSColor, mask: CGImage?) {
+    private func add(_ particle: ParticleLayer, color: PlatformColor, mask: CGImage?) {
         particle.backgroundColor = color.cgColor
         if let mask {
             let shape = SimpleLayer()
@@ -265,20 +264,19 @@ final class CustomReactionStrikeLayer: LoomHostedLayer {
         let count: Int = 7
         let r: CGFloat = max(25, frame.width / 8)
         let mid = NSMakePoint(frame.width / 2, frame.height / 2)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for i in 0 ..< count {
-            let gotSize = CGFloat.random(in: 20..<28)
-            let size = NSMakeSize(gotSize, gotSize)
-            let angle = 360.0 / CGFloat(count) * CGFloat(i)
-            let point = NSMakePoint(mid.x + r * sin(angle), mid.y + r * cos(angle))
-            let sublayer = SceneEffectsHooks.shared.makeInlineStickerLayer(context, fileId, file, size)
-            let particle = ParticleLayer(size: size, position: point, mass: Float.random(in: topMassRange), velocity: Vector2(x: 0, y: Float.random(in: velocityYRange)), angularVelocity: 0)
-            particle.addSublayer(sublayer)
-            self.particleAnimation.particles.append(particle)
-            self.layer.addSublayer(particle)
+        withoutLayerActions {
+            for i in 0 ..< count {
+                let gotSize = CGFloat.random(in: 20..<28)
+                let size = NSMakeSize(gotSize, gotSize)
+                let angle = 360.0 / CGFloat(count) * CGFloat(i)
+                let point = NSMakePoint(mid.x + r * sin(angle), mid.y + r * cos(angle))
+                let sublayer = SceneEffectsHooks.shared.makeInlineStickerLayer(context, fileId, file, size)
+                let particle = ParticleLayer(size: size, position: point, mass: Float.random(in: topMassRange), velocity: Vector2(x: 0, y: Float.random(in: velocityYRange)), angularVelocity: 0)
+                particle.addSublayer(sublayer)
+                self.particleAnimation.particles.append(particle)
+                self.layer.addSublayer(particle)
+            }
         }
-        CATransaction.commit()
 
         self.displayLink = LoomScreenFrames.shared.link(maxFps: 0, paused: true, { [weak self] duration in
             self?.step(duration, height: frame.height)

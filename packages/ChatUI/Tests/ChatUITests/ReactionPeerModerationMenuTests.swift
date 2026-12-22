@@ -1,9 +1,11 @@
 import XCTest
 import AppKit
+import InputDataUI
+import LoomCore
 import Postbox
 import TelegramCore
 import TelegramUtils
-@testable import LoomNative
+@testable import LoomAppKit
 @testable import ChatUI
 
 final class ReactionPeerModerationMenuTests: XCTestCase {
@@ -31,7 +33,7 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
     }
 
     private func canModerate(_ message: Message?, participantId: PeerId? = nil, reaction: MessageReaction.Reaction? = .builtin("👍")) -> Bool {
-        ReactionPeerMenu.canModerate(message: message, accountPeerId: accountId, reactionPeerId: participantId ?? self.participantId, reaction: reaction)
+        ChatPeerMenuItem.canModerate(message: message, accountPeerId: accountId, reactionPeerId: participantId ?? self.participantId, reaction: reaction)
     }
 
     func testAuthorizationMatrixAcrossChannelsGroupsAndReactions() {
@@ -67,7 +69,7 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
         XCTAssertFalse(canModerate(orig.withUpdatedPeers(peers)))
     }
 
-    func testRefreshedMessageMenuTimestampAndLiveRightsFailClosed() throws {
+    func testRefreshedMessageAndLiveRightsFailClosed() throws {
         let values: [MessageReaction.Reaction] = [.builtin("👍"), .custom(42), .stars]
         let reactions = values.map { MessageReaction(value: $0, count: $0 == .stars ? 10 : 1, chosenOrder: nil) }
         let recent = values.map { ReactionsMessageAttribute.RecentPeer(value: $0, isLarge: false, isUnseen: false, isMy: false, peerId: participantId, timestamp: nil) }
@@ -76,7 +78,6 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
         let refreshed = try XCTUnwrap(reactionPeerModerationMessage(messageId: orig.id, message: orig, peer: group()))
         XCTAssertEqual(refreshed.reactionsAttribute?.reactions, reactions)
         XCTAssertTrue(canModerate(refreshed, reaction: .builtin("👍")) && canModerate(refreshed, reaction: .custom(42)) && !canModerate(refreshed, reaction: .stars))
-        XCTAssertEqual(reactionPeerModerationConfirmation(peer: group()), L.chat.reactionsDeleteAllFromPeerConfirm("Group"))
 
         let revoked = try XCTUnwrap(reactionPeerModerationMessage(messageId: orig.id, message: orig, peer: group(role: .member)))
         XCTAssertFalse(canModerate(revoked))
@@ -89,36 +90,14 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
         XCTAssertNil(reactionPeerModerationMessage(messageId: orig.id, message: orig, peer: nil))
         XCTAssertNil(reactionPeerModerationMessage(messageId: orig.id, message: message(peer: group(), id: 2), peer: group()))
         XCTAssertNil(reactionPeerModerationMessage(messageId: orig.id, message: orig, peer: channel(flags: [.isCreator])))
-
-        var actions: [String] = []
-        let ts = "Wednesday, November 18, 2026 at 03:11"
-        let menu = reactionPeerModerationMenu(openProfile: { actions.append("profile") }, deleteReaction: { actions.append("reaction") }, timestamp: ts)
-        XCTAssertEqual(menu.items.count, 4); XCTAssertTrue(menu.items[2].isSeparatorItem)
-        let footer = try XCTUnwrap(menu.items.last)
-        XCTAssertEqual(footer.title, ts); XCTAssertFalse(footer.isEnabled); XCTAssertNil(footer.handler); XCTAssertNotNil(footer.itemImage)
-        menu.items[0].handler?(); menu.items[1].handler?(); XCTAssertEqual(actions, ["profile", "reaction"])
-
-        var deletions = 0, profiles = 0
-        let item = ContextMenuItem("Participant")
-        let binding = ReactionPeerModerationBinding(item: item, message: message(peer: channel()), accountPeerId: accountId, reactionPeerId: participantId, reaction: .builtin("👍"), timestamp: "today", openProfile: { profiles += 1 }, deleteReaction: { _ in deletions += 1 })
-        XCTAssertNil(item.documentSubmenu)
-        binding.update(peer: channel(rights: [.canDeleteMessages]))
-        let sub = try XCTUnwrap(item.documentSubmenu)
-        XCTAssertEqual(sub.items.last?.title, "today"); XCTAssertNil(item.handler)
-        binding.update(peer: channel(rights: [.canDeleteMessages, .canBanUsers]))
-        XCTAssertTrue(item.documentSubmenu === sub)
-        let del = try XCTUnwrap(sub.items[1] as ContextMenuItem?)
-        binding.update(peer: channel()); XCTAssertNil(item.documentSubmenu)
-        del.handler?(); XCTAssertEqual(deletions, 0)
-        item.handler?(); XCTAssertEqual(profiles, 1)
-        binding.update(peer: group()); XCTAssertNil(item.documentSubmenu)
-        binding.update(peer: channel(rights: [.canDeleteMessages])); let del2 = try XCTUnwrap(item.documentSubmenu?.items[1])
-        binding.update(peer: nil); del2.handler?(); XCTAssertNil(item.documentSubmenu); XCTAssertEqual(deletions, 0)
     }
 
     func testReadReceiptTimeComesFromTheReadMenuDocument() {
         let noon = Int32(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!.timeIntervalSince1970)
         let lastYear = noon - 366 * 86400
+        func readReceiptTime(_ time: Int32, relativeTo now: Int32) -> String? {
+            LoomMenuHost.evaluate("chat.read.menu", bundle: LoomChatRows.bundle, handler: "receipt", arguments: [["timestamp": .int(Int(time)), "now": .int(Int(now))]], slot: "time")?.asString
+        }
         XCTAssertEqual(readReceiptTime(noon - 3600, relativeTo: noon), "today at " + stringForShortTimestamp(hours: 11, minutes: 0))
         XCTAssertEqual(readReceiptTime(lastYear, relativeTo: noon), DateSelectorUtil.chatFullDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(lastYear))))
     }

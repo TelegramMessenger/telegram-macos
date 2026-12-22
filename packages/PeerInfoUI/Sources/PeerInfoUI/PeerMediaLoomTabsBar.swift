@@ -1,5 +1,5 @@
 import Cocoa
-import LoomAppKit; import Colors
+import Colors
 import TelegramCore
 import TelegramTheme
 import InputDataUI
@@ -59,7 +59,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
         let search = theme.search
         let customSearch = profileAppearance.map { appearance in
             let ink = appearance.mediaInk
-            return type(of: search).init(appearance.fill, LoomImageTransform.tinted(search.searchImage, color: ink.accent, space: deviceColorSpace), LoomImageTransform.tinted(search.clearImage, color: ink.accent, space: deviceColorSpace), search.placeholder, ink.text, ink.accent)
+            return type(of: search).init(appearance.fill, LoomImageTransform.tinted(search.searchImage, color: ink.accent.cgColor, space: deviceColorSpace), LoomImageTransform.tinted(search.clearImage, color: ink.accent.cgColor, space: deviceColorSpace), search.placeholder, ink.text, ink.accent)
         }
         return LoomSearchBandStyle(
             background: profileAppearance?.fill,

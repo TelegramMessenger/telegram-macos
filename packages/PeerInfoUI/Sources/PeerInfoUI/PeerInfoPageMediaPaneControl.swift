@@ -1,6 +1,7 @@
 import Cocoa
 import HostedRows
 import InputDataUI
+import PlatformServices
 import LoomCore
 import LoomUI
 
@@ -50,8 +51,8 @@ final class PeerInfoPageMediaPaneControl: LoomNativeControl {
         }
     }
 
-    func hosts(_ view: NSView) -> Bool {
-        attachedPage && view === paneScreen.view && view.superview != nil
+    func hosts(_ view: PlatformHost) -> Bool {
+        attachedPage && view === paneScreen.view && view.parentHost != nil
     }
 
     var isPinned: Bool {

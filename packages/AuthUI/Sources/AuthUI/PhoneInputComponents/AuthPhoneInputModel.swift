@@ -93,6 +93,7 @@ public final class AuthPhoneInputModel {
 
     func selectCountry(id: String) -> Bool {
         guard let country = manager.item(bySmallCountryName: id), !country.hidden else { return false }
+        hasChanges = true
         select(country, updateCode: true)
         if let countryCode = selectedCode {
             preferredCountryIdForCode[countryCode.code] = country.id
@@ -102,9 +103,8 @@ public final class AuthPhoneInputModel {
 
     func setExternal(_ value: String) -> AuthPhoneInputChange? {
         guard !hasChanges else { return nil }
-        code = value
         number = ""
-        return codeEdited(code)
+        return codeEdited(value)
     }
 
     func handle(_ event: AuthPhoneInputEvent, locked: Bool) -> AuthPhoneInputChange? {

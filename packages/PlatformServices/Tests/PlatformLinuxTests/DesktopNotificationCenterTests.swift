@@ -49,6 +49,18 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(results, ["m1 cancelled", "m2 ok"])
     }
 
+    func testQueuedReplacementOnlySubmitsLatestContentForItsAccount() {
+        daemon.holdsCapabilities = true
+        post("m1", title: "original")
+        post("m1", account: 2, title: "other account")
+        post("m1", title: "updated")
+        XCTAssertEqual(pending(), ["m1/2", "m1/1"])
+        daemon.answerCapabilities()
+        XCTAssertEqual(daemon.calls.map(\.summary), ["other account", "updated"])
+        XCTAssertEqual(results, ["m1 cancelled", "m1 ok", "m1 ok"])
+        XCTAssertEqual(delivered(), ["m1/2", "m1/1"])
+    }
+
     func testRemovalBeforeTheAcknowledgementClosesTheAlert() {
         daemon.holdsReplies = true
         post("m1")
@@ -77,6 +89,30 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(daemon.shown, [3: "third"])
         XCTAssertEqual(delivered(), ["m1/1"])
         XCTAssertEqual(delegate.log, ["delivered m1/1"])
+    }
+
+    func testCancellingRejectedReplacementStillRemovesThePreviousAlert() {
+        post("m1", title: "original")
+        daemon.holdsReplies = true
+        daemon.rejects = true
+        post("m1", title: "replacement")
+        center.removeDelivered(identifiers: ["m1"])
+        center.removePending(identifiers: ["m1"])
+        daemon.answer(0)
+        XCTAssertEqual(daemon.shown, [:])
+        XCTAssertEqual(results, ["m1 ok", "m1 cancelled"])
+        XCTAssertEqual(delivered() + pending(), [])
+    }
+
+    func testCancellingOnlyTheRejectedReplacementKeepsTheOriginalAlert() {
+        post("m1", title: "original")
+        daemon.holdsReplies = true
+        daemon.rejects = true
+        post("m1", title: "replacement")
+        center.removePending(identifiers: ["m1"])
+        daemon.answer(0)
+        XCTAssertEqual(daemon.shown, [1: "original"])
+        XCTAssertEqual(delivered(), ["m1/1"])
     }
 
     func testRemovalBeforeRejectionDoesNotCompleteTwice() {
@@ -213,8 +249,58 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(daemon.observers, 0)
     }
 
+    func testReleaseBeforeIsolationRunsCompletesAllRequestsOnDeliveryQueue() {
+        var work: [() -> Void] = [], delivery: [() -> Void] = []
+        var owner: DesktopNotificationCenter? = DesktopNotificationCenter(bus: daemon, isolate: { work.append($0) }, deliver: { delivery.append($0) })
+        var results: [String] = []
+        owner?.requestAuthorization { allowed in XCTAssertFalse(allowed); results.append("access") }
+        owner?.authorizationStatus { status in XCTAssertEqual(status, .unsupported); results.append("status") }
+        owner?.soundsEnabled { enabled in XCTAssertFalse(enabled); results.append("sounds") }
+        owner?.post(PlatformNotificationRequest(identifier: "m", title: "", body: "")) { error in
+            XCTAssertEqual(error as? DesktopNotificationError, .cancelled)
+            results.append("post")
+        }
+        owner?.delivered { items in XCTAssertTrue(items.isEmpty); results.append("delivered") }
+        owner?.pending { items in XCTAssertTrue(items.isEmpty); results.append("pending") }
+        owner = nil
+        XCTAssertEqual(daemon.observers, 0)
+        work.forEach { $0() }
+        XCTAssertTrue(daemon.calls.isEmpty)
+        XCTAssertTrue(results.isEmpty)
+        delivery.forEach { $0() }
+        XCTAssertEqual(results, ["access", "status", "sounds", "post", "delivered", "pending"])
+    }
+
+    func testReleaseCompletesRequestsWaitingForTheDaemon() {
+        for connecting in [true, false] {
+            let daemon = FakeDaemon()
+            daemon.holdsCapabilities = connecting
+            daemon.holdsReplies = true
+            var delivery: [() -> Void] = []
+            var owner: DesktopNotificationCenter? = DesktopNotificationCenter(bus: daemon, isolate: { $0() }, deliver: { delivery.append($0) })
+            var replies: [Bool] = []
+            var errors: [DesktopNotificationError?] = []
+            owner?.requestAuthorization { replies.append($0) }
+            owner?.post(PlatformNotificationRequest(identifier: "m", title: "", body: "")) { errors.append($0 as? DesktopNotificationError) }
+            owner = nil
+            XCTAssertEqual(daemon.observers, 0)
+            if connecting { daemon.answerCapabilities() } else { daemon.answer(0) }
+            XCTAssertTrue(replies.isEmpty)
+            XCTAssertTrue(errors.isEmpty)
+            delivery.forEach { $0() }
+            XCTAssertEqual(replies, [!connecting])
+            XCTAssertEqual(errors, [.cancelled])
+        }
+    }
+
     func testConcurrentPostsEachCompleteOnce() {
         let center = DesktopNotificationCenter(bus: daemon)
+        let connected = expectation(description: "connected")
+        center.requestAuthorization {
+            XCTAssertTrue($0)
+            connected.fulfill()
+        }
+        wait(for: [connected], timeout: 10)
         let completed = expectation(description: "completed")
         completed.expectedFulfillmentCount = 200
         completed.assertForOverFulfill = true

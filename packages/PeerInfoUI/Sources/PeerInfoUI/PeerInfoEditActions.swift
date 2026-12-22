@@ -1,9 +1,10 @@
-import Cocoa
+import PlatformServices
+import Foundation; import PeerInfoLayout
 import InputDataUI
 import InputView
 import LoomCore
 import LoomUI
-import LoomAppKit; import Colors
+import Colors
 import TelegramTheme
 import TelegramUtils
 
@@ -30,8 +31,8 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
     private let ink: Value
     private var footer: LoomRecord = [:]
 
-    init(_ size: NSSize, stableId: AnyHashable, kind: Kind, text: String, viewType: PeerInfoViewType,
-         textColor: NSColor = theme.colors.listGrayText, linkAction: ((String) -> Void)? = nil) {
+    init(_ size: CGSize, stableId: AnyHashable, kind: Kind, text: String, viewType: PeerInfoViewType,
+         textColor: PlatformColor = theme.colors.listGrayText, linkAction: ((String) -> Void)? = nil) {
         self.kind = kind
         self.markdown = text
         self.ink = .string(PeerInfoLoomRowsItem.hex(textColor))
@@ -48,10 +49,7 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
 
     func selectionText(_ range: NSRange) -> ChatTextCopy? {
         guard let selected = ChatPlainTextValue(text.string).substring(range) else { return nil }
-        let attributes = text.bold.compactMap { run -> ChatTextInputAttribute? in
-            guard let part = run.intersection(range), part.length > 0 else { return nil }
-            return .bold((part.location - range.location) ..< (NSMaxRange(part) - range.location))
-        }
+        let attributes = PeerInfoRowMetrics.boldSelectionRanges(boldRuns: text.bold, in: range).map(ChatTextInputAttribute.bold)
         return ChatTextCopy(text: selected, attributes: attributes)
     }
 
@@ -73,14 +71,11 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
 
     private var onlyLink: Any? {
         guard text.links.count == 1, let link = text.links.first else { return nil }
-        let whole = text.string.trimmingCharacters(in: .whitespacesAndNewlines)
-        let part = (text.string as NSString).substring(with: link.range).trimmingCharacters(in: .whitespacesAndNewlines)
-        return !whole.isEmpty && whole == part ? linkValues[kind.rawValue + ":" + link.target] : nil
+        return PeerInfoRowMetrics.isSingleWholeLink(text: text.string, links: [link.range]) ? linkValues[kind.rawValue + ":" + link.target] : nil
     }
 
-    override var accessibilityRole: NSAccessibility.Role? {
-        if onlyLink != nil { return .link }
-        return linkValues.isEmpty ? .staticText : nil
+    override var accessibilityRole: PlatformAccessibilityRole? {
+        onlyLink != nil ? .link : linkValues.isEmpty ? .staticText : nil
     }
 
     override var accessibilityIncludesChildren: Bool { !linkValues.isEmpty && onlyLink == nil }
@@ -135,7 +130,7 @@ enum PeerInfoEditActionRecords {
         let inner = row.viewType.innerInset
         var values: LoomRecord = [
             "id": .string("a\(index)"), "kind": "action", "index": .int(index), "height": .double(row.height),
-            "name": .string(row.name), "nameSize": .double(NSFont.normal(.title).pointSize), "editor": row.profileRole["editor"] ?? .null,
+            "name": .string(row.name), "nameSize": .double(LoomFont.normal(.title).pointSize), "editor": row.profileRole["editor"] ?? .null,
             "nameInk": .string(PeerInfoLoomRowsItem.hex(row.enabled ? row.nameColor : theme.colors.grayText)),
             "layoutWidth": .double(width), "outerInset": .double(row.inset.left),
             "leftInset": .double(inner.left), "rightInset": .double(inner.right), "topInset": .double(inner.top),

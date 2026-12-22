@@ -1,5 +1,4 @@
 import Foundation
-import Darwin
 
 public struct MediaDecodeMetadata {
     public let duration: Double
@@ -19,6 +18,14 @@ public struct MediaDecodeMetadata {
     }
 }
 
+private func mediaDecodeFileTimes(_ info: stat) -> (modificationSeconds: Int64, modificationNanoseconds: Int64, changeSeconds: Int64, changeNanoseconds: Int64) {
+    #if os(macOS)
+    return (Int64(info.st_mtimespec.tv_sec), Int64(info.st_mtimespec.tv_nsec), Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec))
+    #elseif os(Linux)
+    return (Int64(info.st_mtim.tv_sec), Int64(info.st_mtim.tv_nsec), Int64(info.st_ctim.tv_sec), Int64(info.st_ctim.tv_nsec))
+    #endif
+}
+
 final class MediaDecodeMetadataCache {
     private let lock = NSLock()
     private let maximumCount: Int
@@ -30,7 +37,8 @@ final class MediaDecodeMetadataCache {
     func key(_ path: String) -> String? {
         var info = stat()
         guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
-        return "\(info.st_dev):\(info.st_ino):\(info.st_size):\(info.st_mtimespec.tv_sec):\(info.st_mtimespec.tv_nsec):\(info.st_ctimespec.tv_sec):\(info.st_ctimespec.tv_nsec)"
+        let times = mediaDecodeFileTimes(info)
+        return "\(info.st_dev):\(info.st_ino):\(info.st_size):\(times.modificationSeconds):\(times.modificationNanoseconds):\(times.changeSeconds):\(times.changeNanoseconds)"
     }
 
     func lookup(_ path: String) -> (key: String?, value: MediaDecodeMetadata?) {

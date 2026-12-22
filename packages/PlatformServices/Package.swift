@@ -2,19 +2,27 @@
 
 import PackageDescription
 
+#if !os(macOS)
+let linkage: Product.Library.LibraryType? = nil
+#else
+let linkage: Product.Library.LibraryType? = .dynamic
+#endif
+
 let package = Package(
     name: "PlatformServices",
     platforms: [.macOS(.v10_13)],
     products: [
-        .library(name: "PlatformServices", targets: ["PlatformServices"]),
+        .library(name: "PlatformServices", type: linkage, targets: ["PlatformServices"]),
         .library(name: "PlatformLinux", targets: ["PlatformLinux"]),
         .library(name: "PlatformWindows", targets: ["PlatformWindows"]),
+        .library(name: "IsolatedServiceFixtures", targets: ["IsolatedServiceFixtures"]),
     ],
     targets: [
         .target(name: "PlatformServices"),
         .target(name: "PlatformLinux", dependencies: ["PlatformServices"]),
         .target(name: "PlatformWindows", dependencies: ["PlatformServices"]),
-        .testTarget(name: "PlatformServicesTests", dependencies: ["PlatformServices"]),
+        .target(name: "IsolatedServiceFixtures", path: "Tests/IsolatedServiceFixtures"),
+        .testTarget(name: "PlatformServicesTests", dependencies: ["IsolatedServiceFixtures", "PlatformServices"]),
         .testTarget(name: "PlatformLinuxTests", dependencies: ["PlatformLinux", "PlatformServices"], exclude: ["Fixtures"]),
         .testTarget(name: "PlatformWindowsTests", dependencies: ["PlatformServices", "PlatformWindows"]),
     ]

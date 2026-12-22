@@ -11,11 +11,13 @@ state recordingColors = [:]
 state recordingVoice = false
 state recordingAnimated = false
 state recordingAudio = false
+state locked = false
+state finished = false
 
-on microphone(fixed, inside, hidden, w, h, peak) {
+on microphone(inside, hidden, w, h, peak) {
     let audio = recordingAudio
     let level = peak == nil ? rec.overlay.level ?? 0 : (peak - 0.3) / 2.7
-    let mode = fixed ? "fixed" : audio ? "voice" : "video"
+    let mode = locked ? "fixed" : audio ? "voice" : "video"
     emit("update", ["part": "overlay", "w": w, "h": h, "overlay": [
         "state": mode, "icon": recordingIcons["storyRecording:" + mode],
         "inside": inside, "hidden": hidden, "level": level,
@@ -23,10 +25,28 @@ on microphone(fixed, inside, hidden, w, h, peak) {
     ]])
 }
 
+on hold() {
+    if !locked {
+        locked = true
+        ui.publish(["hold"])
+    }
+}
+
+on finish(inside) {
+    if finished { return }
+    if !inside && locked {
+        ui.publish(["confirmCancel"])
+    } else {
+        finished = true
+        ui.publish([inside ? "send" : "cancel"])
+    }
+}
+
 on lockProgress(distance, scale, w, h) {
+    if locked { return }
     let progress = distance / 100.0
     if progress > 1 {
-        ui.publish(["hold"])
+        emit("hold")
         return
     }
     emit("update", ["part": "lock", "w": w, "h": h, "lock": [

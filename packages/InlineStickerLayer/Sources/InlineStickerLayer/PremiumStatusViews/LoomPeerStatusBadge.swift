@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import LoomCore
 import LoomUI
@@ -55,5 +54,5 @@ public final class LoomPeerStatusBadge {
 }
 
 extension PremiumStatusLayer: LoomHostedLayer {
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 }

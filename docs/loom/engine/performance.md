@@ -187,6 +187,7 @@ screen-lab --listbench-side <set> <legacy|loom>              # one process, raw 
 - **Metrics:** each frame is presented at the first vsync after its main-thread work ends (tick to the run loop's next `beforeWaiting`, after Core Animation's commit). Hitch ms/s is the time frames stayed on screen beyond one period, per second of scrolling. Dropped frames are those extra periods. Frame work p50/p99 and the longest frame are the tick-to-commit times. Main CPU per screen is the main thread's CPU time over the motions, divided by the screen heights scrolled. Open is the wall time from building the controller to its first committed frame. Ops are the median wall time of 5 rounds, from the call until the update is applied. Memory is the phys_footprint delta after open and after scrolling. For the stall: the hitch after the stalled frame, the catch-up frame's work and the frames over budget until 3 calm ones. `stallMoved` is 0 on both sides: the motion is driven on the main thread, so whether the clip keeps moving during a stall needs real wheel events (E-220 responsive scrolling).
 - **Noise:** the windows are offscreen, so the render server's work is not counted. On a loaded machine (load average 20-30) hitches swing 2-5x between runs; compare medians of at least 3 alternating runs of the base and the new binary (`cp -c` the base `screen-lab` next to the new one in `.build/out/Products/Release`, since it loads its resource bundles from there).
 
+The baseline is in loom-ui-refactoring stats/listbench.md.
 
 ### Large-list scroll gate
 

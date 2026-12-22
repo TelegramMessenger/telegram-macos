@@ -6,7 +6,6 @@ import LoomCore
 import LoomUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -129,12 +128,12 @@ final class SavedMessagesHistory {
         var theme = view.theme
         switch background {
         case let .color(color):
-            theme.wallpaper = .color(color.cgColor)
+            theme.wallpaper = .color(color)
         case let .gradient(colors, rotation):
-            theme.wallpaper = .gradient(colors.map(\.cgColor), rotation: CGFloat(rotation ?? 0))
+            theme.wallpaper = .gradient(colors, rotation: CGFloat(rotation ?? 0))
         case let .background(image, intensity, colors, rotation):
-            theme.wallpaper = image.cgImage(forProposedRect: nil, context: nil, hints: nil).map {
-                .pattern($0, size: image.size, colors: (colors ?? []).map(\.cgColor), intensity: CGFloat(intensity ?? 50), rotation: CGFloat(rotation ?? 0))
+            theme.wallpaper = image.cgImage.map {
+                .pattern($0, size: image.size, colors: colors ?? [], intensity: CGFloat(intensity ?? 50), rotation: CGFloat(rotation ?? 0))
             }
         case .plain, .tiled:
             theme.wallpaper = nil

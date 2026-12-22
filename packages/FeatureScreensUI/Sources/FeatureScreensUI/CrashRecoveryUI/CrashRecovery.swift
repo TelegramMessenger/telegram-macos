@@ -77,7 +77,7 @@ private final class CrashRecoveryWindowController: NSObject, NSWindowDelegate {
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         if #available(macOS 10.14, *) { window.appearance = NSAppearance(named: palette.isDark ? .darkAqua : .aqua) }
-        window.backgroundColor = palette.background
+        window.backgroundColor = palette.background.nsColor
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
         window.standardWindowButton(.zoomButton)?.isHidden = true
         window.delegate = self

@@ -510,6 +510,12 @@ class Parser:
                 self.next()
                 self.next()
                 self.expr()
+            elif self.ident_at(0, "requires") and self.ident_at(1):
+                self.next()
+                self.ident()
+                while self.sym(","):
+                    self.next()
+                    self.ident()
             elif (self.ident_at(0, "type") or self.ident_at(0, "enum")) and self.ident_at(1):
                 self.next()
                 self.next()

@@ -32,6 +32,9 @@ final class DeveloperBubbleDropTests: StudioTestCase {
         defaults.removePersistentDomain(forName: suite)
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let pluginIdx = try XCTUnwrap(items.firstIndex { $0.pluginID == "assistant.unread" })
+        XCTAssertEqual(StudioWorkbench.selectedItem(in: items, projectID: "assistant.unread"), pluginIdx)
+        XCTAssertEqual(StudioWorkbench.selectedItem(in: items, projectID: "assistant.missing"), 0)
+        XCTAssertEqual(StudioWorkbench.selectedItem(in: items, projectID: nil), 0)
         let browser = LoomEditorBrowserView(items: items, selected: pluginIdx, frame: NSRect(x: 0, y: 0, width: 1380, height: 840), layoutStore: LoomEditorLayoutStore(defaults: defaults, prefix: "drop."))
         let window = NSWindow(contentRect: browser.frame, styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         LoomEditorWindowStyle.configure(window)

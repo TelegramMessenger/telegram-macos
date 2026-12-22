@@ -11,7 +11,7 @@ test "contact editor respects the window height" {
 }
 
 test "opening and confirming unchanged contact data writes nothing" {
-    set(draft: ["firstName": "Noor", "lastName": "Ali", "note": "Example", "entities": []])
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
     handle("appear")
     expect(first == "Noor" && last == "Ali" && note == "Example")
     handle("primary")
@@ -20,7 +20,7 @@ test "opening and confirming unchanged contact data writes nothing" {
 }
 
 test "a note-only save sends its entities, survives a failure and closes once" {
-    set(draft: ["firstName": "Noor", "lastName": "Ali", "note": "Example", "entities": []])
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
     handle("appear")
     set(note: "Bold", entities: [["type": "bold", "offset": 0, "length": 4]])
     handle("primary")
@@ -42,7 +42,7 @@ test "a note-only save sends its entities, survives a failure and closes once" {
 }
 
 test "formatting alone or clearing the note saves only the note" {
-    set(draft: ["firstName": "Noor", "note": "Example", "entities": []])
+    set(first: "Noor", note: "Example", entities: [], draft: nil)
     handle("appear")
     set(entities: [["type": "italic", "offset": 0, "length": 7]])
     handle("primary")
@@ -54,7 +54,7 @@ test "formatting alone or clearing the note saves only the note" {
 }
 
 test "a last name alone becomes the first name only when edited" {
-    set(draft: ["firstName": nil, "lastName": "Ali", "note": nil, "entities": []])
+    set(last: "Ali", draft: nil)
     handle("appear")
     handle("primary")
     expectCall("ui.done", count: 1)
@@ -65,7 +65,7 @@ test "a last name alone becomes the first name only when edited" {
 }
 
 test "renaming keeps the existing note" {
-    set(draft: ["firstName": "Noor", "lastName": "Ali", "note": "Keep", "entities": []])
+    set(first: "Noor", last: "Ali", note: "Keep", entities: [], draft: nil)
     handle("appear")
     set(last: "Doe")
     handle("primary")

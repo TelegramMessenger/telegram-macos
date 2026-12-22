@@ -3,6 +3,7 @@ import AppAnalytics
 import FeatureNavigation
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import LoomUI
 import MapKit
 import SwiftSignalKit
@@ -11,63 +12,64 @@ import TelegramCore
 import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
 
-func storySearchScreen(context: any AccountContextProtocol, source: SearchStoryListContext.Source, presentation: TelegramPresentationTheme, existingsContext: SearchStoryListContext? = nil, analyticsContext: AnalyticsContext? = nil) -> LoomScreenConfiguration? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let thumbnails = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
-    let avatars = LoomPeerAvatars.make(account: context.account, fallback: StoryTiles.TileThumbnails(thumbnails))
-    var origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
-    let title: String?
-    let coordinate: CLLocationCoordinate2D?
-    switch source {
-    case let .hashtag(peerId, hashtag):
-        if let peerId {
-            origin = origin.restricting(peerId: peerId)
+final class StorySearch: LoomBoundLibrary {
+    private let context: any AccountContextProtocol, analytics: AnalyticsContext, presentation: TelegramPresentationTheme
+    private var title: String?, coordinate: CLLocationCoordinate2D?
+    private let tiles: StoryTileImages, avatars: any LoomPeerAvatarSource
+    private let search: (key: String, list: SearchStoryListContext, close: () -> Void)
+    private let lifetime: StorySourceLifetime
+    private weak var screen: LoomScreenController?
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let source: SearchStoryListContext.Source = arguments.native("source"),
+              let presentation: TelegramPresentationTheme = arguments.native("presentation") else { return nil }
+        let thumbnails = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: StoryTiles.TileThumbnails(thumbnails))
+        var origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
+        switch source {
+        case let .hashtag(peerId, hashtag):
+            if let peerId { origin = origin.restricting(peerId: peerId) }
+            title = hashtag
+        case .mediaArea(.venue(_, let venue)): coordinate = CLLocationCoordinate2D(latitude: venue.latitude, longitude: venue.longitude)
+        case .mediaArea: break
         }
-        title = hashtag
-        coordinate = nil
-    case .mediaArea(.venue(_, let venue)):
-        title = nil
-        coordinate = CLLocationCoordinate2D(latitude: venue.latitude, longitude: venue.longitude)
-    case .mediaArea:
-        title = nil
-        coordinate = nil
+        let tiles = StoryTileImages(account: context.account, thumbnails: thumbnails, avatars: avatars)
+        guard let search = StoriesHooks.shared.storySearch?(context, source, arguments.native("list"), tiles.update) else { return nil }
+        (self.context, self.presentation, analytics, self.tiles, self.avatars) = (context, presentation, origin, tiles, avatars)
+        (self.search, lifetime) = (search, StorySourceLifetime(close: search.close))
     }
 
-    let tiles = StoryTileImages(account: context.account, thumbnails: thumbnails, avatars: avatars)
-    guard let search = StoriesHooks.shared.storySearch?(context, source, existingsContext, tiles.update) else { return nil }
-    let lifetime = StorySourceLifetime(close: search.close)
-    let media: LoomNativeControlFactory = { element, _ in
-        guard element.style.image == "stories-search:map", let coordinate else { return nil }
-        return StorySearchMap(coordinate: coordinate, appearance: presentation.appearance)
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        let libraries = LoomLibraries([LoomTelegramLibraries.storySearch])
+        libraries.bindAction("storySearch.open") { [weak self] (id: String, _: LoomCall) in self?.open(id) }
+        screen.environment = InputDataUIHooks.shared.loomEnvironment(presentation) ?? screen.environment
+        (screen.title, screen.libraries, screen.images) = (title, libraries, avatars)
+        screen.media = { [coordinate, presentation] element, _ in
+            guard element.style.image == "stories-search:map", let coordinate else { return nil }
+            return StorySearchMap(coordinate: coordinate, appearance: presentation.colors.appearance.nsAppearance)
+        }
+        screen.state["source"] = .string(search.key)
+        screen.state["coordinate"] = coordinate.map { .record(["latitude": .double($0.latitude), "longitude": .double($0.longitude)]) }
     }
-    let state: [String: Value] = ["source": .string(search.key), "coordinate": coordinate.map {
-        .record(["latitude": .double($0.latitude), "longitude": .double($0.longitude)])
-    } ?? .null]
-    let analytics = origin
-    let modal: (LoomScreenController, ModalInteractions?, NSSize) -> LoomScreenModal = { screen, interactions, size in
+
+    func attach(_ screen: LoomScreenController) {
+        self.screen = screen
         screen.analyticsContext = analytics
-        let modal = LoomScreenModal(screen, modalInteractions: interactions, size: size)
-        modal.analyticsContext = analytics
-        return modal
+        screen.hostModal?.analyticsContext = analytics
+        if let coordinate { lifetime.requests = storyVenue(coordinate, screen: screen) }
     }
-    return LoomScreenConfiguration(environment: InputDataUIHooks.shared.loomEnvironment(presentation) ?? environment,
-        title: title, state: state, media: media, images: avatars, modal: modal, onClose: { lifetime.stop() }, configure: { controller in
-        guard let screen = (controller as? LoomScreenModal)?.screen else { return }
-        if let coordinate {
-            lifetime.requests = storyVenue(coordinate, screen: screen)
-        }
-        screen.onPublish = { [weak screen] value in
-            guard let id = value.asString, let story = tiles.items[id]?.id else { return }
-            let view = screen?.loomView
-            let initial = StoryInitialIndex(peerId: story.peerId, id: story.id, messageId: nil, transitionSlot: { [weak view] peerId, _, storyId in
-                guard let view, let storyId else { return nil }
-                return StoryTiles.transitionSlot(view, peerId, storyId)
-            })
-            StoriesAppActions.showListStoryObserved(context, search.list, context.peerId, initial, analyticsContext: analytics)
-        }
-    })
+
+    func close() { lifetime.stop() }
+
+    private func open(_ id: String) {
+        guard let story = tiles.items[id]?.id else { return }
+        let initial = StoryInitialIndex(peerId: story.peerId, id: story.id, messageId: nil, transitionSlot: { [weak view = screen?.loomView] peerId, _, storyId in
+            guard let view, let storyId else { return nil }
+            return StoryTiles.transitionSlot(view, peerId, storyId)
+        })
+        StoriesAppActions.showListStoryObserved(context, search.list, context.peerId, initial, analyticsContext: analytics)
+    }
 }
 
 private func storyVenue(_ coordinate: CLLocationCoordinate2D, screen: LoomScreenController) -> Disposable {
@@ -87,7 +89,7 @@ private func storyVenue(_ coordinate: CLLocationCoordinate2D, screen: LoomScreen
     let requests = DisposableSet()
     requests.add((FeatureNavigationHooks.shared.requestUserLocation() |> deliverOnMainQueue).start(next: { result in
         if case let .success(location) = result {
-            meters = place.distance(from: location)
+            meters = place.distance(from: CLLocation(latitude: location.latitude, longitude: location.longitude))
             publish()
         }
     }))

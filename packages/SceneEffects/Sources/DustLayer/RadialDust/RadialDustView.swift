@@ -131,9 +131,8 @@ public final class RadialDustView {
     public func start(backdrop: NSView, firstFrame: (() -> Void)? = nil, completion: @escaping () -> Void) {
         self.backdrop = backdrop
         finished = completion
-        started = CACurrentMediaTime()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        started = ProcessInfo.processInfo.systemUptime
+        Platform.current.compositor.begin(animated: false)
         if texture != nil {
             attach(metal)
             if draw(elapsed: 0) {
@@ -146,7 +145,7 @@ public final class RadialDustView {
                 texture = nil
             }
         }
-        CATransaction.commit()
+        Platform.current.compositor.commit()
         timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer!, forMode: .common)
     }
@@ -159,7 +158,7 @@ public final class RadialDustView {
     }
 
     private func tick() {
-        let elapsed = CACurrentMediaTime() - started
+        let elapsed = ProcessInfo.processInfo.systemUptime - started
         let duration = texture == nil ? 0.2 : 0.78
         backdrop?.alphaValue = max(0, 1 - elapsed / duration)
         if texture != nil { _ = draw(elapsed: elapsed) }

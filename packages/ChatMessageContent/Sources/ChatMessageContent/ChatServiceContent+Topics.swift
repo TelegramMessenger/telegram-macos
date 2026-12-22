@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import TelegramCore
 import Postbox
 import LoomCore
@@ -91,7 +91,7 @@ extension ChatServiceContent {
         composer.add(link: LinkHooks.shared.callbackLink("", { [weak chatInteraction] _ in
             chatInteraction?.focusMessageId(nil, .init(messageId: messageId, string: nil, pollOptionId: pollOptionId), .CenterEmpty)
         }), for: range, color: grayTextColor)
-        composer.setFont(NSFont.medium(theme.fontSize), range: range)
+        composer.setFont(LoomFont.medium(theme.fontSize), range: range)
     }
 
     private static func todoItemFacts(_ items: [TelegramMediaTodo.Item]) -> [Value] {

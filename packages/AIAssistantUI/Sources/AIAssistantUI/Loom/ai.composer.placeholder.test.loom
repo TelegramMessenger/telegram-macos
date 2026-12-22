@@ -1,0 +1,26 @@
+test "a title is cut only past 32 characters" {
+    expect(placeholder(["title": "", "untitled": "New Chat"]) == nil)
+    expect(placeholder(["title": padEnd("", 31, "a")]) == "Ask in " + padEnd("", 31, "a") + "…")
+    expect(placeholder(["title": padEnd("", 32, "a")]) == "Ask in " + padEnd("", 32, "a") + "…")
+    expect(placeholder(["title": padEnd("", 33, "a")]) == "Ask in " + padEnd("", 31, "a") + "……")
+    expect(placeholder(["attached": padEnd("", 33, "a")]) == "Ask about " + padEnd("", 31, "a") + "……")
+}
+
+test "whitespace at the cut goes away and a family emoji stays whole" {
+    expect(shortTitle(padEnd("", 30, "a") + " bcd") == padEnd("", 30, "a") + "…")
+    expect(shortTitle(padEnd("", 30, "a") + "👨‍👩‍👧‍👦bc") == padEnd("", 30, "a") + "👨‍👩‍👧‍👦…")
+    expect(shortTitle(padEnd("", 31, "a") + "👨‍👩‍👧‍👦") == padEnd("", 31, "a") + "👨‍👩‍👧‍👦")
+    expect(shortTitle(padEnd("", 31, "a") + "👨‍👩‍👧‍👦b") == padEnd("", 31, "a") + "…")
+}
+
+test "the attachment wins, then a protected chat, then the title" {
+    expect(placeholder(["protected": "Protected", "title": "Travel", "untitled": "New Chat", "attached": " Reader "]) == "Ask about Reader…")
+    expect(placeholder(["protected": "Protected", "title": "Travel", "untitled": "New Chat", "attached": "  "]) == "Protected")
+    expect(placeholder(["title": " Travel ", "untitled": "New Chat"]) == "Ask in Travel…")
+    expect(placeholder(["title": "New Chat", "untitled": "New Chat"]) == nil)
+}
+
+test "the handler publishes the result" {
+    handle("placeholder", args: [["title": "Travel", "untitled": "New Chat"]])
+    expect(result == "Ask in Travel…")
+}

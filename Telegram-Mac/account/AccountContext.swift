@@ -931,11 +931,9 @@ func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: Teleg
                             }, error: { _ in subscriber.putCompletion() }))
                         }
                     case let .gradient(_, colors, settings):
-                        let values = colors.map { $0.rgb }
+                        let values = colors.map { $0 & 0xffffff }
                         let gradient = WallpaperSettings(colors: values, rotation: settings.rotation)
                         cache(.gradient(.init(id: nil, colors: values, settings: gradient)), palette: palette, settings: gradient)
-                    default:
-                        apply(palette)
                     }
                 }
                 #else

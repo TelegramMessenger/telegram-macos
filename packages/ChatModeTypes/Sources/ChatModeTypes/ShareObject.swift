@@ -45,6 +45,7 @@ open class ShareObject {
     
     public var withoutSound: Bool = false
     public var scheduleDate: Date? = nil
+    public var scheduleRepeatPeriod: Int32? = nil
     
     public var threadIds: [PeerId : Int64] = [:]
     
@@ -88,7 +89,7 @@ open class ShareObject {
             attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
         }
         if let date = scheduleDate {
-            attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(date.timeIntervalSince1970), repeatPeriod: nil))
+            attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(date.timeIntervalSince1970), repeatPeriod: scheduleRepeatPeriod))
         }
         if let sendPaidMessageStars = sendPaidMessageStars, peerId != context.peerId {
             attributes.append(PaidStarsMessageAttribute(stars: sendPaidMessageStars, postponeSending: false))

@@ -1,7 +1,6 @@
-import ChatCore
-import Cocoa
+import ChatCore; import LoomAppKit
+import Foundation
 import Postbox
-import LoomAppKit
 import SwiftSignalKit
 import TelegramContext
 import InlineStickerLayer
@@ -11,6 +10,7 @@ import ChatModeTypes
 import InputDataUI
 import LoomCore
 import LoomUI
+import LoomTelegram
 import ChatHistoryModel
 import InputView
 
@@ -41,8 +41,6 @@ final class ChatInputAccessoryProvider {
     private lazy var policy = ChatInputDocumentKinds.document("chat.input.accessory.policy").map { LoomRuntime(document: $0, trust: .app) }
     private var visibility: (mode: String, visible: Bool)?
     private var publication: ChatInputAccessoryResolution?
-    private var fading: ChatAccessoryModel?
-    private var fadingGeneration = 0
     private var lastMeasurementWidth: CGFloat?
     private var layoutSize: NSSize = .zero
     private struct PublishedLayout: Equatable {
@@ -62,7 +60,7 @@ final class ChatInputAccessoryProvider {
     private var cachedContent: ContentKey?
     private var content: Value = .string("")
     private var lastControls: (size: NSSize, menu: Value, hasTap: Bool, progress: EditStateLoading?)?
-    private typealias Update = (size: NSSize, publication: ChatInputAccessoryResolution, model: ChatAccessoryModel?, appearance: Appearance)
+    private typealias Update = (size: NSSize, publication: ChatInputAccessoryResolution, model: ChatAccessoryModel, appearance: Appearance)
     private var publishing = false
     private var pending: Update?
 
@@ -98,15 +96,13 @@ final class ChatInputAccessoryProvider {
 
     private func apply(_ update: Update) {
         let scale = backingScale, model = update.model, publication = update.publication
-        let thumb = model.flatMap(ChatInputAccessoryThumbs.key)
+        let thumb = ChatInputAccessoryThumbs.key(model)
         let controls = (size: update.size, menu: publication.menu, hasTap: publication.tap != nil, progress: publication.editLoading)
         var replaced = false
         screen.performPresentationUpdate(appearance: update.appearance) { theme in
-            let key = model.map {
-                ContentKey(model: ObjectIdentifier($0), header: $0.measuredHistoryHeader.map(ChatInputAccessoryHostText.Measurement.init),
-                           message: $0.measuredHistoryMessage.map(ChatInputAccessoryHostText.Measurement.init),
-                           size: $0.size, scale: scale, palette: theme.identity, thumb: thumb)
-            }
+            let key = ContentKey(model: ObjectIdentifier(model), header: model.measuredHistoryHeader.map(ChatInputAccessoryHostText.Measurement.init),
+                                 message: model.measuredHistoryMessage.map(ChatInputAccessoryHostText.Measurement.init),
+                                 size: model.size, scale: scale, palette: theme.identity, thumb: thumb)
             displayed = publication
             screen.updateStandaloneFrame(NSRect(origin: .zero, size: update.size))
             replaced = cachedContent != key || !hostText.isCurrent
@@ -115,7 +111,7 @@ final class ChatInputAccessoryProvider {
             if replaced {
                 hostText.begin()
                 cachedContent = key
-                let eligible = model.flatMap { ChatInputAccessoryLoomContent.eligible($0) ? $0 : nil }
+                let eligible = ChatInputAccessoryLoomContent.eligible(model) ? model : nil
                 images.thumbs.prepare(eligible, key: thumb)
                 let built = eligible.map { ChatInputAccessoryLoomContent.make($0, scale: scale, hostText: hostText, palette: theme.identity) }
                 images.quote = eligible?.quoteIcon
@@ -124,7 +120,7 @@ final class ChatInputAccessoryProvider {
                 content = built?.value ?? .string("")
             }
             let value: Value = [
-                "width": loomD(update.size.width), "height": loomD(update.size.height), "canDismiss": .bool(model != nil),
+                "width": loomD(update.size.width), "height": loomD(update.size.height), "canDismiss": true,
                 "menu": controls.menu, "hasTap": .bool(controls.hasTap), "content": content, "thumb": .string(images.thumbs.name),
                 "progress": ChatInputAccessoryLoomContent.progress(controls.progress)
             ]
@@ -202,19 +198,11 @@ final class ChatInputAccessoryProvider {
 
     private func publish() {
         guard let publication, screen.presenter != nil else { return }
-        if let model = publication.model {
-            guard publication.ready, publication.measuredWidth != nil, layoutSize.height > 0 else { return }
-            fading = model
-        } else if fading != nil {
-            fadingGeneration += 1
-            let generation = fadingGeneration
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                guard let self, self.fadingGeneration == generation, self.publication?.model == nil else { return }
-                self.fading = nil
-                self.publish()
-            }
+        guard let model = publication.model else {
+            displayed = publication
+            return
         }
-        let model = publication.model ?? fading
+        guard publication.ready, publication.measuredWidth != nil, layoutSize.height > 0 else { return }
         if screen.isAttached {
             publishedLayout = currentLayout
             publishedLayoutPublication = publication
@@ -247,7 +235,11 @@ enum ChatInputAccessoryLoomContent {
         }
     }
 
-    static func color(_ color: NSColor) -> String { ChatTextSpans.loomColor(color) }
+    private struct Facts: LoomEncodableRecord {
+        let main: String, second, third: String?, secondaryAlpha: CGFloat?
+        let lineY, lineH, left, media, cutout, width, scale, headerW, headerH, messageW, messageH: CGFloat
+        let title, text: String, pollW, pollH, quoteW, quoteH: CGFloat, poll, quote: String
+    }
 
     static func make(_ model: ChatAccessoryModel, scale: CGFloat, hostText: ChatInputAccessoryHostText, palette: Int) -> (value: Value, emojis: [String: TextInputTextCustomEmojiAttribute]) {
         guard let header = model.measuredHistoryHeader, let message = model.measuredHistoryMessage else { return (.string(""), [:]) }
@@ -262,19 +254,19 @@ enum ChatInputAccessoryLoomContent {
         let messageWidth = firstWidth ?? max(0, min(message.layout.size.width, message.constrainedWidth) - cutoutX)
         let headerSpans = model.headerSpans?.displayRecords(emojis: &emojis) ?? .list([])
         let messageSpans = model.messageSpans?.displayRecords(emojis: &emojis) ?? .list([])
-        let fields: [String: Value] = [
-            "main": .string(color(colors.main)), "second": colors.secondary.map { .string(color($0)) } ?? .null,
-            "third": colors.tertiary.map { .string(color($0)) } ?? .null, "secondaryAlpha": colors.secondary.map { loomD($0.alphaComponent) } ?? .null,
-            "lineY": loomD(model.topOffset), "lineH": loomD(lineHeight), "left": loomD(model.leftInset),
-            "media": loomD(model.mediaInset), "cutout": loomD(cutoutX), "width": loomD(model.size.width), "scale": loomD(scale),
-            "header": hostText.spans(headerSpans, field: "header", text: header, width: header.layout.size.width, palette: palette), "headerW": loomD(header.layout.size.width), "headerH": loomD(header.layout.size.height),
-            "message": hostText.spans(messageSpans, field: "message", text: message, width: messageWidth, palette: palette), "messageW": loomD(messageWidth), "messageH": loomD(message.layout.size.height),
-            "title": .string(model.headerSpans?.string ?? ""), "text": .string(model.messageSpans?.string ?? ""),
-            "pollW": loomD(pollSize.width), "pollH": loomD(pollSize.height),
-            "quoteW": loomD(quote?.backingSize.width ?? 0), "quoteH": loomD(quote?.backingSize.height ?? 0),
-            "poll": .string(poll.map { "chatAccessory:poll:\(UInt(bitPattern: ObjectIdentifier($0).hashValue))" } ?? ""),
-            "quote": .string(quote.map { "chatAccessory:quote:\(UInt(bitPattern: ObjectIdentifier($0).hashValue))" } ?? ""),
-        ]
-        return (.record(LoomRecord(fields)), emojis)
+        let facts = Facts(
+            main: ChatTextSpans.loomColor(colors.main), second: colors.secondary.map(ChatTextSpans.loomColor), third: colors.tertiary.map(ChatTextSpans.loomColor),
+            secondaryAlpha: colors.secondary?.alphaComponent, lineY: model.topOffset, lineH: lineHeight, left: model.leftInset,
+            media: model.mediaInset, cutout: cutoutX, width: model.size.width, scale: scale, headerW: header.layout.size.width, headerH: header.layout.size.height,
+            messageW: messageWidth, messageH: message.layout.size.height, title: model.headerSpans?.string ?? "", text: model.messageSpans?.string ?? "",
+            pollW: pollSize.width, pollH: pollSize.height, quoteW: quote?.backingSize.width ?? 0, quoteH: quote?.backingSize.height ?? 0,
+            poll: poll.map { "chatAccessory:poll:\(UInt(bitPattern: ObjectIdentifier($0).hashValue))" } ?? "",
+            quote: quote.map { "chatAccessory:quote:\(UInt(bitPattern: ObjectIdentifier($0).hashValue))" } ?? ""
+        )
+        guard case let .record(record) = facts.loomValue else { return (.string(""), [:]) }
+        return (.record(record.merging([
+            "header": hostText.spans(headerSpans, field: "header", text: header, width: header.layout.size.width, palette: palette),
+            "message": hostText.spans(messageSpans, field: "message", text: message, width: messageWidth, palette: palette)
+        ])), emojis)
     }
 }

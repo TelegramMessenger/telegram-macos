@@ -7,7 +7,8 @@ import InputDataUI
 import AppAnalytics
 import LoomCore
 
-public final class PrivacyRuleDraft {
+public final class PrivacyRuleDraft: LoomBoundLibrary {
+    private let images: any LoomPeerAvatarSource, media: ProfileMedia, kind: SelectivePrivacySettingsKind
     private let observe: (@escaping (Value) -> Void) -> () -> Void
     private let select: (String) -> Void
     private let exceptions: (LoomCall, String, String) -> Void
@@ -153,7 +154,19 @@ public final class PrivacyRuleDraft {
         }
     }
 
-    init(context: any AccountContextProtocol, images: any LoomPeerAvatarSource, media: ProfileMedia, kind: SelectivePrivacySettingsKind, current: SelectivePrivacySettings, callSettings: SelectivePrivacySettings?, phoneDiscoveryEnabled: Bool?, globalSettings: GlobalPrivacySettings?, updated: PrivacyRuleInput.Update?) {
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.images = images
+        screen.meta["analytics"] = .string(Self.descriptor(kind).screen.rawValue)
+    }
+
+    public func attach(_ screen: LoomScreenController) { _ = screen.hostObject("profile.media") { media } }
+
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let input: PrivacyRuleInput = arguments.native("rule") else { return nil }
+        let images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let media = ProfileMedia(context: context)
+        let (kind, current, callSettings, phoneDiscoveryEnabled, globalSettings, updated) = (input.kind, input.current, input.calls, input.discovery, input.global, input.updated)
+        (self.images, self.media, self.kind) = (images, media, kind)
         let flow = AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>(engine: context.engine)
         if let rule = Self.descriptor(kind).rule {
             flow.set(rule: rule)

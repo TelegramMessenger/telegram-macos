@@ -4,6 +4,8 @@ meta button = "WebApp.TransferData.Import"
 meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "bot.mini_app.data_transfer"
+meta avatarFont = 20
+requires account
 
 import dates from "telegram:dates"
 import ui

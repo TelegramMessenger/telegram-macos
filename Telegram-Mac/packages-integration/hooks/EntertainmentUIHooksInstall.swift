@@ -42,7 +42,7 @@ func presentStickerImageEditor(context: any AccountContextProtocol, window: Wind
         }
         guard let path = paths.first else { journey?.fail(.imageUnreadable); return }
         isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
-            guard let image = image?._cgImage else {
+            guard let image else {
                 journey?.fail(.imageUnreadable)
                 return
             }
@@ -56,14 +56,13 @@ func presentStickerImageEditor(context: any AccountContextProtocol, window: Wind
                         return doneMenu(stickerImage(url, size), close)
                     }
                 }
-                guard let controller = LoomScreens.modal("imagecanvas.cutout", context: context, state: ["allowsWholeImage": true], native: [
-                    "window": window, "image": image, "doneMenu": menu as Any,
-                    "completion": { (url: URL, size: CGSize) in completion(stickerImage(url, size)) },
-                    "presented": { () -> Void in journey?.editorShown() },
-                    "cancelled": { () -> Void in journey?.cancel() },
-                    "prepared": { (cutout: Bool) -> Void in journey?.editorApplied(mode: cutout ? .cutout : .wholeImage) },
-                    "failed": { () -> Void in journey?.blocked(.preparation) }
-                ]) else {
+                let cutout = ImageCutout(image, window: window) { completion(stickerImage($0, $1)) }
+                cutout.doneMenu = menu
+                cutout.presented = { journey?.editorShown() }
+                cutout.cancelled = { journey?.cancel() }
+                cutout.prepared = { journey?.editorApplied(mode: $0 ? .cutout : .wholeImage) }
+                cutout.failed = { journey?.blocked(.preparation) }
+                guard let controller = LoomScreens.modal("imagecanvas.cutout", context: context, state: ["allowsWholeImage": true], native: ["cutout": cutout]) else {
                     journey?.fail(.preparation)
                     presentation.end()
                     return
@@ -93,7 +92,7 @@ func presentStickerImageEditor(context: any AccountContextProtocol, window: Wind
 func installEntertainmentUIHooks() {
     var hooks = EntertainmentUIHooks(launchSendFlight: { chatInteraction, view, rect, sourceLayer, mediaId in
         guard let flight = (chatInteraction as? ChatInteraction)?.mediaSendFlight,
-              let source = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: sourceLayer) else { return }
+              let source = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: sourceLayer, isOwnLayer: sourceLayer === view.layer, capture: view.snapshotBitmap(in: rect)?.cgImage) else { return }
         flight.launch(source, mediaId: mediaId)
     })
     hooks.appendPackEmojiWithContext = { interaction, text, analyticsContext in
@@ -132,7 +131,7 @@ func installEntertainmentUIHooks() {
     AppActions.register(.forumMakeTopicEmojiPicker) { context, input in
         let (peerId, onPick) = input
         let panel = EmojiesPanel()
-        guard let emojis = EmojiesController(context, mode: .forumTopic, panel: panel) else { return nil }
+        guard let emojis = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": "forumTopic"], native: ["panel": panel]) as? LoomScreenController else { return nil }
         emojis._frameRect = NSMakeRect(0, 0, context.bindings.rootNavigation().frame.width - 40, 250)
         emojis.loadViewIfNeeded()
         let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
@@ -153,7 +152,7 @@ func installEntertainmentUIHooks() {
         let (peerId, initialIds, onPick) = input
         let panel = EmojiesPanel()
         panel.setSelectedItems(initialIds.map { .init(source: .custom($0), type: .normal) })
-        guard let created = EmojiesController(context, mode: .channelReactions, panel: panel) else { return nil }
+        guard let created = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": "channelReactions"], native: ["panel": panel]) as? LoomScreenController else { return nil }
         let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
         interactions.sendAnimatedEmoji = { sticker, _, _, _, _ in
             onPick(sticker)

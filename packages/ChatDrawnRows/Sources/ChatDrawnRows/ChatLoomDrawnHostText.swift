@@ -1,5 +1,4 @@
 import InputDataUI
-import Cocoa
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
@@ -7,6 +6,7 @@ import InlineStickerLayer
 import InputTextView
 import InputView
 import LoomCore
+import LoomTelegram
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -73,6 +73,7 @@ public struct ChatLoomDrawnTextFold {
     public var blockID: String?
     public var reveal: ChatLoomDrawnTextReveal?
     public var thinking = false
+    public var ink: PlatformColor?
 
     public init(index: Int, size: CGSize, isRevealed: Bool, canReveal: Bool, wrapped: Bool, fadeOrigin: CGFloat?, layered: Bool = false) {
         self.index = index
@@ -85,7 +86,6 @@ public struct ChatLoomDrawnTextFold {
     }
 
     public static let maskInset: CGFloat = 5
-    public static let arrowSize = CGSize(width: 10, height: 7)
 
     public var collapsed: Bool { !isRevealed }
 
@@ -93,21 +93,21 @@ public struct ChatLoomDrawnTextFold {
 
     public var record: Value {
         guard blockID != nil || canReveal || reveal != nil || thinking else { return .null }
-        let radius = canReveal ? min(4, size.width / 2, size.height / 2) : 0
-        let height: Value = canReveal ? ChatLoomDrawnRecord.number(size.height) : .null
-        return .record(LoomRecord(shape: Self.shape, values: [
-            blockID.map(Value.string) ?? .null, height, .string("q\(index)"), ChatLoomDrawnRecord.number(radius),
-            reveal.map { Value.double($0.duration) } ?? .null, reveal.map { Value.int($0.from) } ?? .null,
-            reveal.map { Value.int($0.restart) } ?? .null, reveal.map { Value.int($0.to) } ?? .null,
-            thinking ? .bool(true) : .null, ChatLoomDrawnRecord.number(size.width)
-        ]))
+        return Facts(block: blockID, k: "q\(index)", ink: canReveal ? ink.map(ChatLoomTextBubble.color) : nil,
+                     h: canReveal ? size.height : nil, w: size.width, r: canReveal ? min(4, size.width / 2, size.height / 2) : 0,
+                     rd: reveal?.duration, rf: reveal?.from, rs: reveal?.restart, rt: reveal?.to, shown: isRevealed, th: thinking ? true : nil).loomValue
     }
 
-    private static let shape = LoomShape.of(sorted: ["block", "h", "k", "r", "rd", "rf", "rs", "rt", "th", "w"])
-
-    public var arrowFrame: CGRect {
-        CGRect(x: size.width - Self.arrowSize.width - 5, y: size.height - Self.arrowSize.height - 6,
-               width: Self.arrowSize.width, height: Self.arrowSize.height)
+    private struct Facts: LoomEncodableRecord {
+        let block: String?
+        let k: String
+        let ink: String?
+        let h: Double?
+        let w, r: Double
+        let rd: Double?
+        let rf, rs, rt: Int?
+        let shown: Bool
+        let th: Bool?
     }
 
     public var fadeFrame: CGRect {
@@ -359,189 +359,54 @@ public enum ChatLoomDrawnHostText {
     }
 }
 
-final class ChatLoomDrawnTextPainter {
-    struct Quote {
-        let frame: CGRect
-        let isCode: Bool
-        let main: NSColor
-        let secondary: NSColor?
-        let tertiary: NSColor?
-        let header: LoomCoreTextBackend.LabelLayout?
-        let icon: CGImage?
-        let copy: CGImage?
-    }
-
-    let quotes: [Quote]
-    let folding: Bool
-    let quotesOverGlyphs: Bool
-    let hidesGlyphs: Bool
-    let clip: CGPath?
-    let fade: QuoteFadeInk?
-    private let arrow: (rect: CGRect, expanded: Bool)?
-    let bounds: CGRect
-
-    private init(quotes: [Quote], folding: Bool, quotesOverGlyphs: Bool, hidesGlyphs: Bool,
-                 clip: CGPath?, fade: QuoteFadeInk?, fold: ChatLoomDrawnTextFold?) {
-        self.quotes = quotes
-        self.folding = folding
-        self.quotesOverGlyphs = quotesOverGlyphs
-        self.hidesGlyphs = hidesGlyphs
-        self.clip = clip
-        self.fade = fade
-        arrow = fold.flatMap { $0.canReveal ? ($0.arrowFrame, $0.isRevealed) : nil }
-        var bounds = CGRect.null
-        for quote in quotes { bounds = bounds.union(quote.frame) }
-        if let arrow { bounds = bounds.union(arrow.rect) }
-        if let clip, !bounds.isNull { bounds = bounds.intersection(clip.boundingBox) }
-        self.bounds = bounds.isNull ? .zero : bounds
-    }
-
-    static func make(quotes blockQuotes: [TelegramTextLayout.Quote], fold: ChatLoomDrawnTextFold?) -> ChatLoomDrawnTextPainter? {
-        let folding = fold?.canReveal == true
-        let scale = System.backingScale
-        let quotes = blockQuotes.map { quote -> Quote in
-            let colors = quote.colors
-            let icon = quote.isCode ? nil : (folding ? ChatLoomDrawnTextIcons.foldingQuote : ChatLoomDrawnTextIcons.textQuote)
-            let copy = quote.header == nil ? nil : (folding ? ChatLoomDrawnTextIcons.foldingCopy(colors.main, scale: scale) : ChatLoomDrawnTextIcons.textCopy(colors.main))
-            return Quote(frame: quote.frame, isCode: quote.isCode, main: colors.main, secondary: colors.secondary, tertiary: colors.tertiary,
-                         header: quote.header, icon: icon, copy: copy)
-        }
-        let clip = fold?.clip
-        let fade = fold.flatMap { fold -> QuoteFadeInk? in
-            guard fold.canReveal, fold.collapsed, let origin = fold.fadeOrigin else { return nil }
-            return QuoteFadeInk(size: fold.fadeFrame.size, origin: origin)
-        }
-        let hidesGlyphs = fold?.hidesGlyphs == true
+enum ChatLoomDrawnTextPainter {
+    static func decoration(quotes: [TelegramTextLayout.Quote], fold: ChatLoomDrawnTextFold?) -> LoomHostTextDecoration? {
+        let clip = fold?.clip, folding = fold?.canReveal == true, hidesGlyphs = fold?.hidesGlyphs == true
         guard !quotes.isEmpty || clip != nil else { return nil }
-        return ChatLoomDrawnTextPainter(quotes: quotes, folding: folding, quotesOverGlyphs: folding && fold?.layered != true,
-                                        hidesGlyphs: hidesGlyphs, clip: clip, fade: fade, fold: fold)
-    }
-
-    var decoration: LoomHostTextDecoration {
-        let cost = 512 + quotes.count * 256
-        return LoomHostTextDecoration(bounds: bounds, cost: cost) { [self] ctx, pass, glyphs in
-            self.draw(ctx, pass: pass, glyphs: glyphs)
+        let quotesOverGlyphs = folding && fold?.layered != true
+        let fade = fold.flatMap { fold in fold.collapsed && folding ? fold.fadeOrigin.flatMap { QuoteFadeInk(size: fold.fadeFrame.size, origin: $0) } : nil }
+        var bounds = quotes.reduce(CGRect.null) { $0.union($1.frame) }
+        let blocks = CaptionBlocksInk(quotes: quotes, size: CGSize(width: bounds.maxX, height: bounds.maxY), dimsCode: folding, headerColor: presentation.contentFilter.apply)
+        if let clip, !bounds.isNull { bounds = bounds.intersection(clip.boundingBox) }
+        return LoomHostTextDecoration(bounds: bounds.isNull ? .zero : bounds, cost: 512 + quotes.count * 256) { context, pass, glyphs in
+            func drawBlocks() {
+                guard pass == .full else { return }
+                context.saveGState()
+                context.setAllowsFontSmoothing(abs(context.ctm.a) <= 1)
+                blocks?.ink.draw(in: context, dirtyRect: context.boundingBoxOfClipPath, flipped: true)
+                context.restoreGState()
+            }
+            context.saveGState()
+            if let clip {
+                context.addPath(clip)
+                context.clip()
+            }
+            if !quotesOverGlyphs { drawBlocks() }
+            if let fade {
+                context.saveGState()
+                context.clip(to: fade.rect)
+                context.beginTransparencyLayer(auxiliaryInfo: nil)
+                glyphs()
+                context.setBlendMode(.destinationIn)
+                fade.ink.draw(in: context, dirtyRect: context.boundingBoxOfClipPath, flipped: true)
+                context.endTransparencyLayer()
+                context.restoreGState()
+            } else if !hidesGlyphs {
+                glyphs()
+            }
+            if quotesOverGlyphs { drawBlocks() }
+            context.restoreGState()
         }
-    }
-
-    func draw(_ ctx: CGContext, pass: LoomHostTextDecoration.Pass, glyphs: () -> Void) {
-        let full = pass == .full
-        ctx.saveGState()
-        if let clip {
-            ctx.addPath(clip)
-            ctx.clip()
-        }
-        if full, !quotesOverGlyphs {
-            for quote in quotes { drawQuote(quote, in: ctx) }
-        }
-        if let fade {
-            ctx.saveGState()
-            ctx.clip(to: fade.rect)
-            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-            glyphs()
-            ctx.setBlendMode(.destinationIn)
-            fade.ink.draw(in: ctx, dirtyRect: ctx.boundingBoxOfClipPath, flipped: true)
-            ctx.endTransparencyLayer()
-            ctx.restoreGState()
-        } else if !hidesGlyphs {
-            glyphs()
-        }
-        if full, quotesOverGlyphs {
-            for quote in quotes { drawQuote(quote, in: ctx) }
-        }
-        if full, let arrow, let quote = quotes.first {
-            let rect = arrow.rect
-            ctx.translateBy(x: rect.minX, y: arrow.expanded ? rect.maxY : rect.minY)
-            if arrow.expanded { ctx.scaleBy(x: 1, y: -1) }
-            Self.drawArrow(color: quote.main, size: rect.size, in: ctx)
-        }
-        ctx.restoreGState()
-    }
-
-    private static func drawArrow(color: NSColor, size: CGSize, in ctx: CGContext) {
-        ctx.setStrokeColor(color.cgColor)
-        ctx.setLineWidth(1.5)
-        ctx.setLineCap(.round)
-        ctx.setLineJoin(.round)
-        ctx.move(to: .zero)
-        ctx.addLine(to: CGPoint(x: size.width / 2, y: size.height - 2))
-        ctx.addLine(to: CGPoint(x: size.width - 1, y: 1))
-        ctx.strokePath()
-    }
-
-    private static let radius: CGFloat = 3
-    private static let lineWidth: CGFloat = 3
-
-    private func drawQuote(_ quote: Quote, in ctx: CGContext) {
-        let blockColor = quote.isCode ? quote.tertiary ?? quote.main : quote.main
-        let background: NSColor
-        if quote.isCode {
-            background = folding ? blockColor.darker(amount: 0.5).withAlphaComponent(0.5) : blockColor.withAlphaComponent(0.25)
-        } else {
-            background = blockColor.withAlphaComponent(0.1)
-        }
-        ctx.setFillColor(background.cgColor)
-        ctx.addPath(CGPath(roundedRect: quote.frame, cornerWidth: Self.radius, cornerHeight: Self.radius, transform: nil))
-        ctx.fillPath()
-        drawChrome(quote, in: ctx)
-    }
-
-    private func drawChrome(_ quote: Quote, in ctx: CGContext) {
-        let frame = quote.frame
-        ctx.setFillColor(quote.main.cgColor)
-        if let icon = quote.icon {
-            let size = icon.backingSize
-            let rect = CGRect(origin: CGPoint(x: frame.maxX - 4.0 - size.width, y: frame.minY + 4.0), size: size)
-            ctx.saveGState()
-            ctx.translateBy(x: rect.midX, y: rect.midY)
-            ctx.scaleBy(x: 1.0, y: -1.0)
-            ctx.translateBy(x: -rect.midX, y: -rect.midY)
-            ctx.clip(to: rect, mask: icon)
-            ctx.fill(rect)
-            ctx.restoreGState()
-        }
-        ctx.saveGState()
-        LoomHostTextLayout.drawQuoteBar(ctx, frame: frame, radius: Self.radius, lineWidth: Self.lineWidth, tint: quote.main.cgColor,
-                                        secondary: quote.secondary?.cgColor, tertiary: quote.tertiary?.cgColor)
-        ctx.restoreGState()
-        guard let header = quote.header else { return }
-        ctx.saveGState()
-        let headerFrame = ChatLoomDrawnHostText.codeHeaderFrame(frame)
-        ctx.setFillColor(quote.main.withAlphaComponent(0.2).cgColor)
-        ctx.beginPath()
-        ctx.addPath(LoomImageOptions(topLeft: Self.radius, topRight: Self.radius, bottomLeft: 0, bottomRight: 0).cornerPath(in: headerFrame))
-        ctx.fillPath()
-        let filter = presentation.contentFilter
-        header.drawFirstLine(in: ctx, at: CGPoint(x: frame.minX + 8, y: frame.minY + (headerFrame.height - header.size.height) / 2 - 1),
-                             filter: filter.isIdentity ? nil : .init(id: filter, applyBGRA: filter.applyBGRA))
-        ctx.restoreGState()
-        if let copy = quote.copy {
-            let size = copy.backingSize
-            ctx.draw(copy, in: CGRect(origin: NSMakePoint(frame.width - size.width - 3, frame.minY + (headerFrame.height - size.height) / 2), size: size))
-        }
-    }
-}
-
-enum ChatLoomDrawnTextIcons {
-    static let textQuote: CGImage? = TelegramVectorIcons.named("Icon_Quote")?.precomposed(flipVertical: false)
-    static let foldingQuote: CGImage? = TelegramThemeHooks.shared.image(.iconQuote).precomposed(flipVertical: false)
-
-    static func textCopy(_ color: NSColor) -> CGImage? {
-        TelegramVectorIcons.named("Icon_CopyCode")?.precomposed(color, flipVertical: true)
-    }
-
-    static func foldingCopy(_ color: NSColor, scale: CGFloat) -> CGImage? {
-        TelegramThemeHooks.shared.image(.iconCopyCode).precomposed(color, flipVertical: true, scale: scale)
     }
 }
 
 public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
     private enum Source {
-        case emoji(TextInputTextCustomEmojiAttribute, textColor: NSColor, policy: LottiePlayPolicy, checkStatus: Bool)
+        case emoji(TextInputTextCustomEmojiAttribute, textColor: PlatformColor, policy: LottiePlayPolicy, checkStatus: Bool)
         case avatar(EnginePeer)
-        case bundleImage(LocalBundleResource, NSColor?)
+        case bundleImage(LocalBundleResource, PlatformColor?)
         case topic(ForumTopicIconResource)
-        case sticker(TelegramMediaFile, textColor: NSColor, tint: NSColor?)
+        case sticker(TelegramMediaFile, textColor: PlatformColor, tint: PlatformColor?)
     }
 
     public static let prefix = "chathost:"
@@ -570,7 +435,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
         return self
     }
 
-    public static func register(_ item: InlineStickerItem, textColor: NSColor, policy override: LottiePlayPolicy? = nil,
+    public static func register(_ item: InlineStickerItem, textColor: PlatformColor, policy override: LottiePlayPolicy? = nil,
                          tag: String? = nil, checkStatus: Bool = false) -> String? {
         let id: String
         let source: Source
@@ -600,13 +465,13 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
         return store(source, id: id)
     }
 
-    public static func bundle(_ file: TelegramMediaFile, tint: NSColor? = nil) -> String? {
+    public static func bundle(_ file: TelegramMediaFile, tint: PlatformColor? = nil) -> String? {
         guard file.mimeType == "bundle/jpeg", let resource = file.resource as? LocalBundleResource,
               let icon = TelegramVectorIcons.named(resource.name), icon.size.width > 0, icon.size.height > 0 else { return nil }
         return bundle(resource, tint: tint ?? resource.color)
     }
 
-    private static func bundle(_ resource: LocalBundleResource, tint: NSColor?) -> String {
+    private static func bundle(_ resource: LocalBundleResource, tint: PlatformColor?) -> String {
         store(.bundleImage(resource, tint), id: "\(prefix)bundle:\(resource.name):\(tint.map(key) ?? "-"):\(resource.resize)")
     }
 
@@ -648,8 +513,8 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
         return id
     }
 
-    private static func key(_ color: NSColor) -> String {
-        guard let rgb = color.usingColorSpace(.sRGB) else { return color.description }
+    private static func key(_ color: PlatformColor) -> String {
+        let rgb = color.sRGB
         return String(format: "%.4f,%.4f,%.4f,%.4f", rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent)
     }
 
@@ -695,7 +560,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
                                      font: .avatar(size.height / 3 + 3), genCap: true, synchronousLoad: false) |> map { $0.0 }
         case let .topic(resource):
             let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, scale: scale)
-            signal = makeTopicIcon(resource.title, bgColors: resource.bgColors, strokeColors: resource.strokeColors)
+            signal = makeTopicIcon(resource.title, resource.iconColor)
                 |> map { $0.execute(arguments, $0.data)?.makeImage() }
         case let .sticker(file, textColor, tint):
             guard let context else { return nil }
@@ -731,29 +596,32 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
         }
         guard let source = registered, let context else { return nil }
         guard case let .emoji(emoji, textColor, policy, checkStatus) = source else { return nil }
-        return ChatLoomDrawnEmojiMedia(emoji: emoji, size: size, textColor: textColor, policy: policy, checkStatus: checkStatus, fitContents: fitContents, context: context)
+        return LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size,
+                                                        playPolicy: policy, checkStatus: checkStatus, textColor: textColor, fitContents: fitContents)) {
+            [weak context] in context?.isLite(.emoji) == false
+        }
     }
 }
 
-private final class ChatLoomBundleMedia: LoomInlineMedia, LoomHostedLayer {
-    let layer: CALayer = SimpleLayer()
+private final class ChatLoomBundleMedia: LoomHostedArtwork {
     private let artwork = SimpleLayer()
     private let natural: CGSize
     private let resize: Bool
 
-    init?(resource: LocalBundleResource, tint: NSColor?, size: CGSize) {
+    init?(resource: LocalBundleResource, tint: PlatformColor?, size: CGSize) {
         guard let icon = TelegramVectorIcons.named(resource.name), icon.size.width > 0, icon.size.height > 0 else { return nil }
         natural = icon.size
         resize = resource.resize
+        super.init(playsMedia: false)
         layer.masksToBounds = true
         layer.addSublayer(artwork)
         if let tint {
             let mask = SimpleLayer()
-            mask.contents = icon
+            mask.contents = icon.nsImage
             artwork.backgroundColor = tint.cgColor
             artwork.mask = mask
         } else {
-            artwork.contents = icon
+            artwork.contents = icon.nsImage
         }
         layout(size, scale: System.backingScale)
     }
@@ -766,44 +634,18 @@ private final class ChatLoomBundleMedia: LoomInlineMedia, LoomHostedLayer {
         artwork.mask?.contentsScale = scale
     }
 
-    func hosted(in view: NSView?) {}
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         layout(size, scale: scale)
     }
 }
 
-private final class ChatLoomDrawnEmojiMedia: LoomInlineMedia, LoomHostedLayer {
-    private let sticker: InlineStickerItemLayer
-    private weak var context: (any AccountContextProtocol)?
-
-    var layer: CALayer { sticker }
-
-    init(emoji: TextInputTextCustomEmojiAttribute, size: CGSize, textColor: NSColor, policy: LottiePlayPolicy, checkStatus: Bool, fitContents: Bool, context: any AccountContextProtocol) {
-        self.context = context
-        sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size, playPolicy: policy, checkStatus: checkStatus, textColor: textColor, fitContents: fitContents)
-        sticker.isPlayable = false
-    }
-
-    var playsMedia: Bool { true }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
-
-    func setPlayable(_ playable: Bool) {
-        sticker.isPlayable = playable && context?.isLite(.emoji) == false
-    }
-
-    func hosted(in view: NSView?) {
-        sticker.superview = view
-    }
-}
-
 enum ChatLoomDrawnTypingDots {
-    private static let shape = LoomShape.of(sorted: ["color", "h", "start", "w", "x", "y"])
+    private struct Facts: Encodable {
+        let color: String
+        let start: Double
+    }
 
-    static func value(frame: CGRect, color: NSColor, start: CFTimeInterval = 0) -> Value {
-        .record(LoomRecord(shape: shape, values: [
-            ChatLoomDrawnRecord.color(color), ChatLoomDrawnRecord.number(frame.height), .double(start),
-            ChatLoomDrawnRecord.number(frame.width), ChatLoomDrawnRecord.number(frame.minX), ChatLoomDrawnRecord.number(frame.minY)
-        ]))
+    static func value(frame: CGRect, color: PlatformColor, start: CFTimeInterval = 0) -> Value {
+        ChatLoomDrawnRecord.placed(frame, Facts(color: ChatLoomTextBubble.color(color), start: start))
     }
 }

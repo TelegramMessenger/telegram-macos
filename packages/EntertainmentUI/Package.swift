@@ -13,6 +13,7 @@ let package = Package(
         .package(path: "../TelegramContext"), .package(path: "../TelegramUtils"), .package(path: "../LottiePlayer"),
         .package(path: "../TelegramMedia"), .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"),
         .package(path: "../FeatureNavigation"), .package(path: "../ChatModeTypes"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(name: "PickerHitTest"),
@@ -21,10 +22,10 @@ let package = Package(
             "PickerHitTest", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
             "TelegramContext", "TelegramUtils", "LottiePlayer", "TelegramMedia", "InlineStickerLayer", "InputDataUI",
             "FeatureNavigation", "ChatModeTypes", .product(name: "ChatPermissions", package: "ChatModeTypes"),
-            .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
+            .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "EntertainmentUITests", dependencies: [
-            "EntertainmentUI", "SharedCore", "TelegramContext", "TelegramUtils", "AppAnalytics", "ChatModeTypes",
+            "EntertainmentUI", "SharedCore", "TelegramContext", "TelegramUtils", "AppAnalytics", "ChatModeTypes", .product(name: "LoomAppKit", package: "LoomAppKit"),
         ]),
     ]
 )

@@ -169,10 +169,7 @@ public func showChatExportModal(context: any AccountContextProtocol, peer: Peer)
     if presentRunningExport() {
         return
     }
-    var state = ChatExportLoomScreens.initialState
-    state["peerId"] = .int(Int(peer.id.toInt64()))
-    state["peerTitle"] = .string(peer.displayTitle)
-    LoomScreens.open("chat.export", context: context, state: state, presentation: .modal)
+    LoomScreens.open("chat.export", context: context, state: ChatExportLoomScreens.initialState, presentation: .modal, onResult: { ChatExportLoomScreens.exportChat(context, peer: peer, $0) })
 }
 
 public func chatExportMenuTitle() -> String {
@@ -326,7 +323,7 @@ public func showFullExportModal(context: any AccountContextProtocol) {
     if presentRunningExport() {
         return
     }
-    LoomScreens.open("export.account", context: context, state: ChatExportLoomScreens.initialState, presentation: .modal)
+    LoomScreens.open("export.account", context: context, state: ChatExportLoomScreens.initialState, presentation: .modal, onResult: { ChatExportLoomScreens.exportAccount(context, $0) })
 }
 
 enum ExportProgress {
@@ -341,7 +338,7 @@ enum ExportProgress {
 
     static func chatState(_ update: ChatExportUpdate?, peerTitle: String, downloadsMedia: Bool, password: String?) -> Value {
         var state: [String: Value] = [
-            "ready": true, "peerTitle": .string(peerTitle), "downloadsMedia": .bool(downloadsMedia), "password": .bool(password != nil), "secret": .string(password ?? ""),
+            "peerTitle": .string(peerTitle), "downloadsMedia": .bool(downloadsMedia), "secret": password.map(Value.string) ?? .null,
         ]
         switch update {
         case let .progress(processed, total, _, media):
@@ -364,7 +361,7 @@ enum ExportProgress {
 
     static func fullState(_ update: FullExportUpdate?, downloadsMedia: Bool, password: String?) -> Value {
         var state: [String: Value] = [
-            "ready": true, "downloadsMedia": .bool(downloadsMedia), "password": .bool(password != nil), "secret": .string(password ?? ""),
+            "downloadsMedia": .bool(downloadsMedia), "secret": password.map(Value.string) ?? .null,
         ]
         switch update {
         case let .progress(progress):
@@ -407,9 +404,8 @@ private extension FullExportSession {
 }
 
 private func progressScreen(_ id: String, context: any AccountContextProtocol, current: Value, updates: Signal<Value, NoError>, result: @escaping (Value) -> Void) -> LoomScreenModal? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
     let subscription = MetaDisposable()
-    guard let controller = LoomScreens.make(.bundled(id: id, bundle: .module), environment: environment, account: context, state: ["data": current], onResult: result, onClose: { subscription.dispose() }) as? LoomScreenModal else { return nil }
+    guard let controller = LoomScreens.modal(id, context: context, state: ["data": current], onResult: result, onClose: subscription.dispose) else { return nil }
     subscription.set((updates |> deliverOnMainQueue).start(next: { [weak controller] data in
         controller?.screen.set("data", data)
         controller?.screen.handle("change", [.string("data")])

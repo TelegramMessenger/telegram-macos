@@ -1,6 +1,7 @@
 import Cocoa
+import LoomAppKit
 import InputDataUI
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 
 final class PeerMediaLoomProfileScroll {
     private var observations: [ObjectIdentifier: () -> Void] = [:]
@@ -54,16 +55,15 @@ final class PeerMediaLoomProfileScroll {
         }
         let frame = NSRect(x: 0, y: top, width: view.frame.width, height: max(0, view.frame.height - top))
         guard layer.mask?.frame != frame else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let mask = layer.mask ?? CALayer()
-        mask.backgroundColor = NSColor.black.cgColor
-        mask.cornerRadius = PeerMediaProfilePageLayout.cornerRadius
-        mask.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        mask.frame = frame
-        if layer.mask == nil {
-            layer.mask = mask
+        withoutLayerActions {
+            let mask = layer.mask ?? CALayer()
+            mask.backgroundColor = PlatformColor.black.cgColor
+            mask.cornerRadius = PeerMediaProfilePageLayout.cornerRadius
+            mask.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            mask.frame = frame
+            if layer.mask == nil {
+                layer.mask = mask
+            }
         }
-        CATransaction.commit()
     }
 }

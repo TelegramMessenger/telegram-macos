@@ -158,7 +158,7 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
     }
 
     private func send(_ shortcut: KeyboardShortcut, to window: Window) throws {
-        let event = try XCTUnwrap(SettingsTestEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shortcut.modifiers, timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: shortcut.key.rawValue) as? SettingsTestEvent)
+        let event = try XCTUnwrap(SettingsTestEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: shortcut.modifiers.rawValue), timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: shortcut.key.rawValue) as? SettingsTestEvent)
         event.target = window
         window.sendEvent(event)
     }

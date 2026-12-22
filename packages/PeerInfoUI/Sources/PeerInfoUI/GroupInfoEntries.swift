@@ -1,12 +1,12 @@
 import ChatPermissions
-import ChatCore
+import ChatCore; import ChatModeTypes
 import Foundation
 import Postbox
 import TelegramCore
 
 import SwiftSignalKit
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import LoomUI; import FoundationUtils
 import InAppSettings
 import InputDataUI
 import LoomCore
@@ -84,7 +84,7 @@ private func loadOptionalPeer(_ peerId: PeerId?, context: any AccountContextProt
 }
 
 private func prepareChatAndInfo<Context: AccountContextProtocol>(peer: Peer, context: Context, navigation: LoomNavigationHost, beforeLoading: () -> Void = {}, completion: @escaping (LoomNavigationHost?, LoomScreenHost, LoomScreenHost) -> Void) {
-    var chat: LoomScreenHost? = PeerInfoUIHooks.shared.makeChatController(context, peer.id, nil)
+    var chat: LoomScreenHost? = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))]) as? LoomScreenController
     beforeLoading()
     chat!.navigationController = navigation
     chat!.loadViewIfNeeded(navigation.bounds)
@@ -105,21 +105,20 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
 
     func visibilitySetup() {
         manageStep?(.changeType)
-        guard let setup = AppActions.perform(.peerInfoMakeChannelVisibilityController, context, (peerId, false, linksManager.raw)) ?? nil else { return }
-        let context = self.context
-        let signal = setup.onComplete |> take(1) |> mapToSignal { loadOptionalPeer($0, context: context) } |> deliverOnMainQueue
-        visibilitySetupDisposable.set(signal.start(next: { [weak self, weak page = setup.controller] peer in
-            if let peer { self?.changeControllers(peer) }
-            page?.navigationController?.back()
-        }))
-        pushViewController(setup.controller)
+        guard let page = LoomScreens.controller("channel.visibility", context: context, state: ["peerId": .string(String(peerId.toInt64())), "isChannel": false, "canOpenLink": .bool(linksManager.raw != nil)]) as? LoomScreenController else { return }
+        page.onResult = { [weak self, weak page] result in
+            guard let self else { return }
+            self.visibilitySetupDisposable.set((loadOptionalPeer(Int64(result.text).map(PeerId.init), context: self.context) |> deliverOnMainQueue).start(next: { [weak self, weak page] peer in
+                if let peer { self?.changeControllers(peer) }
+                page?.navigationController?.back()
+            }))
+        }
+        pushViewController(page)
     }
 
-    func openReactions(allowedReactions: PeerAllowedReactions?, availableReactions: AvailableReactions?) {
+    func openReactions(allowedReactions: PeerAllowedReactions?) {
         manageStep?(.openReactions)
-        if let controller = AppActions.perform(.peerInfoMakeGroupReactionsSettingsController, context, (peerId, allowedReactions, availableReactions)) {
-            pushViewController(controller)
-        }
+        pushLoomScreen("peerinfo.reactions", state: ["peer": .string(String(peerId.toInt64()))], native: ["allowed": allowedReactions as Any])
     }
 
     private func changeControllers(_ peer: Peer?) {
@@ -141,7 +140,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         let pendingWork = PeerInfoWork.current
         let report = PeerInfoUIHooks.shared.selectReportReason(context) |> map { value -> (LoomScreenHost?, ReportReasonValue) in
             if case .fake = value.reason { return (nil, value) }
-            return (PeerInfoUIHooks.shared.makeChatController(context, peerId, .selectToReport(reason: value)), value)
+            return (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["action": ChatInitialAction.selectToReport(reason: value) as Any]) as? LoomScreenController, value)
         } |> deliverOnMainQueue
         reportPeerDisposable.set(report.start(next: { [weak self] controller, value in
             if let controller {
@@ -161,10 +160,14 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
     func preHistorySetup() {
         manageStep?(.toggleHistoryVisible)
         let context = self.context
-        let complete: (PeerId?) -> Void = { [weak self] resultPeerId in
+        var complete: ((PeerId?) -> Void)? = { [weak self] resultPeerId in
             _ = (loadOptionalPeer(resultPeerId, context: context) |> deliverOnMainQueue).start(next: { [weak self] in self?.changeControllers($0) })
         }
-        pushLoomScreen("peerinfo.prehistory", native: ["peerId": peerId, "complete": complete])
+        pushLoomScreen("peerinfo.prehistory", state: ["group": .bool(peerId.namespace == Namespaces.Peer.CloudGroup)], native: ["peerId": peerId]) { result in
+            let finish = complete
+            complete = nil
+            finish?(PeerId(loomArgument: result))
+        }?.onDeinit = { complete?(nil) }
     }
 
     func openForumSettings(_ limit: TopicsLimitedReason?) {
@@ -176,15 +179,16 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         manageStep?(.toggleForum)
         let upgrade = upgradeToSupergroup()
         weak var settings: LoomScreenHost?
-        let upgraded: (PeerId) -> Void = { [weak navigation = pullNavigation()] peerId in
+        guard let navigation = pullNavigation() else { return }
+        let upgraded: (PeerId) -> Void = { [weak navigation] peerId in
             guard let navigation, let settings, navigation.controller === settings else { return }
             upgrade(peerId) { [weak navigation] in
                 if let navigation { LoomScreens.open(settings, in: navigation, animated: false, style: ViewControllerStyle.none) }
             }
         }
-        settings = pushLoomScreen("forum.settings", state: ["peerId": .string(String(peerId.toInt64()))]) { value in
+        settings = LoomScreens.open("forum.settings", context: context, state: ["peerId": .string(String(peerId.toInt64()))], presentation: .push, navigation: navigation, onResult: { value in
             if let id = Int64(value.text) { upgraded(PeerId(id)) }
-        }
+        }) as? LoomScreenHost
     }
 
     func blacklist() {
@@ -300,7 +304,7 @@ struct GroupInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
         case peerId(value: String)
         case balance(stars: String, canSeeStars: Bool)
         case groupTypeSetup, inviteLinks, requests, linkedChannel
-        case reactions(text: String, allowedReactions: PeerAllowedReactions?, availableReactions: AvailableReactions?)
+        case reactions(text: String, allowedReactions: PeerAllowedReactions?)
         case welcomeMessages
         case color(peer: PeerEquatable)
         case groupAboutDescription, groupStickerset, preHistory
@@ -345,8 +349,8 @@ struct GroupInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
         case .groupAboutDescription:
             return PeerInfoEditFooterItem(initialSize, stableId: sid, kind: .aboutFooter, text: editorTitle, viewType: viewType)
         case .groupTypeSetup: return editorAction(initialSize, arguments.visibilitySetup)
-        case let .reactions(text, allowedReactions, availableReactions):
-            return editorAction(initialSize, { arguments.openReactions(allowedReactions: allowedReactions, availableReactions: availableReactions) }, type: .nextContext(text))
+        case let .reactions(text, allowedReactions):
+            return editorAction(initialSize, { arguments.openReactions(allowedReactions: allowedReactions) }, type: .nextContext(text))
         case .linkedChannel: return editorAction(initialSize, arguments.setupDiscussion)
         case .groupStickerset: return editorAction(initialSize, arguments.setGroupStickerset)
         case .permissions: return editorAction(initialSize, arguments.blacklist)
@@ -453,7 +457,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         case "color": return channel.map { .color(peer: PeerEquatable(peer: $0)) }
         case "reactions":
             let allowed = (cachedGroup?.reactionSettings.knownValue ?? cachedChannel?.reactionSettings.knownValue)?.allowedReactions
-            return .reactions(text: peerInfoReactionTitle(allowed, availableReactions: availableReactions), allowedReactions: allowed, availableReactions: availableReactions)
+            return .reactions(text: peerInfoReactionTitle(allowed, availableReactions: availableReactions), allowedReactions: allowed)
         case "welcomeMessages": return .welcomeMessages
         case "inviteLinks": return .inviteLinks
         case "requests": return .requests

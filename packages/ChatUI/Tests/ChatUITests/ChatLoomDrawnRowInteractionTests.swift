@@ -1,4 +1,6 @@
 import AppKit
+import LoomCompiler
+import LoomUI
 import InlineStickerLayer
 import SwiftSignalKit
 import XCTest
@@ -16,7 +18,7 @@ final class ChatLoomDrawnRowInteractionTests: XCTestCase {
     }
 
     private func textLayout(_ string: String, link: NSRange? = nil, date: NSRange? = nil) -> TelegramTextLayout {
-        let text = NSMutableAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black])
+        let text = NSMutableAttributedString(string: string, attributes: [.font: LoomFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black])
         if let link { text.addAttribute(.link, value: "inapp://target", range: link) }
         if let date { text.addAttribute(TextInputAttributes.formattedDate, value: TextViewFormattedDateData(text: "date", date: 1000), range: date) }
         return TelegramTextLayout(text, width: 300)
@@ -28,9 +30,9 @@ final class ChatLoomDrawnRowInteractionTests: XCTestCase {
         }
     }
 
-    private func previewWindow() -> (NSWindow, NSView) {
+    private func previewWindow() throws -> (NSWindow, LoomView) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.borderless], backing: .buffered, defer: true)
-        let host = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        let host = try LoomView(document: LoomCompiler.compile("VStack {}"))
         window.contentView = host
         return (window, host)
     }
@@ -70,7 +72,7 @@ final class ChatLoomDrawnRowInteractionTests: XCTestCase {
     }
 
     func testLongHoverOpensPreviewAndCancellationOrStaleRowBlocksIt() throws {
-        let (window, host) = previewWindow()
+        let (window, host) = try previewWindow()
         defer { window.contentView = nil }
         let interaction = ChatLoomDrawnRowInteraction()
         let body = textLayout("open the link now", link: NSRange(location: 9, length: 4))
@@ -104,7 +106,7 @@ final class ChatLoomDrawnRowInteractionTests: XCTestCase {
 
     func testTooltipsAnswerForEveryTipOfTheHoveredRow() throws {
         let interaction = ChatLoomDrawnRowInteraction()
-        let host = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        let host = try LoomView(document: LoomCompiler.compile("VStack {}"))
         interaction.tooltipText = { "date \($0)" }
         let time = CGRect(x: 250, y: 70, width: 40, height: 16)
         let tips = [time, CGRect(x: 40, y: 8, width: 80, height: 16), .zero]
@@ -112,10 +114,10 @@ final class ChatLoomDrawnRowInteractionTests: XCTestCase {
         let installed = try XCTUnwrap(interaction.tooltip)
         XCTAssertEqual(installed.key, 7)
         XCTAssertEqual(installed.tips, Array(tips.prefix(2)))
-        XCTAssertEqual(interaction.view(host, stringForToolTip: installed.tags[0], point: NSPoint(x: 260, y: 75), userData: nil), "date 7")
-        XCTAssertEqual(interaction.view(NSView(), stringForToolTip: installed.tags[0], point: .zero, userData: nil), "")
+        XCTAssertEqual(installed.shown.text(), "date 7")
+        XCTAssertTrue(installed.shown.responds(to: NSSelectorFromString("view:stringForToolTip:point:userData:")))
         interaction.hover(key: 7, tips: tips, in: host)
-        XCTAssertEqual(interaction.tooltip?.tags, installed.tags)
+        XCTAssertTrue(interaction.tooltip?.shown === installed.shown)
         interaction.hover(key: 8, tips: [time.offsetBy(dx: 0, dy: -40)], in: host)
         XCTAssertEqual(interaction.tooltip?.key, 8)
         interaction.hover(key: 8, tips: [.zero], in: host)
@@ -127,14 +129,14 @@ final class ChatLoomDrawnRowInteractionTests: XCTestCase {
 
     func testLinkProgressSpinnerBindingAndTapCancellation() throws {
         let frame = CGRect(x: 10, y: 4, width: 60, height: 16)
-        for part in [Progress.Part.text(frame, color: .blue), .block(frame, color: .blue), .button(frame, color: .blue)] {
+        for part in [Progress.Part.text(frame, color: PlatformColor(0x0000ff)), .block(frame, color: PlatformColor(0x0000ff)), .button(frame, color: PlatformColor(0x0000ff))] {
             guard case let .record(value)? = Progress.value(part, motion: true) else { return XCTFail("missing record") }
-            XCTAssertTrue(value["x"]?.asDouble == 10 && value["w"]?.asDouble == 60 && value["m"] == .bool(true) && value["tint"] == ChatLoomDrawnRecord.color(NSColor.blue))
+            XCTAssertTrue(value["x"]?.asDouble == 10 && value["w"]?.asDouble == 60 && value["m"] == .bool(true) && value["tint"] == ChatLoomDrawnRecord.color(PlatformColor(0x0000ff)))
             guard case let .record(still)? = Progress.value(part, motion: false) else { return XCTFail("missing still") }
             XCTAssertEqual(still["m"], .bool(false))
         }
-        XCTAssertNil(Progress.value(.text(.zero, color: .blue), motion: true))
-        XCTAssertNil(Progress.value(.block(.zero, color: .blue), motion: true))
+        XCTAssertNil(Progress.value(.text(.zero, color: PlatformColor(0x0000ff)), motion: true))
+        XCTAssertNil(Progress.value(.block(.zero, color: PlatformColor(0x0000ff)), motion: true))
 
         var states = [Bool]()
         let binding = LoomSpinnerBinding { states.append($0) }
@@ -146,7 +148,7 @@ final class ChatLoomDrawnRowInteractionTests: XCTestCase {
         XCTAssertEqual(states, [true, false])
 
         let native = ChatLoomDrawnRowNative()
-        let part = Progress.Part.block(CGRect(x: 0, y: 0, width: 100, height: 40), color: .red)
+        let part = Progress.Part.block(CGRect(x: 0, y: 0, width: 100, height: 40), color: PlatformColor(0xff0000))
         let first = native.startLinkTap(key: 1, part: part)
         XCTAssertTrue(native.linkTap?.key == 1 && native.linkTap?.shown == false)
         var disposed = false

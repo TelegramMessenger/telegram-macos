@@ -130,7 +130,6 @@ on format(input) {
     else if input.kind == "ringtone" { output = ringtoneAction(input) }
     else if input.kind == "ringtoneFeedback" { output = l10n(input.removed ? "Chat.Context.SaveRingtone.RemoveSuccess" : "Chat.Context.SaveRingtone.AddSuccess") }
     else if input.kind == "downloadFeedback" { output = l10n(input.local ? "Gallery.Context.Alert.Downloaded" : "Gallery.Context.Alert.Downloading") }
-    else if input.kind == "forwardTitle" { output = forwardTitle(input) }
     else if input.kind == "forward" { output = forwardMenu(input) }
     else if input.kind == "folder" { output = map(input.peers, peer => recipient(peer)) }
     else if input.kind == "media" { output = mediaMenu(input) }

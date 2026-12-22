@@ -1,8 +1,7 @@
-import Foundation
+import Foundation; import LoomAppKit
 import FeatureNavigation
-import CoreGraphics
 import AppAnalytics
-import LoomAppKit
+import LoomUI
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -111,22 +110,6 @@ public extension AppAction where Input == (LoomNavigationHost?, ChatLocation, Ch
     static var chatListNavigateToChat: Self { .init("chatList.navigateToChat") }
 }
 
-public extension AppAction where Input == (ChatLocation, ChatMode, Atomic<ChatLocationContextHolder?>?), Output == LoomScreenHost {
-    static var chatListMakeChatControllerWithMode: Self { .init("chatList.makeChatControllerWithMode") }
-}
-
-public extension AppAction where Input == ChatLocation, Output == LoomScreenHost {
-    static var chatListMakeChatAdditionController: Self { .init("chatList.makeChatAdditionController") }
-}
-
-public extension AppAction where Input == (ChatLocation, ChatFocusTarget?, ChatInitialAction?), Output == LoomScreenHost {
-    static var chatListMakeChatAdditionControllerWithFocus: Self { .init("chatList.makeChatAdditionControllerWithFocus") }
-}
-
-public extension AppAction where Input == (ChatLocation, ChatMode), Output == LoomScreenHost {
-    static var chatListMakeChatAdditionControllerWithMode: Self { .init("chatList.makeChatAdditionControllerWithMode") }
-}
-
 
 public extension AppAction where Input == EngineChatList.Group, Output == Void {
     static var chatListSetAnimateGroupNextTransition: Self { .init("chatList.setAnimateGroupNextTransition") }
@@ -180,14 +163,6 @@ public extension AppAction where Input == PeerId, Output == Int32? {
 
 public extension AppAction where Input == Void, Output == LoomNavigationHost {
     static var chatListMainEffectiveNavigation: Self { .init("chatList.mainEffectiveNavigation") }
-}
-
-public extension AppAction where Input == PeerId, Output == LoomScreenHost {
-    static var chatListMakeCreateForumTopicController: Self { .init("chatList.makeCreateForumTopicController") }
-}
-
-public extension AppAction where Input == (PeerId, MessageHistoryThreadData, Int64), Output == LoomScreenHost {
-    static var chatListMakeEditForumTopicController: Self { .init("chatList.makeEditForumTopicController") }
 }
 
 public extension AppAction where Input == Void, Output == Signal<ChatListCrashReportCard?, NoError> {

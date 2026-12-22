@@ -1,4 +1,4 @@
-import AppAnalytics
+import AppAnalytics; import PlatformServices
 import AVFoundation
 import TelegramMedia
 import ChatHistoryModel
@@ -10,7 +10,7 @@ import LoomCore
 import LoomUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import TelegramContext
 import TelegramCore
 import TelegramMediaImages
@@ -19,8 +19,8 @@ import TelegramUtils
 
 public final class PeerMediaListSearch: PeerMediaSearchBase {}
 
-public func PeerMediaListLoomController(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, tags: MessageTags, chatInteraction: any PeerMediaChatInteraction, search: PeerMediaListSearch, profileTheme: Signal<PeerMediaProfileColors?, NoError>, analyticsContext: AnalyticsContext) -> LoomScreenController? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
+func listTab(_ context: any AccountContextProtocol, _ peerId: PeerId, _ threadInfo: ThreadInfo?, _ tags: MessageTags, _ chatInteraction: any PeerMediaChatInteraction, _ profileTheme: Signal<PeerMediaProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) -> LoomScreenConfiguration? {
+    let search = PeerMediaListSearch()
     let list = PeerMediaListSource(context: context, peerId: peerId, threadInfo: threadInfo, tags: tags, interaction: chatInteraction, search: search)
     let state = Signal<Value, NoError> { [weak list] subscriber in
         guard let list else { return EmptyDisposable }
@@ -30,15 +30,14 @@ public func PeerMediaListLoomController(context: any AccountContextProtocol, pee
         fetch: { [weak list] in list?.fetch($0, automatic: false) }, cancel: { [weak list] in list?.cancel($0, deleteUnsent: $1) }, save: nil)
     guard let source = PeerMediaUIHooks.shared.sharedMedia?(context, input) else { return nil }
     list.source = source
-    guard let screen = LoomScreens.make(.bundled(id: "peermedia.list", bundle: .module), environment: environment, account: context,
-        state: ["session": .string(source.key)], layers: { list.videoLayer($0) }, images: list.presentation.images,
-        onClose: source.close) as? LoomScreenController else {
-        source.close()
-        return nil
-    }
-    list.screen = screen
-    screen.onPublish = list.publishAction
-    return screen
+    return LoomScreenConfiguration(state: ["session": .string(source.key)], layers: list.videoLayer, images: list.presentation.images, onClose: source.close, configure: {
+        guard let screen = $0 as? LoomScreenController else { return }
+        screen.isEmbeddedPage = true
+        screen.scrollElasticity = .none
+        _ = screen.hostObject("peermedia.search") { search }
+        list.screen = screen
+        screen.onPublish = list.publishAction
+    })
 }
 
 struct PeerMediaRowResourceState: Equatable {
@@ -66,7 +65,6 @@ final class PeerMediaListSource {
         guard case let .record(fields) = value, let action = fields["action"]?.asString else { return }
         let key = fields["id"]?.text ?? ""
         switch action {
-        case "resetScroll": screen?.pageScrollToTop(animated: false) { _ in }
         case "preview": preview(key)
         case "startAudio": startAudio(key)
         case "openLink": if let url = fields["url"]?.asString { openLink(key, url: url) }
@@ -135,6 +133,11 @@ final class PeerMediaListSource {
     func subscribe(profileTheme: Signal<PeerMediaProfileColors?, NoError>, analyticsContext: AnalyticsContext, update: @escaping (Value) -> Void) -> () -> Void {
         self.update = update
         view = screen?.loomView
+        let previousSizeChange = view?.onFrameSizeChange
+        view?.onFrameSizeChange = { [weak self] previous, current in
+            if let self, previous.width != current.width { search.measure(view, messages: rows) }
+            previousSizeChange?(previous, current)
+        }
         let disposables = DisposableSet()
         if let view, let screen = LoomScreenController.owner(of: view) {
             screen.analyticsContext = analyticsContext
@@ -158,7 +161,7 @@ final class PeerMediaListSource {
             publish()
         }))
         let chatLocationInput = location
-        let updates: Signal<(PeerMediaUpdate, [PeerMediaSharedEntry]?), NoError> = (search.search.get() |> deliverOnMainQueue)
+        let updates: Signal<(PeerMediaUpdate, PeerMediaListBatch?), NoError> = (search.search.get() |> deliverOnMainQueue)
             |> mapToSignal { [weak self] state in
                 guard let self else { return .complete() }
                 if searchState != state { waitingForHistory = false }
@@ -166,21 +169,19 @@ final class PeerMediaListSource {
                 if !state.request.isEmpty {
                     let context = self.context
                     let target: SearchMessagesLocation = .peer(peerId: peerId, fromId: nil, tags: tags, reactions: nil, threadId: threadInfo?.message.threadId, minDate: nil, maxDate: nil)
-                    let previous = data.messages
-                    return PeerMediaUIHooks.shared.searchMedia(context, target, state.request, searchMore.signal(), 0) |> map { messages in
-                        (PeerMediaUpdate(messages: messages ?? previous, updateType: messages == nil ? .loading : .search, searchState: state, contentSettings: context.contentSettings), nil)
+                    return PeerMediaUIHooks.shared.searchMedia(context, target, state.request, searchMore.signal(), 0) |> deliverOnMainQueue |> map { messages in
+                        (PeerMediaUpdate(messages: messages ?? [], updateType: messages == nil ? .loading : .search, searchState: state, contentSettings: context.contentSettings), nil)
                     }
                 }
-                return history(state, location: chatLocationInput)
-            } |> deliverOnMainQueue
-        disposables.add(updates.start(next: { [weak self] in self?.receive($0.0, entries: $0.1) }))
-        requestedCount = max(5, Int((view?.bounds.height ?? 0) / 50) + 5)
-        count.set(requestedCount)
+                return history(state, location: chatLocationInput) |> deliverOnMainQueue
+            }
+        disposables.add(updates.start(next: { [weak self] in self?.receive($0.0, batch: $0.1) }))
         return { [weak self, weak view] in
             if let view, let screen = LoomScreenController.owner(of: view), self?.tags == .voiceOrInstantVideo {
                 screen.onScroll = nil
                 screen.onStateUpdate = nil
             }
+            view?.onFrameSizeChange = previousSizeChange
             disposables.dispose()
             self?.updateCleanup()
         }
@@ -199,7 +200,7 @@ final class PeerMediaListSource {
         onStage = false
     }
 
-    private func history(_ state: SearchState, location: ChatLocationInput) -> Signal<(PeerMediaUpdate, [PeerMediaSharedEntry]?), NoError> {
+    private func history(_ state: SearchState, location: ChatLocationInput) -> Signal<(PeerMediaUpdate, PeerMediaListBatch?), NoError> {
         let context = self.context
         let peerId = self.peerId
         let tags = self.tags
@@ -213,34 +214,40 @@ final class PeerMediaListSource {
             guard case let .HistoryView(view, _, _, _) = update else { return true }
             return PeerMediaListSource.shouldPublishHistory(view)
         }
-        |> map { view, settings -> (PeerMediaUpdate, [PeerMediaSharedEntry]?) in
+        |> map { view, settings -> (PeerMediaUpdate, PeerMediaListBatch?) in
             switch view {
             case .Loading:
                 return (PeerMediaUpdate(searchState: state, contentSettings: context.contentSettings), nil)
             case let .HistoryView(view, _, _, _):
                 let update = PeerMediaUpdate(messages: view.entries.map(\.message), updateType: .history, earlierId: view.earlierId, automaticDownload: settings, searchState: state, contentSettings: context.contentSettings)
-                return (update, peerMediaListEntries(from: update, tags: tags, timeDifference: timeDifference))
+                return (update, PeerMediaListBatch(update, tags: tags, timeDifference: timeDifference))
             }
         }
     }
 
-    private func receive(_ next: PeerMediaUpdate, entries prepared: [PeerMediaSharedEntry]?) {
+    private func receive(_ next: PeerMediaUpdate, batch prepared: PeerMediaListBatch?) {
         let changedSearch = !loaded || self.data.searchState != next.searchState
         loaded = true
         if provider == "history", next.updateType != .loading { waitingForHistory = false }
         if provider == "history", waitingForHistory, next.updateType == .loading { return }
+        search.measure(view, messages: rows)
         self.data = next
-        entries = prepared ?? peerMediaListEntries(from: next, tags: tags, timeDifference: context.timeDifference)
-        rows.removeAll(keepingCapacity: true)
-        for entry in entries {
-            if let message = entry.message { rows[LoomMediaImages.key(message.id)] = message }
-        }
+        let batch = prepared ?? PeerMediaListBatch(next, tags: tags, timeDifference: context.timeDifference)
+        entries = batch.entries
+        rows = batch.messages
+        view?.runtime.set("mediaIndex", batch.index)
         observeResources()
         search.publish(MediaSearchState(state: next.searchState, animated: changedSearch, isLoading: next.updateType == .loading))
         publish()
     }
 
     func page(_ provider: String) {
+        let batch = max(1, view?.runtime.value(of: "batch")?.asInt ?? 1)
+        if provider == "history", requestedCount == 0 {
+            requestedCount = batch
+            count.set(requestedCount)
+            return
+        }
         guard self.provider == provider, loaded, data.updateType != .loading else { return }
         switch provider {
         case "search":
@@ -248,7 +255,7 @@ final class PeerMediaListSource {
         case "history":
             guard !waitingForHistory, data.earlierId != nil else { return }
             waitingForHistory = true
-            requestedCount += max(1, Int((view?.bounds.height ?? 0) / 50)) * 3
+            requestedCount += batch
             count.set(requestedCount)
         default:
             break
@@ -439,7 +446,7 @@ final class PeerMediaInstantVideoLayer: LoomHostedLayer {
     private let looper: AVPlayerLooper
     private weak var host: LoomView?
     private weak var element: Element?
-    private weak var observedWindow: NSWindow?
+    private weak var observedWindow: PlatformWindow?
     private var windowObservers: [NSObjectProtocol] = []
     private var playable = true
     private(set) var isPlayingRequested = false
@@ -474,7 +481,7 @@ final class PeerMediaInstantVideoLayer: LoomHostedLayer {
         removeObservers()
         observedWindow = window
         guard let window else { return }
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+        for name in [Platform.current.application.notification(.windowDidBecomeKey), Platform.current.application.notification(.windowDidResignKey)] {
             windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: nil) { [weak self] _ in
                 self?.refresh()
             })

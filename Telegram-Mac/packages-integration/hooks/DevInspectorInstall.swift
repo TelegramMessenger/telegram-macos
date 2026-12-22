@@ -246,6 +246,7 @@ enum DevInspector {
     }
 
     private static func capture(_ window: NSWindow) -> CGImage? {
+        if LoomHeadless.enabled { return LoomHeadless.image(of: window) }
         guard let id = CGWindowID(exactly: window.windowNumber), id != 0 else { return nil }
         return CGWindowListCreateImage(.null, .optionIncludingWindow, id, .boundsIgnoreFraming)
     }
@@ -373,7 +374,7 @@ enum DevInspector {
         for click in 1 ... count {
             for type in right ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
                 guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: click, pressure: 1) else { continue }
-                Platform.current.input.postEvent(event, atStart: false)
+                if LoomHeadless.enabled { window.sendEvent(event) } else { Platform.current.input.postEvent(event, atStart: false) }
             }
         }
     }

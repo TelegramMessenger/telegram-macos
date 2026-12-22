@@ -1,15 +1,44 @@
 import XCTest
-import CoreMedia
 @testable import MediaDecodeXPC
 @testable import MediaDecodeServer
 
 final class MediaDecodeBufferingTests: XCTestCase {
-    private func prefetch(_ cap: Int, read: @escaping (@escaping (Result<Int?, MediaDecodeError>) -> Void) -> Void, seek: @escaping (CMTime, @escaping (Bool) -> Void) -> Void = { _, d in d(true) }) -> MediaDecodePrefetch<Int> {
-        MediaDecodePrefetch<Int>(capacity: cap, read: read, seek: seek)
+    private func prefetch(_ cap: Int, read: @escaping (@escaping (Result<Int?, MediaDecodeError>) -> Void) -> Void, seek: @escaping (TimeInterval, @escaping (Bool) -> Void) -> Void = { _, d in d(true) }) -> MediaDecodePrefetch<Int, TimeInterval> {
+        MediaDecodePrefetch<Int, TimeInterval>(capacity: cap, read: read, seek: seek)
     }
 
-    private func reader(_ cap: Int, read: @escaping (@escaping (Result<Int?, MediaDecodeError>) -> Void) -> Void, seek: @escaping (CMTime, @escaping (Bool) -> Void) -> Void = { _, d in d(true) }) -> MediaDecodeBufferedReader<Int> {
-        MediaDecodeBufferedReader<Int>(capacity: cap, read: read, seek: seek)
+    private func reader(_ cap: Int, read: @escaping (@escaping (Result<Int?, MediaDecodeError>) -> Void) -> Void, seek: @escaping (TimeInterval, @escaping (Bool) -> Void) -> Void = { _, d in d(true) }) -> MediaDecodeBufferedReader<Int, TimeInterval> {
+        MediaDecodeBufferedReader<Int, TimeInterval>(capacity: cap, read: read, seek: seek)
+    }
+
+    func testQueuedSeeksKeepOnlyTheLatestExactPosition() {
+        struct Position: Equatable {
+            let ticks: Int64
+            let timescale: Int32
+        }
+        let first = Position(ticks: 1 << 54, timescale: 90_000)
+        let last = Position(ticks: first.ticks + 1, timescale: first.timescale)
+        var prefetched: [Position] = [], buffered: [Position] = []
+        var prefetchReply: ((Result<Int?, MediaDecodeError>) -> Void)?
+        var readerReply: ((Result<Int?, MediaDecodeError>) -> Void)?
+        let prefetch = MediaDecodePrefetch<Int, Position>(capacity: 1, read: { prefetchReply = $0 }, seek: { prefetched.append($0); $1(true) })
+        let reader = MediaDecodeBufferedReader<Int, Position>(capacity: 1, read: { readerReply = $0 }, seek: { buffered.append($0); $1(true) })
+        prefetch.start()
+        reader.start()
+        var completed: [Bool] = []
+        for position in [first, last] {
+            prefetch.seek(to: position)
+            reader.seek(to: position) { completed.append($0) }
+        }
+        XCTAssertEqual(completed, [false])
+        XCTAssertTrue(prefetched.isEmpty && buffered.isEmpty)
+        prefetchReply?(.success(1))
+        readerReply?(.success(1))
+        XCTAssertEqual(prefetched, [last])
+        XCTAssertEqual(buffered, [last])
+        XCTAssertEqual(completed, [false, true])
+        if case .waiting = prefetch.take() {} else { XCTFail("stale frame after seek") }
+        XCTAssertNil(reader.takeCached())
     }
 
     func testPrefetchBackpressureRetriesAndCloseCancelsRetry() {
@@ -25,7 +54,7 @@ final class MediaDecodeBufferingTests: XCTestCase {
         var cancelled = 0
         let closing = prefetch(1, read: { cancelled += 1; $0(.failure(.busy)) })
         closing.start(); closing.close()
-        waitBriefly(0.03)
+        Thread.sleep(forTimeInterval: 0.03)
         XCTAssertEqual(cancelled, 1)
     }
 
@@ -73,7 +102,7 @@ final class MediaDecodeBufferingTests: XCTestCase {
         var backoffSeeks = 0, backoffReads = 0
         let backoff = prefetch(2, read: { backoffReads += 1; if backoffReads == 1 { $0(.failure(.busy)) } }, seek: { _, d in backoffSeeks += 1; d(true) })
         backoff.start(); XCTAssertEqual(backoffReads, 1)
-        backoff.seek(to: CMTime(seconds: 5, preferredTimescale: 600))
+        backoff.seek(to: 5)
         XCTAssertEqual(backoffSeeks, 1); XCTAssertEqual(backoffReads, 2)
         backoff.close()
     }
@@ -94,7 +123,7 @@ final class MediaDecodeBufferingTests: XCTestCase {
         closing.read { if case .failure(.closed) = $0 { cancelled.fulfill() } else { XCTFail("unexpected first frame") } }
         closing.close()
         wait(for: [cancelled], timeout: 1)
-        waitBriefly(0.02)
+        Thread.sleep(forTimeInterval: 0.02)
         XCTAssertEqual(reads, 1)
     }
 
@@ -114,10 +143,10 @@ final class MediaDecodeBufferingTests: XCTestCase {
         XCTAssertTrue(received.isEmpty); waitPending?(.success(7)); XCTAssertEqual(received, [7])
         waiting.close()
 
-        var seekPending: ((Result<Int?, MediaDecodeError>) -> Void)?, sought: CMTime?, completed = false
+        var seekPending: ((Result<Int?, MediaDecodeError>) -> Void)?, sought: TimeInterval?, completed = false
         let seeking = reader(1, read: { seekPending = $0 }, seek: { sought = $0; $1(true) })
         seeking.start()
-        let time = CMTime(value: 3, timescale: 2)
+        let time = 1.5
         seeking.seek(to: time) { completed = $0 }
         XCTAssertNil(sought); seekPending?(.success(1))
         XCTAssertEqual(sought, time); XCTAssertTrue(completed); XCTAssertNil(seeking.takeCached())
@@ -143,15 +172,15 @@ final class MediaDecodeBufferingTests: XCTestCase {
         eof.close()
 
         var closePending: ((Result<Int?, MediaDecodeError>) -> Void)?, closed = false
-        var owned: MediaDecodeBufferedReader<Int>? = reader(2, read: { closePending = $0 })
+        var owned: MediaDecodeBufferedReader<Int, TimeInterval>? = reader(2, read: { closePending = $0 })
         weak var weakOwned = owned
         owned?.read { if case .failure(.closed) = $0 { closed = true } }
         owned?.close(); XCTAssertTrue(closed); owned = nil; XCTAssertNil(weakOwned); closePending?(.success(1))
 
-        var backoffReads = 0, sought: CMTime?, seekDone = false
+        var backoffReads = 0, sought: TimeInterval?, seekDone = false
         let backoff = reader(1, read: { backoffReads += 1; $0(backoffReads == 1 ? .failure(.busy) : .success(9)) }, seek: { sought = $0; $1(true) })
         backoff.start(); XCTAssertEqual(backoffReads, 1)
-        let target = CMTime(value: 5, timescale: 1)
+        let target = 5.0
         backoff.seek(to: target) { seekDone = $0 }
         XCTAssertEqual(sought, target); XCTAssertTrue(seekDone); XCTAssertEqual(try? backoff.takeCached()?.get(), 9)
         backoff.close()

@@ -3,7 +3,7 @@ import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import SwiftSignalKit
-@testable import LoomNative
+@testable import LoomAppKit
 @testable import OnDeviceSpeech
 
 func makeCanvas(_ size: CGSize, draw: (CGContext) -> Void) -> CGImage {

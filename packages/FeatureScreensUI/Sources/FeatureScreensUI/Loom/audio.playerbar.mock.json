@@ -188,6 +188,68 @@
           }
         }
       }
+    },
+    "seek": {
+      "libraries": {
+        "audioPlayer.playback": {
+          "value": {
+            "animated": false,
+            "track": {
+              "trackId": "1",
+              "title": "Midnight City",
+              "artist": "M83",
+              "music": true,
+              "hasList": true,
+              "canOpen": true,
+              "canPause": true,
+              "previous": true,
+              "next": true,
+              "canRepeat": true,
+              "order": "normal",
+              "repeat": "none",
+              "rate": 1,
+              "volume": 0.7
+            },
+            "timeline": {
+              "phase": "playing",
+              "position": 219,
+              "length": 243,
+              "fraction": 0.9
+            }
+          }
+        }
+      }
+    },
+    "fastRate": {
+      "libraries": {
+        "audioPlayer.playback": {
+          "value": {
+            "animated": false,
+            "track": {
+              "trackId": "1",
+              "title": "Midnight City",
+              "artist": "M83",
+              "music": true,
+              "hasList": true,
+              "canOpen": true,
+              "canPause": true,
+              "previous": true,
+              "next": true,
+              "canRepeat": true,
+              "order": "normal",
+              "repeat": "none",
+              "rate": 1.7,
+              "volume": 0.7
+            },
+            "timeline": {
+              "phase": "playing",
+              "position": 600,
+              "length": 1500,
+              "fraction": 0.4
+            }
+          }
+        }
+      }
     }
   }
 }

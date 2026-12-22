@@ -56,6 +56,8 @@ final class ThrottledProcessingManagerTests: XCTestCase {
         _ = b1.swap([]); c1.advance(by: 0.6)
         let repolled = b1.with { $0 }
         XCTAssertTrue(repolled.count >= 2 && repolled.allSatisfy { $0 == Set(ids([3])) })
+        m1.add([]); c1.advance(by: 0.2); _ = b1.swap([]); c1.advance(by: 0.6)
+        XCTAssertTrue(b1.with { $0 }.isEmpty)
 
         let c2 = ManualClock(), b2 = Atomic<[Set<MessageId>]>(value: [])
         let m2 = makeManager(b2, clock: c2)

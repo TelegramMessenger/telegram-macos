@@ -1,3 +1,5 @@
+import PlatformServices
+import Colors
 import ChatHistoryModel
 import ChatUI
 import Cocoa
@@ -32,7 +34,7 @@ private final class WebappBrowserLottieSurface: LoomHostedLayer {
     private var context: AnimationPlayerContext?
     private var generation = 0
     private var value = ""
-    private var color: NSColor?
+    private var color: PlatformColor?
     private var size = CGSize.zero
     private var scale = 0
     private var restAnimation: LottieAnimation?
@@ -44,7 +46,7 @@ private final class WebappBrowserLottieSurface: LoomHostedLayer {
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        let color = NSColor(cgColor: theme.color(element.style.foreground, default: "text")) ?? NSColor.labelColor
+        let color = PlatformColor(theme.color(element.style.foreground, default: "text"))
         let source = element.style.image
         guard size.width > 0, size.height > 0 else { return }
         let parts = source.split(separator: ":")
@@ -125,8 +127,6 @@ private final class AppBrowserToolbarLottieHost: BrowserToolbarLottieHost {
 extension InstantViewBrowserSession: @retroactive BrowserInstantViewSession {}
 
 public extension BrowserInstantViewSession where Self: InstantViewBrowserSession {
-    var source: LoomScreenSource { InstantViewBrowserSession.source }
-    var initialState: [String: Value] { InstantViewBrowserSession.initialState }
     var chromeState: Signal<BrowserInstantViewChrome, NoError> {
         chrome.get() |> map { BrowserInstantViewChrome(isBackButton: $0.isBackButton, title: $0.title) }
     }
@@ -238,7 +238,7 @@ private final class AppBrowserSharePreviewHost: HostedRowOwner, HTMLTwidgetHisto
         return NSMakeRange(0, 1)
     }
 
-    func rowOwnerReload(_ item: HostedRowItem, animated: Bool, options _: NSTableView.AnimationOptions, presentAsNew: Bool) {
+    func rowOwnerReload(_ item: HostedRowItem, animated: Bool, presentAsNew: Bool) {
         guard item === self.item else { return }
         switch mount {
         case let .widget(widget):
@@ -265,8 +265,8 @@ private final class AppBrowserSharePreviewHost: HostedRowOwner, HTMLTwidgetHisto
 
     var twidgetViewportSource: HTMLTwidgetViewportSource { .control(control) }
     var twidgetViewport: CGRect { control.view.bounds }
-    var twidgetWindow: NSWindow? { control.view.window }
-    func twidgetRect(for view: NSView) -> CGRect? { view.convert(view.bounds, to: control.view) }
+    var twidgetWindow: PlatformWindow? { control.view.hostWindow }
+    func twidgetRect(for view: PlatformHost) -> CGRect? { view.rect(view.bounds, toHost: control.view) }
     var twidgetCount: Int { 1 }
     func twidgetVisibleRows(_ inset: CGFloat) -> NSRange { rowOwnerVisibleRows() }
     func twidgetItem(at index: Int) -> HostedRowItem { item }
@@ -291,7 +291,7 @@ func installBrowserUIHooks() {
         Signal { subscriber in
             let importer = DocumentImageImport(faviconSize: size, scale: scale, allowSVG: allowSVG, client: .fast)
             importer.load(.data(data)) { image in
-                subscriber.putNext(image)
+                subscriber.putNext(image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
                 subscriber.putCompletion()
             }
             return ActionDisposable { importer.cancel() }

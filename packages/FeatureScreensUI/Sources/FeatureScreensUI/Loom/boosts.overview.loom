@@ -1,3 +1,7 @@
+requires account
+meta avatarFont = 12
+meta analytics = facts.onlyFeatures ? "boosts.features" : "boosts.overview"
+meta host = "FeatureScreensUI.BoostsOverview"
 meta presentation = "modal"
 meta closeButton = true
 meta titleState = "heading"

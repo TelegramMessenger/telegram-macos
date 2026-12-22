@@ -29,11 +29,10 @@ final class ChatInputChipsGrowthTests: XCTestCase {
     }
 
     private func place(_ rig: Rig, textHeight: CGFloat, width: CGFloat = 600, hasChips: Bool = true, resize: Bool = true, transition: ContainedViewLayoutTransition) {
-        let contentHeight = textHeight + (hasChips ? ChatInputChipsView.height : 0), sendSize = NSMakeSize(32, 32)
+        let contentHeight = textHeight + (hasChips ? ChatInputChipsView.height : 0)
         if resize { rig.root.setFrameSize(NSSize(width: width, height: contentHeight + 12)); rig.host.placeComposer(frame: rig.root.bounds, transition: .immediate) }
-        let layout = ChatInputDocumentLayout.root(width: width, contentHeight: contentHeight, attachSize: NSMakeSize(40, 40), hasChips: hasChips, inField: false, sendSize: sendSize)
-        let field = ChatInputDocumentLayout.field(width: layout.inputFrame("field").width, contentWidth: layout.inputFrame("field").width, contentHeight: contentHeight, textSize: NSMakeSize(400, textHeight), accessorySize: .zero, accessoryShown: false, replyAccessoryHeight: 0, accessoryHeight: 0, staged: false, sendAs: false, richDraftHeight: nil, richDraftSlot: textHeight, expand: nil, entertainment: NSMakeSize(40, 40), hasChips: hasChips, inField: false, sendSize: sendSize)
-        rig.host.place(ChatInputDocumentLayout.placements(size: rig.root.bounds.size, root: layout, field: field, visibility: LoomRecord(), extras: ["accessoryShown": false]), order: ChatInputDocumentLayout.order, transition: transition)
+        rig.host.planningRuntime.handle("compose", [["w": loomD(width), "h": loomD(rig.root.bounds.height), "attach": 40, "send": 32, "actions": 0, "chips": .bool(hasChips), "kind": "normal", "draft": 0, "minimum": 0, "maximum": 500, "measured": loomD(textHeight), "accessoryH": 0], ChatInputDocumentMotion(transition).record, .null])
+        rig.host.place(transition: transition)
     }
 
     private static func startGeom(_ layer: CALayer) -> (CGPoint, CGSize) {

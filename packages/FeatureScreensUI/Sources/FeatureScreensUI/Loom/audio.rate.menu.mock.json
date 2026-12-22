@@ -1,0 +1,16 @@
+{
+  "width": 184,
+  "height": 265,
+  "state": {
+    "control": "rate",
+    "rate": 1.5
+  },
+  "scenarios": {
+    "order": {
+      "state": {
+        "control": "order",
+        "order": "random"
+      }
+    }
+  }
+}

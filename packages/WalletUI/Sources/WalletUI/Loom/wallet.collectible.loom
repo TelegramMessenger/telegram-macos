@@ -4,50 +4,80 @@ meta header = false
 meta width = 400
 meta widthState = "viewportWidth"
 meta button = "Wallet.CollectibleDetailsController.OK"
+meta buttonState = "button"
 meta analytics = "wallet.collectible"
 meta ready = "data"
 meta scrollElasticity = "none"
+requires account
 
+import walletCollectible
+import walletTheme
 import app
 import ui
 import navigate
 import payments
+import motion
 import gifts
 import theme
 import format
-import dates from "telegram:dates"
 import peers
-import time
 import "./wallet.collectible.colors.loom"
 import "./wallet.gram-format.loom"
 import "./wallet.collectible.text.loom"
 import "./wallet.collectible.table.loom"
 import "./wallet.rarity.loom"
 import "./wallet.collectible.links.loom"
+import "./wallet.collectible.menu.items.loom"
 import "./wallet.sticker.rules.loom"
 
+state button = [:]
+state initialAction = ""
+state changedTarget = nil
+state reduceMotion = false from motion.reduced()
+state requestedModel = nil
 state viewportWidth = 400
 state data = ["ready": false, "kind": nil, "walletAddress": ""] from payments.collectible()
 state peerId = ""
 state owner = nil from peers.peer(peerId)
-state purchasedNow = 0 from time.now(60000, peerId != "")
 state accentInk = [0, 0, 0, 1] from theme.components(.accent)
 state appearance = ["fontFamily": "system", "liquidGlassEnabled": false] from app.theme()
 state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state openingValue = false
-state assigning = false
-state assignment = nil
 state requestedPage = nil
 state failedPage = nil
 state profilePending = nil
 state profileChanges = []
 
 func isProfileUsername() = data.kind == "profileUsername"
+func isUsername() = data.kind == "username" || isProfileUsername()
+func ownedUsername(d) = d.kind == "username" && d.isViewer != true && !d.tradingRestricted && fragmentSlug(d) != ""
+func usernameName() = isProfileUsername() ? usernameSlug(data.subject ?? "") : fragmentSlug(data)
+func usernameLink() = isUsername() && usernameName() != "" ? "https://t.me/" + usernameName() : ""
+func usernameTint() = data.usernameColors[1] ?? "#4286cc"
+
+on refreshAssignment(id, title) {
+    changedTarget = ["address": data.address, "current": id, "currentTitle": title]
+}
+
+on prepareCollectible() {
+    if !data.ready { return }
+    button = ["title": isUsername() ? "Modal.CopyLink" : "Wallet.CollectibleDetailsController.OK"]
+    if initialAction == "transfer" {
+        let action = initialAction
+        initialAction = ""
+        if ownedUsername(data) { emit("actionTap", action) }
+    }
+}
+on appear() { emit("prepareCollectible") }
+on replayGift(address) {
+    requestedModel = address
+    emit("replayCollectibleGift", address)
+}
 func heroTints(d) = collectibleTints(d.style, d.contentFilter, collectibleRGBNumber(accentInk))
 func isGift() = data.kind == "gift"
-func allowsTrading() = data.kind != nil && !data.tradingRestricted
-func giftLink() = isGift() && data.giftSlug != nil ? "https://t.me/nft/" + data.giftSlug : ""
-func ownerAddress(d) = d.kind != "gift" ? nil
+func allowsTrading() = !isUsername() ? data.kind != nil && !data.tradingRestricted : ownedUsername(data)
+func giftLink() = isUsername() ? usernameLink() : isGift() && data.giftSlug != nil ? "https://t.me/nft/" + data.giftSlug : ""
+func ownerAddress(d) = d.kind == "username" || d.kind == "profileUsername" ? (d.ownerAddress ?? d.nftOwner ?? d.walletOwner) : d.kind != "gift" ? nil
     : d.ownListing ? ((d.isMySale ? d.nftOwner : nil) ?? d.walletOwner)
     : d.hasListing ? d.listingOwner : d.walletOwner
 
@@ -57,12 +87,12 @@ func cardActions(card) {
     return card == nil ? [] : color + [card.hasSticker ? "removeFromCard" : "addToCard"]
 }
 
-func actionIds(d, card) = d.tradingRestricted ? card
+func actionIds(d, card) = d.kind == "username" ? (ownedUsername(d) ? ["transfer", "assignUsername", "sell"] : []) : d.tradingRestricted ? card
     : d.kind == "gift" && d.hasListing ? [d.ownListing ? "manageListing" : "viewOnFragment"] + card
-    : (d.kind == "username" && fragmentSlug(d) != "" ? ["assignUsername"] : []) + ["transfer"] + (count(card) == 0 ? ["sell"] : card)
+    : ["transfer"] + (count(card) == 0 ? ["sell"] : card)
 
 func actionTitle(id) {
-    let titles = ["assignUsername": "Wallet.Username.UseAsAddress", "transfer": "Wallet.CollectibleDetailsController.ActionTransfer", "sell": "Wallet.CollectibleDetailsController.ActionSell",
+    let titles = ["assignUsername": "Wallet.Username.UseFor", "transfer": "Wallet.CollectibleDetailsController.ActionTransfer", "sell": "Wallet.CollectibleDetailsController.ActionSell",
                   "manageListing": "Wallet.CollectibleDetailsController.ManageListing", "viewOnFragment": "Wallet.CollectibleDetailsController.ViewOnFragment",
                   "applyColor": "Wallet.Collectible.Header.ApplyColor", "restrictedColor": "Wallet.Collectible.Header.ApplyColor",
                   "removeColor": "Wallet.Collectible.Header.RemoveColor", "addToCard": "Wallet.Collectible.Header.AddToCard",
@@ -71,7 +101,7 @@ func actionTitle(id) {
 }
 
 func actionIcon(id) {
-    let icons = ["assignUsername": "menu_link", "transfer": "Icon_NFT_Transfer", "sell": "Icon_Nft_Sell", "manageListing": "Icon_Nft_Sell", "viewOnFragment": "Icon_Nft_Sell",
+    let icons = ["transfer": "Icon_NFT_Transfer", "sell": "Icon_Nft_Sell", "manageListing": "Icon_Nft_Sell", "viewOnFragment": "Icon_Nft_Sell",
                  "applyColor": "Wallet_Collectible_ApplyColor", "restrictedColor": "Wallet_Collectible_ApplyColor", "removeColor": "Wallet_Collectible_RemoveColor",
                  "addToCard": "Wallet_Collectible_AddToCard", "removeFromCard": "Wallet_Collectible_RemoveFromCard"]
     return icons[id]
@@ -92,8 +122,8 @@ func actionLayout(button, textWidth, textHeight, index, width, height, giftTextT
 
 func collectibleActions(d, contentWidth) {
     let buttons = map(actionIds(d, cardActions(d.card)), id => ["id": id, "title": actionTitle(id)])
-    let gift = d.kind == "gift"
-    let darkInk = heroTints(d).actionLightness > 0.8
+    let gift = d.kind == "gift" || d.kind == "username"
+    let darkInk = d.kind != "username" && heroTints(d).actionLightness > 0.8
     let available = max(0, contentWidth - (gift ? 20 : 40) - max(0, count(buttons) - 1) * 10) / max(1, count(buttons))
     let width = gift ? available : floor(available)
     let titles = map(buttons, b => collectibleMeasure(b.title, appearance.fontFamily, 13, "regular", max(1, width - 16), gift ? nil : 2))
@@ -115,10 +145,12 @@ func headerText(d, gift, width) {
     return ["title": runs, "height": collectibleMeasureRuns(runs, appearance.fontFamily, width, 2), "description": description]
 }
 
-func artKey(d, side) = "walletCollectible:art:\(d.address):\(side):\(d.backdropRevision):\(stickerArtInset())"
-func photoKey(d, side) = "walletCollectible:photo:\(d.address):\(side)"
+func artKey(d) = assetArtKey(d.revision, d.address)
+func playsModel(d) = !reduceMotion || requestedModel == d.address
+func showsStill(d) = d.hasArt == true && (d.modelAddress != d.address || !playsModel(d))
+func photoKey(d) = scaledAssetKey("photo", "hero", 0, d.address)
 func mediaCenterY(d) = d.hasListing ? 83 : 88
-func backdropKey(d) = "walletCollectible:backdrop:\(mediaCenterY(d)):\(d.address):\(d.backdropRevision):\(d.themeRevision)"
+func backdropKey(d) = scaledAssetKey("backdrop", mediaCenterY(d), d.revision, d.address)
 
 func cardMenuTitle(id) = id == "applyColor" || id == "restrictedColor" ? l10n("Wallet.Collectables.ApplyColor")
     : id == "removeColor" ? l10n("Wallet.Collectables.RemoveColor")
@@ -148,6 +180,12 @@ on pageFailed(page) {
 }
 
 on change(name) {
+    if name == "data" {
+        if changedTarget != nil && (data.address != changedTarget.address || data.current == changedTarget.current) {
+            changedTarget = nil
+        }
+        emit("prepareCollectible")
+    }
     if name == "data" && !isProfileUsername() {
         if requestedPage != nil && data.nextPage != requestedPage {
             requestedPage = nil
@@ -185,7 +223,7 @@ on craftReady() { ui.done() }
 
 func menuItems() {
     let card = cardActions(data.card)
-    return cardMenuItems(card)
+    return isUsername() ? usernameActions(ownedUsername(data), explorerUrl(data) != "") : cardMenuItems(card)
         + (count(card) > 0 ? [["separator": true]] : [])
         + (isGift() && giftLink() != "" ? [["id": "copyLink", "title": l10n("Modal.CopyLink")], ["id": "shareLink", "title": l10n("Modal.Share")]] : [])
         + (shownOnProfile() != nil ? [["id": "toggleProfile", "title": l10n(shownOnProfile() ? "Gift.View.Context.HideFromProfile" : "Gift.View.Context.ShowOnProfile")]] : [])
@@ -196,8 +234,8 @@ func menuItems() {
 }
 
 on primary() {
-    if isProfileUsername() {
-        ui.copy("https://t.me/" + data.subject, l10n("Share.Link.Copied"))
+    if usernameLink() != "" {
+        ui.copy(usernameLink(), l10n("Share.Link.Copied"))
     } else {
         ui.done()
     }
@@ -237,7 +275,7 @@ on transferDone(address) { ui.done(address) }
 
 on runSell() {
     if allowsTrading() {
-        if data.ownListing {
+        if isGift() && data.ownListing {
             ui.done()
             navigate.ownListing()
         } else if fragmentUrl(data) != "" {
@@ -248,7 +286,7 @@ on runSell() {
 
 on actionTap(id) {
     if id == "assignUsername" {
-        emit("chooseUsername")
+        emit("chooseUsername", "action_assignUsername")
     } else if id == "transfer" {
         emit("runTransfer")
     } else if id == "sell" || id == "manageListing" || id == "viewOnFragment" {
@@ -313,53 +351,17 @@ on rowTap(kind, arg) {
     }
 }
 
-func usernameChoices(targets) = [
-    ["id": targets.profile, "title": l10n("Wallet.Username.MyProfile")],
-    ["id": "wallet", "title": l10n("Wallet.Username.MyWallet")]
-] + targets.chats + targets.bots
-
-on chooseUsername() {
-    if assigning || data.kind != "username" || !allowsTrading() || data.walletBusy { return }
-    let address = data.address
-    let username = fragmentSlug(data)
-    assigning = true
-    let targets = await payments.usernameTargets(username)
-    assigning = false
-    if data.address != address { return }
-    if targets == nil {
-        ui.toast(l10n("UnknownError"))
-        return
-    }
-    let choices = usernameChoices(targets)
-    assignment = ["address": address, "username": username, "choices": choices, "current": targets.current]
-    ui.menu("usernameTarget", map(choices, item => [...item, "checked": item.id == targets.current, "disabled": item.id == targets.current]))
+on chooseUsername(source) {
+    if ownedUsername(data) && !data.walletBusy { emit("openUsernameRecipient", source) }
 }
 
-on usernameTarget(id) {
-    let selected = assignment
-    if selected == nil || assigning || id == selected.current || data.address != selected.address { return }
-    let target = find(selected.choices, item => item.id == id)
-    if target == nil { return }
-    assignment = nil
-    let prior = find(selected.choices, item => item.id == selected.current)
-    let name = "@" + selected.username
-    let question = prior != nil ? l10n("Wallet.Username.ReassignText", name, prior.title, target.title)
-        : id == "wallet" ? l10n("Wallet.Username.AssignWalletText", name) : name + " → " + target.title
-    assigning = true
-    let answer = await ui.ask(["title": l10n(prior == nil ? "Wallet.Username.AssignAddressTitle" : "Wallet.Username.ReassignTitle"), "text": question, "ok": l10n("Wallet.Username.Proceed"), "cancel": l10n("Wallet.SettingsController.Cancel"), "palette": "wallet"])
-    if answer.ok && data.address == selected.address && !data.walletBusy {
-        let result = await payments.assignUsername(selected.username, id)
-        if result == "assigned" {
-            ui.toast(l10n("Wallet.Username.AssignedToast", name, target.title))
-        } else if result != "cancelled" {
-            ui.toast(l10n(result == "submitted" ? "WalletUI.Integration.SubmittedToWallet" : result == "flood" ? "Login.FloodWait" : result == "limit" ? "UsernamesActions.TooManyUsernamesAreShownAlreadyHideOneFirst" : "UnknownError"))
-        }
-    }
-    assigning = false
-}
+on close() { ui.done() }
+on cancel() { emit("close") }
 
 on menuPicked(id) {
-    if id == "craft" && canCraft(data) {
+    if id == "assignUsername" && ownedUsername(data) {
+        emit("chooseUsername", "action_assignUsername")
+    } else if id == "craft" && canCraft(data) {
         if data.minted && !data.mintedFirst {
             let answer = await ui.ask(["title": l10n("StarGift.Craft.Title"), "text": l10n("StarGift.Nft.CantChooseFirstInfo"), "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
         } else {
@@ -395,12 +397,14 @@ on menuPicked(id) {
 component CollectibleActionContents(action, height) {
     let alpha = action.restricted ? 0.5 : 1
     ZStack(alignment: .topLeading) {
-        if action.id == "assignUsername" && assigning {
-            WalletButtonSpinner().margin(leading: action.iconLeft + 5, top: action.iconTop + 5)
-        } else {
-            Glyph(name: action.icon, color: action.iconTint).frame(width: actionIconSide, height: actionIconSide)
-                .opacity(alpha).accessibility(role: "none").hardEdges().margin(leading: action.iconLeft, top: action.iconTop)
-        }
+        ZStack {
+            if action.id == "assignUsername" {
+                TintedLabel(text: "@", font: 23, ink: action.iconTint, weight: "light")
+            } else {
+                Glyph(name: action.icon, color: action.iconTint).frame(width: actionIconSide, height: actionIconSide)
+            }
+        }.frame(width: actionIconSide, height: actionIconSide)
+            .opacity(alpha).accessibility(role: "none").hardEdges().margin(leading: action.iconLeft, top: action.iconTop)
         TintedLabel(text: action.title, font: 13, ink: action.titleColor, smooth: data.scale == 1).lineLimit(action.titleLines).textAlign(.center)
             .frame(width: action.textWidth, height: action.textHeight)
             .opacity(alpha).accessibility(role: "none").hardEdges().margin(leading: action.textLeft, top: action.textTop)
@@ -480,12 +484,34 @@ func measuredCaption(d, gift, width) {
             "height": shown ? collectibleMeasure(caption, appearance.fontFamily, pill ? 12 : 13, "regular", width, pill ? nil : 1)[1] : 0]
 }
 
-let usernameHeaderTint = "#43afc1"
-
 component UsernameHero() {
-    let title = "@" + data.subject
-    let size = min(40, max(15, floor((viewportWidth - 54) / (count(title) * 0.74))))
-    CollectibleUsernameHero(title: title, size: size, usernameHeaderTint: usernameHeaderTint, viewportWidth: viewportWidth)
+    let title = "@" + usernameName()
+    let measured = collectibleMeasure(title, appearance.fontFamily, 40, "bold", 4000, 1)[0]
+    let size = max(10, min(46, floor(40 * max(1, viewportWidth - 58) / max(1, measured))))
+    let actions = collectibleActions(data, viewportWidth - 12)
+    let height = ownedUsername(data) ? 236 + actions.height : 240
+    let tint = ["colors": data.usernameColors, "height": height, "textWidth": measured * size / 40, "motion": !reduceMotion]
+    ZStack(alignment: .topLeading) {
+        CollectibleUsernameHero(title: title, size: size, usernameHeaderTint: tint, viewportWidth: viewportWidth)
+        if ownedUsername(data) {
+            HStack(spacing: 10) {
+                for action in actions.buttons key action.id {
+                    GiftActionButton(action: action, height: actions.height, tint: usernameTint(), darkInk: false)
+                }
+            }.padding(h: 16).fillWidth().margin(top: height - actions.height - 16)
+        }
+    }.frame(height: height).fillWidth().id("collectible_header")
+}
+
+component UsernameCurrent() {
+    let target = changedTarget != nil && changedTarget.address == data.address ? changedTarget : data
+    let title = target.current == "wallet" ? l10n("Wallet.Username.MyWallet") : target.current == data.profile ? l10n("Wallet.Username.MyProfile") : target.currentTitle
+    if target.current != nil && (title ?? "") != "" {
+        let parts = split(l10n("Wallet.Username.CurrentlyUsedFor", "#"), "[#]()")
+        ButtonFrame {
+            BodySpans(spans: [["text": parts[0], "color": "secondary"], ["text": title + " ›", "color": "accent"], ["text": parts[1] ?? "", "color": "secondary"]]).textAlign(.center).lineLimit(3)
+        }.justify(.center).padding(h: pageInset, top: 16).fillWidth().id("username_current").onTap { emit("chooseUsername", "username_current") }
+    }
 }
 
 component GiftHero() {
@@ -507,17 +533,19 @@ component GiftHero() {
         HStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 if !departed {
-                    if data.hasArt && data.modelAddress != data.address {
-                        Picture(name: artKey(data, side)).frame(width: side, height: side)
+                    if showsStill(data) {
+                        Picture(name: artKey(data)).frame(width: side, height: side)
                             .accessibility(role: "none").id("collectible_model_still")
                     }
-                    Media("walletCollectible:model:" + data.address).frame(width: side, height: side)
-                        .accessibility(role: "none").id("collectible_model_playback")
+                    if playsModel(data) {
+                        Media("walletCollectible:model:" + data.address).frame(width: side, height: side)
+                            .accessibility(role: "none").id("collectible_model_playback")
+                    }
                 }
             }.frame(width: side, height: side).id("collectible_model")
                 .disabled(departed).pressOpacity(1)
                 .accessibility(l10n("Wallet.CollectibleDetailsController.ReplayGiftAnimation"), role: departed ? "none" : "button")
-                .onTap { emit("replayCollectibleGift", data.address) }
+                .onTap { emit("replayGift", data.address) }
         }.justify(.center).pixelCenter().padding(top: mediaY).fillWidth()
         VStack(spacing: 6, alignment: .center) {
             if count(header.title) > 0 {
@@ -555,10 +583,10 @@ component PlainHero() {
         ZStack(alignment: .topLeading) {
             WalletTilePlaceholder(side: 164, radius: 16)
             if data.hasPhoto {
-                CollectiblePlainArt(name: photoKey(data, 164))
+                CollectiblePlainArt(name: photoKey(data))
             }
             if data.lottieId != nil {
-                CollectiblePlainArt(name: "walletCollectible:lottie:\(data.address):\(data.lottieId)", playable: true)
+                CollectiblePlainArt(name: assetLottieKey(reduceMotion, data.address), playable: true)
                     .pressScale(1).pressOpacity(1).accessibility(l10n("VoiceOver.Common.Play"), role: "button")
                     .onTap { emit("replayCollectibleLottie") }.id("collectible_lottie")
             }
@@ -611,11 +639,21 @@ func purchaseAmount(value, point) = point < 0 ? value : purchaseCut(value, point
 func purchasePrice(amount, currency) = purchaseAmount(format.currency(amount, currency), indexOf(format.currency(amount, currency), "."))
 
 func usernameRows(d) = ((owner.title ?? d.peerTitle ?? "") == "" ? [] : [["id": "owner", "label": l10n("Wallet.CollectibleDetailsController.Owner"), "value": owner.title ?? d.peerTitle]])
-    + [["id": "purchased", "label": l10n("Wallet.Username.Purchased"), "value": d.date ?? dates.mediumDate(d.purchaseDate, floor(purchasedNow), locale.dates)],
+    + [["id": "purchased", "label": l10n("Wallet.Username.Purchased"), "value": d.date ?? formatDate(d.purchaseDate, "d MMM yyyy", locale.language)],
        ["id": "price", "label": l10n("Wallet.Username.Price"), "value": (d.crypto ?? purchasePrice(d.cryptoAmount, d.cryptoCurrency)) + " (~" + (d.fiat ?? purchasePrice(d.amount, d.currency)) + ")"]]
 
+func collectibleUsernameRows(d) {
+    let address = ownerAddress(d) ?? ""
+    let rows = address == "" ? [] : [["id": "owner", "label": l10n("Wallet.CollectibleDetailsController.Owner"), "value": address, "isAddress": true, "tapKind": "copyOwner"]]
+    let date = d.purchaseDate == nil ? [] : [["id": "purchased", "label": l10n("Wallet.Username.Purchased"), "value": formatDate(d.purchaseDate, "d MMM yyyy", locale.language)]]
+    let amount = gramAmount(d.cryptoAmount ?? "0", locale.decimalSeparator, locale.groupingSeparator, 9)
+    let price = d.cryptoAmount == nil || d.fiatAmount == nil ? [] : [["id": "price", "label": l10n("Wallet.Username.BoughtFor"), "value": l10n("Wallet.Username.BoughtForValue", amount, purchasePrice(d.fiatAmount, d.currency ?? "USD"))]]
+    return rows + date + price
+}
+
 component DetailsTable() {
-    let table = collectibleTable(isProfileUsername() ? usernameRows(data) : collectibleRows(data), 360, data.scale)
+    let rows = !isUsername() ? collectibleRows(data) : isProfileUsername() && data.ownerAddress == nil && data.fiatAmount == nil ? usernameRows(data) : collectibleUsernameRows(data)
+    let table = collectibleTable(rows, isUsername() ? viewportWidth - 2 * pageInset : 360, data.scale)
     VStack(spacing: 0) {
         WalletDetailsTableFrame(column: table.column) {
             VStack(spacing: 0, alignment: .leading) {
@@ -630,11 +668,11 @@ component DetailsTable() {
 
 component CloseChrome() {
     HeaderChromeButton(
-        image: isGift() || isProfileUsername() ? "theme:Icon_Pip_Close:white" : "icon.shareModalClose",
+        image: isGift() || isUsername() ? "theme:Icon_Pip_Close:white" : "icon.shareModalClose",
         label: l10n("VoiceOver.Common.Close"),
         id: "collectible_close",
-        isGift: isGift() || isProfileUsername(),
-        tint: isProfileUsername() ? usernameHeaderTint : heroTints(data).headerTint
+        isGift: isGift() || isUsername(),
+        tint: isUsername() ? usernameTint() : heroTints(data).headerTint
     ).onTap { ui.done() }
 }
 
@@ -642,56 +680,61 @@ component HeaderChromeButton(image, label, id, isGift, tint, tapOnPress = false)
     CollectibleChromeButton(image: image, label: label, id: id, isGift: isGift, tint: tint, tapOnPress: tapOnPress)
 }
 
-ZStack(alignment: .topLeading) {
-    ScrollPage {
-        VStack(spacing: 0, alignment: .leading) {
-            if data.ready && data.kind != nil {
-                if isProfileUsername() {
-                    UsernameHero()
-                } else if isGift() {
-                    GiftHero()
-                } else {
-                    PlainHero()
-                    PlainActions()
+component CollectibleContent() {
+    ZStack(alignment: .topLeading) {
+        ScrollPage {
+            VStack(spacing: 0, alignment: .leading) {
+                if data.ready && data.kind != nil {
+                    if isUsername() {
+                        UsernameHero()
+                    } else if isGift() {
+                        GiftHero()
+                    } else {
+                        PlainHero()
+                        PlainActions()
+                    }
+                    Spacer().frame(height: isUsername() ? 16 : 30)
+                    DetailsTable()
+                    if ownedUsername(data) { UsernameCurrent() }
+                    if isProfileUsername() && data.url != "" && data.fiatAmount == nil {
+                        ButtonFrame {
+                            Label(text: l10n("CollectibleItemInfo.ButtonOpenInfo"), role: .headline, tone: .accent)
+                        }.justify(.center).frame(height: 44).fillWidth().id("username_learn_more")
+                            .onTap { navigate.link(data.url) }
+                    }
+                    if shownOnProfile() != nil {
+                        Spacer().frame(height: 12)
+                        Card {
+                            SwitchRow(title: l10n("Wallet.Collectible.AlsoShowInMyGifts"), on: shownOnProfile(), id: "collectible_profile")
+                                .onTap { emit("toggleProfile") }
+                        }
+                    }
+                    if !isProfileUsername() || data.url == "" || data.fiatAmount != nil { Spacer().frame(height: sectionGap) }
                 }
-                Spacer().frame(height: 30)
-                DetailsTable()
-                if isProfileUsername() && data.url != "" {
-                    ButtonFrame {
-                        Label(text: l10n("CollectibleItemInfo.ButtonOpenInfo"), role: .headline, tone: .accent)
-                    }.justify(.center).frame(height: 44).fillWidth().id("username_learn_more")
-                        .onTap { navigate.link(data.url) }
-                }
-                if shownOnProfile() != nil {
-                    Spacer().frame(height: 12)
-                    Card {
-                        SwitchRow(title: l10n("Wallet.Collectible.AlsoShowInMyGifts"), on: shownOnProfile(), id: "collectible_profile")
-                            .onTap { emit("toggleProfile") }
+            }.fillWidth()
+        }.fillWidth()
+        if data.ready && data.kind != nil {
+            HStack(spacing: 0) {
+                if modalCloseTrailing == 0 { CloseChrome() }
+                Spacer()
+                if !isProfileUsername() || data.fiatAmount != nil {
+                    HeaderChromeButton(
+                        image: isGift() || isUsername() ? "theme:Icon_ChatActions:white" : "icon.chatActionsActive",
+                        label: l10n("VoiceOver.Common.More"),
+                        id: "collectible_menu",
+                        isGift: isGift() || isUsername(),
+                        tint: isUsername() ? usernameTint() : heroTints(data).headerTint,
+                        tapOnPress: true
+                    ).onTap {
+                        let items = menuItems()
+                        if count(items) > 0 { ui.menu("menuPicked", items) }
                     }
                 }
-                if !isProfileUsername() || data.url == "" { Spacer().frame(height: sectionGap) }
-            }
-        }.fillWidth()
-    }.fillWidth()
-    if data.ready && data.kind != nil {
-        HStack(spacing: 0) {
-            if modalCloseTrailing == 0 { CloseChrome() }
-            Spacer()
-            if !isProfileUsername() {
-                HeaderChromeButton(
-                    image: isGift() ? "theme:Icon_ChatActions:white" : "icon.chatActionsActive",
-                    label: l10n("VoiceOver.Common.More"),
-                    id: "collectible_menu",
-                    isGift: isGift(),
-                    tint: heroTints(data).headerTint,
-                    tapOnPress: true
-                ).onTap {
-                    let items = menuItems()
-                    if count(items) > 0 { ui.menu("menuPicked", items) }
-                }
-            }
-            if modalCloseTrailing == 1 { CloseChrome() }
-        }.padding(leading: 16, top: 16, trailing: 16).fillWidth()
-    }
-}.fillWidth().fillHeight().id("collectible_root")
-    .onSwipe { emit("swipe", direction) }
+                if modalCloseTrailing == 1 { CloseChrome() }
+            }.padding(leading: 16, top: 16, trailing: 16).fillWidth()
+        }
+    }.fillWidth().fillHeight().id("collectible_root")
+        .onSwipe { emit("swipe", direction) }
+}
+
+CollectibleContent()

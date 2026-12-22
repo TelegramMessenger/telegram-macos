@@ -1,10 +1,11 @@
+import Foundation
+import LottieFrameStorage
 import ColorPalette
 import Strings
 import ImageDecodeXPC
-import Cocoa
 import SwiftSignalKit
 import Postbox
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomAppKit; import Colors; import FoundationUtils
 import TelegramCore
 import Accelerate
 import TelegramMediaPlayer
@@ -20,7 +21,7 @@ public protocol LottieRendererBridge: NSObject {
     func startFrame() -> Int32
     func endFrame() -> Int32
     func fps() -> Int32
-    func setColor(_ color: NSColor, forKeyPath keyPath: String)
+    func setColor(_ color: PlatformColor, forKeyPath keyPath: String)
 }
 
 public extension LottieRendererBridge {
@@ -36,7 +37,7 @@ public extension LottieRendererBridge {
     }
 }
 
-public var makeLottieRenderer:((Data, NSColor?, Int32?)->LottieRendererBridge?)? = nil
+public var makeLottieRenderer:((Data, PlatformColor?, Int32?)->LottieRendererBridge?)? = nil
 
 
 final class RenderAtomic<T> {
@@ -120,7 +121,7 @@ final class RenderedWebpFrame : RenderedFrame, ValueEquatable {
         self.key = key
         self.frame = frame
         self.webpData = webpData
-        let image = webpData.image?._cgImage
+        let image = webpData.image
         let filter = ContentFilter.current
         _image = filter.isIdentity ? image : image.map(filter.apply(to:))
     }
@@ -700,7 +701,7 @@ private final class PlayerRenderer {
             let animation = self.animation
             let runOnQueue = animation.runOnQueue
             self.isInitializing = true
-            self.webPInitialization = RemoteWebPImageDecoder.prepare(data: animation.compressed, scale: CGFloat(animation.backingScale)) { [weak self] result in
+            self.webPInitialization = RemoteWebPImageDecoder.prepare(data: animation.compressed) { [weak self] result in
                 runOnQueue.async { [weak self] in
                     guard let self else { return }
                     self.webPInitialization = nil
@@ -1352,14 +1353,14 @@ public enum LottiePlayPolicy : Hashable, ValueEquatable {
 
 public struct LottieColor : Equatable {
     public let keyPath: String
-    public let color: NSColor
-    public init(keyPath: String, color: NSColor) {
+    public let color: PlatformColor
+    public init(keyPath: String, color: PlatformColor) {
         self.keyPath = keyPath
         self.color = color
     }
     public init(keyPath: String, cgColor: CGColor) {
         self.keyPath = keyPath
-        self.color = NSColor(cgColor: cgColor) ?? .black
+        self.color = PlatformColor(cgColor)
     }
 }
 
@@ -1408,7 +1409,7 @@ public protocol RenderContainer : AnyObject {
     func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame?
     func cacheFrame(_ current: RenderedFrame)
     func markFinished()
-    func setColor(_ color: NSColor, keyPath: String)
+    func setColor(_ color: PlatformColor, keyPath: String)
     func setOnFrameAvailable(_ callback: (() -> Void)?) -> Bool
     
     var endFrame: Int32 { get }
@@ -1456,7 +1457,7 @@ private final class WebPRenderer : RenderContainer {
     func markFinished() {
         
     }
-    func setColor(_ color: NSColor, keyPath: String) {
+    func setColor(_ color: PlatformColor, keyPath: String) {
         
     }
     var endFrame: Int32 {
@@ -1592,7 +1593,7 @@ private final class WebmExportRenderer : RenderContainer {
             self.decoder = nil
         }
     }
-    func setColor(_ color: NSColor, keyPath: String) {
+    func setColor(_ color: PlatformColor, keyPath: String) {
 
     }
     var endFrame: Int32 {
@@ -1695,7 +1696,7 @@ final class WebmRenderer : RenderContainer {
         }
         let bytesPerRow = LoomBitmap.rowBytes(s.w)
         let unpremultiply = (LoomBitmap.bgra & CGImageAlphaInfo.premultipliedFirst.rawValue) == 0
-        guard let data = isolatedWebmPixels(decoded.pixelBuffer, width: s.w, height: s.h, bytesPerRow: bytesPerRow, unpremultiply: unpremultiply) else { return fail() }
+        guard let data = MediaDecodePixels.webm(decoded.pixelBuffer, width: s.w, height: s.h, bytesPerRow: bytesPerRow, unpremultiply: unpremultiply) else { return fail() }
         self.index += 1
         return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: [UInt8](data), backingScale: animation.backingScale))
     }
@@ -1716,7 +1717,7 @@ final class WebmRenderer : RenderContainer {
             _ = self.decoder.swap(nil)
         }
     }
-    func setColor(_ color: NSColor, keyPath: String) {
+    func setColor(_ color: PlatformColor, keyPath: String) {
 
     }
     var endFrame: Int32 {
@@ -1740,7 +1741,7 @@ private final class LottieRenderer : RenderContainer {
     
     private let animation: LottieAnimation
     private let bridgeValue: Atomic<LottieRendererBridge?>
-    private let appliedColors: Atomic<[(String, NSColor)]> = Atomic(value: [])
+    private let appliedColors: Atomic<[(String, PlatformColor)]> = Atomic(value: [])
     private let restoreState: Atomic<(restored: Bool, attempts: Int, retryAt: CFAbsoluteTime)> = Atomic(value: (false, 0, 0))
     private let fileSupplyment: LottieFileSupplyment?
     private let loopHadFallback = Atomic<Bool>(value: false)
@@ -1773,7 +1774,7 @@ private final class LottieRenderer : RenderContainer {
         return animationStartFrame
     }
     
-    func setColor(_ color: NSColor, keyPath: String) {
+    func setColor(_ color: PlatformColor, keyPath: String) {
         _ = self.appliedColors.modify { current in
             var current = current
             current.removeAll(where: { $0.0 == keyPath })
@@ -2067,7 +2068,7 @@ public final class LottieAnimation : ValueEquatable {
             if !waitingForService { return .needsRenderer }
             let data = self.compressed
             if !data.isEmpty {
-                if let decoder = RemoteWebPImageDecoder(data: data, scale: CGFloat(backingScale)) {
+                if let decoder = RemoteWebPImageDecoder(data: data) {
                     return .ready(WebPRenderer(animation: self, decoder: decoder))
                 }
             }
@@ -2129,25 +2130,24 @@ open class LottiePlayerView : View {
     private var context: AnimationPlayerContext?
     private var currentFallback: (layer: SimpleLayer, state: LottieFallbackLayerState)?
     private let _currentState: Atomic<LottiePlayerState> = Atomic(value: .initializing)
-    public var currentState: LottiePlayerState {
-        return _currentState.with { $0 }
-    }
+    public var currentState: LottiePlayerState { _currentState.with { $0 } }
     
     private let stateValue: ValuePromise<LottiePlayerState> = ValuePromise(.initializing, ignoreRepeated: true)
     public var state: Signal<LottiePlayerState, NoError> {
         return stateValue.get()
     }
-    public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    public static func registerAnimationSlot() {
+        LoomNativeSlots.register("lottie.once") { (input: (String, Data, NSSize, Bool)) in
+            let (name, data, size, still) = input
+            let player = LottiePlayerView(frame: NSRect(origin: .zero, size: size))
+            player.userInteractionEnabled = false
+            player.setAccessibilityElement(false)
+            player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: size), cachePurpose: .none, playPolicy: still ? .framesCount(1) : .onceEnd))
+            return LoomViewSlot(player)
+        }
     }
-    
-    public required override init() {
-        super.init()
-    }
-    
-    public var contextAnimation: LottieAnimation? {
-        return context?.animation
-    }
+
+    public var contextAnimation: LottieAnimation? { context?.animation }
     
     public override var isFlipped: Bool {
         return true

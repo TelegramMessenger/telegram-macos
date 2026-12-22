@@ -121,7 +121,7 @@ func headerActivity(a, width) {
     let label = a == nil || a.kind == 0 || available < 1 ? nil : available >= activityNaturalWidth(a) ? a.text :
         a.compact != nil && text.size(a.compact, 13)[0] < available ? a.compact :
         text.size(a.fallback, 13)[0] < available ? a.fallback : nil
-    return label == nil ? off : ["on": true, "kind": a.kind, "text": label, "color": "accent", "h": text.measure(label, 13, available, 1)[1]]
+    return label == nil ? off : ["on": true, "kind": a.kind, "text": label, "color": "accent", "base": "clear", "h": text.measure(label, 13, available, 1)[1]]
 }
 
 func headerPlan(facts) {

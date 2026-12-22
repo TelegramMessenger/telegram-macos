@@ -1,6 +1,8 @@
 import json
 from collections import defaultdict
 
+from l10n_generate import swift_string
+
 
 def attribute(out, functions, field, name, result, default):
     groups = defaultdict(list)
@@ -33,13 +35,13 @@ def step_expr(spec):
     if isinstance(spec, list):
         if spec and isinstance(spec[0], int):
             return ".intChoices([" + ", ".join(int_bound(str(item), str(item)) for item in spec) + "])"
-        return ".choices([" + ", ".join(json.dumps(item) for item in spec) + "])"
+        return ".choices([" + ", ".join(swift_string(item) for item in spec) + "])"
     if spec in SIMPLE_STEPS:
         return "." + spec
     if spec.startswith("nullable:"):
         return f".nullable({step_expr(spec[9:])})"
     if spec.startswith("shortcutEntries:"):
-        return f".shortcutEntries({json.dumps(spec[16:])})"
+        return f".shortcutEntries({swift_string(spec[16:])})"
     if spec == "username":
         return ".username()"
     if spec == "username:stripAt":
@@ -68,11 +70,11 @@ def step_expr(spec):
             elif flag.startswith("utf16="):
                 opts["maxUTF16"] = flag[6:]
             elif flag.startswith("exclude="):
-                opts["exclude"] = json.dumps(flag[8:])
+                opts["exclude"] = swift_string(flag[8:])
             else:
                 raise ValueError(f"Unknown text flag: {flag}")
         if prefix_spec:
-            opts["prefixes"] = "[" + ", ".join(json.dumps(p) for p in prefix_spec.split("|")) + "]"
+            opts["prefixes"] = "[" + ", ".join(swift_string(p) for p in prefix_spec.split("|")) + "]"
         args = [f"limit: {int_bound(parts[1], 'Int.max')}"]
         for key in ("nonEmpty", "nullEmpty", "maxChars", "maxUTF16", "trimmed", "prefixes", "nonEmptyPrefix", "exclude"):
             if key in opts:
@@ -135,11 +137,11 @@ def value_expr(value):
     if isinstance(value, float):
         return f".double({value})"
     if isinstance(value, str):
-        return f".string({json.dumps(value)})"
+        return f".string({swift_string(value)})"
     if isinstance(value, list):
         return ".list([" + ", ".join(value_expr(v) for v in value) + "])"
     if isinstance(value, dict):
-        items = ", ".join(f"{json.dumps(k)}: {value_expr(v)}" for k, v in value.items())
+        items = ", ".join(f"{swift_string(k)}: {value_expr(v)}" for k, v in value.items())
         return f".record([{items}])"
     raise ValueError(f"Unsupported default value: {value!r}")
 
@@ -191,14 +193,14 @@ def optional_string_attribute(out, functions, field, name):
         return
     out.extend([f"    public var {name}: String? {{", "        switch self {"])
     for value, cases in groups.items():
-        out.append(f"        case {', '.join(cases)}: return {json.dumps(value)}")
+        out.append(f"        case {', '.join(cases)}: return {swift_string(value)}")
     out.extend(["        default: return nil", "        }", "    }"])
 
 
 def generate(catalog, output, swift_name, swift_type):
     groups = defaultdict(list)
     commands = defaultdict(list)
-    for library in json.loads(catalog.read_text()):
+    for library in json.loads(catalog.read_text(encoding="utf-8")):
         prefix = library["name"] + "."
         for function in library["functions"]:
             if "command" in function:
@@ -212,7 +214,7 @@ def generate(catalog, output, swift_name, swift_type):
         group = {"source": "Read", "action": "Action", "async": "Write"}[kind]
         out.append(f"public enum LoomAppData{group}: String, CaseIterable {{")
         for f in functions:
-            out.append(f'    case {swift_name(f["appData"])} = "{f["name"]}"')
+            out.append(f'    case {swift_name(f["appData"])} = {swift_string(f["name"])}')
         signature(out, functions)
         validation(out, functions, swift_name)
         attribute(out, functions, "backend", "scope", "LoomAppDataScope", "account")
@@ -232,7 +234,8 @@ def generate(catalog, output, swift_name, swift_type):
     for family, functions in commands.items():
         command(out, family, functions, swift_name, swift_type)
     records(out, groups["source"], swift_name, swift_type)
-    output.write_text("\n".join(out))
+    with open(output, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(out))
 
 
 def fields(f):
@@ -314,7 +317,7 @@ def command(out, family, functions, swift_name, swift_type):
             op = group.lower()
         else:
             out.append("    case " + op + ("(" + ", ".join(params) + ")" if params else ""))
-        cases.append(f'            case "{name}":')
+        cases.append(f"            case {swift_string(name)}:")
         checks = ", ".join(check(t) for t in types)
         cases.append(f"                guard AppDataSignature(minimum: {len(types)}, parameters: [{checks}]).accepts(values) else {{ throw AppDataDecoder.Invalid() }}")
         if "maxItems" in f:
@@ -326,7 +329,7 @@ def command(out, family, functions, swift_name, swift_type):
         out.append(f"    public enum {group}: String, CaseIterable {{ case " + ", ".join(names) + " }")
         arity = workspace_groups.index(group)
         out.append(f"    case {group.lower()}({group}" + ", String" * arity + ")")
-    names = ", ".join(json.dumps(name) for name, _ in functions)
+    names = ", ".join(swift_string(name) for name, _ in functions)
     out.extend(["", f"    static let actions = [{names}]", "",
                 "    static func decode(_ name: String, _ values: [Value]) -> Self? {",
                 "        var decoder = AppDataDecoder(values)", "        do {", "            let result: Self",
@@ -368,6 +371,6 @@ def records(out, functions, swift_name, swift_type):
         out.append(f"    static func {swift_name(name)}({params}) -> {result} {{")
         out.append("        [")
         for field, t in fields.items():
-            out.append(f'            "{field}": {encode_value(swift_name(field), t)},')
+            out.append(f"            {swift_string(field)}: {encode_value(swift_name(field), t)},")
         out.extend(["        ]", "    }"])
     out.extend(["}", ""])

@@ -5,6 +5,7 @@ final class UpdateDownloadsSweepTests: XCTestCase {
     private var scratch: URL!
     private var root: URL!
     private let fileManager = FileManager.default
+    private var created: [String: Date] = [:]
 
     override func setUpWithError() throws {
         scratch = fileManager.temporaryDirectory.appendingPathComponent("UpdateDownloadsSweepTests-\(UUID().uuidString)", isDirectory: true)
@@ -21,7 +22,7 @@ final class UpdateDownloadsSweepTests: XCTestCase {
         let folder = root.appendingPathComponent(name, isDirectory: true)
         try fileManager.createDirectory(at: folder.appendingPathComponent("Telegram", isDirectory: true), withIntermediateDirectories: true)
         try Data(count: 1024).write(to: folder.appendingPathComponent("Telegram/Telegram.zip"))
-        try fileManager.setAttributes([.creationDate: Date(timeIntervalSinceNow: -seconds)], ofItemAtPath: folder.path)
+        created[name] = Date(timeIntervalSinceNow: -seconds)
         return folder
     }
 
@@ -47,7 +48,7 @@ final class UpdateDownloadsSweepTests: XCTestCase {
     func testDownloadsCreatedAfterTheCutoffStay() throws {
         try download("OLD", createdAgo: 7200)
         try download("CURRENT", createdAgo: 10)
-        UpdateDownloadsSweep.sweep(root, createdBefore: Date(timeIntervalSinceNow: -60), keepingNewest: false)
+        UpdateDownloadsSweep.sweep(root, createdBefore: Date(timeIntervalSinceNow: -60), keepingNewest: false) { created[$0.lastPathComponent] }
         XCTAssertEqual(remaining(), ["CURRENT"])
     }
 
@@ -55,7 +56,7 @@ final class UpdateDownloadsSweepTests: XCTestCase {
         try download("FIRST", createdAgo: 7200)
         try download("READY", createdAgo: 3600)
         try download("STAGED", createdAgo: 5)
-        UpdateDownloadsSweep.sweep(root, createdBefore: Date(), keepingNewest: true)
+        UpdateDownloadsSweep.sweep(root, createdBefore: Date(), keepingNewest: true) { created[$0.lastPathComponent] }
         XCTAssertEqual(remaining(), ["STAGED"])
         XCTAssertTrue(fileManager.fileExists(atPath: root.appendingPathComponent("STAGED/Telegram/Telegram.zip").path))
     }

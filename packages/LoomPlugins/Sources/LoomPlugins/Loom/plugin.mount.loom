@@ -1,3 +1,4 @@
+requires account
 meta background = "clear"
 meta column = true
 meta escapePassThrough = true
@@ -8,6 +9,7 @@ meta containerBottomState = "tabInset"
 meta structuralAnimation = 0
 
 state kind = "page"
+state keepsInNavigation = nil
 state transient = false
 state height = 0
 state tabInset = 0
@@ -17,7 +19,10 @@ state active = false
 func paneHeight() = max(0, height - (kind == "tab" ? tabInset : 0))
 func leading() = kind == "tab" ? controlsInset ?? 70 : 0
 
-on appear() { if kind == "widget" || kind == "tab" || kind == "page" { active = true } }
+on appear() {
+    transient = keepsInNavigation == false
+    if kind == "widget" || kind == "tab" || kind == "page" { active = true }
+}
 on willAppear() { active = true }
 on appeared() { route() }
 on reappear() { route() }

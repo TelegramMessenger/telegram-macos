@@ -23,15 +23,17 @@ func dayParts(timestamp) {
     ]
 }
 
-func weekdaySymbols() = map(range(7), index => formatDate(time.dayStart(2023, 1, 1 + index) + noon, ["pattern": "EEE", "calendar": "gregorian"]))
+func capitalizedName(name) = upper(substring(name, 0, 1)) + substring(name, 1)
 
-func grid(year, month, now) {
+func weekdaySymbols(language) = map(range(7), index => formatDate(time.dayStart(2023, 1, 1 + index) + noon, ["pattern": "EEE", "calendar": "gregorian"], language))
+
+func grid(year, month, now, language) {
     let start = year == nil || month == nil || now == nil ? nil : time.dayStart(year, month, 1)
     return start == nil ? nil : [
-        "monthName": formatDate(start + noon, ["pattern": "LLLL", "calendar": "gregorian"]),
+        "monthName": capitalizedName(formatDate(start + noon, ["pattern": "LLLL", "calendar": "gregorian"], language)),
         "yearName": formatDate(start + noon, ["pattern": "yyyy", "calendar": "gregorian"]),
         "weekday": time.dateParts(start).weekday,
-        "symbols": weekdaySymbols(),
+        "symbols": weekdaySymbols(language),
         "days": map(range(1, daysInMonth(year, month) + 1), day => ["date": time.dayStart(year, month, day), "title": formatDate(time.dayStart(year, month, day) + noon, "full")]),
         "today": dayParts(now)
     ]

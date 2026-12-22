@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import FoundationUtils
 import Strings
 import Postbox
@@ -6,29 +6,21 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 import PlatformServices
 
 public let clown: String = "🤡"
 public let itunesAppLink = "https://apps.apple.com/us/app/telegram/id747648890"
-public var GOLD: NSColor { theme.contentFilter.apply(theme.colors.isDark ? NSColor(0xF5C555) : NSColor(0xD2720B)) }
+public var GOLD: PlatformColor { theme.contentFilter.apply(theme.colors.isDark ? PlatformColor(0xF5C555) : PlatformColor(0xD2720B)) }
 public let clown_space: String = "\(clown)\(TINY_SPACE)"
 
 public func restartApp() {
     do {
-        try appRelaunchProcess().run()
+        try Platform.current.application.relaunchAfterExit()
         Platform.current.application.terminate()
     } catch {
         NSLog("Failed to restart: \(error)")
     }
-}
-
-public func bestWindow(_ accountContext: any AccountContextProtocol, _ controller: LoomScreenHost?) -> Window {
-    controller?.window ?? accountContext.window
-}
-
-public func keyWindow(or fallback: Window) -> Window {
-    (Platform.current.application.keyWindow as? Window) ?? fallback
 }
 
 extension ResolvePeerResult: @retroactive ValueEquatable {
@@ -44,12 +36,6 @@ extension ResolvePeerResult: @retroactive ValueEquatable {
         default: return false
         }
     }
-}
-
-public struct CreateChannelRequires: OptionSet {
-    public var rawValue: Int32
-    public init(rawValue: Int32) { self.rawValue = rawValue }
-    public static let username = CreateChannelRequires(rawValue: 1 << 1)
 }
 
 public struct CreateGroupRequires: OptionSet {

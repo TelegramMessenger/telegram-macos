@@ -1,3 +1,5 @@
+requires account, peerId
+meta host = "PeerModerationUI.PeerMembersSession"
 meta analytics = "peer_info.members"
 meta ready = "data"
 meta titleState = "heading"

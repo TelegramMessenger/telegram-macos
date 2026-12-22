@@ -1,8 +1,10 @@
 title "Telegram.ChannelVisibilityController.Channel"
+requires account
 meta navigationTitleState = "titleKey"
 meta done = "Navigation.Done"
 meta doneState = "bar"
-meta analytics = "peer_info.visibility"
+meta host = "ChannelSettingsUI.ChannelVisibilitySession"
+meta analytics = isNew ? "create.channel.visibility" : "peer_info.visibility"
 meta ready = "data"
 
 import navigate

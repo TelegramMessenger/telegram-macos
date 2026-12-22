@@ -6,6 +6,8 @@ meta returnKey = "primary"
 meta analytics = "payments.receipt"
 meta ready = "active"
 meta widthState = "width"
+meta analyticsPeer = "peerId"
+requires account, peerId
 
 import app
 import messages

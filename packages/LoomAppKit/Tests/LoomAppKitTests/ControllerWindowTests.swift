@@ -352,7 +352,7 @@ private final class FocusController: LoomController {
 
     override var responderPriority: HandlerPriority { priority }
     override var hasNextResponder: Bool { true }
-    override func firstResponder() -> NSResponder? { composer }
+    override func firstResponder() -> LoomFocusTarget? { composer }
     override func nextResponder() -> NSResponder? { composer }
     override func becomeFirstResponder() -> Bool? { true }
 }

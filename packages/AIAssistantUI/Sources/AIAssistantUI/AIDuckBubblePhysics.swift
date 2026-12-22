@@ -1,11 +1,17 @@
 import Foundation
-import CoreGraphics
 
 struct AIDuckBubblePhysics {
+    struct Vector {
+        var dx: CGFloat
+        var dy: CGFloat
+        static let zero = Vector(dx: 0, dy: 0)
+        var length: CGFloat { (dx * dx + dy * dy).squareRoot() }
+    }
+
     struct Avatar {
         let id: Int64
         var position: CGPoint
-        var velocity: CGVector
+        var velocity: Vector
         var angle: CGFloat
         var spin: CGFloat
         var presence: CGFloat
@@ -81,9 +87,9 @@ struct AIDuckBubblePhysics {
     private(set) var maxStep: Int = 0
     private var accumulator: Double = 0
     private var lastDuck: CGPoint?
-    private var duckVelocity = CGVector.zero
-    private var centerVelocity = CGVector.zero
-    private var centerAcceleration = CGVector.zero
+    private var duckVelocity = Vector.zero
+    private var centerVelocity = Vector.zero
+    private var centerAcceleration = Vector.zero
 
     init(duckCenter: CGPoint, duckRadius: CGFloat, members: [Int64], bounds: CGRect, busy: Bool = false) {
         self.duckCenter = duckCenter
@@ -140,7 +146,7 @@ struct AIDuckBubblePhysics {
                 ordered.append(avatar)
             } else {
                 let angle = AIDuckBubblePhysics.phase(id)
-                ordered.append(Avatar(id: id, position: CGPoint(x: CGFloat(cos(angle)) * 1.5, y: CGFloat(sin(angle)) * 1.5), velocity: CGVector(dx: CGFloat(cos(angle)) * 30, dy: CGFloat(sin(angle)) * 30), angle: 0, spin: 0, presence: 0, growth: 0, leaving: false, phase: angle))
+                ordered.append(Avatar(id: id, position: CGPoint(x: CGFloat(cos(angle)) * 1.5, y: CGFloat(sin(angle)) * 1.5), velocity: Vector(dx: CGFloat(cos(angle)) * 30, dy: CGFloat(sin(angle)) * 30), angle: 0, spin: 0, presence: 0, growth: 0, leaving: false, phase: angle))
             }
         }
         ordered.append(contentsOf: avatars.filter { $0.leaving })
@@ -262,10 +268,7 @@ struct AIDuckBubblePhysics {
         guard !busy, coreLevel < Calm.core, abs(dentVelocity) < Calm.dentSpeed else {
             return false
         }
-        guard (duckVelocity.dx * duckVelocity.dx + duckVelocity.dy * duckVelocity.dy).squareRoot() < Calm.duckSpeed else {
-            return false
-        }
-        guard (centerAcceleration.dx * centerAcceleration.dx + centerAcceleration.dy * centerAcceleration.dy).squareRoot() < Calm.acceleration, drift < Calm.drift else {
+        guard duckVelocity.length < Calm.duckSpeed, centerAcceleration.length < Calm.acceleration, drift < Calm.drift else {
             return false
         }
         let wanted = Layout.make(count: count, core: busy)
@@ -276,10 +279,8 @@ struct AIDuckBubblePhysics {
             return false
         }
         for avatar in avatars {
-            guard !avatar.leaving, abs(avatar.presence - 1) < Calm.presence, abs(avatar.growth) < Calm.growth else {
-                return false
-            }
-            guard (avatar.velocity.dx * avatar.velocity.dx + avatar.velocity.dy * avatar.velocity.dy).squareRoot() < Calm.avatarSpeed else {
+            guard !avatar.leaving, abs(avatar.presence - 1) < Calm.presence,
+                  abs(avatar.growth) < Calm.growth, avatar.velocity.length < Calm.avatarSpeed else {
                 return false
             }
         }
@@ -290,11 +291,11 @@ struct AIDuckBubblePhysics {
         let elapsed = min(max(elapsed, 0), 0.1)
         let target = duckCenter
         var from = lastDuck ?? target
-        let jump = CGVector(dx: target.x - from.x, dy: target.y - from.y)
-        let distance = (jump.dx * jump.dx + jump.dy * jump.dy).squareRoot()
+        let jump = Vector(dx: target.x - from.x, dy: target.y - from.y)
+        let distance = jump.length
         if distance > AIDuckBubblePhysics.teleport {
             let keep = 40 / distance
-            let shift = CGVector(dx: jump.dx * (1 - keep), dy: jump.dy * (1 - keep))
+            let shift = Vector(dx: jump.dx * (1 - keep), dy: jump.dy * (1 - keep))
             translate(shift)
             from = CGPoint(x: from.x + shift.dx, y: from.y + shift.dy)
         }
@@ -325,7 +326,7 @@ struct AIDuckBubblePhysics {
         updateOrder()
     }
 
-    private mutating func translate(_ shift: CGVector) {
+    private mutating func translate(_ shift: Vector) {
         position.x += shift.dx
         position.y += shift.dy
         for index in nodes.indices {
@@ -402,7 +403,7 @@ struct AIDuckBubblePhysics {
         }
         keepOnScreen()
         let center = projected
-        let moved = CGVector(dx: (center.x - before.x) / dt, dy: (center.y - before.y) / dt)
+        let moved = Vector(dx: (center.x - before.x) / dt, dy: (center.y - before.y) / dt)
         let smoothing = CGFloat(1 - exp(-20 * h))
         centerAcceleration.dx += ((moved.dx - centerVelocity.dx) / dt - centerAcceleration.dx) * smoothing
         centerAcceleration.dy += ((moved.dy - centerVelocity.dy) / dt - centerAcceleration.dy) * smoothing
@@ -438,8 +439,7 @@ struct AIDuckBubblePhysics {
 
     private mutating func stepMembrane(_ dt: CGFloat, center: CGPoint) {
         let a = centerAcceleration
-        let magnitude = (a.dx * a.dx + a.dy * a.dy).squareRoot()
-        let drive = CGFloat(tanh(Double(magnitude) / 5000))
+        let drive = CGFloat(tanh(Double(a.length) / 5000))
         let heading = Double(atan2(a.dy, a.dx))
         let gains: [CGFloat] = [0.24, 0.1, 0.04]
         let phases: [Double] = [0, .pi, 0]
@@ -473,8 +473,8 @@ struct AIDuckBubblePhysics {
             }
         }
         let rho = radius
-        let toDuck = CGVector(dx: duckCenter.x - center.x, dy: duckCenter.y - center.y)
-        let gap = (toDuck.dx * toDuck.dx + toDuck.dy * toDuck.dy).squareRoot()
+        let toDuck = Vector(dx: duckCenter.x - center.x, dy: duckCenter.y - center.y)
+        let gap = toDuck.length
         let weight = max(0, 1 - abs(depth) / 0.5)
         let goal = max(0, min(0.4, (duckRadius + rho - gap) / max(1, rho))) * weight
         if goal > 0.001 {
@@ -493,14 +493,14 @@ struct AIDuckBubblePhysics {
         return layout.bubble * shape(angle)
     }
 
-    func flow(at p: CGPoint) -> CGVector {
+    func flow(at p: CGPoint) -> Vector {
         let layout = self.layout
         let r = max(1, layout.bubble)
         let k = CGFloat.pi / r
         let t = CGFloat(time)
         let omega = 0.32 + 0.9 * coreLevel
         let falloff = max(0, 1 - (p.x * p.x + p.y * p.y) / (r * r))
-        var u = CGVector(dx: -omega * p.y * falloff, dy: omega * p.x * falloff)
+        var u = Vector(dx: -omega * p.y * falloff, dy: omega * p.x * falloff)
         let a1: CGFloat = 2.4 * r / .pi, a2: CGFloat = 1.6 * r / .pi
         let s1x = sin(k * p.x + 0.7 * t), c1x = cos(k * p.x + 0.7 * t)
         let s1y = sin(k * p.y - 0.5 * t + 1.3), c1y = cos(k * p.y - 0.5 * t + 1.3)
@@ -520,8 +520,8 @@ struct AIDuckBubblePhysics {
         let r = layout.avatar
         let s = max(0.01, scale)
         let tau: CGFloat = 0.5
-        var slosh = CGVector(dx: -0.6 * centerAcceleration.dx / s, dy: -0.6 * centerAcceleration.dy / s)
-        let sloshLength = (slosh.dx * slosh.dx + slosh.dy * slosh.dy).squareRoot()
+        var slosh = Vector(dx: -0.6 * centerAcceleration.dx / s, dy: -0.6 * centerAcceleration.dy / s)
+        let sloshLength = slosh.length
         if sloshLength > 2500 {
             slosh.dx *= 2500 / sloshLength
             slosh.dy *= 2500 / sloshLength
@@ -565,7 +565,7 @@ struct AIDuckBubblePhysics {
             }
             avatar.velocity.dx += ax * dt
             avatar.velocity.dy += ay * dt
-            let speed = (avatar.velocity.dx * avatar.velocity.dx + avatar.velocity.dy * avatar.velocity.dy).squareRoot()
+            let speed = avatar.velocity.length
             if speed > 240 {
                 avatar.velocity.dx *= 240 / speed
                 avatar.velocity.dy *= 240 / speed

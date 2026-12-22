@@ -1,5 +1,4 @@
-import Cocoa
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import TelegramCore
 import Postbox
 import TelegramTheme
@@ -36,18 +35,18 @@ extension StarGift.UniqueGift.Attribute.Rarity {
         }
     }
 
-    public var badgeColor: NSColor? {
+    public var badgeColor: PlatformColor? {
         switch self {
         case .permille:
             return nil
         case .rare:
-            return NSColor(0x25A3B9)
+            return PlatformColor(0x25A3B9)
         case .epic:
-            return NSColor(0xAF52DE)
+            return PlatformColor(0xAF52DE)
         case .legendary:
-            return NSColor(0xD57E32)
+            return PlatformColor(0xD57E32)
         case .uncommon:
-            return NSColor(0x22B447)
+            return PlatformColor(0x22B447)
         }
     }
 }
@@ -177,13 +176,13 @@ func giftAuthorMenuItems(title: String, username: String?, about: EnginePeerCach
 }
 
 enum StarGiftLoomFormat {
-    static func hex(_ color: NSColor) -> String {
+    static func hex(_ color: PlatformColor) -> String {
         LoomColorHex.clampedSRGB(color)
     }
 
 }
 
 func collectibleRibbonHex(edge: Int32) -> [String] {
-    let outer = theme.contentFilter.apply(NSColor(UInt32(bitPattern: edge) & 0xffffff))
+    let outer = theme.contentFilter.apply(PlatformColor(UInt32(bitPattern: edge) & 0xffffff))
     return GiftRibbonPalette.collectible(outer: outer).map(StarGiftLoomFormat.hex)
 }

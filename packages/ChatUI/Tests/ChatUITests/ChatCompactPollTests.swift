@@ -51,12 +51,12 @@ final class ChatCompactPollSolutionTests: XCTestCase {
         }
         let explanation = revealed ? poll.results.solution.map {
             ChatCompactPollCard.ExplanationSource(spans: ChatTextSpans("Explanation\n\($0.text)", color: text, font: .normal(.text)),
-                                                  activity: .init(main: .systemBlue, secondary: nil, tertiary: nil), linkIsText: false, webpage: nil)
+                                                  activity: .init(main: PlatformColor(.systemBlue), secondary: nil, tertiary: nil), linkIsText: false, webpage: nil)
         } : nil
         let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1, flags: [.Incoming], media: [poll])
         return .init(poll: poll, message: msg, isIncoming: true, isBubbled: false, grayColor: gray, identifiers: [], isLoading: false, isClosed: poll.isClosed,
                      title: .init(titleOverride ?? poll.text, color: text, font: .medium(.text)), description: description,
-                     style: .init(selectText: .blue, strokeLinks: false, mayItems: true, spoilerColor: .gray, spoilerRevealed: false),
+                     style: .init(selectText: PlatformColor(0x0000ff), strokeLinks: false, mayItems: true, spoilerColor: PlatformColor(white: 0.5, alpha: 1), spoilerRevealed: false),
                      type: .init(poll.title, color: gray, font: .normal(12)), total: action == nil ? .init("62 votes", color: gray, font: .normal(12)) : nil,
                      actionText: action, actionEnabled: false, options: options, showsSolution: showsSolutionOverride ?? ChatCompactPollCard.showsSolution(poll, hasSelected: selected, isClosed: poll.isClosed),
                      explanation: explanation, showResultsIn: false, deadlineEnd: nil, canAddOption: false, isBotQuiz: false,

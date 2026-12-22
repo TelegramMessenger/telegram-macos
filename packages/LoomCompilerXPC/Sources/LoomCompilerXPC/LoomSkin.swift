@@ -242,9 +242,9 @@ public struct LoomSkinPackage: Codable {
         let id = String(text[range.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "_" })
         return LoomScreenResolver.isValidScreenId(id) ? id : nil
     }
-    public static let maxInput = 2 << 20
-    public static let maxChainInput = 9 << 20
-    public static let maxReply = 4 * LoomCompilerXPCInterface.maximumPreludeBytes + (4 << 20)
+    public static let maxInput = LoomCompilerXPCInterface.maximumSkinBytes
+    public static let maxChainInput = LoomCompilerXPCInterface.maximumSkinChainBytes
+    public static let maxReply = LoomCompilerXPCInterface.maximumSkinReplyBytes
     public static let maxComponents = 176
     public static let maxOfficialComponents = 2048
     public static let maxContracts = maxComponents

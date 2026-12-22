@@ -1,4 +1,4 @@
-import Cocoa
+import LoomUI; import Foundation
 import LocalAnimations
 import LoomCore
 import LoomTelegram
@@ -7,7 +7,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-func sidebarFolderImage(_ name: String) -> NSImage { TelegramVectorIcons.named(name)! }
+func sidebarFolderImage(_ name: String) -> LoomImage { TelegramVectorIcons.named(name)! }
 
 func sidebarCategory(for peerId: PeerId) -> ChatListFilterPeerCategories? {
     guard peerId.namespace._internalGetInt32Value() == ChatListFilterPeerCategories.Namespace else { return nil }

@@ -163,7 +163,7 @@ extension DocumentCanvasSession {
         var d = dict
         var font = (d[.font] as? NSFont) ?? NSFont.systemFont(ofSize: 16)
         func flip(_ trait: NSFontDescriptor.SymbolicTraits) {
-            if CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs) {
+            if isColorGlyphFont(font) {
                 font = NSFont.systemFont(ofSize: font.pointSize)
             }
             var t = font.fontDescriptor.symbolicTraits

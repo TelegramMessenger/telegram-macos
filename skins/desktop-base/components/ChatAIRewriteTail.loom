@@ -1,0 +1,3 @@
+component ChatAIRewriteTail(path, width, height, alpha) {
+    Path(path).contentMode("original").border(color("#A8E8FF", opacity: alpha), 1.8).lineCap("round").frame(width: width, height: height)
+}

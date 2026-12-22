@@ -1,4 +1,4 @@
-import LoomAppKit
+import HiddenChats
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -10,7 +10,7 @@ import LoomCore
 import LoomUI
 import LoomTelegram
 
-public final class AccountPrivacySession {
+public final class AccountPrivacySession: LoomBoundLibrary {
     public static func observe(_ call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         guard let session: AccountPrivacySession = call.ownerScreen?.hostObject("account.privacy") else { return {} }
         update(session.initialRecord())
@@ -40,7 +40,7 @@ public final class AccountPrivacySession {
                 let source = screen?.loomView.map { LoomModalSource.element("passkeys", in: $0) } ?? .automatic
                 LoomScreens.present("settings.privacy.passkeys", context: context, native: ["passkeys": store.passkeysCurrent], source: source, onClose: { [weak store] in store?.reloadPasskeys() })
             }
-        case "hiddenChats": _ = LoomScreens.open("hiddenchats.phrase", context: context)
+        case "hiddenChats": _ = LoomScreens.open("hiddenchats.phrase", context: context, state: ["spaceActions": .bool(HiddenChatsContext.context(for: context.account).isPrivate)])
         case "globalTimer":
             store.whenLoaded(canPresent(screen, context)) { _ in
                 LoomScreens.open("settings.autoremove", context: context, presentation: .push, navigation: navigation())
@@ -101,7 +101,9 @@ public final class AccountPrivacySession {
     private let passkeysDisposable = MetaDisposable()
     private let loginEmailDisposable = MetaDisposable()
 
-    init(context: any AccountContextProtocol, initialSettings: AccountPrivacySettings?, twoStep: TwoStepVeriticationAccessConfiguration?) {
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        let initialSettings: AccountPrivacySettings? = arguments.native("initialSettings"), twoStep: TwoStepVeriticationAccessConfiguration? = arguments.native("twoStep")
         self.context = context
         self.initialSettings = initialSettings
         self.twoStepCurrent = twoStep
@@ -189,7 +191,7 @@ public final class AccountPrivacySession {
             "suggestions": .bool(recentPeersEnabled),
             "webSessions": .bool(webSessions > 0), "webSessionCount": .int(webSessions),
             "secretPreview": FastSettings.isSecretChatWebPreviewAvailable(for: context.account.id.int64).map(Value.bool) ?? .null,
-        ])
+        ] as LoomRecord)
     }
 
     private static func privacyRecord(_ privacy: AccountPrivacySettings) -> Value {

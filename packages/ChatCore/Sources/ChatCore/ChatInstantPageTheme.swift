@@ -1,13 +1,13 @@
-import Cocoa
+import LoomCore; import Colors; import Foundation
 import InstantPageRendering
 import TelegramTheme
 
 public enum ChatInstantPageTheme {
-    public static func buildInstantPageTheme(for theme: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool, quoteAccentColor: NSColor? = nil) -> InstantPageTheme {
+    public static func buildInstantPageTheme(for theme: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool, quoteAccentColor: PlatformColor? = nil) -> InstantPageTheme {
         let isDark = theme.colors.isDark
         let palette = theme.colors
 
-        let bodyFont = NSFont.normal(theme.fontSize)
+        let bodyFont = LoomFont.normal(theme.fontSize)
         let bodyLineSpacingFactor = self.chatBodyLineSpacingFactor(font: bodyFont)
 
         let primary = theme.chat.bubble(isIncoming, isBubbled).text
@@ -15,8 +15,8 @@ public enum ChatInstantPageTheme {
         let link = theme.chat.bubble(isIncoming, isBubbled).link
         let quoteAccent = quoteAccentColor ?? link
 
-        let codeBg: NSColor
-        let borderColor: NSColor
+        let codeBg: PlatformColor
+        let borderColor: PlatformColor
         if isBubbled {
             let bubbleBg = isIncoming ? palette.bubbleBackground_incoming : palette.blendedOutgoingColors
             codeBg = bubbleBg.darker(amount: isDark ? -0.06 : 0.04)
@@ -28,7 +28,7 @@ public enum ChatInstantPageTheme {
 
         let buttonAccent = isIncoming ? palette.accent : theme.chat.bubble(isIncoming, isBubbled).activity
         let buttonPrimaryFill = isIncoming ? palette.accent : theme.chat.bubble(isIncoming, isBubbled).activityBackground
-        let buttonPrimaryForeground: NSColor
+        let buttonPrimaryForeground: PlatformColor
         if isIncoming {
             // Hex, not `.white`: this reaches TLottie as the tint for a monochrome custom emoji in a
             // button label, and its component readers raise on a Generic Gray colour.
@@ -39,11 +39,11 @@ public enum ChatInstantPageTheme {
             buttonPrimaryForeground = theme.chat.bubble(isIncoming, isBubbled).activityForeground
         }
         let buttonPanelFill = buttonPrimaryFill.withAlphaComponent(0.1)
-        let buttonRegularFill = isIncoming && !isDark ? NSColor(rgb: 0x000000, alpha: 0.05) : buttonPanelFill
-        let checklistBorderColor = isDark || !isIncoming ? buttonPrimaryFill.withAlphaComponent(buttonPrimaryFill.alphaComponent * 0.25) : NSColor(rgb: 0x000000, alpha: 0.1)
+        let buttonRegularFill = isIncoming && !isDark ? PlatformColor(rgb: 0x000000, alpha: 0.05) : buttonPanelFill
+        let checklistBorderColor = isDark || !isIncoming ? buttonPrimaryFill.withAlphaComponent(buttonPrimaryFill.alphaComponent * 0.25) : PlatformColor(rgb: 0x000000, alpha: 0.1)
         let usesMonochromeButtonPalette = isDark && !isIncoming && isBubbled
         let buttonDangerColor = usesMonochromeButtonPalette ? buttonAccent : palette.redUI
-        let buttonSuccessColor = usesMonochromeButtonPalette ? buttonAccent : (isDark ? NSColor(rgb: 0x30cf30) : NSColor(rgb: 0x26972c))
+        let buttonSuccessColor = usesMonochromeButtonPalette ? buttonAccent : (isDark ? PlatformColor(rgb: 0x30cf30) : PlatformColor(rgb: 0x26972c))
 
         let separatorBaseAlpha: CGFloat = isDark ? 0.5 : (isIncoming ? 0.6 : 0.65)
 
@@ -65,7 +65,7 @@ public enum ChatInstantPageTheme {
             linkColor: link,
             textHighlightColor: link.withAlphaComponent(0.1),
             linkHighlightColor: link.withAlphaComponent(0.1),
-            markerColor: isDark ? NSColor(rgb: 0xffd54f).withAlphaComponent(0.35) : NSColor(rgb: 0xfef3bc),
+            markerColor: isDark ? PlatformColor(rgb: 0xffd54f).withAlphaComponent(0.35) : PlatformColor(rgb: 0xfef3bc),
             panelBackgroundColor: buttonPanelFill,
             panelHighlightedBackgroundColor: buttonPrimaryFill.withAlphaComponent(0.25),
             panelPrimaryColor: isIncoming ? primary : buttonAccent,
@@ -75,8 +75,8 @@ public enum ChatInstantPageTheme {
             tableHeaderColor: buttonRegularFill,
             controlColor: buttonPrimaryFill,
             imageTintColor: nil,
-            overlayPanelColor: isDark ? NSColor(rgb: 0x000000, alpha: 0.2) : NSColor(rgb: 0xffffff, alpha: 0.7),
-            separatorColor: secondary.withAlphaComponent(secondary.alphaComponent * separatorBaseAlpha).blended(withFraction: 0.3, of: buttonAccent.withAlphaComponent(buttonAccent.alphaComponent * 0.2)) ?? secondary,
+            overlayPanelColor: isDark ? PlatformColor(rgb: 0x000000, alpha: 0.2) : PlatformColor(rgb: 0xffffff, alpha: 0.7),
+            separatorColor: secondary.withAlphaComponent(secondary.alphaComponent * separatorBaseAlpha).blended(withFraction: 0.3, of: buttonAccent.withAlphaComponent(buttonAccent.alphaComponent * 0.2)),
             quoteAccentColor: quoteAccent,
             buttonDangerColor: buttonDangerColor,
             buttonSuccessColor: buttonSuccessColor,
@@ -86,9 +86,8 @@ public enum ChatInstantPageTheme {
         )
     }
 
-    private static func chatBodyLineSpacingFactor(font: NSFont) -> CGFloat {
-        let coreTextFont = font as CTFont
-        let chatLineHeight = floor(CTFontGetAscent(coreTextFont) + CTFontGetDescent(coreTextFont))
+    private static func chatBodyLineSpacingFactor(font: LoomFont) -> CGFloat {
+        let chatLineHeight = floor(font.ascender - font.descender)
         let chatLineSpacing = floor(chatLineHeight * 0.12)
         let richLineHeight = floor(font.ascender + font.descender)
         guard richLineHeight > 0.0 else {

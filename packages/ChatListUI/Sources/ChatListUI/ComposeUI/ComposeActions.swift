@@ -4,20 +4,24 @@ import LoomCore
 import SwiftSignalKit
 import Postbox
 
-import LoomAppKit; import FoundationUtils
+import LoomUI; import FoundationUtils
 import InAppSettings
 import TelegramContext
 import TelegramUtils
 import InputDataUI
 
 
+public extension AppAction where Input == (LoomNavigationHost?, ChatLocation), Output == Void {
+    static var composeNavigateToChat: Self { .init("compose.navigateToChat") }
+}
+
 public func createGroup<Context: AccountContextProtocol>(with context: Context, selectedPeers:Set<PeerId> = Set()) {
     let selectedPromise: Promise<[PeerId]> = Promise()
-    guard let selectController = AppActions.perform(.composeMakeNewGroupSelectPeersController, context, (L.compose.selectUsers, L.compose.next, selectedPeers, { peerIds in
-        selectedPromise.set(.single(peerIds))
-    })).flatMap({ $0 }) else {
-        return
-    }
+    guard let selectController = LoomScreens.controller("create.group.members", context: context,
+        state: ["initialPeers": .list(selectedPeers.map { .string(String($0.toInt64())) })],
+        native: ["title": L.compose.selectUsers, "okTitle": L.compose.next], onResult: { value in
+            if let ids = value.asList { selectedPromise.set(.single(ids.compactMap { Int64($0.text).map(PeerId.init) })) }
+        }) as? LoomScreenController else { return }
     let navigation = showCompose(selectController, skinPresentation: "group.create", context: context)
     _ = completion(of: selectedPromise, until: selectController).start(next: { [weak navigation] peerIds in
         startGroupCreation(with: context, selectedPeers: peerIds, requires: [], reportErrors: true, navigation: navigation, onCreate: { _ in })
@@ -38,10 +42,10 @@ private func presentedModally(_ navigation: LoomNavigationHost?, context: any Ac
     return navigation
 }
 
-private func groupCreationPage(context: any AccountContextProtocol, members: [PeerId], name: String = "", requires: CreateGroupRequires = [], supergroup: Bool = false, reportErrors: Bool = false, created: @escaping (PeerId?) -> Void) -> LoomScreenController? {
+private func pushGroupCreation(context: any AccountContextProtocol, navigation: LoomNavigationHost? = nil, members: [PeerId], name: String = "", requires: CreateGroupRequires = [], supergroup: Bool = false, reportErrors: Bool = false, created: @escaping (PeerId?) -> Void) -> Bool {
     let flow = AnalyticsFlow<AnalyticsFlows.CreateGroup>(engine: context.engine)
     let ids = Value.list(members.map { .string(String($0.toInt64())) })
-    return LoomScreens.controller("group.create", context: context, state: [
+    guard let page = LoomScreens.controller("group.create", context: context, state: [
         "name": .string(name), "reportErrors": .bool(reportErrors), "peerIds": ids, "initialPeers": ids,
         "requiresUsername": .bool(requires.contains(.username)), "requiresForum": .bool(requires.contains(.forum)),
         "supergroup": .bool(supergroup)
@@ -53,7 +57,9 @@ private func groupCreationPage(context: any AccountContextProtocol, members: [Pe
             flow.finish(.success)
             created(id)
         } else if result == .null { created(nil) }
-    }]) as? LoomScreenController
+    }]) as? LoomScreenController else { return false }
+    (navigation ?? context.bindings.rootNavigation()).push(page)
+    return true
 }
 
 public func createGroupDirectly<Context: AccountContextProtocol>(with context: Context, selectedPeers: [PeerId] = [], requires: CreateGroupRequires = [], onCreate: @escaping (PeerId) -> Void = { _ in }) {
@@ -61,19 +67,17 @@ public func createGroupDirectly<Context: AccountContextProtocol>(with context: C
 }
 
 private func startGroupCreation<Context: AccountContextProtocol>(with context: Context, selectedPeers: [PeerId], requires: CreateGroupRequires, reportErrors: Bool, navigation: LoomNavigationHost? = nil, onCreate: @escaping (PeerId) -> Void) {
-    guard let chooseName = groupCreationPage(context: context, members: selectedPeers, requires: requires, reportErrors: reportErrors, created: { [weak navigation] peerId in
+    _ = pushGroupCreation(context: context, navigation: navigation, members: selectedPeers, requires: requires, reportErrors: reportErrors, created: { [weak navigation] peerId in
         guard let peerId else { return }
         presentedModally(navigation, context: context)?.modal?.close()
         AppActions.perform(.composeNavigateToChat, context, (context.bindings.rootNavigation(), .peer(peerId)))
         onCreate(peerId)
-    }) else { return }
-    (navigation ?? context.bindings.rootNavigation()).push(chooseName)
+    })
 }
 
 public func createSupergroup<Context: AccountContextProtocol>(with context: Context, defaultText: String = "") -> Signal<PeerId?, NoError> {
     let created = ValuePipe<PeerId?>()
-    guard let chooseName = groupCreationPage(context: context, members: [], name: defaultText, supergroup: true, created: { created.putNext($0) }) else { return .single(nil) }
-    context.bindings.rootNavigation().push(chooseName)
+    guard pushGroupCreation(context: context, members: [], name: defaultText, supergroup: true, created: { created.putNext($0) }) else { return .single(nil) }
     return created.signal()
 }
 
@@ -106,12 +110,13 @@ public func createChannel<Context: AccountContextProtocol>(with context: Context
             let flow = presentedModally(navigation, context: context) ?? root
             root.removeAll()
             
-            var chat = AppActions.perform(.composeMakeChatController, context, peerId)
-            guard chat != nil, let channelVisibility = AppActions.perform(.composeMakeChannelVisibilityController, context, (peerId, true, true)) ?? nil else {
+            var chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController
+            guard chat != nil, let channelVisibility = LoomScreens.controller("channel.visibility", context: context,
+                state: ["peerId": .string(String(peerId.toInt64())), "isChannel": true, "isNew": true], onResult: { _ in promise.set(.single(peerId)) }) as? LoomScreenHost else {
                 closedBeforeCreate.dispose()
                 return
             }
-            var visibility: LoomScreenHost? = channelVisibility.controller
+            var visibility: LoomScreenHost? = channelVisibility
 
             chat!.navigationController = root
             visibility!.navigationController = flow
@@ -131,8 +136,6 @@ public func createChannel<Context: AccountContextProtocol>(with context: Context
                 chat = nil
                 visibility = nil
             })
-           
-            promise.set(channelVisibility.completion |> map { _ in return peerId })
         }
         guard let create = LoomScreens.controller("channel.create", context: context, native: ["onComplete": onComplete]) as? LoomScreenHost else { return .complete() }
         let createDeinit = create.onDeinit

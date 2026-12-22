@@ -1,14 +1,14 @@
 import XCTest
-import AppKit
+import Colors
+import PlatformServices
 @testable import ColorPalette
 
 final class MonochromePaletteTests: XCTestCase {
-    private func components(_ color: NSColor) -> (CGFloat, CGFloat, CGFloat) {
-        let rgb = color.usingColorSpace(.deviceRGB) ?? color
-        return (rgb.redComponent, rgb.greenComponent, rgb.blueComponent)
+    private func components(_ color: PlatformColor) -> (CGFloat, CGFloat, CGFloat) {
+        return (color.redComponent, color.greenComponent, color.blueComponent)
     }
 
-    private func isGray(_ color: NSColor) -> Bool {
+    private func isGray(_ color: PlatformColor) -> Bool {
         let (red, green, blue) = components(color)
         return abs(red - green) < 0.004 && abs(green - blue) < 0.004
     }
@@ -59,8 +59,8 @@ final class MonochromePaletteTests: XCTestCase {
         XCTAssertFalse(isGray(monochromeDarkPalette.greenUI))
     }
 
-    private func contrast(_ lhs: NSColor, _ rhs: NSColor) -> CGFloat {
-        func luminance(_ color: NSColor) -> CGFloat {
+    private func contrast(_ lhs: PlatformColor, _ rhs: PlatformColor) -> CGFloat {
+        func luminance(_ color: PlatformColor) -> CGFloat {
             let (red, green, blue) = components(color)
             func linear(_ value: CGFloat) -> CGFloat {
                 return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
@@ -104,12 +104,12 @@ final class MonochromePaletteTests: XCTestCase {
     }
 
     func testForegroundOnAForeignAccentFollowsTheFill() {
-        let periwinkle = nightAccentPalette.withAccentColor(PaletteAccentColor(NSColor(0xb4c0ff)))
+        let periwinkle = nightAccentPalette.withAccentColor(PaletteAccentColor(PlatformColor(0xb4c0ff)))
         XCTAssertFalse(periwinkle.parent.isMonochrome)
         XCTAssertEqual(periwinkle.underSelectedColor.argb, 0xff000000)
-        XCTAssertEqual(nightAccentPalette.withAccentColor(PaletteAccentColor(NSColor(0x3e88f7))).underSelectedColor.argb, 0xffffffff)
-        XCTAssertEqual(dayClassicPalette.onFillColor(NSColor(0xffd54f)).argb, 0xff000000)
-        XCTAssertEqual(dayClassicPalette.onFillColor(NSColor(0x0088ff)).argb, 0xffffffff)
+        XCTAssertEqual(nightAccentPalette.withAccentColor(PaletteAccentColor(PlatformColor(0x3e88f7))).underSelectedColor.argb, 0xffffffff)
+        XCTAssertEqual(dayClassicPalette.onFillColor(PlatformColor(0xffd54f)).argb, 0xff000000)
+        XCTAssertEqual(dayClassicPalette.onFillColor(PlatformColor(0x0088ff)).argb, 0xffffffff)
     }
 
     func testNoPureBlackOrWhiteSurfacesOrText() {

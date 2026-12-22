@@ -1,6 +1,6 @@
-import Cocoa
+import Foundation
 import SwiftSignalKit
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomUI; import Colors; import FoundationUtils
 import ColorPalette
 import ThemeSettings
 import TelegramTheme
@@ -236,7 +236,7 @@ extension SettingsAgentAppearance {
         guard theme.cloudTheme == nil || theme.cloudTheme?.settings != nil else {
             return .single("This theme has its own colors; pick a built-in theme first to change the accent") //TODOLANG
         }
-        let color = PaletteAccentColor(NSColor(rgb: accent), bubbles.isEmpty ? nil : bubbles.map { NSColor(rgb: $0) })
+        let color = PaletteAccentColor(PlatformColor(rgb: accent), bubbles.isEmpty ? nil : bubbles.map { PlatformColor(rgb: $0) })
         return updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { $0.withUpdatedAccentColor(color) }) |> mapToSignal { _ in
             settled { $0.colors.accent.rgb == accent & 0xFFFFFF }
         } |> map { _ in nil }

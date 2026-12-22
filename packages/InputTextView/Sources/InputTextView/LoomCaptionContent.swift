@@ -1,7 +1,7 @@
-import AppKit
+import Foundation
 import InputView
-import LoomUI
-import LoomAppKit; import FoundationUtils
+import LoomCore; import LoomUI
+import PlatformServices; import FoundationUtils
 
 public struct LoomCaptionContent {
     public struct Link {
@@ -16,8 +16,8 @@ public struct LoomCaptionContent {
 
     public struct Run {
         public let range: NSRange
-        public let font: NSFont?
-        public let color: NSColor?
+        public let font: LoomFont?
+        public let color: PlatformColor?
         public let strikethrough: Bool
         public let underline: Bool
         public let embedded: Bool
@@ -88,7 +88,7 @@ public struct LoomCaptionContent {
         self.links = links
         self.hitLinks = hitLinks
         shaped = LoomCoreTextBackend.Label(spans: runs.enumerated().map { index, run in
-            var span = LoomCoreTextBackend.Label.Span(source.substring(with: run.range), font: run.font, color: run.embedded ? .clear : run.color, underline: run.underline)
+            var span = LoomCoreTextBackend.Label.Span(source.substring(with: run.range), font: run.font, color: run.embedded ? .clear : run.color?.cgColor, underline: run.underline)
             span.link = linkIds[index]
             span.identity = index
             return span
@@ -121,12 +121,12 @@ private struct CaptionSegments {
 
     struct Segment {
         let range: NSRange
-        let font: NSFont?
-        let color: NSColor?
+        let font: LoomFont?
+        let color: PlatformColor?
         var values: [Kind: AnyObject] = [:]
 
         func matches(_ other: Segment) -> Bool {
-            guard Self.same(font, other.font), Self.same(color, other.color), values.count == other.values.count else { return false }
+            guard Self.same(font, other.font), color == other.color, values.count == other.values.count else { return false }
             return values.allSatisfy { key, value in other.values[key].map { value.isEqual($0) } ?? false }
         }
 
@@ -165,7 +165,7 @@ private struct CaptionSegments {
         for (lower, upper) in zip(points, points.dropFirst()) where lower < upper {
             while spanIndex + 1 < spanRanges.count, NSMaxRange(spanRanges[spanIndex].range) <= lower { spanIndex += 1 }
             let span = spanRanges.isEmpty ? nil : spanRanges[spanIndex].span
-            var segment = Segment(range: NSRange(location: lower, length: upper - lower), font: span?.font, color: span?.color)
+            var segment = Segment(range: NSRange(location: lower, length: upper - lower), font: span?.font, color: span?.color.map { PlatformColor($0) })
             for (range, format) in formats where range.location <= lower && upper <= NSMaxRange(range) {
                 for (kind, value) in Self.values(format) { segment.values[kind] = value }
             }

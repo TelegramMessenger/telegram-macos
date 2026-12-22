@@ -10,23 +10,38 @@ import sys
 import tarfile
 import time
 import xml.etree.ElementTree as ElementTree
+from contextlib import ExitStack
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORM = "windows" if sys.platform == "win32" else "linux"
-SMOKE_TESTS = {"linux": "#761", "windows": "#762"}
 
 SUITES = [
+    {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
+    {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
+    {"package": "TelegramXPC", "suite": "HighlightRecoveryTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentRecordsTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentMessagesTests", "submodules": []},
+    {"package": "DocumentXPC", "suite": "DocumentTextCoreTests", "submodules": []},
+    {"package": "DocumentXPC", "suite": "DocumentImportCoreTests", "submodules": []},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
+    {"package": "LiveCaptions", "suite": "CallCaptionsEngineTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
+    {"package": "MediaDecodeXPC", "suite": "MediaCrashJournalTests", "submodules": []},
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerCoreTests", "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
     {"package": "TelegramXPC", "suite": "AudioDecodeHelperCoreTests", "submodules": ["packages/Loom"]},
+    {"package": "PlatformServices", "suite": "PlatformServicesTests", "submodules": []},
+    {"package": "PlatformServices", "suite": "PlatformLinuxTests", "submodules": [], "platform": "linux"},
+    {"package": "PlatformServices", "suite": "PlatformWindowsTests", "submodules": []},
+    {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "submodules": []},
+    {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": []},
+    {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},
+    {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
+    {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -121,14 +136,20 @@ def portable_manifest(source, targets, products, packages):
     return source + FILTER % tuple(json.dumps(names, ensure_ascii=False) for names in (targets, products, packages))
 
 
+def reports(report):
+    return report, report.with_name(report.stem + "-swift-testing.xml")
+
+
 def executed(report):
-    if not report.exists():
-        return 0
-    return sum(case.find("skipped") is None for case in ElementTree.parse(report).iter("testcase"))
+    return sum(case.find("skipped") is None for path in reports(report) if path.exists()
+               for case in ElementTree.parse(path).iter("testcase"))
 
 
-def sibling_keeping_relative_paths(package):
-    return package.with_name(f"{package.name}.{PLATFORM}")
+def sibling_keeping_relative_paths(package, cleanup):
+    copy = package.with_name(f"{package.name}.{PLATFORM}")
+    copy.mkdir()
+    cleanup.callback(shutil.rmtree, copy, ignore_errors=True)
+    return copy
 
 
 def build_webp(scratch, prefix):
@@ -142,10 +163,9 @@ def build_webp(scratch, prefix):
     return ["-Xcc", f"-I{source / 'src' / 'webp'}", "-Xswiftc", f"-L{build / 'release'}"]
 
 
-def generate_app_data():
-    copy = sibling_keeping_relative_paths(APP_DATA)
-    shutil.rmtree(copy, ignore_errors=True)
-    shutil.copytree(APP_DATA, copy, ignore=shutil.ignore_patterns(".build", "Plugins", "Tests"))
+def generate_app_data(cleanup):
+    copy = sibling_keeping_relative_paths(APP_DATA, cleanup)
+    shutil.copytree(APP_DATA, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build", "Plugins", "Tests"))
     manifest = (APP_DATA / "Package.swift").read_text(encoding="utf-8")
     (copy / "Package.swift").write_text(manifest + WITHOUT_PLUGINS, encoding="utf-8")
     catalog = ROOT / "packages" / "LoomTelegram" / "Sources" / "LoomTelegram" / "Resources" / "TelegramLibraries.json"
@@ -159,20 +179,17 @@ def run(entry, scratch, prefix):
     targets, products, packages = closure(json.loads(dump.stdout), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
-    copy = sibling_keeping_relative_paths(package)
     report = scratch / (entry["suite"] + ".xml")
-    report.unlink(missing_ok=True)
-    shutil.rmtree(copy, ignore_errors=True)
-    try:
-        shutil.copytree(package, copy, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
+    for path in reports(report):
+        path.unlink(missing_ok=True)
+    with ExitStack() as cleanup:
+        copy = sibling_keeping_relative_paths(package, cleanup)
+        shutil.copytree(package, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
         manifest = (package / "Package.swift").read_text(encoding="utf-8")
         if entry.get("app_data"):
-            manifest = manifest.replace(f'"../{APP_DATA.name}"', f'"../{generate_app_data().name}"')
+            manifest = manifest.replace(f'"../{APP_DATA.name}"', f'"../{generate_app_data(cleanup).name}"')
         (copy / "Package.swift").write_text(portable_manifest(manifest, targets, products, packages), encoding="utf-8")
         code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []), *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
-    finally:
-        shutil.rmtree(copy, ignore_errors=True)
-        shutil.rmtree(sibling_keeping_relative_paths(APP_DATA), ignore_errors=True)
     count = executed(report)
     result = "failed" if code else "passed" if count else "failed: no tests ran"
     return targets, count, result
@@ -196,12 +213,12 @@ def toolchain_clang():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build and test the portable parser targets on Linux or Windows.")
+    parser = argparse.ArgumentParser(description="Build and test the portable parser targets and their sandboxed helper on Linux or Windows.")
     parser.add_argument("suites", nargs="*", help="only these suites")
     parser.add_argument("--prefix", type=shlex.split, default=[], help="command that runs the toolchain, for example in a container")
     parser.add_argument("--submodules", action="store_true", help="print the submodules the suites need")
     options = parser.parse_args()
-    entries = [entry for entry in SUITES if not options.suites or entry["suite"] in options.suites]
+    entries = [entry for entry in SUITES if entry.get("platform", PLATFORM) == PLATFORM and (not options.suites or entry["suite"] in options.suites)]
     if unknown := set(options.suites) - {entry["suite"] for entry in entries}:
         parser.error(f"unknown suite: {', '.join(sorted(unknown))}")
     if options.submodules:
@@ -217,7 +234,6 @@ def main():
         targets, count, result = run(entry, scratch, options.prefix)
         failed |= result != "passed"
         lines.append(f"| {entry['suite']} | {', '.join(name for name in targets if name != entry['suite'])} | {count} | {time.time() - started:.0f} | {result} |")
-    lines += ["", f"The sandboxed helper smoke test does not run yet ({SMOKE_TESTS[PLATFORM]})."]
     if PLATFORM == "linux":
         lines += ["", "Prerequisites in this job:", ""]
         lines += [f"- {name}: {'available' if present else 'missing'}" for name, present in sandbox().items()]

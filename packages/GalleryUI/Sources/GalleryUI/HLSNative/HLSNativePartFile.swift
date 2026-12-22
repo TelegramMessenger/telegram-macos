@@ -1,39 +1,53 @@
-import Darwin
 import Foundation
 
 @available(macOS 10.15.4, *)
-private func writeFreshHLSPart(initialization: Data, segment: Data, to url: URL) -> Bool {
+private func writeHLSPart(initialization: Data, segment: Data, to url: URL, replacing: Bool) throws {
     let temporary = url.appendingPathExtension(UUID().uuidString)
-    let descriptor = Darwin.open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o666)
-    guard descriptor >= 0 else { return false }
+    let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, replacing ? 0o600 : 0o666)
+    guard descriptor >= 0 else { throw hlsPartFileError() }
     let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-    var published = false
-    defer { if !published { unlink(temporary.path) } }
-    do {
-        try handle.write(contentsOf: initialization)
-        try handle.write(contentsOf: segment)
-        try handle.close()
-        published = renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) == 0
-        return published
-    } catch {
-        return false
+    var moved = false
+    defer { if !moved { unlink(temporary.path) } }
+    try handle.write(contentsOf: initialization)
+    try handle.write(contentsOf: segment)
+    if replacing {
+        var destination = stat()
+        if lstat(url.path, &destination) == 0 {
+            if destination.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+               fchmod(descriptor, destination.st_mode & 0o777) != 0 {
+                throw hlsPartFileError()
+            }
+        } else if errno != ENOENT {
+            throw hlsPartFileError()
+        }
     }
+    try handle.close()
+    let result = replacing ? rename(temporary.path, url.path) : link(temporary.path, url.path)
+    guard result == 0 else { throw hlsPartFileError() }
+    moved = replacing
+}
+
+private func hlsPartFileError() -> NSError {
+    return NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
 }
 
 func writeHLSNativePart(initialization: Data, segment: Data, to url: URL) throws {
-    if segment.count >= 1024 * 1024 {
-        if initialization.isEmpty {
-            try segment.write(to: url, options: .atomic)
-            return
-        }
-        if #available(macOS 10.15.4, *), !FileManager.default.fileExists(atPath: url.path),
-           writeFreshHLSPart(initialization: initialization, segment: segment, to: url) {
-            return
-        }
+    if #available(macOS 10.15.4, *), segment.count >= 1024 * 1024, !initialization.isEmpty,
+       !FileManager.default.fileExists(atPath: url.path),
+       (try? writeHLSPart(initialization: initialization, segment: segment, to: url, replacing: false)) != nil {
+        return
+    }
+    #if os(Linux)
+    try writeHLSPart(initialization: initialization, segment: segment, to: url, replacing: true)
+    #else
+    if segment.count >= 1024 * 1024, initialization.isEmpty {
+        try segment.write(to: url, options: .atomic)
+        return
     }
     var combined = Data()
     combined.reserveCapacity(initialization.count + segment.count)
     combined.append(initialization)
     combined.append(segment)
     try combined.write(to: url, options: .atomic)
+    #endif
 }

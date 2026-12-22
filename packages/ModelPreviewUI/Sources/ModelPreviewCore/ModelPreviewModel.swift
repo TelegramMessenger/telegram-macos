@@ -1,57 +1,7 @@
 import Foundation
 import SceneKit
-import simd
 
-public struct ModelPreviewStatistics: Equatable {
-    public var meshCount: Int
-    public var vertexCount: Int
-    public var triangleCount: Int
-    public var boundsMin: SIMD3<Float>
-    public var boundsMax: SIMD3<Float>
-
-    public init(meshCount: Int, vertexCount: Int, triangleCount: Int, boundsMin: SIMD3<Float>, boundsMax: SIMD3<Float>) {
-        self.meshCount = meshCount
-        self.vertexCount = vertexCount
-        self.triangleCount = triangleCount
-        self.boundsMin = boundsMin
-        self.boundsMax = boundsMax
-    }
-
-    public var dimensions: SIMD3<Float> {
-        return boundsMax - boundsMin
-    }
-
-    public var center: SIMD3<Float> {
-        return (boundsMin + boundsMax) / 2
-    }
-
-    public var radius: Float {
-        return simd_length(dimensions) / 2
-    }
-
-    public init?(payload: ModelPreviewPayload) {
-        var minValue = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
-        var maxValue = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
-        var vertexCount = 0
-        var triangleCount = 0
-        for mesh in payload.meshes {
-            vertexCount += mesh.vertexCount
-            triangleCount += mesh.triangleCount
-            let positions = mesh.positions
-            var index = 0
-            while index + 2 < positions.count {
-                let value = SIMD3<Float>(positions[index], positions[index + 1], positions[index + 2])
-                minValue = simd_min(minValue, value)
-                maxValue = simd_max(maxValue, value)
-                index += 3
-            }
-        }
-        guard vertexCount > 0, minValue.x <= maxValue.x, minValue.y <= maxValue.y, minValue.z <= maxValue.z else {
-            return nil
-        }
-        self.init(meshCount: payload.meshes.count, vertexCount: vertexCount, triangleCount: triangleCount, boundsMin: minValue, boundsMax: maxValue)
-    }
-
+extension ModelPreviewStatistics {
     static func measure(_ root: SCNNode) -> ModelPreviewStatistics? {
         var meshCount = 0
         var vertexCount = 0
@@ -78,8 +28,8 @@ public struct ModelPreviewStatistics: Equatable {
             for corner in corners {
                 let point = node.convertPosition(corner, to: root)
                 let value = SIMD3<Float>(Float(point.x), Float(point.y), Float(point.z))
-                minValue = simd_min(minValue, value)
-                maxValue = simd_max(maxValue, value)
+                minValue = pointwiseMin(minValue, value)
+                maxValue = pointwiseMax(maxValue, value)
             }
         }
 
@@ -160,7 +110,7 @@ public final class ModelPreviewModel {
         let triangleCount = mesh.indices.count / 3
         var sources: [SCNGeometrySource] = []
         sources.append(source(mesh.positions, semantic: .vertex, components: 3, count: vertexCount))
-        let normals = mesh.normals.count == vertexCount * 3 ? mesh.normals : computeNormals(positions: mesh.positions, indices: mesh.indices)
+        let normals = mesh.normals.count == vertexCount * 3 ? mesh.normals : ModelPreviewGeometry.computeNormals(positions: mesh.positions, indices: mesh.indices)
         sources.append(source(normals, semantic: .normal, components: 3, count: vertexCount))
         if mesh.texcoords.count == vertexCount * 2 {
             sources.append(source(mesh.texcoords, semantic: .texcoord, components: 2, count: vertexCount))
@@ -174,36 +124,6 @@ public final class ModelPreviewModel {
         let data = Data(bytes: values, count: values.count * MemoryLayout<Float>.stride)
         let stride = components * MemoryLayout<Float>.size
         return SCNGeometrySource(data: data, semantic: semantic, vectorCount: count, usesFloatComponents: true, componentsPerVector: components, bytesPerComponent: MemoryLayout<Float>.size, dataOffset: 0, dataStride: stride)
-    }
-
-    static func computeNormals(positions: [Float], indices: [UInt32]) -> [Float] {
-        let vertexCount = positions.count / 3
-        var accumulated = [SIMD3<Float>](repeating: .zero, count: vertexCount)
-        let point = { (index: Int) -> SIMD3<Float> in
-            SIMD3(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2])
-        }
-        var triangle = 0
-        while triangle + 2 < indices.count {
-            let a = Int(indices[triangle]), b = Int(indices[triangle + 1]), c = Int(indices[triangle + 2])
-            if a < vertexCount, b < vertexCount, c < vertexCount {
-                let normal = simd_cross(point(b) - point(a), point(c) - point(a))
-                if normal.x.isFinite, normal.y.isFinite, normal.z.isFinite {
-                    accumulated[a] += normal
-                    accumulated[b] += normal
-                    accumulated[c] += normal
-                }
-            }
-            triangle += 3
-        }
-        var result = [Float](repeating: 0, count: vertexCount * 3)
-        for index in 0 ..< vertexCount {
-            let length = simd_length(accumulated[index])
-            let normal = length > 0 && length.isFinite ? accumulated[index] / length : SIMD3<Float>(0, 1, 0)
-            result[index * 3] = normal.x
-            result[index * 3 + 1] = normal.y
-            result[index * 3 + 2] = normal.z
-        }
-        return result
     }
 
     private static func image(from texture: ModelPreviewPayload.Texture) -> CGImage? {

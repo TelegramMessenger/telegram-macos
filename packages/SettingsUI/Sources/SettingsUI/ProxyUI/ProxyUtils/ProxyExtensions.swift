@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import MtProtoKit
 import FoundationUtils
 
 public extension ProxySettings {

@@ -38,15 +38,7 @@ final class DropTestDraggingInfo: NSObject, NSDraggingInfo {
     func resetSpringLoading() {}
 }
 
-final class DropTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class DropTests: WindowTestCase {
     private func makeView(_ source: String, size: NSSize = NSSize(width: 300, height: 200), trust: LoomTrust = .app) throws -> LoomView {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(origin: .zero, size: size), trust: trust)

@@ -4,6 +4,12 @@ export type SenderStat { id: string, name: string, count: int }
 export enum InsightTab { activity, senders, media }
 export enum DateWindow { week, threeDays, day }
 
+func windowDays(window: DateWindow) = window == .week ? 7 : (window == .threeDays ? 3 : 2)
+
+func rangeEnd(now) = floor(now / 86400) * 86400 + 86399
+
+func rangeStart(now, window: DateWindow) = rangeEnd(now) + 1 - windowDays(window) * 86400
+
 func dayAxis(startTs, days) = map(range(days), d => startTs + d * 86400)
 
 func dayIncoming(items, startTs, days) = map(

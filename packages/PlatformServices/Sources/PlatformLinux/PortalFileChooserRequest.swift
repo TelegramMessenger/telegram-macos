@@ -44,7 +44,7 @@ public struct PortalFileChooserRequest: Equatable {
         var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt)
         options["multiple"] = .flag(request.allowsMultipleSelection)
         options["directory"] = .flag(directory)
-        if !directory, let filter = Self.filter(extensions: request.allowedFileExtensions, contentTypes: request.allowedContentTypeIdentifiers) {
+        if !directory, let filter = Self.filter(extensions: Self.literalExtensions(request.allowedFileExtensions), contentTypes: request.allowedContentTypeIdentifiers) {
             options["filters"] = .filters([filter])
         }
         self.init(method: .open, host: host, title: request.message, options: options)
@@ -52,10 +52,11 @@ public struct PortalFileChooserRequest: Equatable {
 
     public init(save request: PlatformSavePanelRequest, host: PlatformPanelHost, token: String) {
         var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt)
-        if let name = Self.fileName(request.nameFieldStringValue, extensions: request.allowedFileExtensions) {
+        let extensions = Self.literalExtensions(request.allowedFileExtensions)
+        if let name = Self.fileName(request.nameFieldStringValue, extensions: extensions) {
             options["current_name"] = .string(name)
         }
-        if let filter = Self.filter(extensions: request.allowedFileExtensions, contentTypes: nil) {
+        if let filter = Self.filter(extensions: extensions, contentTypes: nil) {
             options["filters"] = .filters([filter])
         }
         self.init(method: .save, host: host, title: request.message, options: options)
@@ -68,7 +69,7 @@ public struct PortalFileChooserRequest: Equatable {
         } else {
             parent = ""
         }
-        self.title = title ?? ""
+        self.title = title?.contains("\0") == true ? "" : title ?? ""
         self.options = options
     }
 
@@ -84,19 +85,36 @@ public struct PortalFileChooserRequest: Equatable {
         } else {
             options["modal"] = .flag(true)
         }
-        if let folder = folder, folder.isFileURL {
+        if let folder = folder, folder.isFileURL, ["", "localhost"].contains(folder.host?.lowercased() ?? ""),
+           folder.user == nil, folder.password == nil, folder.port == nil, folder.query == nil, folder.fragment == nil,
+           folder.path.hasPrefix("/"), !folder.absoluteString.contains("%00") {
             options["current_folder"] = .path(Array(folder.path.utf8) + [0])
         }
-        if let prompt = prompt {
+        if let prompt = prompt, !prompt.contains("\0") {
             options["accept_label"] = .string(prompt.replacingOccurrences(of: "_", with: "__"))
         }
         return options
     }
 
-    private static func filter(extensions: [String]?, contentTypes: [String]?) -> PortalFileFilter? {
+    private typealias LiteralExtension = (suffix: String, glob: String)
+
+    private static func literalExtensions(_ extensions: [String]?) -> [LiteralExtension]? {
+        let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\*?[]"))
+        var seen = Set<Data>()
+        return extensions?.compactMap { item in
+            let suffix = String(item.drop(while: { $0 == "." }))
+            guard !suffix.isEmpty, suffix.rangeOfCharacter(from: invalid) == nil else { return nil }
+            let glob = "*." + anyCase(suffix)
+            guard seen.insert(Data(glob.utf8)).inserted else { return nil }
+            return (suffix, glob)
+        }
+    }
+
+    private static func filter(extensions: [LiteralExtension]?, contentTypes: [String]?) -> PortalFileFilter? {
         if let extensions = extensions {
             guard !extensions.isEmpty else { return nil }
-            return PortalFileFilter(name: extensions.map { "*." + $0 }.joined(separator: ", "), rules: extensions.map { .glob("*." + anyCase($0)) })
+            let name = extensions.map { "*." + $0.suffix }.joined(separator: ", ")
+            return PortalFileFilter(name: name, rules: extensions.map { .glob($0.glob) })
         }
         let known = ["public.image": "image/*", "public.movie": "video/*", "public.audio": "audio/*"]
         guard let contentTypes = contentTypes, !contentTypes.isEmpty else { return nil }
@@ -112,11 +130,12 @@ public struct PortalFileChooserRequest: Equatable {
         }.joined()
     }
 
-    private static func fileName(_ name: String, extensions: [String]?) -> String? {
+    private static func fileName(_ name: String, extensions: [LiteralExtension]?) -> String? {
         guard !name.isEmpty else { return nil }
-        let name = name.replacingOccurrences(of: "/", with: "_")
-        guard let first = extensions?.first else { return name }
-        let matches = extensions?.contains { name.lowercased().hasSuffix("." + $0.lowercased()) } == true
+        let name = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "\0", with: "_")
+        guard let extensions = extensions, let first = extensions.first?.suffix else { return name }
+        let lowercasedName = name.lowercased()
+        let matches = extensions.contains { lowercasedName.hasSuffix("." + $0.suffix.lowercased()) }
         return matches ? name : name + "." + first
     }
 }

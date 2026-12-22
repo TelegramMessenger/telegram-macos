@@ -63,6 +63,14 @@ final class CodeHighlightTokenizerTests: XCTestCase {
         }
     }
 
+    func testPatternsThatBacktrackWithoutEndGiveUp() throws {
+        let code = String(repeating: "a", count: CodeHighlightLimits.maximumCodeBytes - 1) + "!"
+        for pattern in ["^(a+)+$", "^(a|aa)+$", "^(a+a+)+$", "^([a-zA-Z]+)*$"] {
+            let tokenizer = try XCTUnwrap(CodeHighlightTokenizer(grammarData: syntheticGrammar(pattern: "/\(pattern)/,,")))
+            XCTAssertNil(tokenizer.tokenize(language: "javascript", code: code), pattern)
+        }
+    }
+
     func testUnicodeSnippetKeepsItsSpans() throws {
         let code = "let 名 = \"🐻👩🏽‍💻e\u{301}\u{0}\" // Привет 🚀\nfunc run() -> Int { return 42 }\n"
         let expected: [(Int, Int, CodeHighlightTokenKind)] = [
@@ -72,5 +80,15 @@ final class CodeHighlightTokenizerTests: XCTestCase {
         let data = try XCTUnwrap(try tokenizer().tokenize(language: "swift", code: code))
         XCTAssertEqual(CodeHighlightLimits.decode(data, code: code), expected.map { CodeHighlightSpan(range: NSRange(location: $0.0, length: $0.1), kind: $0.2) })
         XCTAssertNil(CodeHighlightLimits.decode(data.dropLast(), code: code))
+    }
+
+    func testDiffHighlightsContextLinesInItsNamedLanguage() throws {
+        let code = "@@ -1,2 +1,2 @@\n let a = 1\n-let b = 2\n+let b = 3\n"
+        let language = try XCTUnwrap(CodeHighlightLimits.normalizedLanguage("Diff-Swift"))
+        XCTAssertEqual(language, "diff-swift")
+        let spans = try XCTUnwrap(try tokenizer().tokenize(language: language, code: code).flatMap { CodeHighlightLimits.decode($0, code: code) })
+        let expected: [(Int, Int, CodeHighlightTokenKind)] = [(17, 3, .keyword), (23, 1, .operator), (25, 1, .number), (27, 11, .deleted), (38, 11, .inserted)]
+        XCTAssertEqual(spans, expected.map { CodeHighlightSpan(range: NSRange(location: $0.0, length: $0.1), kind: $0.2) })
+        for name in ["diff-", "-swift", "diff-unknown", "diff-diff-swift", "diff-swift\u{0}"] { XCTAssertNil(CodeHighlightLimits.normalizedLanguage(name), name) }
     }
 }

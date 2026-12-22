@@ -1,4 +1,6 @@
 title "ForumTopic.Title.Create"
+requires account, peer
+meta host = "ChannelSettingsUI.ForumTopicSession"
 meta navigationTitleState = "titleKey"
 meta done = "ForumTopic.Done.New"
 meta doneState = "bar"
@@ -82,6 +84,10 @@ on landed(file) {
 
 on appear() {
     if titleKey == "" {
+        purpose = threadId == "" ? "create" : "edit"
+        general = threadId == "1"
+        originalName = name
+        originalHidden = hidden
         titleKey = purpose == "create" ? "ForumTopic.Title.Create" : "ForumTopic.Title.Edit"
         if purpose != "create" { icon = originalIconRecord() }
     }

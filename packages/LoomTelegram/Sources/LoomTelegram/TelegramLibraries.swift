@@ -2,12 +2,6 @@ import Foundation
 import LoomCore
 
 public enum LoomTelegramLibraries {
-    public static func canvas(_ perform: @escaping (Value) -> Void) -> LoomLibraries {
-        let libraries = LoomLibraries([app])
-        libraries.bindAction("app.canvas") { (command: Value, _: LoomCall) in perform(command) }
-        return libraries
-    }
-
     public static func mediaPicker(peek: @escaping (LoomCall) -> Void, commit: @escaping (String, String, Bool, Bool, LoomCall) -> Bool) -> LoomLibraries {
         let libraries = LoomLibraries([ui, app])
         libraries.bindAction("ui.peekMedia", peek)
@@ -49,6 +43,8 @@ public enum LoomTelegramLibraries {
         return library
     }
 
+    public static func binding(_ name: String) -> String? { bundledCatalog.byName[name]?.binding }
+
     public static let declarations = bundledCatalog.declarations
 
     public static let shared: Set<String> = ["ui", "navigate", "format", "time", "text", "peers", "motion", "account"]
@@ -62,7 +58,7 @@ public enum LoomTelegramLibraries {
     #endif
 
     package static var bundledCatalogURL: URL {
-        if let url = LoomTelegramResources.bundle.url(forResource: "TelegramLibraries", withExtension: "json") { return url }
+        if let url = LoomTelegramResources.layoutResources?.appendingPathComponent("TelegramLibraries.json") ?? LoomTelegramResources.bundle.url(forResource: "TelegramLibraries", withExtension: "json") { return url }
         preconditionFailure("Missing bundled TelegramLibraries.json")
     }
 
@@ -146,7 +142,7 @@ package struct TelegramLibraryCatalog {
                 let key = (function.kind == .async ? "async " : "sync ") + function.name
                 guard seen.insert(key).inserted else { throw InvalidCatalog(description: "Duplicate function \(function.name)") }
             }
-            let library = LoomLibrary(name: name, summary: summary, functions: built)
+            let library = LoomLibrary(name: name, summary: summary, binding: try fields.string("binding"), functions: built)
             byName[name] = library
             switch try fields.string("scope") {
             case nil: declarations.append(library)

@@ -7,7 +7,7 @@ test "send with an empty required comment shakes the field" {
 test "send returns the typed comment once" {
     type("comment", "Spam everywhere")
     tap("send")
-    expectCall("ui.done", args: [["id": "c1", "text": "Spam everywhere"]], count: 1)
+    expectCall("ui.done", args: ["Spam everywhere"], count: 1)
     tap("send")
     expectCall("ui.done", count: 1)
 }
@@ -16,5 +16,5 @@ test "a list option becomes the choice" {
     scenario("list")
     expect(!element("send").exists)
     tap("option.1")
-    expectCall("ui.request", args: [["choose", ["text": "Fake account"]]], count: 1)
+    expectCall("ui.request", args: [["choose", 1]], count: 1)
 }

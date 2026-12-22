@@ -1,4 +1,4 @@
-import Cocoa
+import Cocoa; import PlatformServices
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -130,7 +130,7 @@ final class GMagnifyView {
         }
     }
 
-    func mouseUp(with theEvent: NSEvent) {
+    func mouseUp(with theEvent: PlatformInputEvent) {
         let point = view.convert(theEvent.locationInWindow, from: nil)
         let action = interactionPolicy.decide("pagerContentClick", .double(Double(point.x)), .double(Double(view.frame.width)),
                                               .bool(hasPrev()), .bool(hasNext()), .bool(recognition?.hasSelectedText == true))
@@ -189,7 +189,7 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
     private var identifiers: [NSPageController.ObjectIdentifier: MGalleryItem] = [:]
     private var cache = NSCache<AnyObject, NSViewController>()
     private var queuedTransitions: [EntryChanges<MGalleryItem>] = []
-    public let contentInset: NSEdgeInsets
+    public let contentInset: PlatformEdgeInsets
     var afterOpening: (() -> Void)?
     public private(set) var lockedTransition = false {
         didSet {
@@ -215,7 +215,6 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
     private var livePhotoHoldLocation: NSPoint?
     private weak var livePhotoHoldItem: MGalleryPhotoItem?
     private let window: Window
-    private let autohideTextDisposable = MetaDisposable()
     private let magnifyDisposable = MetaDisposable()
     public let selectedIndex = ValuePromise<Int>(ignoreRepeated: false)
     let thumbsControl = GalleryThumbnails()
@@ -235,7 +234,7 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
 
     private var selectedMagnifyView: GMagnifyView? { controller.selectedMagnifyView }
 
-    public init(frame: NSRect, contentInset: NSEdgeInsets, interactions: GalleryInteractions, window: Window, reversed: Bool) {
+    public init(frame: NSRect, contentInset: PlatformEdgeInsets, interactions: GalleryInteractions, window: Window, reversed: Bool) {
         self.contentInset = contentInset
         self.window = window
         self.reversed = reversed
@@ -275,7 +274,7 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
                 return .invokeNext
             }
             if let panel = self.captionPanel, panel.containsContent(at: event.locationInWindow) {
-                panel.view.mouseUp(with: event)
+                panel.view.deliver(event)
                 return .invoked
             }
             if let view = self.publicPhotoBadge?.view, NSPointInRect(point, view.frame) {
@@ -295,7 +294,7 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
                     .bool(hitTestView == view.recognition?.view), .bool(hasPictureInPicture))
                 switch action.asString {
                 case "edge":
-                    view.mouseUp(with: event)
+                    (event as? NSEvent).map(view.mouseUp)
                 case "clearSelection":
                     view.recognition?.cancelSelection()
                 case "dismiss":
@@ -306,28 +305,28 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
                 return .invoked
             }
             return .invokeNext
-        }, with: self, for: .leftMouseUp)
+        }, with: self, for: .mouseUp)
 
         window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
             dragged = nil
             self?.awaitingPress = false
             self?.startLivePhotoHold(event)
             return .rejected
-        }, with: self, for: .leftMouseDown)
+        }, with: self, for: .mouseDown)
 
         window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
             self?.cancelPendingLivePhotoHold(event)
             guard dragged == nil else { return .rejected }
             dragged = event.locationInWindow
             return .rejected
-        }, with: self, for: .leftMouseDragged)
+        }, with: self, for: .mouseDragged)
 
         window.set(responder: { [weak self] in self?.controller.selectedViewController?.view }, with: self, priority: .high)
 
         window.set(mouseHandler: { [weak self] _ in
             guard let self else { return .invoked }
             return self.lockedTransition ? .invoked : .invokeNext
-        }, with: self, for: .scrollWheel)
+        }, with: self, for: .scroll)
 
         window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
             guard let self else { return .rejected }
@@ -339,13 +338,10 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
             if let view = selectedView, let captionView = self.captionPanel?.view {
                 let point = view.view.convert(event.locationInWindow, from: nil)
                 let frame = captionView.frame
-                let hover = self.interactionPolicy.decide("pagerCaptionHover", .double(Double(point.x)), .double(Double(point.y)),
+                let opacity = self.interactionPolicy.decide("pagerCaptionHover", .double(Double(point.x)), .double(Double(point.y)),
                     .double(Double(frame.minX)), .double(Double(frame.minY)), .double(Double(frame.width)), .double(Double(frame.height)),
                     .bool(self.lockedTransition))
-                if case let .record(fields) = hover {
-                    if fields["cancelAutohide"]?.isTruthy == true { self.autohideTextDisposable.set(nil) }
-                    if let opacity = fields["opacity"]?.asDouble { captionView._change(opacity: CGFloat(opacity)) }
-                }
+                if let opacity = opacity.asDouble { captionView._change(opacity: CGFloat(opacity)) }
             }
             self.configureTextAutohide(for: selectedView)
             selectedView?.hideOrShowControls(hasPrev: self.hasPrev, hasNext: self.hasNext, animated: true)
@@ -409,18 +405,13 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
             overlay.removeFromSuperview()
             controller.view.addSubview(overlay)
         }
-        let delaySeconds = interactionPolicy.decide("pagerCaptionDelay", .bool(view?.mouseInContent == true)).asDouble ?? 0
-        autohideTextDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(delaySeconds, queue: Queue.mainQueue())).start(next: { [weak self] in
-            guard let self, let view = self.captionPanel?.view else { return }
-            let opacity = self.interactionPolicy.decide("pagerCaptionOpacity", .bool(view._mouseInside())).asDouble ?? 0
-            view._change(opacity: CGFloat(opacity))
-        }))
+        captionPanel?.waitForIdle(pointerOnMedia: view?.mouseInContent == true)
     }
 
     private var awaitingPress = false
     public func prepareForShow(direct: Bool = false) { isClosing = false; awaitingPress = direct }
     public func prepareForClose() { isClosing = true }
-    private func appearSelectedItem(for view: NSView?) { if !isClosing { selectedItem?.appear(for: view) } }
+    private func appearSelectedItem(for view: PlatformHost?) { if !isClosing { selectedItem?.appear(for: view) } }
     public var items: [MGalleryItem] { controller.arrangedObjects.map { $0 as! MGalleryItem } }
 
     public func merge(with transition: EntryChanges<MGalleryItem>, afterTransaction: (() -> Void)? = nil) -> Bool {
@@ -717,7 +708,7 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
         livePhotoButton = nil
     }
 
-    private func startLivePhotoHold(_ event: NSEvent) {
+    private func startLivePhotoHold(_ event: PlatformInputEvent) {
         _ = finishLivePhotoHold()
         guard let item = selectedItem as? MGalleryPhotoItem, item.isLivePhoto, !item.isLivePlaybackActive, !LoomModals.has(in: window),
               let magnify = selectedMagnifyView, magnify.magnify == 1.0, magnify.recognition?.hasRecognition != true,
@@ -739,7 +730,7 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
         livePhotoHoldTimer?.start()
     }
 
-    private func cancelPendingLivePhotoHold(_ event: NSEvent) {
+    private func cancelPendingLivePhotoHold(_ event: PlatformInputEvent) {
         guard let timer = livePhotoHoldTimer, let location = livePhotoHoldLocation,
               abs(location.x - event.locationInWindow.x) >= 10 || abs(location.y - event.locationInWindow.y) >= 10 else { return }
         timer.invalidate()
@@ -959,7 +950,7 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
 
     deinit {
         window.removeAllHandlers(for: self)
-        [ioDisposabe, autohideTextDisposable, magnifyDisposable, indexDisposable, livePhotoButtonDisposable].forEach { $0.dispose() }
+        [ioDisposabe, magnifyDisposable, indexDisposable, livePhotoButtonDisposable].forEach { $0.dispose() }
         livePhotoHoldTimer?.invalidate()
         cache.removeAllObjects()
     }

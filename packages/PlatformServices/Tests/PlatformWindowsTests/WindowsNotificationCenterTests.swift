@@ -164,6 +164,26 @@ final class WindowsNotificationCenterTests: XCTestCase {
         XCTAssertEqual(toasts.observers, 0)
     }
 
+    func testQueuedRepliesSurviveReleaseWithoutPostingAnOrphanToast() {
+        var work: [() -> Void] = []
+        var delivery: [() -> Void] = []
+        var owner: WindowsNotificationCenter? = WindowsNotificationCenter(bus: toasts, isolate: { work.append($0) }, deliver: { delivery.append($0) })
+        var replies: [Bool] = []
+        owner?.requestAuthorization { replies.append(!$0) }
+        owner?.authorizationStatus { replies.append($0 == .unsupported) }
+        owner?.soundsEnabled { replies.append(!$0) }
+        owner?.post(PlatformNotificationRequest(identifier: "m", title: "", body: "")) { replies.append($0 != nil) }
+        owner?.delivered { replies.append($0.isEmpty) }
+        owner?.pending { replies.append($0.isEmpty) }
+        owner = nil
+        XCTAssertEqual(toasts.observers, 0)
+        work.forEach { $0() }
+        XCTAssertTrue(replies.isEmpty)
+        delivery.forEach { $0() }
+        XCTAssertEqual(replies, Array(repeating: true, count: 6))
+        XCTAssertTrue(toasts.posted.isEmpty)
+    }
+
     func testConcurrentPostsEachCompleteOnce() {
         let center = WindowsNotificationCenter(bus: toasts)
         let completed = expectation(description: "completed")

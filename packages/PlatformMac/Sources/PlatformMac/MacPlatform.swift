@@ -1,43 +1,58 @@
 import AppKit
+import IsolatedXPC
+import LocalAuthentication
+import MapKit
+import PlatformFormulaMac
+import PlatformMacSystem
 @_exported import PlatformServices
 
 @objc(TGPlatformMac)
 public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesProvider {
-    public let workspace: PlatformWorkspace
-    public let accessibility: PlatformAccessibility
+    private let macWorkspace = MacWorkspace()
+    private let feedback = MacFeedback()
+    private let macApplication = MacApplication()
+    private let isolatedBackend = XPCIsolatedBackend()
+    private let isolatedLock = NSLock()
+    private var isolatedServices: [String: IsolatedService] = [:]
+    public var workspace: PlatformWorkspace { macWorkspace }
+    public var accessibility: PlatformAccessibility { macWorkspace }
     public var pasteboard: PlatformPasteboard { MacPasteboard.general }
-    public let screens: PlatformScreens
-    public let cursor: PlatformCursor
-    public let haptics: PlatformHaptics
-    public let sounds: PlatformSounds
-    public let notifications: PlatformNotifications
-    public let filePanels: PlatformFilePanels
-    public let sharing: PlatformSharing
-    public let application: PlatformApplication
-    public let input: PlatformInput
+    public let screens: PlatformScreens = MacScreens()
+    public var cursor: PlatformCursor { feedback }
+    public var haptics: PlatformHaptics { feedback }
+    public var sounds: PlatformSounds { feedback }
+    public let notifications: PlatformNotifications = MacNotifications()
+    public let filePanels: PlatformFilePanels = MacFilePanels()
+    public let sharing: PlatformSharing = MacSharing()
+    public let mediaControls: PlatformMediaControls = MacMediaControls()
+    public let location: PlatformLocation = MacLocation()
+    public let userVerification: PlatformUserVerification = MacUserVerification()
+    public var application: PlatformApplication { macApplication }
+    public var input: PlatformInput { macApplication }
     public let glass: PlatformGlassFactory = MacGlassFactory()
-
-    public override init() {
-        let workspace = MacWorkspace()
-        let feedback = MacFeedback()
-        let application = MacApplication()
-        self.workspace = workspace
-        self.accessibility = workspace
-        self.screens = MacScreens()
-        self.cursor = feedback
-        self.haptics = feedback
-        self.sounds = feedback
-        self.notifications = MacNotifications()
-        self.filePanels = MacFilePanels()
-        self.sharing = MacSharing()
-        self.application = application
-        self.input = application
-        super.init()
-    }
+    public let fonts: PlatformFonts = MacFonts()
+    public let formulaFonts: PlatformFormulaFonts = MacFormulaFonts.shared
+    public let geocoder: PlatformGeocoder = MacGeocoder()
+    public let passkeys: PlatformPasskeys = MacPasskeys()
+    public let network: PlatformNetwork = MacNetwork()
+    public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
+    public let compositor: PlatformCompositor = MacCompositor()
 
     public func pasteboard(named name: String) -> PlatformPasteboard {
         return MacPasteboard(NSPasteboard(name: NSPasteboard.Name(name)))
     }
+
+    public func isolatedService(_ helper: IsolatedHelper) -> IsolatedService {
+        isolatedLock.withLock {
+            if let service = isolatedServices[helper.name] { return service }
+            let service = IsolatedTransport(helper: helper, backend: isolatedBackend)
+            isolatedServices[helper.name] = service
+            return service
+        }
+    }
+
+    private static let distanceFormatter: MKDistanceFormatter = { let formatter = MKDistanceFormatter(); formatter.unitStyle = .full; return formatter }()
+    public func distanceString(meters: Double) -> String { MacPlatform.distanceFormatter.string(fromDistance: meters) }
 
     public static func makePlatformServices() -> PlatformServicing {
         return MacPlatform()
@@ -52,5 +67,52 @@ extension NotificationCenter {
     func observe(_ names: [Notification.Name], _ handler: @escaping () -> Void) -> PlatformObservation {
         let tokens = names.map { addObserver(forName: $0, object: nil, queue: nil) { _ in handler() } }
         return PlatformBlockObservation { tokens.forEach(self.removeObserver) }
+    }
+}
+
+private func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
+
+extension NSWindow: @retroactive PlatformWindow {
+    public var visibleScreenFrame: CGRect? { screen?.visibleFrame }
+    public var contentHost: PlatformHost? { contentView }
+    public var isExposed: Bool { isVisible && occlusionState.contains(.visible) }
+    public func hasFocus(in host: PlatformHost) -> Bool {
+        (firstResponder as? PlatformHost)?.isWithin(host) == true
+    }
+    public var pointerLocation: CGPoint { mouseLocationOutsideOfEventStream }
+    public func host(at point: CGPoint) -> PlatformHost? { contentView?.hitTest(point) }
+    @discardableResult public func setCaptureExclusion(_ rect: CGRect?) -> Bool { MacSystem.setCaptureExclusion(rect ?? .null, windowNumber: windowNumber) }
+}
+
+extension NSView: @retroactive PlatformHost {
+    public var hostWindow: PlatformWindow? { window }
+    public func deliver(_ event: PlatformInputEvent) {
+        guard let event = event as? NSEvent else { return }
+        switch event.type {
+        case .leftMouseDown: mouseDown(with: event)
+        case .leftMouseDragged: mouseDragged(with: event)
+        case .leftMouseUp: mouseUp(with: event)
+        case .scrollWheel: scrollWheel(with: event)
+        case .pressure: pressureChange(with: event)
+        default: break
+        }
+    }
+    public var exposedBounds: CGRect { visibleRect }
+    public var isConcealed: Bool { isHiddenOrHasHiddenAncestor }
+    public func isWithin(_ ancestor: PlatformHost) -> Bool { nativeHost(ancestor).map(isDescendant(of:)) ?? false }
+    public var parentHost: PlatformHost? { superview }
+    public func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { convert(point, to: nativeHost(target)) }
+    public func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { convert(point, from: nativeHost(source)) }
+    public func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { convert(rect, to: nativeHost(target)) }
+    public func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { convert(rect, from: nativeHost(source)) }
+    public func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {
+        if let sibling { nativeHost(slot).map { addSubview($0, positioned: .below, relativeTo: nativeHost(sibling)) } }
+        else { nativeHost(slot).map(addSubview) }
+    }
+}
+
+public extension NSEdgeInsets {
+    init(left: CGFloat = 0, right: CGFloat = 0, top: CGFloat = 0, bottom: CGFloat = 0) {
+        self.init(top: top, left: left, bottom: bottom, right: right)
     }
 }

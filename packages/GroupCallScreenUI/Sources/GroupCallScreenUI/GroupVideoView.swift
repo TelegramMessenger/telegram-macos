@@ -1,4 +1,4 @@
-import AppKit
+import AppKit; import PlatformServices
 import LoomUI
 import TelegramCallsCore
 
@@ -7,7 +7,7 @@ final class GroupCallVideoRenderer {
     var layer: LoomHostedLayer? { videoView.holder as? LoomHostedLayer }
     private var validLayout: CGSize?
     private var occlusionObserver: NSObjectProtocol?
-    private weak var observedWindow: NSWindow?
+    private weak var observedWindow: PlatformWindow?
     private var isRenderingPaused = false
     private var isOccluded = false
 
@@ -35,7 +35,7 @@ final class GroupCallVideoRenderer {
         occlusionObserver.map(NotificationCenter.default.removeObserver)
         occlusionObserver = nil
         if let window {
-            occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: nil) { [weak self, weak window] _ in
+            occlusionObserver = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidChangeOcclusion), object: window, queue: nil) { [weak self, weak window] _ in
                 guard let window else { return }
                 self?.updateOcclusion(window)
             }

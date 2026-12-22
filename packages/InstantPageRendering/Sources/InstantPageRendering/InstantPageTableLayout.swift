@@ -1,4 +1,4 @@
-import Cocoa
+import LoomCore; import Foundation; import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -38,11 +38,11 @@ public struct InstantPageTableLayout {
 }
 
 extension TableHorizontalAlignment {
-    var textAlignment: NSTextAlignment {
+    var textAlignment: LoomTextAlignment {
         switch self {
-        case .left: return .left
+        case .left: return .leading
         case .center: return .center
-        case .right: return .right
+        case .right: return .trailing
         }
     }
 }
@@ -202,7 +202,7 @@ private struct PendingTableCell {
 
 }
 
-public let instantPageTableCellInsets = NSEdgeInsetsMake(14.0, 12.0, 14.0, 12.0)
+public let instantPageTableCellInsets = PlatformEdgeInsets(top: 14.0, left: 12.0, bottom: 14.0, right: 12.0)
 let instantPageTableBorderWidth: CGFloat = 1.0
 
 private struct TableTextMetrics {
@@ -228,7 +228,7 @@ private func tableTextMetrics(_ item: InstantPageTextItem) -> TableTextMetrics? 
     return TableTextMetrics(lineHeight: lineAdvance, baselineShift: fontLineHeight - loomBaseline)
 }
 
-private func verticalTextOffset(_ verticalAlignment: TableVerticalAlignment, height: CGFloat, boundingHeight: CGFloat, insets: NSEdgeInsets) -> CGFloat {
+private func verticalTextOffset(_ verticalAlignment: TableVerticalAlignment, height: CGFloat, boundingHeight: CGFloat, insets: PlatformEdgeInsets) -> CGFloat {
     switch verticalAlignment {
     case .top:
         return insets.top

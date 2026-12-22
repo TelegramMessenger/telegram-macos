@@ -1,26 +1,26 @@
 import CoreGraphics
 import Foundation
 import ImageDecodeNative
+import ImageDecodeValidation
 
 final class ImageDecodePDFEncodedStreams {
     private let document: CGPDFDocument
     private let inputBytes: Int
     private var identities: [UInt: UInt] = [:]
     private var reverseIdentities: [UInt: UInt] = [:]
-    private var sizes: [UInt: Int] = [:]
+    private var streams: [UInt: CFData] = [:]
     private var objects = 0
     private var copiedBytes = 0
     private var valid = true
 
-    init?(data: Data) {
-        guard let renamed = Self.renamed(data), renamed != data,
-              let provider = CGDataProvider(data: renamed as CFData),
+    init?(scan: ImageDecodePDFStreamScan, inputBytes: Int) {
+        guard let provider = CGDataProvider(data: scan.hidden as CFData),
               let document = CGPDFDocument(provider), !document.isEncrypted else { return nil }
         self.document = document
-        self.inputBytes = data.count
+        self.inputBytes = inputBytes
     }
 
-    func bounds(page: CGPDFPage) -> [UInt: Int]? {
+    func streams(page: CGPDFPage) -> [UInt: CFData]? {
         guard page.document?.isEncrypted == false,
               let other = document.page(at: page.pageNumber),
               let dictionary = page.dictionary, let otherDictionary = other.dictionary,
@@ -44,7 +44,7 @@ final class ImageDecodePDFEncodedStreams {
             ancestor = parent
             otherAncestor = otherParent
         }
-        return valid ? sizes : nil
+        return valid ? streams : nil
     }
 
     private func pairIdentity(_ original: UInt, _ other: UInt) -> Bool? {
@@ -55,7 +55,7 @@ final class ImageDecodePDFEncodedStreams {
         return false
     }
 
-    private func pair(_ dictionary: CGPDFDictionaryRef, _ other: CGPDFDictionaryRef, depth: Int, skipParent: Bool = false) -> Bool {
+    private func pair(_ dictionary: CGPDFDictionaryRef, _ other: CGPDFDictionaryRef, depth: Int, skipParent: Bool = false, stream: Bool = false) -> Bool {
         guard depth <= 64, let visited = pairIdentity(UInt(bitPattern: dictionary.rawValue), UInt(bitPattern: other.rawValue)) else { return false }
         if visited { return true }
         guard CGPDFDictionaryGetCount(dictionary) == CGPDFDictionaryGetCount(other), CGPDFDictionaryGetCount(dictionary) <= 16384 - objects else { return false }
@@ -64,7 +64,7 @@ final class ImageDecodePDFEncodedStreams {
             let key = String(decoding: keyBytes as Data, as: UTF8.self)
             if skipParent && key == "Parent" { return }
             var otherObject: CGPDFObjectRef?
-            guard CGPDFDictionaryGetObject(other, ImageDecodePDFEncodedStreams.renamed(key), &otherObject), let otherObject = otherObject,
+            guard stream && key == "Filter" && CGPDFDictionaryGetObject(other, ImageDecodePDFStreamScan.hiddenFilter, &otherObject) || CGPDFDictionaryGetObject(other, key, &otherObject), let otherObject = otherObject,
                   self.pair(object, otherObject, depth: depth + 1) else {
                 self.valid = false
                 return
@@ -101,26 +101,26 @@ final class ImageDecodePDFEncodedStreams {
                   let dictionary = CGPDFStreamGetDictionary(stream), let otherDictionary = CGPDFStreamGetDictionary(otherStream),
                   let visited = pairIdentity(UInt(bitPattern: stream.rawValue), UInt(bitPattern: otherStream.rawValue)) else { return false }
             if visited { return true }
-            guard pair(dictionary, otherDictionary, depth: depth + 1) else { return false }
+            guard pair(dictionary, otherDictionary, depth: depth + 1, stream: true) else { return false }
             var filter: CGPDFObjectRef?
-            guard !CGPDFDictionaryGetObject(otherDictionary, "Filter", &filter), !CGPDFDictionaryGetObject(otherDictionary, "F", &filter) else { return false }
+            if CGPDFDictionaryGetObject(otherDictionary, "Filter", &filter) || CGPDFDictionaryGetObject(otherDictionary, "F", &filter) { return true }
             var format = CGPDFDataFormat.raw
             guard let data = CGPDFStreamCopyData(otherStream, &format), format == .raw, CFDataGetLength(data) <= inputBytes - copiedBytes else { return false }
             copiedBytes += CFDataGetLength(data)
             var length: CGPDFInteger = 0
             if CGPDFDictionaryGetInteger(dictionary, "Length", &length), length >= 0, length == CFDataGetLength(data) {
-                sizes[UInt(bitPattern: stream.rawValue)] = length
+                streams[UInt(bitPattern: stream.rawValue)] = data
             }
             return true
         case .name:
             guard let value = ImageDecodePDFObjectCopyName(object), let otherValue = ImageDecodePDFObjectCopyName(other) else { return false }
-            return Self.renamed(String(decoding: value as Data, as: UTF8.self)) == String(decoding: otherValue as Data, as: UTF8.self)
+            return value as Data == otherValue as Data
         case .string:
             var value: CGPDFStringRef?, otherValue: CGPDFStringRef?
             guard CGPDFObjectGetValue(object, .string, &value), let value = value,
                   CGPDFObjectGetValue(other, .string, &otherValue), let otherValue = otherValue,
                   let bytes = ImageDecodePDFStringCopyBytes(value), let otherBytes = ImageDecodePDFStringCopyBytes(otherValue) else { return false }
-            return Self.renamed(bytes as Data) == otherBytes as Data
+            return bytes as Data == otherBytes as Data
         case .integer:
             var value: CGPDFInteger = 0, otherValue: CGPDFInteger = 0
             return CGPDFObjectGetValue(object, .integer, &value) && CGPDFObjectGetValue(other, .integer, &otherValue) && value == otherValue
@@ -136,52 +136,5 @@ final class ImageDecodePDFEncodedStreams {
             return false
         }
     }
-
-    private static func renamed(_ name: String) -> String {
-        if name == "Filter" { return "FilteX" }
-        if name == "F" { return "~" }
-        return name
-    }
-
-    private static func renamed(_ data: Data) -> Data? {
-        var bytes = Array(data)
-        let delimiters: Set<UInt8> = [0, 9, 10, 12, 13, 32, 40, 41, 60, 62, 91, 93, 123, 125, 47, 37]
-        var offset = 0
-        while offset < bytes.count {
-            guard bytes[offset] == 47 else { offset += 1; continue }
-            offset += 1
-            var name = [UInt8]()
-            var last = offset
-            var escaped = false
-            while offset < bytes.count, !delimiters.contains(bytes[offset]) {
-                last = offset
-                escaped = false
-                if bytes[offset] == 35, offset + 2 < bytes.count, let high = hex(bytes[offset + 1]), let low = hex(bytes[offset + 2]) {
-                    if name.count <= 7 { name.append(high * 16 + low) }
-                    escaped = true
-                    offset += 3
-                } else {
-                    if name.count <= 7 { name.append(bytes[offset]) }
-                    offset += 1
-                }
-            }
-            let token = String(bytes: name, encoding: .utf8)
-            if ["FilteX", "~", "ObjStm", "XRef", "Encrypt"].contains(token) { return nil }
-            guard token == "Filter" || token == "F" else { continue }
-            if escaped {
-                bytes[last + 1] = token == "Filter" ? 53 : 55
-                bytes[last + 2] = token == "Filter" ? 56 : 101
-            } else {
-                bytes[last] = token == "Filter" ? 88 : 126
-            }
-        }
-        return Data(bytes)
-    }
-
-    private static func hex(_ byte: UInt8) -> UInt8? {
-        if (48 ... 57).contains(byte) { return byte - 48 }
-        if (65 ... 70).contains(byte) { return byte - 55 }
-        if (97 ... 102).contains(byte) { return byte - 87 }
-        return nil
-    }
 }
+

@@ -1,5 +1,4 @@
-import InputDataUI
-import Cocoa
+import LoomCore; import InputDataUI
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -12,7 +11,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 
 public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactionsRow {
     public let kind: ChatLoomDrawnSticker.Kind
@@ -79,7 +78,7 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
         let bubbled = data.render == .bubble
         if kind == .bigEmoji {
             let incoming = data.message.isIncoming(interaction.interactionContext.account, bubbled)
-            let font = NSFont.normal(presentation.fontSize * CGFloat(max(2, 9 - data.message.text.count)))
+            let font = LoomFont.normal(presentation.fontSize * CGFloat(max(2, 9 - data.message.text.count)))
             emojiText = Self.bigEmojiText(data.message, color: presentation.chat.bubble(incoming, bubbled).text, font: font)
         } else {
             emojiText = nil
@@ -105,7 +104,7 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
                    overlay: bubbled, interactiveMedia: media?.isInteractiveMedia == true)
     }
 
-    public static func bigEmojiText(_ message: Message, color: NSColor, font: NSFont) -> ChatTextSpans.Paragraph {
+    public static func bigEmojiText(_ message: Message, color: PlatformColor, font: LoomFont) -> ChatTextSpans.Paragraph {
         let emoji = message.entities.filter { if case .CustomEmoji = $0.type { return true } else { return false } }
         let spans = emoji.isEmpty ? nil : ChatTextSpans(message: message.text, entities: emoji, fontSize: font.pointSize, color: color,
                                                         emoji: .embedded(message.associatedMedia))
@@ -219,7 +218,7 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
     private func measureLockdownPlaceholder(_ size: CGSize) {
         guard isLockdownPlaceholder else { return }
         let emoji = (media as? TelegramMediaFile)?.stickerText.flatMap { $0.isEmpty ? nil : $0 } ?? "🖼"
-        let font = NSFont.normal(min(48, max(18, size.height * 0.3)))
+        let font = LoomFont.normal(min(48, max(18, size.height * 0.3)))
         let subtitle = LockdownContentPolicy.canRevealMedia ? L.lockdown.stickerPlaceholderViewTapToShow : L.lockdown.stickerPlaceholderViewBlocked
         let text = ChatTextSpans(segments: [.init(emoji), .init("\n" + subtitle, color: presentation.colors.grayText, font: .normal(.short))],
                                  color: presentation.colors.text, font: font)

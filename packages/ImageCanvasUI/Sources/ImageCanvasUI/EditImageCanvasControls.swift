@@ -1,6 +1,5 @@
 import Strings
 import Cocoa
-import AppAnalytics
 import FoundationUtils
 import ImageDecodeXPC
 import InputDataUI
@@ -12,19 +11,7 @@ import TelegramTheme
 import LoomCore
 import LoomUI
 
-final class ImageCanvasNativeControl: LoomNativeControl {
-    let view: NSView
-    private let apply: (Element) -> Void
-
-    init(_ view: NSView, update: @escaping (Element) -> Void = { _ in }) {
-        self.view = view
-        apply = update
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) { apply(element) }
-}
-
-final class ImageCanvasHost {
+final class ImageCanvasHost: LoomBoundLibrary {
     let surface: LoomEmbeddedScreen
     var view: LoomView { surface.view }
     private let image: CGImage
@@ -35,18 +22,26 @@ final class ImageCanvasHost {
     private var exportID: UUID?
     private var closed = false
     private let output = MetaDisposable(), clipboard = MetaDisposable()
-    private weak var modal: LoomScreenModal?
+    private weak var screen: LoomScreenController?
+    private var context: (any AccountContextProtocol)?
+    private var cutout = false
     private weak var window: Window?
     private let keyOwner = NSObject()
     private var copyHandler: (() -> Void)?
     private var pasteHandler: (() -> Bool)?
-    private var pending: (URL, EditedImageData?)?
-    var finished: ((URL, EditedImageData?) -> Void)?
-    var cancelled: (() -> Void)?
-    var confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?
-    var allowsAnimation = false
+    private var edits: Atomic<(any Equatable)?>?
+    private var confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?
+    private var allowsAnimation = false
 
-    init?(_ environment: LoomUIEnvironment, account: (any AccountContextProtocol)?, image: CGImage, data: EditedImageData, settings: EditControllerSettings) {
+    convenience init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let environment = arguments.environment, let image: CGImage = arguments.native("image"), let url: URL = arguments.native("url") else { return nil }
+        self.init(environment, account: context, image: image, data: arguments.native("data") ?? EditedImageData(originalUrl: url), crop: arguments.state)
+        self.context = context
+        (confirm, edits) = (arguments.native("confirm"), arguments.native("edits"))
+        (allowsAnimation, cutout) = (arguments.state["allowsAnimation"] == .bool(true), arguments.state["canCutOut"] == .bool(true))
+    }
+
+    init?(_ environment: LoomUIEnvironment, account: (any AccountContextProtocol)?, image: CGImage, data: EditedImageData, crop: [String: Value] = [:]) {
         self.image = image
         self.preview = image
         self.data = data
@@ -71,10 +66,10 @@ final class ImageCanvasHost {
             "undoStack": stack(data.undo), "redoStack": stack(data.redo), "items": items(data.images), "selectedItem": id(data.selectedImage),
             "saved": rect(data.selectedRect), "aspect": .string(data.dimensions), "mirrored": .bool(data.isHorizontalFlipped),
             "rotation": angle == 90 ? "right" : angle == -90 ? "left" : angle == 180 ? "down" : .null, "photo": "canvas:photo:0"]
-        if case let .disableSizes(dimensions, circle) = settings {
-            state["fixedSize"] = [.double(dimensions.width), .double(dimensions.height)]
-            state["circle"] = .bool(circle)
-        }
+        state["avatar"] = crop["avatar"]
+        state["story"] = crop["story"]
+        state["fixedSize"] = crop["fixedSize"]
+        if let pixels = data.selectedPixelRect { state["savedCrop"] = rect(pixels) }
         layers = assets
         guard let surface = LoomEmbeddedScreen(.bundled(id: "avatar.editimage.crop", bundle: .module), environment: environment,
                                                account: account, frame: .zero, state: state, rendersInitially: false) else { return nil }
@@ -144,16 +139,17 @@ final class ImageCanvasHost {
         return (rect(fields["crop"]) ?? frame, CGSize(width: width, height: height))
     }
 
-    private func status(_ value: Value) { modal?.screen.handle("canvasStatus", [value]) }
-    private func fail() { modal?.screen.handle("saveResult", ["saveFailed"]) }
+    private func status(_ value: Value) { screen?.handle("canvasStatus", [value]) }
+    private func fail() { screen?.handle("saveResult", ["saveFailed"]) }
 
     private func paintChanged() {
         status(["paintingCount": .int(data.paintings.count), "entityCount": .int(data.entities.count)])
         render()
     }
 
-    private func present(_ operation: String, context: any AccountContextProtocol, crop: CGRect) {
-        let window = modal?.window ?? context.window
+    private func present(_ operation: String, crop: CGRect) {
+        guard let context else { return }
+        let window = screen?.hostModal?.window ?? context.window, analytics = screen?.analyticsContext
         status(["elementsHidden": true])
         let restore: () -> Void = { [weak self] in self?.status(["elementsHidden": false]) }
         ImageDecodeClient.synchronousQueue.async { [weak self, data, image] in
@@ -163,20 +159,15 @@ final class ImageCanvasHost {
                 guard let bitmap else { restore(); self.fail(); return }
                 let editor: ModalPresentable?
                 if operation == "openDraw" {
-                    editor = LoomScreens.modal("media.image_canvas", context: context, native: ["image": bitmap,
-                        "actions": data.paintings.map { $0.transform(data, restore: true) }, "entities": data.entities.map { $0.transform(data, restore: true) },
-                        "updated": { [weak self] (strokes: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) in
-                            self?.data.paintings = strokes.map { $0.transform(data) }
-                            self?.data.entities = entities.map { $0.transform(data) }
-                            self?.paintChanged()
-                        }, "close": restore, "options": EditImageCanvasOptions(analyticsContext: self.modal?.analyticsContext)])
+                    editor = makeImageCanvas(bitmap, context: context, actions: data.paintings.map { $0.transform(data, restore: true) }, entities: data.entities.map { $0.transform(data, restore: true) },
+                        options: EditImageCanvasOptions(analyticsContext: analytics), closed: restore) { [weak self] strokes, entities in
+                        self?.data.paintings = strokes.map { $0.transform(data) }
+                        self?.data.entities = entities.map { $0.transform(data) }
+                        self?.paintChanged()
+                    } as? ModalPresentable
                 } else if #available(macOS 14, *) {
-                    let cutout = LoomScreens.modal("imagecanvas.cutout", context: context, native: ["window": window, "image": bitmap, "completion": { [weak self] (url: URL, _: CGSize) in
-                        self?.pending = (url, nil)
-                        self?.modal?.screen.handle("cutoutApplied")
-                    }, "close": restore])
-                    cutout?.screen.analyticsContext = self.modal?.analyticsContext
-                    editor = cutout
+                    let cutout = ImageCutout(bitmap, window: window) { [weak self] url, _ in self?.screen?.handle("cutoutApplied", [.string(url.absoluteString)]) }
+                    editor = LoomScreens.modal("imagecanvas.cutout", context: context, native: ["cutout": cutout, "analyticsContext": analytics as Any], onClose: restore)
                 } else { editor = nil }
                 guard let editor else { restore(); return }
                 LoomScreens.present(editor, for: window, style: .fade.animated(false))
@@ -199,19 +190,20 @@ final class ImageCanvasHost {
                 guard let self, !self.closed, self.exportID == id else { return }
                 self.exportID = nil
                 guard self.view.runtime.value(of: "revision") == revision, self.generation == ticket else {
-                    self.modal?.screen.handle("saveResult", ["editsChanged"])
+                    self.screen?.handle("saveResult", ["editsChanged"])
                     return
                 }
-                self.pending = (url, url == self.data.originalUrl ? nil : self.data)
-                self.modal?.screen.handle("saveResult", ["saved"])
+                self.data.selectedPixelRect = rect
+                _ = self.edits?.swap(url == self.data.originalUrl ? nil : self.data)
+                self.screen?.handle("saveResult", [.string(url.absoluteString)])
             }
             if let confirm = self.confirm { confirm(.single(url), commit) } else { commit() }
         }))
     }
 
-    private func paste(_ context: any AccountContextProtocol) {
+    private func paste() {
         let request = AppAction<PlatformPasteboard, Signal<[URL], NoError>>("avatarEditor.pasteboardUrls")
-        guard let urls = AppActions.perform(request, context, Platform.current.pasteboard) else { return }
+        guard let context, let urls = AppActions.perform(request, context, Platform.current.pasteboard) else { return }
         clipboard.set((urls |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { urls in
             urls.compactMap { url in isolatedEditorImage(contentsOf: url).map { (url, $0) } }
         } |> deliverOnMainQueue).start(next: { [weak self] decoded in
@@ -233,10 +225,10 @@ final class ImageCanvasHost {
         window?.pastehandler = pasteHandler
         window = next
         guard let next else { return }
-        let take: (String, Bool) -> Bool = { [weak self] name, shift in self?.modal?.screen.loomView?.handleTaking("windowShortcut", [.string(name), .bool(shift)]) == true }
-        let bindings: [(KeyboardKey, String, NSEvent.ModifierFlags?)] = [(.R, "rotate", .command), (.D, "draw", .command), (.Delete, "delete", nil), (.Z, "undo", .command), (.Z, "redo", [.command, .shift])]
+        let take: (String, Bool) -> Bool = { [weak self] name, shift in self?.screen?.loomView?.handleTaking("windowShortcut", [.string(name), .bool(shift)]) == true }
+        let bindings: [(KeyboardKey, String, PlatformModifierFlags?)] = [(.R, "rotate", .command), (.D, "draw", .command), (.Delete, "delete", nil), (.Z, "undo", .command), (.Z, "redo", [.command, .shift])]
         for (key, name, flags) in bindings {
-            next.set(handler: { take(name, $0.modifierFlags.contains(.shift)) ? .invoked : .rejected }, with: keyOwner, for: key, priority: .modal, modifierFlags: flags)
+            next.set(handler: { take(name, $0.modifiers.contains(.shift)) ? .invoked : .rejected }, with: keyOwner, for: key, priority: .modal, modifierFlags: flags)
         }
         copyHandler = next.copyhandler
         pasteHandler = next.pastehandler
@@ -244,58 +236,54 @@ final class ImageCanvasHost {
         next.pastehandler = { [pasteHandler] in take("paste", false) || (pasteHandler?() ?? false) }
     }
 
-    func configuration(_ context: any AccountContextProtocol, title: String?, cutout: Bool, analytics: AnalyticsContext?, close: @escaping () -> Void) -> LoomScreenConfiguration {
+    func bind(_ screen: inout LoomScreenConfiguration) {
         let available: Bool
         if #available(macOS 14, *) { available = true } else { available = false }
-        let initial: Value = ["ready": true, "canCutOut": .bool(cutout), "cutoutAvailable": .bool(available), "doneString": title.map(Value.string) ?? .null,
+        screen.state["data"] = ["ready": true, "canCutOut": .bool(cutout), "cutoutAvailable": .bool(available), "doneString": screen.state["doneString"] ?? .null,
             "elementsHidden": false, "isExporting": false, "paintingCount": .int(data.paintings.count), "entityCount": .int(data.entities.count), "dimensions": .string(data.dimensions)]
+        let libraries = LoomLibraries([LoomTelegramLibraries.imageCanvas])
+        libraries.bindAction("imageCanvas.perform") { [weak self] (command: Value, _: LoomCall) in
+            guard let self, !self.closed else { return }
+            switch command {
+            case "cancel": self.exportID = nil
+            case "paste": self.paste()
+            default: self.surface.handle("canvasCommand", [command])
+            }
+        }
+        screen.libraries = libraries
+        screen.media = { [weak self] element, _ in
+            guard let self, element.style.image == "editImage.canvas" else { return nil }
+            return LoomHostedControl(self.view) { [weak self] element in self?.view.runtime.set("hidden", .bool(element.style.hidden)); self?.view.updateNow() }
+        }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        self.screen = screen
+        screen.hostModal?.onAppear = { [weak self] in self?.attach($0.window) }
         surface.onEvent = { [weak self] event, args in
             guard let self, !self.closed else { return }
-            if event == "backdrop" { self.modal?.screen.handle("backdropCancel") }
+            if event == "backdrop" { self.screen?.handle("backdropCancel") }
             if event == "statusChanged", let value = args.first { self.status(value) }
             guard event == "canvasOutput", args.count == 2, case let .record(edit) = args[1], let (crop, size) = self.read(edit) else { return }
             switch args[0] {
             case "copy":
                 if let layer = self.data.images.first(where: { $0.stableId == self.data.selectedImage }) { Platform.current.pasteboard.write(fileURL: layer.url, image: layer.img) }
             case "save": self.export(crop, size)
-            case "openDraw": self.present("openDraw", context: context, crop: crop)
-            case "openCutout" where cutout: self.present("openCutout", context: context, crop: crop)
+            case "openDraw": self.present("openDraw", crop: crop)
+            case "openCutout" where self.cutout: self.present("openCutout", crop: crop)
             case "reset": self.data.paintings = []; self.data.entities = []; self.paintChanged()
             case "rotate", "flip": self.render()
             default: break
             }
         }
         view.onWindowChange = { [weak self] change in if case let .attachment(window) = change { self?.attach(window as? Window) } }
-        return LoomScreenConfiguration(state: ["data": initial], libraries: LoomTelegramLibraries.canvas { [weak self] command in
-            guard let self, !self.closed else { return }
-            switch command {
-            case "cancel": self.exportID = nil; self.cancelled?(); self.cancelled = nil
-            case "paste": self.paste(context)
-            default: self.surface.handle("canvasCommand", [command])
-            }
-        }, media: { [self] element, _ in
-            guard element.style.image == "editImage.canvas" else { return nil }
-            return ImageCanvasNativeControl(view) { [weak self] element in self?.view.runtime.set("hidden", .bool(element.style.hidden)); self?.view.updateNow() }
-        }, images: (context as? LoomUIContextProviding)?.loomImages, modal: { [self] screen, interactions, size in
-            let host = LoomScreenModal(screen, modalInteractions: interactions, size: size)
-            modal = host
-            if let analytics { host.analyticsContext = analytics; screen.analyticsContext = analytics }
-            host.onAppear = { [weak self] in self?.attach($0.window) }
-            return host
-        }, onResult: { [self] _ in deliver() }, onClose: { [self] in
-            guard !closed else { return }
-            closed = true
-            deliver()
-            output.dispose()
-            clipboard.dispose()
-            attach(nil)
-            close()
-        })
     }
 
-    private func deliver() {
-        guard let (url, result) = pending else { return }
-        pending = nil
-        finished?(url, result)
+    func close() {
+        guard !closed else { return }
+        closed = true
+        output.dispose()
+        clipboard.dispose()
+        attach(nil as Window?)
     }
 }

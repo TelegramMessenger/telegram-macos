@@ -1,6 +1,7 @@
-import AppKit
+import LoomAppKit
+import Foundation
 import InlineStickerLayer
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import PlatformServices; import FoundationUtils; import Colors
 import LoomCore
 import LoomUI
 import Postbox
@@ -8,8 +9,8 @@ import TelegramCore
 
 public struct ChatTextSpans {
     public internal(set) var spans: LoomParsedSpans
-    public private(set) var color: NSColor
-    public let font: NSFont
+    public private(set) var color: PlatformColor
+    public let font: LoomFont
     public internal(set) var faces: LoomCoreTextBackend.NativeFaces?
     public internal(set) var links: [Link] = []
     public internal(set) var marks: [(range: NSRange, mark: Mark)] = []
@@ -23,7 +24,7 @@ public struct ChatTextSpans {
         public let sticker: InlineStickerItem
         public let spoken: String?
 
-        init(range: NSRange, fileId: Int64, file: TelegramMediaFile?, text: String, tint: NSColor? = nil, spoken: String? = nil) {
+        init(range: NSRange, fileId: Int64, file: TelegramMediaFile?, text: String, tint: PlatformColor? = nil, spoken: String? = nil) {
             self.range = range
             self.fileId = fileId
             self.text = text
@@ -78,22 +79,22 @@ public struct ChatTextSpans {
     public var hasStyles: Bool { !marks.isEmpty }
     public var spoilerRanges: [NSRange] { marks.compactMap { if case .spoiler = $0.mark { return $0.range } else { return nil } } }
 
-    public init(_ text: String, color: NSColor, font: NSFont) {
+    public init(_ text: String, color: PlatformColor, font: LoomFont) {
         self.init(LoomParsedSpans(plain: text), color: color, font: font)
     }
 
-    public init(_ spans: LoomParsedSpans, color: NSColor, font: NSFont, faces: LoomCoreTextBackend.NativeFaces? = nil) {
+    public init(_ spans: LoomParsedSpans, color: PlatformColor, font: LoomFont, faces: LoomCoreTextBackend.NativeFaces? = nil) {
         self.spans = spans
         self.color = color
         self.font = font
         self.faces = faces
     }
 
-    public init?(plan: Value?, color: NSColor) {
+    public init?(plan: Value?, color: PlatformColor) {
         guard let plan else { return nil }
         let rich = LoomSpans.parse(plan)
         guard let run = rich.runs.first, let size = run.size.map({ CGFloat($0) }) else { return nil }
-        let font: NSFont
+        let font: LoomFont
         switch run.weight {
         case "medium": font = .medium(size)
         case "semibold": font = .semibold(size)
@@ -103,8 +104,8 @@ public struct ChatTextSpans {
         self.init(LoomParsedSpans(LoomRichText(string: rich.string, runs: [])), color: color, font: font)
     }
 
-    public init?(message text: String, entities: [MessageTextEntity], fontSize: CGFloat, color: NSColor, linkColor: NSColor? = nil,
-                 codeColor: NSColor? = nil, spoilers: Bool = false, emoji: EmojiSource? = nil, blocks: Blocks? = nil,
+    public init?(message text: String, entities: [MessageTextEntity], fontSize: CGFloat, color: PlatformColor, linkColor: PlatformColor? = nil,
+                 codeColor: PlatformColor? = nil, spoilers: Bool = false, emoji: EmojiSource? = nil, blocks: Blocks? = nil,
                  dates: ((MessageTextEntityType.DateTimeFormat?, Int32) -> TextViewFormattedDateData)? = nil,
                  underlineLinks: Bool = false, link: ((MessageTextEntityType, String) -> Any?)? = nil) {
         let normalized = text.normalizedMarkOrder
@@ -118,11 +119,11 @@ public struct ChatTextSpans {
         guard let styled = Self.styleRuns(embedded.entities, string: string, links: linkColor == nil || codeColor == nil ? nil : link,
                                           spoilers: spoilers, emojis: embedded.emojis.map(\.range), blocks: blocks, syntax: embedded.syntax,
                                           dates: linkColor == nil ? nil : dates, underlineLinks: underlineLinks) else { return nil }
-        var inks: [String: NSColor] = [:]
+        var inks: [String: PlatformColor] = [:]
         if let linkColor { inks["link"] = linkColor }
         if let codeColor { inks["code"] = codeColor }
         if let blocks { inks.merge(blocks.inks(syntax: embedded.syntax)) { current, _ in current } }
-        let faces = LoomCoreTextBackend.NativeFaces(bold: .bold(fontSize), italic: .italic(fontSize), boldItalic: .boldItalic(fontSize), mono: .code(fontSize), inks: inks)
+        let faces = LoomCoreTextBackend.NativeFaces(bold: .bold(fontSize), italic: .italic(fontSize), boldItalic: .boldItalic(fontSize), mono: .code(fontSize), inks: inks.mapValues(\.cgColor))
         self.init(styled.runs.isEmpty ? LoomParsedSpans(plain: string) : LoomParsedSpans(LoomRichText(string: string, runs: styled.runs)),
                   color: color, font: .normal(fontSize), faces: faces)
         self.links = styled.links
@@ -133,8 +134,8 @@ public struct ChatTextSpans {
 
     private static let clown = "🤡"
 
-    private static func embeddingEmoji(_ source: String, entities: [MessageTextEntity], syntax: [(range: NSRange, color: NSColor)], emoji: EmojiSource?)
-        -> (string: String, entities: [MessageTextEntity], syntax: [(range: NSRange, color: NSColor)], emojis: [Emoji])? {
+    private static func embeddingEmoji(_ source: String, entities: [MessageTextEntity], syntax: [(range: NSRange, color: PlatformColor)], emoji: EmojiSource?)
+        -> (string: String, entities: [MessageTextEntity], syntax: [(range: NSRange, color: PlatformColor)], emojis: [Emoji])? {
         let text = source as NSString
         let length = text.length
         var placed: [(lower: Int, upper: Int, fileId: Int64)] = []
@@ -188,7 +189,7 @@ public struct ChatTextSpans {
             let upper = max(lower, mapped(min(max(0, entity.range.upperBound), length)))
             return MessageTextEntity(range: lower ..< upper, type: entity.type)
         }
-        let shifted = syntax.compactMap { item -> (range: NSRange, color: NSColor)? in
+        let shifted = syntax.compactMap { item -> (range: NSRange, color: PlatformColor)? in
             let lower = mapped(min(max(0, item.range.location), length))
             let upper = mapped(min(max(0, NSMaxRange(item.range)), length))
             return upper > lower ? (NSRange(location: lower, length: upper - lower), item.color) : nil
@@ -196,35 +197,35 @@ public struct ChatTextSpans {
         return (string, remapped, shifted, emojis)
     }
 
-    public func recolored(_ ink: NSColor) -> ChatTextSpans {
+    public func recolored(_ ink: PlatformColor) -> ChatTextSpans {
         let token = "recolored"
         var result = self
         result.color = ink
         result.spans = spans.recolored(.token(token))
         result.faces = faces.map {
-            LoomCoreTextBackend.NativeFaces(bold: $0.bold, italic: $0.italic, boldItalic: $0.boldItalic, mono: $0.mono, inks: [token: ink], named: $0.named)
+            LoomCoreTextBackend.NativeFaces(bold: $0.bold, italic: $0.italic, boldItalic: $0.boldItalic, mono: $0.mono, inks: [token: ink.cgColor], named: $0.named)
         }
         return result
     }
 
-    public func face(at index: Int) -> NSFont {
+    public func face(at index: Int) -> LoomFont {
         let run = spans.rich.runs.last { $0.location <= index && index < $0.location + $0.length }
         return run.flatMap(face(of:)) ?? font
     }
 
-    public func ink(at index: Int) -> NSColor {
+    public func ink(at index: Int) -> PlatformColor {
         let run = spans.rich.runs.last { $0.location <= index && index < $0.location + $0.length }
         return run.flatMap(ink(of:)) ?? color
     }
 
     public struct Segment {
         public let text: String
-        public let color: NSColor?
-        public let font: NSFont?
+        public let color: PlatformColor?
+        public let font: LoomFont?
         public let link: Any?
         public let strike: Bool
 
-        public init(_ text: String, color: NSColor? = nil, font: NSFont? = nil, link: Any? = nil, strike: Bool = false) {
+        public init(_ text: String, color: PlatformColor? = nil, font: LoomFont? = nil, link: Any? = nil, strike: Bool = false) {
             self.text = text
             self.color = color
             self.font = font
@@ -233,7 +234,7 @@ public struct ChatTextSpans {
         }
     }
 
-    public init(segments: [Segment], color: NSColor, font: NSFont) {
+    public init(segments: [Segment], color: PlatformColor, font: LoomFont) {
         var result = ChatTextSpans("", color: color, font: font)
         for segment in segments {
             let range = NSRange(location: 0, length: segment.text.utf16.count)
@@ -251,14 +252,14 @@ public struct ChatTextSpans {
         self = result
     }
 
-    public static func linking(_ segments: [Segment], links detected: [(range: NSRange, value: Any)], color: NSColor) -> [Segment] {
+    public static func linking(_ segments: [Segment], links detected: [(range: NSRange, value: Any)], color: PlatformColor) -> [Segment] {
         let links = detected.map { (range: $0.range, link: $0.value, color: Optional(color)) }
         guard !links.isEmpty else { return segments }
         var result: [Segment] = []
         var offset = 0
         for segment in segments {
             let text = segment.text as NSString
-            let piece = { (range: NSRange, color: NSColor?, link: Any?) in
+            let piece = { (range: NSRange, color: PlatformColor?, link: Any?) in
                 Segment(text.substring(with: range), color: color, font: segment.font, link: link, strike: segment.strike)
             }
             var cursor = 0
@@ -276,7 +277,7 @@ public struct ChatTextSpans {
         return result
     }
 
-    public init(_ text: String, color: NSColor, font: NSFont, styles: [(range: NSRange, color: NSColor?, font: NSFont?, link: Any?)]) {
+    public init(_ text: String, color: PlatformColor, font: LoomFont, styles: [(range: NSRange, color: PlatformColor?, font: LoomFont?, link: Any?)]) {
         let source = text as NSString
         var segments: [Segment] = []
         var cursor = 0
@@ -291,15 +292,15 @@ public struct ChatTextSpans {
     }
 
     public func appending(_ other: ChatTextSpans) -> ChatTextSpans {
-        var fonts: [NSFont] = []
-        var inks: [NSColor] = []
+        var fonts: [LoomFont] = []
+        var inks: [PlatformColor] = []
         let length = (string as NSString).length
         let runs = explicitRuns(offset: 0, emojiOffset: 0, base: (font, color), fonts: &fonts, inks: &inks)
             + other.explicitRuns(offset: length, emojiOffset: emojis.count, base: (font, color), fonts: &fonts, inks: &inks)
         let joined = string + other.string
         let named = Dictionary(uniqueKeysWithValues: fonts.enumerated().map { ("f\($0.offset)", $0.element) })
         let blockInks = blockStyle == nil && other.blockStyle == nil ? [:] : (faces?.inks ?? [:]).merging(other.faces?.inks ?? [:]) { current, _ in current }
-        let tokens = blockInks.merging(inks.enumerated().map { ("c\($0.offset)", $0.element) }) { _, new in new }
+        let tokens = blockInks.merging(inks.enumerated().map { ("c\($0.offset)", $0.element.cgColor) }) { _, new in new }
         var result = ChatTextSpans(runs.isEmpty ? LoomParsedSpans(plain: joined) : LoomParsedSpans(LoomRichText(string: joined, runs: runs)), color: color, font: font,
                                    faces: LoomCoreTextBackend.NativeFaces(bold: font, italic: font, boldItalic: font, mono: font, inks: tokens, named: named))
         let shift = { (range: NSRange) in NSRange(location: range.location + length, length: range.length) }
@@ -310,7 +311,7 @@ public struct ChatTextSpans {
         return result
     }
 
-    func face(of run: LoomRun) -> NSFont? {
+    func face(of run: LoomRun) -> LoomFont? {
         guard let faces else { return nil }
         if let name = run.fontName, let face = faces.named[name] { return face }
         if run.mono || run.code { return faces.mono }
@@ -318,15 +319,15 @@ public struct ChatTextSpans {
         return run.italic ? faces.italic : nil
     }
 
-    func ink(of run: LoomRun) -> NSColor? {
+    func ink(of run: LoomRun) -> PlatformColor? {
         guard case let .token(name)? = run.color else { return nil }
-        return faces?.inks[name]
+        return (faces?.inks[name]).map { PlatformColor($0) }
     }
 
     public var labelSpans: [LoomCoreTextBackend.Label.Span] {
         let text = string as NSString
         return pieces.map { piece in
-            .init(text.substring(with: piece.range), font: piece.run.flatMap(face(of:)) ?? font, color: piece.run.flatMap(ink(of:)) ?? color)
+            .init(text.substring(with: piece.range), font: piece.run.flatMap(face(of:)) ?? font, color: (piece.run.flatMap(ink(of:)) ?? color)?.cgColor)
         }
     }
 
@@ -349,7 +350,7 @@ public struct ChatTextSpans {
         return table.firstIndex(of: value).map { "\(prefix)\($0)" }
     }
 
-    private func explicitRuns(offset: Int, emojiOffset: Int, base: (font: NSFont, color: NSColor), fonts: inout [NSFont], inks: inout [NSColor]) -> [LoomRun] {
+    private func explicitRuns(offset: Int, emojiOffset: Int, base: (font: LoomFont, color: PlatformColor), fonts: inout [LoomFont], inks: inout [PlatformColor]) -> [LoomRun] {
         return pieces.compactMap { piece in
             var run = LoomRun(location: piece.range.location + offset, length: piece.range.length)
             run.fontName = Self.reference(piece.run.flatMap(face(of:)) ?? font, base: base.font, prefix: "f", in: &fonts)
@@ -362,7 +363,7 @@ public struct ChatTextSpans {
         }
     }
 
-    public init(boldMarked text: String, color: NSColor, font: NSFont, bold: NSFont, linkColor: NSColor? = nil, link: ((String) -> Any?)? = nil) {
+    public init(boldMarked text: String, color: PlatformColor, font: LoomFont, bold: LoomFont, linkColor: PlatformColor? = nil, link: ((String) -> Any?)? = nil) {
         var string = text
         var targets: [(range: NSRange, target: String)] = []
         if link != nil {
@@ -404,7 +405,7 @@ public struct ChatTextSpans {
         let plain = markers.reversed().reduce(into: NSMutableString(string: string)) { $0.deleteCharacters(in: $1) } as String
         let runs = Self.runs(styled)
         let faces = LoomCoreTextBackend.NativeFaces(bold: bold, italic: .italic(font.pointSize), boldItalic: bold, mono: .code(font.pointSize),
-                                                    inks: linkColor.map { ["link": $0] } ?? [:])
+                                                    inks: linkColor.map { ["link": $0.cgColor] } ?? [:])
         self.init(runs.isEmpty ? LoomParsedSpans(plain: plain) : LoomParsedSpans(LoomRichText(string: plain, runs: runs)), color: color, font: font, faces: faces)
         self.links = links
     }
@@ -425,7 +426,7 @@ public struct ChatTextSpans {
     static func styleRuns(_ entities: [MessageTextEntity], string: String,
                           links resolve: ((MessageTextEntityType, String) -> Any?)?, spoilers: Bool = false,
                           emojis: [NSRange] = [], blocks: Blocks? = nil,
-                          syntax: [(range: NSRange, color: NSColor)] = [],
+                          syntax: [(range: NSRange, color: PlatformColor)] = [],
                           dates: ((MessageTextEntityType.DateTimeFormat?, Int32) -> TextViewFormattedDateData)? = nil, underlineLinks: Bool = false) -> (runs: [LoomRun], links: [Link], marks: [(range: NSRange, mark: Mark)])? {
         let source = string as NSString
         let length = source.length
@@ -582,11 +583,11 @@ public struct ChatTextSpans {
         request.lineMode = mode
         request.alignsToSystemBaseline = systemBaseline
         request.pixelScale = emojis.isEmpty ? nil : System.backingScale
-        return LoomCoreTextBackend.shared.coreLayout(request, theme: .light, nativeFont: font, nativeInk: color, nativeFaces: faces)
+        return LoomCoreTextBackend.shared.coreLayout(request, theme: .light, nativeFont: font, nativeInk: color.cgColor, nativeFaces: faces)
     }
 
     public func decorated(_ host: LoomHostTextLayout, strokesLink: ((Any, String) -> Bool)? = nil,
-                          highlight: (range: NSRange, color: CGColor)? = nil) -> LoomHostTextLayout {
+                          highlight: (range: NSRange, color: LoomColor)? = nil) -> LoomHostTextLayout {
         var strokes = highlight.map { ChatCompactTextLayout.highlights($0.range, color: $0.color, lines: host.lines, origins: host.origins, lineHeight: host.lineHeight) } ?? []
         guard faces != nil, !spans.isPlain else { return strokes.isEmpty ? host : host.withFills(host.fills, backgroundFills: host.backgroundFills + strokes) }
         let decorated = spans.rich.runs.filter { ($0.strike || $0.underline) && $0.emoji == nil }
@@ -604,10 +605,10 @@ public struct ChatTextSpans {
             }
         }
         guard !decorated.isEmpty || !strokes.isEmpty else { return host }
-        var fills: [(rect: CGRect, color: CGColor)] = []
+        var fills: [(rect: CGRect, color: LoomColor)] = []
         for (line, origin) in zip(host.lines, host.origins) {
-            let lineRange = CTLineGetStringRange(line)
-            let bounds = NSRange(location: lineRange.location, length: lineRange.length)
+            let lineRange = line.stringRange
+            let bounds = lineRange
             for run in decorated {
                 guard let range = bounds.intersection(run.range), range.length > 0 else { continue }
                 let ink = (ink(of: run) ?? color).cgColor
@@ -616,7 +617,7 @@ public struct ChatTextSpans {
                     let upper = ceil(span.maxX)
                     if run.strike {
                         let face = face(of: run) ?? font
-                        fills.append((CGRect(x: origin.x + lower, y: origin.y - CTFontGetCapHeight(face) / 2, width: upper - lower, height: .borderSize), ink))
+                        fills.append((CGRect(x: origin.x + lower, y: origin.y - face.capHeight / 2, width: upper - lower, height: .borderSize), ink))
                     }
                     if run.underline {
                         fills.append((CGRect(x: origin.x + lower, y: origin.y + 1, width: upper - lower, height: .borderSize), ink))

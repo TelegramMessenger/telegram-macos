@@ -1,8 +1,8 @@
-import QuartzCore
+import LoomCore; import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import LoomAppKit
+import LoomUI
 #if SHARE
 import TelegramThemeShare
 #else
@@ -47,12 +47,12 @@ public final class TelegramStoryRepostPeerObject: SyntheticPeer {
     public var displayTitle: String? { L.peer.reportStory }
 
     public var icon: EmptyAvatartType? {
-        .icon(colors: theme.colors.peerColors(4), icon: TelegramThemeHooks.shared.image(.iconStoryRepost).precomposed(), iconSize: NSMakeSize(36, 36), cornerRadius: nil)
+        .icon(colors: (theme.colors.peerColors(4).top.cgColor, theme.colors.peerColors(4).bottom.cgColor), icon: TelegramThemeHooks.shared.image(.iconStoryRepost).precomposed(), iconSize: NSMakeSize(36, 36), cornerRadius: nil)
     }
 }
 
 public final class TelegramFilterCategory: SyntheticPeer {
-    private static let badges: [ChatListFilterPeerCategories.RawValue: (title: () -> String, colorIndex: Int?, icon: () -> CGImage)] = [
+    private static let badges: [ChatListFilterPeerCategories.RawValue: (title: () -> String, colorIndex: Int?, icon: () -> LoomPixelImage)] = [
         ChatListFilterPeerCategories.contacts.rawValue: ({ L.chatList.filterContacts }, 5, { theme.icons[.chat_filter_private_chats_avatar] }),
         ChatListFilterPeerCategories.nonContacts.rawValue: ({ L.chatList.filterNonContacts }, 1, { theme.icons[.chat_filter_non_contacts_avatar] }),
         ChatListFilterPeerCategories.groups.rawValue: ({ L.chatList.filterGroups }, 2, { theme.icons[.chat_filter_large_groups_avatar] }),
@@ -89,9 +89,9 @@ public final class TelegramFilterCategory: SyntheticPeer {
     public var icon: EmptyAvatartType? {
         guard let badge = Self.badges[category.rawValue] else { return nil }
         if let colorIndex = badge.colorIndex {
-            return .icon(colors: theme.colors.peerColors(colorIndex), icon: badge.icon(), iconSize: NSMakeSize(24, 24), cornerRadius: nil)
+            return .icon(colors: (theme.colors.peerColors(colorIndex).top.cgColor, theme.colors.peerColors(colorIndex).bottom.cgColor), icon: badge.icon(), iconSize: NSMakeSize(24, 24), cornerRadius: nil)
         }
-        return .icon(colors: (top: premiumGradient[1], bottom: premiumGradient[0]), icon: badge.icon(), iconSize: NSMakeSize(20, 20), cornerRadius: 8)
+        return .icon(colors: (top: premiumGradient[1].cgColor, bottom: premiumGradient[0].cgColor), icon: badge.icon(), iconSize: NSMakeSize(20, 20), cornerRadius: 8)
     }
 }
 

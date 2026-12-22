@@ -4,7 +4,7 @@ from collections import defaultdict
 
 MASK64 = (1 << 64) - 1
 PLURAL_FORMS = {"zeroHolder": "ZeroValueHolder", "zero": "zero", "one": "one", "two": "two", "few": "few", "many": "many", "other": "other"}
-SWIFT_ESCAPES = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t"}
+SWIFT_ESCAPES = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\x7f": "\\u{7f}"}
 ACCESSOR_DECLARATION = "enum L {\n"
 LOOM_KEYS_DECLARATION = "private let generatedLoomLocalizationKeys = [\n"
 RUNTIME_IMPORT = "import Localization\n\n"

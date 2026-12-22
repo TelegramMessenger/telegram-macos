@@ -6,7 +6,9 @@ import ChatHistoryModel
 import InputDataUI
 import InputView
 import InputTextView
-import LoomAppKit; import FoundationUtils
+import LoomAppKit
+import LoomUI
+import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -30,7 +32,7 @@ private final class ImageCanvasEntertainment {
     private init(context: AccountContext) {
         self.context = context
         self.chatInteraction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
-        self.entertainment = EntertainmentPanel.make(size: NSMakeSize(350, 350), context: context, mode: .common)
+        self.entertainment = EntertainmentPanel.screen(context: context)
         EntertainmentPanel.binding(self.entertainment)?.update(with: chatInteraction)
     }
 
@@ -386,19 +388,18 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
         })
     }
 
-    private func applyQueryResult(_ result: ChatPresentationInputQueryResult?, animated: Bool, hostView: @escaping () -> NSView?, anchorView: @escaping (NSView) -> NSView) {
+    private func applyQueryResult(_ result: ChatPresentationInputQueryResult?, animated: Bool, hosts: @escaping () -> (PlatformHost, PlatformHost)?) {
         guard result != lastQueryResult else { return }
         lastQueryResult = result
-        guard let view = hostView() else { return }
-        let anchor = anchorView(view)
+        guard let (view, anchor) = hosts() else { return }
         inputContextHelper.context(with: result, for: view, relativeView: anchor, animated: animated)
     }
 
-    func updateContextQuery(state: ChatTextInputState, hostView: @escaping () -> NSView?, anchorView: @escaping (NSView) -> NSView) {
+    func updateContextQuery(state: ChatTextInputState, hosts: @escaping () -> (PlatformHost, PlatformHost)?) {
         guard let peer = chatInteraction.peer, let (range, types, _) = textInputStateContextQueryRangeAndType(state, includeContext: false),
               types.contains(.emoji) || types.contains(.emojiFast) || (types.contains(.mention) && (peer.isGroup || peer.isSupergroup)) else {
             disposeContextQuery()
-            applyQueryResult(nil, animated: true, hostView: hostView, anchorView: anchorView)
+            applyQueryResult(nil, animated: true, hosts: hosts)
             return
         }
         let text = String(state.inputText[range])
@@ -407,7 +408,7 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
         let query = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], input, currentQuery: contextQuery.current, context: context, filter: .filterSelf(includeNameless: true, includeInlineBots: false))
         contextQuery.subscribe(query) { [weak self] transform in
             guard let self else { return }
-            self.applyQueryResult(transform(self.lastQueryResult), animated: true, hostView: hostView, anchorView: anchorView)
+            self.applyQueryResult(transform(self.lastQueryResult), animated: true, hosts: hosts)
         }
     }
 
@@ -415,8 +416,8 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
         contextQuery.cancel()
     }
 
-    func launchMediaSendFlight(view: NSView, rect: NSRect) {
-        if let source = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: view.layer) {
+    func launchMediaSendFlight(view: LoomView, rect: NSRect) {
+        if let source = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: view.layer, isOwnLayer: true, capture: view.snapshotBitmap(in: rect)?.cgImage) {
             chatInteraction.mediaSendFlight?.launch(source)
         }
     }
@@ -521,7 +522,7 @@ func installPreviewSenderChatHooks() {
     }
     hooks.decodeAgentCaption = ChatAgentMarkup.decode(_:original:)
     hooks.makeAgentGlow = { host, rect, cornerRadius in
-        ChatAgentGlow(layer: host, rect: rect, cornerRadius: cornerRadius, environment: telegramLoomUI)
+        ChatAgentGlow(host: host, rect: rect, cornerRadius: cornerRadius, environment: telegramLoomUI)
     }
     hooks.archiveResourceReady = { resource in
         archiver.archive(.resource(resource), startIfNeeded: true) |> map { status in

@@ -48,6 +48,18 @@ final class HLSPlaybackStatsTests: XCTestCase {
         XCTAssertEqual(stats.summary.stallTime, 0.0)
     }
 
+    func testUnknownLevelDoesNotExtendPreviousLevelTime() {
+        let stats = HLSPlaybackStats()
+        stats.notePlayhead(level: 2, isPlaying: true, now: 0.0)
+        stats.notePlayhead(level: nil, isPlaying: true, now: 2.0)
+        stats.notePlayhead(level: nil, isPlaying: false, now: 5.0)
+        stats.notePlayhead(level: 3, isPlaying: true, now: 6.0)
+        stats.notePlayhead(level: 3, isPlaying: false, now: 7.0)
+        XCTAssertEqual(stats.summary.playedTime, 6.0)
+        XCTAssertEqual(stats.summary.secondsPerLevel, [2: 2.0, 3: 1.0])
+        XCTAssertEqual(stats.summary.levelSwitches, 1)
+    }
+
     func testSecondsPerLevelAndSwitches() {
         let stats = HLSPlaybackStats()
         stats.notePlayhead(level: 2, isPlaying: true, now: 0.0)

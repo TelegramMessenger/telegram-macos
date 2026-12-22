@@ -7,6 +7,7 @@ meta closeButton = true
 meta width = 360
 meta height = 500
 meta analytics = "community.requests"
+requires account, communityId
 
 import peers
 import navigate

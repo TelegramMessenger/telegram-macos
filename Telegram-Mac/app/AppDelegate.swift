@@ -13,9 +13,8 @@ import LoomAppKit
 import TelegramIconsTheme
 import AppAnalytics
 import Quartz
-import MtProtoKit
+import NetworkPrimitives
 import MTProtoRustEngine
-import MTProtoRustEngineMapping
 import CoreServices
 import OpenSSLEncryption
 import CoreSpotlight
@@ -108,7 +107,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             if !notInitial {
                 let size = NSMakeSize(700, 550)
                 if let screen = Platform.current.screens.main {
-                    window.setFrame(NSMakeRect((screen.frame.width - size.width) / 2, (screen.frame.height - size.height) / 2, size.width, size.height), display: true)
+                    window.setFrame(size.centered(in: screen.frame), display: true)
                 }
             }
         }
@@ -159,11 +158,20 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     private(set) var appEncryption: AppEncryptionParameters!
     private var memoryPressureMonitor: MemoryPressureMonitor?
     private var browserKeyMonitor: PlatformObservation?
-    private var rustEngineCrash: CrashedRun?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         #if DEBUG
         LaunchTimeline.mark("app.willFinishLaunching")
+        if SimBindDebug.simulatesFreeze { SimBindDebug.simulatesFreeze = false }
+        if SimBindDebug.simulatesLimited { SimBindDebug.simulatesLimited = false }
+        LoomHeadless.start()
+        if LoomHeadless.enabled, ApiEnvironment.isolatedTestProfile != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                guard appDelegate == nil else { return }
+                self.window.setFrame(LoomHeadless.frame, display: false)
+                self.applicationDidFinishLaunching(notification)
+            }
+        }
         #endif
         Platform.accessibilityTreeEnabled = FastSettings.accessibilityTreeEffective
         Analytics.shared.isEnabled = false
@@ -192,7 +200,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             migrateWallpapersToEightBitChannels()
         }
         if browserKeyMonitor == nil {
-            browserKeyMonitor = Platform.current.input.monitorLocal(matching: .keyDown, handler: BrowserStateContext.checkKey)
+            browserKeyMonitor = Platform.current.input.monitorLocal(mask: UInt64(NSEvent.EventTypeMask.keyDown.rawValue), handler: BrowserStateContext.checkKey)
         }
         UserDefaults.standard.set(true, forKey: "NSApplicationCrashOnExceptions")
         let singleColumnThreshold: CGFloat = 650
@@ -452,10 +460,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 #endif
                 ApplicationServices.protectCaches(accountManager.mediaBox, rootPath: rootPath)
                 DispatchQueue.main.async {
-                    if let crash = self.rustEngineCrash {
-                        self.rustEngineCrash = nil
-                        let _ = recordRustEngineCrash(accountManager: accountManager, appVersion: ApiEnvironment.version, crashedBundleVersion: crash.bundleVersion, timestamp: crash.timestamp).startStandalone()
-                    }
                 }
                 return .ok
             }
@@ -498,7 +502,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 self.window.makeKeyAndOrderFront(self)
                 Platform.current.application.activate(ignoringOtherApps: true)
                 self.currentApplicationContext = nil
-                PasscodeLoomScreens.ensureRegistered()
                 let session = ColdStartLock(status: status, passcode: passcode, checkNextValue: coldStart.check, retry: coldStart.retry, passcodeState: coldStart.passcodeState, logoutImpl: {
                     return Signal<Bool, NoError> { subscriber in
                         let lock = acquireLocalWipeLock(rootPath: rootPath)
@@ -818,7 +821,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(.concurrentBackgroundQueue())
-        let systemDeviceModel = deviceModelPretty()
+        let systemDeviceModel = Platform.current.application.deviceModelName
         ApiEnvironment.systemDeviceModel = systemDeviceModel
         let networkArguments = NetworkInitializationArguments(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: OngoingCallContext.maxLayer, voipVersions: voipVersions, appData: appData, externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in return .complete() }, autolockDeadine: .single(nil), encryptionProvider: OpenSSLEncryptionProvider(), deviceModelName: ApiEnvironment.customDeviceModel ?? systemDeviceModel, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: RustNetworkEngineFactory())
         let sharedContext = SharedAccountContext(accountManager: accountManager, networkArguments: networkArguments, rootPath: rootPath, encryptionParameters: encryptionParameters, appEncryption: appEncryption) { [weak self] progress in
@@ -853,7 +856,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                     chat.scrollup()
                 } else {
                     confirmLockdownChat(context: context, peerId: peerId) {
-                        navigation.push(ChatController.makePage(context: context, chatLocation: .peer(peerId)))
+                        LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], presentation: .push, navigation: navigation)
                     }
                 }
             case let .thread(threadId, fromId, threadData, _):
@@ -921,17 +924,11 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 LoomModals.closeAll(in: window)
                 let shared = context.sharedContext
                 guard let screen = LoomScreens.controller("sessions.restricted", context: context, onResult: { value in
-                    #if DEBUG
-                    if value.asString == "stopFreeze" { SimBindDebug.simulatesFreeze = false; return }
-                    #endif
                     if let id = value.asString.flatMap(Int64.init) {
                         shared.switchToAccount(id: AccountRecordId(rawValue: id), action: nil)
                     }
                 }) as? LoomScreenController else { return }
                 self.restrictedScreen = screen
-                #if DEBUG
-                screen.set("simulated", .bool(SimBindDebug.simulatesFreeze))
-                #endif
                 screen.isEmbeddedPage = true
                 screen.loadViewIfNeeded(window.contentView?.bounds ?? .zero)
                 screen.view.autoresizingMask = [.width, .height]
@@ -1126,7 +1123,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         if let sharedApplicationContextValue = sharedApplicationContextValue {
             let isOnline = Platform.current.application.isActive && Platform.current.application.isRunning && !Platform.current.application.isHidden
                 && !sharedApplicationContextValue.sharedWakeupManager.isSleeping
-                && !sharedApplicationContextValue.notificationManager.isLocked && SystemIdleTime() < 30
+                && !sharedApplicationContextValue.notificationManager.isLocked && Platform.current.input.idleTime < 30
             presentAccountStatus.set(.single(isOnline) |> then(.single(isOnline) |> delay(50, queue: Queue.concurrentBackgroundQueue())) |> restart)
         }
     }
@@ -1219,7 +1216,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     private func recoverFromCrashOnLaunchIfNeeded(containerPath: String) {
         let marker = readCrashMarker(folder: containerPath)
         AppDelegate.previousRunCrashed = marker != nil
-        self.rustEngineCrash = marker?.crashedRun(onThread: rustEngineOwnsThread(named:), orQueue: rustEngineOwnsQueue(label:))
         clearCrashMarker(folder: containerPath)
         guard let marker = marker else {
             return
@@ -1287,7 +1283,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                                 if confirmed { Platform.current.workspace.open(url) }
                             }
                         }
-                        context.bindings.rootNavigation().push(ChatController.makePage(context: context, chatLocation: .peer(context.peerId), mode: .customChatContents(contents: contents)), true)
+                        LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64()))], native: ["contents": contents], presentation: .push)
                     }
                     return
                 }
@@ -1298,7 +1294,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                     }
                     let initialAction = action
                     confirmLockdownChat(context: context, peerId: peerId) {
-                        context.bindings.rootNavigation().push(ChatController.makePage(context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: postId), initialAction: initialAction), true)
+                        LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["focus": ChatFocusTarget(messageId: postId) as Any, "action": initialAction as Any], presentation: .push)
                     }
                 }, applyProxy: { proxy in
                     applyExternalProxy(proxy, accountManager: context.sharedContext.accountManager)
@@ -1374,7 +1370,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     private func updateDisplayColorSpace() {
         let screens = Platform.current.screens
-        let screenColorSpace = (self.window.flatMap { screens.screen(for: $0.frame) } ?? screens.main)?.colorSpace
+        let screenColorSpace = (self.window.flatMap { screens.screen(for: $0.frame) } ?? screens.main)?.colorSpace?.cgColorSpace
         let windowColorSpace = WindowColorSpace.usesSRGB ? WindowColorSpace.sRGB : screenColorSpace
         setDisplayColorSpace(windowColorSpace)
         setDisplayColorSpace(screenColorSpace, target: .viewer)
@@ -1396,9 +1392,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             self.window.makeKeyAndOrderFront(self)
             self.window.orderFrontRegardless()
         }
-        if viewer != nil {
-            viewer?.windowDidResignKey()
-        }
+        viewer?.windowDidResignKey()
         return true
     }
 
@@ -1418,14 +1412,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @IBAction func paste(_ sender: Any) {
-        if let window = NSApp.keyWindow as? Window {
-            window.pasteToFirstResponder(sender)
-        }
+        (NSApp.keyWindow as? Window)?.pasteToFirstResponder(sender)
     }
     @IBAction func copy(_ sender: Any) {
-        if let window = NSApp.keyWindow as? Window {
-            window.copyFromFirstResponder(sender)
-        }
+        (NSApp.keyWindow as? Window)?.copyFromFirstResponder(sender)
     }
 
     func applicationWillUnhide(_ notification: Notification) {
@@ -1438,9 +1428,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 self.window.makeKeyAndOrderFront(self)
                 self.window.orderFrontRegardless()
             }
-            if let viewer = viewer {
-                viewer.windowDidResignKey()
-            }
+            viewer?.windowDidResignKey()
         }
     }
 
@@ -1461,10 +1449,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if let browserKeyMonitor {
-            browserKeyMonitor.cancel()
-            self.browserKeyMonitor = nil
-        }
+        browserKeyMonitor?.cancel()
+        browserKeyMonitor = nil
         TelegramLoomPlugins.shutdown()
         #if !APP_STORE
         TelegramLoomApps.shutdown()
@@ -1548,7 +1534,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             if Platform.current.input.nativeEvent?.type == .keyDown {
                 Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .settings))
             }
-            context.bindings.mainViewController.showPreferences()
+            context.bindings.mainViewController?.showPreferences()
         }
         window.makeKeyAndOrderFront(sender)
     }
@@ -1560,7 +1546,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             if Platform.current.input.nativeEvent?.type == .keyDown {
                 Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .globalSearch))
             }
-            context.bindings.mainViewController.focusSearch(animated: true)
+            context.bindings.mainViewController?.focusSearch(animated: true)
         }
     }
     @IBAction func closeWindow(_ sender: Any) {
@@ -1614,7 +1600,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 notices.forEach { $0.close() }
                 guard !LoomModals.has(in: window) else { return }
                 if !notices.isEmpty, window.perform(shortcut: "quick_search", event: event) == .invoked { return }
-                LoomScreens.present(QuickSwitcherModalController(applicationContext.context), for: window)
+                LoomScreens.open("quick.switcher", context: applicationContext.context)
                 window.makeKeyAndOrderFront(sender)
             }
         })

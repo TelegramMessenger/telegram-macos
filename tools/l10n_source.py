@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 import json
@@ -59,11 +60,25 @@ _STRING_PATTERNS: dict[tuple[str, str], re.Pattern[str]] = {}
 ESCAPE = {"n": "\n", "r": "\r", "t": "\t", "0": "\0", '"': '"', "\\": "\\"}
 OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}"}
 CLOSE = set(OPEN_TO_CLOSE.values())
+REGEX_PREFIX_SYMBOLS = frozenset(("(", "[", "{", ",", ":", ";", "=", "==", "!=", "?", "??", "+", "-", "*", "/", "%", "&", "|", "^", "~"))
+REGEX_PREFIX_WORDS = frozenset((
+    "await", "case", "default", "else", "guard", "if", "in", "let", "return",
+    "throw", "try", "var", "where", "while",
+))
+REGEX_ADJACENT_TOKEN = re.compile(r"[A-Za-z_]\w*|[0-9`]")
+REGEX_SUFFIX_KEYWORDS = frozenset(("as", "else", "in", "is", "where"))
 SWIFT_CANDIDATE = re.compile(r"\b(?:strings|L10n|L|translate)\b")
 SWIFT_INTERESTING_WORDS = frozenset(("let", "var", "translate", "strings", "L10n", "L"))
 POTENTIAL_PARAMETER_SHADOW = re.compile(r"\bL\s*(?::|in\b)")
+CONDITION_KEYWORDS = frozenset(("guard", "if", "while"))
+CONDITION_STOPS = frozenset(("{", "}", ";"))
+STATEMENT_KEYWORDS = frozenset((
+    "class", "default", "defer", "do", "else", "enum", "extension", "for",
+    "func", "import", "init", "protocol", "repeat", "return", "struct",
+    "subscript", "switch", "throw", "typealias",
+))
 LOOM_CALLS = {"l10n", "tr", "l10nPlural"}
-METADATA = {"title", "button", "done"}
+METADATA = {"title", "button", "done", "cancelButton", "subtitle", "assistantTitle"}
 METADATA_KEY = re.compile(r"[\w-]+(?:\.[\w-]+)+")
 PBX_ID = r"[a-zA-Z0-9]{24}"
 
@@ -113,7 +128,7 @@ def _string(source: str, start: int, opening: str, loom: bool) -> Token:
         content.append(source[cursor:marker.start()])
         cursor = marker.end()
         if marker[0] == closing:
-            kind = "interpolated" if interpolations or len(quotes) == 3 else "string"
+            kind = "interpolated" if interpolations else "string"
             return Token("".join(content), start, cursor, kind, tuple(interpolations))
         if cursor == source_len:
             break
@@ -134,6 +149,51 @@ def _string(source: str, start: int, opening: str, loom: bool) -> Token:
         else:
             content.append(ESCAPE.get(escaped, escaped))
     return Token("", start, source_len, "interpolated", tuple(interpolations))
+
+
+def _regex_literal_end(source: str, start: int) -> int | None:
+    if start == len(source) or source[start] in " \t":
+        return None
+    character_classes = 0
+    parentheses = 0
+    index = start
+    while index < len(source):
+        character = source[index]
+        if character == "\n":
+            return None
+        if character == "\\":
+            index += 2
+            continue
+        if character == "[":
+            character_classes += 1
+        elif character == "]" and character_classes:
+            character_classes -= 1
+        elif not character_classes:
+            if character == "/":
+                end = index + 1
+                suffix = REGEX_ADJACENT_TOKEN.match(source, end)
+                if suffix and suffix[0] not in REGEX_SUFFIX_KEYWORDS:
+                    return None
+                return end
+            if character == "(":
+                parentheses += 1
+            elif character == ")":
+                if parentheses == 0:
+                    return None
+                parentheses -= 1
+            elif character in " \t" and source.startswith("/", index + 1):
+                return None
+        index += 1
+    return None
+
+
+def _regex_can_start(tokens: list[Token]) -> bool:
+    if not tokens:
+        return True
+    token = tokens[-1]
+    if token.kind == "symbol":
+        return token.text in REGEX_PREFIX_SYMBOLS
+    return token.kind == "word" and token.text in REGEX_PREFIX_WORDS
 
 
 def _tokenize(
@@ -158,10 +218,19 @@ def _tokenize(
             append(token_cls(match[4], start, cursor, "word"))
         elif group == 5:
             text = match[5]
+            if loom and text == "?" and source.startswith(".", cursor):
+                text = "?."
+                cursor += 1
             if interpolation and (text == "(" or text == ")"):
                 parentheses += 1 if text == "(" else -1
                 if parentheses == 0:
                     return tokens, cursor
+            if text == "/" and not loom and _regex_can_start(tokens):
+                end = _regex_literal_end(source, cursor)
+                if end is not None:
+                    append(token_cls("", start, end, "interpolated"))
+                    cursor = end
+                    continue
             append(token_cls(text, start, cursor, "symbol"))
         elif group == 3:
             token = _string(source, start, match[3], loom)
@@ -182,6 +251,17 @@ def _tokenize(
             else:
                 append(token_cls(text, start, cursor, "symbol"))
     return tokens, cursor
+
+
+def swift_code_tokens(source: str) -> Iterator[Token]:
+    def walk(tokens: list[Token]) -> Iterator[Token]:
+        for token in tokens:
+            if token.kind in ("word", "symbol"):
+                yield token
+            for expression in token.interpolation:
+                yield from walk(expression)
+
+    return walk(_tokenize(source)[0])
 
 
 def _balanced(tokens: list[Token]) -> dict[int, int]:
@@ -229,7 +309,8 @@ def _words(tokens: list[Token], start: int, *expected: str) -> bool:
 
 
 def _target_sources(
-    swift_dir: Path, swift_paths: list[Path], loom_paths: list[Path], excluded: list[Path]
+    swift_dir: Path, swift_paths: list[Path], loom_paths: list[Path], excluded: list[Path],
+    generated_output: Path | None = None,
 ) -> tuple[Path, ...]:
     found = set()
     for paths, suffix in [(swift_paths, ".swift"), (loom_paths, ".loom")]:
@@ -240,7 +321,7 @@ def _target_sources(
                     candidate.suffix != suffix
                     or not candidate.is_file()
                     or candidate.name == "Package.swift"
-                    or candidate.name.startswith("Strings+")
+                    or (generated_output is not None and candidate.resolve() == generated_output.resolve())
                     or candidate.name.endswith((".mock.loom", ".test.loom"))
                     or any(part.startswith(".") for part in candidate.relative_to(swift_dir).parts)
                     or any(candidate == path or path in candidate.parents for path in excluded)
@@ -296,7 +377,7 @@ def _manifest_targets(manifest: Path) -> list[Target]:
         if any(item.kind == "string" and item.text == "LoomScreensPlugin" for item in fields.get("plugins", [])):
             loom_paths.append(swift_dir / "Loom")
             excluded = [path for path in excluded if path != swift_dir / "Loom"]
-        sources = _target_sources(swift_dir, swift_paths, loom_paths, excluded)
+        sources = _target_sources(swift_dir, swift_paths, loom_paths, excluded, swift_dir / f"Strings+{name}.swift")
         if sources:
             targets.append(Target(name, swift_dir, sources, package_dir, manifest, explicit_sources))
     return targets
@@ -350,6 +431,7 @@ def _xcode_sources(root: Path) -> dict[str, list[Path]]:
         name = _pbx_field(body, "name")
         if name not in ("Telegram", "TelegramShare"):
             continue
+        generated = root / ("Telegram-Mac" if name == "Telegram" else "TelegramShare") / f"Strings+{name}.swift"
         sources[name] = []
         for phase in _pbx_list(body, "buildPhases"):
             if _pbx_field(objects[phase], "isa") != "PBXSourcesBuildPhase":
@@ -357,7 +439,7 @@ def _xcode_sources(root: Path) -> dict[str, list[Path]]:
             for build_file in _pbx_list(objects[phase], "files"):
                 if file_ref := _pbx_field(objects[build_file], "fileRef"):
                     path = file_path(file_ref)
-                    if path is not None and path.suffix == ".swift" and path.is_file() and not path.name.startswith("Strings+"):
+                    if path is not None and path.suffix == ".swift" and path.is_file() and path.resolve() != generated.resolve():
                         sources[name].append(path)
     return sources
 
@@ -375,14 +457,15 @@ def find_targets(root: Path) -> list[Target]:
             loom_sources = _target_sources(directory, [], [directory], [])
             sources = tuple(sorted(set(project_sources[name]) | set(loom_sources)))
         else:
-            sources = _target_sources(directory, [directory], [directory], [])
+            sources = _target_sources(directory, [directory], [directory], [], directory / f"Strings+{name}.swift")
         if sources:
             targets.append(Target(name, directory, sources, directory))
     return sorted(targets, key=lambda target: (target.package_dir, target.name))
 
 
 def _static_keys(
-    tokens: list[Token], start: int, end: int, balanced: dict[int, int]
+    tokens: list[Token], start: int, end: int, balanced: dict[int, int],
+    aliases: dict[str, list[tuple[str, Token]]] | None = None,
 ) -> list[tuple[str, Token]]:
     while start < end and _words(tokens, start, "(") and balanced.get(start) == end - 1:
         start, end = start + 1, end - 1
@@ -391,6 +474,8 @@ def _static_keys(
     if end == start + 1 and tokens[start].kind == "string":
         token = tokens[start]
         return [(token.text, token)]
+    if end == start + 1 and tokens[start].kind == "word" and aliases:
+        return aliases.get(tokens[start].text, [])
     question = _split(tokens, start, end, balanced, "?")
     if len(question) > 1:
         cursor = question[1][0]
@@ -405,16 +490,16 @@ def _static_keys(
                 debt -= 1
                 if debt == 0:
                     return (
-                        _static_keys(tokens, question[1][0], cursor, balanced)
-                        + _static_keys(tokens, cursor + 1, end, balanced)
+                        _static_keys(tokens, question[1][0], cursor, balanced, aliases)
+                        + _static_keys(tokens, cursor + 1, end, balanced, aliases)
                     )
             cursor += 1
     coalescing = _split(tokens, start, end, balanced, "??")
     if len(coalescing) > 1:
-        return [part for first, last in coalescing for part in _static_keys(tokens, first, last, balanced)]
+        return [part for first, last in coalescing for part in _static_keys(tokens, first, last, balanced, aliases)]
     addition = _split(tokens, start, end, balanced, "+")
     if len(addition) > 1:
-        parts = [_static_keys(tokens, first, last, balanced) for first, last in addition]
+        parts = [_static_keys(tokens, first, last, balanced, aliases) for first, last in addition]
         choices = [i for i, part in enumerate(parts) if len(part) > 1]
         if all(parts) and len(choices) <= 1:
             choice = choices[0] if choices else 0
@@ -428,7 +513,7 @@ def _static_keys(
             for first, last in pairs:
                 fields = _split(tokens, first, last, balanced, ":")
                 if len(fields) >= 2:
-                    values.extend(_static_keys(tokens, fields[1][0], last, balanced))
+                    values.extend(_static_keys(tokens, fields[1][0], last, balanced, aliases))
             return values
     return []
 
@@ -455,7 +540,52 @@ def _line_starts(source: str) -> list[int]:
     return [0, *(match.end() for match in re.finditer("\n", source))]
 
 
+def _conditional_binding(tokens: list[Token], index: int) -> str | None:
+    position = index - 1
+    if position < 0:
+        return None
+    if _words(tokens, position, "case"):
+        position -= 1
+    if position < 0:
+        return None
+    token = tokens[position]
+    if token.kind == "word" and token.text in CONDITION_KEYWORDS:
+        return token.text
+    if token.kind != "symbol" or token.text not in (",", "(", "["):
+        return None
+    depth = 0
+    for position in range(position - 1, -1, -1):
+        token = tokens[position]
+        if token.kind == "symbol":
+            if token.text in (")", "]"):
+                depth += 1
+            elif token.text in ("(", "["):
+                if depth == 0:
+                    return None
+                depth -= 1
+            elif depth == 0 and token.text in CONDITION_STOPS:
+                return None
+        elif token.kind == "word" and depth == 0:
+            if token.text in CONDITION_KEYWORDS:
+                return token.text
+            if token.text in STATEMENT_KEYWORDS:
+                return None
+    return None
+
+
+def _conditional_binding_end(tokens: list[Token], index: int, balanced: dict[int, int]) -> int:
+    while index < len(tokens):
+        if _words(tokens, index, ",") or (_words(tokens, index, "{") and not _words(tokens, index - 1, "=")):
+            break
+        if _words(tokens, index, "}") or _words(tokens, index, ";"):
+            break
+        index = balanced.get(index, index) + 1
+    return index
+
+
 def _closure_shadows_l(tokens: list[Token], start: int, balanced: dict[int, int]) -> bool:
+    if _words(tokens, start, "[") and start in balanced:
+        start = balanced[start] + 1
     if _words(tokens, start, "(") and start in balanced:
         closing = balanced[start]
         if not _words(tokens, closing + 1, "in"):
@@ -471,6 +601,21 @@ def _closure_shadows_l(tokens: list[Token], start: int, balanced: dict[int, int]
             return found and _words(tokens, start + 1, "in")
         start += 2
     return False
+
+
+def _loop_binds_l(tokens: list[Token], index: int, balanced: dict[int, int]) -> bool:
+    start = index + 1
+    if start >= len(tokens):
+        return False
+    if tokens[start].kind == "word":
+        return tokens[start].text == "L" and _words(tokens, start + 1, "in")
+    closing = balanced.get(start)
+    if closing is None or not _words(tokens, closing + 1, "in"):
+        return False
+    return any(
+        _words(tokens, begin, "L") and end == begin + 1
+        for begin, end in _split(tokens, start + 1, closing, balanced)
+    )
 
 
 def _parameter_shadows(tokens: list[Token], balanced: dict[int, int]) -> set[int]:
@@ -520,12 +665,24 @@ def scan_source(path: Path, source: str) -> list[Reference]:
     def visit(tokens, inherited_aliases):
         balanced = _balanced(tokens)
         scopes = [inherited_aliases.copy()]
+        conditional_shadows = []
+        conditional_starts = {}
         brace_depth = 0
         parameter_shadows = set()
         if not loom and POTENTIAL_PARAMETER_SHADOW.search(source):
             parameter_shadows = _parameter_shadows(tokens, balanced)
 
-        def loom_keys(start, end):
+        def loom_binding_keys(start):
+            end = start
+            while end < len(tokens):
+                current = tokens[end]
+                if current.kind == "symbol" and current.text in (";", "}"):
+                    break
+                previous = tokens[end - 1]
+                if end > start and "\n" in source[previous.end:current.start]:
+                    if not any(t.kind == "symbol" and t.text in ("?", ":", "??", "+") for t in (previous, current)):
+                        break
+                end = balanced.get(end, end) + 1
             if end == start + 1 and tokens[start].kind == "word":
                 return scopes[-1].get(tokens[start].text, [])
             return _static_keys(tokens, start, end, balanced)
@@ -536,15 +693,31 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             kind = token.kind
             if kind == "symbol":
                 text = token.text
+                if index in conditional_starts:
+                    conditional_shadows.append((brace_depth, scopes[-1].get("L"), conditional_starts[index]))
+                    scopes[-1]["L"] = shadowed_l
                 if text == "{":
                     scopes.append(scopes[-1].copy())
                     brace_depth += 1
+                    while conditional_shadows and conditional_shadows[-1][0] == brace_depth - 1:
+                        _, previous, condition = conditional_shadows[-1]
+                        if condition == "guard" and not _words(tokens, index - 1, "else"):
+                            break
+                        conditional_shadows.pop()
+                        # A guard keeps the binding after the statement. Its else body sees the outer L.
+                        restored = scopes[-1] if condition == "guard" else scopes[-2]
+                        if previous is None:
+                            restored.pop("L", None)
+                        else:
+                            restored["L"] = previous
                     if index in parameter_shadows or (
                         _words(tokens, index + 1, "L", "in") if loom
                         else _closure_shadows_l(tokens, index + 1, balanced)
                     ):
                         scopes[-1]["L"] = shadowed_l
                 elif text == "}" and len(scopes) > 1:
+                    while conditional_shadows and conditional_shadows[-1][0] >= brace_depth:
+                        conditional_shadows.pop()
                     scopes.pop()
                     brace_depth -= 1
                 continue
@@ -559,20 +732,14 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                     name = tokens[index + 1].text
                     scopes[-1].pop(name, None)
                     if text == "let" and _words(tokens, index + 2, "="):
-                        declaration_line = bisect_right(starts, token.start)
-                        end = index + 3
-                        while end < tokens_len and bisect_right(starts, tokens[end].start) == declaration_line:
-                            if tokens[end].kind == "symbol" and tokens[end].text in (";", "}"):
-                                break
-                            end = balanced.get(end, end) + 1
-                        if keys := loom_keys(index + 3, end):
+                        if keys := loom_binding_keys(index + 3):
                             scopes[-1][name] = keys
                 if text in LOOM_CALLS:
-                    qualified = index >= 1 and _words(tokens, index - 1, ".")
+                    qualified = _words(tokens, index - 1, ".") or _words(tokens, index - 1, "?.")
                     if not qualified and _words(tokens, index + 1, "(") and index + 1 in balanced:
                         arguments = _split(tokens, index + 2, balanced[index + 1], balanced)
                         if arguments:
-                            for key, location in loom_keys(*arguments[0]):
+                            for key, location in _static_keys(tokens, *arguments[0], balanced, scopes[-1]):
                                 catalog_key = key + "_other" if text == "l10nPlural" and not key.endswith("_other") else key
                                 record(catalog_key, "key", location)
                 if brace_depth == 0 and (text == "title" or text == "meta"):
@@ -587,11 +754,19 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                             record(value.text, "key", value, required=not value.text.startswith("Telegram."))
                 continue
             scope = scopes[-1]
+            if text == "for" and _loop_binds_l(tokens, index, balanced):
+                conditional_shadows.append((brace_depth, scope.get("L"), "for"))
+                scope["L"] = shadowed_l
+                continue
             if text not in interesting and text not in scope:
                 continue
             if (text == "let" or text == "var") and index + 1 < tokens_len:
                 alias = tokens[index + 1].text
                 if alias == "L":
+                    condition = _conditional_binding(tokens, index)
+                    if condition:
+                        conditional_starts[_conditional_binding_end(tokens, index + 2, balanced)] = condition
+                        continue
                     scope[alias] = shadowed_l
                 else:
                     scope.pop(alias, None)
@@ -611,6 +786,8 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                             scope[alias] = declaration
             alias_declaration = scope.get(text)
             if alias_declaration is shadowed_l:
+                continue
+            if text == "L" and (_words(tokens, index - 1, "let") or _words(tokens, index - 1, "var")):
                 continue
             if alias_declaration is not None and alias_declaration[0] <= token.start < alias_declaration[1]:
                 continue
@@ -653,14 +830,6 @@ def scan_source(path: Path, source: str) -> list[Reference]:
 
 def scan_file(path: Path) -> tuple[Path, list[Reference]]:
     return path, scan_source(path, path.read_bytes().decode("utf-8"))
-
-
-def scan(target: Target) -> list[Reference]:
-    return [
-        reference for path in target.sources
-        if not (target.name == "Localization" and path.name == "Localizable.swift")
-        for reference in scan_source(path, path.read_bytes().decode("utf-8"))
-    ]
 
 
 def rewrite(source: str, references: list[Reference], legacy: dict) -> str:

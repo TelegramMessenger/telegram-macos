@@ -16,49 +16,50 @@ public enum DateSelectorMode {
     case dateAction(title: String, doneTitle: String? = nil, doneTitleKey: String? = nil, action: Action)
 }
 
-extension DateSelectorAppActions {
-    static func picker(_ environment: LoomUIEnvironment, _ args: LoomScreenArguments) -> LoomScreenConfiguration? {
-        guard let mode: DateSelectorMode = args.native("mode"), let selectedAt: (Date, Int32?) -> Void = args.native("selected") else { return nil }
-        let cancelled: (() -> Void)? = args.native("cancelled"), dismissed: (() -> Void)? = args.native("dismissed")
-        var state: [String: Value] = [:]
-        let title: String, buttonTitle: String?, action: (() -> Void)?, meta: [String: Value]
+final class DateSelectorPage: LoomBoundLibrary {
+    private let mode: DateSelectorMode, selectedAt: (Date, Int32?) -> Void, cancelled: (() -> Void)?, dismissed: (() -> Void)?
+    private var resolved = false
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let mode: DateSelectorMode = arguments.native("mode"), let selectedAt: (Date, Int32?) -> Void = arguments.native("selected") else { return nil }
+        (self.mode, self.selectedAt, cancelled, dismissed) = (mode, selectedAt, arguments.native("cancelled"), arguments.native("dismissed"))
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
         switch mode {
         case let .schedule(peerId):
-            (title, buttonTitle, action) = (L.scheduleController.title, nil, nil)
-            meta = ["analytics": .string(AnalyticsScreen.chatScheduleMessage.rawValue)]
-            state["mode"] = "schedule"
-            state["peerId"] = .string(String(peerId.toInt64()))
-        case let .date(value, doneTitle):
-            (title, buttonTitle, action, meta) = (value, doneTitle, nil, [:])
-            state["mode"] = "date"
-        case let .dateAction(value, doneTitle, doneTitleKey, item):
-            (title, buttonTitle, action, meta) = (value, doneTitle, item.callback, [:])
-            state["mode"] = "dateAction"
-            state["action"] = .string(item.string)
-            if let doneTitleKey { state["doneTitleKey"] = .string(doneTitleKey) }
+            screen.title = L.scheduleController.title
+            screen.meta["analytics"] = .string(AnalyticsScreen.chatScheduleMessage.rawValue)
+            screen.state.merge(["mode": "schedule", "peerId": .string(String(peerId.toInt64()))]) { $1 }
+        case let .date(title, doneTitle):
+            (screen.title, screen.buttonTitle) = (title, doneTitle)
+            screen.state["mode"] = "date"
+        case let .dateAction(title, doneTitle, doneTitleKey, action):
+            (screen.title, screen.buttonTitle) = (title, doneTitle)
+            screen.state.merge(["mode": "dateAction", "action": .string(action.string)]) { $1 }
+            if let doneTitleKey { screen.state["doneTitleKey"] = .string(doneTitleKey) }
         }
-        var resolved = false
-        return LoomScreenConfiguration(title: title, buttonTitle: buttonTitle, state: state, meta: meta, onResult: { value in
-                switch value {
-                case "cancel":
-                    resolved = true
-                    cancelled?()
-                case "action": action?()
-                case let .record(fields):
-                    let period = fields["period"]?.asInt.flatMap(Int32.init(exactly:))
-                    if fields["online"]?.isTruthy == true {
-                        resolved = true
-                        selectedAt(Date(timeIntervalSince1970: TimeInterval(scheduleWhenOnlineTimestamp)), period)
-                    } else if let date = fields["date"]?.asDouble {
-                        resolved = true
-                        selectedAt(Date(timeIntervalSince1970: date), period)
-                    }
-                default: break
-                }
-            }, onClose: {
-                guard !resolved else { return }
-                resolved = true
-                dismissed?()
-            })
+    }
+
+    func finish(_ value: Value) {
+        switch value {
+        case "cancel":
+            resolved = true
+            cancelled?()
+        case "action": if case let .dateAction(_, _, _, action) = mode { action.callback() }
+        case let .record(fields):
+            let period = fields["period"]?.asInt.flatMap(Int32.init(exactly:))
+            let date = fields["online"]?.isTruthy == true ? TimeInterval(scheduleWhenOnlineTimestamp) : fields["date"]?.asDouble
+            guard let date else { return }
+            resolved = true
+            selectedAt(Date(timeIntervalSince1970: date), period)
+        default: break
+        }
+    }
+
+    func close() {
+        guard !resolved else { return }
+        resolved = true
+        dismissed?()
     }
 }

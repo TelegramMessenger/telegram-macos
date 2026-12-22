@@ -35,6 +35,7 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(name: "StoryStripInput"),
@@ -48,7 +49,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/ChatListUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -67,7 +68,7 @@ let package = Package(
                 .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
-                .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "LoomCompiler", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/ChatListUITests"),
     ]

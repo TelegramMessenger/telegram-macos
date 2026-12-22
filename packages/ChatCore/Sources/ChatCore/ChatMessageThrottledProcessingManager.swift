@@ -100,7 +100,7 @@ public final class ChatMessageThrottledProcessingManager {
     }
     
     private func enqueue(_ messageIds: [MessageId]) {
-        guard self.isActive else { return }
+        guard self.isActive, !messageIds.isEmpty else { return }
         let timestamp = self.now()
         
         for id in messageIds {
@@ -147,38 +147,6 @@ public final class ChatMessageThrottledProcessingManager {
                     strongSelf.process?(buffer)
                 }
             })
-        }
-    }
-}
-
-
-public final class ChatMessageVisibleThrottledProcessingManager {
-    private let queue = Queue()
-    
-    private let delay: Double
-    
-    private var currentIds = Set<MessageId>()
-    
-    public var process: ((Set<MessageId>) -> Void)?
-    
-    private var timer: SwiftSignalKit.Timer?
-    
-    public init(delay: Double = 1.0) {
-        self.delay = delay
-    }
-    
-    public func update(_ ids: Set<MessageId>) {
-        self.queue.async { [self] in
-            guard self.currentIds != ids else { return }
-            self.currentIds = ids
-            guard self.timer == nil else { return }
-            let timer = SwiftSignalKit.Timer(timeout: self.delay, repeat: false, completion: { [weak self] in
-                guard let self else { return }
-                self.timer = nil
-                self.process?(self.currentIds)
-            }, queue: self.queue)
-            self.timer = timer
-            timer.start()
         }
     }
 }

@@ -1,5 +1,6 @@
+import Foundation
 #if os(macOS)
-import CoreGraphics
+import LoomCore
 
 public enum LoomSkinThemeKeys {
     public static let derived: [String: String] = [
@@ -18,7 +19,7 @@ public enum LoomSkinThemeKeys {
         "filledButton": "accent", "filledButtonHover": "accentHighlight", "filledButtonText": "accentText",
     ]
 
-    public static func complete(_ colors: inout [String: CGColor], dark: Bool) {
+    public static func complete(_ colors: inout [String: LoomColor], dark: Bool) {
         cascade(&colors)
         if colors["storyUnreadStart"] == nil { colors["storyUnreadStart"] = srgb(0x34C76F) }
         if colors["storyUnreadEnd"] == nil { colors["storyUnreadEnd"] = srgb(0x3DA1FD) }
@@ -27,15 +28,15 @@ public enum LoomSkinThemeKeys {
         }
     }
 
-    public static func cascade(_ colors: inout [String: CGColor]) {
+    public static func cascade(_ colors: inout [String: LoomColor]) {
         for (key, base) in derived where colors[key] == nil {
             if let color = colors[base] { colors[key] = color }
         }
     }
 
-    private static func srgb(_ hex: UInt32) -> CGColor? {
+    private static func srgb(_ hex: UInt32) -> LoomColor? {
         let channels = [CGFloat((hex >> 16) & 0xff), CGFloat((hex >> 8) & 0xff), CGFloat(hex & 0xff)].map { $0 / 255 } + [1]
-        return CGColorSpace(name: CGColorSpace.sRGB).flatMap { CGColor(colorSpace: $0, components: channels) }
+        return LoomColorSpace(name: LoomColorSpace.sRGB).flatMap { LoomColor(colorSpace: $0, components: channels) }
     }
 }
 #endif

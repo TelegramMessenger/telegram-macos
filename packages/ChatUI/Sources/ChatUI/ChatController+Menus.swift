@@ -159,9 +159,7 @@ extension ChatController {
             facts["mode"] = .string("preview")
         }
 
-        let sidebarItems = forumSidebarMenuItems()
-        facts["sidebar"] = .bool(!sidebarItems.isEmpty)
-        customRows["sidebar"] = sidebarItems
+        buildSidebarFacts(&facts, actions: &actions, peerView: peerView)
         if let translation = chatTranslationMenuItem(chatInteraction: chatInteraction) {
             facts["translation"] = .bool(true)
             customRows["translation"] = [translation]
@@ -169,6 +167,23 @@ extension ChatController {
         if mode == .history, let plugins = ChatPluginHooks.chatMenu?(context, peerId), !plugins.isEmpty {
             facts["plugins"] = .bool(true)
             customRows["plugins"] = plugins
+        }
+    }
+
+    private func buildSidebarFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], peerView: PeerView) {
+        let context = self.context, state = chatInteraction.presentation
+        guard let kind = chatSidebarKind(state), let channel = peerViewMainPeer(peerView) as? TelegramChannel else { return }
+        let peerId = channel.id, isForum = kind == .forum
+        let isMuted = (peerView.notificationSettings as? TelegramPeerNotificationSettings)?.isRemovedFromTotalUnreadCount(default: state.mutedByDefault) == true
+        facts["sidebar"] = .record(["messages": .bool(!isForum), "muted": .bool(isMuted), "createTopics": .bool(isForum && channel.hasPermission(.createTopics)),
+                                    "inviteMembers": .bool(isForum && channel.hasPermission(.inviteMembers))])
+        actions["muteAll"] = { _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: isMuted ? 0 : Int32.max).start() }
+        actions["readAll"] = { _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerId], setToValue: false).start() }
+        actions["addMembers"] = { [weak self] in self?.run(.addMembers, ChatUIHooks.shared.addForumMembers?(context, peerId)) }
+        actions["createForumTopic"] = { [weak self] in
+            guard let self, !context.isFrozen, context.bindings.rootNavigation().controller === self.page,
+                  (self.chatInteraction.presentation.mainPeer as? TelegramChannel)?.hasPermission(.createTopics) == true else { return }
+            if self.genericView.forumSidebarOpen { self.forumSidebarController?.handle("createTopic") } else { ChatUIHooks.shared.createForumTopic(peerId, context) }
         }
     }
 
@@ -248,7 +263,7 @@ extension ChatController {
     func openPhotoFromHeader() {
         let bubbles = genericView.bubblesView
         if bubbles.hasStories {
-            guard uiState.with({ $0.storyState }) != nil else { return }
+            guard uiState.header.stories != nil else { return }
             let peerId = chatInteraction.peerId
             ChatUIHooks.shared.showStoriesObserved(context, false, .init(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak self] peerId, _, _ in
                 return self?.chatInteraction.peerId == peerId ? self?.genericView.bubblesView.storyTransitionSlot : nil
@@ -326,7 +341,7 @@ extension ChatController {
             return context.globalPeerHandler.get() |> take(1)
         } |> deliverOnMainQueue
 
-        deleteChatDisposable.set(signal.start(next: { [weak self] location in
+        run(.deleteChat, signal.start(next: { [weak self] location in
             if location == self?.chatInteraction.chatLocation {
                 self?.context.bindings.rootNavigation().close()
             }

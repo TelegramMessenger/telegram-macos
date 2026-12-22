@@ -12,7 +12,7 @@ final class ChatRichTextSpoilerTests: XCTestCase {
         let second = RichEditorSpoilerEffect()
         XCTAssertFalse(first.isRevealed)
         XCTAssertFalse(second.isRevealed)
-        XCTAssertFalse(first.nsView === second.nsView)
+        XCTAssertFalse(first.surface === second.surface)
     }
 
     func testRichSpoilerWrapsStylesAndLinks() throws {

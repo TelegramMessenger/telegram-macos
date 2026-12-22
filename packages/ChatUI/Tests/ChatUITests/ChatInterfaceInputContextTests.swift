@@ -20,7 +20,7 @@ final class ChatInterfaceInputContextTests: XCTestCase {
         } else {
             s = s.updatedInterfaceState { $0.withUpdatedInputState(input) }
         }
-        return botMenu ? s.updateBotMenu { _ in .init(commands: [], revealed: true, menuButton: .commands) } : s
+        return botMenu ? s.updatingHeader { $0.botMenu = .init(commands: [], revealed: true, menuButton: .commands) } : s
     }
 
     func testQueryRangeAndTypeDetection() {

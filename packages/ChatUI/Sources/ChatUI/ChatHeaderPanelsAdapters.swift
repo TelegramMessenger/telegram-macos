@@ -14,11 +14,6 @@ private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextH
         self.helper = helper
     }
 
-    var onSearchMessageSelected: ((Message) -> Void)? {
-        get { helper.onSearchMessageSelected }
-        set { helper.onSearchMessageSelected = newValue }
-    }
-
     func present(result: ChatPresentationInputQueryResult?, in document: ChatHeaderDocumentView, anchor: String, selectIndex: Int?, animated: Bool) {
         guard let relative = document.anchor(for: anchor, slot: "search"), let container = document.screen.view.superview else { return }
         let placement = document.popupPlacement

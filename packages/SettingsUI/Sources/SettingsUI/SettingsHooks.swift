@@ -3,7 +3,6 @@ import InputDataUI
 import ColorPalette
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -62,21 +61,18 @@ public struct SettingsHooks {
     public let executeInAppLink: (AboutInAppLink) -> Void
     public let resolveInstantViewUrl: (Account, String) -> Signal<SettingsSearchInAppLinkValue, NoError>
     public let instantViewInAppLink: (String, TelegramMediaWebpage, String?) -> SettingsSearchInAppLinkValue
-    public let appUpdateState: () -> Signal<Value?, NoError>
-    public let makeAppUpdate: () -> LoomScreenHost?
+    public let appUpdateState: () -> Signal<Value?, NoError>?
 
     public init(themePreviewPNG: @escaping (ColorPalette, Wallpaper, TableBackgroundMode) -> Data?,
                 executeInAppLink: @escaping (AboutInAppLink) -> Void,
                 resolveInstantViewUrl: @escaping (Account, String) -> Signal<SettingsSearchInAppLinkValue, NoError>,
                 instantViewInAppLink: @escaping (String, TelegramMediaWebpage, String?) -> SettingsSearchInAppLinkValue,
-                appUpdateState: @escaping () -> Signal<Value?, NoError>,
-                makeAppUpdate: @escaping () -> LoomScreenHost?) {
+                appUpdateState: @escaping () -> Signal<Value?, NoError>?) {
         self.themePreviewPNG = themePreviewPNG
         self.executeInAppLink = executeInAppLink
         self.resolveInstantViewUrl = resolveInstantViewUrl
         self.instantViewInAppLink = instantViewInAppLink
         self.appUpdateState = appUpdateState
-        self.makeAppUpdate = makeAppUpdate
     }
 
     private static var _shared: SettingsHooks?
@@ -101,11 +97,7 @@ public struct SettingsHooks {
         .complete()
     }, instantViewInAppLink: { _, _, _ in
         SettingsSearchPlaceholderInAppLink()
-    }, appUpdateState: {
-        .single(nil)
-    }, makeAppUpdate: {
-        nil
-    })
+    }, appUpdateState: { nil })
 }
 
 private struct SettingsSearchPlaceholderInAppLink: SettingsSearchInAppLinkValue {

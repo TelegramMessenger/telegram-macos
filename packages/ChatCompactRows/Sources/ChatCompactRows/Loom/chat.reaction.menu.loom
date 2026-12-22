@@ -11,11 +11,9 @@ on tag(m) {
         + [["title": l10n("Chat.Reaction.Context.RemoveTag"), "icon": "menu_tag_remove", "id": "remove", "destructive": true]]
 }
 
-func reactor(names, i) = ["custom": "peer", "index": i, "title": count(names[i]) > 25 ? substring(names[i], 0, 22) + "..." : names[i]]
-
 on people(m) {
-    items = map(range(0, count(m.names)), i => reactor(m.names, i))
-        + (m.pack ? [["separator": true], ["custom": "pack", "title": l10n("Chat.Context.Message.ContainsEmoji_other", 1)]] : [])
+    items = map(range(0, m.count), i => ["custom": "peer", "index": i])
+        + (m.pack ? [["separator": true], ["title": l10n("Chat.Context.Message.ContainsEmoji_other", 1), "icon": "menu_smile", "full": true, "height": 39, "textTop": 4, "id": "pack"]] : [])
 }
 
 VStack {}

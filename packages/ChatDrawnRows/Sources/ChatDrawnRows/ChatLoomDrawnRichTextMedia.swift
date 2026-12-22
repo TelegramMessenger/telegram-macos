@@ -5,7 +5,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import HostedRows
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 
 public enum ChatLoomDrawnRichTextSlides {
     private struct MediaState {

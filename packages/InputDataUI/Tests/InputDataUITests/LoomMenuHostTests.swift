@@ -37,14 +37,15 @@ final class LoomMenuHostTests: XCTestCase {
             .record(["title": .string("Info"), "tail": .bool(false), "enabled": .bool(false)]),
             .record(["custom": .string("read")]),
             .record(["title": .string("Revert"), "id": .string("revert"), "destructive": .bool(true), "subtitle": .string("Back to the original")]),
+            .record(["id": .string("volume"), "row": .string("slider"), "slider": .record(["value": .int(1)])]),
         ])
         let custom = ContextMenuItem("Read by 3")
         let items = LoomMenuHost.items(rows, custom: { fields in
             fields["custom"]?.asString == "read" ? [custom] : []
         }, pick: { picks.append($0) })
 
-        XCTAssertEqual(items.count, 8)
-        XCTAssertEqual(items.map { $0.title }, ["Reply", "", "Edit", "Edited at 10:00", "Add Task", "Info", "Read by 3", "Revert\nBack to the original"])
+        XCTAssertEqual(items.count, 9)
+        XCTAssertEqual(items.map { $0.title }, ["Reply", "", "Edit", "Edited at 10:00", "Add Task", "Info", "Read by 3", "Revert\nBack to the original", ""])
         XCTAssertEqual(items[0].keyEquivalentValue, .cmdr)
         XCTAssertTrue(items[1].isSeparatorItem)
         XCTAssertEqual(items[2].keyEquivalentValue, .cmde)
@@ -56,17 +57,16 @@ final class LoomMenuHostTests: XCTestCase {
         XCTAssertEqual(submenu.items.map { $0.title }, ["a.png"])
         XCTAssertNil(items[3].handler)
         XCTAssertTrue(items[4].locked)
-        XCTAssertFalse(items[5].removeTail)
-        XCTAssertFalse(items[5].isEnabled)
-        XCTAssertTrue(items[6] === custom)
-        XCTAssertTrue(items[7].destructive)
+        XCTAssertFalse(items[5].removeTail || items[5].isEnabled)
+        XCTAssertTrue(items[6] === custom && items[7].destructive)
         XCTAssertEqual(items[7].titleSpans.map(LoomSpans.plainText), "Revert\nBack to the original")
 
         items[0].handler?()
         submenu.items.first?.handler?()
         items[2].handler?()
         items[7].handler?()
-        XCTAssertEqual(picks, [.string("reply"), .list([.string("editGroup"), .int(0)]), .string("edit"), .string("revert")])
+        XCTAssertTrue(items[8].handler == nil && !items[8].rowEvent("slider", value: 1.5))
+        XCTAssertEqual(picks, [.string("reply"), .list([.string("editGroup"), .int(0)]), .string("edit"), .string("revert"), .list([.string("volume"), .string("slider"), .double(1.5)])])
     }
 
     func testReplacingSubmenuAndRemovingItemDetachOldBindings() {

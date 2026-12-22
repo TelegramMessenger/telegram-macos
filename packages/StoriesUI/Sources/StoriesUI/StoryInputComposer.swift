@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import LoomAppKit; import Colors
 import SwiftSignalKit
 import Postbox
@@ -19,9 +19,9 @@ import TelegramUtils
 import LoomCore
 import LoomUI
 
-extension NSColor {
+extension PlatformColor {
     var storyInputHex: String {
-        loomSRGBHex(uppercase: false, fallback: "#00000000")
+        loomSRGBHex(uppercase: false)
     }
 }
 
@@ -127,7 +127,7 @@ final class StoryInputComposer {
         })
     }
 
-    private func enterPressed(_ event: NSEvent) -> Bool {
+    private func enterPressed(_ event: PlatformInputEvent) -> Bool {
         if FastSettings.checkSendingAbility(for: event) {
             let text = field.textView.string().trimmed
             if !text.isEmpty, let story, let peerId = story.peerId {
@@ -157,7 +157,7 @@ final class StoryInputComposer {
                 let live = isLive
                 richTextImportDisposable.paste(imported, chatSession: chatSession) { [weak self, weak chatSession] paste, insert in
                     guard let self, let chatSession else { return }
-                    let attachments = paste.attachments
+                    let attachments = paste.attachments.compactMap(\.fileWrapper)
                     if live {
                         insert(paste.state)
                         return
@@ -233,7 +233,7 @@ final class StoryInputComposer {
             "sendAs": sendAs.map { .record(["on": true, "w": .double($0.width), "h": .double($0.height)]) } ?? .null,
             "like": .record(["hasReaction": .bool(bar.hasReaction), "reaction": bar.reactionValue,
                 "reactionAnimated": .bool(bar.reactionAnimated), "wideInput": .bool(state.wideInput), "emojiState": .int(Int(state.emojiState.rawValue))]),
-            "background": .string(NSColor.blackTransparent.storyInputHex), "dot": .string(darkPalette.accent.storyInputHex),
+            "background": .string(PlatformColor.blackTransparent.storyInputHex), "dot": .string(darkPalette.accent.storyInputHex),
             "glass": .bool(System.liquidGlass), "ink": .record([
                 "idleBg": .string(darkAppearance.colors.grayBackground.withAlphaComponent(0.8).storyInputHex),
                 "paidBg": .string(theme.colors.accent.storyInputHex), "paidFg": .string(theme.colors.underSelectedColor.storyInputHex),
@@ -314,7 +314,7 @@ final class StoryInputComposer {
         guard let arguments else { return }
         let state = arguments.interaction.presentation
         let facts: Value = .record([
-            "live": .bool(isLive), "enabled": .bool(state.mediaCall?.state?.messagesEnabled?.isEnabled == true),
+            "live": .bool(isLive), "closed": .bool(state.closed), "enabled": .bool(state.mediaCall?.state?.messagesEnabled?.isEnabled == true),
             "slow": state.slowMode?.timeout.map { .int(Int($0)) } ?? .null,
             "until": state.stealthMode.activeUntilTimestamp.map { .int(Int($0)) } ?? .null, "now": .int(Int(arguments.context.timestamp)),
             "channel": .bool(state.entryId?.namespace == Namespaces.Peer.CloudChannel)

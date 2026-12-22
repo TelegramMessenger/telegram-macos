@@ -6,6 +6,8 @@ meta heightState = "height"
 meta background = "clear"
 meta containerCornerRadius = 0
 meta keepsTimers = true
+meta barHeight = 0
+requires account
 
 import calls
 import app
@@ -94,6 +96,7 @@ state pin = ["permanent": nil, "focused": nil, "exclude": []]
 state dominant = nil
 state peersHidden = false
 state draggedVolume = nil
+state volumeSlide = ["value": 1, "held": false]
 state cameraTip = nil
 state cameraTipDismissed = false
 state raisedHands = []
@@ -217,8 +220,8 @@ func videoLimitPlaceholder(call) = call.hasMainVideo && count(call.videoTiles) =
 
 func peerMenuRow(id, title, icon) = ["id": id, "title": title, "icon": icon, "destructive": false]
 func peerMenuDanger(id, title, icon) = ["id": id, "title": title, "icon": icon, "destructive": true]
-func peerMenuProfile(m) = [["id": "avatar"], peerMenuRow("profile", m.title, "menu_open_profile")]
-    + (m.about != "" ? [["id": "about", "title": m.about, "icon": "menu_bio", "destructive": false, "keepTail": true, "width": 200]] : [])
+func peerMenuProfile(m) = [["custom": "avatar"], peerMenuRow("profile", m.title, "menu_open_profile")]
+    + (m.about != "" ? [["id": "about", "title": m.about, "icon": "menu_bio", "destructive": false, "tail": false, "wrap": 200]] : [])
 func peerMenuPin(pinned, pinId, pinTitle, pinIcon, unpinId, unpinTitle, unpinIcon) = pinned ? [peerMenuRow(unpinId, l10n(unpinTitle), unpinIcon)] : [peerMenuRow(pinId, l10n(pinTitle), pinIcon)]
 func peerMenuPins(m) = m.isStream ? [] :
     (m.hasVideo ? peerMenuPin(m.videoPinned, "pinVideo", "VoiceChat.PinVideo", "menu_pin", "unpinVideo", "VoiceChat.UnpinVideo", "menu_unpin") : [])
@@ -228,8 +231,9 @@ func peerMenuMute(m) =
     !m.canManageCall ? [peerMenuRow(m.mutedByYou ? "unmuteForMe" : "muteForMe", l10n(m.mutedByYou ? "VoiceChat.UnmuteForMe" : "VoiceChat.MuteForMe"), !m.muted ? "menu_mute" : (m.mutedByYou ? "menu_speaker" : "menu_speaker_muted"))] :
     m.isAdmin ? (m.muted ? [] : [peerMenuRow("mutePeer", l10n("VoiceChat.MutePeer"), "menu_mute")]) :
     (m.muted && !m.canUnmute ? [peerMenuRow("unmutePeer", l10n("VoiceChat.UnmutePeer"), "menu_voice")] : [peerMenuRow("mutePeer", l10n("VoiceChat.MutePeer"), "menu_mute")])
+func memberVolume(m) = (m.volume ?? 10000) / 10000.0
 func peerMenuControls(m) = !m.hasState ? [] :
-    (!m.isSelf && (!m.muted || m.canUnmute) ? [["id": "volume", "value": (m.volume ?? 10000) / 10000.0]] : [])
+    (!m.isSelf && (!m.muted || m.canUnmute) ? [["id": "volume", "row": "slider", "label": l10n("VoiceOver.Common.Volume"), "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 2, "value": memberVolume(m)]]] : [])
     + (m.isSelf && m.raisedHand ? [peerMenuRow("lowerHand", l10n("VoiceChat.DownHand"), "menu_unblock")] : [])
     + peerMenuPins(m)
     + peerMenuMute(m)
@@ -770,13 +774,16 @@ on peerMenu(peerId) {
     let member = first(data.callMembers, m => m.peerId == peerId)
     if removingPeer != peerId && member != nil {
         menuMember = member
+        volumeSlide = ["value": memberVolume(member), "held": false]
         ui.publish(["showPeerMenu", peerId, peerMenu(peerMenuFacts(member))])
     }
 }
 
 on peerMenuPicked(id, peerId) {
     let member = menuMember.peerId == peerId ? menuMember : first(data.callMembers, m => m.peerId == peerId)
-    if id == "profile" || id == "about" {
+    if id[0] == "volume" {
+        emit("volumeSlid", peerId, id[1], id[2])
+    } else if id == "profile" || id == "about" {
         ui.publish(["openPeerInfo", peerId])
     } else if id == "lowerHand" {
         askedToSpeak = !data.raisedHand
@@ -801,6 +808,11 @@ on peerMenuPicked(id, peerId) {
             "ok": l10n("VoiceChat.RemovePeer.Confirm.OK"), "cancel": l10n("VoiceChat.RemovePeer.Confirm.Cancel"), "palette": "call"])
         if answer.ok { emit("removeParticipant", peerId) }
     }
+}
+
+on volumeSlid(peerId, event, value) {
+    volumeSlide = ["value": value ?? volumeSlide.value, "held": event == "sliderStart" || event == "slider" && volumeSlide.held]
+    if event != "sliderStart" { emit("peerVolume", peerId, volumeSlide.value, !volumeSlide.held) }
 }
 
 on peerVolume(peerId, value, final) {
@@ -1686,7 +1698,7 @@ component SendMessageOverlay(sidebar = false) {
         VStack(spacing: 10, alignment: .center) {
             ZStack(alignment: .topLeading) {
                 if data.reactionsReady && reactionStrip != nil {
-                    Media("chat.reactions.strip.hosted", state: ["size": reactionStrip.size, "reveal": reactionStrip.reveal, "bubble": false, "dark": true])
+                    Media("chat.reactions.bar", state: ["size": reactionStrip.size, "reveal": reactionStrip.reveal, "bubble": false, "dark": true])
                         .frame(width: reactionStrip.size[0], height: reactionStrip.size[1])
                         .transition("springGrow@0.1|fade").animation(duration: 0.2, curve: "easeOut").id("reactions-list")
                 }

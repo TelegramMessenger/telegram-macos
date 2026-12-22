@@ -4,7 +4,8 @@ func mediaGrid(f) {
     let bubble = !f.list && (f.count == 1 || f.caption || f.forward || f.comments == true)
     let width = clamp(f.block, 100, f.m.albumMaxWidth)
     let grid = ["bubble": bubble, "width": width, "height": min(width, f.m.albumMaxHeight),
-            "spacing": bubble ? f.m.albumGap : f.m.albumBareGap]
+            "spacing": bubble ? f.m.albumGap : f.m.albumBareGap,
+            "minWidth": f.count > 1 && f.caption == true && f.m.mediaAdaptiveWidth != 1 ? min(width, f.m.mediaMaxSize) : 0]
     return f.m.mediaAdaptiveWidth == 1 && f.count == 1 && f.caption && !f.list && !f.forward && !f.comments
         ? [...grid, "fitCaption": true] : grid
 }

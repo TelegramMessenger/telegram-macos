@@ -1,9 +1,9 @@
 import FoundationUtils
 import TelegramIconsTheme
-import Cocoa
+import LoomAppKit
 import InlineStickerLayer
 import InputDataUI
-import LoomUI
+import LoomCore; import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -14,7 +14,7 @@ import TelegramMedia
 
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
+import PlatformServices
 
 extension ChatListLoomRows {
     static let myNotesAvatar = "chatList:myNotes"
@@ -136,7 +136,7 @@ extension ChatListLoomRows {
                     colors = (fill, fill)
                 }
                 let box = NSMakeSize(size.width - inset, size.height - inset)
-                let type = EmptyAvatartType.icon(colors: colors, icon: icon, iconSize: icon.backingSize.aspectFitted(box), cornerRadius: nil)
+                let type = EmptyAvatartType.icon(colors, icon: icon, iconSize: icon.backingSize.aspectFitted(box), cornerRadius: nil)
                 DispatchQueue.main.async { update(renderEmptyPhoto(size, type: type, bubble: false), false) }
                 return LoomImageRequest(cancel: {})
             }
@@ -176,52 +176,46 @@ extension ChatListLoomRows {
         }
     }
 
-    final class ShiftedTopicInlineMedia: LoomInlineMedia {
+    final class ShiftedTopicInlineMedia: LoomHostedArtwork {
         static let prefix = "leading-topic:"
         static let imagePrefix = "emoji:" + prefix
 
-        let layer = CALayer()
         private let media: LoomInlineMedia
 
         init(_ media: LoomInlineMedia, size: CGSize) {
             self.media = media
+            super.init()
             media.layer.frame = CGRect(origin: CGPoint(x: -5, y: 0), size: size)
             layer.addSublayer(media.layer)
         }
 
-        func setPlayable(_ playable: Bool) {
-            media.setPlayable(playable)
-        }
-
-        func hosted(in view: NSView?) {
-            media.hosted(in: view)
-        }
+        override func playbackChanged() { media.setPlayable(isPlayable) }
+        override func hostChanged() { media.hosted(in: host) }
     }
 
-    final class StickerInlineMedia: LoomInlineMedia {
+    final class StickerInlineMedia: LoomHostedArtwork {
         private let sticker: InlineStickerItemLayer
         private let loops: Bool
 
-        init(account: Account, file: TelegramMediaFile, size: CGSize, playPolicy: LottiePlayPolicy, textColor: NSColor) {
+        init(account: Account, file: TelegramMediaFile, size: CGSize, playPolicy: LottiePlayPolicy, textColor: PlatformColor) {
             loops = playPolicy == .loop
             sticker = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, textColor: textColor)
+            super.init(sticker)
         }
 
-        var layer: CALayer { sticker }
-
-        func setPlayable(_ playable: Bool) {
-            sticker.isPlayable = playable && sticker.superview != nil && (!loops || !TelegramUtilsHooks.shared.isLite(.emoji))
+        override func playbackChanged() {
+            sticker.isPlayable = isPlayable && sticker.superview != nil && (!loops || !TelegramUtilsHooks.shared.isLite(.emoji))
         }
 
-        func hosted(in view: NSView?) {
-            sticker.superview = view
-            if view == nil { sticker.isPlayable = false }
+        override func hostChanged() {
+            sticker.superview = host
+            if host == nil { sticker.isPlayable = false }
         }
     }
 
     static let liveBadgeHeight: CGFloat = generateLiveStreamBadge(fontSize: 9.5, outerColor: theme.colors.background).backingSize.height
 
-    static func avatarFont(_ size: CGSize) -> NSFont {
+    static func avatarFont(_ size: CGSize) -> LoomFont {
         let points = size.width > 60 ? size.width / 2 : size.width
         return .avatar(points < 47 ? 19.5 : 22)
     }

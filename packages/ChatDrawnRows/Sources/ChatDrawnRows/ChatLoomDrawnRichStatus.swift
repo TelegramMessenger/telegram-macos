@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import ChatCore
 import TelegramHelpers
 import TelegramMedia
@@ -11,7 +11,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import HostedRows
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 
 public struct ChatLoomDrawnRichSnapshot: Equatable {
     public let status: MediaResourceStatus
@@ -275,8 +275,8 @@ public enum ChatLoomDrawnCountdown {
 
 struct ChatLoomDrawnBarPhases<Key: Hashable> {
     private enum Phase {
-        case playing(since: CFTimeInterval)
-        case paused(at: CFTimeInterval, from: [CGFloat])
+        case playing(since: TimeInterval)
+        case paused(at: TimeInterval, from: [CGFloat])
     }
 
     private var phases: [Key: Phase] = [:]
@@ -286,7 +286,7 @@ struct ChatLoomDrawnBarPhases<Key: Hashable> {
     }
 
     mutating func update(_ key: Key, state: APState?, stableId: UInt32) -> (mode: String, since: CGFloat?, from: [CGFloat]?)? {
-        let now = CACurrentMediaTime()
+        let now = PlatformClock.now
         switch state {
         case nil, .stoped?:
             phases[key] = nil
@@ -350,7 +350,7 @@ public final class ChatLoomDrawnRichPlayback: NSObject, APDelegate {
     }
 
     private func attach(_ context: any AccountContextProtocol) {
-        let current = ChatMediaUIHooks.shared.getAudioPlayer(context)
+        let current = APController.current(context)
         guard current !== player else { return }
         player?.remove(listener: self)
         player = current
@@ -439,7 +439,7 @@ public enum ChatLoomDrawnRichMediaStatus {
         }
     }
 
-    public static func radial(_ id: String, _ radial: Radial, frame: CGRect, background: NSColor, foreground: NSColor, cutout: Bool = false) -> ChatLoomDrawnElement {
+    public static func radial(_ id: String, _ radial: Radial, frame: CGRect, background: PlatformColor, foreground: PlatformColor, cutout: Bool = false) -> ChatLoomDrawnElement {
         var element = ChatLoomDrawnElement.rect(id, frame, color: .clear)
         element.custom = "rsRadial"
         element.extra = [
@@ -457,7 +457,7 @@ public enum ChatLoomDrawnRichMediaStatus {
 
     public static func activity(_ id: String, _ radial: Radial, frame: CGRect, presentation: ChatMediaPresentation) -> ChatLoomDrawnElement {
         self.radial(id, radial, frame: frame, background: presentation.activityBackground, foreground: presentation.activityForeground,
-                    cutout: presentation.blendingMode == .clear)
+                    cutout: presentation.cutsOut)
     }
 
     public static func fetching(_ status: MediaResourceStatus, minimum: Float = 0) -> Radial? {
@@ -538,7 +538,7 @@ public enum ChatLoomDrawnRichMediaStatus {
     }
 
     static func fileText(_ id: String, file: TelegramMediaFile, status: MediaResourceStatus, archive: ArchiveStatus?, message: Message,
-                         at origin: CGPoint, color: NSColor) -> ChatLoomDrawnElement {
+                         at origin: CGPoint, color: PlatformColor) -> ChatLoomDrawnElement {
         var element = ChatLoomDrawnElement.rect(id, CGRect(origin: origin, size: .zero), color: .clear)
         element.custom = "rsFileText"
         element.extra = [
@@ -610,7 +610,7 @@ public enum ChatLoomDrawnRichMediaStatus {
         element.extra = [
             "ba": .record(LoomRecord([
                 "bd": .list((0 ..< 4).map { ChatLoomDrawnRecord.number(ChatLoomDrawnAudio.barDuration(stableId: message.stableId, index: $0)) }),
-                "bc": ChatLoomDrawnRecord.color(NSColor.black.withAlphaComponent(0.5))
+                "bc": ChatLoomDrawnRecord.color(PlatformColor.black.withAlphaComponent(0.5))
             ])),
             "bv": .record(LoomRecord([
                 "bars": .string(bars.mode), "bs": ChatLoomDrawnRecord.number(bars.since ?? 0),
@@ -679,7 +679,7 @@ public enum ChatLoomDrawnRichMediaStatus {
             let frame = CGRect(x: control.maxX - 15, y: wave.maxY + 2, width: 20, height: 20)
             var badge = ChatLoomDrawnElement.rect("\(id).once", frame, color: .clear)
             badge.custom = "rsOnce"
-            badge.extra = ["bg": ChatLoomDrawnRecord.color(presentation.activityBackground), "fg": ChatLoomDrawnRecord.color(presentation.activityForeground), "cut": .bool(presentation.blendingMode == .clear)]
+            badge.extra = ["bg": ChatLoomDrawnRecord.color(presentation.activityBackground), "fg": ChatLoomDrawnRecord.color(presentation.activityForeground), "cut": .bool(presentation.cutsOut)]
             return chrome.element(badge)
         }
         return true

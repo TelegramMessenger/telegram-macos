@@ -2,6 +2,7 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import ntpath
 import os
 from pathlib import Path
 import shutil
@@ -49,6 +50,51 @@ class SilentReport(tgprecommit.Report):
 
 
 class PrecommitTests(unittest.TestCase):
+    def test_invalid_precommit_options_stop_before_change_selection(self):
+        with mock.patch.object(tgprecommit, "Change") as change, contextlib.redirect_stdout(io.StringIO()):
+            change.return_value.entries = []
+            for args in (["--base="], ["--base", "--quick"], ["--bsae=HEAD"]):
+                with self.subTest(args=args):
+                    self.assertEqual(tgprecommit.main(args), 2)
+            change.assert_not_called()
+
+    def test_missing_base_is_not_a_clean_change(self):
+        with tempfile.TemporaryDirectory() as root:
+            tool = Path(root, "tools", "tgprecommit")
+            tool.parent.mkdir()
+            tool.write_bytes((ROOT / "tools/tgprecommit").read_bytes())
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "add", "tools/tgprecommit"], cwd=root, check=True)
+            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                            "commit", "--no-gpg-sign", "-qm", "base"], cwd=root, check=True)
+            command = [sys.executable, "-B", tool, "--base"]
+            clean = subprocess.run(command + ["HEAD"], cwd=root, capture_output=True)
+            self.assertEqual(clean.returncode, 0, clean.stderr)
+            missing = subprocess.run(command + ["missing-base"], cwd=root, capture_output=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn(b"missing-base", missing.stderr)
+            self.assertNotIn(b"Nothing to check", missing.stdout)
+
+    def test_explicit_symlink_fails_the_same_forbidden_file_check(self):
+        with tempfile.TemporaryDirectory() as root:
+            tool = Path(root, "tools", "tgprecommit")
+            tool.parent.mkdir()
+            tool.write_bytes((ROOT / "tools/tgprecommit").read_bytes())
+            source = Path(root, "notes.txt")
+            source.write_text("notes")
+            link = Path(root, "link.txt")
+            try:
+                link.symlink_to(source.name)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(str(error))
+            env = dict(os.environ, PYTHONPATH=str(ROOT / "tools/tgdocs"))
+            command = [sys.executable, "-B", tool]
+            regular = subprocess.run(command + [source.name], cwd=root, env=env, capture_output=True)
+            self.assertEqual(regular.returncode, 0, regular.stderr)
+            linked = subprocess.run(command + [link.name], cwd=root, env=env, capture_output=True)
+            self.assertEqual(linked.returncode, 1, linked.stdout + linked.stderr)
+            self.assertIn(b"link.txt: a symlink", linked.stdout)
+
     def test_piped_diagnostics_preserve_unicode_paths_and_exit_codes(self):
         with tempfile.TemporaryDirectory() as root:
             tool = Path(root, "tools", "tgprecommit")
@@ -69,31 +115,56 @@ class PrecommitTests(unittest.TestCase):
                     if exists:
                         self.assertIn("FAILED", output)
 
-    def test_change_keeps_renamed_and_untracked_paths_literal(self):
+    def test_git_paths_survive_renames_and_untracked_files(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", root):
             def git(*args):
                 subprocess.run(["git", "-C", root, *args], check=True)
 
-            old, new, other = "Было.swift", "Стало[1].swift", "Стало1.swift"
-            source = "let a = 1\nlet b = 2\nlet c = 3\n"
+            old, new, other = "До.swift", "Экран [1].swift", "Экран 1.swift"
+            screen = "Меню.loom" if os.name == "nt" else "Меню\tнастройки\n.loom"
+            compiled = "Экран.loomb"
             git("init", "-q")
-            git("config", "core.quotePath", "true")
-            Path(root, old).write_text(source)
-            Path(root, other).write_text("let x = 1\n")
-            git("add", ".")
-            git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "base")
+            source = b"let first = 1\nlet second = 2\n"
+            Path(root, old).write_bytes(source)
+            Path(root, other).write_bytes(b"let value = 0\n")
+            git("add", "--", old, other)
+            git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "base", "--no-gpg-sign")
             git("mv", old, new)
-            Path(root, new).write_text(source + "let d = 4\n")
-            Path(root, other).write_text("let x = 2\n")
-            git("add", ".")
-            Path(root, "Новый экран.loom").write_text('Text("Hello")')
+            Path(root, new).write_bytes(source + b"// added\n")
+            Path(root, other).write_bytes(b"let value = 1\n")
+            Path(root, compiled).write_bytes(b"fixture")
+            git("add", "-f", "--", new, other, compiled)
+            Path(root, screen).write_bytes(b"Text(\"test\")\n")
+            for quoting in ("true", "false"):
+                git("config", "core.quotePath", quoting)
+                for mode in ("staged", "worktree", "base"):
+                    with self.subTest(quotePath=quoting, mode=mode):
+                        change = tgprecommit.Change(mode, "HEAD", [])
+                        self.assertCountEqual(change.paths(), [new, other, compiled] + ([] if mode == "staged" else [screen]))
+                        self.assertCountEqual(change.paths((".swift",), include_deleted=True), [old, new, other])
+                        rename = next(e for e in change.entries if e["path"] == new)
+                        self.assertEqual((rename["status"], rename["old_path"]), ("R", old))
+                        self.assertEqual(change.added_lines(new), [(3, "// added")])
+                        report = SilentReport()
+                        tgprecommit.check_forbidden(change, report)
+                        self.assertTrue(report.failed)
+                        self.assertIn(compiled, report.rows[0][2][0])
 
-            for mode in ("staged", "worktree", "base"):
-                with self.subTest(mode=mode):
-                    change = tgprecommit.Change(mode, "HEAD", [])
-                    self.assertCountEqual(change.paths((".swift",)), [new, other])
-                    self.assertEqual(change.added_lines(new), [(4, "let d = 4")])
-                    self.assertEqual(change.paths((".loom",)), [] if mode == "staged" else ["Новый экран.loom"])
+    def test_rename_to_markdown_still_checks_the_source_package(self):
+        old = "packages/Example/Sources/Example/Old.swift"
+        new = "docs/Example.md"
+        change = tgprecommit.Change("paths", None, [])
+        change.entries = [{"status": "R", "old_path": old, "path": new}]
+        self.assertEqual(change.paths((".swift",)), [])
+        with mock.patch.object(tgprecommit, "owning_modules", return_value=({}, {}, {})) as owners:
+            tgprecommit.affected_tests(change)
+            owners.assert_called_once_with([old])
+        with mock.patch.object(tgprecommit, "run_tool") as run:
+            tgprecommit.typecheck_targets(change, SilentReport())
+            self.assertEqual(run.call_args.args[1][-1], old)
+
+        change.entries[0]["status"] = "C"
+        self.assertEqual(change.paths(include_deleted=True), [new])
 
     def test_added_lines_preserve_leading_plus_signs(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", str(Path(root).resolve())):
@@ -103,6 +174,16 @@ class PrecommitTests(unittest.TestCase):
             subprocess.run(["git", "-C", root, "add", path], check=True)
             change = tgprecommit.Change("staged", "HEAD", [])
             self.assertEqual(change.added_lines(path), [(1, "+++value"), (2, "let next = value")])
+
+    def test_added_lines_ignore_an_external_diff_tool(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", str(Path(root).resolve())):
+            subprocess.run(["git", "init", "-q", root], check=True)
+            subprocess.run(["git", "-C", root, "config", "diff.external", "echo"], check=True)
+            path = "Value.swift"
+            Path(root, path).write_text("let value = 1 // why\n")
+            subprocess.run(["git", "-C", root, "add", path], check=True)
+            change = tgprecommit.Change("staged", "HEAD", [])
+            self.assertEqual(change.added_lines(path), [(1, "let value = 1 // why")])
 
     def test_comment_detection_ignores_strings_and_markers(self):
         problem = tgprecommit.comment_problem
@@ -155,6 +236,23 @@ class PrecommitTests(unittest.TestCase):
         self.assertTrue(report.failed)
         self.assertEqual(report.rows[0][2], ["packages/A/Sources/A/File.swift:4: comment: // explain"])
 
+    def test_deletions_trigger_the_relevant_generator_checks(self):
+        l10n = [sys.executable, "-B", "tools/l10n", "gen", "--check", "--check-translations"]
+        bindings = [sys.executable, "-B", "tools/loom-bindings", "--check"]
+        for path, quick, expected in [
+            ("packages/Example/Sources/Example/Strings+Example.swift", False, [l10n, bindings]),
+            ("packages/Example/Sources/Example/LoomBindings+Example.generated.swift", True, [bindings]),
+            ("packages/Example/Sources/Example/Loom/page.loom", False, [l10n]),
+            ("TelegramLibraries.json", False, [bindings]),
+            ("notes.txt", False, []),
+        ]:
+            with self.subTest(path=path, quick=quick), mock.patch.object(tgprecommit, "run_tool") as run:
+                change = FakeChange([{"path": path, "status": "D"}])
+                report = SilentReport()
+                tgprecommit.check_l10n(change, report, quick)
+                tgprecommit.check_loom_bindings(change, report)
+                self.assertEqual([call.args[1] for call in run.call_args_list], expected)
+
     def test_a_test_only_change_skips_the_builds(self):
         change = FakeChange([{"path": "packages/FeatureScreensUI/Tests/FeatureScreensUITests/RemovedTests.swift", "status": "D", "old_mode": "100644", "new_mode": "000000"},
                              {"path": "packages/FeatureScreensUI/Package.swift", "status": "M", "old_mode": "100644", "new_mode": "100644"}])
@@ -176,6 +274,42 @@ class PrecommitTests(unittest.TestCase):
         self.assertTrue(any(line.startswith("PeerInfoUI: packages/PeerInfoUI/Tests/run-tests.sh") for line in lines), lines)
         self.assertTrue(any("flow tests of the changed screens" in line and "FrozenAccountFlowTests" in line for line in lines), lines)
         self.assertTrue(runnable)
+
+    def test_tests_run_through_the_platform_shell(self):
+        command = "swift test --package-path packages/PeerInfoUI --filter PeerInfoUITests"
+        tgtest_path = os.path.join(tgprecommit.HERE, "tgtest")
+        for windows in (False, True):
+            with self.subTest(windows=windows), mock.patch.object(tgprecommit, "WINDOWS", windows), \
+                    mock.patch.object(tgprecommit, "coordination_tool", return_value=None), \
+                    mock.patch.object(tgprecommit, "run_tool") as run:
+                tgprecommit.run_tests([command], SilentReport())
+            self.assertEqual(run.call_args.kwargs, {"timeout": 3600, "missing": "FAIL", "shell": windows})
+            name, invoked = run.call_args.args[:2]
+            self.assertTrue(name.startswith("tests: "), name)
+            if windows:
+                self.assertEqual(invoked, '"%s" "-B" "%s" "--package" "packages/PeerInfoUI" "PeerInfoUITests"' % (sys.executable, tgtest_path))
+            else:
+                self.assertEqual(invoked, ["/bin/bash", "-c", '"%s" "--package" "packages/PeerInfoUI" "PeerInfoUITests"' % tgtest_path])
+
+    def test_a_windows_change_runs_tests_without_the_coordination_cache(self):
+        command = '../loom-ui-refactoring/tools/testcache.sh "$PWD" -- --filter PanelTests'
+        with mock.patch.object(tgprecommit, "WINDOWS", True), \
+                mock.patch.object(tgprecommit, "coordination_tool", return_value=r"C:\coordination\testcache.sh") as tool, \
+                mock.patch.object(tgprecommit, "run_tool") as run:
+            tgprecommit.run_tests([command], SilentReport())
+        tool.assert_not_called()
+        invoked = run.call_args.args[1]
+        self.assertIsInstance(invoked, str)
+        self.assertNotIn("testcache.sh", invoked)
+        self.assertTrue(invoked.startswith('"%s" "-B" "%s" "PanelTests"' % (sys.executable, os.path.join(tgprecommit.HERE, "tgtest"))), invoked)
+
+    def test_a_missing_test_shell_fails_instead_of_skipping(self):
+        with mock.patch.object(tgprecommit.subprocess, "run", side_effect=FileNotFoundError("/bin/bash")):
+            for missing, status, passed in (("FAIL", "FAIL", False), ("skip", "skip", True)):
+                with self.subTest(missing=missing):
+                    report = SilentReport()
+                    self.assertEqual(tgprecommit.run_tool("tests: x", ["/bin/bash", "-c", "x"], report, missing=missing), passed)
+                    self.assertEqual([row[1] for row in report.rows], [status])
 
     def test_runs_on_explicit_paths(self):
         with tempfile.TemporaryDirectory() as root:
@@ -220,6 +354,38 @@ class TgtestTests(unittest.TestCase):
         self.assertIn("MissingTests", output.getvalue())
         run.assert_not_called()
 
+    @mock.patch.object(tgtest, "run_package")
+    def test_invalid_options_stop_before_building(self, run):
+        cases = (
+            ("--workers", []), ("--workers", ["abc"]), ("--workers", ["0"]),
+            ("--workers", ["-1"]), ("--workers", ["--serial"]),
+            ("--package", []), ("--package", [""]), ("--package", ["--serial"]),
+        )
+        for option, values in cases:
+            with self.subTest(option=option, values=values):
+                with contextlib.redirect_stderr(io.StringIO()) as errors:
+                    self.assertEqual(tgtest.main([option, *values]), 2)
+                self.assertIn(option, errors.getvalue())
+        run.assert_not_called()
+
+    @mock.patch.object(tgtest, "run_package", return_value=True)
+    def test_valid_options_reach_the_test_plan(self, run):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(tgtest.main(["--workers", "3", "--package", self.package, "--serial", "PanelTests"]), 0)
+        self.assertEqual(run.call_args.args[:5], (os.path.realpath(self.package), ["PanelTests"], 3, True, True))
+
+    @mock.patch.object(tgtest, "run_swift_test", return_value=(0, 0))
+    @mock.patch.object(tgtest, "run_swift_test_build", return_value=(0, 0, ""))
+    def test_package_on_another_drive(self, build, run):
+        package = r"D:\Packages\Example"
+        with mock.patch.object(tgtest, "ROOT", r"C:\Checkout"), mock.patch.object(os.path, "relpath", ntpath.relpath):
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertTrue(tgtest.run_package(package, [], 2, True, True, self.root))
+        self.assertIn(package, output.getvalue())
+        self.assertEqual(build.call_args.args[0], package)
+        self.assertEqual(run.call_args.args[0], package)
+        self.assertEqual(os.path.dirname(run.call_args.args[2]), self.root)
+
     def locate(self, *names):
         with mock.patch.object(tgtest, "ROOT", self.root):
             return tgtest.locate(names)
@@ -236,6 +402,13 @@ class TgtestTests(unittest.TestCase):
         shared = self.add_test("Other", "ExampleTests", "")
         self.assertEqual(self.locate("ExampleTests"), ({self.package: ["ExampleTests"], shared: ["ExampleTests"]}, []))
 
+    def test_target_does_not_hide_a_class_in_another_package(self):
+        other = self.add_test("Other", "OtherTests", "final class ExampleTests: XCTestCase {}")
+        self.add_test("Example", "ExampleTests", "final class ExampleTests: XCTestCase {}")
+        self.assertEqual(self.locate("ExampleTests"), ({self.package: ["ExampleTests"], other: ["ExampleTests"]}, []))
+        self.assertRegex("ExampleTests.PanelTests/testOpen", tgtest.selector(self.package, "ExampleTests"))
+        self.assertRegex("OtherTests.ExampleTests/testOpen", tgtest.selector(other, "ExampleTests"))
+
     def test_locates_swift_testing_suites(self):
         for declaration in ("struct", "@Suite struct", '@Suite("Panel", .tags(.ui)) @MainActor struct', "public final class", "actor", "enum"):
             with self.subTest(declaration=declaration):
@@ -245,6 +418,45 @@ class TgtestTests(unittest.TestCase):
     def test_ignores_helper_structs_and_comments(self):
         self.add_test("Suites", "SuiteTests", "import XCTest\n\nstruct Helper {}\n// class Commented\n")
         self.assertEqual(self.locate("Helper", "Commented"), ({}, ["Helper", "Commented"]))
+
+    def test_xctest_retry_requires_the_failed_case_in_a_fresh_report(self):
+        path = os.path.join(self.root, "retry")
+        report = Path(path + ".xml")
+        case = '<testcase classname="ExampleTests.Panel" name="testOpen"/>'
+
+        def run(package, arguments, log):
+            self.assertIn("--parallel", arguments)
+            self.assertEqual(arguments[arguments.index("--num-workers") + 1], "1")
+            self.assertEqual(arguments[arguments.index("--xunit-output") + 1], str(report))
+            if content is not None:
+                report.write_text("<testsuite>%s</testsuite>" % content)
+            return 0, 0
+
+        for content, passed in [(None, False), ("", False), (case.replace("Open", "Other"), False),
+                                (case.replace("/>", "><skipped/></testcase>"), False), (case, True)]:
+            report.write_text("<testsuite>%s</testsuite>" % case)
+            with self.subTest(content=content), mock.patch.object(tgtest, "run_swift_test", run):
+                self.assertEqual(tgtest.passes_alone(self.package, "ExampleTests.Panel", "testOpen", False, path), passed)
+
+    @mock.patch.object(tgtest, "run_swift_test_build", return_value=(0, 0, ""))
+    def test_swift_testing_failures_require_a_matching_retry(self, build):
+        def run(package, arguments, log):
+            Path(log).touch()
+            report = Path(arguments[arguments.index("--xunit-output") + 1])
+            swift = report.with_name(report.stem + "-swift-testing.xml")
+            if "--parallel" in arguments:
+                report.write_text('<testsuite><testcase classname="ExampleTests.Panel" name="testOK"/></testsuite>')
+                swift.write_text('<testsuite><testcase classname="ExampleTests.Group" name="open()"><failure/></testcase></testsuite>')
+                return 1, 0
+            self.assertEqual(arguments[arguments.index("--filter") + 1], r"^ExampleTests\.Group/open\(\)")
+            swift.write_text('<testsuite>%s</testsuite>' % retry)
+            return 0, 0
+
+        for retry, passed in [("", False), ('<testcase classname="ExampleTests.Group" name="open()"><skipped/></testcase>', False),
+                              ('<testcase classname="ExampleTests.Group" name="open()"/>', True)]:
+            with self.subTest(retry=retry), mock.patch.object(tgtest, "run_swift_test", run), contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(tgtest.run_package(self.package, [], 2, False, True, self.root), passed)
+                self.assertIn("2 tests", output.getvalue())
 
     @mock.patch.object(tgtest, "run_swift_test", return_value=(0, 0))
     def test_each_filter_must_match_a_discovered_test(self, run):
@@ -271,6 +483,11 @@ class TgcheckTests(unittest.TestCase):
         self.assertIn("no package", problem)
         owning, problem = tgcheck.resolve("Telegram-Mac/app/main.swift")
         self.assertIn("not inside a Swift package", problem)
+
+    def test_a_conditional_target_dependency_is_not_a_target(self):
+        owning, problem = tgcheck.resolve("packages/TelegramXPC/Tests/AudioDecodeHelperCoreTests/PortableAudioDecoderTests.swift")
+        self.assertIsNone(owning)
+        self.assertIn("not in a library target", problem)
 
     def test_reads_each_targets_own_settings(self):
         targets = {t["name"]: t for t in tgcheck.targets_of(str(ROOT / "packages/TelegramTheme"))}

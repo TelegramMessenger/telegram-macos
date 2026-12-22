@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import PlatformServices
 import ChatCore
 import InputDataUI
 import LoomCore
@@ -29,7 +30,7 @@ final class ChatLoomHistoryEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow
     override var index: Int { -1000 }
     override var animatable: Bool { false }
     override var accessibilityLabel: String? { ChatAttributedTextValue(source.bridged).spoken }
-    override var accessibilityRole: NSAccessibility.Role? { .staticText }
+    override var accessibilityRole: PlatformAccessibilityRole? { .staticText }
     override var accessibilityIncludesChildren: Bool { false }
 
     func makeEmptyOverlay(frame: NSRect) -> ChatHistoryEmptyOverlay? {

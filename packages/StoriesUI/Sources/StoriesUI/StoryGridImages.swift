@@ -1,4 +1,5 @@
-import CoreGraphics
+import Foundation
+import LoomCore
 import InputDataUI
 import LoomUI
 import Postbox
@@ -14,9 +15,9 @@ public struct StoryMediaColors: Equatable {
     public let grayText: String
     public let accent: String
     public let background: String
-    public let selectedImage: CGImage
+    public let selectedImage: LoomPixelImage
 
-    public init(text: String, grayText: String, accent: String, background: String, selectedImage: CGImage) {
+    public init(text: String, grayText: String, accent: String, background: String, selectedImage: LoomPixelImage) {
         self.text = text
         self.grayText = grayText
         self.accent = accent

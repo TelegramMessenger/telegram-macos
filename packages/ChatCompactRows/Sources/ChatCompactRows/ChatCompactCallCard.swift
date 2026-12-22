@@ -1,10 +1,7 @@
 import InputDataUI
-import Cocoa
 import ChatCore
 import ChatDrawnRows
 import ColorPalette
-import CoreText
-import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -95,7 +92,7 @@ public struct ChatCompactCallCard {
               let subtitleLine = subtitle.host.lines.last else { return nil }
         return Self(message: message, kind: kind, titleSource: titleSource, subtitleSource: subtitleSource,
                     title: title, subtitle: subtitle, button: button, arrow: arrow,
-                    subtitleWidth: CGFloat(CTLineGetTypographicBounds(subtitleLine, nil, nil, nil)) + arrow.backingSize.width + arrowGap,
+                    subtitleWidth: subtitleLine.width + arrow.backingSize.width + arrowGap,
                     canCall: plan["canCall"]?.isTruthy == true)
     }
 
@@ -103,9 +100,9 @@ public struct ChatCompactCallCard {
         containerHeight - dimension("arrowBottom") - arrowHeight
     }
 
-    private static func artwork(_ value: Value?, colors: ColorPalette) -> (name: String, color: NSColor)? {
+    private static func artwork(_ value: Value?, colors: ColorPalette) -> (name: String, color: PlatformColor)? {
         guard case let .record(descriptor)? = value, let name = descriptor["icon"]?.asString else { return nil }
-        let color: NSColor
+        let color: PlatformColor
         switch descriptor["color"]?.asString {
         case "textBubbleIncoming": color = colors.textBubble_incoming
         case "textBubbleOutgoing": color = colors.textBubble_outgoing

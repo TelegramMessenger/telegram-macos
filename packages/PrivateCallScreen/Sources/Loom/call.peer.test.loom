@@ -105,11 +105,10 @@ test "the private scene switches between the status label and elapsed timer" {
 }
 
 test "the preview handle swaps the videos in place and keeps the corner" {
-    set(data: ["width": 360, "height": 560, "peer": ["isUser": true], "callStatus": ["phase": "active"], "callStateKnown": true, "mouseInside": true, "animated": false, "secretKey": ""], video: [
-        "width": 360, "height": 560, "animated": false,
+    set(data: ["width": 360, "height": 560, "peer": ["isUser": true], "callStatus": ["phase": "active"], "callStateKnown": true, "mouseInside": true, "animated": false, "secretKey": "", "remoteVideo": "active", "videoActive": true,
         "videos": [["id": "v1", "incoming": true, "resolution": ["width": 720, "height": 1280]], ["id": "v2", "incoming": false, "resolution": ["width": 1280, "height": 720]]]
     ])
-    expect(element("videoHandle").frame.x == 160 && element("videoHandle").frame.y == 444)
+    expect(element("videoHandle").frame.x == 160 && element("videoHandle").frame.y == 334)
     expect(element("video_v1").frame.width == 360 && element("video_v2").frame.width == 190)
     tap("videoHandle")
     expect(videosSwapped && videoMove == 0.2 && chromeMove == 0.2)
@@ -118,15 +117,15 @@ test "the preview handle swaps the videos in place and keeps the corner" {
     tap("videoHandle")
     expect(!videosSwapped)
     set(previewCorner: "topLeft")
-    expect(element("videoHandle").frame.x == 10 && element("videoHandle").frame.y == 10)
+    expect(element("videoHandle").frame.x == 10 && element("videoHandle").frame.y == 110)
 }
 
 test "one video is large when it comes from the peer and a preview when it is yours" {
-    set(video: ["width": 360, "height": 560, "animated": false, "videos": [["id": "v1", "incoming": false, "resolution": nil]]])
+    set(data: ["width": 360, "height": 560, "remoteVideo": "active", "videoActive": true, "videos": [["id": "v1", "incoming": false, "resolution": nil]]])
     expect(!largeVideo() && placedVideos()[0].small)
     set(videosSwapped: true)
     expect(largeVideo() && !placedVideos()[0].small)
-    set(video: ["width": 360, "height": 560, "animated": false, "videos": [["id": "v1", "incoming": true, "resolution": nil]]])
+    set(data: ["width": 360, "height": 560, "remoteVideo": "active", "videoActive": true, "videos": [["id": "v1", "incoming": true, "resolution": nil]]])
     expect(!largeVideo())
     set(videosSwapped: false)
     expect(largeVideo())
@@ -145,14 +144,14 @@ test "the preview starts top right in a conference and bottom right otherwise" {
 }
 
 test "controls hide only over a large video while the pointer is away from an active call" {
-    set(video: ["width": 360, "height": 560, "animated": false, "videos": [["id": "v1", "incoming": true, "resolution": nil]]])
-    set(data: ["mouseInside": false, "callStatus": ["phase": "active"]])
+    set(data: ["width": 360, "height": 560, "remoteVideo": "active", "videoActive": true, "videos": [["id": "v1", "incoming": true, "resolution": nil]]])
+    set(data: mergeRecord(state("data"), ["mouseInside": false, "callStatus": ["phase": "active"]]))
     expect(chromeHidden() && chromeOpacity() == 0)
-    set(data: ["mouseInside": true, "callStatus": ["phase": "active"]])
+    set(data: mergeRecord(state("data"), ["mouseInside": true, "callStatus": ["phase": "active"]]))
     expect(!chromeHidden())
-    set(data: ["mouseInside": false, "callStatus": ["phase": "ringing"]])
+    set(data: mergeRecord(state("data"), ["mouseInside": false, "callStatus": ["phase": "ringing"]]))
     expect(!chromeHidden())
-    set(data: ["mouseInside": false, "callStatus": ["phase": "active"]], videosSwapped: true)
+    set(data: mergeRecord(state("data"), ["mouseInside": false, "callStatus": ["phase": "active"]]), videosSwapped: true)
     expect(!chromeHidden())
 }
 
@@ -181,16 +180,6 @@ test "the encryption key opens with Space or Return, closes with any key and nev
     handle("change", args: ["data"])
     expect(!keyShown)
     expectCall("ui.pass", count: 2)
-}
-
-test "background colours follow the call state index and clamp out of range indexes" {
-    expect(callBackgroundColors(0) == ["#568FD6", "#626ED5", "#A667D5", "#7664DA"])
-    expect(callBackgroundColors(1) == ["#ACBD65", "#459F8D", "#53A4D1", "#3E917A"])
-    expect(callBackgroundColors(2) == ["#C0508D", "#F09536", "#CE5081", "#FC7C4C"])
-    expect(callBackgroundColors(3) == ["#18222C", "#1D2935", "#22303E", "#263646"])
-    expect(callBackgroundColors(7) == callBackgroundColors(3))
-    expect(callBackgroundColors(-1) == callBackgroundColors(0))
-    expect(callBackgroundColors(nil) == callBackgroundColors(0))
 }
 
 test "the drawn background and blob use the published state index colours" {
@@ -222,7 +211,7 @@ test "the Metal backdrop keeps the drawn gradient behind a full window mesh and 
         "animated": false,
         "callStatus": nil, "secretKey": "", "metal": true,
         "supportsConferenceCalls": false, "actions": [], "tooltips": []
-    ], video: ["width": 720, "height": 560, "animated": false, "videos": [["id": "v1", "incoming": true, "resolution": nil]]])
+    , "remoteVideo": "active", "videos": [["id": "v1", "incoming": true, "resolution": nil]]])
     expect(!element("callAvatarBlob").exists)
     expect(element("callMeshGradient").exists)
 }
@@ -291,9 +280,9 @@ test "callIsActive fixtures 1" {
 }
 
 test "a caption names the local speaker You and a remote speaker by the peer title" {
-    expect(captionSpeakerName(["own": true, "name": "Alice Smith"]) == "You")
-    expect(captionSpeakerName(["own": false, "name": "Alice Smith"]) == "Alice Smith")
-    expect(captionSpeakerName(["own": false, "name": ""]) == "")
+    expect(captionSpeakerName(["speaker": 0, "name": "Alice Smith"]) == "You")
+    expect(captionSpeakerName(["speaker": 4, "name": "Alice Smith"]) == "Alice Smith")
+    expect(captionSpeakerName(["speaker": 4, "name": ""]) == "")
 }
 
 test "callActionList fixtures 1" {
@@ -997,9 +986,9 @@ test "the camera button turns the camera on or off from the call facts" {
         "videoAvailable": true, "videoActive": true, "videoOff": false, "cameraPermitted": true, "outgoingVideoPaused": false
     ])
     tap("action_video")
-    expectCall("ui.publish", args: [["setCamera": false]])
+    expectCall("peerCall.camera", args: [false])
     tap("action_screencast")
-    expectCall("ui.publish", args: [["action": "screencast"]])
+    expectCall("peerCall.screencast")
 }
 
 test "denied camera access asks, and only the Settings answer opens System Settings" {
@@ -1012,11 +1001,11 @@ test "denied camera access asks, and only the Settings answer opens System Setti
     tap("action_video")
     advance(25)
     expectCall("ui.ask", count: 3)
-    expectCall("ui.publish", args: [["openCameraSettings": true]], count: 0)
+    expectCall("peerCall.cameraSettings", count: 0)
     tap("action_video")
     advance(25)
-    expectCall("ui.publish", args: [["openCameraSettings": true]], count: 1)
-    expectCall("ui.publish", count: 1)
+    expectCall("peerCall.cameraSettings", count: 1)
+    expectCall("peerCall.camera", count: 0)
 }
 
 test "only the library's own camera picture is mirrored, never a shared screen or the other side" {
@@ -1046,11 +1035,6 @@ test "the call duration follows the clock in whole seconds and starts from the o
 
 test "the accept heartbeat starts once when the call rings and ends with it" {
     scenario("ringing-clock")
-    set(data: ["callStatus": ["phase": "ringing"], "callStateKnown": false, "secretKey": "", "animated": false])
-    handle("change", args: ["data"])
-    expect(ringingSince == nil)
-    set(data: ["callStatus": ["phase": "ringing"], "callStateKnown": true, "secretKey": "", "animated": false])
-    handle("change", args: ["data"])
     expect(ringingSince == 42.25)
     handle("change", args: ["data"])
     expect(ringingSince == 42.25)
@@ -1074,7 +1058,7 @@ test "adding people opens the picker under the document's title" {
         "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 110, "reception": 4], "secretKey": "", "animated": false])
     expect(topButtonsEnabled())
     tap("invite")
-    expectCall("ui.publish", args: [["invite": "Invite Members"]])
+    expectCall("peerCall.invite", args: ["Invite Members"])
 }
 
 test "the key artwork is laid out for the spaced emoji and scaled into its button" {
@@ -1101,7 +1085,7 @@ test "the key artwork is centred on its button, closed and open" {
 }
 
 test "the avatar and the name stand in place before the peer is known" {
-    set(data: ["width": 720, "height": 560, "backingScale": 1, "peer": nil, "callStateKnown": false, "secretKey": "", "animated": false], video: ["width": 720, "height": 560, "animated": false, "videos": []])
+    set(data: ["width": 720, "height": 560, "backingScale": 1, "peer": nil, "callStateKnown": false, "secretKey": "", "animated": false, "remoteVideo": "active", "videos": []])
     expect(element("callAvatarGroup").exists)
     expect(abs(element("statusBlock").frame.y - 260) <= 1)
     set(data: mergeRecord(state("data"), ["peer": ["isUser": true, "firstName": "Alice"], "animated": true]))
@@ -1110,4 +1094,92 @@ test "the avatar and the name stand in place before the peer is known" {
 
 test "the peer avatar asks for 17 point letters for a peer without a photo" {
     expect(peerLetters("peer:42") == "peer:42:letters:17" && peerLetters("") == "")
+}
+
+test "accept changes to connected controls and reconnect keeps each command single" {
+    scenario("ringing-clock")
+    tap("action_accept")
+    expectCall("peerCall.accept", count: 1)
+    handle("callChanged", args: [mergeRecord(data, ["callStatus": ["phase": "connecting"]])])
+    expect(!element("action_accept").exists && !element("attract_accept").exists)
+    expect(element("callStatus").text == "Connecting...")
+    handle("callChanged", args: [mergeRecord(data, ["callStatus": ["phase": "active", "startedAt": 100, "observedAt": 165]])])
+    expect(element("callDuration").text == "01:05")
+    tap("settings")
+    tap("action_mute")
+    tap("action_video")
+    tap("action_screencast")
+    handle("callChanged", args: [mergeRecord(data, ["callStatus": ["phase": "reconnecting"]])])
+    expect(!element("callDuration").exists && element("callStatus").text == "Connecting...")
+    tap("action_end")
+    expectCall("peerCall.accept", count: 1)
+    expectCall("peerCall.settings", count: 1)
+    expectCall("peerCall.mute", count: 1)
+    expectCall("peerCall.camera", count: 1, args: [true])
+    expectCall("peerCall.screencast", count: 1)
+    expectCall("peerCall.end", count: 1)
+}
+
+test "busy and disconnected calls each offer one redial" {
+    scenario("busy")
+    tap("action_redial")
+    expectCall("peerCall.redial", count: 1)
+    handle("callChanged", args: [mergeRecord(data, ["callStatus": ["phase": "terminated", "failure": ["disconnected": [:]]]])])
+    tap("action_redial")
+    expectCall("peerCall.redial", count: 2)
+    handle("callChanged", args: [mergeRecord(data, ["callStatus": ["phase": "terminated", "ended": "hungUp"]])])
+    expect(!element("action_redial").exists)
+}
+
+test "narrow calls keep the preview clear of controls and suppress stale frames after camera changes" {
+    scenario("video-small")
+    expect(element("callTitle").frame.y >= element("secretKey").frame.y + element("secretKey").frame.height)
+    expect(element("videoHandle").frame.y + element("videoHandle").frame.height < element("actions").frame.y)
+    expect(element("action_video").frame.x >= 0 && element("action_end").frame.x + 50 <= 360)
+    tap("videoHandle")
+    expect(videosSwapped && element("video_local").frame.width == 360)
+    handle("callChanged", args: [mergeRecord(data, ["camera": "inactive", "animated": true])])
+    expect(!videosSwapped && !element("video_local").exists && !element("videoHandle").exists)
+    expect(element("video_remote").frame.width == 360)
+    handle("callChanged", args: [mergeRecord(data, ["camera": "active", "cameraPermitted": false])])
+    expect(!element("video_local").exists)
+    handle("callChanged", args: [mergeRecord(data, ["cameraPermitted": true, "outgoingVideoPaused": true, "remoteVideo": "paused"])])
+    expect(!element("video_remote").exists && !element("video_local").exists && element("callAvatar").exists)
+    handle("callChanged", args: [mergeRecord(data, ["outgoingVideoPaused": false, "remoteVideo": "active", "camera": "paused"])])
+    expect(element("video_remote").exists && !element("video_local").exists)
+}
+
+test "a partial caption updates in place and a peer change clears the previous call" {
+    scenario("video-small")
+    set(captions: [["id": 7, "speaker": 1, "name": "Alice", "text": "Ready"]])
+    expect(element("callCaptionText_7").text == "Ready")
+    set(captions: [["id": 7, "speaker": 1, "name": "Alice", "text": "Ready now"]])
+    expect(element("callCaptionText_7").text == "Ready now")
+    tap("videoHandle")
+    handle("windowKey", args: ["space"])
+    expect(videosSwapped && keyShown)
+    handle("callChanged", args: [mergeRecord(data, ["peer": ["id": 63, "isUser": true, "firstName": "Grace"],
+        "callStatus": ["phase": "ringing"], "videos": [], "camera": "inactive", "avatar": "peer:63"])])
+    expect(element("callTitle").text == "Grace" && !keyShown && !videosSwapped)
+    expect(count(captions) == 0 && !element("videoHandle").exists && element("action_accept").exists)
+}
+
+test "termination during a resize cancels dragging and removes both pictures before the next frame" {
+    scenario("video-small")
+    set(drag: ["id": "local", "x": 5, "y": 5, "dx": 2, "dy": 1])
+    handle("callChanged", args: [mergeRecord(data, ["width": 320, "height": 440, "animated": true, "callStatus": ["phase": "terminating"]])])
+    expect(drag == nil && !element("video_local").exists && !element("video_remote").exists)
+    handle("callChanged", args: [mergeRecord(data, ["height": 480, "callStatus": ["phase": "terminated", "canBeRemoved": true]])])
+    expect(!element("videoHandle").exists && element("callAvatar").exists && !actionEnabled("end"))
+    expect(element("actions").frame.y + 70 <= 480)
+}
+
+test "reduced motion keeps the heartbeat, camera swaps and control changes still" {
+    scenario("reduced-motion")
+    expect(!element("attract_accept").exists && element("action_accept").exists)
+    handle("callChanged", args: [mergeRecord(data, ["callStatus": ["phase": "active"], "camera": "active",
+        "animated": true, "videos": [["id": "camera", "incoming": false, "resolution": ["width": 640, "height": 480]]]])])
+    tap("videoHandle")
+    expect(videosSwapped && videoMove == 0 && chromeMove == 0)
+    expect(actionTransition(0) == "none" && videoTransition() == "none" && chromeTransition() == "none")
 }

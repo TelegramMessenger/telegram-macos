@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 
 /// How long chat preparation may block waiting for widgets to reach their exact height: a few
 /// widgets per batch are worth waiting for, a long history is not (its rows take remembered
@@ -14,7 +13,7 @@ enum TwidgetPrepareBudget {
     static func take(_ wanted: TimeInterval) -> TimeInterval {
         lock.lock()
         defer { lock.unlock() }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         if now - windowStart > window {
             windowStart = now
             used = 0

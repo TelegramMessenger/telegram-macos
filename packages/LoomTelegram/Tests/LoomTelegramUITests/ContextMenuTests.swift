@@ -27,7 +27,7 @@ final class ContextMenuTests: XCTestCase {
     func row(_ view: LoomView, _ title: String) -> Element {
         var found: Element?
         view.runtime.root.forEachDescendant { e in
-            if found == nil, e.style.onTap != nil, e.kind == .hstack {
+            if found == nil, e.style.onTap != nil, e.kind == .hstack || e.kind == .zstack {
                 var hasTitle = false
                 e.forEachDescendant { if $0.kind == .text, $0.style.text == title { hasTitle = true } }
                 if hasTitle { found = e }

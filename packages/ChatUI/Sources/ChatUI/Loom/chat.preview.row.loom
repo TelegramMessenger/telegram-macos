@@ -266,7 +266,9 @@ on updatePreviewAuthor(author, animated, exposed) {
 
 component PreviewAuthorInk(author) {
     let frame = author.frame
-    Media("preview:author:" + author.key).frame(width: frame[2], height: frame[3])
+    ZStack(alignment: .topLeading) {
+        MessageText(s: author.spans, x: 0, y: 0, f: ["immediate": true])
+    }.frame(width: frame[2], height: frame[3])
         .offset(x: frame[0], y: frame[1]).id("preview-" + author.key)
         .hitThrough().accessibility(role: "none")
         .opacity(author.leaving ? 0 : 1).scale(author.leaving ? 0.01 : 1)
@@ -296,7 +298,7 @@ on previewBadge(badge, animated, memberTag) {
             badgeRevision += 1
         }
         activeBadgeInk = mergeRecord(previewBadgePart(previous.key ?? "ink-" + badgeRevision, badge.frame), [
-            "ink": true, "text": badge.text, "speech": badge.speech
+            "ink": true, "text": badge.text, "speech": badge.speech, "spans": badge.spans, "immediate": !badgeAnimatesGlyphs
         ])
         if badge.box {
             if activeBadgeBox == nil {
@@ -305,7 +307,7 @@ on previewBadge(badge, animated, memberTag) {
             let enters = activeBadgeBox == nil && badgeTextChanged && previous == nil
             let expands = activeBadgeBox == nil && badgeTextChanged && previous != nil
             activeBadgeBox = mergeRecord(previewBadgePart(activeBadgeBox.key ?? "box-" + badgeRevision, badge.boxFrame), [
-                "ink": false, "enter": enters, "move": badgeTextChanged && previous != nil,
+                "ink": false, "color": badge.box, "enter": enters, "move": badgeTextChanged && previous != nil,
                 "appearance": activeBadgeBox.appearance ?? (enters ? "fade" : expands ? "expand" : ""),
                 "appearanceFrame": activeBadgeBox.appearanceFrame ?? badge.boxFrame
             ])

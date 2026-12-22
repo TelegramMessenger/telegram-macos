@@ -1,11 +1,11 @@
-import AppKit
+import Colors; import AppKit
 import TelegramTheme
 import XCTest
 
 final class AvatarBackdropTests: XCTestCase {
     func testPeerGradientAndTwoInitialsAtBothScales() throws {
         let size = CGSize(width: 235, height: 241)
-        let colors = (top: NSColor.red, bottom: NSColor.blue)
+        let colors = (top: PlatformColor(0xff0000), bottom: PlatformColor(0x0000ff))
         for scale: CGFloat in [1, 2] {
             func backdrop(_ letters: [String]) throws -> CGImage {
                 try XCTUnwrap(avatarBackdropImage(size: size, letters: letters, colors: colors, scale: scale))

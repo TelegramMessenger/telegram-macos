@@ -1,4 +1,3 @@
-import Cocoa
 import ChatDrawnRows
 import LoomCore
 import LoomUI
@@ -10,7 +9,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit
+import PlatformServices
 import Quartz.ImageKit
 
 final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
@@ -61,7 +60,7 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
     var isSharable: Bool { false }
     var canHasFloatingPhoto: Bool { false }
 
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
     override var height: CGFloat { cardFrame.height + Self.verticalInset * 2 }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != firstMessage?.id }
     override var accessibilityIsSelected: Bool { isSelectedMessage }
@@ -99,7 +98,7 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
         #endif
     }
 
-    static func updateLink(color: NSColor, font: NSFont) -> ChatTextSpans {
+    static func updateLink(color: PlatformColor, font: LoomFont) -> ChatTextSpans {
         let title = L.chat.unsupportedUpdate
         return ChatTextSpans(segments: [.init(title, link: LinkHooks.shared.callbackLink(title, { _ in openAppUpdate() }))], color: color, font: font)
     }
@@ -159,8 +158,8 @@ extension ChatCompactUnsupportedItem: HostedRowPreviewItem, ChatDrawnUnsupported
     func drawnAdmit(images: ChatLoomBubbleImages) -> ChatLoomTextBubble.Registered? {
         let pill = layout.pillRect(in: cardFrame)
         guard ChatLoomDrawnRecord.validRect(cardFrame), ChatLoomDrawnRecord.validRect(pill), cardFrame.contains(pill),
-              let background = TelegramThemeHooks.shared.image(.iconUnsupportedBackground)._cgImage,
-              let foreground = TelegramThemeHooks.shared.image(.iconUnsupportedForeground)._cgImage,
+              let background = TelegramThemeHooks.shared.image(.iconUnsupportedBackground).cgImage,
+              let foreground = TelegramThemeHooks.shared.image(.iconUnsupportedForeground).cgImage,
               let names = images.admit([background, foreground]) else { return nil }
         return .init(value: ["kind": "unsupported", "svc": true, "frame": ChatLoomDrawnRecord.rect(cardFrame), "card": warningCard,
                              "silhouette": .string(names[0]), "plane": .string(names[1])],

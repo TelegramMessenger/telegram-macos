@@ -6,3 +6,10 @@ func collectibleMenuItems(data) = (data.canStyle || data.styled
 
 func tileMenu(t) = t.menu == nil ? [] : collectibleMenuItems(t.menu)
 func tileTitles(t) = map(tileMenu(t), item => item.title)
+
+func usernameActions(owned, explorer) =
+    (owned ? [["id": "assignUsername", "title": l10n("Wallet.Username.UseAsAddress"), "icon": "menu_atsign"]] : [])
+    + [["id": "copyLink", "title": l10n("Modal.CopyLink"), "icon": "menu_copy_link"],
+       ["id": "shareLink", "title": l10n("Modal.Share"), "icon": "menu_share"]]
+    + (owned ? [["id": "transfer", "title": l10n("Gift.Context.Transfer"), "icon": "menu_transfer"]] : [])
+    + (explorer ? [["id": "explorer", "title": l10n("Wallet.CollectibleDetailsController.ViewInExplorer"), "icon": "menu_open_with"]] : [])

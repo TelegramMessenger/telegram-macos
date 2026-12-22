@@ -1,5 +1,7 @@
+import PlatformServices
 import Cocoa
 import HostedRows
+import LoomAppKit
 import LoomUI
 import SwiftSignalKit
 import WidgetSandbox
@@ -20,8 +22,8 @@ public enum HTMLTwidgetViewportSource {
 public protocol HTMLTwidgetHistory: AnyObject {
     var twidgetViewportSource: HTMLTwidgetViewportSource { get }
     var twidgetViewport: CGRect { get }
-    var twidgetWindow: NSWindow? { get }
-    func twidgetRect(for view: NSView) -> CGRect?
+    var twidgetWindow: PlatformWindow? { get }
+    func twidgetRect(for view: PlatformHost) -> CGRect?
     var twidgetCount: Int { get }
     func twidgetVisibleRows(_ inset: CGFloat) -> NSRange
     func twidgetItem(at index: Int) -> HostedRowItem
@@ -113,8 +115,7 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
     }
 
     var feedOnScreen: Bool {
-        guard let window = table?.twidgetWindow else { return false }
-        return window.isVisible && window.occlusionState.contains(.visible)
+        table?.twidgetWindow?.isExposed == true
     }
 
     func feedSlots(in rect: CGRect) -> [WidgetFeedSlot] {
@@ -186,18 +187,17 @@ final class HTMLTwidgetSnapshot {
     }
 
     func install(in host: CALayer) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        host.sublayers?.forEach { $0.removeFromSuperlayer() }
-        for tile in tiles {
-            let layer = CALayer()
-            layer.anchorPoint = .zero
-            layer.contentsGravity = .topLeft
-            layer.frame = tile.frame
-            layer.contentsScale = tile.scale
-            layer.contents = tile.contents
-            host.addSublayer(layer)
+        withoutLayerActions {
+            host.sublayers?.forEach { $0.removeFromSuperlayer() }
+            for tile in tiles {
+                let layer = CALayer()
+                layer.anchorPoint = .zero
+                layer.contentsGravity = .topLeft
+                layer.frame = tile.frame
+                layer.contentsScale = tile.scale
+                layer.contents = tile.contents
+                host.addSublayer(layer)
+            }
         }
-        CATransaction.commit()
     }
 }

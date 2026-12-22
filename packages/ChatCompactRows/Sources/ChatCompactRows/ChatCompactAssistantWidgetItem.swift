@@ -1,6 +1,7 @@
+import LoomCore; import Foundation
+import Colors
 import ChatCore
 import ChatDrawnRows
-import Cocoa
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -56,7 +57,7 @@ public final class ChatCompactAssistantWidgetItem: HostedRowItem {
         cardTop + cardSize.height + Self.verticalInset
     }
 
-    public override var backdorColor: NSColor { .clear }
+    public override var backdorColor: PlatformColor { .clear }
 
     public override func makeSize(_ width: CGFloat = .greatestFiniteMagnitude, oldWidth: CGFloat = 0) -> Bool {
         let result = super.makeSize(width, oldWidth: oldWidth)
@@ -77,7 +78,7 @@ public final class ChatCompactAssistantWidgetItem: HostedRowItem {
         return result
     }
 
-    private func text(_ value: String, color: NSColor, font: NSFont, width: CGFloat, lines: Int = 0) -> ChatHostSelectableText? {
+    private func text(_ value: String, color: PlatformColor, font: LoomFont, width: CGFloat, lines: Int = 0) -> ChatHostSelectableText? {
         ChatHostSelectableText(ChatTextSpans(value, color: color, font: font), width: max(1, width), lines: lines, mode: .textView, mayItems: true)
     }
 
@@ -109,7 +110,7 @@ public final class ChatCompactAssistantWidgetItem: HostedRowItem {
         buttons.removeAll(keepingCapacity: true)
         badge = text(card.badge, color: colors.background, font: .medium(11), width: 20, lines: 1)
 
-        func add(_ value: String, x: CGFloat, width: CGFloat, color: NSColor, font: NSFont, gap: CGFloat, lines: Int = 0) {
+        func add(_ value: String, x: CGFloat, width: CGFloat, color: PlatformColor, font: LoomFont, gap: CGFloat, lines: Int = 0) {
             guard !value.isEmpty, let layout = text(value, color: color, font: font, width: width, lines: lines) else { return }
             texts.append((layout, CGPoint(x: x, y: y)))
             y += ceil(layout.layoutSize.height) + gap

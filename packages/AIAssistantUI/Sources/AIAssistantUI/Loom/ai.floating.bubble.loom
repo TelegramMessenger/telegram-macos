@@ -16,6 +16,9 @@ state snap = false
 state chatSurface = false
 state chatRun = 0
 state chatFade = ["opacity": [], "duration": 0, "delay": 0]
+state soap = nil
+
+on showSoap(next) { soap = next }
 
 on showChat(from) {
     chatRun += 1
@@ -25,10 +28,13 @@ on showChat(from) {
 on hideChat(from, popped) {
     chatRun += 1
     chatFade = ["opacity": [popped ? 1 : from, 0], "duration": 0.2, "delay": popped ? 0.12 : 0]
-}
-
-on chatFaded(run) {
-    if run == chatRun && chatFade != nil && chatFade.opacity[1] == 0 { chatFade = nil }
+    let run = chatRun
+    after(popped ? 0.32 : 0.2) {
+        if run == chatRun {
+            chatFade = nil
+            emit("chatHidden")
+        }
+    }
 }
 
 func label(n) { n > 99 ? "99+" : "" + n }
@@ -52,7 +58,9 @@ on change(name) {
 
 if chatSurface {
     if chatFade != nil {
-        HostedPane(source: "bubble.chat")
+        ZStack { if soap != nil { AssistantSoapBubble(s: soap) } }
+            .fillWidth().fillHeight()
+            .opacity(chatFade.opacity[1] ?? 1)
             .keyframes(opacity: chatFade.opacity, duration: chatFade.duration, delay: chatFade.delay, restart: chatRun)
             .id("chat")
     }

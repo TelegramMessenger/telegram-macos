@@ -255,9 +255,9 @@ test "Wide outgoing video keeps delivery marks, a top caption and a mirrored tim
 
 test "Album spacing and limits come from the document for both bare and captioned albums" {
     expect(mediaGrid(["block": 470, "count": 3, "m": ["albumMaxWidth": 360, "albumMaxHeight": 320, "albumGap": 2, "albumBareGap": 4]]) ==
-        ["bubble": false, "width": 360, "height": 320, "spacing": 4])
-    expect(mediaGrid(["block": 400, "count": 3, "caption": true, "m": ["albumMaxWidth": 430, "albumMaxHeight": 430, "albumGap": 2, "albumBareGap": 4]]) ==
-        ["bubble": true, "width": 400, "height": 400, "spacing": 2])
+        ["bubble": false, "width": 360, "height": 320, "spacing": 4, "minWidth": 0])
+    expect(mediaGrid(["block": 400, "count": 3, "caption": true, "m": ["mediaMaxSize": 320, "albumMaxWidth": 430, "albumMaxHeight": 430, "albumGap": 2, "albumBareGap": 4]]) ==
+        ["bubble": true, "width": 400, "height": 400, "spacing": 2, "minWidth": 320])
     expect(mediaWidths(["width": 220, "caption": true, "m": ["bubblePadding": 11, "mediaCaptionGap": 7]]) ==
         ["caption": 185, "forward": 192, "badge": 198, "reactions": 185])
 }
@@ -331,6 +331,12 @@ test "poll card size and answer hit frames share caption and media offsets" {
     expect(state("plan").height == 311)
     expect(state("plan").answers[0] == ["x": 0, "y": 177, "w": 260, "h": 44])
     expect(state("plan").answers[1].y == 221)
+    handle("pollMeasure", args: [["width": 260, "spacing": 7, "title": [100, 17], "type": [50, 14],
+        "options": [[100, 44]], "bubbled": true, "action": false]])
+    expect(state("plan").height == 89)
+    handle("pollMeasure", args: [["width": 260, "spacing": 7, "title": [100, 17], "type": [50, 14],
+        "options": [[100, 44]], "bubbled": true, "action": true]])
+    expect(state("plan").height == 111)
     handle("pollNeedsLine", args: [["width": 200, "right": 60, "footer": 60]])
     expect(!state("plan").wrap)
     handle("pollNeedsLine", args: [["width": 200, "right": 61, "footer": 60]])
@@ -431,8 +437,22 @@ test "Comment overlays center a bare icon and place a count below the icon on ro
 test "Share button snaps to scale and clears the date in both directions" {
     expect(shareButtonFrame(["bubble": mediaRect(15, 0, 100, 100), "stamp": mediaRect(90, 82, 40, 16), "scale": 2, "leading": false]).x == 140)
     expect(shareButtonFrame(["bubble": mediaRect(15, 0, 100, 100), "stamp": mediaRect(90, 82, 40, 16), "scale": 2, "leading": true]).x == 0)
-    handle("shareButton", args: [["stamp": ["y": 82, "h": 16], "list": 320, "scale": 1]])
-    expect(state("plan").frame.w == 31 && state("plan").frame.y == 98)
+    handle("shareButton", args: [["stamp": ["y": 82, "h": 16], "list": 320, "scale": 1, "shares": true]])
+    expect(state("plan").frame.w == 31 && state("plan").frame.y == 98 && state("plan").goes == false)
+}
+
+test "Share, author and comments show only when the message allows them" {
+    handle("shareButton", args: [["bubble": mediaRect(100, 0, 100, 100), "stamp": mediaRect(150, 82, 40, 16), "scale": 2, "shares": false, "source": false, "pinned": false, "incoming": true]])
+    expect(state("plan") == nil)
+    handle("shareButton", args: [["bubble": mediaRect(100, 0, 100, 100), "stamp": mediaRect(150, 82, 40, 16), "scale": 2, "shares": true, "source": false, "pinned": false, "incoming": false]])
+    expect(state("plan").frame.x == 210 && !state("plan").goes)
+    handle("shareButton", args: [["bubble": mediaRect(100, 0, 100, 100), "stamp": mediaRect(150, 82, 40, 16), "scale": 2, "shares": false, "source": false, "pinned": true, "incoming": false]])
+    expect(state("plan").frame.x < 100 && state("plan").goes)
+    expect(authorVisible(["title": "Alice", "assistant": false, "custom": false]) && authorVisible(["title": "Alice", "assistant": true, "custom": true]))
+    expect(!authorVisible(["title": "", "assistant": false]) && !authorVisible(["title": "Alice", "assistant": true, "custom": false]))
+    expect(commentsVisible(["button": nil, "eligible": true]) && commentsVisible(["button": true, "scheduled": true, "eligible": false]))
+    expect(!commentsVisible(["button": false, "eligible": true]) && !commentsVisible(["button": nil, "scheduled": true, "eligible": true]))
+    expect(!commentsVisible(["log": true, "button": true]) && !commentsVisible(["root": true, "button": true]))
 }
 
 test "Comment titles use the available width including the overlap between adjacent pieces" {

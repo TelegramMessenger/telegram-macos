@@ -2,7 +2,7 @@ component NotificationCategoryRow(id, title, detail, on) {
     HStack(spacing: 0) {
         HStack(spacing: 0) {
             RowIcon(name: "icon.notify." + id)
-            VStack(spacing: 1, alignment: .leading) {
+            VStack(spacing: 0, alignment: .leading) {
                 Text(title).font(.row).color("rowText").lineLimit(1)
                 Text(detail).font(size: 13).color("secondary").lineLimit(1)
             }.fillWidth()

@@ -10,7 +10,7 @@ public enum LoomTooltip {
     static let canvas = NSSize(width: 1000, height: 1000)
 
     #if DEBUG
-    public static var onShow: ((InteractionContentAnchor.Region, String, NSTextAlignment) -> Void)?
+    public static var onShow: ((InteractionContentAnchor.Region, String, LoomTextAlignment) -> Void)?
     private static var document: Document? { try? LoomScreenSource.bundled(id: screenId, bundle: .module).developmentDocument() }
     #else
     private static let document: Document? = try? LoomScreenSource.bundled(id: screenId, bundle: .module).bundledDocument()
@@ -23,7 +23,7 @@ public enum LoomTooltip {
         #endif
     }
 
-    public static func show(at region: InteractionContentAnchor.Region, text: String, markdown: Bool = false, openLink: @escaping (Any) -> Void = { _ in }, button: (String, () -> Void)? = nil, maxWidth: CGFloat = 350, pointsAtMouse: Bool = false, offset: NSPoint = .zero, timeout: Double = 3, updateText: (@escaping (String) -> Bool) -> Void = { _ in }, alignment: NSTextAlignment = .center) {
+    public static func show(at region: InteractionContentAnchor.Region, text: String, markdown: Bool = false, openLink: @escaping (Any) -> Void = { _ in }, button: (String, () -> Void)? = nil, maxWidth: CGFloat = 350, pointsAtMouse: Bool = false, offset: NSPoint = .zero, timeout: Double = 3, updateText: (@escaping (String) -> Bool) -> Void = { _ in }, alignment: LoomTextAlignment = .center) {
         #if DEBUG
         if let onShow { return onShow(region, text, alignment) }
         #endif
@@ -49,7 +49,7 @@ public enum LoomTooltip {
         for (slot, value) in [
             ("reduced", Value.bool(Platform.current.accessibility.reduceMotion)), ("text", .string(text)), ("spans", .null),
             ("markdown", .bool(markdown)), ("button", .string(button?.0 ?? "")), ("maxWidth", .double(Double(maxWidth))),
-            ("align", .string(alignment == .left ? "left" : alignment == .right ? "right" : "center")),
+            ("align", .string(alignment == .leading ? "left" : alignment == .trailing ? "right" : "center")),
         ] { loom.runtime.set(slot, value) }
         if loom.superview !== content { content.addSubview(loom) }
         else if unparks, content.subviews.last !== loom { content.addSubview(loom, positioned: .above, relativeTo: nil) }
@@ -150,8 +150,8 @@ private final class TooltipSession: NSObject {
                 self.removesOnMouseUp = true
             }
             return .rejected
-        }, with: self, for: .leftMouseUp, priority: .supreme)
-        window.set(mouseHandler: { [weak self] _ in self?.close(animated: false); return .rejected }, with: self, for: .scrollWheel, priority: .supreme)
+        }, with: self, for: .mouseUp, priority: .supreme)
+        window.set(mouseHandler: { [weak self] _ in self?.close(animated: false); return .rejected }, with: self, for: .scroll, priority: .supreme)
         window.set(handler: { [weak self] _ in self?.close(animated: false); return .rejected }, with: self, for: .All, priority: .supreme)
     }
 

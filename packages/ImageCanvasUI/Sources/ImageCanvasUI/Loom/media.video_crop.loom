@@ -9,6 +9,8 @@ meta returnKey = "done"
 meta structuralAnimation = 0
 meta widthState = "width"
 meta heightState = "height"
+meta width = width
+meta height = height
 
 import ui
 

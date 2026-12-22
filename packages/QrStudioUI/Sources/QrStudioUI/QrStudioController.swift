@@ -54,7 +54,7 @@ public func showQrStudio(context: any AccountContextProtocol, peerId: PeerId, mo
     _ = (target |> deliverOnMainQueue).start(next: { target in
         defer { withExtendedLifetime(presentation) {} }
         guard let (peer, temporary, editable) = target, !QrCard.isPresented(in: window),
-              let controller = LoomScreens.modal("qr.studio", context: context, state: ["contactOnly": .bool(temporary), "allowsEditing": .bool(editable)], native: ["peer": peer, "analyticsContext": restricted]) else { return }
+              let controller = LoomScreens.modal("qr.studio", context: context, state: ["contactOnly": .bool(temporary)], native: ["card": QrCard.Session(context: context, peer: peer, temporary: temporary, editable: editable, analyticsContext: restricted), "analyticsContext": restricted]) else { return }
         controller.modalLoad()
         controller.analyticsContext = restricted
         let onDeinit = controller.onDeinit
@@ -129,29 +129,7 @@ public enum QrCard {
         LoomModals.controllers(in: window).contains { ($0 as? LoomScreenModal)?.screen.screenId == "qr.studio" }
     }
 
-    public static func register() {
-        LoomScreenRegistry.registerScreen("qr.studio", bundle: .module, requiresAccount: true, make: configuration)
-    }
-
-    static func configuration(_ environment: LoomUIEnvironment, _ args: LoomScreenArguments) -> LoomScreenConfiguration? {
-        guard let context = args.context, let peer: EnginePeer = args.native("peer") else { return nil }
-        let session = Session(context: context, peer: peer, temporary: args.state["contactOnly"]?.isTruthy == true,
-            editable: args.state["allowsEditing"]?.isTruthy == true, analyticsContext: args.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
-        let libraries = LoomLibraries([LoomTelegramLibraries.app])
-        LoomCardCommand.install(libraries, surface: session)
-        let phone: String? = if case let .user(user) = peer { user.phone ?? "" } else { nil }
-        let channel: String? = if case .channel = peer { String(peer.id.id._internalGetInt64Value()) } else { nil }
-        return LoomScreenConfiguration(
-            state: ["sharePeer": .string(String(peer.id.toInt64())), "ownCard": .bool(peer.id == context.peerId),
-                    "editable": .bool(session.canEdit), "address": .string(peer.addressName ?? ""),
-                    "phone": phone.map(Value.string) ?? .null, "channelNumber": channel.map(Value.string) ?? .null],
-            libraries: libraries, media: session.makeMedia(), layers: session.makeLayers(), images: QrStudioImageSource(session: session),
-            hostTextRegistry: session.hostText, onClose: session.handleDisappear,
-            configure: { _ = ($0 as? LoomScreenModal)?.screen.hostObject("shareArtwork") { session } }
-        )
-    }
-
-    public final class Session: LoomCardSurface {
+    public final class Session: LoomCardSurface, LoomScreenLibrary {
         private enum TaskKey { case export, appearance }
         private var link = ""
         private var hasExemption = false
@@ -532,7 +510,18 @@ public enum QrCard {
             self.updateDisplayLink()
         }
 
-        func handleDisappear() {
+        public func bind(_ screen: inout LoomScreenConfiguration) {
+            let libraries = LoomLibraries([LoomTelegramLibraries.app])
+            LoomCardCommand.install(libraries, surface: self)
+            (screen.libraries, screen.media, screen.layers, screen.images, screen.hostTextRegistry) = (libraries, makeMedia(), makeLayers(), QrStudioImageSource(session: self), hostText)
+            let phone: String? = if case let .user(user) = peer { user.phone ?? "" } else { nil }
+            let channel: String? = if case .channel = peer { String(peer.id.id._internalGetInt64Value()) } else { nil }
+            screen.state.merge(["sharePeer": .string(String(peer.id.toInt64())), "ownCard": .bool(peer.id == context.peerId),
+                "editable": .bool(canEdit), "address": .string(peer.addressName ?? ""),
+                "phone": phone.map(Value.string) ?? .null, "channelNumber": channel.map(Value.string) ?? .null]) { $1 }
+        }
+
+        public func close() {
             self.pillEffects.close()
             setScreen(nil)
         }
@@ -632,7 +621,7 @@ public enum QrCard {
                 let screenCard = CGRect(x: (screenSize.width - state.size.width) * 0.5, y: centerY - state.size.height * 0.5, width: state.size.width, height: state.size.height)
                 let backdrop = self.look.backdrop
                 let isLight = backdrop.isLight
-                let ink = self.look.ink.nsColor
+                let ink = self.look.ink.platformColor
                 func finish(_ bg: QrStudioExportScene.Background) {
                     completion(QrStudioExportScene(background: bg, card: cardImage, screenSize: screenSize, screenCard: screenCard, isLight: isLight))
                 }
@@ -653,7 +642,7 @@ public enum QrCard {
                         finish(.emoji(colors: palette.colors, stickers: stickers.map { $0 ?? QrStudioExportSticker(frames: [], period: 0.0) }, items: patternItems))
                     })
                 case let .gift(gift):
-                    let symbol = qrStudioDecodeExportSticker(context: self.context, file: gift.pattern, pixelSide: Int(28.0 * canvas.scale), tint: gift.patternColor.nsColor.withAlphaComponent(0.42), firstFrameOnly: true)
+                    let symbol = qrStudioDecodeExportSticker(context: self.context, file: gift.pattern, pixelSide: Int(28.0 * canvas.scale), tint: gift.patternColor.platformColor.withAlphaComponent(0.42), firstFrameOnly: true)
                     let model = qrStudioDecodeExportSticker(context: self.context, file: gift.model, pixelSide: Int(94.0 * canvas.scale), tint: nil, firstFrameOnly: true)
                     let patternItems = QrStudioGiftPatternView.canonicalExportItems(size: screenSize)
                     return (combineLatest(symbol, model) |> take(1) |> deliverOnMainQueue).start(next: { symbol, model in
@@ -761,7 +750,7 @@ public enum QrCard {
         }
 
         private func registerUsername(label: QrStudioUsernameLabel?, ink: QrStudioColor) -> (spans: Value, origin: CGPoint, size: CGSize) {
-            let text = label?.hostText(color: ink.nsColor)
+            let text = label?.hostText(color: ink.platformColor)
             guard let text, let layout = text.layout else {
                 self.hostText.unregister("usernameA")
                 self.hostText.unregister("usernameB")
@@ -788,7 +777,7 @@ public enum QrCard {
             let cardCenter = CGPoint(x: size.width * 0.5, y: QrStudioCardMetrics.cardCenterY(screenHeight: size.height, showsUsername: username != nil))
             if self.isLookLoaded {
                 self.stage.update(backdrop: backdrop, size: size, revealCenter: cardCenter, animated: animated && self.isRevealed)
-                let inkColor = ink.nsColor
+                let inkColor = ink.platformColor
                 self.stage.forEachContent { ($0 as? QrStudioEmojiPatternView)?.templateTintColor = inkColor }
             }
 

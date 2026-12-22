@@ -1,5 +1,5 @@
 import Foundation
-import CoreGraphics
+import LoomCore
 import TelegramCore
 import TelegramTheme
 
@@ -41,7 +41,7 @@ public enum EmojiesControllerMode: String {
 }
 
 extension EmojiSearchCategories.Group {
-    private static let categoryArtwork: [String: KeyPath<TelegramPresentationTheme, CGImage>] = [
+    private static let categoryArtwork: [String: KeyPath<TelegramPresentationTheme, LoomPixelImage>] = [
         "love": \.icons[.msg_emoji_heart],
         "approval": \.icons[.msg_emoji_like],
         "disapproval": \.icons[.msg_emoji_dislike],
@@ -65,7 +65,7 @@ extension EmojiSearchCategories.Group {
         "premium": \.icons[.msg_emoji_premium],
     ]
 
-    func categoryIcon(theme presentation: TelegramPresentationTheme = theme) -> CGImage? {
+    func categoryIcon(theme presentation: TelegramPresentationTheme = theme) -> LoomPixelImage? {
         Self.categoryArtwork[title.lowercased()].map { presentation[keyPath: $0] }
     }
 }

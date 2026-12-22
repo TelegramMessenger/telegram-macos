@@ -2,7 +2,7 @@ import Foundation
 import InputDataUI
 import LocalAgent
 import LoomCore
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomTelegram
 import LoomUI
 import PlatformServices
@@ -29,19 +29,32 @@ private struct AIAssistantSidebarDrag {
     }
 }
 
-final class AIAssistantSidebarHost {
+final class AIAssistantSidebarHost: LoomBoundLibrary {
     let context: any AccountContextProtocol, chats: AIAssistantChats, images: any LoomPeerAvatarSource
     var animatedAvatars: [String: (LocalAgentAvatar, TelegramMediaFile)] = [:]
     var onAvatarFinished: ((String) -> Void)?
     private var drag: AIAssistantSidebarDrag?, editDisposable = MetaDisposable()
 
-    init(context: any AccountContextProtocol, chats: AIAssistantChats) {
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        let chats = AIAssistantChats.shared(context: context)
         chats.pruneEmptyChats()
         self.context = context; self.chats = chats
         let symbolImages = AIAssistantSidebarSymbols.shared.imageSource(fallback: (context as? LoomUIContextProviding)?.loomImages)
         self.images = LoomPeerAvatars.make(account: context.account, fallback: symbolImages, placeholderFont: { _ in .avatar(8) })
     }
     deinit { editDisposable.dispose() }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state["collapsed"] = .list(AIAssistantSidebar.collapsedProjects.map(Value.string))
+        screen.state["savedOrder"] = .list(AIAssistantSidebar.savedSectionOrder.map(Value.string))
+        screen.layers = { [weak self] in self?.layer(for: $0) }
+        screen.images = images
+    }
+    func attach(_ screen: LoomScreenController) {
+        screen.isEmbeddedPage = true
+        screen.pageInsets = NSEdgeInsets()
+    }
 
     func dragSection(_ section: String, dy: CGFloat, ended: Bool, visible: [String], call: LoomCall) {
         guard let view = call.origin as? LoomView else { return }
@@ -101,7 +114,7 @@ final class AIAssistantSidebarHost {
                     if agent != nil { self?.chats.agentChanged(saved) } else { self?.chats.openAgent(saved) }
                 }, error: completion))
             }
-            if let m = LoomScreens.modal(agent != nil ? "ai.agent.basic" : "ai.agent.new", context: context, state: AIAssistantLoomScreens.agentEditorState(for: agent), native: ["save": save]) { LoomScreens.present(m, for: window) }
+            if let m = LoomScreens.modal(agent != nil ? "ai.agent.basic" : "ai.agent.new", context: context, state: AIAssistantLoomScreens.agentEditorState(for: agent), native: ["save": AIAgentSaveBox(save)]) { LoomScreens.present(m, for: window) }
         case "deleteChat": if let cid { chats.delete(cid) }
         case "deleteGroup": if let cid { chats.deleteGroup(cid) }
         case "deleteRecents":
@@ -116,7 +129,7 @@ final class AIAssistantSidebarHost {
             LoomScreens.present(m, for: window, source: (call.origin as? LoomView).map { .element("row:automations:\(id)", in: $0) } ?? .automatic)
         case "showHook":
             guard let id, let (hook, titles) = payload as? (LocalAgentHook, [Int64: String]) else { return }
-            LoomScreens.present("ai.routine", context: context, native: ["routine": LocalAgentRoutine.hook(hook), "titles": titles], window: window, onResult: { v in
+            LoomScreens.present("ai.routine", context: context, state: LocalAgentRoutine.hook(hook).loomState(titles: titles).merging(["modal": true]) { $1 }, window: window, onResult: { v in
                 if LocalAgentRoutine(loom: v) != nil { callback("refreshHooks", 0) } else if v.asString == "delete" { callback("removeHook", id) }
             })
         default: break
@@ -126,7 +139,7 @@ final class AIAssistantSidebarHost {
 
 extension AIAssistantLoomScreens {
     public static func sidebarBinding(call: LoomCall) -> (store: AIAssistantConversations, changes: Signal<Void, NoError>, taskChanges: Signal<Void, NoError>, groupsSupported: Bool, groupsFeature: String, hooks: () -> [LocalAgentHook], isBlank: (Int32) -> Bool, isBusy: (Int32) -> Bool, group: (AIAssistantConversation) -> LocalAgentGroup?, groupPeer: (AIAssistantConversation) -> Peer?, agentPeers: ([LocalAgentCustomAgent]) -> [Int: Peer], settle: () -> Void, updatePeers: ([Peer]) -> Void, setAnimatedAvatars: ([String: (LocalAgentAvatar, TelegramMediaFile)], @escaping (String) -> Void) -> Void, dragSection: (String, CGFloat, Bool, [String], LoomCall) -> Void, observeTab: (Bool, Bool, LoomCall, @escaping (Value) -> Void) -> () -> Void, setTab: (Bool, Bool) -> Void, uiAction: (String, Value, Value, Any?, LoomCall, @escaping (String, Int) -> Void) -> Void)? {
-        guard let host: AIAssistantSidebarHost = call.ownerScreen?.hostObject("ai.sidebar") else { return nil }
+        guard let host: AIAssistantSidebarHost = call.host() else { return nil }
         let chats = host.chats, context = host.context
         return (
             store: chats.store, changes: chats.changes, taskChanges: chats.taskChanges,
@@ -149,22 +162,5 @@ extension AIAssistantLoomScreens {
             setTab: { isTab, shown in if isTab { chats.tabShown = shown } else if AIFloatingAssistant.isAvailable { AIFloatingAssistant.isShown = shown } },
             uiAction: { [weak host] in host?.uiAction($0, item: $1, value: $2, payload: $3, call: $4, callback: $5) }
         )
-    }
-}
-
-extension AIAssistantChats {
-    public func makeTabController() -> LoomScreenHost? {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let host = AIAssistantSidebarHost(context: context, chats: self)
-        let state: [String: Value] = [
-            "inTab": .bool(true), "query": .string(""), "collapsed": .list(AIAssistantSidebar.collapsedProjects.sorted().map(Value.string)),
-            "expanded": .list([]), "savedOrder": .list(AIAssistantSidebar.savedSectionOrder.map(Value.string)),
-            "tabChrome": .bool(true), "tabPresentation": AIAssistantTabPresentation.live().record,
-        ]
-        let screen = LoomScreens.make(.bundled(id: "ai.sidebar", bundle: .module), environment: environment, account: context, state: state, layers: { [weak host] in host?.layer(for: $0) }, images: host.images) as? LoomScreenController
-        _ = screen?.hostObject("ai.sidebar") { host }
-        screen?.isEmbeddedPage = true
-        screen?.pageInsets = NSEdgeInsets()
-        return screen
     }
 }

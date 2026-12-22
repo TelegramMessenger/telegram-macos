@@ -1,0 +1,434 @@
+{
+  "state": {},
+  "width": 512,
+  "height": 227,
+  "scenarios": {
+    "start": {
+      "actions": [
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": true,
+                "done": false,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacting\u2026",
+                "headlineHeight": 16,
+                "subtitle": "12 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "fall": {
+      "actions": [
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": true,
+                "done": false,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacting\u2026",
+                "headlineHeight": 16,
+                "subtitle": "12 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              40
+            ]
+          }
+        }
+      ]
+    },
+    "land": {
+      "actions": [
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": true,
+                "done": false,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacting\u2026",
+                "headlineHeight": 16,
+                "subtitle": "12 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              62
+            ]
+          }
+        }
+      ]
+    },
+    "drain": {
+      "actions": [
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": true,
+                "done": false,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacting\u2026",
+                "headlineHeight": 16,
+                "subtitle": "12 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              30
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": false,
+                "done": true,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacted",
+                "headlineHeight": 16,
+                "subtitle": "18 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              45
+            ]
+          }
+        }
+      ]
+    },
+    "collapse": {
+      "actions": [
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": true,
+                "done": false,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacting\u2026",
+                "headlineHeight": 16,
+                "subtitle": "12 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              30
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": false,
+                "done": true,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacted",
+                "headlineHeight": 16,
+                "subtitle": "18 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              92
+            ]
+          }
+        }
+      ]
+    },
+    "bang": {
+      "actions": [
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": true,
+                "done": false,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacting\u2026",
+                "headlineHeight": 16,
+                "subtitle": "12 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              30
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": false,
+                "done": true,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacted",
+                "headlineHeight": 16,
+                "subtitle": "18 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              122
+            ]
+          }
+        }
+      ]
+    },
+    "gather": {
+      "actions": [
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": true,
+                "done": false,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacting\u2026",
+                "headlineHeight": 16,
+                "subtitle": "12 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              30
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": false,
+                "done": true,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacted",
+                "headlineHeight": 16,
+                "subtitle": "18 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              155
+            ]
+          }
+        }
+      ]
+    },
+    "stamp": {
+      "actions": [
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": true,
+                "done": false,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacting\u2026",
+                "headlineHeight": 16,
+                "subtitle": "12 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              30
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "activity",
+            "args": [
+              {
+                "compaction": true,
+                "running": false,
+                "done": true,
+                "visible": true,
+                "width": 320,
+                "inset": 30,
+                "buttons": 60,
+                "bleed": 96,
+                "header": 35,
+                "headline": "Compacted",
+                "headlineHeight": 16,
+                "subtitle": "18 messages",
+                "subtitleHeight": 14,
+                "icon": 20
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fastForward",
+            "args": [
+              190
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

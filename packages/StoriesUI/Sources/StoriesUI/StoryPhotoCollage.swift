@@ -1,6 +1,7 @@
-import CoreGraphics
 import Foundation
 import ImageIO
+import LoomCore
+import TelegramTheme
 
 struct StoryCollageFraming: Codable, Equatable {
     var zoom: CGFloat = 1
@@ -49,40 +50,19 @@ struct StoryPhotoCollage {
         }
     }
 
-    func dividers(for tiles: [CGRect], in bounds: CGRect) -> CGPath {
-        let path = CGMutablePath()
-        for tile in tiles {
-            if tile.minY > bounds.minY {
-                path.move(to: CGPoint(x: tile.minX, y: tile.minY))
-                path.addLine(to: CGPoint(x: tile.maxX, y: tile.minY))
-            }
-            if tile.minX > bounds.minX {
-                path.move(to: CGPoint(x: tile.minX, y: tile.minY))
-                path.addLine(to: CGPoint(x: tile.minX, y: tile.maxY))
-            }
-        }
-        return path
-    }
-
     func write(_ tiles: [StoryCollageTile]) -> StoryDraftFile? {
         let canvas = CGRect(x: 0, y: 0, width: 1080, height: 1920)
-        guard tiles.count == count,
-              let context = CGContext(data: nil, width: Int(canvas.width), height: Int(canvas.height), bitsPerComponent: 8,
-                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
-            return nil
+        guard tiles.count == count else { return nil }
+        let images = Dictionary(uniqueKeysWithValues: tiles.enumerated().map { (String($0), $1.poster) })
+        let placed = zip(tiles, frames(in: canvas)).enumerated().map { index, pair -> Value in
+            let (tile, frame) = pair
+            let picture = tile.framing.imageFrame(size: tile.displaySize, in: CGRect(origin: .zero, size: frame.size), topDown: true)
+            return ["image": .string(String(index)), "x": .double(frame.minX), "y": .double(frame.minY), "w": .double(frame.width), "h": .double(frame.height),
+                    "px": .double(picture.minX), "py": .double(picture.minY), "pw": .double(picture.width), "ph": .double(picture.height)]
         }
-        context.setFillColor(CGColor(gray: 0, alpha: 1))
-        context.fill(canvas)
-        context.interpolationQuality = .high
-        for (tile, frame) in zip(tiles, frames(in: canvas)) {
-            let bounds = CGRect(x: frame.minX, y: canvas.maxY - frame.maxY, width: frame.width, height: frame.height)
-            context.saveGState()
-            context.clip(to: bounds)
-            context.draw(tile.poster, in: tile.framing.imageFrame(size: tile.displaySize, in: bounds, topDown: false))
-            context.restoreGState()
-        }
+        let state: [String: Value] = ["tiles": .list(placed), "width": .double(canvas.width), "height": .double(canvas.height)]
         let result = StoryDraftFile.temporary("jpg")
-        guard let image = context.makeImage(),
+        guard let image = TelegramThemeInk.storyCollage.renderIfPossible(state: state, theme: .light, images: images, size: canvas.size, { $0.renderedImage(scale: 1) }),
               let destination = CGImageDestinationCreateWithURL(result.url as CFURL, "public.jpeg" as CFString, 1, nil) else {
             return nil
         }

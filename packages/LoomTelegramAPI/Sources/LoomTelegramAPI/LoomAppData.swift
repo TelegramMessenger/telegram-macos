@@ -353,9 +353,7 @@ public enum LoomAppData {
 
     public static let defaultChatLimit = 50
     public static let maxChatLimit = 200
-    public static let defaultPeerPage = 50
     public static let maxPeerList = 5000
-    public static let maxPeerBatch = 200
 
     static func peerIds(_ value: Value, limit: Int) -> [String]? {
         guard let list = value.asList, list.count <= limit else { return nil }

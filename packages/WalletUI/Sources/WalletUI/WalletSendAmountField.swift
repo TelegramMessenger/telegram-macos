@@ -1,7 +1,8 @@
 import Cocoa
+import LoomAppKit
 import Metal
 import MetalEngine
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import TelegramTheme
 import LoomCore
 import LoomUI
@@ -179,12 +180,9 @@ final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnima
               let source = WalletSendTransferAnimationSource.capture(diamond: diamond, width: diamondWidth) else {
             return nil
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
         released = true
         refractionMask = nil
-        diamond.prepareForWalletTransfer()
+        withoutLayerActions { diamond.prepareForWalletTransfer() }
         return source
     }
     #endif

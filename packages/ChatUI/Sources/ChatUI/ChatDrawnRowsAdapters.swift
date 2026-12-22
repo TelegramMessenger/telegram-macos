@@ -1,8 +1,9 @@
+import Foundation
 import TelegramMedia
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
-import Cocoa
+import PlatformServices
 import HostedRows
 import InputTextView
 import LoomUI
@@ -18,7 +19,6 @@ private let installChatDrawnRowsHooksOnce: Void = {
     ChatDrawnRowsBundle.overrideBundle = Bundle.module
     var hooks = ChatDrawnRowsHooks()
     hooks.isCompactMessageRow = ChatLoomHistoryList.isCompactMessageRow
-    hooks.makeStarsReactionLayer = { ChatLoomReactionFlight.makeStarsEffect() }
     hooks.makeWidgetControl = ChatDrawnWidgetControl.make
     hooks.serviceMediaControl = ChatLoomDrawnService.mediaControl
     hooks.reactionsPresentation = { item, frame, images in
@@ -98,17 +98,19 @@ private let installChatDrawnRowsHooksOnce: Void = {
         guard let sticker = item as? ChatCompactStickerLocationRow else { return nil }
         return (sticker.stamp.maxX, sticker.contentTop)
     }
-    hooks.isSelectManagerFirstResponder = { window in
-        window.firstResponder === selectManager
+    hooks.selectManagerIsEmpty = { selectManager.isEmpty }
+    hooks.selectManagerRemoveAll = { selectManager.removeAll() }
+    hooks.isSelectManagerFirstResponder = { root in
+        root.window?.firstResponder === selectManager
     }
     hooks.selectManagerNotificationName = {
         SelectManager.didChangeNotification
     }
-    hooks.selectManagerClearAndSelect = { range, layout, stableId, index, window in
+    hooks.selectManagerClearAndSelect = { range, layout, stableId, index, root in
         selectManager.removeAll()
         layout.selectedRange.range = range
         selectManager.add(range: range, layout: layout, header: nil, stableId: stableId, index: index)
-        if let window, window.firstResponder !== selectManager {
+        if let window = root?.window, window.firstResponder !== selectManager {
             _ = window.makeFirstResponder(selectManager)
         }
     }
@@ -136,9 +138,6 @@ private let installChatDrawnRowsHooksOnce: Void = {
     hooks.serviceSelectionTarget = { item in
         guard let service = item as? ChatLoomHistoryServiceItem else { return nil }
         return (service.chatInteraction.presentation.state == .selecting, service.isSelectable, service.message, service.chatInteraction, { service.toggleSelect() })
-    }
-    hooks.eventLogServiceMenuItems = { item, local in
-        (item as? ChatCompactEventLogServiceItem)?.menuItems(in: local)
     }
     hooks.pressRichButton = { item, index in
         (item as? ChatCompactTextItem)?.pressRichButton(index)
@@ -203,7 +202,7 @@ extension ChatCompactWidgetMediaItem: ChatDrawnWidgetMediaRow {
 extension ChatLoomHistoryTopicItem: ChatDrawnTopicSeparatorRow {
     public var drawnTopicEntry: ChatHistoryEntry { entry }
     public var drawnTopicContext: (any AccountContextProtocol)? { context }
-    public var drawnTopicColor: NSColor { color }
+    public var drawnTopicColor: PlatformColor { color }
 }
 
 extension ChatLoomDrawnRows {
@@ -348,7 +347,7 @@ extension ChatLoomHistoryListHost: ChatSelectTextDrawnSource {
         return list.selectionDrawnText(for: item)
     }
 
-    func selectionHandle(_ event: NSEvent) -> Bool {
+    func selectionHandle(_ event: PlatformInputEvent) -> Bool {
         list.handleNative(event)
     }
 }

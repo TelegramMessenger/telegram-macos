@@ -1,9 +1,9 @@
-import CoreGraphics
+import LoomCore
 import InstantPageRendering
 
 extension ChatUnsupportedPapercutLayout: InstantPageV2UnsupportedBandLayout {
     public var isFlat: Bool { style.isFlat }
-    public var flatIcon: CGImage? { style.flatIcon }
+    public var flatIcon: LoomPixelImage? { style.flatIcon }
     public var pillColor: String { style.pillColor.articleColorString }
     public var iconColor: String { style.iconColor.articleColorString }
     public var actionColor: String { style.actionColor.articleColorString }

@@ -1,7 +1,7 @@
 import LottiePlayer
 import Foundation
 import CoreMedia
-import CoreGraphics
+import LoomCore
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -18,16 +18,16 @@ extension MediaDecodeStream: IsolatedMediaPreviewStream {}
 
 enum IsolatedMediaFramePreviewResult {
     case waitingForData
-    case image(CGImage?)
+    case image(LoomPixelImage?)
 }
 
 final class IsolatedMediaFramePreviewSource {
     private final class Request {
         let timestamp: Double
-        let complete: (CGImage?) -> Void
+        let complete: (LoomPixelImage?) -> Void
         var cancelled = false
 
-        init(timestamp: Double, complete: @escaping (CGImage?) -> Void) {
+        init(timestamp: Double, complete: @escaping (LoomPixelImage?) -> Void) {
             self.timestamp = timestamp
             self.complete = complete
         }
@@ -195,7 +195,7 @@ final class IsolatedMediaFramePreviewSource {
         }
     }
 
-    private func finish(_ request: Request, image: CGImage?) {
+    private func finish(_ request: Request, image: LoomPixelImage?) {
         guard active === request else { return }
         active = nil
         if !request.cancelled { request.complete(image) }

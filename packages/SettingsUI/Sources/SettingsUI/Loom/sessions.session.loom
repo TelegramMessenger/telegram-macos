@@ -10,6 +10,8 @@ meta width = 440
 meta modalWidthState = "sessionWidth"
 meta height = 300
 meta analytics = "settings.devices.session"
+meta confirmLayout = "fullHeader"
+requires account
 
 import shared from "./sessions.shared.loom"
 import "./settings.date-format.loom"

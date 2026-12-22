@@ -1,15 +1,15 @@
+import AudioToolbox
+import AVFoundation
 import OpusBinding
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-
 import OnDeviceSpeech
 
 private let kOutputBus: UInt32 = 0
 
 private let opusDecodedSampleRate: Int = 48000
 private let opusFrameSamples: Int = 960
-
 
 public func trimOpusFile(_ path: String, to outputPath: String, start: Double, end: Double) -> Bool {
     guard start.isFinite, end.isFinite, start >= 0, end > start,
@@ -106,7 +106,7 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
     private let audioUnit = Atomic<AudioUnit?>(value: nil)
 
     private var waveformMeter = RecorderWaveformMeter()
-    private var sampleRate: Int32 = 0
+    private var upsampler: RecorderPCM16Upsampler?
     private var resampler: LinearPCM16Resampler?
     
     private var encoderState: [AnyHashable : Any]?
@@ -240,8 +240,9 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         }
         
         var audioStreamDescription = audioRecorderNativeStreamDescription(requestedSampleRate)
-        sampleRate = Int32(requestedSampleRate.rounded())
-        resampler = sampleRate == 48000 || sampleRate == 16000 || sampleRate == 24000 ? nil : LinearPCM16Resampler(inputRate: Int(sampleRate), outputRate: 48000)
+        let sampleRate = Int32(requestedSampleRate.rounded())
+        self.upsampler = RecorderPCM16Upsampler(sampleRate: sampleRate)
+        self.resampler = sampleRate == 48000 || self.upsampler != nil ? nil : LinearPCM16Resampler(inputRate: Int(sampleRate), outputRate: 48000)
         guard AudioUnitSetProperty(audioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1, &audioStreamDescription, UInt32(MemoryLayout<AudioStreamBasicDescription>.size)) == noErr else {
             return false
         }
@@ -275,10 +276,17 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         self.tearDownAudioUnit()
     }
 
+    private func finishPCM() {
+        if let tail = self.upsampler?.finish() {
+            self.consumePCM(tail)
+        }
+    }
+
     func discard() {
         assert(self.queue.isCurrent())
 
         self.stop()
+        self.upsampler = nil
         self.liveUploading = nil
         try? FileManager.default.removeItem(atPath: self.dataItem.path)
     }
@@ -311,8 +319,8 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
             return
         }
         
-        self.paused = true
-        self.tearDownAudioUnit()
+        self.stop()
+        self.finishPCM()
         self.encoderState = self.oggWriter.pause()
         self.liveUploading?.fileDidChangedSize(false)
         self.recordingStateUpdateTimestamp = nil
@@ -424,12 +432,14 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         if var resampler = self.resampler {
             pcm = resampler.resample(pcm16Bytes: received)
             self.resampler = resampler
-        } else if self.sampleRate == 16000 || self.sampleRate == 24000 {
-            pcm = recorderUpsampledPCM16(received, sampleRate: self.sampleRate)
         } else {
-            pcm = received
+            pcm = self.upsampler?.resample(received) ?? received
         }
+        self.consumePCM(pcm)
+    }
 
+    private func consumePCM(_ pcm: [UInt8]) {
+        guard !pcm.isEmpty else { return }
         var packet = self.pendingEncoderPacket
         self.pendingEncoderPacket = []
         var offset = 0
@@ -446,6 +456,7 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         self.oggWriter.writeFrame(&packet, frameByteCount: UInt(packet.count))
         self.pcmTap?.consume(Data(packet))
         liveUploading?.fileDidChangedSize(false)
+        guard !self.paused else { return }
         let timestamp = CACurrentMediaTime()
         if self.recordingStateUpdateTimestamp == nil || self.recordingStateUpdateTimestamp! + 0.1 < timestamp {
             self.recordingStateUpdateTimestamp = timestamp
@@ -486,10 +497,16 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         assert(self.queue.isCurrent())
         guard self.pcmTap?.id == id else { return Data() }
         self.pcmTap = nil
-        return Data(self.pendingEncoderPacket)
+        var tail = Data(self.pendingEncoderPacket)
+        if var upsampler = self.upsampler {
+            tail.append(contentsOf: upsampler.finish())
+        }
+        return tail
     }
 
     func takeData() -> RecordedAudioData? {
+        self.stop()
+        self.finishPCM()
         guard self.oggWriter.writeFrame(nil, frameByteCount: 0) else {
             return nil
         }
@@ -643,48 +660,12 @@ final class ManagedAudioRecorder {
     }
 }
 
-struct LinearPCM16Resampler {
-    let step: Double
-    private var position: Double = 0
-    private var previous: Int16?
-
-    init(inputRate: Int, outputRate: Int) {
-        self.step = Double(inputRate) / Double(outputRate)
+func recorderPCMBytes(in buffer: AudioBuffer) -> [UInt8] {
+    let count = Int(buffer.mDataByteSize)
+    guard count > 0, let source = buffer.mData else {
+        return []
     }
-
-    mutating func resample(_ input: [Int16]) -> [Int16] {
-        guard !input.isEmpty, step > 0 else {
-            return []
-        }
-        let samples = previous.map { [$0] + input } ?? input
-        var output: [Int16] = []
-        output.reserveCapacity(Int(Double(input.count) / step) + 2)
-        while position + 1 < Double(samples.count) {
-            let index = Int(position)
-            let fraction = position - Double(index)
-            let from = Double(samples[index])
-            let to = Double(samples[index + 1])
-            output.append(Int16(clamping: Int((from + (to - from) * fraction).rounded())))
-            position += step
-        }
-        position -= Double(samples.count - 1)
-        previous = samples[samples.count - 1]
-        return output
-    }
-
-    mutating func resample(pcm16Bytes bytes: [UInt8]) -> [UInt8] {
-        var input = [Int16](repeating: 0, count: bytes.count / 2)
-        for i in 0 ..< input.count {
-            input[i] = Int16(bitPattern: UInt16(bytes[2 * i]) | UInt16(bytes[2 * i + 1]) << 8)
-        }
-        let output = resample(input)
-        var result = [UInt8]()
-        result.reserveCapacity(output.count * 2)
-        for sample in output {
-            let value = UInt16(bitPattern: sample)
-            result.append(UInt8(value & 0xff))
-            result.append(UInt8(value >> 8))
-        }
-        return result
-    }
+    var bytes = [UInt8](repeating: 0, count: count)
+    memcpy(&bytes, source, count)
+    return bytes
 }

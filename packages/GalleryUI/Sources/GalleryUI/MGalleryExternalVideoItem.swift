@@ -3,13 +3,12 @@ import TelegramMedia
 import ObjcUtils
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import LoomUI; import PlatformServices; import FoundationUtils
 import AVFoundation
 import AVKit
 import TelegramContext
 import TelegramUtils
 import TelegramMediaImages
-
 
 private final class GAVPlayer: AVPlayer {
     var bufferingValue = ValuePromise<Bool>(true, ignoreRepeated: true)
@@ -54,7 +53,7 @@ class VideoPlayerView: AVPlayerView {
     override func layout() { super.layout(); updateLayout() }
 
     private func updateLayout() {
-        guard let controls = ObjcUtils.findElements(byClass: "AVMovableView", in: self).first else { return }
+        guard let controls = firstDescendant(subviews, \.subviews, where: { $0.className == "AVMovableView" }) else { return }
         controls._change(opacity: _mouseInside() ? 1 : 0, animated: true)
     }
 }
@@ -97,7 +96,7 @@ class MGalleryExternalVideoItem: MGalleryItem {
 
     override func toggleFullScreen() {
         guard let view = _cachedView,
-              let controls = ObjcUtils.findElements(byClass: "AVMovableView", in: view).first,
+              let controls = firstDescendant(view.subviews, \.subviews, where: { $0.className == "AVMovableView" }),
               let button = controls.subviews.first?.subviews.first?.subviews.first?.subviews.last?.subviews.first?.subviews.last as? NSButton else { return }
         button.performClick(self)
     }
@@ -121,7 +120,7 @@ class MGalleryExternalVideoItem: MGalleryItem {
         return view
     }
 
-    override func appear(for view: NSView?) {
+    override func appear(for view: PlatformHost?) {
         super.appear(for: view)
         pausepip()
         isPausedGlobalPlayer = GalleryHooks.shared.pauseGlobalAudio(context)
@@ -133,7 +132,7 @@ class MGalleryExternalVideoItem: MGalleryItem {
         }
     }
 
-    override func disappear(for view: NSView?) {
+    override func disappear(for view: PlatformHost?) {
         super.disappear(for: view)
         if isPausedGlobalPlayer { GalleryHooks.shared.resumeGlobalAudio(context) }
         (view as? VideoPlayerView)?.player?.pause()
@@ -163,4 +162,8 @@ class MGalleryExternalVideoItem: MGalleryItem {
     override func fetch() {
         fetching.set(sharedVideoLoader.fetch(for: content).start())
     }
+}
+
+private func firstDescendant<Node>(_ nodes: [Node], _ children: KeyPath<Node, [Node]>, where matches: (Node) -> Bool) -> Node? {
+    nodes.reduce(nil) { $0 ?? (matches($1) ? $1 : firstDescendant($1[keyPath: children], children, where: matches)) }
 }

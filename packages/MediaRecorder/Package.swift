@@ -39,3 +39,15 @@ let package = Package(
             ]),
     ]
 )
+
+#if !os(macOS)
+package.products = []
+package.dependencies = []
+package.targets.removeAll { $0.name == "AppTooltips" }
+let recorder = package.targets.first { $0.name == "MediaRecorder" }
+recorder?.path = "Sources/MediaRecorder/PCM"
+recorder?.dependencies = []
+let tests = package.targets.first { $0.name == "MediaRecorderTests" }
+tests?.path = "Tests/MediaRecorderTests/PCM"
+tests?.dependencies = ["MediaRecorder"]
+#endif

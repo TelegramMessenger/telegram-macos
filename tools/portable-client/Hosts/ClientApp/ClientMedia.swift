@@ -1,0 +1,234 @@
+import CLoomHost
+import Foundation
+import LoomCore
+import MediaPlayback
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+
+struct ClientItem {
+    enum Kind { case photo, video, animation, sticker, round, voice, music }
+
+    let kind: Kind
+    let key: String
+    var size: CGSize
+    var message: MessageId?
+    var still: ClientResource?
+    var motion: ClientResource?
+    var bytes: Int64 = 0
+    var tiny: Data?
+    var duration = 0.0
+    var title = ""
+    var performer = ""
+    var waveform: Data?
+    var row = ""
+    var isConsumed = true
+
+    var name: String { ClientMedia.prefix + key }
+    var isFloating: Bool { kind == .sticker || kind == .round }
+    var isAudio: Bool { kind == .voice || kind == .music }
+    var isLooping: Bool { kind == .animation || kind == .sticker || kind == .round }
+
+    static func peaks(_ data: Data?) -> [Int] {
+        let bytes = [UInt8](data ?? Data())
+        return (0 ..< bytes.count * 8 / 5).map { index in
+            let bit = index * 5, low = Int(bytes[bit / 8]), high = bit / 8 + 1 < bytes.count ? Int(bytes[bit / 8 + 1]) : 0
+            return (low | high << 8) >> (bit % 8) & 31
+        }
+    }
+}
+
+final class ClientMedia {
+    static let prefix = "client-media:"
+    static let emoji = "client-emoji:"
+    static let button = "client-button:"
+    private static let loopLimit: Int64 = 20 << 20
+
+    let pictures: ClientPictures
+    private(set) var player: ClientPlayer?
+    var changed: (() -> Void)?
+    var advanced: (() -> Void)?
+    private let account: Account
+    private let engine: TelegramEngine
+    private let films = ClientFilms()
+    private let disposables = DisposableSet()
+    private var items: [String: ClientItem] = [:]
+    private var customs: [Int64: ClientItem] = [:]
+    private var wanted = Set<Int64>()
+    private var asked = Set<Int64>()
+    private var animated: [String: TelegramMediaFile]?
+    private var isReading = false
+
+    init(_ account: Account, engine: TelegramEngine, pictures: ClientPictures) { (self.account, self.engine, self.pictures) = (account, engine, pictures) }
+
+    deinit { disposables.dispose() }
+
+    func item(_ message: Message) -> ClientItem? {
+        guard var item = message.media.lazy.compactMap({ self.item($0, message) }).first ?? lone(message) else { return nil }
+        (item.message, item.row) = (message.id, String(message.stableId))
+        item.isConsumed = message.attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first?.consumed ?? true
+        items[item.key] = item
+        return item
+    }
+
+    private static func area(_ size: PixelDimensions) -> Int32 { size.width * size.height }
+
+    private static func fitted(_ size: PixelDimensions, _ side: Double) -> CGSize {
+        let width = Double(max(1, size.width)), height = Double(max(1, size.height)), scale = min(side / width, side / height)
+        return CGSize(width: max(40, (width * scale).rounded()), height: max(40, (height * scale).rounded()))
+    }
+
+    private func item(_ media: Media, _ message: Message) -> ClientItem? {
+        func source(_ resource: TelegramMediaResource, _ type: MediaResourceUserContentType) -> ClientResource {
+            ClientResource(resource: resource, reference: .media(media: .message(message: MessageReference(message), media: media), resource: resource), type: type, peerId: message.id.peerId)
+        }
+        if let image = media as? TelegramMediaImage {
+            let sizes = image.representations.sorted { Self.area($0.dimensions) < Self.area($1.dimensions) }
+            guard let chosen = sizes.last(where: { max($0.dimensions.width, $0.dimensions.height) <= 1280 }) ?? sizes.first else { return nil }
+            return ClientItem(kind: .photo, key: "photo \(image.imageId.namespace) \(image.imageId.id)", size: Self.fitted(chosen.dimensions, 300), still: source(chosen.resource, .image), tiny: image.immediateThumbnailData)
+        }
+        return (media as? TelegramMediaFile).flatMap { item($0, source) }
+    }
+
+    private func item(_ file: TelegramMediaFile, side: Double? = nil, _ source: (TelegramMediaResource, MediaResourceUserContentType) -> ClientResource) -> ClientItem? {
+        let preview = file.previewRepresentations.max { Self.area($0.dimensions) < Self.area($1.dimensions) }, isTGS = file.isAnimatedSticker
+        let isSticker = file.isSticker || file.isCustomEmoji || isTGS || file.isVideoSticker, isPicture = isSticker && !file.isVideoSticker
+        let kind: ClientItem.Kind
+        if isSticker { kind = .sticker } else if file.isVoice { kind = .voice } else if file.isInstantVideo { kind = .round } else if file.isAnimated { kind = .animation } else if file.isVideo { kind = .video } else if file.isMusic { kind = .music } else { return nil }
+        let size = file.dimensions ?? preview?.dimensions ?? PixelDimensions(width: 512, height: 512)
+        let limit = side ?? (kind == .sticker ? 160 : kind == .round ? 200 : 300)
+        var item = ClientItem(kind: kind, key: "file \(file.fileId.namespace) \(file.fileId.id)", size: kind == .round ? CGSize(width: limit, height: limit) : Self.fitted(size, limit), tiny: file.immediateThumbnailData)
+        item.still = isPicture ? source(file.resource, .sticker) : preview.map { source($0.resource, .image) }
+        item.bytes = file.size ?? 0
+        if !isSticker || isTGS { item.motion = source(file.resource, isSticker ? .sticker : item.isAudio ? .audio : .video) }
+        for attribute in file.attributes {
+            switch attribute {
+            case let .Video(duration, _, _, _, _, _, _): item.duration = duration
+            case let .Audio(_, duration, title, performer, waveform): (item.duration, item.title, item.performer, item.waveform) = (Double(duration), title ?? file.fileName ?? "", performer ?? "", waveform)
+            default: break
+            }
+        }
+        if item.isAudio { item.size = CGSize(width: kind == .music ? 230 : min(230, max(130, 110 + item.duration * 4)), height: 40) }
+        return item
+    }
+
+    private func lone(_ message: Message) -> ClientItem? {
+        guard message.media.isEmpty, message.text.utf16.count <= 16 else { return nil }
+        for entity in message.textEntitiesAttribute?.entities ?? [] {
+            guard case let .CustomEmoji(_, id) = entity.type, entity.range == 0 ..< message.text.utf16.count else { return nil }
+            return custom(id, message).map { ClientItem(kind: .sticker, key: $0.key, size: CGSize(width: 112, height: 112), still: $0.still, motion: $0.motion, bytes: $0.bytes, tiny: $0.tiny) }
+        }
+        guard message.text.count == 1, let first = message.text.unicodeScalars.first?.properties, first.isEmojiPresentation || (first.isEmoji && message.text.unicodeScalars.contains("\u{fe0f}")) else { return nil }
+        guard let animated else {
+            readAnimated()
+            return nil
+        }
+        return animated[Self.plain(message.text)].flatMap { item($0, side: 112) { self.standalone($0, $1) } }
+    }
+
+    private static func plain(_ emoji: String) -> String { String(String.UnicodeScalarView(emoji.unicodeScalars.filter { $0 != "\u{fe0f}" })) }
+
+    private func standalone(_ resource: TelegramMediaResource, _ type: MediaResourceUserContentType) -> ClientResource {
+        ClientResource(resource: resource, reference: .standalone(resource: resource), type: type, peerId: nil)
+    }
+
+    private func readAnimated() {
+        guard !isReading else { return }
+        isReading = true
+        disposables.add((engine.stickers.loadedStickerPack(reference: .animatedEmoji, forceActualized: false) |> deliverOnMainQueue).start(next: { [weak self] pack in
+            guard let self, case let .result(_, items, _) = pack else { return }
+            var found: [String: TelegramMediaFile] = [:]
+            for item in items {
+                for emoji in item.getStringRepresentationsOfIndexKeys() { found[Self.plain(emoji)] = item.file._parse() }
+            }
+            self.animated = found
+            self.changed?()
+        }))
+    }
+
+    @discardableResult
+    func custom(_ id: Int64, _ message: Message?) -> ClientItem? {
+        if let known = customs[id] { return known }
+        if let file = message?.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: id)] as? TelegramMediaFile {
+            learn(id, file)
+        } else if asked.insert(id).inserted {
+            if wanted.isEmpty { DispatchQueue.main.async { [weak self] in self?.resolve() } }
+            wanted.insert(id)
+        }
+        return customs[id]
+    }
+
+    private func learn(_ id: Int64, _ file: TelegramMediaFile) { customs[id] = item(file) { standalone($0, $1) } }
+
+    private func resolve() {
+        disposables.add((engine.stickers.resolveInlineStickers(fileIds: Array(wanted)) |> deliverOnMainQueue).start(next: { [weak self] files in
+            for (id, file) in files { self?.learn(id, file) }
+            self?.changed?()
+            loom_host_redraw()
+        }))
+        wanted = []
+    }
+
+    func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect, on screen: Screen?) -> Bool {
+        if name.hasPrefix(Self.emoji) {
+            if let id = Int64(name.dropFirst(Self.emoji.count)), let item = customs[id] { draw(item, canvas, rect) }
+            return true
+        }
+        if name.hasPrefix(Self.button) {
+            let key = String(name.dropFirst(Self.button.count))
+            screen?.symbol(player?.key == key && player?.state == .playing ? "client.pause" : "client.play", canvas, rect)
+            return true
+        }
+        guard name.hasPrefix(Self.prefix) else { return false }
+        if let item = items[String(name.dropFirst(Self.prefix.count))], !draw(item, canvas, rect), item.kind != .sticker { canvas.fill(rect, Ink(0.5, 0.5, 0.5, 0.25)) }
+        return true
+    }
+
+    @discardableResult
+    private func draw(_ item: ClientItem, _ canvas: Canvas, _ rect: CGRect) -> Bool {
+        let radii = item.kind == .round ? Radii(Double(rect.width) / 2) : Radii(), edge = Double(max(rect.width, rect.height)) * Screen.scale
+        if let player, player.key == item.key, player.film.draw(canvas, rect, radii, at: Int64(player.position * 1_000_000)) { return true }
+        if item.isLooping, item.bytes <= Self.loopLimit, let motion = item.motion,
+           films.draw("\(item.key) \(Int(edge))", canvas, rect, radii, open: { pictures.file(motion).flatMap { Self.session($0, edge: edge) } }) { return true }
+        guard let image = item.still.flatMap({ pictures.image($0, edge: edge) }) ?? item.tiny.flatMap(pictures.tiny) else { return false }
+        image.draw(canvas, rect, radii)
+        return true
+    }
+
+    private static func session(_ path: String, edge: Double) -> PlaybackSession? {
+        guard let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? NSNumber, size.int64Value > 0 else { return nil }
+        return PlaybackSession(size: size.int64Value, edge: Int(edge.rounded(.up)), rate: 30, source: PlaybackSession.file(path))
+    }
+
+    func toggle(_ item: ClientItem) {
+        guard let message = item.message, let motion = item.motion else { return }
+        if let player, player.key == item.key, player.message == message { return player.toggle() }
+        let edge = Double(max(item.size.width, item.size.height)) * Screen.scale, path = account.postbox.mediaBox.completedResourcePath(motion.resource)
+        guard let session = path.map({ Self.session($0, edge: edge) }) ?? stream(motion, item.bytes, edge: edge) else { return }
+        player = nil
+        player = ClientPlayer(session, key: item.key, message: message, duration: item.duration, changed: { [weak self] in self?.advanced?() }, ended: { [weak self] in self?.stop() })
+        if item.kind == .voice || item.kind == .round { let _ = engine.messages.markMessageContentAsConsumedInteractively(messageId: message).start() }
+        changed?()
+    }
+
+    func stop() {
+        guard player != nil else { return }
+        player = nil
+        changed?()
+        loom_host_redraw()
+    }
+
+    private func stream(_ source: ClientResource, _ size: Int64, edge: Double) -> PlaybackSession? {
+        guard size > 0 else { return nil }
+        let box = account.postbox.mediaBox, location: MediaResourceUserLocation = source.peerId.map { .peer($0) } ?? .other
+        return PlaybackSession(size: size, edge: Int(edge.rounded(.up)), rate: 30) { [disposables] range, completion in
+            let fetch = fetchedMediaResource(mediaBox: box, userLocation: location, userContentType: source.type, reference: source.reference, range: (range, .elevated)).start()
+            disposables.add(fetch)
+            let read = box.resourceData(source.resource, size: size, in: range, mode: .complete) |> filter { $0.1 } |> take(1) |> map { Optional($0.0) } |> timeout(60, queue: .mainQueue(), alternate: .single(nil))
+            disposables.add(read.start(next: { data in
+                disposables.remove(fetch)
+                completion(data)
+            }))
+        }
+    }
+}

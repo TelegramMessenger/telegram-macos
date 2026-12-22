@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 import TelegramCore
 import Postbox
@@ -20,7 +20,7 @@ public protocol WalletUIEnvironment: AnyObject {
     func prepareOnrampNavigation(_ url: String) -> (() -> Void)?
     func presentDismissableAlert(window: Window, header: String?, text: String?, ok: String) -> () -> Void
     func webFilePhoto(photo: TelegramMediaWebFile, scale: CGFloat, useActualDimensions: Bool) -> Signal<ImageDataTransformation, NoError>
-    func ownerAvatar(_ peer: Peer, size: NSSize, font: NSFont) -> Signal<CGImage?, NoError>
+    func ownerAvatar(_ peer: Peer, size: NSSize, font: LoomFont) -> Signal<LoomPixelImage?, NoError>
 }
 
 public extension WalletUIEnvironment {

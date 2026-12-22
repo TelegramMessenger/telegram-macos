@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import PlatformServices
 
@@ -12,8 +11,10 @@ public protocol PortalWorkspaceBus: AnyObject {
 public final class PortalWorkspace: PlatformWorkspace {
     private let bus: PortalWorkspaceBus
     private let base: PlatformWorkspace
+    private let processShell: LinuxProcessShell?
 
-    public init(bus: PortalWorkspaceBus, base: PlatformWorkspace) {
+    public init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil) {
+        self.processShell = processShell
         self.bus = bus
         self.base = base
     }
@@ -25,7 +26,7 @@ public final class PortalWorkspace: PlatformWorkspace {
         }
         switch url.scheme?.lowercased() {
         case "http", "https": guard url.host?.isEmpty == false else { return false }
-        case "mailto", "tel": guard !url.path.isEmpty else { return false }
+        case "mailto", "tel": guard URLComponents(string: url.absoluteString)?.percentEncodedPath.isEmpty == false else { return false }
         default: return false
         }
         return bus.openURI(url.absoluteString)
@@ -58,13 +59,21 @@ public final class PortalWorkspace: PlatformWorkspace {
         return url.path
     }
 
-    public func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { base.runningApplication(processIdentifier: processIdentifier) }
-    public var frontmostApplication: PlatformRunningApplication? { base.frontmostApplication }
+    public func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
+        guard let shell = processShell else { return base.runningApplication(processIdentifier: processIdentifier) }
+        return LinuxRunningApplication(pid: processIdentifier, shell: shell)
+    }
+
+    public var frontmostApplication: PlatformRunningApplication? {
+        guard let shell = processShell else { return base.frontmostApplication }
+        return shell.frontmostPID.flatMap { runningApplication(processIdentifier: $0) }
+    }
+
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
     public func urlForApplication(toOpen url: URL) -> URL? { base.urlForApplication(toOpen: url) }
-    public func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
-    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
+    public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
+    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
     public func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { base.recycle(urls, completion: completion) }
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)

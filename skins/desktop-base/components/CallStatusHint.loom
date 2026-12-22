@@ -1,0 +1,12 @@
+component CallStatusHint(title, size) {
+    ZStack {
+        Rect().frame(width: size.width + 20, height: size.height + 10)
+            .cornerRadius(4).gradient(type: "shimmer", colors: ["#748391@0.2", "#ffffff@0.3", "clear"],
+                band: 320, duration: 0.7, static: true).id("statusTooltipShimmer")
+        Label(text: title, role: .textMedium, tone: .onColor).textAlign(.center)
+            .frame(width: size.width, height: size.height)
+            .id("statusTooltipText")
+    }
+    .frame(width: size.width + 20, height: size.height + 10).pixelCenter("round")
+    .backdrop(material: "dark").cornerRadius((size.height + 10) / 2, curve: "continuous").clip()
+}

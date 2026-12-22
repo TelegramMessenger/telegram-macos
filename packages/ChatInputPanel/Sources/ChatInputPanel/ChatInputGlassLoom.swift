@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import Foundation; import LoomAppKit
+import PlatformServices; import Colors; import FoundationUtils
 import TelegramTheme
 import LoomCore
 import LoomUI
@@ -14,7 +14,6 @@ public final class ChatInputRootGlassLoomHost {
     public typealias Motion = ChatInputDocumentMotion
 
     private weak var document: ChatInputDocumentHost?
-    private(set) var members: Value = .list([])
     private(set) var tint: Value
     private(set) var appearance: String
     public init(chatTheme: TelegramPresentationTheme) {
@@ -28,11 +27,11 @@ public final class ChatInputRootGlassLoomHost {
         document.scheduleSync()
     }
 
-    public static func tint(_ chatTheme: TelegramPresentationTheme) -> Value { tintValue(chatTheme.colors.background.withAlphaComponent(0.4)) }
+    public static func tint(_ chatTheme: TelegramPresentationTheme) -> Value { tintValue(chatTheme.colors.background.withAlphaComponent(0.4).cgColor) }
 
-    public static func tintValue(_ color: NSColor) -> Value {
-        let rgb = color.usingColorSpace(.sRGB) ?? color
-        return [loomD(rgb.redComponent), loomD(rgb.greenComponent), loomD(rgb.blueComponent), loomD(rgb.alphaComponent)]
+    public static func tintValue(_ color: CGColor) -> Value {
+        let rgb = CGColorSpace(name: CGColorSpace.sRGB).flatMap { color.converted(to: $0, intent: .defaultIntent, options: nil) }
+        return .list((rgb ?? color).components?.map { loomD($0) } ?? [])
     }
 
     public static func appearance(_ chatTheme: TelegramPresentationTheme) -> String {
@@ -49,14 +48,14 @@ public final class ChatInputRootGlassLoomHost {
     }
 
     private func isVisible(_ slot: Slot) -> Bool {
-        guard let list = members.asList, list.indices.contains(slot.rawValue), case let .record(entry) = list[slot.rawValue] else { return false }
+        guard let list = document?.planningRuntime.value(of: "glassRoot")?.asList, list.indices.contains(slot.rawValue), case let .record(entry) = list[slot.rawValue] else { return false }
         return entry["on"] == .bool(true)
     }
 
     func apply(_ event: String, _ input: Value) {
-        let plan = ChatInputRootPlanner.shared.resolve("composerGlass", [members, .string(event), input], document: document)
-        if let seed = plan["seed"], seed != .null { push(seed, animated: false, flushImmediately: true) }
-        if let next = plan["members"] { push(next, animated: plan["animated"] == .bool(true), flushImmediately: event == "start") }
+        guard let document else { return }
+        document.planningRuntime.handle("composerGlass", [.string(event), input])
+        document.glassChanged(immediate: event == "start")
     }
 
     func start(_ frames: [Slot: NSRect]) {
@@ -82,16 +81,16 @@ public final class ChatInputRootGlassLoomHost {
         return (view.convert(ghost.bounds, from: ghost), surface.cornerRadius)
     }
 
-    public func press(_ slot: Slot, transform: CATransform3D?, motion: LoomGlassPressMotion) {
+    func press(_ slot: Slot, transform: ChatInputPressTransform?, motion: LoomGlassPressMotion) {
         guard isVisible(slot) else { return }
         if slot == .attach { document?.pressContent(roles: ["attach", "ai"], transform: transform, motion: motion) }
         presenter?.pressGlass(id: slot.id, transform: transform, motion: motion)
     }
 
-    public func visibleFrame(_ slot: Slot, in view: NSView) -> NSRect? {
+    public func visibleFrame(_ slot: Slot, in view: PlatformHost) -> NSRect? {
         guard let presenter = self.presenter else { return nil }
         guard isVisible(slot), mergesGlass, presenter.isGlassGrouped(id: slot.id), let rect = presenter.hostedGlassFrame(id: slot.id) else { return nil }
-        return view.convert(rect, from: presenter)
+        return view.rect(rect, fromHost: presenter)
     }
 
     public var mergesGlass: Bool {
@@ -99,11 +98,5 @@ public final class ChatInputRootGlassLoomHost {
             return group.mergesGhosts
         }
         return Platform.current.glass.enabled
-    }
-
-    private func push(_ values: Value, animated: Bool, flushImmediately: Bool = false) {
-        guard values != members else { return }
-        members = values
-        inCATransaction(animated: animated) { document?.glassChanged(immediate: flushImmediately) }
     }
 }

@@ -1,5 +1,4 @@
 import Foundation
-import CoreMedia
 
 public enum MediaDecodePrefetched<Element> {
     case value(Element)
@@ -8,23 +7,23 @@ public enum MediaDecodePrefetched<Element> {
     case failed(MediaDecodeError)
 }
 
-public final class MediaDecodePrefetch<Element> {
+public final class MediaDecodePrefetch<Element, Position> {
     private let lock = NSLock()
     private let capacity: Int
     private let read: (@escaping (Result<Element?, MediaDecodeError>) -> Void) -> Void
-    private let seekInput: (CMTime, @escaping (Bool) -> Void) -> Void
+    private let seekInput: (Position, @escaping (Bool) -> Void) -> Void
     private var values: [Element] = []
     private var active = false
     private var pending = false
     private var ended = false
     private var failure: MediaDecodeError?
     private var generation: UInt64 = 0
-    private var seekTime: CMTime?
+    private var seekTime: Position?
     private var busy = MediaDecodeBackoff(initial: 0.002, maximum: 0.032)
     private var retryWork: DispatchWorkItem?
     private var retryToken: UInt64 = 0
 
-    public init(capacity: Int, read: @escaping (@escaping (Result<Element?, MediaDecodeError>) -> Void) -> Void, seek: @escaping (CMTime, @escaping (Bool) -> Void) -> Void) {
+    public init(capacity: Int, read: @escaping (@escaping (Result<Element?, MediaDecodeError>) -> Void) -> Void, seek: @escaping (Position, @escaping (Bool) -> Void) -> Void) {
         self.capacity = max(1, min(32, capacity))
         self.read = read
         self.seekInput = seek
@@ -53,7 +52,7 @@ public final class MediaDecodePrefetch<Element> {
         return result
     }
 
-    public func seek(to time: CMTime) {
+    public func seek(to time: Position) {
         lock.lock()
         guard active else { lock.unlock(); return }
         generation &+= 1

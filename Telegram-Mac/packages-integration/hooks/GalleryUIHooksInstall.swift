@@ -17,9 +17,9 @@ func installGalleryUIHooks() {
             execute(inapp: link, afterComplete: afterComplete)
         }
     }, pauseGlobalAudio: { context in
-        appAudioPlayer(context)?.pause() ?? false
+        APController.current(context)?.pause() ?? false
     }, resumeGlobalAudio: { context in
-        _ = appAudioPlayer(context)?.play()
+        _ = APController.current(context)?.play()
     })
     hooks.makeMediaPlaybackControl = {
         MediaPlaybackControlCenter()

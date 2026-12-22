@@ -1,10 +1,9 @@
-import Cocoa
+import Foundation
 import HostedRows
 import InAppSettings
 import LoomCore
 import LoomUI
 import Postbox
-import LoomAppKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -21,16 +20,8 @@ public protocol SelectColorChatPreviewContext: AnyObject {
     var getGradientOffsetRect: () -> NSRect { get set }
 }
 
-public protocol SelectColorEntertainmentInteractions: AnyObject {
-    var sendAnimatedEmoji: (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void { get set }
-}
-
 private final class SelectColorPlaceholderChatPreviewContext: SelectColorChatPreviewContext {
     var getGradientOffsetRect: () -> NSRect = { .zero }
-}
-
-private final class SelectColorPlaceholderEntertainmentInteractions: SelectColorEntertainmentInteractions {
-    var sendAnimatedEmoji: (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void = { _, _, _, _, _ in }
 }
 
 private final class SelectColorPlaceholderGiftCards: SelectColorGiftCards {
@@ -44,7 +35,6 @@ private final class SelectColorPlaceholderGiftCards: SelectColorGiftCards {
 public struct SelectColorHooks {
     public let makeChatPreviewItem: (NSSize, SelectColorChatPreviewContext, Message, TelegramPresentationTheme) -> HostedRowItem
     public let makeSelectColorPreviewContext: (any AccountContextProtocol, ChatLocation, Bool, Bool, Bool) -> SelectColorChatPreviewContext
-    public let makeEntertainmentInteractions: (EntertainmentState, PeerId) -> SelectColorEntertainmentInteractions
     public var makeGiftCards: (any AccountContextProtocol, LoomImageSource?) -> any SelectColorGiftCards = { _, fallback in
         SelectColorPlaceholderGiftCards(fallback: fallback)
     }
@@ -57,12 +47,10 @@ public struct SelectColorHooks {
 
     public init(
         makeChatPreviewItem: @escaping (NSSize, SelectColorChatPreviewContext, Message, TelegramPresentationTheme) -> HostedRowItem,
-        makeSelectColorPreviewContext: @escaping (any AccountContextProtocol, ChatLocation, Bool, Bool, Bool) -> SelectColorChatPreviewContext,
-        makeEntertainmentInteractions: @escaping (EntertainmentState, PeerId) -> SelectColorEntertainmentInteractions
+        makeSelectColorPreviewContext: @escaping (any AccountContextProtocol, ChatLocation, Bool, Bool, Bool) -> SelectColorChatPreviewContext
     ) {
         self.makeChatPreviewItem = makeChatPreviewItem
         self.makeSelectColorPreviewContext = makeSelectColorPreviewContext
-        self.makeEntertainmentInteractions = makeEntertainmentInteractions
     }
 
     private static var _shared: SelectColorHooks?
@@ -86,13 +74,6 @@ public struct SelectColorHooks {
         },
         makeSelectColorPreviewContext: { _, _, _, _, _ in
             SelectColorPlaceholderChatPreviewContext()
-        },
-        makeEntertainmentInteractions: { _, _ in
-            SelectColorPlaceholderEntertainmentInteractions()
         }
     )
-}
-
-public extension AppAction where Input == (Int64?, NSColor?, SelectColorEntertainmentInteractions, ChatLocation), Output == LoomScreenHost? {
-    static var selectColorMakeEmojisController: Self { .init("selectColor.makeEmojisController") }
 }

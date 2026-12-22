@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatDrawnRows
 import ChatHistoryModel
 import InputDataUI
@@ -6,7 +6,7 @@ import LoomCore
 import LoomUI
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import PlatformServices; import FoundationUtils
 
 extension ChatHistoryEntry.TopicType {
     public var title: String {
@@ -39,7 +39,7 @@ final class ChatLoomHistoryTopicMount {
     private var spans: Value = .list([])
     private var published: Value = .null
     private var allowsBlur = false
-    private var tint: NSColor { floating && allowsBlur ? item.presentation.colors.text : item.color }
+    private var tint: PlatformColor { floating && allowsBlur ? item.presentation.colors.text : item.color }
 
     var view: LoomView { screen.view }
 

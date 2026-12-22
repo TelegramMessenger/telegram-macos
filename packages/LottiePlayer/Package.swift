@@ -2,6 +2,12 @@
 
 import PackageDescription
 
+let frameStorage: [Target] = [
+    .target(name: "LottieFrameStorage"),
+    .testTarget(name: "LottieFrameStorageTests", dependencies: ["LottieFrameStorage"]),
+]
+
+#if os(macOS)
 let package = Package(
     name: "LottiePlayer",
     platforms: [.macOS(.v10_13)],
@@ -12,16 +18,17 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(path: "../ApiCredentials"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
-        .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
+        .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
-    targets: [
+    targets: frameStorage + [
         .target(
             name: "LottiePlayer",
             dependencies: [
+                "LottieFrameStorage",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
-                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
+                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources/LottiePlayer"),
         .testTarget(
@@ -33,3 +40,6 @@ let package = Package(
             path: "Tests/LottiePlayerTests"),
     ]
 )
+#else
+let package = Package(name: "LottiePlayer", targets: frameStorage)
+#endif

@@ -8,7 +8,6 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import Svg
 
 public func installAttachMenuBot(context: any AccountContextProtocol, peer: Peer, analyticsContext: AnalyticsContext?, completion: @escaping (Bool) -> Void) {
     let origin = analyticsContext.map {

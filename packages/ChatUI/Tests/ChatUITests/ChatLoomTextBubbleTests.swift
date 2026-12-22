@@ -29,7 +29,7 @@ final class ChatLoomTextBubbleTests: XCTestCase {
     override func setUp() { super.setUp(); UITestBootstrap.install() }
 
     private func text(_ string: String, width: CGFloat = 200, extra: [NSAttributedString.Key: Any] = [:]) -> TelegramTextLayout {
-        var attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]
+        var attrs: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]
         attrs.merge(extra) { _, added in added }
         return TelegramTextLayout(NSAttributedString(string: string, attributes: attrs), width: width)
     }
@@ -122,7 +122,7 @@ final class ChatLoomTextBubbleTests: XCTestCase {
             XCTAssertTrue(scope.presentation(key: 7, revision: 1) == prev.value && scope.presentation(key: 7, revision: 2) == next.value)
             XCTAssertTrue(Set(prev.registrations.map(\.gen)).isDisjoint(with: next.registrations.map(\.gen)) && next.registrations.count == 2)
             guard case let .record(record) = next.value, case let .list(spans) = record["text"], case let .record(span) = spans.first else { return XCTFail("Missing span") }
-            XCTAssertTrue(record["x"] == .double(35) && record["edit"] == .null && span["host"]?.asString == next.registrations[0].id)
+            XCTAssertTrue(record["x"] == .double(35) && record["edit"] == nil && span["host"]?.asString == next.registrations[0].id)
             if measures {
                 XCTAssertTrue(scope.starts == [7: 1] && scope.attempts == [7: 2] && scope.stagedAttempts == 1 && scope.admissions == 2 && scope.peakCount == prevCount + 2)
             }
@@ -296,14 +296,14 @@ final class ChatLoomTextBubbleTests: XCTestCase {
     func testTranslationFadesUnmatchedQuoteAtItsOwnFrame() throws {
         let mask = try image(), quoteText = "Fields of Silence\nIsle of Prayer"
         func original(opening: String?, width: CGFloat) -> ChatLoomTextBubble {
-            let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: .red, secondary: nil, tertiary: nil))
+            let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: NSColor.red.cgColor, secondary: nil, tertiary: nil))
             let layouts = (opening.map { [text($0)] } ?? []) + [text(quoteText, width: width, extra: [TextInputAttributes.quote: quote]), text("Closing remarks")]
             let whole = NSMutableAttributedString()
             for layout in layouts {
                 if whole.length > 0 { whole.append(NSAttributedString(string: "\n", attributes: layout.attributedString.attributes(at: 0, effectiveRange: nil).filter { $0.key != TextInputAttributes.quote })) }
                 whole.append(layout.attributedString)
             }
-            let folded = ChatLoomFoldedText(string: whole, revealed: [], interactions: TextViewInteractions(), strokeLinks: false, spoilerColor: nil, mayItems: true, selectText: .blue, width: width)
+            let folded = ChatLoomFoldedText(string: whole, revealed: [], interactions: TextViewInteractions(), strokeLinks: false, spoilerColor: nil, mayItems: true, selectText: PlatformColor(0x0000ff), width: width)
             let parts = folded.blocks.map { ChatLoomTextBubble.Text($0.text, drawingSize: $0.text.layoutSize, origin: CGPoint(x: 28, y: 8 + $0.y), fold: $0.fold) }
             var result = ChatLoomTextBubble(backdrop: bubble(layouts[0], mask: mask, edited: false).backdrop, body: parts[0], time: nil, edit: nil, state: nil, read: nil)
             result.extras.parts = parts.dropFirst().enumerated().map { .init(suffix: "t\($0 + 1)", text: $1) }
@@ -363,7 +363,7 @@ final class ChatLoomTextBubbleTests: XCTestCase {
         XCTAssertTrue(ChatLoomHostTextFeatures(list: "spoilers, emoji") == [.spoilers, .emoji] && ChatLoomHostTextFeatures(list: ChatLoomHostTextFeatures.all.list) == .all && ChatLoomHostTextFeatures(list: "nope") == [])
         XCTAssertTrue(ChatLoomDrawnAudio.Kind.allCases.allSatisfy { !$0.family.isEmpty })
 
-        let base: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]
+        let base: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]
         let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: .black, secondary: nil, tertiary: nil))
         let attrCases: [([NSAttributedString.Key: Any], ChatLoomBubbleFamilies)] = [
             ([:], []), ([.link: LinkValue()], .links), ([TextInputAttributes.bold: true as NSNumber], .entities),
@@ -385,7 +385,7 @@ final class ChatLoomTextBubbleTests: XCTestCase {
         candidate.fillMode = ChatLoomTextBubble.viewportFill(width: 600, height: 800)
         candidate.extras.parts = [.init(suffix: "n", text: .init(name, drawingSize: name.layoutSize, origin: CGPoint(x: 28, y: 6))), .init(suffix: "rh", text: .init(header, drawingSize: header.layoutSize, origin: CGPoint(x: 36, y: 22)))]
         candidate.extras.marks = [.init(image: icon, frame: CGRect(x: 90, y: 30, width: 12, height: 10))]
-        candidate.extras.boxes = [.init(frame: CGRect(x: 28, y: 20, width: 100, height: 38), color: .systemBlue.withAlphaComponent(0.1), radius: 5, bar: ChatLoomReplyBar(colors: PeerNameColors.Colors(main: .systemBlue, secondary: nil, tertiary: nil), frame: CGRect(x: 0, y: 0, width: 3, height: 38)))]
+        candidate.extras.boxes = [.init(frame: CGRect(x: 28, y: 20, width: 100, height: 38), color: PlatformColor(.systemBlue).withAlphaComponent(0.1), radius: 5, bar: ChatLoomReplyBar(colors: PeerNameColors.Colors(main: PlatformColor(.systemBlue), secondary: nil, tertiary: nil), frame: CGRect(x: 0, y: 0, width: 3, height: 38)))]
         candidate.extras.shimmer = .init(image: icon, frame: CGRect(x: 20, y: 10, width: 80, height: 12))
         candidate.families = [.links, .entities, .gradient, .groups, .headers]
 
@@ -404,10 +404,10 @@ final class ChatLoomTextBubbleTests: XCTestCase {
         let listScope = ChatLoomDrawnRows(textOffset: 0)
         listScope.begin(listToken, key: 1, revision: 1, palette: palette, candidate: .bubble(ChatLoomTextBubble(backdrop: backdrop, body: .init(name, drawingSize: name.layoutSize, origin: .zero), time: nil, edit: nil, state: .init(image: icon, frame: CGRect(x: 210, y: 16, width: 16, height: 16)), read: nil, isList: true)))
         guard case let .record(listRec) = listScope.registration(for: 1)?.value else { return XCTFail("Missing list row") }
-        XCTAssertTrue(listRec["list"] == .bool(true) && listRec["fill"] == .null && listScope.images.count == 1)
+        XCTAssertTrue(listRec["list"] == .bool(true) && listRec["fill"] == nil && listScope.images.count == 1)
         listScope.end(listToken)
 
-        let blue = NSColor(srgbRed: 0, green: 0.48, blue: 1, alpha: 1), red = NSColor(srgbRed: 1, green: 0.23, blue: 0.19, alpha: 1), barFrame = CGRect(x: 0, y: 2, width: 3, height: 38)
+        let blue = PlatformColor(red: 0, green: 0.48, blue: 1, alpha: 1), red = PlatformColor(red: 1, green: 0.23, blue: 0.19, alpha: 1), barFrame = CGRect(x: 0, y: 2, width: 3, height: 38)
         let dashed = try XCTUnwrap(ChatLoomReplyBar(colors: PeerNameColors.Colors(main: blue, secondary: red, tertiary: blue), frame: barFrame))
         XCTAssertTrue(!dashed.monochrome && dashed.secondary == ChatLoomTextBubble.color(red))
         XCTAssertTrue(try XCTUnwrap(ChatLoomReplyBar(colors: PeerNameColors.Colors(main: blue, secondary: blue.withAlphaComponent(0.2), tertiary: nil), frame: barFrame)).monochrome)

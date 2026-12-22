@@ -5,6 +5,8 @@ meta width = 340
 meta height = 300
 meta analytics = "chat.dice_stake"
 meta returnKey = "primary"
+meta host = "ChatUI.DiceStakeImages"
+requires account
 
 import account
 import format

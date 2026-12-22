@@ -27,13 +27,6 @@ final class EditablePhotoTests: XCTestCase {
         return rt
     }
 
-    private func absolute(_ e: Element) -> CGRect {
-        var r = e.frame
-        var p = e.parent
-        while let x = p { r = r.offsetBy(dx: x.frame.minX, dy: x.frame.minY); p = x.parent }
-        return r
-    }
-
     private func all(_ rt: LoomRuntime, _ match: (Element) -> Bool) -> [Element] {
         var out: [Element] = []
         rt.root.forEachDescendant { if match($0) { out.append($0) } }

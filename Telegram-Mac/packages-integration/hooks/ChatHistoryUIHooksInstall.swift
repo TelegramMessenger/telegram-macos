@@ -1,4 +1,4 @@
-import Cocoa
+import LoomCore; import Cocoa
 import InstantPageRendering
 import AppAnalytics
 import LoomAppKit; import FoundationUtils
@@ -97,8 +97,6 @@ private func makeChatHistoryWalletHooks() -> Any? {
             let transaction = chatWalletTransaction(walletContext, data: data, timestamp: timestamp)
             LoomScreens.present("wallet.transaction", context: context, state: ["fromChat": true, "decrypt": .bool(decryptComment)],
                                 native: ["wallet": walletContext, "subject": WalletTransactionSubject.transaction(transaction)], source: source)
-        }, makeCardView: { frame in
-            return WalletChatCardView(frame: frame)
         }, resolveTonAddress: { context, walletContext, address in
             return walletTonAddressActions(context: context, environment: makeAppWalletUIEnvironment(context.concrete), walletContext: walletContext as! WalletContext, address: address)
             |> map { actions in
@@ -235,7 +233,7 @@ func installChatHistoryUIHooks() {
               range.location <= length, range.length <= length - range.location else { return [] }
         let themeKeys = generateSyntaxThemeParams(theme, bubbled: bubbled, isIncoming: isIncoming)
         let code = (text as NSString).substring(with: range)
-        let theme = SyntaxterTheme(dark: isDark, textColor: textColor, textFont: .code(fontSize), italicFont: .italicMonospace(fontSize), mediumFont: .semiboldMonospace(fontSize), themeKeys: themeKeys)
+        let theme = SyntaxterTheme(dark: isDark, textColor: textColor, textFont: LoomFont.code(fontSize), italicFont: LoomFont.italicMonospace(fontSize), mediumFont: LoomFont.semiboldMonospace(fontSize), themeKeys: themeKeys)
         let cachedData: CodeSyntaxResult?
         if let messageId = message?.id {
             let key = CodeSyntaxKey(messageId: messageId, range: range, language: language, code: code, theme: .init(dark: theme.dark, textColor: theme.textColor, textFont: theme.textFont, italicFont: theme.italicFont, mediumFont: theme.mediumFont))
@@ -244,7 +242,7 @@ func installChatHistoryUIHooks() {
         } else {
             cachedData = .init(highlight: CodeSyntax.cachedSyntax(code: code, language: language, theme: theme))
         }
-        var parts: [(range: NSRange, color: NSColor)] = []
+        var parts: [(range: NSRange, color: PlatformColor)] = []
         if let highlight = cachedData?.highlight {
             CodeSyntax.apply(highlight, to: text, offset: range.location) { part, color in
                 parts.append((part, color))
@@ -270,7 +268,8 @@ func installChatHistoryUIHooks() {
     },
     participantModerationMenuItems: channelParticipantModerationMenuItems(context:channel:member:participant:),
     showFragmentAdsInfo: { context, message, interactions, source in
-        LoomScreens.present("monetization.fragment_ads_info", context: context, native: ["message": message as Any, "interaction": interactions as Any], source: source)
+        let menu = message.flatMap { message in interactions.map { SponsoredAdMenu(context: context, message: message, interactions: $0) } }
+        LoomScreens.present("monetization.fragment_ads_info", context: context, native: ["hasAdMenu": menu != nil, "adMenu": menu as Any], source: source)
     }, showTranslateModal: { context, from, toLang, text, entities, source, onToneChanged, translateEntireChat, analyticsContext in
         let options: (canBreak: Bool, rich: Bool, page: InstantPage?, entities: [MessageTextEntity])
         switch source {
@@ -283,7 +282,7 @@ func installChatHistoryUIHooks() {
                             native: ["entities": options.entities, "messageId": source.messageId as Any, "richMessagePage": options.page as Any, "onToneChanged": onToneChanged as Any, "translateEntireChat": translateEntireChat as Any, "analyticsContext": analyticsContext])
     },
     makeDownloadSearch: { context in
-        context.bindings.mainViewController.makeDownloadSearch()
+        context.bindings.mainViewController?.makeDownloadSearch()
     }, makeForwardMessagesObject: { context, messages, album, getMessages, analyticsContext in
         return ForwardMessagesObject(context.concrete, messages: messages, album: album, getMessages: getMessages, analyticsContext: analyticsContext)
     },
@@ -357,7 +356,6 @@ func installChatHistoryUIHooks() {
 
 @available(macOS 10.15, *)
 extension WalletChatCardView: @retroactive ChatWalletCardView {
-    public var slot: LoomViewSlot { LoomViewSlot(view) }
     public func acceptTransferDiamond(_ slot: LoomViewSlot) {
         if let diamond = slot.owner as? InteractiveDiamondView { acceptTransferDiamond(diamond) }
     }

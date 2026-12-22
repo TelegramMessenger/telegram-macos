@@ -1,4 +1,3 @@
-import LoomAppKit
 import Postbox
 import SwiftSignalKit
 import FeatureNavigation
@@ -44,7 +43,7 @@ extension ChatController {
                         return
                     }
                     guard selectionAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-                    if let image = image {
+                    if let image = image?.cgImage {
                         journey?.preparing()
                         let preparedAction = self.chatInteraction.captureDeferredSendAction()
                         let signal = putToTemp(image: image) |> deliverOnMainQueue

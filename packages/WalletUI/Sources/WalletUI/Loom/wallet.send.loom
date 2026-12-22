@@ -12,7 +12,10 @@ meta returnKey = "primary"
 meta sensitive = true
 meta headerContentInset = 56
 meta activePageChrome = true
+requires account
 
+import walletDraft
+import walletTheme
 import ui
 import app
 import walletAmount

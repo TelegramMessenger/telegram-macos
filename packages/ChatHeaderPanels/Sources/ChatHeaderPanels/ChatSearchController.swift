@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import ChatCore
 import InlineStickerLayer
 import LoomUI
@@ -18,7 +18,7 @@ struct ChatSearchControllerButton: Equatable {
     let id: String
     var hidden: Bool = false
     var enabled: Bool = true
-    var image: CGImage?
+    var image: LoomPixelImage?
 
     var width: CGFloat {
         image?.backingSize.width ?? 0
@@ -78,7 +78,7 @@ final class ChatSearchController {
         self.width = width
         self.chatInteraction = ChatInteraction(chatLocation: chatInteraction.chatLocation, context: chatInteraction.interactionContext, mode: chatInteraction.mode)
         self.chatInteraction.inheritedAnalyticsContext = origin
-        self.chatInteraction.update({ $0.updatedPeer({ _ in chatInteraction.presentation.peer }) })
+        self.chatInteraction.update { $0.updatingHeader { $0.peer = chatInteraction.presentation.peer } }
         self.inputContextHelper = ChatHeaderPanelsHooks.shared.makeSearchInputContextHelper(self.chatInteraction)
 
         if let initialString {
@@ -86,21 +86,16 @@ final class ChatSearchController {
             query.set(SearchStateQuery(initialString, nil))
         }
 
-        inputContextHelper.onSearchMessageSelected = { [weak self] message in
-            self?.inputInteraction.update { state in
-                if let index = state.messages.0.firstIndex(where: { $0.id == message.id }) {
-                    state.selectedIndex = index
-                }
-            }
-        }
         self.chatInteraction.movePeerToInput = { [weak self] peer in
             self?.inputInteraction.update { $0.peerId = peer.id }
             self?.searchView.completeToken(peer.compactDisplayTitle)
         }
         self.chatInteraction.focusMessageId = { [weak self] fromId, messageId, state in
-            self?.parentInteractions.focusMessageId(fromId, messageId, state)
-            self?.inputInteraction.update { $0.selectedIndex = $0.messages.0.firstIndex { $0.id == messageId.messageId } ?? -1 }
-            _ = self?.searchView.window?.makeFirstResponder(nil)
+            guard let self else { return }
+            let results = self.inputInteraction.state.messages.0, index = results.firstIndex { $0.id == messageId.messageId }
+            if let index { self.interactions.jump(results[index], state) } else { self.parentInteractions.focusMessageId(fromId, messageId, state) }
+            self.inputInteraction.update { $0.selectedIndex = index ?? -1 }
+            _ = self.searchView.window?.makeFirstResponder(nil)
         }
 
         initialize(state)
@@ -225,7 +220,7 @@ final class ChatSearchController {
                 if let index = page?["index"]?.asInt { state.selectedIndex = index }
             }
             if page?["jump"]?.isTruthy == true, let first = messages.0.first {
-                self.interactions.jump(first)
+                self.interactions.jump(first, nil)
             }
             self.parentInteractions.loadingMessage.set(.single(false))
         }))
@@ -376,7 +371,7 @@ final class ChatSearchController {
         }
         _ = searchView.window?.makeFirstResponder(nil)
         if let currentMessage = inputInteraction.currentMessage {
-            interactions.jump(currentMessage)
+            interactions.jump(currentMessage, nil)
         }
     }
 

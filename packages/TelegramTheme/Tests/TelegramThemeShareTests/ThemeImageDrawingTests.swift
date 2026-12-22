@@ -29,7 +29,7 @@ final class ThemeImageDrawingTests: XCTestCase {
     private static func makeMask(_ size: CGSize) -> CGImage {
         LoomRaster.image(in: size.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { ctx in
             ctx.clear(size.bounds)
-            ctx.setFillColor(NSColor.white.cgColor)
+            ctx.setFillColor(PlatformColor.white.cgColor)
             ctx.fill(size.bounds.insetBy(dx: 3, dy: 3))
         })!
     }
@@ -57,7 +57,7 @@ final class ThemeImageDrawingTests: XCTestCase {
             let size = CGSize(width: 20, height: 20)
             let icon = LoomRaster.image(in: size.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { context in
                 context.clear(size.bounds)
-                context.setFillColor(NSColor.white.cgColor)
+                context.setFillColor(PlatformColor.white.cgColor)
                 context.fillEllipse(in: CGRect(x: 2, y: 4, width: 10, height: 7))
             })!
             let expected = LoomRaster.image(in: size.bounds, scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { context in
@@ -120,11 +120,11 @@ final class ThemeImageDrawingTests: XCTestCase {
 
                 let patternExpected = LoomRaster.image(in: mask.size.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [size = mask.size] ctx in
                     ctx.clear(size.bounds)
-                    ctx.setFillColor(NSColor.black.cgColor)
+                    ctx.setFillColor(PlatformColor.black.cgColor)
                     ctx.fill(size.bounds)
                     ctx.clip(to: size.bounds, mask: mask)
                     ctx.clear(size.bounds)
-                    ctx.setFillColor(NSColor.black.withAlphaComponent(0.5).cgColor)
+                    ctx.setFillColor(PlatformColor.black.withAlphaComponent(0.5).cgColor)
                     ctx.fill(size.bounds)
                 })!
                 let patternActual = generateDarkPatternMask(mask, intensity: 0.5)

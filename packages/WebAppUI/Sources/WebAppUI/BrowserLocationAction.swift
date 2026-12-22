@@ -1,5 +1,5 @@
-import CoreLocation
 import Foundation
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
@@ -91,7 +91,7 @@ final class BrowserLocationAction {
             }, empty: { [weak self] in self?.finish(["available": false]) })
         }
 
-        private func validatePermission(_ location: CLLocation) {
+        private func validatePermission(_ location: PlatformLocationFix) {
             startStep(.validating, signal: {
                 webAppPermissionsState(context: self.context, peerId: self.bot.id) |> take(1) |> deliverOnMainQueue
             }, next: { [weak self] state in
@@ -144,30 +144,20 @@ final class BrowserLocationAction {
         }?.start()
     }
 
-    static func locationData(_ location: CLLocation) -> [String: Any] {
-        guard CLLocationCoordinate2DIsValid(location.coordinate), location.horizontalAccuracy.isFinite, location.horizontalAccuracy >= 0 else {
-            return ["available": false]
-        }
-        let nonnegative: (Double) -> Any = { $0.isFinite && $0 >= 0 ? $0 as Any : NSNull() }
-        var data: [String: Any] = [
+    static func locationData(_ location: PlatformLocationFix) -> [String: Any] {
+        let known: (Double?) -> Any = { $0.map { $0 as Any } ?? NSNull() }
+        return [
             "available": true,
-            "latitude": location.coordinate.latitude,
-            "longitude": location.coordinate.longitude,
-            "altitude": location.verticalAccuracy.isFinite && location.verticalAccuracy >= 0 && location.altitude.isFinite ? location.altitude as Any : NSNull(),
-            "course": location.course < 360 ? nonnegative(location.course) : NSNull(),
-            "speed": nonnegative(location.speed),
-            "horizontal_accuracy": nonnegative(location.horizontalAccuracy),
-            "vertical_accuracy": nonnegative(location.verticalAccuracy),
-            "course_accuracy": NSNull(),
-            "speed_accuracy": NSNull()
+            "latitude": location.latitude,
+            "longitude": location.longitude,
+            "altitude": known(location.altitude),
+            "course": known(location.course),
+            "speed": known(location.speed),
+            "horizontal_accuracy": location.accuracy,
+            "vertical_accuracy": known(location.altitudeAccuracy),
+            "course_accuracy": known(location.courseAccuracy),
+            "speed_accuracy": known(location.speedAccuracy)
         ]
-        if #available(macOS 10.15.4, *), location.course >= 0 && location.course < 360 {
-            data["course_accuracy"] = nonnegative(location.courseAccuracy)
-        }
-        if #available(macOS 10.15, *), location.speed.isFinite && location.speed >= 0 {
-            data["speed_accuracy"] = nonnegative(location.speedAccuracy)
-        }
-        return data
     }
 
     deinit {

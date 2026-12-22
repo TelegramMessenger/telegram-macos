@@ -1,6 +1,6 @@
-import ChatCore
+import ChatCore; import PlatformServices
 import ImageDecodeXPC
-import Cocoa
+import Foundation
 import AppAnalytics
 import TelegramCore
 import CurrencyFormat
@@ -74,7 +74,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     private var agentOperationInProgress = false
 
 
-    private func rowMorphSource(_ stableIndex: Int) -> (() -> NSView?) {
+    private func rowMorphSource(_ stableIndex: Int) -> (() -> PlatformHost?) {
         return { [weak self] in
             self?.getController?()?.surface.list.peerInfoEditMorphSource(stableId: stableIndex.hashValue)
         }
@@ -123,7 +123,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
               let settings = (state as? UserInfoState)?.agentState?.settings,
               let provider = settings.activeProvider, settings.keys.contains(where: { $0.provider == provider }),
               mode == "model" || (mode == "effort" && settings.effortSupported) else { return }
-        LoomScreens.present("peerinfo.agentpicker", context: context, state: ["mode": .string(mode), "providerId": .string(provider)])
+        LoomScreens.present("peerinfo.agentpicker", context: context, state: ["mode": .string(mode), "providerId": .string(provider)],
+            native: mode == "effort" ? ["title": L.agent.pickerControllerReasoningEffort] : [:])
     }
 
     func reloadAgentConnections() { agentSettings?.reload() }
@@ -179,7 +180,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     } else {
                         initialAction = nil
                     }
-                    if let chat = PeerInfoUIHooks.shared.makeChatAdditionController(context, peer.id, nil, initialAction) {
+                    if let chat = (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64())), "additional": .bool(true)], native: ["action": initialAction as Any]) as? LoomScreenController) {
                         self?.pushViewController(chat)
                     }
                 }
@@ -261,8 +262,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
     
     func openTonBalance() {
-        if let revenueContext = getTonContext?() {
-            pushLoomScreen("monetization.revenue", native: ["peerId": peerId, "onlyTonContext": revenueContext])
+        if getTonContext?() != nil {
+            pushLoomScreen("monetization.revenue", native: ["revenuePeerId": peerId, "onlyTon": true])
         }
     }
     
@@ -415,8 +416,9 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
               let view = controller.peerView.with({ $0 }), view.peerIsContact, let user = peerViewMainPeer(view) as? TelegramUser else { return controller.update(with: .Edit) }
         let cached = view.cachedData as? CachedUserData
         guard let modal = LoomScreens.modal("peerinfo.contact", context: context, state: [
-            "peerId": .string(String(user.id.toInt64())), "phone": .string(user.phone ?? ""), "birthday": .bool(cached?.birthday != nil),
-            "draft": PeerInfoEditEditing.namesDraft(.init(editingFirstName: user.firstName, editingLastName: user.lastName, editingNotes: cached?.note)),
+            "peerId": .string(String(user.id.toInt64())), "phone": .string(user.phone ?? ""),
+            "first": .string(user.firstName ?? ""), "last": .string(user.lastName ?? ""), "note": .string(cached?.note?.text ?? ""),
+            "entities": LoomRichText.records(cached?.note?.entities ?? []), "birthday": .bool(cached?.birthday != nil),
             "paid": .bool(user.sendPaidMessageStars != nil), "personalPhoto": .bool(user.photo.contains(where: \.isPersonal)), "profilePhoto": .bool(cached?.photo != nil)
         ]) else { return controller.update(with: .Edit) }
         modal.screen.libraries = contactLibraries
@@ -478,7 +480,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
     
     func openPersonalChannel(_ item: UserInfoPersonalChannel) {
-        if let chat = PeerInfoUIHooks.shared.makeChatAdditionController(context, item.peer.id, nil, nil) {
+        if let chat = (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(item.peer.id.toInt64())), "additional": .bool(true)]) as? LoomScreenController) {
             self.pushViewController(chat)
         }
     }
@@ -569,7 +571,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     
     func botSearch() {
         confirmLockdownChatNavigation(context: context, peerId: peerId) { [weak self] in
-            guard let self, let controller = PeerInfoUIHooks.shared.makeChatAdditionController(self.context, self.peerId, nil, nil) else { return }
+            guard let self, let controller = (LoomScreens.controller("chat.screen", context: self.context, state: ["peerId": .int(Int(self.peerId.toInt64())), "additional": .bool(true)]) as? LoomScreenController) else { return }
             self.pushViewController(controller)
             PeerInfoUIHooks.shared.openChatSearch(controller)
         }
@@ -614,7 +616,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                 if let peerId = peerId {
                     confirmLockdownChat(context: strongSelf.context, peerId: strongSelf.peerId, scope: .extended) { [weak strongSelf] in
                         guard let strongSelf else { return }
-                        if let chat = PeerInfoUIHooks.shared.makeChatController(strongSelf.context, peerId, nil) {
+                        if let chat = LoomScreens.controller("chat.screen", context: strongSelf.context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController {
                             strongSelf.pushViewController(chat)
                         }
                     }
@@ -679,7 +681,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
 
     func openRestartedBot(peer: Peer, _ blocked: Bool, _ isBot: Bool) {
-        if !blocked && isBot, let chat = PeerInfoUIHooks.shared.makeChatController(context, peer.id, ChatInitialAction.start(parameter: "", behavior: .automatic)) {
+        if !blocked && isBot, let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))], native: ["action": ChatInitialAction.start(parameter: "", behavior: .automatic) as Any]) as? LoomScreenController {
             pushViewController(chat)
         }
     }
@@ -702,11 +704,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
     
     func suggestBirthday() {
-        let context = self.context
-        let notice = self.notice
-        let peerId = self.peerId
-        let pendingWork = PeerInfoWork.current
-        guard let controller = (AppActions.perform(.featureMakeCalendarController, context, (Date(), 1900, true, 310, { date in
+        let context = self.context, notice = self.notice, peerId = self.peerId, pendingWork = PeerInfoWork.current
+        let select: (Date) -> Void = { date in
             _ = peerInfoWork(context.engine.peers.suggestBirthday(peerId: peerId, birthday: date.birthday), work: pendingWork, window: context.window).startStandalone(error: { error in
                 switch error {
                 case .generic:
@@ -715,23 +714,33 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             }, completed: {
                 notice("birthdaySuggested", [])
             })
-        })) ?? nil) as? ModalPresentable else { return }
-        _ = LoomModalMorphContext.withSource(rowMorphSource(145)) { LoomScreens.present(controller, for: context.window) }
+        }
+        _ = LoomModalMorphContext.withSource(rowMorphSource(145)) {
+            LoomScreens.open("calendar.picker", context: context, state: ["height": 310, "lowYear": 1900, "canBeNoYear": true]) { result in
+                if let seconds = result.asDouble { DispatchQueue.main.async { select(Date(timeIntervalSince1970: seconds)) } }
+            }
+        }
     }
     
-    func updateContactPhoto(_ custom: NSImage?, event: NSEvent?, type: SetPhotoType) {
+    func updateContactPhoto(_ custom: LoomPixelImage?, event: PlatformInputEvent?, type: SetPhotoType) {
         let context = self.context
         let peerId = self.peerId
         let isEditableBot = peer?.botInfo?.flags.contains(.canEdit) == true
         let prompt = L.userInfo.setPhotoInfo(peer?.compactDisplayTitle ?? "")
 
         let confirm: PeerInfoAvatarConfirmation = { url, apply in
-            LoomScreens.present("peerinfo.photoconfirm", context: context, state: ["peerId": .string(String(peerId.toInt64())), "setPhoto": .bool(type == .set)], native: ["thumb": url], onResult: { _ in apply() })
+            let picked = LoomPickedImages(limit: 1), subscription = MetaDisposable()
+            guard let modal = LoomScreens.modal("peerinfo.photoconfirm", context: context, state: ["setPhoto": .bool(type == .set)], native: ["peerId": peerId, "images": picked],
+                onResult: { _ in apply() }, onClose: subscription.dispose) else { return }
+            subscription.set((url |> distinctUntilChanged |> mapToSignal { isolatedImageSignal($0) } |> deliverOnMainQueue).start(next: { [weak modal] image in
+                modal?.screen.set("proposed", .string(image.map { picked.add($0) } ?? ""))
+            }))
+            LoomScreens.present(modal, for: context.window)
         }
         let confirmFromMenu: PeerInfoAvatarConfirmation = { url, apply in
             if isEditableBot { apply() } else { confirm(url, apply) }
         }
-        func photoEditor(confirmation: @escaping PeerInfoAvatarConfirmation) -> (Signal<NSImage, NoError>) -> Void {
+        func photoEditor(confirmation: @escaping PeerInfoAvatarConfirmation) -> (Signal<LoomPixelImage, NoError>) -> Void {
             peerInfoAvatarPhotoEditor(owner: self, context: context, confirm: confirmation, removesTemporaryFile: false) { owner, url in
                 DispatchQueue.main.async { [weak owner] in owner?.uploadContactAvatar(.photo(url.path), type: type) }
             }
@@ -748,7 +757,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             photoEditor(confirmation: confirmFromMenu)(.single(custom))
             return
         }
-        if let event, let anchor = event.window?.contentView {
+        if let event, let anchor = event.hostWindow?.contentHost {
             let select = picker(confirmation: confirmFromMenu)
             LoomMenuHost.show("peer.info.avatar.menu", bundle: .module, data: ["mode": .string("contact")], event: event, for: anchor, account: context) { id in
                 if id == "select" { select() }
@@ -775,8 +784,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             self?.updatePhotoDisposable.set(nil)
             clearUpload()
         }
-        func preview(_ image: NSImage?, progress: Float) {
-            update { $0.updatingPhotoState = .init(progress: progress, image: image?._cgImage, cancel: cancel) }
+        func preview(_ image: LoomPixelImage?, progress: Float) {
+            update { $0.updatingPhotoState = .init(progress: progress, image: image, cancel: cancel) }
         }
 
         let context = self.context
@@ -904,7 +913,7 @@ final class UnofficialWarningItem: PeerInfoRowItem {
         return text.isEmpty ? nil : String.spokenLabel(text)
     }
 
-    override var accessibilityRole: NSAccessibility.Role? { .staticText }
+    override var accessibilityRole: PlatformAccessibilityRole? { .staticText }
 
     override var accessibilityIncludesChildren: Bool { false }
 }
@@ -972,7 +981,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
 
     private static func peerLinkSpan<C: AccountContextProtocol>(_ title: String, peerId: PeerId, arguments: PeerInfoArguments<C>) -> LoomCoreTextBackend.Label.Span {
         let link = ChatHistoryLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: false, postId: nil, callback: { peerId, _, _, _ in arguments.peerInfo(peerId) })
-        var span = LoomCoreTextBackend.Label.Span(title, font: .normal(.text), color: link == nil ? theme.colors.accent : presentation.colors.link)
+        var span = LoomCoreTextBackend.Label.Span(title, font: .normal(.text), color: (link == nil ? theme.colors.accent : presentation.colors.link).cgColor)
         span.linkValue = link
         return span
     }
@@ -1077,18 +1086,18 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
             }), viewType: viewType)
         case let .botInviteAttribution(isOwner, peer):
             let text = isOwner ? L.userInfo.entriesCurrentBotOwner : L.userInfo.entriesInvitedBy
-            var spans: [LoomCoreTextBackend.Label.Span] = [.init(text, font: .normal(.text), color: theme.colors.grayText)]
+            var spans: [LoomCoreTextBackend.Label.Span] = [.init(text, font: .normal(.text), color: theme.colors.grayText.cgColor)]
             if let peer {
                 spans.append(Self.peerLinkSpan(peer._asPeer().displayTitle, peerId: peer.id, arguments: arguments))
             } else {
-                spans.append(.init(L.userInfo.entriesUnavailable, font: .normal(.text), color: theme.colors.grayText))
+                spans.append(.init(L.userInfo.entriesUnavailable, font: .normal(.text), color: theme.colors.grayText.cgColor))
             }
             return PeerInfoSectionTextItem.make(initialSize, stableId: stableId.hashValue, text: .spans(spans), viewType: viewType)
         case let .botManager(peer):
             let managerName = "@\(peer.addressName ?? peer._asPeer().displayTitle)"
             return PeerInfoSectionTextItem.make(initialSize, stableId: stableId.hashValue, text: .spans([
-                .init("</> ", font: .normal(.text), color: theme.colors.grayText),
-                .init(L.userInfo.managedBotCreatedBy, font: .normal(.text), color: theme.colors.grayText),
+                .init("</> ", font: .normal(.text), color: theme.colors.grayText.cgColor),
+                .init(L.userInfo.managedBotCreatedBy, font: .normal(.text), color: theme.colors.grayText.cgColor),
                 Self.peerLinkSpan(managerName, peerId: peer.id, arguments: arguments),
             ]), viewType: viewType)
         case let .bio(text, peer):
@@ -1194,7 +1203,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
                   let row = PeerInfoUIHooks.shared.makeBotProfileWidgetRow(initialSize, stableId.hashValue, arguments.context, peer, widget, { peerId, toChat, postId, action in
                       if toChat {
                           confirmLockdownChatNavigation(context: arguments.context, peerId: peerId) {
-                              if let chat = PeerInfoUIHooks.shared.makeChatAdditionController(arguments.context, peerId, postId, action) {
+                              if let chat = (LoomScreens.controller("chat.screen", context: arguments.context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: postId) as Any, "action": action as Any]) as? LoomScreenController) {
                                   arguments.pushViewController(chat)
                               }
                           }
@@ -1426,11 +1435,11 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
     }
 }
 
-private func affiliateDescription(_ program: TelegramStarRefProgram) -> String {
+func affiliateDescription(_ program: TelegramStarRefProgram) -> String {
     let duration = program.durationMonths.map { months in
         months < 12 ? L.timer.months(Int(months)) : L.timer.years(Int(months / 12))
     } ?? L.affiliateProgram.durationLifetime
-    return "\(program.commissionPermille.decemial)%, \(duration)"
+    return "\(program.commissionPermille.decemial.string)%, \(duration)"
 }
 
 func canInviteBotAsAdmin(_ peer: Peer) -> Bool? {

@@ -1,4 +1,6 @@
 title "PeerInfo.Report"
+requires account
+meta keepsHeaderEdgeVisible = true
 meta presentation = "modal"
 meta button = "ReportReason.Report"
 meta closeButton = true

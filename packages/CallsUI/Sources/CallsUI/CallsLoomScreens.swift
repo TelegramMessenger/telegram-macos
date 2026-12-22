@@ -1,4 +1,5 @@
 import Foundation
+import CallVideoLayer
 import InputDataUI
 import TelegramUtils
 import SwiftSignalKit
@@ -12,86 +13,50 @@ import TelegramTheme
 
 public enum CallsLoomScreens {
     public static func register() {
-        LoomScreenRegistry.registerScreen("calls.recent", bundle: .module, requiresAccount: true) { _, _ in
-            LoomScreenConfiguration(configure: { ($0 as? LoomScreenHost)?.barHeight = 0 })
+        LoomNativeSlots.register("call.video") { (source: AnyObject) in
+            guard let source = source as? VideoSource else { return nil }
+            let video = MetalVideoMakeVideo(videoSource: source)
+            let player = PresentationCallVideoView(holder: video, view: MetalVideoMakeView(video),
+                setOnFirstFrameReceived: { _ in }, getOrientation: { .rotation0 }, getAspect: { 0 },
+                setVideoContentMode: video.setGravity, setOnOrientationUpdated: { _ in }, setOnIsMirroredUpdated: { _ in },
+                setIsPaused: { video.isPaused = $0 }, renderToSize: { size, animated in
+                    video.resize(to: size, curve: animated ? LoomCurve(kind: .timing("easeOut"), duration: 0.3, delay: 0) : nil)
+                })
+            return LoomViewSlot(player.view, owner: player)
         }
-        LoomScreenRegistry.register("calls.joinvoicechat", bundle: .module)
-        LoomScreenRegistry.registerScreen("calls.joinconference", bundle: .module, requiresAccount: true) { _, args in
-            guard let context = args.context, let summary: GroupCallSummary = args.native("summary"), let slug = args.state["slug"]?.asString else { return nil }
-            let participants = summary.topParticipants.compactMap(\.peer)
-            let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-            avatars.update(participants.map { $0._asPeer() })
-            let records = participants.map { peer -> Value in
-                var fields = LoomPeerRecord.name(peer)
-                fields["id"] = .string(String(peer.id.toInt64()))
-                return .record(fields)
-            }
-            return LoomScreenConfiguration(state: ["hasInviter": .bool(context.myPeer != nil), "participants": .list(records)], images: avatars, onResult: {
-                if $0 == .bool(true) { joinConference(context: context, info: summary.info, reference: .link(slug: slug)) }
-            })
-        }
-        LoomScreenRegistry.registerScreen("calls.displayas", bundle: .module, requiresAccount: true) { _, args in
-            guard let context = args.context, let peer: Peer = args.native("peer"), let list: [FoundPeer] = args.native("list"),
-                  let complete: (PeerId, Date?, Bool) -> Void = args.native("complete") else { return nil }
-            let peerId = peer.id
-            let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-            var state: [String: Value] = ["peerId": .string(String(peerId.toInt64())), "isCreator": .bool(peer.groupAccess.isCreator), "selected": .string(String(context.peerId.toInt64()))]
-            if let account = context.myPeer {
-                avatars.update([account] + list.map { $0.peer._asPeer() })
-                state["data"] = GroupCallIdentity.records(list, account: account, chat: peer)
-            }
-            return LoomScreenConfiguration(state: state, images: avatars, onResult: { value in
-                guard case let .record(fields) = value, let raw = fields["peerId"].flatMap({ Int64($0.text) }) else { return }
-                complete(PeerId(raw), fields["scheduleDate"]?.asDouble.map { Date(timeIntervalSince1970: $0) }, false)
-            }, configure: { content in
-                guard let screen = (content as? LoomScreenModal)?.screen else { return }
-                screen.onPublish = { [weak screen] value in
-                    let schedule = value.asDouble.map { Date(timeIntervalSince1970: $0) }
-                    let opened = LoomScreens.open("calls.rtmpstart", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], presentation: .modal, onResult: {
-                        if $0 == .bool(true) { complete(peerId, schedule, true) }
-                    })
-                    screen?.handle("rtmpOpened", [.bool(opened != nil)])
-                }
-            })
-        }
-        LoomScreenRegistry.register("calls.feedback", bundle: .module)
-        LoomScreenRegistry.register("calls.rating", bundle: .module)
-        LoomScreenRegistry.registerScreen("calls.groupinvitelink", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let context = arguments.context, let call = arguments.native("call", as: EngineCreatedGroupCall.self) else { return nil }
-            let presentation = arguments.native("presentation", as: TelegramPresentationTheme.self) ?? theme
-            let conference = "\(call.callInfo.id):\(call.callInfo.accessHash)"
-            return LoomScreenConfiguration(state: ["conference": .string(conference), "canRevoke": .bool(call.callInfo.isCreator)], presentation: presentation, configure: { controller in
-                guard let screen = (controller as? LoomScreenModal)?.screen else { return }
-                screen.onPublish = { [weak screen] value in
-                    let window = (screen?.view.window as? Window) ?? context.window
-                    guard let link = value.asString, !callActionBlockedByPasscodeLock(window) else { return }
-                    LoomScreens.present("share.modal", context: context, state: ["link": .string(link)], native: ["presentation": presentation], window: window)
-                }
-            })
-        }
-        LoomScreenRegistry.registerScreen("calls.settings", bundle: .module) { _, arguments in
-            let presentation = arguments.native("presentation", as: TelegramPresentationTheme.self)
-            let session = arguments.native("captionSession", as: PCallSession.self)
-            let subscription = MetaDisposable()
-            return LoomScreenConfiguration(
-                account: arguments.account ?? arguments.native("sharedContext", as: (any SharedAccountContextProtocol).self),
-                layers: CallSettingsCameraLayer.make,
-                presentation: presentation,
-                meta: presentation == nil ? [:] : ["presentation": "modal"],
-                onClose: { subscription.dispose() },
-                configure: { [weak session] controller in
-                    guard let captions = session?.captions,
-                          let screen = (controller as? LoomScreenModal)?.screen ?? (controller as? LoomScreenController) else { return }
-                    subscription.set((combineLatest(captions.isAvailable, captions.state) |> deliverOnMainQueue).start(next: { [weak screen] available, state in
-                        screen?.set("captions", .record(["available": .bool(available), "enabled": .bool(state.isEnabled)]))
-                    }))
-                    screen.onPublish = { [weak session] value in
-                        if case let .bool(enabled) = value { session?.setLiveCaptionsEnabled(enabled) }
-                    }
-                }
-            )
+        LoomScreenConfiguration.layerSources["callCamera"] = CallSettingsCameraLayer.make
+    }
+}
+
+final class CallCaptionsControl: LoomScreenLibrary {
+    private weak var session: PCallSession?
+    private let subscription = MetaDisposable()
+
+    init(session: PCallSession?) { self.session = session }
+
+    func attach(_ screen: LoomScreenController) {
+        guard let captions = session?.captions else { return }
+        subscription.set((combineLatest(captions.isAvailable, captions.state) |> deliverOnMainQueue).start(next: { [weak screen] available, state in
+            screen?.set("captions", .record(["available": .bool(available), "enabled": .bool(state.isEnabled)]))
+        }))
+        screen.onPublish = { [weak session] value in
+            if case let .bool(enabled) = value { session?.setLiveCaptionsEnabled(enabled) }
         }
     }
+
+    func close() { subscription.dispose() }
+}
+
+public func conferencePreview(context: any AccountContextProtocol, summary: GroupCallSummary, slug: String) -> LoomScreenModal? {
+    let participants = summary.topParticipants.compactMap(\.peer)
+    let records = participants.map { peer -> Value in
+        var fields = LoomPeerRecord.name(peer)
+        fields["id"] = .string(String(peer.id.toInt64()))
+        return .record(fields)
+    }
+    return LoomScreens.modal("calls.joinconference", context: context, state: ["hasInviter": .bool(context.myPeer != nil), "participants": .list(records)], native: ["avatarPeers": participants.map { $0._asPeer() }], onResult: {
+        if $0 == .bool(true) { joinConference(context: context, info: summary.info, reference: .link(slug: slug)) }
+    })
 }
 
 public func joinConference(context: any AccountContextProtocol, info: GroupCallInfo, reference: InternalGroupCallReference) {
@@ -108,10 +73,28 @@ public func selectGroupCallJoiner(context: any AccountContextProtocol, peerId: P
     let read = combined |> beforeNext { displayAsList, target in
         guard let peer = target?._asPeer() else { return }
         if displayAsList.count > 1 || canBeScheduled {
-            LoomScreens.present("calls.displayas", context: context, state: ["canBeScheduled": .bool(canBeScheduled)], native: ["peer": peer, "list": displayAsList, "complete": completion])
+            presentCallIdentities(context: context, peer: peer, identities: displayAsList, canBeScheduled: canBeScheduled, completion: completion)
         } else {
             completion(context.peerId, nil, false)
         }
     } |> ignoreValues
     _ = (waiting?(read) ?? pendingToast(read, for: context.window)).start()
+}
+
+private func presentCallIdentities(context: any AccountContextProtocol, peer: Peer, identities: [FoundPeer], canBeScheduled: Bool, completion: @escaping (PeerId, Date?, Bool) -> Void) {
+    var state: [String: Value] = ["canBeScheduled": .bool(canBeScheduled), "isCreator": .bool(peer.groupAccess.isCreator)]
+    if let account = context.myPeer { state["data"] = GroupCallIdentity.records(identities, account: account, chat: peer) }
+    let modal = LoomScreens.modal("calls.displayas", context: context, state: state, native: ["peerId": peer.id, "selected": context.peerId, "avatarPeers": [context.myPeer].compactMap { $0 } + identities.map { $0.peer._asPeer() }], onResult: { value in
+        guard case let .record(fields) = value, let raw = fields["peerId"].flatMap({ Int64($0.text) }) else { return }
+        completion(PeerId(raw), fields["scheduleDate"]?.asDouble.map { Date(timeIntervalSince1970: $0) }, false)
+    })
+    guard let modal else { return }
+    modal.screen.onPublish = { [weak modal] value in
+        let schedule = value.asDouble.map { Date(timeIntervalSince1970: $0) }
+        let opened = LoomScreens.open("calls.rtmpstart", context: context, native: ["peerId": peer.id], presentation: .modal, onResult: {
+            if $0 == .bool(true) { completion(peer.id, schedule, true) }
+        })
+        modal?.screen.handle("rtmpOpened", [.bool(opened != nil)])
+    }
+    LoomScreens.present(modal, for: context.window)
 }

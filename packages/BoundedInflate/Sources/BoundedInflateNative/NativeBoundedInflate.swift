@@ -1,5 +1,9 @@
 import Foundation
+#if os(macOS)
 import zlib
+#else
+import Zlib
+#endif
 
 public enum NativeBoundedInflate {
     public enum Format {
@@ -18,6 +22,7 @@ public enum NativeBoundedInflate {
         case .zlib: window = 15
         case .raw: window = -15
         }
+        #if os(macOS)
         var stream = z_stream()
         guard let input = CFDataCreateMutableCopy(nil, 0, data as CFData),
               let output = CFDataCreateMutable(nil, 0),
@@ -46,5 +51,12 @@ public enum NativeBoundedInflate {
                 capacity = min(maximumOutputSize + 1, capacity * 2)
             }
         }
+        #else
+        let input = [UInt8](data)
+        var output = [UInt8](repeating: 0, count: maximumOutputSize + 1)
+        var written = 0
+        guard telegram_zlib_inflate(input, input.count, &output, output.count, window, &written) == 1, written <= maximumOutputSize else { return nil }
+        return Data(output.prefix(written))
+        #endif
     }
 }

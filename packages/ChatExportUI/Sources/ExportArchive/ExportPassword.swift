@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 public enum ExportPassword {
     public static let uppercase: [UInt8] = Array("ABCDEFGHJKLMNPQRSTUVWXYZ".utf8)
@@ -18,10 +17,19 @@ public enum ExportPassword {
     }
 
     public static func secureRandomBytes(_ count: Int) throws -> [UInt8] {
+        guard count > 0 else {
+            return []
+        }
+        var generator = SystemRandomNumberGenerator()
         var bytes = [UInt8](repeating: 0, count: count)
-        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        guard status == errSecSuccess else {
-            throw ExportArchiveError.randomUnavailable(status)
+        var index = 0
+        while index < count {
+            var value = generator.next()
+            for _ in 0 ..< 8 where index < count {
+                bytes[index] = UInt8(truncatingIfNeeded: value)
+                value >>= 8
+                index += 1
+            }
         }
         return bytes
     }

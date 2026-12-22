@@ -4,33 +4,39 @@ import ImageIO
 import BoundedMemory
 import ImageDecodeCore
 import ImageDecodeNative
+import ImageDecodeValidation
 
 final class ImageDecodePDFResources {
+    private static let flateFactor = 1032
+    private static let parsedObjectFactor = 256
     private static let scanners = CallbackContexts<ImageDecodePDFResources>()
 
     private let workingSet: ImageDecodeWorkingSet
-    private let data: Data
+    private let scan: ImageDecodePDFStreamScan
     private let inputBytes: Int
-    private var encodedStreamSizes: [UInt: Int] = [:]
+    private var encodedStreams: [UInt: CFData] = [:]
     private var dictionaries = Set<UInt>()
     private var contentDictionaries = Set<UInt>()
     private var contentIdentities = Set<UInt>()
     private var streams = Set<UInt>()
     private var contentStreams: [CGPDFStreamRef] = []
+    private var structureEnd = 0
     private var objects = 0
     private var currentContentBytes = 0
     private var failure: Error?
 
-    init(data: Data, workingSet: ImageDecodeWorkingSet) {
-        self.data = data
+    init(data: Data, workingSet: ImageDecodeWorkingSet) throws {
         self.inputBytes = data.count
         self.workingSet = workingSet
+        try workingSet.reserve(data.count * 3)
+        guard let scan = ImageDecodePDFStreamScan(data) else { throw ImageDecodeWorkingSet.Failure.limit }
+        self.scan = scan
+        for structure in scan.structures { try reserve(structure, of: data as CFData) }
     }
 
     func reserve(page: CGPDFPage) throws {
         guard let dictionary = page.dictionary else { throw ImageDecodeWorkingSet.Failure.limit }
-        try workingSet.reserve(inputBytes * 3)
-        encodedStreamSizes = ImageDecodePDFEncodedStreams(data: data)?.bounds(page: page) ?? [:]
+        encodedStreams = ImageDecodePDFEncodedStreams(scan: scan, inputBytes: inputBytes)?.streams(page: page) ?? [:]
         try visit(dictionary, depth: 0, content: false, skipParent: true)
         var ancestor = dictionary
         var inherited = Set<UInt>()
@@ -74,6 +80,28 @@ final class ImageDecodePDFResources {
             guard CGPDFScannerScan(scanner) else { throw failure ?? ImageDecodeWorkingSet.Failure.limit }
             if let failure = failure { throw failure }
         }
+    }
+
+    private func reserve(_ structure: ImageDecodePDFStreamScan.Structure, of data: CFData) throws {
+        guard structure.start >= structureEnd else { throw ImageDecodeWorkingSet.Failure.limit }
+        switch structure.filter {
+        case .none: return
+        case .other: throw ImageDecodeWorkingSet.Failure.limit
+        case .flate:
+            let measured = try measure(data, offset: structure.start, factor: Self.parsedObjectFactor)
+            structureEnd = structure.start + measured.consumed
+            guard !scan.hides(within: structure.start ..< structureEnd) else { throw ImageDecodeWorkingSet.Failure.limit }
+            let expanded = measured.complete ? measured.length : max(measured.length, ImageDecodePDFStreamScan.encodedBytes(structure, in: data as Data) * Self.flateFactor)
+            try workingSet.reserve(expanded * Self.parsedObjectFactor + 4096)
+        }
+    }
+
+    private func measure(_ data: CFData, offset: Int = 0, factor: Int = 2) throws -> (length: Int, consumed: Int, complete: Bool) {
+        let limit = workingSet.remainingBytes / factor
+        var length = 0, consumed = 0
+        let complete = ImageDecodeFlateMeasure(data, offset, limit, &length, &consumed)
+        guard !complete || length <= limit else { throw ImageDecodeWorkingSet.Failure.limit }
+        return (length, consumed, complete)
     }
 
     private func visit(_ object: CGPDFObjectRef, depth: Int, content: Bool) throws {
@@ -144,7 +172,8 @@ final class ImageDecodePDFResources {
             try workingSet.reserve(rasterBytes)
         }
         do {
-            var expanded = inline ? currentContentBytes : (encodedStreamSizes[identity] ?? inputBytes)
+            let encoded = inline ? nil : encodedStreams[identity]
+            var expanded = inline ? currentContentBytes : (encoded.map(CFDataGetLength) ?? inputBytes)
             guard expanded >= 0, expanded <= ImageDecodeWorkingSet.maximumBytes / 2 else { throw ImageDecodeWorkingSet.Failure.limit }
             let filters = try filters(dictionary)
             for (index, filter) in filters.enumerated() {
@@ -152,7 +181,13 @@ final class ImageDecodePDFResources {
                 try reservePredictor(parameters)
                 let factor: Int
                 switch filter {
-                case "FlateDecode", "Fl": factor = 1032
+                case "FlateDecode", "Fl":
+                    if index == 0, let encoded = encoded, !ImageDecodePDFStreamScan.hidesFilter(in: encoded as Data), case let measured = try measure(encoded), measured.complete {
+                        expanded = measured.length + (CFDataGetLength(encoded) - measured.consumed) * Self.flateFactor
+                        factor = 1
+                    } else {
+                        factor = Self.flateFactor
+                    }
                 case "LZWDecode", "LZW": factor = 4096
                 case "RunLengthDecode", "RL": factor = 128
                 case "ASCIIHexDecode", "AHx", "ASCII85Decode", "A85": factor = 1

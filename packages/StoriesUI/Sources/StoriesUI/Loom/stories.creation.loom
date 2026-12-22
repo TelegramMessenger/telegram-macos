@@ -1,3 +1,4 @@
+requires account
 meta presentation = "modal"
 meta size = "fixed"
 meta sizeToWindow = "modalSize"
@@ -157,6 +158,8 @@ on appear() {
 on alert(kind) {
     if kind == "saveFailed" {
         ui.toast(l10n("UnknownError"))
+    } else if kind == "cropFailed" {
+        ui.info(l10n("UnknownError"))
     } else if kind == "cameraAccessRequired" {
         ui.info(l10n("StoryCreationController.CameraAccessRequired"))
     } else if kind == "collageFileLimit" {
@@ -879,6 +882,8 @@ func collageOutline(tile, w, h, radius) {
         + collageCorner(top && left, r, k, [0.0, 1.0], [x0, y0], [1.0, 0.0])
         + "Z M\(w) \(h)"
 }
+func collageDividerPath(rows, w, h) = "M0 0 L0 0 " + join(map(collageTileFrames(rows, w, h), tile =>
+    (tile.y > 0 ? "M\(tile.x) \(tile.y) H\(tile.x + tile.w) " : "") + (tile.x > 0 ? "M\(tile.x) \(tile.y) V\(tile.y + tile.h) " : "")), "") + "M\(w) \(h)"
 func collageSelectionPath(guides, w, h) {
     let tiles = collageTileFrames(guides.rows, w, h)
     let selected = guides.trim ?? guides.dragTarget ?? guides.count
@@ -1024,13 +1029,17 @@ ZStack(alignment: .topLeading) {
     MediaTileClip(corners: [preview.radius, preview.radius, preview.radius, preview.radius]) {
         StoryStageBackdrop(width: sceneW, height: sceneH)
             .accessibility(role: "none")
-        Media("storyCreation:stage")
+        StoryPreviewShade(width: sceneW, height: sceneH) {
+            Media("storyCreation:stage")
+                .frame(width: sceneW, height: sceneH)
+                .accessibility(l10n("Story.CreationView.StoryPreview"), role: "image")
+                .id("stage")
+        }
+        Media("storyCreation:overlay")
             .frame(width: sceneW, height: sceneH)
-            .accessibility(l10n("Story.CreationView.StoryPreview"), role: "image")
-            .id("stage")
-        let collagePath = collageGuides == nil ? "" : collageSelectionPath(collageGuides, sceneW, sceneH)
-        if collagePath != "" {
-            StoryCollageSelection(path: collagePath, width: sceneW, height: sceneH)
+            .accessibility(role: "none")
+        if collageGuides != nil {
+            StoryCollageSelection(path: collageSelectionPath(collageGuides, sceneW, sceneH), dividers: collageDividerPath(collageGuides.rows, sceneW, sceneH), width: sceneW, height: sceneH)
                 .accessibility(role: "none")
         }
         if insetSelection != nil {

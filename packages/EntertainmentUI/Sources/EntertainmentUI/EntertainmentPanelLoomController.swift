@@ -54,13 +54,3 @@ private final class EntertainmentPageScrollResponder: NSResponder {
         super.scrollWheel(with: event)
     }
 }
-
-func EntertainmentPanelLoomController(context: any AccountContextProtocol, layers: LoomHostedLayerFactory? = nil, state: [String: Value] = [:], page: @escaping (String) -> LoomNativeControl?) -> LoomScreenController? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let media: LoomNativeControlFactory = { element, _ in
-        let name = element.style.image
-        guard name.hasPrefix(EntertainmentPanel.pagePrefix) else { return nil }
-        return page(String(name.dropFirst(EntertainmentPanel.pagePrefix.count)))
-    }
-    return LoomScreens.make(.bundled(id: "entertainment.panel", bundle: .module), environment: environment, account: context, state: state, media: media, layers: layers) as? LoomScreenController
-}

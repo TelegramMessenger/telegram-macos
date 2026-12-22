@@ -18,6 +18,7 @@ state filled = true
 state dimmed = false
 state dimShown = true
 state blur = false
+state isolatedDim = false
 state blurShown = true
 state below = false
 state morphing = false
@@ -211,7 +212,7 @@ component ModalBox(w, h) {
     let edgeDuration = edgeMotion ? motionStyle.resize : 0
     let footerShadowTop = footer == nil ? 0 : (footer.flowsBehind ? footer.inset - 10 : -20)
     let footerEdgeH = footer == nil ? 0 : (footer.flowsBehind ? footer.height - footerShadowTop : 20)
-    ModalChromeBox(corner: corner, bordered: bordered, shadowed: shadowed, filled: filled, morphing: morphing, pixel: filled || bordered ? pixel : 0) {
+    ModalChromeBox(corner: corner, bordered: bordered, shadowed: shadowed && !isolatedDim, filled: filled, morphing: morphing, pixel: filled || bordered ? pixel : 0) {
         Spacer().frame(width: w, height: full || footer == nil || footer.flowsBehind ? h : max(0, h - footer.height)).busy(footer != nil && footer.loading).accessibility(role: "none").id("modal.page")
         if header == nil && footer == nil && placement.kind != "layer" {
             ModalContentSlot(width: w, height: h, corner: corner, fade: fade, duration: edgeDuration, curve: motionStyle.resizeCurve)
@@ -244,7 +245,12 @@ component ModalBox(w, h) {
 
 ZStack(alignment: .topLeading) {
     if !blur && dimmed {
-        ZStack(alignment: .topLeading) { ModalChromeDim(full: full) }.fillWidth().fillHeight().opacity(dimLevel)
+        ZStack(alignment: .topLeading) {
+            if isolatedDim {
+                ZStack { ModalChromeBackdrop(dimmed: false, full: false) }.fillWidth().fillHeight().opacity(0.004).id("modal.dim.isolation")
+            }
+            ModalChromeDim(full: full)
+        }.fillWidth().fillHeight().opacity(dimLevel)
             .keyframes(opacity: dimMotion == nil ? [] : dimMotion.opacity, duration: dimMotion == nil ? 0.01 : dimMotion.duration, curve: dimMotion == nil ? "linear" : dimMotion.curve, restart: dimMotion == nil ? 0 : dimMotion.n)
             .accessibility(role: "none").id("modal.dimLayer")
     }

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InlineStickerLayer
 import LoomUI
 import Colors
@@ -8,7 +8,7 @@ public struct ChatLabelPill {
     public let size: CGSize
     public let textOrigin: CGPoint
 
-    public init?(_ label: TelegramTextLayout, color: NSColor) {
+    public init?(_ label: TelegramTextLayout, color: PlatformColor) {
         let centered = label.lines.first?.flush == 0.5
         let width = label.layoutSize.width
         let rects = LoomSelectionShape.lineRects(label.lines.map { ($0.frame, centered ? 0.5 : 0) }, width: width, join: 40, padding: (5, 3, 2))

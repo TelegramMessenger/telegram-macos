@@ -1,5 +1,5 @@
 import XCTest
-import ColorLiterals
+import ColorLiterals; import Colors
 
 final class HexColorLiteralTests: XCTestCase {
     func testSupportedLiterals() {
@@ -17,15 +17,18 @@ final class HexColorLiteralTests: XCTestCase {
     }
 }
 
-#if canImport(AppKit)
-import AppKit
-import Colors
-final class NSColorHexStringTests: XCTestCase {
-    func testConvertsChannelsToDeviceRGB() throws {
-        let color = try XCTUnwrap(NSColor(hexString: "#ff800040"))
+final class PlatformColorTests: XCTestCase {
+    func testHexStringsAndChannels() throws {
+        let color = try XCTUnwrap(PlatformColor(hexString: "#ff800040"))
         XCTAssertEqual([color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent], [1, 128.0 / 255, 0, 64.0 / 255])
-        XCTAssertEqual(color.colorSpaceName, .deviceRGB)
-        XCTAssertEqual(try XCTUnwrap(NSColor(hexString: "#2481cc00")).alphaComponent, 0)
+        XCTAssertEqual(color.hexString, "#FF8000:0.25")
+        XCTAssertEqual(PlatformColor(argb: 0x802481cc).argb, 0x802481cc)
+        XCTAssertEqual(PlatformColor(0xff0000).hsb.hue, 1)
+    }
+
+    func testBlendsMixInCalibratedSpaceLikeAppKit() {
+        let blend = PlatformColor(0x282828).blended(withFraction: 0.06, of: .white)
+        XCTAssertEqual(blend.sRGB.redComponent * 255, 57.37, accuracy: 0.05)
+        XCTAssertEqual(PlatformColor(0x2481cc).blended(withFraction: 0.5, of: PlatformColor(0x2481cc)).rgb, 0x2481cc, accuracy: 0x010101)
     }
 }
-#endif

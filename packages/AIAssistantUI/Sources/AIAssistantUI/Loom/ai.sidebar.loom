@@ -3,6 +3,8 @@ meta background = "clear"
 meta widthState = "width"
 meta acceptsFocus = false
 meta priority = "medium"
+meta host = "AIAssistantUI.AIAssistantSidebarHost"
+requires account
 
 import "./ai.agent.removal.loom"
 import "./ai.error.loom"
@@ -93,6 +95,7 @@ on tabComposePicked(operation) {
 on change(slot) {
     if slot == "model" {
         if savedOrder != nil {
+            collapsed = sort(collapsed)
             order = restoreSidebarOrder(savedOrder)
             savedOrder = nil
         }

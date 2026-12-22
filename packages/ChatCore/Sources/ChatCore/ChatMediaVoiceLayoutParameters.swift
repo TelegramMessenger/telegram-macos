@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import Colors
+import Foundation
+import Colors
 import InputView
 import TelegramCore
 import InAppSettings
@@ -12,7 +12,7 @@ import ChatModeTypes
 import ChatHistoryModel
 import InlineStickerLayer
 import InputTextView
-import LoomUI
+import LoomCore; import LoomUI
 
 public func canTranscribeMessage(_ message: Message, context: any AccountContextProtocol) -> Bool {
     guard message.id.namespace == Namespaces.Message.Cloud,
@@ -40,10 +40,10 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
         private let text: ChatTextSpans.Paragraph
         private let interactions: TextViewInteractions
         private let mayItems: Bool
-        private let selectText: NSColor
+        private let selectText: PlatformColor
         private let strokeLinks: Bool
 
-        public init(_ source: String, color: NSColor, font: NSFont, interactions: TextViewInteractions, mayItems: Bool, selectText: NSColor, strokeLinks: Bool) {
+        public init(_ source: String, color: PlatformColor, font: LoomFont, interactions: TextViewInteractions, mayItems: Bool, selectText: PlatformColor, strokeLinks: Bool) {
             let string = source as NSString
             let skipped = source.utf16.first == 0x0A ? 1 : 0
             let range = NSRange(location: skipped, length: string.length - skipped)
@@ -51,7 +51,7 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
                       selectText: selectText, strokeLinks: strokeLinks)
         }
 
-        public init(_ text: ChatTextSpans, range: NSRange? = nil, interactions: TextViewInteractions, mayItems: Bool, selectText: NSColor, strokeLinks: Bool) {
+        public init(_ text: ChatTextSpans, range: NSRange? = nil, interactions: TextViewInteractions, mayItems: Bool, selectText: PlatformColor, strokeLinks: Bool) {
             self.range = range ?? NSRange(location: 0, length: text.length)
             self.text = text.paragraph
             self.interactions = interactions
@@ -71,11 +71,11 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
         public private(set) var text: TelegramTextLayout?
         private var textWidth: CGFloat?
         public let isPending, isTranslateLoading: Bool
-        public let fontColor, backgroundColor: NSColor
+        public let fontColor, backgroundColor: PlatformColor
         private let preview: Bool
         public let timedWords: [LocalVoiceTranscript.TimedWord]
-        public init(state: TranscribeState, transcript: Transcript?, isPending: Bool, isTranslateLoading: Bool = false, fontColor: NSColor,
-                    backgroundColor: NSColor, timedWords: [LocalVoiceTranscript.TimedWord] = [], preview: Bool = false) {
+        public init(state: TranscribeState, transcript: Transcript?, isPending: Bool, isTranslateLoading: Bool = false, fontColor: PlatformColor,
+                    backgroundColor: PlatformColor, timedWords: [LocalVoiceTranscript.TimedWord] = [], preview: Bool = false) {
             self.preview = preview
             self.state = state
             self.transcript = transcript
@@ -151,6 +151,6 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
     }
 
     private static func durationText(_ text: String, presentation: ChatMediaPresentation) -> LoomCoreTextBackend.Label {
-        LoomCoreTextBackend.Label(text, font: .normal(.text), color: presentation.grayText)
+        LoomCoreTextBackend.Label(text, font: .normal(.text), color: presentation.grayText.cgColor)
     }
 }

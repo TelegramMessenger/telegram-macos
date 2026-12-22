@@ -9,7 +9,6 @@ func Star_SubscriptionScreen(context: any AccountContextProtocol, id: String) ->
         environment: environment,
         account: context,
         state: ["subscriptionId": .string(id)],
-        media: StarsSceneView.media,
         aboveNativesInScrolls: true
     ) as? LoomScreenModal
 }

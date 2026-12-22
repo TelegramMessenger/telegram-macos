@@ -1,13 +1,16 @@
-import Cocoa
+import PlatformServices
+import Colors
+import Foundation
+import LoomAppKit
 
 struct ChatFrostedPanel {
     let rect: CGRect
     let cornerRadius: CGFloat
-    let blurTint: NSColor
-    let flatColor: NSColor
+    let blurTint: PlatformColor
+    let flatColor: PlatformColor
     let mask: CGImage?
 
-    init(rect: CGRect, cornerRadius: CGFloat, blurTint: NSColor, flatColor: NSColor, mask: CGImage? = nil) {
+    init(rect: CGRect, cornerRadius: CGFloat, blurTint: PlatformColor, flatColor: PlatformColor, mask: CGImage? = nil) {
         self.rect = rect
         self.cornerRadius = cornerRadius
         self.blurTint = blurTint

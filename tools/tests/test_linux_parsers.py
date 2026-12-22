@@ -3,6 +3,7 @@ import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 loader = importlib.machinery.SourceFileLoader("test_linux_parsers_tool", str(TOOLS / "test-linux-parsers"))
@@ -58,8 +59,56 @@ class ReportTests(unittest.TestCase):
             report.write_text('<testsuites><testsuite><testcase name="a"/><testcase name="b"><skipped/></testcase></testsuite></testsuites>')
             self.assertEqual(tool.executed(report), 1)
 
+    def test_counts_swift_testing_with_or_without_xctest(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder, "WidgetEngineCoreTests.xml")
+            swift = Path(folder, "WidgetEngineCoreTests-swift-testing.xml")
+            swift.write_text('<testsuite><testcase name="first()"/><testcase name="second()"><skipped/></testcase></testsuite>')
+            self.assertEqual(tool.executed(report), 1)
+            report.write_text('<testsuite><testcase name="testThird"/></testsuite>')
+            self.assertEqual(tool.executed(report), 2)
+
 
 class SuiteTests(unittest.TestCase):
+    def test_run_only_removes_its_own_package_copies(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            package = root / "packages/Demo"
+            package.mkdir(parents=True)
+            (package / "Package.swift").write_text('.package(path: "../LoomTelegramAPI")')
+            api = root / "packages/LoomTelegramAPI"
+            api.mkdir()
+            (api / "Package.swift").write_text("let package = 2")
+            sibling = package.with_name(f"Demo.{tool.PLATFORM}")
+            other = api.with_name(f"LoomTelegramAPI.{tool.PLATFORM}")
+            other.mkdir()
+            marker = other / "keep"
+            marker.write_text("original")
+            entry = {"package": "Demo", "suite": "DemoTests"}
+            manifest = b'{"targets":[{"name":"DemoTests","type":"test","dependencies":[]}]}'
+            with mock.patch.multiple(tool, ROOT=root, APP_DATA=api), mock.patch.object(tool.subprocess, "run") as run:
+                run.return_value.stdout = manifest
+                run.return_value.returncode = 1
+                self.assertEqual(tool.run(entry, root, [])[2], "failed")
+                self.assertEqual(marker.read_text(), "original")
+                self.assertFalse(sibling.exists())
+                with self.assertRaises(FileExistsError):
+                    tool.run(dict(entry, app_data=True), root, [])
+                self.assertFalse(sibling.exists())
+                self.assertEqual(marker.read_text(), "original")
+                sibling.mkdir()
+                with self.assertRaises(FileExistsError):
+                    tool.run(entry, root, [])
+                self.assertTrue(sibling.exists())
+                sibling.rmdir()
+                marker.unlink()
+                other.rmdir()
+                run.side_effect = [run.return_value, RuntimeError("generation failed")]
+                with self.assertRaisesRegex(RuntimeError, "generation failed"):
+                    tool.run(dict(entry, app_data=True), root, [])
+                self.assertFalse(sibling.exists())
+                self.assertFalse(other.exists())
+
     def test_listed_suites_and_submodules_exist(self):
         modules = (tool.ROOT / ".gitmodules").read_text()
         for entry in tool.SUITES:

@@ -1,4 +1,4 @@
-import Cocoa
+import Cocoa; import PlatformServices
 import ChatCore
 import LoomCore
 import LoomTelegram
@@ -147,7 +147,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
                 "menu": clusterPart.asset("menu", icons[.chat_header_actions]),
                 "done": clusterPart.asset("done", icons[.chat_header_done]),
             ]),
-            "orange": .string(NSColor.systemOrange.loomSRGBHex),
+            "orange": .string(PlatformColor(.systemOrange).loomSRGBHex),
             "open": .bool(isForumSidebarOpen), "infoVisible": .bool(infoVisible),
             "chats": .bool(showsChats), "saved": .bool(chatInteraction.peerId == chatInteraction.interactionContext.peerId),
             "customCall": .bool(icon != nil),
@@ -248,15 +248,12 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         }
     }
 
-    public var inputActivities: (PeerId, [(Peer, PeerInputActivity)])? {
-        didSet {
-            let activity = inputActivities.flatMap { ChatActivityPresentation.resolve($0, includesCompactTitle: true) }
-            typing = activity.map { value in
-                .record(["text": .string(value.text), "compact": value.compactTitle.map(Value.string) ?? .null,
-                         "fallback": .string(value.fallbackText), "kind": .int(value.animation.rawValue)])
-            } ?? .null
-            needsLayout = true
-        }
+    public func show(activities: [(Peer, PeerInputActivity)]) {
+        typing = ChatActivityPresentation.resolve((chatInteraction.peerId, activities), includesCompactTitle: true).map { value in
+            .record(["text": .string(value.text), "compact": value.compactTitle.map(Value.string) ?? .null,
+                     "fallback": .string(value.fallbackText), "kind": .int(value.animation.rawValue)])
+        } ?? .null
+        needsLayout = true
     }
 
     public var hasBackButton: Bool = true {
@@ -417,8 +414,8 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     private func updatePanelButtonImage() {
         panelImage = hasPluginSidePanel ? TelegramThemeHooks.shared.image(.iconMonoforumToggle).precomposed((currentChatTheme ?? theme).colors.text) : nil
-        if hasPluginSidePanel, #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "puzzlepiece.fill", accessibilityDescription: nil) {
-            puzzleImage = symbol.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 6, weight: .bold))?.precomposed(.white)
+        if hasPluginSidePanel, #available(macOS 11.0, *), let symbol = LoomImage(symbol: "puzzlepiece.fill", size: 6, weight: .bold) {
+            puzzleImage = symbol.precomposed(PlatformColor.white.cgColor)
         } else {
             puzzleImage = nil
         }
@@ -493,7 +490,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             LoomMenuHost.present(menu, event: event, for: menuAnchor)
         } else if let window = view.window, let anchor = headerDocument?.anchor(for: "cluster|menu") {
             let point = anchor.convert(NSMakePoint(anchor.bounds.midX, anchor.bounds.midY), to: nil)
-            if let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+            if let event = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window) {
                 LoomMenuHost.present(menu, event: event, for: menuAnchor)
             }
         }

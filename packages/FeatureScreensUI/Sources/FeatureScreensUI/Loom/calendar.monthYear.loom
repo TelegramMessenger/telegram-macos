@@ -10,7 +10,10 @@ meta modalBackground = "card"
 
 import ui
 import time
+import app
+import dates from "./calendar.month.loom"
 
+state appLocale = ["language": "en"] from app.locale()
 state scrolling = ""
 state delta = 0
 state year = 2026
@@ -20,7 +23,7 @@ state last = ["year": 2026, "month": 12]
 
 func minMonth() = year == first.year ? first.month : 1
 func maxMonth() = year == last.year ? last.month : 12
-func months() = map(range(minMonth(), maxMonth() + 1), m => ["value": m, "title": formatDate(time.dayStart(year, m, 1) + 43200, ["pattern": "LLLL", "calendar": "gregorian"])])
+func months() = map(range(minMonth(), maxMonth() + 1), m => ["value": m, "title": dates.capitalizedName(formatDate(time.dayStart(year, m, 1) + 43200, ["pattern": "LLLL", "calendar": "gregorian"], appLocale.language))])
 func years() = map(range(first.year, last.year + 1), y => ["value": y, "title": str(y)])
 
 on wheelDelta(id, dy, precise) {

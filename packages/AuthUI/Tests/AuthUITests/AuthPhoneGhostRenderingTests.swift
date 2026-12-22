@@ -35,7 +35,7 @@ final class AuthPhoneGhostRenderingTests: XCTestCase {
         let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: rep)).cgContext
         context.translateBy(x: 0, y: CGFloat(rep.pixelsHigh))
         context.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
-        context.setFillColor(NSColor(deviceWhite: 0.1, alpha: 1).cgColor)
+        context.setFillColor(PlatformColor(white: 0.1, alpha: 1).cgColor)
         context.fill(CGRect(x: 0, y: 0, width: 220, height: 30))
         context.translateBy(x: 2, y: 2)
         NSGraphicsContext.saveGraphicsState()
@@ -54,10 +54,10 @@ final class AuthPhoneGhostRenderingTests: XCTestCase {
     }
 
     private func checkInk(_ box: TextBox, text: String, hidden: Int = 0) throws {
-        let color = NSColor(deviceWhite: 0.7, alpha: 1)
-        let reference = NSMutableAttributedString(string: text, attributes: [.font: NSFont.code(.title), .foregroundColor: color])
+        let color = PlatformColor(white: 0.7, alpha: 1).nsColor
+        let reference = NSMutableAttributedString(string: text, attributes: [.font: LoomFont.code(.title), .foregroundColor: color])
         if hidden > 0 {
-            reference.addAttribute(.foregroundColor, value: NSColor.clear, range: NSRange(location: 0, length: hidden))
+            reference.addAttribute(.foregroundColor, value: PlatformColor.clear.nsColor, range: NSRange(location: 0, length: hidden))
         }
         for scale in 1...2 {
             let expected = try ink(scale: scale) { context in
@@ -80,7 +80,7 @@ final class AuthPhoneGhostRenderingTests: XCTestCase {
         XCTAssertTrue(box.smoothFonts(at: 1))
         XCTAssertFalse(box.smoothFonts(at: 2))
         let attributes = try XCTUnwrap(box.attributed(NSRange(location: 0, length: 12)))
-        XCTAssertEqual(attributes.attribute(.font, at: 0, effectiveRange: nil) as? NSFont, .code(.title))
+        XCTAssertEqual(attributes.attribute(.font, at: 0, effectiveRange: nil) as? NSFont, LoomFont.code(.title) as NSFont)
         try checkInk(box, text: "--- --- ----", hidden: 2)
     }
 

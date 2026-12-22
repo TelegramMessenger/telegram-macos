@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import Cocoa; import PlatformServices
+import FoundationUtils
 import TelegramTheme
 import SceneEffects
 import LoomUI
@@ -8,11 +8,11 @@ import InputDataUI
 @available(macOS 10.15, *)
 public final class WalletSendTransferAnimationSource {
     public let diamond: InteractiveDiamondView
-    public weak var window: NSWindow?
+    public weak var window: PlatformWindow?
     public let center: NSPoint
     public let width: CGFloat
 
-    init(diamond: InteractiveDiamondView, window: NSWindow, center: NSPoint, width: CGFloat) {
+    init(diamond: InteractiveDiamondView, window: PlatformWindow, center: NSPoint, width: CGFloat) {
         self.diamond = diamond
         self.window = window
         self.center = center

@@ -6,6 +6,8 @@ import TelegramContext
 import MediaPlayerCore
 import RangeSet
 
+public protocol SharedAudioPlayer: AnyObject { func getAudioPlayer() -> APController? }
+
 public protocol APDelegate: AnyObject {
     func songDidChanged(song: APSongItem, for controller: APController, animated: Bool)
     func songDidChangedState(song: APSongItem, for controller: APController, animated: Bool)
@@ -15,6 +17,9 @@ public protocol APDelegate: AnyObject {
 }
 
 public class APController: NSResponder {
+    public static func current(_ context: (any AccountContextProtocol)?) -> APController? {
+        (context?.sharedContext as? any SharedAudioPlayer)?.getAudioPlayer()
+    }
     public typealias State = APPlaybackState
     public let context: any AccountContextProtocol
     public var account: Account { context.account }
@@ -25,9 +30,7 @@ public class APController: NSResponder {
     private let source: APPlaylistSource
     private let streamable: Bool
     private let center = MediaPlaybackControlCenter()
-    private let playlist = MetaDisposable()
-    private let observation = MetaDisposable()
-    private let consumption = MetaDisposable()
+    private let playlist = MetaDisposable(), observation = MetaDisposable(), consumption = MetaDisposable()
     private let players = Promise<MediaPlayer?>(nil)
     private let ranges = Promise<(RangeSet<Int64>, Int64)?>()
     private var listeners: [Weak<NSObject>] = []
@@ -158,7 +161,7 @@ public class APController: NSResponder {
         case let .authorize(token):
             let initial = song?.status
             guard let file = song?.mediaFile else { return forward(.authorized(token, true, initial)) }
-            confirmLockdownFileAction(file, for: context.window, scope: .extended, title: L.lockdown.fileActionsPlayRiskyFileTitle, information: L.lockdown.fileActionsPlayRiskyFileInfo, action: L.lockdown.fileActionsPlayFile) {
+            confirmLockdownFileAction(file, for: context.hostWindow, scope: .extended, title: L.lockdown.fileActionsPlayRiskyFileTitle, information: L.lockdown.fileActionsPlayRiskyFileInfo, action: L.lockdown.fileActionsPlayFile) {
                 forward(.authorized(token, $0, initial))
             }
         case .open:
@@ -259,10 +262,7 @@ public class APController: NSResponder {
     public func playOrPause(_ id: APSingleWrapper) -> Bool { select { $0.isEqual(to: id) } }
     public func playOrPause(_ id: MessageId) -> Bool { select { $0.isEqual(to: id) } }
     public func playOrPause(profileFileId: MediaId) -> Bool {
-        select {
-            if case let .savedMusic(reference, _) = $0 { return reference.media.fileId == profileFileId }
-            return false
-        }
+        select { if case let .savedMusic(reference, _) = $0 { reference.media.fileId == profileFileId } else { false } }
     }
 
     private func select(_ matches: (APEntry) -> Bool) -> Bool {

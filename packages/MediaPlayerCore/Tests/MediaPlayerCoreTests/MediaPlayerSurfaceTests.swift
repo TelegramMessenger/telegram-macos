@@ -6,6 +6,17 @@ import XCTest
 @testable import MediaPlayerCore
 
 final class MediaPlayerSurfaceTests: XCTestCase {
+    func testVideoGravityBeforeAndAfterLayerCreation() throws {
+        let view = MediaPlayerView()
+        view.setVideoGravity(.resizeAspect)
+        let layer = try XCTUnwrap(view.videoLayer)
+        XCTAssertEqual(layer.videoGravity, .resizeAspect)
+        view.setVideoGravity(.resizeAspectFill)
+        XCTAssertEqual(layer.videoGravity, .resizeAspectFill)
+        view.setVideoGravity(.resize)
+        XCTAssertEqual(layer.videoGravity, .resize)
+    }
+
     func testUnstartedSurfaceDefersVideoUntilFirstPlaybackState() throws {
         let surface = MediaPlayerSurface()
         let player = VideoPlayerProxyContext(queue: .mainQueue())

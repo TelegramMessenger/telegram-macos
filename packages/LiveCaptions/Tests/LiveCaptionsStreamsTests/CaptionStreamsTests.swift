@@ -73,15 +73,15 @@ final class CaptionStreamsTests: XCTestCase {
     }
 
     private func append(_ stream: Int64, _ samples: Data) {
-        streams.append(stream, samples: samples) { [log] in log.add(String(decoding: $0, as: UTF8.self)) }
+        streams.decodeOrdered(stream, samples: samples) { [log] in log.add($0.map { String(decoding: $0, as: UTF8.self) } ?? "refused") }
     }
 
     private func close(_ stream: Int64) -> XCTestExpectation {
         let closed = expectation(description: "close \(stream)")
-        streams.close(stream, deliver: { [log] in log.add(String(decoding: $0, as: UTF8.self)) }, reply: { [log] in
+        streams.close(stream) { [log] in
             log.add("closed")
             closed.fulfill()
-        })
+        }
         return closed
     }
 
@@ -106,7 +106,7 @@ final class CaptionStreamsTests: XCTestCase {
         append(1, half)
         XCTAssertEqual(ordered { streams.decodeOrdered(1, samples: half, reply: $0) }, "partial 3")
         wait(for: [close(1)], timeout: 10)
-        XCTAssertEqual(log.all, ["partial 1", "partial 2", "commit 3", "closed"])
+        XCTAssertEqual(log.all, ["partial 1", "partial 2", "closed"])
         XCTAssertEqual(models.decoders[0].received, [[0.25, 1, -1, 0, 0], [0.5], [0.5]])
     }
 
@@ -115,7 +115,6 @@ final class CaptionStreamsTests: XCTestCase {
         XCTAssertTrue(open(1))
         let limit = LiveCaptionsXPCInterface.maximumAppendSamples
         for block in [Data(count: 4 * (limit + 1)), Data(count: 5), Data()] {
-            append(1, block)
             XCTAssertNil(ordered { streams.decodeOrdered(1, samples: block, reply: $0) })
         }
         XCTAssertEqual(ordered { streams.decodeOrdered(1, samples: Data(count: 4 * limit), reply: $0) }, "partial 1")
@@ -132,7 +131,7 @@ final class CaptionStreamsTests: XCTestCase {
         XCTAssertNil(ordered { streams.decodeOrdered(1, samples: half, reply: $0) })
         XCTAssertNil(ordered { streams.finishOrdered(1, reply: $0) })
         wait(for: [close(1)], timeout: 10)
-        XCTAssertEqual(log.all, ["commit 0", "closed", "closed"])
+        XCTAssertEqual(log.all, ["closed", "refused", "closed"])
         XCTAssertEqual(models.decoders[0].received, [])
     }
 
@@ -154,7 +153,7 @@ final class CaptionStreamsTests: XCTestCase {
         XCTAssertEqual(log.all, [])
         release.signal()
         wait(for: [closed], timeout: 10)
-        XCTAssertEqual(log.all, ["partial 1", "commit 1", "closed"])
+        XCTAssertEqual(log.all, ["partial 1", "closed"])
     }
 
     func testClosingEverythingDropsStreamsAndModels() {

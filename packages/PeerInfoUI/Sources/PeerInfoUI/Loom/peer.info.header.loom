@@ -3,6 +3,7 @@ import ui
 import "./peer.info.pill.content.loom"
 import "./peer.info.identity.loom"
 import "./peer.info.header-palette.loom"
+import "./peer.info.header-geometry.loom"
 
 func headerActionPosition(d, index) = index * (d.columnWidth + d.inset)
 
@@ -257,7 +258,7 @@ component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays, bu
                     HeaderStoryRing(d: avatar)
                 }
                 if corners != nil && (corners.unique != nil || corners.pattern != nil || corners.border != nil) {
-                    HeaderBlockLayers(c: corners)
+                    HeaderBlockLayers(c: corners, fraction: avatar == nil ? 0 : avatar.fraction ?? 0)
                 }
                 ZStack(alignment: .topLeading) {
                     if giftOrbit {
@@ -280,7 +281,7 @@ component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays, bu
                         ZStack(alignment: .topLeading) {
                             for pill in pills key headerPillKey(pill.id) {
                                 let origin = headerPillOrigin(pill, row.profile)
-                                ProfilePill(data: pill.data, key: headerPillKey(pill.id), slot: pill.id == "balance" && walletCardFlight == 1, lifted: balanceLifted)
+                                ProfilePill(data: pill.data, key: headerPillKey(pill.id), slot: pill.id == "balance" && walletCardFlight == 1, lifted: pill.id == "balance" && balanceLifted)
                                     .margin(leading: origin.x, top: origin.y)
                             }
                         }.fillWidth().frame(height: row.height).opacity(overlays ? 1 : 0).disabled(!overlays)
@@ -599,15 +600,17 @@ func headerDropAccepts(header, d, facts) {
         && (facts.image == true || (facts.files != nil && count(small) == 1 && small[0].importable == true))
 }
 
-component HeaderBlockLayers(c) {
+component HeaderBlockLayers(c, fraction) {
     let move = c.move == true ? 0.2 : 0
     let leave = c.move == true ? "|fade/0.2/easeOut" : ""
     let mask = c.move == true ? 0.18 : 0
     ZStack(alignment: .topLeading) {
     ProfilePhotoCorners(width: c.w, height: c.height, topLeading: headerCornerRadius(c, "topLeading"), topTrailing: headerCornerRadius(c, "topTrailing"),
                         bottomLeading: headerCornerRadius(c, "bottomLeading"), bottomTrailing: headerCornerRadius(c, "bottomTrailing")) {
-        if c.unique != nil {
-            Media(c.unique).frame(width: c.uniqueFrame[2], height: c.uniqueFrame[3]).margin(leading: c.uniqueFrame[0], top: c.uniqueFrame[1])
+        if c.unique != nil && c.uniqueFrame != nil {
+            ProfileGiftBackdrop(width: c.uniqueFrame[2], height: c.uniqueFrame[3], body: c.height, centerY: c.uniqueCenter, center: c.unique.center, edge: c.unique.edge,
+                                ink: c.unique.ink, glyph: c.unique.glyph, marks: giftPatternMarks(c.photo, fraction))
+                .margin(leading: c.uniqueFrame[0], top: c.uniqueFrame[1])
                 .animation(duration: move, curve: "easeOut").transition(leave)
                 .accessibility(role: "none").id("peerHeader:uniqueBackground")
         }

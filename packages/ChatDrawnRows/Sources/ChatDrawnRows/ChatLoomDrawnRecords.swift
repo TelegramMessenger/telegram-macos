@@ -1,16 +1,64 @@
-import AppKit
+import PlatformServices; import Colors
+import Foundation
 import LoomCore
+import LoomTelegram
 import ChatCore
 import TelegramTheme
 
 public enum ChatLoomDrawnRecord {
-    public static let markShape = LoomShape.of(sorted: ["h", "n", "w", "x", "y"])
-    public static let mediaShape = LoomShape.of(sorted: ["h", "s", "w", "x", "y"])
-    public static let partShape = LoomShape.of(sorted: ["s", "x", "y"])
-    public static let boxShape = LoomShape.of(sorted: ["bar", "c", "h", "r", "w", "x", "y"])
-    public static let backdropShape = LoomShape.of(sorted: ["assetScale", "direct", "fill", "fm", "h", "mask", "out", "slice", "w", "x", "y"])
-    public static let rectShape = LoomShape.of(sorted: ["h", "w", "x", "y"])
-    public static let coloredRectShape = LoomShape.of(sorted: ["c", "h", "w", "x", "y"])
+    struct Frame: LoomEncodableRecord {
+        let x, y, w, h: Double
+
+        init(_ frame: CGRect) {
+            (x, y, w, h) = (frame.minX, frame.minY, frame.width, frame.height)
+        }
+    }
+
+    struct Placed<Facts: Encodable>: LoomEncodableRecord {
+        let frame: CGRect
+        let facts: Facts
+
+        func encode(to encoder: any Encoder) throws {
+            try Frame(frame).encode(to: encoder)
+            try facts.encode(to: encoder)
+        }
+    }
+
+    private struct Bubble: LoomEncodableRecord {
+        let incoming, bubbled, hasBubble, above, below: Bool
+        let radius, small: Double
+        let tail: String
+    }
+
+    private struct Fill: Encodable { let c: String }
+    private struct Mark: Encodable {
+        let n: String
+        let flipY: Bool?
+    }
+
+    private struct Media: Encodable { let s: String }
+
+    private struct Part: LoomEncodableRecord {
+        let s: Value
+        let x, y: Double
+        let r: String?
+    }
+
+    private struct Box: Encodable {
+        let c: String
+        let r: Double
+        let bar: Value?
+    }
+
+    private struct Backdrop: Encodable {
+        let assetScale: Double
+        let direct, out: Bool
+        let fill, fm, mask, slice: String
+    }
+
+    static func placed(_ frame: CGRect, _ facts: some Encodable) -> Value {
+        Placed(frame: frame, facts: facts).loomValue
+    }
 
     public static func bubbleFacts(_ item: ChatHistoryMessageRow) -> Value {
         let above: Bool
@@ -24,11 +72,8 @@ public enum ChatLoomDrawnRecord {
             below = false
         }
         let style = MessageBubbleShape.current
-        return .record([
-            "incoming": .bool(item.isIncoming), "bubbled": .bool(item.isBubbled), "hasBubble": .bool(item.hasBubble),
-            "above": .bool(above), "below": .bool(below), "radius": number(style.radius),
-            "small": number(style.smallRadius), "tail": .string(style.tail.rawValue)
-        ])
+        return Bubble(incoming: item.isIncoming, bubbled: item.isBubbled, hasBubble: item.hasBubble, above: above, below: below,
+                      radius: style.radius, small: style.smallRadius, tail: style.tail.rawValue).loomValue
     }
 
     @inline(__always)
@@ -54,74 +99,42 @@ public enum ChatLoomDrawnRecord {
     }
 
     @inline(__always)
-    public static func color(_ value: NSColor) -> Value {
+    public static func color(_ value: PlatformColor) -> Value {
         .string(ChatLoomTextBubble.color(value))
     }
 
     @inline(__always)
-    public static func color(_ value: NSColor?) -> Value {
+    public static func color(_ value: PlatformColor?) -> Value {
         value.map { .string(ChatLoomTextBubble.color($0)) } ?? .null
     }
 
-    @inline(__always)
     public static func rect(_ frame: CGRect) -> Value {
-        .record(LoomRecord(shape: rectShape, values: [
-            number(frame.height), number(frame.width), number(frame.minX), number(frame.minY)
-        ]))
+        Frame(frame).loomValue
     }
 
-    @inline(__always)
-    public static func coloredRect(_ frame: CGRect, color fillColor: NSColor) -> Value {
-        .record(LoomRecord(shape: coloredRectShape, values: [
-            color(fillColor), number(frame.height), number(frame.width), number(frame.minX), number(frame.minY)
-        ]))
+    public static func coloredRect(_ frame: CGRect, color: PlatformColor) -> Value {
+        placed(frame, Fill(c: ChatLoomTextBubble.color(color)))
     }
 
-    @inline(__always)
     public static func backdrop(_ backdrop: ChatLoomBubbleBackdrop, fill: String, mask: String, direct: Bool, fillMode: String) -> Value {
-        .record(LoomRecord(shape: backdropShape, values: [
-            number(backdrop.assetScale), .bool(direct), .string(fill), .string(fillMode),
-            number(backdrop.frame.height), .string(mask), .bool(backdrop.outgoing), .string(backdrop.slice),
-            number(backdrop.frame.width), number(backdrop.frame.minX), number(backdrop.frame.minY)
-        ]))
+        placed(backdrop.frame, Backdrop(assetScale: backdrop.assetScale, direct: direct, out: backdrop.outgoing,
+                                        fill: fill, fm: fillMode, mask: mask, slice: backdrop.slice))
     }
 
-    @inline(__always)
-    public static func mark(_ name: Value, frame: CGRect) -> Value {
-        .record(LoomRecord(shape: markShape, values: [
-            number(frame.height), name, number(frame.width), number(frame.minX), number(frame.minY)
-        ]))
+    public static func mark(_ name: String, frame: CGRect, flipY: Bool? = nil) -> Value {
+        placed(frame, Mark(n: name, flipY: flipY))
     }
 
-    @inline(__always)
-    public static func mark(_ name: String, frame: CGRect) -> Value {
-        mark(.string(name), frame: frame)
-    }
-
-    @inline(__always)
     public static func media(_ source: String, frame: CGRect) -> Value {
-        .record(LoomRecord(shape: mediaShape, values: [
-            number(frame.height), .string(source), number(frame.width), number(frame.minX), number(frame.minY)
-        ]))
+        placed(frame, Media(s: source))
     }
 
-    @inline(__always)
-    public static func partRecord(_ span: Value, origin: CGPoint) -> LoomRecord {
-        LoomRecord(shape: partShape, values: [span, number(origin.x), number(origin.y)])
+    public static func part(_ span: Value, origin: CGPoint, region: ChatLoomTextBubble.Region? = nil) -> Value {
+        Part(s: span, x: origin.x, y: origin.y, r: region?.rawValue).loomValue
     }
 
-    @inline(__always)
-    public static func part(_ span: Value, origin: CGPoint) -> Value {
-        .record(partRecord(span, origin: origin))
-    }
-
-    @inline(__always)
-    public static func box(frame: CGRect, color fillColor: NSColor, radius: CGFloat, bar: ChatLoomReplyBar?) -> Value {
-        .record(LoomRecord(shape: boxShape, values: [
-            bar?.value ?? .null,
-            color(fillColor), number(frame.height), number(radius), number(frame.width),
-            number(frame.minX), number(frame.minY)
-        ]))
+    public static func box(frame: CGRect, color: PlatformColor, radius: CGFloat, bar: ChatLoomReplyBar?) -> Value {
+        placed(frame, Box(c: ChatLoomTextBubble.color(color), r: radius, bar: bar?.value))
     }
 }
 
@@ -131,8 +144,8 @@ extension CGRect {
     }
 }
 
-extension Array where Element == CGImage {
-    mutating func place(_ image: CGImage) -> Int {
+extension Array where Element == LoomPixelImage {
+    mutating func place(_ image: LoomPixelImage) -> Int {
         append(image)
         return count - 1
     }

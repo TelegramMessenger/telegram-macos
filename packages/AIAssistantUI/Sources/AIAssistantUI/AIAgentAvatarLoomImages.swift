@@ -1,17 +1,21 @@
 import Foundation
-import CoreGraphics
+import LoomCore
+import InputDataUI
 import LoomUI
 
-final class AIAgentAvatarLoomImages: LoomImageSource {
+final class AIAgentAvatarLoomImages: LoomImageSource, LoomBoundLibrary {
     static let prefix = "agentAvatar:"
 
     init() {}
+    init(_ arguments: LoomScreenArguments) {}
+
+    func bind(_ screen: inout LoomScreenConfiguration) { screen.images = self }
 
     func handles(_ name: String) -> Bool {
         return name.hasPrefix(AIAgentAvatarLoomImages.prefix)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let parts = name.dropFirst(AIAgentAvatarLoomImages.prefix.count).split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count >= 4, let palette = Int(parts[parts.count - 3]), let shape = Int(parts[parts.count - 2]) else {
             update(nil, false)

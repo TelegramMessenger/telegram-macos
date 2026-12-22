@@ -5,7 +5,9 @@ meta width = 340
 meta height = 300
 meta analytics = "stars.transaction"
 meta ready = "tx"
+requires account
 
+import starReceipt
 import "telegram:giftcard"
 import account
 import navigate

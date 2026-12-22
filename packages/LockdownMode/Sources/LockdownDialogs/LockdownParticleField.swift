@@ -1,6 +1,6 @@
-import Cocoa
+import Colors
 import Metal
-import QuartzCore
+import Cocoa
 import LoomUI
 import TelegramTheme
 
@@ -162,10 +162,7 @@ final class ConfirmationParticleRenderer {
         let height = max(1, Int(ceil(rect.height * scale)))
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let bytes = context.data else { return }
         context.scaleBy(x: scale, y: scale)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        label.draw(in: CGRect(origin: .zero, size: rect.size))
-        NSGraphicsContext.restoreGraphicsState()
+        label.draw(in: CGRect(origin: .zero, size: rect.size), context: context)
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
         guard let texture = device.makeTexture(descriptor: descriptor) else { return }
         texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: bytes, bytesPerRow: width * 4)
@@ -173,7 +170,7 @@ final class ConfirmationParticleRenderer {
         captionRect = rect
     }
 
-    func encode(_ frame: [SIMD4<Float>], size: CGSize, scale: CGFloat, background: NSColor, texture: MTLTexture, command: MTLCommandBuffer, canvasSize: CGSize? = nil, trackOrigin: CGPoint = CGPoint(x: 0, y: ConfirmationParticles.overflow), drawsTrack: Bool = true, drawsAsh: Bool = true) {
+    func encode(_ frame: [SIMD4<Float>], size: CGSize, scale: CGFloat, background: PlatformColor, texture: MTLTexture, command: MTLCommandBuffer, canvasSize: CGSize? = nil, trackOrigin: CGPoint = CGPoint(x: 0, y: ConfirmationParticles.overflow), drawsTrack: Bool = true, drawsAsh: Bool = true) {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = texture
         pass.colorAttachments[0].loadAction = .clear
@@ -181,9 +178,9 @@ final class ConfirmationParticleRenderer {
         pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
         if !frame.isEmpty {
-            let rgb = background.usingColorSpace(.sRGB)!
+            let rgb = background.sRGB
             let canvas = canvasSize ?? CGSize(width: size.width, height: size.height + ConfirmationParticles.overflow * 2)
-            var uniforms = (SIMD4<Float>(Float(rgb.redComponent), Float(rgb.greenComponent), Float(rgb.blueComponent), 1), SIMD4(Float(canvas.width), Float(canvas.height), Float(scale), Float(CACurrentMediaTime().truncatingRemainder(dividingBy: 1.6))), SIMD4(Float(captionRect.minX), Float(captionRect.minY), Float(captionRect.width), Float(captionRect.height)), SIMD4(Float(trackOrigin.x), Float(trackOrigin.y), Float(size.width), Float(size.height)))
+            var uniforms = (SIMD4<Float>(Float(rgb.redComponent), Float(rgb.greenComponent), Float(rgb.blueComponent), 1), SIMD4(Float(canvas.width), Float(canvas.height), Float(scale), Float(ProcessInfo.processInfo.systemUptime.truncatingRemainder(dividingBy: 1.6))), SIMD4(Float(captionRect.minX), Float(captionRect.minY), Float(captionRect.width), Float(captionRect.height)), SIMD4(Float(trackOrigin.x), Float(trackOrigin.y), Float(size.width), Float(size.height)))
             encoder.setVertexBytes(&uniforms, length: MemoryLayout.size(ofValue: uniforms), index: 0)
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout.size(ofValue: uniforms), index: 0)
             encoder.setVertexBytes(frame, length: frame.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)

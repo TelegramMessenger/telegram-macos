@@ -1,25 +1,25 @@
-import Cocoa
-import LoomAppKit; import Colors
+import Foundation
+import Colors
 import LoomCore
 import LoomUI
 
 public final class ChatScreenWallpaperImages: LoomImageSource {
     public init() {}
     public static let prefix = "chatScreenWallpaper:"
-    private var current: (image: NSImage, name: String, cgImage: CGImage?)?
+    private var current: (image: LoomImage, name: String, cgImage: LoomPixelImage?)?
     private var revision = 0
 
-    public func name(for image: NSImage) -> String {
-        if let current, current.image === image { return current.name }
+    public func name(for image: LoomImage) -> String {
+        if let current, current.image == image { return current.name }
         revision += 1
         let name = Self.prefix + String(revision)
-        current = (image, name, image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        current = (image, name, image.cgImage)
         return name
     }
 
     public func handles(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
 
-    public func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         update(current?.name == name ? current?.cgImage : nil, false)
         return nil
     }
@@ -33,8 +33,8 @@ public struct ChatScreenWallpaper: Equatable {
     public var intensity: Double
     public var invert: Bool
 
-    public static func make(_ mode: TableBackgroundMode, background: NSColor, isDark: Bool, pattern: (NSImage) -> String) -> ChatScreenWallpaper {
-        let opaque: ([NSColor]) -> [String] = { $0.map { $0.withAlphaComponent(1).loomSRGBHex } }
+    public static func make(_ mode: TableBackgroundMode, background: PlatformColor, isDark: Bool, pattern: (LoomImage) -> String) -> ChatScreenWallpaper {
+        let opaque: ([LoomColor]) -> [String] = { $0.map { PlatformColor($0).withAlphaComponent(1).loomSRGBHex } }
         switch mode {
         case .plain, .tiled: return ChatScreenWallpaper(colors: [background.loomSRGBHex], rotation: 0, pattern: "", patternSize: nil, intensity: 50, invert: isDark)
         case let .color(color): return ChatScreenWallpaper(colors: opaque([color]), rotation: 0, pattern: "", patternSize: nil, intensity: 50, invert: isDark)

@@ -2299,7 +2299,7 @@ test "header decor fixtures 6" {
 
 test "The unique gift backdrop centres on the collapsed avatar inside its 110 point overhang" {
     handle("frames", args: [["w": 600, "h": 400, "top": 8, "scale": 2, "profile": false, "photoTop": 20, "size": 120, "imageW": 640, "imageH": 640, "dimension": 120, "expanded": nil, "story": false]])
-    expect(result.uniqueCenter == [300, 190] && result.uniqueGradientCenter == [0.5, 0.45])
+    expect(result.uniqueCenter == 190)
     expect(result.unique == [0, -110, 600, 510])
 }
 

@@ -1,4 +1,4 @@
-import AppKit
+import Colors; import AppKit
 import LoomUI
 import XCTest
 @testable import TelegramTheme
@@ -6,9 +6,9 @@ import XCTest
 final class ThemeTextBadgeTests: XCTestCase {
     func testLabelsDetermineTheBitmapSizeAndKeepTheRimOutside() {
         var palette = LoomTheme.light
-        palette.colors["badgeFill"] = NSColor.blue.cgColor
-        palette.colors["badgeInk"] = NSColor.red.cgColor
-        palette.colors["badgeRim"] = NSColor.black.cgColor
+        palette.colors["badgeFill"] = PlatformColor(0x0000ff).cgColor
+        palette.colors["badgeInk"] = PlatformColor(0xff0000).cgColor
+        palette.colors["badgeRim"] = PlatformColor.black.cgColor
         for scale: CGFloat in [1, 2] {
             let space = CGColorSpaceCreateDeviceRGB()
             let badge = TelegramThemeInk.badge

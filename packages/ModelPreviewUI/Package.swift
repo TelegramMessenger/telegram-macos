@@ -5,6 +5,7 @@ import PackageDescription
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
+    ("TelegramTheme", "../TelegramTheme"),
 ]
 
 let package = Package(
@@ -15,13 +16,19 @@ let package = Package(
         .library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"]),
     ],
     dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
+        .target(name: "ModelPreviewPolicy"),
+        .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
         .target(
             name: "ModelPreviewCore",
             dependencies: [
+                "ModelPreviewPolicy",
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomModelPayload", package: "Loom"),
                 .product(name: "LoomPayloadTransport", package: "Loom"),
             ],
@@ -36,6 +43,7 @@ let package = Package(
                 .product(name: "LoomPayloadTransport", package: "Loom"),
                 .product(name: "LoomGLTF", package: "Loom"),
                 .product(name: "LoomWireBytes", package: "Loom"),
+                .product(name: "ServiceSandbox", package: "PlatformMac"),
             ],
             path: "Sources/ModelPreviewImport",
             linkerSettings: [
@@ -47,7 +55,7 @@ let package = Package(
             dependencies: [
                 "ModelPreviewCore",
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/ModelPreviewUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -57,8 +65,6 @@ let package = Package(
                 "ModelPreviewCore",
                 "ModelPreviewUI",
                 .product(name: "LoomPayloadTransport", package: "Loom"),
-                .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"),
             ],
             path: "Tests/ModelPreviewUITests"),
         .testTarget(

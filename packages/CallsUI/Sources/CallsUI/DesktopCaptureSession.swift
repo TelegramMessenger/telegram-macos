@@ -1,6 +1,6 @@
 import AVFoundation
 import LoomCore
-import LoomUI
+import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramUtils
@@ -26,13 +26,12 @@ final class DesktopCaptureSession {
     }
 
     private let devices: DevicesContext
-    private let mode: VideoSourceMacMode
+    let mode: VideoSourceMacMode
     private let windows = DesktopCaptureSourceManagerMac(_w: ())
     private let screens = DesktopCaptureSourceManagerMac(_s: ())
     var cameras: [CameraCaptureDevice] = []
     private var camerasLoaded = false
-    private var screenList: [DesktopCaptureSourceMac] = []
-    private var windowList: [DesktopCaptureSourceMac] = []
+    private var screenList: [DesktopCaptureSourceMac] = [], windowList: [DesktopCaptureSourceMac] = []
     private var access: Access
     private var publish: ((Value) -> Void)?
     private var published: Value?
@@ -51,7 +50,7 @@ final class DesktopCaptureSession {
         if mode == .screencast {
             screenList = screens.list()
             windowList = windows.list()
-            sharing = requestScreenCaptureAccess()
+            sharing = Platform.current.screens.requestCaptureAccess()
         } else {
             sharing = false
         }
@@ -100,7 +99,7 @@ final class DesktopCaptureSession {
             }
         }
         poll(every: 5) { session in
-            session.access = Access(sharing: screenCaptureAvailable(), camera: Self.cameraAuthorized)
+            session.access = Access(sharing: Platform.current.screens.captureAvailable, camera: Self.cameraAuthorized)
             session.push()
         }
     }

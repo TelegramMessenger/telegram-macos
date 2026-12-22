@@ -4,7 +4,7 @@ test "selecting a sticker pack exits category search before scrolling" {
     expect(!searching() && search == nil)
     expectCall("stickers.cancelSearch")
     expect(selected == "pack.1_7" && scrollPin.section == selected)
-    expectCall("app.scrollMedia", args: ["h.pack.1_7", "pack.1_7", scrollRequest, "scrollPositioned"])
+    expectCall("stickerPanel.scrollMedia", args: ["h.pack.1_7", "pack.1_7", scrollRequest, "scrollPositioned"])
 }
 
 test "pack moves retain the destination and direction" {
@@ -123,15 +123,15 @@ test "specific pack dedups against saved and recent and orders regular before pr
 
 test "send forwards section packId for pack, specific, found and empty for saved or recent" {
     handle("send", args: [["id": "pack.1_2", "packId": "1_2"], ["id": "21", "premium": false], false, false])
-    expectCall("app.sendSticker", args: ["stickerPanel:c:pack.1_2:21", "1_2", false, false])
+    expectCall("stickerPanel.sendSticker", args: ["stickerPanel:c:pack.1_2:21", "1_2", false, false])
     handle("send", args: [["id": "specific", "packId": "1_4"], ["id": "41", "premium": false], true, false])
-    expectCall("app.sendSticker", args: ["stickerPanel:c:specific:41", "1_4", true, false])
+    expectCall("stickerPanel.sendSticker", args: ["stickerPanel:c:specific:41", "1_4", true, false])
     handle("send", args: [["id": "found.1_9", "packId": "1_9"], ["id": "91", "premium": false], false, true])
-    expectCall("app.sendSticker", args: ["stickerPanel:c:found.1_9:91", "1_9", false, true])
+    expectCall("stickerPanel.sendSticker", args: ["stickerPanel:c:found.1_9:91", "1_9", false, true])
     handle("send", args: [["id": "saved", "packId": ""], ["id": "1", "premium": false], false, false])
-    expectCall("app.sendSticker", args: ["stickerPanel:c:saved:1", "", false, false])
+    expectCall("stickerPanel.sendSticker", args: ["stickerPanel:c:saved:1", "", false, false])
     handle("send", args: [["id": "recent", "packId": ""], ["id": "11", "premium": false], false, false])
-    expectCall("app.sendSticker", args: ["stickerPanel:c:recent:11", "", false, false])
+    expectCall("stickerPanel.sendSticker", args: ["stickerPanel:c:recent:11", "", false, false])
 }
 
 test "installed sets retain pack order and move Premium items after regular stickers" {
@@ -189,18 +189,18 @@ test "search combines local and remote sets in order and chooses which media to 
 test "standalone search retains related files while common mode requests pack previews" {
     set(query: "cats", mode: "intro")
     handle("runSearch")
-    expectCall("stickers.search", args: ["searched", 1, "cats", "", 0])
+    expectCall("stickers.search", args: ["searched", 1, "cats", "", 0, ["premium": false, "packs": true, "completeMatch": false, "stickerQuery": "cats"]])
     handle("searched", args: [1, ["relatedCount": 1, "related": [["token": 1]], "premium": [["token": 2]], "local": ["entryCount": 4]], 1])
     expectCall("stickers.retainSearch", args: [1, [1], []])
     expect(state("search").found == [] && state("search").premium == nil && state("search").premiumCount == 1)
     set(query: "dogs", mode: "common")
     handle("runSearch")
-    expectCall("stickers.search", args: ["searched", 2, "dogs", "", 5])
+    expectCall("stickers.search", args: ["searched", 2, "dogs", "", 5, ["premium": false, "packs": true, "completeMatch": false, "stickerQuery": "dogs"]])
 }
 
 test "a chosen tab survives bottom clamping until the viewport moves" {
     handle("selectTab", args: ["pack.1_9"])
-    expectCall("app.scrollMedia", args: ["h.pack.1_9", "pack.1_9", 1, "scrollPositioned"])
+    expectCall("stickerPanel.scrollMedia", args: ["h.pack.1_9", "pack.1_9", 1, "scrollPositioned"])
     set(viewport: ["key": "l.pack.1_8.2", "offset": 650])
     handle("change", args: ["viewport"])
     expect(state("selected") == "pack.1_9")
@@ -234,14 +234,14 @@ test "release restores a pack anchor once and drops search result anchors" {
     expect(!state("live"))
     set(released: ["active": false])
     handle("change", args: ["released"])
-    expectCall("app.restoreMedia", args: [["key": "l.pack.1_9.2", "offset": -15]])
+    expectCall("stickerPanel.restoreMedia", args: [["key": "l.pack.1_9.2", "offset": -15]])
     expect(state("savedPosition") == nil && state("live"))
     set(released: ["active": true, "position": ["key": "l.found.3_12.1", "offset": -8]])
     handle("change", args: ["released"])
     expect(state("savedPosition") == nil)
     set(released: ["active": false])
     handle("change", args: ["released"])
-    expectCall("app.restoreMedia", args: [nil])
+    expectCall("stickerPanel.restoreMedia", args: [nil])
     expect(!keepViewport(["key": "h.related"]) && !keepViewport(["key": "l.premium.0"]))
 }
 
@@ -299,9 +299,9 @@ test "category artwork and animated fallback keep the same search actions" {
     set(mode: "common", categories: [["id": "7", "title": "Love", "icon": "stickerPanel:g:7:1", "identifiers": ["heart"], "premium": false], ["id": "8", "title": "Other", "identifiers": ["other"], "premium": false]])
     expect(element("category.7").frame.width == 30)
     tap("category.7")
-    expectCall("stickers.search", args: ["searched", 1, "heart", "7", 5])
+    expectCall("stickers.search", args: ["searched", 1, "heart", "7", 5, ["premium": false, "packs": false, "completeMatch": false, "stickerQuery": "heart"]])
     tap("category.8")
-    expectCall("stickers.search", args: ["searched", 2, "other", "8", 5])
+    expectCall("stickers.search", args: ["searched", 2, "other", "8", 5, ["premium": false, "packs": false, "completeMatch": false, "stickerQuery": "other"]])
 }
 
 test "search pack actions follow installation state and block pending taps" {
@@ -346,4 +346,33 @@ test "sticker restriction text follows the ban" {
     expect(restriction() == "The admins of this group have restricted your ability to send stickers.")
     set(chat: ["banned": ["until": 1767225600, "personal": true]])
     expect(startsWith(restriction(), "The admins of this group have restricted your ability to send stickers until "))
+}
+
+test "a Premium category searches by keyword and a stale answer or a reopened panel never sends the old query" {
+    set(mode: "common", categories: [["id": "9", "title": "Premium", "identifiers": ["paid"], "premium": true]])
+    tap("category.9")
+    expectCall("stickers.search", args: ["searched", 1, "premium", "", 5, ["premium": true, "packs": true, "completeMatch": false, "stickerQuery": "premium"]])
+    handle("closeSearch")
+    set(query: "👍")
+    handle("runSearch")
+    expectCall("stickers.search", args: ["searched", 3, "👍", "", 5, ["premium": false, "packs": true, "completeMatch": true, "stickerQuery": nil]])
+    handle("searched", args: [1, ["relatedCount": 1, "related": [["token": 1, "id": "1"]]], 1])
+    expect(search == ["request": "👍", "loading": true])
+    expectCall("stickers.retainSearch", count: 0)
+    set(released: ["active": true])
+    handle("change", args: ["released"])
+    set(released: ["active": false])
+    handle("change", args: ["released"])
+    expectCall("stickers.search", count: 3)
+    expect(search == ["request": "👍", "loading": true] && live)
+}
+
+test "reaching the section of a tapped tab keeps that tab selected and a repeated page keeps one pack" {
+    set(packs: ["installed": [["packId": "a", "title": "A", "items": [["id": "1", "premium": false]]], ["packId": "b", "title": "B", "items": [["id": "2", "premium": false]]]]])
+    handle("selectTab", args: ["pack.b"])
+    expectCall("stickerPanel.scrollMedia", args: ["h.pack.b", "pack.b", 1, "scrollPositioned"])
+    handle("scrollPositioned", args: [1, 120])
+    expect(activeTab() == "pack.b" && scrollPin == ["section": "pack.b", "offset": 120])
+    expect(count(searchResult(["relatedCount": 0, "local": ["infos": [["packId": "a"]], "entries": [["packId": "a", "file": ["id": "1"]]]],
+        "remote": ["infos": [["packId": "a"]], "entries": []]]).found) == 1)
 }

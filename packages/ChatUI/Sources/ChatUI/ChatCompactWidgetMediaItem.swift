@@ -1,5 +1,5 @@
+import Foundation
 import InputDataUI
-import Cocoa
 import LockdownDialogs
 import ChatHistoryModel
 import HTMLBubbles
@@ -12,7 +12,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
+import PlatformServices
 import WidgetSandbox
 
 final class ChatCompactWidgetContent {
@@ -176,7 +176,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
     }
 }
 
-final class ChatDrawnWidgetControl: LoomNativeControl {
+final class ChatDrawnWidgetControl: LoomHostedControl {
     private let content: HTMLInteractiveBubble
     private weak var owner: ChatLoomDrawnRows?
     private weak var item: ChatCompactWidgetMediaItem?
@@ -194,12 +194,11 @@ final class ChatDrawnWidgetControl: LoomNativeControl {
         self.content = content
         self.owner = owner
         self.key = key
+        super.init(content.view)
         apply(item, size: size)
     }
 
-    var view: NSView { content.view }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard let item = owner?.rowItem?(key) as? ChatCompactWidgetMediaItem else { return }
         apply(item, size: element.frame.size)
     }

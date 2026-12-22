@@ -1,4 +1,4 @@
-import AppAnalytics
+import AppAnalytics; import AppKit
 import Foundation
 import InAppSettings
 import InputDataUI
@@ -27,26 +27,55 @@ private func inputState(_ text: String, _ entities: [MessageTextEntity]) -> Chat
     return ChatTextInputState(inputText: text, selectionRange: end ..< end, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities)))
 }
 
-private final class TranslateHost: LoomTranslateHost {
+final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
     let context: any AccountContextProtocol, origin: AnalyticsContext
     let translateInputMode, translateIsRichMessage: Bool
-    let translateConfigMode, translateText: String
+    let translateConfigMode = "enabled", translateText: String
     let translateEntities: [Any], translateBlocks: [(String, [Any])]
     let translateMessageId: (peerId: Int64, namespace: Int32, id: Int32)?, translateAlwaysUsePeerId: Int64?, translateRichPage: Any?
     private let draft: ChatTextInputState?, onUse: ((ChatTextInputState) -> Void)?, onSend: ((ChatTextInputState) -> Void)?
     private let onUseRich: (([Block]) -> Void)?, onToneChanged: ((TranslationTone) -> Void)?, entireChat: (() -> Void)?
     private var translatedPage: InstantPage? { didSet { if oldValue != translatedPage { richLayoutCache = richLayoutCache.filter { $0.key == "original" } } } }
     private var collapsedHeight: CGFloat = 0, minimumWidth: CGFloat = 0, canCopy: Bool
+    private let state: [String: Value]
     private var richLayoutCache: [String: (width: CGFloat, theme: ObjectIdentifier, layout: any TranslateRichLayout)] = [:]
 
-    init(context: any AccountContextProtocol, origin: AnalyticsContext, text: String, entities: [MessageTextEntity], draft: ChatTextInputState?, configState: AppConfigTranslateState, messageId: MessageId?, isRichMessage: Bool, page: InstantPage?, onUse: ((ChatTextInputState) -> Void)?, onSend: ((ChatTextInputState) -> Void)?, onUseRich: (([Block]) -> Void)?, onToneChanged: ((TranslationTone) -> Void)?, translateEntireChat: (() -> Void)?, alwaysUsePeerId: PeerId?) {
-        (self.context, self.origin, self.draft, self.onUse, self.onSend, self.onUseRich, self.onToneChanged, self.entireChat) = (context, origin, draft, onUse, onSend, onUseRich, onToneChanged, translateEntireChat)
-        (translateInputMode, translateIsRichMessage, translateText, translateRichPage, canCopy, translateEntities) = (onUse != nil || onUseRich != nil, isRichMessage, text, page, messageId == nil, entities)
-        translateConfigMode = switch configState { case .enabled: "enabled"; case .alternative: "alternative"; default: "disabled" }
-        let input = inputState(text, entities); var inset = 0
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let text = arguments.state["text"]?.asString, let toLang = arguments.state["toLang"]?.asString else { return nil }
+        let entities: [MessageTextEntity] = arguments.native("entities") ?? [], messageId: MessageId? = arguments.native("messageId"), alwaysUsePeerId: PeerId? = arguments.native("alwaysUsePeerId")
+        let page: InstantPage? = arguments.native("richMessagePage") ?? arguments.native("richBlocks").flatMap(TranslateHooks.shared.richTextInstantPageFromBlocks)
+        (self.context, origin) = (context, TranslateAnalytics.capture(context, peerId: messageId?.peerId, inherited: arguments.native("analyticsContext")))
+        (draft, onUse, onSend, onUseRich) = (arguments.native("draft"), arguments.native("onUse"), arguments.native("onSend"), arguments.native("onUseRich"))
+        (onToneChanged, entireChat) = (arguments.native("onToneChanged"), arguments.native("translateEntireChat"))
+        let filtered = onUse == nil ? entities : entities.filter { if case .FormattedDate = $0.type { return false }; return true }
+        (translateInputMode, translateIsRichMessage, translateText, translateRichPage, canCopy, translateEntities) = (onUse != nil || onUseRich != nil, arguments.state["rich"]?.isTruthy == true, text, page, messageId == nil, filtered)
+        let input = inputState(text, filtered); var inset = 0
         translateBlocks = cut_long_message(text, 1024).map { value in defer { inset += value.length }; return (value, input.subInputState(from: NSMakeRange(inset, value.length)).messageTextEntities()) }
         translateMessageId = messageId.map { ($0.peerId.toInt64(), $0.namespace, $0.id) }
         translateAlwaysUsePeerId = alwaysUsePeerId?.toInt64()
+        let language = translateInputMode ? UserDefaults.standard.string(forKey: "translate_input_last_to_lang") ?? toLang : toLang
+        state = ["seed": [
+            "isInputMode": .bool(translateInputMode), "dismissOnly": arguments.state["dismissOnly"] ?? false, "hasSend": .bool(onSend != nil),
+            "hasTranslateEntireChat": .bool(entireChat != nil), "isRich": .bool(page != nil), "canCopy": .bool(messageId == nil),
+            "fromCode": arguments.state["from"] ?? "", "toCode": .string(Translate.normalizeLanguageCode(language)), "text": .string(text),
+            "entities": LoomInputRichText.displayRecords(filtered), "fromRevealed": arguments.state["fromRevealed"] ?? false,
+            "linkPrefix": .string(context.meUrlPrefix), "restoreSettings": .bool(alwaysUsePeerId != nil),
+        ], "usesStandaloneOriginalReveal": .bool(arguments.state["standalone"]?.isTruthy == true && entities.isEmpty && page == nil)]
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state.merge(state) { $1 }
+        screen.meta["analytics"] = translateInputMode ? "chat.ai_editor" : "chat.translation"
+        screen.media = { [weak self] element, _ in
+            guard let self, richKey(element) != nil, let surface = TranslateHooks.shared.makeRichPreviewSurface(context) else { return nil }
+            return TranslateRichPreviewControl(host: self, surface: surface)
+        }
+        screen.mediaMeasure = { [weak self] element, width in self?.richPreview(element, width: width).map { CGSize(width: width, height: ceil($0.height)) } }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        _ = screen.hostObject("translate.host") { self }
+        origin.apply(to: screen)
     }
 
     func translatePrepare(width: Double, collapsed: Double, minimum: Double) -> Double? {
@@ -98,7 +127,13 @@ private final class TranslateHost: LoomTranslateHost {
     func translateOpenCocoon() { showAboutCocoonModal(context: context, analyticsContext: origin) }
     func translateEditStyle(_ style: Any?, done: @escaping (Int64?, Bool) -> Void) {
         origin.withPresentation { [context, origin] in
-            LoomScreens.present("ai.style.edit", context: context, native: ["style": style as Any, "analyticsContext": origin], onResult: { result in
+            var state: [String: Value] = [:]
+            if case let .custom(custom)? = (style as? TelegramComposeAIMessageMode.CloudStyle)?.content {
+                state = ["styleId": .string(String(custom.id)), "accessHash": .string(String(custom.accessHash)), "name": .string(custom.title), "instructions": .string(custom.prompt ?? ""),
+                         "displayAuthor": .bool(custom.authorId != nil), "fileId": .string(custom.emojiFileId.map(String.init) ?? "")]
+            }
+            state["isEditing"] = .bool(style is TelegramComposeAIMessageMode.CloudStyle)
+            LoomScreens.present("ai.style.edit", context: context, state: state, native: ["analyticsContext": TranslateAnalytics.capture(context, inherited: origin)], onResult: { result in
                 guard case let .record(fields) = result, fields["saved"] == .bool(true) else { return }
                 TranslateAnalytics.withPresentation(context, inherited: origin) { _ in done(fields["id"].flatMap { Int64($0.text) }, fields["deleted"] == .bool(true)) }
             })
@@ -130,33 +165,4 @@ private final class TranslateRichPreviewControl: LoomNativeControl {
         if applied !== preview.layout { applied = preview.layout; surface.update(layout: preview.layout) }
     }
     func frame(for rect: CGRect) -> CGRect { CGRect(origin: rect.origin, size: CGSize(width: rect.width, height: min(rect.height, height))) }
-}
-
-extension FeatureLoomScreens {
-    static func translation(_ environment: LoomUIEnvironment, _ args: LoomScreenArguments) -> LoomScreenConfiguration? {
-        guard let context = args.context, let text = args.state["text"]?.asString, let toLang = args.state["toLang"]?.asString else { return nil }
-        let entities: [MessageTextEntity] = args.native("entities") ?? [], messageId: MessageId? = args.native("messageId")
-        let onUse: ((ChatTextInputState) -> Void)? = args.native("onUse"), onSend: ((ChatTextInputState) -> Void)? = args.native("onSend")
-        let onUseRich: (([Block]) -> Void)? = args.native("onUseRich"), richBlocks: [Block]? = args.native("richBlocks")
-        let translateEntireChat: (() -> Void)? = args.native("translateEntireChat"), alwaysUsePeerId: PeerId? = args.native("alwaysUsePeerId")
-        let inputMode = onUse != nil || onUseRich != nil, origin = TranslateAnalytics.capture(context, peerId: messageId?.peerId, inherited: args.native("analyticsContext"))
-        let page: InstantPage? = args.native("richMessagePage") ?? richBlocks.flatMap(TranslateHooks.shared.richTextInstantPageFromBlocks)
-        let filtered = onUse == nil ? entities : entities.filter { if case .FormattedDate = $0.type { return false }; return true }
-        let host = TranslateHost(context: context, origin: origin, text: text, entities: filtered, draft: args.native("draft"), configState: .enabled, messageId: messageId, isRichMessage: args.state["rich"]?.isTruthy == true, page: page, onUse: onUse, onSend: onSend, onUseRich: onUseRich, onToneChanged: args.native("onToneChanged"), translateEntireChat: translateEntireChat, alwaysUsePeerId: alwaysUsePeerId)
-        let language = inputMode ? UserDefaults.standard.string(forKey: "translate_input_last_to_lang") ?? toLang : toLang
-        let seed: Value = [
-            "isInputMode": .bool(inputMode), "dismissOnly": args.state["dismissOnly"] ?? false, "hasSend": .bool(onSend != nil),
-            "hasTranslateEntireChat": .bool(translateEntireChat != nil), "isRich": .bool(page != nil), "canCopy": .bool(messageId == nil),
-            "fromCode": args.state["from"] ?? "", "toCode": .string(Translate.normalizeLanguageCode(language)), "text": .string(text),
-            "entities": LoomInputRichText.displayRecords(filtered), "fromRevealed": args.state["fromRevealed"] ?? false,
-            "linkPrefix": .string(context.meUrlPrefix), "restoreSettings": .bool(alwaysUsePeerId != nil),
-        ]
-        return LoomScreenConfiguration(
-            state: ["seed": seed, "usesStandaloneOriginalReveal": .bool(args.state["standalone"]?.isTruthy == true && entities.isEmpty && page == nil)],
-            media: { element, _ in guard richKey(element) != nil, let s = TranslateHooks.shared.makeRichPreviewSurface(host.context) else { return nil }; return TranslateRichPreviewControl(host: host, surface: s) },
-            mediaMeasure: { element, width in host.richPreview(element, width: width).map { CGSize(width: width, height: ceil($0.height)) } },
-            modal: { screen, interactions, size in _ = screen.hostObject("translate.host") { host }; return origin.makeFeatureModal(screen, interactions, size) },
-            meta: ["analytics": .string(inputMode ? "chat.ai_editor" : "chat.translation")]
-        )
-    }
 }

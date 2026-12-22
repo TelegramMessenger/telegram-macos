@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramCallsCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 public final class CallNavigationLoomContent: NSObject, AppearanceViewProtocol {
     private weak var navigation: LoomNavigationHost?

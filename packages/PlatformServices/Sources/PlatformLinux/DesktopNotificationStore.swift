@@ -17,9 +17,14 @@ public struct DesktopNotificationStore {
         public var events: [Event] = []
     }
 
-    private struct Key: Hashable {
+    struct Key: Hashable {
         let account: Int64?
         let identifier: String
+
+        init(_ request: PlatformNotificationRequest) {
+            account = request.userInfo["accountId"] as? Int64
+            identifier = request.identifier
+        }
     }
 
     private struct Pending {
@@ -42,6 +47,7 @@ public struct DesktopNotificationStore {
     private var pendingRecords: [Key: Pending] = [:]
     private var deliveredRecords: [Key: Delivered] = [:]
     private var tickets: [UInt64: Key] = [:]
+    private var deferredCloses: [UInt64: UInt32] = [:]
     private var closedEarly: Set<UInt32> = []
     private var lastTicket: UInt64 = 0
 
@@ -56,7 +62,7 @@ public struct DesktopNotificationStore {
     }
 
     public mutating func post(_ request: PlatformNotificationRequest, call: DesktopNotificationCall) -> Update {
-        let key = Key(account: request.userInfo["accountId"] as? Int64, identifier: request.identifier)
+        let key = Key(request)
         let notification = PlatformDeliveredNotification(identifier: request.identifier, userInfo: request.userInfo)
         let replaces = deliveredRecords[key]?.id ?? pendingRecords[key]?.liveReplacement ?? 0
         lastTicket += 1
@@ -68,6 +74,7 @@ public struct DesktopNotificationStore {
     public mutating func acknowledge(ticket: UInt64, id: UInt32) -> Update {
         guard id != 0 else { return fail(ticket: ticket) }
         guard let key = tickets.removeValue(forKey: ticket) else { return Update() }
+        deferredCloses[ticket] = nil
         let wasClosed = closedEarly.remove(id) != nil
         defer { forgetEarlyClosesWhenIdle() }
         if let pending = pendingRecords[key] {
@@ -90,6 +97,9 @@ public struct DesktopNotificationStore {
     public mutating func fail(ticket: UInt64) -> Update {
         guard let key = tickets.removeValue(forKey: ticket) else { return Update() }
         defer { forgetEarlyClosesWhenIdle() }
+        if let id = deferredCloses.removeValue(forKey: ticket) {
+            return Update(commands: closedEarly.contains(id) || self.key(for: id) != nil ? [] : [.close(id)])
+        }
         guard let pending = pendingRecords[key], pending.ticket == ticket else { return Update() }
         pendingRecords[key] = nil
         let leftover = pending.liveReplacement != 0 && deliveredRecords[key] == nil
@@ -100,7 +110,12 @@ public struct DesktopNotificationStore {
     public mutating func removePending(identifiers: [String]) -> [UInt64] {
         let identifiers = Set(identifiers)
         let removed = tickets.filter { identifiers.contains($0.value.identifier) }.keys.sorted()
-        pendingRecords = pendingRecords.filter { !identifiers.contains($0.key.identifier) }
+        for (key, pending) in pendingRecords where identifiers.contains(key.identifier) {
+            if pending.liveReplacement != 0 && deliveredRecords[key] == nil {
+                deferredCloses[pending.ticket] = pending.liveReplacement
+            }
+            pendingRecords[key] = nil
+        }
         return removed
     }
 
@@ -142,6 +157,7 @@ public struct DesktopNotificationStore {
         pendingRecords = [:]
         deliveredRecords = [:]
         tickets = [:]
+        deferredCloses = [:]
         closedEarly = []
         return unsent
     }

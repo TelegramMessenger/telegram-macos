@@ -10,7 +10,7 @@ final class StoryInputField: LoomNativeMotionControl {
 
     init() {
         textView = InputEditingSession(size: NSMakeSize(100, 34), interactions: textInteractions)
-        textView.editorAppearance = darkAppearance.appearance
+        textView.editorAppearance = darkAppearance.colors.appearance.nsAppearance
         textView.interactions.max_height = 200
         textView.interactions.min_height = 34
     }

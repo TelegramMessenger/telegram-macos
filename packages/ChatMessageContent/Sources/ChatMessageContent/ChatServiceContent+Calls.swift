@@ -1,5 +1,4 @@
-import Cocoa
-import LoomAppKit
+import Foundation
 import TelegramCore
 import Postbox
 import LoomCore
@@ -9,7 +8,7 @@ import TelegramUtils
 
 extension ChatServiceContent {
     mutating func callText(_ action: TelegramMediaActionType) {
-        let font = NSFont.normal(theme.fontSize)
+        let font = LoomFont.normal(theme.fontSize)
         switch action {
         case let .phoneCall(callId: _, discardReason: reason, duration: duration, _):
             let kind: String

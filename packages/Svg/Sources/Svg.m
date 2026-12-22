@@ -1,4 +1,5 @@
-#import "SvgCore.h"
+#import "Svg.h"
+#include "SvgPlayback.h"
 #import "nanosvg.h"
 
 extern void SvgSetNativeAllocationLimit(size_t bytes);
@@ -716,24 +717,13 @@ CGImageRef _Nullable createSvgImageNanoAtScale(NSData * _Nonnull data, CGSize si
 
 
 CGImageRef _Nullable createPreparedSvgImage(NSData * _Nonnull data, CGSize size, CGColorRef backgroundColor, CGFloat scale) {
-    
-    
-    
-    int32_t ptr = 0;
-    int32_t width;
-    int32_t height;
-    
-    if (data.length < 4 * 2) {
-        return NULL;
-    }
-    
-    [data getBytes:&width range:NSMakeRange(ptr, sizeof(width))];
-    ptr += sizeof(width);
-    [data getBytes:&height range:NSMakeRange(ptr, sizeof(height))];
-    ptr += sizeof(height);
-    
+    SvgPlayback playback;
+    const uint8_t *bytes = data.bytes;
+    NSUInteger count = data.length;
+    if (!SvgReadCanvas(bytes, count, &playback)) return NULL;
+    CGSize svgSize = CGSizeMake(playback.width, playback.height);
     if (CGSizeEqualToSize(size, CGSizeZero)) {
-        size = CGSizeMake(width, height);
+        size = svgSize;
     }
     
     CGContextRef context = SvgCreateContext(size, scale);
@@ -746,7 +736,6 @@ CGImageRef _Nullable createPreparedSvgImage(NSData * _Nonnull data, CGSize size,
         CGContextFillRect(context, CGRectMake(0.0f, 0.0f, size.width, size.height));
     }
     
-    CGSize svgSize = CGSizeMake(width, height);
     CGSize drawingSize = aspectFillSize(svgSize, size);
     
     CGFloat renderScale = MAX(size.width / MAX(1.0, svgSize.width), size.height / MAX(1.0, svgSize.height));
@@ -754,140 +743,31 @@ CGImageRef _Nullable createPreparedSvgImage(NSData * _Nonnull data, CGSize size,
     CGContextScaleCTM(context, renderScale, renderScale);
     CGContextTranslateCTM(context, (size.width - drawingSize.width) / 2.0, (size.height - drawingSize.height) / 2.0);
     
-    while (ptr < data.length) {
-        uint8_t cmd;
-        [data getBytes:&cmd range:NSMakeRange(ptr, sizeof(cmd))];
-        ptr += sizeof(cmd);
-        
-        switch (cmd) {
-            case 1:
-            {
-                uint8_t opacity;
-                [data getBytes:&opacity range:NSMakeRange(ptr, sizeof(opacity))];
-                ptr += sizeof(opacity);
-                CGContextSetRGBFillColor(context, 1, 1, 1, opacity / 255.0);
-            }
+    while (playback.offset < count) {
+        SvgCommand cmd;
+        if (!SvgReadCommand(bytes, count, &playback, &cmd)) {
+            CGContextRelease(context);
+            return NULL;
+        }
+        switch (cmd.operation) {
+            case SvgFillStyle:
+                CGContextSetRGBFillColor(context, 1, 1, 1, cmd.opacity / 255.0);
                 break;
-                
-            case 2:
-            {
-                uint8_t opacity;
-                [data getBytes:&opacity range:NSMakeRange(ptr, sizeof(opacity))];
-                ptr += sizeof(opacity);
-                CGContextSetRGBStrokeColor(context, 1, 1, 1, opacity / 255.0);
-                
-                float mitterLimit;
-                [data getBytes:&mitterLimit range:NSMakeRange(ptr, sizeof(mitterLimit))];
-                ptr += sizeof(mitterLimit);
-                CGContextSetMiterLimit(context, mitterLimit);
-                
-                float lineWidth;
-                [data getBytes:&lineWidth range:NSMakeRange(ptr, sizeof(lineWidth))];
-                ptr += sizeof(lineWidth);
-                CGContextSetLineWidth(context, lineWidth);
-                
-                uint8_t lineCap;
-                [data getBytes:&lineCap range:NSMakeRange(ptr, sizeof(lineCap))];
-                ptr += sizeof(lineCap);
-                CGContextSetLineCap(context, lineCap);
-                
-                uint8_t lineJoin;
-                [data getBytes:&lineJoin range:NSMakeRange(ptr, sizeof(lineJoin))];
-                ptr += sizeof(lineJoin);
-                CGContextSetLineCap(context, lineJoin);
-            }
+            case SvgStrokeStyle:
+                CGContextSetRGBStrokeColor(context, 1, 1, 1, cmd.opacity / 255.0);
+                CGContextSetMiterLimit(context, cmd.miterLimit);
+                CGContextSetLineWidth(context, cmd.lineWidth);
+                CGContextSetLineCap(context, cmd.cap);
+                CGContextSetLineCap(context, cmd.join);
                 break;
-                
-            case 3:
-            {
-                CGContextBeginPath(context);
-            }
-                break;
-                
-            case 4:
-            {
-                float x;
-                [data getBytes:&x range:NSMakeRange(ptr, sizeof(x))];
-                ptr += sizeof(x);
-                
-                float y;
-                [data getBytes:&y range:NSMakeRange(ptr, sizeof(y))];
-                ptr += sizeof(y);
-                
-                CGContextMoveToPoint(context, x, y);
-            }
-                break;
-                
-            case 5:
-            {
-                float x;
-                [data getBytes:&x range:NSMakeRange(ptr, sizeof(x))];
-                ptr += sizeof(x);
-                
-                float y;
-                [data getBytes:&y range:NSMakeRange(ptr, sizeof(y))];
-                ptr += sizeof(y);
-                
-                CGContextAddLineToPoint(context, x, y);
-            }
-                break;
-                
-            case 6:
-            {
-                float x1;
-                [data getBytes:&x1 range:NSMakeRange(ptr, sizeof(x1))];
-                ptr += sizeof(x1);
-                
-                float y1;
-                [data getBytes:&y1 range:NSMakeRange(ptr, sizeof(y1))];
-                ptr += sizeof(y1);
-                
-                float x2;
-                [data getBytes:&x2 range:NSMakeRange(ptr, sizeof(x2))];
-                ptr += sizeof(x2);
-                
-                float y2;
-                [data getBytes:&y2 range:NSMakeRange(ptr, sizeof(y2))];
-                ptr += sizeof(y2);
-                
-                float x3;
-                [data getBytes:&x3 range:NSMakeRange(ptr, sizeof(x3))];
-                ptr += sizeof(x3);
-                
-                float y3;
-                [data getBytes:&y3 range:NSMakeRange(ptr, sizeof(y3))];
-                ptr += sizeof(y3);
-                
-                CGContextAddCurveToPoint(context, x1, y1, x2, y2, x3, y3);
-            }
-                break;
-                
-            case 7:
-            {
-                CGContextClosePath(context);
-            }
-                break;
-                
-            case 8:
-            {
-                CGContextEOFillPath(context);
-            }
-                break;
-            
-            case 9:
-            {
-                CGContextFillPath(context);
-            }
-                break;
-                
-            case 10:
-            {
-                CGContextStrokePath(context);
-            }
-                break;
-                
-            default:
-                break;
+            case SvgBeginPath: CGContextBeginPath(context); break;
+            case SvgMove: CGContextMoveToPoint(context, cmd.x1, cmd.y1); break;
+            case SvgLine: CGContextAddLineToPoint(context, cmd.x1, cmd.y1); break;
+            case SvgCurve: CGContextAddCurveToPoint(context, cmd.x1, cmd.y1, cmd.x2, cmd.y2, cmd.x3, cmd.y3); break;
+            case SvgClose: CGContextClosePath(context); break;
+            case SvgEvenOddFill: CGContextEOFillPath(context); break;
+            case SvgFill: CGContextFillPath(context); break;
+            case SvgStroke: CGContextStrokePath(context); break;
         }
     }
     

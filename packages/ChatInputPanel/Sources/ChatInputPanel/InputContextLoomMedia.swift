@@ -1,4 +1,3 @@
-import Cocoa
 import ChatCore
 import InputDataUI
 import InputView
@@ -28,17 +27,15 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     weak var helper: InputContextHelper?
     private weak var chatInteraction: (any InputContextInteraction)?
     private let widgetHeights: InputContextLoomWidgetHeights
-    private let onSearchMessageSelected: (Message) -> Void
     var onWidgetHeight: ((String, CGFloat) -> Void)?
     var transfers: (key: String, close: () -> Void) = ("", {})
     var onScroll: (() -> Void)? { get { viewport?.changed } set { viewport?.changed = newValue } }
     var inputText: String { chatInteraction?.presentation.effectiveInput.inputText ?? "" }
     var emojis: [String: TextInputTextCustomEmojiAttribute] { rows.emojis }
 
-    init(chatInteraction: (any InputContextInteraction)?, widgetHeights: InputContextLoomWidgetHeights = .init(), onSearchMessageSelected: @escaping (Message) -> Void) {
+    init(chatInteraction: (any InputContextInteraction)?, widgetHeights: InputContextLoomWidgetHeights = .init()) {
         self.chatInteraction = chatInteraction
         self.widgetHeights = widgetHeights
-        self.onSearchMessageSelected = onSearchMessageSelected
     }
 
     deinit { transfers.close() }
@@ -70,7 +67,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         guard let view, let row = view.element(id: id), let scroll = view.firstScroll() else { return false }
         let rect = view.rect(of: row)
         guard rect.intersects(view.rect(of: scroll).intersection(view.bounds)) else { return false }
-        showSlowModeTimeoutTooltip(slowMode, for: view, rect: rect)
+        showSlowModeTimeoutTooltip(slowMode, at: .init(view: view, rect: rect))
         return true
     }
 
@@ -85,13 +82,12 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         return view.visibleRect.intersection(view.rect(of: scroll))
     }
 
-    func mediaArtwork(_ key: String) -> (view: LoomView, rect: CGRect, layer: CALayer)? {
+    func mediaArtwork(_ key: String) -> (view: LoomView, rect: CGRect, element: Element)? {
         guard let view, let artwork = view.element(id: key + ".artwork") ?? view.element(id: key),
-              artwork.kind == .media, InputContextLoomMedia.key(artwork.style.image) == key,
-              let layer = artwork.renderObject as? CALayer, layer.superlayer != nil else { return nil }
+              artwork.kind == .media, InputContextLoomMedia.key(artwork.style.image) == key, artwork.isMounted else { return nil }
         let rect = view.rect(of: artwork)
         guard !rect.isEmpty, mediaViewport?.intersects(rect) == true else { return nil }
-        return (view, rect, layer)
+        return (view, rect, artwork)
     }
 
     func widget(for id: String, result: ChatContextResult) -> TelegramMediaWidget? {
@@ -173,15 +169,15 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
 
     func inlineAudio(_ key: String) -> APSingleWrapper? {
         guard let id = InputContextLoomMedia.key(key), let (_, entry, _) = entryAndCell(id),
-              case let .contextResult(_, result, _) = entry else { return nil }
-        guard case let .audio(wrapper) = InputContextLoomInlineItem(result), wrapper.file != nil else { return nil }
+              case let .contextResult(_, result, _) = entry, case let .audio(wrapper) = InputContextLoomInlineItem(result),
+              wrapper.file != nil else { return nil }
         return wrapper
     }
 
     func playAudio(_ key: String) {
         guard let chatInteraction, let wrapper = inlineAudio(key) else { return }
         let context = chatInteraction.context
-        if ChatMediaUIHooks.shared.getAudioPlayer(context)?.playOrPause(wrapper) == true { return }
+        if APController.current(context)?.playOrPause(wrapper) == true { return }
         let controller = APSingleResourceController(context: context, wrapper: wrapper, streamable: false)
         chatInteraction.inlineAudioPlayer(controller)
         controller.start()
@@ -220,7 +216,6 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
             if let slowMode = chatInteraction.presentation.slowMode, slowMode.hasLocked { return showSlowModeTooltip(rowID, slowMode: slowMode) }
             chatInteraction.sendCommand(command)
         case let .message(message):
-            onSearchMessageSelected(message)
             chatInteraction.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
         case .inlineRestricted, .contextMediaResult: break
         }
@@ -230,14 +225,14 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     func commitMedia(_ key: String, silent: Bool, schedule: Bool) -> Bool {
         guard let chatInteraction, let (_, entry, cell) = entryAndCell(key), let cell else { return false }
         if !silent && !schedule, let slow = chatInteraction.presentation.slowMode, slow.hasLocked {
-            if let artwork = mediaArtwork(key) { showSlowModeTimeoutTooltip(slow, for: artwork.view, rect: artwork.rect) }
+            if let artwork = mediaArtwork(key) { showSlowModeTimeoutTooltip(slow, at: .init(view: artwork.view, rect: artwork.rect)) }
             else { _ = showSlowModeTooltip(key, slowMode: slow) }
             return false
         }
         switch entry {
         case let .sticker(row) where row.results.indices.contains(cell):
             let file = row.results[cell].file
-            if !silent && !schedule, let artwork = mediaArtwork(key) { chatInteraction.launchMediaSendFlight(artwork.view, artwork.rect, artwork.layer, file.fileId) }
+            if !silent && !schedule, let artwork = mediaArtwork(key) { chatInteraction.launchMediaSendFlight(artwork.view, artwork.element, file.fileId) }
             chatInteraction.sendAppFile(file, silent, nil, schedule, nil, nil, nil)
             chatInteraction.clearInput()
         case let .contextMediaResult(_, collection?, row) where !silent && !schedule && row.results.indices.contains(cell):
@@ -334,11 +329,6 @@ enum InputContextLoomInlineItem {
     case audio(APSingleWrapper)
     case none
 
-    var isAudio: Bool {
-        if case .audio = self { return true }
-        return false
-    }
-
     init(_ result: ChatContextResult) {
         let fallback: Self = result.title.flatMap { $0.isEmpty ? nil : .fallback($0) } ?? .none
         switch result {
@@ -364,20 +354,14 @@ enum InputContextLoomInlineItem {
     }
 }
 
-final class InputContextLoomStickerLayer: LoomHostedLayer {
-    let layer = CALayer()
+final class InputContextLoomStickerLayer: LoomHostedArtwork {
     private let context: any AccountContextProtocol
     private let file: TelegramMediaFile
     private let animatesInLiteMode: Bool
     private let shimmer: InlineStickerItemLayer.Shimmer
-    private weak var view: LoomView?
     private weak var element: Element?
     private var sticker: InlineStickerItemLayer?
     private var size: CGSize = .zero
-    private var visible = false
-
-    var playsMedia: Bool { true }
-    let playbackVisibleAncestorID: String? = "suggestions-scroll"
 
     init(context: any AccountContextProtocol, file: TelegramMediaFile, animatesInLiteMode: Bool,
          shimmer: InlineStickerItemLayer.Shimmer) {
@@ -385,14 +369,12 @@ final class InputContextLoomStickerLayer: LoomHostedLayer {
         self.file = file
         self.animatesInLiteMode = animatesInLiteMode
         self.shimmer = shimmer
+        super.init(visibleAncestor: "suggestions-scroll")
     }
 
-    func hosted(in view: NSView?) {
-        self.view = view as? LoomView
-        sticker?.superview = view
-    }
+    override func hostChanged() { sticker?.superview = host }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         self.element = element
         layer.contentsScale = scale
         guard size != self.size, size.width > 0, size.height > 0 else { return }
@@ -400,15 +382,14 @@ final class InputContextLoomStickerLayer: LoomHostedLayer {
         sticker?.removeFromSuperlayer()
         let sticker = InlineStickerItemLayer(account: context.account, file: file, size: size, shimmerColor: shimmer)
         sticker.frame = size.bounds
-        sticker.superview = view
+        sticker.superview = host
         layer.addSublayer(sticker)
         self.sticker = sticker
-        setPlayable(visible)
+        playbackChanged()
     }
 
-    func setPlayable(_ visible: Bool) {
-        self.visible = visible
-        guard visible, let view, let window = view.window else { sticker?.isPlayable = false; return }
+    override func playbackChanged() {
+        guard isPlayable, let view = host as? LoomView, let window = view.window else { sticker?.isPlayable = false; return }
         guard context.isLite(.stickers) else { sticker?.isPlayable = true; return }
         guard animatesInLiteMode, window.isKeyWindow || !(window is Window), let element else {
             sticker?.isPlayable = false
@@ -419,7 +400,7 @@ final class InputContextLoomStickerLayer: LoomHostedLayer {
     }
 }
 
-final class InputContextThumbnailLayer: LoomHostedLayer {
+final class InputContextThumbnailLayer: LoomHostedArtwork {
     private let image = LoomImageLoad()
     private let account: Account
     private let photo: TelegramMediaImage
@@ -427,27 +408,27 @@ final class InputContextThumbnailLayer: LoomHostedLayer {
     private let fetch = MetaDisposable()
     private var size: CGSize = .zero, scale: CGFloat = 0
 
-    var layer: CALayer { image.layer }
-
     init(account: Account, photo: TelegramMediaImage) {
         self.account = account
         self.photo = photo
         thumbnail = nil
+        super.init(image.layer, playsMedia: false)
     }
 
     init(account: Account, representation: TelegramMediaImageRepresentation) {
         self.account = account
         thumbnail = representation
         photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        super.init(image.layer, playsMedia: false)
     }
 
     deinit { fetch.dispose() }
 
-    func hosted(in view: NSView?) {
-        image.didDisplay = { [weak host = view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
+    override func hostChanged() {
+        image.didDisplay = { [weak host] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != self.size || scale != self.scale else { return }
         let reference = ImageMediaReference.standalone(media: photo)
         if let thumbnail {
@@ -471,13 +452,11 @@ final class InputContextThumbnailLayer: LoomHostedLayer {
     }
 }
 
-final class InputContextLoomWidgetCell: LoomNativeControl {
+final class InputContextLoomWidgetCell: LoomHostedControl {
     private let preview: HTMLPassivePreview
     private let viewport: () -> CGSize?
     private var reportedHeight: CGFloat?
     private var displaySize: CGSize = .zero
-
-    var view: NSView { preview.view }
 
     init?(widget: TelegramMediaWidget, reportedHeight: CGFloat?, viewport: @escaping () -> CGSize?, reported: @escaping (CGFloat) -> Void) {
         self.viewport = viewport
@@ -486,6 +465,7 @@ final class InputContextLoomWidgetCell: LoomNativeControl {
         let appearance = HTMLBubbleStyle.appearance(theme: theme, incoming: false)
         guard let preview = HTMLPassivePreview(state: state, appearance: appearance) else { return nil }
         self.preview = preview
+        super.init(preview.view)
         if widget.height == 0 {
             preview.onContentSizeChanged = { [weak self] size in
                 DispatchQueue.main.async {
@@ -498,36 +478,28 @@ final class InputContextLoomWidgetCell: LoomNativeControl {
         }
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         displaySize = element.frame.size
         preview.update(displaySize: displaySize, viewport: viewport())
     }
 
-    func frame(for rect: CGRect) -> CGRect { CGRect(origin: rect.origin, size: displaySize) }
+    override func frame(for rect: CGRect) -> CGRect { CGRect(origin: rect.origin, size: displaySize) }
 }
 
-final class InputContextLoomPressPreview: QuickPreviewSource {
-    private weak var view: LoomView?
-    private weak var session: InputContextLoomMedia?
-
-    init(view: LoomView, session: InputContextLoomMedia) {
-        self.view = view
-        self.session = session
-    }
+private struct InputContextLoomPressPreview: QuickPreviewSource {
+    weak var view: LoomView?
+    weak var session: InputContextLoomMedia?
 
     func previewTarget(atWindowPoint point: NSPoint) -> QuickPreviewTarget? {
         guard let view, let session else { return nil }
         let location = view.convert(point, from: nil)
         guard let viewport = session.mediaViewport, viewport.contains(location) else { return nil }
 
-        func media(in element: Element) -> String? {
-            if element.kind == .media, InputContextLoomMedia.key(element.style.image) != nil, view.rect(of: element).contains(location) {
-                return element.style.image
-            }
-            return element.children.lazy.compactMap(media).first
+        func mediaKey(in element: Element) -> String? {
+            if element.kind == .media, let key = InputContextLoomMedia.key(element.style.image), view.rect(of: element).contains(location) { return key }
+            return element.children.lazy.compactMap(mediaKey).first
         }
 
-        guard let name = media(in: view.runtime.root), let key = InputContextLoomMedia.key(name) else { return nil }
-        return session.preview(key)
+        return mediaKey(in: view.runtime.root).flatMap(session.preview)
     }
 }

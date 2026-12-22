@@ -1,3 +1,4 @@
+import LoomCore; import Colors
 import Cocoa
 import XCTest
 import Postbox
@@ -21,7 +22,7 @@ final class InstantPageRichQuoteTests: XCTestCase {
         ]
         for (text, url, underlined) in cases {
             let style = InstantPageTextStyleStack()
-            style.push(.linkColor(.red))
+            style.push(.linkColor(PlatformColor(0xff0000)))
             let rendered = instantPageText(.concat([text, .plain(".")]), styleStack: style)
             XCTAssertEqual(rendered.spans.first?.url, InstantPageUrlItem(url: url, webpageId: nil))
             XCTAssertEqual(rendered.spans.first?.face.underline, underlined)
@@ -32,13 +33,13 @@ final class InstantPageRichQuoteTests: XCTestCase {
 
     func testAdjacentMarkedRunsKeepDistinctGeometry() throws {
         let style = InstantPageTextStyleStack()
-        style.push(.markerColor(.yellow))
+        style.push(.markerColor(PlatformColor(0xffff00)))
         let text: RichText = .marked(.concat([.plain("one"), .plain("two")]))
         let rendered = instantPageText(text, styleStack: style)
         let item = try XCTUnwrap(layoutTextItemWithString(rendered, boundingWidth: 200, offset: .zero, media: [:], webpage: nil).0)
         let marks = try XCTUnwrap(item.lines.first).markedItems
         XCTAssertEqual(marks.count, 2)
-        XCTAssertEqual(marks.map(\.color), [.yellow, .yellow])
+        XCTAssertEqual(marks.map(\.color), [PlatformColor(0xffff00), PlatformColor(0xffff00)])
         XCTAssertLessThan(marks[0].frame.minX, marks[1].frame.minX)
     }
 
@@ -67,17 +68,17 @@ final class InstantPageRichQuoteTests: XCTestCase {
 
     func testStyleStackKeepsInnerFontAndLinkColorAndSuppressesUnderlinedSubscript() {
         let style = InstantPageTextStyleStack()
-        for value: InstantPageTextStyle<NSColor> in [.fontSize(50), .fontSize(20), .fontFixed(true), .bold, .italic,
-                                              .textColor(.black), .linkColor(.blue), .linkColor(.red), .link(true),
-                                              .linkMarkerColor(.yellow), .markerColor(.green), .marker, .subscript, .underline] {
+        for value: InstantPageTextStyle<PlatformColor> in [.fontSize(50), .fontSize(20), .fontFixed(true), .bold, .italic,
+                                              .textColor(.black), .linkColor(PlatformColor(0x0000ff)), .linkColor(PlatformColor(0xff0000)), .link(true),
+                                              .linkMarkerColor(PlatformColor(0xffff00)), .markerColor(PlatformColor(0x00ff00)), .marker, .subscript, .underline] {
             style.push(value)
         }
         let span = style.span("A")
-        XCTAssertEqual(span.font, NSFont(name: "Menlo-BoldItalic", size: 17))
+        XCTAssertEqual(span.font, LoomFont.named("Menlo-BoldItalic", size: 17))
         XCTAssertEqual(span.face.baseline, 7)
         XCTAssertFalse(span.face.underline)
-        XCTAssertEqual(span.color, .red)
-        XCTAssertEqual(span.marker, .green)
+        XCTAssertEqual(span.color, PlatformColor(0xff0000))
+        XCTAssertEqual(span.marker, PlatformColor(0x00ff00))
     }
 
     func testRichQuotePreviewUsesUTF16EntityRangesAcrossParts() {

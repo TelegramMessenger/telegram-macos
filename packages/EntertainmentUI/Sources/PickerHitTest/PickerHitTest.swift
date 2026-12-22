@@ -1,8 +1,7 @@
 #if canImport(CoreGraphics)
 import CoreGraphics
-#else
-import Foundation
 #endif
+import Foundation
 
 package func pickerHit<Node, Result>(
     at point: CGPoint, visible: CGRect, root: @autoclosure () -> Node, cellPrefix: String?,

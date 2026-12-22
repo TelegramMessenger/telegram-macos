@@ -1,4 +1,4 @@
-import LoomAppKit; import FoundationUtils
+import LoomUI; import FoundationUtils
 import TelegramTheme
 import Quartz
 
@@ -15,7 +15,7 @@ fileprivate class PickerObserver: NSObject {
             var image = picker.outputImage()
             if let img = image {
                 let size = img.size.aspectFilled(NSMakeSize(640, 640))
-                let resized = LoomRaster.image(in: size.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { $0.draw(img.precomposed(), in: size.bounds) })!
+                let resized = LoomRaster.image(in: size.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { $0.draw(LoomImage(img).precomposed(), in: size.bounds) })!
                 image = NSImage(cgImage: resized, size: size)
             }
             completion(image)
@@ -43,7 +43,7 @@ public func pickImage(for window:NSWindow, maxSize:NSSize = NSMakeSize(640, 640)
     }
     observer.hide = presentation?.hide
     
-    if let window = NSApp.window(withWindowNumber: taker.windowNumber) { window.appearance = theme.appearance }
+    if let window = NSApp.window(withWindowNumber: taker.windowNumber) { window.appearance = theme.colors.appearance.nsAppearance }
 
 
     presentation?.show(taker)

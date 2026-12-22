@@ -5,7 +5,9 @@ meta scrollState = "scrollOffset"
 meta width = 360
 meta height = 300
 meta analytics = "stars.balance"
+requires account
 
+import starsBalance
 import account
 import app
 import dates from "telegram:dates"

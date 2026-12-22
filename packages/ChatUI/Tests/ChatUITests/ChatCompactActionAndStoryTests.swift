@@ -4,7 +4,7 @@ import HostedRows
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import Colors; import ColorEquality
+import LoomAppKit; import Colors
 import XCTest
 @testable import ChatCompactRows
 @testable import ChatUI
@@ -156,7 +156,7 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertNil(ChatCompactStoryMentionItem.makeMention(CGSize(width: 460, height: 0), entry: cardEntry(storyMsg(chat: alice, mention: mention, stored: stored, expired: expired)), interaction: interaction, presentation: theme))
             }
 
-            func ringLayers(_ read: Int32?) throws -> [(frame: CGRect, seen: NSColor?)] {
+            func ringLayers(_ read: Int32?) throws -> [(frame: CGRect, seen: PlatformColor?)] {
                 let entry = ChatHistoryEntry.MessageEntry(liveMsg, liveMsg.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, MessageEntryAdditionalData(storyReadMaxId: read)))
                 return try XCTUnwrap(try XCTUnwrap(ChatCompactStoryMentionItem.makeMention(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme)).drawnCard(width: 460)).groups.flatMap(\.layers).compactMap {
                     if case let .storyRing(f, s) = $0, f.width == ChatCompactStoryMentionItem.ringSide { return (f, s) }; return nil
@@ -164,7 +164,7 @@ extension ChatHistoryMediaModeTests {
             }
             let (unseen, seen) = (try ringLayers(4), try ringLayers(5))
             XCTAssertTrue(try ringLayers(nil).isEmpty && unseen.count == 1 && unseen.first?.seen == nil && seen.first?.frame == unseen.first?.frame)
-            XCTAssertEqual(seen.first?.seen, theme.colors.isDark ? theme.colors.grayText.withAlphaComponent(0.5) : NSColor(rgb: 0xD8D8E1))
+            XCTAssertEqual(seen.first?.seen, theme.colors.isDark ? theme.colors.grayText.withAlphaComponent(0.5) : PlatformColor(rgb: 0xD8D8E1))
 
             let fwdMsg = storyMsg(chat: storyUser(42, "Alice"), mention: false, stored: true, forwardedFrom: storyUser(43, "Carol"))
             let fwdSrc = try XCTUnwrap(ChatCompactForward.source(fwdMsg, entry: cardEntry(fwdMsg), interaction: interaction, presentation: theme, incoming: true))

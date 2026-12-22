@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -22,6 +23,22 @@ class GateTests(unittest.TestCase):
             self.assertEqual(gate.render("loom", file, "builtin"), [{"detail": "Привет"}])
             with self.assertRaisesRegex(ValueError, "Привет"):
                 gate.budget("loom", file)
+
+    def test_moving_a_fixture_checks_both_surviving_screens(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(gate, "ROOT", Path(folder)):
+            def git(*args):
+                subprocess.run(["git", "-C", folder, *args], check=True)
+
+            screens = gate.ROOT / "packages/Example/Loom"
+            screens.mkdir(parents=True)
+            for name in ("before.loom", "before.test.loom", "before.mock.json", "after.loom"):
+                (screens / name).write_text(name)
+            git("init", "-q")
+            git("config", "diff.renames", "true")
+            git("add", ".")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--no-gpg-sign", "-qm", "base")
+            git("mv", "packages/Example/Loom/before.mock.json", "packages/Example/Loom/after.mock.json")
+            self.assertEqual(gate.changed_screens("HEAD"), [screens / "after.loom", screens / "before.loom"])
 
     def test_only_existing_counts_are_allowed(self):
         issue = {"element": "title", "rule": "contrast", "detail": "2.8"}
@@ -53,6 +70,20 @@ class GateTests(unittest.TestCase):
         self.assertFalse(gate.compare_shot("new", "builtin", "extra", [issue], [issue]))
         self.assertTrue(gate.compare_shot("new", "builtin", "extra", [issue], []))
         self.assertTrue(gate.compare_shot("input.text", "builtin", "input.text-default-dark", [issue], [issue]))
+
+    @patch("layout_gate.subprocess.run")
+    def test_only_viewless_documents_without_a_mock_are_modules(self, run):
+        run.return_value.returncode = 1
+        run.return_value.stdout = '{"error":"0:0: no views","ok":false}'
+        run.return_value.stderr = ""
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "rules.loom"
+            self.assertTrue(gate.is_module("loomc-telegram", file))
+            run.return_value.stdout = '{"error":"3:1: unknown function","ok":false}'
+            self.assertFalse(gate.is_module("loomc-telegram", file))
+            run.return_value.stdout = '{"error":"0:0: no views","ok":false}'
+            file.with_suffix(".mock.json").write_text("{}")
+            self.assertFalse(gate.is_module("loomc-telegram", file))
 
     def test_skin_and_theme_separation(self):
         issue = {"element": "@0.0.0.0.0", "rule": "contrast", "detail": "2.8"}

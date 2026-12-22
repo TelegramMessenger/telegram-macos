@@ -9,7 +9,6 @@ import InputDataUI
 import LockdownDialogs
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
 import LoomUI
 import TelegramContext
 import TelegramMedia
@@ -193,11 +192,5 @@ extension ChatLoomHistoryListHost {
         guard let scroll = list.scrollElement else { return nil }
         let loomTarget = CGFloat(scale.points(target)) + scroll.contentInsetTop + scroll.contentLead
         return max(0, scroll.maxScrollOffset - loomTarget)
-    }
-
-    public func surfaceTraceRow(_ item: HostedRowItem, seconds: Double) {
-        #if DEBUG
-        traceRow(item, seconds: seconds)
-        #endif
     }
 }

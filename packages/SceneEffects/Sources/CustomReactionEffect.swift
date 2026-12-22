@@ -1,6 +1,6 @@
 import Foundation
 import QuartzCore
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomCore
 import LoomUI
 import InputDataUI
@@ -18,9 +18,7 @@ public final class CustomReactionEffect {
 
     public var triggerOnFinish: () -> Void = {}
 
-    public var view: LoomView {
-        return screen.view
-    }
+    public var view: LoomView { screen.view }
 
     private var screen: LoomEmbeddedScreen!
     private let context: any AccountContextProtocol
@@ -47,9 +45,7 @@ public final class CustomReactionEffect {
         self.context = context
         self.fileId = fileId
         self.file = file
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
-            return nil
-        }
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         var state: [String: Value] = ["reaction": reaction]
         if let box {
             state["box"] = CustomReactionEffect.box(box)
@@ -120,7 +116,7 @@ public final class CustomReactionEffect {
         zoomToken += 1
         zoomCompletion = completion
         previous?(false)
-        screen.handle("zoom", [.double(Double(from)), .double(Double(to)), .double(duration), .bool(spring), .double(CACurrentMediaTime()), .int(zoomToken)])
+        screen.handle("zoom", [.double(Double(from)), .double(Double(to)), .double(duration), .bool(spring), .double(ProcessInfo.processInfo.systemUptime), .int(zoomToken)])
     }
 
     private func zoomed(_ token: Int?) {
@@ -190,7 +186,7 @@ public final class CustomReactionEffect {
             if showsLottie {
                 self.lottie.set(animation)
             }
-            self.screen.handle("start", [.bool(showsLottie), .double(CACurrentMediaTime())])
+            self.screen.handle("start", [.bool(showsLottie), .double(ProcessInfo.processInfo.systemUptime)])
         }))
     }
 
@@ -212,13 +208,9 @@ public final class CustomReactionEffect {
     }
 
     private func finish() {
-        guard !finished else {
-            return
-        }
+        guard !finished else { return }
         finished = true
-        if view.superview != nil {
-            triggerOnFinish()
-        }
+        if view.superview != nil { triggerOnFinish() }
         release()
     }
 

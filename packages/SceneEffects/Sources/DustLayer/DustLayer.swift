@@ -1,4 +1,4 @@
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomUI
 import MetalEngine
 import MetalKit
@@ -83,10 +83,10 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         var particleBufferIsInitialized: Bool = false
         var particleBuffer: SharedBuffer?
         
-        init?(frame: CGRect, image: NSImage) {
+        init?(frame: CGRect, image: CGImage) {
             self.frame = frame
             
-            guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil), let texture = try? MTKTextureLoader(device: MetalEngine.shared.device).newTexture(cgImage: cgImage, options: [.SRGB: false as NSNumber]) else {
+            guard let texture = try? MTKTextureLoader(device: MetalEngine.shared.device).newTexture(cgImage: image, options: [.SRGB: false as NSNumber]) else {
                 return nil
             }
             self.texture = texture
@@ -150,7 +150,7 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     private var lastUpdateTimestamp: Double?
     
     private func updateItems(deltaTime: Double) {
-        let timestamp = CACurrentMediaTime()
+        let timestamp = ProcessInfo.processInfo.systemUptime
         let localDeltaTime = self.lastUpdateTimestamp.map { timestamp - $0 } ?? 0.0
         self.lastUpdateTimestamp = timestamp
         let deltaTimeValue = localDeltaTime <= 0.001 || localDeltaTime >= 0.2 ? deltaTime : localDeltaTime
@@ -190,7 +190,7 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     }
     
     @discardableResult
-    public func addItem(frame: CGRect, image: NSImage) -> Bool {
+    public func addItem(frame: CGRect, image: CGImage) -> Bool {
         guard Self.isAvailable, frame.width >= 1, frame.height >= 1, let item = Item(frame: frame, image: image) else { return false }
         self.items.append(item)
         self.updateNeedsAnimation()
@@ -300,19 +300,19 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     }
 }
 
-public func ApplyDustAnimation(in window: NSWindow, frame: CGRect, image: NSImage, superview: DustLayer? = nil) -> DustLayer? {
+public func ApplyDustAnimation(in window: NSWindow, frame: CGRect, image: CGImage, superview: DustLayer? = nil) -> DustLayer? {
     applyDustAnimations(in: window, superview: superview) { view in
         guard let content = window.contentView else { return false }
         return view.addItem(frame: content.convert(frame, from: nil), image: image)
     }
 }
 
-public func ApplyDustAnimations(for views: [NSView], superview: DustLayer? = nil) -> DustLayer? {
+public func ApplyDustAnimations(for views: [LoomView], superview: DustLayer? = nil) -> DustLayer? {
     guard let window = views.first?.window else { return nil }
     return applyDustAnimations(in: window, superview: superview) { view in
         var started = false
         for source in views where source.window === window {
-            if view.addItem(frame: source.convert(source.bounds, to: window.contentView), image: source.snapshot(in: source.bounds) ?? NSImage()) {
+            if let image = source.snapshotBitmap(in: source.bounds)?.cgImage, view.addItem(frame: source.convert(source.bounds, to: window.contentView), image: image) {
                 started = true
             }
         }

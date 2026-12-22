@@ -5,7 +5,154 @@ test "both readers use the same account font setting" {
     expectCall("articles.setSerif", args: [false], count: 1)
 }
 
-test "page navigation is local to this reader" {
-    handle("openPage", args: ["p2"])
-    expectCall("ui.publish", args: [["push", "p2"]], count: 1)
+test "a push slides the new page over the old one and settles on it" {
+    set(stack: [], pages: [], findOpen: false)
+    handle("openPage", args: [["key": "p1", "title": "One", "websiteName": "Site"]])
+    expect(state("pages") == [["key": "p1", "side": 0]])
+    expectCall("ui.publish", args: [["stack", ["p1"], false, "Site", "One"]], count: 1)
+    handle("shown", args: [true])
+    handle("openPage", args: [["key": "p2", "title": "", "websiteName": "Other"]])
+    expectCall("ui.publish", args: [["leave", "p1", "p2"]], count: 1)
+    expectCall("ui.publish", args: [["stack", ["p1", "p2"], true, "Other", "Other"]], count: 1)
+    expect(state("move").to == "p2")
+    advance(100)
+    expect(state("pages") == [["key": "p1", "side": 1], ["key": "p2", "side": 0]])
+    expectCall("ui.publish", args: [["arrive", "p1", "p2"]], count: 0)
+    advance(400)
+    expect(state("pages") == [["key": "p2", "side": 0]])
+    expect(state("move") == nil)
+    expectCall("ui.publish", args: [["arrive", "p1", "p2"]], count: 1)
+    expectCall("ui.publish", args: [["release", "p1"]], count: 0)
+}
+
+test "back reveals the page below and releases the one that left" {
+    set(stack: [["key": "p1"], ["key": "p2"]], pages: [["key": "p2", "side": 0]], shown: true, findOpen: false)
+    handle("back")
+    expectCall("ui.publish", args: [["removed", "p2"]], count: 1)
+    expectCall("ui.publish", args: [["leave", "p2", "p1"]], count: 1)
+    expect(!canGoBack())
+    advance(100)
+    expect(state("pages") == [["key": "p1", "side": 0], ["key": "p2", "side": 2]])
+    expectCall("ui.publish", args: [["release", "p2"]], count: 0)
+    advance(400)
+    expect(state("pages") == [["key": "p1", "side": 0]])
+    expectCall("ui.publish", args: [["release", "p2"]], count: 1)
+    handle("back")
+    expect(state("move") == nil)
+    expect(count(state("stack")) == 1)
+}
+
+test "one request waits for the slide and the last one wins" {
+    set(stack: [["key": "p1"]], pages: [["key": "p1", "side": 0]], shown: true, findOpen: false)
+    handle("openPage", args: [["key": "p2"]])
+    handle("openPage", args: [["key": "p3"]])
+    handle("openPage", args: [["key": "p4"]])
+    expect(count(state("stack")) == 2)
+    expectCall("ui.publish", args: [["release", "p3"]], count: 1)
+    advance(500)
+    expectCall("ui.publish", args: [["arrive", "p1", "p2"]], count: 1)
+    expectCall("ui.publish", args: [["leave", "p2", "p4"]], count: 1)
+    handle("back")
+    advance(500)
+    expectCall("ui.publish", args: [["leave", "p4", "p2"]], count: 1)
+    advance(500)
+    expect(state("pages") == [["key": "p2", "side": 0]])
+    expect(count(state("stack")) == 2)
+}
+
+test "opening a page that is already open moves it to the top once" {
+    set(stack: [["key": "p1"], ["key": "p2"]], pages: [["key": "p2", "side": 0]], shown: true, findOpen: false)
+    handle("openPage", args: [["key": "p2"]])
+    expectCall("ui.publish", count: 0)
+    handle("openPage", args: [["key": "p1"]])
+    advance(500)
+    expect(state("stack") == [["key": "p2"], ["key": "p1"]])
+    expect(state("pages") == [["key": "p1", "side": 0]])
+}
+
+test "a hidden reader changes pages at once" {
+    set(stack: [["key": "p1"]], pages: [["key": "p1", "side": 0]], shown: false, findOpen: false)
+    handle("openPage", args: [["key": "p2"]])
+    expect(state("pages") == [["key": "p2", "side": 0]])
+    handle("back")
+    expect(state("pages") == [["key": "p1", "side": 0]])
+    expectCall("ui.publish", args: [["release", "p2"]], count: 1)
+    expectCall("ui.publish", args: [["leave", "p1", "p2"]], count: 0)
+}
+
+test "each page keeps its own chrome and find closes with its page" {
+    set(stack: [["key": "p1"], ["key": "p2"]], pages: [["key": "p2", "side": 0]], scrolled: [:], progress: [:], shown: false, findOpen: true, findPage: "p2")
+    handle("pageScrolled", args: ["p1", 40])
+    handle("pageProgress", args: ["p1", 0.4])
+    expect(!isScrolled())
+    expect(readerProgress() == 0)
+    handle("back")
+    expect(isScrolled())
+    expect(readerProgress() == 0.4)
+    handle("pageScrolled", args: ["p1", 0])
+    expect(!isScrolled())
+    expect(!state("findOpen"))
+    expectCall("ui.publish", args: [["closeFind"]], count: 1)
+}
+
+test "find selects the first match and wraps both ways" {
+    set(findQuery: "word")
+    handle("findChanged", args: ["word"])
+    expectCall("ui.publish", args: [["find", "word"]])
+    expect(state("found").status == "searching")
+    expect(findSummary() == "")
+    handle("findResult", args: [["status": "complete", "count": 3, "kept": nil]])
+    expectCall("ui.publish", args: [["findSelect", 0]], count: 1)
+    handle("findMove", args: [true])
+    expectCall("ui.publish", args: [["findSelect", 2]], count: 1)
+    handle("findMove", args: [false])
+    expectCall("ui.publish", args: [["findSelect", 0]], count: 2)
+}
+
+test "moves made while searching apply in order when the search ends" {
+    set(findQuery: "word")
+    handle("findChanged", args: ["word"])
+    handle("findMove", args: [false])
+    handle("findMove", args: [false])
+    handle("findMove", args: [true])
+    expect(state("findMoves") == [false, false, true])
+    handle("findResult", args: [["status": "complete", "count": 3, "kept": nil]])
+    expectCall("ui.publish", args: [["findSelect", 1]], count: 1)
+    expect(state("findMoves") == [])
+}
+
+test "a search repeated after a change keeps its match" {
+    set(findQuery: "word")
+    handle("findChanged", args: ["word"])
+    handle("findResult", args: [["status": "searching", "count": 0]])
+    handle("findResult", args: [["status": "complete", "count": 5, "kept": 3]])
+    expect(state("findIndex") == 3)
+}
+
+test "zero matches select nothing" {
+    set(findQuery: "word")
+    handle("findChanged", args: ["word"])
+    handle("findMove", args: [true])
+    handle("findResult", args: [["status": "complete", "count": 0, "kept": nil]])
+    handle("findMove", args: [false])
+    expect(state("findIndex") == nil)
+    expect(findSummary() == "No Results")
+    expect(!findHasMatches())
+    expectCall("ui.publish", count: 1)
+}
+
+test "an unsearchable page says so" {
+    set(findQuery: "word")
+    handle("findChanged", args: ["word"])
+    handle("findResult", args: [["status": "incomplete", "count": 0]])
+    handle("findMove", args: [false])
+    expect(findSummary() == "Can’t search this page")
+    expectCall("ui.publish", count: 1)
+}
+
+test "closing find forgets the query and ignores a late result" {
+    handle("closeFind")
+    expect(state("findQuery") == "")
+    handle("findResult", args: [["status": "complete", "count": 2, "kept": nil]])
+    expectCall("ui.publish", args: [["findSelect", 0]], count: 0)
 }

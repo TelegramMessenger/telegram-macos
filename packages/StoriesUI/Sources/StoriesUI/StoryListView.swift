@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import Colors; import ColorEquality
+import Cocoa; import PlatformServices
+import LoomAppKit; import Colors
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -202,7 +202,7 @@ final class StoryListView {
         return StoryStagePlacement.rect(stageLayout.value(of: "reactionPlacement"))
     }
 
-    private func showStoryMenu(event: NSEvent, anchor control: LoomPresentationHost) {
+    private func showStoryMenu(event: PlatformInputEvent, anchor control: LoomPresentationHost) {
         guard let arguments, let story, let peer = story.peer else { return }
         if peer.isService {
             if let plan = arguments.actions?.storyContextMenu(story) { StoryViewerLoomMenus.show(plan, event: event, for: control) }
@@ -272,7 +272,7 @@ final class StoryListView {
         if case let .known(forward, _, _)? = item.forwardInfo { chrome.avatars.update([forward._asPeer()]) }
         if let author = item.author { chrome.avatars.update([author._asPeer()]) }
         let repost = item.forwardInfo.map(StoryChromeRepostContent.init)
-        let ring = theme.colors.parent.isMonochrome ? NSColor.white : NSColor(rgb: 0xFF3777)
+        let ring = theme.colors.parent.isMonochrome ? PlatformColor.white : PlatformColor(rgb: 0xFF3777)
         let facts: LoomRecord = [
             "peerId": .string(String(peer.id.toInt64())), "title": .string(peer.displayTitle), "isSelf": .bool(context.peerId == entry.peer.id),
             "hasItemPeer": .bool(story.itemPeer != nil), "hasDay": .bool(story.dayCounters != nil),
@@ -331,18 +331,14 @@ final class StoryListView {
         case "area":
             if let index = values.first?.asInt, let rect = StoryStagePlacement.rect(values.last) { playChromeArea(index, rect: rect) }
         case "music": showMusicMenu(anchor: chrome?.headerAnchor(values.first))
-        case "captionToggle":
-            if let revealed = chrome?.captionState.revealed {
-                arguments?.interaction.update { $0.readingText = !revealed }
-            }
         case "repost": openChromeRepost()
         case "rightDown":
             if let chrome, let event = chrome.currentEvent { showStoryMenu(event: event, anchor: chrome.surfaceAnchor()) }
         case "down": arguments?.down()
         case "up": arguments?.up()
         case "longDown": arguments?.longDown()
-        case "prev": arguments?.actions?.prevStory()
-        case "next": arguments?.actions?.nextStory()
+        case "prev", "next": arguments?.actions?.send("advanceStory", [.bool(name == "prev")])
+        case "captionToggle": arguments?.actions?.send(name)
         case "mediaArea":
             if let index = values.first?.asInt, let areas = story?.storyItem.mediaAreas, areas.indices.contains(index) {
                 arguments?.actions?.activateMediaArea(areas[index])
@@ -353,7 +349,6 @@ final class StoryListView {
 
     func resetInputView() {
         inputView?.resetInputView()
-        arguments?.interaction.update { $0.hasReactions = false }
     }
 
     private func applyStoryState(_ value: StoryInteraction.State, previous oldValue: StoryInteraction.State, animated: Bool) {
@@ -366,12 +361,10 @@ final class StoryListView {
             current?.pause()
             isPaused = true
         }
+        if value.closed { chrome?.captionHover.closed = true }
         if oldValue.isMuted != value.isMuted { value.isMuted ? current?.mute() : current?.unmute() }
         if oldValue.volume != value.volume { current?.setVolume(value.volume) }
         syncChromeMute(isMuted: value.isMuted, volume: value.volume)
-        if oldValue.readingText != value.readingText, let story = current?.story {
-            updateText(story, revealed: value.readingText, animated: animated)
-        }
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
         if value.inputRecording != oldValue.inputRecording { updateLayout(size: frame.size, transition: transition) }
         applyMessages(value, animated: animated)
@@ -428,10 +421,7 @@ final class StoryListView {
     private var morphChrome: (NSView) -> Bool { { [weak self] in $0 !== self?.current?.surface && $0 !== self?.displayedMedia?.surface } }
     private func setMorphInTransition(_ value: Bool) { arguments?.interaction.update { $0._inTransition = value } }
     private func withoutTransactionActions(_ body: () -> Void) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        body()
-        CATransaction.commit()
+        withoutLayerActions(body)
     }
 
     private func selectMorphSource(_ slot: ObjectIdentifier?) {
@@ -578,7 +568,7 @@ final class StoryListView {
             guard let self, let current else { return }
             self.displayedMedia?.surface.removeFromSuperview()
             self.displayedMedia = current
-            current.surface.layer?.backgroundColor = NSColor.black.cgColor
+            current.surface.layer?.backgroundColor = PlatformColor.black.cgColor
         }))
     }
 
@@ -592,7 +582,6 @@ final class StoryListView {
         let previous = current
         let current = StoryLayoutView.makeView(for: entry.item.storyItem, isHighQuality: entry.additionalPeerData.preferHighQualityStories, peerId: mediaPeer.id, peer: mediaPeer._asPeer(), context: context, frame: aspectSize().bounds, arguments: arguments)
         self.current = current
-        firstPlayingState = true
 
         previous?.onStateUpdate = nil
         previous?.onLoading = nil
@@ -692,6 +681,10 @@ final class StoryListView {
         }
     }
 
+    func setCaption(open: Bool, animated: Bool) {
+        if let story = current?.story { updateText(story, revealed: open, animated: animated) }
+    }
+
     private func updateText(_ story: EngineStoryItem, revealed: Bool, animated: Bool) {
         let hasText = (!story.text.isEmpty && !(story.media._asMedia() is TelegramMediaUnsupported)) || story.forwardInfo != nil
         if hasText, let chrome {
@@ -706,17 +699,13 @@ final class StoryListView {
         chrome?.handle("setMusic", [music.map { .string($0.0) } ?? .null, .string(music?.1 ?? ""), musicFile?.fileName.map(Value.string) ?? .null])
     }
 
-    private var firstPlayingState = true
-
     private func updateStoryState(_ state: StoryLayoutView.State) {
         guard let view = current, let entry else { return }
         switch state {
         case .playing:
             syncChromeProgress(view, entry: entry)
-            if firstPlayingState { arguments?.actions?.markAsRead(entry.mediaPeer.id, entry.item.storyItem.id) }
-            firstPlayingState = false
-        case .finished:
-            arguments?.actions?.nextStory()
+            arguments?.actions?.mediaPhase("playing", entry.mediaId)
+        case .finished: arguments?.actions?.mediaPhase("finished", entry.mediaId)
         default:
             syncChromeProgress(view, entry: entry)
         }
@@ -766,7 +755,7 @@ private func playStoryReaction(_ reaction: MessageReaction.Reaction, context: an
     DispatchQueue.main.async { [weak container, weak anchor] in
         guard let container else { return }
         if let effectFileId {
-            guard let player = FeatureSceneEffectsHooks.makeCustomReactionEffectView(frame: NSMakeSize(size.width * 2, size.height * 2).bounds, context: context, fileId: effectFileId, onFinish: {}) else {
+            guard let player = FeatureSceneEffectsHooks.reactionSlot(frame: NSMakeSize(size.width * 2, size.height * 2).bounds, context: context, fileId: effectFileId)?.view else {
                 return
             }
             player.frame = player.frame.size.centered(around: NSMakePoint(areaRect.midX, areaRect.midY))

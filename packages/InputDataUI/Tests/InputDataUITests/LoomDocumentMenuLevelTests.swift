@@ -13,9 +13,9 @@ final class LoomDocumentMenuLevelTests: XCTestCase {
     }
 
     func testSubmenusKeepTheirLevelAcrossUpdatesSoAnOpenSubmenuTakesTheNewRows() {
-        let session = LoomDocumentMenuSession(view: nil, leaves: [], sliderLine: "")
-        let first = LoomMenuDocument.entries(items(["Ann"]), hasIcon: { _ in false }, sliderLine: "", level: session.level).entries
-        let second = LoomMenuDocument.entries(items(["Ann", "Bob"]), hasIcon: { _ in false }, sliderLine: "", level: session.level).entries
+        let session = LoomDocumentMenuSession(view: nil, leaves: [])
+        let first = LoomMenuDocument.entries(items(["Ann"]), hasIcon: { _ in false }, level: session.level).entries
+        let second = LoomMenuDocument.entries(items(["Ann", "Bob"]), hasIcon: { _ in false }, level: session.level).entries
         XCTAssertNil(first[0].source)
         XCTAssertNotNil(first[1].source)
         XCTAssertTrue(first[1].source === second[1].source)

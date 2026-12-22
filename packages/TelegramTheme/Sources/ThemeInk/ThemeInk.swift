@@ -1,11 +1,10 @@
-import CoreGraphics
 import Foundation
 import LoomCore
 import LoomUI
 
 public enum ThemeInk: String, CaseIterable {
     case avatar = "theme.avatar-backdrop"
-    case avatarBackground = "theme.avatar-background"
+    case avatarStill = "theme.avatar-still"
     case cameraInset = "theme.camera-inset"
     case editorButton = "theme.editor-button"
     case collectible = "theme.collectible-canvas"
@@ -13,6 +12,13 @@ public enum ThemeInk: String, CaseIterable {
     case badge = "theme.text-badge"
     case preview = "theme.media-preview"
     case poll = "theme.poll-percentage"
+    case storyCollage = "theme.story-collage"
+    case storyLink = "theme.story-link"
+    case topicIcon = "theme.topic-icon"
+    case fileExtension = "theme.file-extension"
+    case qrCode = "theme.qr-code"
+    case chatPreview = "theme.chat-preview"
+    case monochromeIcon = "theme.monochrome-icon"
 
     private static let lock = NSLock()
     private static var overrides: [ThemeInk: Document] = [:]
@@ -46,14 +52,14 @@ public enum ThemeInk: String, CaseIterable {
         renderIfPossible(state: state, theme: .light) { $0.size }
     }
 
-    public func bitmap(_ source: CGImage, state: [String: Value]) -> CGImage? {
+    public func bitmap(_ source: LoomPixelImage, state: [String: Value]) -> LoomPixelImage? {
         var theme = LoomTheme.light
         theme.imageScale = 1
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        guard let space = LoomColorSpace(name: LoomColorSpace.sRGB) else { return nil }
         return renderIfPossible(state: state, theme: theme, images: ["source": source]) { $0.renderedImage(scale: 1, colorSpace: space) }
     }
 
-    package func image(state: [String: Value], theme: LoomTheme, scale: CGFloat, space: CGColorSpace) -> CGImage {
+    package func image(state: [String: Value], theme: LoomTheme, scale: CGFloat, space: LoomColorSpace) -> LoomPixelImage {
         render(state: state, theme: theme) { $0.renderedImage(scale: scale, colorSpace: space) }
     }
 
@@ -61,7 +67,7 @@ public enum ThemeInk: String, CaseIterable {
         renderIfPossible(state: state, theme: theme, make)!
     }
 
-    public func renderIfPossible<Result>(state: [String: Value], theme: LoomTheme, images: [String: CGImage] = [:], labels: [String: LoomCoreTextBackend.Label] = [:], size: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity), _ make: (LoomContextInk) -> Result?) -> Result? {
+    public func renderIfPossible<Result>(state: [String: Value], theme: LoomTheme, images: [String: LoomPixelImage] = [:], labels: [String: LoomCoreTextBackend.Label] = [:], size: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity), _ make: (LoomContextInk) -> Result?) -> Result? {
         func render(_ document: Document, trust: LoomTrust) -> Result? {
             let ink = LoomContextInk(document: document, trust: trust)
             ink.prepare(state: state, size: size, theme: theme, images: images, labels: labels)

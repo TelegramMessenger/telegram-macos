@@ -42,7 +42,14 @@ final class MacFilePanels: PlatformFilePanels {
         }
     }
 
-    private static func result<Value>(_ response: NSApplication.ModalResponse, _ value: () -> Value?) -> PlatformPanelResult<Value> {
+    static func configure(_ panel: NSSavePanel, directoryURL: URL?, message: String?, prompt: String?, appearanceName: String?) {
+        if let directoryURL = directoryURL { panel.directoryURL = directoryURL }
+        if let message = message { panel.message = message }
+        if let prompt = prompt { panel.prompt = prompt }
+        if let appearanceName = appearanceName { panel.appearance = NSAppearance(named: NSAppearance.Name(appearanceName)) }
+    }
+
+    static func result<Value>(_ response: NSApplication.ModalResponse, _ value: () -> Value?) -> PlatformPanelResult<Value> {
         if response == .OK, let value = value() {
             return .chosen(value)
         }
@@ -59,18 +66,7 @@ final class MacFilePanels: PlatformFilePanels {
         }
         panel.allowsMultipleSelection = request.allowsMultipleSelection
         MacFilePanels.apply(extensions: request.allowedFileExtensions, contentTypes: request.allowedContentTypeIdentifiers, to: panel)
-        if let directoryURL = request.directoryURL {
-            panel.directoryURL = directoryURL
-        }
-        if let message = request.message {
-            panel.message = message
-        }
-        if let prompt = request.prompt {
-            panel.prompt = prompt
-        }
-        if let appearanceName = request.appearanceName {
-            panel.appearance = NSAppearance(named: NSAppearance.Name(appearanceName))
-        }
+        MacFilePanels.configure(panel, directoryURL: request.directoryURL, message: request.message, prompt: request.prompt, appearanceName: request.appearanceName)
         let handle = MacPanel(panel)
         willPresent?(handle)
         MacFilePanels.present(panel, host: host) { response in
@@ -87,18 +83,7 @@ final class MacFilePanels: PlatformFilePanels {
             panel.canCreateDirectories = canCreateDirectories
         }
         MacFilePanels.apply(extensions: request.allowedFileExtensions, contentTypes: nil, to: panel)
-        if let directoryURL = request.directoryURL {
-            panel.directoryURL = directoryURL
-        }
-        if let message = request.message {
-            panel.message = message
-        }
-        if let prompt = request.prompt {
-            panel.prompt = prompt
-        }
-        if let appearanceName = request.appearanceName {
-            panel.appearance = NSAppearance(named: NSAppearance.Name(appearanceName))
-        }
+        MacFilePanels.configure(panel, directoryURL: request.directoryURL, message: request.message, prompt: request.prompt, appearanceName: request.appearanceName)
         let handle = MacPanel(panel)
         willPresent?(handle)
         MacFilePanels.present(panel, host: host) { response in

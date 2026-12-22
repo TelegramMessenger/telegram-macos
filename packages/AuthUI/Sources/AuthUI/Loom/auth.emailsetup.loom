@@ -53,7 +53,7 @@ VStack(spacing: 0) {
         AuthHeader(title: l10n("AuthEmailSetup.Title"), animation: "lottie:email_recovery:once")
         Label(text: l10n("AuthEmailSetup.Description"), role: "authInfo").textAlign(.center).padding(top: 10)
         AuthField {
-            TextInput(text: $email, placeholder: l10n("AuthEmailSetup.Placeholder"), fill: "#00000000").frame(height: 18).margin(h: 10, top: 10).alignSelf(.topLeading).fillWidth().disabled(data.locked).id("email")
+            TextInput(text: $email, placeholder: l10n("AuthEmailSetup.Placeholder"), fill: "#00000000").frame(height: 18).margin(h: 10, top: 10).alignSelf(.topLeading).fillWidth().contentType("username").disabled(data.locked).id("email")
                 .accessibility(l10n("AuthEmailSetup.Placeholder"))
                 .onChange { auth.clearError("emailSetup") }
                 .onTap { emit("submit") }

@@ -23,9 +23,16 @@ func attachAccountPicker<Context: AccountContextProtocol>(_ context: Context, sc
     data.start()
 }
 
-public func settingsRootScreen<Context: AccountContextProtocol>(_ context: Context) -> LoomScreenController? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-          let screen = LoomScreens.make(settingsLoomScreen("settings.root"), environment: environment, account: context) as? LoomScreenController else { return nil }
+final class SettingsRootHost: LoomBoundLibrary {
+    private let context: any AccountContextProtocol
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        self.context = context
+    }
+    func attach(_ screen: LoomScreenController) { attachSettingsRoot(context, screen) }
+}
+
+func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomScreenController) {
     let data = screen.hostObject("settings.root") { SettingsRootData(context: context) }
     let root = screen.hostObject("settings.sidebar") { SettingsRootLoom(context: context, data: data) }
     root.attach(screen)
@@ -59,7 +66,6 @@ public func settingsRootScreen<Context: AccountContextProtocol>(_ context: Conte
         default: break
         }
     }
-    return screen
 }
 final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionContentViewProtocol, LoomAppDataHost {
     let context: Context
@@ -333,7 +339,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "hasPassport": .bool(source.hasPassport),
             "premiumBlocked": .bool(picker.premiumBlocked),
             "starsBlocked": .bool(source.starsBlocked),
-            "giftMarketBuild": .bool(SettingsRootSource.giftMarketBuild),
             "liteEmojiEffects": .bool(context.isLite(.emoji_effects)),
         ]
         record["monochrome"] = .bool(theme.colors.parent.isMonochrome)

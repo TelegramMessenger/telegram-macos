@@ -21,7 +21,7 @@ final class IsolatedChunkMediaDataReader: MediaDataReader {
     private let isVideo: Bool
     private let updated: () -> Void
     private var stream: IsolatedMediaReaderStream?
-    private var prefetch: MediaDecodePrefetch<CMSampleBuffer>?
+    private var prefetch: MediaDecodePrefetch<CMSampleBuffer, CMTime>?
     private var failure: MediaDecodeError?
     private var waiting = false
     private var openInterruptions = 0
@@ -79,7 +79,7 @@ final class IsolatedChunkMediaDataReader: MediaDataReader {
                             guard let self, let stream, self.failure == nil else { return }
                             guard accepted else { self.fail(.rejected); return }
                             self.isOpening = false
-                            let prefetch = MediaDecodePrefetch<CMSampleBuffer>(capacity: self.isVideo ? 4 : 32, read: { [weak self] completion in
+                            let prefetch = MediaDecodePrefetch<CMSampleBuffer, CMTime>(capacity: self.isVideo ? 4 : 32, read: { [weak self] completion in
                                 self?.read(completion)
                             }, seek: { [weak stream] time, completion in
                                 guard let stream else { completion(false); return }

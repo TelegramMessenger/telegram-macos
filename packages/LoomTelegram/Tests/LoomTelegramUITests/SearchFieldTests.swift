@@ -376,8 +376,8 @@ final class SearchFieldTests: XCTestCase {
         """)
         let plain = try XCTUnwrap(search(view, "q"))
         let tinted = try XCTUnwrap(search(view, "t"))
-        let text = try XCTUnwrap(NSColor(cgColor: try XCTUnwrap(LoomTheme.light.colors["text"])))
-        let secondary = try XCTUnwrap(NSColor(cgColor: try XCTUnwrap(LoomTheme.light.colors["secondary"])))
+        let text = try XCTUnwrap(LoomTheme.light.colors["text"])
+        let secondary = try XCTUnwrap(LoomTheme.light.colors["secondary"])
         XCTAssertEqual(tinted.style.placeholderColor, text)
         XCTAssertEqual(plain.style.placeholderColor, secondary)
         XCTAssertNotEqual(tinted.style.searchImage.dataProvider?.data as Data?, plain.style.searchImage.dataProvider?.data as Data?)
@@ -385,7 +385,7 @@ final class SearchFieldTests: XCTestCase {
         view.update(context: LoomUIContext(theme: .dark, localize: { $0 }))
         view.updateNow()
         let dark = try XCTUnwrap(search(view, "t"))
-        XCTAssertEqual(dark.style.placeholderColor, NSColor(cgColor: try XCTUnwrap(LoomTheme.dark.colors["secondary"])))
+        XCTAssertEqual(dark.style.placeholderColor, try XCTUnwrap(LoomTheme.dark.colors["secondary"]))
         w.close()
     }
 }

@@ -11,12 +11,16 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
+        .package(path: "../PlatformServices"),
+        .package(path: "../Strings"),
     ],
     targets: [
         .target(
             name: "LoomTelegram",
             dependencies: [
+                .product(name: "Colors", package: "Strings"),
                 .product(name: "LoomCore", package: "Loom"),
+                "PlatformServices",
             ],
             resources: [.copy("Resources/prelude.loom"), .copy("Resources/families"), .copy("Resources/prelude.md"), .copy("Resources/design.md"), .copy("Resources/skins.md"), .copy("Resources/contracts.json"), .copy("Resources/TelegramLibraries.json"), .copy("Resources/modules")]),
         .executableTarget(

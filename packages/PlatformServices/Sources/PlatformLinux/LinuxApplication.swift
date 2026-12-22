@@ -1,0 +1,176 @@
+import Foundation
+import PlatformServices
+
+public protocol LinuxApplicationHost: AnyObject {
+    func run(_ application: LinuxApplication)
+    func quit()
+    func dispatchModalEvent(for window: AnyObject) -> Bool
+    func sendAction(named name: String, from sender: AnyObject?) -> Bool
+    func activate(force: Bool)
+    func hide()
+    func setActivationPolicy(_ policy: PlatformActivationPolicy)
+    func requestAttention(critical: Bool) -> Int
+    var badge: String? { get set }
+    var icon: PlatformApplicationIcon? { get set }
+    func makeStatusItem() -> PlatformStatusItem?
+    var isRightToLeft: Bool { get }
+    var effectiveAppearance: PlatformAppearance { get }
+    var accentColor: PlatformDeviceRGBA? { get }
+    func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation
+    var windows: [AnyObject] { get }
+    func windowState(_ window: AnyObject) -> PlatformWindowState
+    func windowHit(at point: CGPoint) -> PlatformWindowHit?
+    func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation
+    func competingWindow(excluding window: AnyObject?) -> PlatformWindow?
+    func relaunchAfterExit() throws
+    var deviceModelName: String { get }
+    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor
+}
+
+public final class LinuxApplication: PlatformApplication {
+    private let host: LinuxApplicationHost
+    private let center: NotificationCenter
+    private var terminating = false
+    private var modalResults: [Int?] = []
+    public private(set) var isRunning = false
+    public private(set) var isActive = false
+    public private(set) var isHidden = false
+    public weak var delegate: AnyObject?
+
+    private let launcher: LinuxLauncherBadge?
+    private let displayAwake: PortalDisplayAwake?
+
+    public init(host: LinuxApplicationHost, center: NotificationCenter = .default, launcher: LinuxLauncherBadge? = nil, displayAwake: PortalDisplayAwake? = nil) {
+        self.host = host
+        self.center = center
+        self.launcher = launcher
+        self.displayAwake = displayAwake
+        launcher?.update(host.badge)
+    }
+
+    public func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
+        Notification.Name("PlatformLinux.Application.\(event)")
+    }
+
+    private func post(_ event: PlatformApplicationEvent) {
+        center.post(name: notification(event), object: self)
+    }
+
+    public func run() {
+        guard !isRunning, !terminating else { return }
+        isRunning = true
+        post(.didFinishLaunching)
+        if !terminating { host.run(self) }
+        if !terminating {
+            terminating = true
+            post(.willTerminate)
+        }
+        launcher?.update(nil)
+        isRunning = false
+        isActive = false
+    }
+
+    public func terminate() {
+        guard isRunning, !terminating else { return }
+        terminating = true
+        post(.willTerminate)
+        host.quit()
+    }
+
+    private var updating = false
+    private var pending: (active: Bool, hidden: Bool)?
+
+    public func update(active: Bool, hidden: Bool) {
+        guard isRunning, !terminating else { return }
+        pending = (active && !hidden, hidden)
+        guard !updating else { return }
+        updating = true
+        defer { updating = false }
+        while let next = pending, !terminating {
+            pending = nil
+            if isActive && !next.active {
+                post(.willResignActive)
+                guard !terminating else { return }
+                isActive = false
+                post(.didResignActive)
+            }
+            if !terminating, isHidden != next.hidden {
+                isHidden = next.hidden
+                post(isHidden ? .didHide : .didUnhide)
+            }
+            if !terminating, next.active && !isActive {
+                isActive = true
+                post(.didBecomeActive)
+            }
+        }
+    }
+
+    public func screenParametersChanged() { if isRunning && !terminating { post(.didChangeScreenParameters) } }
+    public func occlusionChanged() { if isRunning && !terminating { post(.didChangeOcclusionState) } }
+
+    @discardableResult public func runModal(for window: AnyObject) -> Int {
+        guard isRunning, !terminating, host.windows.contains(where: { $0 === window }) else { return -1 }
+        let index = modalResults.count
+        modalResults.append(nil)
+        defer { modalResults.removeLast() }
+        while !terminating, modalResults[index] == nil {
+            guard host.dispatchModalEvent(for: window), host.windows.contains(where: { $0 === window }) else { break }
+        }
+        return modalResults[index] ?? -1001
+    }
+
+    public func stopModal(code: Int?) {
+        guard let index = modalResults.indices.last, modalResults[index] == nil else { return }
+        modalResults[index] = code ?? -1000
+    }
+
+    public func abortModal() { stopModal(code: -1001) }
+
+    public var isVisible: Bool {
+        !isHidden && host.windows.contains { host.windowState($0).isVisible }
+    }
+    public var keyWindow: AnyObject? { host.windows.first { host.windowState($0).isKey } }
+    public func hasWindow(named name: String) -> Bool {
+        host.windows.contains { ($0 as? PlatformNamedWindow)?.name == name }
+    }
+    public func windowState(_ window: AnyObject) -> PlatformWindowState { host.windowState(window) }
+    public func windowHit(at point: CGPoint) -> PlatformWindowHit? { host.windowHit(at: point) }
+    public func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
+        host.observeWindow(window, events: events, handler: handler)
+    }
+
+    public func activate(ignoringOtherApps: Bool) { host.activate(force: ignoringOtherApps) }
+    public func activateCooperatively() { host.activate(force: false) }
+    public func hide() { host.hide() }
+    public func setActivationPolicy(_ policy: PlatformActivationPolicy) { host.setActivationPolicy(policy) }
+    @discardableResult public func requestUserAttention(_ request: PlatformAttentionRequest) -> Int {
+        host.requestAttention(critical: request == .critical)
+    }
+    @discardableResult public func sendAction(named name: String, from sender: AnyObject?) -> Bool {
+        guard !name.isEmpty, !name.utf8.contains(0) else { return false }
+        return host.sendAction(named: name, from: sender)
+    }
+    public var dockBadgeLabel: String? {
+        get { host.badge }
+        set {
+            if host.badge != newValue { host.badge = newValue }
+            if !terminating { launcher?.update(host.badge) }
+        }
+    }
+    public var icon: PlatformApplicationIcon? {
+        get { host.icon }
+        set { host.icon = newValue }
+    }
+    public func makeStatusItem() -> PlatformStatusItem? { host.makeStatusItem() }
+    public var isRightToLeft: Bool { host.isRightToLeft }
+    public var effectiveAppearance: PlatformAppearance { host.effectiveAppearance }
+    public var accentColor: PlatformDeviceRGBA? { host.accentColor }
+    public func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { host.observeAppearance(handler) }
+    public func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { host.competingWindow(excluding: window) }
+    public func relaunchAfterExit() throws { try host.relaunchAfterExit() }
+    public var deviceModelName: String { host.deviceModelName }
+    public func keepDisplayAwake(reason: String) -> PlatformObservation? { displayAwake?.request(reason: reason) }
+    public func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {
+        host.systemColor(color, appearance: appearance ?? host.effectiveAppearance)
+    }
+}

@@ -3,6 +3,17 @@
 import PackageDescription
 import Foundation
 
+#if os(Linux)
+let package = Package(
+    name: "AIAssistantUI",
+    dependencies: [.package(path: "../Loom")],
+    targets: [
+        .target(name: "AIAssistantUI", dependencies: [.product(name: "LoomWireBytes", package: "Loom")],
+                path: "Sources/AIAssistantUI/DuckWire"),
+        .testTarget(name: "AIAssistantUITests", dependencies: ["AIAssistantUI"], path: "Tests/AIAssistantUITests/DuckWire"),
+    ]
+)
+#else
 let deps: [(String, String)] = [
     ("DocumentXPC", "../DocumentXPC"),
     ("SharedCore", "../SharedCore"),
@@ -27,6 +38,7 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -36,7 +48,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomWireBytes", package: "Loom"),
+                .product(name: "LoomWireBytes", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/AIAssistantUI",
             exclude: ["Loom", "WidgetHTML"], resources: [.copy("Resources/DictatorLogo.png"), .copy("Resources/DictatorMark.png")], plugins: [
@@ -54,8 +66,9 @@ let package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/AIAssistantUITests")
     ]
 )
+#endif

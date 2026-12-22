@@ -1,5 +1,4 @@
-import QuartzCore
-import LoomCore
+import Foundation; import LoomCore
 import PlatformServices
 
 enum NewsDisplayMode: Int {

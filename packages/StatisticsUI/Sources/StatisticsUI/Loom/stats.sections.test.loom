@@ -1,5 +1,14 @@
-test "the host's sections become the tab titles in their fixed order" {
-    set(available: ["stars", "statistics", "boosts"])
+test "a channel shows its statistics, boosts and stars in a fixed order" {
+    set(peerId: "1", stars: true)
     handle("appear")
     expect(state("tabs").titles == ["Stats.Statistics", "Stats.Boosts", "Stats.Stars"])
+}
+
+test "a group has no monetization and the balance page shows nothing else" {
+    set(peerId: "1", isChannel: false, monetization: true, stars: true)
+    handle("appear")
+    expect(state("tabs").titles == ["Stats.Statistics", "Stats.Boosts"])
+    set(isChannel: true, stars: false, onlyMonetization: true)
+    handle("appear")
+    expect(state("tabs").titles == ["Stats.Monetization"])
 }

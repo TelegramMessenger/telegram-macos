@@ -44,8 +44,6 @@ enum L {
         static func chatContentsAgents(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.ChatContents.Agents_other", pluralHashes: .init(zeroHolder: 0xd73df4418faf5ab0, zero: 0x3fc70a35db675cc1, one: 0x7efc54493dd1ec88, two: 0xb16357ae5ba6af08, few: 0xd53ffc931b920044, many: 0x49f39071503ab709, other: 0x64ea661ebef05bcc), [p1]) }
         static var chatContentsAlreadySent: String { Localization.translate(key: "AIAssistant.ChatContents.AlreadySent", hash: 0xc312c16cf34037cf) }
         static var chatContentsAnswerInterrupted: String { Localization.translate(key: "AIAssistant.ChatContents.AnswerInterrupted", hash: 0x1c8f4b61a743d0f9) }
-        static func chatContentsAskAbout(_ p1: String) -> String { Localization.translate(key: "AIAssistant.ChatContents.AskAbout", hash: 0xbcfc6599c18e39c8, [p1]) }
-        static func chatContentsAskIn(_ p1: String) -> String { Localization.translate(key: "AIAssistant.ChatContents.AskIn", hash: 0xa1f52dc8f749c0d8, [p1]) }
         static var chatContentsAssistant: String { Localization.translate(key: "AIAssistant.ChatContents.Assistant", hash: 0x2fde88a4a06a86b4) }
         static var chatContentsAssistantCompacting: String { Localization.translate(key: "AIAssistant.ChatContents.AssistantCompacting", hash: 0xc5b914ac49c87c39) }
         static func chatContentsAttachmentClosed(_ p1: String) -> String { Localization.translate(key: "AIAssistant.ChatContents.AttachmentClosed", hash: 0xd43478ef84268f7a, [p1]) }

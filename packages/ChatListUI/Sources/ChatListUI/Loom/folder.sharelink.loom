@@ -1,12 +1,14 @@
 title "ShareFolder.Title"
 meta presentation = "modal"
-meta button = "ShareFolder.Done.Done"
+meta button = link == nil ? nil : "ShareFolder.Done.Done"
 meta buttonState = "button"
 meta titleState = "modalTitle"
 meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "settings.folders.sharing"
 meta ready = "data"
+meta host = "ChatListUI.FolderLinkBinding"
+requires account
 
 import folders
 import ui

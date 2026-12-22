@@ -144,6 +144,23 @@ final class WindowsSessionEventsTests: XCTestCase {
         withExtendedLifetime((first, second, added)) {}
     }
 
+    func testProviderOwnsItsBusUntilTeardown() {
+        weak var source: FakeSessionBus?
+        var owner: WindowsSessionEvents?
+        do {
+            let bus = FakeSessionBus()
+            source = bus
+            owner = WindowsSessionEvents(bus: bus, deliver: { $0() })
+        }
+        var calls = 0
+        let observation = owner?.observe(.willSleep) { calls += 1 }
+        withExtendedLifetime(owner) { source?.emit(.suspend) }
+        XCTAssertEqual(calls, 1)
+        owner = nil
+        XCTAssertNil(source)
+        withExtendedLifetime(observation) {}
+    }
+
     private func send(_ signals: WindowsSessionSignal...) {
         signals.forEach { bus.emit($0) }
     }
@@ -160,8 +177,9 @@ private final class FakeSessionBus: WindowsSessionBus {
             handlers[nextID] = handler
             return nextID
         }
-        return PlatformBlockObservation { [self] in
-            _ = lock.withLock { handlers.removeValue(forKey: id) }
+        return PlatformBlockObservation { [weak self] in
+            guard let self else { return }
+            _ = self.lock.withLock { self.handlers.removeValue(forKey: id) }
         }
     }
 

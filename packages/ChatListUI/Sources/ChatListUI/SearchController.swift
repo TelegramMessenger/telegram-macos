@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices; import Foundation
 import LoomAppKit; import FoundationUtils
 import SwiftSignalKit
 import Postbox
@@ -246,7 +246,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol>: NSObject {
     private let options: AppSearchOptions
     private let communityId: PeerId?
     private let open: (UIChatListEntryId?, MessageId?, Bool) -> Void
-    private let loomSearch: ChatListSearchLoomResults
+    let loomSearch: ChatListSearchLoomResults
     private let loomInput = ValuePromise<ChatListSearchInput>(ignoreRepeated: true)
     private let searchMessagesState = ValuePromise<SearchMessagesCache?>(nil)
     private let globalStorySearchState = Promise<StoryListContext.State?>(nil)
@@ -284,18 +284,14 @@ final class ChatListSearchSession<Context: AccountContextProtocol>: NSObject {
     }
     private var hasResultsForScope: Bool { resultsScope == searchScope }
 
-    static func make(context: Context, open: @escaping (UIChatListEntryId?, MessageId?, Bool) -> Void, options: AppSearchOptions = [.chats, .messages], frame: NSRect = NSZeroRect, target: Target = .common(.root), communityId: PeerId? = nil, tags: SearchTags = .init(messageTags: nil, peerTag: nil)) -> LoomScreenController? {
-        let session = ChatListSearchSession(context: context, open: open, options: options, target: target, communityId: communityId, tags: tags)
-        guard let screen = session.loomSearch.makeScreen(frame: frame, target: target, stage: { [weak session] event in
-            session?.stage(event)
-        }) else { return nil }
-        session.screen = screen
-        _ = screen.hostObject("chatlist.search") { session }
-        screen.analyticsScreen = tags.text != nil ? AnalyticsScreen.searchHashtag : AnalyticsScreen.search
-        return screen
+    func attach(_ screen: LoomScreenController, frame: NSRect = .zero) {
+        loomSearch.attach(screen, frame: frame, target: target) { [weak self] in self?.stage($0) }
+        self.screen = screen
+        _ = screen.hostObject("chatlist.search") { self }
+        screen.analyticsScreen = searchTags?.text != nil ? AnalyticsScreen.searchHashtag : AnalyticsScreen.search
     }
 
-    private init(context: Context, open: @escaping (UIChatListEntryId?, MessageId?, Bool) -> Void, options: AppSearchOptions, target: Target, communityId: PeerId?, tags: SearchTags) {
+    init(context: Context, open: @escaping (UIChatListEntryId?, MessageId?, Bool) -> Void, options: AppSearchOptions, target: Target, communityId: PeerId? = nil, tags: SearchTags = .init(messageTags: nil, peerTag: nil)) {
         self.context = context
         self.open = open
         self.options = options
@@ -510,8 +506,8 @@ final class ChatListSearchSession<Context: AccountContextProtocol>: NSObject {
         }, with: self, for: .Return, priority: .modal)
     }
 
-    private func acceptsKey(_ event: NSEvent) -> Bool {
-        loomSearch.isInteractive && searchFieldIsFirstResponder && event.modifierFlags.intersection([.option, .command, .control, .shift]).isEmpty
+    private func acceptsKey(_ event: PlatformInputEvent) -> Bool {
+        loomSearch.isInteractive && searchFieldIsFirstResponder && event.modifiers.isDisjoint(with: [.option, .command, .control, .shift])
     }
 
     func openKeyboardSelection() {
@@ -523,7 +519,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol>: NSObject {
         if let field = owningSearchField {
             return field.state == .Focus && (loomSearch.currentWindow ?? window)?.firstResponder === field.input
         }
-        return (window?.firstResponder as? NSText)?.delegate is LoomSearchField
+        return window?.textFieldOwner is LoomSearchField
     }
 
     func moveLoomSearchSelection(_ direction: Int, wraps: Bool) {
@@ -563,7 +559,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol>: NSObject {
     private func handleLoomResult(_ action: String, key: String, token: Int, detail: String, forceClose: Bool = false) {
         guard hasResultsForScope, let row = loomSearch.current(key, token: token), let payload = loomSearch.payload else { return }
         let valid = loomSearch.activation(key, token: token)
-        let event = loomSearch.menuView?.menuEvent ?? Platform.current.input.nativeEvent
+        let event = loomSearch.menuView?.menuEvent ?? Platform.current.input.currentEvent
         let isRecent = key.hasPrefix("recent.") || (key.hasPrefix("secret.") && payload.isRecentMode)
 
         switch action {
@@ -694,7 +690,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol>: NSObject {
         })
     }
 
-    private func showLoomSearchRowMenu(_ signal: Signal<ChatListRowMenu?, NoError>, event: NSEvent?, valid: @escaping () -> Bool) {
+    private func showLoomSearchRowMenu(_ signal: Signal<ChatListRowMenu?, NoError>, event: PlatformInputEvent?, valid: @escaping () -> Bool) {
         searchMenu.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] menu in
             guard valid(), let menu, let self, let event = self.searchMenuEvent(event) else { return }
             let perform = menu.perform
@@ -705,11 +701,10 @@ final class ChatListSearchSession<Context: AccountContextProtocol>: NSObject {
         }))
     }
 
-    private func searchMenuEvent(_ event: NSEvent?) -> NSEvent? {
+    private func searchMenuEvent(_ event: PlatformInputEvent?) -> PlatformInputEvent? {
         guard let view = loomSearch.menuView else { return nil }
-        return event.flatMap { $0.window === view.window ? $0 : nil } ?? view.window.flatMap { window in
-            NSEvent.mouseEvent(with: .rightMouseDown, location: window.mouseLocationOutsideOfEventStream, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-        }
+        guard let window = view.hostWindow, event?.hostWindow !== window else { return event }
+        return Platform.current.input.pointerEvent(.rightMouseDown, at: window.pointerLocation, in: window)
     }
 
     private var analyticsMessageResultKind: AnalyticsEvents.SearchResultSelectResultKind {

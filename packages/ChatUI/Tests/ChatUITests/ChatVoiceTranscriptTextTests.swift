@@ -2,7 +2,7 @@ import InlineStickerLayer; import AppKit
 import ChatCompactRows; import ChatCore; import ChatHistoryModel; import ChatModeTypes
 import LoomUI
 import Postbox; import TelegramCore; import TelegramTheme
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors
 import InputView
 import XCTest
 @testable import ChatUI
@@ -33,7 +33,7 @@ final class ChatVoiceTranscriptTextTests: XCTestCase {
 
     func testLinksSelectionAcrossWidthsAndDrag() throws {
         let text = ChatTextSpans(segments: [.init("Please open "), .init("telegram", link: url), .init(" and read the latest news there")], color: .black, font: .systemFont(ofSize: 13))
-        let data = ChatMediaVoiceLayoutParameters.TranscribeData(state: .state(.revealed(true)), transcript: .init(text, interactions: TextViewInteractions(), mayItems: true, selectText: .blue, strokeLinks: false), isPending: false, fontColor: .black, backgroundColor: .clear)
+        let data = ChatMediaVoiceLayoutParameters.TranscribeData(state: .state(.revealed(true)), transcript: .init(text, interactions: TextViewInteractions(), mayItems: true, selectText: PlatformColor(0x0000ff), strokeLinks: false), isPending: false, fontColor: .black, backgroundColor: .clear)
         for width: CGFloat in [400, 110] {
             _ = data.makeSize(width)
             let label = try XCTUnwrap(data.text)
@@ -92,7 +92,7 @@ extension ChatHistoryMediaModeTests {
                 let label = try transcriptLabel(ChatCompactAttachmentItem.transcript(text, color: bubble.text, message: plainMsg, interaction: interaction, presentation: theme, incoming: incoming, bubbled: bubbled), width: 400)
                 var range = NSRange()
                 let attrs = label.attributedString.attributes(at: 0, longestEffectiveRange: &range, in: NSRange(location: 0, length: label.attributedString.length))
-                XCTAssertTrue(label.attributedString.string == text && range == NSRange(location: 0, length: label.attributedString.length) && (attrs[.foregroundColor] as? NSColor) == bubble.text && (attrs[.font] as? NSFont) == .normal(theme.fontSize) && attrs[.link] == nil && label.selectText == bubble.selectText && label.strokeLinks == bubble.strokeLinks)
+                XCTAssertTrue(label.attributedString.string == text && range == NSRange(location: 0, length: label.attributedString.length) && (attrs[.foregroundColor] as? NSColor)?.cgColor == bubble.text.cgColor && (attrs[.font] as? NSFont) == LoomFont.normal(theme.fontSize) as NSFont && attrs[.link] == nil && label.selectText == bubble.selectText && label.strokeLinks == bubble.strokeLinks)
             }
         }
 
@@ -106,7 +106,7 @@ extension ChatHistoryMediaModeTests {
         for state in [MessageEntryAdditionalData(transribeState: .revealed(false)), MessageEntryAdditionalData(usesLocalVoiceTranscription: true, localVoiceTranscription: .failed("voice"))] {
             let item = try XCTUnwrap(ChatCompactAttachmentItem.make(CGSize(width: 460, height: 0), entry: .MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, state)), interaction: interaction, presentation: theme))
             let data = try XCTUnwrap(item.parameters.voice?.transcription), label = try XCTUnwrap(data.text), gray = item.parameters.presentation.grayText
-            XCTAssertTrue(label.value.string == error && (label.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == gray && data.fontColor == gray && !data.isPending)
+            XCTAssertTrue(label.value.string == error && (label.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == gray.nsColor && data.fontColor == gray && !data.isPending)
         }
     }
 }

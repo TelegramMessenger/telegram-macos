@@ -1,0 +1,3 @@
+component ChatAIRewriteOrbit(path, width, height) {
+    Path(path).contentMode("original").border("#6ECCFF@0.38", 1.2).frame(width: width, height: height)
+}

@@ -12,7 +12,7 @@ private func accountInfo(account: Account) -> Signal<StoredAccountInfo, NoError>
     let primaryDatacenterId = Int32(account.network.datacenterId)
     let context = account.network.context
     var datacenters: [Int32: AccountDatacenterInfo] = [:]
-    for case let id as Int in context.knownDatacenterIds() {
+    for id in context.knownDatacenterIds() {
         guard let authInfo = context.authInfoForDatacenter(withId: id, selector: .persistent), let authKey = authInfo.authKey else { continue }
         let scheme = context.chooseTransportSchemeForConnection(toDatacenterId: id, schemes: context.transportSchemesForDatacenter(withId: id, media: true, enforceMedia: false, isProxy: false))
         var addresses: [AccountDatacenterAddress] = []

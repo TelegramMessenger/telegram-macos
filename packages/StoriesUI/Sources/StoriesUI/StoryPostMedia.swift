@@ -45,65 +45,70 @@ public struct StoryPostInput {
     public let prepare: (String, Value) -> Signal<[(EngineStoryInputMedia, [MediaArea], String, [MessageTextEntity])]?, NoError>
 }
 
-func storyPostScreen<Context: AccountContextProtocol>(context: Context, presentation: TelegramPresentationTheme, reason: StoryPrivacyReason, text: String? = nil, initialCaption: Updated_ChatTextInputState? = nil, initialPeriodHours: Int = 24) -> LoomScreenConfiguration? {
-    guard let environment = InputDataUIHooks.shared.loomEnvironment(presentation) else { return nil }
-    let session = StoryPostMedia(context: context, presentation: presentation, reason: reason)
-    let preview = session.preview()
-    let images = session.images(preview: preview)
-    let item: StoryContentItem?
-    switch reason {
-    case let .settings(story), let .share(story): item = story
-    default: item = nil
-    }
-    let input = StoryPostInput(mode: session.mode, author: item?.peerId, story: item?.storyItem, count: session.batchCaptions.count,
-                               peerRecord: storySender, updateAvatars: images.update, showBoost: { id, stats, status in
-        guard let peer = images.peer(id), let screen = session.screen else { return }
-        AppActions.perform(.featureShowBoostInfo, context, (bestWindow(context, screen), peer, stats, status, .story, nil))
-    }, repostMedia: session.repostMedia, rewrite: session.rewrite, prepare: session.prepare)
-    guard let source = StoriesHooks.shared.storyPost?(context, input) else { return nil }
-    let caption = initialCaption?.textInputState()
-    let state: [String: Value] = [
-        "session": .string(source.key),
-        "mode": .string(session.mode),
-        "period": .int(initialPeriodHours),
-        "caption": .string(caption?.inputText ?? text ?? ""),
-        "entities": LoomRichText.records(caption?.attributes ?? []),
-        "batchCaptions": .list(session.batchCaptions.map { $0.map(Value.string) ?? .null }),
-        "previewAuthor": preview.map { .record(storySender($0.peer)) } ?? .null,
-        "previewImage": .string(preview?.item == nil ? "" : LoomMediaImages.name("storyPrivacy")),
-    ]
-    let meta: [String: Value] = ["analytics": .string(session.mode == "settings" ? "stories.privacy" : "stories.post")]
-    return LoomScreenConfiguration(environment: environment, state: state, images: images, presentation: presentation, meta: meta,
-        onClose: { session.cancel(); source.close() }, configure: { controller in
-            guard let screen = (controller as? LoomScreenModal)?.screen else { return }
-            session.screen = screen
-            screen.onPublish = session.publish
-        })
-}
-
 private func storySender(_ peer: EnginePeer) -> LoomRecord {
     ["id": .string(String(peer.id.toInt64())), "title": .string(peer._asPeer().displayTitle), "avatar": .string(LoomPeerAvatars.name(peer.id))]
 }
 
-private final class StoryPostMedia<Context: AccountContextProtocol> {
-    let context: Context
-    let presentation: TelegramPresentationTheme
-    let reason: StoryPrivacyReason
-    weak var screen: LoomScreenController?
+public enum StoryPrivacyReason {
+    case share(StoryContentItem)
+    case upload(Media, EnginePeer)
+    case create(StoryCreationSubmission)
+    case settings(StoryContentItem)
+}
+
+public final class StoryPostMedia: LoomScreenLibrary {
+    private let context: any AccountContextProtocol
+    private let presentation: TelegramPresentationTheme
+    private let reason: StoryPrivacyReason
+    private weak var screen: LoomScreenController?
     private let request = MetaDisposable()
     private var emojiPopover: (any StoryEmojiPopoverHost)?
+    private var source: (key: String, close: () -> Void)?
 
-    init(context: Context, presentation: TelegramPresentationTheme, reason: StoryPrivacyReason) {
+    public init(context: any AccountContextProtocol, presentation: TelegramPresentationTheme, reason: StoryPrivacyReason) {
         self.context = context
         self.presentation = presentation
         self.reason = reason
     }
 
-    deinit {
-        request.dispose()
+    deinit { close() }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        let preview = preview(), images = images(preview: preview)
+        let item: StoryContentItem?
+        switch reason {
+        case let .settings(story), let .share(story): item = story
+        default: item = nil
+        }
+        source = StoriesHooks.shared.storyPost?(context, StoryPostInput(mode: mode, author: item?.peerId, story: item?.storyItem, count: batchCaptions.count,
+            peerRecord: storySender, updateAvatars: images.update, showBoost: { [weak self] id, stats, status in
+                guard let self, let peer = images.peer(id), let screen = self.screen else { return }
+                AppActions.perform(.featureShowBoostInfo, context, (bestWindow(context, screen), peer, stats, status, .story, nil))
+            }, repostMedia: repostMedia, rewrite: rewrite, prepare: prepare))
+        guard let source else { return }
+        screen.environment = InputDataUIHooks.shared.loomEnvironment(presentation)
+        (screen.images, screen.presentation) = (images, presentation)
+        screen.state.merge([
+            "session": .string(source.key), "mode": .string(mode),
+            "batchCaptions": .list(batchCaptions.map { $0.map(Value.string) ?? .null }),
+            "previewAuthor": preview.map { .record(storySender($0.peer)) } ?? .null,
+            "previewImage": .string(preview?.item == nil ? "" : LoomMediaImages.name("storyPrivacy")),
+        ]) { $1 }
     }
 
-    var mode: String {
+    public func attach(_ screen: LoomScreenController) {
+        self.screen = screen
+        screen.onPublish = { [weak self] in self?.publish($0) }
+    }
+
+    public func close() {
+        request.dispose()
+        emojiPopover = nil
+        source?.close()
+        source = nil
+    }
+
+    private var mode: String {
         switch reason {
         case .create: return "create"
         case .share: return "share"
@@ -112,17 +117,12 @@ private final class StoryPostMedia<Context: AccountContextProtocol> {
         }
     }
 
-    var batchCaptions: [String?] {
+    private var batchCaptions: [String?] {
         guard case let .create(submission) = reason else { return [] }
         return submission.captions
     }
 
-    func cancel() {
-        request.dispose()
-        emojiPopover = nil
-    }
-
-    func images(preview: (peer: EnginePeer, item: LoomMediaImages.Item?)?) -> any LoomPeerAvatarSource {
+    private func images(preview: (peer: EnginePeer, item: LoomMediaImages.Item?)?) -> any LoomPeerAvatarSource {
         let media = LoomMediaImages()
         if let preview, let item = preview.item {
             media.update(["storyPrivacy": item])
@@ -134,7 +134,7 @@ private final class StoryPostMedia<Context: AccountContextProtocol> {
         return avatars
     }
 
-    func preview() -> (peer: EnginePeer, item: LoomMediaImages.Item?)? {
+    private func preview() -> (peer: EnginePeer, item: LoomMediaImages.Item?)? {
         let peer: EnginePeer
         let media: Media
         let storyId: Int32?
@@ -169,7 +169,7 @@ private final class StoryPostMedia<Context: AccountContextProtocol> {
         return (peer, nil)
     }
 
-    func publish(_ value: Value) {
+    private func publish(_ value: Value) {
         guard let screen, case let .record(value) = value else { return }
         if value["emoji"]?.isTruthy == true, let view = screen.loomView { return showEmoji(view: view) }
         guard let title = value["title"]?.asString, let ids = value["ids"]?.asList else { return }
@@ -184,7 +184,7 @@ private final class StoryPostMedia<Context: AccountContextProtocol> {
         }))
     }
 
-    func repostMedia() -> EngineStoryInputMedia? {
+    private func repostMedia() -> EngineStoryInputMedia? {
         switch reason {
         case let .share(story): return .existing(media: story.storyItem.media._asMedia())
         case let .upload(media, _): return uploadMedia(media)
@@ -192,12 +192,12 @@ private final class StoryPostMedia<Context: AccountContextProtocol> {
         }
     }
 
-    func rewrite(_ target: Stories.PendingTarget, _ text: String, _ entities: Value, _ send: @escaping (String, [MessageTextEntity]) -> Void) {
+    private func rewrite(_ target: Stories.PendingTarget, _ text: String, _ entities: Value, _ send: @escaping (String, [MessageTextEntity]) -> Void) {
         let caption = LoomRichText.state(text, entities)
         storyAgentCaption(context: context, target: target, textState: caption) { send($0, caption.messageTextEntities()) }
     }
 
-    func prepare(_ text: String, _ entities: Value) -> Signal<[(EngineStoryInputMedia, [MediaArea], String, [MessageTextEntity])]?, NoError> {
+    private func prepare(_ text: String, _ entities: Value) -> Signal<[(EngineStoryInputMedia, [MediaArea], String, [MessageTextEntity])]?, NoError> {
         guard case let .create(submission) = reason else { return .single(nil) }
         let caption = LoomRichText.state(text, entities)
         let account = context.account
@@ -232,7 +232,7 @@ private final class StoryPostMedia<Context: AccountContextProtocol> {
         return nil
     }
 
-    func showEmoji(view: LoomView) {
+    private func showEmoji(view: LoomView) {
         guard let anchor = view.popoverAnchor(id: "emoji") else { return }
         guard let popover = emojiPopover ?? StoriesHooks.shared.makeStoryEmojiPopover(context, presentation) else { return }
         emojiPopover = popover

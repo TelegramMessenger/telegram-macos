@@ -90,6 +90,10 @@ public final class WindowsFeedback: PlatformCursor, PlatformHaptics, PlatformSou
         self.maxSoundDataBytes = max(0, maxSoundDataBytes)
     }
 
+    deinit {
+        if hideDepth > 0 { cursorHost.setCursorVisible(true) }
+    }
+
     public var currentCursor: WindowsCursorResource? {
         lock.lock()
         defer { lock.unlock() }

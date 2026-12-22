@@ -1,6 +1,7 @@
 import AppKit
 import ChatHistoryModel
 import FoundationUtils
+import InAppSettings
 import Postbox
 import TelegramCore
 import TelegramMedia
@@ -240,6 +241,36 @@ extension ChatHistoryMediaModeTests {
             let listVertical = try row(incoming: true, render: .list, monoforum: .vertical)
             XCTAssertEqual(listVertical.geometry.media.minX - listBase.geometry.media.minX, inset, accuracy: 0.5)
             XCTAssertEqual(listVertical.leftInset - listBase.leftInset, inset, accuracy: 0.5)
+        }
+    }
+
+    func testGroupedAudioStaysClearOfTheTopicColumn() throws {
+        try cardContext { context, peer, interaction in
+            let me = user(context.peerId, name: "Me")
+            let info = MessageGroupInfo(stableId: 9)
+            func album(incoming: Bool, _ render: ChatItemRenderType, _ state: MonoforumUIState?) throws -> ChatCompactGroupedAudioItem {
+                let author = incoming ? peer : me
+                var peers: [PeerId: Peer] = [peer.id: peer]; peers[author.id] = author
+                let entries = [Int32(20), 21].map { id -> ChatHistoryEntry in
+                    let track = localTestFile(Int64(id), mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
+                    let message = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: Int64(info.stableId), groupInfo: info,
+                                                      timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: author, media: [track], peers: SimpleDictionary(peers))
+                    return .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(monoforumState: state)))
+                }
+                return try XCTUnwrap(ChatCompactGroupedAudioItem.make(CGSize(width: 700, height: 0), entry: .groupedPhotos(entries, groupInfo: info), interaction: interaction, presentation: theme))
+            }
+            for (incoming, inset) in [(true, CGFloat(89)), (false, 0)] {
+                let base = try album(incoming: incoming, .bubble, nil)
+                let vertical = try album(incoming: incoming, .bubble, .vertical)
+                let horizontal = try album(incoming: incoming, .bubble, .horizontal)
+                XCTAssertEqual(vertical.leftInset - base.leftInset, inset)
+                XCTAssertEqual(horizontal.leftInset, base.leftInset)
+                for width in [CGFloat(700), 640] {
+                    for item in [base, vertical, horizontal] { _ = item.makeSize(width, oldWidth: 0) }
+                    XCTAssertEqual(vertical.geometry.media.minX - base.geometry.media.minX, inset, accuracy: 0.5)
+                    XCTAssertEqual(horizontal.geometry.media.minX, base.geometry.media.minX, accuracy: 0.5)
+                }
+            }
         }
     }
 }

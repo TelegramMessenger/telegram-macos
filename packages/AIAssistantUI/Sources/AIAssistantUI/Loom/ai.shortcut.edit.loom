@@ -4,6 +4,7 @@ meta closeButton = true
 meta width = 400
 meta height = 520
 meta titleState = "heading"
+requires account
 
 import "./ai.error.loom"
 import ui

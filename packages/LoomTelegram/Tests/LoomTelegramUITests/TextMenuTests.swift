@@ -81,7 +81,7 @@ final class TextMenuTests: XCTestCase {
         let target = point(view, element, at: "for Premium", offset: 6)
         view.rightMouseDown(with: event(.rightMouseDown, view, target))
         XCTAssertEqual(recorded.shown.last?.text, "Premium")
-        XCTAssertNil(recorded.shown.last?.selectionRange)
+        XCTAssertEqual(recorded.shown.last?.selectionRange, (sentence as NSString).range(of: "Premium", options: .backwards))
         XCTAssertFalse(view.textSelection.hasSelection)
 
         view.nativeParagraphText = LoomCoreTextBackend.Label(input: NSAttributedString(string: sentence))
@@ -311,7 +311,7 @@ final class TextMenuTests: XCTestCase {
         let date = try XCTUnwrap(view.element(id: "date"))
         let other = try XCTUnwrap(view.element(id: "other"))
         let color = NSColor(displayP3Red: 0.7, green: 0.4, blue: 0.2, alpha: 1)
-        let original = NSAttributedString(string: "October 14", attributes: [.foregroundColor: color, .font: NSFont.systemFont(ofSize: 18)])
+        let original = NSAttributedString(string: "October 14", attributes: [.foregroundColor: color, .font: LoomFont.systemFont(ofSize: 18)])
         view.originalTextForCopy = { $0 === date ? original : nil }
         let range = NSRange(location: 0, length: 7)
         view.setTextSelection(date, range)
@@ -380,7 +380,7 @@ final class TextMenuTests: XCTestCase {
 
     func testHostedNativeParagraphOnlyCopiesAnActualSelection() throws {
         let contents = "A long first line that needs to wrap, followed by a short ending."
-        let font = NSFont.systemFont(ofSize: 13)
+        let font = LoomFont.systemFont(ofSize: 13)
         let text = NSMutableAttributedString(string: contents, attributes: [.font: font, .foregroundColor: NSColor.black])
         let link = (contents as NSString).range(of: "long")
         text.addAttribute(.link, value: "example", range: link)
@@ -433,8 +433,11 @@ final class TextMenuTests: XCTestCase {
         let prior = CTLineGetOffsetForStringIndex(box.lines[0], link.location - 1, nil)
         let linkEdge = CGPoint(x: box.origins[0].x + start - (start - prior) / 4 - zero.x,
                                y: box.origins[0].y - 3 - zero.y)
-        XCTAssertEqual(view.link(at: linkEdge)?.1, "example")
-        XCTAssertEqual(view.nativeParagraphLink(at: linkEdge)?.target, "example")
+        let linkStart = CGPoint(x: box.origins[0].x + start + 1 - zero.x, y: linkEdge.y)
+        XCTAssertNil(view.link(at: linkEdge))
+        XCTAssertNil(view.nativeParagraphLink(at: linkEdge))
+        XCTAssertEqual(view.link(at: linkStart)?.1, "example")
+        XCTAssertEqual(view.nativeParagraphLink(at: linkStart)?.target, "example")
 
         view.setTextSelection(element, link)
         view.rightMouseDown(with: event(.rightMouseDown, view, point(view, element, at: "ending")))
@@ -453,7 +456,8 @@ final class TextMenuTests: XCTestCase {
 
         view.nativeParagraphText = nil
         XCTAssertNil(view.link(at: linkEdge))
-        XCTAssertNil(view.nativeParagraphLink(at: linkEdge))
+        XCTAssertEqual(view.link(at: linkStart)?.1, "example")
+        XCTAssertNil(view.nativeParagraphLink(at: linkStart))
         XCTAssertNil(view.selectedAttributedText?.attribute(.foregroundColor, at: 0, effectiveRange: nil))
         XCTAssertTrue(window.makeFirstResponder(previousResponder))
         view.mouseDown(with: event(.leftMouseDown, view, outside, flags: .control))

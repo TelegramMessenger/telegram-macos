@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
+import LoomAppKit
 import LoomUI
 import TelegramUtils
 import InputTextView
@@ -26,7 +26,7 @@ final class ChatTextSendFlight {
         LoomFlights.cancel(ChatSendFlightIds.text, in: view?.window, animated: false)
     }
 
-    private func window(of view: ChatControllerView) -> NSWindow? {
+    private func window(of view: ChatControllerView) -> Window? {
         guard !Platform.current.accessibility.reduceMotion, !TelegramUtilsHooks.shared.isLite(.animations),
               view.history.documentOffset.y < 20 else { return nil }
         return view.window
@@ -62,7 +62,7 @@ final class ChatTextSendFlight {
         launch(in: window, view: view, snapshot: snapshot, field: fieldView.convert(fieldBounds, to: nil), text: scrollView.convert(scrollView.bounds, to: nil), baseline: baseline)
     }
 
-    private func launch(in window: NSWindow, view: ChatControllerView, snapshot: CGImage, field: NSRect, text: NSRect, baseline: NSPoint) {
+    private func launch(in window: Window, view: ChatControllerView, snapshot: CGImage, field: NSRect, text: NSRect, baseline: NSPoint) {
         view.loomHistoryList.list.flightWillLaunch(ChatSendFlightIds.text)
         LoomFlights.launch(LoomFlightLaunch(id: ChatSendFlightIds.text, frame: field, snapshot: snapshot, snapshotFrame: text,
                                             anchors: ["baseline": baseline], timeout: ChatSendFlightIds.handOverTimeout), in: window)

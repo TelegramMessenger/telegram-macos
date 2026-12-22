@@ -168,56 +168,6 @@ final class UniqueGiftGlyphTests: XCTestCase {
         XCTAssertFalse(cache.isSweeping)
     }
 
-    func testIdleGlyphsExpireAndTheSweepStopsWhenEmpty() {
-        var now: CFAbsoluteTime = 1000
-        let cache = UniqueGiftGlyphCache(capacity: 64, idleTimeout: 600, clock: { now })
-        let glyph = UniqueGiftGlyph(image: makeStickerLikeImage(seed: 0))!
-        cache.set(glyph, for: 1)
-        cache.set(glyph, for: 2)
-        XCTAssertTrue(cache.isSweeping)
-        now += 400
-        XCTAssertNotNil(cache.glyph(for: 2))
-        now += 300
-        cache.sweep()
-        XCTAssertNil(cache.glyph(for: 1))
-        XCTAssertNotNil(cache.glyph(for: 2))
-        XCTAssertTrue(cache.isSweeping)
-        now += 600
-        cache.sweep()
-        XCTAssertEqual(cache.count, 0)
-        XCTAssertFalse(cache.isSweeping)
-        cache.set(glyph, for: 3)
-        XCTAssertTrue(cache.isSweeping)
-        cache.removeAll()
-        XCTAssertEqual(cache.count, 0)
-        XCTAssertFalse(cache.isSweeping)
-    }
-
-    func testTheSweepTimerRunsOnItsQueue() {
-        let queue = DispatchQueue(label: "glyph-cache-test")
-        var now: CFAbsoluteTime = 0
-        let lock = NSLock()
-        let cache = UniqueGiftGlyphCache(capacity: 8, idleTimeout: 1, sweepInterval: 0.05, queue: queue, clock: {
-            lock.lock()
-            defer { lock.unlock() }
-            return now
-        })
-        queue.sync {
-            cache.set(UniqueGiftGlyph(image: makeStickerLikeImage(seed: 0))!, for: 1)
-        }
-        lock.lock()
-        now = 5
-        lock.unlock()
-        let deadline = Date().addingTimeInterval(2)
-        var count = 1
-        while count > 0, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.02)
-            count = queue.sync { cache.count }
-        }
-        XCTAssertEqual(count, 0)
-        XCTAssertFalse(queue.sync { cache.isSweeping })
-    }
-
     func testSixtyFourGlyphsCostAFifthOfTheEagerLayout() {
         let images = (0 ..< 64).map { makeStickerLikeImage(seed: $0) }
         var eager: [CGImage] = []

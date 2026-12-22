@@ -61,11 +61,7 @@ public func fractionalToCurrencyAmount(value: Double, currency: String) -> Int64
 
 func currencyMinorUnits(value: Double, decimalDigits: Int) -> Int64? {
     let factor = pow(10.0, Double(decimalDigits))
-    if value > Double(Int64.max) / factor {
-        return nil
-    } else {
-        return Int64((value * factor).rounded())
-    }
+    return Int64(exactly: (value * factor).rounded())
 }
 
 public func formatCurrencyAmount(_ amount: Int64, currency: String) -> String {
@@ -82,7 +78,7 @@ public func formatCurrencyAmount(_ amount: Int64, currency: String) -> String {
         }
         
         // Handle integer part with thousands separator
-        var integerPart = abs(amount)
+        var integerPart = amount.magnitude
         var fractional: [Character] = []
         
         // Extract fractional digits

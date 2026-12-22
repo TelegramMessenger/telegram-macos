@@ -18,7 +18,10 @@ meta button = "Wallet.TransactionController.Ok"
 meta buttonState = "primaryButton"
 meta returnKey = "primary"
 meta sensitive = true
+requires account
 
+import walletReview
+import walletTheme
 import "./wallet.gift-operation.loom"
 import "./wallet.fiat-format.loom"
 import "./wallet.gram-format.loom"
@@ -670,7 +673,15 @@ component TransactionBody() {
                 if data.isKeyChange {
                     KeyUpdateHeader()
                 } else if data.heroCollectible != nil {
-                    WalletCollectibleHero(hero: collectibleHeroLayout(transactionHero(data), width), art: collectibleHeroArtwork(artwork == nil ? nil : [...artwork, "accent": collectibleRGBNumber(accentInk)]), width: width).id("collectible_hero")
+                    let item = data.heroCollectible
+                    let hero = collectibleHeroLayout(transactionHero(data), width)
+                    let art = collectibleHeroArtwork(artwork == nil ? nil : [...artwork, "accent": collectibleRGBNumber(accentInk)])
+                    ZStack(alignment: .top) {
+                        WalletCollectibleHero(hero: hero, art: art, width: width).id("collectible_hero")
+                        if !item.gift && !item.other && startsWith(item.name ?? "", "@") && !artwork.hasPhoto && !artwork.hasLottie {
+                            CollectibleUsernameTile(title: item.name, side: hero.side, radius: 16).padding(top: hero.mediaY)
+                        }
+                    }
                 }
                 if hasAmount {
                     WalletAmountHero(hero: amountHero(data, width), width: width, intro: introRecord(opening(), revealing())).id("amount")

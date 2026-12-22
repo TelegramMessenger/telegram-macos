@@ -1,6 +1,6 @@
 import LoomUI
 import Foundation
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import InputView
 import TelegramCore
 import Postbox
@@ -41,10 +41,10 @@ class FactCheckMessageLayout {
             textInteractions = LinkHooks.shared.globalLinkExecutor()
             self.country = country
             clarificationString = revealed
-                ? LoomCoreTextBackend.Label(L.factCheck.infoSecond(country), font: .normal(.small), color: presentation.activity.main) : nil
+                ? LoomCoreTextBackend.Label(L.factCheck.infoSecond(country), font: .normal(.small), color: presentation.activity.main.cgColor) : nil
         }
-        title = TelegramTextLayout(LoomCoreTextBackend.Label(L.factCheck.title, font: .medium(.text), color: presentation.activity.main))
-        whatThisLayout = TelegramTextLayout(LoomCoreTextBackend.Label(L.factCheck.whatThis, font: .normal(.small), color: presentation.activity.main), alignment: .center)
+        title = TelegramTextLayout(LoomCoreTextBackend.Label(L.factCheck.title, font: .medium(.text), color: presentation.activity.main.cgColor))
+        whatThisLayout = TelegramTextLayout(LoomCoreTextBackend.Label(L.factCheck.whatThis, font: .normal(.small), color: presentation.activity.main.cgColor), alignment: .center)
     }
 
     func measure(for width: CGFloat) {

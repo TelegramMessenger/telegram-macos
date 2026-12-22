@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation; import LoomUI
+import PlatformServices
 import AppAnalytics
 
 public enum FeatureFilePanelsHooks {
@@ -7,17 +8,17 @@ public enum FeatureFilePanelsHooks {
     public static let videoExts: [String] = ["mp4", "mov", "avi", "m4v"]
     public static let audioExts: [String] = ["mp3", "wav", "m4a", "ogg"]
 
-    public static var presentFilePanel: ([String]?, Bool, Bool, NSWindow, NSAppearance?, AnalyticsContext?, (() -> Void)?, @escaping ([String]?) -> Void) -> Void = { _, _, _, _, _, _, _, completion in
+    public static var presentFilePanel: ([String]?, Bool, Bool, PlatformWindow, PlatformAppearance?, AnalyticsContext?, (() -> Void)?, @escaping ([String]?) -> Void) -> Void = { _, _, _, _, _, _, _, completion in
         completion(nil)
     }
 
-    public static var presentSelectFolder: (NSWindow, AnalyticsContext?, @escaping (String) -> Void) -> Void = { _, _, _ in }
+    public static var presentSelectFolder: (PlatformWindow, AnalyticsContext?, @escaping (String) -> Void) -> Void = { _, _, _ in }
 
-    public static var presentSavePanel: (String, String, NSWindow, String?, AnalyticsContext?, ((String?) -> Void)?) -> Void = { _, _, _, _, _, completion in
+    public static var presentSavePanel: (String, String, PlatformWindow, String?, AnalyticsContext?, ((String?) -> Void)?) -> Void = { _, _, _, _, _, completion in
         completion?(nil)
     }
 
-    public static var presentPicturePicker: (NSWindow, AnalyticsContext?, @escaping (NSImage?) -> Void) -> Void = { _, _, completion in
+    public static var presentPicturePicker: (PlatformWindow, AnalyticsContext?, @escaping (LoomImage?) -> Void) -> Void = { _, _, completion in
         completion(nil)
     }
 
@@ -27,8 +28,8 @@ public enum FeatureFilePanelsHooks {
         with exts: [String]? = nil,
         allowMultiple: Bool = true,
         canChooseDirectories: Bool = false,
-        for window: NSWindow,
-        appearance: NSAppearance? = nil,
+        for window: PlatformWindow,
+        appearance: PlatformAppearance? = nil,
         analyticsContext: AnalyticsContext? = nil,
         cancelled: (() -> Void)? = nil,
         completion: @escaping ([String]?) -> Void
@@ -36,18 +37,15 @@ public enum FeatureFilePanelsHooks {
         presentFilePanel(exts, allowMultiple, canChooseDirectories, window, appearance, analyticsContext, cancelled, completion)
     }
 
-    public static func selectFolder(
-        for window: NSWindow,
-        analyticsContext: AnalyticsContext? = nil,
-        completion: @escaping (String) -> Void
-    ) {
+    public static func selectFolder(for window: PlatformWindow, analyticsContext: AnalyticsContext? = nil,
+                                    completion: @escaping (String) -> Void) {
         presentSelectFolder(window, analyticsContext, completion)
     }
 
     public static func savePanel(
         file: String,
         ext: String,
-        for window: NSWindow,
+        for window: PlatformWindow,
         defaultName: String? = nil,
         analyticsContext: AnalyticsContext? = nil,
         completion: ((String?) -> Void)? = nil
@@ -56,9 +54,9 @@ public enum FeatureFilePanelsHooks {
     }
 
     public static func pickImage(
-        for window: NSWindow,
+        for window: PlatformWindow,
         analyticsContext: AnalyticsContext?,
-        completion: @escaping (NSImage?) -> Void
+        completion: @escaping (LoomImage?) -> Void
     ) {
         presentPicturePicker(window, analyticsContext, completion)
     }

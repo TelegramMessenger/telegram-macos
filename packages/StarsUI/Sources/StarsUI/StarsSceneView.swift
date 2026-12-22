@@ -1,8 +1,13 @@
+import Colors
 import AppKit
 import LoomCore
 import LoomUI
 import SceneEffects
 import TelegramCore
+
+public enum StarsMedia {
+    public static func make(_ element: Element) -> LoomNativeControl? { element.style.image == "affiliate:coin" ? AffiliateCoinMedia() : StarsSceneView.media(element) }
+}
 
 final class StarsSceneView: LoomNativeControl {
     let scene: PremiumRotatingSceneView
@@ -13,7 +18,7 @@ final class StarsSceneView: LoomNativeControl {
     var view: NSView { scene.sceneView }
     var hitPolicy: LoomNativeHitPolicy { interactive ? .view : .none }
 
-    static func media(_ element: Element, _ _: @escaping (Value) -> Void) -> LoomNativeControl? {
+    static func media(_ element: Element) -> LoomNativeControl? {
         guard element.kind == .media, let scene = mountScene(element.style.image, size: element.frame.size) else { return nil }
         guard case let .record(options) = element.style.playback else { return StarsSceneView(scene: scene, interactive: false) }
         if let scale = options["canvasScale"]?.asDouble, scale > 0 {
@@ -41,7 +46,7 @@ final class StarsSceneView: LoomNativeControl {
         }
         if let color = loomTheme.colorOrNil(element.style.tint), color != appliedBackground {
             appliedBackground = color
-            scene.sceneBackground = NSColor(cgColor: color) ?? .clear
+            scene.sceneBackground = PlatformColor(color)
         }
     }
 

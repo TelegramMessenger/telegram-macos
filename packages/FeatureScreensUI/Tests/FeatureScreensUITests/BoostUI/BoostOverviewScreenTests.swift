@@ -18,7 +18,6 @@ final class BoostOverviewScreenTests: XCTestCase {
         super.setUp()
         FeatureScreensTestTheme.install()
         if InputDataUIHooks.current == nil { InputDataUIHooks.install(.init(mainWindow: { fatalError("Unexpected main window access") })) }
-        BoostLoomScreens.register()
     }
 
     private func channel(_ id: Int64, username: String?, group: Bool, creator: Bool) -> TelegramChannel {

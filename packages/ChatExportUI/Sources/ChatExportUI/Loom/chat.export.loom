@@ -4,6 +4,7 @@ meta button = "ChatExport.Export"
 meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "export.chat"
+requires account
 
 import app
 import ui

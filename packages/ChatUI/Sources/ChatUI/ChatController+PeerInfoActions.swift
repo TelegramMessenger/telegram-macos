@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit; import TelegramTheme
+import LoomUI; import TelegramTheme
 import TelegramCore
 import Postbox
 import InAppSettings
@@ -84,15 +84,10 @@ extension ChatController {
             guard let importersContext = self?.tempImportersContext, let navigation = self?.navigationController else {
                 return
             }
-            let openInviteLinks: () -> Void = { [weak self] in
-                guard let navigation = self?.navigationController else { return }
+            LoomScreens.open("invitelinks.joinrequests", context: context, native: ["peerId": peerId, "manager": importersContext], presentation: .push, navigation: navigation, onResult: { [weak self] result in
+                guard result == "inviteLinks", let navigation = self?.navigationController else { return }
                 LoomScreens.open("invite.links", context: context, native: ["peerId": peerId, "isChannel": false], presentation: .push, navigation: navigation)
-            }
-            LoomScreens.open("invitelinks.joinrequests", context: context, native: [
-                "peerId": peerId,
-                "manager": importersContext,
-                "openInviteLinks": openInviteLinks,
-            ], presentation: .push, navigation: navigation)
+            })
         }
 
         self.chatInteraction.dismissPendingRequests = { [weak self] peerIds in
@@ -100,10 +95,7 @@ extension ChatController {
                 return
             }
             FastSettings.dismissPendingRequests(peerIds, for: self.chatInteraction.peerId)
-            self.chatInteraction.update {
-                $0.withUpdatedInviteRequestsPending(nil)
-                    .withUpdatedInviteRequestsPendingPeers(nil)
-            }
+            self.chatInteraction.update { $0.updatingHeader { $0.inviteRequestsPending = nil }.withUpdatedInviteRequestsPendingPeers(nil) }
         }
 
         self.chatInteraction.setupChatThemes = { [weak self] in
@@ -129,7 +121,7 @@ extension ChatController {
 
         chatInteraction.switchInlinePeer = { [weak self] switchId, initialAction in
             if let strongSelf = self {
-                let controller = ChatController.makePage(context: context, chatLocation: .peer(switchId), initialAction: initialAction)
+                let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(switchId.toInt64()))], native: ["action": initialAction as Any]) as! LoomScreenController
                 ChatController.binding(controller)?.switchInlineReturn = ChatSwitchInlineReturn(peerId: strongSelf.chatInteraction.peerId, mode: strongSelf.mode)
                 strongSelf.navigationController?.push(controller)
             }

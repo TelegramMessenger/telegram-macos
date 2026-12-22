@@ -1,10 +1,9 @@
 import Foundation
 import ColorPalette
-import CoreGraphics
 import FoundationUtils
 import InputDataUI
 import LoomCore
-import LoomAppKit; import Colors
+import Colors
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -17,18 +16,23 @@ import ThemeSettings
 
 private let wallpaperPreviewImageBoundingSize = NSMakeSize(max(WallpaperDimensions.width, WallpaperDimensions.height), max(WallpaperDimensions.width, WallpaperDimensions.height))
 
-final class ChannelWallpapersHost: LoomImageSource {
+final class ChannelWallpapersHost: LoomImageSource, LoomBoundLibrary {
     private struct Tile { let id, emoji: String; let wallpaper: TelegramWallpaper?; let presentation: TelegramPresentationTheme; let sticker: StickerPackItem? }
     let context: any AccountContextProtocol, peerId: PeerId, boostLevel: Int32, selected: (Bool, TelegramWallpaper?)
     private let importer = WallpaperImport()
-    private var themeGeneration = 0, wallpapers: [String: TelegramWallpaper] = [:], images: [String: CGImage] = [:]
-    private var importedWallpaper: TelegramWallpaper?, importedImages: [String: CGImage] = [:]
+    private var themeGeneration = 0, wallpapers: [String: TelegramWallpaper] = [:], images: [String: LoomPixelImage] = [:]
+    private var importedWallpaper: TelegramWallpaper?, importedImages: [String: LoomPixelImage] = [:]
 
-    init(context: any AccountContextProtocol, peerId: PeerId, boostLevel: Int32, selected: (Bool, TelegramWallpaper?)) {
-        (self.context, self.peerId, self.boostLevel, self.selected) = (context, peerId, boostLevel, selected)
+    private let picked: (TelegramWallpaper?) -> Void
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let peerId: PeerId = arguments.native("peerId"), let level: Int32 = arguments.native("level"),
+              let selected: (Bool, TelegramWallpaper?) = arguments.native("selected"), let picked: (TelegramWallpaper?) -> Void = arguments.native("callback") else { return nil }
+        (self.context, self.peerId, boostLevel, self.selected, self.picked) = (context, peerId, level, selected, picked)
     }
-
-    func wallpaper(_ id: String) -> TelegramWallpaper? { id == "imported" ? importedWallpaper : wallpapers[id] }
+    func bind(_ screen: inout LoomScreenConfiguration) { screen.images = self }
+    func finish(_ result: Value) { if let id = result.asString { picked(wallpaper(id)) } }
+    private func wallpaper(_ id: String) -> TelegramWallpaper? { id == "imported" ? importedWallpaper : wallpapers[id] }
     func cancelImport() { importer.cancel() }
 
     private var wallpaperPhase: Int {
@@ -59,7 +63,7 @@ final class ChannelWallpapersHost: LoomImageSource {
             }
             self.themeGeneration += 1
             self.wallpapers.removeAll(keepingCapacity: true)
-            var assets: [String: CGImage] = [:]
+            var assets: [String: LoomPixelImage] = [:]
             let phase = self.wallpaperPhase, stickerFiles = call.ownerScreen?.stickerFiles
             let customValue = custom.map { tile -> Value in
                 self.wallpapers[tile.id] = tile.wallpaper
@@ -104,19 +108,19 @@ final class ChannelWallpapersHost: LoomImageSource {
         ])
     }
 
-    private static func tileValue(_ tile: Tile, revision: Int, phase: Int, images: inout [String: CGImage], stickerFiles: LoomStickerFiles?) -> Value {
+    private static func tileValue(_ tile: Tile, revision: Int, phase: Int, images: inout [String: LoomPixelImage], stickerFiles: LoomStickerFiles?) -> Value {
         var fields: [String: Value] = ["id": .string(tile.id), "emoji": .string(tile.emoji), "sticker": "", "image": "", "colors": [], "rotation": 0, "phase": .int(phase)]
         if let sticker = tile.sticker, let stickerFiles { fields["sticker"] = .string(stickerFiles.register(sticker.file._parse())) }
         switch tile.presentation.backgroundMode {
-        case let .color(color): fields["colors"] = .list([.int(Int(color.rgb))])
+        case let .color(color): fields["colors"] = .list([.int(Int(PlatformColor(color).rgb))])
         case let .gradient(gradient, rotation):
-            fields["colors"] = .list(gradient.map { .int(Int($0.rgb)) })
+            fields["colors"] = .list(gradient.map { .int(Int(PlatformColor($0).rgb)) })
             fields["rotation"] = .int(Int(rotation ?? 0))
         case let .background(image, intensity, patternColors, rotation):
             let name = "channelWallpaper:\(tile.id):\(revision)"
-            images[name] = image._cgImage
+            images[name] = image.cgImage
             fields["image"] = .string(name); fields["imageWidth"] = .double(Double(image.size.width)); fields["imageHeight"] = .double(Double(image.size.height))
-            fields["colors"] = .list((patternColors ?? []).map { .int(Int($0.rgb)) }); fields["rotation"] = .int(Int(rotation ?? 0))
+            fields["colors"] = .list((patternColors ?? []).map { .int(Int(PlatformColor($0).rgb)) }); fields["rotation"] = .int(Int(rotation ?? 0))
             fields["intensity"] = intensity.map { .int(Int($0)) } ?? .null
         case .plain, .tiled: fields["plain"] = true
         }
@@ -124,20 +128,21 @@ final class ChannelWallpapersHost: LoomImageSource {
     }
 
     func handles(_ name: String) -> Bool { name.hasPrefix("channelWallpaper:") }
-    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         update(importedImages[name] ?? images[name], false); return nil
     }
 }
 
-final class WallpaperPickerHost {
+final class WallpaperPickerHost: LoomBoundLibrary {
     static let imagePrefix = "wallpaperPicker:"
     let context: any AccountContextProtocol, selected: Wallpaper, source: WallpaperSource, onComplete: ((TelegramWallpaper?) -> Void)?
     private let pipeline = LoomImagePipeline(), importer = WallpaperImport()
     private var thumbWallpapers: [String: Wallpaper] = [:], palette: ColorPalette = theme.colors
     let images: LoomImageSource
 
-    init(context: any AccountContextProtocol, selected: Wallpaper, source: WallpaperSource, onComplete: ((TelegramWallpaper?) -> Void)?) {
-        (self.context, self.selected, self.source, self.onComplete) = (context, selected, source, onComplete)
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        (self.context, selected, source, onComplete) = (context, arguments.native("selected") ?? theme.wallpaper.wallpaper, arguments.native("source") ?? .none, arguments.native("complete"))
         let pipeline = self.pipeline
         self.images = LoomChainedImageSource(.prefix(Self.imagePrefix), fallback: (context as? LoomUIContextProviding)?.loomImages, localTransforms: pipeline.appliesTransforms) { name, size, scale, options, update in
             if let options { return pipeline.loadImage(name, size: size, scale: scale, options: options, update: update) }
@@ -146,7 +151,10 @@ final class WallpaperPickerHost {
         pipeline.register(Self.imagePrefix) { [weak self] name, size, scale, deliver in self?.loadThumb(name, size: size, scale: scale, deliver: deliver) }
     }
 
-    var analytics: Value { if case .chat = source { return "chat.wallpaper" }; return "settings.appearance.wallpaper" }
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.images = images
+        if case .chat = source { screen.meta["analytics"] = "chat.wallpaper" }
+    }
     var chatPeerId: PeerId? { if case let .chat(peer, _) = source { return peer.id }; return nil }
     func updateThumbs(_ map: [String: Wallpaper]) { palette = theme.colors; thumbWallpapers = map }
     func showPreview(_ wallpaper: Wallpaper, cloud: TelegramWallpaper?) {
@@ -183,16 +191,23 @@ final class WallpaperPickerHost {
     }
 }
 
-final class WallpaperPreviewHost: LoomImageSource {
+final class WallpaperPreviewHost: LoomImageSource, LoomBoundLibrary {
     let context: any AccountContextProtocol, source: WallpaperSource, modalSize: NSSize, initialWallpaper: Wallpaper, onComplete: ((TelegramWallpaper?) -> Void)?
     private lazy var chatPreview = WallpaperHooks.shared.makeChatPreview(context)
     private var previewRevision: Int?, previewSample: Value = .null, themeRevision = 0
-    private var loadedImage: CGImage?, loadedKey = "", imageSize: NSSize = .zero
+    private var loadedImage: LoomPixelImage?, loadedKey = "", imageSize: NSSize = .zero
     private var patternById: [String: Wallpaper] = [:], currentColors: [UInt32] = []
     private let imageDisposable = MetaDisposable()
 
-    init(context: any AccountContextProtocol, wallpaper: Wallpaper, source: WallpaperSource, modalSize: NSSize, onComplete: ((TelegramWallpaper?) -> Void)?) {
-        (self.context, self.source, self.modalSize, self.onComplete) = (context, source, modalSize, onComplete)
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let wallpaper: Wallpaper = arguments.native("wallpaper"), let source: WallpaperSource = arguments.native("source"),
+              let document = try? LoomScreenSource.bundled(id: "wallpaper.preview", bundle: .module).bundledDocument() else { return nil }
+        let runtime = LoomRuntime(document: document, trust: .app), frame = context.window.frame
+        var image = CGSize.zero
+        if source.keepsImageAspect, case let .image(reps, _) = wallpaper { image = largestImageRepresentation(reps)?.dimensions.size ?? .zero }
+        let inputs = [context.bindings.rootNavigation().frame.width, frame.width, frame.height, WallpaperDimensions.width, WallpaperDimensions.height, image.width, image.height]
+        guard runtime.handle("measureModal", inputs.map { .double(Double($0)) }), let size = runtime.pointSize(of: "modalSize") else { return nil }
+        (self.context, self.source, modalSize, onComplete) = (context, source, size, arguments.native("complete"))
         let base: Wallpaper = wallpaper.isSemanticallyEqual(to: theme.wallpaper.wallpaper) ? wallpaper.withUpdatedBlurrred(theme.wallpaper.wallpaper.isBlurred) : wallpaper
         if case let .file(_, _, settings, true, _) = base, settings.colors.isEmpty {
             self.initialWallpaper = base.withUpdatedSettings(settings.withUpdatedColor(0x7fd6e2ee))
@@ -200,11 +215,11 @@ final class WallpaperPreviewHost: LoomImageSource {
     }
     deinit { imageDisposable.dispose() }
 
-    var media: LoomNativeControlFactory {
-        { [weak self] element, _ in element.style.image.hasPrefix("wpPreview:") ? self?.chatPreview?.makeControl() : nil }
-    }
-    var mediaMeasure: LoomNativeControlMeasure {
-        { [weak self] element, maxWidth in
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.images = self
+        screen.meta.merge(["width": .double(Double(modalSize.width)), "height": .double(Double(modalSize.height))]) { $1 }
+        screen.media = { [weak self] element, _ in element.style.image.hasPrefix("wpPreview:") ? self?.chatPreview?.makeControl() : nil }
+        screen.mediaMeasure = { [weak self] element, maxWidth in
             guard let self, element.style.image.hasPrefix("wpPreview:"), let chatPreview = self.chatPreview else { return nil }
             let width = maxWidth.isFinite ? maxWidth : self.modalSize.width
             let sample = element.style.embedState
@@ -260,7 +275,7 @@ final class WallpaperPreviewHost: LoomImageSource {
     }
 
     func handles(_ name: String) -> Bool { name.hasPrefix("wpLoaded:") || name.hasPrefix("wpPat:") }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix("wpLoaded:") { update(loadedImage, false); return nil }
         let parts = name.split(separator: ":")
         guard name.hasPrefix("wpPat:"), parts.count > 1, let pattern = patternById[String(parts[1])], case let .file(_, file, _, _, _) = pattern else {

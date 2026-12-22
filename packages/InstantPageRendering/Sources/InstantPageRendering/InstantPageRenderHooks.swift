@@ -1,9 +1,9 @@
-import Cocoa
+import Colors; import Foundation
 
 public struct InstantPageRenderHooks {
-    public let renderMath: (String, CGFloat, NSColor, InstantPageMathMode, Bool) -> InstantPageMathRenderResult?
+    public let renderMath: (String, CGFloat, PlatformColor, InstantPageMathMode, Bool) -> InstantPageMathRenderResult?
 
-    public init(renderMath: @escaping (String, CGFloat, NSColor, InstantPageMathMode, Bool) -> InstantPageMathRenderResult?) {
+    public init(renderMath: @escaping (String, CGFloat, PlatformColor, InstantPageMathMode, Bool) -> InstantPageMathRenderResult?) {
         self.renderMath = renderMath
     }
 

@@ -173,3 +173,8 @@ test "standard calendar keeps its endpoint deselection" {
     handle("pickDay", args: [1709208000, false])
     expect(start == nil && end == nil)
 }
+
+test "history calendar title uses the Telegram language" {
+    set(appLocale: ["language": "ru"], month: 1796083200, now: 1797206400, displayYear: 2026, displayMonth: 12)
+    expect(contains(element("year").text, "Декабрь 2026"))
+}

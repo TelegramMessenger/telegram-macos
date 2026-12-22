@@ -38,6 +38,7 @@ public final class HLSPlaybackStats {
     private var isSeekPending = false
     private var interval: Interval?
     private var lastEventTime: Double?
+    private var lastKnownLevel: Int?
     private var lastPlayhead: (level: Int?, isPlaying: Bool, now: Double)?
 
     public init() {
@@ -81,11 +82,14 @@ public final class HLSPlaybackStats {
                     self.closed.secondsPerLevel[level, default: 0.0] += now - lastPlayhead.now
                 }
             }
-            if let previous = lastPlayhead.level, let level, previous != level {
+        }
+        if let level {
+            if let previous = self.lastKnownLevel, previous != level {
                 self.closed.levelSwitches += 1
             }
+            self.lastKnownLevel = level
         }
-        self.lastPlayhead = (level ?? self.lastPlayhead?.level, isPlaying, now)
+        self.lastPlayhead = (level, isPlaying, now)
         self.lastEventTime = now
     }
 

@@ -15,10 +15,8 @@ final class BotProfileWidgetTitleBar {
     let slot: LoomDocumentModalView.HostedControl
 
     init?(context: any AccountContextProtocol, navigation: LoomView, openChat: @escaping () -> Void) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(12) })
-        guard let screen = LoomScreens.make(.bundled(id: "peer.info.pill", bundle: .module), environment: environment,
-                                            account: context, images: avatars, onResult: { _ in openChat() }) as? LoomScreenController else { return nil }
+        guard let screen = LoomScreens.controller("peer.info.pill", context: context, native: ["images": avatars], onResult: { _ in openChat() }) as? LoomScreenController else { return nil }
         self.screen = screen
         screen.isEmbeddedPage = true
         screen.scrollElasticity = .none
@@ -40,12 +38,7 @@ final class BotProfileWidgetTitleBar {
         avatars.update([peer])
         let badge = PremiumStatusControl.controlSize(peer, false, left: false)
         let result = stringStatus(for: peerView, context: context)
-        screen.set("data", .record([
-            "widget": .bool(true), "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "statusSource": .string("peerStatus:\(peer.id.toInt64())"),
-            "badge": badge.map { .list([.double($0.width), .double($0.height)]) } ?? .null,
-            "title": .string(result.title), "status": .string(result.status),
-            "address": addressStatus.map(Value.string) ?? .null
-        ]))
+        screen.handle("widget", [.string(String(peer.id.toInt64())), .string(result.title), .string(result.status),
+            addressStatus.map(Value.string) ?? .null, badge.map { .list([.double($0.width), .double($0.height)]) } ?? .null])
     }
 }

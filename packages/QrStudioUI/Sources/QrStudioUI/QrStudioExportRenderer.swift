@@ -1,4 +1,4 @@
-import AppKit
+import Colors; import Foundation
 import CoreGraphics
 import InputDataUI
 import LoomCore
@@ -34,7 +34,7 @@ struct QrStudioExportScene {
     var isLight: Bool
 }
 
-func qrStudioTinted(_ image: CGImage, color: NSColor) -> CGImage? {
+func qrStudioTinted(_ image: CGImage, color: PlatformColor) -> CGImage? {
     qrStudioBitmapImage(width: image.width, height: image.height) { context in
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         context.draw(image, in: rect)

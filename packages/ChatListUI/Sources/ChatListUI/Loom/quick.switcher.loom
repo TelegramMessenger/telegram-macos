@@ -6,7 +6,8 @@ meta header = false
 meta modalBackground = "card"
 meta background = "card"
 meta acceptsFocus = false
-meta analytics = "macos.quick_switcher"
+meta analytics = mode == "accounts" ? "macos.account_switcher" : "macos.quick_switcher"
+requires account
 meta ready = "list"
 
 import ui
@@ -297,7 +298,7 @@ Surface(role: .card) {
                 .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: slide == "pre" ? 0 : 0.35).id("topicsPane")
         }.frame(height: 260).fillWidth().clip()
         ZStack {
-            TintedLabel(text: l10n("QuickSwitcher.Description"), font: "quickSwitcherDescription", ink: "secondary").markdown("medium").textAlign(.center).frame(maxWidth: 280)
+            TintedLabel(text: l10n("QuickSwitcher.Description"), font: "appText", ink: "secondary").markdown("medium").textAlign(.center).frame(maxWidth: 280)
             VStack(spacing: 0) { Separator(); Spacer() }.fillWidth().fillHeight()
         }.pixelCenter("roundX").frame(height: 50).fillWidth()
     }.frame(width: 300, height: 360)

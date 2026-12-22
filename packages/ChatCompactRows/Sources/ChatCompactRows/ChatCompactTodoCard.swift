@@ -8,14 +8,14 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import LoomAppKit
+import PlatformServices
 import ChatModeTypes
 
 public enum ChatCardText {
     case spans(ChatTextSpans)
     case emoji(ChatTextSpans)
 
-    public init(_ text: String, color: NSColor, font: NSFont, entities: [MessageTextEntity] = [],
+    public init(_ text: String, color: PlatformColor, font: LoomFont, entities: [MessageTextEntity] = [],
                 associatedMedia: [MediaId: Media] = [:], isPremium _: Bool = false, strike: Bool = false) {
         let source = text as NSString
         let emoji = entities.compactMap { entity -> (range: NSRange, fileId: Int64)? in

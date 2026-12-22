@@ -21,6 +21,14 @@ component ShimmerBlock(radius = 4, background = nil, color = "#748391@0.2", shin
 }
 let chromeFillInks = ["card": "card", "rule": "separator", "surface": "surface"]
 component ChromeFill(role = "card") { ZStack { content }.background(chromeFillInks[role] ?? "card") }
+component NamePattern(image, color, x, y = 0, count = 8) {
+    let spots = [[176, 13, 38], [349, 36, 58], [132, 64, 46], [241, 64, 54], [68, 121, 44], [178, 122, 47], [315, 122, 47], [51, 45, 58]]
+    for spot in slice(spots, 0, count) key spot[0] {
+        let size = spot[2] / 3
+        Image(image).tint(color).frame(width: size, height: size)
+            .offset(x: x - spot[0] / 3 - size / 2, y: y + spot[1] / 3 - size / 2).opacity(0.3 * (1 - spot[0] / 400))
+    }
+}
 component ReplyHeader(reply, key, selecting, ins = 0, upd = null) {
     let titleX = reply.li + reply.mi
     let titleY = reply.top + (reply.metrics.vertical ?? 2)
@@ -28,7 +36,6 @@ component ReplyHeader(reply, key, selecting, ins = 0, upd = null) {
     let thumbY = reply.metrics.thumbY ?? 4
     let excerptY = titleY + reply.th
     let excerptX = reply.li + (reply.poll ? reply.poll.w + 4 : 0)
-    let spots = [[176, 13, 38], [349, 36, 58], [132, 64, 46], [241, 64, 54], [68, 121, 44], [178, 122, 47], [315, 122, 47], [51, 45, 58]]
     let fill = reply.modern ? reply.main + "@=0.10196" : reply.plate
     let outer = reply.side ? reply.plate : "clear"
     let radius = reply.modern || reply.side ? 5 : 0
@@ -51,11 +58,7 @@ component ReplyHeader(reply, key, selecting, ins = 0, upd = null) {
                            color: reply.main, scale: 0.1, scaleRange: 0.08, alphaSpeed: -0.25)
         }
         if reply.pattern {
-            for spot in slice(spots, 0, reply.pg ? 7 : 8) key spot[0] {
-                let size = spot[2] / 3
-                Image(reply.pattern).tint(reply.main).frame(width: size, height: size)
-                    .offset(x: reply.w - spot[0] / 3 - size / 2, y: spot[1] / 3 - size / 2).opacity(0.3 * (1 - spot[0] / 400))
-            }
+            NamePattern(image: reply.pattern, color: reply.main, x: reply.w, count: reply.pg ? 7 : 8)
         }
         if reply.quote {
             let quote = reply.quote
@@ -167,13 +170,13 @@ component BubbleChromeButtonFace(s) {
         }.frame(width: s.w, height: s.h)
     }
 }
-component BubbleChromeButton(s, op = []) {
+component BubbleChromeButton(s, op = [], id = "") {
     ZStack(alignment: .topLeading) {
         BubbleChromeButtonFace(s: s)
         for p, pos in op key pos {
             Text(spans: p.s).offset(x: p.x - s.x, y: p.y - s.y)
         }
-    }.frame(width: s.w, height: s.h).pressScale(s.ps ?? 1).offset(x: s.x, y: s.y).id(s.pid ?? "")
+    }.frame(width: s.w, height: s.h).pressScale(1.03).offset(x: s.x, y: s.y).id(id)
 }
 component BubbleChromeClock(c, ins = 0) {
     ZStack(alignment: .topLeading) {
@@ -185,7 +188,7 @@ component BubbleChromeClock(c, ins = 0) {
     }.frame(width: c.w, height: c.h).offset(x: c.x, y: c.y)
         .transition(ins ? "|shrink@0.01/0.2" : "grow@0.1/0.2|shrink@0.01/0.2")
 }
-component BubbleChromeShareGlass(s) {
+component BubbleChromeShareGlass(s, id = "") {
     ZStack(alignment: .topLeading) {
         if !s.hide {
             ZStack {
@@ -193,25 +196,7 @@ component BubbleChromeShareGlass(s) {
             }.background(.text).mask(image: s.i).frame(width: s.iw, height: s.ih).offset(x: s.ix, y: s.iy)
         }
     }.frame(width: s.w, height: s.h).glass(radius: min(s.w, s.h) / 2, shadow: true, border: true, interactive: true)
-        .offset(x: s.x, y: s.y).id(s.pid ?? "")
-}
-component BubbleChromeSide(s) {
-    ZStack(alignment: .topLeading) {
-        for d, pos in s.divs key pos {
-            Rect().background(d.c).frame(width: d.w, height: d.h).offset(x: d.x, y: d.y)
-        }
-        for g, pos in s.segs key pos {
-            if g.i {
-                Image(g.i).frame(width: g.iw, height: g.ih).offset(x: g.ix, y: g.iy)
-            }
-            if g.sp {
-                Spinner().color(g.c).frame(width: g.sp.w, height: g.sp.h).offset(x: g.sp.x, y: g.sp.y)
-            }
-            if g.s {
-                Text(spans: g.s).offset(x: g.tx, y: g.ty)
-            }
-        }
-    }.frame(width: s.w, height: s.h).glass(radius: s.h / 2, shadow: true, border: true, interactive: true).offset(x: s.x, y: s.y)
+        .offset(x: s.x, y: s.y).id(id)
 }
 component BubbleChromeFactCheck(f, m = null) {
     FactCheckPanel(f: f, m: m)
@@ -273,32 +258,23 @@ component BubbleChrome(c, hovered = false, ins = 0, upd = null) {
         }
         if c.cmf {
             CommentsBar(f: c.cmf, m: upd)
+            ZStack {}.frame(width: c.cmf.w - c.cmf.l - c.cmf.tr, height: c.cmf.h).offset(x: c.cmf.x + c.cmf.l, y: c.cmf.y).hitThrough().id("comments-\(c.k)")
         }
         for p, i in c.parts key i {
-            if p.ps {
-                Text(spans: p.s).pressScale(p.ps).offset(x: p.x, y: p.y).animation(upd).contentTransition("textMorph").id(p.id)
-            } else {
-                Text(spans: p.s).offset(x: p.x, y: p.y).animation(upd).contentTransition("textMorph")
-            }
+            MessageText(s: p.s, x: p.x, y: p.y, f: p.r ? ["id": "\(p.r)-\(c.k)"] : nil, m: upd)
         }
         for m, i in c.marks key i {
             Image(m.n).frame(width: m.w, height: m.h).scale(x: 1, y: m.flipY ? -1 : 1).offset(x: m.x, y: m.y).animation(upd)
         }
-        if c.dots || c.spins || c.clock || (hovered && c.share) || c.overlay || c.ospin || c.fc || c.badges || c.media || c.side {
-            for d, pos in c.dots key pos {
-                Rect().background(d.c).frame(width: d.w, height: d.h).cornerRadius(d.h / 2).offset(x: d.x, y: d.y)
-            }
-            for d, pos in c.spins key pos {
-                Spinner().color(d.c).frame(width: d.w, height: d.h).offset(x: d.x, y: d.y)
-            }
+        if c.clock || (hovered && c.share) || c.overlay || c.ospin || c.fc || c.badges || c.media {
             if c.clock {
                 BubbleChromeClock(c: c.clock, ins: ins)
             }
             if hovered && c.share {
-                BubbleChromeShareGlass(s: c.share)
+                BubbleChromeShareGlass(s: c.share, id: "share-\(c.k)")
             }
             if c.overlay {
-                BubbleChromeButton(s: c.overlay, op: c.op)
+                BubbleChromeButton(s: c.overlay, op: c.op, id: "commentsOverlay-\(c.k)")
             }
             if c.ospin {
                 Spinner().color(c.ospin.c).frame(width: c.ospin.w, height: c.ospin.h).offset(x: c.ospin.x, y: c.ospin.y)
@@ -321,11 +297,8 @@ component BubbleChrome(c, hovered = false, ins = 0, upd = null) {
             for m in c.media key m.s {
                 Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
             }
-            if c.side {
-                BubbleChromeSide(s: c.side)
-            }
         }
-    }.offset(x: c.sx)
+    }
 }
 component QuoteBox(x, m = null) {
     if x.bar {
@@ -501,7 +474,7 @@ component CardCardLeaf(l) {
     } else if l.t == "text" {
         Text(spans: l.s).offset(x: l.x, y: l.y)
     } else if l.t == "img" {
-        Image(l.s).contentMode("stretch").frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
+        Image(l.s).contentMode(l.m ?? "stretch").frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
     } else if l.t == "tap" {
         Rect().background("clear").frame(width: l.w, height: l.h).offset(x: l.x, y: l.y).onTap { emit("chatCard", l.s) }
     }
@@ -961,6 +934,10 @@ component StickerFrame(b, x, ins, hovered = false) {
         }
     }
 }
+component QuoteFoldArrow(color, expanded = false) {
+    Path(expanded ? "M0 7L5 2L9 6" : "M0 0L5 5L9 1").contentMode("original").border(color, 1.5).lineCap("round").lineJoin("round")
+        .frame(width: 10, height: 7).hitThrough()
+}
 component MessageText(s, x, y, f, m = null, fade = false, ins = 0, above = false) {
     if f && (f.h || f.rd || f.th || (f.sm && !f.mf)) {
         if f.h {
@@ -976,6 +953,9 @@ component MessageText(s, x, y, f, m = null, fade = false, ins = 0, above = false
                 } else {
                     Text(spans: s)
                 }
+                if f.ink {
+                    QuoteFoldArrow(color: f.ink, expanded: f.shown).offset(x: f.w - 15, y: f.h - 13).animation(m)
+                }
             }.frame(width: f.w, height: f.h).cornerRadius(f.r).clip().offset(x: x, y: y)
                 .animation(m).id(f.block ?? f.k).transition(f.block || fade ? (ins ? "none|fade/0.2/easeOut" : "fade/0.2/easeOut|fade/0.2/easeOut") : "").aboveNatives(above)
         } else if f.rd && f.th {
@@ -990,7 +970,7 @@ component MessageText(s, x, y, f, m = null, fade = false, ins = 0, above = false
             Text(spans: s).smoothFonts().offset(x: x, y: y).animation(m).contentTransition("textMorph")
         }
     } else {
-        Text(spans: s).offset(x: x, y: y).animation(m).contentTransition(f.immediate ? "" : "textMorph").id(f.block).transition(f.block || fade ? (ins ? "none|fade/0.2/easeOut" : "fade/0.2/easeOut|fade/0.2/easeOut") : "")
+        Text(spans: s).offset(x: x, y: y).animation(m).contentTransition(f.immediate ? "" : "textMorph").id(f.block ?? f.id).transition(f.block || fade ? (ins ? "none|fade/0.2/easeOut" : "fade/0.2/easeOut|fade/0.2/easeOut") : "")
     }
 }
 component MediaVisualPlate(p) {
@@ -1329,7 +1309,7 @@ component ReactionChip(chip, row, selecting, tip = "", label = "", value = "", i
                     Image(chip.tagImage).contentMode("slice 3 5 3 15").hardEdges().frame(width: chip.w, height: chip.h)
                         .transition("springGrow@0.1/0.2|shrink@0.01/0.2").animation(upd)
                 }
-                Media("chat-reaction-stars-effect").frame(width: chip.w + 10, height: chip.h + 10).offset(x: -5, y: -5)
+                StarSparkles(width: chip.w + 10, height: chip.h + 10).offset(x: -5, y: -5)
                     .id("reaction-stars-effect-" + chip.id)
             } else {
                 Image(chip.tagImage).contentMode("slice 3 5 3 15").hardEdges().frame(width: chip.w, height: chip.h)
@@ -1650,6 +1630,56 @@ component AuctionTimer(e, s) {
     ZStack(alignment: .center) {
         Text(s).font(size: e.fs).color("white").contentTransition("textMorph")
     }.padding(h: 4).frame(height: e.h).background(e.c).cornerRadius(e.r).offset(x: e.x, y: e.y).id(e.i)
+}
+component AuctionCard(e, colors, time, stock) {
+    ZStack(alignment: .topLeading) {
+        if count(colors) > 0 {
+            AuctionBackdrop(e: ["w": e.w, "h": e.h, "x": 0, "y": 0, "r": 10, "colors": colors, "star": e.star, "i": "auction-backdrop"])
+        }
+        if e.still || e.n != "" {
+            ZStack(alignment: .topLeading) {
+                if e.still {
+                    Image(e.still).contentMode("stretch").frame(width: 60, height: 60)
+                } else {
+                    Media(e.n).frame(width: 60, height: 60)
+                }
+            }.frame(width: 60, height: 60).offset(x: (e.w - 60) / 2, y: (e.h - 60) / 2).id("auction-prize")
+        }
+        VStack(alignment: .center, spacing: 0) {
+            Spacer()
+            Text(e.title).font(size: 13, weight: .medium).color("white").lineLimit(1).id("auction-title")
+            Text(stock).font(size: 11).color("#ffffffb3").lineLimit(1).id("auction-stock")
+        }.padding(leading: 6, trailing: 6, bottom: 10).frame(width: e.w, height: e.h)
+        AuctionTimer(e: ["x": 5, "y": 5, "h": 18, "r": 9, "c": "#00000099", "fs": 11, "i": "auction-time"], s: time)
+    }.frame(width: e.w, height: e.h).background(colors[1] ?? "clear").cornerRadius(10).offset(x: e.x, y: e.y).hitThrough().id(e.i)
+}
+component LinkPreviewStickers(e) {
+    let side = count(e.files) > 1 ? 20 : 50
+    ZStack(alignment: .topLeading) {
+        for file, i in e.files key i {
+            ZStack(alignment: .topLeading) {
+                if file.still {
+                    Image(file.still).contentMode("stretch").frame(width: side, height: side)
+                } else {
+                    Media(e.n + file.media).frame(width: side, height: side)
+                }
+            }.frame(width: side, height: side).offset(x: i % 2 * (side + 10), y: floor(i / 2) * (side + 10)).id("preview-sticker-\(i)")
+        }
+    }.frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).hitThrough().id(e.i)
+}
+component LinkPreviewProgress(e, status) {
+    ZStack(alignment: .center) {
+        if status == "remote" || status == "fetching" {
+            RadialProgress(status, progress: status == "remote" ? 0 : 0.3).background("#00000099").color("white")
+                .frame(width: 40, height: 40).transition(.fade).id("preview-status")
+        } else if status == "local" && !e.spins && e.play {
+            Image(e.play.n).frame(width: e.play.w, height: e.play.h).id("preview-play")
+        }
+        if e.spins {
+            Spinner().color(.accent).frame(width: 25, height: 25)
+                .transition(.fade).animation(duration: 0.2, curve: "easeOut").id("preview-spinner")
+        }
+    }.frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).hitThrough().id(e.i)
 }
 component BubbleBackdropFill(b, m = null) {
     if b.hosted {
@@ -2194,12 +2224,14 @@ component RecordingPlayGlyph(playing, color) {
 component InputContextLine(text, weight, color, limit, role = "primary") {
     Label(text, role: role).fontWeight(weight).color(color).lineLimit(1).frame(maxWidth: max(0, limit))
 }
-component ChatScreenBadge(b, height, x) {
-    HStack(spacing: 0) {
-        HStack(spacing: 0) {
-            TintedLabel(text: b.badge.text, font: 11, ink: "accentText", weight: "bold").lineLimit(1).padding(h: 4)
-        }.justify(.center).pixelCenter("round").frame(minWidth: height, height: height).background(.accent).cornerRadius(height / 2, curve: "drawn")
-    }.margin(leading: x - 12, top: -12)
+component ChatScreenBadge(count) {
+    if count > 0 {
+        ZStack(alignment: .top) {
+            HStack(spacing: 0) {
+                TintedLabel(text: formatCompactNumber(count), font: 11, ink: "accentText", weight: "bold").lineLimit(1).padding(h: 4)
+            }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).background(.accent).cornerRadius(10, curve: "drawn")
+        }.frame(width: 40).margin(top: -12)
+    }
 }
 component CurrencyLogo(ton, shift = 0) {
     if ton {
@@ -2346,17 +2378,13 @@ component StickerPreviewArtwork(layer, revision) {
 component ChatNavigationTarget() {
     ZStack(alignment: .topLeading) { content }
 }
-component ScrollToBottom(b, tint, appearance, centered = false, badge = false, badgeHeight = 0, badgeX = 0) {
-    ZStack(alignment: centered ? .center : .topLeading) {
-        Icon(name: b.icon).pressImage(b.active)
-            .frame(width: b.iw, height: b.ih)
-            .margin(leading: centered ? 0 : (40 - b.iw) / 2, top: centered ? 0 : (40 - b.ih) / 2)
-        if badge {
-            ChatScreenBadge(b: b, height: badgeHeight, x: badgeX)
-        }
+component ScrollToBottom(kind, count = 0) {
+    ZStack(alignment: .topLeading) {
+        ZStack { Icon("icon.chatNavigation." + kind) }.frame(width: 40, height: 40)
+        ChatScreenBadge(count: count)
     }
         .frame(width: 40, height: 40)
-        .glass(radius: 999, tint: tint, appearance: appearance, shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
+        .glass(radius: 999, tint: "background@0.3", appearance: "chrome", shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
 }
 component VoiceMessage(a, m = null, v) {
     let side = a.bs ?? 40
@@ -2780,7 +2808,17 @@ component PollResultsText(spans, size, lines, id, data) {
         Text(spans: spans).font(size: size).color(.listGray).lineLimit(lines).id(id)
     }
 }
-component BlackHoleStamp(data, showCompletion, stampEpoch, motion) {
+component BlackHoleInk(glyphs) {
+    ZStack(alignment: .topLeading) {
+        for g in glyphs key g.id {
+            Text(g.text).font(size: g.size, weight: g.weight).color(g.color).smoothFonts()
+                .shadow(color: g.color, radius: g.glow, y: 0, opacity: g.glow > 0.15 ? 0.9 : 0, path: false)
+                .transform(matrix: g.matrix ?? [1, 0, 0, 1, 0, 0]).anchor(x: 0.5, y: g.anchor)
+                .opacity(g.opacity).offset(x: g.x, y: g.y)
+        }
+    }.fillWidth().fillHeight()
+}
+component BlackHoleStamp(data, showCompletion, animated, motion) {
     let f = data.scene
     ZStack(alignment: .topLeading) {
         Surface(role: .badgePrimary).frame(width: f.badge * 2, height: f.badge * 2)
@@ -2789,8 +2827,8 @@ component BlackHoleStamp(data, showCompletion, stampEpoch, motion) {
         Text(spans: data.headline).smoothFonts().offset(x: f.textX, y: f.textY).id("completion-headline")
         Text(spans: data.subtitle).smoothFonts().offset(x: f.textX, y: f.subtitleY).id("completion-subtitle")
     }.fillWidth().fillHeight().opacity(showCompletion ? 1 : 0)
-        .keyframes(opacity: stampEpoch == nil ? [] : [0, 1], duration: motion.revealDuration,
-                   since: stampEpoch, curve: cubicBezier(1 / 3, 0, 2 / 3, 1))
+        .keyframes(opacity: animated ? [0, 1] : [], duration: motion.revealDuration,
+                   curve: cubicBezier(1 / 3, 0, 2 / 3, 1))
         .id("completion")
 }
 component MessageSkeletonInk(fits = true, m = nil, w, x, top, skInk, skWaveArea, skWaveAt, skScribble) {
@@ -3092,28 +3130,21 @@ component ComposerButtonGlyph(icon, hover, width, height, picture = false) {
         Icon(name: icon).hoverImage(hover).frame(width: width, height: height)
     }
 }
-component ChatEdgeFill(e, navigationOnly, fallbackEdgeStops) {
-    if navigationOnly {
+component ChatEdgeFill(e) {
+    ZStack(alignment: .topLeading) {
         ZStack {}
-            .frame(width: e.w, height: e.h)
-            .gradient(colors: [e.solid, e.solid] + e.colors, stops: fallbackEdgeStops, start: [0.5, e.sy], end: [0.5, e.ey])
+            .frame(width: e.w, height: max(0, e.h - e.fh))
+            .margin(top: e.sy == 0 ? 0 : e.fh)
+            .background(e.solid)
             .animation(duration: e.d, curve: e.c)
-    } else {
-        ZStack(alignment: .topLeading) {
-            ZStack {}
-                .frame(width: e.w, height: max(0, e.h - e.fh))
-                .margin(top: e.sy == 0 ? 0 : e.fh)
-                .background(e.solid)
-                .animation(duration: e.d, curve: e.c)
-            ZStack {}
-                .frame(width: e.w, height: e.fh)
-                .margin(top: e.sy == 0 ? max(0, e.h - e.fh) : 0)
-                .gradient(colors: e.colors, stops: e.stops, start: [0.5, e.sy], end: [0.5, e.ey])
-                .animation(duration: e.d, curve: e.c)
-        }
-            .frame(width: e.w, height: e.h)
+        ZStack {}
+            .frame(width: e.w, height: e.fh)
+            .margin(top: e.sy == 0 ? max(0, e.h - e.fh) : 0)
+            .gradient(colors: e.colors, stops: e.stops, start: [0.5, e.sy], end: [0.5, e.ey])
             .animation(duration: e.d, curve: e.c)
     }
+        .frame(width: e.w, height: e.h)
+        .animation(duration: e.d, curve: e.c)
 }
 component EmojiSearchStatus(data, searchShimmerCols, reduceMotion, query) {
     if data.searchLoading {
@@ -3146,13 +3177,15 @@ component EmojiSearchStatus(data, searchShimmerCols, reduceMotion, query) {
 component ChatPreviewBadge(part, previewBadgeAnimation) {
     let frame = part.frame
     if part.ink {
-        Media("preview:badge:" + part.key).frame(width: frame[2], height: frame[3])
+        ZStack(alignment: .topLeading) {
+            MessageText(s: part.spans, x: 0, y: 0, f: ["immediate": part.immediate])
+        }.frame(width: frame[2], height: frame[3])
             .offset(x: frame[0], y: frame[1]).id("preview-admin-badge-" + part.key)
             .accessibility(role: part.leaving || part.speech == "" ? "none" : "staticText", value: part.speech)
             .hitThrough().opacity(part.leaving ? 0 : 1).scale(part.leaving ? 0.01 : 1)
             .animation(duration: previewBadgeAnimation, curve: "easeOut")
     } else {
-        Rect().fill("previewBadge-" + part.key + "@0.2").frame(width: frame[2], height: frame[3])
+        Rect().fill(part.color + "@0.2").frame(width: frame[2], height: frame[3])
             .cornerRadius(frame[3] / 2, curve: "continuous").clip()
             .offset(x: frame[0], y: frame[1]).id("preview-admin-badge-" + part.key)
             .accessibility(role: "none").hitThrough().opacity(part.leaving ? 0 : 1).scale(part.leaving ? 0.01 : 1)
@@ -3428,15 +3461,6 @@ component MediaPreviewWaveform(m, width, bars, tops, bottoms, bodies, box) {
         }
     }.frame(width: width, height: 20).clip().offset(x: 50, y: 4).id("mediaPreviewWave")
 }
-component ChatMenuAvatar(name, color) {
-    ZStack {
-        if name == "" {
-            Circle().background(color).frame(width: 18, height: 18)
-        } else {
-            Picture(name: name).contentMode("stretch").frame(width: 18, height: 18)
-        }
-    }.frame(width: 18, height: 18)
-}
 component ReactionsBar(barWidth, barHeight, barX, barY, bubble, tailRect, size) {
     ZStack(alignment: .topLeading) {
         Surface(role: "page").cornerRadius(20).frame(width: barWidth, height: barHeight).margin(leading: barX, top: barY)
@@ -3537,6 +3561,50 @@ component InkPreviewText(value, frame, id, smooth) {
     Text(spans: value).smoothFonts(smooth).padding(h: 2, v: 3)
         .frame(width: frame[2], height: frame[3]).offset(x: frame[0], y: frame[1]).pixelSnap(false).id(id)
 }
+component RecordingLockGlyph(p, idle, ink) {
+    let beat = ["times": [0, 0.375, 0.5, 0.625, 1], "curve": cubicBezier(0.333, 0, 0.667, 1)]
+    ZStack(alignment: .topLeading) {
+        if p.shackle != nil {
+            ZStack(alignment: .topLeading) {
+                Path("M0 8L0 5C0 2.24 2.24 0 5 0C7.76 0 10 2.24 10 5L10 12")
+                    .border(ink, 0.8867).lineCap("round")
+                    .frame(width: 20 / 3, height: 8)
+                    .anchor(.bottomTrailing)
+                    .rotation(p.lean)
+                    .keyframes(y: idle ? [0, 10 / 9, 5 / 9, 10 / 9, 0] : [], rotation: idle ? [10, 0, 5, 0, 10] : [], times: beat.times, duration: 2, repeat: true, curve: beat.curve)
+                    .margin(leading: 50 / 3, top: p.shackle - 8)
+                    .pixelSnap(false)
+            }
+                .frame(width: 40, height: p.center - p.half - 0.4433)
+                .clip()
+                .pixelSnap(false)
+        }
+        ZStack {
+            Path(p.body).fill(ink).fillRule("evenOdd").pixelSnap(false)
+            Path(p.outline).border(ink, 0.8867).pixelSnap(false)
+        }
+            .frame(width: 32 / 3, height: p.half * 2)
+            .rotation(p.turn)
+            .margin(leading: 44 / 3, top: p.center - p.half)
+            .pixelSnap(false)
+        if p.tip != nil {
+            Path("M0 \(p.rise)L\(p.wing) 0L\(p.wing * 2) \(p.rise)")
+                .border(ink, 0.8867).lineCap("round").lineJoin("round")
+                .frame(width: p.wing * 2, height: p.rise)
+                .keyframes(y: idle ? [0, -10 / 9, -5 / 9, -10 / 9, 0] : [], times: [0, 0.375, 0.4917, 0.625, 1], duration: 2, repeat: true, curve: beat.curve)
+                .margin(leading: 20 - p.wing, top: p.tip)
+                .pixelSnap(false)
+        }
+    }
+        .frame(width: 40, height: 40)
+        .accessibility(role: "none")
+}
+component VoiceRecordingBlob(level, disc, tint, running, flat) {
+    let side = disc * 2.8 + 42
+    GlassWave(level: level, max: 4, disc: disc, colors: [tint], flat: flat, animated: running)
+        .frame(width: side, height: side)
+        .accessibility(role: "none")
+}
 component VoiceRecordingLock(s, idp = "") {
     let glassWidth = s.gw ?? 40
     let animationWidth = s.aw ?? 40
@@ -3552,18 +3620,11 @@ component VoiceRecordingLock(s, idp = "") {
             .margin(leading: s.gx ?? ((s.w - glassWidth) / 2))
             .animation(s.motion)
             .id(idp + "lock.glass")
-        Media("recording:lock:idle")
+        RecordingLockGlyph(p: s.pose, idle: idle, ink: "text")
             .frame(width: animationWidth, height: animationHeight)
             .margin(leading: animationX, top: animationY)
-            .hidden(!idle)
             .animation(s.motion)
-            .id(idp + "lock.idle")
-        Media("recording:lock:locking")
-            .frame(width: animationWidth, height: animationHeight)
-            .margin(leading: animationX, top: animationY)
-            .hidden(idle)
-            .animation(s.motion)
-            .id(idp + "lock.locking")
+            .id(idp + "lock.glyph")
     }
         .frame(width: s.w, height: s.h)
         .animation(s.motion)
@@ -4440,6 +4501,12 @@ component ReactionMoreDisc(lite, frost, dark) {
 component StarsGlow(colors, width, height, x, y) {
     Rect().gradient(colors: colors, type: "radial").frame(width: width, height: height).offset(x: x, y: y)
 }
+component StarSparkles(width, height) {
+    Particles(birthRate: 20, lifetime: 1.5, velocity: 10, velocityRange: 3, direction: 0, emissionRange: 360,
+              image: "theme:star_reaction_particle:white", scale: 0.2, scaleRange: 0.16, width: 0.7, height: 0.7, shape: "circle", mode: "surface",
+              color: "#ffbe27", colors: ["#ffbe2700", "#ffbe27", "#ffbe27", "#ffbe2700"])
+        .frame(width: width, height: height).accessibility(role: "none")
+}
 component StarsArtworkFrame(width, height) {
     ZStack(alignment: .topLeading) {
         content
@@ -4508,8 +4575,8 @@ component ChatEdgeBlur(e) {
         .backdrop(material: "variableBlur", blur: e.br, fade: e.fade, edgeSize: e.be)
         .animation(duration: e.d, curve: e.c)
 }
-component ChatEdgeFadeFill(e, navigationOnly, stops) {
-    ChatEdgeFill(e: e, navigationOnly: navigationOnly, fallbackEdgeStops: stops)
+component ChatEdgeFadeFill(e) {
+    ChatEdgeFill(e: e)
         .mask {
             ZStack {}.frame(width: e.w, height: e.h).gradient(colors: e.hcolors, stops: e.hstops, start: [0, 0.5], end: [1, 0.5])
         }
@@ -4529,13 +4596,13 @@ component ScreenGlassMember(m, g) {
         .animation(duration: m.d, curve: m.c)
         .transition(m.tr ?? "|")
 }
-component ScreenProgress(p) {
+component ScreenProgress(blur = false) {
     ZStack(alignment: .topLeading) {
-        Spinner().color(p.color).frame(width: 24, height: 24).margin(leading: 3, top: 3)
+        Spinner().color("emptyChatServiceText").frame(width: 24, height: 24).margin(leading: 3, top: 3)
     }
         .frame(width: 30, height: 30)
-        .backdrop(p.blur ? ["material": "window", "tint": p.tint] : nil)
-        .background(p.blur ? nil : p.fill)
+        .backdrop(blur ? ["material": "window", "tint": "#00000040|#00000080"] : nil)
+        .background(blur ? nil : "emptyChatService")
         .cornerRadius(15)
 }
 component ScreenToastFrame(width, height) {
@@ -4561,7 +4628,9 @@ component ChatWallpaper(bg) {
         .offset(x: fill ? 0 : bg.x, y: fill ? 0 : bg.y)
 }
 component SidebarSelectionBar(height) {
-    Rect().background(.accent).cornerRadius(1.5).frame(width: 3, height: max(0, height - 5)).margin(leading: 2, top: 5)
+    ZStack(alignment: .topLeading) {
+        Rect().background(.accent).cornerRadius(3.5).frame(width: 7, height: height).offset(x: -3)
+    }.frame(width: 4, height: height).clip()
 }
 component MonoforumTab(r, width, title, scale = 1) {
     let height = r.h ?? (14 + 30 + title.h)
@@ -4633,10 +4702,6 @@ component VideoPipProgress(progress) {
                 .frame(width: 200, height: 200)
         }
     }.frame(width: 200, height: 200)
-}
-component ChatMenuAvatarCutout(name, color) {
-    ChatMenuAvatar(name: name, color: color)
-        .mask(path: "M0 0H18V18H0Z M3 9C3 3.47715 -1.47715 -1 -7 -1C-12.52285 -1 -17 3.47715 -17 9C-17 14.52285 -12.52285 19 -7 19C-1.47715 19 3 14.52285 3 9Z", fillRule: "evenOdd")
 }
 component PreviewStampFrame(s) {
     ZStack(alignment: .topLeading) {
@@ -5177,4 +5242,73 @@ component ComposerPill(width, height, tint, appearance, variant = "interactive")
 }
 component HeaderGlyph(icon, width, height, id = "", close = false, variant = "action") {
     Icon(name: icon).frame(width: width, height: height)
+}
+component ThemeChatPreview(wallpaper, outgoing, radius, tail, icons, line) {
+    let r = min(radius, 15)
+    let o = tail == "tdesktop" ? 0 : r
+    let end = 144 - o
+    let silhouette = "M" + r + " 0H" + (144 - r) + "A" + r + " " + r + " 0 0 1 144 " + r + "V" + (30 - o)
+        + (o == 0 ? "" : "A" + o + " " + o + " 0 0 1 " + end + " 30") + "H" + r + "A" + r + " " + r + " 0 0 1 0 " + (30 - r) + "V" + r + "A" + r + " " + r + " 0 0 1 " + r + " 0Z"
+        + (tail == "tdesktop" ? "M144 20C144.75 20 144.5 26.25 150 29.2V30H144Z" : tail == "none" ? "" : "M128 15H144V22H128ZM144 21.5A11.5 10.5 0 0 0 148.6 30Q135 30 135 21.5Z")
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: 320, height: 320).background("preview_canvas")
+        if wallpaper { Image("wallpaper").contentMode("stretch").frame(width: 320, height: 320) }
+        for y in [0, 270] key y { Rect().frame(width: 320, height: 50).offset(x: 0, y: y).background("preview_bar") }
+        for y in [50, 270] key y { Rect().frame(width: 320, height: line).offset(x: 0, y: y).background("preview_line") }
+        Circle().fill("preview_avatar").frame(width: 36, height: 36).offset(x: 20, y: 7)
+        Image("actions").tint("preview_accent").contentMode("stretch").frame(width: icons.actions.width, height: icons.actions.height)
+            .offset(x: 300 - icons.actions.width, y: (50 - icons.actions.height) / 2)
+        Image("attach").tint("preview_icon").contentMode("stretch").frame(width: icons.attach.width, height: icons.attach.height)
+            .offset(x: 20, y: 270 + (50 - icons.attach.height) / 2)
+        Image("voice").tint("preview_icon").contentMode("stretch").frame(width: icons.voice.width, height: icons.voice.height)
+            .offset(x: 300 - icons.attach.width, y: 270 + (50 - icons.voice.height) / 2)
+        Rect().frame(width: 60, height: 20).offset(x: 130, y: 170).background("preview_service").cornerRadius(10)
+        Rect().frame(width: 150, height: 30).gradient(colors: count(outgoing) == 1 ? [outgoing[0], outgoing[0]] : outgoing, start: [0, 0], end: [0, 1])
+            .mask(path: silhouette).offset(x: 160, y: 230)
+        Path(silhouette).contentMode("original").fill("preview_incoming").frame(width: 150, height: 30).scale(x: -1, y: 1).offset(x: 10, y: 200)
+    }.frame(width: 320, height: 320).accessibility(role: "none")
+}
+component ChatAIRewriteBand(width, height, dark, edge = false, flecks = false) {
+    let rewriteDust = "M14.45 29.725A0.725 0.725 0 1 1 13 29.725A0.725 0.725 0 1 1 14.45 29.725ZM60.75 102.375A0.375 0.375 0 1 1 60 102.375A0.375 0.375 0 1 1 60.75 102.375ZM107.75 175.375A0.375 0.375 0 1 1 107 175.375A0.375 0.375 0 1 1 107.75 175.375ZM4.75 8.375A0.375 0.375 0 1 1 4 8.375A0.375 0.375 0 1 1 4.75 8.375ZM51.75 81.375A0.375 0.375 0 1 1 51 81.375A0.375 0.375 0 1 1 51.75 81.375ZM99.45 154.725A0.725 0.725 0 1 1 98 154.725A0.725 0.725 0 1 1 99.45 154.725ZM145.75 227.375A0.375 0.375 0 1 1 145 227.375A0.375 0.375 0 1 1 145.75 227.375ZM42.75 60.375A0.375 0.375 0 1 1 42 60.375A0.375 0.375 0 1 1 42.75 60.375ZM89.75 133.375A0.375 0.375 0 1 1 89 133.375A0.375 0.375 0 1 1 89.75 133.375ZM136.75 206.375A0.375 0.375 0 1 1 136 206.375A0.375 0.375 0 1 1 136.75 206.375ZM34.45 39.725A0.725 0.725 0 1 1 33 39.725A0.725 0.725 0 1 1 34.45 39.725ZM80.75 112.375A0.375 0.375 0 1 1 80 112.375A0.375 0.375 0 1 1 80.75 112.375ZM127.75 185.375A0.375 0.375 0 1 1 127 185.375A0.375 0.375 0 1 1 127.75 185.375ZM24.75 18.375A0.375 0.375 0 1 1 24 18.375A0.375 0.375 0 1 1 24.75 18.375ZM71.75 91.375A0.375 0.375 0 1 1 71 91.375A0.375 0.375 0 1 1 71.75 91.375ZM119.45 164.725A0.725 0.725 0 1 1 118 164.725A0.725 0.725 0 1 1 119.45 164.725ZM15.75 237.375A0.375 0.375 0 1 1 15 237.375A0.375 0.375 0 1 1 15.75 237.375ZM62.75 70.375A0.375 0.375 0 1 1 62 70.375A0.375 0.375 0 1 1 62.75 70.375ZM109.75 143.375A0.375 0.375 0 1 1 109 143.375A0.375 0.375 0 1 1 109.75 143.375ZM6.75 216.375A0.375 0.375 0 1 1 6 216.375A0.375 0.375 0 1 1 6.75 216.375ZM54.45 49.725A0.725 0.725 0 1 1 53 49.725A0.725 0.725 0 1 1 54.45 49.725ZM100.75 122.375A0.375 0.375 0 1 1 100 122.375A0.375 0.375 0 1 1 100.75 122.375ZM147.75 195.375A0.375 0.375 0 1 1 147 195.375A0.375 0.375 0 1 1 147.75 195.375ZM44.75 28.375A0.375 0.375 0 1 1 44 28.375A0.375 0.375 0 1 1 44.75 28.375ZM91.75 101.375A0.375 0.375 0 1 1 91 101.375A0.375 0.375 0 1 1 91.75 101.375ZM139.45 174.725A0.725 0.725 0 1 1 138 174.725A0.725 0.725 0 1 1 139.45 174.725ZM35.75 7.375A0.375 0.375 0 1 1 35 7.375A0.375 0.375 0 1 1 35.75 7.375ZM82.75 80.375A0.375 0.375 0 1 1 82 80.375A0.375 0.375 0 1 1 82.75 80.375ZM129.75 153.375A0.375 0.375 0 1 1 129 153.375A0.375 0.375 0 1 1 129.75 153.375ZM26.75 226.375A0.375 0.375 0 1 1 26 226.375A0.375 0.375 0 1 1 26.75 226.375ZM74.45 59.725A0.725 0.725 0 1 1 73 59.725A0.725 0.725 0 1 1 74.45 59.725ZM120.75 132.375A0.375 0.375 0 1 1 120 132.375A0.375 0.375 0 1 1 120.75 132.375Z"
+    ZStack(alignment: .topLeading) {
+        if edge {
+            Rect().gradient(colors: ["clear", "#058AFF@0.22", dark ? "#4DBDFF@0.8" : "#4DBDFF@0.68", "clear"], stops: [0, 0.38, 0.65, 1], start: [0, 0.5], end: [1, 0.5])
+                .frame(width: width, height: height)
+        } else {
+            Rect().gradient(colors: ["clear", dark ? "#4A24FC@0.1" : "#4A24FC@0.06", dark ? "#4042FC@0.23" : "#4042FC@0.17", dark ? "#0AA1FF@0.55" : "#0AA1FF@0.4", "#47D4FF@0.2", "clear"],
+                            stops: [0, 0.24, 0.49, 0.63, 0.72, 1], start: [0, 0.5], end: [1, 0.5])
+                .frame(width: width, height: height)
+        }
+        if flecks {
+            Path(rewriteDust).contentMode("original").fill(dark ? "#66D6FF@0.7" : "#66D6FF@0.35").frame(width: 150, height: 240)
+                .anchor(.leading).scale(x: width / 150, y: 1)
+        }
+    }.frame(width: width, height: height)
+}
+component ChatAIRewriteHalo(path, width, height, dark) {
+    Path(path).contentMode("original").border(dark ? "#248AFF@0.27" : "#248AFF@0.21", 2)
+        .shadow(color: "#0861FF", radius: 7, x: 0, y: 0, opacity: 0.74, path: false)
+        .frame(width: width, height: height)
+}
+component ChatAIRewriteWash(width, height, radius, dark) {
+    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height)
+        .background(dark ? "#1C40E3@0.08" : "#1C40E3@0.04").cornerRadius(radius).clip()
+}
+component ChatAIRewriteRim(path, width, height, dark) {
+    ZStack(alignment: .topLeading) {
+        Path(path).contentMode("original").border(dark ? "#248AFF@0.27" : "#248AFF@0.21", 1.1).frame(width: width, height: height)
+        ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).mask(path: path, stroke: 2)
+    }.frame(width: width, height: height)
+}
+component ChatAIRewriteOrbit(path, width, height) {
+    Path(path).contentMode("original").border("#6ECCFF@0.38", 1.2).frame(width: width, height: height)
+}
+component ChatAIRewriteTail(path, width, height, alpha) {
+    Path(path).contentMode("original").border(color("#A8E8FF", opacity: alpha), 1.8).lineCap("round").frame(width: width, height: height)
+}
+component ChatAIRewriteStreak() {
+    Path("M0 2.5 L3.5 0").contentMode("original").border("#FFFFFF@0.7", 0.8).lineCap("round").frame(width: 3.5, height: 2.5)
+}
+component ChatAIRewritePlane(image, size) {
+    Image(image).contentMode("fit").frame(width: size, height: size)
 }

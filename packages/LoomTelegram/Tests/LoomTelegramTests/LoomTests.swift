@@ -316,8 +316,16 @@ final class BundledScreensTests: XCTestCase {
     func testBundledScreenFixtures() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { root.deleteLastPathComponent() }
-        let report = try LoomDeveloperTools(root: root).test(root.appendingPathComponent("packages"))
-        for result in report.tests {
+        let packages = root.appendingPathComponent("packages")
+        let starters = packages.appendingPathComponent("AssistantStudio/Sources/AssistantStudio/StudioResources/Starters")
+        let widget = packages.appendingPathComponent("Loom/Devkit/Templates/widget")
+        let ownHosts = [starters, widget].map { $0.path + "/" }
+        let tools = LoomDeveloperTools(root: root)
+        let report = try tools.test(packages)
+        let host = try LoomLibraryManifest.load(widget.appendingPathComponent("host.json"))
+        let hosted = try tools.test(starters.appendingPathComponent("empty")).tests
+            + LoomDeveloperTools(root: root, libraries: [host]).test(widget).tests
+        for result in report.tests.filter({ result in !ownHosts.contains { result.file.hasPrefix($0) } }) + hosted {
             XCTAssertNil(result.error, "\(result.file):\(result.line) \(result.name)")
         }
         XCTAssertGreaterThanOrEqual(report.passed, 3)
@@ -411,12 +419,12 @@ final class EditorSupportTests: XCTestCase {
 
         let awaitUI = "import ui\nButton(\"Go\") { let ok = await ui."
         let uiAsyncItems = LoomCompletion.complete(awaitUI, cursor: (awaitUI as NSString).length, data: d).items
-        XCTAssertEqual(Set(uiAsyncItems.map(\.label)), ["confirm", "choose"])
+        XCTAssertEqual(Set(uiAsyncItems.map(\.label)), ["confirm", "choose", "ask", "menu", "confirmDestructive", "confirmOption", "checkSecret", "request", "pickStorageExceptions"])
         XCTAssertTrue(uiAsyncItems.allSatisfy { $0.kind == .async })
 
         let awaitTimeoutUI = "import ui\nButton(\"Go\") { let ok = await(timeout: max(2, 5)) ui.con"
         let uiTimeoutItems = LoomCompletion.complete(awaitTimeoutUI, cursor: (awaitTimeoutUI as NSString).length, data: d).items
-        XCTAssertEqual(uiTimeoutItems.map(\.label), ["confirm"])
+        XCTAssertEqual(uiTimeoutItems.map(\.label), ["confirm", "confirmOption", "confirmDestructive"])
         XCTAssertEqual(uiTimeoutItems.first?.kind, .async)
 
         let plainUI = "import ui\nButton(\"Go\") { ui.conf"

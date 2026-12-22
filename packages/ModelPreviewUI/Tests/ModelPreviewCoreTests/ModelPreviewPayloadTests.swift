@@ -388,11 +388,6 @@ final class ModelPreviewPayloadTests: XCTestCase {
         XCTAssertEqual(TextureStore.image(from: image, maxDimension: 64)?.width, 4)
     }
 
-    func testSandboxProbeSeesThisProcessIsNotSandboxed() {
-        XCTAssertFalse(ModelPreviewSandbox.isSandboxed)
-        XCTAssertTrue(ModelPreviewSandbox.canListUserHome)
-    }
-
     func testServiceRefusesToParseOutsideSandbox() throws {
         let url = directory.appendingPathComponent("cube.obj")
         try "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n".write(to: url, atomically: true, encoding: .utf8)

@@ -9,27 +9,22 @@ import TelegramCore
 final class ChatPresentationStateTests: XCTestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(820))
     private func initial(_ mode: ChatMode = .history) -> ChatPresentationInterfaceState { .init(chatLocation: .peer(peerId), chatMode: mode) }
-    private func message(_ id: Int32, version: UInt32, text: String = "") -> Message {
-        Message(stableId: UInt32(id), stableVersion: version, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id),
+    private func message(_ id: Int32, version: UInt32, text: String = "", in chat: PeerId? = nil, topic: Message.AssociatedThreadInfo? = nil) -> Message {
+        Message(stableId: UInt32(id), stableVersion: version, id: MessageId(peerId: chat ?? peerId, namespace: Namespaces.Message.Cloud, id: id),
                 globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
                 forwardInfo: nil, author: nil, text: text, attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(),
-                associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+                associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: topic, associatedStories: [:])
     }
 
     func testHeaderPinAndEqualitySemantics() {
         let original = message(1, version: 0), equivalent = message(1, version: 0, text: "Different text")
         let revised = message(1, version: 1), another = message(2, version: 0)
-        func withPin(_ s: ChatPresentationInterfaceState, _ pin: ChatPinnedMessage?) -> ChatPresentationInterfaceState {
-            s.withUpdatedHeader(pinnedMessage: pin, accountPeer: nil, savedMessageTags: nil, displaySavedChatsAsTopics: false, attachItems: [], shortcuts: nil,
-                                connectedBot: nil, playedMessageEffects: [], adMessage: nil, discussionGroupId: .unknown, peerStatus: nil, presence: nil,
-                                monoforumState: nil, monoforumTopics: [], removePaidMessageFeeData: nil)
-        }
-        let pinned = ChatPinnedMessage(messageId: original.id, message: original, isLatest: true), state = withPin(initial(), pinned)
-        XCTAssertEqual(state.pinnedMessageId, pinned); XCTAssertNil(withPin(state, nil).pinnedMessageId)
+        let pinned = ChatPinnedMessage(messageId: original.id, message: original, isLatest: true), state = initial().updatingHeader { $0.pinnedMessageId = pinned }
+        XCTAssertEqual(state.pinnedMessageId, pinned); XCTAssertNil(state.updatingHeader { $0.pinnedMessageId = nil }.pinnedMessageId)
 
         let base = initial()
-        XCTAssertEqual(base, initial()); XCTAssertEqual(base, base.updatedNotificationSettings(nil, mutedByDefault: true))
-        for diff in [base.updatedHistory(count: 0, keyboard: nil), base.withUpdatedFreezeAccount(1, appealAddress: nil),
+        XCTAssertEqual(base, initial()); XCTAssertEqual(base, base.updatingHeader { $0.mutedByDefault = true })
+        for diff in [base.updatedHistory(count: 0, keyboard: nil), base.updatingHeader { $0.canPinMessage = true }, base.withUpdatedFreezeAccount(1, appealAddress: nil),
                      base.withUpdatedBasicActions((delete: false, forward: true)),
                      base.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "draft")), base.withSelectionState()] { XCTAssertNotEqual(base, diff) }
         let withKb = base.updatedHistory(count: nil, keyboard: original)
@@ -39,6 +34,29 @@ final class ChatPresentationStateTests: XCTestCase {
         let oldPin = ChatPinnedMessage(messageId: original.id, message: original, isLatest: false)
         XCTAssertEqual(oldPin, ChatPinnedMessage(messageId: original.id, message: equivalent, others: [another.id], isLatest: false))
         for (msg, latest) in [(revised as Message?, false), (nil, false), (original, true)] { XCTAssertNotEqual(oldPin, ChatPinnedMessage(messageId: original.id, message: msg, isLatest: latest)) }
+    }
+
+    func testForumComposerFollowsTheClosedTopics() {
+        func state(general: Bool = false, reply: Bool? = nil, rights: TelegramChatAdminRightsFlags? = nil, status: TelegramChannelParticipationStatus = .member, monoforum: Bool = false) -> ChatState {
+            let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
+            let peer = TelegramChannel(id: id, accessHash: nil, title: "Forum", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: status, info: .group(.init(flags: [])), flags: monoforum ? .isMonoforum : .isForum,
+                                       restrictionInfo: nil, adminRights: rights.map { TelegramChatAdminRights(rights: $0) }, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
+                                       profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+            let replied = reply.map { message(1, version: 0, in: id, topic: .init(title: "Topic", icon: nil, iconColor: 0, isClosed: $0)) }
+            return ChatPresentationInterfaceState(chatLocation: .peer(id), chatMode: .history)
+                .updatingHeader { ($0.peer, $0.isGeneralTopicClosed) = (peer, general) }
+                .updatedInterfaceState { $0.withUpdatedReplyMessageId(replied.map { .init(messageId: $0.id, quote: nil, innerSubject: nil) }).withUpdatedReplyMessage(replied) }.state
+        }
+        func isRestricted(_ state: ChatState) -> Bool { if case .restricted = state { return true }; return false }
+        XCTAssertEqual(state(), .normal)
+        XCTAssertTrue(isRestricted(state(general: true)) && isRestricted(state(general: true, rights: .canDeleteMessages)))
+        XCTAssertEqual(state(general: true, rights: .canManageTopics), .normal)
+        XCTAssertEqual(state(general: true, reply: false), .normal)
+        XCTAssertTrue(isRestricted(state(reply: true)))
+        XCTAssertEqual(state(reply: true, rights: .canManageTopics), .normal)
+        XCTAssertFalse(isRestricted(state(general: true, status: .left)))
+        XCTAssertTrue(isRestricted(state(rights: .canManageDirect, monoforum: true)))
+        XCTAssertEqual(state(reply: false, rights: .canManageDirect, monoforum: true), .normal)
     }
 
     func testTranslatedHashtagResolvesToOriginal() {
@@ -60,7 +78,7 @@ final class ChatPresentationStateTests: XCTestCase {
     func testSelectionPrecedesPreviewAndPreservesFields() {
         _ = NSApplication.shared
         let first = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), second = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2)
-        let state = initial(.preview).updatedHistory(count: 10, keyboard: nil).withUpdatedCanPinMessage(true)
+        let state = initial(.preview).updatedHistory(count: 10, keyboard: nil).updatingHeader { $0.canPinMessage = true }
         XCTAssertEqual(state.state, .block("")); XCTAssertNil(state.withUpdatedSelectedMessage(first).selectionState)
         let selected = state.withSelectedMessages([first, first, second])
         XCTAssertEqual(selected.state, .selecting); XCTAssertEqual(selected.selectionState?.selectedIds, [first, second])

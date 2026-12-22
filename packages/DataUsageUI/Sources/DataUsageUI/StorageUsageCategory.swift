@@ -1,3 +1,5 @@
+import Colors; import Foundation
+
 public enum StorageUsageCategory: Int32 {
     case photos
     case videos
@@ -8,26 +10,26 @@ public enum StorageUsageCategory: Int32 {
     case avatars
     case misc
     case stories
-    public var colorRGB: UInt32 {
+    public var color: PlatformColor {
         switch self {
         case .photos:
-            return 0x5AC8FA
+            return PlatformColor(rgb: 0x5AC8FA)
         case .videos:
-            return 0x3478F6
+            return PlatformColor(rgb: 0x3478F6)
         case .files:
-            return 0x34C759
+            return PlatformColor(rgb: 0x34C759)
         case .music:
-            return 0xFF2D55
+            return PlatformColor(rgb: 0xFF2D55)
         case .other:
-            return 0xC4C4C6
+            return PlatformColor(rgb: 0xC4C4C6)
         case .stickers:
-            return 0x5856D6
+            return PlatformColor(rgb: 0x5856D6)
         case .avatars:
-            return 0xAF52DE
+            return PlatformColor(rgb: 0xAF52DE)
         case .misc:
-            return 0xFF9500
+            return PlatformColor(rgb: 0xFF9500)
         case .stories:
-            return 0x3478F6
+            return PlatformColor(rgb: 0x3478F6)
         }
     }
 }

@@ -109,9 +109,9 @@ test "a gift style derives the palette, the wave and the diamond tint like the n
     expect(state("base") == "#D25129")
     expect(state("edge")[0] != "#000000")
     expect(state("tintAmounts")[0] == 0 && state("tintAmounts")[1] == 0.7)
-    expect(state("diamondSpin") == -4.6)
+    expect(diamondState().spin == [-4.6, 1])
     handle("style", args: [nil, ["inner": 16758385, "outer": 9380402], 0.4, [85, 165]])
-    expect(state("diamondSpin") == 0)
+    expect(diamondState().spin == [-4.6, 1])
     handle("style", args: [nil, ["inner": 16758385, "outer": 9380402], 1, [85, 165]])
     expect(state("wave") == "idle")
     expect(state("accent") == "#FDB8A4")
@@ -711,4 +711,26 @@ test "the card counts as folded only at the end of the scroll" {
     expect(state("folded"))
     set(collapse: 0.5)
     expect(!state("folded"))
+}
+
+test "staking stays on the face and leaves the address clear" {
+    expect(!element("stake").exists)
+    set(size: [370, 220], stake: ["amount": "1,000 staked", "reward": "+6.346 / month"])
+    expect(element("stake").frame.x == 18)
+    expect(element("stake").frame.y == 20)
+    expect(element("stake").frame.height == 18)
+    expect(element("stakeReward").exists)
+    set(stake: ["amount": "1,000 staked", "reward": ""])
+    expect(element("stakeAmount").exists && !element("stakeReward").exists)
+    set(size: [296, 176], stake: ["amount": "123,456,789.99 staked", "reward": "+1,234,567.123 / month"])
+    expect(element("stake").frame.width <= 234)
+    set(transfer: true)
+    expect(!element("stake").exists)
+}
+
+test "with reduced motion a pressed sticker is still selected but does not play" {
+    set(size: [361, 220], reduceMotion: true, stickerMode: "edit", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true]])
+    handle("cardPress", args: [true, [180.5, 110]])
+    handle("cardPress", args: [false, [180.5, 110]])
+    expect(state("selectedSticker") == "a" && count(state("players")) == 0)
 }

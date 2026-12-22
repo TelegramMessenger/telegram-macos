@@ -6,6 +6,12 @@ import XCTest
 import LoomTelegram
 
 final class MediaDustTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        LoomFrameClock.assumeVisible = true
+        addTeardownBlock { LoomFrameClock.assumeVisible = false }
+    }
+
     func render(_ source: String, state: [String: Value] = [:], window style: NSWindow.StyleMask = [.titled], trust: LoomTrust = .app) throws -> (LoomView, NSWindow) {
         let doc = try Document(data: LoomCompiler.compile(source).encoded())
         let view = LoomView(document: doc, theme: .light, initialState: state, frame: NSRect(x: 0, y: 0, width: 400, height: 300), trust: trust)

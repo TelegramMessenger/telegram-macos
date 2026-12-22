@@ -1,42 +1,42 @@
 test "selecting a segment and pack scrolls to their stable targets" {
     handle("selectSegment", args: [4])
     expect(activeTab == "segments" && activeSegment == 4)
-    expectCall("app.scrollMediaSection", args: ["seg_4"])
+    expectCall("scroll.to", args: ["seg_4", "top"])
     handle("selectPackTab", args: ["42"])
     expect(activeTab == "pack_42")
-    expectCall("app.scrollMediaSection", args: ["pack_42"])
+    expectCall("scroll.to", args: ["set_42", "top"])
 }
 
 test "pack moves and developer actions preserve their arguments" {
-    set(data: ["packTabs": [["id": "10", "isInstalled": true], ["id": "20", "isInstalled": true], ["id": "30", "isInstalled": true]]])
+    set(data: ["packs": [["id": "10", "kind": "installed", "items": [["id": "1_1"]]], ["id": "20", "kind": "installed", "items": [["id": "1_2"]]], ["id": "30", "kind": "installed", "items": [["id": "1_3"]]]]])
     handle("movePack", args: [1, 1])
     expectCall("stickers.reorder", count: 0)
     handle("movePack", args: [2, 0])
     expectCall("stickers.reorder", args: ["emoji", ["30", "10", "20"]])
     set(menuTarget: ["kind": "packTab", "packId": "42"])
     handle("packTabMenuAction", args: ["devCopyThumb"])
-    expectCall("app.exportSetAsset", args: ["copyThumb", "42"])
+    expectCall("emojiPanel.exportSetAsset", args: ["copyThumb", "42"])
     set(menuTarget: ["kind": "packTab", "packId": "42"])
     handle("packTabMenuAction", args: ["devSaveAll"])
-    expectCall("app.exportSetAsset", args: ["saveAll", "42"])
+    expectCall("emojiPanel.exportSetAsset", args: ["saveAll", "42"])
 }
 
 test "duration formatting matches the previous Swift display across unit boundaries" {
-    set(data: ["mode": "status", "packTabs": [], "segments": [], "sections": [["id": "status_banner", "kind": "statusBanner", "expirationDate": 123456 + 59, "timestamp": 123456]]])
+    set(data: ["mode": "status", "expirationDate": 123456 + 59, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 59 SECONDS")
-    set(data: ["mode": "status", "packTabs": [], "segments": [], "sections": [["id": "status_banner", "kind": "statusBanner", "expirationDate": 123456 + 60, "timestamp": 123456]]])
+    set(data: ["mode": "status", "expirationDate": 123456 + 60, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 1 MINUTE")
-    set(data: ["mode": "status", "packTabs": [], "segments": [], "sections": [["id": "status_banner", "kind": "statusBanner", "expirationDate": 123456 + 3599, "timestamp": 123456]]])
+    set(data: ["mode": "status", "expirationDate": 123456 + 3599, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 59 MINUTES")
-    set(data: ["mode": "status", "packTabs": [], "segments": [], "sections": [["id": "status_banner", "kind": "statusBanner", "expirationDate": 123456 + 7200, "timestamp": 123456]]])
+    set(data: ["mode": "status", "expirationDate": 123456 + 7200, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 2 HOURS")
-    set(data: ["mode": "status", "packTabs": [], "segments": [], "sections": [["id": "status_banner", "kind": "statusBanner", "expirationDate": 123456 + 172800, "timestamp": 123456]]])
+    set(data: ["mode": "status", "expirationDate": 123456 + 172800, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 2 DAYS")
-    set(data: ["mode": "status", "packTabs": [], "segments": [], "sections": [["id": "status_banner", "kind": "statusBanner", "expirationDate": 123456 + 1209600, "timestamp": 123456]]])
+    set(data: ["mode": "status", "expirationDate": 123456 + 1209600, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 2 WEEKS")
-    set(data: ["mode": "status", "packTabs": [], "segments": [], "sections": [["id": "status_banner", "kind": "statusBanner", "expirationDate": 123456 + 2592000, "timestamp": 123456]]])
+    set(data: ["mode": "status", "expirationDate": 123456 + 2592000, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 1 MONTHS")
-    set(data: ["mode": "status", "packTabs": [], "segments": [], "sections": [["id": "status_banner", "kind": "statusBanner", "expirationDate": 123456 + 63072000, "timestamp": 123456]]])
+    set(data: ["mode": "status", "expirationDate": 123456 + 63072000, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 2 YEARS")
     expect(statusRemaining(nil, 123456) == nil)
     expect(statusRemaining(123456, 123456) == nil)
@@ -45,10 +45,10 @@ test "duration formatting matches the previous Swift display across unit boundar
 }
 
 test "empty recents select the first installed pack before featured packs" {
-    set(data: ["ready": true, "mode": "status", "packTabs": [
-        ["id": "featured", "isInstalled": false, "hasPremium": true],
-        ["id": "installed", "isInstalled": true, "hasPremium": true],
-        ["id": "last", "isInstalled": true, "hasPremium": false]
+    set(data: ["ready": true, "mode": "status", "packs": [
+        ["id": "featured", "kind": "featured", "hasPremium": true, "items": [["id": "1_1"]]],
+        ["id": "installed", "kind": "installed", "hasPremium": true, "items": [["id": "1_2"]]],
+        ["id": "last", "kind": "installed", "hasPremium": false, "items": [["id": "1_3"]]]
     ]])
     handle("change", args: ["data"])
     expect(activeTab == "pack_installed")
@@ -56,10 +56,10 @@ test "empty recents select the first installed pack before featured packs" {
     expect(count(featuredTabs()) == 1 && featuredTabs()[0].id == "featured")
     expect(!hasRecentTab() && !hasSegmentsTab())
 
-    set(activeTab: "recent", data: ["mode": "quickReaction", "packTabs": [["id": "featured", "isInstalled": false]], "topReactionCount": 1])
+    set(activeTab: "recent", data: ["mode": "quickReaction", "topReactions": [["kind": "builtin", "id": "👍"]], "reactions": [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "2_1", "stickerText": "👍"]]], "packs": [["id": "featured", "kind": "featured", "items": [["id": "1_1"]]]]])
     handle("change", args: ["data"])
     expect(hasRecentTab() && activeTab == "recent")
-    set(data: ["mode": "status", "featuredStatusCount": 1])
+    set(data: ["mode": "status", "featuredStatus": [["id": "1_1"]]])
     expect(hasRecentTab() && !hasSegmentsTab())
     set(data: ["mode": "stories"])
     expect(hasRecentTab() && hasSegmentsTab())
@@ -80,7 +80,6 @@ test "pack metadata determines premium buttons and collapse without changing sid
     expect(isCollapsed(data.sections[0]) && moreCount(data.sections[0]) == 6)
     handle("revealMore", args: ["12"])
     expect(!isCollapsed(data.sections[0]))
-    expectCall("app.revealMediaSection", args: ["12"])
     handle("headerAction", args: [data.sections[0]])
     expectCall("navigate.premium", args: ["premiumEmoji"])
     handle("headerAction", args: [data.sections[3]])
@@ -98,27 +97,27 @@ test "pack metadata determines premium buttons and collapse without changing sid
 
 test "only custom reaction cells are locked for non-premium users in the reactions picker" {
     set(data: ["mode": "reactions", "userIsPremium": false, "ignorePremium": true])
-    expect(reactionIsLocked("reactions_popular", ["placeholder": false, "hasReactionStickerText": false]))
-    expect(reactionIsLocked("reactions_recent", ["placeholder": false, "hasReactionStickerText": false]))
-    expect(!reactionIsLocked("pack_1", ["placeholder": false, "hasReactionStickerText": false]))
-    expect(!reactionIsLocked("reactions_popular", ["placeholder": false, "hasReactionStickerText": true]))
-    expect(!reactionIsLocked("reactions_popular", ["placeholder": true, "hasReactionStickerText": false]))
+    expect(reactionIsLocked("reactions_popular", ["placeholder": false, "stickerText": nil]))
+    expect(reactionIsLocked("reactions_recent", ["placeholder": false, "stickerText": nil]))
+    expect(!reactionIsLocked("pack_1", ["placeholder": false, "stickerText": nil]))
+    expect(!reactionIsLocked("reactions_popular", ["placeholder": false, "stickerText": "👍"]))
+    expect(!reactionIsLocked("reactions_popular", ["placeholder": true, "stickerText": nil]))
     set(data: ["mode": "reactions", "userIsPremium": true])
-    expect(!reactionIsLocked("reactions_popular", ["placeholder": false, "hasReactionStickerText": false]))
+    expect(!reactionIsLocked("reactions_popular", ["placeholder": false, "stickerText": nil]))
     set(data: ["mode": "quickReaction", "userIsPremium": false])
-    expect(!reactionIsLocked("reactions_popular", ["placeholder": false, "hasReactionStickerText": false]))
+    expect(!reactionIsLocked("reactions_popular", ["placeholder": false, "stickerText": nil]))
 }
 
 test "only floating picker modes ask the native window to become key for search" {
     set(data: ["mode": "emoji"])
     handle("key", args: ["search"])
     expectCall("ui.focus", args: ["searchField"])
-    expectCall("app.focusMediaSearch", count: 0)
+    expectCall("emojiPanel.focusMediaSearch", count: 0)
     set(data: ["mode": "reactions"])
     handle("key", args: ["search"])
-    expectCall("app.focusMediaSearch", args: [true])
+    expectCall("emojiPanel.focusMediaSearch", args: [true])
     handle("key", args: ["escape"])
-    expectCall("app.focusMediaSearch", args: [false])
+    expectCall("emojiPanel.focusMediaSearch", args: [false])
 }
 
 test "clearing the search text keeps the floating picker key until the field loses focus" {
@@ -126,54 +125,54 @@ test "clearing the search text keeps the floating picker key until the field los
     handle("searchFocus", args: [true, true])
     handle("queryChanged", args: ["h"])
     handle("queryChanged", args: [""])
-    expectCall("app.focusMediaSearch", args: [true], count: 2)
-    expectCall("app.focusMediaSearch", args: [false], count: 0)
+    expectCall("emojiPanel.focusMediaSearch", args: [true], count: 2)
+    expectCall("emojiPanel.focusMediaSearch", args: [false], count: 0)
     handle("searchFocus", args: [false, false])
-    expectCall("app.focusMediaSearch", args: [false], count: 1)
+    expectCall("emojiPanel.focusMediaSearch", args: [false], count: 1)
 }
 
 test "message effects filter by exact emoji and keep separate animation and sticker grids" {
     set(data: ["mode": "messageEffects", "messageEffects": [
-        ["stickerText": "❤️", "hasAnimation": false, "item": ["id": "heart.sticker", "isPremium": false]],
-        ["stickerText": "🦊", "hasAnimation": true, "item": ["id": "fox.animation", "isPremium": false]],
-        ["stickerText": "❤️", "hasAnimation": true, "item": ["id": "heart.animation", "isPremium": false]],
-        ["stickerText": "😀", "hasAnimation": true, "item": ["id": "smile.animation", "isPremium": false]]
+        ["hasAnimation": false, "item": ["id": "heart.sticker", "stickerText": "❤️", "isPremium": false]],
+        ["hasAnimation": true, "item": ["id": "fox.animation", "stickerText": "🦊", "isPremium": false]],
+        ["hasAnimation": true, "item": ["id": "heart.animation", "stickerText": "❤️", "isPremium": false]],
+        ["hasAnimation": true, "item": ["id": "smile.animation", "stickerText": "😀", "isPremium": false]]
     ]])
     expect(count(pickerSections()) == 3)
-    expect(pickerSections()[0].id == "pack_0" && !pickerSections()[0].isBig)
+    expect(pickerSections()[0].id == "set_0" && !pickerSections()[0].isBig)
     expect(pickerSections()[0].items[0].id == "fox.animation" && pickerSections()[0].items[1].id == "heart.animation" && pickerSections()[0].items[2].id == "smile.animation")
     expect(pickerSections()[1].id == "gap_1" && pickerSections()[1].height == 10)
-    expect(pickerSections()[2].id == "pack_1" && pickerSections()[2].isBig)
+    expect(pickerSections()[2].id == "set_1" && pickerSections()[2].isBig)
     expect(pickerSections()[2].items[0].id == "heart.sticker")
     expect(hasResults(pickerSections()))
 
-    set(data: ["mode": "messageEffects", "searchValues": ["❤️"], "messageEffects": data.messageEffects])
+    set(query: "x", keywords: ["query": "x", "values": ["❤️"]])
     expect(count(pickerSections()) == 3 && pickerSections()[0].totalCount == 1)
     expect(pickerSections()[0].items[0].id == "heart.animation" && pickerSections()[2].items[0].id == "heart.sticker")
 
-    set(data: ["mode": "messageEffects", "searchValues": ["🦊"], "messageEffects": data.messageEffects])
-    expect(count(pickerSections()) == 1 && pickerSections()[0].id == "pack_0")
+    set(query: "x", keywords: ["query": "x", "values": ["🦊"]])
+    expect(count(pickerSections()) == 1 && pickerSections()[0].id == "set_0")
 
-    set(data: ["mode": "messageEffects", "searchValues": ["❤"], "messageEffects": data.messageEffects])
+    set(query: "x", keywords: ["query": "x", "values": ["❤"]])
     expect(count(pickerSections()) == 0 && !hasResults(pickerSections()))
 
-    set(data: ["mode": "messageEffects", "searchValues": [], "messageEffects": data.messageEffects])
+    set(query: "x", keywords: ["query": "x", "values": []])
     expect(count(pickerSections()) == 0 && !hasResults(pickerSections()))
-    set(data: ["mode": "emoji", "searchValues": ["❤️"], "messageEffects": data.messageEffects, "sections": [["id": "recent", "items": []]]])
-    expect(pickerSections() == [["id": "recent", "items": []]])
+    set(query: "")
+    expect(count(pickerSections()) == 3)
 }
 
 test "a sticker-only effect result keeps its stable grid id and sends without a pack" {
-    set(data: ["mode": "messageEffects", "searchValues": ["❤️"], "messageEffects": [
-        ["stickerText": "❤️", "hasAnimation": false, "item": ["id": "heart.sticker", "isPremium": false, "placeholder": false]],
-        ["stickerText": "🦊", "hasAnimation": true, "item": ["id": "fox.animation", "isPremium": false, "placeholder": false]]
+    set(query: "x", keywords: ["query": "x", "values": ["❤️"]], data: ["mode": "messageEffects", "messageEffects": [
+        ["hasAnimation": false, "item": ["id": "heart.sticker", "stickerText": "❤️", "isPremium": false, "placeholder": false]],
+        ["hasAnimation": true, "item": ["id": "fox.animation", "stickerText": "🦊", "isPremium": false, "placeholder": false]]
     ]])
-    expect(count(pickerSections()) == 1 && pickerSections()[0].id == "pack_1")
+    expect(count(pickerSections()) == 1 && pickerSections()[0].id == "set_1")
     expect(visiblePackId(pickerSections()[0]) == "")
-    tap("a.pack_1.heart.sticker")
-    expectCall("app.insertCustomEmoji", args: ["heart.sticker", "", nil, "a.pack_1.heart.sticker"])
+    tap("a.set_1.heart.sticker")
+    expectCall("emojiPanel.insertCustomEmoji", args: ["heart.sticker", "", nil, "a.set_1.heart.sticker"])
     tap("packHeader.")
-    expectCall("app.openEmojiSet", count: 0)
+    expectCall("emojiPanel.openEmojiSet", count: 0)
 }
 
 test "selection fixtures 1" {
@@ -463,107 +462,85 @@ test "selection fixtures 6" {
 }
 
 test "installing a pack updates its tab and emoji rows in the same change" {
-    set(data: ["mode": "emoji", "packTabs": [["id": "42", "isInstalled": true]], "sections": [
-        ["id": "pack_42", "kind": "animatedBlock", "packId": "42", "isInstalled": true, "items": [["id": "0_12", "customText": "🐱"]]]
+    set(width: 350, data: ["ready": true, "mode": "emoji", "userIsPremium": true, "packs": [
+        ["id": "42", "kind": "installed", "title": "Cats", "count": 1, "items": [["id": "0_12", "customText": "🐱"]]]
     ]])
-    expect(element("a.pack_42.0_12").exists && !element("a.pack_43.0_13").exists)
-    set(data: ["mode": "emoji", "packTabs": data.packTabs + [["id": "43", "isInstalled": true]], "sections": data.sections + [
-        ["id": "pack_43", "kind": "animatedBlock", "packId": "43", "isInstalled": true, "items": [["id": "0_13", "customText": "🐶"]]]
-    ]])
-    expect(element("pack_43").exists && element("a.pack_42.0_12").exists && element("a.pack_43.0_13").exists)
-    tap("a.pack_43.0_13")
-    expectCall("app.insertCustomEmoji", args: ["0_13", "43", nil, "a.pack_43.0_13"])
+    expect(element("a.set_42.0_12").exists && !element("a.set_43.0_13").exists)
+    set(data: [...data, "packs": data.packs + [["id": "43", "kind": "installed", "title": "Dogs", "count": 1, "items": [["id": "0_13", "customText": "🐶"]]]]])
+    expect(count(installedTabs()) == 2 && element("set_43").exists)
+    expect(element("a.set_42.0_12").exists && element("a.set_43.0_13").exists)
+    tap("a.set_43.0_13")
+    expectCall("emojiPanel.insertCustomEmoji", args: ["0_13", "43", nil, "a.set_43.0_13"])
 }
 
 test "compact pack skeletons keep stable ids and do not send placeholders" {
-    set(width: 350, data: ["ready": true, "mode": "emoji", "userIsPremium": true, "sections": [
-        ["id": "pack_42", "packId": "42", "title": "", "kind": "animatedBlock", "isInstalled": true, "totalCount": 4, "materialized": 4,
-         "items": [["id": "1_12", "media": "", "label": "", "placeholder": false]]]
+    set(width: 350, data: ["ready": true, "mode": "reactions", "userIsPremium": true, "previewBudget": 8000, "packs": [
+        ["id": "42", "kind": "installed", "title": "", "count": 4, "hasCover": true, "items": [["id": "1_12"]]]
     ]])
-    expect(shownCount(data.sections[0]) == 4 && hasResults(pickerSections()))
-    expect(element("a.pack_42.1_12").exists && element("a.pack_42.ph_1").exists && element("a.pack_42.ph_3").exists)
-    expect(!element("a.pack_42.ph_0").exists)
-    tap("a.pack_42.ph_1")
-    expectCall("app.insertCustomEmoji", count: 0)
-    tap("a.pack_42.1_12")
-    expectCall("app.insertCustomEmoji", args: ["1_12", "42", nil, "a.pack_42.1_12"])
-    set(data: ["ready": true, "mode": "emoji", "userIsPremium": true, "sections": [
-        ["id": "pack_42", "packId": "42", "title": "", "kind": "animatedBlock", "isInstalled": true, "totalCount": 4, "materialized": 4,
-         "items": [["id": "1_12", "media": "", "label": "", "placeholder": false],
-                   ["id": "1_13", "media": "", "label": "", "placeholder": false]]]
+    expect(shownCount(pickerSections()[0]) == 4 && hasResults(pickerSections()))
+    expect(element("a.set_42.1_12").exists && element("a.set_42.ph_1").exists && element("a.set_42.ph_3").exists)
+    expect(!element("a.set_42.ph_0").exists)
+    tap("a.set_42.ph_1")
+    expectCall("emojiPanel.insertCustomEmoji", count: 0)
+    tap("a.set_42.1_12")
+    expectCall("emojiPanel.insertCustomEmoji", args: ["1_12", "42", nil, "a.set_42.1_12"])
+    set(data: ["ready": true, "mode": "reactions", "userIsPremium": true, "previewBudget": 0, "packs": [
+        ["id": "42", "kind": "installed", "title": "", "count": 4, "hasCover": true, "items": [["id": "1_12"], ["id": "1_13"], ["id": "1_14"], ["id": "1_15"]]]
     ]])
-    expect(element("a.pack_42.1_12").exists && element("a.pack_42.1_13").exists)
-    expect(!element("a.pack_42.ph_1").exists && element("a.pack_42.ph_2").exists && element("a.pack_42.ph_3").exists)
+    expect(element("a.set_42.1_12").exists && element("a.set_42.1_15").exists && !element("a.set_42.ph_1").exists)
 }
 
-test "inline legacy skeletons and genuinely empty searches keep their existing layout" {
-    set(width: 350, data: ["ready": true, "mode": "emoji", "searchActive": true, "searchLoading": false, "sections": [
-        ["id": "pack_42", "packId": "42", "title": "", "kind": "animatedBlock", "isInstalled": true, "totalCount": 2,
-         "items": [["id": "ph_0", "placeholder": true, "label": ""], ["id": "ph_1", "placeholder": true, "label": ""]]]
+test "a preview pack shows its cover first and an empty search has its own state" {
+    set(width: 350, data: ["ready": true, "mode": "reactions", "userIsPremium": true, "previewBudget": 8000, "packs": [
+        ["id": "42", "kind": "installed", "title": "", "count": 2, "hasCover": true, "first": ["id": "1_12"], "items": []]
     ]])
-    expect(element("a.pack_42.ph_0").exists && element("a.pack_42.ph_1").exists)
-    expect(shownCount(data.sections[0]) == 2 && !element("searchEmpty").exists)
-    set(data: ["ready": true, "mode": "emoji", "searchActive": true, "searchLoading": false, "sections": [
-        ["id": "pack_42", "packId": "42", "title": "", "kind": "animatedBlock", "isInstalled": true, "totalCount": 0, "materialized": 0, "items": []]
-    ]])
-    expect(!hasResults(pickerSections()) && element("searchEmpty").exists)
+    expect(element("a.set_42.1_12").exists && element("a.set_42.ph_1").exists)
+    set(query: "zzz", keywords: ["query": "zzz", "values": []], found: ["query": "zzz", "values": [], "loading": false, "more": false, "items": [], "local": []])
+    expect(!hasResults(pickerSections()) && element("searchEmpty").exists && !element("searchLoading").exists)
 }
 
 test "category search hides pack tabs until Escape restores the picker" {
-    set(data: ["mode": "emoji", "sections": [], "packTabs": [], "segments": [], "categories": [
-        ["id": "love", "title": "Love", "icon": "emojies:cat:love"]
+    set(data: ["mode": "emoji", "segments": [], "categories": [
+        ["id": "love", "title": "Love", "identifiers": ["❤️"]]
     ]])
     expect(element("recent").frame.width == 36 && element("segments").frame.width == 36)
     expect(element("cat.love").frame.width == 30 && element("searchField").frame.height == 30)
     tap("cat.love")
-    expectCall("stickers.searchEmoji", args: ["", "love"])
+    expect(searchActive() && searchRequest() == "" && searchValues() == ["❤️"])
     expect(!element("packTabs").exists && element("closeCategory").visible)
     key("escape")
-    expectCall("stickers.searchEmoji", args: ["", ""])
+    expect(!searchActive() && searchValues() == nil)
     expect(element("packTabs").visible && element("searchField").visible)
     handle("queryChanged", args: ["cat"])
     expect(!element("cat.love").exists && !element("packTabs").exists)
 }
 
 test "a carried custom emoji retains its preview target through appearance" {
-    set(data: ["mode": "emoji", "packTabs": [], "segments": [], "sections": [
-        ["id": "pack_42", "kind": "animatedBlock", "title": "Animals", "packId": "42", "isInstalled": false, "totalCount": 1,
-         "items": [["id": "cat", "label": "Cat", "isCustomEmoji": true, "media": "emojies:cat"]]]
+    set(data: ["mode": "emoji", "packs": [
+        ["id": "42", "kind": "featured", "title": "Animals",
+         "items": [["id": "cat", "customText": "Cat", "isCustomEmoji": true, "media": "emojies:cat"]]]
     ]])
-    handle("playAppearance", args: [["a.pack_42.cat": true], false])
-    expect(carriedReactions["a.pack_42.cat"] && element("a.pack_42.cat").frame.width == animatedCellWidth(false))
+    handle("playAppearance", args: [["a.set_42.cat": true], false])
+    expect(carriedReactions["a.set_42.cat"] && element("a.set_42.cat").frame.width == animatedCellWidth(false))
     advance(801)
-    expect(count(carriedReactions) == 0 && element("a.pack_42.cat").frame.height == 34)
-    handle("animatedLongPress", args: [data.sections[0].items[0], "a.pack_42.cat"])
-    expectCall("app.peekEmoji", args: ["cat"])
+    expect(count(carriedReactions) == 0 && element("a.set_42.cat").frame.height == 34)
+    handle("animatedLongPress", args: [data.packs[0].items[0], "a.set_42.cat"])
+    expectCall("emojiPanel.peekEmoji", args: ["cat"])
     tap("headerAction.42")
     expectCall("stickers.install", args: [["42"]])
     tap("packHeader.42")
-    expectCall("app.openEmojiSet", args: ["42"])
+    expectCall("emojiPanel.openEmojiSet", args: ["42"])
 }
 
 test "emoji grid fills panel width across panel sizes and left-aligns partial rows" {
-    set(width: 345, data: ["mode": "emoji", "packTabs": [], "segments": [], "sections": [
-        ["id": "seg_1_header", "kind": "stickyHeader", "segmentId": 1, "clearable": false],
-        ["id": "seg_1", "kind": "unicodeBlock", "isRecent": false, "items": [
-            ["id": "u0", "emoji": "😀", "unmodified": "😀", "source": "😀"],
-            ["id": "u1", "emoji": "😃", "unmodified": "😃", "source": "😃"],
-            ["id": "u2", "emoji": "😄", "unmodified": "😄", "source": "😄"],
-            ["id": "u3", "emoji": "😁", "unmodified": "😁", "source": "😁"],
-            ["id": "u4", "emoji": "😆", "unmodified": "😆", "source": "😆"],
-            ["id": "u5", "emoji": "🥹", "unmodified": "🥹", "source": "🥹"],
-            ["id": "u6", "emoji": "😅", "unmodified": "😅", "source": "😅"],
-            ["id": "u7", "emoji": "😂", "unmodified": "😂", "source": "😂"],
-            ["id": "u8", "emoji": "🤣", "unmodified": "🤣", "source": "🤣"]
-        ]]
-    ]])
+    set(width: 345, data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄", "😁", "😆", "🥹", "😅", "😂", "🤣"]]]])
     expect(unicodeColumns() == 8 && animatedColumns(false) == 8)
     expect(abs(unicodeColumns() * unicodeCellWidth() - 325) < 0.01)
-    expect(element("u.u0").frame.x == 10 && element("u.u8").frame.x == 10)
+    expect(element("u.s1_0_😀").frame.x == 10 && element("u.s1_8_🤣").frame.x == 10)
     set(width: 420)
     expect(unicodeColumns() == 10 && animatedColumns(false) == 10)
     expect(abs(unicodeColumns() * unicodeCellWidth() - 400) < 0.01)
-    expect(element("u.u0").frame.x == 10)
+    expect(element("u.s1_0_😀").frame.x == 10)
     set(width: 500)
     expect(unicodeColumns() == 12 && animatedColumns(false) == 12)
     expect(abs(unicodeColumns() * unicodeCellWidth() - 480) < 0.01)
@@ -581,11 +558,11 @@ test "status, reaction, tag and effect pickers use the transparent background" {
 }
 
 test "animated media follow the gift backdrop, then the picker's custom colour, then the text colour" {
-    set(data: ["mode": "emoji", "packTabs": [], "segments": [], "sections": [], "customTint": nil])
+    set(data: ["mode": "emoji", "customTint": nil])
     expect(animatedTint(["giftColors": nil], false) == "text")
     expect(animatedTint(["giftColors": ["#112233ff", "#445566ff"]], true) == "#112233ff")
     expect(animatedTint(["giftColors": []], true) == "text")
-    set(data: ["mode": "backgroundIcon", "packTabs": [], "segments": [], "sections": [], "customTint": "#ff3366ff"])
+    set(data: ["mode": "backgroundIcon", "customTint": "#ff3366ff"])
     expect(animatedTint(["giftColors": nil], false) == "#ff3366ff")
     expect(animatedTint(["giftColors": ["#112233ff", "#445566ff"]], false) == "#112233ff")
     expect(animatedTint(["giftColors": nil], true) == "text")
@@ -593,17 +570,17 @@ test "animated media follow the gift backdrop, then the picker's custom colour, 
 
 test "typed search sends the query with every Unicode whitespace run collapsed and lowercased" {
     handle("queryChanged", args: ["  Hello\tWorld "])
-    expectCall("stickers.searchEmoji", args: ["hello world", ""])
+    expect(searchRequest() == "hello world")
     handle("queryChanged", args: [fromCodepoints([97, 13, 10, 98, 133, 99, 160, 100, 8232, 101, 12288, 102, 5760, 103, 8239, 104, 8287, 105, 8192, 106, 8202, 107, 8233, 108, 11, 109, 12, 110])])
-    expectCall("stickers.searchEmoji", args: ["a b c d e f g h i j k l m n", ""])
+    expect(searchRequest() == "a b c d e f g h i j k l m n")
     handle("queryChanged", args: [fromCodepoints([97, 8203, 98, 65279, 99, 6158, 100])])
-    expectCall("stickers.searchEmoji", args: [fromCodepoints([97, 8203, 98, 65279, 99, 6158, 100]), ""])
+    expect(searchRequest() == fromCodepoints([97, 8203, 98, 65279, 99, 6158, 100]))
     handle("queryChanged", args: ["ПРИВЕТ  мир"])
-    expectCall("stickers.searchEmoji", args: ["привет мир", ""])
+    expect(searchRequest() == "привет мир")
     handle("queryChanged", args: ["İstanbul"])
-    expectCall("stickers.searchEmoji", args: [fromCodepoints([105, 775, 115, 116, 97, 110, 98, 117, 108]), ""])
+    expect(searchRequest() == fromCodepoints([105, 775, 115, 116, 97, 110, 98, 117, 108]))
     handle("queryChanged", args: [fromCodepoints([101, 769, 32, 769, 120])])
-    expectCall("stickers.searchEmoji", args: [fromCodepoints([101, 769, 32, 120]), ""])
+    expect(searchRequest() == fromCodepoints([101, 769, 32, 120]))
 }
 
 test "the Unicode emoji menu offers the default and five skin tones only for emoji the font tones" {
@@ -643,10 +620,10 @@ test "the Unicode emoji menu offers the default and five skin tones only for emo
 test "copying sends the plain sticker text or the custom emoji text with its animation, and removal archives only sticker-style packs" {
     handle("animatedMenu", args: ["42", false, ["id": "c1", "customText": "🔥", "stickerText": nil, "isCustomEmoji": true, "isAnimatedSticker": false, "isBundle": false, "isPremium": false, "placeholder": false], "a.c1"])
     handle("animatedMenuAction", args: ["copy"])
-    expectCall("app.copyPackEmoji", args: ["c1", "42", "🔥", true])
+    expectCall("emojiPanel.copyPackEmoji", args: ["c1", "42", "🔥", true])
     handle("animatedMenu", args: ["42", false, ["id": "s1", "customText": nil, "stickerText": "😀", "isCustomEmoji": false, "isAnimatedSticker": true, "isBundle": false, "isPremium": false, "placeholder": false], "a.s1"])
     handle("animatedMenuAction", args: ["copy"])
-    expectCall("app.copyPackEmoji", args: ["s1", "42", "😀", false])
+    expectCall("emojiPanel.copyPackEmoji", args: ["s1", "42", "😀", false])
     handle("packTabMenu", args: [["id": "42", "archive": true]])
     handle("packTabMenuAction", args: ["remove"])
     expectCall("stickers.remove", args: ["emoji", "42", true])
@@ -659,20 +636,20 @@ test "status timer menu entries send the matching duration" {
     set(data: ["mode": "status"])
     handle("animatedMenu", args: ["42", false, ["id": "c1", "customText": "🔥", "isCustomEmoji": true, "isAnimatedSticker": false, "isBundle": false, "isPremium": false, "placeholder": false], "a.c1"])
     handle("animatedMenuAction", args: ["timer_28800"])
-    expectCall("app.insertCustomEmoji", args: ["c1", "42", 28800, "a.c1"])
+    expectCall("emojiPanel.insertCustomEmoji", args: ["c1", "42", 28800, "a.c1"])
     handle("animatedMenu", args: ["42", false, ["id": "c1", "customText": "🔥", "isCustomEmoji": true, "isAnimatedSticker": false, "isBundle": false, "isPremium": false, "placeholder": false], "a.c1"])
     handle("animatedMenuAction", args: ["timer_99"])
-    expectCall("app.insertCustomEmoji", count: 1)
+    expectCall("emojiPanel.insertCustomEmoji", count: 1)
 }
 
 test "inside the tabbed panel the pack strip still selects packs wherever the skin docks it" {
-    set(data: ["ready": true, "mode": "emoji", "bottomInset": 56, "tints": ["icon": "", "activeIcon": "text", "media": "text", "recent": "", "recentActive": ""], "packTabs": [
-        ["id": "installed", "isInstalled": true, "hasPremium": false, "media": "emoji:1", "tint": "text", "title": "Cats"]
+    set(data: ["ready": true, "mode": "emoji", "bottomInset": 56, "packs": [
+        ["id": "installed", "kind": "installed", "title": "Cats", "cover": "emoji:1", "items": [["id": "1_1"]]]
     ]])
     expect(element("packTabs").exists && element("pack_installed").exists)
     tap("pack_installed")
     expect(activeTab == "pack_installed")
-    expectCall("app.scrollMediaSection", args: ["pack_installed"])
+    expectCall("scroll.to", args: ["set_installed", "top"])
 }
 
 test "custom emoji status writes the chosen item and reports the result" {
@@ -683,4 +660,71 @@ test "custom emoji status writes the chosen item and reports the result" {
     expectCall("ui.toast", args: ["Your emoji status has been updated."])
     handle("statusUpdated", args: [false])
     expectCall("ui.toast", args: ["An error occurred, please try again later."])
+}
+
+test "planned section edges match the laid out rows in both header styles and in the popup" {
+    set(width: 350, data: ["ready": true, "mode": "status", "statusDefaults": [["id": "1_1"]], "gifts": [["id": "1_9", "giftColors": ["#ff0000ff"]]], "packs": [
+        ["id": "42", "kind": "installed", "title": "A", "items": [["id": "1_12"]]],
+        ["id": "43", "kind": "installed", "title": "", "items": [["id": "1_13"]]],
+        ["id": "44", "kind": "featured", "title": "B", "hasPremium": true, "items": [["id": "1_14"]]],
+        ["id": "45", "kind": "featured", "title": "C", "items": [["id": "1_15"]]]
+    ]])
+    expect(sectionEdges(pickerSections())[2].top == element("collectibles").frame.y - element("status_banner").frame.y)
+    expect(sectionEdges(pickerSections())[4].top == element("set_43").frame.y - element("status_banner").frame.y)
+    expect(sectionEdges(pickerSections())[5].top == element("set_44").frame.y - element("status_banner").frame.y)
+    expect(sectionEdges(pickerSections())[6].top == element("set_45").frame.y - element("status_banner").frame.y)
+    set(width: 320, popupMaterial: "glass", data: ["ready": true, "mode": "reactions", "ignorePremium": true, "topReactions": [["kind": "custom", "id": "9", "item": ["id": "1_9"]]],
+        "recentReactions": [["kind": "custom", "id": "8", "item": ["id": "1_8"]]], "packs": [
+        ["id": "42", "kind": "installed", "title": "A", "items": [["id": "1_12"]]],
+        ["id": "45", "kind": "featured", "title": "C", "items": [["id": "1_15"]]],
+        ["id": "46", "kind": "featured", "title": "D", "items": [["id": "1_16"]]]
+    ]])
+    expect(sectionEdges(pickerSections())[1].top == element("reactions_recent_header").frame.y - element("reactions_popular").frame.y)
+    expect(sectionEdges(pickerSections())[3].top == element("set_42").frame.y - element("reactions_popular").frame.y)
+    expect(sectionEdges(pickerSections())[4].top == element("set_45").frame.y - element("reactions_popular").frame.y)
+    expect(sectionEdges(pickerSections())[5].top == element("set_46").frame.y - element("reactions_popular").frame.y)
+}
+
+test "a replayed session keeps its pack, ignores a stale search and sends the emoji once" {
+    set(width: 350, activeTab: "pack_42", data: ["ready": true, "mode": "emoji", "userIsPremium": false, "packs": [
+        ["id": "42", "kind": "installed", "title": "Cats", "count": 2, "items": [["id": "1_12"], ["id": "1_13"]]],
+        ["id": "43", "kind": "featured", "title": "Dogs", "count": 1, "hasPremium": true, "items": [["id": "1_20", "isPremium": true]]]
+    ]])
+    handle("change", args: ["data"])
+    expect(activeTab == "pack_42" && packTabBadge(featuredTabs()[0]) == "lock")
+
+    handle("queryChanged", args: ["cat"])
+    set(keywords: ["query": "ca", "values": ["🎂"]], found: ["query": "ca", "values": ["🎂"], "loading": false, "more": false, "items": [["id": "1_90"]], "local": []])
+    expect(searchLoading() && element("searchLoading").exists && !element("a.search_ae_0.1_90").exists)
+    set(keywords: ["query": "cat", "values": ["🐈"]])
+    expect(searchLoading() && !element("a.search_ae_0.1_90").exists)
+    set(found: ["query": "cat", "values": ["🐈"], "loading": false, "more": true, "items": [["id": "1_12"], ["id": "1_30"], ["id": "1_12"], ["id": "1_30"]], "local": [["id": "1_30"]]])
+    expect(!searchLoading() && count(pickerSections()[3].items) == 2)
+    expect(element("a.search_ae_0.1_12").exists && element("a.search_ae_0.1_30").exists)
+    handle("queryChanged", args: [""])
+    expect(activeTab == "pack_42" && pickerSections()[count(pickerSections()) - 1].id == "set_43")
+
+    set(data: ["ready": true, "mode": "emoji", "userIsPremium": false, "packs": [
+        ["id": "43", "kind": "installed", "title": "Dogs", "count": 1, "hasPremium": true, "items": [["id": "1_20", "isPremium": true]]],
+        ["id": "42", "kind": "installed", "title": "Cats", "count": 2, "items": [["id": "1_12"], ["id": "1_13"]]],
+        ["id": "43", "kind": "featured", "title": "Dogs", "count": 1, "hasPremium": true, "items": [["id": "1_20", "isPremium": true]]]
+    ]])
+    handle("change", args: ["data"])
+    expect(count(packTabs()) == 2 && count(installedTabs()) == 2 && activeTab == "pack_43" && packTabBadge(installedTabs()[0]) == "lock")
+    handle("selectPackTab", args: ["42"])
+    expectCall("scroll.to", args: ["set_42", "top"])
+    set(data: ["ready": true, "mode": "emoji", "userIsPremium": true, "isPremium": true, "packs": [
+        ["id": "43", "kind": "installed", "title": "Dogs", "count": 1, "hasPremium": true, "items": [["id": "1_20", "isPremium": true]]],
+        ["id": "42", "kind": "installed", "title": "Cats", "count": 2, "items": [["id": "1_12"], ["id": "1_13"]]]
+    ]])
+    handle("change", args: ["data"])
+    expect(activeTab == "pack_42" && packTabBadge(installedTabs()[0]) == "")
+
+    tap("a.set_42.1_12")
+    expectCall("emojiPanel.insertCustomEmoji", count: 1, args: ["1_12", "42", nil, "a.set_42.1_12"])
+    set(activeTab: "recent")
+    handle("willAppear")
+    expect(activeTab == "pack_42")
+    expectCall("scroll.to", args: ["set_42", "top", false])
+    expectCall("emojiPanel.insertCustomEmoji", count: 1)
 }

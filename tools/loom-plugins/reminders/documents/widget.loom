@@ -39,6 +39,9 @@ VStack(spacing: 6, alignment: .leading) {
                     }
                     Button(l10n("DoneShort")) {
                         store.set("reminders", model.markDone(all, item.id))
+                        if contains(grants, "notifications") {
+                            plugin.cancelNotification(item.id)
+                        }
                     }.id("wdone-" + item.id)
                 }.padding(h: 7, v: 5).fillWidth().background(.surface).cornerRadius(8)
             }

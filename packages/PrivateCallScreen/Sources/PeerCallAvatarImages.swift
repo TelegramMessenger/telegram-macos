@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation; import LoomCore
 import Postbox
 import TelegramCore
 import LoomUI
@@ -39,7 +39,7 @@ final class PeerCallLoomAvatar: PeerCallAvatarImages {
         avatars?.handles(name) == true
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         avatars?.loadImage(name, size: size, scale: scale, update: update)
     }
 }

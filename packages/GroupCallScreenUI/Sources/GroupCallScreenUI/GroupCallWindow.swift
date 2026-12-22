@@ -13,8 +13,8 @@ func makeGroupWindow(isStream: Bool) -> Window {
     var rect = NSRect(origin: NSPoint(x: 100, y: 100), size: size)
     if let screen = Platform.current.screens.main {
         rect.origin = NSPoint(
-            x: floorToScreenPixels(System.backingScale, (screen.frame.width - size.width) / 2),
-            y: floorToScreenPixels(System.backingScale, (screen.frame.height - size.height) / 2)
+            x: screen.frame.minX + floorToScreenPixels(System.backingScale, (screen.frame.width - size.width) / 2),
+            y: screen.frame.minY + floorToScreenPixels(System.backingScale, (screen.frame.height - size.height) / 2)
         )
     }
     let window = Window(contentRect: rect, styleMask: [.fullSizeContentView, .borderless, .miniaturizable, .closable, .titled, .resizable], backing: .buffered, defer: true)
@@ -27,7 +27,7 @@ func makeGroupWindow(isStream: Bool) -> Window {
     window.isReleasedWhenClosed = false
     window.isMovableByWindowBackground = true
     window.level = .normal
-    window.appearance = darkPalette.appearance
+    window.appearance = darkPalette.appearance.nsAppearance
     window.initSaver()
     if window.frame.width < rect.width || window.frame.height < rect.height {
         window.setFrame(rect, display: true)
@@ -63,10 +63,11 @@ public final class GroupCallContext {
         Analytics.shared.send(AnalyticsEvents.groupCallJoin(kind: call.isConference ? .conference : call.isStream ? .liveStream : .voiceChat))
         self.call = call
         self.window = .init(window: window)
-        let made = GroupCallController(.init(call: call, peerMemberContextsManager: peerMemberContextsManager), size: window.frame.size, window: window)
-        self.controller = made?.controller
-        self.session = made?.session
-        if let controller = made?.controller {
+        let data = GroupCallUIController.UIData(call: call, peerMemberContextsManager: peerMemberContextsManager)
+        let session = GroupCallLoomSession(data: data, window: window), page = session.makeScreen()
+        self.controller = page
+        self.session = page == nil ? nil : session
+        if let controller = page {
             let navigation = LoomNavigationHost(LoomScreenHost.self, controller, window)
             navigation._frameRect = NSMakeRect(0, 0, window.frame.width, window.frame.height)
             navigation.alwaysAnimate = true

@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import SwiftSignalKit
+import TelegramUtils
 
 enum StoryCameraCapture {
     case photo(StoryDraftFile)
@@ -274,7 +275,7 @@ final class StoryCreationCamera: NSObject {
     private func makeAudioInput() -> AVCaptureDeviceInput? {
         guard allowsAudio, Self.isAuthorized(for: .audio),
               !session.inputs.contains(where: { $0.ports.contains(where: { $0.mediaType == .audio }) }),
-              let device = AVCaptureDevice.default(for: .audio) else { return nil }
+              let device = defaultAudioCaptureDevice() else { return nil }
         return try? AVCaptureDeviceInput(device: device)
     }
 

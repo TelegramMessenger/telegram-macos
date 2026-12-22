@@ -1,8 +1,8 @@
-import AppKit
+import Foundation
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    func applyCharacterAttribute(_ mutate: (NSTextStorage, NSRange) -> Void) {
+    func applyCharacterAttribute(_ mutate: (NSMutableAttributedString, NSRange) -> Void) {
         let covered = characterFormatTargets()
         guard !covered.isEmpty else { return }
         editing {

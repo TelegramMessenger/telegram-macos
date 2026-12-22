@@ -4,6 +4,7 @@ meta doneState = "bar"
 meta analytics = "settings.account.color"
 meta ready = "data"
 meta widthState = "screenWidth"
+requires account
 
 import navigate
 import selectColor

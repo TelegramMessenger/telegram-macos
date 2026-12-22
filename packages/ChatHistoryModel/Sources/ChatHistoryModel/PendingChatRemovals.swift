@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -8,7 +7,7 @@ import TelegramContext
 public struct PendingChatRemovalToast: Equatable {
     public let peerId: PeerId
     public let text: String
-    public let deadline: CFTimeInterval
+    public let deadline: TimeInterval
     public let duration: Double
 }
 
@@ -42,7 +41,7 @@ public final class PendingChatRemovals {
         commitPending()
         pending = Pending(peerId: peerId, commit: commit)
         hidden.insert(peerId)
-        toastValue.set(PendingChatRemovalToast(peerId: peerId, text: text, deadline: CACurrentMediaTime() + Self.timeout, duration: Self.timeout))
+        toastValue.set(PendingChatRemovalToast(peerId: peerId, text: text, deadline: ProcessInfo.processInfo.systemUptime + Self.timeout, duration: Self.timeout))
         let timer = SwiftSignalKit.Timer(timeout: Self.timeout, repeat: false, completion: { [weak self] in self?.commitPending() }, queue: .mainQueue())
         self.timer = timer
         timer.start()

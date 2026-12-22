@@ -28,7 +28,8 @@ Checks: forbidden files (.loomb, symlinks, moved submodule pointers), no comment
 Localizable.strings stays UTF-16, localization accessors are fresh, tools/lint-deps (when present), no new full-window
 modal progress (tools/lint-modal-progress, for Swift and .loom changes), no new NSView use across app and package sources,
 no new native UI in feature code (tools/lint-native-ui; AppKit dependency growth only warns), no new platform API calls
-outside PlatformMac (tools/lint-platform), screen libraries that only shrink (tools/lint-libraries, for
+outside PlatformMac (tools/lint-platform), no new AppKit, UIKit or other Apple UI framework imports outside the platform layers
+(tools/lint-portable), no Loom screen registered in Swift (tools/lint-screen-registrations), screen libraries that only shrink (tools/lint-libraries, for
 *LoomLibrary*.swift changes), skin branches
 (tools/lint-skin-branches), raw visual markup in done waves and contracts redefined in core screens (tools/lint-skin-coverage,
 for .loom changes; other growth only warns), skin gates (tools/skins/verify: every screen for skin, contract or
@@ -40,12 +41,15 @@ STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
 ALLOWED_GITLINKS = ("packages/Loom", "tools/agent-harness")
 COMMENT_MARKERS = ("//TODOLANG", "//TODOLOOM(", "// swift-tools-version", "//swift-tools-version")
 STRING_LITERAL = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"')
+WINDOWS = os.name == "nt"
 
 
 def git(*arguments, check=False):
-    result = subprocess.run(["git", "-C", ROOT] + list(arguments), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    result = subprocess.run(["git", "-C", ROOT, "--literal-pathspecs", *arguments], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if check and result.returncode != 0:
-        raise RuntimeError(result.stderr.decode())
+        raise RuntimeError(result.stderr.decode("utf-8", "replace").strip())
+    if "-z" in arguments:
+        return os.fsdecode(result.stdout)
     return result.stdout.decode("utf-8", "replace")
 
 
@@ -68,26 +72,30 @@ class Change:
             self._fork_point = git("merge-base", self.base, "HEAD").strip() or self.base
         return self._fork_point
 
+    @staticmethod
+    def local_mode(path):
+        return "120000" if os.path.islink(os.path.join(ROOT, path)) else "100644"
+
     def collect(self):
         if self.mode == "paths":
-            return [{"status": "M", "path": p, "new_mode": "", "old_mode": ""} for p in self.explicit]
-        raw = git("-c", "diff.ignoreSubmodules=none", "diff", "--raw", "-z", "-M", "--ignore-submodules=dirty", *self.diff_arguments())
+            return [{"status": "M", "path": p, "new_mode": self.local_mode(p), "old_mode": ""} for p in self.explicit]
+        raw = git("-c", "diff.ignoreSubmodules=none", "diff", "--raw", "-z", "-M", "--ignore-submodules=dirty",
+                  *self.diff_arguments(), "--", check=True)
         fields = iter(raw.split("\0"))
         entries = []
         for meta in fields:
             if not meta:
                 break
-            parts = meta[1:].split()
-            entry = {"old_mode": parts[0], "new_mode": parts[1], "status": parts[4][0], "path": next(fields)}
-            if entry["status"] in ("R", "C"):
+            old_mode, new_mode, _, _, status = meta[1:].split()
+            entry = {"old_mode": old_mode, "new_mode": new_mode, "status": status[0], "path": next(fields)}
+            if status[0] in ("R", "C"):
                 entry["old_path"] = entry["path"]
                 entry["path"] = next(fields)
             entries.append(entry)
         if self.mode != "staged":
-            for path in git("ls-files", "-z", "--others", "--exclude-standard").split("\0"):
+            for path in git("ls-files", "-z", "--others", "--exclude-standard", check=True).split("\0"):
                 if path:
-                    mode = "120000" if os.path.islink(os.path.join(ROOT, path)) else "100644"
-                    entries.append({"old_mode": "000000", "new_mode": mode, "status": "A", "path": path})
+                    entries.append({"old_mode": "000000", "new_mode": self.local_mode(path), "status": "A", "path": path})
         return entries
 
     def paths(self, suffixes=None, include_deleted=False):
@@ -95,6 +103,9 @@ class Change:
         for entry in self.entries:
             if entry["status"] == "D" and not include_deleted:
                 continue
+            if include_deleted and entry["status"] == "R":
+                if suffixes is None or entry["old_path"].endswith(suffixes):
+                    out.append(entry["old_path"])
             if suffixes is None or entry["path"].endswith(suffixes):
                 out.append(entry["path"])
         return out
@@ -106,7 +117,7 @@ class Change:
                     return list(enumerate(handle.read().split("\n"), 1))
             except OSError:
                 return []
-        untracked = not git("--literal-pathspecs", "ls-files", "-z", "--", path)
+        untracked = not git("ls-files", "--", path).strip()
         if untracked:
             try:
                 with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
@@ -114,7 +125,7 @@ class Change:
             except OSError:
                 return []
         old = [e["old_path"] for e in self.entries if e["path"] == path and e.get("old_path")]
-        diff = git("--literal-pathspecs", "diff", "-U0", "--no-color", "-M", *self.diff_arguments(), "--", *(old + [path]))
+        diff = git("diff", "-U0", "--no-color", "--no-ext-diff", "-M", *self.diff_arguments(), "--", *(old + [path]))
         lines = []
         number = 0
         for line in diff.split("\n"):
@@ -226,16 +237,16 @@ def check_strings_encoding(change, report):
     report.add("Localizable.strings is UTF-16", "FAIL" if problems else "ok", problems)
 
 
-def run_tool(name, command, report, environment=None, cwd=None, timeout=600):
+def run_tool(name, command, report, environment=None, cwd=None, timeout=600, missing="skip", shell=False):
     started = time.time()
     try:
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd or ROOT, env=environment, timeout=timeout)
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd or ROOT, env=environment, timeout=timeout, shell=shell)
     except subprocess.TimeoutExpired:
         report.add(name, "FAIL", ["timed out after %d s" % timeout])
         return False
     except OSError as error:
-        report.add(name, "skip", [str(error)])
-        return True
+        report.add(name, missing, [str(error)])
+        return missing != "FAIL"
     lines = [l for l in result.stdout.decode("utf-8", "replace").split("\n") if l.strip()]
     status = "ok" if result.returncode == 0 else "FAIL"
     report.add("%s (%.1f s)" % (name, time.time() - started), status, lines[-25:] if status == "FAIL" else [])
@@ -243,7 +254,8 @@ def run_tool(name, command, report, environment=None, cwd=None, timeout=600):
 
 
 def check_l10n(change, report, quick):
-    touched = change.paths((".swift", ".loom", "Localizable.strings", "project.pbxproj")) + [p for p in change.paths() if p.startswith("tools/l10n")]
+    touched = any(p.endswith((".swift", ".loom", "Localizable.strings", "project.pbxproj")) or p.startswith("tools/l10n")
+                  for p in change.paths(include_deleted=True))
     if not touched:
         report.add("localization accessors", "skip", ["no Swift, .loom or strings changes"])
         return
@@ -254,7 +266,8 @@ def check_l10n(change, report, quick):
 
 
 def check_loom_bindings(change, report):
-    touched = change.paths((".swift",)) + [p for p in change.paths() if p.endswith("TelegramLibraries.json") or p.startswith("tools/loom-bindings")]
+    touched = any(p.endswith((".swift", "TelegramLibraries.json")) or p.startswith("tools/loom-bindings")
+                  for p in change.paths(include_deleted=True))
     if not touched:
         report.add("typed Loom bindings", "skip", ["no Swift or library declaration changes"])
         return
@@ -308,6 +321,20 @@ def check_platform(change, report):
         report.add("platform API", "skip", ["tools/lint-platform is not in this tree yet"])
         return
     run_tool("platform API (tools/lint-platform --ci)", [sys.executable, "-B", tool, "--ci"], report)
+
+
+def check_portable(change, report):
+    if not change.paths((".swift",)) and not [p for p in change.paths(include_deleted=True) if p.startswith("tools/lint-portable")]:
+        report.add("portable packages", "skip", ["no Swift changes"])
+        return
+    run_tool("portable packages (tools/lint-portable --ci)", [sys.executable, "-B", os.path.join(ROOT, "tools", "lint-portable"), "--ci"], report)
+
+
+def check_screen_registry(change, report):
+    if not change.paths((".swift",)) and not [p for p in change.paths(include_deleted=True) if p.startswith("tools/lint-screen-registrations") or p.endswith("TelegramLibraries.json")]:
+        report.add("screen registry", "skip", ["no Swift or library changes"])
+        return
+    run_tool("screen registry (tools/lint-screen-registrations --ci)", [sys.executable, "-B", os.path.join(ROOT, "tools", "lint-screen-registrations"), "--ci"], report)
 
 
 def check_libraries(change, report):
@@ -508,7 +535,7 @@ def tgtest_command(command):
     tgtest = os.path.join(HERE, "tgtest")
     package = re.search(r"--package-path\s+(\S+)", command)
     classes = re.search(r'--filter\s+"?([^"\s]+)"?', command)
-    arguments = [tgtest]
+    arguments = [sys.executable, "-B", tgtest] if WINDOWS else [tgtest]
     if package:
         arguments += ["--package", package.group(1)]
     elif "--affected" in command or not classes:
@@ -516,6 +543,26 @@ def tgtest_command(command):
     if classes:
         arguments += classes.group(1).split("|")
     return " ".join('"%s"' % argument for argument in arguments)
+
+
+def tests_launch(command):
+    if WINDOWS:
+        return command, True
+    return ["/bin/bash", "-c", command], False
+
+
+def run_tests(runnable, report):
+    testcache = None if WINDOWS else coordination_tool("testcache.sh")
+    for command in runnable:
+        if "../loom-ui-refactoring/tools/testcache.sh" in command:
+            if testcache is None:
+                command = tgtest_command(command)
+            else:
+                command = command.replace("../loom-ui-refactoring/tools/testcache.sh", testcache).replace('"$PWD"', '"%s"' % ROOT)
+        elif command.startswith("swift test"):
+            command = tgtest_command(command)
+        arguments, shell = tests_launch(command)
+        run_tool("tests: " + command[:90], arguments, report, timeout=3600, missing="FAIL", shell=shell)
 
 
 def library_sources(paths):
@@ -552,31 +599,38 @@ def main(argv):
     if argv and argv[0] in ("-h", "--help", "help"):
         print(USAGE)
         return 0
-    flags = {a for a in argv if a.startswith("--") and a != "--base"}
+    flags = set()
     base = None
     paths = []
     iterator = iter(argv)
     for argument in iterator:
-        if argument == "--base":
-            base = next(iterator, None)
-            if not base:
+        if argument == "--base" or argument.startswith("--base="):
+            base = next(iterator, None) if argument == "--base" else argument.split("=", 1)[1]
+            if not base or base.startswith("--"):
                 print("--base needs a revision")
                 return 2
-        elif argument.startswith("--base="):
-            base = argument.split("=", 1)[1]
-        elif not argument.startswith("--"):
+        elif argument in ("--quick", "--typecheck", "--1013", "--run-tests"):
+            flags.add(argument)
+        elif argument.startswith("--"):
+            print("unknown option %s" % argument)
+            return 2
+        else:
             full = os.path.abspath(argument)
             if not os.path.isfile(full):
                 print("%s is not a file" % argument)
                 return 2
             paths.append(os.path.relpath(full, ROOT).replace(os.sep, "/"))
-    if paths:
-        change = Change("paths", None, paths)
-    elif base:
-        change = Change("base", base, [])
-    else:
-        staged = Change("staged", None, [])
-        change = staged if staged.entries else Change("worktree", None, [])
+    try:
+        if paths:
+            change = Change("paths", None, paths)
+        elif base:
+            change = Change("base", base, [])
+        else:
+            staged = Change("staged", None, [])
+            change = staged if staged.entries else Change("worktree", None, [])
+    except RuntimeError as error:
+        print("Cannot collect changes from Git. %s" % error, file=sys.stderr)
+        return 2
     if not change.entries:
         print("Nothing to check: no staged or uncommitted changes.")
         return 0
@@ -591,6 +645,8 @@ def main(argv):
     check_modal_progress(change, report)
     check_native_ui(change, report)
     check_platform(change, report)
+    check_portable(change, report)
+    check_screen_registry(change, report)
     check_libraries(change, report)
     check_skin_branches(change, report)
     check_tguikit_imports(change, report)
@@ -614,16 +670,7 @@ def main(argv):
         for line in tests:
             print("  " + line)
     if "--run-tests" in flags:
-        testcache = coordination_tool("testcache.sh")
-        for command in runnable:
-            if "../loom-ui-refactoring/tools/testcache.sh" in command:
-                if testcache is None:
-                    command = tgtest_command(command)
-                else:
-                    command = command.replace("../loom-ui-refactoring/tools/testcache.sh", testcache).replace('"$PWD"', '"%s"' % ROOT)
-            elif command.startswith("swift test"):
-                command = tgtest_command(command)
-            run_tool("tests: " + command[:90], ["/bin/bash", "-c", command], report, timeout=3600)
+        run_tests(runnable, report)
     print("\n%s" % ("FAILED" if report.failed else "All checks passed."))
     return 1 if report.failed else 0
 

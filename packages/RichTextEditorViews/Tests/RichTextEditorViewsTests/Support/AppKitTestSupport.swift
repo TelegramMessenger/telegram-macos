@@ -1,4 +1,5 @@
 import AppKit
+import PlatformFormulaMac
 @testable import RichTextEditorViews
 import RichTextEditorCore
 import SwiftMath
@@ -10,10 +11,10 @@ class AppKitTestCase: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         RichTextFormulaRenderer.render = { latex, fontSize, color in
-            guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, textColor: color, mode: .text) else {
+            guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: .text, fonts: MacFormulaFonts.shared) else {
                 return nil
             }
-            return RichTextFormulaRenderResult(image: rendered.image, size: rendered.size, descent: rendered.descent)
+            return RichTextFormulaRenderResult(image: rendered.drawing.image(color: color), size: rendered.size, descent: rendered.descent)
         }
     }()
     override func setUp() { super.setUp(); _ = AppKitTestCase.boot }

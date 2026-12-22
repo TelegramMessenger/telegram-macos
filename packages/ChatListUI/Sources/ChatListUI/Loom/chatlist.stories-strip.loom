@@ -105,11 +105,19 @@ component StoryStripRingFrame(story, index) {
         .transition(animated ? "grow@0.1/0.2/easeInOut|shrink@0.01" : "none").animation(duration: animated ? 0.2 : 0, curve: "easeOut")
 }
 
+func ellipse(x, y, radius) = "M\(x + radius * 2) \(y + radius) A\(radius) \(radius) 0 1 1 \(x) \(y + radius) A\(radius) \(radius) 0 1 1 \(x + radius * 2) \(y + radius) Z"
+func composerAvatarMask(side) {
+    let scale = side / 52
+    let pixel = 1 / backingScale
+    let cutout = (18 + pixel * 2) * scale
+    return ["path": ellipse(0, 0, side / 2) + ellipse(side - cutout + pixel * scale, side - cutout + (pixel - 1) * scale, cutout / 2), "fillRule": "evenOdd"]
+}
+
 component StoryAvatar(story) {
     ZStack(alignment: .topLeading) {
         let image = "story-strip-avatar:" + (progress == 0 ? "24" : "44") + ":" + story.id
-        RoundStoryPicture(name: image, size: story.avatarSize, clipped: progress > 0, mask: story.avatarMask)
-        if story.avatarMask != nil {
+        RoundStoryPicture(name: image, size: story.avatarSize, clipped: progress > 0, mask: story.composeBadge ? composerAvatarMask(story.avatarSize) : nil)
+        if story.composeBadge {
             let scale = story.avatarSize / 52
             let badgeX = story.avatarX + story.avatarSize - 17 * scale
             let badgeY = story.avatarY + story.avatarSize - 18 * scale

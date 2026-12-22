@@ -1,4 +1,4 @@
-import QuartzCore
+import LoomCore; import QuartzCore
 import InstantPageRendering
 import LoomAppKit
 import SwiftSignalKit
@@ -62,40 +62,22 @@ func swapEmojiQueryRange(_ input: ChatTextInputState) -> Range<String.Index>? {
 }
 
 func installChatInputUIHooks() {
-    AppActions.register(.chatInputMakeEmojiPicker) { context, input in
-        AppEmojiPicker(context, ignorePremium: true, glassSurface: true, analyticsScreen: .appEmojiPicker, sendEmoji: input.1, sendAnimatedEmoji: input.0)?.controller
+    func matchesContext(_ predicate: (AuthorizedApplicationContext) -> Bool) -> Bool {
+        var matched = false
+        appDelegate?.enumerateApplicationContexts { if predicate($0) { matched = true } }
+        return matched
     }
-    AppActions.register(.chatInputMakeEmojiPickerWithContext) { context, input in
-        let (analyticsContext, sendAnimatedEmoji, sendEmoji) = input
-        let context = context as! AccountContext
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        return AppEmojiPicker(context, ignorePremium: true, glassSurface: true, analyticsScreen: .appEmojiPicker, analyticsContext: origin, sendEmoji: sendEmoji, sendAnimatedEmoji: sendAnimatedEmoji)?.controller
-    }
-    let hooks = ChatInputUIHooks(makeEntertainmentsPopover: { chatInteraction in
-        if chatInteraction.presentation.state == .editing || chatInteraction.mode.customChatLink != nil {
-            let panel = EmojiesPanel()
-            if let emoji = EmojiesController(chatInteraction.context, panel: panel, glassSurface: true) {
-                emoji.analyticsScreen = .chatInputEmoji
-                if let interactions = EntertainmentPanel.binding(chatInteraction.context.bindings.entertainmentViewController)?.interactions {
-                    panel.update(with: interactions, chatInteraction: chatInteraction)
-                }
-                return emoji
-            }
-        }
-        let controller = chatInteraction.context.bindings.entertainmentViewController
-        EntertainmentPanel.binding(controller)?.update(with: chatInteraction)
-        return controller
+    let hooks = ChatInputUIHooks(bindEntertainment: { chat in
+        EntertainmentPanel.binding(chat.context.bindings.entertainmentViewController)?.update(with: chat)
     }, wallet: makeChatInputWalletHooks(), highlightRichTextSyntax: { language, code, theme, completion in
         let presentationTheme = theme()
         let themeKeys = generateSyntaxThemeParams(presentationTheme, bubbled: false, isIncoming: false)
         let fontSize: CGFloat = 14
         let syntaxTheme = SyntaxterTheme(dark: presentationTheme.colors.isDark,
                                                textColor: presentationTheme.colors.text,
-                                               textFont: .code(fontSize),
-                                               italicFont: .italicMonospace(fontSize),
-                                               mediumFont: .semiboldMonospace(fontSize),
+                                               textFont: LoomFont.code(fontSize),
+                                               italicFont: LoomFont.italicMonospace(fontSize),
+                                               mediumFont: LoomFont.semiboldMonospace(fontSize),
                                                themeKeys: themeKeys)
         CodeSyntax.syntax(code: code, language: language, theme: syntaxTheme) { highlighted in
             guard let highlighted else {
@@ -104,31 +86,19 @@ func installChatInputUIHooks() {
                 }
                 return
             }
-            let tokens = highlighted.spans.map { RichTextSyntaxToken(range: $0.range, color: $0.color) }
+            let tokens = highlighted.spans.map { RichTextSyntaxToken(range: $0.range, color: $0.color.nsColor) }
             DispatchQueue.main.async {
                 completion(tokens)
             }
         }
     }, isEntertainmentSidebarAvailable: { window in
-        var result = false
-        appDelegate?.enumerateApplicationContexts { applicationContext in
-            if applicationContext.isEntertainmentSidebarAvailable(in: window) {
-                result = true
-            }
-        }
-        return result
+        matchesContext { $0.isEntertainmentSidebarAvailable(in: window) }
     }, updateEntertainmentSidebar: { animated in
         appDelegate?.enumerateApplicationContexts { applicationContext in
             applicationContext.focusEntertainmentSidebar(FastSettings.sidebarShown, animated: animated)
         }
     }, isEntertainmentSidebarVisible: { window in
-        var result = false
-        appDelegate?.enumerateApplicationContexts { applicationContext in
-            if applicationContext.isEntertainmentSidebarVisible(in: window) {
-                result = true
-            }
-        }
-        return result
+        matchesContext { $0.isEntertainmentSidebarVisible(in: window) }
     })
     ChatInputUIHooks.install(hooks)
 }

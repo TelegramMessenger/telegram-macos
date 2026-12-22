@@ -110,7 +110,7 @@ final class ButtonStateTests: XCTestCase {
         view.mouseUp(with: mouse(.leftMouseUp, at: b, in: view, dx: 10))
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "longs"), .int(0))
-        XCTAssertEqual(view.runtime.value(of: "taps"), .int(1))
+        XCTAssertEqual(view.runtime.value(of: "taps"), .int(0))
     }
 
     func testButtonViewIsReleased() throws {

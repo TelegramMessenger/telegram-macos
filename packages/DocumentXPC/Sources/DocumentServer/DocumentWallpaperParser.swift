@@ -6,8 +6,7 @@ import BoundedInflateNative
 extension DocumentParser {
     static func preparedSVG(_ input: DocumentFaviconInput) -> DocumentImagePreview? {
         guard input.isValid, input.data.count <= 8 * 1024 * 1024, validPreparedSVG(input.data),
-              let image = renderPreparedImage(input.data, input.size, .clear, input.scale),
-              let raster = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+              let raster = createPreparedSvgImage(input.data, input.size, .clear, input.scale) else { return nil }
         return DocumentImagePreview(image: raster, size: CGSize(width: raster.width, height: raster.height))
     }
 

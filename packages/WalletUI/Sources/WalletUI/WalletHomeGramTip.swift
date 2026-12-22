@@ -1,5 +1,5 @@
 import PlatformMac
-import QuartzCore
+import Foundation
 import TelegramContext
 import TelegramUtils
 import SwiftSignalKit
@@ -29,7 +29,7 @@ final class WalletHomeGramTip {
     }
 
     func visibilityChanged(_ visible: Bool) {
-        _ = view?.runtime.handle("gramTipVisibility", [.bool(visible), .double(CACurrentMediaTime())])
+        _ = view?.runtime.handle("gramTipVisibility", [.bool(visible), .double(ProcessInfo.processInfo.systemUptime)])
     }
 
     func invalidate() {

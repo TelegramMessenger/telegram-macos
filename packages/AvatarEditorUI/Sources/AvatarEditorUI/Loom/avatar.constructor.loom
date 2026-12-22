@@ -5,6 +5,7 @@ meta width = 540
 meta height = 540
 meta analytics = "media_editor.avatar_constructor"
 meta structuralAnimation = 0
+requires account
 
 import stickers
 import navigate

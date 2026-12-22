@@ -5,8 +5,10 @@ meta ready = "details"
 meta modalBackground = "card"
 meta background = "card"
 meta returnKey = "primary"
-meta analytics = "stars.reaction"
+meta analytics = live ? "stories.live.stars" : "stars.reaction"
+requires account
 
+import paidReaction
 import amounts from "telegram:amounts"
 import account
 import peers

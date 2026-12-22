@@ -1,7 +1,7 @@
-import Cocoa
+import Foundation
 import LoomCore
 import LoomUI
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors
 import TelegramTheme
 import ColorPalette
 import Localization
@@ -80,8 +80,8 @@ public final class LoomMenuHost: ContextMenuSource {
     private static var palette: (colors: ColorPalette, context: LoomUIContext)?
 
     @discardableResult
-    public static func show(_ id: String, bundle: Bundle, data: Value, event: NSEvent, for anchor: NSView, account: AnyObject? = nil, options: Options = Options(), pick: @escaping (String, [Value]) -> Void) -> Bool {
-        guard let window = anchor.window, event.window == nil || event.window === window, let screen = screen(id, bundle: bundle, account: account) else { return false }
+    public static func show(_ id: String, bundle: Bundle, data: Value, event: PlatformInputEvent, for anchor: PlatformHost, account: AnyObject? = nil, options: Options = Options(), pick: @escaping (String, [Value]) -> Void) -> Bool {
+        guard let window = anchor.hostWindow, event.hostWindow == nil || event.hostWindow === window, let screen = screen(id, bundle: bundle, account: account) else { return false }
         var menuOptions = LoomMenuOptions(event: event, topPanel: options.topWindow.flatMap(LoomMenuOptions.topPanel), bottomAnchor: options.bottomAnchor, anchor: anchor, betterInside: options.betterInside)
         menuOptions.blocksParentInput = options.blocksParentInput
         menuOptions.images = options.images
@@ -94,12 +94,12 @@ public final class LoomMenuHost: ContextMenuSource {
             menuOptions.style = LoomMenuDocument.style(presentation)
         }
         let view = screen.view
-        let host = window.contentView ?? anchor
+        let host = window.contentHost ?? anchor
         if view.superview !== host {
             view.removeFromSuperview()
             view.frame = .zero
             view.isHidden = true
-            host.addSubview(view)
+            host.attachSlot(view, below: nil)
         }
         screen.onEvent = pick
         var handled = false
@@ -110,7 +110,7 @@ public final class LoomMenuHost: ContextMenuSource {
     }
 
     @discardableResult
-    public static func show(_ id: String, bundle: Bundle, data: [String: Value], event: NSEvent, for anchor: NSView, account: AnyObject? = nil, options: Options = Options(), pick: @escaping (String) -> Void) -> Bool {
+    public static func show(_ id: String, bundle: Bundle, data: [String: Value], event: PlatformInputEvent, for anchor: PlatformHost, account: AnyObject? = nil, options: Options = Options(), pick: @escaping (String) -> Void) -> Bool {
         show(id, bundle: bundle, data: .record(LoomRecord(data)), event: event, for: anchor, account: account, options: options) { _, args in
             guard let id = args.first?.asString else { return }
             pick(id)
@@ -130,14 +130,14 @@ public final class LoomMenuHost: ContextMenuSource {
         items(rows(id, bundle: bundle, data: data, handler: handler), custom: custom, pick: pick)
     }
 
-    public static func present(_ items: [ContextMenuItem], event: NSEvent, for anchor: NSView, presentation: ColorPalette? = nil, topWindow: Window? = nil, sideWindow: Window? = nil, bottomAnchor: Bool = false, prepare: (LoomMenuHost) -> Void = { _ in }) {
+    public static func present(_ items: [ContextMenuItem], event: PlatformInputEvent, for anchor: PlatformHost, presentation: ColorPalette? = nil, topWindow: Window? = nil, sideWindow: Window? = nil, bottomAnchor: Bool = false, prepare: (LoomMenuHost) -> Void = { _ in }) {
         let menu = menu(items, presentation: presentation, bottomAnchor: bottomAnchor, topWindow: topWindow)
         menu.options.sideWindow = sideWindow
         prepare(menu)
         present(menu, event: event, for: anchor)
     }
 
-    public static func present(_ menu: LoomMenuHost, event: NSEvent, for anchor: NSView) {
+    public static func present(_ menu: LoomMenuHost, event: PlatformInputEvent, for anchor: PlatformHost) {
         guard !menu.isShown, LoomAppMenuHooks.customPresenter?(menu, LoomMenuOptions(menu, event: event, anchor: anchor)) != true else { return }
         LoomAppMenu(menu: menu).show(event: event, view: anchor)
     }
@@ -174,9 +174,9 @@ public final class LoomMenuHost: ContextMenuSource {
         return out
     }
 
-    private static func returnKeyModifiers(_ key: String) -> NSEvent.ModifierFlags? {
+    private static func returnKeyModifiers(_ key: String) -> PlatformModifierFlags? {
         guard key.count > 1, key.hasSuffix("↩") else { return nil }
-        var modifiers: NSEvent.ModifierFlags = []
+        var modifiers: PlatformModifierFlags = []
         for symbol in key.dropLast() {
             switch symbol {
             case "⌃": modifiers.insert(.control)
@@ -198,9 +198,9 @@ public final class LoomMenuHost: ContextMenuSource {
         let subtitle = fields["subtitle"]?.asString
         let titleSpans = subtitle == nil ? nil : rows("ui.menu", bundle: .module, data: .record(fields), handler: "subtitleTitle")
         let shown = titleSpans.map(LoomSpans.plainText) ?? title
-        let handler: (() -> Void)? = id == .null ? nil : { pick(id) }
+        let handler: (() -> Void)? = id == .null || fields["slider"] != nil ? nil : { pick(id) }
         let display = fields.filter { !itemKeys.contains($0.key) && $0.value != .null }
-        let state: NSControl.StateValue? = fields["checked"]?.isTruthy == true ? .on : nil
+        let state: ContextMenuItem.State? = fields["checked"]?.isTruthy == true ? .on : nil
         let removeTail = (fields["tail"].map { $0 == .null || $0.isTruthy } ?? true) && subtitle == nil
         let width = wrap > 0 ? CGFloat(wrap) : nil
         let locked = fields["lock"]?.isTruthy == true
@@ -209,7 +209,8 @@ public final class LoomMenuHost: ContextMenuSource {
         let item: ContextMenuItem = display.isEmpty && images == nil
             ? ContextMenuItem(shown, handler: handler, state: state, destructive: destructive, itemImage: icon, keyEquivalent: key, removeTail: removeTail, overrideWidth: width, titleSpans: titleSpans, locked: locked)
             : LoomMenuHostItem(shown, display: Dictionary(uniqueKeysWithValues: display.map { ($0.key, native($0.value, natives)) }), images: images, handler: handler, state: state, destructive: destructive, itemImage: icon, keyEquivalent: key, removeTail: removeTail, overrideWidth: width, titleSpans: titleSpans, locked: locked)
-        if let modifiers = returnKeyModifiers(shortcut) { (item.keyEquivalent, item.keyEquivalentModifierMask) = ("\r", modifiers) }
+        if fields["slider"] != nil { (item as? LoomMenuHostItem)?.onSlide = { pick(.list([id, .string($0), $1.map(Value.double) ?? .null])) } }
+        if let modifiers = returnKeyModifiers(shortcut) { (item.keyEquivalent, item.keyEquivalentModifierMask) = ("\r", .init(rawValue: modifiers.rawValue)) }
         if fields["full"]?.isTruthy == true { item.title = title }
         if fields["enabled"].map({ $0 != .null && !$0.isTruthy }) == true { item.isEnabled = false }
         if let children = fields["items"], let list = children.asList, !list.isEmpty {
@@ -265,13 +266,18 @@ protocol LoomMenuHostImages: AnyObject { var menuImages: LoomImageSource? { get 
 private final class LoomMenuHostItem: ContextMenuItem, LoomMenuHostImages {
     private let display: [String: Any]
     let menuImages: LoomImageSource?
+    var onSlide: ((String, Double?) -> Void)?
 
-    init(_ title: String, display: [String: Any], images: LoomImageSource?, handler: (() -> Void)?, state: NSControl.StateValue?, destructive: Bool, itemImage: String?, keyEquivalent: ContextMenuItem.KeyEquiavalent, removeTail: Bool, overrideWidth: CGFloat?, titleSpans: Value?, locked: Bool) {
+    init(_ title: String, display: [String: Any], images: LoomImageSource?, handler: (() -> Void)?, state: ContextMenuItem.State?, destructive: Bool, itemImage: String?, keyEquivalent: ContextMenuItem.KeyEquiavalent, removeTail: Bool, overrideWidth: CGFloat?, titleSpans: Value?, locked: Bool) {
         (self.display, self.menuImages) = (display, images)
         super.init(title, handler: handler, state: state, destructive: destructive, itemImage: itemImage, keyEquivalent: keyEquivalent, removeTail: removeTail, overrideWidth: overrideWidth, titleSpans: titleSpans, locked: locked)
     }
 
     override var rowFields: [String: Any] { display }
+    override func rowEvent(_ name: String, value: Any?) -> Bool {
+        onSlide?(name, value as? Double ?? (value as? Int).map(Double.init))
+        return false
+    }
 }
 
 open class LoomMenuHostLiveItem: ContextMenuItem, LoomMenuHostImages {
@@ -288,33 +294,28 @@ open class LoomMenuHostLiveItem: ContextMenuItem, LoomMenuHostImages {
     }
 
     @discardableResult
-    public func update(_ data: Value, natives: [String: Any] = [:], custom: (LoomRecord) -> [ContextMenuItem] = { _ in [] }, pick: @escaping (Value) -> Void) -> LoomRecord {
-        guard case let .record(fields) = rows(data, "menu").asList?.first ?? .null else { return LoomRecord() }
+    public func update(_ data: Value, handler name: String = "menu", natives: [String: Any] = [:], custom: (LoomRecord) -> [ContextMenuItem] = { _ in [] }, pick: @escaping (Value) -> Void) -> LoomRecord {
+        guard case let .record(fields) = rows(data, name).asList?.first ?? .null else { return LoomRecord() }
         setDisplay(fields, natives: natives)
         let title = fields["title"]?.text ?? ""
         let id = fields["id"] ?? .null
         itemImage = fields["icon"]?.asString
         handler = id == .null ? nil : { pick(id) }
+        state = fields["checked"]?.isTruthy == true ? .on : .off
         if let children = fields["items"]?.asList, !children.isEmpty {
             let menu = documentSubmenu ?? LoomMenuHost()
             menu.loadMore = fields["loadMore"]?.isTruthy == true ? { [weak self] in self?.onLoadMore?() } : nil
             menu.items = LoomMenuHost.items(.list(children), natives: natives, images: menuImages, custom: custom, pick: pick)
             if documentSubmenu !== menu { documentSubmenu = menu }
-        } else if documentSubmenu != nil {
+        } else if documentSubmenu != nil, fields["pending"]?.isTruthy != true {
             documentSubmenu = nil
         }
         if self.title != title { self.title = title } else { redraw() }
         return fields
     }
 
-    public func updateDisplay(_ data: Value, handler: String, natives: [String: Any] = [:]) {
-        guard case let .record(fields) = rows(data, handler).asList?.first ?? .null else { return }
-        setDisplay(fields, natives: natives)
-        redraw()
-    }
-
     private func setDisplay(_ fields: LoomRecord, natives: [String: Any]) {
-        display = fields.filter { !LoomMenuHost.itemKeys.contains($0.key) && $0.value != .null }.reduce(into: [:]) { $0[$1.key] = LoomMenuHost.native($1.value, natives) }
+        display = fields.filter { ($0.key == "wrap" || !LoomMenuHost.itemKeys.contains($0.key)) && $0.value != .null }.reduce(into: [:]) { $0[$1.key] = LoomMenuHost.native($1.value, natives) }
     }
 
     public override var rowFields: [String: Any] {

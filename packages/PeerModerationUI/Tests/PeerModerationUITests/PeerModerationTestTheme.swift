@@ -8,7 +8,7 @@ enum PeerModerationTestTheme {
     private static let image: NSImage = {
         let image = NSImage(size: NSSize(width: 24, height: 24))
         image.lockFocus()
-        NSColor.black.setFill()
+        PlatformColor.black.nsColor.setFill()
         NSRect(x: 2, y: 2, width: 20, height: 20).fill()
         image.unlockFocus()
         return image
@@ -16,7 +16,7 @@ enum PeerModerationTestTheme {
 
     private static let installed: Void = {
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in PeerModerationTestTheme.image },
+            image: { _ in LoomImage(PeerModerationTestTheme.image) },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },

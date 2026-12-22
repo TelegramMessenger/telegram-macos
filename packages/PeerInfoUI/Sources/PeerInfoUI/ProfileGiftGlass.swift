@@ -1,7 +1,8 @@
 import AppKit
 import Metal
 import MetalEngine
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
+import LoomAppKit
 import LoomUI
 
 final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
@@ -127,7 +128,7 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         update(frame: frame, parameters: parameters, stars: lights)
     }
 
-    func updateClub(in profile: NSView, extendingTo backdrop: NSView, mirror: CALayer, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: NSColor, lights: [Float]) {
+    func updateClub(in profile: NSView, extendingTo backdrop: NSView, mirror: CALayer, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: PlatformColor, lights: [Float]) {
         let bounds = profile.bounds
         guard let window = profile.window, backdrop.window === window,
               backdrop.bounds.width > bounds.width, !backdrop.bounds.isEmpty else {
@@ -154,7 +155,7 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         clear()
     }
 
-    func updateClub(frame: CGRect, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: NSColor, lights: [Float]) {
+    func updateClub(frame: CGRect, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: PlatformColor, lights: [Float]) {
         isHidden = false
         let parameters = Parameters(
             geometry: SIMD4(Float(avatar.midX), Float(avatar.midY), Float(avatar.width / 2), 1),
@@ -220,21 +221,15 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     }
 
     static func symbolAtlas(_ image: CGImage) -> MTLTexture? {
-        let width = 118
-        let height = 64
-        let bytesPerRow = width * 4
+        let width = 118, height = 64
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = .shaderRead
-        guard let texture = MetalEngine.shared.device.makeTexture(descriptor: descriptor),
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let data = context.data else { return nil }
-        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
-        context.interpolationQuality = .high
+        guard let texture = MetalEngine.shared.device.makeTexture(descriptor: descriptor) else { return nil }
+        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: [UInt8](repeating: 0, count: width * height * 4), bytesPerRow: width * 4)
         for (x, level) in [(0, 64), (66, 32), (100, 16)] {
-            context.draw(image, in: CGRect(x: x, y: height - level, width: level, height: level))
+            guard let pixels = PlatformImage(image).pixels(width: level, height: level) else { return nil }
+            texture.replace(region: MTLRegionMake2D(x, 0, level, level), mipmapLevel: 0, withBytes: [UInt8](pixels.premultipliedRGBA), bytesPerRow: level * 4)
         }
-        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: data, bytesPerRow: bytesPerRow)
         return texture
     }
 }
@@ -319,11 +314,11 @@ final class ProfileGiftGlass {
     private var hasLens = false
     private weak var host: CALayer?
 
-    init?(tint: NSColor) {
+    init?(tint: PlatformColor) {
         guard ProfileGiftDropLayer.isAvailable else { return nil }
         body = ProfileGiftDropLayer(pass: .body)
         front = ProfileGiftDropLayer(pass: .front)
-        let tint = tint.usingColorSpace(.sRGB) ?? NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        let tint = tint.sRGB
         color = SIMD3<Float>(Float(tint.redComponent), Float(tint.greenComponent), Float(tint.blueComponent))
     }
 

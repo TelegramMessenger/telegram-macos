@@ -1,9 +1,10 @@
-import QuartzCore
+import Foundation
+import LoomGeometry
 import FeatureNavigation
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import LoomAppKit; import FoundationUtils
 import LoomTelegram
 import LoomUI
 import Postbox
@@ -12,11 +13,6 @@ import TelegramContext
 import TelegramCore
 import TelegramMediaResources
 import TelegramUtils
-
-public enum ForumTopicInfoPurpose: Equatable {
-    case create
-    case edit(MessageHistoryThreadData, Int64)
-}
 
 public struct ForumTopicEmojiPicker {
     public let controller: LoomScreenHost
@@ -30,57 +26,21 @@ public struct ForumTopicEmojiPicker {
     }
 }
 
-public extension AppAction where Input == CGColor, Output == TelegramMediaFile {
+public extension AppAction where Input == PlatformColor, Output == TelegramMediaFile {
     static var forumMakeGeneralIconFile: Self { .init("forum.makeGeneralIconFile") }
 }
 
-public extension AppAction where Input == (PeerId, (StickerPackItem, NSRect?) -> Void), Output == ForumTopicEmojiPicker? {
+public extension AppAction where Input == (PeerId, (StickerPackItem, CGRect?) -> Void), Output == ForumTopicEmojiPicker? {
     static var forumMakeTopicEmojiPicker: Self { .init("forum.makeTopicEmojiPicker") }
 }
 
-public func ForumTopicInfoController<Context: AccountContextProtocol>(context: Context, purpose: ForumTopicInfoPurpose, peerId: PeerId) -> LoomScreenHost {
-    let peer = Value.string(String(peerId.toInt64()))
-    let isGeneral: Bool
-    let state: [String: Value]
-    switch purpose {
-    case .create:
-        isGeneral = false
-        state = ["purpose": .string("create"), "peer": peer, "pickerReady": .bool(false)]
-    case let .edit(data, threadId):
-        isGeneral = threadId == 1
-        state = [
-            "purpose": .string("edit"), "peer": peer, "threadId": .string(String(threadId)), "general": .bool(isGeneral),
-            "pickerReady": .bool(isGeneral), "name": .string(data.info.title), "originalName": .string(data.info.title),
-            "originalIcon": .string(data.info.icon.map(String.init) ?? ""), "originalColor": .int(Int(data.info.iconColor)),
-            "hidden": .bool(data.isHidden), "originalHidden": .bool(data.isHidden),
-        ]
-    }
-    let session = ForumTopicSession(context: context, peerId: peerId, general: isGeneral)
-    let libraries = LoomTelegramLibraries.requests { command, args, call in
-        if command == "landed", args.count == 3, let fileId = Int64(args[0].text),
-           let width = args[1].asDouble, let height = args[2].asDouble {
-            session.play(fileId, size: CGSize(width: width, height: height))
-        } else if command == "syncPicker", let spec = args.first?.asString {
-            session.syncPicker(spec)
-        }
-        call.reply(.null)
-    }
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-          let screen = LoomScreens.make(.bundled(id: "forum.topic", bundle: .module), environment: environment, account: context,
-                                        state: state, libraries: libraries) as? LoomScreenController else {
-        return LoomScreenHost()
-    }
-    session.attach(to: screen)
-    return screen
-}
-
-private final class ForumTopicSession {
+final class ForumTopicSession: LoomBoundLibrary {
     let context: any AccountContextProtocol
     private var picker: ForumTopicEmojiPicker?
     private let readyDisposable = MetaDisposable()
     private var lastSpec: ForumTopicIconSpec?
-    var onPick: ((Value) -> Void)?
-    weak var screen: LoomScreenController?
+    private var onPick: ((Value) -> Void)?
+    private weak var screen: LoomScreenController?
     private(set) var pickedFile: TelegramMediaFile?
 
     private struct Pick: LoomEncodableRecord {
@@ -90,9 +50,10 @@ private final class ForumTopicSession {
         let from: [CGFloat]?
     }
 
-    init(context: any AccountContextProtocol, peerId: PeerId, general: Bool) {
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let peerId = arguments.peer("peer") else { return nil }
         self.context = context
-        if !general {
+        if arguments.state["threadId"] != "1" {
             picker = AppActions.perform(.forumMakeTopicEmojiPicker, context, (peerId, { [weak self] sticker, fromRect in
                 guard let self else { return }
                 let file = sticker.file._parse()
@@ -111,7 +72,19 @@ private final class ForumTopicSession {
         readyDisposable.dispose()
     }
 
-    func attach(to screen: LoomScreenController) {
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.libraries = LoomTelegramLibraries.requests { [weak self] command, args, call in
+            if command == "landed", args.count == 3, let fileId = Int64(args[0].text),
+               let width = args[1].asDouble, let height = args[2].asDouble {
+                self?.play(fileId, size: CGSize(width: width, height: height))
+            } else if command == "syncPicker", let spec = args.first?.asString {
+                self?.syncPicker(spec)
+            }
+            call.reply(.null)
+        }
+    }
+
+    func attach(_ screen: LoomScreenController) {
         self.screen = screen
         if let picker {
             readyDisposable.set((picker.controller.ready.get() |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] _ in
@@ -128,7 +101,7 @@ private final class ForumTopicSession {
         screen.layers = { [self] in ForumTopicSticker(source: $0.style.image, session: self) }
     }
 
-    func syncPicker(_ raw: String) {
+    private func syncPicker(_ raw: String) {
         guard let picker, let spec = ForumTopicIconSpec(Substring(raw)), spec != lastSpec else { return }
         lastSpec = spec
         switch spec {
@@ -138,7 +111,7 @@ private final class ForumTopicSession {
         }
     }
 
-    func play(_ fileId: Int64, size: CGSize) {
+    private func play(_ fileId: Int64, size: CGSize) {
         guard let view = screen?.loomView, let icon = view.element(id: "topicIcon"), let window = view.window,
               size.width > 0, size.height > 0, size.width <= window.frame.width, size.height <= window.frame.height else { return }
         Platform.current.haptics.perform(.levelChange, performanceTime: .default)
@@ -152,12 +125,12 @@ private final class ForumTopicSession {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
-        guard let player = FeatureSceneEffectsHooks.makeCustomReactionEffectView(frame: size.bounds, context: context, fileId: fileId, onFinish: { [weak panel] in
+        guard let player = FeatureSceneEffectsHooks.reactionSlot(frame: size.bounds, context: context, fileId: fileId, onFinish: { [weak panel] in
             if let panel {
                 panel.parent?.removeChildWindow(panel)
                 panel.orderOut(nil)
             }
-        }) else { return }
+        })?.view else { return }
         panel.contentView?.addSubview(player)
         window.addChildWindow(panel, ordered: .above)
     }
@@ -185,14 +158,14 @@ private enum ForumTopicIconSpec: Equatable {
     func file(context: any AccountContextProtocol, tint: CGColor?) -> TelegramMediaFile? {
         switch self {
         case let .letter(color, title): return TelegramUtilsHooks.shared.topicFile?(title, color, false)
-        case .general: return tint.flatMap { AppActions.perform(.forumMakeGeneralIconFile, context, $0) }
+        case .general: return tint.flatMap { AppActions.perform(.forumMakeGeneralIconFile, context, PlatformColor($0)) }
         case .emoji: return nil
         }
     }
 }
 
 private final class ForumTopicSticker: LoomHostedLayer {
-    let layer = CALayer()
+    let layer = LoomLayerHostSlot(plane: .content, name: "forumTopic").layer
     private let session: ForumTopicSession
     private let spec: ForumTopicIconSpec
     private var sticker: InlineStickerItemLayer?
@@ -216,18 +189,15 @@ private final class ForumTopicSticker: LoomHostedLayer {
         let tint = element.style.foreground.flatMap { theme.colorOrNil($0) }
         guard size.width > 0, size.height > 0, tint != self.tint || sticker?.frame.size != size else { return }
         let context = session.context
-        let file: TelegramMediaFile?
-        let fileId: Int64
+        let emoji: (id: Int64, file: TelegramMediaFile?)
         if case let .emoji(id) = spec {
-            fileId = id
-            file = session.pickedFile.flatMap { $0.fileId.id == id ? $0 : nil }
+            emoji = (id, session.pickedFile.flatMap { $0.fileId.id == id ? $0 : nil })
         } else {
             guard let icon = spec.file(context: context, tint: tint) else { return }
-            file = icon
-            fileId = icon.fileId.id
+            emoji = (icon.fileId.id, icon)
         }
         let current = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                             emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, getColors: { file in
+                                             emoji: .init(fileId: emoji.id, file: emoji.file, emoji: ""), size: size, getColors: { file in
             guard let tint, isDefaultStatusesPackId(file.emojiReference) || file.isCustomTemplateEmoji else { return [] }
             return [.init(keyPath: "", cgColor: tint)]
         })

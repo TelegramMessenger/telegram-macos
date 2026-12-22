@@ -18,6 +18,7 @@ state draftQuery = ""
 state searchQuery = ""
 state domainFilter = "all"
 state cursor = nil
+state rows = []
 state previewSlug = "loom_releases"
 state errorMsg = ""
 
@@ -36,7 +37,19 @@ async func requestAccess(perm: string) {
 }
 
 on invoke(input) {
-    if input.peerId != nil { activePeer = input.peerId }
+    if input.peerId != nil && input.peerId != activePeer {
+        activePeer = input.peerId
+        cursor = nil
+        linkPage = "__loading__"
+    }
+}
+
+func merged(old, items) = old + filter(items, item => !contains(map(old, row => row.id), item.id))
+
+on change(name) {
+    if name == "linkPage" && linkPage != "__loading__" && linkPage != nil && linkPage.items != nil {
+        rows = cursor == nil ? linkPage.items : merged(rows, linkPage.items)
+    }
 }
 
 async func openExternalLink(url: string) {
@@ -58,7 +71,8 @@ exclusive on jumpSource(peerId, msgId) { await openSourceMessage(peerId, msgId) 
 VStack(spacing: 10, alignment: .leading) {
     let hasChats = contains(grants, "chats.read")
     let hasMessages = contains(grants, "messages.read")
-    let liveFresh = linkPage != "__loading__" && linkPage != nil ? map(linkPage.items ?? [], m => parser.toLinkRecord(m, activePeer ?? "")) : []
+    let messages = cursor != nil ? rows : (linkPage != "__loading__" && linkPage != nil ? linkPage.items ?? [] : [])
+    let liveFresh = map(messages, m => parser.toLinkRecord(m, activePeer ?? ""))
     let allLinks = parser.mergeLinks(storedCollected, liveFresh)
     let visibleLinks = parser.filterLinks(allLinks, searchQuery, domainFilter, starredIds)
     let domains = slice(unique(map(allLinks, "domain")), 0, 4)
@@ -158,7 +172,6 @@ VStack(spacing: 10, alignment: .leading) {
                     if linkPage != "__loading__" && linkPage != nil && linkPage.hasEarlier == true && linkPage.nextCursor != nil {
                         Button(l10n("LoadMore")) {
                             cursor = linkPage.nextCursor
-                            linkPage = "__loading__"
                         }.id("load-more")
                     }
                 }

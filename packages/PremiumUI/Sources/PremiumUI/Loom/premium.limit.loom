@@ -4,6 +4,7 @@ meta header = false
 meta modalBackground = "card"
 meta analytics = "premium.limit"
 meta ready = "data"
+requires account
 
 import account
 import navigate

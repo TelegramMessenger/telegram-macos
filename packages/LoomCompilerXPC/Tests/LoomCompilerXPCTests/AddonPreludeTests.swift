@@ -184,14 +184,8 @@ final class AddonPreludeTests: XCTestCase {
         XCTAssertLessThan(document.nodes.count, 400, "\(document.nodes.count) nodes")
     }
 
-    func testAddonsCompiledOverXPCGetTheComponentsAndStaySandboxed() throws {
-        let listener = NSXPCListener.anonymous()
-        let delegate = ListenerDelegate()
-        listener.delegate = delegate
-        listener.resume()
-        defer { listener.invalidate() }
-        let endpoint = listener.endpoint
-        let client = LoomCompilerClient(makeConnection: { NSXPCConnection(listenerEndpoint: endpoint) })
+    func testAddonsCompiledInTheHelperGetTheComponentsAndStaySandboxed() throws {
+        let client = LoomCompilerXPCTests().client
         let resolver: LoomModuleResolver = { _, _ in throw LoomCompilation.Failure(message: "no modules") }
         let document = try client.compilePlugin(Self.settings, sourceID: "documents/main.loom", modules: resolver)
         XCTAssertEqual(document.encoded(), try compileAddon(Self.settings).encoded())
@@ -230,9 +224,9 @@ final class AddonPreludeTests: XCTestCase {
         let before = measure { try LoomCompiler.compile(plain, libraries: libraries, trust: .user) }
         let bare = measure { try LoomCompiler.compile(plain, prelude: prepared, libraries: libraries, trust: .user) }
         let components = measure { try LoomCompiler.compile(Self.settings, prelude: prepared, libraries: libraries, trust: .user) }
+        let client = LoomCompilerXPCTests().client
         let service = measure {
-            let result = LoomCompileSession.run(Data(Self.settings.utf8), prelude: nil, trust: Int32(LoomTrust.user.rawValue), plugin: true)
-            return try Document(data: try XCTUnwrap(result.bytes))
+            try client.compilePlugin(Self.settings, sourceID: "documents/main.loom") { _, _ in throw LoomCompilation.Failure(message: "no modules") }
         }
         print("addon compile: prelude parse once \(String(format: "%.2f", parse)) ms; hand-drawn page without prelude \(String(format: "%.2f", before)) ms, with the add-on prelude \(String(format: "%.2f", bare)) ms; settings page from components \(String(format: "%.2f", components)) ms, through the service entry \(String(format: "%.2f", service)) ms")
         XCTAssertLessThan(components, 250)

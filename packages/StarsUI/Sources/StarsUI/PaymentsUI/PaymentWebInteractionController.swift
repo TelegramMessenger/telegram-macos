@@ -10,43 +10,37 @@ import LoomAssetClient
 import LoomCore
 import LoomUI
 
-enum PaymentWebInteractionIntent {
-    case addPaymentMethod((BotCheckoutPaymentWebToken) -> Void)
-    case externalVerification((Bool) -> Void)
-}
+final class PaymentWebSession: LoomScreenLibrary {
+    let url: String, analytics: AnalyticsContext, verification: Bool
+    var token: BotCheckoutPaymentWebToken?
+    var verified = false
+    private var page: PaymentWebControl?
 
-func PaymentWebInteractionController(context: any AccountContextProtocol, url: String, intent: PaymentWebInteractionIntent) -> LoomScreenModal? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    return makePaymentWebModal(url: url, intent: intent, environment: environment, account: context)
-}
+    init(_ url: String, analytics: AnalyticsContext, verification: Bool = false) { (self.url, self.analytics, self.verification) = (url, analytics, verification) }
 
-func makePaymentWebModal(url: String, intent: PaymentWebInteractionIntent, environment: LoomUIEnvironment, account: AnyObject?) -> LoomScreenModal? {
-    var page: PaymentWebControl?
-    let verification: Bool
-    switch intent {
-    case .externalVerification: verification = true
-    case .addPaymentMethod: verification = false
-    }
-    let blocked = LockdownMode.effectiveRule(for: .webPayments) == .never
-    let modal = LoomScreens.make(
-        .bundled(id: "payments.web", bundle: .module), environment: environment, account: account,
-        state: ["intent": verification ? "externalVerification" : "addPaymentMethod", "blocked": .bool(blocked)],
-        media: { element, changed in
-            guard element.style.image == "paymentWeb:page" else { return nil }
-            let control = PaymentWebControl(url: url, intent: intent, changed: changed)
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state["blocked"] = .bool(LockdownMode.effectiveRule(for: .webPayments) == .never)
+        screen.media = { [weak self] element, changed in
+            guard let self, element.style.image == "paymentWeb:page" else { return nil }
             page?.finish()
-            page = control
-            return control.map { LoomDocumentModalView.HostedControl(view: $0.webView) }
-        },
-        meta: ["analytics": .string((verification ? AnalyticsScreen.paymentsVerification : .paymentsCard).rawValue)],
-        onResult: { _ in page?.finish() }, onClose: { page?.finish() }
-    ) as? LoomScreenModal
-    modal?.screen.hostedTextInputResponder = { page?.webView }
-    return modal
+            page = PaymentWebControl(session: self, verification: verification, changed: changed)
+            return page.map { LoomDocumentModalView.HostedControl(view: $0.webView) }
+        }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        screen.hostedTextInputResponder = { [weak self] in self?.page?.webView }
+        if let modal = screen.hostModal { attachPaymentChild(modal, analyticsContext: analytics) }
+    }
+
+    func close() {
+        page?.finish()
+        page = nil
+    }
 }
 
 final class PaymentWebControl: NSObject, WKNavigationDelegate {
-    private let intent: PaymentWebInteractionIntent
+    private let session: PaymentWebSession, verification: Bool
     private static let eventQueue = DispatchQueue(label: "PaymentsUI.webEvents", qos: .userInitiated)
     private static let maximumEventBytes = 256 * 1024
     private var submitting = false
@@ -63,9 +57,9 @@ final class PaymentWebControl: NSObject, WKNavigationDelegate {
         changed = nil
     }
 
-    init?(url: String, intent: PaymentWebInteractionIntent, changed: @escaping (Value) -> Void) {
+    init?(session: PaymentWebSession, verification: Bool, changed: @escaping (Value) -> Void) {
         guard LockdownMode.effectiveRule(for: .webPayments) != .never else { return nil }
-        self.intent = intent
+        (self.session, self.verification) = (session, verification)
         self.changed = changed
         let configuration = WKWebViewConfiguration.sharingAppLifetimeProcessPool()
         LockdownMode.applyWebLockdown(to: configuration)
@@ -74,7 +68,7 @@ final class PaymentWebControl: NSObject, WKNavigationDelegate {
         }
 
         var userController: WKUserContentController?
-        if case .addPaymentMethod = intent {
+        if !verification {
             let js = "var TelegramWebviewProxyProto = function() {}; " +
                 "TelegramWebviewProxyProto.prototype.postEvent = function(eventName, eventData) { " +
                 "window.webkit.messageHandlers.performAction.postMessage({'eventName': eventName, 'eventData': eventData}); " +
@@ -96,7 +90,7 @@ final class PaymentWebControl: NSObject, WKNavigationDelegate {
         }, name: "performAction")
         webView.allowsLinkPreview = false
         webView.navigationDelegate = self
-        if let parsedUrl = URL(string: url) {
+        if let parsedUrl = URL(string: session.url) {
             webView.load(URLRequest(url: parsedUrl))
         }
     }
@@ -117,7 +111,7 @@ final class PaymentWebControl: NSObject, WKNavigationDelegate {
         }
 
         if eventName == "payment_form_submit" {
-            guard case .addPaymentMethod = intent, !submitting, let eventString = body["eventData"] as? String else {
+            guard !verification, !submitting, let eventString = body["eventData"] as? String else {
                 return
             }
             let eventData = Data(eventString.utf8)
@@ -144,10 +138,10 @@ final class PaymentWebControl: NSObject, WKNavigationDelegate {
               let credentialsString = String(data: credentialsData, encoding: .utf8) else {
             return
         }
-        if case let .addPaymentMethod(completion) = intent {
+        if !verification {
             let done = changed
             finish()
-            completion(BotCheckoutPaymentWebToken(title: title, data: credentialsString, saveOnServer: false))
+            session.token = BotCheckoutPaymentWebToken(title: title, data: credentialsString, saveOnServer: false)
             done?("done")
         }
     }
@@ -164,12 +158,12 @@ final class PaymentWebControl: NSObject, WKNavigationDelegate {
                 decisionHandler(.cancel)
                 return
             }
-            if case let .externalVerification(completion) = self.intent, let host =  navigationAction.request.url?.host {
+            if self.verification, let host =  navigationAction.request.url?.host {
                 if host == PaymentsHooks.shared.meUrlHost() || host == "telegram.me" {
                     let done = self.changed
                     self.finish()
                     decisionHandler(.cancel)
-                    completion(true)
+                    self.session.verified = true
                     done?("done")
                 } else {
                     decisionHandler(.allow)

@@ -1,9 +1,0 @@
-component ChatMenuAvatar(name, color) {
-    ZStack {
-        if name == "" {
-            Circle().background(color).frame(width: 18, height: 18)
-        } else {
-            Picture(name: name).contentMode("stretch").frame(width: 18, height: 18)
-        }
-    }.frame(width: 18, height: 18)
-}

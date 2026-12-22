@@ -107,6 +107,7 @@ class CommandTests(unittest.TestCase):
 
         for tests, code, message in [
             ([], 0, "no tests matched"),
+            ([{"name": "other f fixtures 1"}], 0, "f fixtures 1"),
             ([{"name": "f fixtures 1"}], 1, "runner failed"),
             ([{"name": "f fixtures 1"}], 0, None),
         ]:
@@ -120,6 +121,29 @@ class CommandTests(unittest.TestCase):
 
     def run_script(self, *arguments, stdin=""):
         return subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), *arguments], input=stdin, capture_output=True, text=True)
+
+    def test_check_requires_each_generated_batch(self):
+        report = {"tests": [{"name": "f fixtures 1"}, {"name": "other f fixtures 2"}]}
+        result = subprocess.CompletedProcess([], 0, json.dumps(report), "")
+        with mock.patch.object(converter.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(converter.FixtureError, "f fixtures 2"):
+                converter.check("demo", "f", {"expect(f())": ["first", "second"]}, "loom", per_test=1)
+
+    def test_check_decodes_the_loom_report_as_utf8(self):
+        error = "expected 東京, got Привет"
+        report = {"tests": [{"name": "f fixtures 1", "file": "demo.test.loom", "line": 2, "error": error}]}
+        data = json.dumps(report, ensure_ascii=False).encode("utf-8")
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "test").write_text(
+                f"import sys\nsys.stdout.buffer.write({data!r})\nsys.exit(1)\n", encoding="ascii")
+            result = subprocess.run(
+                [sys.executable, "-X", "utf8=0", "-B", str(SCRIPT), "--out", "demo.test.loom",
+                 "--check", "demo", "--loom", sys.executable],
+                cwd=folder, env=dict(os.environ, LC_ALL="C", PYTHONCOERCECLOCALE="0"),
+                input=b'{"fn":"f","result":1,"name":"first"}\n', capture_output=True,
+            )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("FAIL first (demo.test.loom:2): " + error, result.stdout.decode("utf-8"))
 
     def test_invalid_unicode_does_not_truncate_existing_tests(self):
         with tempfile.TemporaryDirectory() as folder:

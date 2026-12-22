@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 public enum PlatformPanelHost {
     case sheet(window: AnyObject)
@@ -22,16 +21,10 @@ public struct PlatformOpenPanelRequest {
     public init(canChooseFiles: Bool = true, canChooseDirectories: Bool = false, canCreateDirectories: Bool? = nil, allowsMultipleSelection: Bool = false,
                 allowedFileExtensions: [String]? = nil, allowedContentTypeIdentifiers: [String]? = nil, directoryURL: URL? = nil,
                 message: String? = nil, prompt: String? = nil, appearanceName: String? = nil) {
-        self.canChooseFiles = canChooseFiles
-        self.canChooseDirectories = canChooseDirectories
-        self.canCreateDirectories = canCreateDirectories
-        self.allowsMultipleSelection = allowsMultipleSelection
-        self.allowedFileExtensions = allowedFileExtensions
-        self.allowedContentTypeIdentifiers = allowedContentTypeIdentifiers
-        self.directoryURL = directoryURL
-        self.message = message
-        self.prompt = prompt
-        self.appearanceName = appearanceName
+        (self.canChooseFiles, self.canChooseDirectories) = (canChooseFiles, canChooseDirectories)
+        (self.canCreateDirectories, self.allowsMultipleSelection) = (canCreateDirectories, allowsMultipleSelection)
+        (self.allowedFileExtensions, self.allowedContentTypeIdentifiers) = (allowedFileExtensions, allowedContentTypeIdentifiers)
+        (self.directoryURL, self.message, self.prompt, self.appearanceName) = (directoryURL, message, prompt, appearanceName)
     }
 }
 
@@ -52,12 +45,8 @@ public struct PlatformSavePanelRequest {
            let suggested = (nameFieldStringValue as NSString).appendingPathExtension(ext) {
             self.nameFieldStringValue = suggested
         }
-        self.canCreateDirectories = canCreateDirectories
-        self.allowedFileExtensions = allowedFileExtensions
-        self.directoryURL = directoryURL
-        self.message = message
-        self.prompt = prompt
-        self.appearanceName = appearanceName
+        (self.allowedFileExtensions, self.canCreateDirectories) = (allowedFileExtensions, canCreateDirectories)
+        (self.directoryURL, self.message, self.prompt, self.appearanceName) = (directoryURL, message, prompt, appearanceName)
     }
 }
 

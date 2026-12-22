@@ -122,7 +122,7 @@ struct HTMLPreview {
         var cursor = 0
         var start = 0
         while let tag = nextTag(&cursor), bytes[start..<tag.start].allSatisfy(Self.isSpace) {
-            if !tag.comment {
+            if !tag.comment, bytes[tag.start + 1] != 33 {
                 guard tag.opening else { return nil }
                 if !skipTextBlock(tag, cursor: &cursor) { return tag }
             }

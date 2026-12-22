@@ -1,4 +1,8 @@
+import Foundation
+
 public enum LottieRenderLimits {
+    public static let maximumKeyPathLength = 1024
+    package static let maximumOptionsSize = 1024
     public static let maximumJSONSize = 32 * 1024 * 1024
     public static let maximumInstancesPerConnection = 4096
     public static let maximumSide: Int32 = 16384
@@ -9,6 +13,8 @@ public enum LottieRenderLimits {
     public static let maximumRowBytes = Int(maximumSide) * 4 + 4096
     public static let maximumFrameIndex: Int32 = 100_000
     public static let frameRates: ClosedRange<Int32> = 1 ... 240
+    public static let renderWatchdog: TimeInterval = 8.0
+    public static let slowFrame: TimeInterval = 0.5
 
     public static func isValidFrame(width: Int32, height: Int32, bytesPerRow: Int32) -> Bool {
         guard width > 0, height > 0, width <= maximumSide, height <= maximumSide else {

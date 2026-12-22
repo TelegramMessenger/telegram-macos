@@ -3,7 +3,7 @@ import Strings
 import TelegramCore
 
 import Postbox
-import LoomAppKit
+import LoomUI
 import TelegramMediaImages
 
 

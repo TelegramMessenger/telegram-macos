@@ -6,7 +6,10 @@ meta header = false
 meta width = 360
 meta modalBackground = "card"
 meta returnKey = "primary"
+requires account
 
+import walletHero
+import walletTheme
 import ui
 import app
 import navigate

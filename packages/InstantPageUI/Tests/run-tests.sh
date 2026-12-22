@@ -5,7 +5,8 @@ flags=(-lbz2 -liconv)
 for directory in \
     libvpx/build/libvpx/lib ffmpeg/build/ffmpeg/lib libopus/build/libopus/lib \
     libwebp/build/libwebp/lib Mozjpeg/build openssl/build/openssl/lib \
-    webrtc/build/webrtc OpenH264/build/output/lib dav1d/build/dav1d/lib tde2e/build/tde2e/lib
+    webrtc/build/webrtc OpenH264/build/output/lib dav1d/build/dav1d/lib tde2e/build/tde2e/lib \
+    speech-native/build
 do
     for library in "$repo_root/core-xprojects/$directory"/*.a; do
         [[ -f "$library" ]] || { echo "Missing native libraries: $directory" >&2; exit 1; }

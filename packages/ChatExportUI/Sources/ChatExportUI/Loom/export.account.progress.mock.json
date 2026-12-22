@@ -19,14 +19,12 @@
     "chat": {
       "state": {
         "data": {
-          "ready": true,
           "phase": "progress",
           "peerId": "101",
           "processed": 1200,
           "total": 4800,
           "chatIndex": 3,
           "chatCount": 12,
-          "password": true,
           "secret": "x7Kd-29Qa-mP4e-Lw8Z",
           "downloadsMedia": true,
           "media": {
@@ -45,9 +43,7 @@
     "completed": {
       "state": {
         "data": {
-          "ready": true,
           "phase": "completed",
-          "password": true,
           "secret": "x7Kd-29Qa-mP4e-Lw8Z",
           "failed": [
             {
@@ -61,10 +57,8 @@
     "failed": {
       "state": {
         "data": {
-          "ready": true,
           "phase": "failed",
           "failure": "Not enough disk space to finish the export.",
-          "password": false,
           "failed": []
         }
       }
@@ -72,14 +66,12 @@
   },
   "state": {
     "data": {
-      "ready": true,
       "phase": "progress",
       "stage": "",
       "processed": 0,
       "total": 0,
       "chatIndex": 3,
       "chatCount": 12,
-      "password": false,
       "downloadsMedia": false,
       "failed": []
     }

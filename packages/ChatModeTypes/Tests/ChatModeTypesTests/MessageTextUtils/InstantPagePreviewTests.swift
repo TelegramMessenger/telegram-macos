@@ -4,6 +4,17 @@ import TelegramCore
 @testable import ChatModeTypes
 
 final class InstantPagePreviewTests: XCTestCase {
+    func testOrderedListPreviewKeepsExplicitItemNumbers() {
+        let explicit = InstantPageBlock.list(items: [.text(.plain("Eggs"), "3", nil), .text(.plain("Milk"), "4", nil)], ordered: true)
+        XCTAssertEqual(instantPagePreviewText(page([explicit])), "3. Eggs, 4. Milk")
+        let implicit = InstantPageBlock.list(items: [.text(.plain("Eggs"), nil, nil), .text(.plain("Milk"), "", nil)], ordered: true)
+        XCTAssertEqual(instantPagePreviewText(page([implicit])), "1. Eggs, 2. Milk")
+        let partly = InstantPageBlock.list(items: [.text(.empty, "2", nil), .text(.plain("Eggs"), "3", nil), .text(.plain("Milk"), nil, nil)], ordered: true)
+        XCTAssertEqual(instantPagePreviewText(page([partly])), "3. Eggs, Milk")
+        let bullets = InstantPageBlock.list(items: [.text(.plain("Eggs"), "3", nil)], ordered: false)
+        XCTAssertEqual(instantPagePreviewText(page([bullets])), "• Eggs")
+    }
+
     private func page(_ blocks: [InstantPageBlock]) -> InstantPage {
         return InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "", views: nil)
     }

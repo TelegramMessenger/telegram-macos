@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
 GENERATED_PREFIX = "LoomBindings+"
-USE = re.compile(r"\bbind\.([A-Za-z_]\w*)\.([A-Za-z_]\w*)\b")
+BIND_WORD = re.compile(r"\bbind\b")
 ARITY = {"action": 7, "async": 6, "source": 4, "pure": 4}
 BIND = {"action": "bindAction", "async": "bindAsync", "source": "bindSource", "pure": "bindPure"}
 RAW = {"action": "implementAction", "async": "implementAsync", "source": "implementSource", "pure": "implement"}
@@ -131,23 +131,35 @@ def generated_path(target):
     return target.swift_dir / f"{GENERATED_PREFIX}{target.name}.generated.swift"
 
 
+def binding_uses(tokens):
+    for index, token in enumerate(tokens):
+        for expression in token.interpolation:
+            yield from binding_uses(expression)
+        if token.kind != "word" or token.text.strip("`") != "bind" or index + 4 >= len(tokens):
+            continue
+        first, library, second, function = tokens[index + 1:index + 5]
+        if (first.kind == second.kind == "symbol" and first.text == second.text == "."
+                and library.kind == function.kind == "word"):
+            yield library.text.strip("`"), function.text.strip("`")
+
+
 def plan(root):
-    from l10n_source import find_targets
-    catalog = {library["name"]: library for library in json.loads(CATALOG.read_text())}
+    from l10n_source import _tokenize, find_targets
+    catalog = {library["name"]: library for library in json.loads(CATALOG.read_text(encoding="utf-8"))}
     outputs = {}
     stale = []
     for target in find_targets(root):
         used = {}
         for source in target.sources:
-            if source.name.startswith(GENERATED_PREFIX):
+            if source.suffix != ".swift" or source.name.startswith(GENERATED_PREFIX):
                 continue
             try:
                 text = source.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            if "bind." not in text:
+            if not BIND_WORD.search(text):
                 continue
-            for library, function in USE.findall(text):
+            for library, function in binding_uses(_tokenize(text)[0]):
                 if library in catalog:
                     used.setdefault(library, set()).add(function)
         path = generated_path(target)
@@ -170,20 +182,23 @@ def main():
     outputs, stale = plan(ROOT)
     problems = []
     for path, text in sorted(outputs.items()):
-        current = path.read_text() if path.exists() else None
+        current = path.read_text(encoding="utf-8") if path.exists() else None
         if current == text:
             continue
+        relative = path.relative_to(ROOT).as_posix()
         if args.check:
-            problems.append(str(path.relative_to(ROOT)))
+            problems.append(relative)
         else:
-            path.write_text(text)
-            print("wrote", path.relative_to(ROOT))
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+            print("wrote", relative)
     for path in stale:
+        relative = path.relative_to(ROOT).as_posix()
         if args.check:
-            problems.append(str(path.relative_to(ROOT)) + " (no longer used)")
+            problems.append(relative + " (no longer used)")
         else:
             path.unlink()
-            print("removed", path.relative_to(ROOT))
+            print("removed", relative)
     if problems:
         print("Stale Loom bindings; run python3 -B tools/loom-bindings gen:\n  " + "\n  ".join(problems))
         return 1

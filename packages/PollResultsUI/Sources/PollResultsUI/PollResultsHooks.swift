@@ -1,6 +1,4 @@
 import Foundation
-import QuartzCore
-import LoomAppKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -9,6 +7,7 @@ import TelegramUtils
 import ChatModeTypes
 import InputView
 import LoomCore
+import LoomUI
 import InputDataUI
 
 public struct NewPollSchedule {
@@ -22,14 +21,6 @@ public protocol NewPollChatInteraction: AnyObject {
     var pollMainPeer: Peer? { get }
     func sendPollMedias(_ medias: [Media], _ caption: ChatTextInputState, _ isCollage: Bool, _ additionText: ChatTextInputState?, _ silent: Bool, _ atDate: NewPollSchedule?, _ isSpoiler: Bool, _ messageEffect: AvailableMessageEffects.MessageEffect?, _ leadingText: Bool)
     func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption)
-}
-
-public extension AppAction where Input == PeerId, Output == Void {
-    static var pollResultsOpenPeerInfo: Self { .init("pollResults.openPeerInfo") }
-}
-
-public extension AppAction where Input == (PeerId, any NewPollChatInteraction, (TelegramMediaFile) -> Void), Output == LoomScreenHost? {
-    static var pollResultsMakeStickersPicker: Self { .init("pollResults.makeStickersPicker") }
 }
 
 public struct PollComposerInput {
@@ -51,8 +42,7 @@ public struct PollResultsHooks {
     public var pollComposer: ((any AccountContextProtocol, PollComposerInput) -> (key: String, close: () -> Void)?)?
     public let generateMedia: (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>
     public var agentRewrite: ((Int64, PeerId, String) -> Signal<String, NoError>?)? = nil
-    public var agentGlow: ((CALayer, NSRect, CGFloat) -> () -> Void)? = nil
-    public var makeEmojiPicker: ((any AccountContextProtocol, @escaping (TelegramMediaFile) -> Void, @escaping (String) -> Void) -> LoomScreenHost?)? = nil
+    public var agentGlow: ((LoomView, CGRect, CGFloat) -> () -> Void)? = nil
 
     public init(generateMedia: @escaping (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>) {
         self.generateMedia = generateMedia

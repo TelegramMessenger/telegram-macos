@@ -1,4 +1,4 @@
-import AppKit
+import PlatformServices; import Foundation
 import TelegramUtils
 import SwiftSignalKit
 import TelegramCore
@@ -46,7 +46,7 @@ public final class MainTabBarMenus {
         ])
     }
 
-    public func show(_ kind: String, facts: [String: Value], accounts: [AccountWithInfo] = [], event: NSEvent, context: (any AccountContextProtocol)? = nil, pick: @escaping (Value) -> Void) -> Bool {
+    public func show(_ kind: String, facts: [String: Value], accounts: [AccountWithInfo] = [], event: PlatformInputEvent, context: (any AccountContextProtocol)? = nil, pick: @escaping (Value) -> Void) -> Bool {
         guard let screen, let view = screen.loomView else { return false }
         if avatars == nil, let context {
             avatars = MainTabBarImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
@@ -86,13 +86,12 @@ extension MainTabBarContainer {
 
     func longHoverTab(at index: Int) {
         guard (0 ..< tabCount).contains(index) else { return }
-        guard let event = Platform.current.input.nativeEvent else { return }
+        guard let event = Platform.current.input.currentEvent else { return }
         tab(at: index).menuHandler?(event)
     }
 }
 
 final class MainTabBarChrome {
-    public let view: NSView
     let model: MainTabBarModel
     let screen: LoomScreenController
     private let backdrop: Disposable
@@ -100,7 +99,6 @@ final class MainTabBarChrome {
     init(screen: LoomScreenController, model: MainTabBarModel) {
         self.screen = screen
         self.model = model
-        view = screen.view
         backdrop = LoomModals.backdropDismissals.start(next: { [weak model, weak screen] window, point in
             guard let view = screen?.loomView, view.window === window, let model, let container = model.container, !container.tabBarHidden else { return }
             let local = view.convert(point, from: nil)
@@ -113,12 +111,13 @@ final class MainTabBarChrome {
                 }
             }
         })
-        (view as? View)?.isEventLess = true
+        (screen.view as? View)?.isEventLess = true
         screen.loomView?.allowsHitTest = { [weak screen] local in
             guard let view = screen?.loomView, let tabs = view.element(id: "tabs") else { return false }
             let bounds = view.rect(of: tabs)
             let radius = min(bounds.width, bounds.height) / 2
-            return CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil).contains(local)
+            let core = bounds.insetBy(dx: radius, dy: radius)
+            return hypot(local.x - min(max(local.x, core.minX), core.maxX), local.y - min(max(local.y, core.minY), core.maxY)) <= radius
         }
         screen.loomView?.onWindowChange = { [weak model] change in
             if case .attachment(nil) = change { return }
@@ -354,9 +353,8 @@ private final class WeakTabLottie {
     init(_ layer: MainTabLottieLayer) { self.layer = layer }
 }
 
-final class MainTabLottieLayer: LoomHostedLayer {
+final class MainTabLottieLayer: LoomHostedArtwork {
     static let prefix = "mainTab.lottie:"
-    let layer = CALayer()
     private let sticker: LocalAnimatedSticker
     private var context: AnimationPlayerContext?
     private var color: CGColor?
@@ -365,10 +363,11 @@ final class MainTabLottieLayer: LoomHostedLayer {
 
     init(sticker: LocalAnimatedSticker) {
         self.sticker = sticker
+        super.init(playsMedia: false)
         layer.contentsGravity = .resizeAspect
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let next = theme.color(element.style.foreground, default: "text")
         guard next != color || size != self.size else { return }
         color = next

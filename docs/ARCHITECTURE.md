@@ -8,7 +8,7 @@ From the bottom up. A layer may depend only on layers below it.
 
 | Layer | Modules | Rule |
 |---|---|---|
-| Core (read-only) | `submodules/telegram-ios`: TelegramCore, Postbox, SwiftSignalKit, MtProtoKit, TelegramApi; native libraries in `core-xprojects/` | Never edited here; changes go to telegram-ios. |
+| Core (read-only) | `submodules/telegram-ios`: TelegramCore, Postbox, SwiftSignalKit, MTProtoRustEngine, TelegramApi; native libraries in `core-xprojects/` | Never edited here; changes go to telegram-ios. |
 | Engine | `packages/Loom` (submodule `TelegramMessenger/Loom`): LoomCore, LoomCompiler, LoomUI, LoomTools, Loom2D, Loom3D, LoomAudio | Knows nothing about Telegram; Telegram specifics go through the host profile. |
 | Foundation helpers | `FoundationUtils`, `Strings`, `DateUtils`, `ObjcUtils`, `GZIP`, `RingBuffer`, `KeyboardKey`, `PlatformServices`, … (no dependencies in `packages/`) | Pure code, no Telegram UI. |
 | Shared core | `SharedCore` (one dynamic framework that links LoomAppKit, PlatformMac, PlatformServices, ColorPalette, Localization, InAppSettings, the image decode client, the helpers and TelegramCore and Postbox, so they load once) | Packages that need these members depend on `SharedCore`, not on its members (`tools/lint-deps`). |
@@ -36,16 +36,17 @@ From the bottom up. A layer may depend only on layers below it.
 
 ## Platform services
 
-`PlatformServices` defines the AppKit-free protocols and the headless implementation. `LoomAppKit` re-exports `PlatformServices` through `SharedCore`. Standalone libraries and XPC clients can depend directly on `PlatformServices`. Telegram and standalone macOS hosts install `MacPlatform` at startup. Processes that link the provider can also discover it on first access. A process without a provider gets headless services, including in-memory pasteboards.
+`PlatformServices` defines the AppKit-free protocols and the headless implementation. It builds on Linux with Foundation alone: images, colors and display profiles cross it as `PlatformImage`, `PlatformColor` and `PlatformColorSpace`, and `PlatformMac` converts them (`.cgImage`, `.cgColor`, `.cgColorSpace`). `LoomAppKit` re-exports `PlatformServices` through `SharedCore`. Standalone libraries and XPC clients can depend directly on `PlatformServices`. Telegram and standalone macOS hosts install `MacPlatform` at startup. macOS processes that link the provider can also discover it on first access. Other platforms call `Platform.install`. A process without a provider gets headless services, including in-memory pasteboards.
 
 - Use `Platform.current.workspace` for URLs, Finder and running applications. Use `.application` for activation, lifecycle, icons, dock state and appearance. Keep native window lookups and responder callbacks at the window boundary.
 - Use `PlatformWindowWatch` to follow the focus, occlusion, minimization and close of one window. Read its `state` and keep playback, decode and read tracking decisions in the feature. Rebind it when the view changes windows and pass `nil` to detach. Tests install `Platform.headless(windows:)` and drive `HeadlessWindows`.
-- Use `.input` for current events, modifiers, mouse state and monitors. Keep each monitor's `PlatformObservation` for its lifetime and cancel it when tracking ends. Native menu and drag callbacks can use `input.nativeEvent`.
+- Use `.input` for current events, modifiers, mouse state, key characters and monitors, and for the permission to monitor input in other apps. Keep each monitor's `PlatformObservation` for its lifetime and cancel it when tracking ends. Native menu and drag callbacks can use `input.nativeEvent`.
 - Use `.screens.screen(for: window.frame)` for display facts and `Window(contentRect:…, platformScreen:)` for placement. Use `.cursor`, `.haptics`, `.sounds` and `.accessibility` for system feedback.
 - Use `.pasteboard` for the general clipboard. Convert a native editor or drag session's supplied board with `.platformPasteboard` and pass it through the entire operation. Keep file order and duplicates. Send image and document bytes to their XPC decoders.
+- Use `.isolatedService(helper)` to parse untrusted bytes in a sandboxed helper. Without a backend it fails closed ([START_HERE §10](START_HERE.md#10-untrusted-data-and-xpc-services)).
 - Use `.filePanels` and `.sharing` for system pickers. Use `.notifications` and its delegate for delivery, replies and activation.
 
-`python3 -B tools/lint-platform --ci` checks app, share extension and package sources, including LoomAppKit. Only PlatformMac implements the services. Required AppKit callback types may appear in signatures. Calls in their bodies are checked. `tools/lint-platform --all` lists the sites. Walk through one service with [Migrate a platform service call](HOW_TO.md#migrate-a-platform-service-call): locate `PlatformInput` in [PlatformApplication.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), follow the Mac monitor in [MacInput.swift](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift), test token cancellation and compare scoped lint counts.
+`python3 -B tools/lint-platform --ci` checks app, share extension and package sources, including LoomAppKit. Only PlatformMac implements the services. Required AppKit callback types may appear in signatures. Calls in their bodies are checked. `tools/lint-platform --all` lists the sites. `python3 -B tools/lint-portable --ci` keeps AppKit, UIKit and the other Apple UI and device frameworks out of new package files; only PlatformMac, PlatformIOS and LoomAppKit are exempt, and its baseline only shrinks. It also counts CoreGraphics, CoreText, QuartzCore and CoreImage imports and drawing types (`CGContext`, `CTLine`, `CALayer`) per file; draw in Loom instead (`--all --package <Name>` lists them). Walk through one service with [Migrate a platform service call](HOW_TO.md#migrate-a-platform-service-call), from [PlatformApplication.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift) to [MacInput.swift](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift).
 
 ## Dependency rules
 
@@ -54,13 +55,13 @@ From the bottom up. A layer may depend only on layers below it.
 - Keep feature code out of the hubs.
 - `*Share` products are for the share extension only.
 - Packages check exclusivity at run time and the app doesn't, so code moved into a package can trap on overlapping `inout` access.
-- `BETA`, `STABLE`, `ALPHA` and `APP_STORE` are false in packages in Xcode UI builds.
+- `BETA`, `STABLE`, `ALPHA` and `APP_STORE` are false in packages in Xcode UI builds; only `buildbox/build-mac.sh` sets them.
 - Release builds compile packages with `-Osize`; hot-path packages are listed in `buildbox/swift-optimization.xcconfig` to stay at `-O`.
 - App extensions such as `Peer.isForum` shadow TelegramCore members; in a package, call them through hooks.
 
 ## Runtime shape
 
-- **Launch:** `Telegram-Mac/app/main.swift` installs every hook set, the Loom context and the screen registrations (`installLoomScreens()` calls each package's `<Feature>LoomScreens.register()`), then `AppDelegate` starts the account.
+- **Launch:** `Telegram-Mac/app/main.swift` installs every hook set, the Loom context and the packages' app actions and native slots (`installLoomScreens()`; screens need no registration), then `AppDelegate` starts the account.
 - **A screen:** `LoomScreens.make` or a registration builds a `LoomScreenController` around a `LoomView`. For a modal, `LoomScreenModal` binds the screen to the engine’s `LoomDocumentModal`. Library functions reach the app through package hooks.
 - **Big screens** have custom hosts: `ChatListLoomBody` (chat list), `ChatLoomHistoryListHost` (chat history), `LoomModalView`, `LoomSplit` (the split document `LoomPlans.split` with panes as `Media` slots).
 - **Untrusted input** never reaches the app process unparsed: the XPC services return bounded, validated results.

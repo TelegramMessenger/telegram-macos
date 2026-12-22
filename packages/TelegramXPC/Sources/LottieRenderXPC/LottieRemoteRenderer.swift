@@ -1,5 +1,5 @@
-import BoundedMemory
 import AppKit
+import BoundedMemory
 import IOSurface
 import LottieRenderCore
 
@@ -435,7 +435,6 @@ public final class LottieRenderPool {
 
     static let failuresBeforePoisoned = 3
     static let openAttempts = 2
-    static let slowFrame: TimeInterval = 0.5
     static let poisonBase: TimeInterval = 15
     static let poisonLimit: TimeInterval = 600
     static let suspicionsPerStrike = 2
@@ -805,7 +804,7 @@ public final class LottieRenderPool {
             return false
         }
         let duration = min(max(duration, 0), LottieRenderPool.longestCredibleRender)
-        guard duration > LottieRenderPool.slowFrame * Double(frames) else {
+        guard duration > LottieRenderLimits.slowFrame * Double(frames) else {
             return false
         }
         recordFailure(key, "slow render \(Int(duration * 1000)) ms for \(frames) frames")

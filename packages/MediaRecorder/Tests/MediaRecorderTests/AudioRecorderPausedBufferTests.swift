@@ -5,6 +5,16 @@ import OnDeviceSpeech
 import XCTest
 
 final class AudioRecorderPausedBufferTests: XCTestCase {
+    func testPCMBytesAreCopiedOnlyForAValidBuffer() {
+        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 64, mData: nil)), [])
+        let memory = malloc(4)!
+        defer { free(memory) }
+        memcpy(memory, [UInt8]([1, 2, 3, 4]), 4)
+        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 0, mData: memory)), [])
+        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 3, mData: memory)), [1, 2, 3])
+        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 4, mData: memory)), [1, 2, 3, 4])
+    }
+
     func testBufferArrivingWhilePausedIsDroppedAndDoesNotReportRecording() {
         XCTAssertTrue(Thread.isMainThread)
         let micLevel = ValuePromise<Float>(0.0)

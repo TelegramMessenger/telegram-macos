@@ -1,4 +1,4 @@
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors
 import TelegramCore
 import XCTest
 @testable import StarsUI

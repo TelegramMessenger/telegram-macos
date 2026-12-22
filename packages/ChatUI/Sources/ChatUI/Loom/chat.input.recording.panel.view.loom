@@ -35,6 +35,19 @@ func recordingTrimOffset(r, value, track) = r.duration > 0 ? snapRecordingPill(t
 
 func recordingTrack(width) = max(0, width - 32)
 
+func recordingSeek(r, x) {
+    let track = recordingTrack(r.w)
+    let offset = x - 16
+    return track <= 0 || r.duration <= 0 ? nil
+        : offset <= recordingTrimOffset(r, r.start, track) ? r.start
+        : offset >= recordingTrimOffset(r, r.end, track) ? r.end
+        : clamp(offset / track * r.duration, r.start, r.end)
+}
+
+func recordingProgress(r, position) = r.duration == nil ? 0 : min(16, r.w / 2) + recordingTrimOffset(r, position, recordingTrack(r.w)) - 16
+
+func recordingStep(r, position, step) = clamp(position + step * max(1, r.duration / 20), r.start, r.end)
+
 func recordingTrim(r) {
     let video = r.t.video
     let track = recordingTrack(r.w)
@@ -89,7 +102,7 @@ func recordingPill(r) {
     ]
 }
 
-component ChatInputRecordingPanelTrim(key, s, raw, progress) {
+component ChatInputRecordingPanelTrim(key, s, raw, position) {
     let idp = key == "" ? "" : key + "."
     let r = raw.duration == nil ? raw : recordingTrim(raw)
     let pill = r.pill.scale == nil ? r.pill : recordingPill(r)
@@ -97,15 +110,16 @@ component ChatInputRecordingPanelTrim(key, s, raw, progress) {
         if r.t.video {
             ChatInputRecordingPanelThumbs(key: key, r: r)
         }
-        ChatInputRecordingTrimPart(key: key, st: ["t": r.t, "progress": progress, "m": s.m])
+        ChatInputRecordingTrimPart(key: key, st: ["t": r.t, "progress": recordingProgress(raw, position), "m": s.m])
         ZStack {}
             .frame(width: max(0, r.seekW), height: r.h)
             .margin(leading: r.seekX)
             .disabled(!r.enabled)
             .tapOnPress()
-            .accessibility(r.seekLabel, role: "slider")
-            .onTap { emit("partSeek", key) }
-            .onDrag { emit("partSeek", key) }
+            .accessibility(r.seekLabel, role: "slider", value: recordingClock(round(max(0, position - (r.start ?? 0)))))
+            .accessibilityAdjustable(increment: { emit("partSeek", key, recordingStep(r, position, 1)) }, decrement: { emit("partSeek", key, recordingStep(r, position, -1)) })
+            .onTap { emit("partSeek", key, recordingSeek(r, r.seekX + x)) }
+            .onDrag { emit("partSeek", key, recordingSeek(r, r.seekX + x + dx)) }
             .animation(s.m)
             .id(idp + "rec.seek")
         if r.t.handles {
@@ -117,7 +131,7 @@ component ChatInputRecordingPanelTrim(key, s, raw, progress) {
                 .onTap { emit("partTrimCommit", key, false) }
                 .onDrag {
                     let range = recordingTrimDragged(r, dx, false)
-                    if range != nil { emit("partTrimDrag", key, false, range[0], range[1], ended) }
+                    if range != nil { emit("partTrimDrag", key, false, range[0], range[1], ended, r.w) }
                 }
                 .animation(s.m)
                 .accessibility(role: "none")
@@ -130,7 +144,7 @@ component ChatInputRecordingPanelTrim(key, s, raw, progress) {
                 .onTap { emit("partTrimCommit", key, true) }
                 .onDrag {
                     let range = recordingTrimDragged(r, dx, true)
-                    if range != nil { emit("partTrimDrag", key, true, range[0], range[1], ended) }
+                    if range != nil { emit("partTrimDrag", key, true, range[0], range[1], ended, r.w) }
                 }
                 .animation(s.m)
                 .accessibility(role: "none")
@@ -172,7 +186,7 @@ component ChatInputRecordingPanelPart(key, st) {
                 .id(idp + "rec.bar")
         }
         if s.trim.on {
-            ChatInputRecordingPanelTrim(key: key, s: s, raw: s.trim, progress: st.progress)
+            ChatInputRecordingPanelTrim(key: key, s: s, raw: s.trim, position: st.position ?? 0)
         }
         if s.del.on {
             ChatInputRecordingPanelDelete(key: key, s: s, d: s.del)

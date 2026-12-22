@@ -6,12 +6,16 @@ public enum LoomCompilerXPCInterface {
     public static let maximumPreludeBytes = 3 * 1024 * 1024
     public static let maximumDocumentBytes = 4 * 1024 * 1024
     public static let maximumModuleBytes = 1024 * 1024
-    public static let moduleTimeout: TimeInterval = 1
+    public static let maximumSkinBytes = 2 << 20
+    public static let maximumSkinChainBytes = 9 << 20
+    public static let maximumSkinReplyBytes = 4 * maximumPreludeBytes + (4 << 20)
+    public static let maximumEditBytes = 1 << 20
     public static let requestWatchdog: TimeInterval = 6
     public static let clientTimeout: TimeInterval = 7
 
     public static let maximumWarnings = 32
     public static let maximumDiagnosticBytes = 512
+    static let maximumWarningBytes = 8 + maximumWarnings * (12 + maximumDiagnosticBytes)
     private static let warningsMagic: UInt32 = 0x3157_434c
 
     public static func boundedDiagnostic(_ message: String) -> String {
@@ -41,7 +45,7 @@ public enum LoomCompilerXPCInterface {
 
     public static func decodeWarnings(_ data: Data?, source: String) -> [(message: String, line: Int, column: Int)]? {
         guard let data else { return [] }
-        guard data.count >= 8, data.count <= 8 + maximumWarnings * (12 + maximumDiagnosticBytes) else { return nil }
+        guard data.count >= 8, data.count <= maximumWarningBytes else { return nil }
         let start = data.startIndex
         guard word(data, at: start) == warningsMagic else { return nil }
         let count = Int(word(data, at: start + 4))

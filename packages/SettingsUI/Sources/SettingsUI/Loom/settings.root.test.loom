@@ -323,13 +323,15 @@ test "opens account editing from the header" {
 }
 
 test "desktop settings keep help at the end without a show more menu item" {
-    set(data: ["ready": true, "accounts": [], "dictator": ["installed": false], "giftMarketBuild": true])
+    set(data: ["ready": true, "accounts": [], "dictator": ["installed": false]])
     expect(element("ask").exists)
     expect(element("dictator").exists != element("features").exists && element("stories").exists != element("features").exists)
     expect(element("data").exists != element("features").exists && element("sessions").exists != element("features").exists)
+    expect(element("gift").exists && !element("giftMarket").exists)
     handle("headerAction", args: ["togglePreferences"])
     expect(element("data").exists == (!element("features").exists) && element("sessions").exists == (!element("features").exists))
     expect(element("stories").exists == (!element("features").exists) && element("dictator").exists == (!element("features").exists))
+    expect(element("gift").exists && !element("giftMarket").exists)
     handle("headerAction", args: ["togglePreferences"])
     expect(element("data").exists != element("features").exists && element("dictator").exists != element("features").exists)
 }
@@ -682,21 +684,16 @@ test "the developer shortcut is unavailable in support mode" {
 test "bot icons fall back to the cap and status images carry their key" {
     set(data: ["support": true, "g": 3])
     expect(botIcon(["id": "bot:7"]) == "bot:cap")
-    let base = ["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000]
-    let same = ["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000]
-    expect(statusImage(base, true) == "settingsRootStatus:9:7:1:3:1-0-0-0:501-1700000000")
-    expect(statusImage(base, true) == statusImage(same, true))
-    expect(statusImage(["statusKey": "9:7", "premium": true, "emojiStatusId": "502", "emojiStatusExpiry": 1700000000], true) != statusImage(base, true))
-    expect(statusImage(["statusKey": "9:7", "premium": true, "emojiStatusId": "501", "emojiStatusExpiry": 1700000999], true) != statusImage(base, true))
-    expect(statusImage(["statusKey": "9:7", "premium": true, "emojiStatusId": "501", "emojiStatusExpiry": nil], true) != statusImage(base, true))
-    expect(statusImage(["statusKey": "9:7", "premium": true, "verified": true, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true) != statusImage(base, true))
-    expect(statusImage(["statusKey": "9:7", "premium": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true) != statusImage(base, true))
-    let accA = ["statusKey": "1:23", "premium": true, "emojiStatusId": "501"]
-    let accB = ["statusKey": "12:3", "premium": true, "emojiStatusId": "501"]
-    let accAChanged = ["statusKey": "1:23", "premium": true, "emojiStatusId": "502"]
-    expect(statusImage(accA, false) != statusImage(accB, false))
-    expect(statusImage(accAChanged, false) != statusImage(accA, false))
-    expect(statusImage(accB, false) == "settingsRootStatus:12:3:0:3:1-0-0-0:501-")
+    expect(statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true) == "settingsRootStatus:9:7:1:3:1-0-0-0:501-1700000000")
+    expect(statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true) == statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
+    expect(statusImage(["statusKey": "9:7", "premium": true, "emojiStatusId": "502", "emojiStatusExpiry": 1700000000], true) != statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
+    expect(statusImage(["statusKey": "9:7", "premium": true, "emojiStatusId": "501", "emojiStatusExpiry": 1700000999], true) != statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
+    expect(statusImage(["statusKey": "9:7", "premium": true, "emojiStatusId": "501", "emojiStatusExpiry": nil], true) != statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
+    expect(statusImage(["statusKey": "9:7", "premium": true, "verified": true, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true) != statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
+    expect(statusImage(["statusKey": "9:7", "premium": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true) != statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
+    expect(statusImage(["statusKey": "1:23", "premium": true, "emojiStatusId": "501"], false) != statusImage(["statusKey": "12:3", "premium": true, "emojiStatusId": "501"], false))
+    expect(statusImage(["statusKey": "1:23", "premium": true, "emojiStatusId": "502"], false) != statusImage(["statusKey": "1:23", "premium": true, "emojiStatusId": "501"], false))
+    expect(statusImage(["statusKey": "12:3", "premium": true, "emojiStatusId": "501"], false) == "settingsRootStatus:12:3:0:3:1-0-0-0:501-")
 }
 
 test "interface scale is only available in Appearance" {

@@ -28,9 +28,9 @@ LOOM = [
     (re.compile(r"\bskinHeight\s*!=\s*\d+"), "branches on a skinned row height"),
 ]
 SWIFT = [
-    (re.compile(r"LoomSkinHost\.(?:chatListButtons|tabBarHidden|classicChrome|deprecatedBox)\b"), "reads a host skin switch"),
-    (re.compile(r"LoomSkinHost\.chrome\(screen:"), "passes skin layout choices to a document"),
-    (re.compile(r"LoomSkinHost\.chat\??\.(?:header|panels|composer|composerPanels|headerAvatar)\b"), "reads a skin layout choice"),
+    (re.compile(r"\bLoomSkinHost\s*\.\s*(?:chatListButtons|tabBarHidden|classicChrome|deprecatedBox)\b"), "reads a host skin switch"),
+    (re.compile(r"\bLoomSkinHost\s*\.\s*chrome\(\s*screen\s*:"), "passes skin layout choices to a document"),
+    (re.compile(r"\bLoomSkinHost\s*\.\s*chat\??\s*\.\s*(?:header|panels|composer|composerPanels|headerAvatar)\b"), "reads a skin layout choice"),
 ]
 SKIN_LAYER = (
     "packages/InputDataUI/Sources/InputDataUI/LoomSkinHost.swift",
@@ -65,7 +65,10 @@ def scan():
         for pattern, reason in patterns:
             for match in pattern.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
-                hits.append((line, match.group(0).strip(), reason))
+                snippet = match.group(0).strip()
+                if patterns is SWIFT:
+                    snippet = "".join(snippet.split())
+                hits.append((line, snippet, reason))
         if hits:
             found[path] = sorted(hits)
     return found

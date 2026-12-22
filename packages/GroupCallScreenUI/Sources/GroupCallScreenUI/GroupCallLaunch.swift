@@ -107,8 +107,8 @@ enum GroupCallNotices {
     }
 }
 
-public func createVoiceChat(context: any AccountContextProtocol, peerId: PeerId, displayAsList: [FoundPeer]? = nil, canBeScheduled: Bool = false) {
-    let confirmation = combineLatest(queue: .mainQueue(), GroupCallScreenUIHooks.shared.makeNewVoiceChatConfirmation(context, peerId), context.account.postbox.loadedPeerWithId(peerId)) |> mapToSignalPromotingError { _, peer in
+public func createVoiceChat(context: any AccountContextProtocol, peerId: PeerId, canBeScheduled: Bool = false) {
+    let confirmation = GroupCallScreenUIHooks.shared.makeNewVoiceChatConfirmation(context, peerId) |> deliverOnMainQueue |> mapToSignalPromotingError { _ in
         Signal<(GroupCallInfo?, PeerId), CreateGroupCallError> { subscriber in
             let disposable = MetaDisposable()
             let create: (PeerId, Date?, Bool) -> Void = { joinAs, schedule, isStream in
@@ -118,15 +118,7 @@ public func createVoiceChat(context: any AccountContextProtocol, peerId: PeerId,
                     subscriber.putCompletion()
                 }, error: subscriber.putError))
             }
-            if let displayAsList {
-                if displayAsList.count > 1 || canBeScheduled {
-                    LoomScreens.present("calls.displayas", context: context, state: ["canBeScheduled": .bool(canBeScheduled)], native: ["peer": peer, "list": displayAsList, "complete": create])
-                } else {
-                    create(context.peerId, nil, false)
-                }
-            } else {
-                GroupCallScreenUIHooks.shared.selectGroupCallJoiner(context, peerId, create, canBeScheduled)
-            }
+            GroupCallScreenUIHooks.shared.selectGroupCallJoiner(context, peerId, create, canBeScheduled)
             return ActionDisposable { disposable.dispose() }
         } |> runOn(.mainQueue())
     }

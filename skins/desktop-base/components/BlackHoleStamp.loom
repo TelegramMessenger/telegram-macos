@@ -1,4 +1,4 @@
-component BlackHoleStamp(data, showCompletion, stampEpoch, motion) {
+component BlackHoleStamp(data, showCompletion, animated, motion) {
     let f = data.scene
     ZStack(alignment: .topLeading) {
         Surface(role: .badgePrimary).frame(width: f.badge * 2, height: f.badge * 2)
@@ -7,7 +7,7 @@ component BlackHoleStamp(data, showCompletion, stampEpoch, motion) {
         Text(spans: data.headline).smoothFonts().offset(x: f.textX, y: f.textY).id("completion-headline")
         Text(spans: data.subtitle).smoothFonts().offset(x: f.textX, y: f.subtitleY).id("completion-subtitle")
     }.fillWidth().fillHeight().opacity(showCompletion ? 1 : 0)
-        .keyframes(opacity: stampEpoch == nil ? [] : [0, 1], duration: motion.revealDuration,
-                   since: stampEpoch, curve: cubicBezier(1 / 3, 0, 2 / 3, 1))
+        .keyframes(opacity: animated ? [0, 1] : [], duration: motion.revealDuration,
+                   curve: cubicBezier(1 / 3, 0, 2 / 3, 1))
         .id("completion")
 }

@@ -1,3 +1,4 @@
+requires account
 title "ChannelAdmins.RecentActions"
 meta presentation = "modal"
 meta width = 350
@@ -15,6 +16,7 @@ state model = ["ready": false, "channel": false, "admins": []]
 state botId = nil from account.config("telegram_antispam_user_id")
 state antiSpamBot = nil from peers.peer(botId ?? "")
 state events = ["restrictions", "newMembers", "newAdmins", "groupInfo", "deletedMessages", "editedMessages", "voiceChats", "sendMessages", "pinnedMessages", "leavingMembers", "invites"]
+state selection = nil
 state excludedAdmins = []
 state expanded = []
 
@@ -52,6 +54,15 @@ func groups() = [
     ]],
 ]
 
+on appear() {
+    if selection != nil {
+        events = selection.events
+        expanded = selection.expanded
+        excludedAdmins = selection.excludedAdmins
+        selection = nil
+    }
+}
+
 on expand(id) { expanded = toggle(expanded, id) }
 on toggleGroup(id) {
     let group = find(groups(), group => group.id == id)
@@ -88,7 +99,7 @@ FillPage(ready: model.ready, bottom: 10, sections: [
         if s.id == "events" {
             Card {
                 let sections = groups()
-                for group, index in sections key group.id {
+                for group, index in slice(sections, 0, 3) key group.id {
                     if index > 0 {
                         RowSeparator(inset: contains(expanded, sections[index - 1].id) ? 74 : 38)
                     }
@@ -96,7 +107,7 @@ FillPage(ready: model.ready, bottom: 10, sections: [
                     let total = count(group.events)
                     ActionFilterRow(id: group.id, title: group.title, on: chosen == total, expanded: contains(expanded, group.id), counter: "\(chosen)/\(total)")
                     if contains(expanded, group.id) {
-                        for event, child in group.events key event.id {
+                        for event, child in slice(group.events, 0, 4) key event.id {
                             RowSeparator(inset: child == 0 ? 38 : 74)
                             ActionFilterRow(id: event.id, title: event.title, on: contains(events, event.id), expanded: false, child: true)
                         }
@@ -109,7 +120,7 @@ FillPage(ready: model.ready, bottom: 10, sections: [
                 if contains(expanded, "admins") {
                     let admins = administrators()
                     let head = antiSpamBot == nil || any(slice(model.admins, 0, firstAdmins), a => a.id == antiSpamBot.id) ? firstAdmins : firstAdmins + 1
-                    for admin, index in slice(admins, 0, head) key admin.id {
+                    for admin, index in slice(slice(admins, 0, head), 0, 11) key admin.id {
                         AdminOption(admin: admin, firstRow: index == 0)
                     }
                     if count(admins) > head {

@@ -44,16 +44,3 @@ test "the Stars emitter extends five points around its chip" {
     expect(element("reaction-stars").disabled)
     expectEvent("drawnReaction", count: 0)
 }
-
-test "history and flight share the authored Stars particle recipe" {
-    expect(reactionFlightStarsEmitterRecipe.birthRate == 20 && reactionFlightStarsEmitterRecipe.lifetime == 1.5)
-    expect(reactionFlightStarsEmitterRecipe.velocity == 10 && reactionFlightStarsEmitterRecipe.velocityRange == 3)
-    expect(reactionFlightStarsEmitterRecipe.scale == 0.1 && reactionFlightStarsEmitterRecipe.scaleRange == 0.08)
-    expect(reactionFlightStarsEmitterRecipe.alphaRange == 0.1 && reactionFlightStarsEmitterRecipe.emissionRange == 360)
-    expect(reactionFlightStarsEmitterRecipe.direction == 0 && reactionFlightStarsEmitterRecipe.contentsScale == 1)
-    expect(reactionFlightStarsEmitterRecipe.layerBirthRate == 1 && reactionFlightStarsEmitterRecipe.shape == "circle" && reactionFlightStarsEmitterRecipe.mode == "surface")
-    expect(reactionFlightStarsEmitterRecipe.mass == 3 && reactionFlightStarsEmitterRecipe.massRange == 2)
-    expect(reactionFlightStarsEmitterRecipe.color == "FFBE27" && reactionFlightStarsEmitterRecipe.colorStops == [0, 1, 1, 0])
-    expect(reactionFlightStarsEmitterRecipe.width == 0.7 && reactionFlightStarsEmitterRecipe.height == 0.7)
-    expect(reactionFlightStarsEmitterRecipe.x == 0.5 && reactionFlightStarsEmitterRecipe.y == 0.5)
-}

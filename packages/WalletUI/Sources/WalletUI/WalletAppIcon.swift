@@ -1,5 +1,7 @@
+import Foundation
+import LoomCore
 import ImageDecodeXPC
-import QuartzCore
+import InputDataUI
 import LoomUI
 import SwiftSignalKit
 import TelegramCore
@@ -7,7 +9,7 @@ import TelegramContext
 
 struct WalletDecodedAppIcon: Equatable {
     let data: Data
-    let image: CGImage
+    let image: LoomPixelImage
 
     static func == (lhs: WalletDecodedAppIcon, rhs: WalletDecodedAppIcon) -> Bool {
         return lhs.data == rhs.data
@@ -40,12 +42,12 @@ func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConn
     }
 }
 
-public final class WalletAppIcons {
-    let images = LoomImagePipeline()
+public final class WalletAppIcons: LoomBoundLibrary {
+    private let images = LoomImagePipeline()
     private let operation = MetaDisposable()
     private let loaded = ValuePromise<Set<String>>([], ignoreRepeated: true)
     private var files: [Int64: WalletTonConnectIcon] = [:]
-    private var cache: [String: CGImage] = [:]
+    private var cache: [String: LoomPixelImage] = [:]
 
     public var binding: (update: ([Int64: WalletTonConnectIcon]) -> Void, loaded: Signal<Set<String>, NoError>, operation: MetaDisposable) {
         ({ [weak self] files in
@@ -57,7 +59,8 @@ public final class WalletAppIcons {
         }, loaded.get(), operation)
     }
 
-    init(context: any AccountContextProtocol) {
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
         images.register("walletApp:") { [weak self] name, _, _, deliver in
             let parts = name.split(separator: ":")
             guard let self, parts.count == 3, let id = Int64(parts[1]), let file = files[id], Double(parts[2]) != nil else {
@@ -79,4 +82,6 @@ public final class WalletAppIcons {
     }
 
     deinit { operation.dispose() }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = images }
 }

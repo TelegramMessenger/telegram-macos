@@ -1,4 +1,5 @@
 title "Report.AdditionText.Button"
+meta keepsHeaderEdgeVisible = true
 meta presentation = "modal"
 meta button = "Report.AdditionText.Button"
 meta closeButton = true
@@ -17,7 +18,7 @@ on primary() {
             ui.shake("comment")
         } else {
             submitted = true
-            emit("completeReportDetails", comment)
+            ui.done(comment)
         }
     }
 }

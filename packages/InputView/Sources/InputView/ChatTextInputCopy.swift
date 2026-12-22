@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import LoomUI
 
 public func chatTextInputCopyText(_ text: NSAttributedString) -> NSAttributedString {
     let result = NSMutableAttributedString(attributedString: text)

@@ -1,4 +1,3 @@
-import AppKit
 import ChatDrawnRows
 import InputDataUI
 import Localization
@@ -11,10 +10,10 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 
 final class ChatPeerAvatarLayer {
-    let layer = CALayer()
+    let layer = SimpleLayer()
     private let disposable = MetaDisposable()
     private var account: Account?, peer: Peer?, message: Message?, scale = System.backingScale
     private(set) var stillImage: CGImage?
@@ -64,29 +63,30 @@ final class ChatPeerAvatarLayer {
     }
 }
 
-private final class ChatLoomAvatarArtwork: LoomHostedLayer, LoomInteractionSnapshotSource {
+private final class ChatLoomAvatarArtwork: LoomHostedArtwork, LoomInteractionSnapshotSource {
     let image = ChatPeerAvatarLayer(size: CGSize(width: 36, height: 36))
-    var layer: CALayer { image.layer }
     var interactionSnapshot: CGImage? { image.stillImage }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    init() { super.init(image.layer, playsMedia: false) }
+
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         image.updateScale(scale)
         image.setSize(size)
     }
 }
 
-private final class ChatLoomAvatarVideo: LoomHostedLayer {
+private final class ChatLoomAvatarVideo: LoomHostedArtwork {
     private let surface = MediaPlayerSurface()
     private let player: MediaPlayer
     private let followsFloatingFrame: Bool
     private var playing: Bool?
     let video: TelegramMediaImage.VideoRepresentation
-    var layer: CALayer { surface.layer }
 
     init(video: TelegramMediaImage.VideoRepresentation, context: any AccountContextProtocol, peer: Peer, followsFloatingFrame: Bool) {
         self.video = video
         self.followsFloatingFrame = followsFloatingFrame
         player = ChatLoomAvatar.makeVideoPlayer(video, context: context, peer: peer)
+        super.init(surface.layer)
         player.attachPlayerSurface(surface)
     }
 
@@ -94,19 +94,17 @@ private final class ChatLoomAvatarVideo: LoomHostedLayer {
         player.pause()
     }
 
-    var playsMedia: Bool { true }
-
-    func setPlayable(_ playing: Bool) {
-        guard followsFloatingFrame || self.playing != playing else { return }
-        self.playing = playing
-        if playing {
+    override func playbackChanged() {
+        guard followsFloatingFrame || playing != isPlayable else { return }
+        playing = isPlayable
+        if isPlayable {
             player.play()
         } else {
             player.pause()
         }
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         surface.bounds = CGRect(origin: .zero, size: size)
         if followsFloatingFrame {
             layer.superlayer?.removeAnimation(forKey: "cornerRadius")
@@ -148,7 +146,7 @@ final class ChatLoomAvatar: NSObject {
     private var photoGeneration = 0
     private let menuBinding = ChatAvatarMenuBinding()
     private var menu: (() -> LoomMenuHost?)?
-    private var pressEvent: NSEvent?
+    private var pressEvent: PlatformInputEvent?
     fileprivate private(set) weak var item: (any ChatFloatingAvatarRow)?
     private let placement: Placement
     private var floatingStoryStats: PeerStoryStats?
@@ -180,7 +178,7 @@ final class ChatLoomAvatar: NSObject {
         view.onWindowChange = { [weak self] change in
             guard let self, case let .attachment(window) = change else { return }
             if window != nil, self.loadingToken != 0 {
-                self.view.handle("beginAvatarStoryLoad", [.int(self.loadingToken), .double(CACurrentMediaTime()), .bool(true)])
+                self.view.handle("beginAvatarStoryLoad", [.int(self.loadingToken), .double(PlatformClock.now), .bool(true)])
             }
         }
         view.onEmit = { [weak self] event, arguments in
@@ -189,7 +187,7 @@ final class ChatLoomAvatar: NSObject {
             case "avatarPressed":
                 self.view.handle("activateAvatar", [.bool(item.chatInteraction.presentation.isSelecting)])
             case "avatarPress":
-                self.pressEvent = arguments.first?.isTruthy == true ? Platform.current.input.nativeEvent : nil
+                self.pressEvent = arguments.first?.isTruthy == true ? Platform.current.input.currentEvent : nil
             case "selectMessage":
                 item.chatInteraction.toggleUnderMouseMessage()
             case "openAuthor":
@@ -203,7 +201,7 @@ final class ChatLoomAvatar: NSObject {
                     self.view.showMenu(menu, event: event)
                 }
             case "avatarHold":
-                if let event = self.pressEvent, event.type == .leftMouseDown, event.window === self.view.window, let menu = self.menu?() {
+                if let event = self.pressEvent, event.kind == .mouseDown, event.hostWindow === self.view.window, let menu = self.menu?() {
                     self.view.showMenu(menu, event: event)
                 }
             default:
@@ -217,7 +215,7 @@ final class ChatLoomAvatar: NSObject {
         photoRequest.dispose()
     }
 
-    var storyControl: NSView? {
+    var storyControl: PlatformHost? {
         if view.hasPendingUpdate { view.updateNow() }
         return view.interactionView(id: "preview-avatar-image")
     }
@@ -277,7 +275,7 @@ final class ChatLoomAvatar: NSObject {
         loadingToken &+= 1
         let token = loadingToken
         storyRequest?.dispose()
-        view.handle("beginAvatarStoryLoad", [.int(token), .double(CACurrentMediaTime())])
+        view.handle("beginAvatarStoryLoad", [.int(token), .double(PlatformClock.now)])
         let finish: () -> Void = { [weak self] in
             self?.view.handle("endAvatarStoryLoad", [.int(token)])
         }
@@ -358,7 +356,7 @@ final class ChatLoomAvatar: NSObject {
     }
 }
 
-final class ChatLoomInlineAvatarControl: LoomNativeControl {
+final class ChatLoomInlineAvatarControl: LoomHostedControl {
     private let avatar: ChatLoomAvatar
     private weak var owner: ChatLoomDrawnRows?
     private let key: Int
@@ -368,14 +366,13 @@ final class ChatLoomInlineAvatarControl: LoomNativeControl {
         self.owner = owner
         self.key = key
         avatar = ChatLoomAvatar(document)
+        super.init(avatar.view)
         avatar.view.setFrameSize(size)
         avatar.update(item, peer: peer)
         avatar.view.updateNow()
     }
 
-    var view: NSView { avatar.view }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard let current = owner?.rowItem?(key) as? any ChatFloatingAvatarRow,
               current !== avatar.item, let peer = current.peer else { return }
         avatar.update(current, peer: peer)

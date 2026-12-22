@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import AVFoundation
 import LoomCore
 import SwiftSignalKit
@@ -41,7 +41,7 @@ public final class VideoTrimTimeline {
     private var crossingTimers: [Foundation.Timer] = []
     private var crossingRun = 0
     private var crossingFrame: CGRect?
-    var clock: () -> CFTimeInterval = { CACurrentMediaTime() }
+    var clock: () -> CFTimeInterval = { ProcessInfo.processInfo.systemUptime }
 
     public var onBeginTrimming: (() -> Void)?
     public var onTrim: ((Double, Double, Bool) -> Void)?

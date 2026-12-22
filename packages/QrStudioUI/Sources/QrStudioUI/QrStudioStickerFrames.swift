@@ -1,13 +1,13 @@
 import ImageDecodeXPC
 import Cocoa
-import LoomAppKit
+import PlatformServices
 import LoomUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 
-func qrStudioTintKey(_ color: NSColor?) -> String {
-    guard let c = color?.usingColorSpace(.sRGB) else { return "none" }
+func qrStudioTintKey(_ color: PlatformColor?) -> String {
+    guard let c = color?.sRGB else { return "none" }
     return String(format: "%.4f-%.4f-%.4f-%.4f", Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent), Double(c.alphaComponent))
 }
 
@@ -43,7 +43,7 @@ final class QrStudioPhasedAnimation {
     var hasPreview: Bool { frames != nil || firstFrame != nil }
     var onFirstFrame: (() -> Void)?
 
-    init(context: any AccountContextProtocol, file: TelegramMediaFile, pointSize: CGSize, tint: NSColor? = nil, placeholderColor: NSColor?) {
+    init(context: any AccountContextProtocol, file: TelegramMediaFile, pointSize: CGSize, tint: PlatformColor? = nil, placeholderColor: PlatformColor?) {
         self.file = file
         let tintKey = qrStudioTintKey(tint)
         let pixelSide = Int(floor(max(pointSize.width, pointSize.height) * System.backingScale))

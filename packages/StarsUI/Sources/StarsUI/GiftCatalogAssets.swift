@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -8,13 +8,12 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
 
-public final class GiftCatalogAssets {
+public final class GiftCatalogAssets: LoomBoundLibrary {
     private let context: any AccountContextProtocol, peerId: PeerId, profile: ProfileGiftsContext?
     private let avatars: any LoomPeerAvatarSource
-    let cards: GiftCardsLoom
-    weak var stickers: LoomStickerFiles?
+    private let cards: GiftCardsLoom
+    private weak var stickers: LoomStickerFiles?
     private var peer: EnginePeer?, disallowed: TelegramDisallowedGifts = []
     private var lockedGiftInfo: (id: String, text: String, entities: [MessageTextEntity])?
     private var prepared: LoomScreenModal?
@@ -23,14 +22,25 @@ public final class GiftCatalogAssets {
     private var previous: [String: Asset] = [:], items: [String: Asset] = [:], revision = 0
     lazy var preview: GiftUpgradePreview = GiftUpgradePreview { [weak self] attributes in
         guard let self, let auction = self.preview.auction, self.peerId == self.context.peerId else { return false }
-        self.prepared = StarGift_SelfAuction_Controller(context: self.context, gift: auction.gift, attributes: attributes, giftAuctionContext: auction)
+        self.prepared = giftSelfAuction(auction.gift, attributes, context: self.context)
         return self.prepared != nil
     }
 
-    init(context: any AccountContextProtocol, peerId: PeerId, profile: ProfileGiftsContext?) {
-        (self.context, self.peerId, self.profile) = (context, peerId, profile)
-        avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { NSFont.avatar($0.width > 80 ? 18 : 13) })
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let peerId = arguments.peer("peerId") ?? arguments.peer("recipient") else { return nil }
+        (self.context, self.peerId, profile) = (context, peerId, arguments.native("profile"))
+        avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { LoomFont.avatar($0.width > 80 ? 18 : 13) })
         cards = GiftCardsLoom(context: context, fallback: avatars)
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state["selfGift"] = .bool(peerId == context.peerId)
+        (screen.layers, screen.images) = (cards.layers, cards.images)
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        stickers = screen.stickerFiles
+        _ = screen.hostObject("giftUpgrade") { preview }
     }
 
     public var binding: (recipient: PeerId, appearance: Signal<Void, NoError>,
@@ -122,10 +132,8 @@ public final class GiftCatalogAssets {
             }
         case "auctionPreview":
             if let auction = preview.auction, auction.gift.giftId == gift.id {
-                if let preview = Star_AuctionPreviewController(context: context, auctionContext: auction, peerId: peerId, prepareSelfGift: peerId == context.peerId && auction.gift.generic?.upgradeVariantsCount != nil, callback: {
-                    call.send("auctionContinue", [.string(id)])
-                }) {
-                    LoomScreens.present(preview, for: window)
+                openGiftAuctionPreview(auction.gift, context: context, preparesSelfGift: peerId == context.peerId && auction.gift.generic?.upgradeVariantsCount != nil, window: window) { result in
+                    if result == "join" { call.send("auctionContinue", [.string(id)]) }
                 }
             }
         default:

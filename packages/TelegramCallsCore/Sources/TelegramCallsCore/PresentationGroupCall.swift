@@ -125,7 +125,6 @@ class OngoingGroupCallEncryptionContextImpl: OngoingGroupCallEncryptionContext {
         return self.e2eCall.with({ $0.state?.encrypt(message: message, channelId: channelId, plaintextPrefixLength: plaintextPrefixLength) })
     }
 
-    
     func decrypt(message: Data, userId: Int64) -> Data? {
         return self.e2eCall.with({ $0.state?.decrypt(message: message, userId: userId) })
     }
@@ -284,8 +283,7 @@ public final class AccountGroupCallContextImpl {
             if !isMuted {
                 self.participantsContext?.updateMuteState(peerId: account.peerId, muteState: nil, volume: nil, raiseHand: nil)
             }
-            
-            
+
             if let peerId {
                 self.panelDataPromise.set(combineLatest(queue: .mainQueue(),
                     context.state,
@@ -695,9 +693,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     public var displayAsPeers: Signal<[FoundPeer]?, NoError> {
         return displayAsPeersValue.get()
     }
-    
-    
-    
+
     public var permissions: (PresentationGroupCallMuteAction, @escaping(Bool)->Void)->Void = { _, f in f(true) }
 
     public var sharedContext: (any SharedAccountContextProtocol) {
@@ -959,7 +955,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         return self.stateVersionPromise.get()
     }
 
-    
     private var membersValue: PresentationGroupCallMembers? {
         didSet {
             if self.membersValue != oldValue {
@@ -1048,7 +1043,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         return self.messagesStatePromise.get()
     }
 
-    
     public init(
         accountContext: (any AccountContextProtocol),
         initialCall: (description: EngineGroupCallDescription, reference: InternalGroupCallReference)?,
@@ -1105,10 +1099,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         } else {
             self.e2eContext = nil
         }
-        
-        
-
-        
 
         self.stateValue = PresentationGroupCallState.initialValue(myPeerId: self.joinAsPeerId, title: initialCall?.description.title, scheduledTimestamp: initialCall?.description.scheduleTimestamp, subscribedToScheduled: initialCall?.description.subscribedToScheduled ?? false, isStream: self.isStream, isChannel: isChannel, isConference: isConference, isMuted: self.initialOutput.isMuted, messagesEnabled: isChannel ? nil : .init(isEnabled: true, canChange: false, sendPaidMessagesStars: nil))
         self.statePromise = ValuePromise(self.stateValue)
@@ -1118,8 +1108,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         self.hasVideo = false
 
         self.devicesContext = CallsCoreHooks.shared.devicesContext(accountContext.sharedContext)
-        
-        
+
         if let initialCall {
             let messageLifetime = accountContext.appConfiguration.getGeneralValue("group_call_message_ttl", orElse: 10)
             let messagesContext = accountContext.engine.messages.groupCallMessages(
@@ -1132,7 +1121,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             self.messagesStatePromise.set(messagesContext.state)
         }
 
-        
         var devicesConnected = false
         var pendingInputDeviceId: String?
         var pendingOutputDeviceId: String?
@@ -1198,7 +1186,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                                         self.e2eContext?.synchronizeRemovedParticipants()
                                     }
 
-                                    
                                 } else if participantUpdate.peerId == self.joinAsPeerId {
                                     if case let .established(_, connectionMode, ssrc, _) = self.internalState {
                                         if ssrc != participantUpdate.ssrc {
@@ -1227,8 +1214,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                 }
             }
         })
-        
-        
+
         if let peerId {
             self.displayAsPeersValue.set(accountContext.engine.calls.cachedGroupCallDisplayAsAvailablePeers(peerId: peerId) |> map(Optional.init))
             
@@ -1239,8 +1225,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                 }))
             }
         }
-       
-        
+
         self.summaryStatePromise.set(combineLatest(queue: .mainQueue(),
             self.summaryInfoState.get(),
             self.summaryParticipantsState.get(),
@@ -1292,8 +1277,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                 self.stateValue = updatedValue
             })
         }
-       
-        
+
         self.requestCall(movingFromBroadcastToRtc: false)
         if let initialInfo = initialInfo {
             summaryInfoState.set(.single(initialInfo))
@@ -1801,7 +1785,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             }, error: { [weak self] error in
                 guard let self else { return }
                 if let code = groupCallJoinErrorCode(error) {
-                    CallsCoreHooks.shared.notice(self.accountContext.window, "groupJoinFailed", [code], { _ in })
+                    CallsCoreHooks.shared.notice(self.accountContext.hostWindow, "groupJoinFailed", [code], { _ in })
                 }
                 self.markAsCanBeRemoved()
             }))
@@ -2164,7 +2148,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         }
     }
 
-    
     private func startCheckingCallIfNeeded() {
         if self.checkCallDisposable != nil {
             return
@@ -2307,9 +2290,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         if stateValue.networkState == .connecting || stateValue.scheduleTimestamp != nil {
             return
         }
-        
-        
-        
+
         switch self.isMutedValue {
         case .muted:
             self.setIsMuted(action: .unmuted)
@@ -2462,7 +2443,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         
     }
 
-    
     public func requestScreencast(deviceId: String, source: VideoSourceMac) {
         guard self.screencastCallContext == nil, self.genericCallContext != nil, self.engineSelection != nil else {
             return
@@ -2515,7 +2495,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         self.stateValue.sources.video = source
     }
 
-    
     public func requestVideo(deviceId: String, source: VideoSourceMac) {
         if self.videoCapturer != nil {
             return
@@ -2535,7 +2514,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         self.stateValue.sources.video = nil
     }
 
-    
     public func setVolume(peerId: PeerId, volume: Int32, sync: Bool) {
         var found = false
         for (ssrc, mapping) in self.ssrcMapping {
@@ -2568,7 +2546,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         }
     }
 
-    
     public func updateMuteState(peerId: PeerId, isMuted: Bool) -> GroupCallParticipantsContext.Participant.MuteState? {
         let muteState: GroupCallParticipantsContext.Participant.MuteState?
         let isLocal = peerId == self.joinAsPeerId
@@ -2668,8 +2645,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             self?.markAsCanBeRemoved()
         }))
     }
-    
-    
+
     public func invitePeer(_ peerId: PeerId, isVideo: Bool = false) -> Bool {
         if self.isConference {
             
@@ -2754,7 +2730,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         }
     }
 
-    
     public func removedPeer(_ peerId: PeerId) {
         var updatedInvitedPeers = self.invitedPeersValue
         updatedInvitedPeers.removeAll(where: { $0.id == peerId})
@@ -2804,8 +2779,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     
     private var currentMyAudioLevelTimestamp: Double = 0.0
     private var isSendingTyping: Bool = false
-    
-    
+
     private func restartMyAudioLevelTimer() {
         self.myAudioLevelTimer?.invalidate()
         
@@ -2898,7 +2872,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
 #else
         let useMetal = self.supportsMetalVideo && !self.isConference && context === self.genericCallContext
 #endif
-        if useMetal, let source = self.sharedVideoSource(context: context, endpointId: endpointId, videoMode: videoMode), let videoView = CallsCoreHooks.shared.makeMetalVideoView(source) {
+        if useMetal, let source = self.sharedVideoSource(context: context, endpointId: endpointId, videoMode: videoMode), let videoView = LoomNativeSlots.slot("call.video", source)?.owner as? PresentationCallVideoView {
             completion(videoView)
             return
         }
@@ -2940,7 +2914,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             return
         }
 
-        
         self.isScheduledStarted = true
         self.stateValue.scheduleTimestamp = nil
         
@@ -2995,7 +2968,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         }
     }
 
-    
     public func setDefaultSendAs(_ peerId: PeerId?) {
         self.stateValue.defaultSendAs = peerId
     }
@@ -3005,7 +2977,6 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     }
     
 }
-
 
 private extension PresentationCallVideoView.Orientation {
     init(_ orientation: OngoingCallVideoOrientation) {

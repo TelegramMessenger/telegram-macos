@@ -2,7 +2,7 @@ import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import LoomUI; import FoundationUtils
 import TelegramTheme
 import TelegramContext
 import TelegramUtils

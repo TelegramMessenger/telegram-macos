@@ -1,7 +1,7 @@
 import ChatCore
 import OnDeviceSpeech
-import Cocoa
-import LoomAppKit; import ColorEquality
+import Foundation
+import LoomAppKit
 import InputView
 import TelegramCore
 import Postbox
@@ -17,7 +17,7 @@ import InputTextView
 
 class TextAndLabelItem: PeerInfoRowItem {
     let label: String
-    let labelColor: NSColor
+    let labelColor: PlatformColor
     private let rowText: PeerInfoRowText
     private let profileShowsCopyButton: Bool
     private var profileAppearance: PeerInfoCardAppearance?
@@ -45,7 +45,7 @@ class TextAndLabelItem: PeerInfoRowItem {
     let canTranslate: Bool
     let context: (any AccountContextProtocol)?
     private let added_contextItems: [ContextMenuItem]
-    init(_ initialSize:NSSize, stableId:AnyHashable, label:String, copyMenuText: String, labelColor: NSColor = theme.colors.accent, textColor: NSColor = theme.colors.text, text:String, context: (any AccountContextProtocol)?, viewType: PeerInfoViewType = .legacy, profileStyle: Bool = false, profileShowsCopyButton: Bool = true, detectLinks:Bool = false, onlyInApp: Bool = false, isTextSelectable:Bool = true, callback:@escaping ()->Void = {}, openInfo:((PeerId, Bool, MessageId?, ChatInitialAction?)->Void)? = nil, hashtag:((String)->Void)? = nil, selectFullWord: Bool = false, canCopy: Bool = true, _copyToClipboard:(()->Void)? = nil, textFont: NSFont = .normal(.title), linkInteractions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor(), contextItems:[ContextMenuItem] = [], gift: (()->Void)? = nil, launchApp:(()->Void)? = nil, launchAppTitle: String? = nil, canTranslate: Bool = false, description: String? = nil, entities: [MessageTextEntity] = [], qrCode: ((LoomPresentationHost)->Void)? = nil, usesBirthdayTextSystem: Bool = false) {
+    init(_ initialSize:NSSize, stableId:AnyHashable, label:String, copyMenuText: String, labelColor: PlatformColor = theme.colors.accent, textColor: PlatformColor = theme.colors.text, text:String, context: (any AccountContextProtocol)?, viewType: PeerInfoViewType = .legacy, profileStyle: Bool = false, profileShowsCopyButton: Bool = true, detectLinks:Bool = false, onlyInApp: Bool = false, isTextSelectable:Bool = true, callback:@escaping ()->Void = {}, openInfo:((PeerId, Bool, MessageId?, ChatInitialAction?)->Void)? = nil, hashtag:((String)->Void)? = nil, selectFullWord: Bool = false, canCopy: Bool = true, _copyToClipboard:(()->Void)? = nil, textFont: LoomFont = .normal(.title), linkInteractions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor(), contextItems:[ContextMenuItem] = [], gift: (()->Void)? = nil, launchApp:(()->Void)? = nil, launchAppTitle: String? = nil, canTranslate: Bool = false, description: String? = nil, entities: [MessageTextEntity] = [], qrCode: ((LoomPresentationHost)->Void)? = nil, usesBirthdayTextSystem: Bool = false) {
         self.usesBirthdayTextSystem = usesBirthdayTextSystem
         self.detectsLinks = detectLinks
         self.linkInteractions = linkInteractions
@@ -99,15 +99,11 @@ class TextAndLabelItem: PeerInfoRowItem {
         linkInteractions.processURL(value)
     }
 
-    func copyCode(_ index: Int, from control: NSView?) {
+    func copyCode(_ index: Int, in window: Window) {
         let blocks = PeerInfoLoomRowsItem.codeBlocks(rowText.segments)
-        guard blocks.indices.contains(index), let window = control?.window as? Window else { return }
+        guard blocks.indices.contains(index) else { return }
         let code = (rowText.string as NSString).substring(with: blocks[index].range)
-        if let write = linkInteractions.copyToClipboard {
-            write(code)
-        } else {
-            Platform.current.pasteboard.copy(code)
-        }
+        (linkInteractions.copyToClipboard ?? { Platform.current.pasteboard.copy($0) })(code)
         LoomAppUI.toast(L.share.linkCopied, for: window)
     }
 
@@ -145,7 +141,7 @@ class TextAndLabelItem: PeerInfoRowItem {
         isProfileLaunchButtonOnly ? (launchAppTitle ?? L.botInfo.openApp) : super.accessibilityLabel
     }
 
-    override var accessibilityRole: NSAccessibility.Role? {
+    override var accessibilityRole: PlatformAccessibilityRole? {
         isProfileLaunchButtonOnly ? .button : super.accessibilityRole
     }
 

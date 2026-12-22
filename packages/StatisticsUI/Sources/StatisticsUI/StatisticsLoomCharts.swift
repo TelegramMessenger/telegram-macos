@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import Colors
 import GraphCore
 import SwiftSignalKit
 import TelegramCore
@@ -89,7 +89,7 @@ public final class StatisticsLoomCharts {
             .record([
                 "id": .string("y\(index)"),
                 "name": .string(chart.name),
-                "color": .string(hexColor(chart.color)),
+                "color": .string(hexColor(PlatformColor(chart.color))),
                 "values": .list(chart.values.map(Value.double)),
             ])
         }
@@ -109,7 +109,7 @@ public final class StatisticsLoomCharts {
             .record([
                 "id": .string("y\(index)"),
                 "name": .string(chart.name),
-                "color": .string(hexColor(chart.color)),
+                "color": .string(hexColor(PlatformColor(chart.color))),
                 "values": .list(chart.values.map(Value.double)),
             ])
         }
@@ -125,8 +125,8 @@ public final class StatisticsLoomCharts {
         ]
     }
 
-    private static func hexColor(_ color: NSColor) -> String {
-        guard let rgb = color.usingColorSpace(.sRGB) else { return "" }
+    private static func hexColor(_ color: PlatformColor) -> String {
+        let rgb = color.sRGB
         return String(format: "#%02X%02X%02X", Int((rgb.redComponent * 255).rounded()),
                       Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
     }

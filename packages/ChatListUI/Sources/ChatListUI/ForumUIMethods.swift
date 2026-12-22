@@ -1,10 +1,11 @@
+import Foundation
+import InputDataUI
 import AppAnalytics
 import TelegramCore
 import Postbox
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomUI
 import SwiftSignalKit
-import AppKit
 import TelegramMediaResources
 import TelegramContext
 import TelegramTheme
@@ -27,21 +28,21 @@ public struct ForumUI {
                        ]
     
  
-    public static func topicColor(_ iconColor: Int32 = 0) -> ([NSColor], [NSColor]) {
+    public static func topicColor(_ iconColor: Int32 = 0) -> ([PlatformColor], [PlatformColor]) {
         let colors = topicColors.first { $0.0.contains(UInt32(bitPattern: iconColor)) } ?? topicColors[0]
-        return (colors.0.map { NSColor($0) }, colors.1.map { NSColor($0) })
+        return (colors.0.map { PlatformColor($0) }, colors.1.map { PlatformColor($0) })
     }
     
     public static func makeIconFile(title: String, iconColor: Int32 = 0, isGeneral: Bool = false) -> TelegramMediaFile {
         if isGeneral {
-            return makeGeneralIconFile(color: theme.chatList.badgeMutedBackgroundColor.cgColor)
+            return makeGeneralIconFile(color: theme.chatList.badgeMutedBackgroundColor)
         }
 
         return makeLetterIconFile(title: title, iconColor: iconColor).file
     }
 
-    public static func makeGeneralIconFile(color: CGColor) -> TelegramMediaFile {
-        return TelegramMediaFile(fileId: .init(namespace: 0, id: 523134), partialReference: nil, resource: LocalBundleResource(name: "Icon_Topic_General", ext: "", color: NSColor(cgColor: color)), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [], alternativeRepresentations: [])
+    public static func makeGeneralIconFile(color: PlatformColor) -> TelegramMediaFile {
+        return TelegramMediaFile(fileId: .init(namespace: 0, id: 523134), partialReference: nil, resource: LocalBundleResource(name: "Icon_Topic_General", ext: "", color: color), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [], alternativeRepresentations: [])
     }
 
     static func makeLetterIconFile(title: String, iconColor: Int32) -> (file: TelegramMediaFile, resourceId: String) {
@@ -101,10 +102,12 @@ public struct ForumUI {
                 if context.layout != .single, current.isLoaded() { current.view.shake(beep: false) }
             } else {
                 let mode: PeerListMode = peerId == context.peerId ? .savedMessagesChats(peerId: peerId) : .forum(peerId, fullWidth || context.layout == .minimisize, parent?.groupId == .archive)
-                func makePage<C: AccountContextProtocol>(_ ctx: C) -> LoomScreenHost { ChatListSession(ctx, modal: false, mode: mode).makePage() }
-                let controller = origin.perform { makePage(context) }
-                origin.bind(controller)
-                navigation.push(controller, style: chatListBinding(controller)?.retainsForumRail == true ? .push : navigationStyle)
+                func show<C: AccountContextProtocol>(_ ctx: C) {
+                    let controller = origin.perform { ChatListSession(ctx, modal: false, mode: mode).makePage() }
+                    origin.bind(controller)
+                    navigation.push(controller, style: chatListBinding(controller)?.retainsForumRail == true ? .push : navigationStyle)
+                }
+                show(context)
             }
             if context.layout == .single { context.bindings.rootNavigation().gotoEmpty(navigationStyle != ViewControllerStyle.none) }
         })
@@ -126,7 +129,6 @@ public struct ForumUI {
         }
         
         let threadMessageId = makeThreadIdMessageId(peerId: peerId, threadId: threadId)
-        let context = context
         let signal: Signal<ThreadInfo?, FetchChannelReplyThreadMessageError>
         
         if isMonoforum {
@@ -201,57 +203,11 @@ public struct ForumUI {
         AppActions.perform(.chatListPushPeerInfo, context, (navigation, peerId))
     }
     public static func createTopic(_ peerId: PeerId, context: any AccountContextProtocol) {
-        let navigation = context.bindings.rootNavigation()
-        if let controller = AppActions.perform(.chatListMakeCreateForumTopicController, context, peerId) {
-            navigation.push(controller)
-        }
+        LoomScreens.open("forum.topic", context: context, state: ["peer": .string(String(peerId.toInt64()))])
     }
     public static func editTopic(_ peerId: PeerId, data: MessageHistoryThreadData, threadId: Int64, context: any AccountContextProtocol) {
-        let navigation = context.bindings.rootNavigation()
-        if let controller = AppActions.perform(.chatListMakeEditForumTopicController, context, (peerId, data, threadId)) {
-            navigation.push(controller)
-        }
+        LoomScreens.open("forum.topic", context: context, state: ["peer": .string(String(peerId.toInt64())), "threadId": .string(String(threadId)),
+            "name": .string(data.info.title), "originalIcon": .string(data.info.icon.map(String.init) ?? ""),
+            "originalColor": .int(Int(data.info.iconColor)), "hidden": .bool(data.isHidden)])
     }
-}
-
-
-public func generateTopicIcon(size: NSSize, backgroundColors: [NSColor], strokeColors: [NSColor], title: String) -> CGContext {
-    let title = title.isEmpty ? "A" : title.prefix(1).uppercased()
-    let side = min(size.width, size.height)
-    let realSize = NSMakeSize(side, side)
-    let context = CGContext.bitmap(size: realSize, scale: 0)
-    context.withFlippedContext(vertical: true) { context in
-        context.clear(realSize.bounds)
-        context.saveGState()
-        let scale = side / 32
-        context.scaleBy(x: scale, y: scale)
-        context.translateBy(x: 1, y: 1)
-        if let shape = LoomEffects.vectorPath("M24.1835,4.71703 C21.7304,2.42169 18.2984,0.995605 14.5,0.995605 C7.04416,0.995605 1.0,6.49029 1.0,13.2683 C1.0,17.1341 2.80572,20.3028 5.87839,22.5523 C6.27132,22.84 6.63324,24.4385 5.75738,25.7811 C5.39922,26.3301 5.00492,26.7573 4.70138,27.0861 C4.26262,27.5614 4.01347,27.8313 4.33716,27.967 C4.67478,28.1086 6.66968,28.1787 8.10952,27.3712 C9.23649,26.7392 9.91903,26.1087 10.3787,25.6842 C10.7588,25.3331 10.9864,25.1228 11.187,25.1688 C11.9059,25.3337 12.6478,25.4461 13.4075,25.5015 C13.4178,25.5022 13.4282,25.503 13.4386,25.5037 C13.7888,25.5284 14.1428,25.5411 14.5,25.5411 C21.9558,25.5411 28.0,20.0464 28.0,13.2683 C28.0,9.94336 26.5455,6.92722 24.1835,4.71703 ") { context.addPath(shape) }
-        context.closePath()
-        let path = context.path
-        func fill(_ colors: [NSColor]) {
-            context.clip()
-            if let gradient = CGGradient(colorsSpace: deviceColorSpace, colors: colors.map(\.cgColor) as CFArray, locations: nil) {
-                context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: 32), options: [])
-            }
-        }
-        fill(backgroundColors)
-        if let path {
-            context.resetClip()
-            context.addPath(path.copy(strokingWithWidth: 1, lineCap: .round, lineJoin: .round, miterLimit: 0))
-            fill(strokeColors)
-        }
-        context.restoreGState()
-
-        let line = LoomCoreTextBackend.line(title, font: .avatar(round(15 * scale)), color: .white)
-        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-        let x = round(-bounds.origin.x + (side - bounds.width) / 2)
-        let y = round(-bounds.origin.y + (side - bounds.height) / 2) + floor(side * 0.05) + (side == 19 ? 1 : 0)
-        context.translateBy(x: 0, y: side)
-        context.scaleBy(x: 1, y: -1)
-        context.translateBy(x: x, y: y)
-        CTLineDraw(line, context)
-        context.translateBy(x: -x, y: -y)
-    }
-    return context
 }

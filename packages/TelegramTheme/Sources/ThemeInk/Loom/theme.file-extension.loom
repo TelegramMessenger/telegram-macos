@@ -1,0 +1,24 @@
+import text
+meta artwork = "FileExtensionTile"
+
+state title = ""
+state pixel = 0.5
+
+func tones(title) = contains(["ppt", "pptx", "pdf", "key"], title) ? ["#f0625d", "#de524e"]
+    : contains(["xls", "xlsx", "csv"], title) ? ["#72ce76", "#54b658"]
+    : contains(["zip", "rar", "gzip", "ai"], title) ? ["#f5c565", "#e5a64e"] : ["#60b0e8", "#4597d1"]
+
+func measured(title) = first(text.lines(title, ["size": 12, "weight": "medium"]))
+func shortened(title, keep) = substring(title, 0, floor(keep / 2)) + "…" + substring(title, count(title) - ceil(keep / 2))
+func fitted(title) {
+    let length = count(title)
+    let kept = (measured(title).width ?? 0) <= 38 ? nil : first(range(1, length), i => measured(shortened(title, length - i)).width <= 38)
+    return kept == nil ? title : shortened(title, length - kept)
+}
+
+ZStack(alignment: .topLeading) {
+    let label = fitted(title)
+    let line = measured(label)
+    FileExtensionTile(title: label, tones: tones(title),
+                      spot: ["x": floor((42 - (line.width ?? 0)) / 2 / pixel) * pixel, "y": 26 - (line.baseline ?? 0)])
+}.frame(width: 42, height: 42)

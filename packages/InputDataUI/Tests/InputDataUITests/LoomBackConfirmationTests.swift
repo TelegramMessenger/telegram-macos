@@ -89,6 +89,23 @@ final class LoomBackConfirmationTests: XCTestCase {
             }
         }
     }
+    func testModalsDarkenTheControlsOfTheWindowTheyDim() throws {
+        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        (window.isReleasedWhenClosed, window.appearance) = (false, .loom(dark: false)); defer { LoomModals.closeAll(in: window); window.close() }
+        let controls = try XCTUnwrap(window.standardWindowButton(.closeButton)), content = try XCTUnwrap(window.contentView)
+        func present(_ host: ModalPresentable) throws -> LoomDocumentModal {
+            LoomScreens.present(host, for: window, style: LoomModalStyle(.alpha, animated: false), ordersFront: false); return try XCTUnwrap(host.modal)
+        }
+        func page(_ meta: LoomRecord = [:]) throws -> LoomScreenModal { LoomScreenModal(try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)], meta: meta).encoded()), environment: environment)) }
+        for meta: LoomRecord in [["fullScreen": .bool(true)], ["dim": .bool(false)]] {
+            let modal = try present(page(meta)); XCTAssertFalse(controls.effectiveAppearance.loomIsDark, "\(meta)"); modal.dismiss()
+        }
+        let first = try present(page()), second = try present(LoomNavigationHost(LoomScreenController(source, environment: environment), window))
+        for modal in [first, second] {
+            XCTAssertTrue(controls.effectiveAppearance.loomIsDark); XCTAssertFalse(content.effectiveAppearance.loomIsDark); modal.dismiss()
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05)); XCTAssertFalse(controls.effectiveAppearance.loomIsDark)
+    }
     func testOnBackRunsInsteadOfLeavingUntilTheScreenLeavesItself() throws {
         var events: [String] = []
         let screen = try screen("Fixtures/back.confirm.loomb") { events.append($0) }

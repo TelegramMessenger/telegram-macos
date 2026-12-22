@@ -10,6 +10,8 @@ meta background = "card"
 meta ready = "session"
 meta returnKey = "returnPressed"
 meta analytics = "chat.media_composer"
+meta host = "PreviewSenderUI.AttachmentComposer"
+requires account
 
 import messages
 import app

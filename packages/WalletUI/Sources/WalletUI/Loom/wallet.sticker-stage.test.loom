@@ -220,3 +220,33 @@ test "the stage publishes the gift art padding and names its art with it" {
     expect(state("artInset") == 0.035)
     expect("walletStickerArt:\(stickerArtInset()):a" == "walletStickerArt:0.035:a")
 }
+
+test "with reduced motion a gift from its details fades in on the card without travelling" {
+    set(reduceMotion: true)
+    handle("fly", args: [["id": "a", "cause": "added", "start": 0, "from": ["x": 300, "y": 300, "side": 136, "angle": 0.4, "opacity": 1], "to": ["x": 120, "y": 200, "side": 60, "angle": 0.1, "opacity": 1]]])
+    handle("frame", args: [0.09, ["a": ["x": 120, "y": 200, "side": 60, "angle": 0.1, "opacity": 1]], [40, 30, 336, 200], nil])
+    expect(state("faces")[0].x == 120 && state("faces")[0].y == 200 && state("faces")[0].side == 60 && state("faces")[0].wave == nil)
+    expect(state("faces")[0].opacity > 0 && state("faces")[0].opacity < 1)
+    expectEvent("handoff", count: 0)
+    handle("frame", args: [0.19, ["a": ["x": 120, "y": 200, "side": 60, "angle": 0.1, "opacity": 1]], [40, 30, 336, 200], nil])
+    expectEvent("contact", count: 1)
+    expectEvent("handoff", count: 1)
+    expect(state("faces")[0].opacity == 1)
+    handle("frame", args: [0.3, ["a": ["x": 120, "y": 200, "side": 60, "angle": 0.1, "opacity": 1]], [40, 30, 336, 200], nil])
+    expectEvent("done", count: 1)
+    expect(count(state("flights")) == 0)
+}
+
+test "with reduced motion a removed gift fades in on its tile, and a new flight replaces the running one" {
+    set(reduceMotion: true)
+    handle("fly", args: [["id": "a", "cause": "added", "start": 0, "from": ["x": 300, "y": 300, "side": 136, "angle": 0.4, "opacity": 1], "to": ["x": 120, "y": 200, "side": 60, "angle": 0.1, "opacity": 1]]])
+    handle("frame", args: [0.05, ["a": ["x": 120, "y": 200, "side": 60, "angle": 0.1, "opacity": 1]], [40, 30, 336, 200], nil])
+    handle("fly", args: [["id": "a", "cause": "removed", "start": 0.05, "from": ["x": 120, "y": 200, "side": 60, "angle": 0.1, "opacity": 1], "to": ["x": 300, "y": 300, "side": 136, "angle": 0.4, "opacity": 1]]])
+    expect(count(state("flights")) == 1 && state("carried")[0].anchor == "tile")
+    handle("frame", args: [0.14, ["a": ["x": 300, "y": 300, "side": 136, "angle": 0.4, "opacity": 1]], [40, 30, 336, 200], nil])
+    expect(state("faces")[0].x == 300 && state("faces")[0].border == 0 && state("faces")[0].opacity < 1)
+    handle("frame", args: [0.24, ["a": ["x": 300, "y": 300, "side": 136, "angle": 0.4, "opacity": 1]], [40, 30, 336, 200], nil])
+    expectEvent("done", count: 1)
+    expectEvent("contact", count: 0)
+    expect(count(state("flights")) == 0)
+}

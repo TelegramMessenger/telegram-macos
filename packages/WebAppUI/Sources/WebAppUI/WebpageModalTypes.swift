@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -31,7 +31,7 @@ public struct WebpageModalState: Equatable {
     public var isBackButton: Bool = false
     public var needConfirmation: Bool = false
     public var isLoading: Bool = false
-    public var favicon: NSImage? = nil
+    public var favicon: LoomPixelImage? = nil
     public var error: RequestWebViewError? = nil
     public var isSite: Bool = false
     public var title: String? = nil
@@ -41,7 +41,7 @@ public struct WebpageModalState: Equatable {
     public var main: ButtonState?
     public var secondary: ButtonState?
 
-    public init(backgroundColor: String? = nil, headerColor: String? = nil, headerColorKey: String? = nil, bottomBarColor: String? = nil, hasSettings: Bool = false, isBackButton: Bool = false, needConfirmation: Bool = false, isLoading: Bool = false, favicon: NSImage? = nil, error: RequestWebViewError? = nil, isSite: Bool = false, title: String? = nil, url: String? = nil, subtitle: String? = nil, peer: EnginePeer? = nil, main: ButtonState? = nil, secondary: ButtonState? = nil) {
+    public init(backgroundColor: String? = nil, headerColor: String? = nil, headerColorKey: String? = nil, bottomBarColor: String? = nil, hasSettings: Bool = false, isBackButton: Bool = false, needConfirmation: Bool = false, isLoading: Bool = false, favicon: LoomPixelImage? = nil, error: RequestWebViewError? = nil, isSite: Bool = false, title: String? = nil, url: String? = nil, subtitle: String? = nil, peer: EnginePeer? = nil, main: ButtonState? = nil, secondary: ButtonState? = nil) {
         self.backgroundColor = backgroundColor; self.headerColor = headerColor; self.headerColorKey = headerColorKey; self.bottomBarColor = bottomBarColor
         self.hasSettings = hasSettings; self.isBackButton = isBackButton; self.needConfirmation = needConfirmation; self.isLoading = isLoading
         self.favicon = favicon; self.error = error; self.isSite = isSite; self.title = title
@@ -78,7 +78,4 @@ enum WebpageModalRequestData {
 }
 
 public extension WebpageModalState {
-    var faviconImage: CGImage? {
-        favicon?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-    }
 }

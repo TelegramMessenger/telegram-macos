@@ -94,12 +94,12 @@ enum PeerInfoEditPageRuntime {
     }
 }
 
-final class EntryTestContext: AccountContextProtocol, SharedAccountContextProtocol {
+class EntryTestContext: AccountContextProtocol, SharedAccountContextProtocol {
     var sharedContext: EntryTestContext { self }
     var account: Account { fatalError() }
     private let testWindow: Window?
     private let fixturePeerId: PeerId?
-    var window: Window { testWindow! }
+    var hostWindow: PlatformWindow { testWindow! }
     init(window: Window? = nil, fixturePeerId: PeerId? = nil) { self.testWindow = window; self.fixturePeerId = fixturePeerId }
     var engine: TelegramEngine { fatalError() }
     var peerId: PeerId { fixturePeerId! }
@@ -172,5 +172,5 @@ final class EntryTestContext: AccountContextProtocol, SharedAccountContextProtoc
     func dropCrossCall() { fatalError() }
     func endCurrentCall() -> Signal<Bool, NoError> { fatalError() }
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { fatalError() }
-    func updateStatusBarImage(_ image: NSImage?) -> Void { fatalError() }
+    func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) { fatalError() }
 }

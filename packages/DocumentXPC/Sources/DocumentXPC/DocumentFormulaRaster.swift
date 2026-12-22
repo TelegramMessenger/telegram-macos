@@ -27,12 +27,12 @@ public struct DocumentFormulaRaster: Codable {
         public let descent: CGFloat
     }
 
-    public func presentation(fontSize: CGFloat, color: NSColor) -> Presentation? {
+    public func presentation(fontSize: CGFloat, color: CGColor) -> Presentation? {
         guard isValid, fontSize.isFinite, (1...256).contains(fontSize), let mask = image.makeImage(),
               let canvas = CGContext(data: nil, width: mask.width, height: mask.height, bitsPerComponent: 8, bytesPerRow: mask.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let rect = CGRect(x: 0, y: 0, width: mask.width, height: mask.height)
         canvas.clip(to: rect, mask: mask)
-        canvas.setFillColor(color.cgColor)
+        canvas.setFillColor(color)
         canvas.fill(rect)
         guard let pixels = canvas.makeImage() else { return nil }
         let scale = fontSize * 1.12 / CGFloat(self.fontSize)

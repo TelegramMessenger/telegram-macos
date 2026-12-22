@@ -25,14 +25,7 @@ test "release builds hide network simulations" {
 
 test "only debug builds offer the speed limit simulator" {
     scenario("debug")
+    expect(!element("simulateSIMFreeze").exists && !element("simulateSIMLimit").exists)
     tap("simulateSpeedLimit")
     expectCall("developer.set", args: ["simulateSpeedLimit", true])
-}
-
-test "only debug builds can simulate SIM binding" {
-    scenario("debug")
-    tap("simulateSIMLimit")
-    expectCall("developer.set", args: ["simulateSIMLimit", true])
-    tap("simulateSIMFreeze")
-    expectCall("developer.set", args: ["simulateSIMFreeze", true])
 }

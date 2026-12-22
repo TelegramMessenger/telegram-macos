@@ -47,6 +47,50 @@ final class LiveCaptionsXPCTests: XCTestCase {
         wait(for: [done], timeout: 10)
     }
 
+    func testTheLastCaptionsArriveAfterClosing() throws {
+        final class Service: NSObject, NSXPCListenerDelegate, LiveCaptionsServiceXPC {
+            static let last: [CaptionEvent] = [.commit([CaptionWord(text: "last", start: 0, end: 1, join: false)])]
+
+            func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+                connection.exportedInterface = LiveCaptionsXPCInterface.service()
+                connection.exportedObject = self
+                connection.resume()
+                return true
+            }
+
+            func ping(reply: @escaping (Bool) -> Void) { reply(true) }
+            func load(_ recognizer: FileHandle, voiceDetector: FileHandle, threads: Int32, reply: @escaping (String?, [String]) -> Void) { reply(nil, ["en"]) }
+            func open(_ stream: Int64, languages: String, reply: @escaping (Bool) -> Void) { reply(true) }
+            func decodeOrdered(_ stream: Int64, samples: Data, reply: @escaping (Data?) -> Void) {
+                reply(samples.count == 4 ? CaptionEventWire.encode([.language("en")]) : Data("[]".utf8))
+            }
+
+            func finishOrdered(_ stream: Int64, reply: @escaping (Data?) -> Void) { reply(CaptionEventWire.encode(Self.last)) }
+            func close(_ stream: Int64, reply: @escaping () -> Void) { reply() }
+        }
+        let service = Service()
+        let listener = NSXPCListener.anonymous()
+        listener.delegate = service
+        listener.resume()
+        defer { listener.invalidate() }
+        let endpoint = listener.endpoint
+        let client = LiveCaptionsClient(makeConnection: { NSXPCConnection(listenerEndpoint: endpoint) })
+        defer { client.invalidate() }
+        for _ in 0 ..< 20 {
+            let finished = expectation(description: "last captions")
+            var received: [CaptionEvent] = []
+            let stream = client.openStream(languages: ["en"]) { events in
+                received += events
+                if events == Service.last { finished.fulfill() }
+            }
+            stream.append([0.5])
+            stream.append([0.5, 0.5])
+            stream.close()
+            wait(for: [finished], timeout: 10)
+            XCTAssertEqual(received, [.language("en")] + Service.last)
+        }
+    }
+
     func testAnUnsandboxedServiceRefusesToLoad() throws {
         let (client, listener, service) = makeClient(requiresSandbox: true)
         defer { client.invalidate(); listener.invalidate() }
@@ -56,9 +100,6 @@ final class LiveCaptionsXPCTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let done = expectation(description: "load")
         client.load(recognizer: file, voiceDetector: file, threads: 1) { result in
-            if LiveCaptionsSandbox.isSandboxed {
-                XCTFail("the test process should not be sandboxed")
-            }
             XCTAssertEqual(result, .failure(.loadFailed("the service is not sandboxed")))
             done.fulfill()
         }

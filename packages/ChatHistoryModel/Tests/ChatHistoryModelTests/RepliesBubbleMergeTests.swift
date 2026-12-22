@@ -6,19 +6,17 @@ import TelegramUtils
 @testable import ChatHistoryModel
 
 final class RepliesBubbleMergeTests: XCTestCase {
+    override class func setUp() { ChatHistoryModelHooks.install(.placeholder) }
     private let accountPeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
     private let discussionGroup = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2000))
     private let repliesPeer = repliesPeerId
     private let channelPeer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3000))
-
     private func user(_ id: Int64, _ name: String) -> TelegramUser {
         TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
-
     private func group(_ id: PeerId, _ title: String) -> TelegramChannel {
         TelegramChannel(id: id, accessHash: nil, title: title, username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
-
     private func message(peerId: PeerId, author: Peer?, forwardAuthor: Peer?, timestamp: Int32, sourcePeerId: PeerId?) -> Message {
         var peers: [PeerId: Peer] = [peerId: peerId == channelPeer ? group(peerId, "Channel") : user(peerId.id._internalGetInt64Value(), "Chat")]
         for peer in [author, forwardAuthor] {
@@ -37,14 +35,12 @@ final class RepliesBubbleMergeTests: XCTestCase {
         }
         return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 10), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: forwardInfo, author: author, text: "comment", attributes: attributes, media: [], peers: SimpleDictionary(peers), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
-
     private func ownMessage(_ id: Int32, timestamp: Int32, media: [Media]) -> Message {
         let chat = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(500))
         let me = user(100, "Me")
         let peers: [PeerId: Peer] = [chat: user(500, "Chat"), me.id: me]
         return Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: me, text: "", attributes: [], media: media, peers: SimpleDictionary(peers), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
-
     func testSkinRuleGroupsRoundVideosAndLongerPausesByAuthorAndTime() {
         let round = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 3), partialReference: nil, resource: LocalFileMediaResource(fileId: 3), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 10, attributes: [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
         let text = ownMessage(1, timestamp: 1000, media: [])

@@ -11,7 +11,7 @@ component BubbleBackdrop(b, m = null) {
 
 func deliveryCheckScale(ins, previous, key) = !ins && previous && !previous[key] ? [0.1, 1] : []
 
-component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil, fk = nil) {
+component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil, fk = nil, now = 0) {
     ZStack(alignment: .topLeading) {
         if !b.list && !b.hosted && !(b.x5 && b.x5[0].k == "tornBackdrop") {
             BubblePaint(b: b, m: upd, fk: fk, selected: x != nil && x.ck != nil && x.ck.s == true)
@@ -25,7 +25,7 @@ component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil
                 ChromeBox(x: x, m: upd)
             }
             for e in b.x5 ?? [] key e.i {
-                RichElement(e: e, t: b.x5t, tk: tk)
+                RichElement(e: e, t: b.x5t, tk: tk, now: now)
             }
             if x && (x.qh || x.sp) {
                 DrawnSelection(x: x)

@@ -230,15 +230,15 @@ enum LoomDebugEditor {
     }
 
     private static func openAssistant(studio: AssistantStudio, projectID: String?) {
-        let window = StudioWorkbench.present(studio: studio, model: {
-            makeAssistantModel()
-        }, configure: { workbench in
+        let items = StudioWorkbench.browserItems(studio: studio) { id in
+            let workbench = StudioWorkbench(studio: studio, model: makeAssistantModel(), projectID: id)
             DispatchQueue.main.async {
-                if let editor = workbench.editor {
-                    activeWorkbenches.setObject(workbench, forKey: editor)
-                }
+                if let editor = workbench.editor { activeWorkbenches.setObject(workbench, forKey: editor) }
             }
-        }, selecting: projectID)
+            return workbench
+        }
+        let window = LoomEditorBrowserWindow.present(title: "Developer", items: items, selected: StudioWorkbench.selectedItem(in: items, projectID: projectID),
+                                                     autosaveName: "LoomAssistantWorkbench", warmCapacity: 2)
         DispatchQueue.main.async {
             if let editor = editorView(in: window), let target = editor.assistantDefaultContextTarget() {
                 _ = openFloatingAssistant(for: editor, target: target, workbench: activeWorkbenches.object(forKey: editor))

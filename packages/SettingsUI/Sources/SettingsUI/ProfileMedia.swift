@@ -1,4 +1,3 @@
-import AppKit
 import LoomTelegramAPI
 import FeatureNavigation
 import FoundationUtils
@@ -24,17 +23,18 @@ public func editAccountUpdateBirthday(_ date: Date, context: any AccountContextP
         SettingsNotices.show("toast", ["birthdaySaved"], context: context)
     })
 }
-public final class ProfileMedia {
-    static func configuration(_ context: any AccountContextProtocol) -> LoomScreenConfiguration {
-        let media = ProfileMedia(context: context)
-        return LoomScreenConfiguration(images: media.picked, configure: { controller in
-            guard let screen = controller as? LoomScreenController else { return }
-            _ = screen.hostObject("profile.media") { media }
-            if LoomSkinHost.token("accountInfoLayout", screen: screen.screenId ?? "settings.editAccountInfo") == 1 {
-                attachAccountPicker(context, screen: screen, images: media.picked)
-            }
-        })
+public final class ProfileMedia: LoomBoundLibrary {
+    public convenience init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        self.init(context: context)
     }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = picked }
+
+    public func attach(_ screen: LoomScreenController) {
+        if LoomSkinHost.token("accountInfoLayout", screen: "settings.editAccountInfo") == 1 { attachAccountPicker(context, screen: screen, images: picked) }
+    }
+
     public static func observe(_ call: LoomCall, data: Signal<(TelegramUser?, CachedUserData?, EnginePeer?), NoError>, update: @escaping (Value) -> Void) -> () -> Void {
         guard let media: ProfileMedia = call.ownerScreen?.hostObject("profile.media") else { return {} }
         let disposable = media.observe(data).start(next: update)
@@ -77,21 +77,16 @@ public final class ProfileMedia {
         case .pickBirthday:
             guard let (window, canPresent) = presentation(call), canPresent() else { return }
             let current = birthday?.dateForPicker ?? Date()
-            let select: (Date) -> Void = { date in
-                guard canPresent() else { return }
-                call.send("birthdayPicked", [.int(Int(date.timeIntervalSince1970))])
+            let anchored = fallbackUpload == nil
+            let source: LoomModalSource = anchored ? call.ownerScreen?.loomView.map { .element("birthday", in: $0) } ?? .automatic : .automatic
+            LoomScreens.open("calendar.picker", context: context, state: ["initialDate": .int(Int(current.timeIntervalSince1970)),
+                "lowYear": 1900, "canBeNoYear": true, "height": 310], window: window, source: source, onClose: { [weak window] in
+                guard anchored, canPresent(), let window else { return }
+                call.send("birthdayClosed", [.bool(LoomModals.blocksContent(in: window))])
+            }) { result in
+                guard result.asInt != nil else { return }
+                DispatchQueue.main.async { if canPresent() { call.send("birthdayPicked", [result]) } }
             }
-            guard let calendar = (AppActions.perform(.featureMakeCalendarController, context, (current, 1900, true, 310, select)) ?? nil) as? LoomScreenModal else { return }
-            var source = LoomModalSource.automatic
-            if fallbackUpload == nil {
-                if let view = call.ownerScreen?.loomView { source = .element("birthday", in: view) }
-                calendar.screen.onClose = { [weak window, previous = calendar.screen.onClose] in
-                    previous?()
-                    guard canPresent(), let window else { return }
-                    call.send("birthdayClosed", [.bool(LoomModals.blocksContent(in: window))])
-                }
-            }
-            LoomScreens.present(calendar, for: window, source: source)
         }
     }
 
@@ -203,7 +198,7 @@ public final class ProfileMedia {
         if kind == "file" {
             guard let selected = acquisition.start(canPresent: canPresent, selected: { [weak self] (paths: [String]?) in
                 guard let self, let path = paths?.first,
-                      let decoded = self.acquisition.start(canPresent: canPresent, selected: { [weak self] (image: NSImage?) in
+                      let decoded = self.acquisition.start(canPresent: canPresent, selected: { [weak self] (image: CGImage?) in
                     guard let self else { return }
                     if let image {
                         self.updatePhoto(.single(image), window: window, canPresent: canPresent)
@@ -242,29 +237,25 @@ public final class ProfileMedia {
         upload.set(.single(value))
     }
 
-    private func updatePhoto(_ image: Signal<NSImage, NoError>, window: Window, canPresent: @escaping () -> Bool) {
+    private func updatePhoto(_ image: Signal<LoomPixelImage, NoError>, window: Window, canPresent: @escaping () -> Bool) {
         startUpload { [context, weak self] isCurrent in
             image |> take(1) |> mapToSignal { image in
                 putToTemp(image: image, compress: true) |> take(1)
             } |> mapToSignal { path in
                 isolatedImageSignal(URL(fileURLWithPath: path)) |> map { (path, $0) }
             } |> deliverOnMainQueue |> mapToSignal { path, image -> Signal<URL, NoError> in
-                guard isCurrent(), canPresent(), let image = image?._cgImage else { return .complete() }
+                guard isCurrent(), canPresent(), let image else { return .complete() }
                 return Signal { subscriber in
                     let active = Atomic(value: true)
-                    guard let controller = LoomScreens.modal("avatar.editimage", context: context, state: ["avatar": true],
-                        native: ["url": URL(fileURLWithPath: path), "image": image, "apply": { (url: URL, _: (any Equatable)?) in
-                        guard active.swap(false) else { return }
-                        subscriber.putNext(url)
-                        subscriber.putCompletion()
-                    }, "close": {
-                        guard active.swap(false) else { return }
-                        subscriber.putCompletion()
-                    }]) else {
-                        subscriber.putCompletion()
-                        return EmptyDisposable
-                    }
-                    LoomScreens.present(controller, for: window, style: .alert)
+                    let editor = LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true],
+                        native: ["url": URL(fileURLWithPath: path), "image": image], window: window, style: .alert, onClose: {
+                            if active.swap(false) { subscriber.putCompletion() }
+                        }) { result in
+                            guard let url = result.fileURL, active.swap(false) else { return }
+                            subscriber.putNext(url)
+                            subscriber.putCompletion()
+                        }
+                    guard editor != nil else { subscriber.putCompletion(); return EmptyDisposable }
                     return ActionDisposable {
                         _ = active.swap(false)
                     }
@@ -283,7 +274,7 @@ public final class ProfileMedia {
         }
     }
 
-    private func updateVideo(_ signal: Signal<(SettingsAvatarVideoState, NSImage?), NoError>) {
+    private func updateVideo(_ signal: Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) {
         startUpload { [context, weak self] isCurrent in
             signal
             |> deliverOnMainQueue
@@ -300,12 +291,12 @@ public final class ProfileMedia {
                 case .error:
                     return .fail(.generic)
                 case .start:
-                    self?.setUpload(Upload(progress: 0, image: image?._cgImage, stage: "converting"))
+                    self?.setUpload(Upload(progress: 0, image: image, stage: "converting"))
                     return .single(.progress(0))
                 case let .progress(value):
                     return .single(.progress(value))
                 case let .complete(thumb, video, keyFrame):
-                    self?.setUpload(Upload(progress: 0, image: self?.currentUpload?.image ?? image?._cgImage, stage: "video"))
+                    self?.setUpload(Upload(progress: 0, image: self?.currentUpload?.image ?? image, stage: "video"))
                     let thumbResource = LocalFileReferenceMediaResource(localFilePath: thumb, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: true)
                     let videoResource = LocalFileReferenceMediaResource(localFilePath: video, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: true)
                     if self?.fallbackUpload != nil {

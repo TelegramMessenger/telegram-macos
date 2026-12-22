@@ -1,3 +1,4 @@
+@_exported import ModelPreviewPolicy
 import Foundation
 import LoomPayloadTransport
 
@@ -10,10 +11,10 @@ import LoomPayloadTransport
 public enum ModelPreviewServiceInterface {
     public static let bundleName = "ModelPreviewService.xpc"
     public static let serviceTimeout: TimeInterval = 20
-    public static let maximumRequests = 8
-    public static let maximumReplyBytesPerRequest = 128 << 20
-    public static let maximumReplyBytes = 256 << 20
-    public static let maximumErrorBytes = 4096
+    public static let maximumRequests = ModelPreviewAdmission.maximumRequests
+    public static let maximumReplyBytesPerRequest = ModelPreviewAdmission.maximumReplyBytesPerRequest
+    public static let maximumReplyBytes = ModelPreviewAdmission.maximumReplyBytes
+    public static let maximumErrorBytes = ModelPreviewAdmission.maximumErrorBytes
     public enum Policy: Int32 { case standard = 1, plugin = 2 }
     public static let clientTimeout: TimeInterval = 30
 

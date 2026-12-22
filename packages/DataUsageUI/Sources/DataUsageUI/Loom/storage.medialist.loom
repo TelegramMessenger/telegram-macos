@@ -4,6 +4,7 @@ meta background = "clear"
 meta widthState = "width"
 meta priority = "medium"
 meta liftsContentOverMedia = true
+requires account
 
 import storageMedia
 import media

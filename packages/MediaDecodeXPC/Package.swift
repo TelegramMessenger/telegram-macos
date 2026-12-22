@@ -2,6 +2,31 @@
 import PackageDescription
 import Foundation
 
+#if os(Windows)
+let package = Package(
+    name: "MediaDecodeXPC",
+    products: [.library(name: "MediaDecodeXPC", targets: ["MediaDecodeXPC"])],
+    targets: [
+        .target(name: "MediaDecodeValidation"),
+        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation"], exclude: [
+            "MediaDecodeClient.swift", "MediaDecodeFailurePolicy.swift",
+            "MediaDecodeImages.swift", "MediaDecodeMetadata.swift", "MediaDecodePixels.swift",
+            "MediaDecodeProtocol.swift", "MediaDecodeStandby.swift"
+        ]),
+        .target(name: "MediaDecodeServer", exclude: [
+            "MediaDecodeAssetReader.swift", "MediaDecodeMetadataProbe.swift", "MediaDecodeResources.swift",
+            "MediaDecodeService.swift", "MediaDecodeServiceActivity.swift", "MediaDecodeThumbnail.swift",
+            "MediaDecodeTimingProbe.swift", "MediaDecodeWatchdog.swift"
+        ]),
+        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer"], exclude: [
+            "MediaDecodeAdmissionTests.swift", "MediaDecodeAssetTests.swift", "MediaDecodeAudioTests.swift",
+            "MediaDecodeBoardTests.swift", "MediaDecodeCancellationTests.swift", "MediaDecodeClientTests.swift",
+            "MediaDecodeThumbnailTests.swift", "MediaDecodeValidationTests.swift", "MediaDecodeVideoColorTests.swift",
+            "MediaDecodeWatchdogTests.swift", "Support.swift"
+        ])
+    ]
+)
+#else
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let libraries = ["FFmpeg/build/ffmpeg/lib", "libvpx/build/libvpx/lib", "libopus/build/libopus/lib", "dav1d/build/dav1d/lib"]
 
@@ -25,7 +50,8 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../HLSPlayback"),
-        .package(name: "BoundedInflate", path: "../BoundedInflate")
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "PlatformMac", path: "../PlatformMac")
     ],
     targets: [
         .target(name: "MediaDecodeValidation"),
@@ -33,9 +59,11 @@ let package = Package(
         .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("CoreVideo"), .linkedFramework("CoreMedia"), .linkedFramework("Accelerate"), .linkedFramework("CoreImage"), .linkedFramework("VideoToolbox")]),
         .target(name: "MediaDecodeSession", cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),
         .target(name: "MediaDecodeFFmpeg", dependencies: ["MediaDecodeSession", "MediaDecodeTransport"], cSettings: ffmpegCSettings),
-        .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("Security"), .linkedFramework("CoreImage")]),
+        .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "ServiceSandbox", package: "PlatformMac")], linkerSettings: [.linkedFramework("CoreImage")]),
         .executableTarget(name: "MediaDecodeServiceRunner", dependencies: ["MediaDecodeServer"], swiftSettings: [.unsafeFlags(["-Xfrontend", "-disable-reflection-metadata"])]),
+        .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
         .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation"]),
         .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate")])
     ]
 )
+#endif

@@ -1,10 +1,10 @@
 import Foundation
 import IOSurface
-import Security
 import Vision
 import Darwin
 import DocumentXPC
-import DocumentTextCore
+import DocumentImportCore
+import ServiceSandbox
 
 private final class DocumentAdmission {
     private let lock = NSLock()
@@ -74,7 +74,7 @@ public final class DocumentService: NSObject, NSXPCListenerDelegate {
         exitWorkItem = nil
         connections[key] = connection
         lock.unlock()
-        let session = DocumentSession(sandboxed: !requiresSandbox || DocumentSandbox.isSandboxed, connection: connection)
+        let session = DocumentSession(sandboxed: !requiresSandbox || ServiceSandbox.isActive, connection: connection)
         connection.exportedInterface = DocumentLimits.interface()
         connection.exportedObject = session
         connection.remoteObjectInterface = DocumentLimits.progressInterface()
@@ -375,20 +375,19 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
         let lockdown = DocumentMarkdownLockdown(imageWithAlt: imageWithAlt, image: image)
         guard !data.isEmpty, data.count <= DocumentTextPolicy.maximumInputBytes, lockdown.isValid else { reply(nil); return }
         perform(request: request, reply: reply) {
-            DocumentInlineMarkdownParser.parse(data: data, arriving: arriving, lockdown: lockdown).flatMap { DocumentWire.encode($0) }
+            DocumentImporter.inlineMarkdown(data, format: arriving ? .streamingMarkdown : .inlineMarkdown, lockdown: lockdown).flatMap { DocumentWire.encode($0) }
         }
     }
 
     func importText(_ data: Data, request: Int64, format: Int32, reply: @escaping (Data?) -> Void) {
-        guard !data.isEmpty, data.count <= DocumentLimits.maximumRichTextBytes, let format = DocumentTextFormat(rawValue: format) else { reply(nil); return }
-        guard !format.isSanitized || data.count <= DocumentTextPolicy.maximumInputBytes else { reply(nil); return }
+        guard !data.isEmpty, let format = DocumentTextFormat(rawValue: format), data.count <= format.maximumBytes else { reply(nil); return }
         perform(request: request, main: format.sourceFormat == .html, reply: reply) {
             if format == .preparedMarkdown {
                 guard #available(macOS 12.0, *) else { return nil }
                 return DocumentParser.importPreparedMarkdown(data: data).flatMap { DocumentWire.encode($0) }
             }
-            if format == .inlineMarkdown || format == .streamingMarkdown || format == .outgoingMarkdown {
-                return DocumentInlineMarkdownParser.parse(data: data, arriving: format == .streamingMarkdown, display: format != .outgoingMarkdown).flatMap { DocumentWire.encode($0) }
+            if format.isInlineMarkdown {
+                return DocumentImporter.inlineMarkdown(data, format: format).flatMap { DocumentWire.encode($0) }
             }
             if format.sourceFormat == .markdown {
                 guard #available(macOS 12.0, *) else { return nil }
@@ -476,16 +475,6 @@ final class DocumentSession: NSObject, DocumentServiceXPC {
     func recognize(request: Int64, reply: @escaping (Data?) -> Void, body: @escaping () -> Data?) {
         perform(request: request, empty: nil, reply: reply, body: body)
     }
-}
-
-enum DocumentSandbox {
-    static let isSandboxed: Bool = {
-        guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil), (value as? Bool) == true,
-              ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil,
-              let entry = getpwuid(getuid()), let home = entry.pointee.pw_dir else { return false }
-        if let directory = opendir(home) { closedir(directory); return false }
-        return true
-    }()
 }
 
 private func cancelVisionRequests(_ requests: [VNRequest]) {

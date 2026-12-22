@@ -126,10 +126,11 @@ public final class WindowsAppearanceCenter {
     ) {
         self.source = source
         self.deliver = deliver
-        self.state = WindowsAppearanceState(source.currentSettings())
+        self.state = WindowsAppearanceState(WindowsSystemSettingsSnapshot())
         self.observation = source.observeChanges { [weak self] in
             self?.refresh()
         }
+        self.refresh()
     }
 
     deinit {

@@ -5,7 +5,7 @@ import LoomUI
 import Postbox
 import TelegramContext
 import TelegramCore
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import TelegramTheme
 import TelegramUtils
 

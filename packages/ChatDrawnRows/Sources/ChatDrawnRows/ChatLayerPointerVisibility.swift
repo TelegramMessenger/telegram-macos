@@ -1,9 +1,7 @@
-import Cocoa
+import Foundation
+import PlatformServices
 
-public func chatLayerPointerIsExposed(_ view: NSView, at point: NSPoint) -> Bool {
-    guard !view.isHiddenOrHasHiddenAncestor, let contentView = view.window?.contentView,
-          let hit = contentView.hitTest(view.convert(point, to: contentView.superview)) else {
-        return false
-    }
-    return hit === view || hit.isDescendant(of: view)
+public func chatLayerPointerIsExposed(_ view: PlatformHost, at point: CGPoint) -> Bool {
+    guard !view.isConcealed, let window = view.hostWindow, let hit = window.host(at: view.point(point, toHost: nil)) else { return false }
+    return hit.isWithin(view)
 }

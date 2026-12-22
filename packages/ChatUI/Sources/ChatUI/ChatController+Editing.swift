@@ -2,23 +2,10 @@ import ChatModeTypes
 
 extension ChatController {
     func findAndSetEditableMessage() -> Bool {
-        if self.previousView.with({ $0?.originalView?.laterId == nil }) {
-            
-            var edited: Bool = false
-            genericView.history.enumerateVisibleItems(with: { item in
-                guard let item = item as? ChatHistoryMessageRow else {
-                    return true
-                }
-                let message = item.messages.count > 1 ? item.messages.first(where: { !$0.text.isEmpty }) ?? item.messages.first : item.message
-                if let message, canEditMessage(message, chatInteraction: chatInteraction, context: context) {
-                    chatInteraction.beginEditingMessage(message)
-                    edited = true
-                    return false
-                }
-                return true
-            })
-            return edited
-        }
-        return false
+        guard historyView?.originalView?.laterId == nil else { return false }
+        let messages = historyMessages().compactMap { row in row.messages.count > 1 ? row.messages.first { !$0.text.isEmpty } ?? row.messages.first : row.message }
+        guard let message = messages.first(where: { canEditMessage($0, chatInteraction: chatInteraction, context: context) }) else { return false }
+        chatInteraction.beginEditingMessage(message)
+        return true
     }
 }

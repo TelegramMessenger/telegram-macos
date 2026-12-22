@@ -1,11 +1,16 @@
 title "Telegram.PrivacyAndSecurityViewController"
 meta analytics = "settings.privacy"
 meta commandBackKeyPassThrough = true
+meta host = "SettingsUI.AccountPrivacySession"
+requires account
 
 import globalAutoremove
 import account
+import app
 import archive
+import dataStorage
 import ui
+import dates from "telegram:dates"
 
 state data = nil from account.privacyState()
 state defaultTimer = nil from globalAutoremove.current()
@@ -13,6 +18,7 @@ state archiveState = nil from archive.settings()
 state archiveAvailable = false from account.config("autoarchive_setting_available")
 state premium = false from account.isPremium()
 state archiveTouched = false
+state locale = nil from app.locale()
 state focus = ""
 state busy = ""
 state secretChoice = nil
@@ -129,15 +135,26 @@ func shimmerWidth(id) = ["phoneNumber": 74, "presence": 68, "groupInvitations": 
 func archiveOn() = archiveState.automaticallyArchiveAndMuteNonContacts ?? false
 func showArchive() = archiveAvailable == true || premium || archiveOn() || archiveTouched
 
+func setSensitive(on) {
+    let outcome = await dataStorage.setSensitive(on, false)
+    if outcome.kind == "done" { sensitiveChoice = on }
+    else if outcome.kind == "verifyAgain" { ui.toast(l10n("DataAndStorage.VerifyAgain.Error", dates.mediumDate(outcome.until, outcome.now, outcome.dates ?? locale.dates))) }
+    else if outcome.kind == "verify" { ui.open("account.verifyage", ["country": outcome.country ?? ""], "modal") }
+    else if outcome.kind == "confirm" {
+        let confirmed = await ui.confirm(l10n("DataAndStorage.SensitiveContent.Confirm.Header"), l10n("DataAndStorage.SensitiveContent.Confirm.Text"), l10n("DataAndStorage.SensitiveContent.Confirm.Ok"))
+        if confirmed {
+            await dataStorage.setSensitive(true, true)
+            sensitiveChoice = true
+        }
+    }
+}
+
 on toggle(id) {
     if id == "archiveAndMute" && groupedSecurity && showArchive() && archiveState != nil {
         archiveTouched = true
         archive.set("automaticallyArchiveAndMuteNonContacts", !archiveOn())
     }
-    if id == "sensitive" {
-        sensitiveChoice = !sensitiveOn()
-        account.setSensitiveContent(sensitiveChoice)
-    }
+    if id == "sensitive" { setSensitive(!sensitiveOn()) }
     if id == "topPeers" && data.loaded {
         if data.suggestions {
             ui.confirm("suggestionsOff", nil, l10n("Suggest.Frequent.Contacts.Alert"))

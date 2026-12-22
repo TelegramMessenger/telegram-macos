@@ -1,5 +1,6 @@
 import XCTest
-import AppKit
+import Colors
+import PlatformServices
 @testable import ColorPalette
 @testable import PlatformServices
 
@@ -9,57 +10,55 @@ final class PaletteGoldenTests: XCTestCase {
     private static let builtins: [ColorPalette] = [whitePalette, nightAccentPalette, dayClassicPalette, darkPalette, monochromePalette, monochromeDarkPalette]
 
     private static let extraAccents: [(name: String, color: PaletteAccentColor)] = [
-        ("violet", PaletteAccentColor(NSColor(rgb: 0x6341b0))),
-        ("violet-light-dark", PaletteAccentColor(NSColor(rgb: 0x6341b0), [NSColor(rgb: 0xf8ebe3), NSColor(rgb: 0x191931)])),
-        ("violet-dark-light", PaletteAccentColor(NSColor(rgb: 0x6341b0), [NSColor(rgb: 0x191931), NSColor(rgb: 0xf8ebe3)])),
-        ("yellow-single", PaletteAccentColor(NSColor(rgb: 0xffd60a), [NSColor(rgb: 0xf8ebe3)])),
-        ("srgb-pink", PaletteAccentColor(NSColor(srgbRed: 0.9, green: 0.3, blue: 0.4, alpha: 1))),
-        ("black", PaletteAccentColor(NSColor(rgb: 0x000000))),
-        ("white", PaletteAccentColor(NSColor(rgb: 0xffffff))),
+        ("violet", PaletteAccentColor(PlatformColor(rgb: 0x6341b0))),
+        ("violet-light-dark", PaletteAccentColor(PlatformColor(rgb: 0x6341b0), [PlatformColor(rgb: 0xf8ebe3), PlatformColor(rgb: 0x191931)])),
+        ("violet-dark-light", PaletteAccentColor(PlatformColor(rgb: 0x6341b0), [PlatformColor(rgb: 0x191931), PlatformColor(rgb: 0xf8ebe3)])),
+        ("yellow-single", PaletteAccentColor(PlatformColor(rgb: 0xffd60a), [PlatformColor(rgb: 0xf8ebe3)])),
+        ("srgb-pink", PaletteAccentColor(PlatformColor(red: 0.9, green: 0.3, blue: 0.4, alpha: 1))),
+        ("black", PaletteAccentColor(PlatformColor(rgb: 0x000000))),
+        ("white", PaletteAccentColor(PlatformColor(rgb: 0xffffff))),
     ]
 
-    private static let importCases: [(name: String, colors: [String: NSColor], outgoing: [NSColor])] = [
+    private static let importCases: [(name: String, colors: [String: PlatformColor], outgoing: [PlatformColor])] = [
         ("partial", [
-            "text": NSColor(rgb: 0x123456),
-            "grayTransparent": NSColor(rgb: 0x445566, alpha: 0.2),
-            "listBackground": NSColor(rgb: 0x223344, alpha: 0.3),
-            "blueIcon": NSColor(rgb: 0x334455),
-            "blueIconBubble_incoming": NSColor(rgb: 0x556677),
-            "bubbleBackgroundTop_outgoing": NSColor(rgb: 0x112233),
-            "bubbleBackgroundBottom_outgoing": NSColor(rgb: 0x445566),
+            "text": PlatformColor(rgb: 0x123456),
+            "grayTransparent": PlatformColor(rgb: 0x445566, alpha: 0.2),
+            "listBackground": PlatformColor(rgb: 0x223344, alpha: 0.3),
+            "blueIcon": PlatformColor(rgb: 0x334455),
+            "blueIconBubble_incoming": PlatformColor(rgb: 0x556677),
+            "bubbleBackgroundTop_outgoing": PlatformColor(rgb: 0x112233),
+            "bubbleBackgroundBottom_outgoing": PlatformColor(rgb: 0x445566),
         ], []),
         ("explicit-outgoing", [
-            "bubbleBackgroundTop_outgoing": NSColor(rgb: 0x112233),
-            "accentIcon": NSColor(rgb: 0x010203),
-            "blueIcon": NSColor(rgb: 0x040506),
-        ], [NSColor(rgb: 0xaabbcc), NSColor(rgb: 0xddeeff, alpha: 0.5)]),
+            "bubbleBackgroundTop_outgoing": PlatformColor(rgb: 0x112233),
+            "accentIcon": PlatformColor(rgb: 0x010203),
+            "blueIcon": PlatformColor(rgb: 0x040506),
+        ], [PlatformColor(rgb: 0xaabbcc), PlatformColor(rgb: 0xddeeff, alpha: 0.5)]),
         ("too-close", [
-            "background": NSColor(rgb: 0x202020),
-            "text": NSColor(rgb: 0x202020),
-            "link": NSColor(rgb: 0x202021),
-            "accent": NSColor(rgb: 0x202020),
-            "grayText": NSColor(rgb: 0x212121),
-            "accentSelect": NSColor(rgb: 0x202020, alpha: 0.4),
-            "bubbleBackground_incoming": NSColor(rgb: 0xffffff),
-            "textBubble_incoming": NSColor(rgb: 0xffffff),
-            "textBubble_outgoing": NSColor(rgb: 0xfefefe),
-            "grayIconBubble_outgoing": NSColor(rgb: 0xffffff, alpha: 0.3),
-        ], [NSColor(rgb: 0xffffff)]),
+            "background": PlatformColor(rgb: 0x202020),
+            "text": PlatformColor(rgb: 0x202020),
+            "link": PlatformColor(rgb: 0x202021),
+            "accent": PlatformColor(rgb: 0x202020),
+            "grayText": PlatformColor(rgb: 0x212121),
+            "accentSelect": PlatformColor(rgb: 0x202020, alpha: 0.4),
+            "bubbleBackground_incoming": PlatformColor(rgb: 0xffffff),
+            "textBubble_incoming": PlatformColor(rgb: 0xffffff),
+            "textBubble_outgoing": PlatformColor(rgb: 0xfefefe),
+            "grayIconBubble_outgoing": PlatformColor(rgb: 0xffffff, alpha: 0.3),
+        ], [PlatformColor(rgb: 0xffffff)]),
         ("empty", [:], []),
     ]
 
-    static func describe(_ color: NSColor) -> String {
-        guard color.type == .componentBased, color.colorSpace.colorSpaceModel == .rgb else {
-            return "\(color)"
-        }
-        return "\(color.colorSpaceName.rawValue) \(Double(color.redComponent)) \(Double(color.greenComponent)) \(Double(color.blueComponent)) \(Double(color.alphaComponent))"
+    static func describe(_ color: PlatformColor) -> String {
+        let color = color.sRGB
+        return "\(Double(color.redComponent)) \(Double(color.greenComponent)) \(Double(color.blueComponent)) \(Double(color.alphaComponent))"
     }
 
-    static func namedColors(_ palette: ColorPalette) -> [(name: String, color: NSColor)] {
+    static func namedColors(_ palette: ColorPalette) -> [(name: String, color: PlatformColor)] {
         return palette.namedColors
     }
 
-    static func record(_ palette: ColorPalette, keys: [(name: String, path: KeyPath<ColorPalette, NSColor>)] = paletteGoldenKeys) -> String {
+    static func record(_ palette: ColorPalette, keys: [(name: String, path: KeyPath<ColorPalette, PlatformColor>)] = paletteGoldenKeys) -> String {
         var lines = ["meta \(palette.name) | dark \(palette.isDark) | tinted \(palette.tinted) | native \(palette.isNative) | parent \(palette.parent.rawValue) | wallpaper \(palette.wallpaper.toString) | copyright \(palette.copyright)"]
         for accent in palette.accentList {
             lines.append("accentList \(describe(accent.accent)) / \(accent.messages.map { $0.map(describe).joined(separator: ", ") } ?? "nil")")
@@ -75,13 +74,13 @@ final class PaletteGoldenTests: XCTestCase {
         lines.append("listSelectionText \(describe(palette.listSelectionText))")
         lines.append("listSelectionGrayText \(describe(palette.listSelectionGrayText))")
         lines.append("hasSubtleListSelection \(palette.hasSubtleListSelection)")
-        lines.append("appearance \(palette.appearance.name.rawValue)")
+        lines.append("appearance \(palette.appearance)")
         lines.append("colorSignature \(palette.colorSignature)")
         for index in -1..<8 {
             let colors = palette.peerColors(index)
             lines.append("peerColors \(index) \(describe(colors.top)) \(describe(colors.bottom))")
         }
-        for fill in [NSColor(rgb: 0xffffff), NSColor(rgb: 0x000000), NSColor(rgb: 0x2481cc), NSColor(rgb: 0xffd60a)] {
+        for fill in [PlatformColor(rgb: 0xffffff), PlatformColor(rgb: 0x000000), PlatformColor(rgb: 0x2481cc), PlatformColor(rgb: 0xffd60a)] {
             lines.append("onFill \(describe(fill)) -> \(describe(palette.onFillColor(fill)))")
         }
         for named in namedColors(palette) {
@@ -105,13 +104,13 @@ final class PaletteGoldenTests: XCTestCase {
                 let tinted = base.withAccentColor(accent.color)
                 result.append(("\(id).\(accent.name)", tinted))
                 result.append(("\(id).\(accent.name).untinted", base.withAccentColor(accent.color, disableTint: true)))
-                result.append(("\(id).\(accent.name).media", tinted.withMediaBubbleColors(fill: NSColor(rgb: 0x223344), text: NSColor(rgb: 0xffffff), accent: NSColor(rgb: 0x88aaff))))
-                result.append(("\(id).\(accent.name).wallpaper", tinted.withUpdatedWallpaper(.color(NSColor(rgb: 0x123456)))))
+                result.append(("\(id).\(accent.name).media", tinted.withMediaBubbleColors(fill: PlatformColor(rgb: 0x223344), text: PlatformColor(rgb: 0xffffff), accent: PlatformColor(rgb: 0x88aaff))))
+                result.append(("\(id).\(accent.name).wallpaper", tinted.withUpdatedWallpaper(.color(PlatformColor(rgb: 0x123456)))))
                 result.append(("\(id).\(accent.name).cleared", tinted.withoutAccentColor()))
             }
-            result.append(("\(id).media.dark", base.withMediaBubbleColors(fill: NSColor(rgb: 0x223344), text: NSColor(rgb: 0xffffff), accent: NSColor(rgb: 0x88aaff))))
-            result.append(("\(id).media.light", base.withMediaBubbleColors(fill: NSColor(rgb: 0xf0f0f0, alpha: 0.5), text: NSColor(rgb: 0x111111), accent: NSColor(rgb: 0x2481cc))))
-            for wallpaper in [PaletteWallpaper.none, .builtin, .color(NSColor(rgb: 0x123456)), .url("https://t.me/bg/sample")] {
+            result.append(("\(id).media.dark", base.withMediaBubbleColors(fill: PlatformColor(rgb: 0x223344), text: PlatformColor(rgb: 0xffffff), accent: PlatformColor(rgb: 0x88aaff))))
+            result.append(("\(id).media.light", base.withMediaBubbleColors(fill: PlatformColor(rgb: 0xf0f0f0, alpha: 0.5), text: PlatformColor(rgb: 0x111111), accent: PlatformColor(rgb: 0x2481cc))))
+            for wallpaper in [PaletteWallpaper.none, .builtin, .color(PlatformColor(rgb: 0x123456)), .url("https://t.me/bg/sample")] {
                 result.append(("\(id).wallpaper.\(wallpaper.toString)", base.withUpdatedWallpaper(wallpaper)))
             }
             result.append(("\(id).renamed", base.withUpdatedName("Renamed")))
@@ -126,7 +125,7 @@ final class PaletteGoldenTests: XCTestCase {
                 result.append(("import.\(theme.rawValue).\(item.name)", palette))
                 result.append(("import.\(theme.rawValue).\(item.name).from-dark", makeThemePalette(
                     isNative: true, isDark: true, tinted: false, name: "Derived", parent: theme,
-                    wallpaper: .builtin, copyright: "Telegram", accentList: [PaletteAccentColor(NSColor(rgb: 0x112233))],
+                    wallpaper: .builtin, copyright: "Telegram", accentList: [PaletteAccentColor(PlatformColor(rgb: 0x112233))],
                     outgoingColors: item.outgoing, from: darkPalette, color: { colors[$0] }
                 )))
             }
@@ -223,7 +222,7 @@ final class PaletteGoldenTests: XCTestCase {
         let outgoing = "bubbleBackground_outgoing = \(palette.bubbleBackground_outgoing.map { $0.hexString.lowercased() }.joined(separator: ","))"
         lines.append("toString")
         lines.append(palette.toString.replacingOccurrences(of: outgoing, with: "bubbleBackground_outgoing = <live>"))
-        lines.append("appearance \(palette.appearance.name.rawValue)")
+        lines.append("appearance \(palette.appearance)")
         lines.append("hasSubtleListSelection \(palette.hasSubtleListSelection)")
         lines.append("colorSignature \(palette.colorSignature)")
         return lines.joined(separator: "\n")
@@ -240,9 +239,9 @@ final class PaletteGoldenTests: XCTestCase {
     func testTheLiveSystemPaletteFollowsTheSystemColors() {
         guard #available(macOS 10.14, *) else { return }
         let first = paletteGoldenKeys.map { Self.describe(systemPalette[keyPath: $0.path]) }
-        assertLivePalette(follows: NSColor(deviceRed: 0.1, green: 0.2, blue: 0.9, alpha: 1))
+        assertLivePalette(follows: PlatformColor(red: 0.1, green: 0.2, blue: 0.9, alpha: 1))
         platform.accentColor = (1, 0.85, 0.3, 0.75)
-        assertLivePalette(follows: NSColor(deviceRed: 1, green: 0.85, blue: 0.3, alpha: 0.75))
+        assertLivePalette(follows: PlatformColor(red: 1, green: 0.85, blue: 0.3, alpha: 0.75))
         let accented = zip(paletteGoldenKeys, first).filter { Self.describe(systemPalette[keyPath: $0.path]) != $1 }.map(\.0)
         platform.accentColor = nil
         let stored = PaletteFile.builtin("system")
@@ -251,29 +250,29 @@ final class PaletteGoldenTests: XCTestCase {
         XCTAssertEqual(systemPalette.bubbleBackground_outgoing, stored.bubbleBackground_outgoing)
     }
 
-    private func assertLivePalette(follows accent: NSColor) {
+    private func assertLivePalette(follows accent: PlatformColor) {
         let palette = systemPalette
-        let window = NSColor(0x323232)
-        let secondary = NSColor(0xffffff, 0.55)
-        let text = NSColor(0xffffff, 0.85)
-        let control = NSColor(0x1E1E1E)
-        let white = NSColor.white.usingColorSpaceName(.deviceRGB)!
+        let window = PlatformColor(0x323232)
+        let secondary = PlatformColor(0xffffff, 0.55)
+        let text = PlatformColor(0xffffff, 0.85)
+        let control = PlatformColor(0x1E1E1E)
+        let white = PlatformColor.white
         let onAccent = palette.onFillColor(accent)
-        let expected: [String: NSColor] = [
-            "background": NSColor(0x282828), "grayBackground": window, "link": accent, "selectText": accent.darker(), "accent": accent,
-            "accentIcon": accent, "grayIcon": secondary, "redUI": NSColor(0xFF453A), "greenUI": NSColor(0x32D74B), "text": text,
+        let expected: [String: PlatformColor] = [
+            "background": PlatformColor(0x282828), "grayBackground": window, "link": accent, "selectText": accent.darker(), "accent": accent,
+            "accentIcon": accent, "grayIcon": secondary, "redUI": PlatformColor(0xFF453A), "greenUI": PlatformColor(0x32D74B), "text": text,
             "grayText": secondary, "listGrayText": secondary.darker(amount: 0.1), "listBackground": control.darker(amount: 0.05),
-            "chatBackground": control, "border": NSColor(0x3d3d3d), "accentSelect": accent.darker(amount: 0.2),
+            "chatBackground": control, "border": PlatformColor(0x3d3d3d), "accentSelect": accent.darker(amount: 0.2),
             "webPreviewActivity": accent, "fileActivityBackground": accent, "fileActivityForeground": onAccent,
             "waveformForeground": accent, "chatReplyTitle": accent, "chatReplyTextEnabled": text,
-            "chatReplyTextDisabled": NSColor(0xffffff, 0.25), "chatReplyTextDisabledBubble_outgoing": white,
-            "groupPeerNameRed": NSColor.systemRed.usingColorSpaceName(.deviceRGB)!,
-            "groupPeerNameBlue": NSColor.systemBlue.usingColorSpaceName(.deviceRGB)!,
-            "groupPeerNameGreen": NSColor.systemGreen.usingColorSpaceName(.deviceRGB)!,
-            "groupPeerNameOrange": NSColor.systemOrange.usingColorSpaceName(.deviceRGB)!,
+            "chatReplyTextDisabled": PlatformColor(0xffffff, 0.25), "chatReplyTextDisabledBubble_outgoing": white,
+            "groupPeerNameRed": Platform.current.application.systemColor(.red, appearance: nil),
+            "groupPeerNameBlue": Platform.current.application.systemColor(.blue, appearance: nil),
+            "groupPeerNameGreen": Platform.current.application.systemColor(.green, appearance: nil),
+            "groupPeerNameOrange": Platform.current.application.systemColor(.orange, appearance: nil),
             "bubbleBorder_outgoing": accent.darker(amount: 0.2), "bubbleBackground_incoming": window,
             "bubbleBackgroundHighlight_incoming": window.lighter(amount: 0.2), "bubbleBackgroundHighlight_outgoing": accent,
-            "linkBubble_outgoing": white, "selectTextBubble_incoming": accent.darker(), "selectTextBubble_outgoing": NSColor(0x464646),
+            "linkBubble_outgoing": white, "selectTextBubble_incoming": accent.darker(), "selectTextBubble_outgoing": PlatformColor(0x464646),
             "linkBubble_incoming": accent, "waveformForegroundBubble_outgoing": palette.grayIconBubble_outgoing,
             "fileActivityForegroundBubble_incoming": window, "fileActivityForegroundBubble_outgoing": accent,
         ]
@@ -285,7 +284,7 @@ final class PaletteGoldenTests: XCTestCase {
         }
         XCTAssertEqual(palette.bubbleBackground_outgoing.map(Self.describe), [Self.describe(accent.darker(amount: 0.2))])
         XCTAssertEqual(Self.describe(palette.underSelectedColor), Self.describe(onAccent))
-        XCTAssertEqual(Self.describe(palette.elevatedBackground), Self.describe(NSColor(0x282828).blended(withFraction: 0.06, of: text)!))
+        XCTAssertEqual(Self.describe(palette.elevatedBackground), Self.describe(PlatformColor(0x282828).blended(withFraction: 0.06, of: text)))
         XCTAssertEqual(Self.describe(palette.listSelectionText), Self.describe(onAccent))
         XCTAssertEqual(Self.describe(palette.listSelectionGrayText), Self.describe(onAccent))
         XCTAssertTrue(Self.namedColors(palette).isEmpty, "the live palette writes no colors to theme files or settings")
@@ -306,7 +305,7 @@ final class PaletteGoldenTests: XCTestCase {
             XCTAssertEqual(Self.record(live.withAccentColor(accent.color)), Self.record(snapshot.withAccentColor(accent.color)), accent.name)
             XCTAssertEqual(Self.record(live.withAccentColor(accent.color, disableTint: true)), Self.record(snapshot.withAccentColor(accent.color, disableTint: true)), accent.name)
         }
-        let fill = NSColor(rgb: 0x223344)
+        let fill = PlatformColor(rgb: 0x223344)
         XCTAssertEqual(Self.record(live.withMediaBubbleColors(fill: fill, text: .white, accent: fill)), Self.record(snapshot.withMediaBubbleColors(fill: fill, text: .white, accent: fill)))
         XCTAssertEqual(Self.record(live.withUpdatedWallpaper(.builtin)), Self.record(snapshot.withUpdatedWallpaper(.builtin)))
     }

@@ -62,6 +62,7 @@ public final class DesktopSessionEvents {
         let handler: () -> Void
     }
 
+    private let bus: DesktopSessionBus
     private let deliver: (@escaping () -> Void) -> Void
     private let receiving = NSRecursiveLock()
     private let lock = NSLock()
@@ -71,8 +72,9 @@ public final class DesktopSessionEvents {
     private var observation: PlatformObservation?
 
     public init(bus: DesktopSessionBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+        self.bus = bus
         self.deliver = deliver
-        observation = bus.observe { [weak self] signal, handled in
+        observation = self.bus.observe { [weak self] signal, handled in
             guard let self = self else { return handled() }
             self.receive(signal, handled: handled)
         }

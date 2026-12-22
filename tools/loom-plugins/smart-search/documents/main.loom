@@ -19,6 +19,7 @@ state filterKind = "files"
 state scopeKind = "everywhere"
 state chatOnly = false
 state cursor = nil
+state rows = []
 state activeSavedId = "preset-specs"
 state tab: SearchTab = .results
 state refreshingCounts = false
@@ -61,7 +62,10 @@ async func removeSaved(id: string, title: string) {
 }
 
 on invoke(input) {
-    if input.peerId != nil { activePeer = input.peerId }
+    if input.peerId != nil && input.peerId != activePeer {
+        activePeer = input.peerId
+        cursor = nil
+    }
     if input.point == "command" && trim(input.arguments ?? "") != "" {
         draftQuery = trim(input.arguments)
         liveQuery = draftQuery
@@ -71,33 +75,43 @@ on invoke(input) {
     }
 }
 
+func merged(old, items) = old + filter(items, item => !contains(map(old, row => row.id), item.id))
+
+on change(name) {
+    if name == "searchPage" && searchPage != "__loading__" && searchPage != nil && searchPage.messages != nil {
+        rows = cursor == nil ? searchPage.messages : merged(rows, searchPage.messages)
+    }
+}
+
 async func refreshAllSavedCounts() {
     if !contains(grants, "messages.read") || !contains(grants, "store") { return }
     refreshingCounts = true
     errorText = ""
     let current = filters.resolvedSaved(store.get("savedSearches"))
-    var updated = current
+    var counts = []
     if count(current) > 0 {
         let s0 = current[0]
         try {
             let c0 = await telegram.search.count(s0.query, s0.filter, s0.chatOnly ? activePeer : nil, nil, nil, nil, s0.scope, nil)
-            if c0 != nil { updated = filters.updateCount(updated, s0.id, c0) }
+            if c0 != nil { counts = counts + [["id": s0.id, "total": c0]] }
         } catch err {}
     }
     if count(current) > 1 {
         let s1 = current[1]
         try {
             let c1 = await telegram.search.count(s1.query, s1.filter, s1.chatOnly ? activePeer : nil, nil, nil, nil, s1.scope, nil)
-            if c1 != nil { updated = filters.updateCount(updated, s1.id, c1) }
+            if c1 != nil { counts = counts + [["id": s1.id, "total": c1]] }
         } catch err {}
     }
     if count(current) > 2 {
         let s2 = current[2]
         try {
             let c2 = await telegram.search.count(s2.query, s2.filter, s2.chatOnly ? activePeer : nil, nil, nil, nil, s2.scope, nil)
-            if c2 != nil { updated = filters.updateCount(updated, s2.id, c2) }
+            if c2 != nil { counts = counts + [["id": s2.id, "total": c2]] }
         } catch err {}
     }
+    var updated = filters.resolvedSaved(store.get("savedSearches"))
+    for item in counts { updated = filters.updateCount(updated, item.id, item.total) }
     store.set("savedSearches", updated)
     refreshingCounts = false
     await flash(l10n("CountsRefreshed"))
@@ -123,6 +137,7 @@ VStack(spacing: 10, alignment: .leading) {
     let hasMessages = contains(grants, "messages.read")
     let hasStore = contains(grants, "store")
     let savedList = filters.orderedSaved(filters.resolvedSaved(storedSaved))
+    let hits = cursor != nil ? rows : (searchPage != "__loading__" && searchPage != nil ? searchPage.messages ?? [] : [])
     let totalNum = matchCount != "__loading__" && matchCount != nil ? matchCount : 0
 
     ui.Header(title: l10n("Title"), subtitle: l10n("Subtitle")) {
@@ -236,17 +251,17 @@ VStack(spacing: 10, alignment: .leading) {
                 if tab == .results {
                     if liveQuery == "" {
                         ui.StateCard(kind: "empty", title: l10n("PromptTitle"), detail: l10n("PromptBody")).id("search-prompt")
-                    } else if searchPage == "__loading__" {
+                    } else if searchPage == "__loading__" && count(hits) == 0 {
                         ui.StateCard(kind: "loading", title: l10n("LoadingTitle"), detail: l10n("LoadingBody")).id("search-loading")
-                    } else if searchPage == nil {
+                    } else if searchPage == nil && count(hits) == 0 {
                         ui.StateCard(kind: "error", title: l10n("ErrorTitle"), detail: l10n("ErrorBody")) {
                             Button(l10n("Retry")) { searchPage = "__loading__"; matchCount = "__loading__" }.id("retry-search")
                         }.id("search-error")
-                    } else if count(searchPage.messages ?? []) == 0 {
+                    } else if count(hits) == 0 {
                         ui.StateCard(kind: "empty", title: l10n("EmptyTitle"), detail: l10n("EmptyBody", liveQuery)).id("search-empty")
                     } else {
                         List(spacing: 8) {
-                            for msg in searchPage.messages ?? [] key msg.id {
+                            for msg in hits key msg.id {
                                 VStack(spacing: 4, alignment: .leading) {
                                     HStack {
                                         Text(msg.author.title ?? msg.peerId ?? "").font(size: 12, weight: .semibold).lineLimit(1)
@@ -262,7 +277,6 @@ VStack(spacing: 10, alignment: .leading) {
                         if searchPage.isComplete != true && searchPage.nextCursor != nil {
                             Button(l10n("LoadMore")) {
                                 cursor = searchPage.nextCursor
-                                searchPage = "__loading__"
                             }.id("load-more")
                         }
                     }

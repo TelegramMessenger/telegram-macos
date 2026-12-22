@@ -4,7 +4,7 @@ import InAppSettings
 import InputDataUI
 import Localization
 import LoomCore
-import LoomAppKit; import Colors
+import PlatformServices; import Colors
 import LoomTelegram
 import LoomUI
 import OnDeviceSpeech
@@ -163,16 +163,13 @@ class ChatHeaderLoomPanelView {
         }
     }
 
-    func menuEvent() -> NSEvent? {
+    func menuEvent() -> PlatformInputEvent? {
         if let event = loomScreen?.view.menuEvent {
             return event
         }
         let window = menuAnchor?.window
-        if let event = Platform.current.input.nativeEvent, event.window === window, [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp].contains(event.type) {
-            return event
-        }
         guard let window else { return nil }
-        return NSEvent.mouseEvent(with: .leftMouseDown, location: window.mouseLocationOutsideOfEventStream, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        return Platform.current.input.pressEvent(in: window, at: window.mouseLocationOutsideOfEventStream)
     }
 
     func update(with state: ChatHeaderState, animated: Bool) {

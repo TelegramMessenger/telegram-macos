@@ -1,13 +1,13 @@
-import AppKit
+import Foundation
 import ColorPalette
 import LoomCore
 import LoomTelegram
 import LoomUI
 import TelegramTheme
-import LoomAppKit; import Colors
+import Colors
 
 public func themeThumbnailPalette(_ palette: ColorPalette) -> Value {
-    func ink(_ color: NSColor) -> Value { .string(LoomColorHex.clampedSRGB(color)) }
+    func ink(_ color: PlatformColor) -> Value { .string(LoomColorHex.clampedSRGB(color)) }
     return .record([
         "chatBackground": ink(palette.chatBackground), "accent": ink(palette.accent), "gray": ink(palette.grayText),
         "incoming": ink(palette.bubbleBackground_incoming), "outgoing": .list(palette.bubbleBackground_outgoing.map(ink)),
@@ -17,10 +17,10 @@ public func themeThumbnailPalette(_ palette: ColorPalette) -> Value {
 
 public final class LoomClosureImageSource: LoomImageSource {
     private let prefix: String
-    private let resolve: (String) -> CGImage?
-    public init(prefix: String, _ resolve: @escaping (String) -> CGImage?) { self.prefix = prefix; self.resolve = resolve }
+    private let resolve: (String) -> LoomPixelImage?
+    public init(prefix: String, _ resolve: @escaping (String) -> LoomPixelImage?) { self.prefix = prefix; self.resolve = resolve }
     public func handles(_ name: String) -> Bool { name.hasPrefix(prefix) }
-    public func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         update(resolve(name), false)
         return nil
     }

@@ -1,9 +1,9 @@
-import Cocoa
+import Foundation
 import LoomCore
 import LoomUI
 import TelegramTheme
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 
 public struct ChatLoomDrawnSticker {
     public enum Kind: Equatable {
@@ -39,7 +39,7 @@ public struct ChatLoomDrawnSticker {
     public var parts: [Part] = []
     public var marks: [ChatLoomTextBubble.Check] = []
     public var boxes: [ChatLoomTextBubble.Box] = []
-    public var background: NSColor?
+    public var background: PlatformColor?
     public var chrome: ChatLoomDrawnRowChrome?
     public var texts: [ChatLoomDrawnText] = []
     public var insertAnchor: CGFloat = 0.5

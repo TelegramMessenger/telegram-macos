@@ -10,17 +10,7 @@ import XCTest
 final class MediaRecorderUITests: XCTestCase {
     override func setUp() { super.setUp(); FeatureScreensTestTheme.install() }
 
-    func testModalFocusEscapeAndPreviewTransitions() throws {
-        let env = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let meta: LoomRecord = ["size": "fixed", "width": .int(300), "height": .int(300), "header": .bool(false), "dim": .bool(false), "modalBackground": "clear", "closable": .bool(false)]
-        let doc = Document(state: [StateSlot(name: "escaped", initial: .bool(false))], actions: [Action(ops: [.toggle(slot: 0)])], nodes: [Node(kind: .zstack)], root: 0, handlers: [Handler(name: "key", parameters: 1, action: 0)], meta: meta)
-        let screen = try LoomScreenController(.binary(doc.encoded()), environment: env)
-        let controller = VideoRecorderModalController(screen, size: NSMakeSize(300, 300))
-        controller.modalLoad()
-        XCTAssertFalse(controller.canBecomeResponder || controller.handleAllEvents || controller.closable || controller.isFullScreen || controller.hasBorder || controller.dynamicSize)
-        XCTAssertTrue(controller.handleEvents && controller.becomeFirstResponder() == nil && controller.firstResponder() == nil && controller.modalHeader == nil && controller.modalInteractions == nil && [controller.containerBackground, controller.background] == [.clear, .clear] && controller.frame == NSRect(x: 0, y: 0, width: 300, height: 300) && screen.view === controller.view && screen.hostModal === controller && screen.view.frame == controller.frame && screen.modalTopInset == 0)
-        XCTAssertTrue(controller.escapeKeyAction() == .invoked && screen.loomView?.runtime.value(of: "escaped") == .bool(true))
-
+    func testPreviewTransitions() throws {
         let preview = VideoRecorderLoomPreview(), media = VideoRecorderSession.mediaFactory(preview: preview)
         let pDoc = Document(nodes: [
             Node(kind: .media, props: [Prop(.id, .constant(.string("match"))), Prop(.image, .constant(.string("videoRecorder:preview"))), Prop(.width, .constant(.int(264))), Prop(.height, .constant(.int(264))), Prop(.cornerRadius, .constant(.int(132))), Prop(.corners, .constant(["curve": "continuous"]))]),

@@ -1,9 +1,9 @@
-import AppKit
+import Foundation
 import LoomCore
 @_spi(LoomTools) import LoomUI
 
 extension LoomScreenController: AssistantContextProviding {
-    public func assistantContextTarget(atWindowPoint point: NSPoint) -> AssistantDropTarget? {
+    public func assistantContextTarget(atWindowPoint point: CGPoint) -> AssistantDropTarget? {
         guard isLoaded(), let window = view.window, view.bounds.contains(view.convert(point, from: nil)) else { return nil }
         let title = assistantScreenTitle(), id = screenId ?? title
         let zone: AssistantContextZone = id.lowercased().hasPrefix("settings.") || title.lowercased().contains("settings") ? .settings : .loomScreen
@@ -23,7 +23,7 @@ extension LoomScreenController: AssistantContextProviding {
         return candidates.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? "Screen"
     }
 
-    private func assistantHoveredText(atWindowPoint point: NSPoint) -> String? {
+    private func assistantHoveredText(atWindowPoint point: CGPoint) -> String? {
         guard document.meta["sensitive"]?.isTruthy != true, let loomView,
               let element = loomView.deepestRenderedElement(at: loomView.convert(point, from: nil), where: { _ in true }) else { return nil }
         for raw in [element.style.text, element.style.accessibilityLabel] {
@@ -49,7 +49,7 @@ extension LoomScreenController: AssistantContextProviding {
 }
 
 extension LoomScreenModal: AssistantContextProviding {
-    public func assistantContextTarget(atWindowPoint point: NSPoint) -> AssistantDropTarget? {
+    public func assistantContextTarget(atWindowPoint point: CGPoint) -> AssistantDropTarget? {
         currentPage.assistantContextTarget(atWindowPoint: point) ?? screen.assistantContextTarget(atWindowPoint: point)
     }
 }

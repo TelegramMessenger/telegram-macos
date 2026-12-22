@@ -4,7 +4,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
-import LoomAppKit
 
 public enum ChatLoomDrawnInvoiceImages {
     public static let prefix = "chatrichinvoice:"

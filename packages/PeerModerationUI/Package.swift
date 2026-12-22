@@ -22,7 +22,7 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "ChatUI", path: "../ChatUI"),
+        .package(name: "ChatUI", path: "../ChatUI"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -30,7 +30,7 @@ let package = Package(
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom")
+                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit")
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/PeerModerationUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -42,7 +42,7 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "ChatUI", package: "ChatUI"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/PeerModerationUITests"),
     ]

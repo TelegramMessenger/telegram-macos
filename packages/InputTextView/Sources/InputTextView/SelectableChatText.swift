@@ -1,4 +1,4 @@
-import LoomAppKit
+import LoomUI; import PlatformServices
 import InputView
 
 public protocol ChatTextSelectionHolder: AnyObject {
@@ -11,7 +11,7 @@ public extension ChatTextSelectionHolder {
 
 public protocol SelectableChatText: ChatTextSelectionHolder {
     var value: ChatTextValue { get }
-    var selectText: NSColor { get }
+    var selectText: PlatformColor { get }
     var selectionHolder: ChatTextSelectionHolder { get }
     var interactions: TextViewInteractions { get }
     var mayItems: Bool { get }

@@ -94,7 +94,7 @@ func installChatUIHooks() {
     hooks.pushPeerMedia = { source, context, peerId, thread, inherited in
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: inherited)
         let presentation = origin.beginPresentation()
-        let page = PeerMediaLoomPage(context: context.concrete, peerId: peerId, threadInfo: thread, isBot: false, analyticsContext: origin)
+        let page = LoomScreens.controller("peerinfo.media", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["thread": thread as Any, "analytics": origin]) as? LoomScreenHost
         presentation.end()
         guard let page else { return }
         if let current = page.analyticsContext, current.isExcluded || (!origin.isExcluded && current.scope?.isValid != true) {
@@ -113,7 +113,7 @@ func installChatUIHooks() {
     }
     hooks.restoreInlineAudioPlayer = { navigation, controller, context, attachVisible in InlineAudioPlayer(controller: controller, context: context.concrete, attachVisible: attachVisible).show(in: navigation) }
     hooks.showSendAudio = { context, chatInteraction, region in
-        LoomScreens.present(LoomScreens.modal("peermedia.sendaudio", context: context, native: ["chatInteraction": PeerMediaUIHooks.shared.adaptChatInteraction(chatInteraction, context.concrete, chatInteraction.peerId)]), for: context.window, morphRegion: region)
+        LoomScreens.present(LoomScreens.modal("peermedia.sendaudio", context: context, native: ["chatInteraction": chatInteraction]), for: context.window, morphRegion: region)
     }
     hooks.showPreviewSender = { urls, chatInteraction, asMedia, caption, origin, journey, validate, region in
         let modal = LoomScreens.modal("media.preview_sender", context: chatInteraction.context, state: ["asMedia": .bool(asMedia), "chatComposer": true],
@@ -247,7 +247,7 @@ func uploadAvatarPhoto(context: AccountContext, peerId: PeerId?, path: String) -
     return context.engine.accountData.updateAccountPhoto(resource: resource, videoResource: nil, videoStartTimestamp: nil, markup: nil, mapResourceToAvatarSizes: sizes)
 }
 
-private func editAvatar(context: AccountContext, peerId: PeerId?, path: String, image: NSImage?) {
+private func editAvatar(context: AccountContext, peerId: PeerId?, path: String, image: CGImage?) {
     let upload = MetaDisposable()
     func apply(_ signal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError>) {
         upload.set((signal |> deliverOnMainQueue).start(next: { result in
@@ -262,11 +262,12 @@ private func editAvatar(context: AccountContext, peerId: PeerId?, path: String, 
     }
     if let image {
         _ = (putToTemp(image: image, compress: true) |> deliverOnMainQueue).start(next: { path in
-            loadEditImageModalController(URL(fileURLWithPath: path), context: context, settings: .avatar, doneString: L.modal.`set`, onResult: { path, _ in
-                apply(uploadAvatarPhoto(context: context, peerId: peerId, path: path.path))
-            }) { controller in
-                guard let controller else { return }
-                LoomScreens.present(controller, for: context.window, style: .alert)
+            let url = URL(fileURLWithPath: path)
+            isolatedEditorImage(contentsOf: url) { image in
+                guard let image else { return }
+                LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true, "doneString": .string(L.modal.`set`)], native: ["url": url, "image": image], style: .alert) { result in
+                    if let path = result.fileURL?.path { apply(uploadAvatarPhoto(context: context, peerId: peerId, path: path)) }
+                }
             }
         })
     } else {
@@ -307,7 +308,7 @@ private func openSuggestedPhotoEditor(context: any AccountContextProtocol, image
             editAvatar(context: context, peerId: nil, path: path, image: nil)
         } else {
             ImageDecodeClient.synchronousQueue.async {
-                guard let image = NSImage(isolatedContentsOfFile: path) else { return }
+                guard let image = isolatedCGImage(contentsOf: URL(fileURLWithPath: path)) else { return }
                 Queue.mainQueue().async { editAvatar(context: context, peerId: nil, path: path, image: image) }
             }
         }
@@ -356,7 +357,7 @@ private func reportSponsoredAd(context: any AccountContextProtocol, opaqueId: Da
         }
     }, error: { error in
         if case .premiumRequired = error {
-            prem(with: PremiumBoardingController(context: context, source: .no_ads, openFeatures: true), for: window)
+            prem(with: LoomScreens.controller("premium.boarding", context: context, state: ["sourceName": "noAds", "openFeatures": .bool(true)]), for: window)
         }
     })
 }
@@ -367,17 +368,11 @@ private func showNewTodoModal(chatInteraction: ChatInteraction, source: ChatTodo
     case .create:
         todoSource = .create
     case let .edit(message, taskId):
-        guard message.media.contains(where: { $0 is TelegramMediaTodo }) else { return }
         todoSource = .edit(message, taskId: taskId)
     case let .addOption(message):
-        guard message.media.contains(where: { $0 is TelegramMediaTodo }) else { return }
         todoSource = .addOption(message)
     }
-    guard let modal = LoomScreens.modal(
-        "poll.newtodo",
-        context: chatInteraction.pollContext,
-        native: ["chatInteraction": chatInteraction as any NewPollChatInteraction, "source": todoSource]
-    ) else { return }
+    guard let modal = todoSource.modal(chatInteraction) else { return }
     if case .addOption = todoSource {
         modal.screen.analyticsScreen = .chatChecklistAddTask
     }
@@ -409,7 +404,7 @@ private func editImage(
 ) -> Signal<(URL, OpaqueEditedImageData?), NoError> {
     let context = context as! AccountContext
     let decoded = Signal<CGImage?, NoError> { subscriber in
-        subscriber.putNext(NSImage(isolatedContentsOf: url)?._cgImage)
+        subscriber.putNext(isolatedCGImage(contentsOf: url))
         subscriber.putCompletion()
         return EmptyDisposable
     } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue
@@ -421,17 +416,18 @@ private func editImage(
         return Signal { subscriber in
             let active = Atomic(value: true)
             let presentation = analyticsContext.beginPresentation()
-            guard let controller = LoomScreens.modal("avatar.editimage", context: context, native: ["url": url, "image": image,
-                "data": defaultData?.unwrap(as: EditedImageData.self) as Any, "analytics": analyticsContext as Any, "finished": { (resultUrl: URL, editedData: EditedImageData?) in
-                guard active.swap(false) else { return }
-                subscriber.putNext((resultUrl, editedData.map(OpaqueEditedImageData.init)))
-                subscriber.putCompletion()
-            }, "cancelled": cancelled, "close": {
+            let edits = Atomic<(any Equatable)?>(value: nil)
+            let opened = LoomScreens.open("avatar.editimage", context: context, native: ["url": url, "image": image,
+                "data": defaultData?.unwrap(as: EditedImageData.self) as Any, "analyticsContext": analyticsContext, "edits": edits], style: .alert, onClose: {
                 dismissed()
-                if active.swap(false) {
-                    subscriber.putCompletion()
-                }
-            }]) else {
+                if active.swap(false) { subscriber.putCompletion() }
+            }) { result in
+                if result == "cancelled" { cancelled() }
+                guard let resultUrl = result.fileURL, active.swap(false) else { return }
+                subscriber.putNext((resultUrl, edits.swap(nil).map { OpaqueEditedImageData($0) }))
+                subscriber.putCompletion()
+            }
+            guard let controller = opened as? LoomScreenModal else {
                 presentation.end()
                 dismissed()
                 subscriber.putCompletion()
@@ -443,7 +439,6 @@ private func editImage(
                 dismissed()
                 presentation.end()
             }
-            LoomScreens.present(controller, for: context.window, style: .alert)
             return ActionDisposable { _ = active.swap(false) }
         }
     }
@@ -451,7 +446,7 @@ private func editImage(
 
 private func makeChatNavigationHooks() -> ChatNavigationHooks {
     var hooks = ChatNavigationHooks()
-    hooks.showPremiumGift = { prem(with: PremiumBoardingController(context: $0, source: .gift(from: $1, to: $2, months: $3, slug: $4, unclaimed: $5)), for: $0.window) }
+    hooks.showPremiumGift = { prem(with: LoomScreens.controller("premium.boarding", context: $0, native: ["source": PremiumLogEventsSource.gift(from: $1, to: $2, months: $3, slug: $4, unclaimed: $5)]), for: $0.window) }
     hooks.showStarsAccount = { LoomScreens.present("stars.list", context: $0, native: ["source": Star_ListScreenSource.account], window: $0.window) }
     hooks.openMarkdownDocument = { context, file in
         guard #available(macOS 12.0, *) else { return nil }
@@ -475,23 +470,26 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
     }
     hooks.showCalendar = { interaction, current, before, select in
         let context = interaction.interactionContext, peerId = interaction.peerId, threadId = interaction.chatLocation.threadId
-        var bounds: [String: LoomCore.Value] = [:]
+        let hideHistory = threadId != nil || peerId.namespace == Namespaces.Peer.SecretChat || HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
+        var state: [String: LoomCore.Value] = ["peerId": .string(hideHistory ? "" : String(peerId.toInt64())), "initialDate": .int(Int(current.timeIntervalSince1970)), "canSelectInitially": .bool(!hideHistory && peerId.namespace == Namespaces.Peer.CloudUser)]
         if LoomSkinHost.token("chatDateCalendar", screen: "calendar.modal") == 1 {
             let range = interaction.calendarBounds()
-            if let first = range.first { bounds["earliest"] = .int(Int(Double(first) - context.timeDifference)) }
-            if let last = range.last { bounds["latest"] = .int(Int(Double(last) - context.timeDifference)) }
+            if let first = range.first { state["earliest"] = .int(Int(Double(first) - context.timeDifference)) }
+            if let last = range.last { state["latest"] = .int(Int(Double(last) - context.timeDifference)) }
         }
-        let hideHistory = threadId != nil || peerId.namespace == Namespaces.Peer.SecretChat || HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
-        guard let calendar = LoomScreens.modal("calendar.modal", context: context, state: bounds, native: ["peerId": (hideHistory ? nil : peerId) as Any, "current": current, "select": select]) else { return false }
+        guard let calendar = LoomScreens.modal("calendar.modal", context: context, state: state, onResult: { if let seconds = $0.asInt { select(Date(timeIntervalSince1970: TimeInterval(seconds))) } }) else { return false }
         before(); return LoomScreens.present(calendar, for: context.window)
     }
     hooks.showDateSelector = showChatDateSelector
-    hooks.pushGroupsInCommon = { pushController(GroupsInCommonViewController(context: $0, peerId: $1, standalone: true, analyticsContext: $2), on: $0) }
-    hooks.pushMessageStats = { LoomScreens.open("statistics.message", context: $0, native: ["subject": MessageStatsSubject.messageId($1), "analyticsContext": $2 as Any], presentation: .push) }
+    hooks.pushGroupsInCommon = { LoomScreens.open("profile.groupsincommon", context: $0, state: ["peerId": .string(String($1.toInt64())), "standalone": true], native: ["analyticsContext": $2 as Any], presentation: .push) }
+    hooks.pushMessageStats = { LoomScreens.open("statistics.message", context: $0, state: ["peerId": .string(String($1.peerId.toInt64())), "postId": .string("message:\($1.peerId.toInt64()):\($1.namespace):\($1.id)")], native: ["analyticsContext": $2], presentation: .push) }
     hooks.chatExportMenuTitle = chatExportMenuTitle
     hooks.showChatExport = showChatExportModal(context:peer:)
     hooks.canExportChat = { !chatExportIsRestricted(peer: $0, cachedData: $1) }
-    hooks.showPaymentsReceipt = { LoomScreens.present(PaymentsReceiptController(context: $0, messageId: $1, invoice: $2, analyticsContext: $4), for: $3) }
+    hooks.showPaymentsReceipt = {
+        let preview = LoomMediaImages.invoice(context: $0, invoice: $2)
+        LoomScreens.open("payments.receipt", context: $0, state: preview.state.merging(["messageId": .int(Int($1.id))]) { $1 }, native: ["peerId": $1.peerId, "images": preview.images, "analyticsContext": $4 as Any], window: $3)
+    }
     hooks.applyExternalProxy = applyExternalProxy(_:accountManager:)
     hooks.showWallpaperPreview = { context, wallpaper, messageId, complete, window in
         LoomScreens.present("wallpaper.preview", context: context, native: ["wallpaper": wallpaper, "source": WallpaperSource.message(messageId, nil), "complete": { (_: TelegramWallpaper?) in complete() }], window: window)
@@ -533,16 +531,16 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
     hooks.applyGroupCallResult = { PhoneCallUIHooks.shared.applyGroupCallResult($0, $1) }
     hooks.showNewTodo = showNewTodoModal
     hooks.showNewPoll = { chatInteraction, source, window, morphRegion in
-        var native: [String: Any] = ["chatInteraction": chatInteraction]
-        if case let .addOption(id, options) = source { native["source"] = NewPollSource.addOption(messageId: id, existingOptions: options) }
-        if case let .setup(quiz) = source {
-            LoomScreens.present("poll.new", context: chatInteraction.pollContext, state: ["isQuiz": quiz.map { .bool($0) } ?? .null], native: native, window: window)
-        } else {
-            LoomScreens.present(LoomScreens.modal("poll.new", context: chatInteraction.pollContext, native: native), for: window, morphRegion: morphRegion)
+        switch source {
+        case .new: LoomScreens.present(NewPollSource.new.modal(chatInteraction), for: window, morphRegion: morphRegion)
+        case let .setup(quiz): LoomScreens.present(NewPollSource.new.modal(chatInteraction, isQuiz: quiz), for: window)
+        case let .addOption(id, options): LoomScreens.present(NewPollSource.addOption(messageId: id, existingOptions: options).modal(chatInteraction), for: window, morphRegion: morphRegion)
         }
     }
     hooks.showPollResult = { context, message, option, window in
-        LoomScreens.present("poll.results", context: context, state: ["peerId": .string(String(message.id.peerId.toInt64())), "messageId": .int(Int(message.id.id)), "focus": option.map { .string($0.base64EncodedString()) } ?? .null], window: window)
+        LoomScreens.present("poll.results", context: context, state: ["peerId": .string(String(message.id.peerId.toInt64())), "messageId": .int(Int(message.id.id)), "focus": option.map { .string($0.base64EncodedString()) } ?? .null, "dateSettings": LoomDateSettings.value], window: window, onResult: { value in
+            if let id = value.asString.flatMap(Int64.init) { PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context.concrete, peerId: PeerId(id)) }
+        })
     }
     hooks.showLocationPicker = { LoomScreens.present(LoomScreens.modal("location.picker", context: $0.locationContext, native: ["interaction": $0, "analyticsContext": $0.captureAnalyticsContext()]), for: $1, morphRegion: $2) }
     hooks.showLocationSelector = { LoomScreens.present("location.picker", context: $0.locationContext, state: ["destination": "select"], native: ["interaction": $0, "analyticsContext": $3, "select": $1], window: $2) }

@@ -1,0 +1,14 @@
+#import <CoreGraphics/CoreGraphics.h>
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+@interface MacSystem : NSObject
++ (NSString *)deviceModelName;
++ (NSArray<NSString *> *)keyboardLanguages;
++ (nullable NSString *)keyboardLanguage;
++ (NSTimeInterval)idleTime;
++ (BOOL)setCaptureExclusion:(CGRect)rect windowNumber:(NSInteger)windowNumber;
+@end
+
+NS_ASSUME_NONNULL_END

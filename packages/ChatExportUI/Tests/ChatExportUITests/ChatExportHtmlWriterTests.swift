@@ -111,6 +111,38 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         ]]])
     }
 
+    func testMediaWithoutAnExporterLeavesAPlaceholder() throws {
+        let messageId = MessageId(peerId: PeerId(1), namespace: 0, id: 1)
+        let media: [Media] = [
+            TelegramMediaPaidContent(amount: 50, extendedMedia: [.preview(dimensions: nil, immediateThumbnailData: nil, videoDuration: nil)]),
+            TelegramMediaStory(storyId: StoryId(peerId: PeerId(1), id: 1), isMention: false),
+            TelegramMediaGiveaway(flags: [], channelPeerIds: [], countries: [], quantity: 3, prize: .premium(months: 3), untilDate: 0, prizeDescription: nil),
+            TelegramMediaGiveawayResults(flags: [], launchMessageId: messageId, additionalChannelsCount: 0, winnersPeerIds: [], winnersCount: 2, unclaimedCount: 0, prize: .premium(months: 3), untilDate: 0, prizeDescription: nil),
+            TelegramMediaGame(gameId: 1, accessHash: 1, name: "cars", title: "Cars", description: "Race", image: nil, file: nil),
+            TelegramMediaWidget(width: 0, height: 0, payload: Data()),
+            TelegramMediaExpiredContent(data: .image),
+            TelegramMediaUnsupported(),
+        ]
+        let placeholders = media.map(chatExportPlaceholder)
+        let objects = placeholders.compactMap { render -> NSDictionary? in
+            guard case let .unsupported(title, status) = render else { return nil }
+            return ChatExportHtmlWriter.unsupportedJSON(title: title, status: status) as NSDictionary
+        }
+        XCTAssertEqual(objects, [
+            ["media_type": "unsupported", "title": "Paid media", "status": "Items: 1, Stars: 50"],
+            ["media_type": "unsupported", "title": "Story"],
+            ["media_type": "unsupported", "title": "Giveaway", "status": "Winners: 3"],
+            ["media_type": "unsupported", "title": "Giveaway results", "status": "Winners: 2"],
+            ["media_type": "unsupported", "title": "Cars", "status": "Race"],
+            ["media_type": "unsupported", "title": "Widget"],
+            ["media_type": "unsupported", "title": "Expired media"],
+            ["media_type": "unsupported", "title": "Unsupported media"],
+        ])
+        let page = try String(decoding: exportedPage(textHtml: "", media: placeholders), as: UTF8.self)
+        XCTAssertTrue(page.contains("Paid media"))
+        XCTAssertTrue(page.contains("Giveaway results"))
+    }
+
     func testLargeMultibyteMessageKeepsItsExactBytes() throws {
         let marker = "0123456789"
         let text = String(repeating: "Ж字🌍é", count: 200_000)
@@ -145,41 +177,6 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertThrowsError(try writer.finish()) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteUnknown) }
     }
 
-    func testOverviewPagesLoadThemedAssetsAndRespectEscaping() throws {
-        let directory = try makeDirectory()
-        let colors = ExportThemeColors(
-            background: "#010101", text: "#020202", secondaryText: "#030303", accent: "#040404",
-            link: "#050505", surface: "#060606", border: "#070707"
-        )
-        let writer = ExportOverviewWriter(baseURL: directory, themeColors: colors)
-        try writer.writeAssets()
-        writer.writeIndex(
-            fileName: "export_results.html", title: "Export <", accountName: "A & B",
-            accountAvatarSrc: nil, accountColorIndex: 2, accountInitials: "A &",
-            menu: [.init(title: "Chats", counter: "1", href: "chats.html?a=1&b=2")],
-            chatsHeader: "Recent <", chats: [.init(colorIndex: 2, initials: "A", title: "{{body}}", subtitle: "Private", info: ["1 message"])]
-        )
-        writer.writeChatsPane(
-            fileName: "chats.html", title: "Chats <",
-            chats: [.init(colorIndex: 1, initials: "C", title: "Chat & test", subtitle: nil, messagesHref: "chat/messages.html", photoSrc: nil)]
-        )
-
-        let index = try String(contentsOf: directory.appendingPathComponent("export_results.html"), encoding: .utf8)
-        let chats = try String(contentsOf: directory.appendingPathComponent("chats.html"), encoding: .utf8)
-        let css = try String(contentsOf: directory.appendingPathComponent("css/style.css"), encoding: .utf8)
-        let script = try String(contentsOf: directory.appendingPathComponent("js/script.js"), encoding: .utf8)
-        XCTAssertTrue(index.contains("<title>Export &lt;</title>"))
-        XCTAssertTrue(index.contains("chats.html?a=1&amp;b=2"))
-        XCTAssertTrue(index.contains("<div class=\"name bold\">{{body}}</div>"))
-        XCTAssertTrue(chats.contains("class=\"dialog clearfix active\""))
-        XCTAssertTrue(chats.contains("name=\"chat_frame\" src=\"chat/messages.html\""))
-        XCTAssertTrue(chats.contains("Chat &amp; test"))
-        XCTAssertTrue(css.contains("html, body { background-color: #010101; }"))
-        XCTAssertTrue(css.contains(".webpage_preview { border-left-color: #040404; }"))
-        XCTAssertTrue(script.contains("function GoToMessage("))
-        XCTAssertTrue(script.contains("a.photo_wrap, a.sticker_wrap, a.video_file_wrap, a.animated_wrap"))
-    }
-
     func testLocalLinksEncodeHashAndPercentInNames() throws {
         let directory = try makeDirectory()
         let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat")
@@ -196,36 +193,10 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             reactions: [], signature: nil
         ))
         let page = try String(contentsOf: writer.finish(), encoding: .utf8)
-        let overview = ExportOverviewWriter(baseURL: directory)
-        overview.writeChatsPane(
-            fileName: "chats.html", title: "Chats",
-            chats: [.init(colorIndex: 0, initials: "C", title: "C#", subtitle: nil, messagesHref: "chats/C#/messages.html", photoSrc: "chats/C#/photos/avatar.jpg")]
-        )
-        overview.writeListPage(fileName: "other_data.html", title: "Other", about: nil, entries: [.init(colorIndex: 0, initials: "G", title: "GIF", subtitle: nil, href: "other/1_#.mp4")])
-        let chats = try String(contentsOf: directory.appendingPathComponent("chats.html"), encoding: .utf8)
-        let other = try String(contentsOf: directory.appendingPathComponent("other_data.html"), encoding: .utf8)
-
         XCTAssertTrue(page.contains("href=\"files/1_Invoice %2312%2520.pdf\""))
         XCTAssertTrue(page.contains("href=\"video_files/1_%23.mp4\""))
         XCTAssertTrue(page.contains("src=\"stickers/1_%23.webp\""))
         XCTAssertTrue(page.contains("href=\"https://maps.google.com/?q=1.0,2.0\""))
-        XCTAssertTrue(chats.contains("data-src=\"chats/C%23/messages.html\""))
-        XCTAssertTrue(chats.contains("name=\"chat_frame\" src=\"chats/C%23/messages.html\""))
-        XCTAssertTrue(chats.contains("src=\"chats/C%23/photos/avatar.jpg\""))
-        XCTAssertTrue(other.contains("href=\"other/1_%23.mp4\""))
-    }
-
-    func testOverviewKeepsTheFirstPageWriteError() throws {
-        let directory = try makeDirectory()
-        let writer = ExportOverviewWriter(baseURL: directory)
-        writer.writeListPage(fileName: "contacts.html", title: "Contacts", about: nil, entries: [])
-        XCTAssertNil(writer.writeError)
-        try FileManager.default.createDirectory(at: directory.appendingPathComponent("export_results.html"), withIntermediateDirectories: false)
-        writer.writeIndex(fileName: "export_results.html", title: "Export", accountName: nil, accountAvatarSrc: nil, accountColorIndex: 0, accountInitials: "", menu: [], chatsHeader: nil, chats: [])
-        let first = try XCTUnwrap(writer.writeError as NSError?)
-        XCTAssertEqual(first.domain, NSCocoaErrorDomain)
-        writer.writeListPage(fileName: "missing/contacts.html", title: "Contacts", about: nil, entries: [])
-        XCTAssertTrue(writer.writeError as NSError? === first)
     }
 
     func testEntitiesHtmlAndJsonSegmentationAndEscaping() {
@@ -347,6 +318,21 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         ]), "Quote\nSource\nPull\nEditor\nPrices\nItem\tCost EUR\n\t5\nMore\nHidden")
     }
 
+    func testAutoDetectedLinksWithoutASchemeGetOne() {
+        let page = InstantPage(
+            blocks: [.paragraph(.concat([
+                .textAutoUrl(text: .plain("example.com/x")),
+                .textAutoUrl(text: .plain("example.com:8080/x")),
+                .textAutoUrl(text: .plain("https://t.me/a")),
+            ]))],
+            media: [:], isComplete: true, rtl: false, url: "", views: nil
+        )
+        let html = ChatExportHtmlWriter.renderInstantPage(page)
+        XCTAssertTrue(html.contains("<a href=\"http://example.com/x\">example.com/x</a>"))
+        XCTAssertTrue(html.contains("<a href=\"http://example.com:8080/x\">example.com:8080/x</a>"))
+        XCTAssertTrue(html.contains("<a href=\"https://t.me/a\">https://t.me/a</a>"))
+    }
+
     func testReplyToAnotherChatDoesNotLinkToAMessageOfThisChat() throws {
         let chat = PeerId(1)
         let other = PeerId(2)
@@ -373,6 +359,36 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         let migrated = MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: 20)
         XCTAssertEqual(chatExportMessageId(current, in: supergroup), 20)
         XCTAssertEqual(chatExportMessageId(migrated, in: supergroup), -20)
+    }
+
+    func testJsonPeerIdsAreTelegramIds() {
+        let user = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_000_000_000))
+        let channel = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(1_234_567_890))
+        XCTAssertEqual(chatExportPeerId(user), 7_000_000_000)
+        XCTAssertEqual(chatExportPeerId(channel), 1_234_567_890)
+        let mention = MessageTextEntity(range: 0 ..< 3, type: .TextMention(peerId: user))
+        let runs = ChatExportHtmlWriter.textEntitiesJSON(text: "Ann", entities: [mention])
+        XCTAssertEqual(runs.first?["user_id"] as? Int64, 7_000_000_000)
+    }
+
+    func testExportKeepsTheAuthorSignatureAndInlineBot() throws {
+        let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7))
+        let bot = TelegramUser(id: botId, accessHash: nil, firstName: "Bot", lastName: nil, username: "gif", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let attributes: [MessageAttribute] = [InlineBotMessageAttribute(peerId: botId, title: nil), AuthorSignatureMessageAttribute(signature: "Editor")]
+        let viaBot = chatExportViaBot(attributes, peers: SimpleDictionary([botId: bot]))
+        XCTAssertEqual(viaBot, "gif")
+        XCTAssertEqual(chatExportSignature(attributes), "Editor")
+
+        let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
+        try writer.begin()
+        for (index, via) in [nil, viaBot].enumerated() {
+            try writer.appendMessage(ExportMessageModel(
+                id: Int32(index + 1), timestamp: 1_700_000_000, authorId: PeerId(1), authorName: "A", colorIndex: 0, initials: "A", textHtml: "Text",
+                forwardedFrom: nil, replyToId: nil, viaBot: via, editedSuffix: nil, media: [], reactions: [], signature: nil
+            ))
+        }
+        let html = try String(contentsOf: writer.finish(), encoding: .utf8)
+        XCTAssertTrue(html.contains("via @gif"))
     }
 
     private func exportedPage(textHtml: String, media: [ExportMediaRender] = []) throws -> Data {

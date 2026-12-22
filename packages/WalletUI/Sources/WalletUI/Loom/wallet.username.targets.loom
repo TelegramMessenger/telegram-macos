@@ -1,0 +1,16 @@
+func usernameChoices(targets) = [
+    ["id": targets.profile, "title": l10n("Wallet.Username.MyProfile"), "subtitle": targets.profileTitle ?? "", "avatar": targets.profileAvatar, "section": ""],
+    ["id": "wallet", "title": l10n("Wallet.Username.MyWallet"), "subtitle": targets.walletAddress ?? "", "section": ""]
+] + map(targets.chats, c => [...c, "section": c.group ? "Groups" : "Channels", "subtitle": c.count == nil ? nil : l10nPlural(c.group ? "Peer.Status.Member" : "Peer.Status.Subscribers", c.count)])
+    + map(targets.bots, b => [...b, "section": "Bots"])
+
+func usernameSubtitle(item) = item.subtitle ?? ((item.username ?? "") == "" ? "" : "@" + item.username)
+func usernameResults(choices, query) {
+    let term = lower(trim(query))
+    return term == "" ? choices : filter(choices, c => contains(lower(c.title), term) || contains(lower(usernameSubtitle(c)), term) || ((c.username ?? "") != "" && contains(lower("@" + c.username), term)))
+}
+func usernamePhoto(item) {
+    let image = item.avatar ?? item.id
+    return contains(image, ":") || startsWith(image, "icon.") ? image : "peer:" + image
+}
+func usernameError(result) = l10n(result == "flood" ? "Login.FloodWait" : result == "limit" ? "UsernamesActions.TooManyUsernamesAreShownAlreadyHideOneFirst" : "UnknownError")

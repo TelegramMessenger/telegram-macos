@@ -5,6 +5,8 @@ import navigate
 import videoRecorder
 import ui
 
+requires account
+meta host = "FeatureScreensUI.VideoRecorderSession"
 meta presentation = "modal"
 meta single = true
 meta background = "clear"

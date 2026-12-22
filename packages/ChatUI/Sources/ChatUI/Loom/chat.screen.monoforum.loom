@@ -7,7 +7,7 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0.2
 
-state m = ["w": 80, "h": 0, "peerId": "", "showToggle": true, "rows": [], "layoutWidth": 80, "scale": 1]
+state m = ["w": 80, "h": 0, "peerId": "", "showToggle": true, "rows": [], "scale": 1]
 
 on update(v) {
     let create = v.hasForum && (v.forumManagedByUser ?? v.managed)
@@ -15,7 +15,11 @@ on update(v) {
     let firstRow = ["key": create ? str(v.newTopicId) : "-1", "index": 0, "thread": 0, "icon": "", "mode": create ? "new" : "all", "selected": firstSelected, "unreadCount": 0]
     let source = v.items == nil ? v.rows : map(v.items, t => [...topicTab(t), "thread": t.id, "icon": t.media ?? "", "t": t.title ?? t.peerTitle])
     let rows = map(source, r => [...r, "selected": r.thread == v.selectedId])
-    m = [...v, "showToggle": !v.sidebar, "rows": [firstRow] + rows]
+    m = [...v, "w": v.w ?? m.w, "h": v.h ?? m.h, "showToggle": !v.sidebar, "rows": [firstRow] + rows]
+}
+
+on layout(w, h) {
+    m = [...m, "w": w, "h": h]
 }
 
 let columnMoveDuration = 0.2
@@ -53,7 +57,7 @@ func titleSize(r) {
 
 component Row(r) {
     let scale = m.scale ?? 1
-    MonoforumTab(r: r, width: m.layoutWidth ?? m.w, title: titleSize(r), scale: scale) {
+    MonoforumTab(r: r, width: m.w, title: titleSize(r), scale: scale) {
         slot badge(iconEnd) {
             MonoforumBadge(tab: r, id: "mfv.badge." + r.key, iconEnd: iconEnd, scale: scale)
         }

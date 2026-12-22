@@ -31,7 +31,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ],
             path: "Sources/TelegramMediaImages"),
         .testTarget(

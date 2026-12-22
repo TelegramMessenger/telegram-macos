@@ -1,9 +1,10 @@
+import InputDataUI
 import Cocoa
-import LoomAppKit
+import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import ApiCredentials
-import MtProtoKit
+import NetworkPrimitives
 import Postbox
 import TelegramContext
 import TelegramUtils
@@ -15,10 +16,10 @@ import LoomTelegramAPI
 
 #if DEBUG
 private let developerIsDebugBuild = true
-private var simulation: (speed: Bool, freeze: Bool, limited: Bool) { (NetworkSpeedLimitDebug.simulatesPremiumWait, SimBindDebug.simulatesFreeze, SimBindDebug.simulatesLimited) }
+private var simulatesSpeedLimit: Bool { NetworkSpeedLimitDebug.simulatesPremiumWait }
 #else
 private let developerIsDebugBuild = false
-private let simulation = (speed: false, freeze: false, limited: false)
+private let simulatesSpeedLimit = false
 #endif
 
 public enum DeveloperLoomUpdates {
@@ -37,29 +38,30 @@ public enum DeveloperLoomTools {
     public static var setInspector: ((_ enabled: Bool, _ input: Bool) -> Void)?
 }
 
-final class DeveloperPreferences: LoomAppDataHost {
+final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
     private let context: any AccountContextProtocol
     static let defaultsKeys = ["remoteVideo": "CallsRemoteSoftwareVideo", "remoteAudio": "CallsRemoteOpusAudio", "compactMemory": "CompactMemoryAllocator"]
     var defaults = defaultsKeys.mapValues { UserDefaults.standard.object(forKey: $0) as? Bool ?? true }
-    var engine: NetworkEngineKind = .mtProtoKit
     let changes = ValuePromise(0, ignoreRepeated: true)
     let resetDisposable = MetaDisposable()
     private var revision = 0
 
     func changed() { revision += 1; changes.set(revision) }
     deinit { resetDisposable.dispose() }
-    init(_ context: any AccountContextProtocol) { self.context = context }
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        self.context = context
+    }
+    func attach(_ screen: LoomScreenController) { _ = screen.hostObject("developer.settings") { self } }
 
     func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         guard request.operation == .developerSettings else { return {} }
         let disposable = combineLatest(queue: .mainQueue(),
-            context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.loggingSettings, SharedDataKeys.networkEngineSettings]),
+            context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.loggingSettings]),
             context.engine.developerNetworkSettings(),
             self.changes.get()
         ).start(next: { [weak self, context] sharedData, networkSettings, _ in
             let logging = sharedData.entries[SharedDataKeys.loggingSettings]?.get(LoggingSettings.self) ?? LoggingSettings.defaultSettings
-            let networkEngine = sharedData.entries[SharedDataKeys.networkEngineSettings]?.get(NetworkEngineSettings.self) ?? NetworkEngineSettings.defaultSettings
-            self?.engine = networkEngine.engine
             let inspector = DeveloperLoomTools.inspector?()
             let updates = DeveloperLoomUpdates.status?()
             update(.record([
@@ -72,16 +74,12 @@ final class DeveloperPreferences: LoomAppDataHost {
                 "compactMemory": .bool(self?.defaults["compactMemory"] ?? true),
                 "freshLogin": .bool(DeveloperFreshLogin.isEnabled),
                 "debugWebApp": .bool(FastSettings.debugWebApp),
-                "network": networkSettings.useNetworkFramework.map(Value.bool) ?? .null,
-                "engine": .string(networkEngine.engine.rawValue),
-                "activeEngine": .string(context.account.network.engineKind.rawValue),
                 "downloads": networkSettings.useExperimentalDownload.map(Value.bool) ?? .null,
                 "showPeerId": .bool(FastSettings.canViewPeerId),
                 "newsSkipReadHistory": .bool(FastSettings.newsSkipReadHistory),
                 "accessibilityTree": .bool(FastSettings.accessibilityTreeEnabled),
                 "newsFeed": .bool(newsFeedApiIsAvailable),
-                "debug": .bool(developerIsDebugBuild), "simulateSpeedLimit": .bool(simulation.speed),
-                "simulateSIMFreeze": .bool(simulation.freeze), "simulateSIMLimit": .bool(simulation.limited),
+                "debug": .bool(developerIsDebugBuild), "simulateSpeedLimit": .bool(simulatesSpeedLimit),
                 "loomTools": .bool(DeveloperLoomTools.showsDeveloper),
                 "loomMockups": .bool(DeveloperLoomTools.openMockups != nil),
                 "loomOverrides": .bool(DeveloperLoomTools.resetOverrides != nil),
@@ -114,14 +112,12 @@ final class DeveloperPreferences: LoomAppDataHost {
             UserDefaults.standard.set(on, forKey: Self.defaultsKeys[key] ?? "")
         case "debugWebApp": if FastSettings.debugWebApp != on { FastSettings.toggleDebugWebApp() }
         #if DEBUG
-        case "simulateSIMFreeze": SimBindDebug.simulatesFreeze = on
-        case "simulateSIMLimit": SimBindDebug.simulatesLimited = on
         case "simulateSpeedLimit":
             if on { context.account.network.resetNetworkSpeedLimitToasts() }
             NetworkSpeedLimitDebug.simulatesPremiumWait = on
         #endif
 
-        case "network", "downloads": break
+        case "downloads": break
         case "showPeerId": FastSettings.canViewPeerId = on
         case "newsSkipReadHistory": FastSettings.newsSkipReadHistory = on
         case "recording" where developerIsDebugBuild: DeveloperLoomTools.recordingEnabled = on
@@ -137,20 +133,6 @@ final class DeveloperPreferences: LoomAppDataHost {
         default: return
         }
         changed()
-    }
-
-    private func changeEngine(_ name: String, call: LoomCall) {
-        let engine: NetworkEngineKind = name == "rust" ? .rust : .mtProtoKit
-        if self.engine == engine { return call.reply(.string("same")) }
-        _ = updateNetworkEngineSettings(accountManager: context.sharedContext.accountManager) { var c = $0; c.engine = engine; return c }.start()
-        let network = context.account.network
-        guard engine != network.engineKind else { return call.reply(.string("same")) }
-        if network.switchEngine(to: engine, reason: "developer settings") {
-            changed()
-            call.reply(.string("switched"))
-        } else {
-            call.reply(.string(network.isRustEngineDisabled ? "disabled" : "restart"))
-        }
     }
 
     func perform(_ request: LoomActionRequest, call _: LoomCall) {
@@ -179,7 +161,6 @@ final class DeveloperPreferences: LoomAppDataHost {
 
     func write(_ request: LoomWriteRequest, call: LoomCall) {
         switch request.fields {
-        case .developerEngine(let engine): changeEngine(engine, call: call)
         case .developerReset(let kind): reset(includingCache: kind == "databaseAndCache", call: call)
         case .developerFreshLogin(let fresh): freshLogin(fresh, call: call)
         case .developerMemory: call.reply(layerMemorySnapshot())
@@ -208,7 +189,7 @@ final class DeveloperPreferences: LoomAppDataHost {
         |> deliverOnMainQueue).start(next: { [context] saved in
             guard saved else { return call.fail(.string("notSaved")) }
             do {
-                try action.performAndRelaunch(accountBasePath: context.account.basePath, backupStore: backupStore, process: appRelaunchProcess())
+                try action.performAndRelaunch(accountBasePath: context.account.basePath, backupStore: backupStore, relaunch: Platform.current.application.relaunchAfterExit)
                 call.reply()
             } catch {
                 call.fail(.string("relaunch"))
@@ -248,7 +229,7 @@ private func relaunchForDeveloperFreshLogin(_ on: Bool, call: LoomCall) {
     UserDefaults.standard.set(on, forKey: DeveloperFreshLogin.defaultsKey)
     UserDefaults.standard.synchronize()
     do {
-        try appRelaunchProcess().run()
+        try Platform.current.application.relaunchAfterExit()
         exit(0)
     } catch {
         call.fail(.string("relaunch"))

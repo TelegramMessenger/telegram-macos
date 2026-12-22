@@ -227,7 +227,7 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         stub.calls.removeAll()
         try tap(runtime, "comment")
-        XCTAssertEqual(stub.calls, ["send 10,1 |"])
+        XCTAssertEqual(stub.calls, [])
 
         try tap(runtime, "peer:10")
         XCTAssertEqual(selectedPeerIds(runtime), ["1"])
@@ -371,6 +371,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertEqual(checkbox?.style.value, 1)
 
         for control in ["sendButton", "comment"] {
+            runtime.set("submitting", .bool(false))
             runtime.writeBinding(try XCTUnwrap(find(runtime, "comment")), .string(" \(control)\n日本 "))
             stub.calls.removeAll()
             try tap(runtime, control)

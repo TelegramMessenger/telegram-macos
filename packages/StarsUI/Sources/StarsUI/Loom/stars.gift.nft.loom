@@ -13,7 +13,9 @@ meta modalBackground = "none"
 meta footerFade = false
 meta analytics = "gifts.unique"
 meta ready = "data"
+requires account
 
+import giftDetails
 import account
 import app
 import format
@@ -154,6 +156,8 @@ func buttonFor(d) {
     let title = okTitle(d)
     return [
         "title": title,
+        "image": !d.isConfirmingOnchainSale && marketOffer(d) ? "theme:Wallet_ButtonBuy:white" : "",
+        "imageInset": 5,
         "enabled": !d.isConfirmingOnchainSale && title != "",
         "destructive": false,
         "loading": loadingNext || resalePending || working == "upgrade" || working == "wear",
@@ -676,7 +680,7 @@ func giftValueSpans(table) {
         : giftDiscount(table.usdCents, table.price, giftStarsRate, giftTonRate)
     let label = percent == nil ? "" : (percent > 0 ? "+" : percent < 0 ? "−" : "") + str(abs(percent)) + "%"
     return percent == nil ? nil : [["text": weekly ? l10n("Gift.Unique.ValueThisWeek", label) : label, "size": 13,
-             "color": percent > 0 ? "greenUI" : percent < 0 ? "redUI" : "text"]]
+             "color": percent > 0 ? "green" : percent < 0 ? "red" : "text"]]
 }
 
 func linkedTable(d) {

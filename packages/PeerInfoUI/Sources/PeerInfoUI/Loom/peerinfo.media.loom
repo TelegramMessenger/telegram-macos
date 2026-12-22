@@ -4,6 +4,8 @@ import media
 import "./peer.info.media-policy.loom"
 import ui
 
+requires account, peerId
+meta host = "PeerInfoUI.PeerMediaHost"
 meta sections = "tabs"
 meta reuseAdjacentSections = true
 meta sectionsPaging = "paging"
@@ -17,6 +19,7 @@ meta navigationTitleState = "barTitle"
 meta boxMenu = "directoryMenu"
 
 state sidePanel = false
+state peerId = ""
 state session = ""
 state directoryId = nil
 state directoryMenu = ["hidden": true, "image": "icon.chatActions", "label": "VoiceOver.Common.More"]

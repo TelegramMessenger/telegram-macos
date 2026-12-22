@@ -1,0 +1,148 @@
+import Foundation
+import PlatformLinux
+import PlatformServices
+import XCTest
+
+final class LinuxScreensTests: XCTestCase {
+    private final class DisplaySource: LinuxDisplaySource {
+        var monitors: [LinuxMonitor]
+        var monitorsAtSubscription: [LinuxMonitor]?
+        private var handlers: [() -> Void] = []
+        var cancelledObservations = 0
+
+        init(_ monitors: [LinuxMonitor]) {
+            self.monitors = monitors
+        }
+
+        func currentMonitors() -> [LinuxMonitor] {
+            monitors
+        }
+
+        func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
+            if let monitorsAtSubscription { monitors = monitorsAtSubscription }
+            handlers.append(handler)
+            return PlatformBlockObservation { [weak self] in
+                self?.cancelledObservations += 1
+            }
+        }
+
+        func emitChange() {
+            handlers.forEach { $0() }
+        }
+    }
+
+    func testOrdersPrimaryFirstFlipsCoordinatesAndClipsWorkArea() {
+        let primary = LinuxMonitor(
+            name: "DP-1",
+            geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080),
+            workArea: LinuxRect(x: 0, y: 32, width: 1920, height: 1048),
+            scale: 1.5,
+            refreshRate: 143.98,
+            isPrimary: true
+        )
+        let left = LinuxMonitor(
+            name: "HDMI-1",
+            geometry: LinuxRect(x: -1920, y: -120, width: 1920, height: 1200),
+            workArea: LinuxRect(x: -2500, y: -500, width: 500, height: 500),
+            scale: 1.0,
+            refreshRate: 0,
+            isPrimary: false
+        )
+        let empty = LinuxMonitor(name: "VIRTUAL-1", geometry: LinuxRect(x: 0, y: 0, width: 0, height: 1080))
+        let layout = LinuxDisplayLayout([left, empty, primary])
+
+        XCTAssertEqual(layout.screens.count, 2)
+        XCTAssertEqual(layout.screens[0].frame, CGRect(x: 0, y: 0, width: 1280, height: 720))
+        XCTAssertEqual(layout.screens[0].visibleFrame, CGRect(x: 0, y: 0, width: 1280, height: 1048.0 / 1.5))
+        XCTAssertEqual(layout.screens[0].backingScaleFactor, 1.5)
+        XCTAssertEqual(layout.screens[0].maximumFramesPerSecond, 144)
+
+        XCTAssertEqual(layout.screens[1].frame, CGRect(x: -1920, y: -360, width: 1920, height: 1200))
+        XCTAssertEqual(layout.screens[1].visibleFrame, layout.screens[1].frame)
+        XCTAssertEqual(layout.screens[1].maximumFramesPerSecond, 60)
+
+        XCTAssertEqual(LinuxDisplayLayout([primary, left]), layout)
+    }
+
+    func testDisplayIDsStayStableAndUniqueForDuplicateNames() {
+        let first = LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), isPrimary: true)
+        let second = LinuxMonitor(name: "DP-2", geometry: LinuxRect(x: 1920, y: 0, width: 1920, height: 1080))
+        let before = LinuxDisplayLayout([first, second])
+        let moved = LinuxDisplayLayout([first, LinuxMonitor(name: "dp-2", geometry: LinuxRect(x: -1920, y: 0, width: 1920, height: 1080))])
+        XCTAssertEqual(before.screens[1].displayID, moved.screens[1].displayID)
+
+        let twins = LinuxDisplayLayout([first, LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 1920, y: 0, width: 1920, height: 1080))])
+        XCTAssertEqual(Set(twins.screens.map(\.displayID)).count, 2)
+    }
+
+    func testInitialLayoutIncludesAnOutputConnectedBeforeSubscription() {
+        let monitor = LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080))
+        let source = DisplaySource([])
+        source.monitorsAtSubscription = [monitor]
+        XCTAssertEqual(LinuxScreens(source: source).all, LinuxDisplayLayout([monitor]).screens)
+    }
+
+    func testNotifiesOnlyOnChangesAndCancelsCleanly() {
+        let primary = LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), scale: 1, isPrimary: true)
+        let source = DisplaySource([primary])
+        var calls = 0
+
+        do {
+            let screens = LinuxScreens(source: source)
+            let obs = screens.observeParameters { calls += 1 }
+            XCTAssertEqual(screens.main?.backingScaleFactor, 1)
+
+            source.emitChange()
+            XCTAssertEqual(calls, 0)
+
+            source.monitors = [LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), scale: 2, isPrimary: true)]
+            source.emitChange()
+            XCTAssertEqual(calls, 1)
+            XCTAssertEqual(screens.main?.backingScaleFactor, 2)
+
+            obs.cancel()
+            source.monitors = []
+            source.emitChange()
+            XCTAssertEqual(calls, 1)
+            XCTAssertNil(screens.main)
+            XCTAssertEqual(source.cancelledObservations, 0)
+        }
+
+        XCTAssertEqual(source.cancelledObservations, 1)
+    }
+
+    func testMixedScalesFormAContinuousLogicalSpace() {
+        let primary = LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), scale: 1.5, isPrimary: true)
+        let right = LinuxMonitor(name: "DP-2", geometry: LinuxRect(x: 1920, y: 0, width: 2560, height: 1440), scale: 2.0)
+        let layout = LinuxDisplayLayout([right, primary])
+        XCTAssertEqual(layout.screens[0].frame, CGRect(x: 0, y: 0, width: 1280, height: 720))
+        XCTAssertEqual(layout.screens[1].frame, CGRect(x: 1280, y: 0, width: 1280, height: 720))
+        XCTAssertEqual(layout.screens[1].frame.minX, layout.screens[0].frame.maxX)
+    }
+
+    func testScaledMonitorAboveKeepsItsOwnLogicalSize() {
+        let primary = LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), scale: 1.0, isPrimary: true)
+        let above = LinuxMonitor(name: "DP-2", geometry: LinuxRect(x: 0, y: -1440, width: 2560, height: 1440), scale: 2.0)
+        let layout = LinuxDisplayLayout([above, primary])
+        XCTAssertEqual(layout.screens[1].frame.width, 1280)
+        XCTAssertEqual(layout.screens[1].frame.height, 720)
+        XCTAssertEqual(layout.screens[1].frame.minY, layout.screens[0].frame.maxY)
+    }
+
+    func testCornerOnlyContactDoesNotBreakEdgeAlignment() {
+        let primary = LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), scale: 1.5, isPrimary: true)
+        let corner = LinuxMonitor(name: "DP-3", geometry: LinuxRect(x: 1920, y: -800, width: 800, height: 800), scale: 1.0)
+        let right = LinuxMonitor(name: "DP-2", geometry: LinuxRect(x: 1920, y: 0, width: 2560, height: 1440), scale: 2.0)
+        let layout = LinuxDisplayLayout([right, corner, primary])
+        XCTAssertEqual(layout.screens[2].frame, CGRect(x: 1280, y: 0, width: 1280, height: 720))
+        XCTAssertEqual(layout.screens[1].frame, CGRect(x: 1280, y: 720, width: 800, height: 800))
+        XCTAssertEqual(layout.screens[1].frame.minY, layout.screens[2].frame.maxY)
+    }
+
+    func testDisconnectedMonitorsFallBackToScaledRelativePositions() {
+        let primary = LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), scale: 2.0, isPrimary: true)
+        let far = LinuxMonitor(name: "DP-9", geometry: LinuxRect(x: 5000, y: 3000, width: 1920, height: 1080), scale: 1.0)
+        let layout = LinuxDisplayLayout([far, primary])
+        XCTAssertEqual(layout.screens[1].frame.minX, 2500)
+    }
+}

@@ -5,12 +5,6 @@ import XCTest
 @testable import SettingsUI
 
 final class SettingsSearchKeyboardTests: XCTestCase {
-    func testRouteDependsOnlyOnFocusAndKey() {
-        XCTAssertEqual(SettingsSearchKeyRoute.keys.map { SettingsSearchKeyRoute($0, isFocused: true) }, [.dismiss, .editor, .editor])
-        XCTAssertEqual(SettingsSearchKeyRoute.keys.map { SettingsSearchKeyRoute($0, isFocused: false) }, [.rejected, .rejected, .rejected])
-        XCTAssertEqual(SettingsSearchKeyRoute(.UpArrow, isFocused: true), .rejected)
-    }
-
     func testReactivationSwitchingAndDeactivationLeaveNoStaleHandlers() throws {
         let window = settingsTestWindow()
         defer { window.close() }
@@ -39,6 +33,17 @@ final class SettingsSearchKeyboardTests: XCTestCase {
         try press(inputs[1], expecting: ["second"])
         try press(inputs[0], expecting: navigated)
 
+        window.set(escape: { [unowned window] _ in
+            keyboard.deactivate()
+            keyboard.activate(in: window, input: inputs[1]) { log.append("reactivated") }
+            return .rejected
+        }, with: self, priority: .supreme)
+        try press(inputs[1], expecting: ["navigation Escape"])
+        window.removeAllHandlers(for: self)
+        XCTAssertTrue(window.firstResponder === inputs[1])
+        try send(kVK_Escape, characters: "\u{1B}", in: window)
+        XCTAssertEqual(log, ["navigation Escape", "reactivated"])
+
         window.set(escape: { _ in keyboard.deactivate(); return .rejected }, with: navigation, priority: .supreme)
         try press(inputs[1], expecting: navigated)
     }
@@ -59,8 +64,8 @@ final class SettingsSearchKeyboardTests: XCTestCase {
 
         let navigation = NSObject()
         var navigationKeys: [UInt16] = []
-        let handleNavigation: (NSEvent) -> KeyHandlerResult = { event in
-            navigationKeys.append(event.keyCode)
+        let handleNavigation: (PlatformInputEvent) -> KeyHandlerResult = { event in
+            event.keyPress.map { navigationKeys.append($0) }
             return .invoked
         }
         window.set(handler: handleNavigation, with: navigation, for: .LeftArrow, priority: .medium)

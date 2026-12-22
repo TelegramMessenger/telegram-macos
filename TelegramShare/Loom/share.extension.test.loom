@@ -41,9 +41,18 @@ test "return adds a line without a chat and sends the exact comment with one" {
     expectCall("shareExtension.send", count: 0)
     set(selectedPeerIds: ["10"])
     handle("returnPressed", args: [false, false])
-    handle("returnPressed", args: [false, true])
     expectCall("shareExtension.insertNewline", args: [], count: 1)
-    expectCall("shareExtension.send", args: [["10"], [:], " one\n日本 "], count: 2)
+    expectCall("shareExtension.send", args: [["10"], [:], " one\n日本 "], count: 1)
+}
+
+test "a share is sent once however often send is pressed" {
+    set(selectedPeerIds: ["10"], threadIds: ["10": "4"], comment: "hi")
+    handle("returnPressed", args: [false, true])
+    handle("returnPressed", args: [false, false])
+    handle("returnPressed", args: [false, true])
+    tap("sendButton")
+    expectCall("shareExtension.send", args: [["10"], ["10": "4"], "hi"], count: 1)
+    expectCall("shareExtension.insertNewline", count: 0)
 }
 
 test "unfinished input keeps return and swallows it with command" {

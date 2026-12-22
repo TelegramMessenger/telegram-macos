@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -65,7 +65,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         historyResizeAnchor(previous: previous)
     }
     public override var height: CGFloat { geometry.height + bubbleGapDelta }
-    public override var backdorColor: NSColor { .clear }
+    public override var backdorColor: PlatformColor { .clear }
     public override var accessibilityIsSelected: Bool { isSelectedMessage }
     private var fullDateFacts: ChatMessageFullDate {
         ChatMessageFullDate(parent, timeDifference: context.timeDifference,
@@ -328,7 +328,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     }
 
 
-    public var bubbleMask: (CGImage, NSEdgeInsets) { messageBubbleMaskImage(incoming: geometry.leading ?? isIncoming, neighbors: neighbors) }
+    public var bubbleMask: (CGImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: geometry.leading ?? isIncoming, neighbors: neighbors) }
     public var backdrop: ChatLoomBubbleBackdrop? {
         guard hasBubble else { return nil }
         let (mask, insets) = bubbleMask

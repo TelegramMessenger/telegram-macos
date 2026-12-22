@@ -171,7 +171,7 @@ def translation_issues(root, catalog):
                 if original is None:
                     issues.append(f"{path.relative_to(root).as_posix()}:{raw.line}: no English localization for {key!r}")
                     continue
-                actual, errors = parameter_types(raw.value)
+                actual, errors = parameter_types(raw.value, compatibility_key=key)
                 expected, _ = parameter_types(original.raw.value, compatibility_key=key)
                 if actual != expected:
                     errors.append(f"placeholder types are {actual}, expected {expected}")

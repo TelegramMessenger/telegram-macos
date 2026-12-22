@@ -11,9 +11,7 @@ private final class StubGlass: LoomHostedGlass {
 }
 
 final class WidgetNativeComponentsTests: XCTestCase {
-    private let delegate = WidgetCompilerListenerDelegate()
-    private var listener: NSXPCListener!
-    private var client: LoomCompilerClient!
+    private let client = LoomCompilerClient.inProcess()
 
     static let components = """
     state on = true
@@ -46,17 +44,7 @@ final class WidgetNativeComponentsTests: XCTestCase {
     static let ids = ["switch", "glass", "group", "material", "steps", "segments", "radial", "infinite", "tokens", "color",
                       "hlist", "waveform", "blob", "fire", "ring"]
 
-    override func setUp() {
-        super.setUp()
-        listener = NSXPCListener.anonymous()
-        listener.delegate = delegate
-        listener.resume()
-        let endpoint = listener.endpoint
-        client = LoomCompilerClient(makeConnection: { NSXPCConnection(listenerEndpoint: endpoint) })
-    }
-
     override func tearDown() {
-        listener.invalidate()
         LoomSandboxNatives.installed = LoomSandboxNatives()
         super.tearDown()
     }

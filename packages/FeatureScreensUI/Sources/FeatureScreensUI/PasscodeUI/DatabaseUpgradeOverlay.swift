@@ -1,4 +1,4 @@
-import PlatformMac
+import PlatformMac; import PlatformServices
 import Cocoa
 import InputDataUI
 import LoomCore
@@ -7,30 +7,11 @@ import TelegramTheme
 
 final class DatabaseUpgradeImages: LoomImageSource {
     static let iconName = "app.icon"
-    private static let defaultSize = CGSize(width: 84, height: 84)
-    private var rendered: CGImage?
     func handles(_ name: String) -> Bool { name == DatabaseUpgradeImages.iconName }
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        update(name == DatabaseUpgradeImages.iconName ? icon(size: size, scale: scale) : nil, false)
+        let icon = handles(name) ? Platform.current.application.icon?.nativeImage : nil
+        update(icon.map { LoomImage($0).precomposed(scale: scale, zoom: (size.width > 0 ? size.width : 84) / $0.size.width) }, false)
         return nil
-    }
-    private func icon(size: CGSize, scale: CGFloat) -> CGImage? {
-        let target = size.width > 0 && size.height > 0 ? size : DatabaseUpgradeImages.defaultSize
-        let factor = max(1, scale), width = max(1, Int((target.width * factor).rounded()))
-        let height = max(1, Int((target.height * factor).rounded()))
-        if let rendered, rendered.width == width, rendered.height == height { return rendered }
-        guard let source = Platform.current.application.icon?.nativeImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
-            return nil
-        }
-        context.interpolationQuality = .high
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        source.draw(in: NSRect(x: 0, y: 0, width: width, height: height), from: .zero, operation: .copy, fraction: 1)
-        NSGraphicsContext.restoreGraphicsState()
-        guard let image = context.makeImage() else { return nil }
-        rendered = image
-        return image
     }
 }
 
@@ -41,7 +22,7 @@ public final class DatabaseUpgradeOverlay {
     private var backingObserver: NSObjectProtocol?
     private(set) public var isDismissing = false
 
-    public static func existing(in window: NSWindow?) -> DatabaseUpgradeOverlay? {
+    public static func existing(in window: PlatformWindow?) -> DatabaseUpgradeOverlay? {
         guard let window else { return nil }
         return shown.first { $0.screen.view.window === window }
     }
@@ -62,7 +43,7 @@ public final class DatabaseUpgradeOverlay {
         content.addSubview(screen.view, positioned: behindContent ? .below : .above, relativeTo: behindContent ? content.subviews.first : nil)
         if !DatabaseUpgradeOverlay.shown.contains(where: { $0 === self }) { DatabaseUpgradeOverlay.shown.append(self) }
         if let backingObserver { NotificationCenter.default.removeObserver(backingObserver) }
-        backingObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeBackingPropertiesNotification, object: window, queue: .main) { [weak self] _ in
+        backingObserver = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidChangeBacking), object: window, queue: .main) { [weak self] _ in
             self?.updateTextSmoothing()
         }
         updateTextSmoothing()

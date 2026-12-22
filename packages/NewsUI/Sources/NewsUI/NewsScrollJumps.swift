@@ -1,4 +1,4 @@
-import Cocoa
+import Cocoa; import PlatformServices
 import LoomCore
 import LoomUI
 import PlatformMac
@@ -67,7 +67,7 @@ final class NewsScrollJumps {
     }
 
     var wheelActive: Bool {
-        CACurrentMediaTime() - lastWheel < NewsScrollJumps.wheelWindow
+        ProcessInfo.processInfo.systemUptime - lastWheel < NewsScrollJumps.wheelWindow
     }
 
     private(set) var visualJumps = 0
@@ -107,15 +107,15 @@ final class NewsScrollJumps {
         }
     }
 
-    func noteWheel(_ event: NSEvent) {
-        lastWheel = CACurrentMediaTime()
+    func noteWheel(_ event: PlatformInputEvent) {
+        lastWheel = ProcessInfo.processInfo.systemUptime
         wheelTotal += -(event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 10)
         wheelPhase = Self.phase(of: event)
     }
 
-    static func phase(of event: NSEvent) -> String {
-        if !event.momentumPhase.isEmpty { return "momentum" }
-        return event.phase.isEmpty ? "wheel" : "trackpad"
+    static func phase(of event: PlatformInputEvent) -> String {
+        if event.momentumScrollPhase != .none { return "momentum" }
+        return event.scrollPhase == .none ? "wheel" : "trackpad"
     }
 }
 
@@ -301,7 +301,7 @@ final class NewsScrollJumpProbe {
         guard !offsets.isEmpty, offsets.count == heights.count else { return nil }
         let parent = lazy.layoutParent?.frame.minY ?? 0
         let offset = scroll.scrollOffset.y
-        let time = CACurrentMediaTime()
+        let time = ProcessInfo.processInfo.systemUptime
         var visual = offset
         if let content = view.scrollContentLayers(of: scroll).first, let keys = content.animationKeys(), !keys.isEmpty {
             if let shown = NewsScrollJumpProbe.glideShownY(content, keys: keys, at: time) {

@@ -32,7 +32,7 @@ extension DocumentCanvasSession {
             if tableSelection?.kind != handle.kind { selectTable(handle.kind) }
             return
         }
-        if event.clickCount == 1, let bq = quoteToggle(at: p) {
+        if event.clickCount == 1, let bq = firstBlockQuoteGlyphHit(at: p) {
             clearTableSelection()
             toggleCollapsed(box: bq)
             return

@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import LoomCore
-import LoomAppKit
+import LoomUI
 
 final class EntertainmentSectionsLifecycle {
     private static let document = try? LoomScreenSource.bundled(id: "entertainment.pager.lifecycle", bundle: .module).bundledDocument()

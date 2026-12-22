@@ -9,7 +9,7 @@ import InputTextView
 
 final class ChatHostSelectableTextTests: XCTestCase {
     private func pair(_ string: String, link: NSRange? = nil, date: NSRange? = nil, width: CGFloat = 220) throws -> (TelegramTextLayout, ChatHostSelectableText) {
-        let text = NSMutableAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black])
+        let text = NSMutableAttributedString(string: string, attributes: [.font: LoomFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black])
         if let link { text.addAttribute(.link, value: "https://example.org/path", range: link) }
         if let date { text.addAttribute(TextInputAttributes.formattedDate, value: TextViewFormattedDateData(text: "date", date: 1000), range: date) }
         let label = TelegramTextLayout(text, width: width)

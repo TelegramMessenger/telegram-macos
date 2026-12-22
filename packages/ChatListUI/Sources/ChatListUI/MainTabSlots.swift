@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import LoomAppKit
+import LoomUI
 import LoomCore
 
 public enum MainTab: String, CaseIterable {

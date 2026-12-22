@@ -154,7 +154,7 @@ public final class LoomDeveloperWindow: NSObject, NSWindowDelegate {
     }
 
     private func routeShortcuts() {
-        let shortcuts: [(KeyboardKey, NSEvent.ModifierFlags, HandlerPriority, String)] = [
+        let shortcuts: [(KeyboardKey, PlatformModifierFlags, HandlerPriority, String)] = [
             (.R, [.command], .high, "run"),
             (.Period, [.command], .high, "stop"),
             (.Zero, [.command, .option], .modal, "inspector"),

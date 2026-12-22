@@ -1,46 +1,40 @@
 import AppAnalytics
 import InputDataUI
 import LoomCore
-import LoomAppKit
 import LoomTelegram
-import Postbox
-import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-public func ChannelVisibilityController(context: any AccountContextProtocol, peerId: PeerId, isChannel: Bool, isNew: Bool = false, linksManager: AnyObject? = nil) -> (controller: LoomScreenHost, onComplete: Signal<PeerId?, NoError>)? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let session = ChannelVisibilitySession(engine: context.engine, isNew: isNew)
-    let libraries = LoomTelegramLibraries.requests { command, args, call in
-        session.handle(command, args: args)
-        call.reply(.null)
-    }
-    let analyticsScreen = isNew ? AnalyticsScreen.createChannelVisibility.rawValue : AnalyticsScreen.peerInfoVisibility.rawValue
-    let state: [String: Value] = [
-        "peerId": .string(String(peerId.toInt64())),
-        "isChannel": .bool(isChannel),
-        "isNew": .bool(isNew),
-        "canOpenLink": .bool(linksManager != nil),
-    ]
-    guard let controller = LoomScreens.make(.bundled(id: "channel.visibility", bundle: .module), environment: environment, account: context, state: state, libraries: libraries, meta: ["analytics": .string(analyticsScreen)]) as? LoomScreenHost else { return nil }
-    controller.analyticsPeer = isNew ? nil : (isChannel ? .channel : .group)
-    return (controller, session.completion.get())
-}
-
-private final class ChannelVisibilitySession {
+final class ChannelVisibilitySession: LoomBoundLibrary {
     let flow: AnalyticsFlow<AnalyticsFlows.PeerInfoVisibility>
-    let completion = Promise<PeerId?>()
+    private let peer: AnalyticsValues.PeerType?
+    private weak var page: LoomScreenController?
 
-    init(engine: TelegramEngine, isNew: Bool) {
-        flow = AnalyticsFlow(engine: engine)
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        let isNew = arguments.state["isNew"] == true
+        peer = isNew ? nil : arguments.state["isChannel"] == true ? .channel : .group
+        flow = AnalyticsFlow(engine: context.engine)
         flow.set(entry: isNew ? .create : .edit)
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.libraries = LoomTelegramLibraries.requests { [weak self] command, args, call in
+            self?.handle(command, args: args)
+            call.reply(.null)
+        }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        page = screen
+        screen.analyticsPeer = peer
     }
 
     deinit {
         flow.finish(.abandoned)
     }
 
-    func handle(_ command: String, args: [Value]) {
+    private func handle(_ command: String, args: [Value]) {
         switch command {
         case "seed":
             guard args.count == 2 else { return }
@@ -52,10 +46,9 @@ private final class ChannelVisibilitySession {
             }
         case "saved":
             guard args.count == 2 else { return }
-            let upgraded = Int64(args[0].text).map(PeerId.init)
             flow.set(result: args[1].text == "public" ? .public : .private)
             flow.finish(.success)
-            completion.set(.single(upgraded))
+            page?.onResult?(args[0])
         default:
             break
         }

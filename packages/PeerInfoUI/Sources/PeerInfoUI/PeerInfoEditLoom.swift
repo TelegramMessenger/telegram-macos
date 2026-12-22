@@ -1,10 +1,10 @@
+import PlatformServices
 import Cocoa
 import HostedRows
 import InputDataUI
 import InputTextView
 import LoomCore
-import LoomAppKit; import Colors; import ColorEquality
-import LoomUI
+import Colors
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -257,7 +257,7 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
     var requiresTextWidthUpdates: Bool { hasActionRows || !footers.isEmpty }
     override var height: CGFloat { contentHeight ?? rows.reduce(0) { $0 + $1.height } }
     override var accessibilityLabel: String? { isStandaloneFooter ? footers[0]?.accessibilityLabel : super.accessibilityLabel }
-    override var accessibilityRole: NSAccessibility.Role? { isStandaloneFooter ? footers[0]?.accessibilityRole : super.accessibilityRole }
+    override var accessibilityRole: PlatformAccessibilityRole? { isStandaloneFooter ? footers[0]?.accessibilityRole : super.accessibilityRole }
     override var accessibilityIncludesChildren: Bool { isStandaloneFooter ? (footers[0]?.accessibilityIncludesChildren ?? super.accessibilityIncludesChildren) : super.accessibilityIncludesChildren }
     override func accessibilityPerformPress() -> Bool { isStandaloneFooter ? (footers[0]?.accessibilityPerformPress() ?? super.accessibilityPerformPress()) : super.accessibilityPerformPress() }
 
@@ -277,7 +277,7 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
         self.footers = Dictionary(uniqueKeysWithValues: rows.enumerated().compactMap { i, r in (r as? PeerInfoEditFooterItem).map { (i, $0) } })
         (self.editing, self.editTheme, self.contactPalette, self.editSession) = (editing, editTheme, contactPalette, editSession)
         rows.forEach(PeerInfoCardAppearance.applyCardLayout(to:))
-        super.init(size, height: 0, stableId: stableId, viewType: .singleItem, inset: NSEdgeInsets())
+        super.init(size, height: 0, stableId: stableId, viewType: .singleItem, inset: PlatformEdgeInsets())
         PeerInfoCardAppearance.applyCardLayout(to: self)
         if !Thread.isMainThread, !requiresTextWidthUpdates {
             let presentation = theme

@@ -1,7 +1,8 @@
-import AppKit
+import Colors
+import PlatformServices
 @testable import ColorPalette
 
-let paletteGoldenKeys: [(name: String, path: KeyPath<ColorPalette, NSColor>)] = [
+let paletteGoldenKeys: [(name: String, path: KeyPath<ColorPalette, PlatformColor>)] = [
     ("basicAccent", \.basicAccent),
     ("background", \.background),
     ("text", \.text),

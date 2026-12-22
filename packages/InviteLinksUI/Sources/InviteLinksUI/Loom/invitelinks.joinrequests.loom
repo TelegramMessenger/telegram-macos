@@ -4,6 +4,7 @@ meta ready = "data"
 meta search = "searching"
 meta rightButton = "bar"
 meta priority = "medium"
+requires account, peerId
 
 import app
 import navigate

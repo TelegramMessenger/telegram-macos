@@ -9,6 +9,8 @@ meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta focusState = "focused"
 meta pressFocusState = "pressed"
+meta host = "SettingsUI.ProfileMedia"
+requires account
 
 import settingsRoot
 import account

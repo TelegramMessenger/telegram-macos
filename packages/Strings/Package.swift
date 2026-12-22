@@ -15,11 +15,10 @@ let package = Package(
         .library(
             name: "Colors",
             targets: ["Colors"]),
-        .library(
-            name: "ColorEquality",
-            targets: ["ColorEquality"]),
     ],
-    dependencies: [],
+    dependencies: [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+    ],
     targets: [
         .target(
             name: "IdentifiedEquatable",
@@ -27,18 +26,14 @@ let package = Package(
             path: "Sources/IdentifiedEquatable"),
         .target(
             name: "Strings",
-            dependencies: ["ColorLiterals", "IdentifiedEquatable"],
+            dependencies: ["ColorLiterals", "IdentifiedEquatable", .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/Strings"),
         .target(
             name: "Colors",
-            dependencies: ["Strings"],
+            dependencies: ["Strings", .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/Colors"),
-        .target(
-            name: "ColorEquality",
-            dependencies: ["Colors"],
-            path: "Sources/ColorEquality"),
         .target(name: "ColorLiterals"),
-        .testTarget(name: "ColorLiteralsTests", dependencies: ["ColorLiterals", .target(name: "Colors", condition: .when(platforms: [.macOS]))]),
+        .testTarget(name: "ColorLiteralsTests", dependencies: ["ColorLiterals", "Colors"]),
         .testTarget(name: "StringsTests", dependencies: ["Strings"]),
     ]
 )

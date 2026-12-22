@@ -1,3 +1,4 @@
+import Colors
 import XCTest
 import Cocoa
 import Postbox
@@ -141,7 +142,7 @@ final class LottiePlayerStateTests: XCTestCase {
             func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame? { nil }
             func cacheFrame(_ current: RenderedFrame) {}
             func markFinished() {}
-            func setColor(_ color: NSColor, keyPath: String) {}
+            func setColor(_ color: PlatformColor, keyPath: String) {}
         }
         let key = LottieAnimationEntryKey(key: .bundle("step-60-to-30"), size: NSMakeSize(16, 16))
         let container = StubContainer(key: key)
@@ -195,7 +196,7 @@ final class LottiePlayerStateTests: XCTestCase {
             func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame? { nil }
             func cacheFrame(_ current: RenderedFrame) {}
             func markFinished() {}
-            func setColor(_ color: NSColor, keyPath: String) {}
+            func setColor(_ color: PlatformColor, keyPath: String) {}
         }
         let key = LottieAnimationEntryKey(key: .bundle("single-frame"), size: NSMakeSize(16, 16))
         let animation = LottieAnimation(compressed: Data([1]), key: key, type: .lottie, cachePurpose: .none, playPolicy: .once, maximumFps: 30)
@@ -259,7 +260,7 @@ final class LottiePlayerStateTests: XCTestCase {
             func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame? { nil }
             func cacheFrame(_ current: RenderedFrame) {}
             func markFinished() {}
-            func setColor(_ color: NSColor, keyPath: String) {}
+            func setColor(_ color: PlatformColor, keyPath: String) {}
         }
         let key = LottieAnimationEntryKey(key: .bundle("waiting-cb"), size: NSMakeSize(16, 16))
         let container = WaitingContainer(key: key)

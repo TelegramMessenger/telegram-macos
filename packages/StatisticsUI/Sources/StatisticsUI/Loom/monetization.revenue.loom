@@ -1,6 +1,11 @@
 import "./monetization.transactions.loom"
 title "Stats.Monetization"
-meta analytics = "peer_info.monetization"
+requires account
+meta title = onlyTon ? l10n("Stats.Ton") : nil
+meta analytics = amountEntry ? "peer_info.stars_balance.withdraw" : "peer_info.monetization"
+meta presentation = amountEntry ? "modal" : "push"
+meta header = amountEntry ? false : nil
+meta returnKey = amountEntry ? "primary" : nil
 meta priority = "medium"
 
 import app

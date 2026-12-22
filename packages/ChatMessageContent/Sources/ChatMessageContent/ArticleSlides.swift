@@ -1,5 +1,4 @@
-import QuartzCore
-import ChatCore
+import Foundation; import ChatCore
 import InstantPageRendering
 import LoomUI
 import InputDataUI

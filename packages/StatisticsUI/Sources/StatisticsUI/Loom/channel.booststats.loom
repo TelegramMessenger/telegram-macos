@@ -1,6 +1,7 @@
 title "Stats.Boosts"
 meta analytics = "peer_info.boosts"
 meta widthState = "screenWidth"
+requires account, peerId
 
 import dates from "telegram:dates"
 import account

@@ -68,3 +68,21 @@ test "wallet lookup filters each source before merging and keeps candidates when
     expect(matchingPeers(["address": "", "recent": peers, "recentChecked": true]) == [first(peers)])
     expect(matchingPeers(["address": "a", "local": reverse(peers), "localChecked": true, "remote": reverse(peers), "remoteChecked": false]) == peers)
 }
+
+test "assignment offers profile, wallet, then managed peers and eligible bots" {
+    set(assignment: ["address": "prior", "choices": usernameChoices(["profile": "10", "chats": [["id": "11", "title": "News"]], "bots": [["id": "12", "title": "Bot"]]]), "current": "10"], itemData: ["address": "new", "kind": "username"])
+    expect(assignment.choices[0].id == "10" && assignment.choices[1].id == "wallet" && assignment.choices[2].id == "11" && assignment.choices[3].id == "12")
+    handle("usernameTarget", args: ["11"])
+    expectCall("payments.assignUsername", count: 0)
+    expectCall("ui.ask", count: 0)
+}
+
+test "searching for a new target requires confirmation before reassignment" {
+    set(usernameMode: true, itemData: ["kind": "username", "address": "item", "name": "sample"], assignment: ["address": "item", "username": "sample", "current": "10", "choices": usernameChoices(["profile": "10", "chats": [["id": "11", "title": "News"]], "bots": []])])
+    expect(element("usernamePicker").exists)
+    set(usernameSearch: " NEWs ")
+    expect(element("usernameTarget_11").exists && !element("usernameTarget_10").exists)
+    tap("usernameTarget_11")
+    expectCall("ui.ask", count: 1)
+    expectCall("payments.assignUsername", count: 0)
+}

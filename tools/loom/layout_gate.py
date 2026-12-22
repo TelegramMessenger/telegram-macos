@@ -16,7 +16,7 @@ def git(*args):
 
 
 def changed_screens(base):
-    names = git("diff", "--name-only", "-z", base, "--") + git("ls-files", "--others", "--exclude-standard", "-z")
+    names = git("diff", "--no-renames", "--name-only", "-z", base, "--") + git("ls-files", "--others", "--exclude-standard", "-z")
     paths = set()
     for name in names.decode().split("\0"):
         if "/Loom/" not in name or not name.startswith("packages/"):
@@ -62,6 +62,14 @@ def compare_shot(screen, skin, name, issues, prior=None):
     if allowed is None:
         return []
     return [f"{key}: {signature(issue)} {issue['detail']}" for issue in regressions(issues, allowed)]
+
+
+def is_module(binary, file):
+    if file.with_suffix(".mock.json").exists() or file.with_suffix(".mock.loom").exists():
+        return False
+    env = dict(os.environ, LOOM_DEVELOPER_CLI="1")
+    result = subprocess.run([binary, "validate", file, "--json"], cwd=ROOT, env=env, capture_output=True, text=True)
+    return result.returncode != 0 and "no views" in result.stdout + result.stderr
 
 
 def render(binary, file, skin, root=ROOT):
@@ -125,6 +133,9 @@ def main():
     status = 0
     with tempfile.TemporaryDirectory() as folder:
         for file in files:
+            if is_module(binary, file):
+                print(f"{file.stem}: module without views, nothing to render")
+                continue
             if args.budgets or args.budget_only:
                 status = max(status, budget(binary, file))
             if args.budget_only:

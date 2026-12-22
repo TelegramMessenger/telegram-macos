@@ -1,5 +1,5 @@
 test "the starting card signals readiness once while arrows wrap" {
-    set(leadingCardCount: 1, includesAppIcon: true)
+    set(leadingCardCount: 1, available: ["appIcon"])
     handle("appear")
     expectCall("ui.publish", args: ["widgetCarousel:leading:0"])
     tap("previous")

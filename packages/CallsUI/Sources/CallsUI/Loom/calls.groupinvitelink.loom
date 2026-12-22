@@ -3,6 +3,7 @@ meta header = false
 meta modalBackground = "card"
 meta returnKey = "primary"
 meta analytics = "group_call.invite_link"
+requires account
 
 import calls
 import ui

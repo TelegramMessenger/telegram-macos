@@ -7,7 +7,7 @@ import LockdownDialogs
 import LoomUI
 import SceneEffects
 import SwiftSignalKit
-import LoomAppKit
+import LoomAppKit; import Colors
 import TelegramCore
 import TelegramMedia
 import LottieRenderXPC
@@ -31,7 +31,9 @@ extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {
         return renderFrameWaiting(with: index, into: &pixels, width: width, height: height, bytesPerRow: bytesPerRow, timeout: timeout)
     }
 }
-extension LottieRemoteRenderer: @retroactive LottieRendererBridge {}
+extension LottieRemoteRenderer: @retroactive LottieRendererBridge {
+    public func setColor(_ color: PlatformColor, forKeyPath keyPath: String) { setColor(color.nsColor, forKeyPath: keyPath) }
+}
 
 private final class IsolatedServiceEarlyLog {
     static let shared = IsolatedServiceEarlyLog()
@@ -120,6 +122,7 @@ private func installIsolatedServiceLogs() {
 }
 
 private func installLockdownDialogsHooks() {
+    LottiePlayerView.registerAnimationSlot()
     LockdownDialogsHooks.install(LockdownDialogsHooks(
         startRadialDust: { panel, host, originView, origin, backdrop, prepareFallback, done in
             let effect = RadialDustView(panel: panel, host: host, originView: originView, origin: origin, prepareFallback: prepareFallback)
@@ -127,14 +130,6 @@ private func installLockdownDialogsHooks() {
             return {
                 effect.cancel()
             }
-        },
-        makeLottieWarningView: { data, size, reducedMotion in
-            let player = LottiePlayerView(frame: NSRect(origin: .zero, size: size))
-            player.userInteractionEnabled = false
-            player.setAccessibilityElement(false)
-            let key = LottieAnimationEntryKey(key: .bundle("LockdownWarning"), size: player.frame.size)
-            player.set(LottieAnimation(compressed: data, key: key, cachePurpose: .none, playPolicy: reducedMotion ? .framesCount(1) : .onceEnd))
-            return player
         },
         renderLockFrames: { scale in
             guard let data = LocalAnimatedSticker.menu_lock.data else { return [] }
@@ -229,8 +224,8 @@ func installLottieRenderHooks() {
     }))
 }
 
-func makeAppLottieRenderer(_ data: Data, color: NSColor? = nil, fitzModifier: Int32? = nil, maximumOutputSize: Int = 8 * 1024 * 1024) -> LottieRemoteRenderer? {
-    let color = color.map { $0.usingColorSpace(.deviceRGB) ?? .black }
+func makeAppLottieRenderer(_ data: Data, color: PlatformColor? = nil, fitzModifier: Int32? = nil, maximumOutputSize: Int = 8 * 1024 * 1024) -> LottieRemoteRenderer? {
+    let color = color.map { $0.sRGB }
     let options = LottieRenderOptions(fitzModifier: fitzModifier, color: color.map { [Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)] }, maximumOutputSize: maximumOutputSize)
     return LottieRenderPool.shared?.makeRenderer(data: data, options: options)
 }

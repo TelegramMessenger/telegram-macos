@@ -66,8 +66,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
     }
 
     func openRequests() {
-        let open: () -> Void = { [weak self] in self?.openInviteLinks() }
-        pushLoomScreen("invitelinks.joinrequests", native: ["peerId": peerId, "manager": requestManager, "openInviteLinks": open])
+        pushLoomScreen("invitelinks.joinrequests", native: ["peerId": peerId, "manager": requestManager as Any], onResult: { [weak self] in if $0 == "inviteLinks" { self?.openInviteLinks() } })
     }
 
     func admins() {

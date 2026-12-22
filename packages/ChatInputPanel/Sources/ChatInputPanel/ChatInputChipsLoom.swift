@@ -1,10 +1,16 @@
-import Foundation
-import LoomAppKit
+import Foundation; import LoomAppKit
 import TelegramTheme
 import ChatModeTypes
 import InputDataUI
 import LoomCore
 import LoomUI
+import LoomTelegram
+
+public enum ChatInputChipsView { public static let height: CGFloat = 38 }
+
+private struct ChatInputChipFacts: LoomEncodableRecord {
+    let id, title: String, on: Bool, icon: String, iconW, iconH: CGFloat, toggle: Bool
+}
 
 extension ChatInputPartScreen {
     static func chips(environment: LoomUIEnvironment, size: NSSize, items: @escaping () -> [ChatCustomInputChip], attachMenu: @escaping () -> LoomMenuHost? = { nil }) -> ChatInputPartScreen? {
@@ -36,15 +42,12 @@ extension ChatInputPartScreen {
     }
 
     static func chipRecords(_ chips: [ChatCustomInputChip]) -> Value {
-        let records: [Value] = chips.map { chip in
-            let icon = chip.symbol.flatMap { ChatInputChipsView.symbol($0, color: .black, size: 12) }
+        let records = chips.map { chip in
+            let icon = chip.symbol.flatMap { symbolImage($0, color: .black, size: 12) }
             let size = icon?.systemSize ?? .zero
-            return .record([
-                "id": .string(chip.id), "title": .string(chip.title), "on": .bool(chip.isOn),
-                "icon": .string(icon == nil ? "" : chip.symbol ?? ""), "iconW": loomD(size.width), "iconH": loomD(size.height),
-                "toggle": .bool(chip.toggle != nil)
-            ])
+            return ChatInputChipFacts(id: chip.id, title: chip.title, on: chip.isOn, icon: icon == nil ? "" : chip.symbol ?? "",
+                                      iconW: size.width, iconH: size.height, toggle: chip.toggle != nil)
         }
-        return ["chips": .list(records)]
+        return ["chips": records.loomValue]
     }
 }

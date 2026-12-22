@@ -1,10 +1,10 @@
+import Foundation
 import AppAnalytics
-import QuartzCore
 import FeatureNavigation
 import InputDataUI
 import LocalAnimations
 import LoomCore
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -13,7 +13,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-public typealias SidebarFolderDropAppearance = (identity: AnyObject, selected: Bool, images: () -> [(CGImage?, CGImage?, CGImage?)])
+public typealias SidebarFolderDropAppearance = (identity: AnyObject, selected: Bool, images: () -> [(LoomPixelImage?, LoomPixelImage?, LoomPixelImage?)])
 
 public protocol SidebarFolderDropTarget: LoomHostDropTarget {}
 
@@ -34,7 +34,7 @@ public protocol SidebarUIEnvironment: AnyObject {
     func showComposeMenu()
     var filterPredicates: Signal<(ChatListFilter?) -> ChatListFilterPredicate?, NoError> { get }
     func navigateToFilter(_ id: Int32)
-    func makeFolderDropTarget(view: LoomView, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [CGImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> any SidebarFolderDropTarget
+    func makeFolderDropTarget(view: LoomView, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> any SidebarFolderDropTarget
     func openPeerInfo(_ id: PeerId)
     func shareFolder(_ filter: ChatListFilter)
     func deleteSharedFolder(_ filter: ChatListFilter)
@@ -44,49 +44,18 @@ public protocol SidebarUIEnvironment: AnyObject {
     func selectPeers(defaultSelectedIds: Set<PeerId>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>)
 }
 
-private final class FolderEditorInit {
-    let environment: SidebarUIEnvironment, filter: ChatListFilter, isNew: Bool
-    init(_ environment: SidebarUIEnvironment, _ filter: ChatListFilter, _ isNew: Bool) {
-        (self.environment, self.filter, self.isNew) = (environment, filter, isNew)
+final class FolderSettingsPage: LoomBoundLibrary {
+    let environment: SidebarUIEnvironment, filter: ChatListFilter?, isNew: Bool
+    init?(_ arguments: LoomScreenArguments) {
+        guard let environment = arguments.native("environment", as: SidebarUIEnvironment.self) else { return nil }
+        (self.environment, filter, isNew) = (environment, arguments.native("filter"), arguments.native("isNew") ?? false)
     }
+    func bind(_ screen: inout LoomScreenConfiguration) { if isNew { screen.title = L.chatList.filterNewTitle } }
 }
-
-private final class SidebarEnvBox { let environment: SidebarUIEnvironment; init(_ environment: SidebarUIEnvironment) { self.environment = environment } }
 
 private let folderDefaultTitle = FeatureStrings("settings.folders.title")
 
-func ChatListFilterFolderIconController(_ context: any AccountContextProtocol, select: @escaping (FolderIcon) -> Void) -> LoomScreenHost? {
-    guard let loom = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    struct IconItem: Encodable { let id: Int; let image: String; let emoji: String? }
-    let size = NSMakeSize(220, ceil(CGFloat(allSidebarFolderIcons.count) / 5) * 40 + 20)
-    let icons = sidebarLoomValue(allSidebarFolderIcons.enumerated().map { IconItem(id: $0, image: $1.settingsImage, emoji: $1.emoticon.emoji) })
-    let meta: [String: Value] = ["width": .double(Double(size.width)), "height": .double(Double(size.height))]
-    guard let screen = LoomScreens.make(.bundled(id: "settings.folders.icon", bundle: .module), environment: loom, account: context, state: ["icons": icons], meta: meta, onResult: { value in
-        if let index = value.asInt, allSidebarFolderIcons.indices.contains(index) { select(allSidebarFolderIcons[index]) }
-    }) as? LoomScreenController else { return nil }
-    screen.barHeight = 0
-    screen._frameRect = NSRect(origin: .zero, size: size)
-    return screen
-}
-
 public enum SidebarLoomScreens {
-    public static func register() {
-        LoomScreenRegistry.registerScreen("settings.folders", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let environment = arguments.native("environment", as: SidebarUIEnvironment.self) else { return nil }
-            let box = SidebarEnvBox(environment)
-            return LoomScreenConfiguration(configure: { _ = ($0 as? LoomScreenController)?.hostObject("sidebarEnv") { box } })
-        }
-        LoomScreenRegistry.registerScreen("settings.folders.folder", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let environment = arguments.native("environment", as: SidebarUIEnvironment.self),
-                  let filter = arguments.native("filter", as: ChatListFilter.self) else { return nil }
-            let isNew = arguments.native("isNew", as: Bool.self) ?? false
-            let initBox = FolderEditorInit(environment, filter, isNew)
-            return LoomScreenConfiguration(title: isNew ? L.chatList.filterNewTitle : L.chatList.filterTitle, configure: {
-                _ = ($0 as? LoomScreenController)?.hostObject("folderEditorInit") { initBox }
-            })
-        }
-    }
-
     public static func host(_ context: any AccountContextProtocol) -> (
         filterPredicates: (LoomCall) -> Signal<(ChatListFilter?) -> ChatListFilterPredicate?, NoError>?,
         appearanceTick: () -> Signal<Void, NoError>,
@@ -115,9 +84,7 @@ public enum SidebarLoomScreens {
     ) {
         let sidebar: (LoomCall) -> LeftSidebarSession? = { $0.ownerScreen?.hostObject("foldersSidebar") }
         let env: (LoomCall) -> SidebarUIEnvironment? = {
-            ($0.ownerScreen?.hostObject("sidebarEnv") as SidebarEnvBox?)?.environment
-                ?? ($0.ownerScreen?.hostObject("folderEditorInit") as FolderEditorInit?)?.environment
-                ?? sidebar($0)?.environment
+            $0.host(FolderSettingsPage.self)?.environment ?? sidebar($0)?.environment
         }
         return (
             filterPredicates: { call in
@@ -165,14 +132,14 @@ public enum SidebarLoomScreens {
             openPeerInfo: { env($1)?.openPeerInfo($0) },
             openSharedLink: { filter, link, call, updated in env(call)?.openSharedFolderLink(filter: filter, link: link, updated: updated) },
             pickIcon: { anchor, call, select in
-                guard let view = call.origin as? LoomView, let c = ChatListFilterFolderIconController(context, select: { select($0.emoticon.emoji) }) else { return }
+                guard let view = call.origin as? LoomView, let c = LoomScreens.controller("settings.folders.icon", context: context, onResult: { select($0.asString) }) as? LoomScreenController else { return }
                 LoomPopovers.show(c, in: view, element: anchor, edge: .minX, inset: NSMakePoint(0, -45))
             },
             selectPeers: { selected, categories, limit, include, call, done in
                 let text = include ? L.chatList.filterIncludeLimitReachedNew(limit) : L.chatList.filterExcludeLimitReachedNew(limit)
                 env(call)?.selectPeers(defaultSelectedIds: selected, categories: categories, limit: limit, limitReachedText: text) { done($0); return .complete() }
             },
-            initialEditor: { ($0.ownerScreen?.hostObject("folderEditorInit") as FolderEditorInit?).map { ($0.filter, $0.isNew) } },
+            initialEditor: { $0.host(FolderSettingsPage.self).flatMap { page in page.filter.map { ($0, page.isNew) } } },
             sidebarEntry: { sidebar($0)?.entry(.string(String($1))) },
             sidebarSelect: { filter, selected, call in
                 if !selected { Analytics.shared.send(AnalyticsEvents.chatListFolderSelect(folderKind: filter == .allChats ? .allChats : .custom, via: .click)) }

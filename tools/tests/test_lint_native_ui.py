@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -122,6 +123,18 @@ def totals(data):
 
 
 class ScanTests(unittest.TestCase):
+    def test_git_column_setting_does_not_change_findings_or_source_text(self):
+        repo = Repo(self)
+        path = "packages/FeatureUI/Sources/FeatureUI/Settings.swift"
+        repo.write(path, FEATURE + "    showModalProgress()\n")
+        modal = runpy.run_path(str(TOOLS / "lint-modal-progress"))["scan"]
+        repo.git("config", "grep.column", "false")
+        expected = lint.scan(repo.root)
+        self.assertTrue(any(use.get("class") == "BadgeView" for use in expected))
+        repo.git("config", "grep.column", "true")
+        self.assertEqual(lint.scan(repo.root), expected)
+        self.assertEqual(modal(repo.root)[path]["showModalProgress"][0][1], "showModalProgress()")
+
     def test_counts_every_pattern_through_the_superclass_chain(self):
         repo = Repo(self)
         repo.write("packages/FeatureUI/Sources/FeatureUI/Settings.swift", FEATURE)
@@ -129,6 +142,11 @@ class ScanTests(unittest.TestCase):
             "view-subclass": 1, "legacy-controller": 1, "draw-override": 1, "ca-animation": 1, "layer-animation": 2,
             "menu-alert-popover": 1, "appkit-import": 2,
         })
+
+    def test_package_access_level_is_counted_as_a_view_subclass(self):
+        repo = Repo(self)
+        repo.write("packages/FeatureUI/Sources/FeatureUI/PackageView.swift", "package final class Foo: NSView {}\n")
+        self.assertEqual(totals(repo.counts()), {"view-subclass": 1})
 
     def test_loom_native_imports_count_like_tguikit(self):
         repo = Repo(self)
@@ -273,6 +291,21 @@ class BaselineTests(unittest.TestCase):
                 self.assertIn(f"New native UI (not in {lint.BASELINE}):", out)
                 self.assertIn(f"More.swift: {pattern} 1 use, ceiling 0", out)
                 self.assertNotIn("native ui ok", out)
+
+    def test_redirected_platform_warning_preserves_exit_status(self):
+        repo = Repo(self)
+        repo.commit()
+        repo.run("--update-baseline")
+        path = "packages/FeatureUI/Sources/FeatureUI/\u732b.swift"
+        repo.write(path, "import AppKit\n")
+        for encoding in ("cp1252", "utf-8"):
+            with self.subTest(encoding=encoding):
+                result = subprocess.run(
+                    [sys.executable, "-B", str(TOOLS / "lint-native-ui"), "--root", str(repo.root), "--base", "HEAD", "--ci"],
+                    env=dict(os.environ, PYTHONIOENCODING=encoding + ":strict"), capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn((path + ":1: import AppKit").encode(encoding, "backslashreplace"), result.stdout)
+                self.assertIn(b"native ui ok", result.stdout)
 
     def test_platform_group_growth_warns_and_passes(self):
         repo = Repo(self)
@@ -485,6 +518,17 @@ class Derived:
         self.assertEqual(self.added(), ["NSView"])
         self.repo.write(moved, "func renamed(view: NSView) { let old = NSView() }\n")
         self.assertEqual(self.added(), ["NSView", "NSView"])
+
+    @unittest.skipIf(os.name == "nt", "Windows filenames cannot contain newlines")
+    def test_newlines_in_paths_survive_grep_and_git_snapshots(self):
+        path = "packages/FeatureUI/Sources/First\nSecond.swift"
+        self.repo.write(path, "import AppKit\nlet view = NSView()\n")
+        self.repo.git("add", path)
+        self.assertIn((path, 1, "import AppKit"), list(lint.grep(self.repo.root)))
+        self.assertEqual(self.added("--staged"), ["NSView"])
+        self.repo.git("commit", "-qm", "add view")
+        self.repo.write(path, "import AppKit\nlet view = NSView()\nlet other = NSView()\n")
+        self.assertEqual(self.added(), ["NSView"])
 
     def test_index_and_committed_range(self):
         self.repo.write(self.path, "func inserted(view: NSView) {}")

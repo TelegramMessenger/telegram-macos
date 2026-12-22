@@ -1,0 +1,6 @@
+component StarSparkles(width, height) {
+    Particles(birthRate: 20, lifetime: 1.5, velocity: 10, velocityRange: 3, direction: 0, emissionRange: 360,
+              image: "theme:star_reaction_particle:white", scale: 0.2, scaleRange: 0.16, width: 0.7, height: 0.7, shape: "circle", mode: "surface",
+              color: "#ffbe27", colors: ["#ffbe2700", "#ffbe27", "#ffbe27", "#ffbe2700"])
+        .frame(width: width, height: height).accessibility(role: "none")
+}

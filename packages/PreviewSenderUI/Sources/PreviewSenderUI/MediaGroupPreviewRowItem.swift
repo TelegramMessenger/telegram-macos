@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import LoomCore
 import LoomTelegram
@@ -29,7 +28,7 @@ final class MediaGroupPreviewRowItem: PreviewSenderItem {
     let items: [String: MediaPreviewRowItem]
     var height: CGFloat { dimensions.height }
 
-    init(_ initialSize: CGSize, messages: [Message], urls: [URL], keyForURL: (URL) -> String, renderingPreviews: [URL: CGImage], spoilers: [Bool], payAmount: Int64?, edit: @escaping (URL) -> Void, paint: @escaping (URL) -> Void, delete: @escaping (URL) -> Void, context: any AccountContextProtocol) {
+    init(_ initialSize: CGSize, messages: [Message], urls: [URL], keyForURL: (URL) -> String, renderingPreviews: [URL: LoomPixelImage], spoilers: [Bool], payAmount: Int64?, edit: @escaping (URL) -> Void, paint: @escaping (URL) -> Void, delete: @escaping (URL) -> Void, context: any AccountContextProtocol) {
         let layout = PreviewSenderChatHooks.shared.makeGroupedLayout(messages)
         layout?.measure(CGSize(width: initialSize.width, height: initialSize.width), preview: true)
         dimensions = layout?.dimensions ?? .zero

@@ -1,9 +1,9 @@
 import concurrent.futures
 import importlib.util
-import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -11,6 +11,11 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[3]
+TOOLS = Path(__file__).resolve().parents[2]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(TOOLS))
+
+from xcode_project import load as load_xcode_project
 spec = importlib.util.spec_from_file_location("prepare_telegram_api", ROOT / "scripts/prepare-telegram-api.py")
 generation = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(generation)
@@ -155,7 +160,11 @@ class IntegrationTests(unittest.TestCase):
     def test_ci_prepares_before_xcode_and_targets_check_freshness(self):
         configure = (ROOT / "scripts/configure_frameworks.sh").read_text()
         self.assertLess(configure.index("prepare-telegram-api.py"), configure.index("xcrun xcodebuild"))
-        project = json.loads(subprocess.check_output(["plutil", "-convert", "json", "-o", "-", str(ROOT / "Telegram.xcodeproj/project.pbxproj")]))
+        self.assertIn("xcodebuild install", (ROOT / "buildbox/archive-release.sh").read_text())
+        for name, build in [("build-mac.sh", "bash buildbox/archive-release.sh"), ("build-vm.sh", "fastlane Release")]:
+            script = (ROOT / "buildbox" / name).read_text()
+            self.assertLess(script.index("scripts/configure_frameworks.sh"), script.index(build))
+        project = load_xcode_project(ROOT / "Telegram.xcodeproj/project.pbxproj")
         checked = set()
         api = "$(SRCROOT)/submodules/telegram-ios/submodules/TelegramApi"
         for target in project["objects"].values():

@@ -96,7 +96,7 @@ test "editable and localZone fixtures 1" {
     expect(editable(["intervals": [[60, 2160]], "timezone": "UTC"]) == ["days": [["hours": [["from": 60, "id": 0, "to": 2160]], "open": true], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false]], "enabled": true, "ready": true, "saved": ["intervals": [[60, 2160]], "timezone": "UTC"], "timezone": "UTC"])
     expect(editable(["intervals": [[60, 2880]], "timezone": "UTC"]) == ["days": [["hours": [["from": 60, "id": 0, "to": 2160]], "open": true], ["hours": [["from": 720, "id": 0, "to": 1440]], "open": true], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false]], "enabled": true, "ready": true, "saved": ["intervals": [[60, 2880]], "timezone": "UTC"], "timezone": "UTC"])
     expect(editable(["intervals": [[9840, 10140]], "timezone": "UTC"]) == ["days": [["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [["from": 1200, "id": 0, "to": 1500]], "open": true]], "enabled": true, "ready": true, "saved": ["intervals": [[9840, 10140]], "timezone": "UTC"], "timezone": "UTC"])
-    expect(editable(["intervals": [[9840, 11000]], "timezone": "UTC"]) == ["days": [["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [["from": 1200, "id": 0, "to": 2160]], "open": true]], "enabled": true, "ready": true, "saved": ["intervals": [[9840, 11000]], "timezone": "UTC"], "timezone": "UTC"])
+    expect(editable(["intervals": [[9840, 11000]], "timezone": "UTC"]) == ["days": [["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [["from": 1200, "id": 0, "to": 2360]], "open": true]], "enabled": true, "ready": true, "saved": ["intervals": [[9840, 11000]], "timezone": "UTC"], "timezone": "UTC"])
     expect(editable(["intervals": [[540, 1080], [1980, 2220], [2280, 2520], [2880, 4320], [4320, 5759], [7800, 8100], [9840, 10140]], "timezone": "Asia/Tashkent"]) == ["days": [["hours": [["from": 540, "id": 0, "to": 1080]], "open": true], ["hours": [["from": 540, "id": 0, "to": 780], ["from": 840, "id": 1, "to": 1080]], "open": true], ["hours": [], "open": true], ["hours": [], "open": true], ["hours": [], "open": false], ["hours": [["from": 600, "id": 0, "to": 900]], "open": true], ["hours": [["from": 1200, "id": 0, "to": 1500]], "open": true]], "enabled": true, "ready": true, "saved": ["intervals": [[540, 1080], [1980, 2220], [2280, 2520], [2880, 4320], [4320, 5759], [7800, 8100], [9840, 10140]], "timezone": "Asia/Tashkent"], "timezone": "Asia/Tashkent"])
     expect(editable(["intervals": [[1440, 2879], [2880, 2881]], "timezone": "UTC"]) == ["days": [["hours": [], "open": false], ["hours": [], "open": true], ["hours": [["from": 0, "id": 0, "to": 1]], "open": true], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false]], "enabled": true, "ready": true, "saved": ["intervals": [[1440, 2879], [2880, 2881]], "timezone": "UTC"], "timezone": "UTC"])
     expect(editable(["intervals": [[540, 600], [540, 900]], "timezone": "UTC"]) == ["days": [["hours": [["from": 540, "id": 0, "to": 900]], "open": true], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false]], "enabled": true, "ready": true, "saved": ["intervals": [[540, 600], [540, 900]], "timezone": "UTC"], "timezone": "UTC"])
@@ -124,6 +124,17 @@ test "timeTimestamp fixtures 1" {
     expect(timeTimestamp(0, -12600) == 1705289400)
     expect(timeTimestamp(1439, 45900) == 1705317240)
     expect(timeTimestamp(720, -39600) == 1705359600)
+}
+
+test "a Sunday shift ending after Monday noon survives a time zone edit" {
+    set(hours: ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil])
+    set(loaded: ["enabled": true, "timezone": "UTC", "intervals": [[9840, 10980]]])
+    handle("change", args: ["loaded"])
+    expect(hours.days[6].hours == [["id": 0, "from": 1200, "to": 2340]])
+    expect(schedule() == hours.saved)
+    handle("zonePicked", args: ["Asia/Tashkent"])
+    handle("done")
+    expectCall("business.setHours", args: [["intervals": [[9840, 10980]], "timezone": "Asia/Tashkent"]], count: 1)
 }
 
 test "Return leaves a schedule alone before loading and after reverting an edit" {

@@ -26,7 +26,6 @@ private struct SEHiddenChatsSharedData: Codable {
 }
 
 private let seHiddenChatsKey = applicationSpecificPreferencesKey(1101)
-private let seHiddenPeerIds = Atomic<Set<PeerId>>(value: Set())
 
 private func seHiddenChats(context: AccountContext) -> Signal<Set<PeerId>, NoError> {
     let userId = context.account.peerId.toInt64()
@@ -39,10 +38,7 @@ private func seHiddenChats(context: AccountContext) -> Signal<Set<PeerId>, NoErr
         let ids = entries.first(where: { $0.u == userId })?.s.p ?? []
         return Set(ids.map { PeerId($0) })
     }
-    return combineLatest(legacy, shared) |> map { $0.union($1) } |> take(1) |> map { value in
-        _ = seHiddenPeerIds.swap(value)
-        return value
-    }
+    return combineLatest(legacy, shared) |> map { $0.union($1) } |> distinctUntilChanged
 }
 
 private func seIsPeerVisible(_ peer: Peer, hidden: Set<PeerId>) -> Bool {
@@ -188,7 +184,7 @@ final class ShareExtensionImages: LoomImageSource {
             }
             let targetSize = size.width > 0 && size.height > 0 ? size : NSMakeSize(30, 30)
             let type: EmptyAvatartType = .icon(
-                colors: theme.colors.peerColors(5),
+                theme.colors.peerColors(5),
                 icon: icon,
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, targetSize.width - inset), max(1, targetSize.height - inset))),
                 cornerRadius: nil
@@ -256,14 +252,14 @@ final class ShareExtensionImages: LoomImageSource {
         }
         let update = load.update
         let targetSize = load.size.width > 0 && load.size.height > 0 ? load.size : NSMakeSize(30, 30)
-        let font: NSFont = targetSize.width <= 22 ? .avatar(8) : .avatar(12)
+        let font: LoomFont = targetSize.width <= 22 ? .avatar(8) : .avatar(12)
         let signal = Self.avatarSignal(peer: entry.peer, main: nil, account: entry.account, size: targetSize, scale: load.scale, font: font) |> deliverOnImageDisplayQueue
         load.disposable.set(signal.start(next: { image, animated in
             update(image, animated)
         }))
     }
 
-    private static func avatarSignal(peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: NSFont) -> Signal<(CGImage?, Bool), NoError> {
+    private static func avatarSignal(peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: LoomFont) -> Signal<(CGImage?, Bool), NoError> {
         if let emptyAvatar = peer.emptyAvatar {
             return .single((renderEmptyPhoto(size, type: emptyAvatar, bubble: false), false))
         }
@@ -271,7 +267,7 @@ final class ShareExtensionImages: LoomImageSource {
             let icon = theme.icons[.deletedAccount]
             let index = Int(abs(peer.id.id._internalGetInt64Value() % 7))
             let type: EmptyAvatartType = .icon(
-                colors: theme.colors.peerColors(index),
+                theme.colors.peerColors(index),
                 icon: icon,
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, min(50, size.width - 20)), max(1, min(50, size.height - 20)))),
                 cornerRadius: nil
@@ -384,7 +380,6 @@ final class ShareExtensionLoomLibrary {
     private var accountRecordIds: [String: AccountRecordId] = [:]
     private let inSearchSelected: Atomic<[PeerId]> = Atomic(value: [])
     private var communityChildren: [String: [String]] = [:]
-    private var cachedCommunityPeers: [PeerId: [Peer]] = [:]
     private var selectedPeerIds: [PeerId] = []
     private var readyDelivered = false
 
@@ -561,7 +556,6 @@ final class ShareExtensionLoomLibrary {
         if mode == "community" {
             return subscribeCommunityChats(peerId: PeerId(id), emit: emit)
         }
-        cachedCommunityPeers.removeAll()
         if mode == "search" {
             return subscribeSearch(query: query, emit: emit)
         }
@@ -575,6 +569,7 @@ final class ShareExtensionLoomLibrary {
         let inSearchSelected = self.inSearchSelected
 
         let signal = seHiddenChats(context: context)
+            |> take(1)
             |> mapToSignal { hidden -> Signal<(Set<PeerId>, EngineChatList, Peer), NoError> in
                 combineLatest(
                     chatListViewForLocation(chatListLocation: .chatList(groupId: .root), location: .Initial(100, nil), filter: filter, account: account) |> take(1),
@@ -653,7 +648,7 @@ final class ShareExtensionLoomLibrary {
         }
 
         let signal = combineLatest(
-            seHiddenChats(context: context),
+            seHiddenChats(context: context) |> take(1),
             account.postbox.loadedPeerWithId(account.peerId),
             peersSignal
         ) |> deliverOnMainQueue
@@ -672,18 +667,7 @@ final class ShareExtensionLoomLibrary {
 
     private func subscribeCommunityChats(peerId: PeerId, emit: LoomEmit) -> () -> Void {
         let id = String(peerId.toInt64())
-        let deliver: ([Peer]) -> Void = { [weak self] allowed in
-            guard let self else { return }
-            self.communityChildren[id] = allowed.map { String($0.id.toInt64()) }
-            emit(ShareItems(mode: "community", id: id, title: self.images.peer(peerId)?.displayTitle ?? "", rows: allowed.map(self.peerRow), communityChildren: self.communityChildren))
-        }
-
-        if let cached = cachedCommunityPeers[peerId] {
-            deliver(cached)
-            return {}
-        }
-
-        emit(ShareItems(loading: true, communityChildren: communityChildren))
+        emit(ShareItems(loading: true, communityChildren: [:]))
         let context = self.context
         context.account.viewTracker.forceUpdateCachedPeerData(peerId: peerId)
 
@@ -712,15 +696,13 @@ final class ShareExtensionLoomLibrary {
                 }
             }
         }
-        |> take(1)
-        |> deliverOnMainQueue
 
-        let disposable = childPeers.start(next: { [weak self] peers in
+        let signal = combineLatest(seHiddenChats(context: context), childPeers) |> deliverOnMainQueue
+        let disposable = signal.start(next: { [weak self] hidden, peers in
             guard let self else { return }
-            let hidden = seHiddenPeerIds.with { $0 }
             let allowed = peers.filter { !$0.isCommunity && $0.canSendMessage(false) && seIsPeerVisible($0, hidden: hidden) }
-            self.cachedCommunityPeers[peerId] = allowed
-            deliver(allowed)
+            self.communityChildren[id] = allowed.map { String($0.id.toInt64()) }
+            emit(ShareItems(mode: "community", id: id, title: self.images.peer(peerId)?.displayTitle ?? "", rows: allowed.map(self.peerRow), communityChildren: self.communityChildren))
         })
         return { disposable.dispose() }
     }

@@ -120,7 +120,7 @@ enum DocumentParser {
         let width = prepared.prefix(4).reversed().reduce(0) { ($0 << 8) | Int($1) }
         let height = prepared.dropFirst(4).prefix(4).reversed().reduce(0) { ($0 << 8) | Int($1) }
         guard width > 0, width <= 8192, height > 0, height <= 8192 else { return nil }
-        return renderPreparedImage(prepared, input.size, .clear, input.scale)
+        return createPreparedSvgImage(prepared, input.size, .clear, input.scale).map { NSImage(cgImage: $0, size: input.size) }
     }
 
     static func naturalScale(imageSize: CGSize, bounds: CGSize?, scale: CGFloat, vector: Bool) -> CGFloat? {

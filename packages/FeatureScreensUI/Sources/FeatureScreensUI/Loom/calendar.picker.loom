@@ -1,13 +1,18 @@
 import dates from "./calendar.month.loom"
 import ui
+import app
 
+requires account
+meta host = "FeatureScreensUI.CalendarClock"
+meta presentation = height == 300 ? "popover" : "modal"
 title ""
 meta analytics = "app.calendar"
 meta width = 300
-meta height = 300
+meta height = height
 meta header = false
 meta size = "fixed"
 
+state appLocale = ["language": "en"] from app.locale()
 state initialDate = nil
 state month = nil
 state now = nil
@@ -50,7 +55,7 @@ func monthNext(year, monthNumber, today, opts) = dates.next(year, monthNumber, t
 func monthEnabledFlags(year, monthNumber, daysCount, today, opts, lim) = map(range(1, daysCount + 1), day => dates.dayEnabled(year, monthNumber, day, today, opts, lim))
 func monthTodayNumber(year, monthNumber, daysCount, today) = first(filter(range(1, daysCount + 1), day => dates.isToday(year, monthNumber, day, today)))
 func resolveYearChange(year, targetMonth, dayNumber, targetDays, today, opts, lim) = dates.yearSelection(dates.yearRequest(year, targetMonth, today, opts), dayNumber, targetDays, today, lim)
-func monthGrid(year, monthNumber) = dates.grid(year, monthNumber, now)
+func monthGrid(year, monthNumber) = dates.grid(year, monthNumber, now, appLocale.language)
 func pickerMonthTitle(grid, year) = dates.monthTitle(grid, year)
 func pickerWeekdays(symbols) = dates.weekdays(symbols)
 func pickerYears(today, opts) = dates.years(today, opts)

@@ -1,4 +1,6 @@
-import Cocoa
+import Foundation
+import PlatformServices
+import LoomUI
 import Postbox
 import InputDataUI
 import LoomCore
@@ -7,18 +9,17 @@ import TelegramTheme
 public struct ChatFloatingMessageTarget {
     public let message: Message
     public let rect: NSRect
-    public let view: NSView
-    public let overlay: NSView?
+    public let view: LoomView
     public let cornerRadius: CGFloat
     public let bubble: Value?
 }
 
 extension ChatController {
     public func floatingMessageTarget(atWindowPoint windowPoint: NSPoint) -> ChatFloatingMessageTarget? {
-        guard isLoaded(), mode.customChatContents == nil, let window = page?.view.window, let overlay = window.contentView else {
+        guard isLoaded(), mode.customChatContents == nil, page?.view.window?.contentView != nil else {
             return nil
         }
-        return genericView.loomHistoryList.list.floatingMessageTarget(atWindowPoint: windowPoint, overlay: overlay)
+        return genericView.loomHistoryList.list.floatingMessageTarget(atWindowPoint: windowPoint)
     }
 }
 
@@ -29,7 +30,7 @@ extension ChatLoomHistoryList {
         return LoomLayoutPlan(document: document)
     }()
 
-    func floatingMessageTarget(atWindowPoint point: NSPoint, overlay: NSView) -> ChatFloatingMessageTarget? {
+    func floatingMessageTarget(atWindowPoint point: NSPoint) -> ChatFloatingMessageTarget? {
         guard let view = loomView else { return nil }
         let local = view.convert(point, from: nil)
         guard view.visibleRect.contains(local),
@@ -53,6 +54,6 @@ extension ChatLoomHistoryList {
         guard target["visible"] == .bool(true) else { return nil }
         let shape = target["shape"].flatMap { $0 == .null ? nil : $0 }
         return ChatFloatingMessageTarget(message: message, rect: view.convert(target.frame("rect"), to: nil), view: view,
-                                         overlay: overlay, cornerRadius: target.dimension("radius"), bubble: shape)
+                                         cornerRadius: target.dimension("radius"), bubble: shape)
     }
 }

@@ -18,7 +18,6 @@ final class SkinIconsTests: XCTestCase {
 
     private let square = #"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path d="M0 0h20v20H0z"/></svg>"#
     private let corner = #"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path d="M0 0h5v5H0z"/></svg>"#
-    private var bundledAssets: [TelegramThemeImage: NSImage] = [:]
 
     override func setUp() {
         super.setUp()
@@ -28,8 +27,7 @@ final class SkinIconsTests: XCTestCase {
             context.fill(CGRect(x: 9, y: 9, width: 2, height: 2))
         })!
         let placeholder = NSImage(cgImage: dot, size: NSSize(width: 20, height: 20))
-        let assets = bundledAssets
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { assets[$0] ?? placeholder }, icons: { generateIcons(from: $0, bubbled: $1) },
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(placeholder) }, icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
     }
 
@@ -58,7 +56,7 @@ final class SkinIconsTests: XCTestCase {
         return [color.redComponent, color.greenComponent, color.blueComponent]
     }
 
-    private func assertCenter(_ image: CGImage, _ color: NSColor, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertCenter(_ image: CGImage, _ color: PlatformColor, file: StaticString = #filePath, line: UInt = #line) {
         let swatch = LoomRaster.image(in: CGSize(width: 2, height: 2).bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [size = CGSize(width: 2, height: 2)] context in
             context.clear(size.bounds)
             context.setFillColor(color.cgColor)
@@ -75,19 +73,19 @@ final class SkinIconsTests: XCTestCase {
         XCTAssertNil(TelegramVectorIcons.skin)
         ThemeIconRoles.apply([:], icons: icons)
         let skinned = try XCTUnwrap(icons.image(named: "Icon_SearchField"))
-        XCTAssertTrue(TelegramVectorIcons.image(named: "Icon_SearchField") === skinned)
-        XCTAssertTrue(TelegramVectorIcons.named("Icon_SearchField") === skinned)
-        XCTAssertTrue(TelegramThemeHooks.shared.image(.iconSearchField) === skinned)
-        XCTAssertFalse(TelegramVectorIcons.bundledNamed("Icon_SearchField") === skinned)
+        XCTAssertEqual(TelegramVectorIcons.image(named: "Icon_SearchField"), skinned)
+        XCTAssertEqual(TelegramVectorIcons.named("Icon_SearchField"), skinned)
+        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconSearchField), skinned)
+        XCTAssertNotEqual(TelegramVectorIcons.bundledNamed("Icon_SearchField"), skinned)
         TelegramVectorIcons.bundled {
             XCTAssertNil(TelegramVectorIcons.activeSkin)
-            XCTAssertFalse(TelegramThemeHooks.shared.image(.iconSearchField) === skinned)
+            XCTAssertNotEqual(TelegramThemeHooks.shared.image(.iconSearchField), skinned)
             XCTAssertNil(TelegramVectorIcons.skinImage(named: "Icon_SearchField"))
             TelegramVectorIcons.bundled { XCTAssertNil(TelegramVectorIcons.activeSkin) }
             XCTAssertNil(TelegramVectorIcons.activeSkin)
         }
         XCTAssertTrue(TelegramVectorIcons.activeSkin === icons)
-        XCTAssertFalse(TelegramThemeHooks.shared.image(.iconSearchClear) === skinned)
+        XCTAssertNotEqual(TelegramThemeHooks.shared.image(.iconSearchClear), skinned)
         let other = DispatchQueue(label: "skin-icons-test")
         other.sync { XCTAssertTrue(TelegramVectorIcons.activeSkin === icons) }
     }
@@ -104,7 +102,8 @@ final class SkinIconsTests: XCTestCase {
         XCTAssertGreaterThan(coverage(skinned[.composeNewChat]), 0.9)
         XCTAssertGreaterThan(coverage(skinned[.chat_input_attach]), 0.9)
         assertCenter(skinned[.composeNewChat], palette.accentIcon)
-        XCTAssertLessThan(coverage(skinned[.contactsNewContact]), 0.1)
+        XCTAssertEqual(coverage(skinned[.contactsNewContact]), coverage(bundled[.contactsNewContact]))
+        XCTAssertLessThan(coverage(skinned[.contactsNewContact]), 0.5)
 
         ThemeIconRoles.apply(["composeNewChat": "redUI"], icons: icons)
         let roled = generateIcons(from: palette, bubbled: false)
@@ -200,58 +199,36 @@ final class SkinIconsTests: XCTestCase {
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where file.pathExtension == "svg" {
             sources[file.deletingPathExtension().lastPathComponent] = try String(contentsOf: file, encoding: .utf8)
         }
-        XCTAssertEqual(Set(sources.keys), ["Icon_SearchField", "Icon_NewMessage", "Icon_ChatAttach", "Icon_TabSettings", "gearshape",
-                                            "Icon_ChannelViews", "Icon_ChatList_PollBadge", "Icon_ChatListMention", "Icon_ReactionBadge",
-                                            "settingsAppearance", "settingsAskQuestion", "settingsBusiness", "settingsFaq", "settingsFilters",
-                                            "settingsGeneral", "settingsLanguage", "settingsNotifications", "settingsSecurity", "settingsSessions",
-                                            "settingsStickers", "settingsStorage", "settingsStories", "chat_header_translate_actions"])
+        XCTAssertEqual(sources.keys.sorted(), """
+            Icon_ChatAttach Icon_ChatListMention Icon_ChatList_PollBadge Icon_NewMessage Icon_ReactionBadge Icon_SearchField Icon_Sidebar_AllChats Icon_Sidebar_Animal Icon_Sidebar_Book Icon_Sidebar_Bot Icon_Sidebar_Channel Icon_Sidebar_Coin
+            Icon_Sidebar_Folder Icon_Sidebar_Game Icon_Sidebar_Group Icon_Sidebar_Home Icon_Sidebar_Lamp Icon_Sidebar_Like Icon_Sidebar_Love Icon_Sidebar_Mask Icon_Sidebar_Music Icon_Sidebar_Paint Icon_Sidebar_Personal Icon_Sidebar_Plane
+            Icon_Sidebar_Sport Icon_Sidebar_Star Icon_Sidebar_Student Icon_Sidebar_Telegram Icon_Sidebar_Unmuted Icon_Sidebar_Unread Icon_Sidebar_Wine Icon_Sidebar_Work Icon_TabSettings accountAdd accountAutomation accountCamera
+            accountColors accountUsername account_qr call_direction chatActions chat_header_translate_actions drawer_calls drawer_channel drawer_contacts drawer_group drawer_news drawer_night drawer_profile drawer_saved drawer_settings
+            drawer_wallet gearshape link profile_birthday profile_id profile_info profile_notes profile_phone profile_username reactions_show_more settingsAppearance settingsAskQuestion settingsBusiness settingsCalls settingsFaq
+            settingsFeatures settingsFilters settingsGeneral settingsGift settingsGrams settingsLanguage settingsNotifications settingsPower settingsProxy settingsQr settingsScale settingsSecurity settingsSessions settingsShine
+            settingsShortcuts settingsSpark settingsStar settingsStickers settingsStorage settingsStories td_admin_administrators td_admin_bot_commands td_admin_chats td_admin_community td_admin_community_remove td_admin_customize
+            td_admin_factcheck td_admin_group_log td_admin_group_reactions td_admin_links_profile td_admin_permissions td_admin_removed_users td_admin_topics td_admin_welcome_message td_audio_panel_close td_audio_player_backward
+            td_audio_player_forward td_audio_player_mini_full td_audio_player_mini_half td_audio_player_mini_off td_audio_player_order td_audio_player_pause td_audio_player_play td_audio_player_repeat td_audio_player_repeat_single
+            td_audio_player_shuffle td_audio_player_speed td_audio_playlist_pause td_audio_playlist_play td_channel_add td_channel_dropdown td_composer_box_button_close td_composer_input_attach td_composer_input_bot_keyboard
+            td_composer_input_bot_keyboard_hide td_composer_input_edit td_composer_input_forward td_composer_input_gift td_composer_input_link_settings td_composer_input_reply_quote td_composer_input_reply_settings
+            td_composer_input_scheduled td_composer_input_silent td_composer_input_silent_on td_composer_input_smile_face td_composer_input_video td_composer_input_voice td_device_desktop_mac td_device_desktop_win td_device_linux
+            td_device_linux_ubuntu td_device_other td_device_other_large td_device_phone_android td_device_phone_ios td_device_tablet_ios td_device_web_chrome td_device_web_edge td_device_web_firefox td_device_web_other
+            td_device_web_other_large td_device_web_safari td_empty_audio td_menu_add td_menu_add_account td_menu_add_story td_menu_add_to_folder td_menu_archive td_menu_archive_userpic td_menu_article_rich td_menu_auto_delete td_menu_block
+            td_menu_boosts td_menu_bot_add td_menu_calendar td_menu_cancel_fee td_menu_chat_bubble td_menu_chat_discuss td_menu_clear td_menu_collapse td_menu_colors td_menu_copy td_menu_craft_start td_menu_delete td_menu_devices
+            td_menu_earn td_menu_edit td_menu_expand td_menu_export td_menu_faq td_menu_file td_menu_forward td_menu_groups td_menu_groups_create td_menu_image td_menu_import_theme td_menu_info td_menu_info_notifications
+            td_menu_input_replace td_menu_invite td_menu_ip_address td_menu_leave td_menu_link td_menu_lock td_menu_manage td_menu_mute td_menu_mute_for td_menu_mute_for_plain td_menu_name_hide td_menu_name_show td_menu_new_window
+            td_menu_payment_address td_menu_phone td_menu_photo_set td_menu_photo_suggest td_menu_pin td_menu_player_check td_menu_profile td_menu_read td_menu_reply td_menu_report td_menu_reschedule td_menu_restart_bot td_menu_save_image
+            td_menu_search td_menu_select td_menu_send td_menu_settings td_menu_share td_menu_share2 td_menu_share_off td_menu_share_on td_menu_signed td_menu_sound_enable td_menu_sound_select td_menu_speed_10 td_menu_speed_12
+            td_menu_speed_15 td_menu_speed_17 td_menu_speed_20 td_menu_speed_5 td_menu_stars_share td_menu_stats td_menu_stealth td_menu_stickers td_menu_stories_saved_section td_menu_submenu_arrow td_menu_tag_remove td_menu_tag_sell
+            td_menu_translate td_menu_unarchive td_menu_unblock td_menu_unmute td_menu_unpin td_menu_unread td_menu_video_chat td_menu_view_replies td_menu_wallet td_pinned_show_all td_profile_add_story td_profile_call td_profile_camera
+            td_profile_edit_info td_profile_gift td_profile_join td_profile_leave td_profile_live_stream td_profile_manage td_profile_message td_profile_more td_profile_mute td_profile_report td_profile_row_block td_profile_row_bot
+            td_profile_row_channel td_profile_row_common_groups td_profile_row_create_poll td_profile_row_delete td_profile_row_edit td_profile_row_gift_premium td_profile_row_media_audio td_profile_row_media_file td_profile_row_media_gif
+            td_profile_row_media_link td_profile_row_media_photo td_profile_row_media_saved td_profile_row_media_stories td_profile_row_media_video td_profile_row_media_voice td_profile_row_share td_profile_row_stories_archive
+            td_profile_unmute td_profile_video td_rights_lock td_row_2sv td_row_add_account td_row_audio td_row_block td_row_blur td_row_channel td_row_chat td_row_clear_cache td_row_email td_row_file td_row_gif td_row_groups td_row_network
+            td_row_passkey td_row_photo td_row_profile td_row_reactions td_row_sparkle td_row_ttl td_row_video td_sidebar_edit td_sidebar_menu td_top_bar_call td_top_bar_group_call td_top_bar_news_collapse td_top_bar_news_expand
+            td_top_bar_profile td_top_bar_search viewer_fast_save viewer_more viewer_rotate viewer_share viewer_zoom_in viewer_zoom_out
+            """.split(whereSeparator: \.isWhitespace).map(String.init).sorted())
         let icons = try set(sources)
         for name in sources.keys { XCTAssertNotNil(icons.image(named: name), name) }
-        guard let output = ProcessInfo.processInfo.environment["SKIN_ICONS_SHOTS"] else { return }
-        let assets = Self.root.appendingPathComponent("Telegram-Mac/Assets.xcassets")
-        func asset(_ name: String) -> NSImage? {
-            let set = assets.appendingPathComponent(name + ".imageset")
-            guard let files = try? FileManager.default.contentsOfDirectory(at: set, includingPropertiesForKeys: nil) else { return nil }
-            let images = files.filter { $0.pathExtension == "png" }.compactMap { NSImage(contentsOf: $0) }
-            guard let first = images.min(by: { $0.size.width < $1.size.width }) else { return nil }
-            let image = NSImage(size: first.size)
-            for candidate in images { candidate.representations.forEach { $0.size = first.size; image.addRepresentation($0) } }
-            return image
-        }
-        bundledAssets = [.iconSearchField: asset("Icon_SearchField"), .iconNewMessage: asset("Icon_NewMessage"), .iconChatAttach: asset("Icon_ChatAttach"), .iconTabSettings: asset("Icon_TabSettings")].compactMapValues { $0 }
-        setUp()
-        for (look, palette) in [("day", dayClassicPalette), ("night", nightAccentPalette)] {
-            func row(_ icons: TelegramIconsTheme) -> [CGImage] {
-                let search = TelegramThemeHooks.shared.image(.iconSearchField).precomposed(palette.grayIcon)
-                var symbol: CGImage?
-                if let gear = TelegramVectorIcons.skinImage(named: "gearshape") {
-                    symbol = gear.precomposed(palette.grayText)
-                } else if #available(macOS 11.0, *) {
-                    symbol = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 17, weight: .regular))?.precomposed(palette.grayText)
-                }
-                return [search, icons[.composeNewChat], icons[.chat_input_attach], icons[.tab_settings]] + (symbol.map { [$0] } ?? [])
-            }
-            ThemeIconRoles.apply([:], icons: nil)
-            let before = row(generateIcons(from: palette, bubbled: false))
-            ThemeIconRoles.apply([:], icons: icons)
-            let after = row(generateIcons(from: palette, bubbled: false))
-            ThemeIconRoles.apply([:], icons: nil)
-            let scale: CGFloat = 2
-            let cell: CGFloat = 64
-            let width = Int(cell * CGFloat(max(before.count, after.count)) * scale), height = Int(cell * 2 * scale)
-            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue))
-            context.setFillColor(palette.background.cgColor)
-            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-            for (line, images) in [after, before].enumerated() {
-                for (index, image) in images.enumerated() {
-                    let points = CGSize(width: CGFloat(image.width) / System.backingScale, height: CGFloat(image.height) / System.backingScale)
-                    let origin = CGPoint(x: (CGFloat(index) * cell + (cell - points.width) / 2) * scale, y: (CGFloat(line) * cell + (cell - points.height) / 2) * scale)
-                    context.draw(image, in: CGRect(origin: origin, size: CGSize(width: points.width * scale, height: points.height * scale)))
-                }
-            }
-            let image = try XCTUnwrap(context.makeImage())
-            let data = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
-            try data.write(to: URL(fileURLWithPath: output).appendingPathComponent("tdesktop-icons-\(look).png"))
-        }
     }
 }

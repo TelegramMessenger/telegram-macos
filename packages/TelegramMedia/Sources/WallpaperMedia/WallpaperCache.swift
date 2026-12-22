@@ -1,3 +1,4 @@
+import Colors
 import ImageDecodeXPC
 import TelegramMediaImages
 import Postbox
@@ -6,7 +7,7 @@ import SwiftSignalKit
 import ThemeSettings
 import TelegramUtils
 import ImageIO
-import Cocoa
+import Foundation
 import ApiCredentials
 
 enum WallpaperCacheSource : Equatable {
@@ -93,14 +94,14 @@ private func darkWallpaperImage(_ image: CGImage, intensity: CGFloat, isPattern:
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
     context.clear(bounds)
     if isPattern {
-        context.setFillColor(NSColor.black.cgColor)
+        context.setFillColor(PlatformColor.black.cgColor)
         context.fill(bounds)
         context.clip(to: bounds, mask: image)
         context.clear(bounds)
     } else {
         context.draw(image, in: bounds)
     }
-    context.setFillColor(NSColor.black.withAlphaComponent(1 - intensity).cgColor)
+    context.setFillColor(PlatformColor.black.withAlphaComponent(1 - intensity).cgColor)
     context.fill(bounds)
     return context.makeImage()
 }
@@ -176,7 +177,7 @@ func moveWallpaperToCache(path: String, resource: TelegramMediaResource, setting
         }
         rewritePNGWithEightBitChannels(atPath: out)
         
-        let image = MediaBoxContent.read(path: out).flatMap { NSImage(isolatedData: $0, preservingSourceColorSpace: true) }
+        let image = MediaBoxContent.read(path: out).flatMap { isolatedCGImage(data: $0, preservingSourceColorSpace: true) }
         
         var outDark = wallpapers + "/" + resource.id.stringRepresentation + "\(settings.stringValue)" + "_isDark__1"
         if let gift {
@@ -190,7 +191,7 @@ func moveWallpaperToCache(path: String, resource: TelegramMediaResource, setting
             
             let intense = CGFloat(abs(settings.intensity ?? 0)) / 100
             let isPattern = settings.colors.count > 1
-            let cgImage = image._cgImage.flatMap { darkWallpaperImage($0, intensity: intense, isPattern: isPattern) }
+            let cgImage = darkWallpaperImage(image, intensity: intense, isPattern: isPattern)
             var type: CFString = isPattern ? kUTTypePNG : kUTTypeJPEG
             if cgImage?.bitmapInfo.contains(.floatComponents) == true { type = kUTTypeTIFF }
             let darkData = NSMutableData()

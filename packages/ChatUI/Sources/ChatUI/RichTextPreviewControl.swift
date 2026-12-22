@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InstantPageRendering
 import LoomCore
 import LoomUI
@@ -61,7 +61,7 @@ struct RichTextPreviewLayoutCache<Key: Equatable> {
     }
 }
 
-final class RichTextPreviewControl: LoomNativeControl {
+final class RichTextPreviewControl: LoomHostedControl {
     private enum Surface {
         case article(ArticlePreview)
         case inline(any InstantPageInlineSurface)
@@ -80,29 +80,22 @@ final class RichTextPreviewControl: LoomNativeControl {
     private let previewLayout: (Int, CGFloat) -> RichTextPreviewLayout?
     private var applied: (width: CGFloat, appearance: ObjectIdentifier)?
 
-    var view: NSView {
-        switch surface {
-        case let .article(rich): return rich.view
-        case let .inline(inline): return inline.view
-        }
-    }
-
     init?(context: (any AccountContextProtocol)?, key: Int, inline: Bool, previewLayout: @escaping (Int, CGFloat) -> RichTextPreviewLayout?) {
+        self.key = key
+        self.previewLayout = previewLayout
         if inline {
             guard let surface = InstantPageInlineHooks.shared.makeSurface(context) else { return nil }
             self.surface = .inline(surface)
+            super.init(surface.view)
         } else {
             guard let rich = ArticlePreview() else { return nil }
             rich.context = context
             self.surface = .article(rich)
+            super.init(rich.view)
         }
-        self.key = key
-        self.previewLayout = previewLayout
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-
-    func frame(for rect: CGRect) -> CGRect {
+    override func frame(for rect: CGRect) -> CGRect {
         guard rect.width > 0, let current = previewLayout(key, rect.width) else { return rect }
         switch surface {
         case let .inline(inline):

@@ -1,4 +1,4 @@
-import CommonCrypto
+import ContentDigest
 import Foundation
 
 struct LoomUpdateError: Error, CustomStringConvertible, Equatable {
@@ -86,26 +86,7 @@ public enum LoomUpdateFormat {
     }
 
     public static func sha256(_ data: Data) -> String {
-        var context = CC_SHA256_CTX()
-        CC_SHA256_Init(&context)
-        var chunk = [UInt8](repeating: 0, count: min(data.count, 1 << 16))
-        var offset = 0
-        while offset < data.count {
-            let length = min(chunk.count, data.count - offset)
-            data.copyBytes(to: &chunk, from: data.startIndex + offset ..< data.startIndex + offset + length)
-            CC_SHA256_Update(&context, chunk, CC_LONG(length))
-            offset += length
-        }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&digest, &context)
-        let digits = Array("0123456789abcdef".utf8)
-        var hex = [UInt8]()
-        hex.reserveCapacity(digest.count * 2)
-        for byte in digest {
-            hex.append(digits[Int(byte >> 4)])
-            hex.append(digits[Int(byte & 15)])
-        }
-        return String(decoding: hex, as: UTF8.self)
+        SHA256Digest.hexadecimal(SHA256Digest.hash(data))
     }
 
     public static func signedContent(_ data: Data) throws -> (content: Data, signature: Data) {

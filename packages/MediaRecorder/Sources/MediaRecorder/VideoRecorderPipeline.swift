@@ -1,5 +1,4 @@
-import QuartzCore
-import Foundation
+import Foundation; import LoomUI
 import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
@@ -17,10 +16,10 @@ private let roundVideoDecorationQueue = Queue(name: "org.telegram.InstantVideoDe
 private let roundVideoDecorationBudget: TimeInterval = 1.5
 
 private func roundVideoDecoration(deadline: CFAbsoluteTime) -> (watermark: CGImage, planeFrames: CGImage)? {
-    guard let watermark = TelegramVectorIcons.named("RoundVideoCorner")?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+    guard let watermark = TelegramVectorIcons.named("RoundVideoCorner")?.cgImage else {
         return nil
     }
-    guard let data = NSDataAsset(name: "PlaneLogoPlain")?.data, let animation = LottieRenderHooks.shared.makeRendererFromData(data, nil, 5 * 1024 * 1024) else {
+    guard let data = LoomAssets.data("PlaneLogoPlain"), let animation = LottieRenderHooks.shared.makeRendererFromData(data, nil, 5 * 1024 * 1024) else {
         return nil
     }
     let frameSize = 68
@@ -200,7 +199,7 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
         }
         
 
-        let defAudioDevice = AVCaptureDevice.default(for: .audio)
+        let defAudioDevice = defaultAudioCaptureDevice()
         let defVideoDevice = AVCaptureDevice.default(for: .video)
         
         
@@ -650,12 +649,12 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
         }
     }
     
-    public func stopCapture(keepingAlive previewLayer: CALayer?) {
+    public func stopCapture(keepingAlive previewLayer: AnyObject?) {
         VideoRecorderPipeline.stopRunning(session, keepingAlive: previewLayer)
     }
 
-    static func stopRunning(_ session: AVCaptureSession, keepingAlive previewLayer: CALayer?) {
-        let retainedLayer = Atomic<CALayer?>(value: previewLayer)
+    static func stopRunning(_ session: AVCaptureSession, keepingAlive previewLayer: AnyObject?) {
+        let retainedLayer = Atomic<AnyObject?>(value: previewLayer)
         queue.async {
             session.stopRunning()
             DispatchQueue.main.async {

@@ -1,5 +1,4 @@
 import ObjcUtils
-import Cocoa
 import ColorPalette
 import Strings
 import Postbox
@@ -7,7 +6,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import Colors
+import Colors
 
 public extension WalletCard {
     func totalBalance(staked: Int64? = nil) -> Int64? {
@@ -168,11 +167,11 @@ public extension StarGift {
         return nil
     }
 
-    var backdropColor: [NSColor]? {
+    var backdropColor: [PlatformColor]? {
         guard let unique else { return nil }
         for attribute in unique.attributes {
             if case let .backdrop(_, _, innerColor, outerColor, _, _, _) = attribute {
-                return [NSColor(UInt32(innerColor)), NSColor(UInt32(outerColor))].map(presentation.contentFilter.apply)
+                return [PlatformColor(UInt32(innerColor)), PlatformColor(UInt32(outerColor))].map(presentation.contentFilter.apply)
             }
         }
         return nil
@@ -256,9 +255,9 @@ public extension PeerColor {
         case let .preset(value):
             return colors.get(value)
         case let .collectible(value):
-            let light = value.colors.map { NSColor($0) }
-            let palette = isDark ? (value.darkColors?.map { NSColor($0) } ?? light) : light
-            return .init(colors: palette) ?? .init(main: NSColor(value.accentColor))
+            let light = value.colors.map { PlatformColor($0) }
+            let palette = isDark ? (value.darkColors?.map { PlatformColor($0) } ?? light) : light
+            return .init(colors: palette) ?? .init(main: PlatformColor(value.accentColor))
         }
     }
 

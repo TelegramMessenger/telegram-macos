@@ -3,6 +3,7 @@ import ui
 import previewSize from "./sticker-preview-size.loom"
 import rules from "./entertainment.panel.rules.loom"
 
+requires account
 meta background = "clear"
 meta acceptsFocus = false
 meta autoFocus = false

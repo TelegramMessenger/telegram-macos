@@ -12,7 +12,6 @@ extension GiftCardsLoom: @retroactive SelectColorGiftCards {
 }
 
 extension ChatInteraction: @retroactive SelectColorChatPreviewContext {}
-extension EntertainmentInteractions: @retroactive SelectColorEntertainmentInteractions {}
 
 func installSelectColorHooks() {
     var hooks = SelectColorHooks(
@@ -22,9 +21,6 @@ func installSelectColorHooks() {
         },
         makeSelectColorPreviewContext: { context, chatLocation, isLogInteraction, disableSelectAbility, isGlobalSearchMessage in
             return ChatInteraction(chatLocation: chatLocation, context: context as! AccountContext, isLogInteraction: isLogInteraction, disableSelectAbility: disableSelectAbility, isGlobalSearchMessage: isGlobalSearchMessage)
-        },
-        makeEntertainmentInteractions: { defaultState, peerId in
-            return EntertainmentInteractions(defaultState, peerId: peerId)
         }
     )
     hooks.makeGiftCards = { GiftCardsLoom(context: $0, fallback: $1) }

@@ -81,8 +81,13 @@ struct WebAppBiometricTokenStore {
         return saved.scoped || (saved.legacyPending && legacyOwner)
     }
 
-    func read(accountId: Int64, botId: Int64, accessGranted: Bool, authentication: LAContext? = nil) throws -> Data? {
+    func read(accountId: Int64, botId: Int64, accessGranted: Bool, reason: String? = nil) throws -> Data? {
         guard accessGranted else { throw WebAppKeychain.Failure(status: errSecAuthFailed) }
+        let authentication = reason.map { reason -> LAContext in
+            let context = LAContext()
+            context.localizedReason = reason
+            return context
+        }
         return try keychain.read(service: Self.service, account: account(accountId: accountId, botId: botId), store: .dataProtection, authentication: authentication)
     }
 

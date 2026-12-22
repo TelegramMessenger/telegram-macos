@@ -1,4 +1,5 @@
-import Cocoa
+import Cocoa; import PlatformServices
+import ChatCore
 import ColorPalette
 import CurrencyFormat
 import HostedRows
@@ -7,7 +8,7 @@ import InlineStickerLayer
 import InputDataUI
 import InputView
 import LoomCore
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomAppKit; import Colors; import FoundationUtils
 import LoomTelegram
 import LoomUI
 import Postbox
@@ -19,25 +20,25 @@ import TelegramUtils
 import UniqueGiftBackground
 
 enum PeerInfoHeaderInk {
-    static func color(_ value: Value?) -> NSColor {
-        func resolve(_ ref: ColorRef) -> NSColor {
+    static func color(_ value: Value?) -> PlatformColor {
+        func resolve(_ ref: ColorRef) -> PlatformColor {
             switch ref {
             case let .alpha(base, alpha): return resolve(base).withAlphaComponent(alpha)
             case .token("accent"): return theme.colors.accent
             case .token("white"): return .white
             case .token("grayText"), .token("secondary"): return theme.colors.grayText
             case .token("background"): return theme.colors.background
-            case let .rgba(rgb): return NSColor(cgColor: LoomTheme.rgb(rgb >> 8, CGFloat(rgb & 255) / 255)) ?? theme.colors.text
+            case let .rgba(rgb): return PlatformColor(LoomTheme.rgb(rgb >> 8, CGFloat(rgb & 255) / 255))
             default: return theme.colors.text
             }
         }
         return value.flatMap { ColorRef($0) }.map(resolve) ?? theme.colors.text
     }
     static func record(_ value: Value?) -> LoomRecord { if case let .record(fields)? = value { return fields }; return [:] }
-    static func colors(_ value: Value?) -> [NSColor] { (value?.asList ?? []).map(color) }
-    static func rgba(_ color: NSColor) -> Value { LoomColorComponents.rgbaList(color.usingColorSpace(.sRGB) ?? color) }
-    static func rgb(_ color: NSColor) -> Value {
-        let s = color.usingColorSpace(.sRGB) ?? color
+    static func colors(_ value: Value?) -> [PlatformColor] { (value?.asList ?? []).map(color) }
+    static func rgba(_ color: PlatformColor) -> Value { LoomColorComponents.rgbaList(color.sRGB) }
+    static func rgb(_ color: PlatformColor) -> Value {
+        let s = color.sRGB
         func b(_ c: CGFloat) -> Int { Int((min(1, max(0, c)) * 255).rounded()) }
         return .int(b(s.redComponent) << 16 | b(s.greenComponent) << 8 | b(s.blueComponent))
     }
@@ -88,7 +89,7 @@ final class PeerInfoHeaderBlockLayer: LoomHostedLayer {
 final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowItem, PeerInfoPageHeaderRow {
     let context: Context, peer: Peer?, threadPeer: EnginePeer?, mutedByDefault: Bool, peerView: PeerView
     let musicFile: TelegramMediaFile?, walletBalance: Int64?, editing: Bool, updatingPhotoState: PeerInfoUpdatingPhotoState?
-    let updatePhoto: (NSImage?, NSEvent?) -> Void, arguments: PeerInfoArguments<Context>
+    let updatePhoto: (LoomPixelImage?, PlatformInputEvent?) -> Void, arguments: PeerInfoArguments<Context>
     let threadData: MessageHistoryThreadData?, threadId: Int64?, giftsContext: ProfileGiftsContext?
     let profileSavedMusic: ProfileSavedMusicContext?, savedMusic: ProfileSavedMusicContext.State?
     let model: LoomRecord, flags: LoomRecord, palette: LoomRecord, canExpandAvatar: Bool
@@ -100,7 +101,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
     var result: PeerStatusStringResult { didSet { if oldValue.title != result.title { profileNameInteractions = LinkHooks.shared.globalLinkExecutor() } } }
 
     var usesCompactDetachedHeader: Bool { model["detached"]?.isTruthy == true && scrollHost?.window?.styleMask.contains(.fullScreen) != true && width < 650 }
-    override var inset: NSEdgeInsets { usesCompactDetachedHeader ? NSEdgeInsets() : super.inset }
+    override var inset: PlatformEdgeInsets { usesCompactDetachedHeader ? PlatformEdgeInsets() : super.inset }
     override var blockWidth: CGFloat { usesCompactDetachedHeader ? width : super.blockWidth }
     override var height: CGFloat { layout.dimension("height") }
     var usesProfileLayout: Bool { flags["profileLayout"]?.isTruthy == true }
@@ -133,7 +134,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
         return result
     }
 
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: Context, arguments: PeerInfoArguments<Context>, peerView: PeerView, threadData: MessageHistoryThreadData?, threadId: Int64?, stories: PeerExpiringStoryListContext.State? = nil, viewType: PeerInfoViewType, editing: Bool, updatingPhotoState: PeerInfoUpdatingPhotoState? = nil, updatePhoto: @escaping (NSImage?, NSEvent?) -> Void = { _, _ in }, giftsContext: ProfileGiftsContext? = nil, threadPeer: EnginePeer? = nil, savedMusic: ProfileSavedMusicContext.State? = nil, profileSavedMusic: ProfileSavedMusicContext? = nil, isAgent: Bool = false, mutedByDefault: Bool = false) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, context: Context, arguments: PeerInfoArguments<Context>, peerView: PeerView, threadData: MessageHistoryThreadData?, threadId: Int64?, stories: PeerExpiringStoryListContext.State? = nil, viewType: PeerInfoViewType, editing: Bool, updatingPhotoState: PeerInfoUpdatingPhotoState? = nil, updatePhoto: @escaping (LoomPixelImage?, PlatformInputEvent?) -> Void = { _, _ in }, giftsContext: ProfileGiftsContext? = nil, threadPeer: EnginePeer? = nil, savedMusic: ProfileSavedMusicContext.State? = nil, profileSavedMusic: ProfileSavedMusicContext? = nil, isAgent: Bool = false, mutedByDefault: Bool = false) {
         var peer = peerInfoMainPeer(peerView, context: context)
         let cachedUser = peerView.cachedData as? CachedUserData, hideEmojiStatus = cachedUser?.isSuspiciousPeer == true
         if hideEmojiStatus, let user = peer as? TelegramUser { peer = user.withUpdatedEmojiStatus(nil) }
@@ -191,7 +192,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
         if let title = texts["title"]?.asString { result = result.withUpdatedTitle(title) }
         if let status = texts["status"]?.asString { result = result.withUpdatedStatus(status) }
         self.result = result
-        super.init(initialSize, stableId: stableId, viewType: viewType, inset: NSEdgeInsets(left: 8, right: 8, top: 8))
+        super.init(initialSize, stableId: stableId, viewType: viewType, inset: PlatformEdgeInsets(top: 8, left: 8, right: 8))
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat) -> Bool {
@@ -243,7 +244,6 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
 }
 
 final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, PeerInfoHeaderBindingHost {
-    static var uniqueSource: String { "peerHeader:uniqueBackground" }
     static var patternSource: String { "peerHeader:emojiPattern" }
     private weak var page: PeerInfoLoomPage?
     private(set) weak var boundItem: HostedRowItem?
@@ -252,7 +252,6 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
     private var cornersMove = false, profileMusic: PeerInfoProfileMusic?, preloadedWalletCard: WalletCard?
     private var emojiSpawn: PeerInfoSpawnEmojiPattern?
     private let patternSlot = PeerInfoHeaderBlockLayer(layer: CALayer(), source: PeerInfoHeaderBinding.patternSource)
-    private var uniqueBackground: UniqueGiftBackgroundLayer?, uniqueSlot: PeerInfoHeaderBlockLayer?, uniqueSerial = 0
     private let giftOrbit = ProfileGiftOrbitDriver()
     private var storyRequest: MetaDisposable?, listener: TableScrollListener!, photoImportGeneration: UInt64 = 0
     private var geometry: LoomRecord = [:], plan: LoomRecord = [:]
@@ -316,7 +315,6 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
     func hostedLayer(_ element: Element) -> LoomHostedLayer? {
         if let topicIcon, element.style.image == topicIcon.source { return LoomAnimatedEmoji(topicIcon.sticker, respectsLiteMode: false) }
         if element.style.image == Self.patternSource, emojiSpawn != nil { return patternSlot }
-        if let uniqueSlot, element.style.image == uniqueSlot.source { return uniqueSlot }
         return nil
     }
 
@@ -335,8 +333,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
             let expanded = args.first?.isTruthy == true, settle = args.dropFirst().first?.asDouble ?? 0
             DispatchQueue.main.async { [weak self] in self?.setAvatarExpanded(expanded, settle: settle) }
         case "headerAvatarTopic":
-            if let file = topicIcon?.sticker.file, let ref = file.emojiReference ?? file.stickerReference,
-               let preview = LoomScreens.modal("stickers.set", context: item.context, native: ["emoji": ref]) { LoomScreens.present(preview, for: item.context.window) }
+            if let file = topicIcon?.sticker.file, let ref = file.emojiReference ?? file.stickerReference { ChatMediaUIHooks.shared.showStickerPack(item.context, nil, [.emoji(ref)]) }
         case "headerPill":
             if args.first?.asString == "peerHeader:pill:music" { item.openProfileMusic() }
             else if args.first?.asString == "peerHeader:pill:balance" { item.openWalletBalance(morphSource: { [weak item] in item?.scrollHost?.screen?.loomView?.interactionView(id: "peerHeader:pill:balance") }) }
@@ -378,7 +375,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
     private func notePhotoExpanded(_ expanded: Bool, animated: Bool) {
         guard let event = structure("photoShown", [.bool(expanded), .bool(animated)])?.asString,
               let view = headerItem()?.scrollHost?.screen?.loomView else { return }
-        _ = view.handle(event, [.double(CACurrentMediaTime())])
+        _ = view.handle(event, [.double(ProcessInfo.processInfo.systemUptime)])
     }
 
     private func frame(_ value: Value?) -> CGRect {
@@ -394,7 +391,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
         giftOrbit.updateViewport(headerItem()?.scrollHost?.giftOrbitPlanes, cornerRadius: headerItem()?.scrollHost?.layer?.cornerRadius ?? 0)
         guard let item = headerItem(), let table = item.scrollHost else { giftOrbit.resetGifts(); return }
         let layout = item.layout
-        let scroll = structureRecord("scrollDecor", ["offset": number(table.liveDocumentOffset.y), "height": layout["height"] ?? .null, "unique": .bool(uniqueBackground != nil), "emoji": .bool(emojiSpawn != nil),
+        let scroll = structureRecord("scrollDecor", ["offset": number(table.liveDocumentOffset.y), "height": layout["height"] ?? .null, "unique": plan["unique"] ?? .null, "emoji": .bool(emojiSpawn != nil),
                                                      "expanded": .bool(item.isAvatarExpanded), "editing": .bool(item.editing), "bot": .bool(item.peer?.isBot == true),
                                                      "nameY": number(item.inset.top + layout.dimension("name")), "navigation": number(PeerInfoView<Context>.navigationHeight)])
         if let emojiSpawn {
@@ -403,7 +400,6 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
                 emojiSpawn.updateProfilePattern(center: root.convert(CGPoint(x: block.minX + avatar.midX, y: block.minY + avatar.midY - table.liveDocumentOffset.y), from: table.screen?.view), scrollOffset: table.liveDocumentOffset.y, headerHeight: layout.dimension("height"))
             } else { emojiSpawn.fraction = CGFloat(scroll["emojiFraction"]?.asDouble ?? 0) }
         }
-        uniqueBackground?.patternTransitionFraction = CGFloat(scroll["photoFraction"]?.asDouble ?? 0)
         if let peer = item.peer, let giftsContext = item.giftsContext {
             giftOrbit.hasColoredProfile = item.colorfulProfile
             giftOrbit.update(context: item.context, giftsContext: giftsContext, peer: .init(peer), avatarTransitionFraction: CGFloat(scroll["giftTransition"]?.asDouble ?? 0))
@@ -411,7 +407,6 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
     }
 
     func windowChanged() {
-        if let uniqueBackground, let window = page?.window { uniqueBackground.contentsScale = window.backingScaleFactor }
         if boundItem != nil { layout() }
     }
 
@@ -429,11 +424,6 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
         cornersMove = animated
         publishFacts()
         guard block.width > 0 else { return }
-        let collapsedPhotoFrame = media("collapsed")
-        if let uniqueBackground, let status = item.peer?.emojiStatus {
-            uniqueBackground.update(context: item.context, content: UniqueGiftBackgroundContent(emojiStatus: status),
-                                    style: .profile(avatarCenter: media("uniqueCenter").origin, avatarSize: collapsedPhotoFrame.width, defaultHeight: block.height, gradientCenter: media("uniqueGradientCenter").origin))
-        }
         if let emoji = emojiSpawn {
             if let host = profilePatternHost(for: item) { if emoji.placeProfilePattern(in: host) { item.scrollHost?.showProfilePattern(animated: animated) } }
             else { emoji.restoreOwnPattern(in: patternSlot.layer, size: media("pattern").size); emoji.patternCenter = nil }
@@ -460,14 +450,6 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
         if let monoforum, binding["monoforum"]?.isTruthy == true { avatarPeers.append(monoforum) }
         item.scrollHost?.setHeaderAvatarPeers(item, peers: avatarPeers)
         plan = PeerInfoHeaderInk.record(item.model["decor"])
-        if plan["unique"]?.isTruthy == true {
-            if uniqueBackground == nil {
-                let current = UniqueGiftBackgroundLayer()
-                uniqueBackground = current; uniqueSerial &+= 1
-                uniqueSlot = PeerInfoHeaderBlockLayer(layer: current.layer, source: Self.uniqueSource + ":\(uniqueSerial)")
-                if let window = page?.window { current.contentsScale = window.backingScaleFactor }
-            }
-        } else { uniqueBackground = nil; uniqueSlot = nil }
         if plan["emoji"]?.isTruthy == true, let emoji = item.peer?.profileBackgroundEmojiId {
             let current = emojiSpawn ?? {
                 let p = PeerInfoSpawnEmojiPattern(size: NSMakeSize(180, 180))
@@ -528,9 +510,9 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
         let balance: Value? = item.walletBalance.map { .record(["nano": .string(String($0)), "separator": .string(walletDecimalSeparator), "grouping": .string(walletGroupingSeparator)]) }
         guard music != nil || balance != nil else { return .null }
         let card = PeerInfoCardAppearance.cardLayout
-        func axis(_ s: CGFloat) -> Value { let f = NSFont.semibold(s); return number(f.ascender + f.descender) }
+        func axis(_ s: CGFloat) -> Value { let f = LoomFont.semibold(s); return number(f.ascender + f.descender) }
         return .record(["music": music ?? .null, "balance": balance ?? .null, "style": .record([
-            "glass": .string(String(describing: theme.appearance.glassAppearance)), "background": item.model["background"] ?? .null,
+            "glass": .string(String(describing: theme.colors.appearance.nsAppearance.glassAppearance)), "background": item.model["background"] ?? .null,
             "band": number(item.profileBandWidth), "cardMax": number(card.maxWidth), "cardInset": number(card.horizontalInset), "axis": .list([axis(.short), axis(.text)])
         ])])
     }
@@ -539,6 +521,8 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
         guard let item = headerItem(), let page = item.scrollHost else { return }
         let layout = item.layout, inner = item.viewType.innerInset
         let image = item.peer?.largeProfileImage?.dimensions.size ?? CGSize(width: 640, height: 640)
+        let gift = plan["unique"]?.isTruthy == true ? item.peer?.emojiStatus.flatMap(UniqueGiftBackgroundContent.init(emojiStatus:)) : nil
+        func hex(_ rgb: UInt32) -> Value { .string(String(format: "#%06x", rgb)) }
         let facts: LoomRecord = [
             "layout": .record(layout),
             "onlinePeer": .string(String(item.peerView.peerId.toInt64())),
@@ -547,7 +531,9 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
                               "compact": .bool(item.usesCompactDetachedHeader), "card": item.cardLayout.map { number($0.width(for: item.width)) } ?? .null]),
             "media": .record(["imageW": number(image.width), "imageH": number(image.height)]),
             "corners": .record(["position": item.viewType.documentPosition, "plainList": .bool(theme.colors.listBackground == theme.colors.background),
-                                "radius": item.cardLayout.map { number($0.cornerRadius) } ?? .null, "unique": uniqueSlot.map { .string($0.source) } ?? .null,
+                                "radius": item.cardLayout.map { number($0.cornerRadius) } ?? .null, "unique": gift.map { gift in
+                                    .record(["center": hex(gift.colors.center), "edge": hex(gift.colors.edge), "ink": hex(gift.colors.pattern), "glyph": gift.pattern.map { .string("uniqueGiftGlyph:\($0.fileId)") } ?? ""])
+                                } ?? .null,
                                 "patternSource": emojiSpawn != nil ? .string(Self.patternSource) : .null, "patternHosted": .bool(profilePatternHost(for: item) != nil),
                                 "expanded": .bool(item.isAvatarExpanded), "innerLeft": number(inner.left), "innerRight": number(inner.right), "move": .bool(cornersMove)]),
             "identity": .record(["pinHost": .bool(page.profileOwner is PeerInfoView<Context>), "innerTop": number(inner.top)]),
@@ -556,7 +542,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
             "avatar": .record(["peer": item.effectivePeer.map { .string(String($0.id.toInt64())) } ?? .null, "topicIcon": topicIcon.map { .string($0.source) } ?? .null,
                                "title": .string(item.effectivePeer?.displayTitle ?? item.result.title.trimmingCharacters(in: .whitespacesAndNewlines)),
                                "expanded": .bool(item.isAvatarExpanded), "loading": .bool(storyRequest != nil), "ringAnimated": .bool(ringAnimated),
-                               "editable": .record(["uploading": .bool(item.updatingPhotoState != nil)]), "scroll": .record(["unique": .bool(uniqueBackground != nil), "emoji": .bool(emojiSpawn != nil)])]),
+                               "editable": .record(["uploading": .bool(item.updatingPhotoState != nil)]), "scroll": .record(["unique": plan["unique"] ?? .null, "emoji": .bool(emojiSpawn != nil)])]),
         ]
         geometry = page.setHeaderFacts(item, facts, upload: item.updatingPhotoState) { [weak item, weak self, weak page] in
             guard let item, let self, self.boundItem === item, page?.headerAvatarEditable == true else { return }

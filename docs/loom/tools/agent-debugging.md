@@ -41,7 +41,7 @@ are marked. Snapshot verification caches mock trees locally by PNG digest.
 Unchanged trees with changed hashes are pixel-only candidates for manual
 review. A missing cached baseline stays unknown. Both still fail the gate.
 
-For a fresh checkout use `tools/skins/verify builtin --base origin/loom --changed packages/SettingsUI/Sources/SettingsUI/Loom/settings.developer.loom`. It renders the earlier mock scenarios using that revision’s prelude, theme, strings and skins with the same compiler. `tools/tgprecommit` uses the fork point with `--base` and HEAD for local edits. New layout findings fail separately from golden hash drift. The comparison identifies pixel-only differences and prints up to eight element changes per changed image. Against batch 81, the new Debug recording setting made the stack 41 pt taller in both themes on built-in and desktop-base, and 40 pt on tdesktop. A Git comparison never approves a new golden.
+For a fresh checkout use `tools/skins/verify builtin --base origin/beta --changed packages/SettingsUI/Sources/SettingsUI/Loom/settings.developer.loom`. It renders the earlier mock scenarios using that revision’s prelude, theme, strings and skins with the same compiler. `tools/tgprecommit` uses the fork point with `--base` and HEAD for local edits. New layout findings fail separately from golden hash drift. The comparison identifies pixel-only differences and prints up to eight element changes per changed image. Against batch 81, the new Debug recording setting made the stack 41 pt taller in both themes on built-in and desktop-base, and 40 pt on tdesktop. A Git comparison never approves a new golden.
 
 `loom_goto({"id":"s","version":0,"element":"title","property":"frame"})`
 restores just the frame and records a new version. Omit property for the
@@ -78,7 +78,7 @@ The checker looks for visible adjacent stack siblings that overlap, leading
 edges, spacing outside the design scale, clipping, truncation, overflow,
 tappable frames below 24 pt and text contrast. Intentional exceptions
 need review. MCP design review includes findings per render.
-`python3 -B tools/loom/layout_gate.py --base origin/loom` checks changed
+`python3 -B tools/loom/layout_gate.py --base origin/beta` checks changed
 fixture screens against their base sources for built-in, desktop-base and
 tdesktop. This also runs from `tgcheck --changed`. Snapshot verification
 compares recorded cases against `layout-baseline.json`. Use
@@ -130,7 +130,7 @@ scrolls and the chosen switch.
 Override just the needed keys in a sibling `input.text.budget.json`,
 for example `{"firstFrameMs":35,"hitches":0}`. Unknown keys fail.
 `tgcheck --changed` runs the gate. The lander can run
-`python3 -B tools/loom/layout_gate.py --budget-only --base origin/loom`.
+`python3 -B tools/loom/layout_gate.py --budget-only --base origin/beta`.
 A regression such as `firstFrameMs 41.200 > 35.000` exits nonzero.
 Use the Release CLI on the same machine when comparing results.
 

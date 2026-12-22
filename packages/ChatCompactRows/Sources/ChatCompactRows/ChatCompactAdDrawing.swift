@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import Postbox
@@ -63,7 +63,7 @@ extension ChatLoomDrawnWebpage {
         let body = ChatLoomTextBubble.Text(card.text, drawingSize: card.text.layoutSize, origin: container.origin)
         if let whatThis = card.source.whatThis {
             let color = activity.main
-            let size = NSMakeSize(whatThis.layoutSize.width + 6, whatThis.layoutSize.height + 2)
+            let size = CGSize(width: whatThis.layoutSize.width + 6, height: whatThis.layoutSize.height + 2)
             let rect = CGRect(x: container.minX + card.firstLineWidth + 5, y: container.minY + 1, width: size.width, height: size.height)
             guard ChatLoomDrawnChrome.valid(rect),
                   chrome.element(.rect("wpWhatThis", rect, color: color.withAlphaComponent(0.2), radius: rect.height / 2)) else { return nil }

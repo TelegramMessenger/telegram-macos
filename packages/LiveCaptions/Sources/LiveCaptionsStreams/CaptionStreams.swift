@@ -74,18 +74,6 @@ public final class CaptionStreams {
         return true
     }
 
-    public func append(_ stream: Int64, samples: Data, deliver: @escaping (Data) -> Void) {
-        lock.lock()
-        let current = streams[stream]
-        lock.unlock()
-        guard let current, let decoded = LiveCaptionsXPCInterface.decode(samples), !decoded.isEmpty else {
-            return
-        }
-        current.queue.async {
-            deliver(current.decoder.pushRaw(decoded))
-        }
-    }
-
     public func decodeOrdered(_ stream: Int64, samples: Data, reply: @escaping (Data?) -> Void) {
         lock.lock()
         let current = streams[stream]
@@ -112,7 +100,7 @@ public final class CaptionStreams {
         }
     }
 
-    public func close(_ stream: Int64, deliver: @escaping (Data) -> Void, reply: @escaping () -> Void) {
+    public func close(_ stream: Int64, reply: @escaping () -> Void) {
         lock.lock()
         let current = streams.removeValue(forKey: stream)
         lock.unlock()
@@ -120,10 +108,7 @@ public final class CaptionStreams {
             reply()
             return
         }
-        current.queue.async { [weak self] in
-            if self != nil { deliver(current.decoder.finishRaw()) }
-            reply()
-        }
+        current.queue.async { reply() }
     }
 
     public func closeAll() {

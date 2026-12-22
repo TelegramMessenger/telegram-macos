@@ -1,4 +1,6 @@
 title "Reaction.Settings.Title"
+requires account, peer
+meta host = "ChannelSettingsUI.ChannelReactionsSession"
 meta analytics = "peer_info.reactions"
 meta priority = "medium"
 meta done = "Modal.Save"
@@ -15,6 +17,8 @@ state width = 364
 state hasPicker = false
 state peer = ""
 state mode = "group"
+state limited = nil
+state disabled = false
 state allowed = ["chat": "all", "ids": []]
 state catalog = nil from stickers.availableReactions()
 state quick = nil from stickers.quickReaction()
@@ -62,7 +66,11 @@ func chooseChat(chat) {
 
 func saveBar() = ["hidden": mode != "group", "enabled": !saving && catalog != nil, "loading": saving]
 
-on appear() { saveState = saveBar() }
+on appear() {
+    if limited != nil { allowed = ["chat": "some", "ids": limited] }
+    if disabled { allowed = ["chat": "none", "ids": []] }
+    saveState = saveBar()
+}
 on done() { emit("barButton", "save") }
 
 on barButton(id) {

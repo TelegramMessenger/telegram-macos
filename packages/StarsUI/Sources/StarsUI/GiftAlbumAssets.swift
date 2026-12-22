@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import InlineStickerLayer
 import FeatureNavigation
@@ -8,7 +7,6 @@ import LoomTelegram
 import LoomUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -44,7 +42,7 @@ private final class PeerMediaGiftsChipImages {
         }
     }
 
-    private func loadChip(_ name: String, size: CGSize, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    private func loadChip(_ name: String, size: CGSize, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix("emoji:" + Self.collectionPrefix) {
             guard let context, let id = Int32(name.dropFirst(("emoji:" + Self.collectionPrefix).count)), let file = files[id] else {
                 update(nil, false)
@@ -72,7 +70,16 @@ private final class PeerMediaGiftsChipImages {
     }
 }
 
-public final class GiftAlbumAssets {
+extension GiftAlbumAssets {
+    public convenience init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let peerId = arguments.peer("peerId") else { return nil }
+        self.init(context: context, peerId: peerId, profile: arguments.native("profile"), embedded: arguments.state["embedded"] == true)
+    }
+    public func bind(_ screen: inout LoomScreenConfiguration) { (screen.layers, screen.images) = (giftCards.layers, giftCards.images) }
+    public func attach(_ screen: LoomScreenController) { screen.isEmbeddedPage = true }
+}
+
+public final class GiftAlbumAssets: LoomBoundLibrary {
     public typealias Gift = ProfileGiftsContext.State.StarGift
     private let context: any AccountContextProtocol
     public let peerId: PeerId
@@ -84,8 +91,8 @@ public final class GiftAlbumAssets {
     private weak var presentedGiftModal: ModalPresentable?
     weak var view: LoomView?
     public func bind(_ call: LoomCall) { view = call.origin as? LoomView }
-    private var surface: CGColor?
-    private var label: CGColor?
+    private var surface: LoomColor?
+    private var label: LoomColor?
     private var menu: Value = .null
     public var refresh: (() -> Void)?
     public var select: ((Int32) -> Void)?
@@ -101,20 +108,21 @@ public final class GiftAlbumAssets {
         giftCards = GiftCardsLoom(context: context, fallback: fallback, profileGrid: true)
     }
 
-    var external: PeerMediaGiftsExternalArguments {
-        PeerMediaGiftsExternalArguments(setAlbum: { [weak self] album in
-            self?.album = album
-            self?.select?(album)
-        }, setProfileColors: { [weak self] card, label in
-            self?.surface = card
-            self?.label = label
-            self?.refresh?()
-        }, menuItems: { [weak self] in
-            guard let self else { return [] }
-            return LoomMenuHost.items("stars.peer_gifts.menu", bundle: .module, data: menu) { [weak self] item in
-                _ = self?.view?.handle("inventoryMenu", [item])
-            }
-        })
+    public func setAlbum(_ id: Int32) {
+        album = id
+        select?(id)
+    }
+
+    public func setProfileColors(_ card: LoomColor?, _ text: LoomColor?) {
+        surface = card
+        label = text
+        refresh?()
+    }
+
+    public func menuItems() -> [ContextMenuItem] {
+        LoomMenuHost.items("stars.peer_gifts.menu", bundle: .module, data: menu) { [weak self] item in
+            _ = self?.view?.handle("inventoryMenu", [item])
+        }
     }
 
     public func artwork(_ peer: EnginePeer?, _ items: [StarGiftCollection], _ keys: Set<String>, _ options: LoomRecord) -> LoomRecord {
@@ -132,7 +140,7 @@ public final class GiftAlbumAssets {
 
     private struct GiftCardInput: Equatable {
         let gift: ProfileGiftsContext.State.StarGift
-        let surface: CGColor?
+        let surface: LoomColor?
     }
 
     public func card(_ gift: Gift, _ key: String) -> Value {
@@ -142,8 +150,10 @@ public final class GiftAlbumAssets {
     }
 
     public func edit(_ id: Int32, _ apply: @escaping ([Gift], [Gift]) -> Void) {
-        if let modal = SelectGiftsModalController(context: context, collectionId: id, peerId: peerId, callback: apply) {
-            LoomScreens.present(modal, for: context.window)
+        let cards = GiftCardsLoom(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        LoomScreens.open("stars.select_gifts", context: context, state: ["peerId": .string(String(peerId.toInt64())), "collectionId": .int(Int(id))], native: ["layers": cards.layers, "images": cards.images]) { result in
+            guard let lists = result.asList, lists.count == 2, let added = lists[0].asList, let removed = lists[1].asList else { return }
+            apply(added.compactMap { cards.profileGifts[$0.text] }, removed.compactMap { cards.profileGifts[$0.text] })
         }
     }
 

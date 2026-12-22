@@ -1,6 +1,3 @@
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 import Dispatch
 import Foundation
 import PlatformServices
@@ -20,6 +17,7 @@ public protocol WindowsShellBus: AnyObject {
 
 public final class WindowsWorkspace: PlatformWorkspace {
     private let shell: WindowsShellBus
+    private let icons: WindowsFileIcons?
     private let events: WindowsSessionEvents?
     private let base: PlatformWorkspace
     private let deliver: (@escaping () -> Void) -> Void
@@ -28,9 +26,11 @@ public final class WindowsWorkspace: PlatformWorkspace {
         shell: WindowsShellBus,
         events: WindowsSessionEvents? = nil,
         base: PlatformWorkspace,
+        fileIcons: WindowsFileIconShell? = nil,
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.shell = shell
+        icons = fileIcons.map(WindowsFileIcons.init)
         self.events = events
         self.base = base
         self.deliver = deliver
@@ -39,7 +39,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
     @discardableResult
     public func open(_ url: URL) -> Bool {
         if url.isFileURL {
-            guard let path = Self.windowsPath(from: url) else { return false }
+            guard let path = WindowsFilePath.windowsPath(from: url) else { return false }
             return shell.openFile(path)
         }
         guard let uri = Self.validExternalURI(from: url) else { return false }
@@ -47,6 +47,18 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     public func open(_ urls: [URL], withApplicationAt application: URL) {
+        if application.scheme?.lowercased() == WindowsBrowser.scheme {
+            guard let bus = shell as? WindowsBrowserShell,
+                  let browser = WindowsBrowser(application: application, shell: bus) else { return }
+            for url in urls {
+                if let file = WindowsBrowser.fileURI(url) {
+                    bus.openBrowserItem(file, progID: browser.progID)
+                } else if WindowsBrowser.webScheme(url) != nil, let link = Self.validExternalURI(from: url) {
+                    bus.openBrowserItem(link, progID: browser.progID)
+                }
+            }
+            return
+        }
         for url in urls {
             _ = open(url)
         }
@@ -65,7 +77,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
         var seenFiles: [String: Set<String>] = [:]
 
         for url in urls {
-            guard let path = Self.windowsPath(from: url),
+            guard let path = WindowsFilePath.windowsPath(from: url),
                   let folder = Self.parentFolder(of: path) else { continue }
             let folderKey = folder.lowercased()
             if canonicalFolders[folderKey] == nil {
@@ -95,7 +107,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
         var pairs: [(url: URL, path: String)] = []
         pairs.reserveCapacity(urls.count)
         for url in urls {
-            guard let path = Self.windowsPath(from: url), Self.isRecyclable(path) else {
+            guard let path = WindowsFilePath.windowsPath(from: url), Self.isRecyclable(path) else {
                 if let completion { deliver { completion([:], WindowsWorkspaceError.invalidPath) } }
                 return
             }
@@ -130,9 +142,24 @@ public final class WindowsWorkspace: PlatformWorkspace {
     public var frontmostApplication: PlatformRunningApplication? { base.frontmostApplication }
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
-    public func urlForApplication(toOpen url: URL) -> URL? { base.urlForApplication(toOpen: url) }
-    public func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFile: path, pixelSize: pixelSize) }
-    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> CGImage? { base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
+    public func urlForApplication(toOpen url: URL) -> URL? {
+        if let bus = shell as? WindowsBrowserShell, Self.validExternalURI(from: url) != nil,
+           let scheme = WindowsBrowser.webScheme(url), let browser = WindowsBrowser(webScheme: scheme, shell: bus) {
+            return browser.application
+        }
+        return base.urlForApplication(toOpen: url)
+    }
+    public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
+        guard let icons else { return base.iconImage(forFile: path, pixelSize: pixelSize) }
+        guard let path = Self.normalizeWindowsPath(path), WindowsFilePath.isLocalItem(path) else { return nil }
+        return icons.image(path: path, size: pixelSize)
+    }
+
+    public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? {
+        guard let icons else { return base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
+        return icons.image(fileExtension: ext, size: pixelSize)
+    }
+
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
     }
@@ -147,29 +174,11 @@ public final class WindowsWorkspace: PlatformWorkspace {
             guard url.host?.isEmpty == false else { return nil }
             return string
         case "mailto", "tel":
-            guard !url.path.isEmpty else { return nil }
+            guard URLComponents(string: string)?.percentEncodedPath.isEmpty == false else { return nil }
             return string
         default:
             return nil
         }
-    }
-
-    private static func windowsPath(from url: URL) -> String? {
-        guard url.isFileURL, url.query == nil, url.fragment == nil,
-              let parts = URLComponents(url: url, resolvingAgainstBaseURL: true),
-              !parts.percentEncodedPath.lowercased().contains("%2f"),
-              !parts.percentEncodedPath.lowercased().contains("%5c") else { return nil }
-        var path = parts.path
-        if let host = parts.host, !host.isEmpty, host.lowercased() != "localhost" {
-            path = "//" + host + path
-        } else if path.hasPrefix("/"), !path.hasPrefix("//") {
-            path.removeFirst()
-        }
-        path = path.replacingOccurrences(of: "/", with: "\\")
-        if path.count > 3, path.hasSuffix("\\") {
-            path.removeLast()
-        }
-        return validWindowsPath(path) ? path : nil
     }
 
     private static func normalizeWindowsPath(_ raw: String) -> String? {
@@ -187,18 +196,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
         if path.count > 3, path.hasSuffix("\\") {
             path.removeLast()
         }
-        return validWindowsPath(path) ? path : nil
-    }
-
-    private static func validWindowsPath(_ path: String) -> Bool {
-        guard path.utf16.count < 32_768,
-              !path.utf8.contains(where: { $0 < 32 || $0 == 47 }) else { return false }
-        if path.hasPrefix("\\\\") {
-            let parts = path.dropFirst(2).split(separator: "\\", maxSplits: 2, omittingEmptySubsequences: false)
-            return parts.count >= 2 && !parts[0].isEmpty && !parts[1].isEmpty && parts[0] != "." && parts[0] != "?"
-        }
-        let prefix = Array(path.utf8.prefix(3))
-        return prefix.count == 3 && (65...90).contains(prefix[0] & 0xdf) && prefix[1] == 58 && prefix[2] == 92
+        return WindowsFilePath.validWindowsPath(path) ? path : nil
     }
 
     private static func isRecyclable(_ path: String) -> Bool {
@@ -209,17 +207,15 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     private static func parentFolder(of path: String) -> String? {
-        guard let slash = path.lastIndex(of: "\\") else { return nil }
+        let scalars = path.unicodeScalars
+        guard let slash = scalars.lastIndex(of: "\\") else { return nil }
         if path.hasPrefix("\\\\") {
-            let parts = path.dropFirst(2).split(separator: "\\", omittingEmptySubsequences: false)
+            let parts = scalars.dropFirst(2).split(separator: "\\", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count >= 3 else { return path }
-            return String(path[..<slash])
+        } else if slash == scalars.index(scalars.startIndex, offsetBy: 2) {
+            return String(scalars.prefix(3))
         }
-        let driveRootEnd = path.index(path.startIndex, offsetBy: 3)
-        if slash < driveRootEnd {
-            return String(path[..<driveRootEnd])
-        }
-        return String(path[..<slash])
+        return String(scalars[..<slash])
     }
 
     private static func fileURL(from rawPath: String) -> URL? {

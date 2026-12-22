@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import ImageDecodeXPC
 import InputDataUI
@@ -14,21 +13,39 @@ public extension AppAction where Input == StoryLinkPreview, Output == (key: Stri
     static var linkPreview: Self { .init("imageCanvas.linkPreview") }
 }
 
-public final class StoryLinkPreview {
-    private let account: Account
+public final class StoryLinkPreview: LoomScreenLibrary {
+    private let context: any AccountContextProtocol
     private let existing: EditImageCanvasLink?
     private var previews: [String: EditImageCanvasLinkPreview] = [:]
     private var revision = 0
     private var lastImage: ([Value], Value)?
-    private var image: (String, CGImage)?
-    fileprivate var close: (() -> Void)?
+    private var image: (String, LoomPixelImage)?
+    private var release: (() -> Void)?
 
-    fileprivate init(account: Account, existing: EditImageCanvasLink?) {
-        self.account = account
+    public init(context: any AccountContextProtocol, existing: EditImageCanvasLink?) {
+        self.context = context
         self.existing = existing
     }
 
-    deinit { close?() }
+    deinit { release?() }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        guard let source = AppActions.perform(.linkPreview, context, self) ?? nil else { return }
+        release = source.close
+        screen.state["source"] = .string(source.key)
+        let images = LoomImagePipeline()
+        images.register("storylink:") { [weak self] name, _, _, deliver in
+            deliver(self?.image?.0 == name ? self?.image?.1 : nil, true)
+            return nil
+        }
+        screen.images = images
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        screen.onPublish = { [weak self, weak screen] value in if let self { _ = screen?.handle("rendered", [render(value)]) } }
+    }
+
+    public func close() { release?() }
 
     public var existingURL: String? {
         guard let existing, existing.preview != nil else { return nil }
@@ -63,7 +80,7 @@ public final class StoryLinkPreview {
         }
         guard let image, !image.representations.isEmpty else { return .single(preview) }
         let reference = ImageMediaReference.webPage(webPage: WebpageReference(webpage), media: image)
-        let thumbnail = chatWebpageSnippetPhotoData(account: account, imageRefence: reference, small: false)
+        let thumbnail = chatWebpageSnippetPhotoData(account: context.account, imageRefence: reference, small: false)
             |> filter { $0 != nil }
             |> take(1)
             |> timeout(8, queue: .mainQueue(), alternate: .single(nil))
@@ -78,7 +95,7 @@ public final class StoryLinkPreview {
 
     }
 
-    fileprivate func link(_ value: Value?) -> EditImageCanvasLink? {
+    public func link(_ value: Value?) -> EditImageCanvasLink? {
         guard case let .record(fields)? = value, let address = fields["address"]?.asString,
               var link = EditImageCanvasLink(address: address, title: fields["title"]?.asString ?? "") else { return nil }
         if var preview = previews[link.url] {
@@ -90,16 +107,7 @@ public final class StoryLinkPreview {
         return link
     }
 
-    fileprivate func images() -> LoomImagePipeline {
-        let images = LoomImagePipeline()
-        images.register("storylink:") { [weak self] name, _, _, deliver in
-            deliver(self?.image?.0 == name ? self?.image?.1 : nil, true)
-            return nil
-        }
-        return images
-    }
-
-    fileprivate func render(_ value: Value) -> Value {
+    private func render(_ value: Value) -> Value {
         guard let args = value.asList, args.count == 2, args[1].asInt == revision else { return .null }
         if let lastImage, lastImage.0 == args { return lastImage.1 }
         guard let link = link(args.first), let page = link.preview,
@@ -111,19 +119,4 @@ public final class StoryLinkPreview {
         lastImage = (args, result)
         return result
     }
-}
-
-public func StoryLinkPickerController(context: any AccountContextProtocol, existing: EditImageCanvasLink?, completion: @escaping (EditImageCanvasLink) -> Void) -> LoomPresentable? {
-    let preview = StoryLinkPreview(account: context.account, existing: existing)
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-          let source = AppActions.perform(.linkPreview, context, preview) ?? nil else { return nil }
-    preview.close = source.close
-    let controller = LoomScreens.make(.bundled(id: "media.story_link", bundle: .module), environment: environment, account: context,
-        state: ["source": .string(source.key), "address": .string(existing?.url ?? ""), "label": .string(existing?.title ?? "")],
-        images: preview.images(), onResult: { value in
-            if let link = preview.link(value) { completion(link) }
-        }, onClose: source.close)
-    guard let screen = (controller as? LoomScreenModal)?.screen else { return nil }
-    screen.onPublish = { [weak screen] value in _ = screen?.handle("rendered", [preview.render(value)]) }
-    return controller
 }

@@ -1,5 +1,5 @@
 import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -44,7 +44,7 @@ final class MarketplaceAttributeImages {
             let side = size.width > 0 && size.height > 0 ? size : Self.side
             let aspectSize = file.dimensions?.size.aspectFitted(side) ?? side
             let signal = chatMessageAnimatedSticker(postbox: context.account.postbox, file: .standalone(media: file), small: false, scale: System.backingScale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
-            let arguments = TransformImageArguments(corners: .init(), imageSize: side, boundingSize: aspectSize, emptyColor: pattern ? .fill(theme.colors.text) : nil)
+            let arguments = TransformImageArguments(corners: .init(), imageSize: side, boundingSize: aspectSize, emptyColor: pattern ? .fill(theme.colors.text.cgColor) : nil)
             let images = signal |> map { $0.execute(arguments, $0.data)?.makeImage() } |> deliverOnMainQueue
             let disposable = images.start(next: { image in
                 if let image { update(image, false) }
@@ -53,26 +53,8 @@ final class MarketplaceAttributeImages {
         }
     }
 
-    static func backdropColors(_ attribute: StarGift.UniqueGift.Attribute) -> [NSColor]? {
+    static func backdropColors(_ attribute: StarGift.UniqueGift.Attribute) -> [PlatformColor]? {
         guard case let .backdrop(_, _, inner, outer, _, _, _) = attribute else { return nil }
-        return [NSColor(UInt32(inner)), NSColor(UInt32(outer))]
-    }
-}
-
-final class MarketplaceBackdropSwatch: LoomHostedLayer {
-    private let gradient = CAGradientLayer()
-    var layer: CALayer { gradient }
-
-    init(colors: [CGColor]) {
-        gradient.type = .radial
-        gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
-        gradient.endPoint = CGPoint(x: 1, y: 1)
-        gradient.colors = colors
-        gradient.masksToBounds = true
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        gradient.contentsScale = scale
-        gradient.cornerRadius = min(size.width, size.height) / 2
+        return [PlatformColor(UInt32(inner)), PlatformColor(UInt32(outer))]
     }
 }

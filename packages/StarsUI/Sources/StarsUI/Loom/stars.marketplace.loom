@@ -1,7 +1,8 @@
 meta presentation = "modal"
 meta closable = "closable"
-meta analytics = "gifts.marketplace"
-meta header = false
+meta analytics = craft ? "gifts.craft.picker" : "gifts.marketplace"
+meta closeButton = craft ? true : nil
+meta header = craft
 meta headerActive = true
 meta titleState = "craftTitle"
 meta titleBadgeState = "craftBadge"
@@ -14,8 +15,11 @@ meta widthState = "width"
 meta ready = "data"
 meta background = "card"
 meta modalBackground = "card"
+requires account
 
+import giftMarketplace
 import text
+import markdown from "telegram:markdown"
 import ui
 import time
 import motion
@@ -80,7 +84,7 @@ let marketplaceEdgeStops = [0, 77 / 107] + map(range(33), i => 77 / 107 + 30 / 1
 func listingCount() = data.listingCount ?? data.collectionListingCount ?? reduce(data.collections ?? [], 0, (total, collection) => total + collection.count)
 func listingCountText() = marketInteger(listingCount(), data.groupingSeparator ?? ",")
 func starsBalance() = !data.ready && data.stars == nil ? "" : marketInteger(funds?.balance ?? data.stars ?? 0, data.groupingSeparator ?? ",")
-func gramsBalance() = data.grams == nil ? nil : marketGramAmount(data.grams, data.groupingSeparator ?? ",", data.decimalSeparator ?? ".")
+func gramsBalance() = data.grams == nil ? nil : marketGramAmount(data.grams, data.groupingSeparator ?? ",", data.decimalSeparator ?? ".", 2)
 func balanceMenu() = [
     ["id": "stars", "title": l10n("AccountSettings.Stars"), "detail": starsBalance(), "image": "theme:Icon_Menu_Star_Outline:text"],
     ["id": "ton", "title": "My Grams", "detail": gramsBalance(), "icon": "menu_gram"] //TODOLANG
@@ -120,7 +124,7 @@ func marketListings() = count(data.currencies) == 0 ? [] : [
 func sortIcon(id) = id == "value" ? "menu_cash_up" : (id == "number" ? "menu_hashtag_up" : "menu_calendar_up")
 let craftInset = 20
 let craftBuyBarHeight = 90
-let craftPriceMarker = fromCodepoints([1])
+let craftPriceMarker = "\u{1}"
 func remaining(g) {
     let unlockAt = g.unlockAt ?? 0
     return unlockAt <= 0 ? 0 : max(0, unlockAt - floor(now + (data.timeOffset ?? 0)))
@@ -293,7 +297,10 @@ on scrollEnd() {
 }
 
 func canViewUnlisted() = !craft && !awaitingListings && !data.loading && !data.canLoadMore && (data.unlistedCount ?? 0) > 0
-func unlistedCaption() = replace(replace(l10nPlural(count(data.listings) == 0 ? "Gift.Store.Unlisted.Empty" : "Gift.Store.Unlisted.More", data.unlistedCount), "[", ""), "]()", "")
+func unlistedCaption() = l10nPlural(count(data.listings) == 0 ? "Gift.Store.Unlisted.Empty" : "Gift.Store.Unlisted.More", data.unlistedCount)
+func unlistedSpans() = map(markdown.spans(unlistedCaption(), ["linkPrefix": "viewUnlisted"]), run => run.link == nil
+    ? ["text": run.text, "tone": "secondary"]
+    : ["text": replace(replace(run.text, ">", "❯"), " ", " "), "tone": "accent"])
 
 on viewUnlisted() {
     if canViewUnlisted() && !fetchingUnlisted {
@@ -382,7 +389,8 @@ on openPicker(kind) {
         "price": isCollection,
         "glass": data.glass,
         "ink": textInk(),
-        "groupingSeparator": data.groupingSeparator
+        "groupingSeparator": data.groupingSeparator,
+        "decimalSeparator": data.decimalSeparator ?? "."
     ])
 }
 
@@ -851,8 +859,9 @@ component MarketList() {
                 }
             }
             if canViewUnlisted() {
-                Label(text: unlistedCaption(), role: .primary, tone: .accent).textAlign(.center).padding(h: 34, v: 16)
-                    .accessibility(unlistedCaption(), role: "button").id("viewUnlisted").onTap { emit("viewUnlisted") }
+                let caption = unlistedSpans()
+                RichLabel(spans: caption, role: .list).textAlign(.center).padding(h: max(44, (width - 260) / 2), v: 16).fillWidth()
+                    .accessibility(trim(replace(join(map(caption, "text"), ""), "❯", "")), role: "button").id("viewUnlisted").onTap { emit("viewUnlisted") }
             }
             if marketSel != "" { SectionGap().frame(height: craftBuyBarHeight - 10) }
         }

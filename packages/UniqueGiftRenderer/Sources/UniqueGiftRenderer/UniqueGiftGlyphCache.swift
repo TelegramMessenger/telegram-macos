@@ -1,90 +1,38 @@
 import Foundation
 
-public final class UniqueGiftGlyphCache {
-    private struct Entry {
-        let glyph: UniqueGiftGlyph
-        var lastUse: CFAbsoluteTime
-        var order: Int
-    }
-
+public final class UniqueGiftGlyphStore<Glyph> {
     public let capacity: Int
     public let idleTimeout: TimeInterval
-    private let sweepInterval: TimeInterval
-    private let clock: () -> CFAbsoluteTime
-    private let queue: DispatchQueue
-    private var entries: [Int64: Entry] = [:]
-    private var order: Int = 0
-    private var sweepTimer: DispatchSourceTimer?
+    private let storage: UniqueGiftImageCache<Int64, Glyph>
 
-    public init(capacity: Int, idleTimeout: TimeInterval, sweepInterval: TimeInterval = 60.0, queue: DispatchQueue = .main, clock: @escaping () -> CFAbsoluteTime = CFAbsoluteTimeGetCurrent) {
+    public init(capacity: Int, idleTimeout: TimeInterval, sweepInterval: TimeInterval = 60.0, queue: DispatchQueue = .main, clock: @escaping () -> TimeInterval = { Date.timeIntervalSinceReferenceDate }) {
         self.capacity = capacity
         self.idleTimeout = idleTimeout
-        self.sweepInterval = sweepInterval
-        self.queue = queue
-        self.clock = clock
+        self.storage = UniqueGiftImageCache(costLimit: capacity, idleTimeout: idleTimeout, sweepInterval: sweepInterval, queue: queue, clock: clock)
     }
 
-    deinit {
-        self.sweepTimer?.cancel()
+    public func glyph(for id: Int64) -> Glyph? {
+        return self.storage.cachedImage(for: id)
     }
 
-    public func glyph(for id: Int64) -> UniqueGiftGlyph? {
-        guard let entry = self.entries[id] else {
-            return nil
-        }
-        self.order += 1
-        self.entries[id]?.lastUse = self.clock()
-        self.entries[id]?.order = self.order
-        return entry.glyph
-    }
-
-    public func set(_ glyph: UniqueGiftGlyph, for id: Int64) {
-        self.order += 1
-        self.entries[id] = Entry(glyph: glyph, lastUse: self.clock(), order: self.order)
-        while self.entries.count > self.capacity, let oldest = self.entries.min(by: { $0.value.order < $1.value.order })?.key {
-            self.entries.removeValue(forKey: oldest)
-        }
-        self.startSweepTimerIfNeeded()
+    public func set(_ glyph: Glyph, for id: Int64) {
+        guard self.capacity > 0 else { return }
+        self.storage.store(glyph, for: id, cost: 1)
     }
 
     public func removeAll() {
-        self.entries.removeAll()
-        self.stopSweepTimer()
+        self.storage.removeAll()
     }
 
     var count: Int {
-        return self.entries.count
+        return self.storage.totalCost
     }
 
     var isSweeping: Bool {
-        return self.sweepTimer != nil
+        return self.storage.isSweeping
     }
 
     func sweep() {
-        let now = self.clock()
-        for (id, entry) in self.entries where now - entry.lastUse >= self.idleTimeout {
-            self.entries.removeValue(forKey: id)
-        }
-        if self.entries.isEmpty {
-            self.stopSweepTimer()
-        }
-    }
-
-    private func startSweepTimerIfNeeded() {
-        guard self.sweepTimer == nil, self.idleTimeout.isFinite else {
-            return
-        }
-        let timer = DispatchSource.makeTimerSource(queue: self.queue)
-        timer.schedule(deadline: .now() + self.sweepInterval, repeating: self.sweepInterval, leeway: .seconds(5))
-        timer.setEventHandler { [weak self] in
-            self?.sweep()
-        }
-        self.sweepTimer = timer
-        timer.resume()
-    }
-
-    private func stopSweepTimer() {
-        self.sweepTimer?.cancel()
-        self.sweepTimer = nil
+        self.storage.sweepIdleEntries()
     }
 }

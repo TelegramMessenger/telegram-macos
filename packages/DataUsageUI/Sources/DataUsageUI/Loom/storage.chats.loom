@@ -2,6 +2,7 @@ title ""
 meta ready = "chats"
 meta background = "clear"
 meta priority = "medium"
+requires account
 
 import storageUsage
 import ui

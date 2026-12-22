@@ -1,6 +1,6 @@
 import Cocoa
 import TelegramUtils
-import LoomAppKit; import ColorEquality; import Colors
+import Colors
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
@@ -26,7 +26,7 @@ public final class PeerInfoSpawnEmojiPattern {
     }
 
     private var avatarPatternContentLayers:[SimpleLayer] = []
-    private var patternColor: NSColor = .clear
+    private var patternColor: PlatformColor = .clear
 
     public var alphaOverride: CGFloat? = nil
     public var patternCenter: CGPoint?
@@ -45,11 +45,11 @@ public final class PeerInfoSpawnEmojiPattern {
     }
 
     public func set(fileId: Int64, tint: CGColor, context: any AccountContextProtocol, inlinePacksContext: InlineStickersContext, animated: Bool) {
-        set(fileId: fileId, color: NSColor(cgColor: tint) ?? .black, context: context, inlinePacksContext: inlinePacksContext, animated: animated)
+        set(fileId: fileId, color: PlatformColor(tint), context: context, inlinePacksContext: inlinePacksContext, animated: animated)
     }
 
-    public func set(fileId: Int64, color: NSColor, context: any AccountContextProtocol, inlinePacksContext: InlineStickersContext, animated: Bool) {
-        let color: NSColor = prepare().layoutName("tint") == "black" ? .black : color
+    public func set(fileId: Int64, color: PlatformColor, context: any AccountContextProtocol, inlinePacksContext: InlineStickersContext, animated: Bool) {
+        let color: PlatformColor = prepare().layoutName("tint") == "black" ? .black : color
         self.patternColor = color
         if patternTarget?.fileId != fileId || patternTarget?.textColor != color {
             let patternTarget:InlineStickerItemLayer = .init(account: context.account, inlinePacksContext: inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: clown), size: NSMakeSize(64, 64), playPolicy: .loop, textColor: color, contentDidUpdate: { [weak self] content in

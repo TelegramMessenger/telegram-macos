@@ -1,6 +1,6 @@
 import Foundation
 import TelegramCore
-import MtProtoKit
+import NetworkPrimitives
 import Strings
 
 public func escape(with link:String, addPercent: Bool = true) -> String {
@@ -43,6 +43,10 @@ public func normalizedTelegramLinkQuery(_ url: String) -> String {
         return url
     }
     return url.replacingCharacters(in: separator, with: "?")
+}
+
+public func isAddressedTelegramLink(_ link: String) -> Bool {
+    URLComponents(string: link)?.scheme != nil || link.hasPrefix("@") || telegram_me.contains { link.lowercased().hasPrefix($0) }
 }
 
 public func proxySettings(from url:String) -> (ProxyServerSettings?, Bool) {

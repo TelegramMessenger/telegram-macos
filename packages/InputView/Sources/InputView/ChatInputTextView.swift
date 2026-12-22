@@ -1,5 +1,5 @@
 import AppKit
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomAppKit; import Colors; import FoundationUtils
 import LoomCore
 import LoomUI
 import ColorPalette
@@ -7,7 +7,7 @@ import Localization
 
 public extension ChatInputTextView {
     static func rawTextHeight(for text: String, width: CGFloat) -> CGFloat {
-        let size = LoomTypesetter.Text(text, font: NSFont.normal(.text)).containerSize(in: ChatInputTextContainer(size: CGSize(width: width, height: 1000000.0)))
+        let size = LoomTypesetter.Text(text, font: LoomFont.normal(.text)).containerSize(in: ChatInputTextContainer(size: CGSize(width: width, height: 1000000.0)))
         return ceil(size.height + (text.isEmpty ? 2 : 0))
     }
 }
@@ -242,7 +242,7 @@ public final class ChatInputTextView: NSObject, NSLayoutManagerDelegate {
         self.measurementLayoutManager.addTextContainer(self.measurementTextContainer)
 
         let editor = ComposerLoomEditor(textContainer: customTextContainer, attributes: [
-            .font: NSFont.normal(.text), .foregroundColor: NSColor.textColor, .paragraphStyle: NSParagraphStyle.default
+            .font: LoomFont.normal(.text), .foregroundColor: NSColor.textColor, .paragraphStyle: NSParagraphStyle.default
         ])
         self.customLayoutManager = editor.editor.layoutManager
         self.customTextStorage = editor.editor.textStorage
@@ -256,7 +256,7 @@ public final class ChatInputTextView: NSObject, NSLayoutManagerDelegate {
         editor.host = self
         editor.editor.textInset = CGSize(width: defaultTextContainerInset.left, height: 5)
         editor.editor.undoManager?.levelsOfUndo = 50
-        editor.backgroundColor = NSColor.red.withAlphaComponent(0.01)
+        editor.backgroundColor = PlatformColor(0xff0000).withAlphaComponent(0.01).nsColor
 
         self.customTextContainer.widthTracksTextView = false
         self.customTextContainer.heightTracksTextView = false
@@ -281,7 +281,7 @@ public final class ChatInputTextView: NSObject, NSLayoutManagerDelegate {
         Self.owners.setObject(self, forKey: textView)
         
         scrollView.backgroundColor = .clear
-        scrollView.layer?.backgroundColor = NSColor.clear.cgColor
+        scrollView.layer?.backgroundColor = PlatformColor.clear.cgColor
         scrollView.hitTestRedirect = { [weak self] target, point in
             guard let self else { return nil }
             let documentPoint = self.containerView.convert(point, from: self.scrollView.superview)
@@ -659,9 +659,9 @@ extension ChatInputTextView {
             self.initialTypingForegroundColor = self.textView.typingAttributes[.foregroundColor]
             self.capturedInitialTypingForegroundColor = true
         }
-        let sameThemeColor = self.initialTypingForegroundColor as? NSColor === self.theme.textColor
+        let sameThemeColor = (self.initialTypingForegroundColor as? NSColor) == self.theme.textColor.nsColor
         let choice = typingColorPolicy?.choose(in: textStorage, sameThemeColor: sameThemeColor) ?? .theme
-        let color: Any? = choice == .initial ? self.initialTypingForegroundColor : self.theme.textColor
+        let color: Any? = choice == .initial ? self.initialTypingForegroundColor : self.theme.textColor.nsColor
         let current = self.textView.typingAttributes[.foregroundColor]
         if let current = current as? NSObject, let color = color as? NSObject, current.isEqual(color) {
             return
@@ -841,14 +841,14 @@ extension ChatInputTextView {
     }
 
     private func updateTextElements(duringInsertion: Bool) {
-        let normalFont = NSFont.normal(theme.fontSize)
+        let normalFont = LoomFont.normal(theme.fontSize)
         if loomEditor.editor.defaultAttributes[.font] as? NSFont != normalFont { loomEditor.editor.defaultAttributes[.font] = normalFont }
         if customTextStorage.length == 0, loomEditor.editor.typingAttributes[.font] as? NSFont != normalFont { loomEditor.editor.typingAttributes[.font] = normalFont }
-        if self.textView.caretColor != theme.indicatorColor { self.textView.caretColor = theme.indicatorColor }
-        let background = theme.backgroundColor.withAlphaComponent(0.01)
+        if self.textView.caretColor != theme.indicatorColor.nsColor { self.textView.caretColor = theme.indicatorColor.nsColor }
+        let background = theme.backgroundColor.withAlphaComponent(0.01).nsColor
         if self.textView.backgroundColor != background { self.textView.backgroundColor = background }
         let selection = self.textView.selectedTextAttributes
-        if selection.count != 1 || selection[.backgroundColor] as? NSColor != theme.selectingColor { self.textView.selectedTextAttributes = [.backgroundColor: theme.selectingColor] }
+        if selection.count != 1 || selection[.backgroundColor] as? NSColor != theme.selectingColor.nsColor { self.textView.selectedTextAttributes = [.backgroundColor: theme.selectingColor.nsColor] }
 
         if duringInsertion || defersOverlayLayout {
             needsOverlayLayout = true

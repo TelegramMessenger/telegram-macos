@@ -23,15 +23,7 @@ private final class PressGlass: LoomHostedGlass {
     func update(_ spec: LoomGlassSpec, size: CGSize, transition: LoomGlassTransition?) {}
 }
 
-final class StrokeKeyframesTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class StrokeKeyframesTests: WindowTestCase {
     private func makeView(_ source: String, media: [String: PressBox] = [:], window: Bool = false, glass: Bool = false) throws -> LoomView {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
         var native: LoomUIContext?

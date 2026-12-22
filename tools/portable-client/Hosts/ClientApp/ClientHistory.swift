@@ -1,0 +1,342 @@
+import CLoomHost
+import Foundation
+import LoomCore
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+
+struct ClientChatHeader {
+    var title = ""
+    var status = ""
+    var typing = ""
+    var writable = true
+    var muted = false
+}
+
+protocol ClientHistoryDelegate: AnyObject {
+    func history(_ history: ClientHistory, header: ClientChatHeader)
+    func history(_ history: ClientHistory, open peerId: PeerId)
+    func history(_ history: ClientHistory, menu message: Message)
+    func history(_ history: ClientHistory, visit link: String)
+    func history(_ history: ClientHistory, command text: String)
+}
+
+final class ClientHistory {
+    private enum Goal { case bottom, unread, message(MessageId) }
+
+    private static let page = 60
+
+    let peerId: PeerId
+    let screen: Screen
+    let labels: ClientLabels
+    private let account: Account
+    private let engine: TelegramEngine
+    private let cache = ClientRows()
+    private let media: ClientMedia
+    private let avatars: ClientAvatars
+    private var clock = ""
+    private let view = MetaDisposable()
+    private let disposables = DisposableSet()
+    private weak var delegate: ClientHistoryDelegate?
+    private var entries: [MessageHistoryEntry] = []
+    private var rows: [ClientRow] = []
+    private var messages: [Int: MessageId] = [:]
+    private var header = ClientChatHeader()
+    private var width: CGFloat = 0
+    private var read: MessageIndex?
+    private var unread: MessageIndex?
+    private var opened = false
+    private var earlier: MessageIndex?
+    private var later: MessageIndex?
+    private var loading = true
+    private var goal: Goal? = .unread
+    private var typing: Foundation.Timer?
+
+    init(_ app: ClientApp, account: Account, peerId: PeerId, media: ClientMedia, avatars: ClientAvatars, delegate: ClientHistoryDelegate) throws {
+        (self.media, self.avatars) = (media, avatars)
+        self.account = account
+        self.peerId = peerId
+        self.delegate = delegate
+        engine = TelegramEngine(account: account)
+        labels = ClientLabels(app.strings, account: account.peerId)
+        let cache = cache
+        screen = try app.screen("chat.history.list.drawn", background: "#cfdfe9|#0e1621", libraries: { libraries in
+            libraries.implement("app.rowData") { cache.value($0.first?.asInt ?? 0) }
+        })
+        media.changed = { [weak self] in
+            self?.layout()
+            self?.advance()
+        }
+        media.advanced = { [weak self] in self?.advance() }
+        screen.draw { [weak screen] name, canvas, rect in media.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) }
+        screen.resized = { [weak self] size in
+            guard let self, abs(size.width - self.width) > 0.5 else { return }
+            self.width = size.width
+            self.layout()
+        }
+        screen.settled = { [weak self] in self?.settle() ?? false }
+        screen.tapped = { [weak self] in self?.tap($0) }
+        screen.emitted = { [weak self] name, arguments in
+            guard arguments.count > 1, let key = arguments[0].asInt ?? arguments[0].asString.flatMap({ Int($0) }) else { return false }
+            if name.hasPrefix("chatAudio") {
+                if let item = self?.message(key).flatMap(media.item) { self?.control(item, name == "chatAudio" ? nil : arguments) }
+                return true
+            }
+            guard name == "drawnRow" else { return false }
+            guard let self, arguments[1].asString == "menu", let message = self.message(key) else { return true }
+            self.delegate?.history(self, menu: message)
+            return true
+        }
+        screen.opened = { [weak self] in self?.visit($0) }
+        let labels = labels
+        disposables.add((account.postbox.peerView(id: peerId) |> deliverOnMainQueue).start(next: { [weak self] view in
+            self?.header.title = labels.title(peerViewMainPeer(view))
+            self?.header.status = labels.status(view)
+            self?.header.writable = peerViewMainPeer(view).map { canSendMessagesToPeer(EnginePeer($0)) } ?? false
+            self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
+            self?.present()
+        }))
+        let postbox = account.postbox
+        disposables.add((account.peerInputActivities(peerId: PeerActivitySpace(peerId: peerId, category: .global))
+            |> mapToSignal { active in
+                postbox.transaction { transaction in (transaction.getPeer(peerId), active.map { (transaction.getPeer($0.0), $0.1) }) }
+            }
+            |> deliverOnMainQueue).start(next: { [weak self] peer, active in
+                self?.header.typing = labels.activity(active, group: labels.isGroup(peer))
+                self?.present()
+            }))
+        disposables.add(engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId).start())
+        load(account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), count: Self.page))
+    }
+
+    deinit {
+        typing?.invalidate()
+        view.dispose()
+        disposables.dispose()
+    }
+
+    func message(_ id: MessageId) -> Message? { entries.first { $0.message.id == id }?.message }
+
+    private func message(_ key: Int) -> Message? { messages[key].flatMap(message) }
+
+    private func present() { delegate?.history(self, header: header) }
+
+    private func load(_ signal: Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>) {
+        loading = true
+        view.set((signal |> deliverOnMainQueue).start(next: { [weak self] in self?.apply($0.0) }))
+    }
+
+    private func load(around index: MessageHistoryAnchorIndex) {
+        load(account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), index: index, anchorIndex: index, count: Self.page * 2, fixedCombinedReadStates: nil))
+    }
+
+    private func apply(_ view: MessageHistoryView) {
+        loading = view.isLoading
+        if view.isLoading, view.entries.isEmpty { return }
+        (entries, earlier, later) = (view.entries, view.earlierId, view.laterId)
+        if !opened, !view.isLoading {
+            opened = true
+            if let start = view.maxReadIndex, entries.contains(where: { $0.index > start && $0.message.effectivelyIncoming(account.peerId) }) { unread = start }
+        }
+        layout()
+    }
+
+    func send(_ text: String, reply: MessageId?) {
+        let subject = reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) }
+        let message = EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil,
+                                             correlationId: nil, bubbleUpEmojiOrStickersets: [])
+        type(false)
+        unread = nil
+        let _ = enqueueMessages(account: account, peerId: peerId, messages: [message]).start()
+        goal = .bottom
+        if later != nil { load(around: .upperBound) }
+    }
+
+    func forward(_ ids: [MessageId]) {
+        let messages = ids.map { EnqueueMessage.forward(source: $0, threadId: nil, grouping: .auto, attributes: [], correlationId: nil) }
+        let _ = enqueueMessages(account: account, peerId: peerId, messages: messages).start()
+        goal = .bottom
+    }
+
+    func type(_ active: Bool) {
+        guard peerId != account.peerId, active || typing != nil else { return }
+        typing?.invalidate()
+        typing = active ? Foundation.Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in self?.type(false) } : nil
+        account.updateLocalInputActivity(peerId: PeerActivitySpace(peerId: peerId, category: .global), activity: .typingText, isPresent: active)
+    }
+
+    func reveal(_ id: MessageId) {
+        goal = .message(id)
+        if message(id) != nil {
+            loom_host_redraw()
+        } else {
+            load(account.viewTracker.aroundIdMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), count: Self.page, ignoreRelatedChats: false, messageId: id))
+        }
+    }
+
+    private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars) }
+
+    private func control(_ item: ClientItem, _ scrub: [Value]?) {
+        guard let scrub else { return media.toggle(item) }
+        guard scrub.count > 2, scrub[2].isTruthy, let share = scrub[1].asDouble, let player = media.player, player.key == item.key, player.message == item.message else { return }
+        player.seek(share)
+    }
+
+    private func advance() {
+        guard let player = media.player, let item = message(player.message).flatMap(media.item) else { return screen.show(["live": [:]]) }
+        guard item.kind != .video else {
+            let clock = "\(player.state) \(Int((player.duration - player.position).rounded()))"
+            if clock != self.clock { layout() }
+            return self.clock = clock
+        }
+        screen.show(["live": .record(LoomRecord([item.row: bubble.live(item)]))])
+    }
+
+    private func layout() {
+        guard width > 0 else { return }
+        let bubbles = bubble
+        var made: [ClientRow] = [], day = -1, marked = unread == nil
+        messages = [:]
+        for (index, entry) in entries.enumerated() {
+            let message = entry.message, date = Date(timeIntervalSince1970: Double(message.timestamp))
+            let start = Int(Calendar.current.startOfDay(for: date).timeIntervalSince1970) / 3600
+            if start != day {
+                day = start
+                made.append(bubbles.service(labels.heading(message.timestamp), key: 5_000_000_000 + start, kind: "date"))
+            }
+            if !marked, let unread, entry.index > unread, message.effectivelyIncoming(account.peerId) {
+                marked = true
+                made.append(bubbles.unread(key: Self.unreadKey))
+            }
+            messages[Int(message.stableId)] = message.id
+            if let text = labels.service(message) {
+                made.append(bubbles.service(text, key: Int(message.stableId), kind: "action"))
+            } else {
+                made.append(bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil, next: index + 1 < entries.count ? entries[index + 1].message : nil))
+            }
+        }
+        rows = made
+        let shown = made.map { cache.row($0.key, $0.data, height: $0.height) }
+        cache.trim(Set(made.map(\.key)))
+        screen.show(["rows": .list(shown)])
+    }
+
+    private static let unreadKey = 4_999_999_999
+
+    private lazy var list = screen.scroller
+
+    private func top(_ list: Element) -> CGFloat { max(0, list.frame.height - rows.reduce(0) { $0 + $1.height.rounded(.up) }) - list.scrollOffset.y }
+
+    private func settle() -> Bool {
+        guard let list, !rows.isEmpty, list.contentSize.height > 0 else { return false }
+        let moved = pursue(list)
+        look(list)
+        return moved
+    }
+
+    private func pursue(_ list: Element) -> Bool {
+        guard let goal, !loading || rows.count > 1 else { return false }
+        func place(_ key: Int, _ share: CGFloat) -> Bool {
+            guard let index = rows.firstIndex(where: { $0.key == key }) else { return false }
+            let above = rows[..<index].reduce(0) { $0 + $1.height.rounded(.up) }
+            let target = min(max(0, above - (list.frame.height - rows[index].height) * share), list.maxScrollOffset)
+            list.scrollOffset.y = target
+            list.sticksToBottom = target >= list.maxScrollOffset - 0.5
+            return true
+        }
+        switch goal {
+        case .bottom:
+            guard later == nil else { return false }
+            self.goal = nil
+            list.scrollOffset.y = list.maxScrollOffset
+            list.sticksToBottom = true
+            return true
+        case .unread:
+            guard !loading else { return false }
+            self.goal = nil
+            return place(Self.unreadKey, 0.15)
+        case let .message(id):
+            guard let key = message(id).map({ Int($0.stableId) }) else {
+                if !loading { self.goal = nil }
+                return false
+            }
+            self.goal = nil
+            return place(key, 0.5)
+        }
+    }
+
+    private func look(_ list: Element) {
+        var y = top(list), last: MessageId?
+        for row in rows {
+            y += row.height.rounded(.up)
+            if y > list.frame.height + 8 { break }
+            last = messages[row.key] ?? last
+        }
+        if let last, let index = entries.last(where: { $0.message.id == last })?.index { markRead(index) }
+        guard !loading else { return }
+        if earlier != nil, list.scrollOffset.y < 600, let first = entries.first?.index {
+            loading = true
+            DispatchQueue.main.async { [weak self] in self?.load(around: .message(first)) }
+        } else if later != nil, list.maxScrollOffset - list.scrollOffset.y < 600, let last = entries.last?.index {
+            loading = true
+            DispatchQueue.main.async { [weak self] in self?.load(around: .message(last)) }
+        }
+    }
+
+    private func markRead(_ index: MessageIndex) {
+        guard let last = entries.last(where: { $0.index <= index && $0.message.effectivelyIncoming(account.peerId) })?.index, read.map({ $0 < last }) ?? true else { return }
+        read = last
+        let _ = engine.messages.applyMaxReadIndexInteractively(index: last).start()
+    }
+
+    private func row(at point: CGPoint) -> (row: ClientRow, local: CGPoint)? {
+        guard let list else { return nil }
+        var y = top(list)
+        for row in rows {
+            let height = row.height.rounded(.up)
+            if point.y >= y, point.y < y + height { return (row, CGPoint(x: point.x, y: point.y - y)) }
+            y += height
+        }
+        return nil
+    }
+
+    private func tap(_ point: CGPoint) {
+        guard let (row, local) = row(at: point), let region = row.regions.first(where: { $0.frame.contains(local) }) else { return }
+        switch region.action {
+        case let .message(id): id.peerId == peerId ? reveal(id) : delegate?.history(self, open: id.peerId)
+        case let .peer(id): delegate?.history(self, open: id)
+        case let .play(item): media.toggle(item)
+        }
+    }
+
+    private func visit(_ link: String) {
+        if link.hasPrefix(ClientLink.command) {
+            delegate?.history(self, command: String(link.dropFirst(ClientLink.command.count)))
+        } else {
+            delegate?.history(self, visit: link)
+        }
+    }
+}
+
+extension Screen {
+    var scroller: Element? {
+        var found: Element?
+        root.forEachDescendant { if found == nil, $0.kind == .scroll { found = $0 } }
+        return found
+    }
+}
+
+final class ClientRows {
+    private var rows: [Int: (value: Value, revision: Int)] = [:]
+
+    func value(_ key: Int) -> Value { rows[key]?.value ?? .null }
+
+    func row(_ key: Int, _ value: Value, height: CGFloat) -> Value {
+        let old = rows[key]
+        let revision = old.map { $0.value == value ? $0.revision : $0.revision + 1 } ?? 0
+        rows[key] = (value, revision)
+        return ["k": .int(key), "r": .int(revision), "h": .int(Int(height.rounded(.up)))]
+    }
+
+    func trim(_ keys: Set<Int>) { rows = rows.filter { keys.contains($0.key) } }
+}

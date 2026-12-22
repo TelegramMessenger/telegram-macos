@@ -1,5 +1,5 @@
 import AppKit
-import RichTextEditorCore
+import LoomUI; import RichTextEditorCore
 
 @available(macOS 12, *)
 public extension RGBAColor {
@@ -38,4 +38,11 @@ enum FontResolver {
         }
         return NSFont(descriptor: descriptor, size: size) ?? NSFont.systemFont(ofSize: size)
     }
+}
+
+@available(macOS 12, *)
+func placeholderLabel(_ text: String, font: NSFont, color: NSColor? = nil, alignment: NSTextAlignment? = nil) -> LoomCoreTextBackend.Label {
+    let text = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color ?? .placeholderTextColor])
+    if let alignment { text.setAlignment(alignment, range: NSRange(location: 0, length: text.length)) }
+    return LoomCoreTextBackend.Label(input: text)
 }

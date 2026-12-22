@@ -18,8 +18,8 @@ struct ChatRichTextButtonDraft: Equatable {
 
     @available(macOS 12, *)
     static func fields(_ button: ButtonRef, block: Bool, delete: Bool) -> [String: Value] {
-        let style = button.isLink ? "link" : RichTextButtonPreview.colors.first { $0.value == button.color }?.key ?? "none"
-        var fields: [String: Value] = ["label": .string(button.labelText), "isBlockPill": .bool(block), "showsDelete": .bool(delete), "style": .string(style)]
+        let color = RichTextButtonPreview.colors.first { $0.value == button.color }?.key
+        var fields: [String: Value] = ["label": .string(button.labelText), "isBlockPill": .bool(block), "showsDelete": .bool(delete), "isLink": .bool(button.isLink), "color": color.map(Value.string) ?? .null]
         switch button.action {
         case let .url(url): fields["actionKind"] = "url"; fields["actionText"] = .string(url)
         case let .copyText(text): fields["actionKind"] = "copyText"; fields["actionText"] = .string(text)

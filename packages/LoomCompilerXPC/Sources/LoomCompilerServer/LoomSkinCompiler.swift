@@ -4,8 +4,9 @@ import LoomCompiler
 import LoomCore
 import LoomTelegram
 import LoomUI
+import PlatformServices
 
-extension LoomCompileSession {
+extension LoomCompileService {
     public static func composeSkin(_ layers: [LoomSkinLayer], prelude: String, checking: Bool) throws -> LoomSkinComposition {
         var contracts = LoomSkinContracts.all
         guard !contracts.isEmpty, contracts.count == LoomSkinContracts.links.count else { throw LoomCompilation.Failure(message: "Invalid contracts.json") }
@@ -73,25 +74,15 @@ extension LoomCompileSession {
         return result
     }
 
-    public func editSkin(_ source: Data, edit: Data, reply: @escaping (Data?, String?) -> Void) {
-        do {
-            guard source.count <= LoomSkinPackage.maxInput, edit.count <= 1 << 20, LoomPlatform.allows(.user) else {
-                throw LoomCompilation.Failure(message: "Limit the package to 2 MiB and each definition to 128 KiB.")
-            }
-            let fields = try JSONDecoder().decode([String: String].self, from: edit)
-            reply(try SkinSource.edit(source, fields: fields), nil)
-        } catch { reply(nil, LoomCompilerXPCInterface.boundedDiagnostic(String(describing: error))) }
-    }
-
-    public func compileSkin(_ source: Data, build: Int, reply: @escaping (Data?, String?) -> Void) {
-        let thread = Thread {
-            let watchdog = DispatchWorkItem { _exit(3) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + LoomCompilerXPCInterface.requestWatchdog, execute: watchdog)
-            defer { watchdog.cancel() }
-            do { reply(try Self.compiledSkin(source, build: build), nil) }
-            catch { reply(nil, LoomCompilerXPCInterface.boundedDiagnostic(String(describing: error))) }
+    static func answerSkin(_ request: IsolatedHelperRequest) -> Result<Data, IsolatedFailureCode> {
+        if request.operation == .loomEditSkin, let input = LoomEditRequest(request.payload, maximum: LoomSkinPackage.maxInput) {
+            return .success(LoomEditReply.encode(Result {
+                guard LoomPlatform.allows(.user) else { throw LoomCompileRefusal(LoomPlatform.untrustedContentUnavailable) }
+                return try SkinSource.edit(input.source, fields: try JSONDecoder().decode([String: String].self, from: input.fields))
+            }))
         }
-        start(thread, priority: .userInitiated)
+        guard request.operation == .loomCompileSkin, let input = LoomSkinRequest(request.payload) else { return .failure(.malformedInput) }
+        return .success(LoomEditReply.encode(Result { try compiledSkin(input.source, build: input.build) }))
     }
 
     public static func compiledSkin(_ source: Data, build: Int, checking: Bool = false) throws -> Data {
@@ -254,7 +245,7 @@ private struct SkinSource: Decodable {
         let base = LoomPrelude.styled(tokens: style?.tokens ?? [:])
         let officialChain = parsed.allSatisfy { $0.official }
         let protectedBase = officialChain ? base : LoomPrelude.telegram
-        let composition = try LoomCompileSession.composeSkin(parsed.map {
+        let composition = try LoomCompileService.composeSkin(parsed.map {
             LoomSkinLayer(id: $0.source.manifest.id, official: $0.official, components: $0.source.components ?? [:], versions: $0.source.manifest.contracts)
         }, prelude: base, checking: checking)
         for (key, reason) in composition.failures { failures[key] = LoomCompilerXPCInterface.boundedDiagnostic(reason) }

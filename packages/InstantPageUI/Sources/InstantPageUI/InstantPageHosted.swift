@@ -3,7 +3,6 @@ import LoomCore
 import LoomUI
 
 struct InstantPageHostedEmbed {
-    let embedIndex: Int
     let url: String?
     let html: String?
     let enableScrolling: Bool
@@ -20,13 +19,7 @@ final class InstantPageHostedControl: LoomNativeControl {
             url: embed.url,
             html: embed.html,
             enableScrolling: embed.enableScrolling,
-            updateWebEmbedHeight: { [embedIndex = embed.embedIndex] height in
-                changed(.record([
-                    "kind": .string("embedHeight"),
-                    "embedIndex": .int(embedIndex),
-                    "height": .double(Double(height))
-                ]))
-            }
+            updateWebEmbedHeight: { changed(.double(Double($0))) }
         )
     }
 

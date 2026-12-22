@@ -22,6 +22,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 320, height: 200, coarse: false"
     },
+    "MonochromeIconBitmap": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "Gray a colored settings icon for the monochrome palettes.",
+      "parameters": ["width", "height"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 48, height: 48"
+    },
     "CollectibleCanvas": {
       "family": "media", "version": 1, "protected": false,
       "summary": "Aspect-fit a decoded collectible frame in its outline canvas.",
@@ -42,6 +49,13 @@
       "parameters": ["label", "font", "metrics", "width", "height", "backing"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "label: \"A\", font: [\"size\": 90, \"weight\": \"bold\", \"design\": \"rounded\"], metrics: [\"w\": 63, \"h\": 116, \"ink\": [0, -64, 63, 64], \"baseline\": 82], width: 240, height: 240, backing: 2"
+    },
+    "ThemeChatPreview": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The 320 by 320 point picture of a chat that stands for a color theme: header and composer bars, a service pill and two message bubbles. The host provides the wallpaper, actions, attach and voice images; icons gives their sizes and line the hairline width.",
+      "parameters": ["wallpaper", "outgoing", "radius", "tail", "icons", "line"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "wallpaper: false, outgoing: [\"#4C9CE2\"], radius: 16, tail: \"ios\", icons: [\"actions\": [\"width\": 24, \"height\": 24], \"attach\": [\"width\": 24, \"height\": 24], \"voice\": [\"width\": 24, \"height\": 24]], line: 1"
     },
     "MessageBubbleMask": {
       "family": "chat", "version": 1, "protected": false,
@@ -432,7 +446,7 @@
       "sample": ""
     },
     "MenuSpeedRow": {
-      "family": "music", "version": 1, "protected": false,
+      "family": "menu", "version": 1, "protected": false,
       "summary": "Playback speed slider and rate label. The active slide follows its matching menu pick.",
       "parameters": ["slider", "hot = false", "label = \"\"", "pick = -1", "slide = nil"],
       "events": {"menuSlide": [2], "menuRow": [2]}, "ids": [], "roles": ["slider"], "sizes": {},
@@ -444,6 +458,13 @@
       "parameters": ["title", "pick = -1", "enabled = true", "selected = false", "height = 26", "wrap = 0", "value = \"\"", "plain = nil"],
       "events": {"menuPick": [1]}, "ids": [], "roles": ["menuItem"], "sizes": {},
       "sample": "title: \"Copy\", pick: 0, enabled: true, selected: true, height: 37, plain: [\"animation\": \"menu_share\", \"column\": true]"
+    },
+    "MenuAvatars": {
+      "family": "menu", "version": 1, "protected": false,
+      "summary": "Overlapping round avatars of a menu row, the first one trailing and on top. An empty name, or an image still loading, shows a placeholder disc in color. One image is the row's own avatar.",
+      "parameters": ["images", "color = \"grayIcon@0.14\""],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "images: [\"\", \"\", \"\"]"
     },
     "MenuSeparator": {
       "family": "menu", "version": 1, "protected": false,
@@ -936,6 +957,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "name: \"sparkles\", ink: \"accent\""
     },
+    "RecentActionRow": {
+      "family": "profile", "version": 1, "protected": true,
+      "summary": "An admin event with linked names, optional actor details, previous value and photo.",
+      "parameters": ["id", "summary", "block", "photo", "focus = \"\""],
+      "events": {"link": [1], "logMenu": [2]}, "ids": ["service-1", "summary-1", "actor-1", "name-1", "body-1", "previous-1"], "roles": ["button", "link"], "sizes": {},
+      "sample": "id: \"1\", summary: [[\"text\": \"Ada\", \"link\": \"peer:7\"], [\"text\": \" changed the group name\"]], block: [\"name\": \"Ada\", \"link\": \"peer:7\", \"avatar\": \"peer:7\", \"color\": 2, \"date\": \"11:04\", \"body\": [[\"text\": \"Design\"]], \"panel\": [\"title\": \"Previous name\", \"body\": [[\"text\": \"Studio\"]]]], photo: nil"
+    },
     "RecentActionsPanel": {
       "family": "profile", "version": 1, "protected": true,
       "summary": "Recent actions history with filter settings and help.",
@@ -1249,7 +1277,7 @@
     },
     "BubbleChrome": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "The drawn chrome around a history row: hairlines, quote boxes, the sender avatar, host-laid text parts and marks, the comments footer (CommentsBar), dots, spinners, the sending clock, the hover share button, the overlay button, fact check, reaction badges and the side meta capsule. The host lays everything out; skins change only the look.",
+      "summary": "The drawn chrome around a history row: hairlines, quote boxes, the sender avatar, host-laid text parts and marks, the comments footer (CommentsBar), the sending clock, the hover share button, the overlay button, fact check and reaction badges. The host lays everything out; skins change only the look.",
       "parameters": ["c", "hovered = false", "ins = 0", "upd = null"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "c: nil"
@@ -1267,6 +1295,13 @@
       "parameters": ["f", "m = null"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "f: nil"
+    },
+    "NamePattern": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The scattered name-colour emoji behind a reply, a link preview or a contact card. The host gives the untinted emoji image and the name colour; the component places, sizes, tints and fades the glyphs from its trailing top corner at x, y. count drops the last glyph when a gift emoji takes its place.",
+      "parameters": ["image", "color", "x", "y = 0", "count = 8"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "image: \"icon.menuCocoon\", color: \"accent\", x: 180"
     },
     "ReplyHeader": {
       "family": "chat", "version": 2, "protected": false,
@@ -1389,6 +1424,13 @@
       "parameters": ["b", "x", "ins", "hovered = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "b: nil, x: nil, ins: nil"
+    },
+    "QuoteFoldArrow": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The chevron in the trailing bottom corner of a quote that can fold: it points down while the quote is folded and up while it is expanded. MessageText places it; the whole quote is the button.",
+      "parameters": ["color", "expanded = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "color: \"accent\", expanded: true"
     },
     "MessageText": {
       "family": "chat", "version": 1, "protected": false,
@@ -1609,6 +1651,27 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "e: nil, s: nil"
     },
+    "AuctionCard": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The gift auction card of a link preview: the gift's backdrop, the prize in the middle, the title and the stock under it and the countdown pill. e holds the frame (x, y, w, h), i (its element id), title, n (the prize's media name, empty without one), still (a static prize image or nil) and star (the particle image); colors are the backdrop's top and bottom colours, empty for none. The screen formats time and stock.",
+      "parameters": ["e", "colors", "time", "stock"],
+      "events": {}, "ids": ["auction-time", "auction-title", "auction-stock"], "roles": [], "sizes": {},
+      "sample": "e: [\"x\": 0, \"y\": 0, \"w\": 150, \"h\": 150, \"i\": \"auction\", \"title\": \"Plush Pepe\", \"n\": \"\", \"star\": \"\"], colors: [\"#5b7fd6\", \"#2c4a9a\"], time: \"02:15\", stock: \"120 left\""
+    },
+    "LinkPreviewStickers": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The stickers beside a sticker, gift collection or text style link preview: one large sticker, or small ones in two columns. e holds the frame (x, y, w, h), i (its element id), n (the media name prefix) and files, each {still: image name} or {media: the media name's suffix}.",
+      "parameters": ["e"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "e: [\"x\": 0, \"y\": 0, \"w\": 50, \"h\": 50, \"i\": \"stickers\", \"n\": \"\", \"files\": [[\"still\": \"icon.menuCocoon\"], [\"still\": \"icon.menuCocoon\"]]]"
+    },
+    "LinkPreviewProgress": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The state over a link preview's picture: the download ring while status is remote or fetching, the service's play icon (e.play, {n, w, h} or nil) once it is local, and a spinner while e.spins says the external video loads. e holds the picture's frame (x, y, w, h) and i, its element id.",
+      "parameters": ["e", "status"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "e: [\"x\": 0, \"y\": 0, \"w\": 120, \"h\": 80, \"i\": \"progress\", \"spins\": false], status: \"fetching\""
+    },
     "SecurityAlertText": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "A centred paragraph of the secret chat security alert, regular or bold.",
@@ -1799,11 +1862,11 @@
       "sample": "id: nil, image: nil, tip: nil, x: nil, y: nil"
     },
     "ChatScreenBadge": {
-      "family": "chat", "version": 1, "protected": false,
+      "family": "chat", "version": 2, "protected": false,
       "summary": "The unread counter on the scroll-down, mentions and reactions buttons of the chat.",
-      "parameters": ["b", "height", "x"],
+      "parameters": ["count"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "b: [\"badge\": [\"text\": \"3\", \"textH\": 13], \"scale\": 2], height: 20, x: 22"
+      "sample": "count: 3"
     },
     "CurrencyLogo": {
       "family": "chat", "version": 1, "protected": false,
@@ -1963,11 +2026,11 @@
       "sample": ""
     },
     "ScrollToBottom": {
-      "family": "chat", "version": 1, "protected": false,
+      "family": "chat", "version": 2, "protected": false,
       "summary": "The round glass button over the chat history that scrolls down or jumps to the next mention, reaction or poll vote, with its icon and unread badge.",
-      "parameters": ["b", "tint", "appearance", "centered = false", "badge = false", "badgeHeight = 0", "badgeX = 0"],
+      "parameters": ["kind", "count = 0"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "b: [\"icon\": \"icon.chatSearchDown\", \"active\": \"icon.chatSearchDown\", \"iw\": 30, \"ih\": 30, \"badge\": [\"text\": \"3\", \"textH\": 13], \"scale\": 2], tint: nil, appearance: \"\", badge: true, badgeHeight: 20, badgeX: 22"
+      "sample": "kind: \"scroller\", count: 3"
     },
     "VoiceMessage": {
       "family": "chat", "version": 1, "protected": false,
@@ -2103,12 +2166,19 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "spans: nil, size: nil, lines: nil, id: nil, data: nil"
     },
+    "BlackHoleInk": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "Letters of the compaction black hole at rest and in flight. The document computes their positions.",
+      "parameters": ["glyphs"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "glyphs: nil"
+    },
     "BlackHoleStamp": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The stamp that appears when the clear history black hole finishes.",
-      "parameters": ["data", "showCompletion", "stampEpoch", "motion"],
+      "parameters": ["data", "showCompletion", "animated", "motion"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "data: nil, showCompletion: nil, stampEpoch: nil, motion: nil"
+      "sample": "data: nil, showCompletion: nil, animated: nil, motion: nil"
     },
     "MessageSkeletonInk": {
       "family": "chat", "version": 1, "protected": false,
@@ -2211,11 +2281,11 @@
       "sample": "b: nil, partImage: nil, headerPanelCutout: nil, partImage2: nil"
     },
     "ChatEdgeFill": {
-      "family": "chat", "version": 1, "protected": false,
+      "family": "chat", "version": 2, "protected": false,
       "summary": "The gradient edge fill under the chat header and above the composer.",
-      "parameters": ["e", "navigationOnly", "fallbackEdgeStops"],
+      "parameters": ["e"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "e: nil, navigationOnly: nil, fallbackEdgeStops: nil"
+      "sample": "e: nil"
     },
     "EmojiSearchStatus": {
       "family": "chat", "version": 1, "protected": false,
@@ -2375,13 +2445,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "m: nil, width: nil, bars: nil, tops: nil, bottoms: nil, bodies: nil, box: nil"
     },
-    "ChatMenuAvatar": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "An avatar in the chat context menu avatar stack.",
-      "parameters": ["name", "color"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "name: nil, color: nil"
-    },
     "ReactionsBar": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The quick reactions bar over a message with its tail.",
@@ -2439,6 +2502,20 @@
       "parameters": ["value", "frame", "id", "smooth"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "value: nil, frame: nil, id: nil, smooth: nil"
+    },
+    "RecordingLockGlyph": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The padlock and arrow of the voice recording lock at one pose of the drag that locks it.",
+      "parameters": ["p", "idle", "ink"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "p: [\"half\": 4.7, \"center\": 16.7, \"turn\": 0, \"outline\": \"\", \"body\": \"\"], idle: true, ink: nil"
+    },
+    "VoiceRecordingBlob": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The round voice recording button that breathes with the microphone level.",
+      "parameters": ["level", "disc", "tint", "running", "flat"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "level: 0, disc: 60, tint: nil, running: false, flat: false"
     },
     "VoiceRecordingLock": {
       "family": "chat", "version": 1, "protected": false,
@@ -5588,6 +5665,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "colors: nil, width: nil, height: nil, x: nil, y: nil"
     },
+    "StarSparkles": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The golden sparkles that drift out from behind a paid star reaction, width by height points.",
+      "parameters": ["width", "height"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 68, height: 38"
+    },
     "StarsArtworkFrame": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The frame that holds a paid star reaction with its glow. The caller draws the glow and the artwork.",
@@ -5666,11 +5750,11 @@
       "sample": "e: nil"
     },
     "ChatEdgeFadeFill": {
-      "family": "chat", "version": 1, "protected": false,
+      "family": "chat", "version": 2, "protected": false,
       "summary": "Chat edge fill faded horizontally by a gradient mask.",
-      "parameters": ["e", "navigationOnly", "stops"],
+      "parameters": ["e"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "e: nil, navigationOnly: nil, stops: nil"
+      "sample": "e: nil"
     },
     "ScreenGlassGroup": {
       "family": "chat", "version": 1, "protected": false,
@@ -5687,11 +5771,11 @@
       "sample": "m: nil, g: nil"
     },
     "ScreenProgress": {
-      "family": "chat", "version": 1, "protected": false,
+      "family": "chat", "version": 2, "protected": false,
       "summary": "Small spinner badge on the chat screen, blurred or filled.",
-      "parameters": ["p"],
+      "parameters": ["blur = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "p: nil"
+      "sample": "blur: true"
     },
     "ScreenToastFrame": {
       "family": "chat", "version": 1, "protected": false,
@@ -5805,13 +5889,6 @@
       "parameters": ["progress"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "progress: nil"
-    },
-    "ChatMenuAvatarCutout": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "Chat menu avatar cut by the previous avatar in a stack.",
-      "parameters": ["name", "color"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "name: nil, color: nil"
     },
     "PreviewStampFrame": {
       "family": "chat", "version": 1, "protected": false,
@@ -6450,6 +6527,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
+    "WalletUsernameTile": {
+      "family": "wallet", "version": 1, "protected": true,
+      "summary": "A collectible username in the wallet grid.",
+      "parameters": ["side", "radius", "title", "fontSize"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "side: 114, radius: 23, title: \"@sample\", fontSize: 15"
+    },
     "WalletTilePlaceholder": {
       "family": "wallet", "version": 1, "protected": true,
       "summary": "The placeholder of a collectible tile before its art loads.",
@@ -6893,10 +6977,38 @@
     },
     "StoryCollageSelection": {
       "family": "stories", "version": 1, "protected": false,
-      "summary": "The outline of the selected collage tile over the story preview: path in preview points, inside a width by height preview.",
-      "parameters": ["path", "width", "height"],
+      "summary": "The lines between collage tiles and the outline of the selected tile over the story preview: paths in preview points, inside a width by height preview.",
+      "parameters": ["path", "width", "height", "dividers = \"\""],
       "events": {}, "ids": ["collageSelection"], "roles": [], "sizes": {},
       "sample": "path: \"M0 0 L0 0 M10 0.5 L49.5 0.5 L49.5 50 L0.5 50 L0.5 0.5 Z M100 100\", width: 100, height: 100"
+    },
+    "StoryCollageStill": {
+      "family": "stories", "version": 1, "protected": false,
+      "summary": "The exported photo collage: each tile clips its image to x, y, w, h and places the picture at px, py, pw, ph inside it.",
+      "parameters": ["tiles", "width", "height"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "tiles: [[\"image\": \"\", \"x\": 0, \"y\": 0, \"w\": 90, \"h\": 80, \"px\": -10, \"py\": 0, \"pw\": 110, \"ph\": 80]], width: 90, height: 80"
+    },
+    "QrCodeStill": {
+      "family": "media", "version": 1, "protected": true,
+      "summary": "A QR code drawn as one picture, side points square: the modules paths in ink on paper with corner radius, and in the cutout square in the middle the proxy shield or the image named emblem. It must stay scannable: dark ink on lighter paper, nothing over the modules.",
+      "parameters": ["modules", "side", "ink", "paper", "cutout", "radius = 0", "shield = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "modules: [\"M0 0L0 0M8 8H24V24H8ZM76 8H92V24H76ZM8 76H24V92H8ZM100 100\"], side: 100, ink: \"#000000\", paper: \"#ffffff\", cutout: 28, radius: 10, shield: true"
+    },
+    "FileExtensionTile": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The 42-point file icon without a preview: a page with a folded corner in tones (page, fold) and the file extension in white at spot.",
+      "parameters": ["title", "tones", "spot"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "title: \"pdf\", tones: [\"#f0625d\", \"#de524e\"], spot: [\"x\": 11, \"y\": 14]"
+    },
+    "StoryLinkChip": {
+      "family": "stories", "version": 1, "protected": false,
+      "summary": "The link label drawn into an exported story: the title centered on a dark rounded plate, width by height points.",
+      "parameters": ["title", "width", "height"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "title: \"telegram.org\", width: 280, height: 48"
     },
     "StoryCurveEditor": {
       "family": "stories", "version": 1, "protected": false,
@@ -7590,13 +7702,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 240, height: 64, quote: true, dark: false"
     },
-    "RichEditorQuoteToggle": {
-      "family": "containers", "version": 1, "protected": false,
-      "summary": "The 16 point disc in the top trailing corner of a long quote in the rich text editor, with an arrow that points down while the quote is collapsed and up while it is open. The document owns position and the hit area.",
-      "parameters": ["collapsed"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "collapsed: true"
-    },
     "RichEditorTableFrame": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "The frame of a table in the rich text editor, in two layers drawn around the cell text: under (over: false) shades the first row inside the rounded outline and fills coloured cells; over draws the grid lines and the rounded outer border. border is the line width (0 for a borderless table); cells carry x, y, w, h and a hex colour, verticals and horizontals the left or top edge of each inner line, all relative to the table.",
@@ -7627,8 +7732,8 @@
     },
     "TopicLetterBadge": {
       "family": "picker", "version": 1, "protected": false,
-      "summary": "The 24 point speech bubble of a forum topic without an emoji: letter in font at spot on the gradient of the topic's colour ID. An unknown ID uses the blue one, a nil spot draws no letter.",
-      "parameters": ["letter", "color", "font", "spot = nil"],
+      "summary": "The speech bubble of a forum topic without an emoji, side points large: letter in font at spot on the gradient of the topic's colour ID. An unknown ID uses the blue one, a nil spot draws no letter.",
+      "parameters": ["letter", "color", "font", "spot = nil", "side = 24"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "letter: \"N\", color: 16766590, font: [\"size\": 11, \"weight\": \"bold\", \"design\": \"rounded\"], spot: [\"x\": 8, \"y\": 5]"
     },
@@ -9513,6 +9618,20 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "name: nil, size: nil"
     },
+    "AssistantSoapBubble": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "The soap bubble that floats by the assistant duck: film, rim, glints, the members' avatars and the droplets it forms from and bursts into.",
+      "parameters": ["s"],
+      "events": {}, "ids": ["soap.film", "soap.core", "soap.sheen", "soap.rim"], "roles": [], "sizes": {},
+      "sample": "s: [\"membrane\": [\"d\": \"M8 48C8 26 26 8 48 8C70 8 88 26 88 48C88 70 70 88 48 88C26 88 8 70 8 48Z\", \"x\": 0, \"y\": 0, \"w\": 96, \"h\": 96, \"cx\": 48, \"cy\": 48, \"rx\": 40, \"ry\": 40, \"o\": 1, \"thin\": 0, \"turn\": 0], \"o\": 1, \"avatars\": [[\"id\": \"1\", \"image\": \"\", \"more\": 3, \"x\": 48, \"y\": 48, \"k\": 1, \"turn\": 0, \"o\": 1]], \"core\": [\"x\": 48, \"y\": 48, \"o\": 1], \"drops\": [[10, 10, 8, 8]], \"gathered\": 0.5, \"popped\": false]"
+    },
+    "AssistantSoapGlint": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "One soft highlight on the assistant's soap bubble.",
+      "parameters": ["x", "y", "w", "h", "o"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "x: 0, y: 0, w: 20, h: 14, o: 1"
+    },
     "AssistantHighlightSweep": {
       "family": "assistant", "version": 1, "protected": false,
       "summary": "The square conic accent sweep that spins behind the AI assistant's message highlight outline.",
@@ -9780,6 +9899,13 @@
       "parameters": ["image", "width", "height", "band", "sigma"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "image: \"media:peerHeader:expandedPhoto:1\", width: 600, height: 342, band: [150, 0, 300, 300], sigma: [12.5, 12.5]"
+    },
+    "ProfileGiftBackdrop": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "The backdrop of a profile that wears a unique gift: a radial fill from center to edge over the bottom body points, and the gift's glyph image repeated at marks ([x, y, side, opacity], points from the avatar's centre) in ink that fades outwards from centerY. An empty glyph draws the fill alone. The caller owns placement, motion and accessibility.",
+      "parameters": ["width", "height", "body", "centerY", "center", "edge", "ink = \"\"", "glyph = \"\"", "marks = []"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 400, height: 400, body: 290, centerY: 190, center: \"#5b9bd5\", edge: \"#2f5f94\", ink: \"#12345a\", glyph: \"icon:profile\", marks: [[0, -82, 24, 1], [71, -41, 18, 1]]"
     },
     "ProfilePhotoCorners": {
       "family": "profile", "version": 1, "protected": false,
@@ -10129,15 +10255,15 @@
     },
     "AvatarPreviewMonogram": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The white initials shown as the avatar preview's foreground.",
-      "parameters": ["text"],
+      "summary": "The white initials shown as the avatar foreground in the preview and the exported still.",
+      "parameters": ["text", "size = 80", "still = false"],
       "events": {}, "ids": [], "roles": ["staticText"], "sizes": {},
       "sample": "text: \"AB\""
     },
     "AvatarPreviewSticker": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The sticker or emoji shown as the avatar preview's foreground, fitted to its size.",
-      "parameters": ["source", "width", "height"],
+      "summary": "The sticker or emoji shown as the avatar foreground, fitted to its size; still draws one decoded frame for the export.",
+      "parameters": ["source", "width", "height", "still = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "source: \"lottie:star_currency_new:still\", width: 120, height: 120"
     },
@@ -10617,6 +10743,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "hasIcon: true, width: 100"
     },
+    "MarketGramIcon": {
+      "family": "stars", "version": 1, "protected": true,
+      "summary": "Gram diamond for marketplace balances and collection prices.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
     "MarketBalanceAmount": {
       "family": "stars", "version": 1, "protected": true,
       "summary": "Currency icon and value in the marketplace balance.",
@@ -10756,6 +10889,114 @@
       "parameters": ["recording"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "recording: false"
+    },
+    "CallWallpaper": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "Call phase wallpaper with an optional animated mesh over the static gradient.",
+      "parameters": ["index", "width", "height", "metal", "animating", "clock", "fade"],
+      "events": {}, "ids": ["callBackground", "callMeshGradient"], "roles": ["none"], "sizes": {},
+      "sample": "index: 1, width: 720, height: 560, metal: true, animating: false, clock: nil, fade: 0"
+    },
+    "CallPortrait": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "The peer avatar over the call audio level and the matching section of the wallpaper.",
+      "parameters": ["image", "index", "metal", "animating", "level", "canvas", "clock", "fade"],
+      "events": {}, "ids": ["callAvatar", "callAvatarBlob"], "roles": ["none"], "sizes": {},
+      "sample": "image: \"peer:42\", index: 0, metal: false, animating: false, level: 0, canvas: [], clock: nil, fade: 0"
+    },
+    "CallToolButton": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "A call window toolbar button for the invitation picker or settings.",
+      "parameters": ["kind"],
+      "allowedValues": {"kind": ["settings", "invite"]},
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "kind: \"settings\""
+    },
+    "CallCommandButton": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "A labeled call control. The document supplies the selected state and timing of the answering pulse.",
+      "parameters": ["kind", "active", "title", "titleWidth", "pulse", "since", "scales", "times", "duration", "fade"],
+      "allowedValues": {"kind": ["accept", "end", "redial", "video", "screencast", "mute"]},
+      "events": {}, "ids": ["image_mute", "actionMask_mute", "actionBackdrop_mute", "actionTitle_mute"], "roles": ["none"], "sizes": {},
+      "sample": "kind: \"mute\", active: true, title: \"Mute\", titleWidth: 32, pulse: false, since: nil, scales: [], times: [], duration: 1.3, fade: 0.2"
+    },
+    "CallCaptionBubble": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "Speaker avatar and live caption. VoiceOver always reads the full line.",
+      "parameters": ["id", "speaker", "initial", "own", "image", "text", "tail", "maxWidth", "lines", "compact", "curve"],
+      "events": {}, "ids": ["captionAvatar_7", "callCaptionText_7"], "roles": ["none", "staticTextValue"], "sizes": {},
+      "sample": "id: 7, speaker: \"Anna\", initial: \"A\", own: false, image: \"\", text: \"Hello\", tail: \"Hello\", maxWidth: 240, lines: 2, compact: false, curve: nil"
+    },
+    "CallSignalBars": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "Four bars indicate the current call signal strength.",
+      "parameters": ["reception"],
+      "events": {}, "ids": ["signalBars"], "roles": [], "sizes": {},
+      "sample": "reception: 3"
+    },
+    "CallStatusHint": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "A transient network or battery notice over a call.",
+      "parameters": ["title", "size"],
+      "events": {}, "ids": ["statusTooltipShimmer", "statusTooltipText"], "roles": ["staticText"], "sizes": {},
+      "sample": "title: \"Weak network signal\", size: [\"width\": 140, \"height\": 16]"
+    },
+    "CallMemberBadge": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "Compact participant count with a stack of call avatars.",
+      "parameters": ["participants", "title", "size", "avatarsWidth", "width"],
+      "events": {}, "ids": ["participantsText"], "roles": ["text"], "sizes": {},
+      "sample": "participants: [\"8\"], title: \"1 member\", size: [\"width\": 64, \"height\": 16], avatarsWidth: 24, width: 104"
+    },
+    "CallMuteHint": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "Mute notice revealed from the microphone glyph.",
+      "parameters": ["id", "title", "size", "width", "height", "collapsed", "maskWidth", "revealedWidth", "duration"],
+      "events": {}, "ids": ["tooltipIcon_0", "tooltipText_0", "tooltipMask_0", "tooltipMotion_0"], "roles": ["staticText"], "sizes": {},
+      "sample": "id: 0, title: \"Muted\", size: [\"width\": 43, \"height\": 16], width: 87, height: 26, collapsed: false, maskWidth: 87, revealedWidth: 87, duration: 0"
+    },
+    "CallVerificationPanel": {
+      "family": "call", "version": 1, "protected": true,
+      "summary": "The call verification panel reserves a space for the actual emoji button. The panel absorbs background taps.",
+      "parameters": ["title", "info", "ok"],
+      "events": {"dismissKey": [0]}, "ids": ["secretKeyMaterial", "secretKeyPanelSurface", "secretKeyHeader", "secretKeyInfo", "secretKeyOKTitle", "secretKeyOK"], "roles": ["none", "button"], "sizes": {},
+      "sample": "title: \"Encrypted\", info: [[\"text\": \"Compare the emoji\"]], ok: \"OK\""
+    },
+    "CallVerificationKey": {
+      "family": "call", "version": 1, "protected": true,
+      "summary": "Scaled verification emoji within the supplied bounds.",
+      "parameters": ["emoji", "keySize", "width", "height", "curve"],
+      "events": {}, "ids": ["secretKeyArtwork"], "roles": ["none"], "sizes": {},
+      "sample": "emoji: \"🌙 🍏 🌿 🌴\", keySize: [\"width\": 250, \"height\": 60], width: 100, height: 25, curve: nil"
+    },
+    "CallVideoShadow": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "Gradient behind the call title over bright video.",
+      "parameters": ["width"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 720"
+    },
+    "CallVideoUnderlay": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "Dimmed background behind the main video.",
+      "parameters": ["width", "height", "duration"],
+      "events": {}, "ids": ["videoDim", "videoBackdrop"], "roles": ["none"], "sizes": {},
+      "sample": "width: 720, height: 560, duration: 0"
+    },
+    "CallVideoSlot": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "Live video host slot with a clipped preview and optional local camera mirroring.",
+      "parameters": ["source", "preview", "mirrored"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "source: \"peerCall:video:v1\", preview: true, mirrored: true"
+    },
+    "CallIdentityLabel": {
+      "family": "call", "version": 1, "protected": false,
+      "summary": "The peer name, status or live clock above the call controls.",
+      "parameters": ["text", "role"],
+      "allowedValues": {"role": ["name", "timer", "status"]},
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "text: \"01:10\", role: .timer"
     },
     "CallVideoMedia": {
       "family": "call", "version": 1, "protected": false,
@@ -11128,6 +11369,62 @@
       "parameters": ["path", "width", "height", "inset"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "path: \"M16 16 L76 16 L76 46 L16 46 Z\", width: 60, height: 30, inset: 16"
+    },
+    "ChatAIRewriteBand": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "One vertical band of blue light, width by height points, that sweeps over the message field while the AI rewrites a draft: the wide interior glow (with drifting dust when flecks is set) or, with edge, the brighter band that lights the outline. The caller rotates and moves it.",
+      "parameters": ["width", "height", "dark", "edge = false", "flecks = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 150, height: 240, dark: false, edge: false, flecks: true"
+    },
+    "ChatAIRewriteHalo": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The soft blue glow behind the message field while the AI rewrites a draft: the outline path stroked with a blurred shadow, width by height points.",
+      "parameters": ["path", "width", "height", "dark"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "path: \"M8 0.8 H72 V29.2 H8 Z\", width: 80, height: 30, dark: false"
+    },
+    "ChatAIRewriteWash": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The faint blue wash inside the message field while the AI rewrites a draft, clipped to the corner radius around caller content (the sweeping bands).",
+      "parameters": ["width", "height", "radius", "dark"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 80, height: 30, radius: 8, dark: false"
+    },
+    "ChatAIRewriteRim": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The outline of the message field while the AI rewrites a draft: a thin blue stroke of path and caller content (the edge bands) masked to that stroke.",
+      "parameters": ["path", "width", "height", "dark"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "path: \"M8 0.8 H72 V29.2 H8 Z\", width: 80, height: 30, dark: false"
+    },
+    "ChatAIRewriteOrbit": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The thin light-blue outline of the send button while the AI rewrites a draft, width by height points.",
+      "parameters": ["path", "width", "height"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "path: \"M8 0.8 H72 V29.2 H8 Z\", width: 80, height: 30"
+    },
+    "ChatAIRewriteTail": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "One light trail that runs around the send button outline while the AI rewrites a draft; the caller trims the stroke and alpha sets how bright it is.",
+      "parameters": ["path", "width", "height", "alpha"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "path: \"M8 0.8 H72 V29.2 H8 Z\", width: 80, height: 30, alpha: 0.78"
+    },
+    "ChatAIRewriteStreak": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "One short white speed line behind the flying send icon while the AI rewrites a draft; the caller moves it.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
+    "ChatAIRewritePlane": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The send icon that hovers and then flies off while the AI rewrites a draft, size points large; the host provides image.",
+      "parameters": ["image", "size"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "image: \"send-icon\", size: 23"
     },
     "ChatFocusPulseFill": {
       "family": "chat", "version": 1, "protected": false,

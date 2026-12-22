@@ -2,12 +2,14 @@ meta barButtons = "bar"
 meta ready = "data"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
-meta analytics = "settings.privacy.exceptions"
+meta analytics = feeExceptions ? "settings.privacy.messages.fee_exceptions" : "settings.privacy.exceptions"
+requires account
 
 import ui
 import navigate
 import "./settings.peer-title.shared.loom"
 
+state feeExceptions = false
 state data = ["ready": false, "items": []]
 state editing = false
 state bar = [["id": "edit", "title": "Navigation.Edit"]]

@@ -1,3 +1,4 @@
+import Colors
 import TelegramMediaImages
 import Cocoa
 import TelegramCore
@@ -78,7 +79,7 @@ public final class GifPlayerBuffer {
         }
         let layerHolder = takeSampleBufferLayer()
         layerHolder.layer.videoGravity = .resizeAspectFill
-        layerHolder.layer.backgroundColor = NSColor.clear.cgColor
+        layerHolder.layer.backgroundColor = PlatformColor.clear.cgColor
         self.slot.view.layer?.addSublayer(layerHolder.layer)
         let manager = SoftwareVideoLayerFrameManager(account: account, fileReference: fileReference, layerHolder: layerHolder)
         self.videoLayer = (manager, layerHolder)

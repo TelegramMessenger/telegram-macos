@@ -1,6 +1,6 @@
-import SceneKit
+import PlatformServices; import SceneKit
 import InputDataUI
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomUI
 import ModelPreviewCore
 
@@ -36,9 +36,7 @@ public final class ModelPreviewBubbleView {
     private static let source = LoomScreenSource.bundled(id: "model.preview.bubble", bundle: .module)
     private static let snapshotPrefix = "modelpreview:snapshot:"
 
-    public var openHandler: (() -> Void)?
-    public var fetchHandler: (() -> Void)?
-    public var fallbackHandler: (() -> Void)?
+    public var openHandler: (() -> Void)?, fetchHandler: (() -> Void)?, fallbackHandler: (() -> Void)?
 
     private var screen: LoomEmbeddedScreen!
     public var view: LoomView { screen.view }
@@ -46,15 +44,12 @@ public final class ModelPreviewBubbleView {
     private var snapshotRevision = 0
     private var source: ModelPreviewSource?
     private var model: ModelPreviewModel?
-    private var orbit: ModelPreviewOrbit?
-    private var failed = false
+    private var orbit: ModelPreviewOrbit?, attachedOrbit: ModelPreviewOrbit?
+    private var failed = false, isDark = false, mouseIsInside = false
     private var isLoading: Bool { source != nil && model == nil && !failed }
     private var task: ModelPreviewTask?
     private var renderedSize: NSSize = .zero
-    private var isDark: Bool = false
     private var liveView: ModelPreviewSceneView?
-    private var attachedOrbit: ModelPreviewOrbit?
-    private var mouseIsInside: Bool = false
 
     public init() {
         let images = LoomChainedImageSource(.prefix(Self.snapshotPrefix), fallback: nil) { [weak self] name, _, _, _, update in
@@ -89,7 +84,7 @@ public final class ModelPreviewBubbleView {
         task?.cancel()
     }
 
-    public func update(path: String?, fileName: String?, mimeType: String?, backgroundColor: NSColor, foregroundColor: NSColor, isDark: Bool) {
+    public func update(path: String?, fileName: String?, mimeType: String?, backgroundColor: PlatformColor, foregroundColor: PlatformColor, isDark: Bool) {
         view.publish("fill", .string(backgroundColor.loomSRGBHex))
         view.publish("ink", .string(foregroundColor.loomSRGBHex))
 

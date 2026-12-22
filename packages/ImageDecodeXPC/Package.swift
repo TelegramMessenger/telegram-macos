@@ -2,6 +2,15 @@
 import PackageDescription
 import Foundation
 
+#if os(Linux)
+let package = Package(
+    name: "ImageDecodeXPC",
+    targets: [
+        .target(name: "ImageDecodeValidation"),
+        .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
+    ]
+)
+#else
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let webp = root.appendingPathComponent("core-xprojects/libwebp/build/libwebp/lib").path
 
@@ -13,6 +22,7 @@ let package = Package(
         .library(name: "ImageDecodeServer", targets: ["ImageDecodeServer"]),
     ],
     dependencies: [
+        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "libwebp", path: "../../submodules/libwebp"),
@@ -41,15 +51,17 @@ let package = Package(
             .linkedLibrary("sharpyuv"),
         ]),
         .target(name: "ImageDecodeCore", dependencies: ["ImageDecodeValidation", "ImageDecodeWebPNative"]),
-        .target(name: "ImageDecodeNative", dependencies: ["ImageDecodeWebPNative"]),
+        .target(name: "ImageDecodeNative", dependencies: ["ImageDecodeWebPNative"], linkerSettings: [.linkedLibrary("z")]),
         .target(name: "ImageDecodeServer", dependencies: [
             "ImageDecodeCore",
+            "ImageDecodeValidation",
             "ImageDecodeTransport",
             .product(name: "BoundedInflateNative", package: "BoundedInflate"),
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             "ImageDecodeTransportNative",
             "ImageDecodeNative",
-            .product(name: "SvgCore", package: "Svg"),
+            .product(name: "ServiceSandbox", package: "PlatformMac"),
+            .product(name: "Svg", package: "Svg"),
         ], linkerSettings: [
             .linkedFramework("CoreGraphics"),
             .linkedFramework("ImageIO"),
@@ -57,6 +69,7 @@ let package = Package(
             .linkedFramework("Accelerate"),
         ]),
         .testTarget(name: "ImageDecodeCoreTests", dependencies: ["ImageDecodeCore", "ImageDecodeValidation"]),
+        .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeXPCTests", dependencies: [
             .product(name: "PlatformServices", package: "PlatformServices"),
             "ImageDecodeXPC",
@@ -69,3 +82,5 @@ let package = Package(
         ]),
     ]
 )
+
+#endif

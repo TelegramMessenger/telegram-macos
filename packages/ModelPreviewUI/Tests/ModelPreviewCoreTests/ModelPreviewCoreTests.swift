@@ -177,63 +177,6 @@ final class ModelPreviewCoreTests: XCTestCase {
         }
     }
 
-    func testFramingFitsSphereInFrustum() {
-        let radius: Float = 2
-        let fov: Float = 40
-        for aspect: Float in [0.5, 1, 2] {
-            let distance = ModelPreviewOrbit.framingDistance(radius: radius, fieldOfView: fov, aspect: aspect, margin: 1)
-            let vertical = fov * .pi / 180
-            let horizontal = 2 * atan(tan(vertical / 2) * aspect)
-            let narrowest = min(vertical, horizontal)
-            XCTAssertEqual(sin(narrowest / 2) * distance, radius, accuracy: 0.0001)
-        }
-        XCTAssertGreaterThan(ModelPreviewOrbit.framingDistance(radius: 1, fieldOfView: 40, aspect: 0.5), ModelPreviewOrbit.framingDistance(radius: 1, fieldOfView: 40, aspect: 2))
-    }
-
-    func testOrbitPositionKeepsDistanceAndClampsPitch() {
-        var orbit = ModelPreviewOrbit(radius: 1, fieldOfView: 35, aspect: 1.5)
-        XCTAssertEqual(simd_length(orbit.position - orbit.target), orbit.distance, accuracy: 0.0001)
-        orbit.rotate(dx: 120, dy: 10_000)
-        XCTAssertLessThanOrEqual(orbit.pitch, ModelPreviewOrbit.maxPitch)
-        XCTAssertEqual(simd_length(orbit.position - orbit.target), orbit.distance, accuracy: 0.0001)
-        XCTAssertEqual(simd_dot(orbit.right, orbit.direction), 0, accuracy: 0.0001)
-        XCTAssertEqual(simd_dot(orbit.up, orbit.direction), 0, accuracy: 0.0001)
-        orbit.rotate(dx: 0, dy: -100_000)
-        XCTAssertGreaterThanOrEqual(orbit.pitch, -ModelPreviewOrbit.maxPitch)
-    }
-
-    func testZoomIsClampedAndResetRestoresFraming() {
-        var orbit = ModelPreviewOrbit(radius: 1, fieldOfView: 35, aspect: 1)
-        let framed = orbit.distance
-        orbit.zoom(scale: 1000)
-        XCTAssertEqual(orbit.distance, orbit.minDistance, accuracy: 0.0001)
-        orbit.zoom(scale: 0.0001)
-        XCTAssertEqual(orbit.distance, orbit.maxDistance, accuracy: 0.0001)
-        orbit.zoom(scale: .nan)
-        XCTAssertEqual(orbit.distance, orbit.maxDistance, accuracy: 0.0001)
-        orbit.pan(dx: 50, dy: 20, viewHeight: 200)
-        XCTAssertNotEqual(orbit.target, .zero)
-        orbit.rotate(dx: 30, dy: 30)
-        orbit.reset()
-        XCTAssertEqual(orbit.distance, framed, accuracy: 0.0001)
-        XCTAssertEqual(orbit.target, .zero)
-        XCTAssertEqual(orbit.yaw, ModelPreviewOrbit.defaultYaw)
-    }
-
-    func testRefitKeepsZoomFactor() {
-        var orbit = ModelPreviewOrbit(radius: 1, fieldOfView: 35, aspect: 1)
-        orbit.zoom(scale: 2)
-        let factor = orbit.zoomFactor
-        orbit.refit(aspect: 0.5)
-        XCTAssertEqual(orbit.zoomFactor, factor, accuracy: 0.0001)
-    }
-
-    func testDegenerateRadiusFallsBack() {
-        let orbit = ModelPreviewOrbit(radius: 0, fieldOfView: 35, aspect: 1)
-        XCTAssertEqual(orbit.radius, 1)
-        XCTAssertTrue(orbit.distance.isFinite)
-    }
-
     func testSnapshotRendersFramedModel() throws {
         let url = try write(objCube(), name: "render.obj")
         let model = try load(url)

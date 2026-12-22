@@ -10,14 +10,13 @@ CARD_BUDGET = 9000
 
 TUPLE_DEP = re.compile(r'\(\s*"([A-Za-z0-9_]+)"\s*,\s*"(\.\.?/[^"]+)"\s*\)')
 PACKAGE_DEP = re.compile(r'\.package\(\s*(?:name:\s*"([^"]+)"\s*,\s*)?(?:path|url):\s*"([^"]+)"')
-TARGET_DEF = re.compile(r'\.(target|executableTarget|testTarget|binaryTarget|systemLibrary|macro)\(\s*name:\s*"([^"]+)"')
+TARGET_DEF = re.compile(r'\.(target|executableTarget|testTarget|binaryTarget|systemLibrary|macro)\(\s*name:\s*"([^"]+)"(?!\s*,\s*condition:)')
 PACKAGE_NAME = re.compile(r'Package\(\s*name:\s*"([^"]+)"')
 PRODUCT_DEF = re.compile(r'\.(library|executable)\(\s*name:\s*"([^"]+)"')
 PRODUCT_REF = re.compile(r'\.product\(\s*name:\s*"([^"]+)"\s*,\s*package:\s*"([^"]+)"')
 TYPE_DECL = re.compile(r"^([ \t]*)((?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*)((?:(?:public|open|internal|fileprivate|private|final|indirect|nonisolated)[ \t]+)*)(class|struct|enum|protocol|actor)[ \t]+([A-Z][A-Za-z0-9_]*)", re.M)
 PUBLIC_FUNC = re.compile(r"^(?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*(?:public|open)[ \t]+func[ \t]+([A-Za-z_][A-Za-z0-9_]*)", re.M)
 APP_ACTION = re.compile(r'static var (\w+): Self \{ \.init\("([^"]+)"\) \}')
-REGISTER = re.compile(r'LoomScreenRegistry\.register\(\s*"([^"]+)"')
 MAKE_BUNDLED = re.compile(r'\.bundled\(id:\s*"([^"]+)"')
 IMPLEMENT = re.compile(r'\.implement(?:Source|Action|Async|Stream|Value)?\(\s*"([A-Za-z0-9_]+)\.([A-Za-z0-9_.]+)"')
 LIB_REF = re.compile(r"LoomTelegramLibraries\.([a-zA-Z0-9_]+)")
@@ -97,8 +96,9 @@ def repo_path(root, path):
     return os.path.relpath(path, root).replace(os.sep, "/")
 
 
-def parse_manifest(root, manifest_path):
-    text = read(manifest_path) or ""
+def parse_manifest(root, manifest_path, text=None):
+    if text is None:
+        text = read(manifest_path) or ""
     package_dir = os.path.dirname(manifest_path)
     name_match = PACKAGE_NAME.search(text)
     deps = []
@@ -170,7 +170,6 @@ def scan_sources(root, top):
     funcs = []
     hooks = []
     actions = []
-    registered = []
     made = []
     implemented = {}
     library_refs = set()
@@ -203,7 +202,7 @@ def scan_sources(root, top):
         in_tests = "/Tests/" in "/" + path
         if in_tests:
             classes = TEST_CLASS.findall(text)
-            if classes:
+            if classes or (re.search(r"^\s*import\s+Testing\b", text, re.M) and re.search(r"^\s*@Test\b", text, re.M)):
                 parts = path.split("/")
                 target = parts[parts.index("Tests") + 1] if "Tests" in parts and parts.index("Tests") + 1 < len(parts) - 1 else "Tests"
                 tests.setdefault(target, []).extend(classes)
@@ -238,9 +237,6 @@ def scan_sources(root, top):
         if ".init(\"" in text:
             for match in APP_ACTION.finditer(text):
                 actions.append([match.group(1), match.group(2), path, line_of(match.start())])
-        if "LoomScreenRegistry.register" in text:
-            for match in REGISTER.finditer(text):
-                registered.append([match.group(1), path, line_of(match.start())])
         if ".bundled(id:" in text:
             for match in MAKE_BUNDLED.finditer(text):
                 made.append([match.group(1), path, line_of(match.start())])
@@ -252,7 +248,7 @@ def scan_sources(root, top):
         if "LoomTelegramLibraries." in text:
             library_refs.update(symbol for symbol in LIB_REF.findall(text) if symbol != "library")
             library_refs.update(LIB_LOOKUP.findall(text))
-    return {"types": types, "funcs": funcs, "hooks": hooks, "actions": actions, "registered": registered, "made": made,
+    return {"types": types, "funcs": funcs, "hooks": hooks, "actions": actions, "made": made,
             "implemented": {k: sorted(v) for k, v in implemented.items()}, "library_refs": sorted(library_refs),
             "library_files": sorted(set(library_files)), "tests": tests, "doc_comments": doc_comments,
             "count": count, "stamp": stamp, "loom": loom}
@@ -285,7 +281,30 @@ def library_declarations(root):
                       function["kind"], function["access"], function["summary"], next(lines)]
                      for function in entry["functions"]]
         libraries[name] = {"symbol": entry.get("symbol", name), "line": line, "summary": entry["summary"], "functions": functions}
+        if entry.get("binding"):
+            libraries[name]["binding"] = entry["binding"]
     return libraries
+
+
+def bound_classes(data, libraries, root=None, fresh_key=None):
+    wanted = {}
+    for name, library in libraries.items():
+        target, _, cls = library.get("binding", "").partition(".")
+        if cls:
+            wanted.setdefault(target, {}).setdefault(cls, []).append(name)
+    matches = {}
+    for key, module in data["modules"].items():
+        targets = [t for t in module.get("targets", []) if t["name"] in wanted]
+        if targets and root is not None and key != fresh_key:
+            module = refresh_if_stale(root, data, key)
+            targets = [t for t in module.get("targets", []) if t["name"] in wanted]
+        for target in targets:
+            prefix = target["path"].rstrip("/") + "/"
+            for cls, kind, access, path, _ in module.get("types", []):
+                if kind == "class" and access != "private" and path.startswith(prefix):
+                    for name in wanted[target["name"]].get(cls, []):
+                        matches.setdefault(name, set()).add((key, path))
+    return {name: next(iter(paths)) for name, paths in matches.items() if len(paths) == 1}
 
 
 def scan_package(root, package_dir, kind="package"):
@@ -327,8 +346,7 @@ def scan_all(root):
             continue
         modules[name] = scan_package(root, package_dir)
         watch_files.append(os.path.relpath(os.path.join(package_dir, "Package.swift"), root))
-        if os.path.isfile(os.path.join(package_dir, "README.md")):
-            watch_files.append(os.path.relpath(os.path.join(package_dir, "README.md"), root))
+        watch_files.append(os.path.relpath(os.path.join(package_dir, "README.md"), root))
         for target in modules[name]["targets"]:
             if os.path.isdir(os.path.join(root, target["path"])):
                 watch_dirs.append(target["path"])
@@ -557,8 +575,9 @@ def refresh_if_stale(root, data, key):
 def test_command(data, module, target, class_name):
     name = module["name"]
     if module.get("run_tests"):
-        return "%s -only-testing:%s/%s -derivedDataPath <scratchpad>/dd-%s   (xcodebuild; needs the core artefacts: tools/wt-warm.sh --link)" % (
-            module["run_tests"], target, class_name, name.lower())
+        return "%s -only-testing:%s -derivedDataPath <scratchpad>/dd-%s   (xcodebuild; needs the core artefacts: tools/wt-warm.sh --link)" % (
+            module["run_tests"], target + "/" + class_name if class_name else target, name.lower())
+    class_name = class_name or target
     if name in ("Loom", "LoomTelegram"):
         return '../loom-ui-refactoring/tools/testcache.sh "$PWD" -- --filter %s' % class_name
     command = "swift test --package-path %s --filter %s" % (module["path"], class_name)
@@ -646,11 +665,14 @@ def module_card(root, data, resolved, live=True):
     screens = []
     for screen_id in sorted(module.get("loom", {})):
         info = module["loom"][screen_id]
-        registered = [r for r in module.get("registered", []) if r[0] == screen_id]
         screens.append({"id": screen_id, "path": info["path"], "imports": info["imports"],
-                        "registered": "%s:%d" % (registered[0][1], registered[0][2]) if registered else "",
                         "flow_tests": data.get("flow_tests", {}).get(screen_id, [])})
     card["screens"] = screens
+    target_names = {target_name} if target_name else {t["name"] for t in module.get("targets", [])}
+    declared = {name: lib for name, lib in libraries.items() if lib.get("binding", "").partition(".")[0] in target_names}
+    bindings = bound_classes(data, declared, root if live else None, fresh_key=key)
+    card["bound_libraries"] = [{"name": name, "binding": declared[name]["binding"], "path": path}
+                               for name, (owner, path) in sorted(bindings.items()) if owner == key]
     implemented = module.get("implemented", {})
     card["libraries"] = [{"name": lib, "summary": libraries.get(lib, {}).get("summary", ""), "implemented_in": implemented[lib],
                           "declared_at": "%s:%d" % (LIBRARIES_PATH, libraries[lib]["line"]) if lib in libraries else ""}
@@ -669,7 +691,7 @@ def module_card(root, data, resolved, live=True):
     for target, classes in sorted(module.get("tests", {}).items()):
         unique = sorted(set(classes))
         tests.append({"target": target, "classes": unique[:12], "class_count": len(unique),
-                      "run": test_command(data, module, target, unique[0] if unique else "<Class>")})
+                      "run": test_command(data, module, target, unique[0] if unique else None)})
     flow = sorted({path for screen in screens for path in screen["flow_tests"]})
     card["tests"] = tests
     card["flow_tests"] = flow[:20]
@@ -754,8 +776,8 @@ def render_card(card):
         lines.append("")
         lines.append("Tests:")
         for test in card["tests"]:
-            lines.append("  %s: %s%s" % (test["target"], ", ".join(test["classes"][:8]), " …" if test["class_count"] > 8 else ""))
-            lines.append("    run one class: %s" % test["run"])
+            lines.append("  %s: %s%s" % (test["target"], ", ".join(test["classes"][:8]) or "Swift Testing", " …" if test["class_count"] > 8 else ""))
+            lines.append("    run %s: %s" % ("one class" if test["classes"] else "target", test["run"]))
         if card["flow_tests"]:
             lines.append("  Flow tests (LoomTelegramTests): " + ", ".join(os.path.basename(p)[:-6] for p in card["flow_tests"][:10]))
             lines.append("    run: %s" % card["flow_test_run"])
@@ -786,13 +808,15 @@ def render_card(card):
             extra = []
             if screen["imports"]:
                 extra.append("imports " + ", ".join(screen["imports"][:6]))
-            if screen["registered"]:
-                extra.append("registered " + screen["registered"])
             if screen["flow_tests"]:
                 extra.append("flow test " + os.path.basename(screen["flow_tests"][0]))
             lines.append("  %s  %s%s" % (screen["id"], screen["path"], ("  (" + "; ".join(extra) + ")") if extra else ""))
         if len(card["screens"]) > 20:
             lines.append("  … %d more (tgdocs module %s --json)" % (len(card["screens"]) - 20, card["name"]))
+    if card["bound_libraries"]:
+        lines.append("")
+        lines.append("Loom libraries bound to classes here:")
+        lines.extend("  %s: %s (%s)" % (lib["name"], lib["binding"], lib["path"]) for lib in card["bound_libraries"])
     if card["libraries"]:
         lines.append("")
         lines.append("Loom libraries implemented here:")

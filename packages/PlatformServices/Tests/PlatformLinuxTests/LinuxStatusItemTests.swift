@@ -50,6 +50,21 @@ final class LinuxStatusItemTests: XCTestCase {
         ]
     }
 
+    func testDisabledSubmenuIgnoresChildActions() {
+        let bus = Bus()
+        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
+        bus.acceptLast()
+        var actions: [String] = []
+        item.onMenuAction = { actions.append($0) }
+        let child = PlatformStatusMenuItem(id: "children", title: "1 hour")
+        item.setMenu([PlatformStatusMenuItem(id: "mute", title: "Mute", isEnabled: false, children: [child])])
+        bus.send(.menuItem("children"))
+        XCTAssertEqual(actions, [])
+        item.setMenu([PlatformStatusMenuItem(id: "mute", title: "Mute", children: [child])])
+        bus.send(.menuItem("children"))
+        XCTAssertEqual(actions, ["children"])
+    }
+
     func testRegistersAndHandlesActivationAndMenuClicks() {
         let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "org.telegram.desktop", title: "Telegram", icon: PlatformStatusIcon(name: "tg"), tooltip: "Telegram", menu: menu())
@@ -181,6 +196,41 @@ final class LinuxStatusItemTests: XCTestCase {
         XCTAssertEqual(bus.updates.count, 1)
         XCTAssertEqual(bus.updates.last?.iconName, "new")
         XCTAssertTrue(item.isAvailable)
+    }
+
+    func testInputRequiresAnActiveRegistration() {
+        let bus = Bus()
+        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
+        var actions: [String] = []
+        item.onActivate = { actions.append("primary") }
+        item.onSecondaryActivate = { actions.append("secondary") }
+        item.onMenuAction = { actions.append($0) }
+
+        func sendInput() {
+            bus.send(.activated)
+            bus.send(.secondaryActivated)
+            bus.send(.menuItem("open"))
+        }
+
+        sendInput()
+        bus.acceptLast()
+        bus.send(.watcherLost)
+        sendInput()
+        bus.send(.watcherAvailable)
+        sendInput()
+        XCTAssertTrue(actions.isEmpty)
+        bus.acceptLast()
+        withExtendedLifetime(item) { sendInput() }
+        XCTAssertEqual(actions, ["primary", "secondary", "open"])
+    }
+
+    func testDeinitRemovesRegistrationOnce() {
+        let bus = Bus()
+        var item: LinuxStatusItem? = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
+        bus.acceptLast()
+        XCTAssertEqual(item?.isAvailable, true)
+        item = nil
+        XCTAssertEqual(bus.removes, 1)
     }
 
     func testRepeatedRemovalUnregistersOnceAndIgnoresEvents() {

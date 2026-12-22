@@ -1,5 +1,5 @@
 import Foundation
-import CoreText
+import LoomAppKit
 import LoomUI
 import InputView
 import ChatModeTypes
@@ -38,9 +38,7 @@ public enum ChatLoomDrawnNewsBody {
         var result: [CGFloat] = []
         for (line, origin) in zip(host.lines, host.origins) {
             if textOnly, !hasText(line, in: host.string) { continue }
-            var descent: CGFloat = 0
-            CTLineGetTypographicBounds(line, nil, &descent, nil)
-            let bottom = ceil(origin.y + descent)
+            let bottom = ceil(origin.y + line.metrics.descent)
             if bottom <= host.size.height + 1 {
                 result.append(bottom)
             }
@@ -52,14 +50,14 @@ public enum ChatLoomDrawnNewsBody {
         let lines = zip(host.lines, host.origins).filter { hasText($0.0, in: host.string) }
         guard lines.indices.contains(index) else { return nil }
         let (line, origin) = lines[index]
-        let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) - CGFloat(CTLineGetTrailingWhitespaceWidth(line))
+        let width = line.width - line.trailingWhitespace
         return CGPoint(x: origin.x + max(0, width), y: origin.y)
     }
 
-    private static func hasText(_ line: CTLine, in string: NSString) -> Bool {
-        let range = CTLineGetStringRange(line)
+    private static func hasText(_ line: TextLine, in string: NSString) -> Bool {
+        let range = line.stringRange
         guard range.location >= 0, range.length >= 0, range.location + range.length <= string.length else { return false }
-        return !string.substring(with: NSRange(location: range.location, length: range.length)).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !string.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     public struct LinkTarget {

@@ -2,7 +2,7 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import LoomAppKit
+import LoomUI; import PlatformServices
 import ColorPalette
 import InAppSettings
 
@@ -11,7 +11,7 @@ public protocol AccountContextProtocol: AnyObject {
     var sharedContext: Shared { get }
 
     var account: Account { get }
-    var window: Window { get }
+    var hostWindow: PlatformWindow { get }
     var engine: TelegramEngine { get }
     var peerId: PeerId { get }
     var myPeer: Peer? { get }

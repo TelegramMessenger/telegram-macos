@@ -41,3 +41,17 @@ test "an interest update stops retries and clears failure" {
     expect(!element("interestsFailedPage").exists)
     expect(element("interest_1").exists)
 }
+
+test "opens directly with loaded topics and follows subsequent updates" {
+    set(initialInterests: ["selectedIds": [1], "categories": [["id": 1, "title": "Art"], ["id": 2, "title": "Music"]]])
+    expect(element("interest_1").exists)
+    handle("appear")
+    advance(10)
+    expectCall("newsSettings.refreshInterests", count: 0)
+    tap("interest_2")
+    expectCall("newsSettings.setInterests", args: [[1, 2]])
+    set(interests: ["selectedIds": [1, 2], "categories": [["id": 1, "title": "Art"], ["id": 2, "title": "Music"], ["id": 3, "title": "Books"]]])
+    expect(element("interest_3").exists)
+    handle("primary")
+    expectCall("ui.done", args: [true])
+}

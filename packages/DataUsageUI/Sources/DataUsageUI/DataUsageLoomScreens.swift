@@ -30,7 +30,7 @@ public enum DataUsageLoomScreens {
     ) {
         (
             scope: { call in
-                guard let scope: StorageUsageScope = call.ownerScreen?.hostObject("storageUsageScope") else { return nil }
+                guard let scope = (call.host() as StorageUsageScope?) ?? (call.host() as StorageUsagePager?)?.scope else { return nil }
                 return (scope.sessionKey, scope.peerId, scope.parentKey, scope.tag)
             },
             appearanceHash: { appearanceSignal |> map { ObjectIdentifier($0.presentation).hashValue } },
@@ -49,7 +49,7 @@ public enum DataUsageLoomScreens {
                 return (layout.isSpoiler, layout.isSensitive, hasSpoiler)
             },
             syncMedia: { call, _, items in
-                (call.ownerScreen?.hostObject("storageMediaBridge") as StorageUsageMediaBridge?)?.sync(items)
+                (call.host() as StorageUsageMediaBridge?)?.sync(items)
             },
             previewMedia: { call, message, tag in
                 let gallery = call.ownerScreen?.interactionContent { ($0.base as? ChatHistoryEntryId).flatMap { if case let .message(m) = $0 { return "art.\(LoomMediaImages.key(m.id))" }; return nil } }
@@ -69,44 +69,5 @@ public enum DataUsageLoomScreens {
                 else { AppActions.perform(.dataUsageOpenMessage, context, message.id) }
             }
         )
-    }
-
-    public static func register() {
-        LoomScreenRegistry.register("settings.data_storage", bundle: .module)
-        LoomScreenRegistry.registerScreen("storage.usage", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let context = arguments.context else { return nil }
-            let peerId: PeerId? = arguments.native("peerId")
-            let parentKey: ObjectIdentifier? = arguments.native("parentSessionKey")
-            let pager = StorageUsagePager(context: context)
-            let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(.title) })
-            let meta: [String: Value] = peerId != nil ? ["analytics": .string(AnalyticsScreen.settingsStorageUsageChat.rawValue)] : [:]
-            return LoomScreenConfiguration(media: pager.media, images: avatars, meta: meta, configure: { host in
-                guard let screen = host as? LoomScreenController else { return }
-                pager.outer = screen
-                _ = screen.hostObject("storageUsageScope") { StorageUsageScope(sessionKey: ObjectIdentifier(screen), peerId: peerId, parentKey: parentKey) }
-                _ = screen.hostObject("storageUsagePager") { pager }
-            })
-        }
-        LoomScreenRegistry.register("settings.network_usage", bundle: .module)
-        LoomScreenRegistry.register("settings.transcription", bundle: .module)
-        LoomScreenRegistry.register("settings.transcription.info", bundle: .module)
-        LoomScreenRegistry.registerScreen("storage.chats", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let sessionKey = arguments.native("sessionKey", as: ObjectIdentifier.self) else { return nil }
-            return LoomScreenConfiguration(configure: {
-                _ = ($0 as? LoomScreenController)?.hostObject("storageUsageScope") { StorageUsageScope(sessionKey: sessionKey) }
-            })
-        }
-        LoomScreenRegistry.registerScreen("storage.medialist", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let context = arguments.context, let sessionKey = arguments.native("sessionKey", as: ObjectIdentifier.self),
-                  let tag = arguments.native("tag", as: String.self) else { return nil }
-            let bridge = StorageUsageMediaBridge(context: context, tag: tag)
-            return LoomScreenConfiguration(state: ["tab": .string(tag)], layers: bridge.layer, images: bridge.images, configure: { host in
-                guard let screen = host as? LoomScreenController else { return }
-                _ = screen.hostObject("storageUsageScope") { StorageUsageScope(sessionKey: sessionKey, tag: tag) }
-                _ = screen.hostObject("storageMediaBridge") { bridge }
-            })
-        }
-        LoomScreenRegistry.register("storage.exceptions", bundle: .module)
-        LoomScreenRegistry.register("settings.auto_download", bundle: .module)
     }
 }

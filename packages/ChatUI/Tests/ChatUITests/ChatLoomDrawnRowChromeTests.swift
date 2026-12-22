@@ -14,7 +14,7 @@ final class ChatLoomDrawnRowChromeTests: XCTestCase {
     }
 
     private func text(_ string: String) -> TelegramTextLayout {
-        TelegramTextLayout(NSAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]), width: 200)
+        TelegramTextLayout(NSAttributedString(string: string, attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]), width: 200)
     }
 
     private func image(color: CGFloat = 1) throws -> CGImage {
@@ -36,48 +36,55 @@ final class ChatLoomDrawnRowChromeTests: XCTestCase {
         chrome.clock = (frame: CGRect(x: 120, y: 31, width: 12, height: 12), face: try image(color: 0.3), hour: try image(color: 0.4), minute: try image(color: 0.5))
         chrome.share = (frame: CGRect(x: 160, y: 20, width: 31, height: 31), icon: try image(color: 0.6), fill: .black, blur: nil, radius: 15.5)
         chrome.hostedAvatars = [CGRect(x: 70, y: 4, width: 16, height: 16)]
-        chrome.boxes = [.init(frame: CGRect(x: 20, y: 51, width: 130, height: 0.5), color: .gray, radius: 0, bar: nil)]
-        chrome.families = [.sending, .share, .authorStatus, .comments]
-        chrome.regions = [(.comments, CGRect(x: 20, y: 51, width: 130, height: 42))]
-        return chrome
+        chrome.boxes = [.init(frame: CGRect(x: 20, y: 51, width: 130, height: 0.5), color: PlatformColor(white: 0.5, alpha: 1), radius: 0, bar: nil)]
+        chrome.families = [.sending, .share, .authorStatus, .comments]; return chrome
     }
 
-    func testCommentsFooterStaysInsideTheBubbleBodyBesideTheTail() {
-        let bubble = CGRect(x: 40, y: 10, width: 300, height: 120)
-        let tail = ChatCompactRowGeometry.additionInset
+    func testRegionsFollowTheDrawnChromeInBothDirectionsAndAfterResizing() throws {
+        let tail = ChatCompactRowGeometry.additionInset, name = text("Alice"), badge = text("admin")
         let data: ChatLoomDrawnRowChrome.Comments = (widths: [], titleSize: CGSize(width: 80, height: 16), peers: [], hasUnread: false, isLoading: false, drawBorder: true, bubbleMode: true, text: "2 Comments")
-        var incoming = ChatLoomDrawnRowChrome(), outgoing = ChatLoomDrawnRowChrome()
-        XCTAssertTrue(incoming.addComments(data, bubble: bubble, incoming: true))
-        XCTAssertEqual(incoming.regions.last { $0.0 == .comments }?.1.minX, bubble.minX + tail)
-        XCTAssertEqual(incoming.regions.last { $0.0 == .comments }?.1.maxX, bubble.maxX)
-        XCTAssertEqual(incoming.comments?.bodyInset.leading, tail)
-        XCTAssertEqual(incoming.comments?.bodyInset.trailing, 0)
-        XCTAssertTrue(outgoing.addComments(data, bubble: bubble, incoming: false))
-        XCTAssertEqual(outgoing.regions.last { $0.0 == .comments }?.1.minX, bubble.minX)
-        XCTAssertEqual(outgoing.regions.last { $0.0 == .comments }?.1.maxX, bubble.maxX - tail)
+        let view = try ChatDecorationProbe.view("state c = nil\nstate h = false\nZStack(alignment: .topLeading) { BubbleChrome(c: c, hovered: h) }")
+        for (incoming, width) in [(true, 300.0), (true, 220), (false, 300)] {
+            let bubble = CGRect(x: 40, y: 10, width: width, height: 120), share = CGRect(x: bubble.maxX + 10, y: 90, width: 31, height: 31)
+            var chrome = ChatLoomDrawnRowChrome()
+            chrome.parts = [.init(suffix: "n", text: .init(name, drawingSize: name.layoutSize, origin: CGPoint(x: 52, y: 15)), region: .senderName),
+                            .init(suffix: "b", text: .init(badge, drawingSize: badge.layoutSize, origin: CGPoint(x: 200, y: 15)), region: .adminBadge)]
+            XCTAssertTrue(chrome.addComments(data, bubble: bubble, incoming: incoming) && chrome.regions.isEmpty)
+            chrome.addShare((frame: share, icon: try image(), fill: .black, blur: nil, radius: 15.5))
+            view.runtime.set("c", chrome.value(key: 7, spans: [name, badge].map { [["text": .string($0.attributedString.string)]] }, names: ArraySlice(chrome.pictures.map { _ in "" })))
+            func regions(hovered: Bool) -> [ChatLoomTextBubble.Region: CGRect] {
+                view.runtime.set("h", .bool(hovered)); view.updateNow()
+                var found: [ChatLoomTextBubble.Region: CGRect] = [:]
+                view.runtime.root.forEachDescendant { element in ChatLoomDrawnRowChrome.region(id: element.style.id, key: 7).map { found[$0] = view.rect(of: element) } }
+                return found
+            }
+            XCTAssertEqual(Set(regions(hovered: false).keys), [.senderName, .adminBadge, .comments])
+            let shown = regions(hovered: true)
+            XCTAssertTrue(shown[.share] == share && shown[.senderName]?.origin == CGPoint(x: 52, y: 15) && shown[.adminBadge]?.origin == CGPoint(x: 200, y: 15))
+            XCTAssertEqual(shown[.comments], CGRect(x: bubble.minX + (incoming ? tail : 0), y: bubble.maxY - 42, width: bubble.width - tail, height: 42))
+        }
+        XCTAssertTrue(ChatLoomDrawnRowChrome.region(id: "share-17", key: 7) == nil && ChatLoomDrawnRowChrome.region(id: "reply-info-7", key: 7) == .replyInfo && ChatLoomDrawnRowChrome.region(id: "badge-effect-7", key: 7) == .effect)
     }
 
-    func testChromeEncodingUnderMarksOverlaySpinnerTopicPressAndTextRoles() throws {
+    func testChromeEncodingUnderMarksOverlaySpinnerRegionsAndTextRoles() throws {
         let empty = ChatLoomDrawnRowChrome()
         XCTAssertTrue(empty.isEmpty && empty.value(key: 1, spans: [], names: ArraySlice<String>()) == .null)
 
         var chrome = try self.chrome()
         let overlay = CGRect(x: 13, y: 14, width: 15, height: 16)
-        chrome.overlaySpinner = (frame: overlay, color: .green)
+        chrome.overlaySpinner = (frame: overlay, color: PlatformColor(0x00ff00))
         chrome.under = [.init(image: try image(color: 0.7), frame: CGRect(x: 110, y: 9, width: 18, height: 18))]
-        let topic = text("General")
-        chrome.parts.append(.init(suffix: ChatLoomDrawnRowChrome.topicSuffix, text: .init(topic, drawingSize: topic.layoutSize, origin: CGPoint(x: 30, y: 8))))
+        let author = text("Alice")
+        chrome.parts.append(.init(suffix: "n", text: .init(author, drawingSize: author.layoutSize, origin: CGPoint(x: 30, y: 8)), region: .senderName))
         XCTAssertTrue(chrome.pictures[1] === chrome.under[0].image)
         guard case let .record(published) = chrome.value(key: 7, spans: chrome.parts.map { _ in .list([]) }, names: ArraySlice(chrome.pictures.indices.map { "i\($0)" })),
               let parts = published["parts"]?.asList, parts.count == 2,
-              case let .record(comments) = parts[0], case let .record(chip) = parts[1],
+              case let .record(comments) = parts[0], case let .record(title) = parts[1],
               case let .record(psa)? = published["um"]?.asList?.first else { return XCTFail("Missing chrome fields") }
-        XCTAssertEqual(published["ospin"], ChatLoomDrawnRecord.coloredRect(overlay, color: .green))
+        XCTAssertEqual(published["ospin"], ChatLoomDrawnRecord.coloredRect(overlay, color: PlatformColor(0x00ff00)))
         XCTAssertEqual(psa["n"], .string("i1"))
         XCTAssertEqual(psa["x"], .double(110))
-        XCTAssertNil(comments["ps"])
-        XCTAssertEqual(chip["ps"], .double(1.03))
-        XCTAssertEqual(chip["id"], .string(ChatLoomDrawnRowChrome.topicPressId(7)))
+        XCTAssertTrue(published["k"] == .int(7) && comments["r"] == nil && title["r"] == .string("senderName"))
 
         var roles = ChatLoomDrawnRowChrome()
         let name = text("Alice"), date = text("14:30"), badge = text("admin")
@@ -122,7 +129,7 @@ final class ChatLoomDrawnRowChromeTests: XCTestCase {
         restricted.end(rejectedToken)
 
         var verification = ChatLoomDrawnRowChrome()
-        verification.badges = [.init(region: .verification, frame: CGRect(x: 10, y: 4, width: 16, height: 16), artwork: .status(fileId: 123, file: nil, color: .blue))]
+        verification.badges = [.init(region: .verification, frame: CGRect(x: 10, y: 4, width: 16, height: 16), artwork: .status(fileId: 123, file: nil, color: PlatformColor(0x0000ff)))]
         let admitted = try XCTUnwrap(verification.admit(key: 4, prefix: "test", palette: palette, registry: scope.registry, images: scope.images))
         guard case let .record(vRec) = admitted.value, case let .record(badge)? = vRec["badges"]?.asList?.first else { return XCTFail("Missing badge") }
         XCTAssertEqual(badge["id"], .string("badge-verification-4"))
@@ -134,30 +141,5 @@ final class ChatLoomDrawnRowChromeTests: XCTestCase {
         XCTAssertEqual(ChatLoomDrawnRowChrome.pressId(.effect, key: 9), "badge-effect-9")
         XCTAssertEqual(ChatLoomDrawnRowChrome.source("avatar", key: 9), "chatchrome:avatar:9")
         XCTAssertTrue(ChatLoomDrawnChromeAvatars.owns("peer:12") && !ChatLoomDrawnChromeAvatars.owns("chatbubble.x.1"))
-    }
-
-    func testTopicChipDrawsWithTheRowAndItsRegionOpensTheTopic() throws {
-        let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true))
-        let sticker = InlineStickerItem(source: .attribute(TextInputTextCustomEmojiAttribute(fileId: 101, file: nil, emoji: "")))
-        let string = NSMutableAttributedString(string: "🤡 Bugs and crashes", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.blue])
-        string.addAttribute(TextInputAttributes.embedded, value: sticker, range: (string.string as NSString).range(of: "🤡"))
-        let layout = TelegramTextLayout(string, width: 200, lineLimit: 2).selectable(alwaysStaticItems: true)
-        let origin = CGPoint(x: 32, y: 9)
-        var candidate = bubble(mask: try image())
-        var chrome = ChatLoomDrawnRowChrome()
-        chrome.parts = [.init(suffix: ChatLoomDrawnRowChrome.topicSuffix, text: .init(layout, drawingSize: layout.layoutSize, origin: origin))]
-        chrome.families = [.topics, .richText]
-        chrome.regions = [(.topic, CGRect(origin: origin, size: CGSize(width: layout.layoutSize.width, height: layout.layoutSize.height - 8)))]
-        candidate.chrome = chrome
-        candidate.families = chrome.families
-        candidate.extras.regions += chrome.regions
-        let token = NSObject()
-        scope.begin(token, key: 7, revision: 1, palette: LoomTheme.light.identity, candidate: .bubble(candidate))
-        let row = try XCTUnwrap(scope.registration(for: 7))
-        XCTAssertEqual(row.registrations.map { $0.id.components(separatedBy: ".").last }, ["t", "d", "ct"])
-        XCTAssertEqual(scope.unsupportedRejects, 0)
-        XCTAssertEqual(try XCTUnwrap(scope.registry.entry(row.registrations[2].id)?.layout).emojis.count, 1)
-        XCTAssertEqual(scope.region(at: CGPoint(x: origin.x + 4, y: origin.y + 4), key: 7), .topic)
-        scope.end(token)
     }
 }

@@ -2,6 +2,13 @@
 
 import PackageDescription
 
+#if os(Linux)
+let package = Package(name: "InstantPageRendering", targets: [
+    .target(name: "InstantPageRendering", path: "Sources/InstantPageRendering/TextStyle"),
+    .testTarget(name: "InstantPageRenderingTests", dependencies: ["InstantPageRendering"],
+                path: "Tests/InstantPageRenderingTests/TextStyle"),
+])
+#else
 let package = Package(
     name: "InstantPageRendering",
     platforms: [.macOS(.v10_13)],
@@ -9,26 +16,26 @@ let package = Package(
         .library(name: "InstantPageRendering", targets: ["InstantPageRendering"]),
     ],
     dependencies: [
-        .package(name: "Loom", path: "../Loom"),
+        .package(name: "Loom", path: "../Loom"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "TelegramXPC", path: "../TelegramXPC"),
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "TelegramUtils", path: "../TelegramUtils"),
+        .package(name: "TelegramUtils", path: "../TelegramUtils"), .package(name: "InputView", path: "../InputView"),
     ],
     targets: [
         .target(
             name: "InstantPageRendering",
             dependencies: [
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
                 .product(name: "CodeHighlightXPC", package: "TelegramXPC"),
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"),
             ]),
         .testTarget(
             name: "InstantPageRenderingTests",
@@ -37,7 +44,8 @@ let package = Package(
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "CodeHighlightXPC", package: "TelegramXPC"),
-                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"),
             ]),
     ]
 )
+#endif

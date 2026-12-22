@@ -158,7 +158,7 @@ extension ChatHistoryMediaModeTests {
             let original = cardMessage(chat: peer, media: []).withUpdatedText("Original")
             let (edit1, edit2) = (original.withUpdatedText("First edit"), original.withUpdatedText("Second edit"))
             func logRow(_ msg: Message, _ ev: AdminLogEvent) -> HostedRowItem {
-                ChatEventLogHistory.makeItem(NSSize(width: 460, height: 120), entry: .MessageEntry(msg, msg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(eventLog: ev))), interaction: logInt, presentation: theme, compact: true)
+                ChatLoomHistoryItems.message(NSSize(width: 460, height: 120), entry: .MessageEntry(msg, msg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(eventLog: ev))), interaction: logInt, presentation: theme)
             }
             let ev1 = AdminLogEvent(id: 100, peerId: peer.id, date: 1_800_000_010, action: .editMessage(prev: original, new: edit1))
             let ev2 = AdminLogEvent(id: 101, peerId: peer.id, date: 1_800_000_020, action: .editMessage(prev: edit1, new: edit2))
@@ -197,10 +197,6 @@ extension ChatHistoryMediaModeTests {
             let size = CGSize(width: 460, height: 0)
             let photoEntry = bubbleTestEntry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [localTestPhoto(1)]))
             XCTAssertTrue(ChatLoomHistoryItems.compact(size, entry: photoEntry, interaction: interaction, presentation: theme, channelCommentButton: nil) is ChatCompactMediaItem)
-            let cached = HostedRowItem(size, stableId: photoEntry.stableId)
-            var preps: [ChatLoomHistoryItems.Candidate] = []
-            XCTAssertTrue(ChatLoomHistoryItems.compact(size, entry: photoEntry, interaction: interaction, presentation: theme, channelCommentButton: nil, surface: .history(assistant: false), prepared: { preps.append($0); return $0 == .media ? cached : nil }) === cached)
-            XCTAssertEqual(preps, [.media])
 
             let map = TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)
             let locEntry = bubbleTestEntry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [map]))

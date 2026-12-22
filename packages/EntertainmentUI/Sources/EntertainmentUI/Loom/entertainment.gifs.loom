@@ -1,4 +1,6 @@
 title "Telegram.GifKeyboardController"
+requires account
+meta barHeight = 0
 meta assistantTitle = "PeerMedia.Gifs"
 meta typeFocus = "search"
 meta background = "clear"

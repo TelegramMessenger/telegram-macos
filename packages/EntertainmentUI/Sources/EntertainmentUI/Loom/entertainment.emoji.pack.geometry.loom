@@ -17,15 +17,6 @@ func collapsedCount(columns) = packRows() * columns
 func collapsed(pack, total, columns, mode, premium, ignorePremium) =
     !pack.revealed && collapsible(pack, mode, premium, ignorePremium) && total > collapsedCount(columns)
 
-func packLayout(pack, columns, mode, premium, ignorePremium) {
-    let total = max(pack.count, pack.loaded)
-    let isCollapsed = collapsed(pack, total, columns, mode, premium, ignorePremium)
-    let visible = isCollapsed ? collapsedCount(columns) : total
-    let header = !pack.hasTitle ? 0 : headerAction(pack, mode, premium, ignorePremium) != "" ? 37 : 27
-    return ["count": total, "materialized": max(pack.loaded, visible), "height": header + ceil(visible / columns) * 34,
-            "prefix": isCollapsed && total <= 1000 ? visible - 1 : nil]
-}
-
 func itemCount(section) = max(count(section.items), section.materialized ?? 0)
 
 func placeholder(index) = [

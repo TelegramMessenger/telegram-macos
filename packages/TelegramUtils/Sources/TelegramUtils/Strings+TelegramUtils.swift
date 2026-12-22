@@ -8,20 +8,7 @@ enum L {
     }
 
     enum channel {
-        static var adminLogCanManageCalls: String { Localization.translate(key: "Channel.AdminLog.CanManageCalls", hash: 0x0e6b019a17e103ef) }
-        static var adminLogCanManageTopics: String { Localization.translate(key: "Channel.AdminLog.CanManageTopics", hash: 0x8290c3e397244fcd) }
-        static var editAdminPermissionCreateTopics: String { Localization.translate(key: "Channel.EditAdmin.Permission.CreateTopics", hash: 0x8810d9fb0022eff5) }
-        static var editAdminPermissionSendFiles: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendFiles", hash: 0xeaeeecbfb95c309f) }
-        static var editAdminPermissionSendInstantVideo: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendInstantVideo", hash: 0x112401862adcdbf6) }
-        static var editAdminPermissionSendMusic: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendMusic", hash: 0xaeb583ee320f4983) }
-        static var editAdminPermissionSendPhotos: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendPhotos", hash: 0x2d074cd5f6c3cdc2) }
-        static var editAdminPermissionSendVideos: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendVideos", hash: 0xb116c27f79f4fe40) }
-        static var editAdminPermissionSendVoice: String { Localization.translate(key: "Channel.EditAdmin.Permission.SendVoice", hash: 0xf692ab6d80cb9720) }
         static func slowModeToolTip(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Channel.SlowMode.ToolTip", hash: 0xac30f68c82d5cc5d, [p1, p2]) }
-    }
-
-    enum channelPermissions {
-        static var sendReactions: String { Localization.translate(key: "ChannelPermissions.SendReactions", hash: 0xbe96c8b71e18093d) }
     }
 
     enum chat {
@@ -47,29 +34,6 @@ enum L {
         static var filterNonContacts: String { Localization.translate(key: "ChatList.Filter.NonContacts", hash: 0x6362fc2b6427f364) }
         static var filterPremiumUsers: String { Localization.translate(key: "ChatList.Filter.PremiumUsers", hash: 0xdc83e385e43f9721) }
         static var filterReadChats: String { Localization.translate(key: "ChatList.Filter.ReadChats", hash: 0xe2f7debcbc51fda1) }
-    }
-
-    enum eventLog {
-        static var serviceDemoteAddMembers: String { Localization.translate(key: "EventLog.Service.Demote.AddMembers", hash: 0x8e75e9f6d8bdcba8) }
-        static var serviceDemoteChangeInfo: String { Localization.translate(key: "EventLog.Service.Demote.ChangeInfo", hash: 0xdb7e8482a3e5f34a) }
-        static var serviceDemoteEmbedLinks: String { Localization.translate(key: "EventLog.Service.Demote.EmbedLinks", hash: 0x4b38c65a30b9ff45) }
-        static var serviceDemotePinMessages: String { Localization.translate(key: "EventLog.Service.Demote.PinMessages", hash: 0x90e28d57a1e71914) }
-        static var serviceDemotePostPolls: String { Localization.translate(key: "EventLog.Service.Demote.PostPolls", hash: 0x3edf586b9ccce50f) }
-        static var serviceDemoteSendGifs: String { Localization.translate(key: "EventLog.Service.Demote.SendGifs", hash: 0x01765dce5ef25832) }
-        static var serviceDemoteSendInline: String { Localization.translate(key: "EventLog.Service.Demote.SendInline", hash: 0x4d82650d2d87b64a) }
-        static var serviceDemoteSendMedia: String { Localization.translate(key: "EventLog.Service.Demote.SendMedia", hash: 0x090e0d1525ad55ee) }
-        static var serviceDemoteSendMessages: String { Localization.translate(key: "EventLog.Service.Demote.SendMessages", hash: 0xe612a3927cb0f681) }
-        static var serviceDemoteSendStickers: String { Localization.translate(key: "EventLog.Service.Demote.SendStickers", hash: 0x106df825c3d273d0) }
-        static var servicePromoteAddNewAdmins: String { Localization.translate(key: "EventLog.Service.Promote.AddNewAdmins", hash: 0xd939b4c9e155aeba) }
-        static var servicePromoteAddUsers: String { Localization.translate(key: "EventLog.Service.Promote.AddUsers", hash: 0x65e4012dc72f0ee4) }
-        static var servicePromoteBanUsers: String { Localization.translate(key: "EventLog.Service.Promote.BanUsers", hash: 0x5d8fa368a68b39bb) }
-        static var servicePromoteChangeInfo: String { Localization.translate(key: "EventLog.Service.Promote.ChangeInfo", hash: 0xbf9587249b3a35c8) }
-        static var servicePromoteDeleteMessages: String { Localization.translate(key: "EventLog.Service.Promote.DeleteMessages", hash: 0x6e7bf35595959160) }
-        static var servicePromoteEditMessages: String { Localization.translate(key: "EventLog.Service.Promote.EditMessages", hash: 0x4accf7ee176fd02a) }
-        static var servicePromoteManageDirect: String { Localization.translate(key: "EventLog.Service.Promote.ManageDirect", hash: 0x11be337433493c8f) }
-        static var servicePromotePinMessages: String { Localization.translate(key: "EventLog.Service.Promote.PinMessages", hash: 0xe7be44e4b99c9376) }
-        static var servicePromotePostMessages: String { Localization.translate(key: "EventLog.Service.Promote.PostMessages", hash: 0xb1bb42a88cccd693) }
-        static var servicePromoteRemainAnonymous: String { Localization.translate(key: "EventLog.Service.Promote.RemainAnonymous", hash: 0x7ae96d87e9624ea7) }
     }
 
     enum lastSeen {

@@ -2,11 +2,13 @@
 
 The app is an Xcode workspace (`Telegram-Mac.xcworkspace`) that links a set of native
 libraries built once from `core-xprojects/` and a collection of local Swift packages
-from `packages/` and `submodules/telegram-ios/submodules/`. Allow network access for the first toolchain and dependency downloads.
+from `packages/` and `submodules/telegram-ios/submodules/`. There are no remote Swift
+package dependencies, so once the submodules are checked out the build is offline.
 
 ## Requirements
 
-- macOS on Apple Silicon or Intel. TDLib runs code generation on the host before building both slices.
+- macOS on Apple Silicon or Intel. On Apple Silicon, Rosetta 2 is needed: the `tde2e`
+  build compiles an x86_64 code-generation tool and runs it.
 - Full Xcode 16 or newer (Command Line Tools alone are not enough). Xcode 26 is what the
   team builds with. Xcode 27 supports macOS 12.0 and newer only, so it needs the local
   changes in [XCODE27.md](XCODE27.md) before anything builds. Make it the active
@@ -16,7 +18,7 @@ from `packages/` and `submodules/telegram-ios/submodules/`. Allow network access
   ```
 - Homebrew and these packages:
   ```
-  brew install cmake ninja meson nasm yasm openssl@3 zlib autoconf libtool automake pkg-config
+  brew install cmake ninja meson nasm yasm openssl@1.1 zlib autoconf libtool automake pkg-config
   ```
 - A Rust toolchain via rustup. The TON wallet engine (`wallet-engine`), the on-device
   speech library (`speech-native`) and the tlottie sticker renderer are Rust libraries;
@@ -30,14 +32,59 @@ from `packages/` and `submodules/telegram-ios/submodules/`. Allow network access
   ```
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
   ```
-- HTTPS access to GitHub. See [Contributing](CONTRIBUTING.md) for checkout and build commands, including the iOS-only nested dependency.
+- Git access to `github.com` and `gitlab.com` for the submodules. The `.gitmodules`
+  URLs use SSH. If you only have HTTPS access, add rewrites before cloning:
+  ```
+  git config --global url."https://github.com/".insteadOf "git@github.com:"
+  git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"
+  ```
 
-## Build the native libraries (once)
+## 1. Clone with submodules
+
+```
+git clone --recurse-submodules https://github.com/macosswift/telegram.git
+cd telegram
+```
+
+For an existing checkout:
+
+```
+git submodule update --init --recursive
+```
+
+`--recursive` matters: `submodules/telegram-ios` has nested submodules that the native
+libraries are built from (`third-party/td`, `third-party/dav1d`, `third-party/libvpx`,
+`third-party/webrtc`, `third-party/wallet-engine`, and others).
+
+Two of the submodules are this app's own projects:
+
+- `packages/Loom`: Loom, the UI engine almost every screen is written in
+  ([TelegramMessenger/Loom](https://github.com/TelegramMessenger/Loom)). The screens themselves are
+  `.loom` documents inside the packages in `packages/`.
+- `tools/agent-harness`: Dictator, the local AI assistant app that pairs with Telegram
+  ([TelegramMessenger/Dictator](https://github.com/TelegramMessenger/Dictator)). The Telegram app builds
+  without it; build it with `tools/agent-harness/build.sh`.
+
+## 2. Prepare the machine
+
+```
+sh scripts/setup_build_env.sh
+```
+
+The script is idempotent and does everything from the requirements list that can be
+automated: installs Homebrew and the packages, installs Rosetta 2 on Apple Silicon,
+checks that full Xcode is selected, initialises the submodules recursively, and patches
+`ABSL_ATTRIBUTE_LIFETIME_BOUND` in `tg_owt`'s abseil copy, which recent clang rejects.
+It does not install Rust; do that yourself (see above).
+
+Run it with `--build` to continue straight into step 3.
+
+## 3. Build the native libraries (once)
 
 ```
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 CMAKE_POLICY_VERSION_MINIMUM=3.5 \
-bash scripts/configure_frameworks.sh
+sh scripts/configure_frameworks.sh
 ```
 
 This takes a while, mostly because of WebRTC. The script:
@@ -107,7 +154,7 @@ library the app links has no QuickJS; QuickJS is in `WidgetSandboxQuickJS`, whic
 widget-sandbox's tests and tools link to compare the engines. twidget's in-process
 `HTMLScript` runs on JavaScriptCore and is not linked by the app.
 
-## Build the app
+## 4. Build the app
 
 Open `Telegram-Mac.xcworkspace` in Xcode, not `Telegram.xcodeproj`. The workspace also
 contains the `CodeSyntax` and `Sparkle` projects that the app links,
@@ -124,8 +171,7 @@ Schemes:
 From the command line:
 
 ```
-bash scripts/prepare-share-loom.sh
-bash scripts/xcodebuild-debug.sh -derivedDataPath "$PWD/.build/Debug" CODE_SIGNING_ALLOWED=NO build
+xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug build
 ```
 
 The main app and share extension target macOS 10.13. Swift packages are
@@ -184,6 +230,103 @@ The Xcode test builds a temporary command-line app against a clean copy of Teleg
 then checks incremental generation, schema changes, and failed-generator handling.
 It prints the temporary directory containing its build logs.
 
+### Signing
+
+The project is set up for the Telegram team (`6N38VWS5BX`) with bundle identifier
+`ru.keepcoder.Telegram`, an app group `6N38VWS5BX.ru.keepcoder.Telegram` shared with the
+extensions, and iCloud/keychain entitlements tied to that identifier. Building for your
+own team means changing the identifier and team everywhere (see "Forking" below) or
+switching the targets to a personal team with automatic signing and removing the
+entitlements you cannot request.
+
+## Build configurations and release channels
+
+`Telegram-Mac/common.xcconfig` holds the shared settings. The channel is selected by an
+xcconfig that defines `TYPE` (a Swift compiler flag) plus the Sparkle feed URL:
+
+| xcconfig | `TYPE` | Feed |
+|---|---|---|
+| `Telegram-Mac/Debug.xcconfig` | (none) | beta feed |
+| `Telegram-Mac/Release.xcconfig` | `STABLE` | `mac-updates.telegram.org/updates` |
+| `configurations/Stable.xcconfig` | `STABLE` | stable feed |
+| `configurations/Beta.xcconfig` | `BETA` | `mac-updates.telegram.org/beta` |
+| `configurations/Alpha.xcconfig` | `ALPHA` | AppCenter feed |
+| `configurations/AppStore.xcconfig` | `APP_STORE` | none (Mac App Store build) |
+
+`buildbox/build-mac.sh <Alpha|Beta|Stable|AppStore>` is the release recipe: it copies the
+tree to `~/build-<channel>`, runs `scripts/configure_frameworks.sh`, copies the chosen
+`configurations/<channel>.xcconfig` over `Telegram-Mac/Release.xcconfig`, and runs
+
+```
+xcodebuild archive -workspace Telegram-Mac.xcworkspace -scheme Release -configuration Release \
+  'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) <CHANNEL>'
+```
+
+where `<CHANNEL>` is `ALPHA`, `BETA`, `STABLE` or `APP_STORE`. `TYPE` from the xcconfig only reaches
+the app target; Swift packages under `packages/` do not read it, so the channel condition is passed on
+the command line, which applies to every target including packages. Builds started from the Xcode UI
+do not get it, so `#if BETA` / `STABLE` / `ALPHA` / `APP_STORE` inside packages are false there.
+
+The script then extracts `Telegram.app` and its dSYM. GitLab runs this direct Mac
+build through `buildbox/internal.sh`, which verifies and deploys the result while
+holding the existing machine-wide lock. `buildbox/build.sh` is the separate legacy
+Parallels VM build path.
+
+### CI build reuse and timing
+
+Source synchronization preserves native outputs, generated TelegramApi and
+FlatSerialization sources, the SwiftTL build cache and generated shared headers.
+Generators still run their validation; unchanged Swift files and headers keep their
+timestamps, and removed generated files are deleted. tlottie still lets Cargo check
+its inputs, but does not replace an identical universal library.
+
+GitLab retains `.ci-build-logs/<job-id>/` for seven days, including failed jobs:
+
+- `frameworks.log`: preparation output and framework cache decisions.
+- `xcodebuild.log`: full archive output and Xcode's build timing summary.
+- `timings.tsv`: wall-clock stage durations and exit codes. The aggregate `build`
+  row includes its nested preparation, archive and compression stages.
+
+Archive builds disable compiler indexing. Optimization, both CPU architectures,
+channel conditions, signing, dSYMs and deployment serialization are preserved.
+The runner checks for 40 GB of free disk space before building and after the job's
+build and deployment commands exit. Set `TELEGRAM_MIN_FREE_GB` to override that
+threshold. Under disk pressure it removes rebuildable caches from older inactive
+channels first, then from the active channel if needed. The build output and
+pending symbol uploads are retained.
+
+On a runner with compilation-cache support, set the CI variable
+`TELEGRAM_COMPILATION_CACHE=YES` to trial Xcode compilation caching with diagnostic
+remarks. `NO` explicitly disables it; leaving it unset preserves the toolchain's
+default. Compare a baseline, a repeated build and a small source change before
+enabling it permanently. The normal pipeline does not opt into this setting.
+
+`TELEGRAM_BUILD_ROOT` optionally relocates the `build-<channel>` directories; its
+default is the user's home directory. This is also used by isolated script tests.
+It does not relax the machine-wide build lock.
+
+Run the focused checks without deploying:
+
+```
+python3 tools/tests/ci-build/test_incremental.py
+python3 tools/tests/telegram-api-generation/test_generation.py
+python3 tools/tests/ci-build/xcode.py
+```
+
+The first suite exercises cache hits, dependency invalidation, missing outputs,
+generation failures, source/header synchronization, all release channel arguments
+and packaging failures using temporary fixtures. The Xcode smoke test runs the
+actual archive script against a small unsigned universal app, checking its channel
+condition and dSYM with default settings and with compilation caching enabled.
+It does not replace validation of a signed Telegram archive on the release runner.
+
+Version numbers are bumped manually at release time, not per build: run
+`tools/bump_build_number.sh Telegram-Mac/Info.plist` to increment `CFBundleVersion`, then
+`tools/sync_share_version.sh Telegram-Mac/Info.plist TelegramShare/Info.plist` so the share
+extension matches (App Store validation requires it). These used to run from a build phase on the
+`Telegram` target, which rewrote `Info.plist` on every build and so made every incremental build
+re-package and re-link the app.
+
 ## Localized strings
 
 `Telegram-Mac/en.lproj/Localizable.strings` is UTF-16; keep it that way when editing.
@@ -214,11 +357,13 @@ The Swift packages can be tested on their own without building the app, for exam
 
 ```
 cd packages/WalletEngine && swift test
-
+cd packages/LoomNative && swift build
 ```
 
 ## Troubleshooting
 
+- **"Bad CPU type in executable" while building tde2e** on Apple Silicon: install
+  Rosetta 2 (`softwareupdate --install-rosetta --agree-to-license`).
 - **CMake complains about `cmake_minimum_required`**: export
   `CMAKE_POLICY_VERSION_MINIMUM=3.5` before running `configure_frameworks.sh`.
 - **clang error about `lifetimebound` in abseil** while building webrtc: run
@@ -255,3 +400,33 @@ cd packages/WalletEngine && swift test
   imported modules must be listed in
   `submodules/telegram-ios/submodules/TelegramCore/Package.swift`; add the missing
   dependencies there.
+
+## If you want to develop a fork
+
+1. Build the app first, as above.
+2. Obtain your own [API ID](https://core.telegram.org/api/obtaining_api_id). The built-in
+   `apiId` is rate-limited and must not be used for anything but verifying binaries.
+3. Put your `apiId`, `apiHash`, `bundleId` and `teamId` into
+   `packages/ApiCredentials/Sources/ApiCredentials/Config.swift`.
+4. Search the project for `ru.keepcoder.Telegram` and `6N38VWS5BX` and replace them with
+   your bundle identifier and team (project settings, entitlements, app group).
+5. Replace or remove `SFEED_URL`, `DSA_PEM_FILE` and `APPCENTER_SECRET` in the xcconfig
+   files. They point at Telegram's Sparkle update feeds and AppCenter crash collection.
+6. Follow the rules in the README's "Forking" section: do not call the fork Telegram and
+   do not reuse the logo.
+7. Questions: open an issue at https://github.com/macosswift/telegram/issues/new.
+
+## Performance labs and CI releases
+
+Performance labs remain available in Debug builds. PerfLab implementation, NetworkLab and feature lab entry points are compiled only with `DEBUG`; CI archives use Release for every distribution channel.
+
+Before deployment, `buildbox/verify-build.sh` runs `buildbox/verify-no-labs.py` against the built app. It rejects lab-named artifacts and lab symbols or launch markers in every Mach-O binary, including embedded frameworks and extensions. Debug metadata is removed from a temporary inspection copy so excluded source-file references do not cause false positives; the signed app is untouched. A failed check prevents deployment. Keep this check in place when changing lab code or build flags.
+
+Run its native fixture checks with `python3 -m unittest discover -s buildbox -p 'test_verify_no_labs.py' -v`. These exercise clean, contaminated, stripped and nested binaries. They do not replace verification of the actual CI archive.
+
+`buildbox/verify-build.sh` also runs `buildbox/verify-x86_64-loading.py`, because nobody can launch builds on macOS 10.13 or 10.14. It reads the x86_64 slice of every executable, library and framework in the app. It fails the build when one of them:
+- requires a macOS newer than 10.13;
+- loads a library from `/usr/lib/swift` without weak linking (that folder only exists from macOS 10.14.4);
+- needs an `@rpath` library that dyld on macOS 10.13 would not find in the app, including the libraries those load.
+
+`buildbox/thin-app.sh` runs the same check before and after it makes the x86_64-only app. Run its fixture checks with `python3 -m unittest discover -s buildbox -p 'test_verify_x86_64_loading.py' -v`.

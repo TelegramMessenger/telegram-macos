@@ -30,23 +30,16 @@ func fieldButtonSlots(v, old) {
 
 func shownButtonIds(buttons) = map(filter(buttons, button => button.state == "shown"), button => button.id)
 
-func fieldButtonUpdate(old, next, animate, waiting, ticket) {
+func fieldButtonUpdate(old, next, animate, ticket) {
     let ids = map(next.buttons, button => button.id)
-    let visible = shownButtonIds(next.buttons)
-    let previous = shownButtonIds(old.buttons)
-    let changed = animate && sort(visible) != sort(previous)
-    let pending = filter(old.buttons, button => button.state == "gone" && indexOf(ids, button.id) < 0)
-    let leaving = changed ? filter(old.buttons, button => button.state == "shown" && indexOf(ids, button.id) < 0) : []
-    let gone = map(leaving, button => [...button, "state": "gone", "ticket": ticket])
-    return [...next, "buttons": next.buttons + pending + gone, "anim": changed || (waiting && old.anim),
-        "departure": count(gone) > 0 ? ticket : (waiting ? old.departure : nil)]
+    let changed = animate && sort(shownButtonIds(next.buttons)) != sort(shownButtonIds(old.buttons))
+    let leaving = filter(old.buttons, button => indexOf(ids, button.id) < 0 && (button.state == "gone" || (changed && button.state == "shown")))
+    return [...next, "buttons": next.buttons + map(leaving, button => button.state == "gone" ? button : [...button, "state": "gone", "ticket": ticket]),
+        "anim": changed || old.anim, "ticket": changed ? ticket : old.ticket]
 }
 
-func fieldButtonExpiry(old, ticket) {
-    let buttons = filter(old.buttons, button => button.state != "gone" || button.ticket > ticket)
-    return count(buttons) == count(old.buttons) ? old : old.departure > ticket ? [...old, "buttons": buttons]
-        : [...old, "buttons": buttons, "anim": false, "departure": nil]
-}
+func fieldButtonExpiry(old, ticket) = [...old, "anim": old.anim && old.ticket > ticket,
+    "buttons": filter(old.buttons, button => button.state != "gone" || button.ticket > ticket)]
 
 func fieldButtonOrder() = ["shortcuts", "keyboard", "mute", "gift", "suggestPost", "scheduled", "secretTimer"]
 func fieldButtonRect(x, y, height) = [x, y + (40 - height) / 2, 40, height]

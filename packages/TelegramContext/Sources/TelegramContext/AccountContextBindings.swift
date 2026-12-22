@@ -2,7 +2,7 @@ import Foundation
 import Postbox
 import TelegramCore
 #if !SHARE
-import LoomAppKit
+import LoomUI
 #endif
 
 public struct CachedSearchMessages : Equatable {

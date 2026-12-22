@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import LoomAppKit; import Foundation
+import FoundationUtils
 import PlatformServices
 import TelegramTheme
 import TelegramContext
@@ -10,11 +10,11 @@ import LoomUI
 public final class ChatDictationEnhanceLoom: NSObject {
     public let screen: ChatInputPartScreen
     var onEnhance: (() -> Void)?
-    var onStyles: ((NSEvent) -> Void)?
+    var onStyles: ((PlatformInputEvent) -> Void)?
     public var placement: ((NSRect, CGFloat, NSSize, CGFloat, Bool) -> NSRect)?
     public var fieldGap: CGFloat = 0
-    public var anchor: ((NSView) -> CGFloat?)?
-    private(set) var accentColor: NSColor = .systemBlue
+    public var anchor: ((PlatformHost) -> CGFloat?)?
+    private(set) var accentColor: PlatformColor = .accent
     private var pill = LoomRecord()
     var isWorking: Bool { pill["working"] == .bool(true) }
     private var flowing: Bool { pill["hideAfter"]?.asDouble != nil }
@@ -27,7 +27,7 @@ public final class ChatDictationEnhanceLoom: NSObject {
         screen.role = "dictation.enhance"
         screen.onEvent = { [weak self] name, _ in
             guard let self, !isWorking else { return }
-            if name == "partStyles", let onStyles, let event = self.screen.menuEvent ?? Platform.current.input.nativeEvent {
+            if name == "partStyles", let onStyles, let event = self.screen.menuEvent ?? Platform.current.input.currentEvent {
                 onStyles(event)
             } else if name == "partEnhance" || name == "partStyles" {
                 onEnhance?()
@@ -38,12 +38,12 @@ public final class ChatDictationEnhanceLoom: NSObject {
 
     var handlerKey: NSObject { self }
 
-    var surfaceWindow: NSWindow? { screen.presenter?.view.window }
+    var surfaceWindow: Window? { screen.presenter?.view.window as? Window }
 
     private weak var host: ChatInputView?
     public private(set) var frameInContainer: NSRect = .zero
 
-    public var flowContainer: NSView? {
+    public var flowContainer: PlatformHost? {
         screen.standaloneView?.superview ?? (screen.isAttached ? host?.view : nil)
     }
 
@@ -72,7 +72,7 @@ public final class ChatDictationEnhanceLoom: NSObject {
 
     var isMouseInside: Bool {
         guard let window = surfaceWindow, let rect = windowRect() else { return false }
-        return rect.contains(window.mouseLocationOutsideOfEventStream)
+        return rect.contains(window.pointerLocation)
     }
 
     func containsWindowPoint(_ point: NSPoint) -> Bool { windowRect()?.contains(point) ?? false }
@@ -104,7 +104,7 @@ public final class ChatDictationEnhanceLoom: NSObject {
 
     func startWorking() { push("work") }
 
-    public func flow(into target: NSRect?) -> CFTimeInterval {
+    public func flow(into target: NSRect?) -> TimeInterval {
         guard flowContainer != nil, let target, target.width > 0, target.height > 0 else {
             remove(animated: true)
             return 0

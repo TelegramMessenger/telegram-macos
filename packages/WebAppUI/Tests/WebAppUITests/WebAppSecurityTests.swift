@@ -622,6 +622,18 @@ final class WebAppSecurityTests: XCTestCase {
         XCTAssertEqual(context.evaluateScript("received.req_id")?.toString(), "\"); throw 1; (\"")
     }
 
+    func testATokenReadShowsItsReason() throws {
+        let keychain = TestKeychain()
+        let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
+        try store.set(Data("token".utf8), accountId: 1, botId: 10, accessGranted: true)
+        let start = keychain.operations.count
+        XCTAssertEqual(try store.read(accountId: 1, botId: 10, accessGranted: true, reason: "access Example Bot"), Data("token".utf8))
+        XCTAssertEqual(try store.read(accountId: 1, botId: 10, accessGranted: true), Data("token".utf8))
+        let contexts = keychain.operations[start...].filter { $0.kind == "read" }.map { $0.query[kSecUseAuthenticationContext as String] as? LAContext }
+        XCTAssertEqual(contexts.map { $0?.localizedReason }, ["access Example Bot", nil])
+        XCTAssertEqual(contexts.first??.interactionNotAllowed, false)
+    }
+
     func testLegacyImportAuthenticatesOutsideTheLockWithOneContext() throws {
         let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy", dataProtection: true)

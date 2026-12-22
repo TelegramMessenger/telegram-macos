@@ -8,19 +8,19 @@ test "Empty editor takes shortcuts in the existing action order" {
     expect(element("tool-sizes").frame.x < element("done").frame.x)
 
     handle("windowShortcut", args: ["rotate", false])
-    expectCall("app.canvas", args: ["rotate"], count: 1)
+    expectCall("imageCanvas.perform", args: ["rotate"], count: 1)
     handle("windowShortcut", args: ["draw", false])
-    expectCall("app.canvas", args: ["openDraw"], count: 1)
+    expectCall("imageCanvas.perform", args: ["openDraw"], count: 1)
     handle("windowShortcut", args: ["delete", false])
-    expectCall("app.canvas", args: ["deleteSelectedImage"], count: 1)
+    expectCall("imageCanvas.perform", args: ["deleteSelectedImage"], count: 1)
     handle("windowShortcut", args: ["undo", false])
-    expectCall("app.canvas", args: ["undo"], count: 1)
+    expectCall("imageCanvas.perform", args: ["undo"], count: 1)
     handle("windowShortcut", args: ["redo", true])
-    expectCall("app.canvas", args: ["redo"], count: 1)
+    expectCall("imageCanvas.perform", args: ["redo"], count: 1)
     handle("windowShortcut", args: ["copy", false])
-    expectCall("app.canvas", args: ["copy"], count: 1)
+    expectCall("imageCanvas.perform", args: ["copy"], count: 1)
     handle("windowShortcut", args: ["paste", false])
-    expectCall("app.canvas", args: ["paste"], count: 1)
+    expectCall("imageCanvas.perform", args: ["paste"], count: 1)
     expectCall("ui.pass", count: 0)
 }
 
@@ -44,14 +44,14 @@ test "Single drawing with a fixed crop keeps its title and tool order" {
     expect(element("tool-sizes").frame.x < element("tool-cutout").frame.x)
     expect(element("tool-cutout").frame.x < element("done").frame.x)
     handle("windowShortcut", args: ["draw", false])
-    expectCall("app.canvas", args: ["openDraw"], count: 1)
+    expectCall("imageCanvas.perform", args: ["openDraw"], count: 1)
     tap("tool-sizes")
     expectCall("ui.menu", count: 0)
-    expectCall("app.canvas", args: [["setDimensions": "none"]], count: 0)
+    expectCall("imageCanvas.perform", args: [["setDimensions": "none"]], count: 0)
     tap("tool-cutout")
-    expectCall("app.canvas", args: ["openCutout"], count: 1)
+    expectCall("imageCanvas.perform", args: ["openCutout"], count: 1)
     tap("done")
-    expectCall("app.canvas", args: ["save"], count: 1)
+    expectCall("imageCanvas.perform", args: ["save"], count: 1)
 }
 
 test "Child editor passes every shortcut and restores the long RTL title" {
@@ -77,13 +77,13 @@ test "Child editor passes every shortcut and restores the long RTL title" {
     handle("windowShortcut", args: ["copy", false])
     handle("windowShortcut", args: ["paste", false])
     expectCall("ui.pass", args: [], count: 7)
-    expectCall("app.canvas", args: ["rotate"], count: 0)
-    expectCall("app.canvas", args: ["openDraw"], count: 0)
-    expectCall("app.canvas", args: ["deleteSelectedImage"], count: 0)
-    expectCall("app.canvas", args: ["undo"], count: 0)
-    expectCall("app.canvas", args: ["redo"], count: 0)
-    expectCall("app.canvas", args: ["copy"], count: 0)
-    expectCall("app.canvas", args: ["paste"], count: 0)
+    expectCall("imageCanvas.perform", args: ["rotate"], count: 0)
+    expectCall("imageCanvas.perform", args: ["openDraw"], count: 0)
+    expectCall("imageCanvas.perform", args: ["deleteSelectedImage"], count: 0)
+    expectCall("imageCanvas.perform", args: ["undo"], count: 0)
+    expectCall("imageCanvas.perform", args: ["redo"], count: 0)
+    expectCall("imageCanvas.perform", args: ["copy"], count: 0)
+    expectCall("imageCanvas.perform", args: ["paste"], count: 0)
 
     set(data: [
         "elementsHidden": false,
@@ -101,20 +101,20 @@ test "Child editor passes every shortcut and restores the long RTL title" {
     expect(element("done").text == "اختيار صورة جديدة للملف الشخصي مع اسم طويل جدًا")
     expect(element("tool-sizes").frame.x < element("tool-cutout").frame.x)
     handle("windowShortcut", args: ["copy", false])
-    expectCall("app.canvas", args: ["copy"], count: 1)
+    expectCall("imageCanvas.perform", args: ["copy"], count: 1)
     handle("windowShortcut", args: ["paste", false])
-    expectCall("app.canvas", args: ["paste"], count: 1)
+    expectCall("imageCanvas.perform", args: ["paste"], count: 1)
     tap("tool-sizes")
-    expectCall("app.canvas", args: [["setDimensions": "none"]], count: 1)
+    expectCall("imageCanvas.perform", args: [["setDimensions": "none"]], count: 1)
 }
 
 test "Unknown shortcuts and shifted undo pass through" {
     handle("windowShortcut", args: ["unknown", false])
     handle("windowShortcut", args: ["undo", true])
     expectCall("ui.pass", args: [], count: 2)
-    expectCall("app.canvas", args: ["undo"], count: 0)
+    expectCall("imageCanvas.perform", args: ["undo"], count: 0)
     handle("windowShortcut", args: ["redo", true])
-    expectCall("app.canvas", args: ["redo"], count: 1)
+    expectCall("imageCanvas.perform", args: ["redo"], count: 1)
 }
 
 test "Closing editor still takes shortcuts and an empty title uses Done" {
@@ -144,19 +144,19 @@ test "Closing editor still takes shortcuts and an empty title uses Done" {
     handle("windowShortcut", args: ["copy", false])
     handle("windowShortcut", args: ["paste", false])
     expectCall("ui.pass", count: 0)
-    expectCall("app.canvas", args: ["rotate"], count: 0)
-    expectCall("app.canvas", args: ["openDraw"], count: 0)
-    expectCall("app.canvas", args: ["deleteSelectedImage"], count: 0)
-    expectCall("app.canvas", args: ["undo"], count: 0)
-    expectCall("app.canvas", args: ["redo"], count: 0)
-    expectCall("app.canvas", args: ["copy"], count: 0)
-    expectCall("app.canvas", args: ["paste"], count: 0)
+    expectCall("imageCanvas.perform", args: ["rotate"], count: 0)
+    expectCall("imageCanvas.perform", args: ["openDraw"], count: 0)
+    expectCall("imageCanvas.perform", args: ["deleteSelectedImage"], count: 0)
+    expectCall("imageCanvas.perform", args: ["undo"], count: 0)
+    expectCall("imageCanvas.perform", args: ["redo"], count: 0)
+    expectCall("imageCanvas.perform", args: ["copy"], count: 0)
+    expectCall("imageCanvas.perform", args: ["paste"], count: 0)
 }
 
 test "Rotate steps the orientation clockwise and back to the original" {
     set(data: ["orientation": "down"])
     handle("rotate")
-    expectCall("app.canvas", args: ["rotate"], count: 1)
+    expectCall("imageCanvas.perform", args: ["rotate"], count: 1)
 }
 
 test "The modal fills the window less 80 pt across and 160 pt down" {
@@ -168,5 +168,17 @@ test "The modal fills the window less 80 pt across and 160 pt down" {
 test "Rotation from left restores the original orientation" {
     handle("canvasStatus", args: [["ready": true, "orientation": "left", "elementsHidden": false]])
     handle("rotate")
-    expectCall("app.canvas", args: ["rotate"], count: 1)
+    expectCall("imageCanvas.perform", args: ["rotate"], count: 1)
+}
+
+test "Save returns the exported file once" {
+    handle("saveResult", args: ["file:///tmp/edited%20photo.jpg"])
+    handle("close")
+    expectCall("ui.done", args: ["file:///tmp/edited%20photo.jpg"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "Cut-out returns the transparent file" {
+    handle("cutoutApplied", args: ["file:///tmp/cutout.png"])
+    expectCall("ui.done", args: ["file:///tmp/cutout.png"], count: 1)
 }

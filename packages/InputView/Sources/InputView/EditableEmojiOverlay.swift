@@ -8,7 +8,7 @@ public protocol InputEmojiLayerAttachment: AnyObject {
     var attachmentLayer: CALayer { get }
     var renderSize: CGSize { get }
 
-    func hosted(in view: NSView?)
+    func hosted(in view: PlatformHost?)
     func setRenderFrame(_ frame: CGRect)
 }
 
@@ -44,9 +44,7 @@ final class EditableEmojiOverlay {
     private var attachments: [String: any InputEmojiLayerAttachment] = [:]
     private var attachmentOrder: [String] = []
 
-    var emojiAttachments: [any InputEmojiLayerAttachment] {
-        attachmentOrder.compactMap { attachments[$0] }
-    }
+    var emojiAttachments: [any InputEmojiLayerAttachment] { attachmentOrder.compactMap { attachments[$0] } }
 
     init(editorMount: LoomHostFramedControl) {
         let document = EditableInputEmojiPresentation.document ?? Document(nodes: [Node(kind: .spacer)])

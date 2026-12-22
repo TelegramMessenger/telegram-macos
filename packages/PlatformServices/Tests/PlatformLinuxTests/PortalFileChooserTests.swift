@@ -78,6 +78,59 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertEqual(filter(mixed)?.rules, [.glob("*.[pP][nN][gG]"), .glob("*.[mM][pP]4")])
     }
 
+    func testExtensionsUseTheSameLiteralSuffixesForOpenAndSave() {
+        let extensions = [".", "a/b", "bad\0ext", "*", ".png", "PNG", ".tar.gz"]
+        let picker = open(PlatformOpenPanelRequest(allowedFileExtensions: extensions), "t")
+        XCTAssertEqual(filter(picker)?.name, "*.png, *.tar.gz")
+        XCTAssertEqual(filter(picker)?.rules, [.glob("*.[pP][nN][gG]"), .glob("*.[tT][aA][rR].[gG][zZ]")])
+        for (name, expected) in ["photo": "photo.png", "photo.PNG": "photo.PNG", "archive.tar.gz": "archive.tar.gz"] {
+            let request = save(PlatformSavePanelRequest(nameFieldStringValue: name, allowedFileExtensions: extensions), "t")
+            XCTAssertEqual(request.options["current_name"], .string(expected))
+            XCTAssertEqual(request.options["filters"], picker.options["filters"])
+        }
+        let invalid = save(PlatformSavePanelRequest(nameFieldStringValue: "photo", allowedFileExtensions: ["", "../bad"]), "t")
+        XCTAssertEqual(invalid.options["current_name"], .string("photo"))
+        XCTAssertNil(invalid.options["filters"])
+    }
+
+    func testFiltersPreserveDistinctUnicodeSuffixes() throws {
+        let extensions = [".é", "É", "e\u{301}", "é", "é.tar", "é.TAR", "É.tar"]
+        let expectedGlobs = ["*.é", "*.É", "*.e\u{301}", "*.é.[tT][aA][rR]", "*.É.[tT][aA][rR]"]
+        let picker = open(PlatformOpenPanelRequest(allowedFileExtensions: extensions), "t")
+        let existingName = save(PlatformSavePanelRequest(nameFieldStringValue: "archive.É.TAR", allowedFileExtensions: extensions), "t")
+        let newName = save(PlatformSavePanelRequest(nameFieldStringValue: "archive", allowedFileExtensions: extensions), "t")
+
+        for request in [picker, existingName, newName] {
+            let fileFilter = try XCTUnwrap(filter(request))
+            XCTAssertEqual(Array(fileFilter.name.utf8), Array("*.é, *.É, *.e\u{301}, *.é.tar, *.É.tar".utf8))
+            let globs = fileFilter.rules.compactMap { rule -> [UInt8]? in
+                guard case let .glob(pattern) = rule else { return nil }
+                return Array(pattern.utf8)
+            }
+            XCTAssertEqual(globs, expectedGlobs.map { Array($0.utf8) })
+        }
+        XCTAssertEqual(existingName.options["current_name"], .string("archive.É.TAR"))
+        XCTAssertEqual(newName.options["current_name"], .string("archive.é"))
+    }
+
+    func testInitialFolderRequiresAnAbsoluteLocalFilePath() throws {
+        for value in ["file://server/share", "file:///tmp/a%00b", "file:///tmp/a?b", "file:///tmp/a#b", "file://user@localhost/tmp"] {
+            let url = try XCTUnwrap(URL(string: value))
+            XCTAssertNil(open(PlatformOpenPanelRequest(directoryURL: url), "t").options["current_folder"], value)
+            XCTAssertNil(save(PlatformSavePanelRequest(directoryURL: url), "t").options["current_folder"], value)
+        }
+        let local = try XCTUnwrap(URL(string: "file://localhost/tmp/a%23b%2500"))
+        XCTAssertEqual(save(PlatformSavePanelRequest(directoryURL: local), "t").options["current_folder"], .path(Array("/tmp/a#b%00".utf8) + [0]))
+    }
+
+    func testEmbeddedNulDoesNotReachPortalStrings() {
+        let request = open(PlatformOpenPanelRequest(message: "Pick\0file", prompt: "Use\0_it"), "open")
+        XCTAssertEqual(request.title, "")
+        XCTAssertNil(request.options["accept_label"])
+        let suggested = save(PlatformSavePanelRequest(nameFieldStringValue: "été\0a/b.TXT", allowedFileExtensions: ["txt"]), "save")
+        XCTAssertEqual(suggested.options["current_name"], .string("été_a_b.TXT"))
+    }
+
     func testLabelsAndSuggestedNames() {
         let labelled = open(PlatformOpenPanelRequest(directoryURL: URL(string: "https://example.com/a"), message: "Pick", prompt: "Use_it"), "t")
         XCTAssertEqual(labelled.title, "Pick")

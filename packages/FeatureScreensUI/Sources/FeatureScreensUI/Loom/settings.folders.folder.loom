@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.FolderSettingsPage"
 title "ChatList.Filter.Title"
 meta done = "Navigation.Done"
 meta doneState = "doneBar"

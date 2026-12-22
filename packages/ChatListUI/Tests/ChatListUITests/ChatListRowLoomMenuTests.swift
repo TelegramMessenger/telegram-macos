@@ -120,7 +120,7 @@ final class ChatListRowLoomMenuTests: XCTestCase {
         let keyed = menu.records([ContextMenuItem("Copy", keyEquivalent: .cmdc), ContextMenuItem("Info", removeTail: false, overrideWidth: 240)])?.asList
         XCTAssertEqual(keyed.map { $0.map { field($0, "key") } }, [.string("⌘C"), nil])
         XCTAssertEqual(keyed.map { $0.map { field($0, "wrap") } }, [nil, .int(240)])
-        XCTAssertNil(menu.records([ContextMenuItem("Image", image: NSImage(size: NSSize(width: 18, height: 18)))]))
+        XCTAssertNil(menu.records([ContextMenuItem("Image", image: LoomImage(size: NSSize(width: 18, height: 18)))]))
         let parent = ContextMenuItem("More")
         let sub = LoomMenuHost()
         sub.items.append(ContextMenuItem("Locked", locked: true))

@@ -1,4 +1,4 @@
-import Cocoa
+import LoomAppKit; import Foundation
 import LoomCore
 import LoomUI
 import TelegramTheme
@@ -36,33 +36,17 @@ final class ChatInputLoomImageMap: LoomImageSource {
 
 enum ChatInputMetrics {
     static let inputSideInset: CGFloat = 12, inputBottomInset: CGFloat = 12
-    static let attachButtonSize: CGFloat = 40
 }
 
 public func chatInputResolvedTheme(_ chatTheme: TelegramPresentationTheme?) -> TelegramPresentationTheme { chatTheme ?? theme }
 
 func inCATransaction(animated: Bool = false, _ body: () -> Void) {
-    CATransaction.begin()
-    CATransaction.setDisableActions(!animated)
-    body()
-    CATransaction.commit()
+    withoutLayerActions(unless: animated, body)
 }
 
 func inRunLoopTransaction(_ body: () -> Void) {
-    CATransaction.setDisableActions(CATransaction.disableActions())
+    LayerBatch.joinFrame()
     body()
 }
 
 func loomD(_ value: CGFloat) -> Value { .double(Double(value)) }
-
-open class ChatInputHostedView: LoomNativeControl {
-    public var view: NSView
-    public let followsAncestorMotion: Bool
-    public init(_ view: NSView, followsAncestors: Bool = false) {
-        self.view = view
-        followsAncestorMotion = followsAncestors
-    }
-    public var followsAncestorOpacity: Bool { followsAncestorMotion }
-    open func frame(for rect: CGRect) -> CGRect { rect }
-    open func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-}

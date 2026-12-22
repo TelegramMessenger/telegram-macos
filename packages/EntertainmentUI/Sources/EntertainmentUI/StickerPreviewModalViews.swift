@@ -10,7 +10,7 @@ import TelegramMedia
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors
 
 final class QuickPreviewImageLayer: LoomHostedLayer {
     private let image = LoomImageLoad()
@@ -61,22 +61,16 @@ final class QuickPreviewVideoLayer: LoomHostedLayer {
 public enum QuickPreviewPlayback {
     public static func present(_ source: QuickPreviewSource, window: Window, context: any AccountContextProtocol, initial seed: QuickPreviewTarget? = nil, tracksPress: Bool = true) -> Bool {
         guard window.isKeyWindow,
-              let initial = seed ?? source.previewTarget(atWindowPoint: window.mouseLocationOutsideOfEventStream),
-              let environment = (context as? LoomUIContextProviding)?.loomUI else { return false }
-
-        let previewEnvironment = environment.derived {
-            var context = environment.refreshTheme()
-            context.theme.nativeFonts["quickPreviewCaption"] = .normal(30)
-            return context
-        }
+              let initial = seed ?? source.previewTarget(atWindowPoint: window.mouseLocationOutsideOfEventStream) else { return false }
         let size = NSMakeSize(min(context.window.frame.width - 50, 500), min(context.window.frame.height - 50, 500))
         let session = tracksPress ? Gesture(window: window, targetAtPointer: { [weak window] in
             guard let window else { return nil }
             return source.previewTarget(atWindowPoint: window.mouseLocationOutsideOfEventStream)
         }) : nil
         let preview = PreviewSession(context: context, media: initial.media)
-        let state: [String: Value] = ["preview": preview.descriptor, "width": .double(Double(size.width)), "height": .double(Double(size.height))]
-        guard let screen = LoomScreens.make(.bundled(id: "media.stickerpreview", bundle: .module), environment: previewEnvironment, account: context, state: state, layers: { preview.artwork(named: $0.style.image) }, onResult: { result in
+        guard let screen = LoomScreens.controller("media.stickerpreview", context: context,
+            state: ["preview": preview.descriptor, "width": .double(size.width), "height": .double(size.height)],
+            native: ["session": preview], onResult: { result in
             session?.finish(scaleToTarget: result.isTruthy)
         }) as? LoomScreenController else { return false }
 
@@ -101,16 +95,12 @@ public enum QuickPreviewPlayback {
         } else {
             style = .sheet
         }
-        current(in: window)?.close()
+        LoomModals.controllers(in: window).reversed().lazy.compactMap { $0 as? LoomScreenModal }.first { $0.screen.screenId == screen.screenId }?.close()
         let responder = window.firstResponder
         LoomScreens.present(modal, for: window, style: style)
         if tracksPress, let presentation = modal.modal { window.removeAllHandlers(for: presentation) }
         if window.firstResponder !== responder { window.makeFirstResponder(responder) }
         return true
-    }
-
-    private static func current(in window: Window) -> LoomScreenModal? {
-        LoomModals.controllers(in: window).reversed().compactMap { $0 as? LoomScreenModal }.first { $0.screen.screenId == "media.stickerpreview" }
     }
 
     private final class Gesture: NSObject {
@@ -138,7 +128,7 @@ public enum QuickPreviewPlayback {
                 let next = self.targetAtPointer().map { preview.select($0.media) } ?? .null
                 send("previewDragged", [next])
                 return .invoked
-            }, with: self, for: .leftMouseDragged, priority: .supreme)
+            }, with: self, for: .mouseDragged, priority: .supreme)
 
             window.set(mouseHandler: { [weak self] _ in
                 guard let self else { return .rejected }
@@ -149,7 +139,7 @@ public enum QuickPreviewPlayback {
                 }
                 send("previewReleased", [.bool(self.releaseRect != nil)])
                 return .invoked
-            }, with: self, for: .leftMouseUp, priority: .supreme)
+            }, with: self, for: .mouseUp, priority: .supreme)
         }
 
         func stop() { window?.removeAllHandlers(for: self) }
@@ -168,7 +158,7 @@ public enum QuickPreviewPlayback {
         }
     }
 
-    private final class PreviewSession {
+    private final class PreviewSession: LoomScreenLibrary {
         private let context: any AccountContextProtocol
         private var media: QuickPreviewMedia
         private var revision = 0
@@ -176,12 +166,22 @@ public enum QuickPreviewPlayback {
         private var picture: (name: String, layer: LoomHostedLayer)?
         private var effect: (name: String, layer: QuickPreviewAnimationLayer)?
         var activeArtwork: String? { picture?.name }
-        private(set) var descriptor: Value
+        private(set) lazy var descriptor = Self.descriptor(for: media, revision: revision)
 
         init(context: any AccountContextProtocol, media: QuickPreviewMedia) {
             self.context = context
             self.media = media
-            self.descriptor = Self.descriptor(for: media, revision: 0)
+        }
+
+        func bind(_ screen: inout LoomScreenConfiguration) {
+            screen.environment = screen.environment.map { base in
+                base.derived {
+                    var context = base.refreshTheme()
+                    context.theme.nativeFonts["quickPreviewCaption"] = .normal(30)
+                    return context
+                }
+            }
+            screen.layers = { [weak self] in self?.artwork(named: $0.style.image) }
         }
 
         func artwork(named name: String) -> LoomHostedLayer? {
@@ -294,14 +294,14 @@ public enum QuickPreviewPlayback {
 }
 
 final class QuickPreviewAnimationLayer: LoomHostedLayer {
-    typealias Load = (CGSize, Int, NSColor) -> Signal<LottieAnimation?, NoError>
+    typealias Load = (CGSize, Int, PlatformColor) -> Signal<LottieAnimation?, NoError>
 
     let layer: CALayer = SimpleLayer()
     private let subscription = MetaDisposable()
     private var source: Load
     private var size: CGSize = .zero
     private var scale = 0
-    private var textColor: NSColor?
+    private var textColor: PlatformColor?
     private var animation: LottieAnimation?
     private var player: AnimationPlayerContext?
     private var generation = 0
@@ -320,7 +320,7 @@ final class QuickPreviewAnimationLayer: LoomHostedLayer {
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
         let scale = max(1, Int(scale))
-        let tint = NSColor(cgColor: theme.color(nil, default: "text")) ?? NSColor.labelColor
+        let tint = PlatformColor(theme.color(nil, default: "text"))
         guard size.width > 0, size.height > 0, size != self.size || scale != self.scale || tint != self.textColor else { return }
         self.size = size
         self.scale = scale

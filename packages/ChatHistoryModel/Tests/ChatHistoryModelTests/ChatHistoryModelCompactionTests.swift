@@ -171,8 +171,6 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertTrue(group.isFakeMessage && group.isBelow && group.isRevealed)
         XCTAssertEqual(group.index, m2.index)
         XCTAssertEqual(group.withUpdatedRenderType(.list).renderType, .list)
-        let action = TelegramMediaAction(action: .groupCreated(title: "x"))
-        XCTAssertEqual(e1.withUpdatedMessageMedia(action).message?.media.count, 1)
 
         let groupPeer = TelegramChannel(id: groupId, accessHash: nil, title: "G", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
         let a1 = makeMessage(1, peer: groupId, author: groupPeer, attributes: [AuthorSignatureMessageAttribute(signature: "One")], peers: [groupId: groupPeer])

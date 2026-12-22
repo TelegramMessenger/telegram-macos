@@ -1,3 +1,4 @@
+import Colors
 import Cocoa
 import LoomCore
 import LoomUI
@@ -28,7 +29,7 @@ private final class NewsRefreshDropLayer: LoomHostedLayer {
     private var context: AnimationPlayerContext?
     private var size = CGSize.zero
     private var scale: CGFloat = 0
-    private var tint = NSColor.clear
+    private var tint = PlatformColor.clear
     private var playable = false
     private var playbackRevision = 0
 
@@ -38,7 +39,7 @@ private final class NewsRefreshDropLayer: LoomHostedLayer {
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme loomTheme: LoomTheme) {
-        let tint = element.style.foreground.flatMap { NSColor(cgColor: loomTheme.color($0, default: "accent")) } ?? theme.colors.accent
+        let tint = element.style.foreground.flatMap { PlatformColor(loomTheme.color($0, default: "accent")) } ?? theme.colors.accent
         guard self.size != size || self.scale != scale || self.tint != tint else {
             return
         }

@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 import ChatHistoryModel
 import LoomCore
 import LoomUI
@@ -40,7 +40,7 @@ enum ChatLoomDrawnNewsPreview {
         let wp = WPLayoutPresentation(text: chat.bubble(isIncoming, false).text,
                                       activity: chat.webPreviewActivity(context.peerNameColors, message: message, account: context.account, bubbled: false),
                                       link: chat.bubble(isIncoming, false).link, selectText: chat.bubble(isIncoming, false).selectText,
-                                      ivIcon: chat.instantPageIcon(isIncoming, false, presentation: presentation), renderType: .list,
+                                      renderType: .list,
                                       pattern: chat.webPreviewPattern(message))
         let mayCopy = !message.isCopyProtected(cachedData: interaction.presentation.cachedData)
         let layout = WPArticleLayout(with: preview.content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wp,

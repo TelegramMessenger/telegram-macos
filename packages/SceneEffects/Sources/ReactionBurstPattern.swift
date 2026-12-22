@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 public struct ReactionBurstPattern {
     public struct Sample {

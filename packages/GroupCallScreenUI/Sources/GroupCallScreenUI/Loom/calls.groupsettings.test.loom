@@ -79,6 +79,22 @@ test "the push-to-talk shortcut joins the modifier, the keys in capitals and the
     expect(contains(element("shortcut").text, "⌥SPACE"))
 }
 
+test "interrupted shortcut recording keeps the previous binding and allows a retry" {
+    scenario("pushToTalk")
+    tap("shortcutButton")
+    expect(editingShortcut)
+    handle("shortcutRecorded", args: [nil])
+    expect(!editingShortcut)
+    expectCall("ui.publish", count: 1)
+    expect(contains(element("shortcut").text, "⌥SPACE"))
+
+    tap("shortcutButton")
+    expectCall("ui.publish", args: [["recordShortcut"]], count: 2)
+    handle("shortcutRecorded", args: [["modifier": "⌘", "keys": ["k"], "mouse": []]])
+    expect(!editingShortcut)
+    expectCall("ui.publish", args: [["saveShortcut", "⌘K"]], count: 1)
+}
+
 test "a recorded shortcut is saved with the text the old Swift code stored" {
     handle("shortcutRecorded", args: [["modifier": "⌘", "keys": ["k"], "mouse": [3]]])
     expectCall("ui.publish", args: [["saveShortcut", "⌘K + MOUSE3"]], count: 1)

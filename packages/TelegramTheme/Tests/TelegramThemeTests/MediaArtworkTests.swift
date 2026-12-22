@@ -1,10 +1,10 @@
-import AppKit
+import Colors; import AppKit
 import TelegramTheme
 import XCTest
 
 final class MediaArtworkTests: XCTestCase {
     func testTwoPassPreviewAndFittedFrame() throws {
-        let source = try XCTUnwrap(avatarBackdropImage(size: CGSize(width: 226, height: 127), letters: [], colors: (.red, .blue), scale: 1))
+        let source = try XCTUnwrap(avatarBackdropImage(size: CGSize(width: 226, height: 127), letters: [], colors: (PlatformColor(0xff0000), PlatformColor(0x0000ff)), scale: 1))
         let preview = TelegramThemeInk.preview
         let tiny = try XCTUnwrap(preview.bitmap(source, state: ["width": .int(source.width), "height": .int(source.height), "coarse": .bool(true)]))
         XCTAssertEqual(tiny.width, 10)

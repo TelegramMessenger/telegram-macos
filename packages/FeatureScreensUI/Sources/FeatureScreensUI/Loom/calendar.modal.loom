@@ -1,8 +1,11 @@
 import dates from "./calendar.month.loom"
 import messages
 import ui
+import app
 import time
 
+requires account
+meta host = "FeatureScreensUI.CalendarClock"
 title "MessageCalendar.Title"
 meta presentation = "modal"
 meta width = 380
@@ -14,6 +17,7 @@ meta titleState = "heading"
 meta rightButton = "selectButton"
 
 state peerId = ""
+state appLocale = ["language": "en"] from app.locale()
 state dialogWidth = 380
 state showHeader = true
 state earliest = nil
@@ -115,8 +119,8 @@ func historyDays() {
 
 component HistoryCalendar() {
     let active = dates.dayParts(month)
-    let title = formatDate(month + 43200, ["pattern": "LLLL yyyy", "calendar": "gregorian"])
-    let weekdays = dates.weekdaySymbols()
+    let title = dates.capitalizedName(formatDate(month + 43200, ["pattern": "LLLL yyyy", "calendar": "gregorian"], appLocale.language))
+    let weekdays = dates.weekdaySymbols(appLocale.language)
     let first = firstAllowed()
     let last = lastAllowed()
     let firstMonth = dates.dayParts(first).monthStart
@@ -198,7 +202,7 @@ if chatDateCalendar == 1 && month != nil {
 Surface(role: "page") {
     ScrollView {
         VStack(spacing: 0, alignment: .leading) {
-            let grid = dates.grid(displayYear, displayMonth, now)
+            let grid = dates.grid(displayYear, displayMonth, now, appLocale.language)
             let canStepBack = dates.previous(displayYear, displayMonth, grid?.today, modalOptions) != nil
             let canStepForward = dates.next(displayYear, displayMonth, grid?.today, modalOptions) != nil
             let width = cellWidth()
@@ -282,10 +286,10 @@ on step(forward) {
         emit("navigateDate", time.dayStart(target.year, target.month, 1))
         return
     }
-    let grid = dates.grid(displayYear, displayMonth, now)
+    let grid = dates.grid(displayYear, displayMonth, now, appLocale.language)
     let target = forward ? dates.next(displayYear, displayMonth, grid?.today, modalOptions) : dates.previous(displayYear, displayMonth, grid?.today, modalOptions)
     if target != nil {
-        let targetGrid = dates.grid(target.year, target.month, now)
+        let targetGrid = dates.grid(target.year, target.month, now, appLocale.language)
         if targetGrid != nil && count(targetGrid.days) > 0 {
             transitionDirection = forward ? "pushFromRight" : "pushFromLeft"
             displayYear = target.year
@@ -306,10 +310,10 @@ on key(name) {
 }
 
 on yearPicked(year) {
-    let grid = dates.grid(displayYear, displayMonth, now)
+    let grid = dates.grid(displayYear, displayMonth, now, appLocale.language)
     let request = dates.yearRequest(year, displayMonth, grid?.today, modalOptions)
     if request != nil {
-        let targetGrid = dates.grid(request.year, request.month, now)
+        let targetGrid = dates.grid(request.year, request.month, now, appLocale.language)
         let target = dates.yearSelection(request, selectedDayNumber, targetGrid?.days, grid.today, nil)
         if target != nil {
             transitionDirection = "pushFromRight"

@@ -1,4 +1,4 @@
-import XCTest
+import Colors; import XCTest
 import Cocoa
 import WidgetSandbox
 import TwidgetRenderer
@@ -18,7 +18,7 @@ final class WidgetTextSelectionWindowTests: NovaTestCase {
             _ = NSApplication.shared
             state = HTMLBubbleState(html: WidgetTextSelectionWindowTests.html, outgoing: false, engine: .twidget, selfContained: true)
             state.isWidgetMessage = true
-            let appearance = HTMLBubbleAppearance(key: "selection-test", css: "", dark: true, incoming: true, textSelectionColor: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+            let appearance = HTMLBubbleAppearance(key: "selection-test", css: "", dark: true, incoming: true, textSelectionColor: PlatformColor(red: 1, green: 0, blue: 0, alpha: 1))
             feed = try WidgetFeedFixture(state: state, appearance: appearance, height: 600, window: { $0.appearance = NSAppearance(named: .darkAqua) })
             renderer = try feed.settledRenderer(state)
         }

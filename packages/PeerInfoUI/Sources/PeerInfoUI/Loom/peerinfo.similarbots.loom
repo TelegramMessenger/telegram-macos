@@ -1,4 +1,7 @@
 title "PeerMedia.SimilarBots"
+requires account, peerId
+meta host = "PeerInfoUI.RecommendationPage"
+meta analyticsPeer = "peerId"
 meta analytics = "peer_info.media.similar_bots"
 meta background = "clear"
 meta ready = "data"

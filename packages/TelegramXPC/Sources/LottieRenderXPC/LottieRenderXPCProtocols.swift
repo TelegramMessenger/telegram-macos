@@ -21,8 +21,6 @@ public typealias LottieRenderXPCInterface = LottieRenderLimits
 extension LottieRenderLimits {
     public static let bundleName = "LottieRenderService.xpc"
     public static let instanceLimitReached: Int64 = -1
-    public static let maximumKeyPathLength = 1024
-    public static let renderWatchdog: TimeInterval = 8.0
     public static let boardSlots = 4096
     public static let boardSlotBusy: UInt32 = 1
     public static let boardSlotIdle: UInt32 = 0

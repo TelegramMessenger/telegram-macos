@@ -127,10 +127,13 @@ final class NotificationPresentationTests: XCTestCase {
             (.messages([own], .root, nil), me.id, false),
             (.messages([incoming], .root, nil), other.id, true),
             (.messages([scheduled], .root, nil), me.id, true),
+            (.reaction(scheduled, me, .builtin("👍"), 0, nil, nil), me.id, false),
         ] as [(NotificationListener.Source, PeerId, Bool)] {
             XCTAssertEqual(source.sender(of: source.messages[0])?.id, sender)
             XCTAssertEqual(source.shouldNotify(source.messages[0], accountPeerId: me.id), notifies)
         }
+        XCTAssertTrue(NotificationListener.Source.messages([scheduled], .root, nil).isScheduledDelivery(scheduled))
+        XCTAssertFalse(NotificationListener.Source.reaction(scheduled, other, .builtin("👍"), 0, nil, nil).isScheduledDelivery(scheduled))
     }
 
     func testHiddenPreviewsNeverBuildMessageReactionOrThreadText() {

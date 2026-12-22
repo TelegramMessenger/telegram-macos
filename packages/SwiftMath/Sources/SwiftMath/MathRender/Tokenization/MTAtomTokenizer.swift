@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 /// Tokenizes MTMathAtom lists into breakable elements
 class MTAtomTokenizer {
@@ -113,16 +112,16 @@ class MTAtomTokenizer {
             return tokenizeAccent(atom as! MTAccent, prevAtom: prevAtom, atomIndex: atomIndex, allAtoms: allAtoms)
 
         case .underline:
-            return tokenizeUnderline(atom as! MTUnderLine)
+            return tokenizeDisplay(atom) { $0.makeUnderline(atom as? MTUnderLine) }
 
         case .overline:
-            return tokenizeOverline(atom as! MTOverLine)
+            return tokenizeDisplay(atom) { $0.makeOverline(atom as? MTOverLine) }
 
         case .table:
-            return tokenizeTable(atom as! MTMathTable)
+            return tokenizeDisplay(atom, maxWidth: maxWidth, penalty: MTBreakPenalty.moderate) { $0.makeTable(atom as? MTMathTable) }
 
         case .inner:
-            return tokenizeInner(atom as! MTInner)
+            return tokenizeDisplay(atom, indivisible: false) { $0.makeLeftRight(atom as? MTInner) }
 
         case .space:
             return tokenizeSpace(atom)
@@ -156,7 +155,7 @@ class MTAtomTokenizer {
         let descent = font.fontSize * 0.2
         let height = ascent + descent
 
-        // Determine break rules using Unicode word boundary detection
+        // Determine break rules
         var isBreakBefore = true
         var isBreakAfter = true
         var penaltyBefore = MTBreakPenalty.good
@@ -190,16 +189,6 @@ class MTAtomTokenizer {
                         isBreakBefore = false
                         penaltyBefore = MTBreakPenalty.never
                     }
-                } else if prevAtom.fontStyle == .roman {
-                    let prevText = prevAtom.nucleus
-                    if !prevText.isEmpty && !text.isEmpty {
-                        // Use Unicode word boundary detection
-                        if !hasWordBoundaryBetween(prevText, and: text) {
-                            // No word boundary = we're in the middle of a word
-                            isBreakBefore = false
-                            penaltyBefore = MTBreakPenalty.never
-                        }
-                    }
                 }
             }
 
@@ -212,16 +201,6 @@ class MTAtomTokenizer {
                     if text.last?.isLetter == true {
                         isBreakAfter = false
                         penaltyAfter = MTBreakPenalty.never
-                    }
-                } else if nextAtom.fontStyle == .roman {
-                    let nextText = nextAtom.nucleus
-                    if !text.isEmpty && !nextText.isEmpty {
-                        // Use Unicode word boundary detection
-                        if !hasWordBoundaryBetween(text, and: nextText) {
-                            // No word boundary = next atom is part of same word
-                            isBreakAfter = false
-                            penaltyAfter = MTBreakPenalty.never
-                        }
                     }
                 }
             }
@@ -240,8 +219,6 @@ class MTAtomTokenizer {
             groupId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
-            color: nil,
-            backgroundColor: nil,
             indivisible: false
         )
     }
@@ -251,11 +228,6 @@ class MTAtomTokenizer {
     private func tokenizeMultiCharText(_ atom: MTMathAtom, prevElements: [MTBreakableElement], atomIndex: Int, allAtoms: [MTMathAtom]) -> [MTBreakableElement] {
         let text = atom.nucleus
         guard text.count > 1 else { return [] }
-
-        let debugTokenization = !"".isEmpty  // Enable to debug text tokenization
-        if debugTokenization {
-            print("\n=== Tokenizing multi-char text: '\(text)' ===")
-        }
 
         var charElements: [MTBreakableElement] = []
         let characters = Array(text)
@@ -295,14 +267,8 @@ class MTAtomTokenizer {
                 groupId: nil,
                 originalAtom: atom,
                 indexRange: atom.indexRange,
-                color: nil,
-                backgroundColor: nil,
                 indivisible: false
             )
-
-            if debugTokenization {
-                print("  [\(charIndex)] '\(charString)' breakBefore=\(isBreakBefore) breakAfter=\(isBreakAfter) penaltyBefore=\(penaltyBefore) penaltyAfter=\(penaltyAfter) width=\(width)")
-            }
 
             charElements.append(element)
         }
@@ -425,8 +391,6 @@ class MTAtomTokenizer {
         return (isBreakBefore, isBreakAfter, penaltyBefore, penaltyAfter)
     }
 
-    // MARK: - Word Boundary Detection
-
     /// Determines if a character is a CJK (Chinese, Japanese, Korean) character
     /// CJK characters can break between each other even though they are technically "letters"
     private func isCJKCharacter(_ char: Character) -> Bool {
@@ -440,39 +404,6 @@ class MTAtomTokenizer {
                (value >= 0x3040 && value <= 0x309F) ||   // Hiragana (Japanese)
                (value >= 0x30A0 && value <= 0x30FF) ||   // Katakana (Japanese)
                (value >= 0xAC00 && value <= 0xD7AF)      // Hangul Syllables (Korean)
-    }
-
-    /// Determines if there's a word boundary between two text fragments
-    /// Combines Unicode word segmentation with special handling for contractions and hyphenated words
-    private func hasWordBoundaryBetween(_ text1: String, and text2: String) -> Bool {
-        // RULE 1: Check for apostrophes and hyphens between letters (contractions and hyphenated words)
-        // These should NOT be treated as word boundaries even though Unicode does
-        if let lastChar1 = text1.last, let firstChar2 = text2.first {
-            // Pattern: letter + apostrophe|hyphen + letter → NOT a word boundary
-            if lastChar1.isLetter && (firstChar2 == "'" || firstChar2 == "-") {
-                return false  // Don't break before apostrophe/hyphen
-            }
-            if (lastChar1 == "'" || lastChar1 == "-") && firstChar2.isLetter {
-                return false  // Don't break after apostrophe/hyphen
-            }
-        }
-
-        // RULE 2: Use Unicode word boundary detection for everything else
-        // This properly handles:
-        // - International text (café, naïve, etc.)
-        // - Various Unicode whitespace characters
-        // - Em-dashes, ellipses, and other Unicode punctuation
-        // - Complex scripts (Thai, Japanese, etc.)
-        let combined = text1 + text2
-        let junctionIndex = text1.endIndex
-
-        var wordBoundaries: Set<String.Index> = []
-        combined.enumerateSubstrings(in: combined.startIndex..<combined.endIndex, options: .byWords) { _, substringRange, _, _ in
-            wordBoundaries.insert(substringRange.lowerBound)
-            wordBoundaries.insert(substringRange.upperBound)
-        }
-
-        return wordBoundaries.contains(junctionIndex)
     }
 
     // MARK: - Punctuation Classification
@@ -611,8 +542,6 @@ class MTAtomTokenizer {
             groupId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
-            color: nil,
-            backgroundColor: nil,
             indivisible: isInvisibleSeparator
         )
     }
@@ -638,8 +567,6 @@ class MTAtomTokenizer {
             groupId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
-            color: nil,
-            backgroundColor: nil,
             indivisible: false
         )
     }
@@ -663,8 +590,6 @@ class MTAtomTokenizer {
             groupId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
-            color: nil,
-            backgroundColor: nil,
             indivisible: false
         )
     }
@@ -702,8 +627,6 @@ class MTAtomTokenizer {
             groupId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
-            color: nil,
-            backgroundColor: nil,
             indivisible: false
         )
     }
@@ -731,8 +654,6 @@ class MTAtomTokenizer {
                 groupId: groupId,
                 originalAtom: baseElement.originalAtom,
                 indexRange: baseElement.indexRange,
-                color: baseElement.color,
-                backgroundColor: baseElement.backgroundColor,
                 indivisible: baseElement.indivisible
             )
             elements.append(modifiedBase)
@@ -754,8 +675,6 @@ class MTAtomTokenizer {
                     groupId: groupId,
                     originalAtom: atom,
                     indexRange: atom.indexRange,
-                    color: nil,
-                    backgroundColor: nil,
                     indivisible: true
                 )
                 elements.append(scriptElement)
@@ -778,8 +697,6 @@ class MTAtomTokenizer {
                     groupId: groupId,
                     originalAtom: atom,
                     indexRange: atom.indexRange,
-                    color: nil,
-                    backgroundColor: nil,
                     indivisible: true
                 )
                 elements.append(scriptElement)
@@ -809,8 +726,6 @@ class MTAtomTokenizer {
             groupId: nil,
             originalAtom: fraction,
             indexRange: fraction.indexRange,
-            color: nil,
-            backgroundColor: nil,
             indivisible: true  // Fractions are atomic
         )
     }
@@ -840,8 +755,6 @@ class MTAtomTokenizer {
             groupId: nil,
             originalAtom: radical,
             indexRange: radical.indexRange,
-            color: nil,
-            backgroundColor: nil,
             indivisible: true  // Radicals are atomic
         )
     }
@@ -917,8 +830,6 @@ class MTAtomTokenizer {
             groupId: nil,
             originalAtom: op,
             indexRange: op.indexRange,
-            color: nil,
-            backgroundColor: nil,
             indivisible: true
         )
     }
@@ -971,8 +882,6 @@ class MTAtomTokenizer {
             groupId: nil,
             originalAtom: accent,
             indexRange: accent.indexRange,
-            color: nil,
-            backgroundColor: nil,
             indivisible: true
         )
     }
@@ -998,55 +907,15 @@ class MTAtomTokenizer {
         return false
     }
 
-    private func tokenizeUnderline(_ underline: MTUnderLine) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
-        guard let display = typesetter.makeUnderline(underline) else { return nil }
-
-        return MTBreakableElement(
-            content: .display(display),
-            width: display.width,
-            height: display.ascent + display.descent,
-            ascent: display.ascent,
-            descent: display.descent,
-            isBreakBefore: true,
-            isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.good,
-            penaltyAfter: MTBreakPenalty.good,
-            groupId: nil,
-            originalAtom: underline,
-            indexRange: underline.indexRange,
-            color: nil,
-            backgroundColor: nil,
-            indivisible: true
-        )
-    }
-
-    private func tokenizeOverline(_ overline: MTOverLine) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
-        guard let display = typesetter.makeOverline(overline) else { return nil }
-
-        return MTBreakableElement(
-            content: .display(display),
-            width: display.width,
-            height: display.ascent + display.descent,
-            ascent: display.ascent,
-            descent: display.descent,
-            isBreakBefore: true,
-            isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.good,
-            penaltyAfter: MTBreakPenalty.good,
-            groupId: nil,
-            originalAtom: overline,
-            indexRange: overline.indexRange,
-            color: nil,
-            backgroundColor: nil,
-            indivisible: true
-        )
-    }
-
-    private func tokenizeTable(_ table: MTMathTable) -> MTBreakableElement? {
+    private func tokenizeDisplay(
+        _ atom: MTMathAtom,
+        maxWidth: CGFloat = 0,
+        penalty: Int = MTBreakPenalty.good,
+        indivisible: Bool = true,
+        makeDisplay: (MTTypesetter) -> MTDisplay?
+    ) -> MTBreakableElement? {
         let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false, maxWidth: maxWidth)
-        guard let display = typesetter.makeTable(table) else { return nil }
+        guard let display = makeDisplay(typesetter) else { return nil }
 
         return MTBreakableElement(
             content: .display(display),
@@ -1056,37 +925,12 @@ class MTAtomTokenizer {
             descent: display.descent,
             isBreakBefore: true,
             isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.moderate,
-            penaltyAfter: MTBreakPenalty.moderate,
+            penaltyBefore: penalty,
+            penaltyAfter: penalty,
             groupId: nil,
-            originalAtom: table,
-            indexRange: table.indexRange,
-            color: nil,
-            backgroundColor: nil,
-            indivisible: true
-        )
-    }
-
-    private func tokenizeInner(_ inner: MTInner) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
-        guard let display = typesetter.makeLeftRight(inner) else { return nil }
-
-        return MTBreakableElement(
-            content: .display(display),
-            width: display.width,
-            height: display.ascent + display.descent,
-            ascent: display.ascent,
-            descent: display.descent,
-            isBreakBefore: true,
-            isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.good,
-            penaltyAfter: MTBreakPenalty.good,
-            groupId: nil,
-            originalAtom: inner,
-            indexRange: inner.indexRange,
-            color: nil,
-            backgroundColor: nil,
-            indivisible: false
+            originalAtom: atom,
+            indexRange: atom.indexRange,
+            indivisible: indivisible
         )
     }
 
@@ -1108,8 +952,6 @@ class MTAtomTokenizer {
             groupId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange,
-            color: nil,
-            backgroundColor: nil,
             indivisible: true
         )
     }

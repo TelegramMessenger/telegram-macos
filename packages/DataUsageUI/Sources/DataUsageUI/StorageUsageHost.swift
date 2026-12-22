@@ -1,6 +1,5 @@
 import AppAnalytics
-import Foundation
-import LoomGeometry
+import Cocoa
 import InputDataUI
 import LoomCore
 import LoomAppKit; import FoundationUtils
@@ -14,47 +13,50 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
-final class StorageUsageScope {
+final class StorageUsageScope: LoomScreenLibrary {
     let sessionKey: ObjectIdentifier, peerId: PeerId?, parentKey: ObjectIdentifier?, tag: String?
     init(sessionKey: ObjectIdentifier, peerId: PeerId? = nil, parentKey: ObjectIdentifier? = nil, tag: String? = nil) {
         (self.sessionKey, self.peerId, self.parentKey, self.tag) = (sessionKey, peerId, parentKey, tag)
     }
 }
 
-final class StorageUsagePager {
-    private let context: any AccountContextProtocol
-    weak var outer: LoomScreenController?
+final class StorageUsagePager: LoomBoundLibrary {
+    private let context: any AccountContextProtocol, peerId: PeerId?, parentKey: ObjectIdentifier?
+    private weak var outer: LoomScreenController?
+    private(set) var scope: StorageUsageScope?
     private var pages: [String: LoomScreenController] = [:], shownPages: [String: Int] = [:]
 
-    init(context: any AccountContextProtocol) { self.context = context }
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        (self.context, self.peerId, self.parentKey) = (context, arguments.native("peerId"), arguments.native("parentSessionKey"))
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) { screen.media = { [weak self] in self?.media($0, $1) } }
+
+    func attach(_ screen: LoomScreenController) {
+        outer = screen
+        scope = StorageUsageScope(sessionKey: ObjectIdentifier(screen), peerId: peerId, parentKey: parentKey)
+    }
 
     func media(_ element: Element, _: @escaping (Value) -> Void) -> LoomNativeControl? {
         let prefix = "storageUsage:page:"
         guard element.style.image.hasPrefix(prefix), let outer else { return nil }
         let tab = String(element.style.image.dropFirst(prefix.count))
-        guard ["peers", "media", "files", "music", "voice"].contains(tab), let page = page(for: tab, outer: outer) else { return nil }
+        guard ["peers", "media", "files", "music", "voice"].contains(tab) else { return nil }
+        if pages[tab] == nil {
+            var native: [String: Any] = ["scope": StorageUsageScope(sessionKey: ObjectIdentifier(outer), tag: tab == "peers" ? nil : tab), "tab": tab]
+            if tab != "peers" { native["bridge"] = StorageUsageMediaBridge(context: context, tag: tab) }
+            guard let page = LoomScreens.controller(tab == "peers" ? "storage.chats" : "storage.medialist", context: context, native: native) as? LoomScreenController else { return nil }
+            page.isEmbeddedPage = true; page.scrollElasticity = .none
+            page.pageExternalScroll = { [weak outer, weak page] event in
+                guard let outer, let page else { return false }
+                return StorageUsageSegmentsControl.handOff(event, page: page, outer: outer)
+            }
+            pages[tab] = page
+        }
+        guard let page = pages[tab] else { return nil }
         if !page.isLoaded() { page.loadViewIfNeeded(CGRect(origin: .zero, size: element.frame.size)) }
         return StorageUsageSegmentsControl(page: page, shown: { [weak self] shown in self?.setShown(tab, shown) })
-    }
-
-    private func page(for tab: String, outer: LoomScreenController) -> LoomScreenController? {
-        if let page = pages[tab] { return page }
-        let native: [String: Any] = ["sessionKey": ObjectIdentifier(outer), "tag": tab]
-        guard let page = LoomScreens.controller(tab == "peers" ? "storage.chats" : "storage.medialist", context: context, native: native) as? LoomScreenController else { return nil }
-        page.isEmbeddedPage = true; page.scrollElasticity = .none
-        page.pageExternalScroll = { [weak outer, weak page] event in
-            guard let outer, let page else { return false }
-            let topInset: CGFloat = 64
-            guard let view = outer.loomView, let pane = view.element(id: "segments") else { return false }
-            let top = view.absoluteFrame(pane).minY, inner = page.pageOffset.y
-            if top <= topInset + 0.5 || inner > 0 {
-                guard Platform.current.input.scrollingDeltaY(for: event) > 0, inner <= 0 else { return false }
-                outer.pageScroll(toY: outer.pageOffset.y + top - topInset); outer.pageScrollWheel(with: event); return true
-            }
-            outer.pageScrollWheel(with: event); return true
-        }
-        pages[tab] = page
-        return page
     }
 
     private func setShown(_ tab: String, _ shown: Bool) {
@@ -66,8 +68,8 @@ final class StorageUsagePager {
     }
 }
 
-final class StorageUsageMediaBridge {
-    let images: LoomMediaImages
+final class StorageUsageMediaBridge: LoomScreenLibrary {
+    private let images: LoomMediaImages
     private let context: any AccountContextProtocol, tag: String
     private var messages: [String: Message] = [:], thumbnails: Set<String> = []
 
@@ -76,7 +78,9 @@ final class StorageUsageMediaBridge {
         self.images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
     }
 
-    func layer(for element: Element) -> (any LoomHostedLayer)? {
+    func bind(_ screen: inout LoomScreenConfiguration) { (screen.layers, screen.images) = ({ [weak self] in self?.layer(for: $0) }, images) }
+
+    private func layer(for element: Element) -> (any LoomHostedLayer)? {
         let prefix = "storage-video:"
         guard element.style.image.hasPrefix(prefix), let message = messages[String(element.style.image.dropFirst(prefix.count))],
               let file = message.anyMedia as? TelegramMediaFile, file.isInstantVideo else { return nil }
@@ -128,17 +132,27 @@ final class StorageUsageMediaBridge {
 }
 
 private final class StorageUsageSegmentsControl: LoomNativePlaybackControl {
+    private static let topInset: CGFloat = 64
     private let page: LoomScreenController, shown: (Bool) -> Void
     private var playable = false
-    lazy var view = page.view
+    var view: NSView { page.view }
     var playsInBackgroundWindow: Bool { true }
     init(page: LoomScreenController, shown: @escaping (Bool) -> Void) { (self.page, self.shown) = (page, shown) }
     deinit { if playable { shown(false) } }
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
     func setPlayable(_ playable: Bool) { guard playable != self.playable else { return }; self.playable = playable; shown(playable) }
+    static func handOff(_ event: NSEvent, page: LoomScreenController, outer: LoomScreenController) -> Bool {
+        guard let view = outer.loomView, let pane = view.element(id: "segments") else { return false }
+        let top = view.absoluteFrame(pane).minY, inner = page.pageOffset.y
+        if top <= topInset + 0.5 || inner > 0 {
+            guard event.scrollingDeltaY > 0, inner <= 0 else { return false }
+            outer.pageScroll(toY: outer.pageOffset.y + top - topInset); outer.pageScrollWheel(with: event); return true
+        }
+        outer.pageScrollWheel(with: event); return true
+    }
 }
 private final class StorageUsageInstantVideo: LoomHostedLayer {
-    let layer = LoomLayerHostSlot(plane: .content, name: "storageVideo").layer, playsMedia = true, playbackVisibleAncestorID: String?
+    let layer = CALayer(), playsMedia = true, playbackVisibleAncestorID: String?
     private let player = GIFPlayer(), disposable = MetaDisposable()
     private let thumbnail: Signal<ImageDataTransformation, NoError>
     private var playable = false, data: AVGifData?, size: CGSize = .zero
@@ -178,7 +192,7 @@ public enum StorageUsageLoomImages {
         var images: [String: () -> CGImage?] = [:]
         for (category, id) in loomIds {
             images["icon.storageUsage.particle." + id] = { StorageUsageResources.particle(for: category) }
-            images["icon.storageUsage.check." + id] = { generateChatGroupToggleSelected(foregroundColor: .init(rgb: category.colorRGB), backgroundColor: .white) }
+            images["icon.storageUsage.check." + id] = { generateChatGroupToggleSelected(foregroundColor: category.color, backgroundColor: .white) }
         }
         images["icon.storageUsage.privateChats"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredPrivate).precomposed(flipVertical: true))) }
         images["icon.storageUsage.groups"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredGroup).precomposed(flipVertical: true))) }

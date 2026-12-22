@@ -3,7 +3,6 @@ import SwiftSignalKit
 import TelegramCore
 import HLSPlayback
 import MediaDecodeXPC
-import CoreMedia
 
 final class VideoCaptionsAudioSource {
     struct HLS {
@@ -99,15 +98,16 @@ final class VideoCaptionsAudioSource {
     }
 
     private func read(range: Range<Double>, cancellation: Cancellation) -> [Float]? {
+        guard let window = VideoCaptionAudioWindow(range) else { return nil }
         if let hls = self.hls, !self.isLocal(cancellation: cancellation) {
-            return self.read(hls: hls, range: range, cancellation: cancellation)
+            return self.read(hls: hls, window: window, cancellation: cancellation)
         }
         guard let size = self.file.media.size else {
             return nil
         }
         return decodeAudio(size: size, read: { bytes in
             return self.bytes(self.file, size: size, range: bytes, cancellation: cancellation)
-        }, range: range, isCancelled: {
+        }, window: window, isCancelled: {
             return cancellation.isCancelled
         })
     }
@@ -127,13 +127,13 @@ final class VideoCaptionsAudioSource {
         return result.value ?? false
     }
 
-    private func read(hls: HLS, range: Range<Double>, cancellation: Cancellation) -> [Float]? {
+    private func read(hls: HLS, window: VideoCaptionAudioWindow, cancellation: Cancellation) -> [Float]? {
         guard let size = hls.file.media.size, let playlist = self.playlist(hls: hls, cancellation: cancellation) else {
             return nil
         }
         var result: [Float]?
-        let count = Int(((range.upperBound - range.lowerBound) * 16000.0).rounded())
-        for segment in playlist.segments where segment.end > range.lowerBound && segment.start < range.upperBound {
+        for segment in playlist.segments {
+            guard let part = window.segment(start: segment.start, end: segment.end) else { continue }
             if cancellation.isCancelled {
                 return nil
             }
@@ -143,19 +143,17 @@ final class VideoCaptionsAudioSource {
             }
             let data = header + body
 
-            let segmentRange = max(range.lowerBound, segment.start - 1.0) ..< min(range.upperBound, segment.end + 1.0)
-            guard !segmentRange.isEmpty, let samples = decodeAudio(size: Int64(data.count), read: { bytes in
+            guard let samples = decodeAudio(size: Int64(data.count), read: { bytes in
                 return data.subdata(in: (data.startIndex + Int(bytes.lowerBound)) ..< (data.startIndex + Int(bytes.upperBound)))
-            }, range: segmentRange, isCancelled: {
+            }, window: part, isCancelled: {
                 return cancellation.isCancelled
             }) else {
                 continue
             }
-            var combined = result ?? [Float](repeating: 0.0, count: count)
+            var combined = result ?? [Float](repeating: 0.0, count: window.sampleRange.count)
             result = nil
-            let offset = Int(((segmentRange.lowerBound - range.lowerBound) * 16000.0).rounded())
-            for index in 0 ..< samples.count where offset + index < count {
-                combined[offset + index] += samples[index]
+            for (index, sample) in zip(part.sampleRange, samples) {
+                combined[index] += sample
             }
             result = combined
         }
@@ -254,8 +252,8 @@ private final class CaptionRangeInput: NSObject, MediaDecodeInputXPC {
 }
 
 private extension VideoCaptionsAudioSource {
-    func decodeAudio(size: Int64, read: @escaping (Range<Int64>) -> Data?, range: Range<Double>, isCancelled: () -> Bool) -> [Float]? {
-        guard size > 0, !range.isEmpty, range.upperBound - range.lowerBound <= 91 else { return nil }
+    func decodeAudio(size: Int64, read: @escaping (Range<Int64>) -> Data?, window: VideoCaptionAudioWindow, isCancelled: () -> Bool) -> [Float]? {
+        guard size > 0 else { return nil }
         let input = CaptionRangeInput(size: size, bytes: read)
         let opened = Box<MediaDecodeStream>()
         let ready = DispatchSemaphore(value: 0)
@@ -271,12 +269,13 @@ private extension VideoCaptionsAudioSource {
         }
         guard wait(ready), let stream = opened.value else { return nil }
         defer { stream.close() }
-        if range.lowerBound > 0.2 {
+        if let seconds = window.seekSeconds {
             let sought = DispatchSemaphore(value: 0)
-            stream.seek(to: CMTime(seconds: range.lowerBound - 0.2, preferredTimescale: 16000)) { _ in sought.signal() }
+            stream.seek(toSeconds: seconds, preferredTimescale: VideoCaptionAudioWindow.timescale) { _ in sought.signal() }
             guard wait(sought) else { return nil }
         }
-        var samples = [Float](repeating: 0, count: Int(((range.upperBound - range.lowerBound) * 16000).rounded()))
+        var samples = [Float](repeating: 0, count: window.sampleRange.count)
+        var mixer = VideoCaptionPCM(window: window)
         var found = false
         for _ in 0 ..< 32768 {
             let box = Box<MediaDecodeAudioFrame>()
@@ -287,10 +286,11 @@ private extension VideoCaptionsAudioSource {
             }
             guard wait(pending) else { return nil }
             guard let frame = box.value else { break }
-            let pts = frame.pts.seconds
+            let pts = frame.presentationTimeSeconds
             guard pts.isFinite, frame.format == .int16 else { return nil }
-            if pts >= range.upperBound { break }
-            if VideoCaptionPCM.mix(frame.data, channels: frame.channels, sampleCount: frame.sampleCount, sampleRate: frame.sampleRate, pts: pts, start: range.lowerBound, into: &samples) {
+            if pts >= window.range.upperBound { break }
+            if mixer.mix(frame.data, channels: frame.channels, sampleCount: frame.sampleCount, sampleRate: frame.sampleRate, pts: pts,
+                         start: window.origin, into: &samples) {
                 found = true
             }
         }

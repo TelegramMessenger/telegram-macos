@@ -1,3 +1,4 @@
+import LottieFrameStorage
 import Compression
 import Accelerate
 import Postbox

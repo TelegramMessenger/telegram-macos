@@ -4,7 +4,7 @@ import InputDataUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
-import LoomAppKit
+import LoomUI
 
 private var forumControllerOriginKey: UInt8 = 0
 

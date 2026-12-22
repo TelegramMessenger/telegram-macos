@@ -1,14 +1,8 @@
-import AppKit
+import CoreGraphics
+import Foundation
 
-public func isolatedIcnsImage(_ data: Data, identity: String?, pixels: Int, size: NSSize) -> CGImage? {
-    if let chunk = icnsRepresentation(data, pixels: pixels), let image = NSImage(isolatedData: chunk, sourceIdentity: identity.map { "\($0):\(pixels)" })?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-        return image
-    }
-    guard let icon = NSImage(isolatedData: data, sourceIdentity: identity),
-          let representation = icon.bestRepresentation(for: NSRect(origin: .zero, size: size), context: nil, hints: nil) else { return nil }
-    let image = NSImage(size: size)
-    image.addRepresentation(representation)
-    return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+public func isolatedIcnsImage(_ data: Data, identity: String?, pixels: Int) -> CGImage? {
+    icnsRepresentation(data, pixels: pixels).flatMap { isolatedCGImage(data: $0, sourceIdentity: identity.map { "\($0):\(pixels)" }) } ?? isolatedCGImage(data: data, sourceIdentity: identity)
 }
 
 func icnsRepresentation(_ data: Data, pixels: Int) -> Data? {

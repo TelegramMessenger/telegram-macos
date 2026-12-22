@@ -71,7 +71,6 @@ public enum TransactionCause: UInt8, Hashable {
     case remainder
     case pageOlder
     case pageNewer
-    case fillHole
     case theme
     case width
     case scale

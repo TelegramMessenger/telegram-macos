@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices
 import ChatCore
 import TelegramMedia
 import FoundationUtils
@@ -12,32 +12,10 @@ import InputTextView
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors
+import Colors
 import UniqueGiftBackground
 
 public enum ChatLoomDrawnWebpageMedia {
-    public struct Placement {
-        public let position: CGPoint
-        public let size: CGFloat
-
-        public init(_ position: CGPoint, _ size: CGFloat) {
-            self.position = position
-            self.size = size
-        }
-    }
-
-    public static let placements: [Placement] = [
-        Placement(CGPoint(x: 176.0, y: 13.0), 38.0),
-        Placement(CGPoint(x: 51.0, y: 45.0), 58.0),
-        Placement(CGPoint(x: 349.0, y: 36.0), 58.0),
-        Placement(CGPoint(x: 132.0, y: 64.0), 46.0),
-        Placement(CGPoint(x: 241.0, y: 64.0), 54.0),
-        Placement(CGPoint(x: 68.0, y: 121.0), 44.0),
-        Placement(CGPoint(x: 178.0, y: 122.0), 47.0),
-        Placement(CGPoint(x: 315.0, y: 122.0), 47.0),
-    ]
-
-    public static let patternRenderSize = NSMakeSize(64, 64)
     public static let adSettingsWidth: CGFloat = 30
     public static let giftCornerRadius: CGFloat = 10
     public static let giftNodeOffset: CGFloat = -28
@@ -46,24 +24,12 @@ public enum ChatLoomDrawnWebpageMedia {
     private static let icons = ChatLoomDrawnCache<String, CGImage>(limit: 32)
     private static var giftSources: [ObjectIdentifier: UniqueGiftLoomImages] = [:]
 
-    public static func patternFrame(_ placement: Placement, start: CGPoint) -> CGRect {
-        let itemSize = CGSize(width: placement.size / 3.0, height: placement.size / 3.0)
-        return CGRect(origin: CGPoint(x: start.x - placement.position.x / 3.0 - itemSize.width * 0.5, y: start.y + placement.position.y / 3.0 - itemSize.height * 0.5), size: itemSize)
-    }
-
-    public static func patternAlpha(_ placement: Placement) -> CGFloat {
-        let fraction = min(1.0, max(0.0, abs(placement.position.x) / 400.0))
-        return CGFloat(Float(0.3) * Float(1.0 - fraction))
-    }
-
-    public static func patternElements(_ id: String, fileId: Int64, start: CGPoint, color: NSColor, context: any AccountContextProtocol) -> [ChatLoomDrawnElement] {
-        let name = patternName(fileId: fileId, color: color, context: context)
-        return placements.enumerated().map { index, placement in
-            var element = ChatLoomDrawnElement.source("\(id)\(index)", name, patternFrame(placement, start: start), mode: "stretch")
-            element.alpha = patternAlpha(placement)
-            element.overlay = true
-            return element
-        }
+    public static func patternElement(_ id: String, fileId: Int64, start: CGPoint, color: PlatformColor, context: any AccountContextProtocol) -> ChatLoomDrawnElement {
+        var element = ChatLoomDrawnElement.source(id, patternName(fileId: fileId, context: context), CGRect(origin: start, size: .zero), mode: "stretch")
+        element.custom = "wpPattern"
+        element.color = color
+        element.overlay = true
+        return element
     }
 
     public static func isDefaultStatusPack(_ reference: StickerPackReference?) -> Bool {
@@ -73,24 +39,22 @@ public enum ChatLoomDrawnWebpageMedia {
         return reference == .iconStatusEmoji
     }
 
-    public static func patternName(fileId: Int64, color: NSColor, context: any AccountContextProtocol) -> String {
-        let name = "\(ChatLoomDrawnWebpage.imagePrefix)emoji:\(fileId):\(color.argb)"
+    public static func patternName(fileId: Int64, context: any AccountContextProtocol) -> String {
+        let name = "\(ChatLoomDrawnWebpage.imagePrefix)emoji:\(fileId)"
         if ChatLoomDrawnWebpage.entry(name) != nil { return name }
         let account = context.account
         let files = context.inlinePacksContext.load(fileId: fileId)
         return ChatLoomDrawnWebpage.store(name, .custom({ _, scale, deliver in
-            let size = ChatLoomDrawnWebpageMedia.patternRenderSize
             let signal = files |> filter { $0 != nil } |> take(1) |> mapToSignal { file -> Signal<CGImage?, NoError> in
                 guard let file else { return .single(nil) }
-                return ChatLoomDrawnWebpageMedia.emojiImage(file, account: account, size: size, scale: scale, textColor: color)
-                    |> map { image in image.flatMap { ChatLoomDrawnWebpageMedia.multiply($0, color) } }
+                return ChatLoomDrawnWebpageMedia.emojiImage(file, account: account, size: CGSize(width: 64, height: 64), scale: scale, textColor: .white)
             }
             let disposable = signal.start(next: { image in deliver(image, true) })
             return { disposable.dispose() }
         }))
     }
 
-    public static func emojiImage(_ file: TelegramMediaFile, account: Account, size: NSSize, scale: CGFloat, textColor: NSColor, tint: NSColor? = nil) -> Signal<CGImage?, NoError> {
+    public static func emojiImage(_ file: TelegramMediaFile, account: Account, size: NSSize, scale: CGFloat, textColor: PlatformColor, tint: PlatformColor? = nil) -> Signal<CGImage?, NoError> {
         let aspectSize = file.dimensions?.size.aspectFitted(size) ?? size
         let reference: FileMediaReference
         if let pack = file.stickerReference ?? file.emojiReference {
@@ -98,11 +62,11 @@ public enum ChatLoomDrawnWebpageMedia {
         } else {
             reference = .standalone(media: file)
         }
-        var fill: NSColor?
+        var fill: PlatformColor?
         if isDefaultStatusPack(file.emojiReference) { fill = theme.colors.accent }
         if file.paintToText { fill = textColor }
         if let tint { fill = tint }
-        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: aspectSize, boundingSize: size, emptyColor: fill.map { .fill($0) }, scale: scale)
+        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: aspectSize, boundingSize: size, emptyColor: fill.map { .fill($0.cgColor) }, scale: scale)
         let data: Signal<ImageDataTransformation, NoError>
         if file.mimeType == "image/webp" {
             data = chatMessageSticker(postbox: account.postbox, file: reference, small: aspectSize.width <= 5, scale: scale, fetched: true)
@@ -115,33 +79,9 @@ public enum ChatLoomDrawnWebpageMedia {
         }
     }
 
-    public static func multiply(_ image: CGImage, _ color: NSColor) -> CGImage? {
-        guard let rgb = color.usingColorSpace(.sRGB) else { return image }
-        let width = image.width
-        let height = image.height
-        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        guard let drawn = context.makeImage()?.dataProvider?.data as Data?, drawn.count == width * height * 4 else { return nil }
-        var pixels = [UInt8](drawn)
-        let factors = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent].map { Float(max(0, min(1, $0))) }
-        var table = [UInt8](repeating: 0, count: 1024)
-        for channel in 0 ..< 4 {
-            for value in 0 ..< 256 {
-                table[channel * 256 + value] = UInt8((Float(value) * factors[channel]).rounded())
-            }
-        }
-        for index in 0 ..< width * height * 4 {
-            pixels[index] = table[(index & 3) << 8 | Int(pixels[index])]
-        }
-        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-    }
-
-    public static func whatThisLayout(_ color: NSColor) -> TelegramTextLayout {
+    public static func whatThisLayout(_ color: PlatformColor) -> TelegramTextLayout {
         whatThisLayouts.value("\(color.argb)|\(System.backingScale)") {
-            TelegramTextLayout(LoomCoreTextBackend.Label(L.chat.adWhatThis, font: .normal(.small), color: color), alignment: .center)
+            TelegramTextLayout(LoomCoreTextBackend.Label(L.chat.adWhatThis, font: .normal(.small), color: color.cgColor), alignment: .center)
         }
     }
 
@@ -230,7 +170,7 @@ public enum ChatLoomDrawnWebpageMedia {
         }))
     }
 
-    public static let giftPressScale: CGFloat = ChatLoomDrawnRowChrome.buttonPressScale
+    public static let giftPressScale: CGFloat = 1.03
 
     public static func giftElement(backdrop: (String, CGRect)?, media: CGRect, token: String, still: String? = nil) -> ChatLoomDrawnElement {
         let frame = backdrop.map { $0.1.union(media) } ?? media
@@ -259,7 +199,7 @@ public enum ChatLoomDrawnWebpageMedia {
         return (CGPoint(x: 0.5 - dx, y: 0.5 - dy), CGPoint(x: 0.5 + dx, y: 0.5 + dy))
     }
 
-    public static func wallpaperElement(_ id: String, colors: [NSColor], frame: CGRect, rotation: Int32? = nil) -> ChatLoomDrawnElement {
+    public static func wallpaperElement(_ id: String, colors: [PlatformColor], frame: CGRect, rotation: Int32? = nil) -> ChatLoomDrawnElement {
         var element = ChatLoomDrawnElement.rect(id, frame, color: .clear, radius: .cornerRadius)
         element.custom = "wpWall"
         element.extra = ["gc": .list(colors.map { .string(ChatLoomTextBubble.color($0.withAlphaComponent(1))) })]
@@ -314,7 +254,7 @@ public enum ChatLoomDrawnWebpageMedia {
 
     public static func sensitiveLayout() -> TelegramTextLayout {
         sensitiveLayouts.value("\(L.chat.sensitiveContent)|\(System.backingScale)") {
-            TelegramTextLayout(LoomCoreTextBackend.Label(L.chat.sensitiveContent, font: .medium(.text), color: NSColor.white))
+            TelegramTextLayout(LoomCoreTextBackend.Label(L.chat.sensitiveContent, font: .medium(.text), color: PlatformColor.white.cgColor))
         }
     }
 
@@ -433,7 +373,7 @@ public enum ChatLoomDrawnWebpageMedia {
         return max(0, height - (file.previewRepresentations.isEmpty ? 40 : 70))
     }
 
-    public static func photoArguments(_ image: TelegramMediaImage, size: NSSize, parameters: ChatMediaLayoutParameters?, positionFlags: CACornerMask?, grouped: Bool) -> TransformImageArguments {
+    public static func photoArguments(_ image: TelegramMediaImage, size: NSSize, parameters: ChatMediaLayoutParameters?, positionFlags: PlatformCorners?, grouped: Bool) -> TransformImageArguments {
         let corners = LoomImageOptions.chatMedia(positionFlags, bubble: parameters?.bubbleCorners(), inner: .cornerRadius)
         let dimensions = image.representationForDisplayAtSize(PixelDimensions(size))?.dimensions.size ?? size
         let blurBackground = !grouped && parameters?.fillContent != true
@@ -483,7 +423,7 @@ public enum ChatLoomDrawnWebpageMedia {
     }
 
     public static func addVideoStill(_ file: TelegramMediaFile, parameters: ChatMediaLayoutParameters, parent: Message, context: any AccountContextProtocol,
-                              rect: CGRect, position: CACornerMask?, token: String, slot: String, player: String? = nil,
+                              rect: CGRect, position: PlatformCorners?, token: String, slot: String, player: String? = nil,
                               opensInViewer: Bool = false, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem else { return false }
         let id = "wpVideoStill." + slot
@@ -571,29 +511,26 @@ public enum ChatLoomDrawnWebpageMedia {
     }
 }
 
-final class ChatLoomDrawnWebpageLiveLayer: LoomHostedLayer {
+final class ChatLoomDrawnWebpageLiveLayer: LoomHostedArtwork {
     private static let live = NSHashTable<ChatLoomDrawnWebpageLiveLayer>.weakObjects()
 
     static func pointerMoved() {
         guard live.count != 0, TelegramUtilsHooks.shared.isLite(.video) else { return }
-        for layer in live.allObjects where layer.visible { layer.updatePlayer() }
+        for layer in live.allObjects where layer.isPlayable { layer.updatePlayer() }
     }
 
-    let layer: CALayer = SimpleLayer()
     private let kind: String
     private let token: String
     private let index: Int?
     private weak var shown: WPLayout?
     private var cornersOverride: LoomImageOptions?
     private var round = false
-    private weak var hostView: NSView?
     private var surface: MediaPlayerSurface?
     private var player: MediaPlayer?
     private var file: TelegramMediaFile?
     private var corners: LoomImageOptions?
     private var protected = false
     private var size: CGSize = .zero
-    private var visible = false
     private(set) var isPlaying = false
     private let statusDisposable = MetaDisposable()
     private let playerStatusDisposable = MetaDisposable()
@@ -606,6 +543,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomHostedLayer {
         self.token = first
         self.index = parts.count == 2 ? Int(parts[1]).flatMap { $0 >= 0 ? $0 : nil } : nil
         self.round = kind == "round"
+        super.init()
         guard apply(layout) else { return nil }
         Self.live.add(self)
     }
@@ -616,6 +554,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomHostedLayer {
         self.index = index
         self.round = round
         self.cornersOverride = LoomImageOptions(radius: square ? 0 : .cornerRadius)
+        super.init()
         guard let media = item.richMedia(index),
               let file = media.media as? TelegramMediaFile, file.isVideo || file.isAnimated,
               let (parent, parameters) = ChatDrawnRowsHooks.shared.richDocumentMediaConfig(item)(file, CGSize(width: 320, height: 320), index, false) else { return nil }
@@ -631,6 +570,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomHostedLayer {
         self.cornersOverride = corners
         self.corners = corners
         file = video
+        super.init()
         let reference = FileMediaReference.standalone(media: video)
         fetchDisposable.set(freeMediaFileInteractiveFetched(context: context, fileReference: reference).start())
         statusDisposable.set((context.account.postbox.mediaBox.resourceStatus(video.resource) |> deliverOnMainQueue).start(next: { [weak self] status in
@@ -648,18 +588,11 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomHostedLayer {
         player?.pause()
     }
 
-    var playsMedia: Bool { true }
-
-    func hosted(in view: NSView?) {
-        hostView = view
-    }
-
-    func setPlayable(_ playable: Bool) {
-        visible = playable
+    override func playbackChanged() {
         updatePlayer()
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if let item = ChatLoomDrawnWebpage.trackedItem(token), let layout = item.webpageLayout, layout !== shown {
             _ = apply(layout)
         }
@@ -683,7 +616,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomHostedLayer {
     }
 
     private func updateLive(_ video: TelegramMediaFile, parent: Message, context: any AccountContextProtocol,
-                            parameters: ChatMediaLayoutParameters?, position: CACornerMask?, automatic: Bool = false, webpage: TelegramMediaWebpage? = nil) {
+                            parameters: ChatMediaLayoutParameters?, position: PlatformCorners?, automatic: Bool = false, webpage: TelegramMediaWebpage? = nil) {
         let corners = cornersOverride ?? LoomImageOptions.chatMedia(position, bubble: parameters?.bubbleCorners(), inner: .cornerRadius)
         let protected = parameters?.isProtected == true
         self.corners = corners
@@ -745,9 +678,9 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomHostedLayer {
 
     private func updatePlayer() {
         guard let player else { return }
-        var accept = visible
+        var accept = isPlayable
         if accept, TelegramUtilsHooks.shared.isLite(.video) {
-            accept = layer.containsVisiblePointer(in: hostView)
+            accept = containsPointer()
         }
         if !accept {
             if isPlaying {

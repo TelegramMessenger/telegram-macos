@@ -43,90 +43,6 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
     var out: [ExtractedDate] = []
     let nsRange = NSRange(location: 0, length: text.utf16.count)
 
-    let unitMatchers: [(String) -> RelativeUnit?] = [
-        { s in
-            let u = s
-            if u.hasPrefix("sec") || u == "s" || u == "сек" || u.hasPrefix("секунд")
-                || u.hasPrefix("soniya") || u.hasPrefix("sek") || u.hasPrefix("sekund")
-                || u.hasPrefix("сек") || u.hasPrefix("сэ") {
-                return .seconds
-            }
-            return nil
-        },
-        { s in
-            let u = s
-            if u.hasPrefix("min") || u == "m" || u == "мин" || u.hasPrefix("минут")
-                || u.hasPrefix("хв") || u.hasPrefix("хвил")
-                || u.hasPrefix("хв") || u.hasPrefix("хвіл")
-                || u.hasPrefix("daq") || u.hasPrefix("daqi") || u.hasPrefix("daqiqa")
-                || u.hasPrefix("daq")
-                || u.hasPrefix("minute") || u.hasPrefix("minutes")
-                || u.hasPrefix("minut")
-                || u.hasPrefix("minuto") || u.hasPrefix("minutos")
-                || u.hasPrefix("мiн") || u.hasPrefix("мін") {
-                return .minutes
-            }
-            return nil
-        },
-        { s in
-            let u = s
-            if u.hasPrefix("hour") || u == "h" || u.hasPrefix("hr")
-                || u.hasPrefix("час") || u.hasPrefix("годин") || u.hasPrefix("гадз")
-                || u.hasPrefix("stunde") || u.hasPrefix("std")
-                || u.hasPrefix("heure") || u.hasPrefix("heures")
-                || u.hasPrefix("hora") || u.hasPrefix("horas")
-                || u.hasPrefix("soat")
-            {
-                return .hours
-            }
-            return nil
-        },
-        { s in
-            let u = s
-            if u.hasPrefix("day") || u == "d"
-                || u == "день" || u.hasPrefix("дн") || u.hasPrefix("дня") || u.hasPrefix("дней")
-                || u.hasPrefix("днi") || u.hasPrefix("дні") || u.hasPrefix("днів")
-                || u.hasPrefix("дз") || u.hasPrefix("дзён") || u.hasPrefix("дзень")
-                || u == "tag" || u.hasPrefix("tage")
-                || u.hasPrefix("jour") || u.hasPrefix("jours")
-                || u.hasPrefix("día") || u.hasPrefix("dias") || u.hasPrefix("días")
-                || u.hasPrefix("kun")
-            {
-                return .days
-            }
-            return nil
-        },
-        { s in
-            let u = s
-            if u.hasPrefix("week") || u == "w"
-                || u.hasPrefix("нед") || u.hasPrefix("тиж")
-                || u.hasPrefix("тыд")
-                || u.hasPrefix("woche") || u.hasPrefix("wochen")
-                || u.hasPrefix("semaine") || u.hasPrefix("semaines")
-                || u.hasPrefix("semana") || u.hasPrefix("semanas")
-                || u.hasPrefix("hafta")
-            {
-                return .weeks
-            }
-            return nil
-        },
-        { s in
-            let u = s
-            if u.hasPrefix("month")
-                || u.hasPrefix("мес")
-                || u.hasPrefix("міс") || u.hasPrefix("місяц")
-                || u.hasPrefix("мес") || u.hasPrefix("месяц")
-                || u.hasPrefix("monat") || u.hasPrefix("monate")
-                || u.hasPrefix("mois")
-                || u == "mes" || u.hasPrefix("mese") || u.hasPrefix("mesi")
-                || u == "oy" || u.hasPrefix("oyl") || u == "oyda" || u == "oydan" || u == "oyga"
-            {
-                return .months
-            }
-            return nil
-        }
-    ]
-
     let prefixWords = [
         "in", "after", "within",
         "через", "спустя", "праз", "празь", "за",
@@ -141,9 +57,10 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
         .map { NSRegularExpression.escapedPattern(for: $0) }
         .joined(separator: "|")
 
-    let patternA = #"(?:\b(?:\#(escapedPrefixes))\b)\s+(\d+(?:[.,]\d+)?)\s*([[:alpha:]\p{M}\.]+)"#
+    let numericAmount = #"(\d++(?:[.,]\d++)?+)\s*"#
+    let patternA = #"(?:\b(?:\#(escapedPrefixes))\b)\s+\#(numericAmount)([[:alpha:]\p{M}.]++)(?!\w)"#
 
-    let patternB = #"(?<!\S)(\d+(?:[.,]\d+)?)\s*([[:alpha:]\p{M}]{1,12}\.?)\b"#
+    let patternB = #"(?<!\S)\#(numericAmount)([[:alpha:]\p{M}]{1,12}(?!\.[\d_])\.?)\b"#
 
     let articles = ["a", "an", "one", "einer", "eine", "einem", "un", "une", "una", "uno"]
     let escapedArticles = articles.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
@@ -190,10 +107,7 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
             .trimmingCharacters(in: CharacterSet(charactersIn: "."))
             .lowercased()
 
-        for matcher in unitMatchers {
-            if let u = matcher(t) { return u }
-        }
-        return nil
+        return relativeUnits[t]
     }
 
     func add(_ value: Double, unit: RelativeUnit, to date: Date) -> Date {
@@ -209,8 +123,8 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
         }
     }
 
-    if let regexA {
-        for m in regexA.matches(in: text, options: [], range: nsRange) {
+    for case let regex? in [regexA, regexB] {
+        for m in regex.matches(in: text, options: [], range: nsRange) {
             guard m.numberOfRanges >= 3,
                   let fullRange = Range(m.range, in: text),
                   let numRange = Range(m.range(at: 1), in: text),
@@ -219,26 +133,10 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
 
             let unitToken = String(text[unitRange])
             guard let unit = unitFromToken(unitToken) else { continue }
-
-            let date = add(number, unit: unit, to: referenceDate)
-
-            let start = text.utf16.distance(from: text.startIndex, to: fullRange.lowerBound)
-            let end   = text.utf16.distance(from: text.startIndex, to: fullRange.upperBound)
-
-            out.append(ExtractedDate(range: start..<end, date: date, format: .relative))
-        }
-    }
-
-    if let regexB {
-        for m in regexB.matches(in: text, options: [], range: nsRange) {
-            guard m.numberOfRanges >= 3,
-                  let fullRange = Range(m.range, in: text),
-                  let numRange = Range(m.range(at: 1), in: text),
-                  let unitRange = Range(m.range(at: 2), in: text),
-                  let number = parseNumber(text[numRange]) else { continue }
-
-            let unitToken = String(text[unitRange])
-            guard let unit = unitFromToken(unitToken) else { continue }
+            if unit == .days {
+                let label = text[numRange.lowerBound..<unitRange.upperBound].trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                if label == "2D" || label == "3D" { continue }
+            }
 
             let start = text.utf16.distance(from: text.startIndex, to: fullRange.lowerBound)
             let end   = text.utf16.distance(from: text.startIndex, to: fullRange.upperBound)
@@ -320,6 +218,10 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
 
             var components = Calendar.current.dateComponents([.year, .month], from: referenceDate)
             components.month! += 1
+            components.day = 1
+            if let firstOfMonth = Calendar.current.date(from: components), let days = Calendar.current.range(of: .day, in: .month, for: firstOfMonth) {
+                dayOfMonth = min(dayOfMonth, days.count)
+            }
             components.day = dayOfMonth
             components.hour = 12
             components.minute = 0
@@ -343,6 +245,49 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
 private enum RelativeUnit {
     case seconds, minutes, hours, days, weeks, months
 }
+private let relativeUnits: [String: RelativeUnit] = {
+    let russianFeminine = "а у ы е ой ам ами ах"
+    let uzbek = "- da dan ga gacha lar larda lardan lik"
+    let units: [(RelativeUnit, [(stem: String, endings: String)])] = [
+        (.seconds, [
+            ("s", "- ec ecs econd econds econde econdes econdo econdi"), ("sek", "- unde unden und unda undy undę under"),
+            ("сек", "-"), ("секунд", "- " + russianFeminine), ("секундоч", "ка ку ки ек"), ("сэкунд", "- а у ы"), ("soniya", uzbek),
+        ]),
+        (.minutes, [
+            ("m", "- in ins"), ("minut", "- e es en o os i a y ę er"),
+            ("мин", "-"), ("минут", "- " + russianFeminine), ("минут", "ка ку ки ок"), ("минуточ", "ка ку ки ек"),
+            ("хв", "- илина илину илини илин илині илинку илинки іліна іліну іліны ілін"),
+            ("мiн", "-"), ("мін", "- ута уту ути ут"), ("daq", "-"), ("daqiqa", uzbek),
+        ]),
+        (.hours, [
+            ("h", "- r rs our ours"), ("hora", "- s"), ("heure", "- s"), ("stunde", "- n"), ("std", "- n"),
+            ("час", "- а у е ом ы ов ам ами ах ик ика иков ок очек"),
+            ("годин", "- а у и і ою ку ки"), ("гадзін", "- а у ы е"), ("soat", uzbek),
+        ]),
+        (.days, [
+            ("d", "- ay ays ía ías ias"), ("tag", "- e en es"), ("jour", "- s"),
+            ("д", "ень ня ню нём нем не ни ней ням нями нях н ні нi нів зень зён"), ("kun", uzbek),
+        ]),
+        (.weeks, [
+            ("w", "- eek eeks oche ochen"), ("semaine", "- s"), ("semana", "- s"),
+            ("нед", "- еля елю ели еле елей ель елям елями елях елька ельку ельки елек"),
+            ("тиж", "- день ня ню нем ні нів"), ("тыд", "зень ня ні няў"), ("hafta", uzbek),
+        ]),
+        (.months, [
+            ("month", "- s"), ("monat", "- e en s"), ("mois", "-"), ("mes", "- es e i ec eca ece eci ecu"),
+            ("мес", "-"), ("месяц", "- а у ем е ы ев ам ами ах аў"), ("міс", "-"), ("місяц", "- ь я ю і ів ем"), ("oy", uzbek),
+        ]),
+    ]
+    var result: [String: RelativeUnit] = [:]
+    for (unit, words) in units {
+        for word in words {
+            for ending in word.endings.split(separator: " ") {
+                result[word.stem + (ending == "-" ? "" : ending)] = unit
+            }
+        }
+    }
+    return result
+}()
 private func textContainsTime(_ text: String) -> Bool {
     let lowercased = text.lowercased()
     let timePatterns = [

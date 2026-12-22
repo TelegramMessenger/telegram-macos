@@ -100,9 +100,29 @@ func bubbleFrame(previous, start, target, energy, settle, now) {
     let swell = 1 + (0.035 * level + 0.03 * next * sin(time * 15)) * calm
     return remaining <= 0 ? [:] : [
         "state": ["target": target, "level": level, "energy": next, "stop": stop, "last": now, "origin": origin],
-        "box": [0, 0, 56, 48], "points": range(40).map(i => bubblePoint(i / 40, time, level, next, calm, swell))
+        "art": bubbleArt(range(40).map(i => bubblePoint(i / 40, time, level, next, calm, swell)))
     ]
 }
+
+func bubbleCurve(points, i) {
+    let a = points[(i + 39) % 40]
+    let b = points[i]
+    let c = points[(i + 1) % 40]
+    let d = points[(i + 2) % 40]
+    return [b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0], c[1]]
+}
+
+func bubbleArt(points) {
+    let curves = range(40).map(i => bubbleCurve(points, i))
+    let xs = curves.map((c, i) => (points[i][0] + 3 * c[0] + 3 * c[2] + c[4]) / 8) + points.map(p => p[0])
+    let ys = curves.map((c, i) => (points[i][1] + 3 * c[1] + 3 * c[3] + c[5]) / 8) + points.map(p => p[1])
+    let left = min(xs)
+    let top = min(ys)
+    return ["on": true, "d": "M0 0 L0 0M" + join(points[0].map(v => bubbleUnit(v)), " ") + join(curves.map(c => "C" + join(c.map(v => bubbleUnit(v)), " ")), "") + "ZM56 48",
+        "gx": left, "gy": top, "gw": max(xs) - left, "gh": max(ys) - top]
+}
+
+func bubbleUnit(value) = str(round(value * 100) / 100)
 
 func glyphEase(a, b, value) {
     let t = clamp((value - a) / (b - a), 0, 1)
@@ -116,6 +136,37 @@ func shimmerBand(s, now) {
     let envelope = s.loop ? s.from + (s.to - s.from) * glyphEase(s.born, s.born + s.fade, now) : completed * 1.3
     return ["travel": 0.5 - cos(phase * 3.141592653589793) / 2, "depth": envelope * 0.5,
         "started": s.loop || progress >= 0, "finished": s.loop ? s.to == 0 && now >= s.born + s.fade : progress >= 1]
+}
+
+func shimmerFactors(band, n) {
+    let center = -10 + (n + 20) * band.travel
+    return band.started ? map(range(n), i => 1 - band.depth * (1 - glyphBell((i - center) / 5))) : []
+}
+
+func dictationRevealBegun(r, i, first, now, seed, symbols) = r != nil ? r
+    : ["start": now + min((i - first) * 0.022, 0.3), "swapAt": now + min((i - first) * 0.022, 0.3), "peak": 1, "symbol": random(seed + i, symbols)]
+
+func dictationRevealFinished(r, now) {
+    let elapsed = now - r.start
+    return elapsed >= 0.3 ? r : [...r, "start": now - 0.3, "peak": clamp(elapsed / 0.06, 0, 1)]
+}
+
+func dictationRevealPose(r, i, now, seed, symbols) {
+    let elapsed = now - r.start
+    let eased = 1 - pow(1 - clamp((elapsed - 0.3) / 0.16, 0, 1), 3)
+    let drawn = elapsed >= 0 && r.peak > 0
+    let swap = drawn && now >= r.swapAt
+    let symbol = swap && symbols > 1 ? (r.symbol + 1 + random(seed + i, symbols - 1)) % symbols : r.symbol
+    return elapsed >= 0.46 ? [:] : ["start": r.start, "peak": r.peak, "symbol": symbol,
+        "swapAt": swap ? now + 0.055 * (0.7 + 0.6 * random(seed - i)) : r.swapAt, "text": eased, "shows": drawn ? symbol : nil,
+        "ghost": elapsed < 0.3 ? clamp(elapsed / 0.06, 0, 1) : r.peak * (1 - eased)]
+}
+
+func dictationReveals(event, reveals, now, seed, symbols) {
+    let first = count(filter(reveals, r => r != nil))
+    let next = map(reveals, (r, i) => event == "begin" ? dictationRevealBegun(r, i, first, now, seed, symbols)
+        : event == "finish" ? dictationRevealFinished(r, now) : dictationRevealPose(r, i, now, seed, symbols))
+    return ["reveals": next, "settle": event == "step" ? 0 : reduce(next, 0, (settle, r) => max(settle, r.start + 0.46 - now))]
 }
 
 func shimmerTransition(old, event, now, delay, length) {

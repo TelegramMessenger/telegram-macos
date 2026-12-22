@@ -305,7 +305,7 @@ final class AIAssistantShortcuts {
             "ai.shortcut.edit",
             context: chats.context,
             state: state,
-            native: ["shortcuts": self]
+            native: ["shortcuts": AIShortcutsBox(context: chats.context, shortcuts: self, contents: nil)]
         ) else {
             return
         }
@@ -318,11 +318,7 @@ final class AIAssistantShortcuts {
             return
         }
         let window = contents?.floatingWindow ?? chats.context.window
-        var native: [String: Any] = ["shortcuts": self]
-        if let contents {
-            native["contents"] = contents
-        }
-        guard let controller = LoomScreens.modal("ai.shortcut.library", context: chats.context, native: native) else {
+        guard let controller = LoomScreens.modal("ai.shortcut.library", context: chats.context, native: ["shortcuts": AIShortcutsBox(context: chats.context, shortcuts: self, contents: contents)]) else {
             return
         }
         screens.append(Weak(controller))

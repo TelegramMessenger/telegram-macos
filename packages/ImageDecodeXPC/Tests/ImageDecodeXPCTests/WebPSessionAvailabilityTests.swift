@@ -40,7 +40,7 @@ final class WebPSessionAvailabilityTests: XCTestCase {
             let state = Locked<(tasks: [ImageDecodeTask], ready: Int, busy: Int)>(([], 0, 0))
             for index in 0 ..< 24 {
                 workers.addOperation {
-                    let task = RemoteWebPImageDecoder.prepare(data: Data([UInt8(index)]), scale: 1, client: client) { result in
+                    let task = RemoteWebPImageDecoder.prepare(data: Data([UInt8(index)]), client: client) { result in
                         state.withLock {
                             switch result {
                             case .ready: $0.ready += 1
@@ -68,7 +68,7 @@ final class WebPSessionAvailabilityTests: XCTestCase {
         let cancelSent = expectation(description: "probe sent")
         fixture(onRequest: { cancelSent.fulfill() }) { client, _, release in
             let cancelled = expectation(description: "cancelled probe")
-            let task = RemoteWebPImageDecoder.prepare(data: Data([1]), scale: 1, client: client) {
+            let task = RemoteWebPImageDecoder.prepare(data: Data([1]), client: client) {
                 if case .unavailable = $0 {} else { XCTFail("Cancelled preparation published a result") }
                 cancelled.fulfill()
             }
@@ -82,7 +82,7 @@ final class WebPSessionAvailabilityTests: XCTestCase {
         fixture { client, _, _ in
             let completed = expectation(description: "bounded probe")
             let start = ProcessInfo.processInfo.systemUptime
-            let task = RemoteWebPImageDecoder.prepare(data: Data([1]), scale: 1, client: client, timeout: 0.1) {
+            let task = RemoteWebPImageDecoder.prepare(data: Data([1]), client: client, timeout: 0.1) {
                 if case .busy = $0 {} else { XCTFail("Expected retryable busy after deadline") }
                 completed.fulfill()
             }
@@ -96,7 +96,7 @@ final class WebPSessionAvailabilityTests: XCTestCase {
         fixture(onRequest: { timedSent.fulfill() }) { client, service, _ in
             withPoisonBoard(for: client) { markCulprit in
                 let timedOut = expectation(description: "probe deadline")
-                let task = RemoteWebPImageDecoder.prepare(data: Data([31]), scale: 1, client: client, timeout: 0.05) {
+                let task = RemoteWebPImageDecoder.prepare(data: Data([31]), client: client, timeout: 0.05) {
                     if case .busy = $0 {} else { XCTFail("Expected retryable deadline") }
                     timedOut.fulfill()
                 }

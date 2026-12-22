@@ -342,7 +342,7 @@ final class LeakTests: XCTestCase {
         let id = "leak/pending-host-text"
         let registry = LoomHostText.shared
         defer { registry.unregister(id) }
-        let string = NSAttributedString(string: "Hosted text", attributes: [.font: NSFont.systemFont(ofSize: 13)])
+        let string = NSAttributedString(string: "Hosted text", attributes: [.font: LoomFont.systemFont(ofSize: 13)])
         let host = try XCTUnwrap(LoomHostTextLayout(lines: [CTLineCreateWithAttributedString(string)], origins: [CGPoint(x: 0, y: 13)], size: CGSize(width: 90, height: 17), lineHeight: 17, string: string, paletteIdentity: LoomTheme.light.identity, supported: true))
         let generation = registry.register(id, host)
         weak var weakView: LoomView?
@@ -721,13 +721,13 @@ final class LeakTests: XCTestCase {
             let w = makeWindow(NSSize(width: 400, height: 200))
             w.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
             let image = CGContext(data: nil, width: 24, height: 24, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
-            let sStyle = LoomSearchField.Style(background: CGColor(gray: 0.9, alpha: 1), searchImage: image, clearImage: image, placeholder: "Search", textColor: .black, placeholderColor: .gray)
+            let sStyle = LoomSearchField.Style(background: CGColor(gray: 0.9, alpha: 1), searchImage: image, clearImage: image, placeholder: "Search", textColor: .black, placeholderColor: NSColor.gray.cgColor)
             let idle = LoomSearchField(frame: NSRect(x: 10, y: 10, width: 300, height: 30), style: sStyle)
             let focused = LoomSearchField(frame: NSRect(x: 10, y: 50, width: 300, height: 30), style: sStyle)
             idle.install(in: w.contentView!); focused.install(in: w.contentView!)
             focused.onText = { [weak focused] _ in _ = focused }
             focused.change(state: .focus, animated: true); focused.setString("query"); focused.cancel(true)
-            let tStyle = LoomTokenizedView.Style(background: .white, grayBackground: .lightGray, textColor: .black, grayTextColor: .gray, underSelectColor: .white, accentColor: .blue, accentSelectColor: .systemBlue, redColor: .red, clearImage: image, placeholder: "Search")
+            let tStyle = LoomTokenizedView.Style(background: NSColor.white.cgColor, grayBackground: NSColor.lightGray.cgColor, textColor: NSColor.black.cgColor, grayTextColor: NSColor.gray.cgColor, underSelectColor: NSColor.white.cgColor, accentColor: NSColor.blue.cgColor, accentSelectColor: NSColor.systemBlue.cgColor, redColor: NSColor.red.cgColor, clearImage: image, placeholder: "Search")
             let tok = LoomTokenizedView(frame: NSRect(x: 10, y: 90, width: 340, height: 30), style: tStyle)
             tok.install(in: w.contentView!)
             tok.onTokens = { [weak tok] _ in _ = tok }; tok.onText = { [weak tok] _ in _ = tok }; tok.onHeight = { [weak tok] _, _ in _ = tok }

@@ -2,7 +2,6 @@ import Foundation
 import CoreMedia
 import MediaDecodeXPC
 import TelegramMediaPlayer
-import LoomAppKit
 import ColorPalette
 private final class IsolatedVideoAvailability {
     private let lock = NSLock()
@@ -27,7 +26,7 @@ public final class IsolatedVideoSource {
     public let info: MediaDecodeInfo
     public let framerate: Int
     private let stream: MediaDecodeStream
-    private let buffer: MediaDecodePrefetch<MediaDecodeVideoFrame>
+    private let buffer: MediaDecodePrefetch<MediaDecodeVideoFrame, CMTime>
     private let availability = IsolatedVideoAvailability()
 
     private init(stream: MediaDecodeStream, first: MediaDecodeVideoFrame, capacity: Int) {

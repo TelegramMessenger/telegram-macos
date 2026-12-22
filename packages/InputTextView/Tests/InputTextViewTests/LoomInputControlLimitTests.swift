@@ -7,17 +7,15 @@ import LoomUI
 @testable import InputTextView
 
 final class LoomInputControlLimitTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
+    private var changes: [Value] = []
 
-    private func makeControl(_ props: [Prop], changed: @escaping (Value) -> Void = { _ in }) throws -> (LoomInputControl, TGModernGrowingTextView) {
+    private func makeControl<Field>(_ props: [Prop], as _: Field.Type = TGModernGrowingTextView.self) throws -> (LoomInputControl, Field) {
+        UITestBootstrap.install()
+        changes.removeAll()
         let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
-        let control = LoomInputControl(element, changed: changed)
+        let control = LoomInputControl(element) { [weak self] in self?.changes.append($0) }
         control.update(element, theme: .light, animated: false)
-        let growing = try XCTUnwrap(control.view.subviews.compactMap { $0 as? TGModernGrowingTextView }.first)
-        return (control, growing)
+        return (control, try XCTUnwrap(control.view.subviews.compactMap { $0 as? Field }.first))
     }
 
     func testTheNativeLimitCountsThePrefixInUTF16() throws {
@@ -37,13 +35,17 @@ final class LoomInputControlLimitTests: XCTestCase {
             ("name", NSRange(location: 4, length: 1), "", "t.me/name", 9, [], 0),
             ("name", NSRange(location: 5, length: 4), "new", "t.me/new", 8, ["new"], 0),
             ("a👨‍👩‍👧b", NSRange(location: 6, length: 8), "🇺🇳", "t.me/a🇺🇳b", 10, ["a🇺🇳b"], 0),
+            ("", NSRange(location: 5, length: 0), "123456789😀", "t.me/123456789", 14, ["123456789", "123456789"], 1),
+            ("", NSRange(location: 5, length: 0), "12345678🇺🇳", "t.me/12345678", 13, ["12345678", "12345678"], 1),
+            ("", NSRange(location: 5, length: 0), "👨‍👩‍👧‍👦", "t.me/", 5, ["", ""], 1),
+            ("", NSRange(location: 5, length: 0), "123456789e\u{301}", "t.me/123456789", 14, ["123456789", "123456789"], 1),
+            ("", NSRange(location: 5, length: 0), "123456🇺🇳", "t.me/123456🇺🇳", 15, ["123456🇺🇳"], 0),
             ("name", NSRange(location: 9, length: 0), "123456789", "t.me/name123456", 15, ["name123456", "name123456"], 1),
             ("name", NSRange(location: 5, length: 0), "12345678", "t.me/12345678na", 13, ["12345678na", "12345678na"], 0)
         ]
         for edit in cases {
-            var changes: [Value] = []
             beeps = 0
-            let (control, growing) = try makeControl([Prop(.limit, .constant(10)), Prop(.prefix, .constant("t.me/")), Prop(.text, .constant(.string(edit.text)))]) { changes.append($0) }
+            let (control, growing) = try makeControl([Prop(.limit, .constant(10)), Prop(.prefix, .constant("t.me/")), Prop(.text, .constant(.string(edit.text)))])
             growing.setSelectedRange(edit.range)
             withExtendedLifetime(control) { growing.appendText(edit.insertion) }
             XCTAssertEqual(growing.string(), edit.shown)
@@ -53,9 +55,17 @@ final class LoomInputControlLimitTests: XCTestCase {
         }
     }
 
+    func testAttributedTextLimitKeepsCompleteCharactersAndAttributes() throws {
+        let (control, growing) = try makeControl([Prop(.limit, .constant(3))])
+        let text = NSAttributedString(string: "a👍🏽", attributes: [.font: NSFont.systemFont(ofSize: 13), .underlineStyle: 1])
+        withExtendedLifetime(control) { growing.setAttributedString(text, animated: false) }
+        XCTAssertEqual(growing.string(), "a")
+        XCTAssertEqual(growing.selectedRange(), NSRange(location: 1, length: 0))
+        XCTAssertEqual(growing.attributedString().attribute(.underlineStyle, at: 0, effectiveRange: nil) as? Int, 1)
+    }
+
     func testMarkedTextInsideThePrefixKeepsItsCaretUntilItIsCommitted() throws {
-        var changes: [Value] = []
-        let (control, growing) = try makeControl([Prop(.prefix, .constant("t.me/")), Prop(.text, .constant("name"))]) { changes.append($0) }
+        let (control, growing) = try makeControl([Prop(.prefix, .constant("t.me/")), Prop(.text, .constant("name"))])
         growing.inputView.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: 2, length: 0))
         control.textViewTextDidChangeSelectedRange(growing.selectedRange())
         XCTAssertEqual(growing.string(), "t.かme/name")
@@ -67,13 +77,10 @@ final class LoomInputControlLimitTests: XCTestCase {
     }
 
     func testSecureFieldKeepsCaretCommandsNativeAndIgnoresThePrefix() throws {
-        let runtime = LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: [Prop(.secure, .constant(true)), Prop(.prefix, .constant("t.me/"))])]))
-        var changes: [Value] = []
+        let (control, field) = try makeControl([Prop(.secure, .constant(true)), Prop(.prefix, .constant("t.me/"))], as: NSSecureTextField.self)
         var submissions: [String] = []
-        let control = LoomInputControl(try XCTUnwrap(runtime.root)) { changes.append($0) }
         control.onSubmit = { submissions.append($0) }
-        control.update(runtime.root, theme: .light, animated: false)
-        let field = try XCTUnwrap(control.responder as? NSSecureTextField)
+        XCTAssertIdentical(control.responder, field)
         field.stringValue = "👨‍👩‍👧CANARY"
         control.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
         XCTAssertTrue(changes == [.string("👨‍👩‍👧CANARY")])
@@ -86,12 +93,7 @@ final class LoomInputControlLimitTests: XCTestCase {
         let prefix = "👩🏽‍💻e\u{301}/"
         let equivalentPrefix = "👩🏽‍💻é/"
         let suffix = "🇺🇳e\u{301}"
-        var changes: [Value] = []
-        let (control, growing) = try makeControl([
-            Prop(.prefix, .constant(.string(prefix))),
-            Prop(.placeholder, .constant("Mock address"))
-        ], changed: { changes.append($0) })
-
+        let (control, growing) = try makeControl([Prop(.prefix, .constant(.string(prefix))), Prop(.placeholder, .constant("Mock address"))])
         XCTAssertEqual(growing.placeholderAttributedString?.string, "")
         control.textViewTextDidChange(equivalentPrefix + suffix)
         XCTAssertEqual(changes, [.string(suffix)])
@@ -100,14 +102,12 @@ final class LoomInputControlLimitTests: XCTestCase {
         XCTAssertEqual(changes, [.string(suffix)])
         XCTAssertEqual(growing.string(), prefix + suffix)
 
-        let insidePrefix = NSRange(location: prefix.utf16.count - 1, length: 0)
-        growing.setSelectedRange(insidePrefix)
-        control.textViewTextDidChangeSelectedRange(insidePrefix)
-        XCTAssertEqual(growing.selectedRange(), NSRange(location: (prefix + suffix).utf16.count, length: 0))
-
-        let afterPrefix = NSRange(location: prefix.utf16.count, length: suffix.utf16.count)
-        growing.setSelectedRange(afterPrefix)
-        control.textViewTextDidChangeSelectedRange(afterPrefix)
-        XCTAssertEqual(growing.selectedRange(), afterPrefix)
+        let inside = NSRange(location: prefix.utf16.count - 1, length: 0)
+        let after = NSRange(location: prefix.utf16.count, length: suffix.utf16.count)
+        for (selection, expected) in [(inside, NSRange(location: after.upperBound, length: 0)), (after, after)] {
+            growing.setSelectedRange(selection)
+            control.textViewTextDidChangeSelectedRange(selection)
+            XCTAssertEqual(growing.selectedRange(), expected)
+        }
     }
 }

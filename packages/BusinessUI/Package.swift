@@ -15,9 +15,8 @@ let package = Package(
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "InputView", path: "../InputView"),
     ],
     targets: [
         .target(
@@ -29,7 +28,7 @@ let package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
-                .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
+                .product(name: "InputView", package: "InputView"),
             ],
             path: "Sources/BusinessUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

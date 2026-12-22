@@ -1,5 +1,5 @@
 import InlineStickerLayer
-import AppKit
+import PlatformServices
 import HostedRows
 import InputDataUI
 import InputTextView
@@ -7,7 +7,7 @@ import LoomCore
 import LoomUI
 import Strings
 import SwiftSignalKit
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors
 import LocalAnimations
 import InputView
 import TelegramCore
@@ -30,19 +30,19 @@ final class ChatHistoryContentFallbackMount {
         }
     }
 
-    private final class OverrideLabel: LoomNativeControl {
+    private final class OverrideLabel: LoomHostedControl {
         let canvas: LoomView
-        var view: NSView { canvas }
         let slot: Slot
         private var publication = Value.null
 
         init(document: Document, slot: Slot, theme: LoomTheme, registry: LoomHostText) {
             self.slot = slot
             self.canvas = LoomView(document: document, theme: theme, trust: .app, rendersInitially: false, hostTextRegistry: registry)
+            super.init(canvas)
             canvas.backgroundToken = "clear"
         }
 
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
             updateTheme(theme)
         }
 
@@ -386,7 +386,7 @@ final class ChatHistoryContentFallbackMount {
             window.set(handler: { [weak canvas] event in
                 guard let canvas, canvas.window?.firstResponder === canvas,
                       let name = LoomView.keyName(event) else { return .rejected }
-                return canvas.handleTaking("key", [.string(name), LoomView.keyModifiers(event.modifierFlags)]) ? .invoked : .rejected
+                return canvas.handleTaking("key", [.string(name), LoomView.keyModifiers(event.modifiers)]) ? .invoked : .rejected
             }, with: keyboardOwner, for: key, priority: .modal, modifierFlags: .shift)
         }
     }
@@ -417,8 +417,8 @@ final class ChatHistoryContentFallbackMount {
         case "select": _ = item.accessibilityPerformPress()
         case "updateApp": ChatCompactUnsupportedItem.openAppUpdate()
         case "textPress":
-            let event = Platform.current.input.nativeEvent
-            let x = event?.window === canvas.window ? event?.locationInWindow.x : canvas.window?.mouseLocationOutsideOfEventStream.x
+            let event = Platform.current.input.currentEvent
+            let x = event?.hostWindow === canvas.window ? event?.locationInWindow.x : canvas.window?.pointerLocation.x
             _ = reduceSelection("textPress", [values.first ?? .null, .double(x ?? 0)])
         case "textSelectionKey":
             if !moveSelection(forward: values.first?.isTruthy == true, in: canvas) { canvas.passEvent() }
@@ -445,8 +445,8 @@ final class ChatHistoryContentFallbackMount {
         guard linkTargets.indices.contains(id) else { return }
         let link = linkTargets[id]
         guard let text = texts[link.slot] else { return }
-        if anchor, let event = Platform.current.input.nativeEvent, event.type == .leftMouseUp, let window = canvas.window,
-                  event.windowNumber == window.windowNumber, let element = canvas.element(id: link.slot.labelID) {
+        if anchor, let event = Platform.current.input.currentEvent, event.kind == .mouseUp, let window = canvas.window,
+                  event.hostWindow === window, let element = canvas.element(id: link.slot.labelID) {
             let origin = canvas.rect(of: element).origin
             let point = canvas.convert(event.locationInWindow, from: nil).offsetBy(dx: -origin.x, dy: -origin.y)
             guard let actual = text.label.link(at: point), NSIntersectionRange(actual.2, link.range).length > 0 else { return }
@@ -493,7 +493,7 @@ final class ChatHistoryContentFallbackMount {
         canvas.showMenu(items, event: event)
     }
 
-    private func showMenu(event: NSEvent?) {
+    private func showMenu(event: PlatformInputEvent?) {
         guard let event, let window = view.window else { return }
         let item = self.item
         let point = view.convert(event.locationInWindow, from: nil)

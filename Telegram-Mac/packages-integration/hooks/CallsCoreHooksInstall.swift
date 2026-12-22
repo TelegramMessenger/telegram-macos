@@ -1,3 +1,4 @@
+import LoomAppKit
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramMedia
@@ -27,33 +28,11 @@ func installCallsCoreUIHooks() {
         }
         return sharedContext.devicesContext
     }, notice: { window, event, arguments, onResult in
-        showCallNotice(event, arguments, for: window, onResult: onResult)
+        showCallNotice(event, arguments, for: window as! Window, onResult: onResult)
     }, isCallVideoOptimized: {
         CallVideoTuning.isOptimized
     }, makeMetalVideoSource: { stream in
         MetalVideoMakeSource(videoStreamSignal: stream)
-    }, makeMetalVideoView: { source in
-        guard let videoSource = source as? VideoSource else {
-            return nil
-        }
-        let video = MetalVideoMakeVideo(videoSource: videoSource)
-        return PresentationCallVideoView(holder: video, view: MetalVideoMakeView(video), setOnFirstFrameReceived: { [weak video] f in
-            video?.firstFrameRendered = {
-                f?(0)
-            }
-        }, getOrientation: {
-            .rotation0
-        }, getAspect: {
-            return 0
-        }, setVideoContentMode: { [weak video] gravity in
-            video?.setGravity(gravity)
-        }, setOnOrientationUpdated: { _ in
-        }, setOnIsMirroredUpdated: { _ in
-        }, setIsPaused: { [weak video] paused in
-            video?.isPaused = paused
-        }, renderToSize: { [weak video] size, animated in
-            video?.resize(to: size, curve: animated ? LoomCurve(kind: .timing("easeOut"), duration: 0.3, delay: 0) : nil)
-        })
     }))
 }
 

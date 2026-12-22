@@ -1,6 +1,9 @@
 meta background = "clear"
 meta analytics = "chat.forum_sidebar"
 meta trailingOverlayState = "compact"
+meta barHeight = 0
+meta host = "ChatUI.ForumSidebarPage"
+requires account
 
 import ui
 

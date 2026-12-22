@@ -1,10 +1,10 @@
-import AppKit
+import Foundation
 import ChatHistoryModel
 import LoomCore
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import ColorEquality
+import PlatformServices
 
 public final class ChatLoomHistoryHeaderItem: HostedRowItem {
     public enum Kind: String {
@@ -89,9 +89,9 @@ public final class ChatLoomHistoryHeaderItem: HostedRowItem {
     public override var height: CGFloat { prepared.layout.dimension("height") }
     public override var canBeAnchor: Bool { kind != .comments }
     public override var instantlyResize: Bool { true }
-    public override var backdorColor: NSColor { .clear }
+    public override var backdorColor: PlatformColor { .clear }
     public override var accessibilityLabel: String? { prepared.layout["text"]?.asString }
     public override var accessibilityValue: String? { prepared.layout["detail"]?.asString }
-    public override var accessibilityRole: NSAccessibility.Role? { .staticText }
+    public override var accessibilityRole: PlatformAccessibilityRole? { .staticText }
     public override var accessibilityIncludesChildren: Bool { false }
 }

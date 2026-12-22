@@ -1,9 +1,10 @@
 import InputDataUI
-import Cocoa
+import PlatformServices
 import ChatCore
 import HostedRows
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import Foundation; import LoomAppKit; import Colors; import FoundationUtils
 import LoomCore
+import LoomTelegram
 import LoomUI
 import SwiftSignalKit
 import Postbox
@@ -277,7 +278,7 @@ final class ChatLoomDrawnReveal: ChatSwipeReveal {
     var leaving: Bool { release != nil }
     var returnDuration: Double { release?.duration ?? 0 }
     fileprivate(set) var nonce = 0
-    fileprivate(set) var successStart: CFTimeInterval?
+    fileprivate(set) var successStart: TimeInterval?
     fileprivate(set) var frozenProgress: CGFloat?
     fileprivate var playedHaptic = false
 
@@ -292,7 +293,7 @@ final class ChatLoomDrawnReveal: ChatSwipeReveal {
         frozenProgress ?? ChatLoomDrawnRowMotion.swipeProgress(delta: delta ?? 0)
     }
 
-    func successPhase(at now: CFTimeInterval = CACurrentMediaTime()) -> Double? {
+    func successPhase(at now: TimeInterval = PlatformClock.now) -> Double? {
         guard let successStart else { return nil }
         let phase = now - successStart
         return phase < ChatLoomDrawnRowMotion.successDuration ? max(0, phase) : nil
@@ -316,7 +317,7 @@ final class ChatLoomDrawnReveal: ChatSwipeReveal {
         if progress == 1 {
             if !succeeded {
                 succeeded = true
-                successStart = CACurrentMediaTime()
+                successStart = PlatformClock.now
             }
             if !playedHaptic {
                 playedHaptic = true
@@ -364,14 +365,14 @@ public final class ChatLoomDrawnTextSelection {
         layout.mayItems && root?.window != nil ? layout : nil
     }
 
-    public func selectionFrame(in document: NSView?) -> NSRect {
+    public func selectionFrame(in document: PlatformHost?) -> NSRect {
         guard let root, let document else { return .zero }
-        return document.convert(root.convert(frameInRoot, to: nil), from: nil)
+        return document.rect(root.convert(frameInRoot, to: nil), fromHost: nil)
     }
 
-    public func convert(_ point: NSPoint, from document: NSView?) -> NSPoint {
+    public func convert(_ point: NSPoint, from document: PlatformHost?) -> NSPoint {
         guard let root, let document else { return point }
-        let local = root.convert(document.convert(point, to: nil), from: nil)
+        let local = root.convert(document.point(point, toHost: nil), from: nil)
         return NSPoint(x: local.x - frameInRoot.minX, y: local.y - frameInRoot.minY)
     }
 }
@@ -390,7 +391,7 @@ public final class ChatLoomDrawnRowNative {
 
     public struct MenuRequest {
         public let row: ForceRow
-        public weak var window: NSWindow?
+        public weak var window: PlatformWindow?
         public let pointer: (root: NSPoint, window: NSPoint)?
         public var isFragmentAdOverflow = false
         public var allowsHostedContent = false
@@ -434,7 +435,7 @@ public final class ChatLoomDrawnRowNative {
     private struct Focus {
         let nonce: Int
         let below: Bool
-        let start: CFTimeInterval
+        let start: TimeInterval
     }
 
     private struct Quote {
@@ -460,7 +461,7 @@ public final class ChatLoomDrawnRowNative {
     private var mediaDrag: ChatLoomDrawnMediaDrag?
     private var servicePress: ServicePress?
     private var scaledPresses: [Element] = []
-    private var pressHighlights: [CALayer] = []
+    private var pressHighlights: [SimpleLayer] = []
     private var richButtonRelease: (() -> Void)?
     private var commentsPress: (key: Int, value: Value)?
     private var lastPressureStage = 0
@@ -479,26 +480,21 @@ public final class ChatLoomDrawnRowNative {
     private let selectionDisposable = MetaDisposable()
     private weak var observedInteraction: ChatInteraction?
     private var clearObserver: NSObjectProtocol?
-    private var keyObservers: [NSObjectProtocol] = []
-    private var actionHandlers: [Int: [NSAccessibilityCustomAction]] = [:]
+    private lazy var focusWatch = PlatformWindowWatch([.focus]) { [weak self] _ in self?.scheduleRefresh() }
+    private var actionHandlers: [Int: [PlatformAccessibilityAction]] = [:]
     private var lingering: [Int: CFAbsoluteTime] = [:]
     private var checkSlides: [Int: CFAbsoluteTime] = [:]
     private var successTimer: Foundation.Timer?
     private var quotes: [Int: Quote] = [:]
     private var quoteNonce = 0
     private(set) var linkTap: LinkTap?
+    private var menuSelection: (stableId: AnyHashable, range: NSRange)?
     private var linkTapNonce = 0
 
     public init() {
         clearObserver = NotificationCenter.default.addObserver(forName: ChatDrawnRowsHooks.shared.selectManagerNotificationName(), object: nil, queue: nil, using: { [weak self] _ in
             self?.scheduleRefresh()
         })
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
-            keyObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil, using: { [weak self] notification in
-                guard let self, (notification.object as? NSWindow) === self.host?.drawnRoot?.window else { return }
-                self.scheduleRefresh()
-            }))
-        }
     }
 
     deinit {
@@ -510,7 +506,6 @@ public final class ChatLoomDrawnRowNative {
         forceDelay.dispose()
         menuDisposable.dispose()
         if let clearObserver { NotificationCenter.default.removeObserver(clearObserver) }
-        keyObservers.forEach(NotificationCenter.default.removeObserver)
         selectionDisposable.dispose()
     }
 
@@ -531,23 +526,23 @@ public final class ChatLoomDrawnRowNative {
         }))
     }
 
-    private func exposedView(_ event: NSEvent, root: LoomView) -> NSView? {
-        exposedView(at: event.locationInWindow, in: event.window, root: root)
+    private func exposedView(_ event: PlatformInputEvent, root: LoomView) -> PlatformHost? {
+        exposedView(at: event.locationInWindow, in: event.hostWindow, root: root)
     }
 
-    private func exposedView(at location: NSPoint, in eventWindow: NSWindow?, root: LoomView) -> NSView? {
+    private func exposedView(at location: NSPoint, in eventWindow: PlatformWindow?, root: LoomView) -> PlatformHost? {
         guard let window = root.window, eventWindow === window else { return nil }
         if let window = window as? Window, LoomModals.blocksContent(in: window) { return nil }
-        return window.contentView?.hitTest(location)
+        return window.host(at: location)
     }
 
-    private func hitTarget(for event: NSEvent) -> (ChatLoomDrawnRowTarget, CGPoint, LoomView, nativeContent: Bool)? {
-        hitTarget(at: event.locationInWindow, in: event.window)
+    private func hitTarget(for event: PlatformInputEvent) -> (ChatLoomDrawnRowTarget, CGPoint, LoomView, nativeContent: Bool)? {
+        hitTarget(at: event.locationInWindow, in: event.hostWindow)
     }
 
-    private func hitTarget(at location: NSPoint, in window: NSWindow?, allowsHostedContent: Bool = false) -> (ChatLoomDrawnRowTarget, CGPoint, LoomView, nativeContent: Bool)? {
+    private func hitTarget(at location: NSPoint, in window: PlatformWindow?, allowsHostedContent: Bool = false) -> (ChatLoomDrawnRowTarget, CGPoint, LoomView, nativeContent: Bool)? {
         guard let host, let root = host.drawnRoot, let hit = exposedView(at: location, in: window, root: root),
-              hit === root || hit.isDescendant(of: root) else { return nil }
+              hit.isWithin(root) else { return nil }
         let point = root.convert(location, from: nil)
         guard let target = host.drawnTarget(atRoot: point) else { return nil }
         if hit === root {
@@ -557,11 +552,11 @@ public final class ChatLoomDrawnRowNative {
         return (target, target.local(point), root, true)
     }
 
-    public func handle(_ event: NSEvent) -> Bool {
-        switch event.type {
-        case .leftMouseDown:
+    public func handle(_ event: PlatformInputEvent) -> Bool {
+        switch event.kind {
+        case .mouseDown:
             return leftMouseDown(event)
-        case .leftMouseDragged:
+        case .mouseDragged:
             if press?.scrub != nil {
                 scrubDragged(event)
                 return true
@@ -577,7 +572,7 @@ public final class ChatLoomDrawnRowNative {
                 self.servicePress = servicePress
             }
             return false
-        case .leftMouseUp:
+        case .mouseUp:
             leftMouseUp(event)
             return false
         case .rightMouseDown:
@@ -594,9 +589,9 @@ public final class ChatLoomDrawnRowNative {
         if root.pressScale(element, on: true) {
             scaledPresses.append(element)
             if element.style.id.hasPrefix("mk"), let layer = element.renderObject as? CALayer {
-                let highlight = CALayer()
+                let highlight = SimpleLayer()
                 highlight.frame = layer.bounds
-                highlight.backgroundColor = NSColor.white.withAlphaComponent(0.08).cgColor
+                highlight.backgroundColor = PlatformColor.white.withAlphaComponent(0.08).cgColor
                 highlight.actions = ["opacity": NSNull(), "bounds": NSNull(), "position": NSNull()]
                 layer.addSublayer(highlight)
                 pressHighlights.append(highlight)
@@ -606,10 +601,8 @@ public final class ChatLoomDrawnRowNative {
 
     private func highlightComments(_ target: ChatLoomDrawnRowTarget) {
         guard let rect = target.regions.last(where: { $0.region == .comments })?.frame, ChatLoomDrawnRecord.validRect(rect) else { return }
-        commentsPress = (target.key, .record([
-            "area": ChatLoomDrawnRecord.rect(rect), "bubble": ChatLoomDrawnRecord.rect(target.bubble),
-            "style": ChatLoomDrawnRecord.bubbleFacts(target.item), "fill": ChatLoomDrawnRecord.color(theme.colors.grayText)
-        ]))
+        commentsPress = (target.key, CommentsPress(area: .init(rect), bubble: .init(target.bubble), style: ChatLoomDrawnRecord.bubbleFacts(target.item),
+                                                   fill: ChatLoomTextBubble.color(theme.colors.grayText)).loomValue)
         refresh(animated: false)
     }
 
@@ -677,8 +670,8 @@ public final class ChatLoomDrawnRowNative {
         validatePendingMenu()
     }
 
-    private func dragMedia(_ event: NSEvent) -> Bool {
-        guard var press, press.canDragMedia, !event.modifierFlags.contains(.control),
+    private func dragMedia(_ event: PlatformInputEvent) -> Bool {
+        guard var press, press.canDragMedia, !event.modifiers.contains(.control),
               abs(press.window.x - event.locationInWindow.x) > 10 || abs(press.window.y - event.locationInWindow.y) > 10,
               let host, let root = host.drawnRoot, let owner = host.drawnOwner,
               let target = host.drawnTarget(key: press.key), press.row.matches(target.forceRow),
@@ -714,13 +707,13 @@ public final class ChatLoomDrawnRowNative {
         return started
     }
 
-    private func leftMouseDown(_ event: NSEvent) -> Bool {
+    private func leftMouseDown(_ event: PlatformInputEvent) -> Bool {
         mediaDrag?.cancel()
         releaseScaledPresses()
         press = nil
         servicePress = nil
         serviceSelectPress = nil
-        if !event.modifierFlags.contains(.control), let host, let root = host.drawnRoot, exposedView(event, root: root) === root,
+        if !event.modifiers.contains(.control), let host, let root = host.drawnRoot, exposedView(event, root: root) === root,
            let row = host.drawnServiceRow(atRoot: root.convert(event.locationInWindow, from: nil)),
            let service = ChatDrawnRowsHooks.shared.serviceSelectionTarget(row.item), service.isSelecting,
            service.isSelectable, let message = service.message {
@@ -728,7 +721,7 @@ public final class ChatLoomDrawnRowNative {
         }
         forceDelay.set(nil)
         lastPressureStage = 0
-        if !event.modifierFlags.contains(.control), let host, let root = host.drawnRoot, exposedView(event, root: root) === root,
+        if !event.modifiers.contains(.control), let host, let root = host.drawnRoot, exposedView(event, root: root) === root,
            let hit = host.drawnServiceHit(atRoot: root.convert(event.locationInWindow, from: nil)) {
             servicePress = ServicePress(key: hit.key, region: hit.region, window: event.locationInWindow)
             if (hit.item as? ChatHistoryMessageRow)?.chatInteraction.presentation.state != .selecting,
@@ -736,9 +729,9 @@ public final class ChatLoomDrawnRowNative {
                 scalePress(element, root: root)
             }
         }
-        if event.modifierFlags.contains(.control), event.clickCount == 1, showServiceMenu(event) { return true }
+        dropTextSelection(event)
         guard let (target, local, root, _) = hitTarget(for: event) else { return false }
-        if event.modifierFlags.contains(.control) {
+        if event.modifiers.contains(.control) {
             if event.clickCount == 1 { showMenu(target, local: local, event: event, root: root) }
             return true
         }
@@ -761,9 +754,9 @@ public final class ChatLoomDrawnRowNative {
             let point = text.inner(local)
             date = text.layout.formattedDate(at: point)?.0
             if date == nil { linkRange = text.link(at: point)?.2 }
-            if text.selectable, target.isSelectable(text), !event.modifierFlags.contains(.shift),
-               let window = root.window, ChatDrawnRowsHooks.shared.isSelectManagerFirstResponder(window) {
-                _ = window.makeFirstResponder(nil)
+            if text.selectable, target.isSelectable(text), !event.modifiers.contains(.shift),
+               ChatDrawnRowsHooks.shared.isSelectManagerFirstResponder(root) {
+                _ = root.window?.makeFirstResponder(nil)
             }
         }
         press = Press(row: target.forceRow, local: local, window: event.locationInWindow, text: text,
@@ -790,7 +783,21 @@ public final class ChatLoomDrawnRowNative {
         return false
     }
 
-    private func scrubDragged(_ event: NSEvent) {
+    private func dropTextSelection(_ event: PlatformInputEvent) {
+        guard !event.modifiers.contains(.control), !event.modifiers.contains(.shift), observedInteraction?.presentation.state != .selecting,
+              !ChatDrawnRowsHooks.shared.selectManagerIsEmpty(), let root = host?.drawnRoot,
+              let hit = exposedView(event, root: root), hit.isWithin(root) else { return }
+        if ChatDrawnRowsHooks.shared.isSelectManagerFirstResponder(root) { _ = root.window?.makeFirstResponder(nil) }
+        clearTextSelection()
+    }
+
+    private func clearTextSelection() {
+        menuSelection = nil
+        ChatDrawnRowsHooks.shared.selectManagerRemoveAll()
+        scheduleRefresh()
+    }
+
+    private func scrubDragged(_ event: PlatformInputEvent) {
         guard var press, let scrub = press.scrub, let host, let root = host.drawnRoot, let target = host.drawnTarget(key: press.key) else { return }
         if ChatDrawnRowsHooks.shared.textSelectionDidDrag(press.window, event.locationInWindow) {
             press.dragged = true
@@ -810,7 +817,7 @@ public final class ChatLoomDrawnRowNative {
         return press.dragged
     }
 
-    private func serviceMouseUp(_ event: NSEvent) -> Bool {
+    private func serviceMouseUp(_ event: PlatformInputEvent) -> Bool {
         guard let servicePress else { return false }
         self.servicePress = nil
         guard !servicePress.dragged, event.clickCount == 1, let host, let root = host.drawnRoot,
@@ -824,7 +831,7 @@ public final class ChatLoomDrawnRowNative {
         return ChatDrawnRowsHooks.shared.performServiceRegion(hit.region, hit.item, local)
     }
 
-    private func leftMouseUp(_ event: NSEvent) {
+    private func leftMouseUp(_ event: PlatformInputEvent) {
         mediaDrag?.cancel()
         releaseScaledPresses()
         forceDelay.set(nil)
@@ -915,14 +922,14 @@ public final class ChatLoomDrawnRowNative {
     }
 
     private func registerSelection(_ layout: ChatDrawnSelectableText, target: ChatLoomDrawnRowTarget, root: LoomView) {
-        guard let window = root.window else { return }
+        guard root.window != nil else { return }
         let range = layout.selectedRange.range
         guard range.location != NSNotFound, range.length > 0 else { return }
-        ChatDrawnRowsHooks.shared.selectManagerClearAndSelect(range, layout, target.item.stableId, target.selectableIndex(layout), window)
+        ChatDrawnRowsHooks.shared.selectManagerClearAndSelect(range, layout, target.item.stableId, target.selectableIndex(layout), root)
         scheduleRefresh()
     }
 
-    private func pressure(_ event: NSEvent) {
+    private func pressure(_ event: PlatformInputEvent) {
         let stage = event.stage
         let previousStage = lastPressureStage
         lastPressureStage = stage
@@ -934,12 +941,12 @@ public final class ChatLoomDrawnRowNative {
         let location = event.locationInWindow
         if stage == 2 && previousStage < 2 {
             forceDelay.set(nil)
-            deliverForcePress(at: location, in: event.window)
+            deliverForcePress(at: location, in: event.hostWindow)
         } else if stage >= 1 && stage != previousStage {
             let preview = host?.drawnPreview(target, atRoot: root.convert(location, from: nil))
-            forceDelay.set((Signal<NoValue, NoError>.complete() |> delay(0.5, queue: .mainQueue())).start(completed: { [weak self, weak window = event.window] in
+            forceDelay.set((Signal<NoValue, NoError>.complete() |> delay(0.5, queue: .mainQueue())).start(completed: { [weak self, weak window = event.hostWindow] in
                 guard let self, let window, Platform.current.input.pressedMouseButtons & 1 != 0,
-                      window.mouseLocationOutsideOfEventStream == location else { return }
+                      window.pointerLocation == location else { return }
                 self.deliverForcePress(at: location, in: window, matching: { $0 == preview })
             }))
         } else if stage < 1 {
@@ -947,7 +954,7 @@ public final class ChatLoomDrawnRowNative {
         }
     }
 
-    private func deliverForcePress(at location: NSPoint, in window: NSWindow?, matching: (ChatLoomDrawnPreview?) -> Bool = { _ in true }) {
+    private func deliverForcePress(at location: NSPoint, in window: PlatformWindow?, matching: (ChatLoomDrawnPreview?) -> Bool = { _ in true }) {
         guard let press, press.canForcePress, !press.dragged, press.scrub == nil, let host,
               let (target, local, root, _) = hitTarget(at: location, in: window), press.row.matches(target.forceRow) else { return }
         let preview = host.drawnPreview(target, atRoot: root.convert(location, from: nil))
@@ -978,31 +985,20 @@ public final class ChatLoomDrawnRowNative {
         if result { focus(key: target.key, text: nil) }
     }
 
-    private static func showMenu(_ items: [ContextMenuItem], topWindow: Window? = nil, event: NSEvent, root: LoomView) {
+    private static func showMenu(_ items: [ContextMenuItem], topWindow: Window? = nil, event: PlatformInputEvent, root: LoomView) {
         LoomMenuHost.present(items, event: event, for: root, topWindow: topWindow)
     }
 
-    private func showServiceMenu(_ event: NSEvent) -> Bool {
-        guard let host, let root = host.drawnRoot, exposedView(event, root: root) === root,
-              let hit = host.drawnServiceRow(atRoot: root.convert(event.locationInWindow, from: nil)),
-              let signal = ChatDrawnRowsHooks.shared.eventLogServiceMenuItems(hit.item, hit.local) else { return false }
-        cancelPendingMenu()
-        menuDisposable.set((signal |> deliverOnMainQueue |> take(1)).start(next: { [weak root] items in
-            guard let root, !items.isEmpty else { return }
-            Self.showMenu(items, event: event, root: root)
-        }))
-        return true
-    }
-
-    private func rightMouseDown(_ event: NSEvent) -> Bool {
-        if showServiceMenu(event) { return true }
+    private func rightMouseDown(_ event: PlatformInputEvent) -> Bool {
         guard let (target, local, root, _) = hitTarget(for: event) else { return false }
         showMenu(target, local: local, event: event, root: root)
         return true
     }
 
-    private func showMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: NSEvent, root: LoomView) {
+    private func showMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent, root: LoomView) {
         cancelPendingMenu()
+        if let (stableId, range) = menuSelection, ChatDrawnRowsHooks.shared.selectManagerMatchesRange(stableId, range) { clearTextSelection() }
+        menuSelection = nil
         let item = target.item
         let presentation = item.chatInteraction.presentation
         var copyLink: ContextMenuItem?
@@ -1028,8 +1024,11 @@ public final class ChatLoomDrawnRowNative {
         showRowMenu(target, local: local, event: event, root: root, copyLink: copyLink)
     }
 
-    private func showTextMenu(_ layout: ChatDrawnSelectableText, point: CGPoint, target: ChatLoomDrawnRowTarget, event: NSEvent, root: LoomView) -> Bool {
+    private func showTextMenu(_ layout: ChatDrawnSelectableText, point: CGPoint, target: ChatLoomDrawnRowTarget, event: PlatformInputEvent, root: LoomView) -> Bool {
         guard layout.mayItems else { return false }
+        if layout.hasSelectText, let link = layout.link(at: point), NSIntersectionRange(link.2, layout.selectedRange.range).length == 0 {
+            layout.clearSelect()
+        }
         if (!layout.hasSelectText || layout.selectedRange.range.length == 0) && (!layout.alwaysStaticItems || layout.link(at: point) != nil) {
             layout.selectWord(at: point)
         }
@@ -1042,6 +1041,7 @@ public final class ChatLoomDrawnRowNative {
             let range = layout.selectedRange.range
             if !ChatDrawnRowsHooks.shared.selectManagerMatchesRange(target.item.stableId, range) {
                 ChatDrawnRowsHooks.shared.selectManagerClearAndSelect(range, layout, target.item.stableId, target.selectableIndex(layout), nil)
+                menuSelection = (target.item.stableId, range)
             }
         }
         scheduleRefresh()
@@ -1059,7 +1059,7 @@ public final class ChatLoomDrawnRowNative {
         return true
     }
 
-    private func showFragmentAdMenu(_ item: HostedRowItem, target: ChatLoomDrawnRowTarget, event: NSEvent, root: LoomView) {
+    private func showFragmentAdMenu(_ item: HostedRowItem, target: ChatLoomDrawnRowTarget, event: PlatformInputEvent, root: LoomView) {
         let version = beginMenuRequest(target, root: root, event: event, isFragmentAdOverflow: true)
         let key = target.key
         let items = item.menuItems(in: .zero) |> deliverOnMainQueue |> take(1)
@@ -1071,7 +1071,7 @@ public final class ChatLoomDrawnRowNative {
         }))
     }
 
-    private func showRowMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: NSEvent?, root: LoomView, copyLink: ContextMenuItem? = nil,
+    private func showRowMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent?, root: LoomView, copyLink: ContextMenuItem? = nil,
                              allowsHostedContent: Bool = false) {
         let item = target.item
         let key = target.key
@@ -1112,7 +1112,7 @@ public final class ChatLoomDrawnRowNative {
         (signal |> then(.single(nil))) |> take(1)
     }
 
-    private func beginMenuRequest(_ target: ChatLoomDrawnRowTarget, root: LoomView, event: NSEvent?, isFragmentAdOverflow: Bool = false,
+    private func beginMenuRequest(_ target: ChatLoomDrawnRowTarget, root: LoomView, event: PlatformInputEvent?, isFragmentAdOverflow: Bool = false,
                                   allowsHostedContent: Bool = false) -> Int {
         cancelPendingMenu()
         menuVersion += 1
@@ -1153,7 +1153,7 @@ public final class ChatLoomDrawnRowNative {
         let point = NSPoint(x: visible.midX, y: visible.midY)
         let location = root.convert(point, to: nil)
         guard let hit = exposedView(at: location, in: window, root: root),
-              hit === root || hit.isDescendant(of: root) else { return nil }
+              hit.isWithin(root) else { return nil }
         return location
     }
 
@@ -1163,7 +1163,7 @@ public final class ChatLoomDrawnRowNative {
         cancelPendingMenu()
     }
 
-    private func finishMenuRequest(key: Int, version: Int, root: LoomView, event: NSEvent?) -> NSEvent? {
+    private func finishMenuRequest(key: Int, version: Int, root: LoomView, event: PlatformInputEvent?) -> PlatformInputEvent? {
         guard menuVersion == version, let request = pendingMenu, request.row.key == key else { return nil }
         guard let window = root.window, let point = pendingMenuLocation(request, root: root) else {
             cancelPendingMenu()
@@ -1171,12 +1171,10 @@ public final class ChatLoomDrawnRowNative {
         }
         pendingMenu = nil
         if let event {
-            guard event.window === window else { return nil }
+            guard event.hostWindow === window else { return nil }
             return event
         }
-        return NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
-                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                                  context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        return Platform.current.input.pointerEvent(.rightMouseDown, at: point, in: window)
     }
 
     private func setMenuKey(_ key: Int?) {
@@ -1185,8 +1183,8 @@ public final class ChatLoomDrawnRowNative {
         scheduleRefresh()
     }
 
-    public func showMenu(key: Int, event: NSEvent) -> Bool {
-        guard let (target, local, root, _) = hitTarget(at: event.locationInWindow, in: event.window, allowsHostedContent: true),
+    public func showMenu(key: Int, event: PlatformInputEvent) -> Bool {
+        guard let (target, local, root, _) = hitTarget(at: event.locationInWindow, in: event.hostWindow, allowsHostedContent: true),
               target.key == key else { return false }
         showRowMenu(target, local: local, event: event, root: root, allowsHostedContent: true)
         return true
@@ -1207,7 +1205,7 @@ public final class ChatLoomDrawnRowNative {
         if action.name == L.voiceOver.messageContextOpenMessageMenu {
             _ = showMenu(key: key)
         } else {
-            _ = action.handler?()
+            _ = action.perform()
         }
     }
 
@@ -1261,7 +1259,7 @@ public final class ChatLoomDrawnRowNative {
         let quoted = text.map { !$0.isEmpty && highlightQuote(key: key, item: item, text: $0, range: range, messageId: messageId) } ?? false
         focusNonce += 1
         let nonce = focusNonce
-        focuses[key] = Focus(nonce: nonce, below: quoted, start: CACurrentMediaTime())
+        focuses[key] = Focus(nonce: nonce, below: quoted, start: PlatformClock.now)
         refresh(animated: false)
         DispatchQueue.main.asyncAfter(deadline: .now() + ChatLoomDrawnRowMotion.focusDuration * 2) { [weak self] in
             guard let self, self.focuses[key]?.nonce == nonce else { return }
@@ -1314,12 +1312,7 @@ public final class ChatLoomDrawnRowNative {
     }
 
     public static func quoteValue(_ spans: [(name: String, frame: CGRect)]) -> Value {
-        .list(spans.map { span in
-            .record([
-                "i": .string(span.name), "x": ChatLoomDrawnRecord.number(span.frame.minX), "y": ChatLoomDrawnRecord.number(span.frame.minY),
-                "w": ChatLoomDrawnRecord.number(span.frame.width), "h": ChatLoomDrawnRecord.number(span.frame.height)
-            ])
-        })
+        .list(spans.map { ChatLoomDrawnRecord.placed($0.frame, QuoteImage(i: $0.name)) })
     }
 
     private func storeQuote(key: Int, spans: [Quote.Span]) -> Bool {
@@ -1423,7 +1416,7 @@ public final class ChatLoomDrawnRowNative {
             }
         }
         var entries: [String: Value] = [:]
-        var handlers: [Int: [NSAccessibilityCustomAction]] = [:]
+        var handlers: [Int: [PlatformAccessibilityAction]] = [:]
         let voiceOver = ChatLoomDrawnRowInteraction.assistiveTechnologyRunning
         let keys = refreshKeys(host, voiceOver: voiceOver)
         var reselected: Set<Int> = []
@@ -1454,11 +1447,10 @@ public final class ChatLoomDrawnRowNative {
         guard value != published else { return }
         let slides = Self.slideChanged(from: published, to: entries)
         published = value
-        CATransaction.begin()
-        CATransaction.setDisableActions(!slides)
-        root.runtime.set("ix", value, animation: slides ? 0.2 : 0)
-        root.updateNow()
-        CATransaction.commit()
+        withoutLayerActions(unless: slides) {
+            root.runtime.set("ix", value, animation: slides ? 0.2 : 0)
+            root.updateNow()
+        }
     }
 
     private static func slideChanged(from previous: Value?, to entries: [String: Value]) -> Bool {
@@ -1493,7 +1485,7 @@ public final class ChatLoomDrawnRowNative {
         return Array(keys)
     }
 
-    private func value(for key: Int, item: any ChatHistoryMessageRow, size: CGSize, root: LoomView, voiceOver: Bool, handlers: inout [Int: [NSAccessibilityCustomAction]]) -> Value? {
+    private func value(for key: Int, item: any ChatHistoryMessageRow, size: CGSize, root: LoomView, voiceOver: Bool, handlers: inout [Int: [PlatformAccessibilityAction]]) -> Value? {
         var fields: [String: Value] = [:]
         var dx = ChatLoomDrawnRowMotion.selectionSlide(item, width: size.width)
         var duration: Double = animatedSlide ? 0.2 : 0, sliding = dx != 0
@@ -1528,7 +1520,8 @@ public final class ChatLoomDrawnRowNative {
                     let data = LoomSelectionShape.svg(path, offset: origin)
                     if !data.isEmpty { selection += selection.isEmpty ? data : " " + data }
                 }
-                let color = root.window?.isKeyWindow == true ? layout.selectText : NSColor.lightGray
+                focusWatch.watch(root.window)
+                let color = root.window?.isKeyWindow == true ? layout.selectText : PlatformColor(.lightGray)
                 if !selection.isEmpty { fields["sc"] = ChatLoomDrawnRecord.color(color) }
             }
         }
@@ -1547,23 +1540,20 @@ public final class ChatLoomDrawnRowNative {
             fields["sh"] = ChatLoomDrawnRecord.number(size.height)
         }
         if let focus = focuses[key] {
-            fields["fo"] = .record([
-                "c": ChatLoomDrawnRecord.color(theme.colors.focusAnimationColor),
-                "n": .int(focus.nonce), "s": .double(focus.start)
-            ])
+            fields["fo"] = FocusFacts(c: ChatLoomTextBubble.color(theme.colors.focusAnimationColor), n: focus.nonce, s: focus.start).loomValue
             fields["fb"] = .bool(focus.below)
         }
         if voiceOver {
             var actions = (item.accessibilityCustomActions ?? []) + linkActions(item)
             let warning = ChatDrawnRowsHooks.shared.unsupportedWarningAccessibility(item)
             if let warning {
-                actions.append(NSAccessibilityCustomAction(name: warning.action, handler: {
+                actions.append(PlatformAccessibilityAction(warning.action, perform: {
                     warning.update()
                     return true
                 }))
             }
             if item.chatInteraction.presentation.selectionState != nil, item.isSelectable {
-                actions.append(NSAccessibilityCustomAction(name: L.voiceOver.commonSelect, handler: { [weak item] in
+                actions.append(PlatformAccessibilityAction(L.voiceOver.commonSelect, perform: { [weak item] in
                     item?.accessibilityPerformPress() ?? false
                 }))
             }
@@ -1579,15 +1569,15 @@ public final class ChatLoomDrawnRowNative {
         return .record(LoomRecord(fields))
     }
 
-    private func linkActions(_ item: any ChatHistoryMessageRow) -> [NSAccessibilityCustomAction] {
+    private func linkActions(_ item: any ChatHistoryMessageRow) -> [PlatformAccessibilityAction] {
         guard let layout = ChatDrawnRowsHooks.shared.rowLinkLayout(item) else { return [] }
-        var result: [NSAccessibilityCustomAction] = []
+        var result: [PlatformAccessibilityAction] = []
         var seen: Set<String> = []
         let label = item.accessibilityLabel
         for (range, value) in layout.value.linkRuns where range.length > 0 {
             guard let text = layout.value.substring(range), text != label, !seen.contains(text) else { continue }
             seen.insert(text)
-            result.append(NSAccessibilityCustomAction(name: text, handler: { [weak layout] in
+            result.append(PlatformAccessibilityAction(text, perform: { [weak layout] in
                 guard let layout else { return false }
                 layout.interactions.processURL(value)
                 return true
@@ -1597,7 +1587,7 @@ public final class ChatLoomDrawnRowNative {
     }
 
     private func arrow(_ reveal: ChatLoomDrawnReveal, item: any ChatHistoryMessageRow, size: CGSize) -> Value? {
-        let fill: NSColor, icon: CGImage
+        let fill: PlatformColor, icon: CGImage
         if item.isBubbled, item.presentation.chatBackground != item.presentation.chatServiceItemColor {
             fill = item.presentation.chatServiceItemColor
             icon = item.presentation.chat.serviceIcon(.replySwipe, theme: item.presentation)
@@ -1606,40 +1596,65 @@ public final class ChatLoomDrawnRowNative {
             icon = item.presentation.icons[.chat_swipe_reply]
         }
         guard let name = host?.drawnImageName(icon) else { return nil }
-        let number = ChatLoomDrawnRecord.number, iconSize = icon.backingSize
+        let iconSize = icon.backingSize
         let bubble = item.drawnBubbleFrame(rowWidth: size.width)
-        return .record([
-            "width": number(size.width), "height": number(size.height), "pixels": number(System.backingScale),
-            "bubbleRight": number(bubble.maxX), "bubbleY": number(bubble.midY), "bubbleH": number(bubble.height),
-            "left": .bool(item.isIncoming || ChatHistoryMetrics.current.isWide(rowWidth: size.width)), "share": .bool(item.isSharable),
-            "delta": number(reveal.delta ?? 0), "p": number(reveal.progress), "ok": .bool(reveal.succeeded),
-            "phase": reveal.successPhase().map(Value.double) ?? .null, "releaseScale": reveal.release.map { number($0.scale) } ?? .null,
-            "dd": .double(reveal.returnDuration), "out": .bool(reveal.leaving), "o": .double(reveal.release?.opacity ?? 1),
-            "c": ChatLoomDrawnRecord.color(fill), "sf": ChatLoomDrawnRecord.color(fill.withAlphaComponent(0.6)),
-            "i": .string(name), "iw": number(iconSize.width), "ih": number(iconSize.height)
-        ])
+        return ReplyArrow(width: size.width, height: size.height, pixels: System.backingScale, bubbleRight: bubble.maxX, bubbleY: bubble.midY,
+                          bubbleH: bubble.height, delta: reveal.delta ?? 0, p: reveal.progress, dd: reveal.returnDuration,
+                          o: reveal.release?.opacity ?? 1, iw: iconSize.width, ih: iconSize.height,
+                          left: item.isIncoming || ChatHistoryMetrics.current.isWide(rowWidth: size.width), share: item.isSharable,
+                          ok: reveal.succeeded, out: reveal.leaving, phase: reveal.successPhase(), releaseScale: reveal.release.map { $0.scale },
+                          c: ChatLoomTextBubble.color(fill), sf: ChatLoomTextBubble.color(fill.withAlphaComponent(0.6)), i: name).loomValue
     }
 
     private func serviceSelection(_ item: any ChatHistoryMessageRow, key: Int) -> Value? {
         guard let message = item.message, item.chatInteraction.presentation.isSelectedMessageId(message.id),
               let bubble = host?.drawnTarget(key: key)?.bubble, bubble.width > 0, bubble.height > 0 else { return nil }
         let accent = item.presentation.colors.accent
-        return .record([
-            "frame": ChatLoomDrawnRecord.rect(bubble),
-            "c": ChatLoomDrawnRecord.color(accent.withAlphaComponent(0.18)),
-            "b": ChatLoomDrawnRecord.color(accent.withAlphaComponent(0.7))
-        ])
+        return ServiceSelection(frame: .init(bubble), c: ChatLoomTextBubble.color(accent.withAlphaComponent(0.18)),
+                                b: ChatLoomTextBubble.color(accent.withAlphaComponent(0.7))).loomValue
     }
 
-    private static func toggleRecord(_ frame: CGRect, unselected: (name: String, size: CGSize), selected: (name: String, size: CGSize),
-                                     isSelected: Bool) -> LoomRecord {
-        [
-            "x": ChatLoomDrawnRecord.number(frame.minX), "y": ChatLoomDrawnRecord.number(frame.minY),
-            "w": ChatLoomDrawnRecord.number(frame.width), "h": ChatLoomDrawnRecord.number(frame.height),
-            "u": .string(unselected.name), "uw": ChatLoomDrawnRecord.number(unselected.size.width), "uh": ChatLoomDrawnRecord.number(unselected.size.height),
-            "si": .string(selected.name), "sw": ChatLoomDrawnRecord.number(selected.size.width), "sh": ChatLoomDrawnRecord.number(selected.size.height),
-            "s": .bool(isSelected), "scale": ChatLoomDrawnRecord.number(System.backingScale), "in": .null
-        ]
+    private struct CommentsPress: LoomEncodableRecord {
+        let area, bubble: ChatLoomDrawnRecord.Frame
+        let style: Value
+        let fill: String
+    }
+
+    private struct QuoteImage: Encodable { let i: String }
+
+    private struct FocusFacts: LoomEncodableRecord {
+        let c: String
+        let n: Int
+        let s: Double
+    }
+
+    private struct ServiceSelection: LoomEncodableRecord {
+        let frame: ChatLoomDrawnRecord.Frame
+        let c, b: String
+    }
+
+    private struct ReplyArrow: LoomEncodableRecord {
+        let width, height, pixels, bubbleRight, bubbleY, bubbleH, delta, p, dd, o, iw, ih: Double
+        let left, share, ok, out: Bool
+        let phase, releaseScale: Double?
+        let c, sf, i: String
+    }
+
+    private struct Toggle: Encodable {
+        let u, si: String
+        let uw, uh, sw, sh: Double
+        let s: Bool
+        var scale = Double(System.backingScale)
+        var id: String?
+        var files, music, voice, preview, enter: Bool?
+        var bb, cb, stamp, top, rowWidth: Double?
+        var metrics: Value?
+
+        init(unselected: (name: String, size: CGSize), selected: (name: String, size: CGSize), isSelected: Bool) {
+            (u, uw, uh) = (unselected.name, unselected.size.width, unselected.size.height)
+            (si, sw, sh) = (selected.name, selected.size.width, selected.size.height)
+            s = isSelected
+        }
     }
 
     private func tileChecks(_ item: any ChatHistoryMessageRow) -> Value? {
@@ -1652,16 +1667,15 @@ public final class ChatLoomDrawnRowNative {
         let ss = selected.backingSize
         let interaction = item.chatInteraction.presentation
         let tiles: [Value] = group.visualCells.map { cell in
-            var record = Self.toggleRecord(cell.frame, unselected: (u, us), selected: (si, ss),
-                                           isSelected: interaction.isSelectedMessageId(cell.message.id))
-            record["files"] = .bool(isFiles)
+            var toggle = Toggle(unselected: (u, us), selected: (si, ss), isSelected: interaction.isSelectedMessageId(cell.message.id))
+            toggle.files = isFiles
             if isFiles, let file = cell.media as? TelegramMediaFile {
-                record["music"] = .bool(file.isMusic)
-                record["voice"] = .bool(file.isVoice)
-                record["preview"] = .bool(!file.previewRepresentations.isEmpty)
+                toggle.music = file.isMusic
+                toggle.voice = file.isVoice
+                toggle.preview = !file.previewRepresentations.isEmpty
             }
-            record["id"] = .string("tk\(cell.message.id.id)")
-            return .record(record)
+            toggle.id = "tk\(cell.message.id.id)"
+            return ChatLoomDrawnRecord.placed(cell.frame, toggle)
         }
         return .list(tiles)
     }
@@ -1671,7 +1685,7 @@ public final class ChatLoomDrawnRowNative {
     private static func unselectedRing(_ presentation: TelegramPresentationTheme) -> CGImage {
         let color = presentation.colors.grayIcon.withAlphaComponent(0.6)
         return rings.value("\(color.argb)|\(System.backingScale)") {
-            generateChatGroupToggleUnselected(foregroundColor: color, backgroundColor: NSColor.black.withAlphaComponent(0.05))
+            generateChatGroupToggleUnselected(foregroundColor: color, backgroundColor: PlatformColor.black.withAlphaComponent(0.05))
         }
     }
 
@@ -1684,18 +1698,18 @@ public final class ChatLoomDrawnRowNative {
         let frame = CGRect(x: 0, y: 0, width: max(base.width, checked.width), height: max(base.height, checked.height))
         let now = CFAbsoluteTimeGetCurrent()
         if animatedSlide, interactionEntry(for: key)?["ck"] == nil { checkSlides[key] = now + 0.25 }
-        var record = Self.toggleRecord(frame, unselected: (u, unselected.backingSize), selected: (s, selected.backingSize), isSelected: item.isSelectedMessage)
+        var toggle = Toggle(unselected: (u, unselected.backingSize), selected: (s, selected.backingSize), isSelected: item.isSelectedMessage)
         if item.isBubbled {
-            record["bb"] = ChatLoomDrawnRecord.number(size.height - item.bubbleGapDelta)
-            record["cb"] = ChatLoomDrawnRecord.number(ChatHistoryMetrics.current.selectionCheckBottom)
-            if ChatHistoryMetrics.current.selectionCheckOffset > 0 { record["metrics"] = ChatHistoryMetrics.current.textLayout }
+            toggle.bb = size.height - item.bubbleGapDelta
+            toggle.cb = ChatHistoryMetrics.current.selectionCheckBottom
+            if ChatHistoryMetrics.current.selectionCheckOffset > 0 { toggle.metrics = ChatHistoryMetrics.current.textLayout }
         } else if let sticker = ChatDrawnRowsHooks.shared.isStickerLocationRow(item) {
-            record["stamp"] = .double(sticker.stampMaxX)
-            record["top"] = .double(sticker.contentTop)
+            toggle.stamp = sticker.stampMaxX
+            toggle.top = sticker.contentTop
         }
-        record["rowWidth"] = .double(size.width)
-        if let until = checkSlides[key], until > now { record["enter"] = .bool(true) }
-        return .record(record)
+        toggle.rowWidth = size.width
+        if let until = checkSlides[key], until > now { toggle.enter = true }
+        return ChatLoomDrawnRecord.placed(frame, toggle)
     }
 
     public func textSelections(for target: ChatLoomDrawnRowTarget) -> [ChatLoomDrawnTextSelection] {
@@ -1714,8 +1728,6 @@ public extension ChatLoomTextBubble {
         for part in parts {
             let frame = CGRect(origin: part.text.origin, size: part.text.drawingSize)
             switch part.suffix {
-            case "n": texts.append(ChatLoomDrawnText(frame: frame, layout: part.text.layout, role: .name, selectable: false))
-            case "b": texts.append(ChatLoomDrawnText(frame: frame, layout: part.text.layout, role: .badge, selectable: false))
             case "f": texts.append(ChatLoomDrawnText(frame: frame, layout: part.text.layout, role: .forward, selectable: false))
             default: break
             }

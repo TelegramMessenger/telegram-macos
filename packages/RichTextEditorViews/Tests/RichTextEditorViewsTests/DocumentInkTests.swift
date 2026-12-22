@@ -17,31 +17,23 @@ final class DocumentInkTests: XCTestCase {
         return { x, y in Array(bytes[(y * w + x) * 4 ..< (y * w + x) * 4 + 4]) }
     }
 
-    func test_blockDecorationsDayAndNight() throws {
-        let long = (1 ... 5).map { para("q\($0)", "Line \($0)") }
-        let blocks: [Block] = [.blockQuote(BlockQuote(id: BlockID("q"), children: long)), codeBlock("c", "let a = 1"),
-                               .pullQuote(PullQuote(id: BlockID("p"), runs: [TextRun(text: "Hi")], author: [])),
-                               para("done", "Done", list: ListMembership(marker: .checklist, checked: true))]
-        for dark in [false, true] {
-            let canvas = makeCanvas(blocks, width: 400)
-            let link = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
-            canvas.editorAppearance = EditorAppearance(linkColor: link, defaultForeground: .labelColor, isDark: dark)
-            canvas.layoutSubtreeIfNeeded()
-            let size = canvas.bounds.size
-            let px = try renderRGBA(size: size, dark: dark) {
-                for ink in [canvas.decorationsBelow, canvas.decorationsAbove] { ink.draw(in: $0, dirtyRect: CGRect(origin: .zero, size: size), flipped: true) }
-            }
-            let frames = canvas.boxes.map(\.frame)
-            func alpha(_ index: Int, _ x: CGFloat) -> UInt8 { px(Int(frames[index].minX + x), Int(frames[index].midY))[3] }
-            XCTAssertEqual([alpha(0, 1), alpha(0, 100), alpha(1, 100), alpha(2, 1), alpha(2, 184)], [255, 26, 64, 0, 26])
-            XCTAssertEqual(px(Int(frames[1].minX) + 1, Int(frames[1].midY)), [255, 0, 0, 255])
-            XCTAssertEqual(px(Int(frames[1].minX) + 100, Int(frames[1].midY))[0], dark ? 0 : 64)
-            let toggle = try XCTUnwrap(canvas.decorationFrame("hit", of: canvas.boxes[0]))
-            XCTAssertTrue(canvas.quoteToggle(at: CGPoint(x: toggle.midX, y: toggle.midY)) === canvas.boxes[0])
-            XCTAssertGreaterThan(px(Int(toggle.midX), Int(toggle.minY) + 11)[3], 200)
-            let check = try XCTUnwrap(canvas.decorationFrame("hit", of: canvas.boxes[3]))
-            XCTAssertEqual(px(Int(check.minX) + 6, Int(check.midY) - 4), [255, 0, 0, 255])
+    func test_pullQuoteInkNarrowWideAndMarks() throws {
+        let size = CGSize(width: 440, height: 110)
+        func alpha(_ width: CGFloat) throws -> (Int, Int) -> UInt8 {
+            let paint = try XCTUnwrap(DocumentPullQuoteInk().paint([.init(frame: CGRect(x: 20, y: 10, width: 400, height: 80), quoteHeight: 60, contentWidth: width)], size: size, dark: false))
+            let px = try renderRGBA(size: size) { _ = paint.draw(in: $0, dirtyRect: CGRect(origin: .zero, size: size), flipped: true) }
+            return { px($0, $1)[3] }
         }
+        let narrow = try alpha(100)
+        XCTAssertTrue((narrow(139, 50), narrow(141, 50), narrow(298, 50), narrow(301, 50)) == (0, 26, 26, 0))
+        func inked(_ r: CGRect) -> Int {
+            (Int(r.minY)..<Int(r.maxY)).reduce(0) { acc, y in acc + (Int(r.minX)..<Int(r.maxX)).filter { narrow($0, y) > 200 }.count }
+        }
+        XCTAssertGreaterThan(inked(CGRect(x: 146, y: 17, width: 7, height: 6)), 5)
+        XCTAssertGreaterThan(inked(CGRect(x: 287, y: 58, width: 7, height: 6)), 5)
+        XCTAssertTrue((inked(CGRect(x: 141, y: 13, width: 5, height: 3)), inked(CGRect(x: 146, y: 58, width: 7, height: 6))) == (0, 0))
+        let wide = try alpha(395)
+        XCTAssertTrue((wide(19, 50), wide(21, 50), wide(418, 50)) == (0, 26, 26))
     }
 
     func test_tableFrameAndHandleInk() throws {

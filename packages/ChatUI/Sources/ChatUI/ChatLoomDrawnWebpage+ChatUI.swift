@@ -4,7 +4,7 @@ import LoomCore
 import LoomUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -87,7 +87,7 @@ extension ChatLoomDrawnWebpage {
             if let count = layout.mediaCount, layout.groupLayout == nil {
                 guard ChatLoomDrawnWebpageMedia.addCount(count, image: rect, to: &chrome) else { return false }
             }
-            guard addArticleStatus(layout, image: image, frame: rect, token: token, to: &chrome) else { return false }
+            guard addArticleProgress(layout, image: image, frame: rect, token: token, to: &chrome) else { return false }
             chrome.anchor("webpage:media", rect)
         } else if content.crossplatformPalette != nil, content.crossplatformWallpaper != nil, content.themeSettings != nil {
             guard let arguments = layout.imageArguments, let palette = content.crossplatformPalette, let wallpaper = content.crossplatformWallpaper else { return false }
@@ -105,18 +105,12 @@ extension ChatLoomDrawnWebpage {
             switch wallpaper.chatHistoryInAppLink {
             case let .wallpaper(_, _, preview):
                 switch preview {
-                case let .color(color):
-                    guard let arguments = layout.imageArguments else { return false }
-                    let size = arguments.boundingSize
-                    let rect = CGRect(origin: imageOrigin(layout, size: size), size: size).offsetBy(dx: container.minX, dy: container.minY)
-                    guard chrome.element(.rect("wpWallColor", rect, color: color, radius: .cornerRadius)) else { return false }
-                    chrome.anchor("webpage:media", rect)
                 case let .gradient(_, colors, settings):
                     guard let arguments = layout.imageArguments else { return false }
                     let size = arguments.boundingSize
                     let rect = CGRect(origin: CGPoint(x: layout.contentRect.width - size.width, y: 0), size: size).offsetBy(dx: container.minX, dy: container.minY)
                     guard ChatLoomDrawnChrome.valid(rect) else { return false }
-                    guard chrome.element(ChatLoomDrawnWebpageMedia.wallpaperElement("wpWallGradient", colors: colors, frame: rect, rotation: settings.rotation)) else { return false }
+                    guard chrome.element(ChatLoomDrawnWebpageMedia.wallpaperElement("wpWallGradient", colors: colors.map { PlatformColor(argb: $0) }, frame: rect, rotation: settings.rotation)) else { return false }
                     chrome.anchor("webpage:media", rect)
                 default:
                     break
@@ -195,10 +189,7 @@ extension ChatLoomDrawnWebpage {
             if let article = layout as? WPArticleLayout, let arguments = article.imageArguments, !article.isFullImageSize {
                 start.x -= arguments.boundingSize.width + 5
             }
-            let elements = ChatLoomDrawnWebpageMedia.patternElements("wpPattern", fileId: pattern, start: CGPoint(x: frame.minX + start.x, y: frame.minY + start.y), color: activity.main, context: layout.context)
-            for element in elements {
-                guard chrome.element(element) else { return false }
-            }
+            guard chrome.element(ChatLoomDrawnWebpageMedia.patternElement("wpPattern", fileId: pattern, start: CGPoint(x: frame.minX + start.x, y: frame.minY + start.y), color: activity.main, context: layout.context)) else { return false }
         }
 
         guard ChatLoomDrawnWebpageMedia.addWhatThis(layout, container: container, textOrigin: textOrigin, to: &chrome) else { return false }

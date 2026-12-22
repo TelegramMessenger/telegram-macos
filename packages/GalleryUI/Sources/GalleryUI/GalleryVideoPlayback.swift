@@ -16,6 +16,23 @@ import TelegramTheme
 import TelegramUtils
 import LoomAppKit; import FoundationUtils
 
+struct PlayerSample: LoomEncodableRecord {
+    let status: String
+    let bufferingWhilePlaying: Bool
+    let timestamp, duration, generationTimestamp, baseRate, volume: Double
+    let seekId: Int
+
+    init(_ sample: MediaPlayerStatus) {
+        switch sample.status {
+        case .playing: (status, bufferingWhilePlaying) = ("playing", false)
+        case .paused: (status, bufferingWhilePlaying) = ("paused", false)
+        case let .buffering(_, playing): (status, bufferingWhilePlaying) = ("buffering", playing)
+        }
+        (timestamp, duration, generationTimestamp) = (sample.timestamp, sample.duration, sample.generationTimestamp)
+        (baseRate, volume, seekId) = (sample.baseRate, Double(sample.volume), sample.seekId)
+    }
+}
+
 final class GalleryVideoPlayback {
     private let context: any AccountContextProtocol
     private let avatars: any LoomPeerAvatarSource
@@ -35,11 +52,9 @@ final class GalleryVideoPlayback {
     private var captions: VideoCaptionSession?
     private var previewSeq: Int = 0
     private var currentStatus: MediaPlayerStatus?
-    private var isStreamable: Bool = true
     private var viewportSize: NSSize = NSMakeSize(640, 360)
     private var lastControlsPanelRect: (rect: NSRect, viewport: NSSize)?
     private var pipWindowDragOrigin: NSPoint?
-    private var isInOptionsMenu = false
     private var reports: [String: (Value) -> Void] = [:]
     private var adMenuToken: UUID?
 
@@ -47,46 +62,18 @@ final class GalleryVideoPlayback {
     weak var mediaPlayer: (any UniversalVideoContentView)?
     var interactions: SVideoInteractions?
     var windowProvider: (() -> Window?)?
-    var onStatusUpdated: ((MediaPlayerStatus) -> Void)?
     var onHideLivePreview: (() -> Void)?
 
-    var isInMenu: Bool { isInOptionsMenu || adMenuClock.isOpen }
     private(set) var isScrubbing: Bool = false
 
     init(context: any AccountContextProtocol) {
         self.context = context
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(13) })
         let rate = FastSettings.playingVideoRate
-        let volumeIconWidth = Int(theme.icons[.videoPlayerVolume].backingSize.width)
         self.snapshot = [
-            "status": .string("paused"),
-            "bufferingWhilePlaying": .bool(false),
-            "streamable": .bool(false),
-            "timestamp": .double(0),
-            "duration": .double(0),
-            "seekId": .int(0),
-            "baseRate": .double(FastSettings.playingVideoRate),
-            "volume": .double(Double(FastSettings.volumeRate)),
-            "volumeIconWidth": .int(volumeIconWidth),
-            "bufferingRanges": .list([]),
-            "playback": .null,
-            "controlsHidden": .bool(false),
-            "isControlsLimited": .bool(false),
-            "isPip": .bool(false),
-            "isPipMode": .bool(false),
-            "isFullscreen": .bool(false),
-            "videoRate": .double(rate),
-            "preferredQuality": .null,
-            "previewFrame": .null,
-            "previewFraction": .double(0),
-            "previewDuration": .double(0),
-            "ad": .null,
-            "adDeadline": .double(0),
-            "adPausedAt": .null,
-            "adClock": .double(0),
-            "adMinDuration": .double(15),
-            "isPremium": .bool(context.isPremium),
-            "premiumIsBlocked": .bool(context.premiumIsBlocked),
+            "baseRate": .double(rate), "videoRate": .double(rate), "volume": .double(Double(FastSettings.volumeRate)),
+            "volumeIconWidth": .int(Int(theme.icons[.videoPlayerVolume].backingSize.width)),
+            "isPremium": .bool(context.isPremium), "premiumIsBlocked": .bool(context.premiumIsBlocked)
         ]
     }
 
@@ -95,7 +82,10 @@ final class GalleryVideoPlayback {
         adClockTimer?.invalidate()
     }
 
-    var initialState: Value { .record(snapshot) }
+    func attach(_ view: LoomView?) {
+        loomView = view
+        view?.handle("playbackChanged", [.record(snapshot)])
+    }
 
     func perform(_ value: Value) {
         guard case let .list(command) = value, let name = command.first?.asString else { return }
@@ -103,49 +93,32 @@ final class GalleryVideoPlayback {
         switch name {
         case "playOrPause":
             interactions?.playOrPause()
-            if snapshot["isPipMode"]?.isTruthy == true {
-                onHideLivePreview?()
-            }
+            if isPipMode { onHideLivePreview?() }
         case "seek":
-            guard let target = args.first?.asDouble else { return }
-            if let status = currentStatus {
-                let clamped = min(max(0, target), status.duration)
-                let updated = status.withUpdatedTimestamp(clamped)
-                onStatusUpdated?(updated)
-                interactions?.rewind(clamped)
-            } else {
-                interactions?.rewind(max(0, target))
-            }
+            if let target = args.first?.asDouble { interactions?.rewind(target) }
         case "setVolume":
             guard let value = args.first?.asDouble else { return }
             interactions?.volume(Float(min(1, max(0, value))))
         case "scrubStart":
             isScrubbing = true
-            set(["previewFrame": .null])
+            hidePreview()
             interactions?.pause()
         case "scrub":
-            guard args.count >= 2, let fraction = args[0].asDouble else { return }
-            let live = args[1].isTruthy
-            let clamped = min(1, max(0, fraction))
-            let duration = currentStatus?.duration ?? snapshot["duration"]?.asDouble ?? 0
-            if live {
-                set(["previewFrame": .null])
+            guard args.count == 2, let seconds = args[0].asDouble else { return }
+            if args[1].isTruthy {
+                hidePreview()
                 interactions?.pause()
             } else {
-                set([
-                    "previewFraction": .double(clamped),
-                    "previewDuration": .double(duration),
-                ])
                 interactions?.play()
             }
-            interactions?.scrobbling(duration * Double(Float(clamped)))
+            interactions?.scrobbling(seconds)
         case "scrubEnd":
             let live = args.first?.isTruthy == true
             if live {
                 isScrubbing = false
                 onHideLivePreview?()
             } else {
-                set(["previewFrame": .null])
+                hidePreview()
             }
             interactions?.scrobbling(nil)
             if live {
@@ -181,14 +154,11 @@ final class GalleryVideoPlayback {
             FastSettings.videoQuality = quality
             mediaPlayer?.setVideoQuality(quality)
             refreshOptions()
-        case "optionsMenuShown":
-            isInOptionsMenu = args.first?.isTruthy == true
+        case "controlsIdle": interactions?.controlsIdle()
+        case "hideCursor": interactions?.hideCursor()
+        case "hidePreview": hidePreview()
         case "adMenuShown":
-            if args.first?.isTruthy == true {
-                adMenuDidOpen()
-            } else {
-                adMenuDidClose()
-            }
+            if args.first?.isTruthy == true { adMenuDidOpen() } else { adMenuDidClose() }
         case "invokeAd":
             guard let message = adMessage else { return }
             adArguments?.invoke(message)
@@ -209,17 +179,10 @@ final class GalleryVideoPlayback {
             }
         case "movePipWindow":
             guard args.count >= 3, let dx = args[0].asDouble, let dy = args[1].asDouble else { return }
-            let ended = args[2].isTruthy
             guard let window = loomView?.window else { return }
-            if pipWindowDragOrigin == nil {
-                pipWindowDragOrigin = window.frame.origin
-            }
-            if let origin = pipWindowDragOrigin {
-                window.setFrameOrigin(NSPoint(x: origin.x + CGFloat(dx), y: origin.y - CGFloat(dy)))
-            }
-            if ended {
-                pipWindowDragOrigin = nil
-            }
+            let origin = pipWindowDragOrigin ?? window.frame.origin
+            window.setFrameOrigin(NSPoint(x: origin.x + CGFloat(dx), y: origin.y - CGFloat(dy)))
+            pipWindowDragOrigin = args[2].isTruthy ? nil : origin
         case "reportPage":
             guard args.count == 2, let generation = args[0].asInt, adMenuClock.isCurrentAd(generation) else { return }
             presentReport(args[1])
@@ -235,16 +198,9 @@ final class GalleryVideoPlayback {
     }
 
     func insideControls(in container: SVideoView, at point: NSPoint) -> Bool {
-        if isScrubbing {
-            return true
-        }
-        let controlsHidden = snapshot["controlsHidden"]?.isTruthy == true
-        if snapshot["isPipMode"]?.isTruthy == true {
-            if NSPointInRect(point, container.bounds) {
-                return !controlsHidden
-            }
-            return false
-        }
+        if isScrubbing { return true }
+        let controlsHidden = loomView?.runtime.value(of: "controlsHidden") != false
+        if isPipMode { return !controlsHidden && NSPointInRect(point, container.bounds) }
         guard let loomView else { return false }
         let local = loomView.convert(point, from: container)
         if let undo = loomView.element(id: "undoVideoCaptions"), loomView.rect(of: undo).contains(local) {
@@ -269,20 +225,11 @@ final class GalleryVideoPlayback {
     }
 
     func setIsStreamable(_ value: Bool) {
-        isStreamable = value
+        set(["streamable": .bool(value)])
     }
 
     func setIsControlsLimited(_ value: Bool) {
         set(["isControlsLimited": .bool(value)])
-    }
-
-    func setControlsHidden(_ hidden: Bool) {
-        var patch: [String: Value] = ["controlsHidden": .bool(hidden)]
-        if hidden {
-            previewImage = nil
-            patch["previewFrame"] = .null
-        }
-        set(patch)
     }
 
     enum StyleFlag: String {
@@ -305,76 +252,19 @@ final class GalleryVideoPlayback {
         if isPipMode { stopCaptions() } else { restoreCaptions() }
     }
 
-    func setStatus(_ status: MediaPlayerStatus?) {
-        let oldValue = currentStatus
+    func setStatus(_ status: MediaPlayerStatus) {
+        let hadDuration = (currentStatus?.duration ?? 0) > 0
         currentStatus = status
-        if captionFile != nil && captions == nil && (oldValue?.duration ?? 0) <= 0 && (status?.duration ?? 0) > 0 { restoreCaptions() }
-        if let status {
-            let statusName: String
-            let whilePlaying: Bool
-            var playbackValue: Value = .null
-            switch status.status {
-            case .playing:
-                statusName = "playing"
-                whilePlaying = false
-                if status.duration > 0, !status.generationTimestamp.isZero {
-                    let animated = oldValue?.seekId == status.seekId && (oldValue?.timestamp ?? 0) <= status.timestamp && status != oldValue
-                    if animated || oldValue == nil || oldValue?.status != status.status {
-                        playbackValue = LoomPlaybackClock.record(duration: status.duration, begin: status.generationTimestamp, offset: status.timestamp, speed: status.baseRate, seek: status.seekId)
-                    } else if let existing = snapshot["playback"] {
-                        playbackValue = existing
-                    }
-                }
-            case .paused:
-                statusName = "paused"
-                whilePlaying = false
-            case let .buffering(_, playing):
-                statusName = "buffering"
-                whilePlaying = playing
-            }
-            var patch: [String: Value] = [
-                "status": .string(statusName),
-                "streamable": .bool(isStreamable),
-                "bufferingWhilePlaying": .bool(whilePlaying),
-                "timestamp": .double(status.timestamp),
-                "duration": .double(status.duration),
-                "seekId": .int(status.seekId),
-                "baseRate": .double(status.baseRate),
-                "volume": .double(Double(status.volume)),
-                "playback": playbackValue,
-            ]
-            for (k, v) in optionsPatch() {
-                patch[k] = v
-            }
-            set(patch)
-        } else {
-            set([
-                "status": .null,
-                "streamable": .bool(isStreamable),
-                "bufferingWhilePlaying": .bool(false),
-                "duration": .double(0),
-                "playback": .null,
-            ])
-        }
+        if captionFile != nil && captions == nil && !hadDuration && status.duration > 0 { restoreCaptions() }
+        _ = loomView?.handle("playerSample", [PlayerSample(status).loomValue, .record(optionsPatch())])
     }
 
     func setBufferingStatus(_ bufferingStatus: (RangeSet<Int64>, Int64)?) {
-        guard let ranges = bufferingStatus else {
-            set(["bufferingRanges": .list([])])
-            return
+        guard bufferingStatus?.1 != 0 else { return }
+        let ranges = bufferingStatus.map { ranges, size in
+            ranges.ranges.map { Value.list([.double(Double($0.lowerBound) / Double(size)), .double(Double($0.upperBound) / Double(size))]) }
         }
-        guard ranges.1 != 0 else { return }
-        var out: [Value] = []
-        for range in ranges.0.ranges {
-            let low = Double(range.lowerBound) / Double(ranges.1)
-            let high = Double(range.upperBound) / Double(ranges.1)
-            let lower = min(low, high)
-            let upper = max(low, high)
-            if lower < upper {
-                out.append(.list([.double(lower), .double(upper)]))
-            }
-        }
-        set(["bufferingRanges": .list(out)])
+        set(["bufferingRanges": .list(ranges ?? [])])
     }
 
     func refreshOptions() {
@@ -442,21 +332,14 @@ final class GalleryVideoPlayback {
         adMaxTimer?.start()
     }
 
-    func send(_ event: String) {
-        _ = loomView?.handle(event)
+    func send(_ event: String, _ argument: Value = .null) {
+        _ = loomView?.handle(event, [argument])
     }
 
     private func optionsPatch() -> [String: Value] {
-        let rate = FastSettings.playingVideoRate
-        let quality = mediaPlayer?.videoQualityState()
-        var patch: [String: Value] = [
-            "videoRate": .double(rate),
-            "preferredQuality": .null,
-        ]
-        if case let .quality(size)? = quality?.preferred {
-            patch["preferredQuality"] = .int(size)
-        }
-        return patch
+        var preferred: Value = .null
+        if case let .quality(size)? = mediaPlayer?.videoQualityState()?.preferred { preferred = .int(size) }
+        return ["videoRate": .double(FastSettings.playingVideoRate), "preferredQuality": preferred]
     }
 
     func setCaptionSource(_ file: FileMediaReference?) {
@@ -549,7 +432,7 @@ final class GalleryVideoPlayback {
     private func publishAdClock(at now: Double, changes: [String: Value] = [:]) {
         adClockTimer?.invalidate()
         adClockTimer = nil
-        let minDuration = changes["adMinDuration"]?.asDouble ?? snapshot["adMinDuration"]?.asDouble ?? 0
+        let minDuration = changes["adMinDuration"]?.asDouble ?? snapshot["adMinDuration"]?.asDouble ?? 15
         if let delay = adMenuClock.nextUpdateDelay(at: now, minDuration: minDuration) {
             let timeout = max(0, now + delay - Date().timeIntervalSince1970)
             adClockTimer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: { [weak self] timer in
@@ -608,6 +491,6 @@ final class GalleryVideoPlayback {
         for (key, value) in values {
             snapshot[key] = value
         }
-        _ = loomView?.handle("playbackChanged", [initialState])
+        _ = loomView?.handle("playbackChanged", [.record(values)])
     }
 }

@@ -3,7 +3,7 @@ import "./chat.header.part.layout.loom"
 component ChatTitleActivity(a, available) {
     let indicatorWidth = activityIndicatorWidth(a.kind)
     ZStack(alignment: .topLeading) {
-        ActivityIndicator(kind: a.kind, color: a.color, base: a.base ?? "#000000")
+        ActivityIndicator(kind: a.kind, color: a.color, base: a.base)
             .margin(top: a.kind == 4 ? -1 : -4)
             .id("activity.indicator")
         TintedLabel(text: a.text, font: 13, ink: a.color)

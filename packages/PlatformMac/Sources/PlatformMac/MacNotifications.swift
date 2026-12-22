@@ -118,9 +118,6 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
         if let soundName = request.soundName {
             content.sound = soundName == PlatformNotificationRequest.defaultSoundName ? .default : UNNotificationSound(named: UNNotificationSoundName(soundName))
         }
-        if let threadIdentifier = request.threadIdentifier {
-            content.threadIdentifier = threadIdentifier
-        }
         if let categoryIdentifier = request.categoryIdentifier {
             content.categoryIdentifier = categoryIdentifier
         }
@@ -134,8 +131,8 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
         UNUserNotificationCenter.current().add(nativeRequest, withCompletionHandler: completion)
     }
 
-    static func imageData(_ image: CGImage) -> Data? {
-        NSImage(cgImage: image, size: NSSize(width: 50, height: 50)).tiffRepresentation(using: .jpeg, factor: 1)
+    static func imageData(_ image: PlatformImage) -> Data? {
+        image.cgImage.flatMap { NSImage(cgImage: $0, size: NSSize(width: 50, height: 50)).tiffRepresentation(using: .jpeg, factor: 1) }
     }
 
     @available(macOS 10.14, *)

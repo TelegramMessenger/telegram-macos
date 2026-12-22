@@ -5,15 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class LoadMoreTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class LoadMoreTests: WindowTestCase {
     static func source(threshold: Int = 300, sticky: Bool = false, vstack: Bool = false) -> String {
         let row = sticky
             ? "Rect().frame(height: 40).fillWidth().sticky(i % 10 == 0)"

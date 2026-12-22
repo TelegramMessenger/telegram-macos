@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 final class ChatInputAccessoryThumbs {
     private static let queue = Queue(name: "org.telegram.chat.accessory.thumb", qos: .userInitiated)

@@ -45,7 +45,7 @@ final class StickerImageTests: XCTestCase {
             chatMessageSticker(postbox: postbox, file: reference, small: true, scale: 1.25, fetched: false),
             chatMessageAnimatedSticker(postbox: postbox, file: reference, small: true, scale: 1.25, size: size, thumbAtFrame: 2, isVideo: true),
         ]
-        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: CGSize(width: 43, height: 39), emptyColor: .fill(.red), mirror: true)
+        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: CGSize(width: 43, height: 39), emptyColor: .fill(NSColor.red.cgColor), mirror: true)
         for (index, signal) in signals.enumerated() {
             let rendered = expectation(description: "Rendered variant \(index)")
             let disposable = (signal |> deliverOnMainQueue).start(next: { transformation in
@@ -79,7 +79,7 @@ final class StickerImageTests: XCTestCase {
                 XCTAssertFalse(transformation.data.fullSizeComplete)
                 XCTAssertEqual(transformation.data.thumbnailData, Data([UInt8(index + 3)]))
                 if let image = transformation.execute(arguments, transformation.data)?.makeImage(),
-                   let center = NSBitmapImageRep(cgImage: image).colorAt(x: 26, y: 24)?.usingColorSpace(.deviceRGB) {
+                   let center = NSBitmapImageRep(cgImage: image).colorAt(x: 26, y: 24)?.usingColorSpace(.sRGB) {
                     XCTAssertGreaterThan(center.alphaComponent, 0.7)
                     if index == 0 {
                         XCTAssertGreaterThan(center.greenComponent, 0.7)
@@ -95,6 +95,41 @@ final class StickerImageTests: XCTestCase {
             disposable.dispose()
         }
         withExtendedLifetime(service) {}
+    }
+
+    func testStickerPackThumbnailIsFetchedThroughItsPack() throws {
+        let pack = StickerPackReference.id(id: 7, accessHash: 8)
+        let thumbnail = CloudStickerPackThumbnailMediaResource(datacenterId: 1, thumbVersion: 3, volumeId: nil, localId: nil)
+        XCTAssertEqual(try fetchedReferences(of: thumbnail, in: pack), ["stickerPackThumbnail"])
+    }
+
+    func testStickerIsFetchedThroughItsMedia() throws {
+        let pack = StickerPackReference.id(id: 7, accessHash: 8)
+        let sticker = CloudDocumentMediaResource(datacenterId: 1, fileId: 43, accessHash: 1, size: 1, fileReference: nil, fileName: nil)
+        XCTAssertEqual(try fetchedReferences(of: sticker, in: pack), ["media"])
+    }
+
+    private func fetchedReferences(of resource: TelegramMediaResource, in pack: StickerPackReference) throws -> Set<String> {
+        let postbox = try openFixturePostbox()
+        let references = Atomic<Set<String>>(value: [])
+        let requested = expectation(description: "Requested \(resource.id)")
+        requested.assertForOverFulfill = false
+        postbox.mediaBox.fetchResource = { _, _, parameters in
+            let name: String
+            switch (parameters?.info as? TelegramCloudMediaResourceFetchInfo)?.reference {
+            case .stickerPackThumbnail: name = "stickerPackThumbnail"
+            case .media: name = "media"
+            default: name = "other"
+            }
+            _ = references.modify { $0.union([name]) }
+            requested.fulfill()
+            return .never()
+        }
+        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 43), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [], alternativeRepresentations: [])
+        let disposable = chatMessageAnimatedSticker(postbox: postbox, file: .stickerPack(stickerPack: pack, media: file), small: false, scale: 1, size: CGSize(width: 40, height: 40), fetched: true, isVideo: false).start()
+        wait(for: [requested], timeout: 5)
+        disposable.dispose()
+        return references.with { $0 }
     }
 }
 

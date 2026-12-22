@@ -25,6 +25,20 @@ final class DesktopNotificationTests: XCTestCase {
         XCTAssertEqual(bare.actions, [])
     }
 
+    func testBusStringsKeepTextAfterEmbeddedNulls() {
+        let request = PlatformNotificationRequest(identifier: "a", title: "A\0B", subtitle: "C\0D", body: "1\0<2", soundName: "/tmp/a\0b.ogg", dismissButtonTitle: "Re\0ad")
+        let reply = PlatformNotificationReplyAction(identifier: "reply", title: "Re\0ply", buttonTitle: "Se\0nd", placeholder: "Ty\0pe")
+        let call = DesktopNotificationCall(request, reply: reply, capabilities: full)
+        XCTAssertEqual(call.summary, "A\u{FFFD}B")
+        XCTAssertEqual(call.body, "C\u{FFFD}D\n1\u{FFFD}&lt;2")
+        XCTAssertEqual(call.actions, ["default", "", "dismiss", "Re\u{FFFD}ad", "inline-reply", "Re\u{FFFD}ply"])
+        XCTAssertEqual(call.hints["x-kde-reply-placeholder-text"], .string("Ty\u{FFFD}pe"))
+        XCTAssertEqual(call.hints["x-kde-reply-submit-button-text"], .string("Se\u{FFFD}nd"))
+        XCTAssertNil(call.hints["sound-file"])
+        XCTAssertEqual(call.hints["sound-name"], .string("message-new-instant"))
+        XCTAssertEqual(DesktopNotificationCall(request, reply: nil, capabilities: DesktopNotificationCapabilities(["body"])).body, "C\u{FFFD}D\n1\u{FFFD}<2")
+    }
+
     func testSoundHints() {
         func hints(_ sound: String?) -> [String: DesktopNotificationCall.Hint] {
             DesktopNotificationCall(PlatformNotificationRequest(identifier: "a", title: "", body: "", soundName: sound), reply: nil, capabilities: full).hints
@@ -99,6 +113,18 @@ final class DesktopNotificationTests: XCTestCase {
         log.fail(3)
         XCTAssertEqual(log.commands.last, "close 30")
         XCTAssertEqual(log.delivered + log.pending, [])
+    }
+
+    func testClosedAlertIsNotClosedAgainWhenCancelledReplacementFails() {
+        var log = Log(capabilities: full)
+        log.post("m1")
+        log.acknowledge(1, id: 30)
+        log.post("m1")
+        log.removeDelivered("m1")
+        log.store.removePending(identifiers: ["m1"])
+        log.store.closed(id: 30)
+        log.fail(2)
+        XCTAssertEqual(log.commands, ["notify 1 replaces 0", "notify 2 replaces 30"])
     }
 
     func testLosingTheServerDropsEveryRecordAndReturnsUnsentPosts() {

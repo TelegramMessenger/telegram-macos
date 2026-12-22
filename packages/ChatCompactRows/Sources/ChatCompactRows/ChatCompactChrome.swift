@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import LoomCore
@@ -7,7 +7,7 @@ import ChatModeTypes
 import ColorPalette
 import TelegramTheme
 import TelegramIconsTheme
-import LoomAppKit; import Colors
+import Colors
 import InputView
 import ChatHistoryModel
 import Postbox
@@ -271,7 +271,7 @@ extension ChatCompactChrome {
     public struct Header {
         public var author: ChatHostSelectableText
         public let badge: ChatHostSelectableText?
-        public let badgeBox: NSColor?
+        public let badgeBox: PlatformColor?
         public var verification: Peer? = nil
         public var status: Status? = nil
         public var boost: Boost? = nil
@@ -279,8 +279,8 @@ extension ChatCompactChrome {
         public struct Status {
             public let peer: Peer
             public let size: CGSize
-            public let image: CGImage?
-            public let color: NSColor
+            public let image: LoomPixelImage?
+            public let color: PlatformColor
         }
 
         public var height: CGFloat { author.layoutSize.height }
@@ -338,7 +338,7 @@ extension ChatCompactChrome {
         }
         public var reviewsShare = false
         public var source: MessageId? = nil
-        public var pin: (icon: CGImage, frame: CGRect)? = nil
+        public var pin: (icon: LoomPixelImage, frame: CGRect)? = nil
         public var botShare = false
         public var markupInset = ChatCompactChrome.markupInset
         private var storedEdit: Storage<Edit>?
@@ -478,7 +478,7 @@ extension ChatCompactChrome {
         guard let authorText = line([name] + (via.map { [ChatTextSpans.Segment(" ", font: .normal(.text))] + $0 } ?? []), color: nameColor,
                                     interactions: LinkHooks.shared.globalLinkExecutor()) else { return nil }
         var badge: ChatHostSelectableText?
-        var badgeBox: NSColor?
+        var badgeBox: PlatformColor?
         if let rank {
             let color = rankColor(rankType, presentation: presentation, fallback: presentation.chat.bubble(isIncoming, true).grayText)
             badge = rankBadge(rank, color: color)
@@ -520,7 +520,7 @@ extension ChatCompactChrome {
     public static func guestChatHeader(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool) -> Header? {
         guard let attribute = message.attributes.first(where: { $0 is GuestChatMessageAttribute }) as? GuestChatMessageAttribute,
               let author = message.author, let target = message.peers[attribute.peerId] else { return nil }
-        func color(of peer: Peer) -> NSColor {
+        func color(of peer: Peer) -> PlatformColor {
             authorColor(peer, interaction: interaction, presentation: presentation, incoming: isIncoming)
         }
         let suffix = L.chat.messageGuestChatForUser(target.compactDisplayTitle)
@@ -537,7 +537,7 @@ extension ChatCompactChrome {
     }
 
     static func authorColor(_ peer: Peer, interaction: ChatInteraction, presentation: TelegramPresentationTheme, incoming: Bool,
-                            bubbled: Bool = true, psa: Bool = false) -> NSColor {
+                            bubbled: Bool = true, psa: Bool = false) -> PlatformColor {
         let bubble = presentation.chat.bubble(incoming, bubbled)
         if presentation.colors.parent.isMonochrome { return bubble.text }
         if psa { return presentation.colors.greenUI }
@@ -557,19 +557,19 @@ extension ChatCompactChrome {
 
     public struct Boost {
         public let count: ChatHostSelectableText
-        public let icon: CGImage?
+        public let icon: LoomPixelImage?
         public let lead: CGFloat
 
         public static let iconSize = CGSize(width: 14, height: 14)
         public var width: CGFloat { lead + Boost.iconSize.width + count.layoutSize.width }
     }
 
-    private static var boostIcons: [String: CGImage] = [:]
+    private static var boostIcons: [String: LoomPixelImage] = [:]
     private static let boostIconsLock = NSLock()
 
-    public static func boostBadge(_ message: Message, color: NSColor) -> Boost?? {
+    public static func boostBadge(_ message: Message, color: PlatformColor) -> Boost?? {
         guard let attribute = message.boostAttribute else { return .some(nil) }
-        let font: NSFont = .normal(.short)
+        let font: LoomFont = .normal(.short)
         guard let count = line(ChatTextSpans("\(attribute.count)", color: color, font: font), interactions: TextViewInteractions()) else { return nil }
         let name = attribute.count > 1 ? "Icon_Boost_Indicator_Multiple" : "Icon_Boost_Indicator_Single"
         let key = "\(name)|\(color.argb)"
@@ -612,7 +612,7 @@ extension ChatCompactChrome {
         return true
     }
 
-    public static func authorStatus(_ peer: Peer, message: Message, color: NSColor) -> Header.Status? {
+    public static func authorStatus(_ peer: Peer, message: Message, color: PlatformColor) -> Header.Status? {
         guard PremiumStatusControl.hasControl(peer, left: false), let chat = message.peers[message.id.peerId], chat.isGroup || chat.isSupergroup || chat.isGigagroup,
               let size = PremiumStatusControl.controlSize(peer, false, left: false) else { return nil }
         if peer.emojiStatus != nil {
@@ -636,13 +636,13 @@ extension ChatCompactChrome {
         return text
     }
 
-    public static func line(_ segments: [ChatTextSpans.Segment], color: NSColor? = nil, font: NSFont? = nil,
+    public static func line(_ segments: [ChatTextSpans.Segment], color: PlatformColor? = nil, font: LoomFont? = nil,
                             interactions: TextViewInteractions) -> ChatHostSelectableText? {
         guard let color = color ?? segments.first?.color else { return nil }
         return line(ChatTextSpans(segments: segments, color: color, font: font ?? ChatBubbleFonts.current.nameFont), interactions: interactions)
     }
 
-    static func rankColor(_ type: AdminBadgeType, presentation: TelegramPresentationTheme, fallback: @autoclosure () -> NSColor) -> NSColor {
+    static func rankColor(_ type: AdminBadgeType, presentation: TelegramPresentationTheme, fallback: @autoclosure () -> PlatformColor) -> PlatformColor {
         switch type {
         case .owner: return premiumGradient[1]
         case .admin: return presentation.colors.greenUI
@@ -650,7 +650,7 @@ extension ChatCompactChrome {
         }
     }
 
-    public static func rankBadge(_ rank: String, color: NSColor) -> ChatHostSelectableText? {
+    public static func rankBadge(_ rank: String, color: PlatformColor) -> ChatHostSelectableText? {
         guard let text = line(ChatTextSpans(" " + rank, color: color, font: .normal(ChatBubbleFonts.current.rank)), interactions: TextViewInteractions()),
               ChatLoomDrawnRecord.validRect(CGRect(origin: .zero, size: text.layoutSize)) else { return nil }
         return text
@@ -677,7 +677,7 @@ extension ChatCompactChrome {
             return true
         }
 
-        func badgeBox(color: NSColor, validatingFrame: Bool = true) -> ChatLoomTextBubble.Box? {
+        func badgeBox(color: PlatformColor, validatingFrame: Bool = true) -> ChatLoomTextBubble.Box? {
             guard let outline, let radius, !validatingFrame || ChatLoomDrawnChrome.valid(outline) else { return nil }
             return ChatLoomTextBubble.Box(frame: outline, color: color.withAlphaComponent(0.2), radius: radius, bar: nil)
         }
@@ -743,7 +743,7 @@ extension ChatCompactChrome {
     }
 
     public struct ListHeaderInk {
-        public let name: CGRect
+        public let name: CGRect?
         public let verification: CGRect?
         public let status: CGRect?
         public let boostLabel: CGRect?
@@ -756,45 +756,35 @@ extension ChatCompactChrome {
     public static func listHeaderInk(author: CGRect, forwardInset: CGFloat = 0, verification: CGSize? = nil, status: CGSize?,
                                      badge: CGSize?, badgeBackground: Bool, boost: Boost? = nil) -> ListHeaderInk? {
         guard let rects = headerInkFrames(["author": ChatLoomDrawnRecord.rect(author), "forwardInset": .double(forwardInset)], list: true,
-                                          verification: verification, status: status, badge: badge, badgeBackground: badgeBackground, boost: boost),
-              let name = rects.name else { return nil }
-        return ListHeaderInk(name: name, verification: rects.verification, status: rects.status, boostLabel: rects.boostLabel,
+                                          verification: verification, status: status, badge: badge, badgeBackground: badgeBackground, boost: boost) else { return nil }
+        return ListHeaderInk(name: rects.name, verification: rects.verification, status: rects.status, boostLabel: rects.boostLabel,
                              boostIcon: rects.boostIcon, badge: rects.badge, outline: rects.outline, radius: rects.radius)
     }
 
-    public static func addHeader(_ original: Header, message: Message?, verificationColor: NSColor, topOffset: CGFloat = ChatCompactRowGeometry.topOffset, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    public static func addHeader(_ original: Header, message: Message?, verificationColor: PlatformColor, topOffset: CGFloat = ChatCompactRowGeometry.topOffset, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let ink = headerInk(original, frame: chrome.frame, content: chrome.content, topOffset: topOffset) else { return false }
         let header = ink.header
-        guard addHeader(ink, badgeRegion: false, families: &chrome.families, to: &chrome.extras) else { return false }
+        var row = chrome.rowChrome ?? ChatLoomDrawnRowChrome(stamp: chrome.stamp)
+        guard addHeader(ink, badgeRegion: false, to: &row) else { return false }
         if let peer = header.verification, let rect = ink.verification {
             guard ChatLoomDrawnChrome.valid(rect) else { return false }
-            if chrome.rowChrome == nil { chrome.rowChrome = ChatLoomDrawnRowChrome(stamp: chrome.stamp) }
-            chrome.rowChrome?.addVerification(peer, message: message, color: verificationColor, frame: rect)
-            chrome.rowChrome?.regions.append((.verification, rect))
-            chrome.extras.regions.append((.verification, rect))
+            row.addVerification(peer, message: message, color: verificationColor, frame: rect)
             chrome.families.insert(.authorStatus)
         }
         if let status = header.status, let rect = ink.status {
-            if chrome.rowChrome == nil { chrome.rowChrome = ChatLoomDrawnRowChrome(stamp: chrome.stamp) }
-            guard var row = chrome.rowChrome, ChatCompactRowHelpers.addStatus(status, frame: rect, message: message, to: &row) else { return false }
-            chrome.rowChrome = row
+            guard ChatCompactRowHelpers.addStatus(status, frame: rect, message: message, to: &row) else { return false }
             chrome.extras.regions.append((.status, rect))
             chrome.families.insert(.authorStatus)
         }
-        if let name = ink.name {
-            chrome.heads.append(.init(frame: name, layout: header.author, role: .name, selectable: false))
-        }
-        if let badge = header.badge, let frame = ink.badge {
-            chrome.heads.append(.init(frame: frame, layout: badge, role: .badge, selectable: false))
-        }
-        chrome.families.insert(.groups)
+        chrome.rowChrome = row
+        chrome.families.formUnion(row.families.union(.groups))
         return true
     }
 
     public static func listHeader(_ message: Message, peer: Peer, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                            isIncoming: Bool, psa: Bool = false) -> Header? {
         let hidden = peer.id.id._internalGetInt64Value() == 0
-        guard !interaction.assistantLayout || interaction.mode.customChatContents?.showsAuthor(message) == true, !peer.displayTitle.isEmpty else { return nil }
+        guard showsAuthor(message, title: peer.displayTitle, interaction: interaction) else { return nil }
         guard case let .Full(rank, rankType, _) = itemType else { return nil }
         let nameColor = authorColor(peer, interaction: interaction, presentation: presentation, incoming: isIncoming, bubbled: false, psa: psa)
         let cache = interaction.compactListHeaders
@@ -815,7 +805,7 @@ extension ChatCompactChrome {
             author = ChatHostSelectableText(host: authorLine.host, value: authorLine.spans, interactions: LinkHooks.shared.globalLinkExecutor(), mayItems: false)
         }
         var badge: ChatHostSelectableText?
-        var badgeBox: NSColor?
+        var badgeBox: PlatformColor?
         if let rank {
             let color = rankColor(rankType, presentation: presentation, fallback: presentation.colors.grayText)
             if let rankLine = cache.line(.init(peerId: nil, text: " " + rank, color: color, font: .normal(.short), openChat: false), make: {
@@ -833,37 +823,44 @@ extension ChatCompactChrome {
                       status: authorStatus(peer, message: message, color: nameColor), boost: boost)
     }
 
-    public static func addHeader(_ ink: HeaderInk, badgeRegion: Bool, families: inout ChatLoomBubbleFamilies,
-                                 to extras: inout ChatLoomTextBubble.Extras) -> Bool {
+    public static func showsAuthor(_ message: Message, title: String, interaction: ChatInteraction) -> Bool {
+        ChatHistoryStatus.shows("authorVisible", [
+            "title": .string(title), "assistant": .bool(interaction.assistantLayout), "custom": .bool(interaction.mode.customChatContents?.showsAuthor(message) == true)
+        ])
+    }
+
+    public static func addHeader(_ ink: HeaderInk, badgeRegion: Bool, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
         let header = ink.header
-        func add(_ suffix: String, _ text: ChatHostSelectableText, at origin: CGPoint) -> CGRect? {
+        func add(_ suffix: String, _ text: ChatHostSelectableText, at origin: CGPoint, region: ChatLoomTextBubble.Region? = nil) -> CGRect? {
             guard let used = ChatLoomTextBubble.textFamilies(text) else { return nil }
             let rect = CGRect(origin: origin, size: text.layoutSize)
             guard ChatLoomTextBubble.valid(rect) else { return nil }
-            families.formUnion(used)
-            extras.parts.append(ChatLoomTextBubble.Part(suffix: suffix, text: ChatLoomTextBubble.Text(text, drawingSize: text.layoutSize, origin: origin)))
+            chrome.families.formUnion(used)
+            chrome.parts.append(ChatLoomTextBubble.Part(suffix: suffix, text: ChatLoomTextBubble.Text(text, drawingSize: text.layoutSize, origin: origin), region: region))
             return rect
         }
         if let name = ink.name {
-            guard let nameFrame = add("n", header.author, at: name.origin) else { return false }
-            extras.regions.append((.senderName, nameFrame))
+            guard add("n", header.author, at: name.origin, region: .senderName) != nil else { return false }
         }
         var boostMarks: [ChatLoomTextBubble.Check] = []
         guard ink.addBoost(marks: &boostMarks, add: { add("bb", $0, at: $1) }) else { return false }
-        extras.marks += boostMarks
+        chrome.marks += boostMarks
         if let badge = header.badge, let frame = ink.badge {
             if let color = header.badgeBox {
                 guard let box = ink.badgeBox(color: color) else { return false }
-                extras.boxes.append(box)
+                chrome.boxes.append(box)
             }
-            guard let badgeFrame = add("b", badge, at: frame.origin) else { return false }
-            if badgeRegion { extras.regions.append((.adminBadge, badgeFrame)) }
+            guard add("b", badge, at: frame.origin, region: badgeRegion ? .adminBadge : nil) != nil else { return false }
         }
         return true
     }
 }
 
 extension ChatHistoryStatus {
+    static func shows(_ handler: String, _ facts: Value) -> Bool {
+        plan(handler, facts)?["visible"]?.isTruthy == true
+    }
+
     public static func receipts(incoming: Bool, sending: Bool, failed: Bool, typing: Bool = false, log: Bool, read: Bool) -> (sent: Bool, read: Bool)? {
         guard let result = plan("bubbleLabels", ["incoming": .bool(incoming), "sending": .bool(sending), "failed": .bool(failed),
                                                  "typing": .bool(typing), "log": .bool(log), "read": .bool(read)]) else { return nil }
@@ -893,8 +890,8 @@ extension ChatHistoryStatus {
     public struct Look {
         public let plan: LoomRecord
         public let presentation: TelegramPresentationTheme
-        public let font: NSFont
-        public let ink: NSColor
+        public let font: LoomFont
+        public let ink: PlatformColor
 
         public init?(_ plan: LoomRecord, presentation: TelegramPresentationTheme) {
             guard let font = ChatHistoryStatus.font(plan["font"]), let ink = ChatHistoryStatus.ink(plan["ink"], presentation) else { return nil }
@@ -904,20 +901,20 @@ extension ChatHistoryStatus {
             self.ink = ink
         }
 
-        public func icon(_ part: String) -> CGImage? {
+        public func icon(_ part: String) -> LoomPixelImage? {
             ChatHistoryStatus.icon(plan[part], presentation)
         }
 
-        public var clock: (face: CGImage, hour: CGImage, minute: CGImage)? {
+        public var clock: (face: LoomPixelImage, hour: LoomPixelImage, minute: LoomPixelImage)? {
             guard let face = icon("clockFace"), let hour = icon("clockHour"), let minute = icon("clockMinute") else { return nil }
             return (face, hour, minute)
         }
 
-        public func font(_ part: String) -> NSFont? {
+        public func font(_ part: String) -> LoomFont? {
             ChatHistoryStatus.font(plan[part])
         }
 
-        public func ink(_ part: String) -> NSColor? {
+        public func ink(_ part: String) -> PlatformColor? {
             ChatHistoryStatus.ink(plan[part], presentation)
         }
     }
@@ -928,7 +925,7 @@ extension ChatHistoryStatus {
 
     private static let iconKeys: [String: TelegramIconsTheme.Key] = Dictionary(uniqueKeysWithValues: TelegramIconsTheme.Key.allCases.map { ("\($0)", $0) })
 
-    public static func font(_ role: Value?) -> NSFont? {
+    public static func font(_ role: Value?) -> LoomFont? {
         switch role?.asString {
         case "short": return .normal(.short)
         case "small": return .normal(.small)
@@ -938,7 +935,7 @@ extension ChatHistoryStatus {
         }
     }
 
-    public static func ink(_ name: Value?, _ presentation: TelegramPresentationTheme) -> NSColor? {
+    public static func ink(_ name: Value?, _ presentation: TelegramPresentationTheme) -> PlatformColor? {
         guard let name = name?.asString else { return nil }
         switch name {
         case "white": return .white
@@ -948,7 +945,7 @@ extension ChatHistoryStatus {
         }
     }
 
-    public static func icon(_ name: Value?, _ presentation: TelegramPresentationTheme) -> CGImage? {
+    public static func icon(_ name: Value?, _ presentation: TelegramPresentationTheme) -> LoomPixelImage? {
         guard let name = name?.asString else { return nil }
         switch name {
         case "chatChannelViewsOverlayServiceBubble": return presentation.chatChannelViewsOverlayServiceBubble
@@ -965,7 +962,7 @@ extension ChatHistoryStatus {
 }
 
 extension ChatBubbleFonts {
-    var nameFont: NSFont {
+    var nameFont: LoomFont {
         nameWeight >= 700 ? .bold(name) : nameWeight >= 600 ? .semibold(name) : nameWeight >= 500 ? .medium(name) : .normal(name)
     }
 }

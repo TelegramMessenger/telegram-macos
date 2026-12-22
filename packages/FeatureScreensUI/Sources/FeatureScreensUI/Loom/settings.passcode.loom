@@ -1,4 +1,7 @@
 title "PasscodeController.Install.Title"
+meta title = l10n(modeTitle(mode))
+meta analytics = isWalletMode() ? "wallet.protection" : "settings.privacy.passcode.setup"
+meta backAnimation = "push"
 meta done = "Navigation.Done"
 meta doneState = "bar"
 meta backKeyPassThrough = true
@@ -9,7 +12,9 @@ import motion
 import ui
 
 state mode = "install"
-state interactive = false
+state enabled = false
+state installsForWallet = false
+state interactive = true
 state bar = ["hidden": true]
 state currentLength = 0
 state codeLength = 0
@@ -25,6 +30,10 @@ state busy = false
 state editedDuringRequest = false
 state resetReason = ""
 
+func modeTitle(mode) = mode == "change" ? "PasscodeController.Change.Title"
+    : mode == "disable" ? "PasscodeController.Disable.Title"
+    : mode == "walletProtection" ? "PasscodeController.WalletProtection.Title"
+    : mode == "walletBiometrics" ? "PasscodeController.WalletBiometrics.Title" : "PasscodeController.Install.Title"
 func hasNewCode() = mode == "install" || mode == "change"
 func isWalletMode() = mode == "walletProtection" || mode == "walletBiometrics"
 func invalidCode() = l10n("PasscodeController.Error.Current")

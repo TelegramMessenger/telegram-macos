@@ -1,6 +1,6 @@
-import QuartzCore
+import Foundation
 import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import TelegramCore
 import SwiftSignalKit
 import Postbox
@@ -194,7 +194,7 @@ class StoryLayoutView {
     }
 
     func restart() {
-        updateState(.playing(playbackStatus(.playing, generation: CACurrentMediaTime(), timestamp: 0)))
+        updateState(.playing(playbackStatus(.playing, generation: ProcessInfo.processInfo.systemUptime, timestamp: 0)))
     }
 
     func appear(isMuted: Bool, volume: Float) {
@@ -238,16 +238,16 @@ class StoryLayoutView {
         if case .paused = current?.status { return }
         if let current {
             updateState(.paused(playbackStatus(.paused, generation: current.generationTimestamp,
-                timestamp: current.timestamp + (CACurrentMediaTime() - current.generationTimestamp), volume: volume)))
+                timestamp: current.timestamp + (ProcessInfo.processInfo.systemUptime - current.generationTimestamp), volume: volume)))
         } else {
-            updateState(.paused(playbackStatus(.paused, generation: CACurrentMediaTime(), timestamp: 0)))
+            updateState(.paused(playbackStatus(.paused, generation: ProcessInfo.processInfo.systemUptime, timestamp: 0)))
         }
     }
 
     private func resumeClock(volume: Float?) {
         let current = state.status
         if case .playing = current?.status { return }
-        updateState(.playing(playbackStatus(.playing, generation: CACurrentMediaTime(), timestamp: current?.timestamp ?? 0,
+        updateState(.playing(playbackStatus(.playing, generation: ProcessInfo.processInfo.systemUptime, timestamp: current?.timestamp ?? 0,
             volume: current == nil ? nil : volume)))
     }
 
@@ -447,6 +447,7 @@ class StoryImageView : StoryLayoutView {
             let zoom = LoomMagnifyView(overlay, contentSize: frameRect.size)
             zoom.maxMagnify = 2
             zoom.frame = overlay.bounds
+            zoom.layer?.cornerRadius = 10
             imageLayer.layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
             overlay.layer?.addSublayer(imageLayer.layer)
             magnify = zoom
@@ -457,7 +458,6 @@ class StoryImageView : StoryLayoutView {
     deinit {
         awaitingDisposable.dispose()
     }
-    
     
     override func update(context: any AccountContextProtocol, peerId: PeerId, story: EngineStoryItem, peer: Peer?, arguments: StoryArguments?) {
         super.update(context: context, peerId: peerId, story: story, peer: peer, arguments: arguments)
@@ -678,9 +678,9 @@ class StoryVideoView : StoryImageView {
         }
         switch status.status {
         case .playing:
-            updateState(.playing(playbackStatus(.playing, generation: CACurrentMediaTime(), timestamp: result, seekId: nextSeekdId())))
+            updateState(.playing(playbackStatus(.playing, generation: ProcessInfo.processInfo.systemUptime, timestamp: result, seekId: nextSeekdId())))
         case .paused:
-            updateState(.paused(playbackStatus(.paused, generation: CACurrentMediaTime(), timestamp: result, seekId: nextSeekdId())))
+            updateState(.paused(playbackStatus(.paused, generation: ProcessInfo.processInfo.systemUptime, timestamp: result, seekId: nextSeekdId())))
         case .buffering:
             break
         }

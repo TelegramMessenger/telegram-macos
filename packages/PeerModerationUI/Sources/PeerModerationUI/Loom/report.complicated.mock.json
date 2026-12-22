@@ -1,14 +1,46 @@
 {
   "state": {
-    "page": {"kind": "comment", "id": "c1", "optional": false, "options": []},
     "heading": "Spam",
     "info": null,
-    "comment": ""
+    "comment": "",
+    "options": null,
+    "commentOptional": false
   },
   "scenarios": {
-    "typed": {"state": {"comment": "This account sends the same advert to every group it joins."}},
-    "list": {"state": {"page": {"kind": "list", "id": "l1", "optional": true, "options": [{"text": "Scam or fraud"}, {"text": "Fake account"}, {"text": "Illegal goods and services, with a long title that does not fit"}]}, "heading": "What is wrong with this message?", "info": "Your report is anonymous. Moderators review it within a day."}},
-    "listNoInfo": {"state": {"page": {"kind": "list", "id": "l2", "optional": true, "options": [{"text": "Violence"}, {"text": "Child abuse"}]}, "heading": "Choose a reason"}},
-    "listEmpty": {"state": {"page": {"kind": "list", "id": "l3", "optional": true, "options": []}, "heading": "Nothing to choose", "info": "Tell us more instead."}}
+    "typed": {
+      "state": {
+        "comment": "This account sends the same advert to every group it joins."
+      }
+    },
+    "list": {
+      "state": {
+        "heading": "What is wrong with this message?",
+        "info": "Your report is anonymous. Moderators review it within a day.",
+        "options": [
+          "Scam or fraud",
+          "Fake account",
+          "Illegal goods and services, with a long title that does not fit"
+        ],
+        "commentOptional": true
+      }
+    },
+    "listNoInfo": {
+      "state": {
+        "heading": "Choose a reason",
+        "options": [
+          "Violence",
+          "Child abuse"
+        ],
+        "commentOptional": true
+      }
+    },
+    "listEmpty": {
+      "state": {
+        "heading": "Nothing to choose",
+        "info": "Tell us more instead.",
+        "options": [],
+        "commentOptional": true
+      }
+    }
   }
 }

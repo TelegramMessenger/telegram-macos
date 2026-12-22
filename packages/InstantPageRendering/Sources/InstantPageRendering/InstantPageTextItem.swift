@@ -2,7 +2,7 @@ import Cocoa
 import Strings
 import TelegramUtils
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
 import RangeSet
@@ -12,7 +12,7 @@ import InputView
 
 
 
-import LoomUI
+import LoomCore; import LoomUI; import LoomAppKit
 
 public struct InstantPageUrlItem: Hashable {
     public let url: String
@@ -29,12 +29,12 @@ public struct InstantPageUrlItem: Hashable {
 
 public struct InstantPageTextMarkedItem {
     public let frame: CGRect
-    public let color: NSColor
+    public let color: PlatformColor
 }
 
 public struct InstantPageTextStrikethroughItem {
     public let frame: CGRect
-    public let color: NSColor
+    public let color: PlatformColor
 }
 
 public struct InstantPageTextSpoilerItem {
@@ -46,7 +46,7 @@ public struct InstantPageTextEmojiItem {
     public let frame: CGRect
     public let range: NSRange
     public let emoji: TextInputTextCustomEmojiAttribute
-    public let textColor: NSColor?
+    public let textColor: PlatformColor?
 }
 
 private struct PendingInstantPageTextEmojiItem {
@@ -54,7 +54,7 @@ private struct PendingInstantPageTextEmojiItem {
     let range: NSRange
     let emoji: TextInputTextCustomEmojiAttribute
     let size: CGFloat
-    let textColor: NSColor?
+    let textColor: PlatformColor?
 }
 
 public struct InstantPageTextImageItem {
@@ -75,13 +75,8 @@ public struct InstantPageTextButtonItem {
     public let attachment: InstantPageInlineButtonAttachment
 }
 
-public struct InstantPageTextAnchorItem {
-    public let name: String
-    public let empty: Bool
-}
-
 public final class InstantPageTextLine {
-    public let line: CTLine
+    public let line: TextLine
     public let range: NSRange
     public let frame: CGRect
     public let strikethroughItems: [InstantPageTextStrikethroughItem]
@@ -98,7 +93,7 @@ public final class InstantPageTextLine {
 
     public var selectRect: NSRect = NSZeroRect
 
-    public init(line: CTLine, range: NSRange, frame: CGRect, strikethroughItems: [InstantPageTextStrikethroughItem], markedItems: [InstantPageTextMarkedItem], imageItems: [InstantPageTextImageItem], formulaItems: [InstantPageTextFormulaItem] = [], buttonItems: [InstantPageTextButtonItem] = [], anchorItems: [InstantPageTextAnchorItem], spoilerItems: [InstantPageTextSpoilerItem] = [], emojiItems: [InstantPageTextEmojiItem] = [], isRTL: Bool, characterRects: [CGRect]? = nil) {
+    public init(line: TextLine, range: NSRange, frame: CGRect, strikethroughItems: [InstantPageTextStrikethroughItem], markedItems: [InstantPageTextMarkedItem], imageItems: [InstantPageTextImageItem], formulaItems: [InstantPageTextFormulaItem] = [], buttonItems: [InstantPageTextButtonItem] = [], anchorItems: [InstantPageTextAnchorItem], spoilerItems: [InstantPageTextSpoilerItem] = [], emojiItems: [InstantPageTextEmojiItem] = [], isRTL: Bool, characterRects: [CGRect]? = nil) {
         self.line = line
         self.range = range
         self.frame = frame
@@ -123,11 +118,11 @@ public final class InstantPageTextItem {
     public let lines: [InstantPageTextLine]
     public let containsRTL: Bool
     public var frame: CGRect
-    public let alignment: NSTextAlignment
+    public let alignment: LoomTextAlignment
     public let anchors: [String: (Int, Bool)]
     public var isSpoilerRevealed: Bool = false
 
-    init(frame: CGRect, text: InstantPageText, label: LoomCoreTextBackend.Label, alignment: NSTextAlignment, lines: [InstantPageTextLine]) {
+    init(frame: CGRect, text: InstantPageText, label: LoomCoreTextBackend.Label, alignment: LoomTextAlignment, lines: [InstantPageTextLine]) {
         self.text = text
         self.label = label
         self.alignment = alignment
@@ -147,7 +142,7 @@ public final class InstantPageTextItem {
         var lineFrame = line.frame
         if alignment == .center {
             lineFrame.origin.x = floor((frame.size.width - lineFrame.size.width) / 2.0)
-        } else if alignment == .right || (alignment == .natural && line.isRTL) {
+        } else if alignment == .trailing || (alignment == .natural && line.isRTL) {
             lineFrame.origin.x = frame.size.width - lineFrame.size.width
         }
         return lineFrame
@@ -177,7 +172,7 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
         return instantPageText(text, styleStack: styleStack, url: url, inlineButtonMaxWidth: inlineButtonMaxWidth, isInsideTableCell: isInsideTableCell)
     }
 
-    func styled(_ text: RichText, _ style: InstantPageTextStyle<NSColor>, url childURL: InstantPageUrlItem? = nil, secondStyle: InstantPageTextStyle<NSColor>? = nil) -> InstantPageText {
+    func styled(_ text: RichText, _ style: InstantPageTextStyle<PlatformColor>, url childURL: InstantPageUrlItem? = nil, secondStyle: InstantPageTextStyle<PlatformColor>? = nil) -> InstantPageText {
         styleStack.push(style)
         if let secondStyle {
             styleStack.push(secondStyle)
@@ -272,7 +267,7 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
         return inner
     case let .textCustomEmoji(fileId, alt):
         var span = styleStack.span(" ", url: url)
-        let font = span.font ?? NSFont.systemFont(ofSize: 17.0)
+        let font = span.font ?? LoomFont.systemFont(ofSize: 17.0)
         let itemSize = font.ascender - font.descender + 4.0 * font.pointSize / 17.0
         let delegate = instantPageRunDelegate(ascent: font.ascender, descent: font.descender, width: itemSize)
         span.face.metrics = delegate
@@ -334,7 +329,7 @@ private let instantPageArabicScriptCharacters: CharacterSet = {
     return characters
 }()
 
-func instantPageArabicScriptLineMetrics(_ string: String, font: NSFont?, lineAdvance: CGFloat, ascent: CGFloat, descent: CGFloat) -> InstantPageScriptLineMetrics {
+func instantPageArabicScriptLineMetrics(_ string: String, font: LoomFont?, lineAdvance: CGFloat, ascent: CGFloat, descent: CGFloat) -> InstantPageScriptLineMetrics {
     guard let font, lineAdvance > 0.0 else {
         return .none
     }
@@ -343,9 +338,7 @@ func instantPageArabicScriptLineMetrics(_ string: String, font: NSFont?, lineAdv
     guard found.location != NSNotFound else {
         return .none
     }
-    let scriptFont = CTFontCreateForString(font as CTFont, text as CFString, CFRange(location: found.location, length: found.length))
-    let scriptAscent = CTFontGetAscent(scriptFont)
-    let scriptDescent = CTFontGetDescent(scriptFont)
+    let (scriptAscent, scriptDescent) = font.scriptMetrics(of: string, range: found)
     let scriptLineHeight = scriptAscent + scriptDescent
     let extraLineSpacing = max(0.0, ceil(scriptLineHeight * instantPageArabicScriptLineHeightFactor) - lineAdvance)
     let halfLineSpacing = floor(extraLineSpacing / 2.0)
@@ -359,7 +352,7 @@ func instantPageArabicScriptLineMetrics(_ string: String, font: NSFont?, lineAdv
 let instantPageArabicScriptLineHeightFactor: CGFloat = 1.2
 
 struct InstantPageTextLineMetrics {
-    let font: NSFont
+    let font: LoomFont
     let lineSpacingFactor: CGFloat
 
     init?(styleStack: InstantPageTextStyleStack) {
@@ -372,7 +365,7 @@ struct InstantPageTextLineMetrics {
     }
 }
 
-private func instantPageLineBreakBeforeHangingEmoji(_ string: InstantPageText, typesetter: CTTypesetter, start: CFIndex, count: CFIndex, maxWidth: CGFloat) -> CFIndex {
+private func instantPageLineBreakBeforeHangingEmoji(_ string: InstantPageText, typesetter: TextTypesetter, start: CFIndex, count: CFIndex, maxWidth: CGFloat) -> CFIndex {
     if count <= 1 {
         return count
     }
@@ -392,15 +385,15 @@ private func instantPageLineBreakBeforeHangingEmoji(_ string: InstantPageText, t
         return count
     }
     let tolerance = 1.0 / max(1.0, System.backingScale)
-    var line: CTLine?
+    var line: TextLine?
     for index in trailingStart ..< end {
         guard string.span(at: index)?.emoji != nil else {
             continue
         }
-        let resolvedLine = line ?? CTTypesetterCreateLineWithOffset(typesetter, CFRangeMake(start, count), 100.0)
+        let resolvedLine = line ?? typesetter.line(NSRange(location: start, length: count))
         line = resolvedLine
-        let lowerX = CTLineGetOffsetForStringIndex(resolvedLine, index, nil)
-        let upperX = CTLineGetOffsetForStringIndex(resolvedLine, index + 1, nil)
+        let lowerX = resolvedLine.offset(at: index)
+        let upperX = resolvedLine.offset(at: index + 1)
         if min(lowerX, upperX) < -tolerance || max(lowerX, upperX) > maxWidth + tolerance {
             return index - start
         }
@@ -408,11 +401,11 @@ private func instantPageLineBreakBeforeHangingEmoji(_ string: InstantPageText, t
     return count
 }
 
-func instantPageFirstFont(_ string: InstantPageText) -> NSFont? {
+func instantPageFirstFont(_ string: InstantPageText) -> LoomFont? {
     string.spans.lazy.compactMap(\.font).first
 }
 
-func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat, alignment: NSTextAlignment = .natural, offset: CGPoint, media: [MediaId: Media] = [:], webpage: TelegramMediaWebpage? = nil, minimizeWidth: Bool = false, fitToWidth: Bool = false, maxNumberOfLines: Int = 0, computeRevealCharacterRects: Bool = false, trueLineBox: Bool = false, lineMetrics: InstantPageTextLineMetrics? = nil) -> (InstantPageTextItem?, [CGFloat], CGSize) {
+func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat, alignment: LoomTextAlignment = .natural, offset: CGPoint, media: [MediaId: Media] = [:], webpage: TelegramMediaWebpage? = nil, minimizeWidth: Bool = false, fitToWidth: Bool = false, maxNumberOfLines: Int = 0, computeRevealCharacterRects: Bool = false, trueLineBox: Bool = false, lineMetrics: InstantPageTextLineMetrics? = nil) -> (InstantPageTextItem?, [CGFloat], CGSize) {
     if string.length == 0 {
         return (nil, [], CGSize())
     }
@@ -471,7 +464,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                 string,
                 typesetter: typesetter,
                 start: lastIndex,
-                count: CTTypesetterSuggestLineBreak(typesetter, lastIndex, Double(currentMaxWidth)),
+                count: typesetter.lineBreak(from: lastIndex, width: currentMaxWidth),
                 maxWidth: currentMaxWidth
             )
             if let offset = indexOffset {
@@ -486,16 +479,16 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             }
         }
         if lineCharacterCount > 0 {
-            var line = CTTypesetterCreateLineWithOffset(typesetter, CFRangeMake(lastIndex, lineCharacterCount), 100.0)
-            var lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+            var line = typesetter.line(NSRange(location: lastIndex, length: lineCharacterCount))
+            var lineWidth = line.width
             let lineRange = NSMakeRange(lastIndex, lineCharacterCount)
             
             var stop = false
             if maxNumberOfLines > 0 && lines.count == maxNumberOfLines - 1 && lastIndex + lineCharacterCount < string.length {
                 if let span = string.span(at: lastIndex + lineCharacterCount - 1) {
                     let truncateToken = LoomCoreTextBackend.Label(spans: [span.face.replacingText("…")], color: nil).line
-                    let tokenWidth = CGFloat(CTLineGetTypographicBounds(truncateToken, nil, nil, nil) + 3.0)
-                    if let truncatedLine = CTLineCreateTruncatedLine(line, Double(lineWidth - tokenWidth), .end, truncateToken) {
+                    let tokenWidth = truncateToken.width + 3.0
+                    if let truncatedLine = line.truncated(to: lineWidth - tokenWidth, token: truncateToken) {
                         lineWidth += tokenWidth
                         line = truncatedLine
                     }
@@ -511,8 +504,8 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             var lineFormulaItems: [InstantPageTextFormulaItem] = []
             var lineButtonItems: [InstantPageTextButtonItem] = []
             var pendingEmojiItems: [PendingInstantPageTextEmojiItem] = []
-            let glyphRuns = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
-            let isRTL = glyphRuns.first.map { CTRunGetStatus($0).contains(.rightToLeft) } ?? false
+            let glyphRuns = line.runs
+            let isRTL = glyphRuns.first?.isRightToLeft ?? false
             var appliedLineOffset: CGFloat = 0.0
             func positionAttachment(_ frame: CGRect) -> CGRect {
                 maxImageHeight = max(maxImageHeight, frame.height)
@@ -532,11 +525,11 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             }
 
             for run in glyphRuns {
-                let cfRunRange = CTRunGetStringRange(run)
+                let cfRunRange = run.stringRange
                 let runRange = NSMakeRange(cfRunRange.location == kCFNotFound ? NSNotFound : cfRunRange.location, cfRunRange.length)
                 string.forEachSpan(in: runRange) { span, range in
                     func inlineFrame(size: CGSize, ascent: CGFloat) -> CGRect {
-                        let xOffset = CTLineGetOffsetForStringIndex(line, range.location, nil)
+                        let xOffset = line.offset(at: range.location)
                         let baselineOffset = CGFloat(span.face.baseline ?? 0)
                         let origin = CGPoint(x: workingLineOrigin.x + xOffset, y: workingLineOrigin.y + fontLineHeight + baselineOffset - ascent)
                         return positionAttachment(CGRect(origin: origin, size: size))
@@ -545,7 +538,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                     if let (id, dimensions) = span.image {
                         var imageFrame = CGRect(origin: CGPoint(), size: dimensions)
 
-                        let xOffset = CTLineGetOffsetForStringIndex(line, CTRunGetStringRange(run).location, nil)
+                        let xOffset = line.offset(at: run.stringRange.location)
                         let yOffset = fontLineHeight.isZero ? 0.0 : floorToScreenPixels(System.backingScale, (fontLineHeight - imageFrame.size.height) / 2.0)
                         imageFrame.origin = imageFrame.origin.offsetBy(dx: workingLineOrigin.x + xOffset, dy: workingLineOrigin.y + yOffset)
 
@@ -567,9 +560,9 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                         let buttonFrame = inlineFrame(size: attachment.size, ascent: attachment.ascent)
                         lineButtonItems.append(InstantPageTextButtonItem(frame: buttonFrame, range: range, attachment: attachment))
                     } else if let emoji = span.emoji {
-                        let lowerX = CTLineGetOffsetForStringIndex(line, range.location, nil)
-                        let upperX = CTLineGetOffsetForStringIndex(line, range.location + range.length, nil)
-                        let runFont = span.font ?? metricFont ?? NSFont.systemFont(ofSize: 17.0)
+                        let lowerX = line.offset(at: range.location)
+                        let upperX = line.offset(at: NSMaxRange(range))
+                        let runFont = span.font ?? metricFont ?? LoomFont.systemFont(ofSize: 17.0)
                         let itemSize = runFont.ascender - runFont.descender + 4.0 * runFont.pointSize / 17.0
                         pendingEmojiItems.append(PendingInstantPageTextEmojiItem(
                             xOffset: min(lowerX, upperX),
@@ -659,15 +652,13 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
 
             var spoilerFrameHeight = fontLineHeight
             if trueLineBox {
-                var typographicDescent: CGFloat = 0.0
-                var typographicLeading: CGFloat = 0.0
-                _ = CTLineGetTypographicBounds(line, nil, &typographicDescent, &typographicLeading)
-                spoilerFrameHeight += ceil(typographicDescent - typographicLeading) + 2.0
+                let metrics = line.metrics
+                spoilerFrameHeight += ceil(metrics.descent - metrics.leading) + 2.0
             }
 
             string.spoilers(in: lineRange) { range in
-                let lowerX = CTLineGetOffsetForStringIndex(line, range.location, nil)
-                let upperX = CTLineGetOffsetForStringIndex(line, range.location + range.length, nil)
+                let lowerX = line.offset(at: range.location)
+                let upperX = line.offset(at: NSMaxRange(range))
                 let leading = floor(min(lowerX, upperX))
                 let trailing = ceil(max(lowerX, upperX))
                 let frame = CGRect(x: workingLineOrigin.x + leading, y: workingLineOrigin.y + lineBaselineOffset,
@@ -675,8 +666,8 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                 spoilerItems.append(InstantPageTextSpoilerItem(frame: frame, range: range))
             }
             func decorationFrame(for range: NSRange, height: CGFloat, delta: CGFloat = 0.0) -> CGRect {
-                let lower = floor(CTLineGetOffsetForStringIndex(line, range.location, nil))
-                let upper = ceil(CTLineGetOffsetForStringIndex(line, range.location + range.length, nil))
+                let lower = floor(line.offset(at: range.location))
+                let upper = ceil(line.offset(at: NSMaxRange(range)))
                 let x = lower < upper ? lower : upper
                 return CGRect(x: workingLineOrigin.x + x, y: workingLineOrigin.y + lineBaselineOffset + delta,
                               width: abs(upper - lower), height: height)
@@ -711,35 +702,9 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             if computeRevealCharacterRects {
                 var rects = [CGRect](repeating: CGRect.zero, count: lineCharacterCount)
                 for run in glyphRuns {
-                    let glyphCount = CTRunGetGlyphCount(run)
-                    if glyphCount == 0 {
-                        continue
-                    }
-                    var glyphs = [CGGlyph](repeating: 0, count: glyphCount)
-                    CTRunGetGlyphs(run, CFRangeMake(0, glyphCount), &glyphs)
-                    var positions = [CGPoint](repeating: .zero, count: glyphCount)
-                    CTRunGetPositions(run, CFRangeMake(0, glyphCount), &positions)
-                    var stringIndices = [CFIndex](repeating: 0, count: glyphCount)
-                    CTRunGetStringIndices(run, CFRangeMake(0, glyphCount), &stringIndices)
-                    let attributes = CTRunGetAttributes(run) as NSDictionary
-                    guard let runFont = attributes[kCTFontAttributeName as String] else {
-                        continue
-                    }
-                    let ctFont = runFont as! CTFont
-                    var boundingRects = [CGRect](repeating: .zero, count: glyphCount)
-                    CTFontGetBoundingRectsForGlyphs(ctFont, .default, &glyphs, &boundingRects, glyphCount)
-                    for i in 0 ..< glyphCount {
-                        let charIndex = stringIndices[i] - lineRange.location
-                        if charIndex >= 0 && charIndex < lineCharacterCount {
-                            let pos = positions[i]
-                            let bbox = boundingRects[i]
-                            rects[charIndex] = CGRect(
-                                x: pos.x + bbox.origin.x,
-                                y: pos.y + bbox.origin.y,
-                                width: bbox.width,
-                                height: bbox.height
-                            )
-                        }
+                    for (index, bounds) in run.glyphBounds {
+                        let character = index - lineRange.location
+                        if rects.indices.contains(character) { rects[character] = bounds }
                     }
                 }
                 func recordAttachment(frame: CGRect, range: NSRange) {

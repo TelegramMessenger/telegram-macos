@@ -702,11 +702,11 @@ test "the badge shows only for status-capable peers without an emoji status" {
 }
 
 test "the peer menu offers pin, mute and removal by role" {
-    expect(peerMenu(["title": "Ada", "about": "Designer", "isSelf": false, "isStream": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hasVideo": true, "hasScreencast": false, "videoPinned": true, "screencastPinned": false, "canManageCall": true, "isAdmin": false, "hasChatPeer": true, "isChannel": false, "invite": ""])[4].value == 1)
+    expect(peerMenu(["title": "Ada", "about": "Designer", "isSelf": false, "isStream": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hasVideo": true, "hasScreencast": false, "videoPinned": true, "screencastPinned": false, "canManageCall": true, "isAdmin": false, "hasChatPeer": true, "isChannel": false, "invite": ""])[4].slider.value == 1)
     expect(slice(peerMenu(["title": "Ada", "about": "Designer", "isSelf": false, "isStream": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hasVideo": true, "hasScreencast": false, "videoPinned": true, "screencastPinned": false, "canManageCall": true, "isAdmin": false, "hasChatPeer": true, "isChannel": false, "invite": ""]), 0, 4) == [
-        ["id": "avatar"],
+        ["custom": "avatar"],
         ["id": "profile", "title": "Ada", "icon": "menu_open_profile", "destructive": false],
-        ["id": "about", "title": "Designer", "icon": "menu_bio", "destructive": false, "keepTail": true, "width": 200],
+        ["id": "about", "title": "Designer", "icon": "menu_bio", "destructive": false, "tail": false, "wrap": 200],
         ["separator": true],
     ])
     expect(peerMenu(["title": "Ada", "about": "Designer", "isSelf": false, "isStream": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hasVideo": true, "hasScreencast": false, "videoPinned": true, "screencastPinned": false, "canManageCall": true, "isAdmin": false, "hasChatPeer": true, "isChannel": false, "invite": ""])[4].id == "volume")
@@ -717,7 +717,7 @@ test "the peer menu offers pin, mute and removal by role" {
         ["id": "remove", "title": "Remove", "icon": "menu_delete", "destructive": true],
     ])
     expect(peerMenu(["title": "Carl", "about": "", "isSelf": false, "isStream": false, "hasState": false, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hasVideo": false, "hasScreencast": false, "videoPinned": false, "screencastPinned": false, "canManageCall": false, "isAdmin": false, "hasChatPeer": false, "isChannel": false, "invite": "ringing"]) == [
-        ["id": "avatar"],
+        ["custom": "avatar"],
         ["id": "profile", "title": "Carl", "icon": "menu_open_profile", "destructive": false],
         ["separator": true],
         ["id": "stopCalling", "title": "Stop Calling", "icon": "menu_clear_history", "destructive": true],
@@ -728,19 +728,19 @@ test "the peer menu offers pin, mute and removal by role" {
 
 test "the peer menu orders its actions by role and mute state" {
     set(menuMember: ["title": "Ada", "about": "", "isSelf": false, "isStream": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hasVideo": false, "hasScreencast": false, "videoPinned": false, "screencastPinned": false, "canManageCall": false, "isAdmin": false, "hasChatPeer": true, "isChannel": false, "invite": ""])
-    expect(slice(peerMenu(mergeRecord(state("menuMember"), [:])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("muteForMe", "Mute For Me", "menu_mute")])
-    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["muted": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("muteForMe", "Mute For Me", "menu_speaker_muted")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), [:])), 2, 9) == [["separator": true], ["id": "volume", "row": "slider", "label": "Volume", "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 2, "value": 1.0]], peerMenuRow("muteForMe", "Mute For Me", "menu_mute")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["muted": true])), 2, 9) == [["separator": true], ["id": "volume", "row": "slider", "label": "Volume", "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 2, "value": 1.0]], peerMenuRow("muteForMe", "Mute For Me", "menu_speaker_muted")])
     expect(slice(peerMenu(mergeRecord(state("menuMember"), ["muted": true, "canUnmute": false])), 2, 9) == [["separator": true], peerMenuRow("muteForMe", "Mute For Me", "menu_speaker_muted")])
-    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["muted": true, "mutedByYou": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("unmuteForMe", "Unmute For Me", "menu_speaker")])
-    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("mutePeer", "Mute", "menu_mute"), ["separator": true], peerMenuDanger("remove", "Remove", "menu_delete")])
-    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "muted": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("mutePeer", "Mute", "menu_mute"), ["separator": true], peerMenuDanger("remove", "Remove", "menu_delete")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["muted": true, "mutedByYou": true])), 2, 9) == [["separator": true], ["id": "volume", "row": "slider", "label": "Volume", "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 2, "value": 1.0]], peerMenuRow("unmuteForMe", "Unmute For Me", "menu_speaker")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true])), 2, 9) == [["separator": true], ["id": "volume", "row": "slider", "label": "Volume", "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 2, "value": 1.0]], peerMenuRow("mutePeer", "Mute", "menu_mute"), ["separator": true], peerMenuDanger("remove", "Remove", "menu_delete")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "muted": true])), 2, 9) == [["separator": true], ["id": "volume", "row": "slider", "label": "Volume", "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 2, "value": 1.0]], peerMenuRow("mutePeer", "Mute", "menu_mute"), ["separator": true], peerMenuDanger("remove", "Remove", "menu_delete")])
     expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "muted": true, "canUnmute": false])), 2, 9) == [["separator": true], peerMenuRow("unmutePeer", "Allow To Speak", "menu_voice"), ["separator": true], peerMenuDanger("remove", "Remove", "menu_delete")])
-    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isAdmin": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0], peerMenuRow("mutePeer", "Mute", "menu_mute")])
-    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isAdmin": true, "muted": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0]])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isAdmin": true])), 2, 9) == [["separator": true], ["id": "volume", "row": "slider", "label": "Volume", "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 2, "value": 1.0]], peerMenuRow("mutePeer", "Mute", "menu_mute")])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isAdmin": true, "muted": true])), 2, 9) == [["separator": true], ["id": "volume", "row": "slider", "label": "Volume", "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 2, "value": 1.0]]])
     expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isAdmin": true, "muted": true, "canUnmute": false])), 2, 9) == [])
     expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isAdmin": true, "muted": true, "canUnmute": false, "hasChatPeer": false])), 2, 9) == [["separator": true], peerMenuDanger("removeFromCall", "Remove", "menu_delete")])
     expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "muted": true, "canUnmute": false, "isChannel": true])), 2, 9) == [["separator": true], peerMenuRow("unmutePeer", "Allow To Speak", "menu_voice")])
-    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isStream": true, "hasVideo": true])), 2, 9) == [["separator": true], ["id": "volume", "value": 1.0]])
+    expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "isStream": true, "hasVideo": true])), 2, 9) == [["separator": true], ["id": "volume", "row": "slider", "label": "Volume", "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 2, "value": 1.0]]])
     expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "muted": true, "canUnmute": false, "isSelf": true, "raisedHand": true, "hasVideo": true, "hasScreencast": true, "screencastPinned": true])), 2, 9) == [["separator": true], peerMenuRow("lowerHand", "Cancel request to speak", "menu_unblock"), peerMenuRow("pinVideo", "Pin Video", "menu_pin"), peerMenuRow("unpinScreencast", "Unpin Screencast", "menu_sharescreen_slash")])
     expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "hasState": false, "invite": "none"])), 2, 9) == [])
     expect(slice(peerMenu(mergeRecord(state("menuMember"), ["canManageCall": true, "hasState": false, "invite": "connecting"])), 2, 9) == [["separator": true], peerMenuDanger("removeFromCall", "Remove", "menu_delete")])
@@ -5086,6 +5086,18 @@ test "the volume slider mutes at zero and shows the dragged volume until it is s
     expect(state("data").members[0].volume == nil)
     handle("peerVolume", args: ["101", 0, true])
     expectCall("calls.mutePeer", args: ["", "101", true])
+}
+
+test "scrubbing the volume row keeps the change local until the slider is let go" {
+    fixture("live-facts")
+    handle("peerMenuPicked", args: [["volume", "sliderStart", nil], "101"])
+    expectCall("calls.setVolume", count: 0)
+    handle("peerMenuPicked", args: [["volume", "slider", 1.5], "101"])
+    expectCall("calls.setVolume", args: ["", "101", 15000, false], count: 1)
+    handle("peerMenuPicked", args: [["volume", "sliderEnd", nil], "101"])
+    expectCall("calls.setVolume", args: ["", "101", 15000, true], count: 1)
+    handle("peerMenuPicked", args: [["volume", "slider", 0.5], "101"])
+    expectCall("calls.setVolume", args: ["", "101", 5000, true], count: 1)
 }
 
 test "muting with the volume slider drops the dragged volume" {

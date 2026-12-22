@@ -35,21 +35,6 @@ public func isRichSharedMediaItem(_ message: Message) -> Bool {
     return message.richText != nil || isExpandedSharedMediaMessageId(message.id)
 }
 
-public func sharedMediaDisplayPrecedes(_ lhs: MessageIndex, _ rhs: MessageIndex) -> Bool {
-    if lhs.timestamp != rhs.timestamp {
-        return lhs.timestamp > rhs.timestamp
-    }
-    let lhsExpanded = lhs.id.namespace >= richSharedMediaNamespaceBase
-    let rhsExpanded = rhs.id.namespace >= richSharedMediaNamespaceBase
-    if !lhsExpanded && !rhsExpanded {
-        return rhs < lhs
-    }
-    if lhs.id.id != rhs.id.id {
-        return lhs.id.id > rhs.id.id
-    }
-    return lhs.id.namespace < rhs.id.namespace
-}
-
 public func expandSharedMediaMessages(_ messages: [Message], where predicate: (Media) -> Bool, reverseMedia: Bool = false) -> [Message] {
     var result: [Message] = []
     for message in messages {

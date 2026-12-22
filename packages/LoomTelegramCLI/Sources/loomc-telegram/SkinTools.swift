@@ -1,4 +1,4 @@
-import CommonCrypto
+import ContentDigest
 import Foundation
 import LoomCompiler
 import LoomCompilerServer
@@ -33,7 +33,7 @@ enum SkinTools {
         var style: [String: Any] = [:]
         for layer in layers { style = LoomSkinCascade.merge(style, layer.object["style"] as? [String: Any] ?? [:]) }
         let tokens = (style["tokens"] as? [String: Any] ?? [:]).compactMapValues { $0 as? Int }
-        let composition = try LoomCompileSession.composeSkin(layers.map { layer in
+        let composition = try LoomCompileService.composeSkin(layers.map { layer in
             let manifest = layer.object["manifest"] as? [String: Any] ?? [:]
             return LoomSkinLayer(id: layer.id, official: true, components: layer.object["components"] as? [String: String] ?? [:],
                                  versions: (manifest["contracts"] as? [String: Any] ?? [:]).compactMapValues { $0 as? Int })
@@ -139,9 +139,7 @@ enum SkinTools {
     }
 
     static func sha256(_ data: Data) -> String {
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        _ = CC_SHA256(Array(data), CC_LONG(data.count), &digest)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        SHA256Digest.hexadecimal(SHA256Digest.hash(data))
     }
 
     private static func usage() -> Int32 {
@@ -187,7 +185,7 @@ enum SkinTools {
             do {
                 let input = try LoomSkinPackage.chain(layers)
                 guard input.count <= LoomSkinPackage.maxChainInput else { throw SkinError("Skin too large or compiler unavailable") }
-                return try LoomSkinPackage.compiled(try LoomCompileSession.compiledSkin(input, build: build, checking: true), build: build)
+                return try LoomSkinPackage.compiled(try LoomCompileService.compiledSkin(input, build: build, checking: true), build: build)
             } catch {
                 guard let parent = LoomSkinPackage.missingParent(error), layers.count < LoomSkinContracts.maximumChain, named.insert(parent).inserted else { throw error }
                 let file = folder.appendingPathComponent(parent + ".tgskin")

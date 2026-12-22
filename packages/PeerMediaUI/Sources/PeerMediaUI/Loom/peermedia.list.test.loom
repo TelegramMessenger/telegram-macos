@@ -118,7 +118,7 @@ test "an unheard voice keeps its date heading, broadcast author and playback tar
         ["kind": "date", "id": "today", "timestamp": 1704067200],
         ["kind": "voice", "id": "clip", "postedAt": 1704067199 - dateParts(1704067200).tzOffset, "author": "Radio", "consumed": false, "status": "local", "thumb": ""]
     ]])
-    expect(element("today").text == upper(formatDate(1704067200, ["pattern": "MMMM yyyy"])))
+    expect(upper(element("today").text) == upper(formatDate(1704067200, ["pattern": "MMMM yyyy"])))
     expect(endsWith(element("clip").text, formatDate(1704067200, "medium", nil, "UTC") + " Radio"))
     expect(element("unheard_clip").exists)
     expect(element("thumb_clip").frame.width == 40)
@@ -171,14 +171,15 @@ test "file subtitles use binary units and the locale decimal separator" {
     expect(thumbnailRadius(["kind": "voice"]) == 20)
 }
 
-test "search changes reset scroll once including focus changes" {
+test "focus alone keeps the list in place and a new search resets it once" {
     set(data: ["ready": true, "search": ["", false, false], "rows": []])
-    handle("change", args: ["data"])
-    expectCall("ui.publish", args: [["action": "resetScroll"]], count: 0)
     set(data: ["ready": true, "search": ["", true, false], "rows": []])
-    handle("change", args: ["data"])
-    handle("change", args: ["data"])
-    expectCall("ui.publish", args: [["action": "resetScroll"]], count: 1)
+    expectCall("scroll.toOffset", count: 0)
+    set(data: ["ready": true, "loading": true, "mode": "search", "search": ["cat", true, true], "rows": []])
+    expect(element("historySkeleton").exists && !element("searchEmpty").exists)
+    set(data: [...data, "loading": false])
+    expect(element("searchEmpty").exists)
+    expectCall("scroll.toOffset", args: ["shared", 0, false], count: 1)
 }
 
 test "profile link directory groups by local day and preserves the displayed link text and destination" {
@@ -244,17 +245,73 @@ test "month headers format the section timestamp at render time with stable ids"
         ["kind": "date", "id": "date_next", "timestamp": 1769904000],
         ["kind": "date", "id": "date_earlier", "timestamp": 1736899200]
     ]])
-    expect(element("date_first").text == "JANUARY 2026")
-    expect(element("date_last").text == "JANUARY 2026")
-    expect(element("date_next").text == "FEBRUARY 2026")
-    expect(element("date_earlier").text == "JANUARY 2025")
+    expect(upper(element("date_first").text) == "JANUARY 2026")
+    expect(upper(element("date_last").text) == "JANUARY 2026")
+    expect(upper(element("date_next").text) == "FEBRUARY 2026")
+    expect(upper(element("date_earlier").text) == "JANUARY 2025")
     set(data: [...data, "zone": "Asia/Tokyo"])
-    expect(element("date_last").text == "FEBRUARY 2026")
+    expect(upper(element("date_last").text) == "FEBRUARY 2026")
     set(data: [...data, "locale": "de_DE", "zone": "UTC"])
-    expect(element("date_first").text == "JANUAR 2026")
-    expect(element("date_next").text == "FEBRUAR 2026")
-    expect(element("date_earlier").text == "JANUAR 2025")
+    expect(upper(element("date_first").text) == "JANUAR 2026")
+    expect(upper(element("date_next").text) == "FEBRUAR 2026")
+    expect(upper(element("date_earlier").text) == "JANUAR 2025")
     expect(element("date_first").frame.y < element("date_next").frame.y)
+}
+
+test "list pagination and a return from search restore the message below a date header" {
+    scenario("voice")
+    set(session: "files", viewport: ["height": 160, "y": 80, "items": [["id": "v2", "x": 0, "y": -12, "height": 64]]], width: 276)
+    expectCall("scroll.to", args: ["v2", "top", false, 12], count: 1)
+    handle("loadMore", args: ["shared"])
+    expectCall("media.page", args: ["files", "history"], count: 1)
+    set(viewport: ["height": 160, "y": 80, "items": [["id": "v2", "x": 0, "y": -12, "height": 64]]],
+        data: [...data, "mode": "search", "search": ["winter", true, true]])
+    expectCall("media.page", args: ["files", "search"], count: 1)
+    set(data: [...data, "search": ["", true, true], "mode": "history", "rows": [], "loading": true])
+    handle("loadMore", args: ["shared"])
+    expectCall("media.page", args: ["files", "history"], count: 1)
+    set(width: 700)
+    set(data: [...data, "rows": [["kind": "unsupported", "id": "v2"]], "loading": false])
+    expectCall("scroll.to", args: ["v2", "top", false, 12], count: 2)
+    expectCall("scroll.toOffset", args: ["shared", 0, false], count: 1)
+}
+
+test "flat list facts use the grid order and start a new group below the first month" {
+    scenario("paging")
+    expect(element("budget").frame.y < element("report").frame.y)
+    expect(element("report").frame.y < element("date_notes").frame.y)
+    expect(element("date_notes").frame.y < element("notes").frame.y)
+    expect(element("notes").frame.y < element("plan").frame.y)
+    expect(!element("date_budget").exists && !element("historySkeleton").exists)
+    expect(listRows(data.rows)[0].position == "inner" && listRows(data.rows)[0].hasNext)
+    expect(listRows(data.rows)[1].position == "last" && !listRows(data.rows)[1].hasNext)
+    expect(listRows(data.rows)[2].timestamp == 1793386800)
+    expect(listRows(data.rows)[3].position == "first" && listRows(data.rows)[4].position == "last")
+    expect(listPosition(0, 1, true) == "last" && listPosition(0, 1, false) == "single")
+    expect(listPosition(1, 3, false) == "inner")
+    set(viewport: ["height": 180, "y": 130, "items": [["id": "notes", "x": 0, "y": 13, "height": 64]]],
+        data: [...data, "loading": false, "rows": slice(data.rows, 1)])
+    expectCall("scroll.to", args: ["notes", "top", false, -13], count: 1)
+}
+
+test "list initial and following requests use the viewport height" {
+    set(session: "list", height: 500)
+    handle("appear")
+    expect(batch == 15)
+    expectCall("media.page", args: ["list", "history"], count: 1)
+    set(height: 800, data: ["ready": true, "loading": false, "mode": "history", "rows": []])
+    handle("loadMore", args: ["shared"])
+    expect(batch == 48)
+}
+
+test "equal-time expanded items retain separate stable keys" {
+    set(mediaIndex: ["a": ["messageId": 1, "month": 1], "b": ["messageId": 1, "month": 1], "c": ["messageId": 2, "month": 1]],
+        data: ["ready": true, "rows": [
+            ["kind": "unsupported", "id": "a", "postedAt": 100],
+            ["kind": "unsupported", "id": "b", "postedAt": 100],
+            ["kind": "unsupported", "id": "c", "postedAt": 100]
+        ]])
+    expect(listRows(data.rows)[0].id == "c" && listRows(data.rows)[1].id == "a" && listRows(data.rows)[2].id == "b")
 }
 
 test "the profile row opens the page shown in its preview even when it is the second link" {

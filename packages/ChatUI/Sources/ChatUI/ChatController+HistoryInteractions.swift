@@ -30,7 +30,7 @@ extension ChatController {
             
             
             self.chatInteraction.focusInputField()
-            self.replyMessageDisposable.set(nil)
+            self.cancel(.reply)
             let replyMessage = message.flatMap { $0.id == subject?.messageId ? $0 : nil }
             self.chatInteraction.update({ current in
                 var current = current.updatedInterfaceState({ $0.withUpdatedReplyMessageId(subject).withUpdatedReplyMessage(replyMessage) })
@@ -41,7 +41,7 @@ extension ChatController {
             })
             guard let subject, replyMessage == nil else { return }
             let message = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: subject.messageId))
-            self.replyMessageDisposable.set((message |> deliverOnMainQueue).start(next: { [weak self] result in
+            self.run(.reply, (message |> deliverOnMainQueue).start(next: { [weak self] result in
                 self?.chatInteraction.update({ current in
                     guard current.interfaceState.replyMessageId == subject else { return current }
                     return current.updatedInterfaceState({ $0.withUpdatedReplyMessage(result?._asMessage()) })

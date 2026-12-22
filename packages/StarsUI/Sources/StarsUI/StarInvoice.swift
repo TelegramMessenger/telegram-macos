@@ -2,14 +2,15 @@ import AppAnalytics
 import InputDataUI
 import Localization
 import LoomCore
-import LoomAppKit; import Colors
+import Colors
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
 
-public final class StarInvoice {
+public final class StarInvoice: LoomBoundLibrary {
+    private let images: any LoomPeerAvatarSource
     private let context: any AccountContextProtocol
     public let source: BotPaymentInvoiceSource
     let origin: AnalyticsContext
@@ -26,10 +27,19 @@ public final class StarInvoice {
     private weak var localization: TelegramLocalization?
     private var revision = 0
 
-    init?(context: any AccountContextProtocol, invoice: TelegramMediaInvoice?, source: BotPaymentInvoiceSource, type: StarPurchaseType, origin: AnalyticsContext, completion: @escaping (StarPurchaseCompletionStatus) -> Void) {
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let source: BotPaymentInvoiceSource = arguments.native("source") else { return nil }
+        let invoice: TelegramMediaInvoice? = arguments.native("invoice"), type: StarPurchaseType
+        if let image: TelegramMediaImage = arguments.native("image") {
+            type = .paidMedia(image, .init(photoCount: arguments.state["photoCount"]?.asInt ?? 0, videoCount: arguments.state["videoCount"]?.asInt ?? 0))
+        } else {
+            type = arguments.native("type") ?? .bot
+        }
+        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
         self.context = context
         self.source = source
-        self.completion = completion
+        completion = arguments.native("completion")
+        images = invoiceImages(context: context, type: type, invoice: invoice)
         if case let .message(id) = source {
             self.origin = origin.restricting(peerId: id.peerId)
         } else {
@@ -61,6 +71,14 @@ public final class StarInvoice {
         }
         data["count"] = .int(Int(count))
         fields = data
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = images }
+
+    public func attach(_ screen: LoomScreenController) {
+        screen.adoptAnalytics(origin)
+        screen.onClose = { [weak screen] in _ = screen?.handle("closed") }
+        screen.onPublish = { [session] _ in _ = session.close() }
     }
 
     public func load(_ form: Signal<BotPaymentForm, BotPaymentFormRequestError>) -> Signal<BotPaymentForm, BotPaymentFormRequestError> {
@@ -154,9 +172,7 @@ public final class StarInvoice {
         }, error: { failed($0) }, completed: { failed(nil) })
     }
 
-    func close() { session.close() }
-
-    func deliver(_ value: Value) {
+    public func finish(_ value: Value) {
         guard case let .record(result) = value else { return }
         switch result["status"]?.text {
         case "paid": if let paid { complete(paid) }

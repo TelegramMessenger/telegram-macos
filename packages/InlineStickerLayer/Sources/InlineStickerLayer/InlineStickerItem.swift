@@ -1,5 +1,5 @@
 import Foundation
-import CoreGraphics
+import LoomCore
 import Strings
 import TelegramUtils
 import TelegramCore
@@ -13,7 +13,7 @@ public final class InlineStickerItem : NSObject {
         case attribute(TextInputTextCustomEmojiAttribute)
         case reference(StickerPackItem)
         case avatar(EnginePeer)
-        case rendered(CGImage)
+        case rendered(LoomPixelImage)
 
         public func isValueEqual(to rhs: Source) -> Bool {
             let lhs = self

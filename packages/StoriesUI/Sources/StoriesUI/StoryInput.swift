@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import Colors
+import Foundation
+import PlatformServices; import Colors
 import Postbox
 import TelegramCore
 import ColorPalette
@@ -31,7 +31,7 @@ enum StoryInputKind: String {
 
 extension StoryInputBar {
     func applyStoryInput(_ arguments: StoryArguments?, groupId: PeerId?, textView: InputEditingSession) {
-        let color = NSColor(rgb: 0xffffff)
+        let color = PlatformColor(rgb: 0xffffff)
         var colors: PeerNameColors.Colors = .init(main: color)
         if let arguments = arguments, let nameColor = arguments.context.myPeer?.namePeerColor {
             let peerColors = arguments.context.peerNameColors.get(nameColor)
@@ -42,7 +42,7 @@ extension StoryInputBar {
             }
         }
         textView.context = arguments?.context
-        textView.inputTheme = .init(quote: .init(foreground: colors, icon: TelegramThemeHooks.shared.image(.iconQuote), collapse: TelegramThemeHooks.shared.image(.iconQuoteCollapse), expand: TelegramThemeHooks.shared.image(.iconQuoteExpand)), indicatorColor: darkAppearance.inputTheme.indicatorColor, backgroundColor: darkAppearance.inputTheme.backgroundColor, selectingColor: darkAppearance.inputTheme.selectingColor, textColor: darkAppearance.inputTheme.textColor, accentColor: darkAppearance.inputTheme.accentColor, grayTextColor: darkAppearance.inputTheme.grayTextColor, fontSize: darkAppearance.inputTheme.fontSize)
+        textView.inputTheme = .init(quote: .init(foreground: colors, icon: PlatformImage(TelegramThemeHooks.shared.image(.iconQuote)), collapse: PlatformImage(TelegramThemeHooks.shared.image(.iconQuoteCollapse)), expand: PlatformImage(TelegramThemeHooks.shared.image(.iconQuoteExpand))), indicatorColor: darkAppearance.inputTheme.indicatorColor, backgroundColor: darkAppearance.inputTheme.backgroundColor, selectingColor: darkAppearance.inputTheme.selectingColor, textColor: darkAppearance.inputTheme.textColor, accentColor: darkAppearance.inputTheme.accentColor, grayTextColor: darkAppearance.inputTheme.grayTextColor, fontSize: darkAppearance.inputTheme.fontSize)
         self.updateInputState(animated: true)
         
         if let input = arguments?.interaction.presentation.findInput(groupId) {

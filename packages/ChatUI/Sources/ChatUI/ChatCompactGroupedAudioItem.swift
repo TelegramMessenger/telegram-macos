@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import ChatHistoryModel
 import LoomUI
 import Postbox
@@ -131,6 +131,7 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
             guard layout.attachEdit(files.map { $0.0 }, interaction: interaction, look: statusLook),
                   let paid = ChatCompactChrome.paid(parent, presentation: presentation, isIncoming: isIncoming, lead: layout.insets.rightLead, count: files.count) else { return nil }
             layout.paid = paid
+            layout.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: isIncoming, isList: false)
             guard let comments = ChatCompactChrome.media(parent, entry: first, interaction: interaction, presentation: presentation, chat: layout.chat) else { return nil }
             layout.comments = comments
             self.comments = comments
@@ -391,11 +392,11 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
     var isBubbled: Bool { listChrome == nil }
     var hasBubble: Bool { listChrome == nil }
     var isSharable: Bool { listChrome.map { $0.share } ?? (mediaChrome?.channel?.share == true || mediaChrome?.forwardShare == true) }
-    var leftInset: CGFloat { ChatCompactRowGeometry.leftInset + (listChrome?.leadingInset ?? 0) }
+    var leftInset: CGFloat { ChatCompactRowGeometry.leftInset + (mediaChrome?.monoforumInset ?? listChrome?.leadingInset ?? 0) }
     var isSelectedMessage: Bool { messages.allSatisfy { chatInteraction.presentation.isSelectedMessageId($0.id) } }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != parent.id }
     override var height: CGFloat { geometry.height + bubbleGapDelta }
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
     override var accessibilityIsSelected: Bool { isSelectedMessage }
 
     override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? { historyResizeAnchor(previous: previous) }
@@ -407,7 +408,7 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
     }
 
 
-    var bubbleMask: (CGImage, NSEdgeInsets) { messageBubbleMaskImage(incoming: geometry.leading ?? isIncoming, neighbors: neighbors) }
+    var bubbleMask: (CGImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: geometry.leading ?? isIncoming, neighbors: neighbors) }
     var backdrop: ChatLoomBubbleBackdrop? {
         guard hasBubble else { return nil }
         let (mask, insets) = bubbleMask

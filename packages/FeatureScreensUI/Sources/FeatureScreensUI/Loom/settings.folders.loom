@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.FolderSettingsPage"
 title "ChatList.Filter.List.Title"
 meta analytics = "settings.folders"
 meta priority = "medium"

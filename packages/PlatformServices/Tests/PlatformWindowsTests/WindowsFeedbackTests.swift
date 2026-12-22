@@ -102,6 +102,20 @@ final class WindowsFeedbackTests: XCTestCase {
         XCTAssertEqual(WindowsCursorResource(.frameResize(.bottom)), .sizeNS)
     }
 
+    func testReleasingHiddenCursorRestoresVisibilityOnce() {
+        let host = CursorHost()
+        var feedback: WindowsFeedback? = WindowsFeedback(cursorHost: host, soundHost: SoundHost())
+        feedback?.hide()
+        feedback?.hide()
+        feedback = nil
+        XCTAssertEqual(host.visibility, [false, true])
+        feedback = WindowsFeedback(cursorHost: host, soundHost: SoundHost())
+        feedback?.hide()
+        feedback?.unhide()
+        feedback = nil
+        XCTAssertEqual(host.visibility, [false, true, false, true])
+    }
+
     func testCursorStackAndDeduplication() {
         let cursorHost = CursorHost()
         let feedback = WindowsFeedback(cursorHost: cursorHost, soundHost: SoundHost())
@@ -171,6 +185,7 @@ final class WindowsFeedbackTests: XCTestCase {
     func testSoundsValidateInputsAndClampVolume() {
         let soundHost = SoundHost()
         let feedback = WindowsFeedback(cursorHost: CursorHost(), soundHost: soundHost, maxSoundDataBytes: 4)
+        XCTAssertEqual(feedback.outputLatency, 0)
 
         feedback.beep()
         XCTAssertEqual(soundHost.beeps, 1)

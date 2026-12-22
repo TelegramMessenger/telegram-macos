@@ -9,11 +9,9 @@ import TelegramCore
 final class NewsAppActionsTests: XCTestCase {
     func testNewsSettingsRoutesKeepTheirAccountRequirements() {
         let routes = ["": true, ".hidden": true, ".language": true, ".interests": false, ".folders": false]
-        NewsLoomScreens.register()
         for (suffix, needsAccount) in routes {
             let id = "news.settings" + suffix
-            XCTAssertEqual(LoomScreenRegistry.entry(id)?.requiresAccount, needsAccount)
-            LoomScreenRegistry.unregister(id)
+            XCTAssertEqual(LoomScreenRegistry.entry(id)?.header.requiresAccount, needsAccount)
         }
     }
 

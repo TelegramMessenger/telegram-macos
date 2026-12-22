@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 
 public enum ReplyMarkupNode {
     public static let buttonHeight: CGFloat = 34

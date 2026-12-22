@@ -1,7 +1,5 @@
-import PlatformMac
-import Carbon
+import PlatformMac; import PlatformServices
 import Cocoa
-import HotKey
 import SwiftSignalKit
 import LoomAppKit
 import LoomUI
@@ -18,7 +16,7 @@ private extension NSEvent {
         case .Command: return modifierFlags.contains(.command)
         case .CapsLock: return modifierFlags.contains(.capsLock)
         case .Function: return modifierFlags.contains(.function)
-        case nil where Int(keyCode) == kVK_RightCommand: return modifierFlags.contains(.command)
+        case nil where keyCode == 0x36: return modifierFlags.contains(.command)
         default: return true
         }
     }
@@ -118,20 +116,12 @@ final class GlobalKeyboardEventTap {
 }
 
 final class KeyboardGlobalHandler {
-    private static func checkPermission(prompt: Bool) -> Bool {
-        if #available(macOS 10.15, *) {
-            return PermissionsManager.checkInputMonitoring(withPrompt: prompt)
-        }
-        return PermissionsManager.checkAccessibility(withPrompt: prompt)
-    }
-
     static func hasPermission(askPermission: Bool = true) -> Bool {
-        let result = checkPermission(prompt: false)
-        if !result && askPermission { requestPermission() }
+        let input = Platform.current.input
+        let result = input.hasMonitoringPermission
+        if !result && askPermission { input.requestMonitoringPermission() }
         return result
     }
-
-    static func requestPermission() { _ = checkPermission(prompt: true) }
 
     private var monitors: [PlatformObservation?] = []
     private var observers: [NSObjectProtocol] = []
@@ -169,25 +159,22 @@ final class KeyboardGlobalHandler {
     }
     
     private func runListener(hasPermission: Bool) {
+        let interrupt: () -> Void = { [weak self] in self?.apply(.interrupted) }
         monitors = [.willSleep, .screensDidSleep, .sessionDidResignActive].map {
-            Platform.current.workspace.observe($0) { [weak self] in self?.releaseHeldInput() }
+            Platform.current.workspace.observe($0, interrupt)
         }
         if hasPermission {
-            globalSubscription = GlobalKeyboardEventTap.shared.subscribe { [weak self] input in
-                self?.apply(input)
-            }
+            globalSubscription = GlobalKeyboardEventTap.shared.subscribe { [weak self] in self?.apply($0) }
         } else {
             monitors.append(Platform.current.input.monitorLocal(matching: [.keyUp, .keyDown, .flagsChanged, .otherMouseUp, .otherMouseDown], handler: { [weak self] event in
                 self?.process(event)
                 return event
             }))
-            observers.append(NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: .main, using: { [weak self] _ in
-                self?.releaseHeldInput()
-            }))
+            let center = NotificationCenter.default
+            let resign = Platform.current.application.notification(.didResignActive)
+            observers.append(center.addObserver(forName: resign, object: nil, queue: .main) { _ in interrupt() })
             if case let .local(window) = mode, let window = window.window {
-                observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: { [weak self] _ in
-                    self?.releaseHeldInput()
-                }))
+                observers.append(center.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: window, queue: .main) { _ in interrupt() })
             }
         }
     }
@@ -199,14 +186,10 @@ final class KeyboardGlobalHandler {
         disposable.dispose()
     }
 
-    func releaseHeldInput() {
-        apply(.interrupted)
-    }
-
     func process(_ event: NSEvent) {
         guard let input = event.pushToTalkInput else { return }
         if case let .local(window) = mode {
-            let isTyping = window.window?.hasEditableTextResponder == true
+            let isTyping = (window.window as? NSWindow)?.hasEditableTextResponder == true
             apply(input, acceptsPresses: !isTyping && window.window?.windowNumber == event.windowNumber)
         } else {
             apply(input)
@@ -216,6 +199,13 @@ final class KeyboardGlobalHandler {
     private func apply(_ input: PushToTalkInput, acceptsPresses: Bool = true) {
         if let change = hold.apply(input, binding: binding, acceptsPresses: acceptsPresses) {
             handler?(change)
+        }
+    }
+
+    func recordShortcut(_ completion: @escaping (PushToTalkValue?) -> Void) {
+        setHandler(nil) { change in
+            guard case let .ended(value, isCancelled) = change else { return }
+            completion(isCancelled ? nil : value)
         }
     }
 
@@ -262,14 +252,14 @@ final class PushToTalk {
             if let change = coordinator.apply(change, from: source.rawValue) {
                 process(change)
             }
-        } else if case .ended(_, isCancelled: false) = change {
+        } else if coordinator.shouldToggle(change, from: source.rawValue) {
             update(.toggle)
         }
     }
 
     private func updateSettings(_ settings: VoiceCallSettings) {
         stopSpeaking()
-        coordinator.reset()
+        coordinator.reset(sharesSpace: settings.pushToTalk?.keyCodes.contains(KeyboardKey.Space.rawValue) == true)
         configure(monitor, mode: settings.mode, event: settings.pushToTalk, source: .binding)
         configure(spaceMonitor, mode: settings.pushToTalk == spaceEvent ? .none : settings.mode, event: spaceEvent, source: .space)
     }

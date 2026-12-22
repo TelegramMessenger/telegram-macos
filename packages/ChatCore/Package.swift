@@ -18,6 +18,7 @@ let package = Package(
         .package(path: "../TelegramHelpers"), .package(path: "../TelegramCallsCore"), .package(path: "../TelegramContext"),
         .package(path: "../TelegramLinks"), .package(path: "../TelegramTheme"), .package(path: "../TelegramUtils"),
         .package(path: "../UniqueGiftBackground"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(name: "HistoryPointer"), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
@@ -29,9 +30,9 @@ let package = Package(
             .product(name: "ChatHistoryChanges", package: "ChatHistoryPosition"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "RichTextEditorCore", package: "RichTextEditor"),
-            .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+            .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
         ]),
-        .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "SharedCore", "ChatModeTypes"]),
+        .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "SharedCore", "ChatModeTypes", .product(name: "InputView", package: "InputView")]),
     ]
 )
 #else

@@ -1,6 +1,6 @@
 import Foundation
 import InAppSettings
-import ObjcUtils
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -11,7 +11,7 @@ public final class InputSources: NSObject {
 
     public var value: Signal<[String], NoError> {
         _inputSource.set(Signal { subscriber in
-            subscriber.putNext([currentKeyboardLanguage()])
+            subscriber.putNext([Platform.current.input.keyboardLocale])
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(.mainQueue()))
@@ -36,7 +36,7 @@ public final class InputSources: NSObject {
 
     public override init() {
         super.init()
-        NotificationCenter.default.addObserver(self, selector: #selector(inputSourceChanged), name: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(inputSourceChanged), name: Platform.current.input.keyboardSelectionDidChange, object: nil)
     }
 
     deinit {
@@ -44,6 +44,6 @@ public final class InputSources: NSObject {
     }
 
     @objc private func inputSourceChanged() {
-        _inputSource.set(.single(currentAppInputSource().uniqueElements))
+        _inputSource.set(.single(Platform.current.input.keyboardLanguages.uniqueElements))
     }
 }

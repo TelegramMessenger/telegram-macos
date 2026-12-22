@@ -1,0 +1,14 @@
+component LinkPreviewProgress(e, status) {
+    ZStack(alignment: .center) {
+        if status == "remote" || status == "fetching" {
+            RadialProgress(status, progress: status == "remote" ? 0 : 0.3).background("#00000099").color("white")
+                .frame(width: 40, height: 40).transition(.fade).id("preview-status")
+        } else if status == "local" && !e.spins && e.play {
+            Image(e.play.n).frame(width: e.play.w, height: e.play.h).id("preview-play")
+        }
+        if e.spins {
+            Spinner().color(.accent).frame(width: 25, height: 25)
+                .transition(.fade).animation(duration: 0.2, curve: "easeOut").id("preview-spinner")
+        }
+    }.frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).hitThrough().id(e.i)
+}

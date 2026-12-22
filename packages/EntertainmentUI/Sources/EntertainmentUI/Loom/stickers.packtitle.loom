@@ -1,3 +1,4 @@
+requires account
 meta presentation = "modal"
 meta button = "Modal.Done"
 meta buttonState = "button"

@@ -31,24 +31,6 @@ public extension CGImage {
     }
     
     var blurred: CGImage {
-        
-        let thumbnailImage: CGImage = self
-        
-        let thumbnailContextSize = thumbnailImage.size.multipliedByScreenScale()
-        
-        let thumbnailContextSmallSize = thumbnailContextSize.aspectFitted(NSMakeSize(50, 50))
-        
-        let thumbnailContext = CGContext.bitmap(size: thumbnailContextSmallSize, scale: 1.0)
-        
-        
-        
-        thumbnailContext.withContext { ctx in
-            ctx.interpolationQuality = .none
-            ctx.draw(thumbnailImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSmallSize))
-        }
-        
-        telegramFastBlurMore(Int32(thumbnailContextSmallSize.width), Int32(thumbnailContextSmallSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
-        
-        return thumbnailContext.makeImage()!
+        blurredMediaImage(self, size: size.multipliedByScreenScale().aspectFitted(CGSize(width: 50, height: 50)), strong: true)!
     }
 }

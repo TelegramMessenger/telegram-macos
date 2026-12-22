@@ -1,4 +1,7 @@
 title "PeerMedia.SimilarChannels"
+requires account, peerId
+meta host = "PeerInfoUI.RecommendationPage"
+meta analyticsPeer = "peerId"
 meta analytics = "peer_info.media.similar_channels"
 meta background = "clear"
 meta priority = "medium"

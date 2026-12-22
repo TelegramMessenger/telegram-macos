@@ -1,5 +1,6 @@
+import Foundation
 import ChatCore
-import Cocoa
+import LoomAppKit
 import ChatHistoryModel
 import HostedRows
 import InputTextView
@@ -12,7 +13,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
+import PlatformServices
 import Quartz.ImageKit
 
 final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow {
@@ -33,7 +34,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
     let historyChannelCommentButton: Bool?
     let textLayout: ChatResizableLabel
     let updateLayout: ChatResizableLabel?
-    let bubbleColor: NSColor
+    let bubbleColor: PlatformColor
     private(set) var contentFrame = CGRect.zero
     private(set) var bodyFrame = CGRect.zero
     private(set) var updateFrame = CGRect.zero
@@ -102,7 +103,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         self.isBubbled = bubbled
         self.isIncoming = incoming
         self.bubbleColor = bubbled ? presentation.chat.bubble(incoming, true).bubbleBackground : .clear
-        let font = restricted ? NSFont.italic(presentation.fontSize) : .normal(presentation.fontSize)
+        let font = restricted ? LoomFont.italic(presentation.fontSize) : .normal(presentation.fontSize)
         let color = restricted ? presentation.colors.grayText : presentation.chat.bubble(incoming, bubbled).text
         let links = hasMessageText && (entry.additionalData.canHighlightLinks || !incoming) ? Self.visibleLinks(in: text, message: message) : []
         let link = presentation.chat.bubble(incoming, bubbled).link
@@ -153,12 +154,12 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         }
     }
 
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
     override var height: CGFloat { rowHeight }
     override var accessibilityLabel: String? { textLayout.value.spoken }
-    override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
+    override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
         guard let updateLayout else { return nil }
-        return [NSAccessibilityCustomAction(name: updateLayout.value.string, handler: {
+        return [PlatformAccessibilityAction(updateLayout.value.string, perform: {
             ChatCompactUnsupportedItem.openAppUpdate()
             return true
         })]

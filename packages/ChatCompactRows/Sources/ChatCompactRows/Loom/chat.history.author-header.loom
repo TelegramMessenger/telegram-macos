@@ -43,7 +43,7 @@ on placeList(f, m) {
     let badge = f.badge == nil ? nil : box(nameEnd + gap + boostWidth, trailingY, f.badge.w, f.badge.h)
     let outline = badge == nil || !f.badgeBackground ? nil : badgeOutline(badge, m.padding)
     ink = [
-        "name": box(nameX, nameY, f.author.w, f.author.h),
+        "name": f.author.w > 0 ? box(nameX, nameY, f.author.w, f.author.h) : nil,
         "verification": f.verification == nil ? nil : box(nameX - m.verificationGap - f.verification.w,
             nameY + floor((f.author.h - f.verification.h) / 2), f.verification.w, f.verification.h),
         "status": f.status == nil ? nil : box(nameEnd + 1, nameY, f.status.w, f.status.h),

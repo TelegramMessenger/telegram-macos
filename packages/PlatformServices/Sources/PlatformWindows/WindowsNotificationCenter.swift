@@ -1,6 +1,10 @@
 import Foundation
 import PlatformServices
 
+public enum WindowsNotificationError: Error {
+    case cancelled
+}
+
 public enum WindowsToastSetting {
     case enabled
     case disabled
@@ -85,7 +89,7 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     }
 
     public func post(_ request: PlatformNotificationRequest, completion: ((Error?) -> Void)?) {
-        run { center in
+        run(onRelease: { completion?(WindowsNotificationError.cancelled) }) { center in
             let result = Result { try center.show(request) }
             center.deliver { [weak center] in
                 switch result {
@@ -100,7 +104,7 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     }
 
     public func delivered(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) {
-        run { center in
+        run(onRelease: { completion([]) }) { center in
             if let shown = try? center.bus.shownTags(in: center.session) {
                 center.records = center.records.filter { shown.contains($0.value.tag) }
             }
@@ -110,7 +114,7 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     }
 
     public func pending(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) {
-        run { $0.deliver { completion([]) } }
+        run(onRelease: { completion([]) }) { $0.deliver { completion([]) } }
     }
 
     public func removeDelivered(identifiers: [String]) {
@@ -122,14 +126,18 @@ public final class WindowsNotificationCenter: PlatformNotifications {
 
     public func removePending(identifiers: [String]) {}
 
-    private func run(_ body: @escaping (WindowsNotificationCenter) -> Void) {
-        isolate { [weak self] in
-            if let self = self { body(self) }
+    private func run(onRelease: (() -> Void)? = nil, _ body: @escaping (WindowsNotificationCenter) -> Void) {
+        isolate { [weak self, deliver] in
+            if let self {
+                body(self)
+            } else if let onRelease {
+                deliver(onRelease)
+            }
         }
     }
 
     private func withSetting(_ body: @escaping (WindowsToastSetting) -> Void) {
-        run { center in
+        run(onRelease: { body(.unavailable) }) { center in
             let setting = center.bus.setting
             center.lock.withLock { center.supported = setting != .unavailable }
             center.deliver { body(setting) }

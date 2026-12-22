@@ -6,33 +6,16 @@ import LoomCore
 import LoomTelegram
 import LoomTools
 import LoomUI
-
-final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        connection.exportedInterface = LoomCompilerXPCInterface.service()
-        connection.exportedObject = LoomCompileSession()
-        connection.resume()
-        return true
-    }
-}
+import PlatformServices
 
 final class LoomCompilerXPCTests: XCTestCase {
-    let delegate = ListenerDelegate()
-    var listener: NSXPCListener!
-    var client: LoomCompilerClient!
-
-    override func setUp() {
-        listener = NSXPCListener.anonymous()
-        listener.delegate = delegate
-        listener.resume()
-        let endpoint = listener.endpoint
-        client = LoomCompilerClient(makeConnection: { NSXPCConnection(listenerEndpoint: endpoint) })
-    }
-
-    override func tearDown() { listener.invalidate() }
+    let client: LoomCompilerClient = {
+        let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
+        return LoomCompilerClient { service }
+    }()
 
     #if !APP_STORE
-    func testDeveloperRequestCrossesXPCWithValidatedFields() {
+    func testDeveloperRequestCrossesTheServiceWithValidatedFields() {
         let parsed = expectation(description: "parsed")
         let valid = #"{"v":1,"id":"42","method":"read_file","token":"example","params":{"project":"demo","path":"plugin.json"}}"#
         client.parseDeveloperRequest(Data(valid.utf8)) { id, method, token, params in
@@ -67,7 +50,7 @@ final class LoomCompilerXPCTests: XCTestCase {
         XCTAssertEqual(runtime.trust, .user)
     }
 
-    func testCompilesOverXPCWithSourceMapsAndTheSameBytes() throws {
+    func testCompilesInTheHelperWithSourceMapsAndTheSameBytes() throws {
         let source = "import format\nstate n = 1536\nVStack {\n    Text(format.bytes(n))\n    Button(\"a\") { n += 1 }\n}"
         let (doc, map) = try client.compile(source, prelude: nil, trust: .untrusted)
         let local = try LoomCompiler.compileWithSourceMap(source, libraries: LoomTelegramLibraries.registry(), trust: .untrusted)
@@ -81,22 +64,22 @@ final class LoomCompilerXPCTests: XCTestCase {
         let main = "documents/main.loom"
         let module = "documents/parts.loom"
         let source = "import \"./parts.loom\"\nstate items = []\nVStack { Tile(items: items) }"
-        func check(_ body: String) throws -> [[String: Any]] {
+        func check(_ body: String) throws -> [LoomCompileDiagnostic] {
             try client.diagnoseDeveloperPlugin(source, sourceID: main) { _, _ in LoomModuleSource(id: module, text: body) }
         }
         let warning = try XCTUnwrap(try check("component Tile(items) {\n\n\nfor row in items { Text(row) }\n}").first)
-        XCTAssertEqual(warning["severity"] as? String, "warning")
-        XCTAssertEqual(warning["file"] as? String, module)
-        XCTAssertEqual(warning["line"] as? Int, 4)
-        XCTAssertGreaterThan(warning["column"] as? Int ?? 0, 0)
+        XCTAssertEqual(warning.isError, false)
+        XCTAssertEqual(warning.file, module)
+        XCTAssertEqual(warning.line, 4)
+        XCTAssertGreaterThan(warning.column, 0)
         let errors = try client.diagnoseDeveloperPlugin("VStack {\nMissingComponent()\n}", sourceID: main) { _, _ in
             throw LoomCompilation.Failure(message: "Unexpected import")
         }
         let error = try XCTUnwrap(errors.last)
-        XCTAssertEqual(error["severity"] as? String, "error")
-        XCTAssertEqual(error["file"] as? String, main)
-        XCTAssertEqual(error["line"] as? Int, 2)
-        XCTAssertGreaterThan(error["column"] as? Int ?? 0, 0)
+        XCTAssertEqual(error.isError, true)
+        XCTAssertEqual(error.file, main)
+        XCTAssertEqual(error.line, 2)
+        XCTAssertGreaterThan(error.column, 0)
     }
     #endif
 
@@ -133,12 +116,9 @@ final class LoomCompilerXPCTests: XCTestCase {
         for label in ["one", "one", "two", "one"] {
             let prelude = "component Card { Text(\"\(label)\") }"
             let expected = try LoomCompiler.compileWithSourceMap(source, prelude: prelude, trust: .app)
-            let output = LoomCompileSession.run(Data(source.utf8), prelude: Data(prelude.utf8), trust: Int32(LoomTrust.app.rawValue))
-            XCTAssertEqual(output.bytes, expected.document.encoded())
-            XCTAssertEqual(
-                LoomCompilerXPCInterface.decodeSourceMap(try XCTUnwrap(output.map), nodeCount: expected.document.nodes.count, sourceUTF16Count: source.utf16.count),
-                expected.sourceMap
-            )
+            let output = try client.compile(source, prelude: prelude, trust: .app)
+            XCTAssertEqual(output.document.encoded(), expected.document.encoded())
+            XCTAssertEqual(output.sourceMap, expected.sourceMap)
         }
     }
 
@@ -165,7 +145,7 @@ final class LoomCompilerXPCTests: XCTestCase {
         XCTAssertThrowsError(try client.compile(source, prelude: nil, trust: .untrusted, includeTelegramReads: true))
     }
 
-    func testModuleImportsUseTheHostResolverOverXPC() throws {
+    func testModuleImportsUseTheHostResolver() throws {
         let source = """
         import parts from "./parts.loom"
         parts.Tile()
@@ -192,12 +172,8 @@ final class LoomCompilerXPCTests: XCTestCase {
         }
     }
 
-    func testCompileSessionRegistersTelegramHostModules() throws {
-        _ = LoomCompileSession()
-        let source = "import dates from \"telegram:dates\"\nText(dates.pad2(7))"
-        let output = LoomCompileSession.run(Data(source.utf8), prelude: nil, trust: Int32(LoomTrust.app.rawValue))
-        XCTAssertNil(output.message)
-        XCTAssertNotNil(output.bytes)
+    func testTheHelperRegistersTelegramHostModules() throws {
+        XCTAssertNoThrow(try client.compile("import dates from \"telegram:dates\"\nText(dates.pad2(7))", prelude: nil, trust: .app))
     }
 
     func testErrorsTrustAndLimitsComeBackAsFailures() {
@@ -311,33 +287,5 @@ final class LoomCompilerXPCTests: XCTestCase {
                 XCTAssertEqual((error as? LoomCompilation.Failure)?.message, "unknown library telegram")
             }
         }
-    }
-
-    func testStaleConnectionInvalidationDoesNotTearDownReplacementOrTriggerCooldown() throws {
-        var currentTime = Date(timeIntervalSinceReferenceDate: 1000)
-        var created: [NSXPCConnection] = []
-        let endpoint = listener.endpoint
-        let localClient = LoomCompilerClient {
-            let connection = NSXPCConnection(listenerEndpoint: endpoint)
-            created.append(connection)
-            return connection
-        }
-        localClient.now = { currentTime }
-
-        _ = try localClient.compile("Text(\"first\")", prelude: nil, trust: .app)
-        XCTAssertEqual(created.count, 1)
-        let firstConnection = created[0]
-        let staleInvalidation = try XCTUnwrap(firstConnection.invalidationHandler)
-
-        currentTime = currentTime.addingTimeInterval(LoomCompilerClient.cooldown + 5)
-        staleInvalidation()
-
-        _ = try localClient.compile("Text(\"second\")", prelude: nil, trust: .app)
-        XCTAssertEqual(created.count, 2)
-
-        staleInvalidation()
-
-        _ = try localClient.compile("Text(\"third\")", prelude: nil, trust: .app)
-        XCTAssertEqual(created.count, 2)
     }
 }

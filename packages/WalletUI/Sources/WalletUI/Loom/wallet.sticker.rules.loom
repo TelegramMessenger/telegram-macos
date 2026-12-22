@@ -1,4 +1,8 @@
 func stickerArtInset() = 0.035
+func assetKey(kind, argument, revision, address) = "walletAsset:" + kind + ":" + argument + ":" + (revision ?? 0) + ":" + address
+func scaledAssetKey(kind, argument, revision, address) = "walletAssetScaled:" + kind + ":" + argument + ":" + (revision ?? 0) + ":" + address
+func assetArtKey(revision, address) = assetKey("art", stickerArtInset(), revision, address)
+func assetLottieKey(still, address) = assetKey("lottie", still ? "still" : "once", 0, address)
 func stickerFlight(stage, id) = first(filter(stage.carried ?? [], f => f.id == id))
 func stickerHeld(stage, id) = stage.dragging == id || (stickerFlight(stage, id) != nil && stickerFlight(stage, id).handedOff != true)
 func stickerPlaced(stage, id) = contains(stage.placed ?? [], id)

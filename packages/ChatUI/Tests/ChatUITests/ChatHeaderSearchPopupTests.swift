@@ -47,13 +47,17 @@ extension ChatHistoryMediaModeTests {
         chat.view.setFrameSize(size); chat.view.needsLayout = true; chat.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(chat.view.frame == NSRect(origin: frame.origin, size: size) && chat.screenHost.slots.viewportFrame == NSRect(origin: .zero, size: size) && chat.history.view.superview === chat.view)
 
-        chat.updateMentionsCount(mentionsCount: 1, reactionsCount: 2, pollVotesCount: 3, scrollerCount: 4, animated: false)
+        chat.show(unread: .init(messages: 4, mentions: 1, reactions: 2, pollVotes: 3))
         let nav = try XCTUnwrap(chat.screenNavigationChrome?.view)
         XCTAssertTrue(nav.superview === chat.view)
         nav.updateNow()
         let ids = ["nav.mentions", "nav.reactions", "nav.pollVotes"]
         let buttons = try ids.map { try XCTUnwrap(nav.element(id: $0)) }
-        XCTAssertEqual(nav.rect(of: buttons[2]), chat.floatingFrames()?.pollVotes ?? .zero)
+        func planned() -> [CGPoint] {
+            guard case let .record(chrome)? = chat.screenPlan()?["chrome"] else { return [] }
+            return (chrome["nav"]?.asList ?? []).map { guard case let .record(button) = $0 else { return .zero }; return CGPoint(x: button.number("x"), y: button.number("y")) }
+        }
+        XCTAssertEqual(buttons.map { nav.rect(of: $0).origin }, planned())
         for button in buttons {
             nav.runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button, arguments: [])
             nav.runtime.perform(action: try XCTUnwrap(button.style.onLongPress), on: button, arguments: [])
@@ -61,11 +65,20 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(ChatScreenChromeHost.containsNavigationHit(in: nav, at: CGPoint(x: r.midX, y: r.midY)) && button.style.accessibilityRole == "button")
         }
         XCTAssertFalse(ChatScreenChromeHost.containsNavigationHit(in: nav, at: CGPoint(x: 10, y: 150)))
+        for size in [NSSize(width: 420, height: 380), NSSize(width: 560, height: 460), size] {
+            interaction.update { size.width == 420 ? $0.withSelectionState() : $0.withoutSelectionState() }
+            chat.view.setFrameSize(size); chat.view.needsLayout = true; chat.view.layoutSubtreeIfNeeded(); nav.updateNow()
+            XCTAssertEqual(buttons.map { nav.rect(of: $0).origin }, planned())
+            XCTAssertEqual(chat.history.contentInsets.top, chat.screenPlan()?.number("content"))
+            for r in buttons.map({ nav.rect(of: $0) }) {
+                XCTAssertTrue(ChatScreenChromeHost.isRecordingNavigationHit(in: window, at: nav.convert(NSPoint(x: r.midX, y: r.midY), to: nil)))
+            }
+        }
         XCTAssertEqual(hits, ["mention tap", "mention hold", "reaction tap", "reaction hold", "poll tap", "reaction hold"])
-        chat.updateMentionsCount(mentionsCount: 2, reactionsCount: 4, pollVotesCount: 6, scrollerCount: 5, animated: true)
+        chat.show(unread: .init(messages: 5, mentions: 2, reactions: 4, pollVotes: 6))
         nav.updateNow()
         for (id, button) in zip(ids, buttons) { XCTAssertTrue(nav.element(id: id) === button) }
-        chat.updateMentionsCount(mentionsCount: 0, reactionsCount: 0, pollVotesCount: 0, scrollerCount: 0, animated: false)
+        chat.show(unread: .init())
         nav.updateNow()
         for id in ids { XCTAssertNil(nav.element(id: id)) }
     }
@@ -131,7 +144,7 @@ extension ChatHistoryMediaModeTests {
         let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
                                           flags: [.Incoming], author: author, text: "Team meeting tomorrow", peers: SimpleDictionary([peerId: group, author.id: author]))
         let location = ChatLocation.peer(peerId), interaction = ChatInteraction(chatLocation: location, context: context, mode: .history)
-        interaction.update { $0.updatedPeer { _ in group } }
+        interaction.update { $0.updatingHeader { $0.peer = group } }
         var searchResult = SearchMessagesResultState("", [])
         interaction.updateSearchRequest = { searchResult = $0 }
         let header = ChatHeaderController(interaction)
@@ -148,8 +161,9 @@ extension ChatHistoryMediaModeTests {
             bar.extendedContentHeight = height; bar.updateLayout(frame: bar.frame, transition: .immediate)
             header.updateLayout(size: panel.size, containerFrame: panel, transition: .immediate)
         }
+        var jumps: [(id: MessageId, usesSearchScroll: Bool)] = []
         let interactions = ChatSearchInteractions(
-            jump: { _ in }, calendarAction: { _ in },
+            jump: { jumps.append(($0.id, $1 == nil)) }, calendarAction: { _ in },
             cancel: { [weak header] in if let header { setSearch(header, .init(main: .none), height: 0, animated: true) } },
             searchRequest: { req, _, _, _ in req == query ? .single(([message], nil, 1)) : .single(([], nil, 0)) }
         )
@@ -186,7 +200,12 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNotNil(header.searchController)
         guard reopenedResults.superview == nil else { return }
 
-        let beforeCancel = try waitForPopup(in: reopened)
+        let beforeCancel = try waitForPopup(in: reopened), popup = try XCTUnwrap(beforeCancel as? LoomView)
+        jumps.removeAll()
+        let row = try XCTUnwrap(popup.element(id: String(message.id.string.hashValue)))
+        popup.runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
+        header.searchController?.nextAction()
+        XCTAssertTrue(jumps.map(\.id) == [message.id, message.id] && jumps.map(\.usesSearchScroll) == [false, true], "\(jumps)")
         let cancel = try XCTUnwrap(document.screen.view.element(id: try XCTUnwrap(header.searchController?.documentRowKey) + "|cancel"))
         document.screen.view.runtime.perform(action: try XCTUnwrap(cancel.style.onTap), on: cancel)
         XCTAssertTrue(header.searchController == nil && beforeCancel.superview == nil)

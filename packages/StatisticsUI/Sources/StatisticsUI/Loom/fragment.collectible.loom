@@ -8,6 +8,8 @@ meta modalBackground = "card"
 meta background = "card"
 meta analytics = "peer_info.collectible"
 meta ready = "peer"
+meta footerListBackground = "card"
+requires account
 
 import app
 import dates from "telegram:dates"

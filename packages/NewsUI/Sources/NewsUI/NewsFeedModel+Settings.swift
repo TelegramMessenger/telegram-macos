@@ -23,7 +23,7 @@ public enum NewsLoomScreens {
     }
 
     public static func settingsBinding(call: LoomCall) -> (observeView: (@escaping (Int) -> Void) -> () -> Void, setView: (Int) -> Void, setArchive: (Bool) -> Void, setFolders: ([Int32]) -> Void, restoreChannel: (Int64) -> Void)? {
-        guard let model: NewsFeedModel = call.ownerScreen?.hostObject("news.settings") ?? call.ownerScreen?.pageHost?.screen.hostObject("news.settings") else { return nil }
+        guard let model: NewsFeedModel = call.host() else { return nil }
         return (
             observeView: { update in ((model.statePromise.get() |> map { $0.hasReader ? $0.readerMode.rawValue : $0.displayMode.rawValue } |> distinctUntilChanged) |> deliverOnMainQueue).start(next: update).dispose },
             setView: { if let v = NewsDisplayMode(rawValue: $0) { model.changeDisplayMode(v) } },
@@ -34,22 +34,12 @@ public enum NewsLoomScreens {
     }
 
     public static func feedBinding(call: LoomCall) -> (observe: (String, [Value], LoomCall, @escaping (Value) -> Void) -> (() -> Void)?, perform: (String, [Value], LoomCall) -> Bool, receiveSearch: (String, [EngineFeedEntry]?, [MessageId: Message], [PeerId: Peer], Int) -> Value?, joinTarget: (Int) -> (peerId: Int64, title: String)?)? {
-        guard let host: NewsFeedHost = call.ownerScreen?.hostObject("news.feed") ?? call.ownerScreen?.pageHost?.screen.hostObject("news.feed") else { return nil }
+        guard let host: NewsFeedHost = call.host() else { return nil }
         return (host.observe, host.perform, host.receiveSearch, host.joinTarget)
     }
-
-    public static func register() {
-        for id in ["news.settings", "news.settings.hidden"] {
-            LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, arguments in
-                guard let model = arguments.native("model", as: NewsFeedModel.self) else { return nil }
-                return LoomScreenConfiguration(configure: { _ = (($0 as? LoomScreenModal)?.screen ?? $0 as? LoomScreenController)?.hostObject("news.settings") { model } })
-            }
-        }
-        LoomScreenRegistry.register("news.settings.folders", bundle: .module)
-        LoomScreenRegistry.register("news.settings.interests", bundle: .module)
-        LoomScreenRegistry.registerScreen("news.settings.language", bundle: .module, requiresAccount: true) { _, _ in LoomScreenConfiguration() }
-    }
 }
+
+extension NewsFeedModel: LoomScreenLibrary {}
 
 extension NewsFeedModel {
     func saveSources(_ sources: EngineFeedSourcesSettings) {

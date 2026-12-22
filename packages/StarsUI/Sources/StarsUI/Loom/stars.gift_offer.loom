@@ -6,6 +6,7 @@ meta buttonState = "button"
 meta returnKey = "primary"
 meta closable = "canClose"
 meta analytics = "gifts.offer"
+requires account
 
 import account
 import format

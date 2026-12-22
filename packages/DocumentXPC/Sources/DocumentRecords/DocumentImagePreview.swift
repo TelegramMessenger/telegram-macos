@@ -1,7 +1,7 @@
-import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
 #endif
+import Foundation
 
 public struct DocumentImagePreview: Codable {
     public let data: Data

@@ -46,6 +46,12 @@ func restingCard() = ["opacity": [], "matrix": [], "mask": [], "times": [0, 1], 
 func isOwnWallet(d) = d != nil && d.peerId == d.accountPeerId
 func showsWalletInfo(d) = d != nil && !isOwnWallet(d) && d.walletAddress == nil
 
+func cardStake(d, separators) {
+    let amount = gramAmount(d.staked ?? 0, separators.decimalSeparator, separators.groupingSeparator, 2)
+    let reward = (d.reward ?? 0) > 0 ? l10n("Wallet.Staking.CardMonthlyReward", gramAmount(d.reward, separators.decimalSeparator, separators.groupingSeparator, 3)) : ""
+    return (d.staked ?? 0) <= 0 ? nil : ["amount": l10n("Wallet.Staking.StakedAmount", amount), "reward": reward]
+}
+
 func gramsText(balance, decimalSeparator, groupingSeparator) {
     let amount = gramAmount(balance, decimalSeparator, groupingSeparator, 2)
     return amount == "1" ? l10n("TonAmountFormat.Gram", amount) : l10n("TonAmountFormat.Grams", amount)
@@ -78,12 +84,12 @@ func fly(t) {
     backdropInset = t.inset
     if slot { slotBackdrop(t) }
     else { moveBackdrop(t.since, t.to, t.to == 0 ? min(0.32, t.duration) : 0.25) }
-    buttonTrack = slot ? ["y": map(flight.frames, v => t.card[2] * 0.0375 * (1 - v.button)), "opacity": map(flight.frames, v => v.button), "scale": map(flight.frames, v => 0.82 + 0.18 * v.button), "times": flight.times, "duration": flight.duration, "since": flight.since] : flightButtonTrack(flight, reduceMotion)
+    buttonTrack = slot ? ["y": map(flight.frames, v => t.card[2] * 0.0375 * (1 - v.button)), "opacity": map(flight.frames, v => v.button), "scale": map(flight.frames, v => 0.82 + 0.18 * v.button), "times": flight.times, "duration": flight.duration, "since": flight.since] : flightButtonTrack(flight, reduceMotion, t.source != nil, t.dismissing == true)
     cardTrack = flightCardTrack(flight)
     buttonJob.cancel()
-    if slot && t.to == 1 {
+    if t.to == 1 && (slot || t.source != nil) {
         buttonShown = false
-        let reveal = t.source == nil ? 0.1 : 0.3
+        let reveal = slot ? (t.source == nil ? 0.1 : 0.3) : t.duration * 0.32
         buttonJob = after(reveal) { buttonShown = true }
     } else {
         buttonShown = t.to == 1
@@ -98,7 +104,7 @@ func flightFrom(t) = reduceMotion ? [...t, "source": nil] : t
 
 func holdSource(t) {
     if t.source != nil {
-        if slotFlight() { emit("slot", true) } else { emit("hold") }
+        emit("slot", true)
     }
 }
 
@@ -117,22 +123,23 @@ on enter(seen) {
     cardJob = after(duration * (slotFlight() || t.source == nil ? 1 : 0.6)) { cardEnabled = true }
     settleJob = after(duration) { cardTrack = restingCard() }
     let delay = slotFlight() ? 0.35 : 0.3
-    noticeJob = after(delay) { if slotFlight() { withAnimation(0.29) { noticeVisible = true } } else { withAnimation(0.2) { noticeVisible = true } } }
+    noticeJob = after(delay) { noticeVisible = true }
 }
 
 on leave(seen) {
     let t = flightFrom(seen)
-    if !slotFlight() { holdSource(t) }
     if t.source == nil {
+        cardJob.cancel()
+        settleJob.cancel()
         emit("dim", t.since, true)
-        withAnimation(0.15) { faded = true }
+        faded = true
         after(0.15) { emit("left") }
     } else {
         let duration = slotFlight() && t.from == 1 ? 0.41 : max(0.06, 0.3 * t.from)
         fly([...t, "to": 0, "duration": duration])
-        if slotFlight() { after(max(0, duration - 0.11)) { emit("slot", false) } }
+        after(max(0, duration - (slotFlight() ? 0.11 : 0.12))) { emit("slot", false) }
         emit("flies", duration)
-        if slotFlight() { noticeJob = after(0.01) { withAnimation(0.4) { noticeVisible = false } } } else { withAnimation(0.06) { noticeVisible = false } }
+        noticeVisible = false
     }
 }
 
@@ -145,7 +152,7 @@ on dim(now, animated) {
         backdropTrack = ["opacity": [0, 0], "times": [0, 1], "duration": 0.001, "since": now]
         backdropShown = false
     }
-    withAnimation(0.06) { noticeVisible = false }
+    noticeVisible = false
 }
 
 on action() {
@@ -183,30 +190,23 @@ ZStack {
         let bubble = color(light: "#252a33", dark: "#343840")
 
         if notice != "" {
-            if slotFlight() {
-                VStack(spacing: 0) {
-                    PeerBalanceNotice(notice: notice, cardWidth: cardWidth, bubble: bubble, noticeVisible: true, compact: true)
-                }.aboveNatives().opacity(noticeVisible ? 1 : 0)
-            } else {
-                PeerBalanceNotice(notice: notice, cardWidth: cardWidth, bubble: bubble, noticeVisible: noticeVisible)
-            }
+            VStack(spacing: 0) {
+                PeerBalanceNotice(notice: notice, cardWidth: cardWidth, bubble: bubble, noticeVisible: true, compact: slotFlight())
+            }.aboveNatives().opacity(noticeVisible ? 1 : 0)
+                .animation(duration: noticeVisible ? (slotFlight() ? 0.29 : 0.2) : (slotFlight() ? 0.4 : 0.06), curve: "easeOut")
         }
 
-        Media("wallet.card", state: ["size": [cardWidth, ceil(cardWidth * 220 / 370)], "enabled": cardEnabled && !faded]).frame(width: cardWidth, height: ceil(cardWidth * 220 / 370))
+        Media("wallet.card", state: ["size": [cardWidth, ceil(cardWidth * 220 / 370)], "enabled": cardEnabled && !faded, "stake": cardStake(data, locale)]).frame(width: cardWidth, height: ceil(cardWidth * 220 / 370))
             .opacity(cardShown ? 1 : 0)
             .keyframes(opacity: cardTrack.opacity, matrix: cardTrack.matrix, maskRect: cardTrack.mask, times: cardTrack.times, duration: cardTrack.duration, curve: "linear", since: cardTrack.since)
             .id("card").onTap { emit("receive") }
 
         VStack(spacing: 0) {
-            if (data.staked ?? 0) > 0 {
-                let reward = (data.reward ?? 0) > 0 ? " · " + l10n("Wallet.Staking.CardMonthlyReward", gramAmount(data.reward, locale.decimalSeparator, locale.groupingSeparator, 3)) : ""
-                TintedLabel(text: l10n("Wallet.Staking.StakedAmount", staked) + reward, font: 13, ink: "white", weight: "medium").textAlign(.center).padding(bottom: 10).id("stake")
-            }
             TextButton(title: actionTitle, size: 13, weight: "medium", color: "#ffffff", background: "accent", radius: 20, width: slotFlight() ? 0 : cardWidth, height: slotFlight() ? 44 : 40, padH: slotFlight() ? 24 : 0, scale: slotFlight() ? 1 : 1.03)
                 .onTap { emit("action") }
         }.padding(top: slotFlight() ? 26 : 12)
             .opacity(buttonShown ? 1 : 0)
             .keyframes(y: buttonTrack.y, scale: buttonTrack.scale ?? [], opacity: buttonTrack.opacity, times: buttonTrack.times, duration: buttonTrack.duration, curve: "linear", since: buttonTrack.since)
-            .aboveNatives(slotFlight()).hitThrough(slotFlight() && !buttonShown).id("action")
+            .aboveNatives().hitThrough(!buttonShown).id("action")
     }.fillWidth().fillHeight().justify(.center).onTap { emit("close") }
-}.fillWidth().fillHeight().opacity(faded ? 0 : 1)
+}.fillWidth().fillHeight().opacity(faded ? 0 : 1).animation(duration: faded ? 0.15 : 0, curve: "easeOut")

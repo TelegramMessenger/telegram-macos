@@ -1,0 +1,27 @@
+component CallMuteHint(id, title, size, width, height, collapsed, maskWidth, revealedWidth, duration) {
+    let radius = min(maskWidth, height) / 2
+    let handle = radius * 0.5522847498307936
+    let right = maskWidth - radius
+    let bottom = height - radius
+    let path = "M \(maskWidth) \(radius) L \(maskWidth) \(bottom) C \(maskWidth) \(bottom + handle) \(right + handle) \(height) \(right) \(height)"
+        + " L \(radius) \(height) C \(radius - handle) \(height) 0 \(bottom + handle) 0 \(bottom)"
+        + " L 0 \(radius) C 0 \(radius - handle) \(radius - handle) 0 \(radius) 0"
+        + " L \(right) 0 C \(right + handle) 0 \(maskWidth) \(radius - handle) \(maskWidth) \(radius) Z"
+        + " M \(width) \(height) L \(width) \(height)"
+    HStack(spacing: 4, alignment: .center) {
+        CallGlyph(kind: "micro").id("tooltipIcon_\(id)")
+        Label(text: title, role: .textMedium, tone: .onColor).textAlign(.center)
+            .frame(width: size.width, height: size.height).id("tooltipText_\(id)")
+    }
+    .pixelCenter("round").padding(leading: 6, trailing: 10)
+    .frame(width: size.width + 24 + 20, height: size.height + 10)
+    .mask {
+        Path(path).frame(width: width, height: height).anchor(.leading).scale(x: collapsed ? 1 : revealedWidth / width)
+            .color("white").id("tooltipMask_\(id)")
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: duration)
+    }
+    .backdrop(material: "dark").cornerRadius(height / 2, curve: "continuous").clip()
+    .offset(x: collapsed ? (width - (24 + 10)) / 2 : 0)
+    .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: duration)
+    .id("tooltipMotion_\(id)")
+}

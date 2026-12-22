@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import LoomCore
 import TelegramCore
@@ -62,8 +61,8 @@ public struct EditImageCanvasLink: Equatable, Codable, EditImageCanvasBadgeAppea
         }
     }
 
-    var icon: CGImage? {
-        visiblePreview.map { $0.image } ?? editCanvasImage("Icon_EditImageStoryLink")?._cgImage
+    var icon: LoomPixelImage? {
+        visiblePreview.map { $0.image } ?? editCanvasImage("Icon_EditImageStoryLink")?.cgImage
     }
 
     func layout(referenceSize: CGSize) -> EditImageCanvasBadgePlan {
@@ -73,8 +72,8 @@ public struct EditImageCanvasLink: Equatable, Codable, EditImageCanvasBadgeAppea
         return .measure("card", [.string(displayTitle), preview.page, preview.pictureSize], referenceSize: referenceSize)
     }
 
-    public func previewImage(width: CGFloat, dark: Bool) -> CGImage? {
-        guard visiblePreview != nil, width.isFinite, width > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+    public func previewImage(width: CGFloat, dark: Bool) -> LoomPixelImage? {
+        guard visiblePreview != nil, width.isFinite, width > 0, let space = LoomColorSpace(name: LoomColorSpace.sRGB) else { return nil }
         var card = self
         card.style = dark ? .black : .white
         let layout = card.layout(referenceSize: CGSize(width: width * 1080 / 620, height: width * 1920 / 620))

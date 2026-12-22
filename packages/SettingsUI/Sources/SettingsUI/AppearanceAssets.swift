@@ -1,3 +1,4 @@
+import Colors
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -14,40 +15,33 @@ import LoomUI
 import LoomTelegram
 import LoomTelegramAPI
 
-public final class AppearanceAssets {
+public final class AppearanceAssets: LoomBoundLibrary {
+    private let id: String
     private var visibleDockIcons: Set<String>?
 
     private var defaults: [String: InstallThemeSource] = [:]
 
-    func configuration(section: String? = nil) -> LoomScreenConfiguration {
-        if section == "defaults" {
-            thumbnails.thumbSource = .widget
-            return LoomScreenConfiguration(images: thumbnails, configure: { [self] controller in
-                _ = (controller as? LoomScreenController)?.hostObject("theme.assets") { self }
-            })
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.images = thumbnails
+        switch id {
+        case "widget.appearance": thumbnails.thumbSource = .widget
+        case "widget.appicon": visibleDockIcons = []
+        default:
+            if theme.colors.parent.isMonochrome { MonochromeThemeIntroStore.markTried() }
+            (screen.media, screen.mediaMeasure) = (preview.media, preview.measure)
         }
-        if section == "dock" {
-            visibleDockIcons = []
-            return LoomScreenConfiguration(images: thumbnails, configure: { [self] controller in
-                guard let screen = controller as? LoomScreenController else { return }
-                _ = screen.hostObject("theme.assets") { self }
-                screen.onPublish = { [weak self] value in
-                    guard let self, let names = value.asList else { return }
-                    self.visibleDockIcons = Set(names.map(\.text))
-                    self.send?()
-                }
-            })
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        guard id != "widget.appearance" else { return }
+        screen.onPublish = { [weak self, weak screen] value in
+            guard let self else { return }
+            if let names = value.asList {
+                if visibleDockIcons == nil { return prepareAccents(names) }
+                visibleDockIcons = Set(names.map(\.text))
+                send?()
+            } else if value == "theme_wallpaper" { openChatBackground(value.text, view: screen?.loomView) }
         }
-        let libraries = settingsConfirmations(context.window)
-        if theme.colors.parent.isMonochrome { MonochromeThemeIntroStore.markTried() }
-        return LoomScreenConfiguration(libraries: libraries, media: preview.media, mediaMeasure: preview.measure, images: thumbnails, configure: { [self] controller in
-            guard let screen = controller as? LoomScreenController else { return }
-            _ = screen.hostObject("theme.assets") { self }
-            screen.onPublish = { [weak self, weak screen] value in
-                if let requests = value.asList { self?.prepareAccents(requests) }
-                if value == "theme_wallpaper" { self?.openChatBackground(value.text, view: screen?.loomView) }
-            }
-        })
     }
 
     public static func observe(_ call: LoomCall, data: Signal<(ThemePaletteSettings, AutoNightThemePreferences, TelegramApplicationIcons, DockSettings), NoError>, emit: @escaping (Value) -> Void) -> () -> Void {
@@ -79,7 +73,7 @@ public final class AppearanceAssets {
         case .tiled: return .record(["kind": "tiled"])
         case .gradient: return .record(["kind": "gradient"])
         case .plain: return .record(["kind": "plain"])
-        case let .color(color): return .record(["kind": "color", "color": argb(color.argb), "palette": argb(presentation.colors.background.argb)])
+        case let .color(color): return .record(["kind": "color", "color": argb(PlatformColor(color).argb), "palette": argb(presentation.colors.background.argb)])
         }
     }
 
@@ -136,7 +130,9 @@ public final class AppearanceAssets {
     private var previewKey: (TelegramPresentationTheme, PeerEquatable?)?
     private var send: (() -> Void)?
 
-    init(context: any AccountContextProtocol) {
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        self.id = arguments.id
         self.context = context
         self.accountManager = context.sharedContext.accountManager
         let dock = LoomDockIcons()
@@ -249,8 +245,7 @@ public final class AppearanceAssets {
 
     func selectAccent(_ id: String, call: LoomCall) {
         if id == "custom" {
-            let update: (PaletteAccentColor) -> Void = { [weak self] accent in self?.updateTheme { $0.withUpdatedAccentColor(accent) } }
-            LoomScreens.present("settings.accent_color", context: context, native: ["update": update])
+            showAccentPicker(context: context) { [weak self] accent in self?.updateTheme { $0.withUpdatedAccentColor(accent) } }
             return call.reply()
         }
         if let cloud = clouds[id], cloud.settings != nil {

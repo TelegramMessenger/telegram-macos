@@ -1276,7 +1276,7 @@ public final class ChatInteraction: NSObject {
             clearInitialAction(animated: animated)
         case let .joinVoiceChat(joinHash):
             update(animated: animated, {
-                $0.updatedGroupCall { $0?.withUpdatedJoinHash(joinHash) }.withoutInitialAction()
+                $0.updatingHeader { $0.groupCall?.joinHash = joinHash }.withoutInitialAction()
             })
 
             let peerId = self.peerId

@@ -1,4 +1,3 @@
-import Cocoa
 import ColorPalette
 import LoomUI
 import Postbox
@@ -8,7 +7,7 @@ import TelegramMediaImages
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import ThemeSettings
 
 final class AvatarPatternLoomImages: LoomImageSource {
@@ -108,15 +107,15 @@ final class AvatarPatternLoomImages: LoomImageSource {
 func avatarPatternPalette(dark: Bool) -> ColorPalette { dark ? nightAccentPalette : dayClassicPalette }
 
 func avatarPatternWallpaperArguments(wallpaper: Wallpaper, targetSize: CGSize, boundingSize: CGSize, someObject: Int = 0) -> TransformImageArguments {
-    let colors = wallpaper.settings.colors.compactMap { NSColor($0) }
+    let colors = wallpaper.settings.colors.compactMap { PlatformColor($0) }
     let emptyColor: TransformImageEmptyColor
     if colors.count > 1 {
         let adjusted = colors.map { $0.withAlphaComponent($0.alpha == 0 ? 0.5 : $0.alpha) }
-        emptyColor = .gradient(colors: adjusted, intensity: adjusted[0].alpha, rotation: nil)
+        emptyColor = .gradient(colors: adjusted.map(\.cgColor), intensity: adjusted[0].alpha, rotation: nil)
     } else if let color = colors.first {
-        emptyColor = .color(color)
+        emptyColor = .color(color.cgColor)
     } else {
-        emptyColor = .color(NSColor(rgb: 0xd6e2ee, alpha: 0.5))
+        emptyColor = .color(PlatformColor(rgb: 0xd6e2ee, alpha: 0.5).cgColor)
     }
     return TransformImageArguments(corners: LoomImageOptions(radius: 0), imageSize: wallpaper.dimensions.aspectFilled(targetSize), boundingSize: boundingSize, emptyColor: emptyColor, someObject: someObject)
 }

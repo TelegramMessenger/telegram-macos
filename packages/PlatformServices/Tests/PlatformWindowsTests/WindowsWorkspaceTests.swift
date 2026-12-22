@@ -1,6 +1,3 @@
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 import Foundation
 import PlatformServices
 import PlatformWindows
@@ -8,10 +5,70 @@ import XCTest
 
 final class WindowsWorkspaceTests: XCTestCase {
     private let shell = FakeShellBus()
+
+    func testSelectedFilesOpenAndRevealInTheirExactParentFolders() throws {
+        let paths = ["C:\\\u{301}a.txt", "D:\\album\\\u{308}b.txt", "\\\\server\\\u{301}share\\\u{FE0F}c.txt"]
+        let request = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)
+        let urls = try XCTUnwrap(WindowsFileDialogResponse.chosen(paths).files(for: request).value)
+        for url in urls { XCTAssertTrue(workspace.open(url)) }
+        XCTAssertEqual(shell.files, paths)
+        workspace.activateFileViewerSelecting(urls)
+        XCTAssertEqual(shell.revealed.map(\.folder), ["C:\\", "D:\\album", "\\\\server\\\u{301}share"])
+        XCTAssertEqual(shell.revealed.flatMap(\.paths), paths)
+    }
     private let sessionBus = FakeWorkspaceSessionBus()
     private let base = FakeBaseWorkspace()
     private lazy var events = WindowsSessionEvents(bus: sessionBus, deliver: { $0() })
     private lazy var workspace = WindowsWorkspace(shell: shell, events: events, base: base, deliver: { $0() })
+
+    func testViewerUsesRegisteredHTTPSHandlerWithEscapedLocalURI() throws {
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
+        let page = try XCTUnwrap(URL(string: "file://localhost/C:/My%20Export/%C3%A9%23%25%7F.html"))
+        workspace.open([page, probe], withApplicationAt: browser)
+        XCTAssertEqual(shell.schemes, ["https", "https"])
+        XCTAssertEqual(shell.handlers, ["FirefoxURL-AB12", "FirefoxURL-AB12"])
+        XCTAssertEqual(shell.items, ["file:///C:/My%20Export/%C3%A9%23%25%7F.html", probe.absoluteString])
+        XCTAssertTrue(shell.links.isEmpty && shell.files.isEmpty)
+    }
+
+    func testBrowserRejectsNetworkPathsStreamsDevicesAndOtherSchemes() throws {
+        let link = try XCTUnwrap(URL(string: "http://example.org/a%20b#c"))
+        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: link))
+        XCTAssertEqual(shell.schemes, ["http"])
+        let invalid = try ["file://server/share/index.html", "file:///C:/", "file:///C:/dir/",
+                           "file:///C:/a.html:stream", "file:///C:/a%5Cb", "file:///C:/a%00b",
+                           "file:///C:/AUX.html", "file:///C:/com1.txt", "file:///C:/foo./view.html",
+                           "mailto:x@y", "tel:123", "javascript:void(0)", "https://user@host"]
+            .map { try XCTUnwrap(URL(string: $0)) }
+        workspace.open(invalid + [link], withApplicationAt: browser)
+        XCTAssertEqual(shell.items, [link.absoluteString])
+        XCTAssertTrue(shell.files.isEmpty && shell.links.isEmpty)
+    }
+
+    func testStaleAndForgedTargetsCannotLaunchOrFallThrough() throws {
+        let link = try XCTUnwrap(URL(string: "https://example.org"))
+        let old = try XCTUnwrap(workspace.urlForApplication(toOpen: link))
+        shell.progID = "MSEdgeHTM"
+        workspace.open([link], withApplicationAt: old)
+        let forged = try XCTUnwrap(URL(string: "windows-browser://https/MSEdgeHTM?args"))
+        workspace.open([link], withApplicationAt: forged)
+        XCTAssertTrue(shell.items.isEmpty && shell.links.isEmpty)
+        workspace.open([link], withApplicationAt: try XCTUnwrap(workspace.urlForApplication(toOpen: link)))
+        XCTAssertEqual(shell.handlers, ["MSEdgeHTM"])
+    }
+
+    func testMalformedProbesAndRegistryValuesHaveNoBrowserTarget() throws {
+        for raw in ["https:/missing", "mailto:a@b", "file:///C:/test", "https://user@host"] {
+            XCTAssertNil(workspace.urlForApplication(toOpen: try XCTUnwrap(URL(string: raw))))
+        }
+        XCTAssertTrue(shell.schemes.isEmpty)
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        for id in [nil, "", "..", "cmd /c", "path\\value", "name\0", String(repeating: "a", count: 256)] {
+            shell.progID = id
+            XCTAssertNil(workspace.urlForApplication(toOpen: probe))
+        }
+    }
 
     func testOpenRoutesAllowedLinksLocalAndExtendedWindowsPaths() throws {
         let link = try XCTUnwrap(URL(string: "https://example.org/a%20b?q=1#c"))
@@ -42,6 +99,22 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertFalse(workspace.openFile("C:\\Users\\Alice\\file.txt"))
     }
 
+    func testWorkspaceAcceptsLocalhostSharesAndRejectsUnsupportedAuthorities() throws {
+        let share = try XCTUnwrap(URL(string: "file://localhost/share/folder/file.txt"))
+        XCTAssertTrue(workspace.open(share))
+        XCTAssertEqual(shell.files, ["\\\\localhost\\share\\folder\\file.txt"])
+        workspace.activateFileViewerSelecting([share])
+        XCTAssertEqual(shell.revealed.first?.folder, "\\\\localhost\\share\\folder")
+        for value in ["file://user@localhost/C:/test.txt", "file://server:8080/share/doc.txt"] {
+            let url = try XCTUnwrap(URL(string: value))
+            XCTAssertFalse(workspace.open(url))
+            workspace.recycle([url]) { _, error in
+                XCTAssertEqual(error as? WindowsWorkspaceError, .invalidPath)
+            }
+        }
+        XCTAssertTrue(shell.recycled.isEmpty)
+    }
+
     func testSupportedSchemesPreservePayloadsAndDangerousInputsAreRejected() throws {
         let allowed = ["http://example.org", "mailto:me@example.org?subject=A%20B", "tel:+123456"]
         for uri in allowed {
@@ -51,7 +124,7 @@ final class WindowsWorkspaceTests: XCTestCase {
         shell.links.removeAll()
 
         let rejectedURLs = try [
-            "relative",
+            "relative", "mailto:?subject=Test", "tel:?context=Office",
             "javascript:alert(1)",
             "ms-msdt:/id",
             "search-ms:query=test",
@@ -144,7 +217,22 @@ final class WindowsWorkspaceTests: XCTestCase {
     }
 }
 
-private final class FakeShellBus: WindowsShellBus {
+final class FakeShellBus: WindowsBrowserShell {
+    var progID: String? = "FirefoxURL-AB12"
+    var schemes: [String] = []
+    var handlers: [String] = []
+    var items: [String] = []
+
+    func defaultProgID(forURLScheme scheme: String) -> String? {
+        schemes.append(scheme)
+        return progID
+    }
+
+    func openBrowserItem(_ uri: String, progID: String) {
+        items.append(uri)
+        handlers.append(progID)
+    }
+
     var accept = true
     var links: [String] = []
     var files: [String] = []
@@ -187,7 +275,7 @@ private final class FakeWorkspaceSessionBus: WindowsSessionBus {
     func emit(_ signal: WindowsSessionSignal) { handler?(signal, {}) }
 }
 
-private final class FakeBaseWorkspace: PlatformWorkspace {
+final class FakeBaseWorkspace: PlatformWorkspace {
     var observedEvents: [PlatformWorkspaceEvent] = []
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { nil }
     var frontmostApplication: PlatformRunningApplication? { nil }
@@ -198,8 +286,9 @@ private final class FakeBaseWorkspace: PlatformWorkspace {
     func activateFileViewerSelecting(_ urls: [URL]) {}
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { nil }
     func urlForApplication(toOpen url: URL) -> URL? { nil }
-    func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage? { nil }
-    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> CGImage? { nil }
+    var iconRequests: [String] = []
+    func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(path); return nil }
+    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(fileExtension); return nil }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], nil) }
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {

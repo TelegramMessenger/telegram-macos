@@ -1,196 +1,94 @@
 test "emoji search puts Unicode before custom results and retains modifier metadata" {
-    handle("resolve", args: ["emoji", ["👋🏽", "👋"],
-        [["id": "1_7", "index": 0], ["id": "1_4", "index": 1]], [["id": "1_7", "index": 2]],
-        [["id": "2_7", "index": 3]], [["id": "1_4", "index": 4]], 1, 4])
-    expect(count(rows) == 4 && rows[0].id == "search_e_stick" && rows[1].id == "search_e" && rows[2].id == "search_ae_stick" && rows[3].id == "search_ae_0")
-    expect(rows[1].height == 68 && rows[1].items[0].id == "se_0_👋🏽")
-    expect(rows[1].items[0].unmodified == "👋" && rows[1].items[0].source == "👋🏽")
-    expect(rows[3].items == [0, 1, 3] && rows[3].height == 34)
+    expect(count(searchSections("emoji", ["👋🏽", "👋"], [["id": "1_7"], ["id": "1_4"]], [["id": "1_7"], ["id": "2_7"]], [["id": "1_4"]])) == 4)
+    expect(searchSections("emoji", ["👋🏽", "👋"], [["id": "1_7"], ["id": "1_4"]], [["id": "1_7"], ["id": "2_7"]], [["id": "1_4"]])[0].id == "search_e_stick")
+    expect(searchSections("emoji", ["👋🏽", "👋"], [["id": "1_7"], ["id": "1_4"]], [["id": "1_7"], ["id": "2_7"]], [["id": "1_4"]])[1].id == "search_e")
+    expect(searchSections("emoji", ["👋🏽", "👋"], [["id": "1_7"], ["id": "1_4"]], [["id": "1_7"], ["id": "2_7"]], [["id": "1_4"]])[2].id == "search_ae_stick")
+    expect(searchSections("emoji", ["👋🏽", "👋"], [["id": "1_7"], ["id": "1_4"]], [["id": "1_7"], ["id": "2_7"]], [["id": "1_4"]])[3].id == "search_ae_0")
+    expect(searchSections("emoji", ["👋🏽", "👋"], [["id": "1_7"], ["id": "1_4"]], [["id": "1_7"], ["id": "2_7"]], [["id": "1_4"]])[1].items[0] == ["id": "se_0_👋🏽", "emoji": "👋🏽", "unmodified": "👋", "source": "👋🏽"])
+    expect(count(searchSections("emoji", ["👋🏽", "👋"], [["id": "1_7"], ["id": "1_4"]], [["id": "1_7"], ["id": "2_7"]], [["id": "1_4"]])[3].items) == 3)
+    expect(searchSections("emoji", ["👋🏽", "👋"], [["id": "1_7"], ["id": "1_4"]], [["id": "1_7"], ["id": "2_7"]], [["id": "1_4"]])[3].items[0].id == "1_7")
+    expect(searchSections("emoji", ["👋🏽", "👋"], [["id": "1_7"], ["id": "1_4"]], [["id": "1_7"], ["id": "2_7"]], [["id": "1_4"]])[3].items[1].id == "1_4")
+    expect(searchSections("emoji", ["👋🏽", "👋"], [["id": "1_7"], ["id": "1_4"]], [["id": "1_7"], ["id": "2_7"]], [["id": "1_4"]])[3].items[2].id == "2_7")
 }
 
 test "stories show Unicode and only present headers with corresponding results" {
-    handle("resolve", args: ["stories", ["😀"], [], [], [], [], 8, 8])
-    expect(count(rows) == 2 && rows[0].id == "search_e_stick" && rows[1].id == "search_e")
-    handle("resolve", args: ["stories", [], [["id": "1_9", "index": 9]], [], [], [], 8, 8])
-    expect(count(rows) == 2 && rows[0].id == "search_ae_stick" && rows[1].id == "search_ae_0")
-    handle("resolve", args: ["stories", [], [], [], [], [], 8, 8])
-    expect(count(rows) == 0)
+    expect(count(searchSections("stories", ["😀"], [], [], [])) == 2)
+    expect(searchSections("stories", ["😀"], [], [], [])[0].id == "search_e_stick")
+    expect(searchSections("stories", ["😀"], [], [], [])[1].id == "search_e")
+    expect(count(searchSections("stories", [], [["id": "1_9"]], [], [])) == 2)
+    expect(searchSections("stories", [], [["id": "1_9"]], [], [])[0].id == "search_ae_stick")
+    expect(searchSections("stories", [], [["id": "1_9"]], [], [])[1].id == "search_ae_0")
+    expect(searchSections("stories", [], [], [], []) == [])
 }
 
-test "non-Unicode pickers chunk custom results and preserve the legacy searchable block IDs" {
-    handle("resolve", args: ["status", ["😀"], [
-        ["id": "1_0", "index": 0], ["id": "1_1", "index": 1], ["id": "1_2", "index": 2],
-        ["id": "1_3", "index": 3], ["id": "1_4", "index": 4], ["id": "1_5", "index": 5],
-        ["id": "1_6", "index": 6], ["id": "1_7", "index": 7], ["id": "1_8", "index": 8],
-        ["id": "1_9", "index": 9], ["id": "1_10", "index": 10], ["id": "1_11", "index": 11],
-        ["id": "1_12", "index": 12], ["id": "1_13", "index": 13], ["id": "1_14", "index": 14],
-        ["id": "1_15", "index": 15], ["id": "1_16", "index": 16], ["id": "1_17", "index": 17],
-        ["id": "1_18", "index": 18], ["id": "1_19", "index": 19], ["id": "1_20", "index": 20],
-        ["id": "1_21", "index": 21], ["id": "1_22", "index": 22], ["id": "1_23", "index": 23],
-        ["id": "1_24", "index": 24], ["id": "1_25", "index": 25]
-    ], [], [], [], 8, 7])
-    expect(count(rows) == 2 && rows[0].id == "search_ae_0" && rows[1].id == "search_ae_1")
-    expect(rows[0].height == 136 && rows[0].totalCount == 24)
-    expect(rows[1].height == 34 && rows[1].items == [24, 25])
+test "other pickers hide Unicode and keep stable block keys while pages are appended" {
+    expect(count(searchSections("status", ["😀"], [["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_7"], ["id": "1_8"], ["id": "1_9"], ["id": "1_10"], ["id": "1_11"], ["id": "1_12"], ["id": "1_13"], ["id": "1_14"], ["id": "1_15"], ["id": "1_16"], ["id": "1_17"], ["id": "1_18"], ["id": "1_19"], ["id": "1_20"], ["id": "1_21"], ["id": "1_22"], ["id": "1_23"]], [], [])) == 1)
+    expect(searchSections("status", ["😀"], [["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_7"], ["id": "1_8"], ["id": "1_9"], ["id": "1_10"], ["id": "1_11"], ["id": "1_12"], ["id": "1_13"], ["id": "1_14"], ["id": "1_15"], ["id": "1_16"], ["id": "1_17"], ["id": "1_18"], ["id": "1_19"], ["id": "1_20"], ["id": "1_21"], ["id": "1_22"], ["id": "1_23"]], [], [])[0].id == "search_ae_0")
+    expect(count(searchSections("status", ["😀"], [["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_7"], ["id": "1_8"], ["id": "1_9"], ["id": "1_10"], ["id": "1_11"], ["id": "1_12"], ["id": "1_13"], ["id": "1_14"], ["id": "1_15"], ["id": "1_16"], ["id": "1_17"], ["id": "1_18"], ["id": "1_19"], ["id": "1_20"], ["id": "1_21"], ["id": "1_22"], ["id": "1_23"], ["id": "1_24"], ["id": "1_25"]], [], [])) == 2)
+    expect(searchSections("status", ["😀"], [["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_7"], ["id": "1_8"], ["id": "1_9"], ["id": "1_10"], ["id": "1_11"], ["id": "1_12"], ["id": "1_13"], ["id": "1_14"], ["id": "1_15"], ["id": "1_16"], ["id": "1_17"], ["id": "1_18"], ["id": "1_19"], ["id": "1_20"], ["id": "1_21"], ["id": "1_22"], ["id": "1_23"], ["id": "1_24"], ["id": "1_25"]], [], [])[0].id == "search_ae_0")
+    expect(searchSections("status", ["😀"], [["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_7"], ["id": "1_8"], ["id": "1_9"], ["id": "1_10"], ["id": "1_11"], ["id": "1_12"], ["id": "1_13"], ["id": "1_14"], ["id": "1_15"], ["id": "1_16"], ["id": "1_17"], ["id": "1_18"], ["id": "1_19"], ["id": "1_20"], ["id": "1_21"], ["id": "1_22"], ["id": "1_23"], ["id": "1_24"], ["id": "1_25"]], [], [])[1].id == "search_ae_1")
+    expect(searchSections("status", ["😀"], [["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_7"], ["id": "1_8"], ["id": "1_9"], ["id": "1_10"], ["id": "1_11"], ["id": "1_12"], ["id": "1_13"], ["id": "1_14"], ["id": "1_15"], ["id": "1_16"], ["id": "1_17"], ["id": "1_18"], ["id": "1_19"], ["id": "1_20"], ["id": "1_21"], ["id": "1_22"], ["id": "1_23"]], [], [])[0] == searchSections("status", ["😀"], [["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_7"], ["id": "1_8"], ["id": "1_9"], ["id": "1_10"], ["id": "1_11"], ["id": "1_12"], ["id": "1_13"], ["id": "1_14"], ["id": "1_15"], ["id": "1_16"], ["id": "1_17"], ["id": "1_18"], ["id": "1_19"], ["id": "1_20"], ["id": "1_21"], ["id": "1_22"], ["id": "1_23"], ["id": "1_24"], ["id": "1_25"]], [], [])[0])
+    expect(count(searchSections("status", ["😀"], [["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_7"], ["id": "1_8"], ["id": "1_9"], ["id": "1_10"], ["id": "1_11"], ["id": "1_12"], ["id": "1_13"], ["id": "1_14"], ["id": "1_15"], ["id": "1_16"], ["id": "1_17"], ["id": "1_18"], ["id": "1_19"], ["id": "1_20"], ["id": "1_21"], ["id": "1_22"], ["id": "1_23"], ["id": "1_24"], ["id": "1_25"]], [], [])[1].items) == 2)
+    expect(searchSections("status", ["😀"], [["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_7"], ["id": "1_8"], ["id": "1_9"], ["id": "1_10"], ["id": "1_11"], ["id": "1_12"], ["id": "1_13"], ["id": "1_14"], ["id": "1_15"], ["id": "1_16"], ["id": "1_17"], ["id": "1_18"], ["id": "1_19"], ["id": "1_20"], ["id": "1_21"], ["id": "1_22"], ["id": "1_23"], ["id": "1_24"], ["id": "1_25"]], [], [])[1].items[0].id == "1_24")
+    expect(searchSections("status", ["😀"], [["id": "1_0"], ["id": "1_1"], ["id": "1_2"], ["id": "1_3"], ["id": "1_4"], ["id": "1_5"], ["id": "1_6"], ["id": "1_7"], ["id": "1_8"], ["id": "1_9"], ["id": "1_10"], ["id": "1_11"], ["id": "1_12"], ["id": "1_13"], ["id": "1_14"], ["id": "1_15"], ["id": "1_16"], ["id": "1_17"], ["id": "1_18"], ["id": "1_19"], ["id": "1_20"], ["id": "1_21"], ["id": "1_22"], ["id": "1_23"], ["id": "1_24"], ["id": "1_25"]], [], [])[1].items[1].id == "1_25")
 }
 
-test "windowed local candidate matching accepts only the group pack version of attached results" {
-    handle("searchKeys", args: [["👍", "🙂"]])
-    handle("matchCandidates", args: [[
-        ["index": 0, "group": false, "keys": ["👍🏾"]],
-        ["index": 1, "group": true, "keys": ["👋"]],
-        ["index": 2, "group": true, "keys": []],
-        ["index": 3, "group": true, "keys": [fromCodepoints([128578, 65039])]]
-    ], true])
-    expect(matchedIndices == [3])
-    handle("matchCandidates", args: [[
-        ["index": 0, "group": false, "keys": ["👍🏾"]],
-        ["index": 3, "group": true, "keys": [fromCodepoints([128578, 65039])]]
-    ], false])
-    expect(matchedIndices == [0, 3])
+test "a repeated page adds nothing to the results" {
+    expect(searchSections("status", [], [["id": "1_1"], ["id": "1_2"]], [], []) == searchSections("status", [], [["id": "1_1"], ["id": "1_2"]] + [["id": "1_1"], ["id": "1_2"]], [], []))
 }
 
-test "glyph keys drop presentation selectors and skin tones and gate on the first scalar" {
-    handle("searchKeys", args: [[fromCodepoints([233]), "️"]])
-    handle("matchCandidates", args: [[
-        ["index": 0, "group": false, "keys": [fromCodepoints([101, 769])]],
-        ["index": 1, "group": false, "keys": [fromCodepoints([233])]],
-        ["index": 2, "group": false, "keys": ["︎"]],
-        ["index": 3, "group": false, "keys": [""]],
-        ["index": 4, "group": false, "keys": ["🏻"]]
-    ], false])
-    expect(matchedIndices == [1, 2, 3, 4])
-    handle("searchKeys", args: [[]])
-    handle("matchCandidates", args: [[["index": 3, "group": false, "keys": [""]]], false])
-    expect(matchedIndices == [])
+test "glyph keys drop presentation selectors and skin tones and match the text of each item" {
+    expect(count(matchingLabels([ ["id": "a", "customText": "👍🏾"], ["id": "b", "customText": "👋"], ["id": "c", "stickerText": fromCodepoints([128578, 65039])], ["id": "d", "customText": "😀", "stickerText": "👍"], ["id": "e"] ], ["👍", "🙂"])) == 2)
+    expect(matchingLabels([ ["id": "a", "customText": "👍🏾"], ["id": "b", "customText": "👋"], ["id": "c", "stickerText": fromCodepoints([128578, 65039])], ["id": "d", "customText": "😀", "stickerText": "👍"], ["id": "e"] ], ["👍", "🙂"])[0].id == "a")
+    expect(matchingLabels([ ["id": "a", "customText": "👍🏾"], ["id": "b", "customText": "👋"], ["id": "c", "stickerText": fromCodepoints([128578, 65039])], ["id": "d", "customText": "😀", "stickerText": "👍"], ["id": "e"] ], ["👍", "🙂"])[1].id == "c")
+    expect(matchingLabels([ ["id": "a", "customText": "👍🏾"], ["id": "b", "customText": "👋"], ["id": "c", "stickerText": fromCodepoints([128578, 65039])], ["id": "d", "customText": "😀", "stickerText": "👍"], ["id": "e"] ], []) == [])
+    expect(matchingLabels([ ["id": "a", "customText": "👍🏾"], ["id": "b", "customText": "👋"], ["id": "c", "stickerText": fromCodepoints([128578, 65039])], ["id": "d", "customText": "😀", "stickerText": "👍"], ["id": "e"] ], nil) == [])
 }
 
 test "installed search tokens add presentation selectors and skin tones like the legacy index keys" {
-    handle("prepareInstalledSearch", args: [["👍"], []])
-    expect(count(installedTokens) == 7 && installedTokens[0] == "👍" && contains(installedTokens, "👍🏽"))
-    expect(installedTokens == ["👍", "👍️", "👍🏻", "👍🏼", "👍🏽", "👍🏾", "👍🏿"])
-    handle("prepareInstalledSearch", args: [[fromCodepoints([128104, 8205, 128105, 8205, 128103])], []])
-    expect(count(installedTokens) == 30)
-    expect(contains(installedTokens, fromCodepoints([128104, 127995, 8205, 128105, 127995, 8205, 128103, 127995])))
-    expect(contains(installedTokens, fromCodepoints([128104, 127999, 8205, 128105, 8205, 128103])))
-    expect(contains(installedTokens, fromCodepoints([128104, 65039, 8205, 128105, 65039, 8205, 128103, 65039])))
-    handle("prepareInstalledSearch", args: [["️", ""], []])
-    expect(installedTokens == ["", "️"])
+    expect(searchTokens(["👍"]) == ["👍", "👍🏻", "👍🏼", "👍🏽", "👍🏾", "👍🏿", "👍️"])
+    expect(count(searchTokens([fromCodepoints([128104, 8205, 128105, 8205, 128103])])) == 30)
+    expect(contains(searchTokens([fromCodepoints([128104, 8205, 128105, 8205, 128103])]), fromCodepoints([128104, 127995, 8205, 128105, 127995, 8205, 128103, 127995])))
+    expect(contains(searchTokens([fromCodepoints([128104, 8205, 128105, 8205, 128103])]), fromCodepoints([128104, 65039, 8205, 128105, 65039, 8205, 128103, 65039])))
+    expect(searchTokens(nil) == [])
+    expect(count(searchTokens(["👍", "👍"])) == 7)
 }
 
-test "featured packs are scanned unless their known keys miss every query glyph" {
-    handle("prepareInstalledSearch", args: [["❤️", "👍🏽"], [
-        ["index": 0, "keys": nil],
-        ["index": 1, "keys": ["😀", "❤"]],
-        ["index": 2, "keys": ["😀"]],
-        ["index": 3, "keys": ["👍🏿"]],
-        ["index": 4, "keys": []]
-    ]])
-    expect(featuredScan == [0, 1, 3])
+test "a category answers with its own emoji and a keyword waits for its own answer" {
+    expect(searchValues("", "2", [["id": "2", "identifiers": ["😀", "😃"]]], nil) == ["😀", "😃"])
+    expect(searchValues("", "9", [["id": "2", "identifiers": ["😀", "😃"]]], nil) == [])
+    expect(searchValues("fire", "", [["id": "2", "identifiers": ["😀", "😃"]]], ["query": "fir", "values": ["🚒"]]) == nil)
+    expect(searchValues("fire", "", [["id": "2", "identifiers": ["😀", "😃"]]], ["query": "fire", "values": ["🔥"]]) == ["🔥"])
 }
 
-test "media deduplication preserves first order and distinguishes identical ids from different namespaces" {
-    handle("uniqueCandidates", args: [["1:42", "2:42", "1:42", "1:43", "2:42"]])
-    expect(uniqueIndices == [0, 1, 3])
+test "a stale answer keeps the search loading" {
+    expect(searchLoading("fire", "", nil, nil))
+    expect(!searchLoading("", "", nil, nil))
+    expect(searchLoading("fire", "", ["🔥"], ["query": "fir", "values": ["🔥"], "loading": false]))
+    expect(searchLoading("fire", "", ["🔥"], ["query": "fire", "values": ["🚒"], "loading": false]))
+    expect(searchLoading("fire", "", ["🔥"], ["query": "fire", "values": ["🔥"], "loading": true]))
+    expect(!searchLoading("fire", "", ["🔥"], ["query": "fire", "values": ["🔥"], "loading": false]))
 }
 
-test "picker mode chooses the same category feed for each surface" {
-    handle("configureCategoryFeed", args: ["emoji", "stories"])
-    expect(categoryFeed == "emoji")
-    handle("configureCategoryFeed", args: ["emoji", "messageEffects"])
-    expect(categoryFeed == "emoji")
-    handle("configureCategoryFeed", args: ["emoji", "status"])
-    expect(categoryFeed == "status")
-    handle("configureCategoryFeed", args: ["emoji", "selectAvatar"])
-    expect(categoryFeed == "avatar")
-    handle("configureCategoryFeed", args: ["emoji", "defaultTags"])
-    expect(categoryFeed == "")
-    handle("configureCategoryFeed", args: ["emoji", "backgroundIcon"])
-    expect(categoryFeed == "")
-    handle("configureCategoryFeed", args: ["stickers", "selectAvatar"])
-    expect(categoryFeed == "")
-    handle("configureCategoryFeed", args: ["stickers", "intro"])
-    expect(categoryFeed == "stickers")
-    handle("configureCategoryFeed", args: ["premium", "status"])
-    expect(categoryFeed == "status")
-    handle("configureCategoryFeed", args: ["premium", "reaction"])
-    expect(categoryFeed == "emoji")
-}
-
-test "emoji search starts loading only for a typed keyword and uses custom emoji in emoji and stories" {
-    handle("routeEmojiSearch", args: ["emoji", "", true])
-    expect(request == ["lane": "category", "custom": true, "loading": false, "delay": 0.15])
-    handle("routeEmojiSearch", args: ["stories", "fire", false])
-    expect(request == ["lane": "keyword", "custom": true, "loading": true, "delay": 0.15])
-    handle("routeEmojiSearch", args: ["status", "fire", false])
-    expect(!request.custom && request.loading)
-    handle("routeEmojiSearch", args: ["status", "", true])
-    expect(request.lane == "category" && !request.loading)
-    handle("routeEmojiSearch", args: ["reactions", "", false])
-    expect(request.lane == "" && !request.loading && !request.custom)
+test "pack search keeps the first info and first media per pack in result order" {
+    expect(count(matchingPacks([["id": "6", "title": "Six"], ["id": "2"], ["id": "6", "title": "Again"], ["id": "9"]], [ ["pack": "2", "item": ["id": "1_42", "isPremium": true]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "2_42"]], ["pack": "12", "item": ["id": "1_43"]] ], [["id": "2"]])) == 2)
+    expect(matchingPacks([["id": "6", "title": "Six"], ["id": "2"], ["id": "6", "title": "Again"], ["id": "9"]], [ ["pack": "2", "item": ["id": "1_42", "isPremium": true]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "2_42"]], ["pack": "12", "item": ["id": "1_43"]] ], [["id": "2"]])[0].id == "6")
+    expect(matchingPacks([["id": "6", "title": "Six"], ["id": "2"], ["id": "6", "title": "Again"], ["id": "9"]], [ ["pack": "2", "item": ["id": "1_42", "isPremium": true]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "2_42"]], ["pack": "12", "item": ["id": "1_43"]] ], [["id": "2"]])[1].id == "2")
+    expect(matchingPacks([["id": "6", "title": "Six"], ["id": "2"], ["id": "6", "title": "Again"], ["id": "9"]], [ ["pack": "2", "item": ["id": "1_42", "isPremium": true]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "2_42"]], ["pack": "12", "item": ["id": "1_43"]] ], [["id": "2"]])[0].pack.title == "Six")
+    expect(count(matchingPacks([["id": "6", "title": "Six"], ["id": "2"], ["id": "6", "title": "Again"], ["id": "9"]], [ ["pack": "2", "item": ["id": "1_42", "isPremium": true]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "2_42"]], ["pack": "12", "item": ["id": "1_43"]] ], [["id": "2"]])[0].items) == 2)
+    expect(matchingPacks([["id": "6", "title": "Six"], ["id": "2"], ["id": "6", "title": "Again"], ["id": "9"]], [ ["pack": "2", "item": ["id": "1_42", "isPremium": true]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "2_42"]], ["pack": "12", "item": ["id": "1_43"]] ], [["id": "2"]])[0].items[0].id == "1_42")
+    expect(matchingPacks([["id": "6", "title": "Six"], ["id": "2"], ["id": "6", "title": "Again"], ["id": "9"]], [ ["pack": "2", "item": ["id": "1_42", "isPremium": true]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "2_42"]], ["pack": "12", "item": ["id": "1_43"]] ], [["id": "2"]])[0].items[1].id == "2_42")
+    expect(matchingPacks([["id": "6", "title": "Six"], ["id": "2"], ["id": "6", "title": "Again"], ["id": "9"]], [ ["pack": "2", "item": ["id": "1_42", "isPremium": true]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "2_42"]], ["pack": "12", "item": ["id": "1_43"]] ], [["id": "2"]])[0].pack.kind == "featured")
+    expect(matchingPacks([["id": "6", "title": "Six"], ["id": "2"], ["id": "6", "title": "Again"], ["id": "9"]], [ ["pack": "2", "item": ["id": "1_42", "isPremium": true]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "2_42"]], ["pack": "12", "item": ["id": "1_43"]] ], [["id": "2"]])[1].pack.kind == "installed")
+    expect(matchingPacks([["id": "6", "title": "Six"], ["id": "2"], ["id": "6", "title": "Again"], ["id": "9"]], [ ["pack": "2", "item": ["id": "1_42", "isPremium": true]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "1_42"]], ["pack": "6", "item": ["id": "2_42"]], ["pack": "12", "item": ["id": "1_43"]] ], [["id": "2"]])[1].pack.hasPremium)
 }
 
 test "sticker categories suppress pack requests except for Premium" {
-    handle("routeStickerSearch", args: ["🎉", "category", 1, true])
-    expect(request == ["lane": "category", "premium": false, "packs": false, "completeMatch": false,
-                       "stickerQuery": nil, "delay": 0.15, "remoteDelay": 0.2])
-    handle("routeStickerSearch", args: ["premium", "premium", 7, false])
-    expect(request.lane == "keyword" && request.premium && request.packs && request.stickerQuery == "premium")
-    handle("routeStickerSearch", args: ["premium", "category", 7, false])
-    expect(request.lane == "category" && request.premium && !request.packs)
-}
-
-test "sticker keyword matching keeps the grapheme boundary and emoticon-only inputs" {
-    handle("routeStickerSearch", args: ["👩🏼‍💻", "", 1, true])
-    expect(request.completeMatch && request.packs && request.stickerQuery == nil)
-    handle("routeStickerSearch", args: ["ab", "", 2, false])
-    expect(request.completeMatch && request.stickerQuery == "ab")
-    handle("routeStickerSearch", args: ["abc", "", 3, false])
-    expect(!request.completeMatch && request.stickerQuery == "abc")
-    handle("routeStickerSearch", args: ["premium", "", 7, false])
-    expect(request.premium)
-}
-
-test "premium status search keeps category priority even when a keyword exists" {
-    handle("routePremiumSearch", args: ["paid", "42"])
-    expect(request == ["lane": "category", "loading": true, "delay": 0.15])
-    handle("routePremiumSearch", args: ["smile", ""])
-    expect(request == ["lane": "keyword", "loading": true, "delay": 0.15])
-    handle("routePremiumSearch", args: ["", ""])
-    expect(request == ["lane": "", "loading": false, "delay": 0.15])
-}
-
-test "intro lookup favors the first greeting and otherwise preserves the first matching category id" {
-    handle("registerStickerCategories", args: [[
-        ["id": "2", "index": 0, "greeting": false], ["id": "5", "index": 1, "greeting": false],
-        ["id": "2", "index": 2, "greeting": true], ["id": "5", "index": 3, "greeting": true]
-    ], "intro"])
-    expect(categoryIndices == [2, 1])
-    handle("registerStickerCategories", args: [[
-        ["id": "2", "index": 0, "greeting": false], ["id": "2", "index": 1, "greeting": true]
-    ], "common"])
-    expect(categoryIndices == [0])
-}
-
-test "sticker pack preview ordinal limits span local and remote pages without deduplicating entries" {
-    handle("chooseStickerPreviews", args: [[
-        ["pack": 2, "index": 0], ["pack": 0, "index": 1], ["pack": 2, "index": 2], ["pack": 0, "index": 4],
-        ["pack": 2, "index": 8], ["pack": 1, "index": 9], ["pack": 1, "index": 10], ["pack": 1, "index": 11]
-    ], 2])
-    expect(previewIndices == [0, 1, 2, 4, 9, 10])
-    handle("chooseStickerPreviews", args: [[["pack": 2, "index": 0]], 0])
-    expect(previewIndices == [])
-}
-
-test "status candidates match on their custom emoji text first, then their sticker text" {
-    handle("searchKeys", args: [["🔥"]])
-    handle("matchCandidates", args: [[
-        ["index": 0, "group": false, "customText": "🔥", "stickerText": "😀"],
-        ["index": 1, "group": false, "customText": "😀", "stickerText": "🔥"],
-        ["index": 2, "group": false, "customText": nil, "stickerText": "🔥"],
-        ["index": 3, "group": false, "customText": nil, "stickerText": nil]
-    ], false])
-    expect(matchedIndices == [0, 2])
-    handle("describeStatusSearch")
-    expect(searchSources == ["defaults", "recentStatus", "featuredStatus", "featuredBackgroundIcon", "featuredChannelStatus"])
+    expect(stickerSearchRequest("🎉", "category", 1, true) == ["lane": "category", "premium": false, "packs": false, "completeMatch": false, "stickerQuery": nil])
+    expect(stickerSearchRequest("premium", "premium", 7, false) == ["lane": "keyword", "premium": true, "packs": true, "completeMatch": false, "stickerQuery": "premium"])
+    expect(!stickerSearchRequest("premium", "category", 7, false).packs)
+    expect(stickerSearchRequest("👩🏼‍💻", "", 1, true).completeMatch)
+    expect(stickerSearchRequest("👩🏼‍💻", "", 1, true).stickerQuery == nil)
+    expect(stickerSearchRequest("ab", "", 2, false).completeMatch)
+    expect(!stickerSearchRequest("abc", "", 3, false).completeMatch)
 }

@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import MediaPlayerCore
 import OnDeviceSpeech
 import Postbox
@@ -96,7 +95,7 @@ final class VideoCaptionsController: VideoCaptionSession {
         guard let (status, width) = clock?(), status.timestamp.isFinite else { return }
         var time = status.timestamp
         if case .playing = status.status, status.generationTimestamp > 0 {
-            time += (CACurrentMediaTime() - status.generationTimestamp) * Double(status.baseRate)
+            time += (ProcessInfo.processInfo.systemUptime - status.generationTimestamp) * Double(status.baseRate)
         }
         guard time.isFinite else { return }
         time = min(chunks.duration, max(0, time))

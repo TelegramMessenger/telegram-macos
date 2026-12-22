@@ -5,15 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class StatsChartTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class StatsChartTests: WindowTestCase {
     private func makeView(_ charts: [Value]) throws -> LoomView {
         let source = """
         state charts = []

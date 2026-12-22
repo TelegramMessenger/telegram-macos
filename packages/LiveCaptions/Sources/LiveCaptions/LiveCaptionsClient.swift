@@ -20,7 +20,7 @@ public enum LiveCaptionsClientError: Error, Equatable {
     case loadFailed(String)
 }
 
-public final class LiveCaptionStream {
+public final class LiveCaptionStream: CaptionStreamSink {
     public let id: Int64
     private weak var client: LiveCaptionsClient?
 
@@ -73,7 +73,7 @@ public final class LiveCaptionsOrderedStream {
     deinit { abort() }
 }
 
-public final class LiveCaptionsClient: NSObject, LiveCaptionsClientXPC {
+public final class LiveCaptionsClient: NSObject, CaptionStreamProvider {
     private enum ModelSource {
         case paths(URL, URL)
         case files(FileHandle, FileHandle)
@@ -120,7 +120,6 @@ public final class LiveCaptionsClient: NSObject, LiveCaptionsClientXPC {
     private var model: Model?
     private var languages: [String] = []
     private var streams: [Int64: Open] = [:]
-    private var closing: [Int64: ([CaptionEvent]) -> Void] = [:]
     private var nextStream: Int64 = 1
     private let deliveryQueue: DispatchQueue
     private let orderedOpenTimeout: TimeInterval
@@ -165,7 +164,6 @@ public final class LiveCaptionsClient: NSObject, LiveCaptionsClientXPC {
         self.model = model
         self.connection = nil
         self.connectionLoaded = false
-        self.closing.removeAll()
         self.languages = []
         suspendOrderedStreamsLocked()
         let connection = connectLocked()
@@ -173,6 +171,10 @@ public final class LiveCaptionsClient: NSObject, LiveCaptionsClientXPC {
         lock.unlock()
         previous?.invalidate()
         sendLoad(model, connection: connection, completion: completion)
+    }
+
+    public func openCaptionStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> CaptionStreamSink {
+        return self.openStream(languages: languages, handler: handler)
     }
 
     public func openStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> LiveCaptionStream {
@@ -307,7 +309,7 @@ public final class LiveCaptionsClient: NSObject, LiveCaptionsClientXPC {
                 self.lock.lock()
                 let current = self.connection === connection && (stream.map { self.streams[$0]?.orderedReady == true } ?? true)
                 self.lock.unlock()
-                completion(current ? CaptionEvent.decodeList(data) : nil)
+                completion(current ? CaptionEventWire.decode(data) : nil)
             }
         }
         let proxy = connection.remoteObjectProxyWithErrorHandler { _ in send(nil) }
@@ -323,21 +325,20 @@ public final class LiveCaptionsClient: NSObject, LiveCaptionsClientXPC {
         connectionLoaded = false
         languages = []
         streams.removeAll()
-        closing.removeAll()
         lock.unlock()
         current?.invalidate()
     }
 
     func append(_ id: Int64, samples: [Float]) {
-        guard !samples.isEmpty else { return }
         lock.lock()
-        let current = streams[id] != nil ? connection : nil
+        let open = streams[id]
+        let current = connection
         lock.unlock()
-        guard let proxy = current?.remoteObjectProxy as? LiveCaptionsServiceXPC else { return }
+        guard let open, let current, let service = current.remoteObjectProxy as? LiveCaptionsServiceXPC else { return }
         var offset = 0
         while offset < samples.count {
             let end = min(samples.count, offset + LiveCaptionsXPCInterface.maximumAppendSamples)
-            proxy.append(id, samples: LiveCaptionsXPCInterface.encode(Array(samples[offset ..< end])))
+            service.decodeOrdered(id, samples: LiveCaptionsXPCInterface.encode(Array(samples[offset ..< end])), reply: delivery(to: open, from: current))
             offset = end
         }
     }
@@ -346,44 +347,28 @@ public final class LiveCaptionsClient: NSObject, LiveCaptionsClientXPC {
         lock.lock()
         let open = streams.removeValue(forKey: id)
         let current = connection
-        if let open, current != nil {
-            closing[id] = open.handler
-        }
         lock.unlock()
-        guard open != nil, let current else {
-            return
+        guard let open, let current, let service = current.remoteObjectProxy as? LiveCaptionsServiceXPC else { return }
+        if open.orderedState == nil {
+            service.finishOrdered(id, reply: delivery(to: open, from: current))
+        } else {
+            service.close(id, reply: {})
         }
-        (current.remoteObjectProxy as? LiveCaptionsServiceXPC)?.close(id, reply: { [weak self] in
-            guard let self else {
-                return
-            }
-            self.lock.lock()
-            self.closing.removeValue(forKey: id)
-            self.lock.unlock()
-        })
     }
 
-    public func events(_ stream: Int64, json: Data) {
-        lock.lock()
-        let handler = streams[stream]?.handler ?? closing[stream]
-        lock.unlock()
-        guard let handler else {
-            return
-        }
-        let events = CaptionEvent.decodeList(json)
-        guard !events.isEmpty else {
-            return
-        }
-        deliveryQueue.async {
-            handler(events)
+    private func delivery(to open: Open, from connection: NSXPCConnection) -> (Data?) -> Void {
+        return { [weak self, weak connection] data in
+            guard let self, let connection, let events = data.flatMap(CaptionEventWire.decode), !events.isEmpty else { return }
+            self.lock.lock()
+            let isCurrent = self.connection === connection
+            self.lock.unlock()
+            if isCurrent { self.deliveryQueue.async { open.handler(events) } }
         }
     }
 
     private func connectLocked() -> NSXPCConnection {
         let created = makeConnection()
         created.remoteObjectInterface = LiveCaptionsXPCInterface.service()
-        created.exportedInterface = LiveCaptionsXPCInterface.client()
-        created.exportedObject = self
         created.interruptionHandler = { [weak self, weak created] in
             self?.connectionLost(created)
         }
@@ -419,7 +404,6 @@ public final class LiveCaptionsClient: NSObject, LiveCaptionsClientXPC {
         }
         connection = nil
         connectionLoaded = false
-        closing.removeAll()
         suspendOrderedStreamsLocked()
         let reload = model.flatMap { streams.isEmpty ? nil : ($0, connectLocked()) }
         if let (_, connection) = reload {

@@ -1,14 +1,14 @@
-import ImageDecodeXPC
+import ImageDecodeXPC; import LoomCore
 import Foundation
 import WebKit
-import LoomAppKit
+import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import Strings
 
-private var faviconCache: [String: NSImage] = [:]
+private var faviconCache: [String: LoomPixelImage] = [:]
 
-func fetchFavicon(context: any AccountContextProtocol, url: String, size: CGSize) -> Signal<NSImage?, NoError> {
+func fetchFavicon(context: any AccountContextProtocol, url: String, size: CGSize) -> Signal<LoomPixelImage?, NoError> {
     if let icon = faviconCache[url] {
         return .single(icon)
     }
@@ -19,7 +19,7 @@ func fetchFavicon(context: any AccountContextProtocol, url: String, size: CGSize
     |> map(Optional.init)
     |> `catch` { _ -> Signal<Data?, NoError> in .single(nil) }
     |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
-    |> mapToSignal { data -> Signal<NSImage?, NoError> in
+    |> mapToSignal { data -> Signal<LoomPixelImage?, NoError> in
         data.map { BrowserHooks.shared.importFavicon($0, size, System.backingScale, mapped.lowercased().contains(".svg")) } ?? .single(nil)
     }
     |> beforeNext { image in

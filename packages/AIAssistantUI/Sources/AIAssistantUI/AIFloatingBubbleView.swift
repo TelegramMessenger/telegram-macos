@@ -1,4 +1,4 @@
-import Cocoa
+import Cocoa; import PlatformServices
 import LoomAppKit; import FoundationUtils
 import TelegramContext
 import TelegramTheme
@@ -44,11 +44,11 @@ final class AIFloatingBubbleView {
     var eagerness: Int { source.snapshot.eagerness }
     private(set) var duckSkin = AIDuckSkin.current
 
-    var onPress: ((NSEvent) -> Void)?
-    var onRightClick: ((NSEvent) -> Void)?
+    var onPress: ((PlatformInputEvent) -> Void)?
+    var onRightClick: ((PlatformInputEvent) -> Void)?
     var passesThrough: (() -> Bool)?
-    var onDrag: ((NSEvent) -> Void)?
-    var onRelease: ((NSEvent) -> Void)?
+    var onDrag: ((PlatformInputEvent) -> Void)?
+    var onRelease: ((PlatformInputEvent) -> Void)?
     var onAccessibilityPress: (() -> Void)?
     var onAccessibilityMenu: (() -> Void)?
     var onAttach: (() -> Void)?
@@ -160,13 +160,13 @@ final class AIFloatingBubbleView {
         self.screen = screen
     }
 
-    private func pointer(_ event: NSEvent) -> Bool {
-        switch event.type {
-        case .leftMouseDown:
+    private func pointer(_ event: PlatformInputEvent) -> Bool {
+        switch event.kind {
+        case .mouseDown:
             onPress?(event)
-        case .leftMouseDragged:
+        case .mouseDragged:
             onDrag?(event)
-        case .leftMouseUp:
+        case .mouseUp:
             onRelease?(event)
         default:
             return false
@@ -215,9 +215,9 @@ final class AIFloatingBubbleView {
     }
 
     func apply(theme: PresentationTheme) {
-        let color = (theme as? TelegramPresentationTheme)?.colors.text ?? .labelColor
-        if #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 22, weight: .semibold)) {
-            mark = symbol.precomposed(color, flipVertical: false)
+        let color = (theme as? TelegramPresentationTheme)?.colors.text ?? .text
+        if #available(macOS 11.0, *), let symbol = LoomImage(symbol: "sparkles", size: 22, weight: .semibold) {
+            mark = symbol.precomposed(color.cgColor)
         }
         refreshLayout()
     }
@@ -498,10 +498,7 @@ final class AIFloatingAvatarHost: LoomHostedLayer {
     let layer = CALayer()
 
     func set(_ image: CGImage?) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.contents = image
-        CATransaction.commit()
+        withoutLayerActions { layer.contents = image }
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
@@ -532,12 +529,11 @@ final class AIFloatingDuckHost: LoomHostedLayer {
 
     func refresh() {
         let window = view?.window
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        duck.layer.contentsScale = window?.backingScaleFactor ?? 2
-        duck.displayColorSpace = window?.colorSpace?.cgColorSpace
-        duck.layout()
-        CATransaction.commit()
+        withoutLayerActions {
+            duck.layer.contentsScale = window?.backingScaleFactor ?? 2
+            duck.displayColorSpace = window?.colorSpace?.cgColorSpace
+            duck.layout()
+        }
     }
 }
 

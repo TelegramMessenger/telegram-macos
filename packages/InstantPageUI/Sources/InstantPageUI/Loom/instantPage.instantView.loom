@@ -1,3 +1,6 @@
+title "Telegram.InstantViewInBrowser"
+meta barHeight = 0
+requires account
 import articles
 import navigate
 import ui
@@ -10,14 +13,21 @@ meta structuralAnimation = 0
 state width = 720
 state height = 600
 state windowed = true
-state reader = ["id": "", "websiteName": nil, "stackDepth": 0, "scrolled": false, "progress": 0, "fullScreen": false, "spaceScroll": true]
+state stack = []
 state pages = []
+state scrolled = [:]
+state progress = [:]
+state move = nil
+state queued = nil
+state shown = false
 state serif = false from articles.serif()
 state findOpen = false
 state findQuery = ""
 state findFocused = false
 state findPage = ""
-state found = ["status": "idle", "index": nil, "count": 0]
+state found = ["status": "idle", "count": 0]
+state findIndex = nil
+state findMoves = []
 
 func contentWidth() = windowed ? min(width, 720) : width
 func contentHeight() = windowed ? max(0, height - 50) : height
@@ -29,29 +39,105 @@ func findHasMatches() = findQuery != "" && found.status == "complete" && found.c
 func findSummary() = findQuery == "" || found.status == "idle" || found.status == "searching" ? ""
     : found.status == "incomplete" ? l10n("PageFind.Unavailable")
     : found.count == 0 ? l10n("PageFind.NoResults")
-    : l10n("Chat.SearchCount", (found.index ?? 0) + 1, found.count)
+    : l10n("Chat.SearchCount", (findIndex ?? 0) + 1, found.count)
+func findMoved(index, backwards, total) = total == 0 ? nil : ((index ?? (backwards ? 0 : -1)) + (backwards ? -1 : 1) + total) % total
 func pageX(side) = side == 2 ? contentWidth() : (side == 1 ? -round(contentWidth() / 3) : 0)
-func canGoBack() = reader.stackDepth > 1
+func reader() = count(stack) > 0 ? stack[count(stack) - 1] : ["key": ""]
+func canGoBack() = count(stack) > 1
+func isScrolled() = scrolled[reader().key] == true
+func readerProgress() = progress[reader().key] ?? 0
+func settledPages() = count(stack) > 0 ? [["key": reader().key, "side": 0]] : []
+func windowTitle(page) = page.title != nil && page.title != "" ? page.title : (page.websiteName ?? "")
 
 on fontPicked(id) {
     if id == "sanFrancisco" || id == "sans" { articles.setSerif(false) }
     if id == "georgia" || id == "serif" { articles.setSerif(true) }
 }
 
-on openPage(id) {
-    if id != reader.id { ui.publish(["push", id]) }
+on enqueue(next) {
+    if queued != nil && queued != "back" && !any(stack, p => p.key == queued.key) && (next == "back" || next.key != queued.key) {
+        ui.publish(["release", queued.key])
+    }
+    queued = next
+}
+
+on openPage(page) {
+    if move != nil {
+        emit("enqueue", page)
+    } else if page.key != reader().key {
+        let from = reader().key
+        stack = filter(stack, p => p.key != page.key) + [page]
+        emit("stackChanged")
+        emit("turn", from, page.key, false)
+    }
+}
+
+on back() {
+    if move != nil {
+        emit("enqueue", "back")
+    } else if canGoBack() {
+        let from = reader().key
+        stack = slice(stack, 0, count(stack) - 1)
+        ui.publish(["removed", from])
+        emit("stackChanged")
+        emit("turn", from, reader().key, true)
+    }
+}
+
+on stackChanged() {
+    ui.publish(["stack", map(stack, p => p.key), canGoBack(), reader().websiteName ?? "", windowTitle(reader())])
+    if findOpen && reader().key != findPage { emit("closeFind") }
+}
+
+on turn(from, to, back) {
+    if shown && from != "" {
+        move = ["from": from, "to": to, "back": back, "sliding": false]
+        ui.publish(["leave", from, to])
+        pages = back ? [["key": to, "side": 1], ["key": from, "side": 0]] : [["key": from, "side": 0], ["key": to, "side": 2]]
+        after(0.1) { emit("slide", to) }
+    } else {
+        pages = settledPages()
+        if back { ui.publish(["release", from]) }
+    }
+}
+
+on slide(key) {
+    if move != nil && move.to == key && !move.sliding {
+        move = mergeRecord(move, ["sliding": true])
+        pages = move.back ? [["key": move.to, "side": 0], ["key": move.from, "side": 2]] : [["key": move.from, "side": 1], ["key": move.to, "side": 0]]
+        after(0.4) { emit("settled") }
+    }
+}
+
+on settled() {
+    let done = move
+    let next = queued
+    move = nil
+    queued = nil
+    pages = settledPages()
+    ui.publish(["arrive", done.from, done.to])
+    if done.back { ui.publish(["release", done.from]) }
+    if next == "back" { emit("back") }
+    else if next != nil { emit("openPage", next) }
+}
+
+on shown(value) {
+    shown = value
+}
+
+on pageScrolled(key, y) {
+    if (scrolled[key] == true) != (y > 0) { scrolled[key] = y > 0 }
+}
+
+on pageProgress(key, value) {
+    progress[key] = value
 }
 
 on dismiss() { ui.done() }
 
-on readerChanged(value) {
-    reader = value
-    if findOpen && reader.id != findPage { emit("closeFind") }
-}
-
 on openFind() {
     findOpen = true
-    findPage = reader.id
+    findPage = reader().key
     ui.focus("findField", true)
 }
 
@@ -68,9 +154,32 @@ on closeFind() {
     }
 }
 
+on findChanged(query) {
+    found = ["status": query == "" ? "idle" : "searching", "count": 0]
+    findIndex = nil
+    findMoves = []
+    ui.publish(["find", query])
+}
+
+on findResult(result) {
+    if findOpen && findQuery != "" {
+        found = result
+        if result.status == "complete" {
+            findIndex = reduce(findMoves, result.kept ?? (result.count > 0 ? 0 : nil), (index, backwards) => findMoved(index, backwards, result.count))
+            findMoves = []
+            if findIndex != nil { ui.publish(["findSelect", findIndex]) }
+        }
+    }
+}
+
 on findMove(backwards) {
     if findOpen && findQuery != "" {
-        ui.publish(["findNext", backwards])
+        if found.status == "searching" {
+            findMoves = findMoves + [backwards]
+        } else if findHasMatches() {
+            findIndex = findMoved(findIndex, backwards, found.count)
+            ui.publish(["findSelect", findIndex])
+        }
     }
 }
 
@@ -88,12 +197,11 @@ on key(name) {
     } else if name == "up" || name == "down" {
         ui.publish(["scroll", name])
     } else if name == "escape" && !windowed {
-        if canGoBack() { ui.publish(["back"]) }
+        if canGoBack() { emit("back") }
         else { ui.done() }
-    } else if name == "escape" || (!reader.spaceScroll && (name == "space" || name == "shiftSpace")) {
-        if reader.fullScreen { ui.publish(["exitFullScreen"]) }
-        else { ui.done() }
-    } else if reader.spaceScroll && (name == "space" || name == "shiftSpace") {
+    } else if name == "escape" {
+        ui.done()
+    } else if name == "space" || name == "shiftSpace" {
         ui.publish(["scroll", name == "space" ? "down" : "up"])
     } else {
         ui.pass()
@@ -101,16 +209,16 @@ on key(name) {
 }
 
 on openBrowser() {
-    if reader.url != nil {
-        let id = reader.id
-        navigate.external(reader.url)
-        after(0) { emit("browserOpened", id) }
+    if reader().url != nil {
+        let key = reader().key
+        navigate.external(reader().url)
+        after(0) { emit("browserOpened", key) }
     }
 }
 
-on browserOpened(id) {
-    if id == reader.id {
-        if canGoBack() { ui.publish(["back"]) }
+on browserOpened(key) {
+    if key == reader().key {
+        if canGoBack() { emit("back") }
         else { ui.done() }
     }
 }
@@ -123,6 +231,7 @@ Surface(role: .page) {
                     Media("instantView:page:\(p.key)").frame(width: contentWidth(), height: pageHeight())
                 }.frame(width: 0, height: 0).offset(x: pageX(p.side))
                     .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4)
+                    .onAppear { emit("slide", p.key) }
                     .id("page-\(p.key)")
             }
         }.frame(width: 0, height: 0).offset(x: windowed ? gutter() : 0, y: pageTop()).id("pages")
@@ -138,7 +247,7 @@ Surface(role: .page) {
             PageFindBar(summary: findSummary(), canMove: findHasMatches()) {
                 SearchInput(text: $findQuery, loading: found.status == "searching")
                     .fillWidth()
-                    .onChange { ui.publish(["find", newValue]) }
+                    .onChange { emit("findChanged", newValue) }
                     .onFocus { emit("findFocus", focused) }
                     .id("findField")
             }
@@ -151,7 +260,7 @@ Surface(role: .page) {
         if windowed {
             ZStack(alignment: .topLeading) {
                 Surface(role: .page) {
-                    Label(text: reader.websiteName ?? "", role: .row).textAlign(.center)
+                    Label(text: reader().websiteName ?? "", role: .row).textAlign(.center)
                         .lineLimit(2).frame(maxWidth: width - 280).offset(y: -1)
                         .contentTransition("fade").id("title")
 
@@ -159,7 +268,7 @@ Surface(role: .page) {
                         if canGoBack() {
                             Icon(name: "icon.instantViewBack", size: 30).flipsForRightToLeft()
                                 .id("back").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
-                                .onTap { ui.publish(["back"]) }
+                                .onTap { emit("back") }
                         }
                         Spacer()
                         HStack(spacing: 10) {
@@ -168,7 +277,7 @@ Surface(role: .page) {
                                 .onTap { emit("openBrowser") }
                             Icon(name: "icon.instantViewShare", size: 30)
                                 .id("share").accessibility(l10n("VoiceOver.Common.Share"), role: "button")
-                                .onTap { if reader.url != nil { ui.share(reader.url) } }
+                                .onTap { if reader().url != nil { ui.share(reader().url) } }
                             Icon(name: "icon.instantViewActions", size: 30)
                                 .pressImage("icon.instantViewActionsActive").id("options")
                                 .accessibility(l10n("VoiceOver.Common.Options"), role: "button")
@@ -184,13 +293,13 @@ Surface(role: .page) {
 
                 VStack(spacing: 0) {
                     Spacer()
-                    Separator().opacity(reader.scrolled ? 1 : 0).animation(0.2).id("border")
+                    Separator().opacity(isScrolled() ? 1 : 0).animation(0.2).id("border")
                 }.frame(height: 50).fillWidth()
 
-                if reader.progress > 0 && reader.progress < 1 {
+                if readerProgress() > 0 && readerProgress() < 1 {
                     ZStack(alignment: .leading) {
                         Surface(role: .page).fillWidth().frame(height: 2)
-                        ProgressMeter(variant: .page, value: reader.progress, kind: .reader)
+                        ProgressMeter(variant: .page, value: readerProgress(), kind: .reader)
                     }.fillWidth().offset(y: 48).id("progress").transition(.fade).animation(0.2)
                 }
             }.frame(height: 50).fillWidth()

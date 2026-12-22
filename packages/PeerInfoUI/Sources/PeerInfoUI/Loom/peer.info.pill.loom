@@ -3,6 +3,7 @@ import ui
 import "./peer.info.widget-geometry.loom"
 import "./peer.info.pill.content.loom"
 
+requires account
 meta analytics = "peer_info"
 meta background = "clear"
 meta acceptsFocus = false
@@ -16,6 +17,11 @@ state height = 0
 state backEdge = nil
 state actionsEdge = nil
 state data = ["w": 0, "h": 0, "outset": 0, "texts": [], "images": [], "glass": nil, "fill": "", "label": "", "radius": 0, "media": []]
+
+on widget(peerId, title, status, address, badge) {
+    data = ["widget": true, "avatar": "peer:" + peerId, "statusSource": "peerStatus:" + peerId,
+        "title": title, "status": status, "address": address, "badge": badge]
+}
 
 on pillTap(key) { ui.publish(0) }
 

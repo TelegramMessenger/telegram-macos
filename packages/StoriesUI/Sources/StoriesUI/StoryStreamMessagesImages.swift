@@ -1,3 +1,4 @@
+import Colors
 import Cocoa
 import Postbox
 import TelegramContext
@@ -25,7 +26,7 @@ final class StoryStreamImages {
         peers.replacePeers(authors)
     }
 
-    func putSticker(_ key: String, item: InlineStickerItem, color: NSColor) -> String {
+    func putSticker(_ key: String, item: InlineStickerItem, color: PlatformColor) -> String {
         own.putSticker(key, item: item, color: color)
     }
 
@@ -33,7 +34,7 @@ final class StoryStreamImages {
         own.removeStickers(names)
     }
 
-    static func starName(_ color: NSColor) -> String {
+    static func starName(_ color: PlatformColor) -> String {
         StoryStreamOwnImages.starPrefix + StoryStreamHex.argb(color)
     }
 
@@ -42,20 +43,20 @@ final class StoryStreamImages {
 }
 
 enum StoryStreamHex {
-    static func components(_ color: NSColor) -> (red: Int, green: Int, blue: Int, alpha: Int) {
-        let converted = color.usingColorSpace(.sRGB) ?? color
+    static func components(_ color: PlatformColor) -> (red: Int, green: Int, blue: Int, alpha: Int) {
+        let converted = color.sRGB
         func byte(_ value: CGFloat) -> Int {
             Int((max(0, min(1, value)) * 255).rounded())
         }
         return (byte(converted.redComponent), byte(converted.greenComponent), byte(converted.blueComponent), byte(converted.alphaComponent))
     }
 
-    static func argb(_ color: NSColor) -> String {
+    static func argb(_ color: PlatformColor) -> String {
         let value = components(color)
         return String(format: "%02X%02X%02X%02X", value.alpha, value.red, value.green, value.blue)
     }
 
-    static func rgba(_ color: NSColor, alpha: CGFloat? = nil) -> String {
+    static func rgba(_ color: PlatformColor, alpha: CGFloat? = nil) -> String {
         let value = components(color)
         let resolved = alpha.map { Int((max(0, min(1, $0)) * 255).rounded()) } ?? value.alpha
         return String(format: "#%02X%02X%02X%02X", value.red, value.green, value.blue, resolved)
@@ -71,7 +72,7 @@ final class StoryStreamOwnImages: LoomImageSource {
 
     private weak var context: (any AccountContextProtocol)?
     private let fallback: LoomImageSource?
-    private var stickers: [String: (item: InlineStickerItem, color: NSColor)] = [:]
+    private var stickers: [String: (item: InlineStickerItem, color: PlatformColor)] = [:]
     private var crownImage: CGImage?
     private var liveImage: CGImage?
 
@@ -84,7 +85,7 @@ final class StoryStreamOwnImages: LoomImageSource {
         name.hasPrefix(Self.prefix)
     }
 
-    func putSticker(_ key: String, item: InlineStickerItem, color: NSColor) -> String {
+    func putSticker(_ key: String, item: InlineStickerItem, color: PlatformColor) -> String {
         let name = Self.stickerPrefix + key + ":\(context?.isLite(.emoji) == true)"
         stickers[name] = (item, color)
         return name
@@ -125,11 +126,11 @@ final class StoryStreamOwnImages: LoomImageSource {
         }
         if name.hasPrefix(Self.starPrefix) {
             let hex = String(name.dropFirst(Self.starPrefix.count))
-            let color = UInt32(hex, radix: 16).map { NSColor(argb: $0) } ?? .white
+            let color = UInt32(hex, radix: 16).map { PlatformColor(argb: $0) } ?? .white
             update(TelegramVectorIcons.named("star_small")?.precomposed(color, scale: scale), false)
         } else if name == Self.crown {
             if crownImage == nil {
-                crownImage = TelegramThemeHooks.shared.image(.iconLiveStreamTopCrown).precomposed(NSColor.white.withAlphaComponent(0.7))
+                crownImage = TelegramThemeHooks.shared.image(.iconLiveStreamTopCrown).precomposed(PlatformColor.white.withAlphaComponent(0.7))
             }
             update(crownImage, false)
         } else if name == Self.live {
@@ -174,6 +175,6 @@ private final class StoryStreamStickerMedia: LoomInlineMedia {
     }
 
     func setPlayable(_ playable: Bool) {
-        sticker.isPlayable = playable && context?.isLite(.emoji) == false && sticker.superview?.window?.isKeyWindow == true
+        sticker.isPlayable = playable && context?.isLite(.emoji) == false && sticker.superview?.hostWindow?.isKeyWindow == true
     }
 }

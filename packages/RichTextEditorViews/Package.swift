@@ -23,12 +23,15 @@ let package = Package(
         .package(name: "SwiftMath", path: "../SwiftMath"),
     ],
     targets: [
+        .target(name: "EditorButtonLayout"),
+        .testTarget(name: "EditorButtonLayoutTests", dependencies: ["EditorButtonLayout"]),
         .target(name: "EditorButtonColors"),
         .testTarget(name: "EditorButtonColorsTests", dependencies: ["EditorButtonColors"]),
     ] + (portableOnly ? [] : [
         .target(
             name: "RichTextEditorViews",
             dependencies: [
+                "EditorButtonLayout",
                 "EditorButtonColors",
                 .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
@@ -46,6 +49,7 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),
+                .product(name: "PlatformFormulaMac", package: "PlatformMac"),
                 .product(name: "SwiftMath", package: "SwiftMath"),
             ]),
     ])

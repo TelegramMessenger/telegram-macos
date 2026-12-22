@@ -5,7 +5,7 @@ component MenuSpeedRow(slider, hot = false, label = "", pick = -1, slide = nil) 
         Text(display).font(size: 12, weight: .semibold).lineLimit(1).textAlign(.center).frame(width: 50).accessibility(role: "none")
         Slider(level, min: slider.min, max: slider.max, step: 0.1, lineWidth: 6)
             .linear(["align": "center", "round": true, "radius": 3, "minimum": true]).tint("accentFill").background("highlight")
-            .frame(height: 18).grow()
+            .frame(height: 34).grow()
             .onChange { emit("menuSlide", pick, newValue) }
             .onScrub { if phase == "start" || phase == "end" { emit("menuRow", pick, phase == "start" ? "sliderStart" : "sliderEnd") } }
             .accessibility(label, role: "slider", value: display)

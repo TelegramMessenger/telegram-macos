@@ -4,6 +4,24 @@
  "state": {
   "page": {
    "rtl": false,
+   "partial": false,
+   "colors": {
+    "background": "#ffffff",
+    "text": "#000000",
+    "secondary": "#79828b",
+    "link": "#007ee5",
+    "linkBackground": "#007ee512",
+    "marker": "#fef3bc",
+    "accent": "#000000",
+    "separator": "#79828b",
+    "border": "#e2e2e2",
+    "tableHeader": "#f4f4f4",
+    "panel": "#f3f4f5",
+    "panelPrimary": "#000000",
+    "panelAccent": "#007ee5",
+    "checkboxForeground": "#ffffff",
+    "checklistBorder": "#e2e2e2"
+   },
    "fonts": {
     "kicker": {
      "size": 15,
@@ -116,74 +134,102 @@
      "xHeight": 9.296875
     }
    },
-   "colors": {
-    "background": "#ffffff",
-    "text": "#000000",
-    "secondary": "#79828b",
-    "link": "#007ee5",
-    "linkBackground": "#007ee512",
-    "marker": "#fef3bc",
-    "accent": "#000000",
-    "separator": "#79828b",
-    "border": "#e2e2e2",
-    "tableHeader": "#f4f4f4",
-    "panel": "#f3f4f5",
-    "panelPrimary": "#000000",
-    "panelAccent": "#007ee5",
-    "checkboxForeground": "#ffffff",
-    "checklistBorder": "#e2e2e2"
-   },
+   "lists": [
+    [
+     null,
+     null
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     null,
+     null
+    ]
+   ],
    "blocks": [
     {
-     "kind": "text",
-     "type": "kicker",
-     "style": "kicker",
      "id": "t1",
-     "spans": [
+     "upper": "",
+     "after": "",
+     "index": 0,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "kicker",
+     "kind": "text",
+     "style": "kicker",
+     "runs": [
       {
        "text": "Kicker"
       }
      ]
     },
     {
-     "kind": "text",
-     "type": "header",
-     "style": "header",
      "id": "t2",
-     "spans": [
+     "upper": "kicker",
+     "after": "kicker",
+     "index": 1,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "header",
+     "kind": "text",
+     "style": "header",
+     "runs": [
       {
        "text": "Header"
       }
      ]
     },
     {
-     "kind": "text",
-     "type": "subheader",
-     "style": "subheader",
      "id": "t3",
-     "spans": [
+     "upper": "header",
+     "after": "header",
+     "index": 2,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "subheader",
+     "kind": "text",
+     "style": "subheader",
+     "runs": [
       {
        "text": "Subheader"
       }
      ]
     },
     {
-     "kind": "text",
-     "type": "heading",
-     "style": "h3",
      "id": "t4",
-     "spans": [
+     "upper": "subheader",
+     "after": "subheader",
+     "index": 3,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "heading",
+     "kind": "text",
+     "style": "heading",
+     "level": 3,
+     "runs": [
       {
        "text": "Heading three"
       }
      ]
     },
     {
-     "kind": "text",
-     "type": "paragraph",
-     "style": "paragraph",
      "id": "t5",
-     "spans": [
+     "upper": "heading",
+     "after": "heading",
+     "index": 4,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "paragraph",
+     "kind": "text",
+     "style": "paragraph",
+     "runs": [
       {
        "text": "Plain, "
       },
@@ -232,138 +278,224 @@
      ]
     },
     {
-     "kind": "text",
-     "type": "paragraph",
-     "style": "paragraph",
      "id": "t6",
-     "spans": [
+     "upper": "paragraph",
+     "after": "paragraph",
+     "index": 5,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "paragraph",
+     "kind": "text",
+     "style": "paragraph",
+     "runs": [
       {
        "text": "Second paragraph."
       }
      ]
     },
     {
-     "kind": "divider",
-     "type": "divider",
-     "id": "d7"
+     "id": "d7",
+     "upper": "paragraph",
+     "after": "paragraph",
+     "index": 6,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "divider",
+     "kind": "divider"
     },
     {
-     "kind": "list",
-     "type": "list",
-     "id": "l8",
+     "id": "li9",
+     "upper": "divider",
+     "after": "divider",
+     "index": 7,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "list",
+     "kind": "item",
+     "list": 0,
+     "item": 0,
+     "items": 2,
      "ordered": false,
-     "items": [
+     "checked": null,
+     "runs": [
       {
-       "id": "li9",
-       "spans": [
-        {
-         "text": "First bullet"
-        }
-       ]
-      },
-      {
-       "id": "li10",
-       "spans": [
-        {
-         "text": "Second bullet that is long enough to wrap"
-        }
-       ]
+       "text": "First bullet"
       }
      ]
     },
     {
-     "kind": "list",
-     "type": "list",
-     "id": "l11",
+     "id": "li10",
+     "upper": "divider",
+     "after": "divider",
+     "index": 7,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "list",
+     "kind": "item",
+     "list": 0,
+     "item": 1,
+     "items": 2,
+     "ordered": false,
+     "checked": null,
+     "runs": [
+      {
+       "text": "Second bullet that is long enough to wrap"
+      }
+     ]
+    },
+    {
+     "id": "li12",
+     "upper": "list",
+     "after": "list",
+     "index": 8,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "list",
+     "kind": "item",
+     "list": 1,
+     "item": 0,
+     "items": 2,
      "ordered": true,
-     "items": [
+     "checked": null,
+     "runs": [
       {
-       "id": "li12",
-       "spans": [
-        {
-         "text": "One"
-        }
-       ],
-       "number": "1."
-      },
-      {
-       "id": "li13",
-       "spans": [
-        {
-         "text": "Two"
-        }
-       ],
-       "number": "2."
+       "text": "One"
       }
      ]
     },
     {
-     "kind": "list",
-     "type": "list",
-     "id": "l14",
+     "id": "li13",
+     "upper": "list",
+     "after": "list",
+     "index": 8,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "list",
+     "kind": "item",
+     "list": 1,
+     "item": 1,
+     "items": 2,
+     "ordered": true,
+     "checked": null,
+     "runs": [
+      {
+       "text": "Two"
+      }
+     ]
+    },
+    {
+     "id": "li15",
+     "upper": "list",
+     "after": "list",
+     "index": 9,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "list",
+     "kind": "item",
+     "list": 2,
+     "item": 0,
+     "items": 2,
      "ordered": false,
-     "items": [
+     "checked": true,
+     "runs": [
       {
-       "id": "li15",
-       "spans": [
-        {
-         "text": "Done"
-        }
-       ],
-       "checked": true
-      },
-      {
-       "id": "li16",
-       "spans": [
-        {
-         "text": "Open"
-        }
-       ],
-       "checked": false
+       "text": "Done"
       }
      ]
     },
     {
-     "kind": "code",
-     "type": "preformatted",
+     "id": "li16",
+     "upper": "list",
+     "after": "list",
+     "index": 9,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "list",
+     "kind": "item",
+     "list": 2,
+     "item": 1,
+     "items": 2,
+     "ordered": false,
+     "checked": false,
+     "runs": [
+      {
+       "text": "Open"
+      }
+     ]
+    },
+    {
      "id": "c17",
-     "spans": [
+     "upper": "list",
+     "after": "list",
+     "index": 10,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "preformatted",
+     "kind": "code",
+     "language": "swift",
+     "runs": [
       {
        "text": "let x = 1\nprint(x)"
       }
-     ],
-     "language": "swift"
+     ]
     },
     {
-     "kind": "code",
-     "type": "preformatted",
      "id": "c18",
-     "spans": [
+     "upper": "preformatted",
+     "after": "preformatted",
+     "index": 11,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "preformatted",
+     "kind": "code",
+     "language": "",
+     "runs": [
       {
        "text": "plain code"
       }
-     ],
-     "language": ""
+     ]
     },
     {
-     "kind": "quote",
-     "type": "blockQuote",
      "id": "q19",
-     "paragraphs": [
+     "upper": "preformatted",
+     "after": "preformatted",
+     "index": 12,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "blockQuote",
+     "kind": "quote",
+     "collapsed": false,
+     "parts": [
       [
        {
         "text": "A quote that says something."
        }
       ]
      ],
-     "caption": [],
-     "rtl": false
+     "caption": []
     },
     {
-     "kind": "pullQuote",
-     "type": "pullQuote",
      "id": "p20",
-     "spans": [
+     "upper": "blockQuote",
+     "after": "blockQuote",
+     "index": 13,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "pullQuote",
+     "kind": "pullQuote",
+     "runs": [
       {
        "text": "Pull quote"
       }
@@ -375,73 +507,113 @@
      ]
     },
     {
-     "kind": "details",
-     "type": "details",
      "id": "x21",
-     "spans": [
+     "upper": "pullQuote",
+     "after": "pullQuote",
+     "index": 14,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "details",
+     "kind": "details",
+     "details": 0,
+     "expanded": false,
+     "runs": [
       {
        "text": "Closed details"
-      }
-     ],
-     "blocks": [
-      {
-       "kind": "text",
-       "type": "paragraph",
-       "style": "paragraph",
-       "id": "t22",
-       "spans": [
-        {
-         "text": "Hidden"
-        }
-       ]
-      }
-     ],
-     "expanded": false,
-     "detailsIndex": 0
-    },
-    {
-     "kind": "details",
-     "type": "details",
-     "id": "x23",
-     "spans": [
-      {
-       "text": "Open details"
-      }
-     ],
-     "blocks": [
-      {
-       "kind": "text",
-       "type": "paragraph",
-       "style": "paragraph",
-       "id": "t24",
-       "spans": [
-        {
-         "text": "Shown body"
-        }
-       ]
-      }
-     ],
-     "expanded": true,
-     "detailsIndex": 1
-    },
-    {
-     "kind": "buttons",
-     "type": "buttonRow",
-     "id": "b25",
-     "align": "left",
-     "buttons": [
-      {
-       "id": "bt26",
-       "label": "Open"
       }
      ]
     },
     {
+     "id": "t22",
+     "upper": "",
+     "after": "",
+     "index": 0,
+     "count": 1,
+     "path": [
+      {
+       "upper": "pullQuote",
+       "after": "pullQuote",
+       "index": 14,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "details",
+       "kind": "details",
+       "details": 0,
+       "expanded": false
+      }
+     ],
+     "cover": false,
+     "block": "paragraph",
      "kind": "text",
-     "type": "footer",
-     "style": "caption",
+     "style": "paragraph",
+     "runs": [
+      {
+       "text": "Hidden"
+      }
+     ]
+    },
+    {
+     "id": "x23",
+     "upper": "details",
+     "after": "details",
+     "index": 15,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "details",
+     "kind": "details",
+     "details": 1,
+     "expanded": true,
+     "runs": [
+      {
+       "text": "Open details"
+      }
+     ]
+    },
+    {
+     "id": "t24",
+     "upper": "",
+     "after": "",
+     "index": 0,
+     "count": 1,
+     "path": [
+      {
+       "upper": "details",
+       "after": "details",
+       "index": 15,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "details",
+       "kind": "details",
+       "details": 1,
+       "expanded": true
+      }
+     ],
+     "cover": false,
+     "block": "paragraph",
+     "kind": "text",
+     "style": "paragraph",
+     "runs": [
+      {
+       "text": "Shown body"
+      }
+     ]
+    },
+    {
      "id": "t27",
-     "spans": [
+     "upper": "details",
+     "after": "details",
+     "index": 16,
+     "count": 17,
+     "path": [],
+     "cover": false,
+     "block": "footer",
+     "kind": "text",
+     "style": "caption",
+     "runs": [
       {
        "text": "Footer"
       }
@@ -456,6 +628,24 @@
    "state": {
     "page": {
      "rtl": false,
+     "partial": false,
+     "colors": {
+      "background": "#000000",
+      "text": "#b0b0b0",
+      "secondary": "#6a6a6a",
+      "link": "#5ac8fa",
+      "linkBackground": "#5ac8fa33",
+      "marker": "#313131",
+      "accent": "#b0b0b0",
+      "separator": "#6a6a6a",
+      "border": "#303030",
+      "tableHeader": "#131313",
+      "panel": "#131313",
+      "panelPrimary": "#b0b0b0",
+      "panelAccent": "#50b6f3",
+      "checkboxForeground": "#ffffff",
+      "checklistBorder": "#303030"
+     },
      "fonts": {
       "kicker": {
        "size": 15,
@@ -568,74 +758,102 @@
        "xHeight": 9.296875
       }
      },
-     "colors": {
-      "background": "#000000",
-      "text": "#b0b0b0",
-      "secondary": "#6a6a6a",
-      "link": "#5ac8fa",
-      "linkBackground": "#5ac8fa33",
-      "marker": "#313131",
-      "accent": "#b0b0b0",
-      "separator": "#6a6a6a",
-      "border": "#303030",
-      "tableHeader": "#131313",
-      "panel": "#131313",
-      "panelPrimary": "#b0b0b0",
-      "panelAccent": "#50b6f3",
-      "checkboxForeground": "#ffffff",
-      "checklistBorder": "#303030"
-     },
+     "lists": [
+      [
+       null,
+       null
+      ],
+      [
+       1,
+       2
+      ],
+      [
+       null,
+       null
+      ]
+     ],
      "blocks": [
       {
-       "kind": "text",
-       "type": "kicker",
-       "style": "kicker",
        "id": "t1",
-       "spans": [
+       "upper": "",
+       "after": "",
+       "index": 0,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "kicker",
+       "kind": "text",
+       "style": "kicker",
+       "runs": [
         {
          "text": "Kicker"
         }
        ]
       },
       {
-       "kind": "text",
-       "type": "header",
-       "style": "header",
        "id": "t2",
-       "spans": [
+       "upper": "kicker",
+       "after": "kicker",
+       "index": 1,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "header",
+       "kind": "text",
+       "style": "header",
+       "runs": [
         {
          "text": "Header"
         }
        ]
       },
       {
-       "kind": "text",
-       "type": "subheader",
-       "style": "subheader",
        "id": "t3",
-       "spans": [
+       "upper": "header",
+       "after": "header",
+       "index": 2,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "subheader",
+       "kind": "text",
+       "style": "subheader",
+       "runs": [
         {
          "text": "Subheader"
         }
        ]
       },
       {
-       "kind": "text",
-       "type": "heading",
-       "style": "h3",
        "id": "t4",
-       "spans": [
+       "upper": "subheader",
+       "after": "subheader",
+       "index": 3,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "heading",
+       "kind": "text",
+       "style": "heading",
+       "level": 3,
+       "runs": [
         {
          "text": "Heading three"
         }
        ]
       },
       {
-       "kind": "text",
-       "type": "paragraph",
-       "style": "paragraph",
        "id": "t5",
-       "spans": [
+       "upper": "heading",
+       "after": "heading",
+       "index": 4,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "paragraph",
+       "kind": "text",
+       "style": "paragraph",
+       "runs": [
         {
          "text": "Plain, "
         },
@@ -684,138 +902,224 @@
        ]
       },
       {
-       "kind": "text",
-       "type": "paragraph",
-       "style": "paragraph",
        "id": "t6",
-       "spans": [
+       "upper": "paragraph",
+       "after": "paragraph",
+       "index": 5,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "paragraph",
+       "kind": "text",
+       "style": "paragraph",
+       "runs": [
         {
          "text": "Second paragraph."
         }
        ]
       },
       {
-       "kind": "divider",
-       "type": "divider",
-       "id": "d7"
+       "id": "d7",
+       "upper": "paragraph",
+       "after": "paragraph",
+       "index": 6,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "divider",
+       "kind": "divider"
       },
       {
-       "kind": "list",
-       "type": "list",
-       "id": "l8",
+       "id": "li9",
+       "upper": "divider",
+       "after": "divider",
+       "index": 7,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "list",
+       "kind": "item",
+       "list": 0,
+       "item": 0,
+       "items": 2,
        "ordered": false,
-       "items": [
+       "checked": null,
+       "runs": [
         {
-         "id": "li9",
-         "spans": [
-          {
-           "text": "First bullet"
-          }
-         ]
-        },
-        {
-         "id": "li10",
-         "spans": [
-          {
-           "text": "Second bullet that is long enough to wrap"
-          }
-         ]
+         "text": "First bullet"
         }
        ]
       },
       {
-       "kind": "list",
-       "type": "list",
-       "id": "l11",
+       "id": "li10",
+       "upper": "divider",
+       "after": "divider",
+       "index": 7,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "list",
+       "kind": "item",
+       "list": 0,
+       "item": 1,
+       "items": 2,
+       "ordered": false,
+       "checked": null,
+       "runs": [
+        {
+         "text": "Second bullet that is long enough to wrap"
+        }
+       ]
+      },
+      {
+       "id": "li12",
+       "upper": "list",
+       "after": "list",
+       "index": 8,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "list",
+       "kind": "item",
+       "list": 1,
+       "item": 0,
+       "items": 2,
        "ordered": true,
-       "items": [
+       "checked": null,
+       "runs": [
         {
-         "id": "li12",
-         "spans": [
-          {
-           "text": "One"
-          }
-         ],
-         "number": "1."
-        },
-        {
-         "id": "li13",
-         "spans": [
-          {
-           "text": "Two"
-          }
-         ],
-         "number": "2."
+         "text": "One"
         }
        ]
       },
       {
-       "kind": "list",
-       "type": "list",
-       "id": "l14",
+       "id": "li13",
+       "upper": "list",
+       "after": "list",
+       "index": 8,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "list",
+       "kind": "item",
+       "list": 1,
+       "item": 1,
+       "items": 2,
+       "ordered": true,
+       "checked": null,
+       "runs": [
+        {
+         "text": "Two"
+        }
+       ]
+      },
+      {
+       "id": "li15",
+       "upper": "list",
+       "after": "list",
+       "index": 9,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "list",
+       "kind": "item",
+       "list": 2,
+       "item": 0,
+       "items": 2,
        "ordered": false,
-       "items": [
+       "checked": true,
+       "runs": [
         {
-         "id": "li15",
-         "spans": [
-          {
-           "text": "Done"
-          }
-         ],
-         "checked": true
-        },
-        {
-         "id": "li16",
-         "spans": [
-          {
-           "text": "Open"
-          }
-         ],
-         "checked": false
+         "text": "Done"
         }
        ]
       },
       {
-       "kind": "code",
-       "type": "preformatted",
+       "id": "li16",
+       "upper": "list",
+       "after": "list",
+       "index": 9,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "list",
+       "kind": "item",
+       "list": 2,
+       "item": 1,
+       "items": 2,
+       "ordered": false,
+       "checked": false,
+       "runs": [
+        {
+         "text": "Open"
+        }
+       ]
+      },
+      {
        "id": "c17",
-       "spans": [
+       "upper": "list",
+       "after": "list",
+       "index": 10,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "preformatted",
+       "kind": "code",
+       "language": "swift",
+       "runs": [
         {
          "text": "let x = 1\nprint(x)"
         }
-       ],
-       "language": "swift"
+       ]
       },
       {
-       "kind": "code",
-       "type": "preformatted",
        "id": "c18",
-       "spans": [
+       "upper": "preformatted",
+       "after": "preformatted",
+       "index": 11,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "preformatted",
+       "kind": "code",
+       "language": "",
+       "runs": [
         {
          "text": "plain code"
         }
-       ],
-       "language": ""
+       ]
       },
       {
-       "kind": "quote",
-       "type": "blockQuote",
        "id": "q19",
-       "paragraphs": [
+       "upper": "preformatted",
+       "after": "preformatted",
+       "index": 12,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "blockQuote",
+       "kind": "quote",
+       "collapsed": false,
+       "parts": [
         [
          {
           "text": "A quote that says something."
          }
         ]
        ],
-       "caption": [],
-       "rtl": false
+       "caption": []
       },
       {
-       "kind": "pullQuote",
-       "type": "pullQuote",
        "id": "p20",
-       "spans": [
+       "upper": "blockQuote",
+       "after": "blockQuote",
+       "index": 13,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "pullQuote",
+       "kind": "pullQuote",
+       "runs": [
         {
          "text": "Pull quote"
         }
@@ -827,73 +1131,113 @@
        ]
       },
       {
-       "kind": "details",
-       "type": "details",
        "id": "x21",
-       "spans": [
+       "upper": "pullQuote",
+       "after": "pullQuote",
+       "index": 14,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "details",
+       "kind": "details",
+       "details": 0,
+       "expanded": false,
+       "runs": [
         {
          "text": "Closed details"
-        }
-       ],
-       "blocks": [
-        {
-         "kind": "text",
-         "type": "paragraph",
-         "style": "paragraph",
-         "id": "t22",
-         "spans": [
-          {
-           "text": "Hidden"
-          }
-         ]
-        }
-       ],
-       "expanded": false,
-       "detailsIndex": 0
-      },
-      {
-       "kind": "details",
-       "type": "details",
-       "id": "x23",
-       "spans": [
-        {
-         "text": "Open details"
-        }
-       ],
-       "blocks": [
-        {
-         "kind": "text",
-         "type": "paragraph",
-         "style": "paragraph",
-         "id": "t24",
-         "spans": [
-          {
-           "text": "Shown body"
-          }
-         ]
-        }
-       ],
-       "expanded": true,
-       "detailsIndex": 1
-      },
-      {
-       "kind": "buttons",
-       "type": "buttonRow",
-       "id": "b25",
-       "align": "left",
-       "buttons": [
-        {
-         "id": "bt26",
-         "label": "Open"
         }
        ]
       },
       {
+       "id": "t22",
+       "upper": "",
+       "after": "",
+       "index": 0,
+       "count": 1,
+       "path": [
+        {
+         "upper": "pullQuote",
+         "after": "pullQuote",
+         "index": 14,
+         "count": 17,
+         "path": [],
+         "cover": false,
+         "block": "details",
+         "kind": "details",
+         "details": 0,
+         "expanded": false
+        }
+       ],
+       "cover": false,
+       "block": "paragraph",
        "kind": "text",
-       "type": "footer",
-       "style": "caption",
+       "style": "paragraph",
+       "runs": [
+        {
+         "text": "Hidden"
+        }
+       ]
+      },
+      {
+       "id": "x23",
+       "upper": "details",
+       "after": "details",
+       "index": 15,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "details",
+       "kind": "details",
+       "details": 1,
+       "expanded": true,
+       "runs": [
+        {
+         "text": "Open details"
+        }
+       ]
+      },
+      {
+       "id": "t24",
+       "upper": "",
+       "after": "",
+       "index": 0,
+       "count": 1,
+       "path": [
+        {
+         "upper": "details",
+         "after": "details",
+         "index": 15,
+         "count": 17,
+         "path": [],
+         "cover": false,
+         "block": "details",
+         "kind": "details",
+         "details": 1,
+         "expanded": true
+        }
+       ],
+       "cover": false,
+       "block": "paragraph",
+       "kind": "text",
+       "style": "paragraph",
+       "runs": [
+        {
+         "text": "Shown body"
+        }
+       ]
+      },
+      {
        "id": "t27",
-       "spans": [
+       "upper": "details",
+       "after": "details",
+       "index": 16,
+       "count": 17,
+       "path": [],
+       "cover": false,
+       "block": "footer",
+       "kind": "text",
+       "style": "caption",
+       "runs": [
         {
          "text": "Footer"
         }

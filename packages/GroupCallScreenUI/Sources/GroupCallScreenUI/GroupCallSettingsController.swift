@@ -3,7 +3,9 @@ import FoundationUtils
 import HotKey
 import InAppSettings
 import InputDataUI
+import LoomAppKit
 import LoomCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
@@ -11,8 +13,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-
-public final class GroupCallSettingsInput {
+public final class GroupCallSettingsInput: LoomScreenLibrary {
     public let call: PresentationGroupCall
     public weak var captions: CallCaptionsSession?
     public let settings: (Signal<Peer?, NoError>, Signal<Peer, NoError>) -> Signal<Value, NoError>
@@ -20,7 +21,7 @@ public final class GroupCallSettingsInput {
     private let permissionDisposable: Disposable
     private var recorder: KeyboardGlobalHandler?
     private var recorded: PushToTalkValue?
-    var close: (() -> Void)?
+    private var release: (() -> Void)?
 
     init(call: PresentationGroupCall, captions: CallCaptionsSession?, facts: Signal<GroupCallFacts, NoError>, avatars: any LoomPeerAvatarSource) {
         self.call = call
@@ -29,9 +30,9 @@ public final class GroupCallSettingsInput {
         let offset = call.accountContext.account.network.getApproximateRemoteTimestamp() - Int32(Date().timeIntervalSince1970)
         permissionDisposable = (KeyboardGlobalHandler.getPermission() |> deliverOnMainQueue).start(next: permission.set)
         settings = { [permission] peer, account in
-            combineLatest(queue: prepareQueue, facts, voiceCallSettings(manager), peer, account, call.joinAsPeerIdValue, call.displayAsPeers, permission.get())
-            |> map { facts, settings, peer, account, joinAs, list, permission -> (Value, [Peer]) in
-                let value = Self.record(facts: facts, settings: settings, peer: peer, accountPeer: account, joinAs: joinAs, list: list, permission: permission, timeOffset: offset)
+            combineLatest(queue: prepareQueue, facts, Self.named(voiceCallSettings(manager)), peer, account, call.joinAsPeerIdValue, call.displayAsPeers, permission.get())
+            |> map { facts, named, peer, account, joinAs, list, permission -> (Value, [Peer]) in
+                let value = Self.record(facts: facts, settings: named.settings, shortcut: named.shortcut, peer: peer, accountPeer: account, joinAs: joinAs, list: list, permission: permission, timeOffset: offset)
                 return (value, [account] + (list ?? []).map { $0.peer._asPeer() })
             }
             |> distinctUntilChanged(isEqual: { $0.0 == $1.0 })
@@ -45,8 +46,24 @@ public final class GroupCallSettingsInput {
 
     deinit {
         permissionDisposable.dispose()
-        close?()
+        release?()
     }
+
+    static func open(call: PresentationGroupCall, captions: CallCaptionsSession?, facts: Signal<GroupCallFacts, NoError>, window: Window) {
+        let presentation = TelegramThemeHooks.shared.darkAppearance(), avatars = LoomPeerAvatars.make(account: call.accountContext.account)
+        let input = GroupCallSettingsInput(call: call, captions: captions, facts: facts, avatars: avatars)
+        guard let environment = InputDataUIHooks.shared.loomEnvironment(presentation),
+              let session = GroupCallScreenUIHooks.shared.settingsSession?(call.accountContext, input) else { return }
+        input.release = session.close
+        guard let modal = LoomScreens.modal("calls.groupsettings", environment: environment, account: call.accountContext, native: ["source": session.key, "input": input, "images": avatars, "presentation": presentation]) else { return }
+        LoomScreens.present(modal, for: window)
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        screen.onPublish = { [weak self, weak screen] in self?.shortcut($0, screen: screen) }
+    }
+
+    public func close() { release?() }
 
     public var captionState: Signal<Value, NoError> {
         guard let captions else { return .never() }
@@ -59,16 +76,16 @@ public final class GroupCallSettingsInput {
         guard let args = value.asList else { return }
         switch args.first?.asString {
         case "checkPermission": permission.set(KeyboardGlobalHandler.hasPermission())
-        case "openPermissions": PermissionsManager.openInputMonitoringPrefs()
+        case "openPermissions": openSystemSettings(.inputMonitoring)
         case "stopShortcut": recorder = nil
         case "recordShortcut":
             let handler = KeyboardGlobalHandler(mode: .global)
             recorder = handler
-            handler.setHandler(nil) { [weak self, weak handler, weak screen] change in
-                guard case let .ended(value, _) = change, let self, let handler, recorder === handler else { return }
+            handler.recordShortcut { [weak self, weak handler, weak screen] value in
+                guard let self, let handler, recorder === handler else { return }
                 recorder = nil
                 recorded = value
-                _ = screen?.handle("shortcutRecorded", [pushToTalkKeyNames(value)])
+                _ = screen?.handle("shortcutRecorded", [value.map(pushToTalkKeyNames) ?? .null])
             }
             permission.set(KeyboardGlobalHandler.hasPermission())
         case "saveShortcut":
@@ -88,7 +105,11 @@ public final class GroupCallSettingsInput {
         }
     }
 
-    static func record(facts: GroupCallFacts, settings: VoiceCallSettings, peer: Peer?, accountPeer: Peer, joinAs: PeerId, list: [FoundPeer]?, permission: Bool?, timeOffset: Int32) -> Value {
+    static func named(_ settings: Signal<VoiceCallSettings, NoError>, by names: @escaping (PushToTalkValue) -> Value = pushToTalkKeyNames) -> Signal<(settings: VoiceCallSettings, shortcut: Value), NoError> {
+        settings |> deliverOnMainQueue |> map { ($0, $0.pushToTalk.map(names) ?? .null) }
+    }
+
+    static func record(facts: GroupCallFacts, settings: VoiceCallSettings, shortcut: Value, peer: Peer?, accountPeer: Peer, joinAs: PeerId, list: [FoundPeer]?, permission: Bool?, timeOffset: Int32) -> Value {
         let call = facts.state
         return .record([
             "ready": .bool(true),
@@ -107,10 +128,10 @@ public final class GroupCallSettingsInput {
             "account": peerRecord(accountPeer, subscribers: nil),
             "peers": list.map { .list($0.map { peerRecord($0.peer._asPeer(), subscribers: $0.subscribers) }) } ?? .null,
             "mode": .string(mode(settings.mode)),
-            "shortcut": settings.pushToTalk.map(pushToTalkKeyNames) ?? .null,
+            "shortcut": shortcut,
             "noise": .bool(settings.noiseSuppression),
             "permission": permission.map(Value.bool) ?? .null,
-        ])
+        ] as LoomRecord)
     }
 
     private static func peerRecord(_ peer: Peer, subscribers: Int32?) -> Value {
@@ -125,25 +146,11 @@ public final class GroupCallSettingsInput {
 }
 
 private func pushToTalkKeyNames(_ value: PushToTalkValue) -> Value {
-    let modifier = value.modifierFlags.max { $0.flag < $1.flag }.flatMap { StringFromKeyCode($0.keyCode, $0.flag) } ?? ""
+    let character = Platform.current.input.latinCharacter(forKeyCode:)
+    let modifier = value.modifierFlags.max { $0.flag < $1.flag }.map { KeyNames.text(keyCode: $0.keyCode, modifiers: $0.flag, character: character) } ?? ""
     return .record([
         "modifier": .string(modifier),
-        "keys": .list(value.keyCodes.map { .string(StringFromKeyCode($0, 0) ?? "") }),
+        "keys": .list(value.keyCodes.map { .string(KeyNames.text(keyCode: $0, character: character)) }),
         "mouse": .list(value.otherMouse.map { .int($0) }),
     ])
-}
-
-func GroupCallSettingsController(facts: Signal<GroupCallFacts, NoError>, call: PresentationGroupCall, captions: CallCaptionsSession? = nil) -> LoomPresentable? {
-    let context = call.accountContext
-    let presentation = TelegramThemeHooks.shared.darkAppearance()
-    let avatars = LoomPeerAvatars.make(account: context.account)
-    let input = GroupCallSettingsInput(call: call, captions: captions, facts: facts, avatars: avatars)
-    guard let base = InputDataUIHooks.shared.loomEnvironment(presentation),
-          let session = GroupCallScreenUIHooks.shared.settingsSession?(context, input) else { return nil }
-    input.close = session.close
-    let controller = LoomScreens.make(.bundled(id: "calls.groupsettings", bundle: .module), environment: base, account: context,
-        state: ["source": .string(session.key)], images: avatars, presentation: presentation, onClose: session.close)
-    guard let screen = (controller as? LoomScreenModal)?.screen else { return nil }
-    screen.onPublish = { [weak screen] value in input.shortcut(value, screen: screen) }
-    return controller
 }

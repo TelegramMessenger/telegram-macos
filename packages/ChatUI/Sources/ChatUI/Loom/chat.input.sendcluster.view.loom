@@ -23,6 +23,27 @@ func sendClusterTransition(old, current, previous, first, animated) {
     ]
 }
 
+func sendClusterRestPart(on) = ["built": on, "on": on, "vis": on, "fo": [1, 1], "fd": 0.01, "fs": 0, "bs": [1, 1], "bt": [0, 1], "bd": 0.01, "bsince": 0]
+func sendClusterRestFlight() = ["since": 0, "x": [0, 0], "y": [0, 0], "o": [1, 1], "t": [0, 1], "d": 0.01]
+func sendClusterRestWave() = ["on": false, "fade": false, "ad": 0, "samples": [0, 0, 0, 0, 0, 0, 0], "since": 0, "o": [1, 1], "t": [0, 1], "d": 0.01]
+func sendClusterRestIcon() = ["on": false, "icon": "", "since": 0, "o": [1, 1], "t": [0, 1], "d": 0.01]
+func sendClusterRestBubble() = ["on": false, "d": "", "gx": 0, "gy": 0, "gw": 0, "gh": 0]
+func sendClusterRest() = [
+    "w": 40, "h": 40, "se": true, "editing": false, "dictating": false, "assistant": false,
+    "wave": sendClusterRestWave(), "bub": sendClusterRestBubble(), "df": sendClusterRestFlight(), "di": sendClusterRestIcon(),
+    "voice": [...sendClusterRestPart(true), "video": false], "send": [...sendClusterRestPart(false), "built": true],
+    "stop": sendClusterRestPart(false), "cancel": [...sendClusterRestPart(false)], "progress": sendClusterRestPart(false),
+    "slow": [...sendClusterRestPart(false), "text": "", "boost": false, "tint": []],
+    "paid": [...sendClusterRestPart(false), "price": "", "pw": 40, "iconW": 0, "iconH": 0, "scale": 1, "shown": false]
+]
+
+func sendClusterWith(c, name, fields) = [
+    ...c, "voice": name == "voice" ? [...c.voice, ...fields] : c.voice, "send": name == "send" ? [...c.send, ...fields] : c.send,
+    "stop": name == "stop" ? [...c.stop, ...fields] : c.stop, "cancel": name == "cancel" ? [...c.cancel, ...fields] : c.cancel,
+    "progress": name == "progress" ? [...c.progress, ...fields] : c.progress, "slow": name == "slow" ? [...c.slow, ...fields] : c.slow,
+    "paid": name == "paid" ? [...c.paid, ...fields] : c.paid
+]
+
 func sendClusterCentered(w, h, width, height) = [(w - width) / 2, (h - height) / 2, width, height]
 func sendClusterFrames(w, h, cancelW, cancelH, paidWidth) = [
     "voice": sendClusterCentered(w, h, 40, 40), "send": sendClusterCentered(w, h, 40, 32),
@@ -61,8 +82,6 @@ component ChatInputSendClusterSlot(c, p, name) {
                 content
             }
                 .frame(width: p.w, height: p.h)
-                .scale(p.mirror && p.pressed ? 1.03 : 1)
-                .animation(mass: 5, stiffness: 900, damping: 88, springDuration: c.pressSpring, duration: 0.3)
                 .id(name + ".press")
         }
             .frame(width: p.w, height: p.h)
@@ -73,7 +92,7 @@ component ChatInputSendClusterSlot(c, p, name) {
         .opacity(p.on ? 1 : 0)
         .keyframes(opacity: p.fo, duration: p.fd, curve: "easeOut", since: p.fs)
         .margin(leading: p.x, top: p.y)
-        .hidden(c.doc && !p.vis)
+        .hidden(!p.vis)
         .id(name)
 }
 
@@ -81,15 +100,7 @@ func sendClusterWaveBar(height, i) = [1.5 + i * 3.5, (22 - height) / 2 - 1, heig
 func sendClusterWaveBars(samples) = map([0.5, 0.75, 1, 0.85, 1, 0.75, 0.5], (weight, i) => sendClusterWaveBar(2 + (samples[i] ?? 0) * 17 * weight, i))
 func sendClusterWithWaveBars(c) = c.wave ? [...c, "wave": [...c.wave, "bars": slice(sendClusterWaveBars(c.wave.samples ?? []), 0, 7)]] : c
 
-component ChatInputSendClusterSendBody(c, s, flight, capsule, shown, pressed, idp) {
-    ChatInputSendBody(c: c, s: s, flight: flight, capsule: capsule, shown: shown, pressed: pressed, idp: idp)
-}
-
-component ChatInputSendClusterDocFace(c, s, flight, capsule, idp) {
-    ChatInputSendFace(c: c, s: s, flight: flight, capsule: capsule, idp: idp)
-}
-
-component ChatInputSendClusterDocSend(key, c, s, flight, capsule, shown, on, idp) {
+component ChatInputSendClusterSend(key, c, s, flight, capsule, shown, on, idp) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             ChatInputSendFieldBlur(width: s.w, height: s.h, shown: shown) {
@@ -108,7 +119,7 @@ component ChatInputSendClusterDocSend(key, c, s, flight, capsule, shown, on, idp
                             .onHover { if hovering && c.dictating { ui.tooltip(idp + "send.tap", l10n("VoiceOver.Common.Done"), ["alignment": "left"]) } }
                             .id(idp + "send.tap")
                     } else {
-                        ChatInputSendClusterDocFace(c: c, s: s, flight: flight, capsule: capsule, idp: idp)
+                        ChatInputSendFace(c: c, s: s, flight: flight, capsule: capsule, idp: idp)
                     }
                 }
                     .frame(width: s.w, height: s.h)
@@ -125,7 +136,7 @@ component ChatInputSendClusterDocSend(key, c, s, flight, capsule, shown, on, idp
         .frame(width: s.w, height: s.h)
 }
 
-component ChatInputSendClusterDocSlow(sl, idp, key) {
+component ChatInputSendClusterSlow(sl, idp, key) {
     if sl.boost {
         ChatInputSlowModeGlass(sl: sl, idp: idp)
             .accessibility(sl.text, role: "button")
@@ -150,7 +161,8 @@ func sendClusterSlot(part, frame) = part.built ? [...part, "x": frame[0], "y": f
 component ChatInputSendClusterPart(key, st) {
     let idp = key == "" ? "" : key + "."
     let c = sendClusterInks(sendClusterWithWaveBars(st.c))
-    let frames = sendClusterFrames(c.w, c.h, c.cancel.iconW ?? 0, c.cancel.iconH ?? 0, c.paid.pw ?? 40)
+    let cancel = imageSize("icon.chatInlineDismiss") ?? [24, 24]
+    let frames = sendClusterFrames(c.w, c.h, cancel[0], cancel[1], c.paid.pw ?? 40)
     let vo = sendClusterVoicePart(sendClusterSlot(c.voice, frames.voice))
     let sp = sendClusterSlot(c.send, frames.send)
     let ic = sendClusterSlot(c.cancel, frames.cancel)
@@ -159,82 +171,61 @@ component ChatInputSendClusterPart(key, st) {
     let flight = st.flight
     let capsule = sendCapsule(st.capsule, st.s)
     let shown = st.shown
-    let pressed = st.pressed
     let stopPart = sendClusterSlot(c.stop, frames.stop)
     let pg = sendClusterSlot(c.progress, frames.progress)
     let pd = sendClusterPaidPart(sendClusterSlot(c.paid, frames.paid))
     ZStack(alignment: .topLeading) {
         if sp.built {
             ChatInputSendClusterSlot(c: c, p: sp, name: idp + "send") {
-                if c.doc {
-                    ChatInputSendClusterDocSend(key: key, c: c, s: s, flight: flight, capsule: capsule, shown: shown, on: sp.on, idp: idp)
-                } else {
-                    ChatInputSendClusterSendBody(c: c, s: s, flight: flight, capsule: capsule, shown: shown, pressed: pressed, idp: idp)
-                }
+                ChatInputSendClusterSend(key: key, c: c, s: s, flight: flight, capsule: capsule, shown: shown, on: sp.on, idp: idp)
             }
         }
         if vo.built {
             ChatInputSendClusterSlot(c: c, p: vo, name: idp + "voice") {
-                if c.doc {
-                    ZStack(alignment: .topLeading) {
-                        ChatInputSendClusterVoiceGlyph(vo: vo, idp: idp)
-                    }
-                        .frame(width: vo.w, height: vo.h)
-                        .pressOpacity(1)
-                        .accessibility(sendClusterVoiceLabel(vo.video), role: "button", help: l10n("VoiceOver.Chat.RecordModeHint"))
-                        .accessibilityAction(l10n("VoiceOver.Chat.Record")) { emit("partRecord", key) }
-                        .onTap { emit("partTap", key, "voice") }
-                        .onLongPress { emit("partLong", key, "voice") }
-                        .onMenu { emit("partMenu", key, "voice") }
-                        .onHover { if hovering && vo.on && !c.assistant { ui.tooltip(idp + "voice.tap", vo.video ? l10n("App.Tooltip.VideoRecord") : l10n("App.Tooltip.VoiceRecord"), ["alignment": "left"]) } }
-                        .onDrag { emit("partDrag", key, "voice", dx, dy, ended) }
-                        .id(idp + "voice.tap")
-                } else {
+                ZStack(alignment: .topLeading) {
                     ChatInputSendClusterVoiceGlyph(vo: vo, idp: idp)
                 }
+                    .frame(width: vo.w, height: vo.h)
+                    .pressOpacity(1)
+                    .accessibility(sendClusterVoiceLabel(vo.video), role: "button", help: l10n("VoiceOver.Chat.RecordModeHint"))
+                    .accessibilityAction(l10n("VoiceOver.Chat.Record")) { emit("partRecord", key) }
+                    .onTap { emit("partTap", key, "voice") }
+                    .onLongPress { emit("partLong", key, "voice") }
+                    .onMenu { emit("partMenu", key, "voice") }
+                    .onHover { if hovering && vo.on && !c.assistant { ui.tooltip(idp + "voice.tap", vo.video ? l10n("App.Tooltip.VideoRecord") : l10n("App.Tooltip.VoiceRecord"), ["alignment": "left"]) } }
+                    .onDrag { emit("partDrag", key, "voice", dx, dy, ended) }
+                    .id(idp + "voice.tap")
             }
         }
         if stopPart.built {
             ChatInputSendClusterSlot(c: c, p: stopPart, name: idp + "stop") {
-                if c.doc {
-                    ZStack(alignment: .topLeading) {
-                        ChatInputStopGlyph(p: stopPart, idp: idp)
-                    }
-                        .frame(width: stopPart.w, height: stopPart.h)
-                        .pressOpacity(1)
-                        .accessibility(l10n("VoiceOver.Chat.Stop"), role: "button")
-                        .onTap { emit("partTap", key, "stop") }
-                        .onDrag { emit("partDrag", key, "stop", dx, dy, ended) }
-                        .id(idp + "stop.tap")
-                } else {
+                ZStack(alignment: .topLeading) {
                     ChatInputStopGlyph(p: stopPart, idp: idp)
                 }
+                    .frame(width: stopPart.w, height: stopPart.h)
+                    .pressOpacity(1)
+                    .accessibility(l10n("VoiceOver.Chat.Stop"), role: "button")
+                    .onTap { emit("partTap", key, "stop") }
+                    .onDrag { emit("partDrag", key, "stop", dx, dy, ended) }
+                    .id(idp + "stop.tap")
             }
         }
         if ic.built {
             ChatInputSendClusterSlot(c: c, p: ic, name: idp + "cancel") {
-                if c.doc {
-                    ZStack(alignment: .topLeading) {
-                        Picture(name: ic.icon).frame(width: ic.iconW, height: ic.iconH).margin(leading: ic.iconX ?? (ic.w - ic.iconW) / 2, top: ic.iconY ?? (ic.h - ic.iconH) / 2).id(idp + "cancel.icon")
-                    }
-                        .frame(width: ic.w, height: ic.h)
-                        .pressScale(1.03)
-                        .pressOpacity(1)
-                        .accessibility(l10n("VoiceOver.Common.Cancel"), role: "button")
-                        .onTap { emit("partTap", key, "cancel") }
-                        .id(idp + "cancel.tap")
-                } else {
-                    Picture(name: ic.icon).frame(width: ic.iconW, height: ic.iconH).margin(leading: ic.iconX ?? (ic.w - ic.iconW) / 2, top: ic.iconY ?? (ic.h - ic.iconH) / 2).id(idp + "cancel.icon")
+                ZStack(alignment: .topLeading) {
+                    Picture(name: "icon.chatInlineDismiss").frame(width: cancel[0], height: cancel[1]).id(idp + "cancel.icon")
                 }
+                    .frame(width: ic.w, height: ic.h)
+                    .pressScale(1.03)
+                    .pressOpacity(1)
+                    .accessibility(l10n("VoiceOver.Common.Cancel"), role: "button")
+                    .onTap { emit("partTap", key, "cancel") }
+                    .id(idp + "cancel.tap")
             }
         }
         if sl.built {
             ChatInputSendClusterSlot(c: c, p: sl, name: idp + "slow") {
-                if c.doc {
-                    ChatInputSendClusterDocSlow(sl: sl, idp: idp, key: key)
-                } else {
-                    ChatInputSendClusterSlowBody(sl: sl, idp: idp)
-                }
+                ChatInputSendClusterSlow(sl: sl, idp: idp, key: key)
             }
         }
         if pg.built {
@@ -266,5 +257,4 @@ component ChatInputSendClusterPart(key, st) {
         }
     }
         .frame(width: c.w, height: c.h)
-        .accessibility(role: c.doc ? "" : "none")
 }

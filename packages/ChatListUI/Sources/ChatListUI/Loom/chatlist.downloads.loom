@@ -3,6 +3,9 @@ meta analytics = "chat_list.downloads"
 meta background = "clear"
 meta acceptsFocus = false
 meta ready = "data"
+meta barHeight = 0
+meta host = "ChatListUI.DownloadResources"
+requires account
 
 import app
 import text

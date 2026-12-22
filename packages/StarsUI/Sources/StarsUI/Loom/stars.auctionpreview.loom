@@ -5,6 +5,7 @@ meta buttonState = "button"
 meta returnKey = "primary"
 meta analytics = "gifts.auction"
 meta ready = "data"
+requires account, giftId
 
 import gifts
 import navigate

@@ -1,5 +1,5 @@
 import Cocoa
-import LoomAppKit; import TelegramTheme
+import TelegramTheme
 import InputDataUI
 import WidgetRenderXPC
 import WidgetSandbox

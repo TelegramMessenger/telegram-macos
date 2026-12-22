@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.WallpaperPreviewHost"
 meta presentation = "modal"
 meta size = "fixed"
 meta header = false

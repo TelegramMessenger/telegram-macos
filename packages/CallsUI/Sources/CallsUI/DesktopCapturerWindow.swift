@@ -7,7 +7,7 @@ import TgVoipWebrtc
 import LoomAppKit
 
 public final class DesktopCapturerWindow {
-    public let mode: VideoSourceMacMode
+    public var mode: VideoSourceMacMode { session.mode }
     public private(set) weak var window: Window?
     private let session: DesktopCaptureSession
     private var controller: LoomScreenController?
@@ -17,15 +17,12 @@ public final class DesktopCapturerWindow {
         set { window?.level = newValue }
     }
 
-    fileprivate init(mode: VideoSourceMacMode, session: DesktopCaptureSession) {
-        self.mode = mode
-        self.session = session
-    }
+    fileprivate init(session: DesktopCaptureSession) { self.session = session }
 
     fileprivate func present(_ controller: LoomScreenController) {
         let size = NSSize(width: 700, height: 600)
         let origin = Platform.current.screens.main.map {
-            NSPoint(x: floorToScreenPixels(System.backingScale, ($0.frame.width - size.width) / 2), y: floorToScreenPixels(System.backingScale, ($0.frame.height - size.height) / 2))
+            NSPoint(x: $0.frame.minX + floorToScreenPixels(System.backingScale, ($0.frame.width - size.width) / 2), y: $0.frame.minY + floorToScreenPixels(System.backingScale, ($0.frame.height - size.height) / 2))
         } ?? .zero
         let window = Window(contentRect: NSRect(origin: origin, size: size), styleMask: [.fullSizeContentView, .borderless, .closable, .titled], backing: .buffered, defer: true)
         window.minSize = size
@@ -40,10 +37,7 @@ public final class DesktopCapturerWindow {
         window.toolbar = NSToolbar(identifier: "window")
         window.toolbar?.showsBaselineSeparator = false
         window.initSaver()
-        window.closeInterceptor = { [self] in
-            session.setVisible(false)
-            return false
-        }
+        window.closeInterceptor = { [self] in session.setVisible(false); return false }
         self.window = window
         self.controller = controller
         window.contentView = controller.view
@@ -52,20 +46,18 @@ public final class DesktopCapturerWindow {
     }
 
     public func orderFront(_ sender: Any?) {
-        window?.orderFront(sender)
-        updateVisibility()
+        guard let window else { return }
+        window.orderFront(sender)
+        session.updateVisibility(of: window)
     }
 
     public func orderOut(_ sender: Any?) {
-        window?.orderOut(sender)
-        updateVisibility()
+        guard let window else { return }
+        window.orderOut(sender)
+        session.updateVisibility(of: window)
     }
 
     public func updateDefaultMuted(_ defaultMuted: Bool) { controller?.handle("muteChanged", [.bool(defaultMuted)]) }
-
-    private func updateVisibility() {
-        if let window { session.updateVisibility(of: window) }
-    }
 }
 
 public func presentDesktopCapturerWindow(
@@ -78,19 +70,12 @@ public func presentDesktopCapturerWindow(
     guard mode != .video || AVCaptureDevice.devices(for: .video).contains(where: { $0.isConnected && !$0.isSuspended }),
           let environment = InputDataUIHooks.shared.loomEnvironment(TelegramThemeHooks.shared.darkAppearance()) else { return nil }
     let session = DesktopCaptureSession(devices: devices, mode: mode)
-    let picker = DesktopCapturerWindow(mode: mode, session: session)
-    guard let controller = LoomScreens.make(
-        .bundled(id: "calls.desktopcapturer", bundle: .module),
-        environment: environment,
-        account: context,
-        state: ["micOn": .bool(!microIsOff)],
-        media: session.controls,
-        layers: session.layers,
-        onResult: { [weak picker] result in
+    let picker = DesktopCapturerWindow(session: session)
+    guard let controller = LoomScreens.controller("calls.desktopcapturer", environment: environment, account: context,
+        state: ["muted": .bool(microIsOff)], native: ["media": session.controls, "layers": session.layers], onResult: { [weak picker] result in
             picker?.orderOut(nil)
             session.complete(result, select: select)
-        }
-    ) as? LoomScreenController else { return nil }
+        }) as? LoomScreenController else { return nil }
     picker.present(controller)
     session.start { [weak controller] in controller?.handle("captureChanged", [$0]) }
     return picker

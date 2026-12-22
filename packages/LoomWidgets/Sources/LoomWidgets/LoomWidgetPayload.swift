@@ -1,4 +1,4 @@
-import CommonCrypto
+import ContentDigest
 import Foundation
 import LoomAssetClient
 import LoomAssetWire
@@ -105,23 +105,19 @@ public struct LoomWidgetPackage: Equatable {
     }
 
     static func digest(entry: String, files: [String: String]) -> String {
-        var context = CC_SHA256_CTX()
-        CC_SHA256_Init(&context)
+        var digest = SHA256Digest()
         func append(_ text: String) {
             let count = UInt64(text.utf8.count)
             let length = (0 ..< 8).map { UInt8(truncatingIfNeeded: count >> (56 - 8 * UInt64($0))) }
-            _ = CC_SHA256_Update(&context, length, CC_LONG(length.count))
-            var bytes = Array(text.utf8)
-            _ = CC_SHA256_Update(&context, &bytes, CC_LONG(bytes.count))
+            digest.update(length)
+            digest.update(Array(text.utf8))
         }
         append(entry)
         for (path, text) in files.sorted(by: { $0.key < $1.key }) {
             append(path)
             append(text)
         }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&digest, &context)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return SHA256Digest.hexadecimal(digest.finalize())
     }
 
     public static func validPath(_ path: String) -> Bool {

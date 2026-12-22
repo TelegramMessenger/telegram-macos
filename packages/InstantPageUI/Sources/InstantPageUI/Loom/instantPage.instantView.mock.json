@@ -5,11 +5,14 @@
     "width": 900,
     "height": 500,
     "windowed": true,
-    "reader": {"id": "p1", "websiteName": "Telegram Blog", "stackDepth": 2, "scrolled": true, "progress": 0.5, "fullScreen": false, "spaceScroll": true},
-    "pages": [{"key": "p1", "side": 0}],
+    "stack": [{"key": "p1", "websiteName": "Telegram"}, {"key": "p2", "websiteName": "Telegram Blog"}],
+    "scrolled": {"p2": true},
+    "progress": {"p2": 0.5},
+    "pages": [{"key": "p2", "side": 0}],
     "findOpen": true,
     "findQuery": "update",
-    "found": {"status": "complete", "index": 1, "count": 4}
+    "found": {"status": "complete", "count": 4},
+    "findIndex": 1
   },
   "scenarios": {
     "fullscreen": {
@@ -17,11 +20,11 @@
         "width": 700,
         "height": 500,
         "windowed": false,
-        "reader": {"id": "p1", "websiteName": "Telegram Blog", "stackDepth": 1, "scrolled": false, "progress": 0, "fullScreen": true, "spaceScroll": true},
+        "stack": [{"key": "p1", "websiteName": "Telegram Blog"}],
         "pages": [{"key": "p1", "side": 0}],
         "findOpen": true,
         "findQuery": "none",
-        "found": {"status": "complete", "index": null, "count": 0}
+        "found": {"status": "complete", "count": 0}
       }
     }
   }

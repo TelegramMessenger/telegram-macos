@@ -1,9 +1,9 @@
+import Foundation
 import ChatCore
-import Cocoa
 import ChatHistoryModel
 import TelegramCore
 import Postbox
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import InAppSettings
 import ChatModeTypes
 import InstantPageRendering
@@ -130,7 +130,6 @@ public class WPArticleLayout: WPLayout {
         
         if case let .wallpaper(_, _, preview)? = wallpaper?.chatHistoryInAppLink {
             switch preview {
-            case .color: imageSize = NSSize(width: 150, height: 150)
             case .gradient: imageSize = NSSize(width: 200, height: 200)
             case .slug: break
             }
@@ -200,9 +199,9 @@ public class WPArticleLayout: WPLayout {
         if case let .wallpaper(_, _, .slug(_, settings))? = wallpaper?.chatHistoryInAppLink, let color = settings.colors.first {
             if settings.colors.count > 1 {
                 let intensity = settings.intensity.map { CGFloat($0) / 100 } ?? 0.5
-                emptyColor = .gradient(colors: settings.colors.map { NSColor(argb: $0) }, intensity: intensity, rotation: settings.rotation)
+                emptyColor = .gradient(colors: settings.colors.map { PlatformColor(argb: $0).cgColor }, intensity: intensity, rotation: settings.rotation)
             } else {
-                emptyColor = .color(NSColor(argb: color))
+                emptyColor = .color(PlatformColor(argb: color).cgColor)
             }
         } else {
             emptyColor = nil

@@ -7,11 +7,10 @@
 //
 
 import Foundation
-import CoreText
 
 // MARK: - Italics
 // mathit
-func getItalicized(_ ch:Character) -> UTF32Char  {
+func getItalicized(_ ch:Character) -> UInt32  {
     var unicode = ch.utf32Char
 
     // Special cases for italics
@@ -39,7 +38,7 @@ func getItalicized(_ ch:Character) -> UTF32Char  {
 }
 
 // mathbf
-func getBold(_ ch:Character) -> UTF32Char {
+func getBold(_ ch:Character) -> UInt32 {
     var unicode = ch.utf32Char
     if ch.isUpperEnglish {
         unicode = UnicodeSymbol.mathCapitalBoldStart + (ch.utf32Char - Character("A").utf32Char)
@@ -60,7 +59,7 @@ func getBold(_ ch:Character) -> UTF32Char {
 }
 
 // mathbfit
-func getBoldItalic(_ ch:Character) -> UTF32Char {
+func getBoldItalic(_ ch:Character) -> UInt32 {
     var unicode = ch.utf32Char
     if ch.isUpperEnglish {
         unicode = UnicodeSymbol.mathCapitalBoldItalicStart + (ch.utf32Char - Character("A").utf32Char)
@@ -82,7 +81,7 @@ func getBoldItalic(_ ch:Character) -> UTF32Char {
 }
 
 // LaTeX default
-func getDefaultStyle(_ ch:Character) -> UTF32Char {
+func getDefaultStyle(_ ch:Character) -> UInt32 {
     if ch.isLowerEnglish || ch.isUpperEnglish || ch.isLowerGreek || ch.isGreekSymbol {
         return getItalicized(ch);
     } else if ch == "\u{0131}" || ch == "\u{0237}" {
@@ -95,13 +94,12 @@ func getDefaultStyle(_ ch:Character) -> UTF32Char {
         // . is treated as a number in our code, but it doesn't change fonts.
         return ch.utf32Char
     } else {
-        NSException(name: NSExceptionName("IllegalCharacter"), reason: "Unknown character \(ch) for default style.").raise()
+        preconditionFailure("Unknown character \(ch) for default style.")
     }
-    return ch.utf32Char
 }
 
 // mathcal/mathscr (caligraphic or script)
-func getCaligraphic(_ ch:Character) -> UTF32Char {
+func getCaligraphic(_ ch:Character) -> UInt32 {
     // Caligraphic has lots of exceptions:
     switch ch {
         case "B":
@@ -129,7 +127,7 @@ func getCaligraphic(_ ch:Character) -> UTF32Char {
         default:
             break;
     }
-    var unicode:UTF32Char
+    var unicode:UInt32
     if ch.isUpperEnglish {
         unicode = UnicodeSymbol.mathCapitalScriptStart + (ch.utf32Char - Character("A").utf32Char)
     } else if ch.isLowerEnglish {
@@ -145,7 +143,7 @@ func getCaligraphic(_ ch:Character) -> UTF32Char {
 }
 
 // mathtt (monospace)
-func getTypewriter(_ ch:Character) -> UTF32Char {
+func getTypewriter(_ ch:Character) -> UInt32 {
     if ch.isUpperEnglish {
         return UnicodeSymbol.mathCapitalTTStart + (ch.utf32Char - Character("A").utf32Char)
     } else if ch.isLowerEnglish {
@@ -159,7 +157,7 @@ func getTypewriter(_ ch:Character) -> UTF32Char {
 }
 
 // mathsf
-func getSansSerif(_ ch:Character) -> UTF32Char {
+func getSansSerif(_ ch:Character) -> UInt32 {
     if ch.isUpperEnglish {
         return UnicodeSymbol.mathCapitalSansSerifStart + (ch.utf32Char - Character("A").utf32Char)
     } else if ch.isLowerEnglish {
@@ -173,7 +171,7 @@ func getSansSerif(_ ch:Character) -> UTF32Char {
 }
 
 // mathfrak
-func getFraktur(_ ch:Character) -> UTF32Char {
+func getFraktur(_ ch:Character) -> UInt32 {
     // Fraktur has exceptions:
     switch ch {
         case "C":
@@ -200,7 +198,7 @@ func getFraktur(_ ch:Character) -> UTF32Char {
 }
 
 // mathbb (double struck)
-func getBlackboard(_ ch:Character) -> UTF32Char {
+func getBlackboard(_ ch:Character) -> UInt32 {
     // Blackboard has lots of exceptions:
     switch(ch) {
         case "C":
@@ -232,7 +230,7 @@ func getBlackboard(_ ch:Character) -> UTF32Char {
     return getDefaultStyle(ch);
 }
 
-func styleCharacter(_ ch:Character, fontStyle:MTFontStyle) -> UTF32Char {
+func styleCharacter(_ ch:Character, fontStyle:MTFontStyle) -> UInt32 {
     switch fontStyle {
         case .defaultStyle:
             return getDefaultStyle(ch);
@@ -262,8 +260,7 @@ func changeFont(_ str:String, fontStyle:MTFontStyle) -> String {
     let codes = Array(str)
     for i in 0..<str.count {
         let ch = codes[i]
-        var unicode = styleCharacter(ch, fontStyle: fontStyle);
-        unicode = NSSwapHostIntToLittle(unicode)
+        let unicode = styleCharacter(ch, fontStyle: fontStyle);
         let charStr = String(UnicodeScalar(unicode)!)
         retval.append(charStr)
     }
@@ -271,10 +268,10 @@ func changeFont(_ str:String, fontStyle:MTFontStyle) -> String {
 }
 
 func getBboxDetails(_ bbox:CGRect, ascent:inout CGFloat, descent:inout CGFloat) {
-    ascent = max(0, CGRectGetMaxY(bbox) - 0)
+    ascent = max(0, bbox.maxY - 0)
     
     // Descent is how much the line goes below the origin. However if the line is all above the origin, then descent can't be negative.
-    descent = max(0, 0 - CGRectGetMinY(bbox))
+    descent = max(0, 0 - bbox.minY)
 }
 
 // MARK: - MTTypesetter
@@ -535,7 +532,7 @@ class MTTypesetter {
 
             subscriptShiftDown = fmax(subscriptShiftDown, mathTable.subscriptShiftDown);
             subscriptShiftDown = fmax(subscriptShiftDown, _subscript.ascent - mathTable.subscriptTopMax);
-            _subscript.position = CGPointMake(currentPosition.x, currentPosition.y - subscriptShiftDown);
+            _subscript.position = CGPoint(x: currentPosition.x, y: currentPosition.y - subscriptShiftDown);
             displayAtoms.append(_subscript)
             currentPosition.x += _subscript.width + mathTable.spaceAfterScript;
             return;
@@ -546,7 +543,7 @@ class MTTypesetter {
         superScriptShiftUp = fmax(superScriptShiftUp, superScript.descent + mathTable.superscriptBottomMin);
 
         if atom.subScript == nil {
-            superScript.position = CGPointMake(currentPosition.x, currentPosition.y + superScriptShiftUp);
+            superScript.position = CGPoint(x: currentPosition.x, y: currentPosition.y + superScriptShiftUp);
             displayAtoms.append(superScript)
             currentPosition.x += superScript.width + mathTable.spaceAfterScript;
             return;
@@ -563,9 +560,9 @@ class MTTypesetter {
                 subscriptShiftDown -= superscriptBottomDelta;
             }
         }
-        superScript.position = CGPointMake(currentPosition.x + delta, currentPosition.y + superScriptShiftUp);
+        superScript.position = CGPoint(x: currentPosition.x + delta, y: currentPosition.y + superScriptShiftUp);
         displayAtoms.append(superScript)
-        ssubscript.position = CGPointMake(currentPosition.x, currentPosition.y - subscriptShiftDown);
+        ssubscript.position = CGPoint(x: currentPosition.x, y: currentPosition.y - subscriptShiftDown);
         displayAtoms.append(ssubscript)
         currentPosition.x += max(superScript.width + delta, ssubscript.width) + mathTable.spaceAfterScript;
     }
@@ -820,27 +817,21 @@ class MTTypesetter {
     
     // MARK: - Glyphs
     
-    func findGlyph(_ glyph:CGGlyph, withHeight height:CGFloat, glyphAscent:inout CGFloat, glyphDescent:inout CGFloat, glyphWidth:inout CGFloat) -> CGGlyph {
+    func findGlyph(_ glyph:UInt16, withHeight height:CGFloat, glyphAscent:inout CGFloat, glyphDescent:inout CGFloat, glyphWidth:inout CGFloat) -> UInt16 {
         let variants = styleFont.mathTable!.getVerticalVariantsForGlyph(glyph)
         let numVariants = variants.count;
-        var glyphs = [CGGlyph]()// numVariants)
+        var glyphs = [UInt16]()// numVariants)
         glyphs.reserveCapacity(numVariants)
         for i in 0 ..< numVariants {
             let glyph = variants[i]!.uint16Value
             glyphs.append(glyph)
         }
         
-        var bboxes = [CGRect](repeating: CGRect.zero, count: numVariants)
-        var advances = [CGSize](repeating: CGSize.zero, count: numVariants)
-        
-        // Get the bounds for these glyphs
-        CTFontGetBoundingRectsForGlyphs(styleFont.ctFont, .horizontal, glyphs, &bboxes, numVariants)
-        CTFontGetAdvancesForGlyphs(styleFont.ctFont, .horizontal, glyphs, &advances, numVariants);
         var ascent=CGFloat(0), descent=CGFloat(0), width=CGFloat(0)
         for i in 0..<numVariants {
-            let bounds = bboxes[i]
-            width = advances[i].width;
-            getBboxDetails(bounds, ascent: &ascent, descent: &descent);
+            let metrics = styleFont.metrics(of: glyphs[i])
+            width = metrics.advance;
+            getBboxDetails(metrics.bounds, ascent: &ascent, descent: &descent);
             
             if (ascent + descent >= height) {
                 glyphAscent = ascent;
@@ -857,7 +848,7 @@ class MTTypesetter {
     
     static let maximumConstructedGlyphHeightInEms = CGFloat(64)
 
-    func constructGlyph(_ glyph:CGGlyph, withHeight requestedGlyphHeight:CGFloat) -> MTGlyphConstructionDisplay? {
+    func constructGlyph(_ glyph:UInt16, withHeight requestedGlyphHeight:CGFloat) -> MTGlyphConstructionDisplay? {
         guard requestedGlyphHeight.isFinite else {
             return nil
         }
@@ -866,11 +857,10 @@ class MTTypesetter {
         if parts.count == 0 {
             return nil
         }
-        var glyphs = [NSNumber](), offsets = [NSNumber]()
+        var glyphs = [UInt16](), offsets = [CGFloat]()
         var height:CGFloat=0
         self.constructGlyphWithParts(parts, glyphHeight:glyphHeight, glyphs:&glyphs, offsets:&offsets, height:&height)
-        var first = glyphs[0].uint16Value
-        let width = CTFontGetAdvancesForGlyphs(styleFont.ctFont, .horizontal, &first, nil, 1);
+        let width = styleFont.metrics(of: glyphs[0]).advance;
         let display = MTGlyphConstructionDisplay(withGlyphs: glyphs, offsets: offsets, font: styleFont)
         display.width = width;
         display.ascent = height;
@@ -878,11 +868,11 @@ class MTTypesetter {
         return display;
     }
     
-    func constructGlyphWithParts(_ parts:[GlyphPart], glyphHeight:CGFloat, glyphs:inout [NSNumber], offsets:inout [NSNumber], height:inout CGFloat) {
+    func constructGlyphWithParts(_ parts:[GlyphPart], glyphHeight:CGFloat, glyphs:inout [UInt16], offsets:inout [CGFloat], height:inout CGFloat) {
         // Loop forever until the glyph height is valid
         for numExtenders in 0..<Int.max {
-            var glyphsRv = [NSNumber]()
-            var offsetsRv = [NSNumber]()
+            var glyphsRv = [UInt16]()
+            var offsetsRv = [CGFloat]()
             
             var prev:GlyphPart? = nil;
             let minDistance = styleFont.mathTable!.minConnectorOverlap;
@@ -896,7 +886,7 @@ class MTTypesetter {
                 }
                 // add the extender num extender times
                 for _ in 0 ..< repeats {
-                    glyphsRv.append(NSNumber(value: part.glyph)) // addObject:[NSNumber numberWithShort:part.glyph])
+                    glyphsRv.append(part.glyph)
                     if prev != nil {
                         let maxOverlap = min(prev!.endConnectorLength, part.startConnectorLength);
                         // the minimum amount we can add to the offset
@@ -907,7 +897,7 @@ class MTTypesetter {
                         maxDelta = min(maxDelta, maxOffsetDelta - minOffsetDelta);
                         minOffset = minOffset + minOffsetDelta;
                     }
-                    offsetsRv.append(NSNumber(floatLiteral: minOffset))  // addObject:[NSNumber numberWithFloat:minOffset])
+                    offsetsRv.append(CGFloat(Float(minOffset)))
                     prev = part
                 }
             }
@@ -930,9 +920,8 @@ class MTTypesetter {
                 let deltaIncrease = Float(delta) / Float(glyphsRv.count - 1)
                 var lastOffset = CGFloat(0)
                 for i in 0..<offsetsRv.count {
-                    let offset = offsetsRv[i].floatValue + Float(i)*deltaIncrease;
-                    offsetsRv[i] = NSNumber(value:offset)
-                    lastOffset = CGFloat(offset)
+                    lastOffset = CGFloat(Float(offsetsRv[i]) + Float(i)*deltaIncrease)
+                    offsetsRv[i] = lastOffset
                 }
                 // we are done
                 glyphs = glyphsRv
@@ -943,25 +932,8 @@ class MTTypesetter {
         }
     }
     
-    func findGlyphForCharacterAtIndex(_ index:String.Index, inString str:String) -> CGGlyph {
-        // Get the character at index taking into account UTF-32 characters
-        var chars = Array(str[index].utf16)
-
-        // Get the glyph from the font
-        var glyph = [CGGlyph](repeating: CGGlyph.zero, count: chars.count)
-        let found = CTFontGetGlyphsForCharacters(styleFont.ctFont, &chars, &glyph, chars.count)
-        if !found {
-            // Try fallback font if available
-            if let fallbackFont = styleFont.fallbackFont {
-                let fallbackFound = CTFontGetGlyphsForCharacters(fallbackFont, &chars, &glyph, chars.count)
-                if fallbackFound {
-                    return glyph[0]
-                }
-            }
-            // the font did not contain a glyph for our character, so we just return 0 (notdef)
-            return 0
-        }
-        return glyph[0]
+    func findGlyphForCharacterAtIndex(_ index:String.Index, inString str:String) -> UInt16 {
+        styleFont.typeface.glyph(for: str[index])
     }
     
     // MARK: - Large Operators
@@ -988,15 +960,14 @@ class MTTypesetter {
             delta = styleFont.mathTable!.getItalicCorrection(glyph)
 
             // vertically center
-            let bbox = CTFontGetBoundingRectsForGlyphs(styleFont.ctFont, .horizontal, &glyph, nil, 1);
-            let width = CTFontGetAdvancesForGlyphs(styleFont.ctFont, .horizontal, &glyph, nil, 1);
+            let metrics = styleFont.metrics(of: glyph)
             var ascent=CGFloat(0), descent=CGFloat(0)
-            getBboxDetails(bbox, ascent: &ascent, descent: &descent)
+            getBboxDetails(metrics.bounds, ascent: &ascent, descent: &descent)
             let shiftDown = 0.5*(ascent - descent) - styleFont.mathTable!.axisHeight;
             let glyphDisplay = MTGlyphDisplay(withGlpyh: glyph, range: op.indexRange, font: styleFont)
             glyphDisplay.ascent = ascent;
             glyphDisplay.descent = descent;
-            glyphDisplay.width = width;
+            glyphDisplay.width = metrics.advance;
             if (op.subScript != nil) && !limits {
                 // Remove italic correction from the width of the glyph if
                 // there is a subscript and limits is not set.
@@ -1193,7 +1164,7 @@ class MTTypesetter {
     }
     
     // The distance the accent must be moved from the beginning.
-    func getSkew(_ accent: MTAccent?, accenteeWidth width:CGFloat, accentGlyph:CGGlyph) -> CGFloat {
+    func getSkew(_ accent: MTAccent?, accenteeWidth width:CGFloat, accentGlyph:UInt16) -> CGFloat {
         guard let accent = accent else { return 0 }
         if accent.nucleus.isEmpty {
             // No accent
@@ -1214,11 +1185,11 @@ class MTTypesetter {
     }
     
     // Find the largest horizontal variant if exists, with width less than max width.
-    func findVariantGlyph(_ glyph:CGGlyph, withMaxWidth maxWidth:CGFloat, maxWidth glyphAscent:inout CGFloat, glyphDescent:inout CGFloat, glyphWidth:inout CGFloat, glyphMinY:inout CGFloat) -> CGGlyph {
+    func findVariantGlyph(_ glyph:UInt16, withMaxWidth maxWidth:CGFloat, maxWidth glyphAscent:inout CGFloat, glyphDescent:inout CGFloat, glyphWidth:inout CGFloat, glyphMinY:inout CGFloat) -> UInt16 {
         let variants = styleFont.mathTable!.getHorizontalVariantsForGlyph(glyph)
         let numVariants = variants.count
         assert(numVariants > 0, "A glyph is always it's own variant, so number of variants should be > 0");
-        var glyphs = [CGGlyph]() // [numVariants)
+        var glyphs = [UInt16]() // [numVariants)
         glyphs.reserveCapacity(numVariants)
         for i in 0 ..< numVariants {
             let glyph = variants[i]!.uint16Value
@@ -1226,21 +1197,17 @@ class MTTypesetter {
         }
 
         var curGlyph = glyphs[0]  // if no other glyph is found, we'll return the first one.
-        var bboxes = [CGRect](repeating: CGRect.zero, count: numVariants) // [numVariants)
-        var advances = [CGSize](repeating: CGSize.zero, count:numVariants)
-        // Get the bounds for these glyphs
-        CTFontGetBoundingRectsForGlyphs(styleFont.ctFont, .horizontal, &glyphs, &bboxes, numVariants);
-        CTFontGetAdvancesForGlyphs(styleFont.ctFont, .horizontal, &glyphs, &advances, numVariants);
         for i in 0..<numVariants {
-            let bounds = bboxes[i]
+            let metrics = styleFont.metrics(of: glyphs[i])
+            let bounds = metrics.bounds
             var ascent=CGFloat(0), descent=CGFloat(0)
-            let width = CGRectGetMaxX(bounds);
+            let width = bounds.maxX;
             getBboxDetails(bounds, ascent: &ascent, descent: &descent);
 
             if (width > maxWidth) {
                 if (i == 0) {
                     // glyph dimensions are not yet set
-                    glyphWidth = advances[i].width;
+                    glyphWidth = metrics.advance;
                     glyphAscent = ascent;
                     glyphDescent = descent;
                     glyphMinY = bounds.minY;
@@ -1248,7 +1215,7 @@ class MTTypesetter {
                 return curGlyph;
             } else {
                 curGlyph = glyphs[i]
-                glyphWidth = advances[i].width;
+                glyphWidth = metrics.advance;
                 glyphAscent = ascent;
                 glyphDescent = descent;
                 glyphMinY = bounds.minY;
@@ -1371,7 +1338,7 @@ class MTTypesetter {
             return emptyDisplay
         }
 
-        var accentGlyph: CGGlyph
+        var accentGlyph: UInt16
         let isArrowAccent = getArrowAccentGlyphName(accent) != nil
         let isWideAccent = getWideAccentGlyphName(accent) != nil
 
@@ -1422,17 +1389,13 @@ class MTTypesetter {
             let variants = mathTable.getHorizontalVariantsForGlyph(accentGlyph)
             if variants.count > 1, let variantNum = variants[1] {
                 // Use the first variant (.h1) which has proper width
-                accentGlyph = CGGlyph(variantNum.uint16Value)
-                var glyph = accentGlyph
-                var advances = CGSize.zero
-                CTFontGetAdvancesForGlyphs(styleFont.ctFont, .horizontal, &glyph, &advances, 1)
-                glyphWidth = advances.width
+                accentGlyph = variantNum.uint16Value
+                let metrics = styleFont.metrics(of: accentGlyph)
+                glyphWidth = metrics.advance
                 // Recalculate ascent and descent for the variant glyph
-                var boundingRects = CGRect.zero
-                CTFontGetBoundingRectsForGlyphs(styleFont.ctFont, .horizontal, &glyph, &boundingRects, 1)
-                glyphMinY = boundingRects.minY
-                glyphAscent = boundingRects.maxY
-                glyphDescent = -boundingRects.minY
+                glyphMinY = metrics.bounds.minY
+                glyphAscent = metrics.bounds.maxY
+                glyphDescent = -metrics.bounds.minY
             }
         }
 
@@ -1460,7 +1423,7 @@ class MTTypesetter {
         accentGlyphDisplay.ascent = glyphAscent;
         accentGlyphDisplay.descent = glyphDescent;
         accentGlyphDisplay.width = displayWidth;
-        accentGlyphDisplay.position = CGPointMake(skew, height);
+        accentGlyphDisplay.position = CGPoint(x: skew, y: height);
 
         var finalAccentee = accentee
         if self.isSingleCharAccentee(accent) && (accent.subScript != nil || accent.superScript != nil) {
@@ -1577,7 +1540,7 @@ class MTTypesetter {
             }
             // If col.range is invalid or has zero length, skip it - don't update rowRange
 
-            col.position = CGPointMake(cellPos, 0);
+            col.position = CGPoint(x: cellPos, y: 0);
             columnStart += colWidth + table!.interColumnSpacing * styleFont.mathTable!.muUnit;
         }
 
@@ -1605,7 +1568,7 @@ class MTTypesetter {
         var first = true
         for row in rows {
             if first {
-                row.position = CGPointZero;
+                row.position = .zero;
                 ascent += row.ascent;
                 first = false;
             } else {
@@ -1616,7 +1579,7 @@ class MTTypesetter {
                 }
                 // We are going down so we decrease the y value.
                 currPos -= skip;
-                row.position = CGPointMake(0, currPos);
+                row.position = CGPoint(x: 0, y: currPos);
             }
             prevRowDescent = row.descent;
         }
@@ -1628,7 +1591,7 @@ class MTTypesetter {
         let shiftDown = 0.5*(ascent - descent) - styleFont.mathTable!.axisHeight;
 
         for row in rows {
-            row.position = CGPointMake(row.position.x, row.position.y - shiftDown);
+            row.position = CGPoint(x: row.position.x, y: row.position.y - shiftDown);
         }
     }
 }

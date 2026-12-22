@@ -1,3 +1,4 @@
+import Colors
 import AppKit
 import ChatHistoryModel
 import ColorPalette
@@ -16,7 +17,7 @@ extension ChatHistoryMediaModeTests {
         func media(_ id: Int64, _ resource: TelegramMediaResource, _ mime: String) -> TelegramMediaFile {
             makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), resource: resource, mimeType: mime, size: nil, attributes: [])
         }
-        let icons: [(String, NSColor)] = [(NSImage.addTemplateName, .systemBlue), (NSImage.bookmarksTemplateName, .systemRed), (NSImage.actionTemplateName, .systemOrange), (NSImage.goRightTemplateName, .systemYellow), (NSImage.refreshTemplateName, .systemPurple)]
+        let icons: [(String, PlatformColor)] = [(NSImage.addTemplateName, PlatformColor(.systemBlue)), (NSImage.bookmarksTemplateName, PlatformColor(.systemRed)), (NSImage.actionTemplateName, PlatformColor(.systemOrange)), (NSImage.goRightTemplateName, PlatformColor(.systemYellow)), (NSImage.refreshTemplateName, PlatformColor(.systemPurple))]
         return AvailableReactions(hash: 1, reactions: ["👍", "❤", "🔥", "😁", "🎉"].enumerated().map { i, emoji in
             let base = Int64(9_100_000 + i * 10), f = { media(base + $0, LocalFileMediaResource(fileId: base + $0), "image/webp") }, ic = { media(base + $0, LocalBundleResource(name: icons[i].0, ext: "", color: icons[i].1), "bundle/jpeg") }
             return AvailableReactions.Reaction(isEnabled: true, isPremium: false, value: .builtin(emoji), title: emoji, staticIcon: ic(0), appearAnimation: f(1), selectAnimation: ic(2), activateAnimation: f(3), effectAnimation: f(4), aroundAnimation: nil, centerAnimation: nil)

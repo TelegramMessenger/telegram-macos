@@ -350,11 +350,13 @@ class Measure:
 
 
 def document_usage(texts, names):
+    components = set(names)
+    calls = re.compile(r"(?<![.\w])([A-Z][A-Za-z0-9]*)\s*[({]")
+    declarations = re.compile(r"^component ([A-Z][A-Za-z0-9]*)\b", re.M)
     usage = collections.Counter()
     for text in texts:
-        for name in names:
-            if re.search(r"(?<![.\w])" + re.escape(name) + r"\s*[({]", text) and not re.search(r"^component " + re.escape(name) + r"\b", text, re.M):
-                usage[name] += 1
+        used = components.intersection(calls.findall(text))
+        usage.update(used.difference(declarations.findall(text)))
     return usage
 
 

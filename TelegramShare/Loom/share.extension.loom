@@ -12,6 +12,7 @@ state selectedPeerIds = []
 state threadIds = [:]
 state accountMenuOpen = false
 state ready = false
+state submitting = false
 state appearFade = false
 
 state accountsData = ["primary": "", "avatar": "", "title": "", "accounts": []] from shareExtension.accounts()
@@ -157,7 +158,8 @@ on activateRow(rowId) {
 }
 
 on sendTapped() {
-    if canSend() {
+    if canSend() && !submitting {
+        submitting = true
         shareExtension.send(selectedPeerIds, threadIds, comment)
     }
 }

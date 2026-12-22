@@ -1,4 +1,4 @@
-import InlineStickerLayer
+import InlineStickerLayer; import PlatformServices
 import FeatureNavigation
 import Cocoa
 import AppAnalytics
@@ -135,20 +135,24 @@ public final class BrowserStateContext {
         }
     }
 
-    public static func checkKey(_ event: NSEvent) -> NSEvent? {
-        guard event.modifierFlags.contains(.command) else { return event }
+    public static func checkKey(_ event: PlatformInputEvent) -> PlatformInputEvent? {
+        guard event.modifiers.contains(.command) else { return event }
         let keyCodes: [KeyboardKey] = [.Escape, .Zero, .One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine]
         var invoked = false
-        for value in accountHolder.with({ $0.values }) where value.browser?.window == event.window {
-            if event.keyCode == KeyboardKey.W.rawValue {
+        for value in accountHolder.with({ $0.values }) where value.browser?.window === event.hostWindow {
+            if isCloseTabKey(event) {
                 value.browser?.closeTab()
                 invoked = true
-            } else if keyCodes.contains(where: { $0.rawValue == event.keyCode }) {
-                event.window?.sendEvent(event)
+            } else if keyCodes.contains(where: { $0.rawValue == event.keyPress }) {
+                (event as? NSEvent).map { $0.window?.sendEvent($0) }
                 invoked = true
             }
         }
         return invoked ? nil : event
+    }
+
+    static func isCloseTabKey(_ event: PlatformInputEvent) -> Bool {
+        event.characters?.lowercased() == "w"
     }
 
     public private(set) var browser: WebappBrowserController? = nil

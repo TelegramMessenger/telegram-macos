@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 enum AIDuckStyle: String {
     case blue
@@ -229,7 +228,7 @@ enum AIDuckPlanner {
 
 enum AIDuckFacing {
     static let hysteresis: CGFloat = 40
-    static let turnDuration: CFTimeInterval = 0.25
+    static let turnDuration: TimeInterval = 0.25
 
     static func mirrored(x: CGFloat, midX: CGFloat, current: Bool, settled: Bool) -> Bool {
         if settled {

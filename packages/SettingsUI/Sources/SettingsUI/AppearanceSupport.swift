@@ -1,8 +1,8 @@
 import FeatureNavigation
-import Cocoa
+import Foundation; import CoreGraphics
 import InputDataUI
 import LoomUI
-import LoomAppKit; import Colors; import ColorEquality
+import Colors
 import TelegramCore
 import ThemeSettings
 import ColorPalette
@@ -28,7 +28,7 @@ private func settingsPeerColorsLabelColors(peer: Peer?, context: any AccountCont
 }
 
 func peerNameColorFields(_ colors: PeerNameColors.Colors) -> [String: Value] {
-    func hex(_ color: NSColor?) -> Value {
+    func hex(_ color: PlatformColor?) -> Value {
         color.map { .string(LoomColorHex.clampedSRGB($0, omittingOpaqueAlpha: true)) } ?? .null
     }
     return ["main": hex(colors.main), "secondary": hex(colors.secondary), "tertiary": hex(colors.tertiary)]
@@ -172,12 +172,12 @@ extension ThemePaletteSettings {
 }
 
 enum AccentTint {
-    static func hex(_ color: NSColor) -> Value {
+    static func hex(_ color: PlatformColor) -> Value {
         .string(LoomColorHex.clampedSRGB(color, omittingOpaqueAlpha: true))
     }
 
-    static func components(_ color: NSColor) -> Value {
-        let rgb = color.usingColorSpaceName(.deviceRGB)!
+    static func components(_ color: PlatformColor) -> Value {
+        let rgb = color.sRGB
         return .list([.double(Double(rgb.redComponent)), .double(Double(rgb.greenComponent)), .double(Double(rgb.blueComponent))])
     }
 
@@ -187,14 +187,14 @@ enum AccentTint {
         return messages ? PaletteAccentColor(colors.accent, tints) : PaletteAccentColor(first, colors.bubbleBackground_outgoing)
     }
 
-    private static func color(_ value: Value) -> NSColor? {
+    private static func color(_ value: Value) -> PlatformColor? {
         let rgb = (value.asList ?? []).compactMap(\.asDouble).map { max(0, min($0, 1)) }
         guard rgb.count == 3 else { return nil }
-        return NSColor(deviceRed: CGFloat(rgb[0]), green: CGFloat(rgb[1]), blue: CGFloat(rgb[2]), alpha: 1)
+        return PlatformColor(red: CGFloat(rgb[0]), green: CGFloat(rgb[1]), blue: CGFloat(rgb[2]), alpha: 1)
     }
 }
 
-public final class AppearanceThemeDraft {
+public final class AppearanceThemeDraft: LoomBoundLibrary {
     private let context: any AccountContextProtocol
     private let cloud: TelegramTheme
     private let original: TelegramPresentationTheme?
@@ -204,32 +204,34 @@ public final class AppearanceThemeDraft {
     private let fallback = theme.withUpdatedChatMode(true).withUpdatedBackgroundSize(NSMakeSize(350, 350))
     private var prepared: TelegramPresentationTheme?
     private var pattern: CGImage?
+    private let environment: LoomUIEnvironment?, preview: AppearanceDrawnPreview?
 
-    init(context: any AccountContextProtocol, cloud: TelegramTheme, editing: TelegramPresentationTheme? = nil) {
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let cloud: TelegramTheme = arguments.native("theme") else { return nil }
         self.context = context
         self.cloud = cloud
-        self.original = editing
-        self.prepared = editing
+        self.original = arguments.native("initial")
+        self.prepared = original
+        self.environment = arguments.environment
+        self.preview = SettingsHooks.shared.makeThemeChatPreview(context, original != nil)
+        if arguments.id == "appearance.edittheme", original == nil { return nil }
     }
 
-    func configuration() -> LoomScreenConfiguration {
-        let preview = SettingsHooks.shared.makeThemeChatPreview(context, false)
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        guard original == nil else { return bindEditor(&screen) }
         let images = LoomChainedImageSource(.prefix(prefix + "pattern:"), fallback: (context as? LoomUIContextProviding)?.loomImages, forwardsInlineMedia: false) { [weak self] _, _, _, _, update in
             update(self?.pattern, false)
             return nil
         }
-        return LoomScreenConfiguration(media: { [prefix] element, _ in
-            guard element.style.image.hasPrefix(prefix) else { return nil }
-            return preview?.makeControl()
-        }, images: images, configure: { [self] controller in
-            guard let screen = (controller as? LoomScreenModal)?.screen else { return }
-            _ = screen.hostObject("theme.draft") { self }
-            screen.onPublish = { [weak self] value in
-                guard let self, case let .list(fields) = value, fields.count == 2, case let .bool(bubbled) = fields[0] else { return }
-                let presentation = (self.prepared ?? self.fallback).withUpdatedChatMode(bubbled)
-                preview?.update(messages: settingsPreviewMessages(fields[1]), bubbled: bubbled, presentation: presentation)
-            }
-        })
+        (screen.images, screen.media) = (images, { [prefix, preview] element, _ in element.style.image.hasPrefix(prefix) ? preview?.makeControl() : nil })
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        guard original == nil else { return }
+        screen.onPublish = { [weak self] value in
+            guard let self, case let .list(fields) = value, fields.count == 2, case let .bool(bubbled) = fields[0] else { return }
+            preview?.update(messages: settingsPreviewMessages(fields[1]), bubbled: bubbled, presentation: (prepared ?? fallback).withUpdatedChatMode(bubbled))
+        }
     }
 
     public static func observe(_ call: LoomCall, emit: @escaping (Value) -> Void) -> () -> Void {
@@ -274,12 +276,12 @@ public final class AppearanceThemeDraft {
         let wallpaper: Value
         pattern = nil
         switch value.withUpdatedChatMode(true).controllerBackgroundMode {
-        case let .color(color): wallpaper = ["colors": [.int(Int(color.rgb))]]
+        case let .color(color): wallpaper = ["colors": [.int(Int(PlatformColor(color).rgb))]]
         case let .gradient(colors, rotation):
-            wallpaper = ["colors": .list(colors.map { .int(Int($0.rgb)) }), "rotation": rotation.map { .int(Int($0)) } ?? .null]
+            wallpaper = ["colors": .list(colors.map { .int(Int(PlatformColor($0).rgb)) }), "rotation": rotation.map { .int(Int($0)) } ?? .null]
         case let .background(image, intensity, colors, rotation):
-            pattern = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-            wallpaper = ["colors": colors.map { .list($0.map { .int(Int($0.rgb)) }) } ?? .null, "hasPattern": .bool(pattern != nil),
+            pattern = image.cgImage
+            wallpaper = ["colors": colors.map { .list($0.map { .int(Int(PlatformColor($0).rgb)) }) } ?? .null, "hasPattern": .bool(pattern != nil),
                          "rotation": rotation.map { .int(Int($0)) } ?? .null, "intensity": intensity.map { .int(Int($0)) } ?? .null]
         case .plain, .tiled: wallpaper = .record([:])
         }
@@ -290,8 +292,8 @@ public final class AppearanceThemeDraft {
 }
 
 extension AppearanceThemeDraft {
-    func editor(_ environment: LoomUIEnvironment) -> LoomScreenConfiguration {
-        let preview = SettingsHooks.shared.makeThemeChatPreview(context, true)
+    private func bindEditor(_ screen: inout LoomScreenConfiguration) {
+        guard let environment else { return }
         var shown: Int?
         func rows(_ element: Element) -> AppearanceDrawnPreview? {
             guard element.style.image.hasPrefix("editThemePreview:"), let prepared, let preview else { return nil }
@@ -302,7 +304,7 @@ extension AppearanceThemeDraft {
             return preview
         }
         let resolver = environment.resolver
-        let live = LoomUIEnvironment(overrides: resolver.directory, signer: resolver.signer, requireSignatures: resolver.requireSignatures, overrideTrust: resolver.overrideTrust) { [weak self] in
+        screen.environment = LoomUIEnvironment(overrides: resolver.directory, signer: resolver.signer, requireSignatures: resolver.requireSignatures, overrideTrust: resolver.overrideTrust) { [weak self] in
             var ui = environment.refresh()
             ui.theme.wallpaperProvider = { [weak self] in
                 let mode = self?.prepared.map { settingsWallpaperMode($0.controllerBackgroundMode, plain: $0.colors.background.cgColor) ?? .color($0.colors.background.cgColor) }
@@ -310,12 +312,11 @@ extension AppearanceThemeDraft {
             }
             return ui
         }
-        return LoomScreenConfiguration(environment: live, media: { element, _ in rows(element)?.makeControl() }, mediaMeasure: { element, width in
+        screen.media = { element, _ in rows(element)?.makeControl() }
+        screen.mediaMeasure = { element, width in
             guard width.isFinite, width > 0, let preview = rows(element) else { return nil }
             return CGSize(width: width, height: preview.height(width: width))
-        }, configure: { [self] controller in
-            _ = (controller as? LoomScreenModal)?.screen.hostObject("theme.draft") { self }
-        })
+        }
     }
 
     public static func choosePalette(_ call: LoomCall) {
@@ -371,12 +372,12 @@ extension AppearanceThemeDraft {
 func settingsWallpaperMode(_ mode: TableBackgroundMode, plain: CGColor) -> LoomWallpaperMode? {
     switch mode {
     case let .color(color):
-        return .color(color.cgColor)
+        return .color(color)
     case let .gradient(colors, rotation):
-        return .gradient(colors.map(\.cgColor), rotation: CGFloat(rotation ?? 0))
+        return .gradient(colors, rotation: CGFloat(rotation ?? 0))
     case let .background(image, intensity, colors, rotation):
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        return .pattern(cgImage, size: image.size, colors: (colors ?? []).map(\.cgColor), intensity: CGFloat(intensity ?? 50), rotation: CGFloat(rotation ?? 0))
+        guard let cgImage = image.cgImage else { return nil }
+        return .pattern(cgImage, size: image.size, colors: colors ?? [], intensity: CGFloat(intensity ?? 50), rotation: CGFloat(rotation ?? 0))
     case .plain:
         return .color(plain)
     case .tiled:

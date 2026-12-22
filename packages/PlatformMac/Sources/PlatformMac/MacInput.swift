@@ -1,17 +1,47 @@
 import AppKit
+import IOKit.hidsystem
+import MacKeyboardLayout
+import PlatformMacSystem
 import PlatformServices
 
 extension NSEvent: PlatformInputEvent {
+    public var kind: PlatformEventKind { eventKinds[type] ?? .other }
+    public var hostWindow: PlatformWindow? { window }
+    public var keyPress: UInt16? { type == .keyDown || type == .keyUp ? keyCode : nil }
     public var modifiers: PlatformModifierFlags {
         PlatformModifierFlags(rawValue: modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue)
+    }
+    public var scrollPhase: PlatformScrollPhase { type == .scrollWheel ? PlatformScrollPhase(phase) : .none }
+    public var momentumScrollPhase: PlatformScrollPhase { type == .scrollWheel ? PlatformScrollPhase(momentumPhase) : .none }
+}
+
+private let eventKinds: [NSEvent.EventType: PlatformEventKind] = [
+    .leftMouseDown: .mouseDown, .leftMouseDragged: .mouseDragged, .leftMouseUp: .mouseUp, .rightMouseDown: .rightMouseDown,
+    .rightMouseDragged: .rightMouseDragged, .rightMouseUp: .rightMouseUp, .otherMouseDown: .otherMouseDown, .otherMouseDragged: .otherMouseDragged, .otherMouseUp: .otherMouseUp, .mouseMoved: .mouseMoved, .mouseEntered: .mouseEntered,
+    .mouseExited: .mouseExited, .pressure: .pressure, .scrollWheel: .scroll, .swipe: .swipe, .keyDown: .keyDown, .keyUp: .keyUp, .flagsChanged: .modifiersChanged
+]
+
+public extension NSEvent.EventType {
+    init?(_ kind: PlatformEventKind) {
+        guard let type = eventKinds.first(where: { $0.value == kind })?.key else { return nil }
+        self = type
+    }
+}
+
+public extension PlatformScrollPhase {
+    init(_ phase: NSEvent.Phase) {
+        switch phase {
+        case []: self = .none
+        case .mayBegin: self = .mayBegin
+        case .began: self = .began
+        case .ended: self = .ended
+        case .cancelled: self = .cancelled
+        default: self = .active
+        }
     }
 }
 
 public extension PlatformInput {
-    func scrollingDeltaY(for event: PlatformInputEvent) -> CGFloat {
-        (event as? NSEvent)?.scrollingDeltaY ?? 0
-    }
-
     var nativeEvent: NSEvent? { currentEvent as? NSEvent }
 
     func monitorLocal(matching mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> NSEvent?) -> PlatformObservation? {
@@ -29,7 +59,23 @@ public extension PlatformInput {
 }
 
 extension MacApplication {
+    var keyboardLanguages: [String] { MacSystem.keyboardLanguages() }
+    var keyboardLanguage: String? { MacSystem.keyboardLanguage() }
+    var keyboardSelectionDidChange: Notification.Name { NSTextInputContext.keyboardSelectionDidChangeNotification }
+    var idleTime: TimeInterval { MacSystem.idleTime() }
+    var interactionIdleTime: TimeInterval {
+        let kinds: [CGEventType] = [.scrollWheel, .leftMouseDown, .leftMouseDragged, .rightMouseDown, .otherMouseDragged, .keyDown]
+        return kinds.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .greatestFiniteMagnitude
+    }
+
     var currentEvent: PlatformInputEvent? { NSApp?.currentEvent }
+
+    func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? {
+        NSEvent.EventType(kind).flatMap {
+            NSEvent.mouseEvent(with: $0, location: point, modifierFlags: [], timestamp: PlatformClock.now, windowNumber: window.windowNumber,
+                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+    }
 
     func postEvent(_ event: PlatformInputEvent, atStart: Bool) {
         if let native = event as? NSEvent { NSApp?.postEvent(native, atStart: atStart) }
@@ -43,6 +89,21 @@ extension MacApplication {
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? {
         let token = NSEvent.addGlobalMonitorForEvents(matching: .init(rawValue: .init(mask))) { handler($0) }
         return token.map(EventMonitor.init)
+    }
+
+    func latinCharacter(forKeyCode keyCode: UInt16) -> String? { MacLatinCharacter(keyCode) }
+
+    var hasMonitoringPermission: Bool {
+        guard #available(macOS 10.15, *) else { return AXIsProcessTrusted() }
+        return IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+    }
+
+    func requestMonitoringPermission() {
+        if #available(macOS 10.15, *) {
+            DispatchQueue.global(qos: .userInitiated).async { _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) }
+        } else {
+            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        }
     }
 }
 

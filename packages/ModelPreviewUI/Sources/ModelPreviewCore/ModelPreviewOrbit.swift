@@ -1,5 +1,4 @@
 import Foundation
-import simd
 
 public struct ModelPreviewOrbit: Equatable {
     public static let defaultYaw: Float = .pi / 5
@@ -56,7 +55,8 @@ public struct ModelPreviewOrbit: Equatable {
     }
 
     public var up: SIMD3<Float> {
-        return simd_normalize(simd_cross(direction, right))
+        let sinPitch = sin(pitch)
+        return SIMD3<Float>(-sinPitch * sin(yaw), cos(pitch), -sinPitch * cos(yaw))
     }
 
     public var zoomFactor: Float {
@@ -91,8 +91,9 @@ public struct ModelPreviewOrbit: Equatable {
         target -= right * dx * unitsPerPoint
         target -= up * dy * unitsPerPoint
         let limit = radius * 3
-        if simd_length(target) > limit {
-            target = simd_normalize(target) * limit
+        let length = hypot(target.x, hypot(target.y, target.z))
+        if length > limit {
+            target = target / length * limit
         }
     }
 

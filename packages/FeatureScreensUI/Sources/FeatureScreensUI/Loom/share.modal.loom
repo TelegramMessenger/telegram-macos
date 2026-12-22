@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.ShareHost"
 meta typeFocus = "search"
 meta autoFocus = false
 meta presentation = "modal"

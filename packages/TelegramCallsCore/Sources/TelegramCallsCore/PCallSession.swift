@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import InAppSettings
@@ -894,7 +894,7 @@ public class PCallSession {
         self.disableVideo(clearScreenCaptureSource: true)
     }
 
-    private weak var captureSelectWindow: NSWindow?
+    private weak var captureSelectWindow: PlatformWindow?
     
     public func toggleScreenCapture() -> ScreenCaptureLaunchError? {
         if !self.isScreenCapture {

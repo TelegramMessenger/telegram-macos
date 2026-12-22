@@ -4,6 +4,7 @@ meta ready = "data"
 meta widthState = "width"
 meta navigationTitleState = "navTitle"
 meta navigationStatusState = "navStatus"
+requires account, peerId
 
 import peers
 import time

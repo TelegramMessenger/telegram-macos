@@ -1,10 +1,15 @@
+requires account
 import "./plugin.parts.loom"
 title "Plugins.Details"
 meta analytics = "settings.plugins.details"
+meta presentation = "modal"
+meta width = 420
+meta height = 560
+meta closeButton = true
 
 state plugins = []
 state journal = []
-state journalLabels = ["allowed": "", "denied": ""]
+state journalLabels = [:]
 state journalLimit = 10
 state selectedID = ""
 state busy = false

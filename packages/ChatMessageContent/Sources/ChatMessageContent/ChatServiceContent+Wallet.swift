@@ -1,6 +1,6 @@
+import Foundation
 import InputDataUI
 import ChatCore
-import Cocoa
 import TelegramCore
 import Postbox
 import CurrencyFormat
@@ -23,7 +23,7 @@ extension ChatServiceContent {
             guard let text = ChatServicePresentation.text("walletRequest", [
                 "flags": .int(Int(flags)), "dapp": dappName.map(Value.string) ?? .null
             ]) else { return }
-            let _ = composer.append(string: text, color: grayTextColor, font: NSFont.normal(theme.fontSize))
+            let _ = composer.append(string: text, color: grayTextColor, font: LoomFont.normal(theme.fontSize))
             let servicePeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(777000))
             let messageId = message.id
             if #available(macOS 10.15, *), messageId.namespace == Namespaces.Message.Cloud, messageId.peerId == servicePeerId, message.author?.id == servicePeerId, isIncoming {
@@ -50,18 +50,18 @@ extension ChatServiceContent {
                 "provider": onrampProviderName.map(Value.string) ?? .null, "comment": comment.map(Value.string) ?? .null
             ])
             guard let text = plan?["text"]?.asString, let name = plan?["name"]?.asString else { return }
-            let _ = composer.append(string: text, color: grayTextColor, font: NSFont.normal(theme.fontSize))
+            let _ = composer.append(string: text, color: grayTextColor, font: LoomFont.normal(theme.fontSize))
             if let conversationPeer {
                 linkPeer(conversationPeer.id, range: composer.string.nsstring.range(of: peerName))
             }
             let amountRange = composer.string.nsstring.range(of: amountText, options: .backwards)
             if amountRange.location != NSNotFound {
-                composer.setFont(NSFont.medium(theme.fontSize), range: amountRange)
+                composer.setFont(LoomFont.medium(theme.fontSize), range: amountRange)
             }
             if let provider = plan?["provider"]?.asString {
                 let providerRange = composer.string.nsstring.range(of: provider, options: .backwards)
                 if providerRange.location != NSNotFound {
-                    composer.setFont(NSFont.medium(theme.fontSize), range: providerRange)
+                    composer.setFont(LoomFont.medium(theme.fontSize), range: providerRange)
                 }
             }
             let fiatText: String?

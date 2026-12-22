@@ -18,6 +18,8 @@ func recordingClock(total) {
     return hours > 0 ? str(hours) + ":" + clock : clock
 }
 
+func recordingTimerValue(clock, elapsed) = floor(((clock.duration ?? 0) + (clock.running == true ? elapsed / 1000 : 0)) * 100 + 0.0001)
+
 func recordingTimerText(centiseconds) = recordingClock(floor(centiseconds / 100)) + "," + recordingTwoDigits(floor(centiseconds % 100))
 
 component ChatInputRecordingPart(key, st) {

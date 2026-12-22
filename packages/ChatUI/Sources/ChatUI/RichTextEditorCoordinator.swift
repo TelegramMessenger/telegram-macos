@@ -1,8 +1,6 @@
-import Cocoa
 import AppAnalytics
-import LoomAppKit; import Colors; import FoundationUtils
+import PlatformServices; import Colors; import FoundationUtils
 import SwiftSignalKit
-import UniformTypeIdentifiers
 import TelegramCore
 import Postbox
 import RichTextEditorViews
@@ -30,32 +28,28 @@ extension LoomView: @retroactive MediaGroupSliderSelectionProviding {
 
 @available(macOS 12, *)
 final class RichTextEditorCoordinator {
-    static var cellHighlightColor: NSColor { presentation.colors.accent.withAlphaComponent(0.2) }
+    static var cellHighlightColor: PlatformColor { presentation.colors.accent.withAlphaComponent(0.2) }
 
-    static func menuIcon(_ resource: TelegramThemeImage) -> NSImage { TelegramThemeHooks.shared.image(resource) }
+    static func menuIcon(_ resource: TelegramThemeImage) -> LoomImage { TelegramThemeHooks.shared.image(resource) }
 
     static func presentEmojiPicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: EmojiFileCache,
                                    in view: LoomView, element id: String, analyticsContext: AnalyticsContext) -> LoomPopoverHandle? {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        guard let emojis = ChatInputAppActions.makeEmojiPickerObserved(context, analyticsContext: origin, sendAnimatedEmoji: { [weak editor] sticker, _, _, _, _ in
+        guard let emojis = LoomScreens.controller("entertainment.emojies", context: context, state: ["input": true, "ignorePremium": true, "glassSurface": true]) as? LoomScreenController else { return nil }
+        emojis.analyticsContext = origin
+        emojis.onResult = { [weak editor, weak emojis] result in
             guard let editor else { return }
             let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
-            let analyticsPresentation = current.beginPresentation()
-            defer { analyticsPresentation.end() }
-            let file = sticker.file._parse()
-            cache.files["\(file.fileId.id)"] = file
+            let presentation = current.beginPresentation()
+            defer { presentation.end() }
             editor.makeEditorFirstResponder()
-            editor.insertEmoji(id: "\(file.fileId.id)", altText: file.customEmojiText ?? file.stickerText)
-        }, sendEmoji: { [weak editor] emoji, _ in
-            guard let editor else { return }
-            let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
-            let analyticsPresentation = current.beginPresentation()
-            defer { analyticsPresentation.end() }
-            editor.makeEditorFirstResponder()
-            editor.insertText(emoji)
-        }) else { return nil }
+            if case let .record(record) = result, let file = emojis?.stickerFiles.file(record["file"]?.text ?? "") {
+                cache.files["\(file.fileId.id)"] = file
+                editor.insertEmoji(id: "\(file.fileId.id)", altText: file.customEmojiText ?? file.stickerText)
+            } else if let text = result.asString { editor.insertText(text) }
+        }
         return LoomPopovers.show(emojis, in: view, element: id)
     }
 
@@ -73,11 +67,21 @@ final class RichTextEditorCoordinator {
         }))
     }
 
-    private static func presentOpenPanel(for window: NSWindow, context: any AccountContextProtocol, origin: AnalyticsContext,
-                                         contentTypes: [UTType]? = [.image, .movie], allowsMultipleSelection: Bool,
+    private static let videoExtensions: Set<String> = [
+        "mp4", "mov", "m4v", "avi", "mkv", "webm", "qt", "moov",
+        "mpeg", "mpg", "mpe", "m1v", "m2v", "3gp", "3g2", "ts",
+        "mts", "m2ts", "asf", "dv", "dif", "ogv", "flv", "wmv", "vob"
+    ]
+
+    private static func isVideoURL(_ url: URL) -> Bool {
+        videoExtensions.contains(url.pathExtension.lowercased()) || MIMEType(url.path).hasPrefix("video/")
+    }
+
+    private static func presentOpenPanel(for window: AnyObject, context: any AccountContextProtocol, origin: AnalyticsContext,
+                                         contentTypes: [String]? = ["public.image", "public.movie"], allowsMultipleSelection: Bool,
                                          completion: @escaping ([URL], AnalyticsContext) -> Void) {
         let request = PlatformOpenPanelRequest(canChooseDirectories: false, allowsMultipleSelection: allowsMultipleSelection,
-                                               allowedContentTypeIdentifiers: contentTypes?.map { $0.identifier })
+                                               allowedContentTypeIdentifiers: contentTypes)
         var shown: PlatformPanel?
         var sheetPresentation: AnalyticsPresentation?
         Platform.current.filePanels.open(request, host: .sheet(window: window), willPresent: { panel in
@@ -105,7 +109,7 @@ final class RichTextEditorCoordinator {
             guard !urls.isEmpty else { return }
             if urls.count == 1 {
                 let url = urls[0]
-                let isVideo = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) ?? false
+                let isVideo = isVideoURL(url)
                 let media: Signal<(Media, String), NoError>
                 if isVideo {
                     media = generateMedia(path: url.path, context: context)
@@ -175,15 +179,15 @@ final class RichTextEditorCoordinator {
         }
     }
 
-    private static func mediaContentSize(media: Media, width: CGFloat) -> NSSize {
+    private static func mediaContentSize(media: Media, width: CGFloat) -> CGSize {
         if let file = media as? TelegramMediaFile, file.isVideo,
            let dimensions = file.dimensions?.size, dimensions.width > 0, dimensions.height > 0 {
-            return NSMakeSize(width, floor(width * dimensions.height / dimensions.width))
+            return CGSize(width: width, height: floor(width * dimensions.height / dimensions.width))
         } else if media is TelegramMediaMap {
-            return NSMakeSize(width, floor(width * (120.0 / 320.0)))
+            return CGSize(width: width, height: floor(width * (120.0 / 320.0)))
         } else if let image = media as? TelegramMediaImage,
                   let dimensions = image.representations.last?.dimensions.size, dimensions.width > 0, dimensions.height > 0 {
-            return NSMakeSize(width, floor(width * dimensions.height / dimensions.width))
+            return CGSize(width: width, height: floor(width * dimensions.height / dimensions.width))
         } else {
             return ChatLayoutUtils.contentSize(for: media, with: width)
         }
@@ -204,11 +208,11 @@ final class RichTextEditorCoordinator {
     }
 
     static func installMediaTiles(on editor: RichTextEditorView, context: any AccountContextProtocol, allowsBlank: Bool,
-                                  media: @escaping (String) -> Media?, teardownOtherMedia: ((NSView) -> Void)? = nil) {
+                                  media: @escaping (String) -> Media?, teardownOtherMedia: ((PlatformHost) -> Void)? = nil) {
         var mountedMedia: [ObjectIdentifier: ChatLoomAttachmentPreview] = [:]
 
         func mount(_ media: Media, size: CGSize, spoiler: Bool, context: any AccountContextProtocol,
-                   parameters: ChatMediaLayoutParameters? = nil) -> NSView? {
+                   parameters: ChatMediaLayoutParameters? = nil) -> LoomView? {
             guard let preview = ChatLoomAttachmentPreview(context: context, allowsBlank: allowsBlank) else { return nil }
             mountedMedia[ObjectIdentifier(preview.view)] = preview
             preview.update(media: media, size: size, parameters: parameters, spoiler: spoiler)
@@ -243,7 +247,7 @@ final class RichTextEditorCoordinator {
             }
             guard messages.count == ids.count, !messages.isEmpty else { return [] }
             let grouped = GroupedLayout(messages, type: .photoOrVideo)
-            grouped.measure(NSMakeSize(width, min(width, 320)), spacing: 2)
+            grouped.measure(CGSize(width: width, height: min(width, 320)), spacing: 2)
             return (0 ..< grouped.count).map { grouped.frame(at: $0) }
         }
         editor.registerMediaGroupTileProvider { [weak context] id, spoiler, size in
@@ -268,7 +272,7 @@ final class RichTextEditorCoordinator {
         }
         guard !medias.isEmpty else { return nil }
         if height <= 0 { height = 240 }
-        let size = NSMakeSize(width, height)
+        let size = CGSize(width: width, height: height)
         let reused = ArticleSlides.of(existingView) == nil ? nil : existingView
         guard let view = reused ?? ArticleSlides.make(frame: CGRect(origin: .zero, size: size)), let slides = ArticleSlides.of(view) else { return nil }
         let previousIndex = slides.currentMedia?.index
@@ -294,7 +298,7 @@ final class RichTextEditorCoordinator {
         return view
     }
 
-    static func presentEditorContextMenu(_ editor: RichTextEditorView, media: EditorMediaContext?, hasSelection: Bool, event: NSEvent, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
+    static func presentEditorContextMenu(_ editor: RichTextEditorView, media: EditorMediaContext?, hasSelection: Bool, event: PlatformInputEvent, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
@@ -358,7 +362,7 @@ final class RichTextEditorCoordinator {
             "insertBelow": { editor.insertTableRowBelow() },
             "insertLeft": { editor.insertTableColumnLeft() },
             "insertRight": { editor.insertTableColumnRight() },
-            "highlight": { editor.setTableCellHighlight(hl) },
+            "highlight": { editor.setTableCellHighlight(hl.nsColor) },
             "removeHighlight": { editor.removeTableCellHighlight() },
             "alignLeft": { editor.setTableColumnAlignment(.left) },
             "alignCenter": { editor.setTableColumnAlignment(.center) },
@@ -482,17 +486,19 @@ final class RichTextEditorCoordinator {
     static func presentButtonEditor(_ editor: RichTextEditorView, button: ButtonRef, isBlockPill: Bool,
                                     showsDelete: Bool = true,
                                     context: any AccountContextProtocol, completion: @escaping (ButtonRef?) -> Void) {
-        guard let controller = RichTextButtonEditorModalController(context: context, button: button, isBlockPill: isBlockPill, showsDelete: showsDelete, completion: { [weak editor] updated in
+        let fields = ChatRichTextButtonDraft.fields(button, block: isBlockPill, delete: showsDelete)
+        LoomScreens.open("chat.rich_editor.inline_button", context: context, state: fields, native: [
+            "media": { element, _ in RichTextButtonPreview.control(element, button: button) } as LoomNativeControlFactory,
+            "mediaMeasure": { element, width in RichTextButtonPreview.parse(element.style.image) == nil ? nil : CGSize(width: width, height: 32) } as LoomNativeControlMeasure
+        ]) { [weak editor] result in
+            let updated = ChatRichTextButtonDraft.applying(result, to: button)
             completion(updated)
-            if updated != nil {
-                editor?.makeEditorFirstResponder()
-            }
-        }) else { return }
-        LoomScreens.present(controller, for: context.window)
+            if updated != nil { editor?.makeEditorFirstResponder() }
+        }
     }
 
     static func presentMediaTileMenu(_ editor: RichTextEditorView, context ctx: MediaControlsContext,
-                                     tileIndex: Int, event: NSEvent?, accountContext context: any AccountContextProtocol,
+                                     tileIndex: Int, event: PlatformInputEvent?, accountContext context: any AccountContextProtocol,
                                      cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
@@ -528,7 +534,7 @@ final class RichTextEditorCoordinator {
                 }
             }
         ])
-        if let event = event ?? Platform.current.input.nativeEvent {
+        if let event = event ?? Platform.current.input.currentEvent {
             LoomMenuHost.present(items, event: event, for: editor.view)
         }
     }

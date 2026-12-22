@@ -7,7 +7,7 @@ import LoomUI
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors
 import InputView
 @testable import ChatDrawnRows
 @testable import ChatUI
@@ -165,7 +165,7 @@ final class ChatLoomDrawnRichTextTests: XCTestCase {
         let inlineBtn = InstantPageBlock.paragraph(.concat([.plain("Open "), .textButton(InstantPageButton(text: label, action: .url("https://telegram.org"), color: nil))]))
         for btnBlocks in [[btnRow], [inlineBtn], [.details(title: .plain("More"), blocks: [btnRow, inlineBtn], expanded: true)]] as [[InstantPageBlock]] {
             let labels = texts(try XCTUnwrap(content(btnBlocks))).filter { $0.0.label.string.hasSuffix(" Buy") }
-            XCTAssertTrue(!labels.isEmpty && labels.allSatisfy { $0.0.emojis.count == 1 && $0.0.label.firstColor == NSColor.clear })
+            XCTAssertTrue(!labels.isEmpty && labels.allSatisfy { $0.0.emojis.count == 1 && $0.0.label.firstColor == PlatformColor.clear.cgColor })
         }
     }
 

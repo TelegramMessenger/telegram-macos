@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -9,7 +9,7 @@ import TelegramContext
 import TelegramCore
 import TelegramMediaResources
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomUI; import FoundationUtils; import Colors
 import ChatModeTypes
 
 public final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReactionsRow {
@@ -18,7 +18,7 @@ public final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatR
         public let updated: ChatResizableSpans
         public let timeout: Int32
         public let start: Double
-        public let color: NSColor
+        public let color: PlatformColor
     }
 
     public let map: TelegramMediaMap
@@ -92,9 +92,9 @@ public final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatR
     public var liveUpdatedFrame: CGRect? { geometry.updated }
     public var liveTimerFrame: CGRect? { geometry.timer }
 
-    public var positionFlags: CACornerMask? {
+    public var positionFlags: PlatformCorners? {
         guard fullFilled else { return nil }
-        return headerForward == nil && reply == nil ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        return headerForward == nil && reply == nil ? .all : .bottom
     }
 
     public override var forwardHeight: CGFloat {
@@ -143,7 +143,7 @@ public final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatR
         return super.makeSize(width, oldWidth: oldWidth)
     }
 
-    public var bubbleMask: (CGImage, NSEdgeInsets) {
+    public var bubbleMask: (CGImage, PlatformEdgeInsets) {
         messageBubbleMaskImage(incoming: leading, neighbors: neighbors)
     }
 

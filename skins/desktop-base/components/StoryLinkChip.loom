@@ -1,0 +1,6 @@
+component StoryLinkChip(title, width, height) {
+    ZStack(alignment: .center) {
+        Rect().fill("#000000c7").cornerRadius(height * 0.35).frame(width: width, height: height)
+        Text(title).font(size: height * 0.44, weight: .medium).color("#ffffff").lineLimit(1).frame(maxWidth: width - height * 0.7)
+    }.frame(width: width, height: height)
+}

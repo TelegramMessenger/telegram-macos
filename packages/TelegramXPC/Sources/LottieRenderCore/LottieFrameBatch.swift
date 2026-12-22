@@ -5,6 +5,8 @@ public struct LottieFrameBatch {
     private let frameBytes: Int
 
     public var byteCount: Int { frameBytes * Int(count) }
+    package var frameCount: Int { Int(count) }
+    package var frameByteCount: Int { frameBytes }
 
     public init?(frame: Int32, count: Int32, step: Int32, width: Int32, height: Int32, bytesPerRow: Int32) {
         typealias Limits = LottieRenderLimits
@@ -20,9 +22,12 @@ public struct LottieFrameBatch {
         self.frameBytes = bytes
     }
 
+    package func fits(start: Int32, end: Int32) -> Bool {
+        start >= 0 && frame >= start && end <= LottieRenderLimits.maximumFrameIndex && frame + (count - 1) * step <= end
+    }
+
     public func render(start: Int32, end: Int32, draw: (Int32, Int) -> Bool) -> Int32 {
-        guard start >= 0, frame >= start, end <= LottieRenderLimits.maximumFrameIndex,
-              frame + (count - 1) * step <= end else { return 0 }
+        guard fits(start: start, end: end) else { return 0 }
         for index in 0 ..< count {
             guard draw(frame + index * step, Int(index) * frameBytes) else { return 0 }
         }

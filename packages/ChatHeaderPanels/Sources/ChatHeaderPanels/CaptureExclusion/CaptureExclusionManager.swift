@@ -1,6 +1,5 @@
 import AppKit
 import CaptureRegions
-import ObjcUtils
 
 public final class CaptureExclusionManager {
 
@@ -104,11 +103,11 @@ public final class CaptureExclusionManager {
             break
         case let .apply(rect):
             DispatchQueue.main.async {
-                setWindowCaptureExclusion(window, CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height), true)
+                window.setCaptureExclusion(CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height))
             }
         case .clear:
             DispatchQueue.main.async {
-                setWindowCaptureExclusion(window, .zero, false)
+                window.setCaptureExclusion(nil)
             }
         }
     }

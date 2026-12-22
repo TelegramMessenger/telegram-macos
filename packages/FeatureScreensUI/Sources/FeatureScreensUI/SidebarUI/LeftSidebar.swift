@@ -1,4 +1,5 @@
-import QuartzCore
+import LoomAppKit
+import Foundation
 import FeatureNavigation
 import InAppSettings
 import InputDataUI
@@ -11,7 +12,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 final class LeftSidebarSession {
     weak var environment: SidebarUIEnvironment?
@@ -187,7 +188,7 @@ public final class LeftSidebar {
         disposable.dispose()
         folderDrop?.exit()
     }
-    private func folderDropAppearance(_ id: String, view: LoomView, snapshots: () -> [CGImage?]) -> SidebarFolderDropAppearance? {
+    private func folderDropAppearance(_ id: String, view: LoomView, snapshots: () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance? {
         if dropWidth != view.bounds.width {
             dropWidth = view.bounds.width
             dropArtwork.removeAll()
@@ -213,10 +214,9 @@ public final class LeftSidebar {
         ]))
         guard value != pushed else { return }
         pushed = value
-        CATransaction.begin()
-        CATransaction.setDisableActions(!animated)
-        _ = controller.handle("update", [value])
-        view?.updateNow()
-        CATransaction.commit()
+        withoutLayerActions(unless: animated) {
+            _ = controller.handle("update", [value])
+            view?.updateNow()
+        }
     }
 }

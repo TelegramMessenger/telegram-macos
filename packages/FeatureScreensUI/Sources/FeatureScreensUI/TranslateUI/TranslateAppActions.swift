@@ -59,10 +59,8 @@ enum TranslateAnalytics {
 }
 
 extension AnalyticsContext {
-    func makeFeatureModal(_ screen: LoomScreenController, _ interactions: ModalInteractions?, _ size: NSSize) -> LoomScreenModal {
-        let modal = LoomScreenModal(screen, modalInteractions: interactions, size: size)
+    func apply(to screen: LoomScreenController) {
         screen.analyticsContext = self
-        modal.analyticsContext = self
-        return modal
+        screen.hostModal?.analyticsContext = self
     }
 }
