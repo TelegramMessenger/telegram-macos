@@ -57,9 +57,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@zweeltow](https://github.com/zweeltow) | 50 | Contributor | 1 | 1 | – |
 | 21 | [@sozidatel](https://github.com/sozidatel) | 50 | Contributor | 5 | 0 | – |
 | 22 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
-| 23 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
-| 24 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 25 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 25 | Newcomer | 1 | 0 | – |
+| 23 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 28 | Newcomer | 2 | 0 | – |
+| 24 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
+| 25 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 26 | [@kesha1225](https://github.com/kesha1225) | 23 | Newcomer | 3 | 0 | – |
 | 27 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 28 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
