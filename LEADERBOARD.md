@@ -120,3 +120,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 83 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
 | 84 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
 | 85 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 3 | Newcomer | 1 | 0 | – |
+| 86 | [@sashcheka](https://github.com/sashcheka) | 3 | Newcomer | 1 | 0 | – |
