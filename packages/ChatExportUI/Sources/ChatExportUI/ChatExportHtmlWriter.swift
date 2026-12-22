@@ -78,6 +78,7 @@ final class ChatExportHtmlWriter {
     private var handle: FileHandle?
 
     private var lastAuthorId: PeerId?
+    private var lastViaBot: String?
     private var lastTimestamp: Int32 = 0
     private var lastDayKey: String = ""
 
@@ -218,6 +219,7 @@ final class ChatExportHtmlWriter {
 
         let joined = message.authorId != nil
             && message.authorId == lastAuthorId
+            && message.viaBot == lastViaBot
             && (message.timestamp - lastTimestamp) < 15 * 60
 
         var avatarHtml = ""
@@ -288,6 +290,7 @@ final class ChatExportHtmlWriter {
         ]))
 
         lastAuthorId = message.authorId
+        lastViaBot = message.viaBot
         lastTimestamp = message.timestamp
         messagesInCurrentPage += 1
     }
@@ -452,6 +455,12 @@ final class ChatExportHtmlWriter {
         return ["todo_list": ["title": title, "answers": items.map { ["text": $0.text, "completed": $0.completed] as [String: Any] }] as [String: Any]]
     }
 
+    static func unsupportedJSON(title: String, status: String?) -> [String: Any] {
+        var object: [String: Any] = ["media_type": "unsupported", "title": title]
+        if let status { object["status"] = status }
+        return object
+    }
+
     static func textEntitiesJSON(text: String, entities: [MessageTextEntity]) -> [[String: Any]] {
         var runs: [[String: Any]] = []
         for (piece, active) in entitySegments(text: text, entities: entities) {
@@ -493,7 +502,7 @@ final class ChatExportHtmlWriter {
                 object["type"] = "mention"
             case let .TextMention(peerId):
                 object["type"] = "mention_name"
-                object["user_id"] = peerId.toInt64()
+                object["user_id"] = chatExportPeerId(peerId)
             case .Hashtag:
                 object["type"] = "hashtag"
             case .BotCommand:

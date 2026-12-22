@@ -138,6 +138,46 @@ func chatExportMessageId(_ id: MessageId, in peerId: PeerId) -> Int32 {
     return id.peerId == peerId ? id.id : -id.id
 }
 
+func chatExportPeerId(_ peerId: PeerId) -> Int64 {
+    return peerId.id._internalGetInt64Value()
+}
+
+func chatExportPlaceholder(_ media: Media) -> ExportMediaRender {
+    switch media {
+    case let dice as TelegramMediaDice:
+        return .unsupported(title: dice.emoji, status: dice.value.map { "Value: \($0)" })
+    case let invoice as TelegramMediaInvoice:
+        return .unsupported(title: invoice.title, status: invoice.description)
+    case let paid as TelegramMediaPaidContent:
+        return .unsupported(title: "Paid media", status: "Items: \(paid.extendedMedia.count), Stars: \(paid.amount)")
+    case is TelegramMediaStory:
+        return .unsupported(title: "Story", status: nil)
+    case let giveaway as TelegramMediaGiveaway:
+        return .unsupported(title: "Giveaway", status: "Winners: \(giveaway.quantity)")
+    case let results as TelegramMediaGiveawayResults:
+        return .unsupported(title: "Giveaway results", status: "Winners: \(results.winnersCount)")
+    case let game as TelegramMediaGame:
+        return .unsupported(title: game.title, status: game.description)
+    case is TelegramMediaWidget:
+        return .unsupported(title: "Widget", status: nil)
+    case is TelegramMediaLiveStream:
+        return .unsupported(title: "Live stream", status: nil)
+    case is TelegramMediaExpiredContent:
+        return .unsupported(title: "Expired media", status: nil)
+    default:
+        return .unsupported(title: "Unsupported media", status: nil)
+    }
+}
+
+func chatExportViaBot(_ attributes: [MessageAttribute], peers: SimpleDictionary<PeerId, Peer>) -> String? {
+    let peerId = attributes.compactMap { ($0 as? InlineBotMessageAttribute)?.peerId }.first
+    return peerId.flatMap { peers[$0]?.addressName }
+}
+
+func chatExportSignature(_ attributes: [MessageAttribute]) -> String? {
+    return attributes.compactMap { ($0 as? AuthorSignatureMessageAttribute)?.signature }.first
+}
+
 private func chatExportSkipsMessage(_ message: Message) -> Bool {
     if message.containsSecretMedia || message.isCopyProtected() {
         return true
@@ -580,7 +620,7 @@ final class ChatExportRun {
         let media = buildMedia(message, colorIndex: colorIndex)
         let replyPeerId = chatExportReplyPeerId(replyTo, in: message.id.peerId)
 
-        let model = ExportMessageModel(id: exportId(message), timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex, initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyTo.map { chatExportMessageId($0, in: replyPeerId ?? peerId) }, replyToPeerId: replyPeerId, viaBot: nil, editedSuffix: editedSuffix, media: media, reactions: reactions, signature: nil, avatarSrc: authorAvatarSrc(authorPeer))
+        let model = ExportMessageModel(id: exportId(message), timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex, initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyTo.map { chatExportMessageId($0, in: replyPeerId ?? peerId) }, replyToPeerId: replyPeerId, viaBot: chatExportViaBot(message.attributes, peers: message.peers), editedSuffix: editedSuffix, media: media, reactions: reactions, signature: chatExportSignature(message.attributes), avatarSrc: authorAvatarSrc(authorPeer))
         if format.includesHtml {
             try writer.appendMessage(model)
         }
@@ -624,10 +664,8 @@ final class ChatExportRun {
                     }
                     result.append(.webpage(siteName: content.websiteName, title: content.title, text: content.text, url: content.url, photo: photoSrc, accent: webpageAccentHex(colorIndex)))
                 }
-            } else if let dice = media as? TelegramMediaDice {
-                result.append(.unsupported(title: dice.emoji, status: dice.value.map { "Value: \($0)" }))
-            } else if let invoice = media as? TelegramMediaInvoice {
-                result.append(.unsupported(title: invoice.title, status: invoice.description))
+            } else {
+                result.append(chatExportPlaceholder(media))
             }
         }
         return result
@@ -929,16 +967,22 @@ final class ChatExportRun {
         object["date_unixtime"] = "\(message.timestamp)"
         object["from"] = model.authorName
         if let authorId = model.authorId {
-            object["from_id"] = authorId.toInt64()
+            object["from_id"] = chatExportPeerId(authorId)
         }
         if let forwarded = model.forwardedFrom {
             object["forwarded_from"] = forwarded
+        }
+        if let viaBot = model.viaBot {
+            object["via_bot"] = viaBot
+        }
+        if let signature = model.signature {
+            object["signature"] = signature
         }
         if let replyToId = model.replyToId {
             object["reply_to_message_id"] = Int(replyToId)
         }
         if let replyToPeerId = model.replyToPeerId {
-            object["reply_to_peer_id"] = replyToPeerId.toInt64()
+            object["reply_to_peer_id"] = chatExportPeerId(replyToPeerId)
         }
         if model.editedSuffix != nil {
             object["edited"] = true
@@ -1044,8 +1088,8 @@ final class ChatExportRun {
             if let url = url { web["url"] = url }
             if let photo = prefixed(photo) { web["photo"] = photo }
             return web.isEmpty ? [:] : ["webpage": web]
-        case .unsupported:
-            return [:]
+        case let .unsupported(title, status):
+            return ChatExportHtmlWriter.unsupportedJSON(title: title, status: status)
         }
     }
 
@@ -1357,7 +1401,7 @@ private final class FullExportRun {
                     menu.append(ExportMenuItem(title: "Personal information", counter: nil, href: "personal_information.html"))
                 }
                 let personal: [String: Any] = [
-                    "user_id": context.account.peerId.toInt64(),
+                    "user_id": chatExportPeerId(context.account.peerId),
                     "first_name": info.user?.firstName ?? "",
                     "last_name": info.user?.lastName ?? "",
                     "phone_number": (info.user?.phone).flatMap { $0.isEmpty ? nil : "+\($0)" } ?? "",
@@ -1778,7 +1822,7 @@ private final class FullExportRun {
                     continue
                 }
                 let title = peer.displayTitle
-                result.append(ChatEntry(peerId: id, peer: peer, title: title, typeLabel: categorized.label, jsonType: categorized.jsonType, bareId: id.toInt64(), colorIndex: colorIndexFor(id), initials: initialsFor(title)))
+                result.append(ChatEntry(peerId: id, peer: peer, title: title, typeLabel: categorized.label, jsonType: categorized.jsonType, bareId: chatExportPeerId(id), colorIndex: colorIndexFor(id), initials: initialsFor(title)))
             }
             return result
         }
