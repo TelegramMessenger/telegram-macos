@@ -9,6 +9,18 @@ test "browse requests the next page for saved and shared tracks" {
     expectCall("messages.loadAudio", args: ["music", false])
 }
 
+test "a track without a title or file name keeps its performer and original id" {
+    set(browse: ["saved": [], "savedLoading": false, "shared": [
+        ["id": "demo", "resource": "audio.demo", "performer": "Victor Tran", "duration": 92]
+    ]])
+    expect(element("demo").text == "Untitled 01:32 • Victor Tran")
+    tap("demo_preview")
+    expectCall("ui.publish", args: ["demo"])
+    tap("demo")
+    expectCall("ui.done", args: [["track": "demo"]], count: headed ? 1 : 0)
+    expect(headed || picks == ["demo"])
+}
+
 test "search requests its own page and ignores stale results" {
     scenario("search")
     set(source: "music", query: "new")
