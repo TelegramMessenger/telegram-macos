@@ -36,3 +36,12 @@ test "a failed save gives the button back with the error" {
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "a name over 128 characters shakes the field and is not saved" {
+    set(data: ["ready": true, "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "slug": "studio"])
+    handle("change", args: ["data"])
+    handle("primary")
+    expectCall("account.updateTheme", count: 0)
+    expectCall("ui.shake", args: ["input_title"], count: 1)
+    expect(operation == "")
+}
