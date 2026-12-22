@@ -22,7 +22,7 @@ def registry(data):
                 raise ValueError(f"{name}: invalid allowedValues for {key}")
         variants = entry.get("allowedValues", {}).get("variant", [])
         for parameter in entry.get("parameters", []):
-            if parameter.split("=")[0].strip() == "variant" and "=" in parameter:
+            if parameter.split("=")[0].split(":")[0].strip() == "variant" and "=" in parameter:
                 default = parameter.split("=", 1)[1].strip().strip('"').lstrip(".")
                 if default not in variants:
                     raise ValueError(f"{name}: invalid default variant {default}")
