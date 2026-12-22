@@ -54,9 +54,9 @@ component CalendarCell(day) {
     let image = (calendar.previews ?? [:])[str(day.date)] ?? ""
     let a11yValue = join(filter([day.today ? l10n("Date.Today") : "", selected || inRange(day) ? l10n("VoiceOver.Common.Selected") : ""], value => value != ""), ", ")
     CalendarDayCell(number: str(day.number), label: day.title, value: a11yValue, enabled: day.enabled, selected: selected, inRange: inRange(day), today: day.today, preview: image)
-        .disabled(!day.enabled || busy == "clearing")
+        .disabled(!day.enabled || busy != "")
         .id("day." + str(day.number))
-        .onTap { if day.enabled && busy != "clearing" { emit("pickDay", day.date, false) } }
+        .onTap { if day.enabled && busy == "" { emit("pickDay", day.date, false) } }
 }
 
 component CalendarWeek(week, width) {
@@ -350,7 +350,7 @@ on rangeDrag(x, y, dx, dy, began, extend) {
 }
 
 on pickDay(date, extend) {
-    if !showHeader && (!allowed(date) || busy != "") { return }
+    if busy != "" || (!showHeader && !allowed(date)) { return }
     if selecting && !showHeader {
         emit("historyRange", date, date, extend)
     } else if selecting {
