@@ -21,12 +21,15 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
     ],
     targets: [
+        .target(name: "ImageBoxBlur"),
+        .testTarget(name: "ImageBoxBlurTests", dependencies: ["ImageBoxBlur"]),
         .target(name: "VideoThumbnailTiming"),
         .testTarget(name: "VideoThumbnailTimingTests", dependencies: ["VideoThumbnailTiming"]),
     ] + (portableOnly ? [] : [
         .target(
             name: "TelegramMediaImages",
             dependencies: [
+                "ImageBoxBlur",
                 "VideoThumbnailTiming",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),

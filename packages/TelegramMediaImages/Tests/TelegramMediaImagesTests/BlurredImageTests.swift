@@ -37,14 +37,6 @@ final class BlurredImageTests: XCTestCase {
         }
     }
 
-    func testBoxBlurPassAveragesWithEdgeExtension() {
-        let row: [UInt8] = [0, 0, 0, 0, 30, 30, 30, 30, 90, 90, 90, 90]
-        let blurred = boxBlurPass(row, width: 3, height: 1, rowBytes: 12, boxSize: 3)
-        XCTAssertEqual(Array(blurred[0 ..< 4]), [10, 10, 10, 10])
-        XCTAssertEqual(Array(blurred[4 ..< 8]), [40, 40, 40, 40])
-        XCTAssertEqual(Array(blurred[8 ..< 12]), [70, 70, 70, 70])
-    }
-
     func testImagesWithoutFourBytePixelsAreRejected() {
         let context = CGContext(data: nil, width: 6, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
         context.setFillColor(gray: 0.5, alpha: 1)

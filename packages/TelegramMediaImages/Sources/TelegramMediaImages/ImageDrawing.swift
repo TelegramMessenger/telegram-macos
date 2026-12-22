@@ -1,3 +1,4 @@
+import ImageBoxBlur
 import ImageDecodeXPC
 import CoreServices; import Foundation; import LoomCore
 import SwiftSignalKit
@@ -51,7 +52,7 @@ public func blurredImage(_ image: CGImage, radius: CGFloat, iterations: Int = 3)
         return nil
     }
     
-    if image.size.width <= 0.0 || image.size.height <= 0 || radius <= 0 {
+    if image.width <= 0 || image.height <= 0 || radius <= 0 {
         return image
     }
     
@@ -102,49 +103,13 @@ func portableBoxBlurredImage(_ image: CGImage, colorSpace: CGColorSpace, boxSize
     }
     var pixels = [UInt8](data.prefix(rowBytes * height))
     for _ in 0 ..< iterations {
-        pixels = boxBlurPass(pixels, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize)
+        guard let next = boxBlurPass(pixels, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize) else { return nil }
+        pixels = next
     }
     guard let provider = CGDataProvider(data: Data(pixels) as CFData) else {
         return nil
     }
     return CGImage(width: width, height: height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: 32, bytesPerRow: rowBytes, space: colorSpace, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent)
-}
-
-func boxBlurPass(_ pixels: [UInt8], width: Int, height: Int, rowBytes: Int, boxSize: Int) -> [UInt8] {
-    let half = boxSize / 2
-    var rowSums = [UInt32](repeating: 0, count: width * height * 4)
-    for y in 0 ..< height {
-        let row = y * rowBytes
-        for channel in 0 ..< 4 {
-            var sum: UInt32 = 0
-            for offset in -half ... half {
-                sum += UInt32(pixels[row + min(max(offset, 0), width - 1) * 4 + channel])
-            }
-            for x in 0 ..< width {
-                rowSums[(y * width + x) * 4 + channel] = sum
-                let leaving = min(max(x - half, 0), width - 1)
-                let entering = min(x + half + 1, width - 1)
-                sum = sum - UInt32(pixels[row + leaving * 4 + channel]) + UInt32(pixels[row + entering * 4 + channel])
-            }
-        }
-    }
-    let divisor = UInt64(boxSize) * UInt64(boxSize)
-    var output = pixels
-    for x in 0 ..< width {
-        for channel in 0 ..< 4 {
-            var sum: UInt64 = 0
-            for offset in -half ... half {
-                sum += UInt64(rowSums[(min(max(offset, 0), height - 1) * width + x) * 4 + channel])
-            }
-            for y in 0 ..< height {
-                output[y * rowBytes + x * 4 + channel] = UInt8((sum + divisor / 2) / divisor)
-                let leaving = min(max(y - half, 0), height - 1)
-                let entering = min(y + half + 1, height - 1)
-                sum = sum - UInt64(rowSums[(leaving * width + x) * 4 + channel]) + UInt64(rowSums[(entering * width + x) * 4 + channel])
-            }
-        }
-    }
-    return output
 }
 
 public func prepareTextAttachments(_ attachments: [FileWrapper]) -> Signal<[URL], NoError> {
