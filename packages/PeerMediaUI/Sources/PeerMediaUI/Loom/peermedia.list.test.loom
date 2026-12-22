@@ -212,6 +212,17 @@ test "file action icons switch on download state without changing row hit target
     expectCall("media.cancel", count: 1)
 }
 
+test "a downloaded file that may not be saved has no download icon" {
+    set(data: [...data, "rows": [
+        ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "local", "complete": true, "fileProtected": true, "bytes": 2048, "postedAt": 1704067200]
+    ]])
+    expect(!element("finder_doc").exists && !element("fileAction_doc").exists)
+    set(data: [...data, "rows": [[...data.rows[0], "status": "remote", "complete": false]]])
+    expect(element("fileAction_doc").exists)
+    set(data: [...data, "rows": [[...data.rows[0], "status": "paused"]]])
+    expect(element("fileAction_doc").exists)
+}
+
 test "voice pause and instant view icons render from skin components in normal and tinted lists" {
     set(data: ["selecting": false, "tinted": false, "voiceInk": "#ffffffff", "voiceBackground": "#3390ecff", "instantBackground": "#00000066", "secondary": "secondary", "rows": [
         ["id": "clip", "kind": "voice", "thumb": "", "title": "Voice", "subtitle": "10:24", "status": "local", "instantVideo": false],
