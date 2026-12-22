@@ -239,6 +239,7 @@ public final class HeadlessWindows {
 
     public var applicationIsActive = false
     public var applicationIsHidden = false
+    public var applicationIsRightToLeft = false
     private var records: [Record] = []
     private var surfaces: [Surface] = []
     private var observers: [Int: Observer] = [:]
@@ -331,7 +332,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     }
 
     var isRunning: Bool { false }
-    var isRightToLeft: Bool { false }
+    var isRightToLeft: Bool { windows.applicationIsRightToLeft }
     weak var delegate: AnyObject?
     func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
     func runModal(for window: AnyObject) -> Int { -1 }

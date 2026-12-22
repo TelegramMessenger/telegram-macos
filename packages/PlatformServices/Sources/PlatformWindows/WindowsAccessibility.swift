@@ -51,15 +51,6 @@ public final class WindowsAccessibility: PlatformAccessibility {
         sourceObservation?.cancel()
     }
 
-    public func readingOrder(_ children: [Any], header: (items: [Any], frame: CGRect)?) -> [Any] {
-        guard let header = header else { return children }
-        return header.items + children
-    }
-
-    public func audit(_ root: AnyObject) -> [String] {
-        []
-    }
-
     public var reduceMotion: Bool {
         appearance.reduceMotion
     }
