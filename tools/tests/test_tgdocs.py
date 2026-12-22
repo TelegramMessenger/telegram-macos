@@ -660,6 +660,19 @@ class TgdocsCommandTests(unittest.TestCase):
                         "    Telegram-Mac/View.swift:" + usage,
                     ])
 
+    def test_utf8_bom_in_heading_and_preview(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "demo.md"
+            path.write_bytes("# Title\nBody\ufefftext".encode("utf-8-sig"))
+            text = tgdocs_core.read_text(path)
+            sections = list(tgdocs_core.markdown_sections(text, "demo", path.name, "guide", 1))
+            preview = tgdocs_where.path_result(root, {"modules": {}}, "demo.md:1")
+            with self.subTest("index"):
+                self.assertEqual(sections[0]["title"], "Title")
+            with self.subTest("preview"):
+                self.assertEqual(preview[0]["lines"][1:], ["    1> # Title", "    2  Body\ufefftext"])
+
     def test_where_utf16_previews(self):
         import tempfile
         import tgdocs_where
