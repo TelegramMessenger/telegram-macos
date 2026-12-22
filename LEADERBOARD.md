@@ -67,8 +67,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 31 | [@divefoojewi](https://github.com/divefoojewi) | 139 | Contributor | 9 | 0 | 55 |
 | 32 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
-| 33 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
-| 34 | [@starsinc1708](https://github.com/starsinc1708) | 124 | Contributor | 39 | 0 | – |
+| 33 | [@starsinc1708](https://github.com/starsinc1708) | 127 | Contributor | 40 | 0 | – |
+| 34 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 125 | Contributor | 3 | 2 | – |
 | 35 | [@akamevsworld](https://github.com/akamevsworld) | 122 | Contributor | 9 | 0 | – |
 | 36 | [@elaylama](https://github.com/elaylama) | 119 | Contributor | 7 | 1 | – |
 | 37 | [@MrMeddox](https://github.com/MrMeddox) | 115 | Contributor | 7 | 0 | – |
