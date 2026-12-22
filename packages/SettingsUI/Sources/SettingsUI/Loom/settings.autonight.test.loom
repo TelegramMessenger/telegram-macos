@@ -61,3 +61,15 @@ test "a selected saved theme without a file spins until its install data is know
     expect(themeLoading(["hasFile": true, "thumbnail": false, "installed": true]) && !showsAddGlyph(["hasFile": true, "installed": true]))
     expect(!themeLoading(["hasFile": true, "thumbnail": true]))
 }
+
+test "reselecting Scheduled preserves custom hours" {
+    scenario("hours")
+    tap("scheduled")
+    expectCall("account.setNightHours", count: 0)
+}
+
+test "reselecting Scheduled preserves sunrise and location" {
+    scenario("sunrise")
+    tap("scheduled")
+    expectCall("account.setNightHours", count: 0)
+}
