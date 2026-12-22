@@ -137,3 +137,24 @@ test "posts open their statistics by id and zoom keeps only details of the curre
     handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])
     expectCall("stats.chartDetail", args: ["chart:interactionsGraph#3", 1795176000])
 }
+
+test "a late zoom reply cannot replace the last day selected on the same chart" {
+    scenario("overlappingZoom")
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795262400])
+    advance(25)
+    expect(state("chartDetails").interactionsGraph.data.x[0] == 1795262400)
+    advance(75)
+    expect(state("chartDetails").interactionsGraph.data.x[0] == 1795262400)
+}
+
+test "zooming out keeps an earlier reply from reopening the chart" {
+    scenario("overlappingZoom")
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795262400])
+    advance(25)
+    expect(state("chartDetails").interactionsGraph.data.x[0] == 1795262400)
+    handle("statsChartZoomOut", args: ["interactionsGraph"])
+    advance(75)
+    expect(state("chartDetails").interactionsGraph == nil)
+}

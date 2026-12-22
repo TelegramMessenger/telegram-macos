@@ -70,6 +70,27 @@
   },
   "scenarios": {
     "ready": {},
+    "overlappingZoom": {
+      "state": {
+        "data": {
+          "ready": true,
+          "loading": false,
+          "overview": {},
+          "charts": {
+            "interactionsGraph": {"id": "interactionsGraph", "state": "skeleton", "seriesCount": 2, "source": "chart:interactionsGraph#3"}
+          },
+          "posts": []
+        }
+      },
+      "libraries": {
+        "stats.chartDetail": {
+          "sequence": [
+            {"delayMs": 100, "value": {"id": "interactionsGraph", "source": "chart:interactionsGraph#3", "x": [1795176000]}},
+            {"delayMs": 25, "value": {"id": "interactionsGraph", "source": "chart:interactionsGraph#3", "x": [1795262400]}}
+          ]
+        }
+      }
+    },
     "loading": {
       "state": {
         "data": {
