@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECTS=(
     Telegram.xcodeproj/project.pbxproj
     submodules/CodeSyntax/CodeSyntax/CodeSyntax.xcodeproj/project.pbxproj
-    submodules/Sparkle/Sparkle.xcodeproj/project.pbxproj
+    submodules/Sparkle/Configurations/ConfigCommon.xcconfig
     core-xprojects/OpenH264/OpenH264.xcodeproj/project.pbxproj
     core-xprojects/openssl/OpenSSLEncryption.xcodeproj/project.pbxproj
     core-xprojects/libopus/libopus.xcodeproj/project.pbxproj
@@ -27,7 +27,7 @@ SHADER_MANIFESTS=(
     submodules/telegram-ios/submodules/MetalEngine/Package.swift
 )
 SHADER_RESOURCES='(,\s*resources:\s*\[\s*\.copy\("[^"]+\.metal"\)(?:\s*,\s*\.copy\("[^"]+\.metal"\))*\s*\])'
-BUILD_CONFIGURATION='^\t\t([0-9A-Fa-f]{24}) (?:/\*[^\n]*?\*/ )?= \{\n\t\t\tisa = XCBuildConfiguration;\n.*?^\t\t\};\n'
+BUILD_CONFIGURATION='^\t\t([0-9A-Fa-f]{24}) (?:/\*[^\n]*?\*/ )?= \{\n\t\t\t"?isa"? = "?XCBuildConfiguration"?;\n.*?^\t\t\};\n'
 failed=0
 
 usage() {
@@ -65,8 +65,8 @@ update() {
 }
 
 raise_deployment_target() {
-    perl -pi -e 's/(MACOSX_DEPLOYMENT_TARGET = )(?:10|11)(?:\.\d+)*;/${1}12.0;/g' "$2"
-    if grep -qE 'MACOSX_DEPLOYMENT_TARGET = "?1[01]\.' "$2"; then
+    perl -pi -e 's/("?MACOSX_DEPLOYMENT_TARGET"? = )"?(?:10|11)(?:\.\d+)*"?(;|$)/${1}12.0$2/g' "$2"
+    if grep -qE 'MACOSX_DEPLOYMENT_TARGET"? = "?1[01]\.' "$2"; then
         fail "unexpected layout, set 12.0 by hand: $1"
     fi
 }
@@ -74,6 +74,11 @@ raise_deployment_target() {
 restore_deployment_target() {
     local head
     head="$(head_version "$2")" || { fail "not in HEAD: $1"; return; }
+    if [[ "$1" == *.xcconfig ]]; then
+        TARGET="$(sed -n 's/^MACOSX_DEPLOYMENT_TARGET = //p' <<< "$head")" \
+            perl -pi -e 's/^(MACOSX_DEPLOYMENT_TARGET = )12\.0$/$1$ENV{TARGET}/' "$2"
+        return
+    fi
     BUILD_CONFIGURATION="$BUILD_CONFIGURATION" perl -e '
         my ($file) = @ARGV;
         local $/;
@@ -81,7 +86,7 @@ restore_deployment_target() {
         my %original;
         while ($head =~ /$ENV{BUILD_CONFIGURATION}/gms) {
             my ($id, $entry) = ($1, $&);
-            $original{$id} = $1 if $entry =~ /MACOSX_DEPLOYMENT_TARGET = ([^;]+);/;
+            $original{$id} = $1 if $entry =~ /MACOSX_DEPLOYMENT_TARGET"? = ([^;]+);/;
         }
         open my $in, "<", $file or die "$file: $!\n";
         my $text = <$in>;
@@ -90,7 +95,7 @@ restore_deployment_target() {
         $restored =~ s{$ENV{BUILD_CONFIGURATION}}{
             my ($id, $entry) = ($1, $&);
             my $value = $original{$id};
-            $entry =~ s/(MACOSX_DEPLOYMENT_TARGET = )12\.0;/$1$value;/ if defined $value;
+            $entry =~ s/(MACOSX_DEPLOYMENT_TARGET"? = )12\.0;/$1$value;/ if defined $value;
             $entry;
         }gmse;
         exit 0 if $restored eq $text;
