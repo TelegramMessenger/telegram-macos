@@ -4,6 +4,7 @@ import CoreMedia
 import CoreVideo
 import MediaDecodeTransport
 import BoundedMemory
+@_exported import MediaDecodeValidation
 
 public final class MediaDecodeRequest {
     private let lock = NSLock()
@@ -73,32 +74,7 @@ enum MediaDecodeInputRecovery {
     func thumbnail(_ file: FileHandle, board: IOSurface, slot: Int32, maximumSide: Int32, reply: @escaping (IOSurface?) -> Void)
 }
 
-public enum MediaDecodeLimits {
-    public static let bundleName = "MediaDecodeService.xpc"
-    public static let missingTrack: Int64 = -3
-    public static let busy: Int64 = -2
-    public static let maximumStreams = 64
-    public static let audioReservedStreams = 4
-
-    public static func admits(audio: Bool, streams: Int, audioStreams: Int, maximum: Int = maximumStreams, reservedForAudio: Int = audioReservedStreams) -> Bool {
-        streams < maximum && (audio || streams - audioStreams < maximum - reservedForAudio)
-    }
-    public static let maximumSide = 8192
-    public static let maximumPixels = 4096 * 4096
-    public static let maximumSurfaceBytes = 128 * 1024 * 1024
-    public static let audioCapacity = 1024 * 1024
-    public static let maximumTimeSeconds = Int64(Int32.max)
-    public static func acceptsTime(value: Int64, timescale: Int64) -> Bool {
-        guard timescale > 0, timescale <= Int32.max else { return false }
-        let bound = maximumTimeSeconds * timescale
-        return value >= -bound && value <= bound
-    }
-
-    public static let watchdog: TimeInterval = 8
-    public static let boardStride = 256
-    public static let metadataOffset = 16
-    public static let metadataCapacity = 128
-
+extension MediaDecodeLimits {
     public static func interface() -> NSXPCInterface {
         let interface = NSXPCInterface(with: MediaDecodeServiceXPC.self)
         interface.setInterface(NSXPCInterface(with: MediaDecodeInputXPC.self), for: #selector(MediaDecodeServiceXPC.openInput(_:size:board:slot:audio:hardware:ignoreEditList:ring:reply:)), argumentIndex: 0, ofReply: false)
@@ -175,18 +151,8 @@ public enum MediaDecodeLimits {
         return SurfaceBytes.copy(board, offset: marker.offset + metadataOffset, count: count * 8)
     }
 
-    static func validPlane(width: Int, height: Int, bytesPerRow: Int, bytesPerElement: Int, offset: Int, allocationSize: Int) -> Bool {
-        guard width > 0, width <= maximumSide, height > 0, height <= maximumSide,
-              bytesPerElement > 0, bytesPerElement <= 4, bytesPerRow > 0,
-              allocationSize > 0, allocationSize <= maximumSurfaceBytes, offset >= 0, offset < allocationSize else { return false }
-        let minimumRow = width.multipliedReportingOverflow(by: bytesPerElement)
-        let length = bytesPerRow.multipliedReportingOverflow(by: height)
-        return !minimumRow.overflow && !length.overflow && bytesPerRow >= minimumRow.partialValue && length.partialValue <= allocationSize - offset
-    }
-
     public static func pixelBuffer(_ surface: IOSurface) -> CVPixelBuffer? {
-        guard surface.width > 0, surface.height > 0, surface.width <= maximumSide, surface.height <= maximumSide,
-              surface.width <= maximumPixels / surface.height, surface.allocationSize > 0, surface.allocationSize <= maximumSurfaceBytes else { return nil }
+        guard validDimensions(width: surface.width, height: surface.height), surface.allocationSize > 0, surface.allocationSize <= maximumSurfaceBytes else { return nil }
         switch surface.pixelFormat {
         case kCVPixelFormatType_32BGRA:
             guard surface.planeCount == 0, surface.bytesPerElement == 4, surface.elementWidth == 1, surface.elementHeight == 1,
@@ -195,24 +161,13 @@ public enum MediaDecodeLimits {
             let alpha = surface.pixelFormat == 0x76306138
             let elementBytes = surface.pixelFormat == 0x78343230 || surface.pixelFormat == 0x78663230 ? 2 : 1
             guard surface.planeCount == (alpha ? 3 : 2) else { return nil }
-            var ranges: [Range<Int>] = []
+            var planes: [MediaDecodePlane] = []
             for index in 0 ..< surface.planeCount {
-                let chroma = index == 1
-                let width = chroma ? (surface.width + 1) / 2 : surface.width
-                let height = chroma ? (surface.height + 1) / 2 : surface.height
-                let bytesPerElement = chroma ? elementBytes * 2 : elementBytes
-                let planeOffset = MDSurfacePlaneOffset(surface, index)
-                guard planeOffset >= 0, planeOffset < Int64(surface.allocationSize) else { return nil }
-                let offset = Int(planeOffset)
-                let row = surface.bytesPerRowOfPlane(at: index)
-                guard surface.widthOfPlane(at: index) == width, surface.heightOfPlane(at: index) == height,
-                      surface.bytesPerElementOfPlane(at: index) == bytesPerElement,
-                      surface.elementWidthOfPlane(at: index) == 1, surface.elementHeightOfPlane(at: index) == 1,
-                      validPlane(width: width, height: height, bytesPerRow: row, bytesPerElement: bytesPerElement, offset: offset, allocationSize: surface.allocationSize) else { return nil }
-                let range = offset ..< offset + row * height
-                guard ranges.allSatisfy({ !$0.overlaps(range) }) else { return nil }
-                ranges.append(range)
+                guard surface.elementWidthOfPlane(at: index) == 1, surface.elementHeightOfPlane(at: index) == 1,
+                      let offset = Int(exactly: MDSurfacePlaneOffset(surface, index)) else { return nil }
+                planes.append(MediaDecodePlane(width: surface.widthOfPlane(at: index), height: surface.heightOfPlane(at: index), bytesPerRow: surface.bytesPerRowOfPlane(at: index), bytesPerElement: surface.bytesPerElementOfPlane(at: index), offset: offset))
             }
+            guard validPlanes(planes, width: surface.width, height: surface.height, alpha: alpha, bytesPerSample: elementBytes, allocationSize: surface.allocationSize) else { return nil }
         default:
             return nil
         }

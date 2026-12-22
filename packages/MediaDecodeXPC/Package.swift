@@ -8,11 +8,12 @@ let libraries = ["FFmpeg/build/ffmpeg/lib", "libvpx/build/libvpx/lib", "libopus/
 let ffmpegIncludeFlag: String = "-I" + root.appendingPathComponent("core-xprojects/FFmpeg/build/ffmpeg/include").path
 let ffmpegCSettings: [CSetting] = [CSetting.unsafeFlags([ffmpegIncludeFlag])]
 let ffmpegLibraryFlags: [String] = libraries.map { (library: String) -> String in "-L" + root.appendingPathComponent("core-xprojects/" + library).path }
-let ffmpegLibraryNames: [String] = ["avformat", "avcodec", "avutil", "swresample", "vpx", "opus", "dav1d", "z", "bz2", "iconv"]
+let ffmpegLibraryNames: [String] = ["avformat", "avcodec", "swresample", "avutil", "vpx", "opus", "dav1d", "z", "bz2"]
 let ffmpegFrameworkNames: [String] = ["CoreVideo", "CoreMedia", "VideoToolbox", "AudioToolbox", "Accelerate", "CoreFoundation", "IOSurface"]
 var ffmpegLinkerSettings: [LinkerSetting] = [LinkerSetting.unsafeFlags(ffmpegLibraryFlags)]
 ffmpegLinkerSettings += ffmpegLibraryNames.map { (name: String) -> LinkerSetting in LinkerSetting.linkedLibrary(name) }
-ffmpegLinkerSettings += ffmpegFrameworkNames.map { (name: String) -> LinkerSetting in LinkerSetting.linkedFramework(name) }
+ffmpegLinkerSettings.append(LinkerSetting.linkedLibrary("iconv", .when(platforms: [.macOS])))
+ffmpegLinkerSettings += ffmpegFrameworkNames.map { (name: String) -> LinkerSetting in LinkerSetting.linkedFramework(name, .when(platforms: [.macOS])) }
 
 let package = Package(
     name: "MediaDecodeXPC",
@@ -27,11 +28,14 @@ let package = Package(
         .package(name: "BoundedInflate", path: "../BoundedInflate")
     ],
     targets: [
+        .target(name: "MediaDecodeValidation"),
         .target(name: "MediaDecodeTransport", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("CoreFoundation"), .linkedFramework("CoreVideo"), .linkedFramework("CoreGraphics"), .linkedFramework("Accelerate"), .linkedFramework("Foundation")]),
-        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("CoreVideo"), .linkedFramework("CoreMedia"), .linkedFramework("Accelerate"), .linkedFramework("CoreImage"), .linkedFramework("VideoToolbox")]),
-        .target(name: "MediaDecodeFFmpeg", dependencies: ["MediaDecodeTransport"], cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),
+        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("CoreVideo"), .linkedFramework("CoreMedia"), .linkedFramework("Accelerate"), .linkedFramework("CoreImage"), .linkedFramework("VideoToolbox")]),
+        .target(name: "MediaDecodeSession", cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),
+        .target(name: "MediaDecodeFFmpeg", dependencies: ["MediaDecodeSession", "MediaDecodeTransport"], cSettings: ffmpegCSettings),
         .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("Security"), .linkedFramework("CoreImage")]),
         .executableTarget(name: "MediaDecodeServiceRunner", dependencies: ["MediaDecodeServer"], swiftSettings: [.unsafeFlags(["-Xfrontend", "-disable-reflection-metadata"])]),
+        .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation"]),
         .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate")])
     ]
 )
