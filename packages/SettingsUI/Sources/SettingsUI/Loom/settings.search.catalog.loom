@@ -17,7 +17,7 @@ func profileEntries(canAddAccount) {
     return [
         entry("profile", 0, "EditAccount.Title", "EditProfile.Title", [], ["kind": "account", "focus": ""]),
         entry("profile", 1, "AccountSettings.Bio", "EditProfile.Title", root, ["kind": "account", "focus": "about"]),
-        entry("profile", 2, "EditAccount.ChangeNumber", "EditProfile.PhoneNumber", root, page("settings.phone.intro")),
+        entry("profile", 2, "EditAccount.ChangeNumber", "EditProfile.PhoneNumber", root, ["kind": "modal", "screen": "settings.phone.intro"]),
         entry("profile", 3, "EditAccount.Username", "EditProfile.Username", root, page("settings.username"))
     ] + (canAddAccount ? [entry("profile", 4, "EditAccount.AddAccount", "EditProfile.AddAccount", root, ["kind": "addAccount"])] : []) + [
         entry("profile", 5, "EditAccount.Logout", "EditProfile.Logout", root, ["kind": "modal", "screen": "settings.logout"])
