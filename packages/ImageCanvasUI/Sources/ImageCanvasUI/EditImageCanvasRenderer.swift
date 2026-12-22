@@ -551,6 +551,7 @@ func editImageCanvasPaintBuffer(_ touches: [EditImageDrawTouch], size: CGSize, s
 
 func editImageCanvasAsset(_ entity: EditImageCanvasEntity, cache: EditImageCanvasTextLayoutCache, frame: CGImage?, size: CGSize, scale: CGFloat, zoom: CGFloat) -> CGImage? {
     if case let .sticker(sticker) = entity.content { return frame ?? sticker.image }
+    if let reaction = entity.storyReaction { return reaction.icon.image }
     return editImageCanvasGenerateImage(CGSize(width: size.width * scale, height: size.height * scale), colorSpace: deviceColorSpace, flipped: true) { pixels, context in
         context.translateBy(x: pixels.width / 2, y: pixels.height / 2)
         context.scaleBy(x: scale * zoom, y: scale * zoom)
@@ -563,11 +564,9 @@ func editImageCanvasAsset(_ entity: EditImageCanvasEntity, cache: EditImageCanva
             location.draw(in: context, referenceSize: referenceSize)
         case let .link(link):
             link.draw(in: context, referenceSize: referenceSize)
-        case let .reaction(reaction):
-            reaction.draw(in: context, size: EditImageCanvasReaction.size(in: referenceSize), mirrored: entity.mirrored)
         case let .weather(weather):
             weather.draw(in: context, referenceSize: referenceSize, stickerFrame: frame)
-        case .sticker, .shape, .bubble, .vector:
+        case .sticker, .reaction, .shape, .bubble, .vector:
             break
         }
     }

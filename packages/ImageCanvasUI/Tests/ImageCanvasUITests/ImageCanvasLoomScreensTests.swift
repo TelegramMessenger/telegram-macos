@@ -6,6 +6,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import TelegramContext
+import TelegramTheme
 @testable import ImageCanvasUI
 
 final class ImageCanvasLoomScreensTests: XCTestCase {
@@ -198,6 +199,77 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
                     XCTAssertEqual(right, expected, accuracy: 1)
                 }
             }
+        }
+    }
+
+    private func reaction(template: Bool = false, dark: Bool = false, mirrored: Bool = false, rotation: CGFloat = 0) throws -> EditImageCanvasEntity {
+        let image = try cameraPhoto(40, 40)
+        installCanvasHooks(image)
+        var reaction = EditImageCanvasReaction(reaction: .builtin("x"), image: image, isTemplate: template)
+        reaction.isDark = dark
+        return EditImageCanvasEntity(content: .reaction(reaction), position: CGPoint(x: 120, y: 120), scale: 2, rotation: rotation, mirrored: mirrored, referenceSize: CGSize(width: 240, height: 240))
+    }
+
+    private func canvasOutputs(_ entity: EditImageCanvasEntity, scale: Int) throws -> [CGImage] {
+        let size = CGSize(width: 240, height: 240)
+        let media = EditImageCanvasMedia()
+        let surface = try XCTUnwrap(media.makeSurface(size: size, scale: CGFloat(scale), sampling: false))
+        var flipped = entity
+        flipped.mirrored.toggle()
+        for entity in [flipped, entity] {
+            media.update(EditImageCanvasState(tool: .pen, tools: [:], touches: [], entities: [entity]))
+            surface.updateNow()
+        }
+        let export = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), entities: [entity]).videoPaintOverlay(size: CGSize(width: 240 * scale, height: 240 * scale))
+        return [try XCTUnwrap(LoomLayerSnapshot.image(of: surface)), try XCTUnwrap(export)]
+    }
+
+    private func check(_ image: CGImage, _ x: Int, _ y: Int, _ expected: [CGFloat], line: UInt = #line) throws {
+        let scale = image.width / 240
+        let color = try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: x * scale, y: y * scale))
+        XCTAssertEqual(color.alphaComponent, expected[3], accuracy: 0.03, "alpha \(x), \(y)", line: line)
+        for (value, part) in zip([color.redComponent, color.greenComponent, color.blueComponent], expected) where expected[3] > 0 {
+            XCTAssertEqual(value, part, accuracy: 0.03, "color \(x), \(y)", line: line)
+        }
+    }
+
+    func testReactionKeepsItsBubbleShadowAndReadablePictureInPreviewAndExport() throws {
+        XCTAssertNotNil(TelegramVectorIcons.bundledImage(named: "Icon_Story_InlineReaction"))
+        let clear: [CGFloat] = [0, 0, 0, 0], white: [CGFloat] = [1, 1, 1, 1], black: [CGFloat] = [0, 0, 0, 1]
+        for template in [false, true] {
+            for dark in [false, true] {
+                for mirrored in [false, true] {
+                    let entity = try reaction(template: template, dark: dark, mirrored: mirrored)
+                    for image in try [1, 2].flatMap({ try canvasOutputs(entity, scale: $0) }) {
+                        let glyph = dark ? white : black
+                        for (x, y) in [(99, 97), (82, 80)] {
+                            try check(image, x, y, template ? glyph : [0.8, 0.2, 0.1, 1])
+                        }
+                        try check(image, 138, 97, template ? glyph : [0.1, 0.7, 0.2, 1])
+                        try check(image, 99, 136, template ? glyph : [0.1, 0.2, 0.8, 1])
+                        try check(image, 138, 136, template ? glyph : [0.9, 0.9, 0.9, 1])
+                        let bubble = dark ? [0, 0, 0, 0.5] : white
+                        for (x, y) in [(119, 70), (72, 116), (76, 97), (166, 116), (mirrored ? 71 : 169, 168)] {
+                            try check(image, x, y, bubble)
+                        }
+                        for (x, y) in [(5, 5), (mirrored ? 169 : 71, 176), (120, 50), (120, 186)] {
+                            try check(image, x, y, clear)
+                        }
+                        try check(image, mirrored ? 130 : 110, 171, [0, 0, 0, 0.08])
+                    }
+                }
+            }
+        }
+    }
+
+    func testRestoredReactionKeepsItsStyleAndTurnsWithItsFrame() throws {
+        let draft = try XCTUnwrap(restoredDraft(reaction(template: true, dark: true, rotation: .pi / 2)).first)
+        XCTAssertEqual(draft.storyReaction?.isDark, true)
+        XCTAssertEqual(draft.rotation, .pi / 2)
+        for image in try [1, 2].flatMap({ try canvasOutputs(draft, scale: $0) }) {
+            try check(image, 72, 170, [0, 0, 0, 0.5])
+            try check(image, 169, 168, [0, 0, 0, 0])
+            try check(image, 124, 119, [1, 1, 1, 1])
         }
     }
 

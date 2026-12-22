@@ -137,7 +137,10 @@ final class EditImageCanvasMedia: LoomImageSource {
                 fields["stroke"] = .bool(bubble.drawType == .stroke)
                 fields["tailX"] = .double(bubble.tailPosition.x)
                 fields["tail"] = .double(bubble.tailPosition.y)
-            case .reaction: fields["kind"] = "reaction"
+            case let .reaction(reaction):
+                fields["kind"] = "reaction"
+                fields["dark"] = .bool(reaction.isDark)
+                fields["template"] = .bool(reaction.isTemplate)
             case .text: fields["kind"] = "text"
             default: fields["kind"] = "media"
             }
@@ -149,12 +152,14 @@ final class EditImageCanvasMedia: LoomImageSource {
     func imageSize(_: String, scale _: CGFloat) -> CGSize? { nil }
 
     func handles(_ name: String) -> Bool {
-        name == "photo" || name.hasPrefix("paint.") || name.hasPrefix("combined.") || name.hasPrefix("asset.")
+        name == "photo" || name.hasPrefix("paint.") || name.hasPrefix("combined.") || name.hasPrefix("asset.") || name.hasPrefix("theme:")
     }
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         if name == "photo" {
             update(photo, false)
+        } else if name.hasPrefix("theme:") {
+            update(TelegramThemeImage(rawValue: String(name.dropFirst(6))).flatMap { TelegramThemeHooks.shared.image($0)._cgImage }, false)
         } else if name.hasPrefix("asset."), let key = name.split(separator: ".").dropFirst().first, let id = Int64(key),
                   let entity = entities.first(where: { $0.id == id }),
                   let suffix = name.split(separator: ":").last, let zoom = Double(suffix), zoom.isFinite, zoom > 0 {

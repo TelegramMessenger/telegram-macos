@@ -779,6 +779,19 @@ component CanvasPhoto(image, width, height, backing = false) {
 component CanvasCameraInset(image, side) {
     Image(image).contentMode(.fill).frame(width: side, height: side).cornerRadius(side / 2).clip().accessibility(role: "none")
 }
+component CanvasReaction(image, width, height, dark = false, template = false, mirrored = false) {
+    let side = width / 1.2
+    let iconSide = side * 0.65
+    ZStack(alignment: .topLeading) {
+        for layer in [["theme:Icon_Story_InlineReaction_Shadow", ""], ["theme:Icon_Story_InlineReaction", dark ? "#000000@0.5" : "#ffffff"]] {
+            Image(layer[0]).contentMode("stretch").tint(layer[1]).frame(width: side * 1.07, height: side * 1.09)
+                .offset(x: width / 2 - side * 0.55, y: height / 2 - side * 0.58)
+        }
+        Image(image).contentMode(.fit).tint(template ? (dark ? "#ffffff" : "#000000") : "").frame(width: iconSide, height: iconSide)
+            .scale(x: mirrored ? -1 : 1, y: 1)
+            .offset(x: (width - iconSide) / 2 + side * (mirrored ? 0.01 : -0.01), y: (height - iconSide) / 2 - side * 0.03)
+    }.frame(width: width, height: height).accessibility(role: "none")
+}
 component CanvasItemHandle() {
     Rect()
         .fill("#2481cc")
