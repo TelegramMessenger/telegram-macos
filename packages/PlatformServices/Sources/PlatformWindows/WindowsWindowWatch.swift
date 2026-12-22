@@ -1,0 +1,180 @@
+import Foundation
+import PlatformServices
+#if os(Windows)
+import WinSDK
+#endif
+
+public protocol WindowsWindowWatchHost: WindowsApplicationHost {
+    func windowWatch(for window: AnyObject) -> WindowsWindowWatch?
+}
+
+public extension WindowsWindowWatchHost {
+    func windowState(_ window: AnyObject) -> PlatformWindowState {
+        windowWatch(for: window)?.state ?? PlatformWindowState()
+    }
+
+    func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
+        windowWatch(for: window)?.observe(events, handler) ?? PlatformBlockObservation {}
+    }
+}
+
+public final class WindowsWindowWatch {
+    struct Snapshot: Equatable {
+        let state: PlatformWindowState
+        let dpi: UInt32
+
+        init(foreground: Bool, shown: Bool, minimized: Bool = false, occluded: Bool = false, dpi: UInt32 = 96) {
+            state = PlatformWindowState(isKey: foreground && shown && !minimized,
+                                        isVisible: shown && !minimized && !occluded,
+                                        isMinimized: minimized, isOrderedIn: shown)
+            self.dpi = dpi
+        }
+    }
+
+    private struct Observer {
+        let events: [PlatformWindowEvent]
+        let handler: (PlatformWindowEvent) -> Void
+    }
+
+    private var current: Snapshot
+    private var pending: Snapshot?
+    private var delivering = false
+    private var closed = false
+    private var observers: [Int: Observer] = [:]
+    private var nextID = 0
+    private var native: PlatformObservation?
+
+    init(_ initial: Snapshot) {
+        current = initial
+    }
+
+    public var state: PlatformWindowState { closed ? PlatformWindowState() : current.state }
+
+    public func observe(_ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
+        guard !closed, !events.isEmpty else { return PlatformBlockObservation {} }
+        nextID += 1
+        let id = nextID
+        observers[id] = Observer(events: events, handler: handler)
+        return PlatformBlockObservation { [weak self] in _ = self?.observers.removeValue(forKey: id) }
+    }
+
+    func update(_ snapshot: Snapshot) {
+        guard !closed else { return }
+        pending = snapshot
+        drain()
+    }
+
+    func close() {
+        guard !closed else { return }
+        closed = true
+        pending = nil
+        native?.cancel()
+        native = nil
+        drain()
+    }
+
+    private func drain() {
+        guard !delivering else { return }
+        delivering = true
+        defer { delivering = false }
+        while let next = pending {
+            pending = nil
+            let previous = current
+            guard next != previous else { continue }
+            current = next
+            let ids = observers.keys.sorted()
+            if previous.state.isKey != next.state.isKey { send(.focus, to: ids) }
+            if previous.state.isMinimized != next.state.isMinimized { send(.minimization, to: ids) }
+            if previous.state.isVisible != next.state.isVisible { send(.occlusion, to: ids) }
+            if previous.dpi != next.dpi { send(.scale, to: ids) }
+        }
+        if closed {
+            send(.close, to: observers.keys.sorted())
+            var retired: [Int: Observer] = [:]
+            swap(&observers, &retired)
+        }
+    }
+
+    private func send(_ event: PlatformWindowEvent, to ids: [Int]) {
+        for id in ids {
+            if closed && event != .close { return }
+            if let observer = observers[id], observer.events.contains(event) { observer.handler(event) }
+        }
+    }
+}
+
+#if os(Windows)
+extension WindowsWindowWatch {
+    private static let lock = NSLock()
+    private static var nextWatchID: UINT_PTR = 0
+    private static var watches: [UINT_PTR: () -> WindowsWindowWatch?] = [:]
+
+    public convenience init?(window: HWND) {
+        let owner = GetWindowThreadProcessId(window, nil)
+        guard owner == GetCurrentThreadId() else { return nil }
+        self.init(Snapshot(window))
+        let id = Self.lock.withLock {
+            Self.nextWatchID += 1
+            Self.watches[Self.nextWatchID] = { [weak self] in self }
+            return Self.nextWatchID
+        }
+        guard SetWindowSubclass(window, Self.procedure, id, 0) else {
+            Self.lock.withLock { Self.watches[id] = nil }
+            return nil
+        }
+        native = PlatformBlockObservation {
+            Self.lock.withLock { Self.watches[id] = nil }
+            if owner == GetCurrentThreadId() {
+                Self.detach(window, id)
+            } else {
+                PostMessageW(window, UINT(WM_NULL), 0, 0)
+            }
+        }
+    }
+
+    private static func detach(_ window: HWND?, _ id: UINT_PTR) {
+        RemoveWindowSubclass(window, procedure, id)
+    }
+
+    private static let procedure: SUBCLASSPROC = { window, message, wParam, lParam, id, _ in
+        let code = Int32(bitPattern: message)
+        if code == WM_NULL && lock.withLock({ watches[id] == nil }) {
+            detach(window, id)
+        } else if code == WM_NCDESTROY {
+            lock.withLock { watches[id]?() }?.close()
+        }
+        let result = DefSubclassProc(window, message, wParam, lParam)
+        switch code {
+        case WM_ACTIVATE, WM_SETFOCUS, WM_KILLFOCUS, WM_SIZE, WM_WINDOWPOSCHANGED, WM_SHOWWINDOW,
+             WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DWMCOMPOSITIONCHANGED, WM_PAINT:
+            if let window, let watch = lock.withLock({ watches[id]?() }) {
+                let deactivated = code == WM_ACTIVATE && wParam & 0xffff == WPARAM(WA_INACTIVE)
+                watch.update(Snapshot(window, deactivated: deactivated))
+            }
+        default:
+            break
+        }
+        return result
+    }
+}
+
+private extension WindowsWindowWatch.Snapshot {
+    init(_ window: HWND, deactivated: Bool = false) {
+        let shown = IsWindowVisible(window)
+        let minimized = IsIconic(window)
+        self.init(foreground: !deactivated && GetForegroundWindow() == window, shown: shown, minimized: minimized,
+                  occluded: shown && !minimized && Self.isOccluded(window), dpi: GetDpiForWindow(window))
+    }
+
+    private static func isOccluded(_ window: HWND) -> Bool {
+        guard MonitorFromWindow(window, DWORD(MONITOR_DEFAULTTONULL)) != nil else { return true }
+        var cloaked: DWORD = 0
+        DwmGetWindowAttribute(window, DWORD(DWMWA_CLOAKED.rawValue), &cloaked, DWORD(MemoryLayout<DWORD>.size))
+        if cloaked != 0 { return true }
+        guard let dc = GetDCEx(window, nil, DWORD(DCX_WINDOW | DCX_CACHE | DCX_CLIPSIBLINGS)) else { return false }
+        defer { ReleaseDC(window, dc) }
+        var clip = RECT()
+        return GetClipBox(dc, &clip) == NULLREGION
+    }
+}
+#endif
