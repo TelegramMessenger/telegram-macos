@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 import CoreMedia
 import CoreVideo
 import IOSurface
@@ -7,6 +12,22 @@ import MediaDecodeTransport
 
 public extension MediaDecodeAudioFrame {
     var presentationTimeSeconds: Double { pts.seconds }
+}
+
+private func openMediaFile(_ path: String) -> Int32 {
+    #if canImport(Darwin)
+    return Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+    #else
+    return Glibc.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+    #endif
+}
+
+private func closeMediaFile(_ descriptor: Int32) {
+    #if canImport(Darwin)
+    Darwin.close(descriptor)
+    #else
+    Glibc.close(descriptor)
+    #endif
 }
 
 public final class MediaDecodeStream {
@@ -526,10 +547,10 @@ public final class MediaDecodeClient {
     private func prepare(path: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, completion: @escaping (UUID?, MediaDecodeError?) -> Void) {
         guard admit(audio: audio) else { queue.async { completion(nil, .busy) }; return }
         inputQueue.async {
-            let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            let descriptor = openMediaFile(path)
             var info = stat()
             guard descriptor >= 0, fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, MediaDecodeInput.accepts(size: Int64(info.st_size)) else {
-                if descriptor >= 0 { close(descriptor) }
+                if descriptor >= 0 { closeMediaFile(descriptor) }
                 self.releaseAdmission(audio: audio); self.queue.async { completion(nil, .rejected) }; return
             }
             let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
