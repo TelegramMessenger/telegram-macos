@@ -30,30 +30,30 @@ component SettingsSectionIcon(image, name, iconSize = 0, imageColumn = nil) {
             .frame(width: iconSize, height: iconSize).margin(trailing: 10).accessibility(role: "none")
     } else if account[image] != nil {
         let add = image == "account-add_account"
-        let size = add ? 22 : startsWith(account[image], "td_") ? 33 : 26
+        let size = add ? 20 : startsWith(account[image], "td_") ? 32 : 24
         ZStack {
             Image(account[image]).tint(add ? "accent" : "rowText").frame(width: size, height: size)
-        }.frame(width: 26, height: 26).margin(trailing: 18).accessibility(role: "none")
+        }.frame(width: 24, height: 24).alignsOverflow().offset(x: -2).margin(trailing: 14).accessibility(role: "none")
     } else if image == "shortcuts" {
         Image("settingsShortcuts").tint("rowText").frame(width: 30, height: 30).accessibility(role: "none")
     } else if image == "grams" {
         ZStack {
-            Image("settingsGrams").tint("accent").frame(width: 20, height: 20)
-            Image("settingsShine").tint("white").frame(width: 20, height: 20)
-        }.frame(width: 26, height: 26).margin(trailing: 18)
+            Image("settingsGrams").tint("accent").frame(width: 18, height: 18)
+            Image("settingsShine").tint("white").frame(width: 18, height: 18)
+        }.frame(width: 24, height: 24).offset(x: -2).margin(trailing: 14)
     } else if image == "settingsPremium" || image == "settingsStars" {
         let credits = image == "settingsStars"
         let colors = credits ? ["#FFDB46", "#FFAB12"] : ["#57A4F5", "#AA67F9"]
         ZStack {
-            for dot in [[-12, -8, 6], [-6, -12, 7], [10, -10, 6], [12, 5, 5], [-10, 7, 6], [5, 12, 4], [-2, 14, 3], [13, -3, 3]] {
+            for dot in [[-11, -7, 5], [-5, -11, 6], [9, -9, 5], [11, 5, 5], [-9, 6, 5], [5, 11, 4], [-2, 13, 3], [12, -3, 3]] {
                 Image(credits ? "settingsStar" : "settingsSpark").tint(colors[dot[0] > 0 ? 1 : 0]).frame(width: dot[2], height: dot[2])
                     .keyframes(opacity: [0.15, 0.75, 0.15], scale: [0.5, 1, 0.5], duration: 1.8 + dot[1] * 0.06, repeat: true, curve: "linear")
                     .offset(x: dot[0], y: dot[1])
             }
-            Image("settingsStar").tint(credits ? "#FFCB32" : "#9873F9").frame(width: 16, height: 16)
-        }.frame(width: 26, height: 26).margin(trailing: 18).accessibility(role: "none")
+            Image("settingsStar").tint(credits ? "#FFCB32" : "#9873F9").frame(width: 15, height: 15)
+        }.frame(width: 24, height: 24).offset(x: -2).margin(trailing: 14).accessibility(role: "none")
     } else if contains(icons, image) || symbols[image] != nil {
-        Image(symbols[image] ?? image).tint("rowText").frame(width: 26, height: 26).margin(trailing: 18).accessibility(role: "none")
+        Image(symbols[image] ?? image).tint("rowText").frame(width: 24, height: 24).offset(x: -2).margin(trailing: 14).accessibility(role: "none")
     } else if iconSize > 0 {
         Icon(name: name, size: iconSize).margin(trailing: 18)
     } else if imageColumn == nil {

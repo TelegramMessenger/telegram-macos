@@ -1,49 +1,49 @@
 component SettingsRootHeader(title, modal = false, sidebar = false, smooth = false, searching = false, hasCover = false, scrolled = false) {
-    let height = searching ? 112 : 62
+    let height = searching ? 102 : 56
     ZStack(alignment: .topLeading) {
         HStack(spacing: 0) {
             Spacer()
             ZStack(alignment: .leading) { content }.frame(width: searching ? "100%" : 0, height: 30).clip()
-        }.padding(h: 14).frame(height: 50).fillWidth().margin(top: searching ? 62 : 0).opacity(searching ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
+        }.padding(h: 14).frame(height: 46).fillWidth().margin(top: searching ? 56 : 0).opacity(searching ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
         if searching {
-            Rect().frame(height: 1).fillWidth().background("shadowLine").margin(top: 62).hitThrough().accessibility(role: "none")
+            Rect().frame(height: 1).fillWidth().background("shadowLine").margin(top: 56).hitThrough().accessibility(role: "none")
             HStack(spacing: 0) {
-                HeaderGlyph(variant: .back, icon: "", width: 40, height: 40).margin(leading: 9, trailing: 17)
+                HeaderGlyph(variant: .back, icon: "", width: 40, height: 40).margin(leading: 6, trailing: 14)
                     .accessibility(l10n("VoiceOver.Common.Back"), role: "button").onTap { emit("open", "searchClearAndDismiss") }.id("search-back")
-                Text(l10n("SearchField.Search")).font(size: 18, weight: .bold).color("rowText").lineLimit(1).smoothFonts(smooth)
+                Text(l10n("SearchField.Search")).font(size: 16, weight: .bold).color("rowText").lineLimit(1).smoothFonts(smooth)
                 Spacer()
-            }.padding(trailing: 53).frame(height: 62).fillWidth()
+            }.padding(trailing: 48).frame(height: 56).fillWidth()
         }
         HStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text(title).font(size: 18, weight: .bold).color("rowText").lineLimit(1).smoothFonts(smooth).padding(leading: 26, top: 2).id("title")
+                Text(title).font(size: 16, weight: .bold).color("rowText").lineLimit(1).smoothFonts(smooth).padding(leading: 24, top: 2).id("title")
                 Spacer()
                 ZStack(alignment: .center) {
                     HeaderGlyph(variant: .action, id: "search", icon: "", width: 32, height: 32)
-                }.frame(width: 44, height: 44).cornerRadius(22).ripple("track").pressScale(1).pressOpacity(1).margin(trailing: 6)
+                }.frame(width: 40, height: 40).cornerRadius(20).ripple("track").pressScale(1).pressOpacity(1).margin(trailing: 5)
                     .accessibility(l10n("SearchField.Search"), role: "button")
                     .onTap { emit("open", "searchFocus") }.id("settings-search-toggle")
                 if !hasCover {
                     IconButtonFrame(image: "icon.settingsQrCode") {
                         Image("account_qr").frame(width: 24, height: 24).tint("#999999|#737E87").hoverTint("#8A8A8A|#ABB3BA").accessibility(role: "none")
-                    }.spacing(0).justify(.center).pixelCenter().frame(width: 44, height: 44).cornerRadius(22).ripple("track").pressScale(1).pressOpacity(1)
+                    }.spacing(0).justify(.center).pixelCenter().frame(width: 40, height: 40).cornerRadius(20).ripple("track").pressScale(1).pressOpacity(1)
                         .accessibility(l10n("VoiceOver.Common.QRCode"), role: "button")
                         .onTap { emit("open", "headerQr") }.onLongPress { }.id("account-qr-code")
                 }
                 ZStack(alignment: .center) {
                     HeaderGlyph(variant: .action, id: "menu", icon: "", width: 32, height: 32)
-                }.frame(width: 44, height: 44).cornerRadius(22).ripple("track").pressScale(1).pressOpacity(1)
+                }.frame(width: 40, height: 40).cornerRadius(20).ripple("track").pressScale(1).pressOpacity(1)
                     .accessibility(l10n("VoiceOver.Common.More"), role: "button")
                     .onTap { emit("open", "headerMenu") }.onLongPress { }.id("account-edit")
             }.fillWidth().opacity(searching ? 0 : 1).disabled(searching).animation(duration: 0.15, curve: "easeOut")
             if modal {
-                IconAction(variant: .sheet, image: "icon.glassClose", size: 44)
-                    .margin(leading: 0, trailing: 9)
+                IconAction(variant: .sheet, image: "icon.glassClose", size: 40)
+                    .margin(leading: 0, trailing: 8)
                     .onTap { emit("open", "dismissModal") }.id("close-settings").accessibility(l10n("Navigation.Close"), role: "button")
             } else {
                 Spacer().frame(width: 8)
             }
-        }.frame(height: 62).fillWidth()
+        }.frame(height: 56).fillWidth()
         if scrolled || searching {
             Rect().frame(height: 1).fillWidth().background("shadowLine").margin(top: height - 1).hitThrough().accessibility(role: "none")
         }
