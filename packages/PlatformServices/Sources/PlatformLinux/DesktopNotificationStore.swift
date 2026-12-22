@@ -1,0 +1,159 @@
+import Foundation
+import PlatformServices
+
+public struct DesktopNotificationStore {
+    public enum Command: Equatable {
+        case notify(ticket: UInt64, replaces: UInt32, call: DesktopNotificationCall)
+        case close(UInt32)
+    }
+
+    public enum Event {
+        case delivered(PlatformDeliveredNotification)
+        case response(PlatformDeliveredNotification, PlatformNotificationResponse)
+    }
+
+    public struct Update {
+        public var commands: [Command] = []
+        public var events: [Event] = []
+    }
+
+    private struct Key: Hashable {
+        let account: Int64?
+        let identifier: String
+    }
+
+    private struct Pending {
+        let ticket: UInt64
+        let replaces: UInt32
+        let call: DesktopNotificationCall
+        let notification: PlatformDeliveredNotification
+    }
+
+    private struct Delivered {
+        let ticket: UInt64
+        let id: UInt32
+        let call: DesktopNotificationCall
+        let notification: PlatformDeliveredNotification
+    }
+
+    private var pendingRecords: [Key: Pending] = [:]
+    private var deliveredRecords: [Key: Delivered] = [:]
+    private var tickets: [UInt64: Key] = [:]
+    private var closedEarly: Set<UInt32> = []
+    private var lastTicket: UInt64 = 0
+
+    public init() {}
+
+    public var pending: [PlatformDeliveredNotification] {
+        pendingRecords.values.sorted { $0.ticket < $1.ticket }.map(\.notification)
+    }
+
+    public var delivered: [PlatformDeliveredNotification] {
+        deliveredRecords.values.sorted { $0.ticket < $1.ticket }.map(\.notification)
+    }
+
+    public mutating func post(_ request: PlatformNotificationRequest, call: DesktopNotificationCall) -> Update {
+        let key = Key(account: request.userInfo["accountId"] as? Int64, identifier: request.identifier)
+        let notification = PlatformDeliveredNotification(identifier: request.identifier, userInfo: request.userInfo)
+        let replaces = deliveredRecords[key]?.id ?? pendingRecords[key]?.replaces ?? 0
+        return Update(commands: [send(key, replaces: replaces, call: call, notification: notification)])
+    }
+
+    public mutating func acknowledge(ticket: UInt64, id: UInt32) -> Update {
+        guard id != 0 else { return fail(ticket: ticket) }
+        guard let key = tickets.removeValue(forKey: ticket) else { return Update() }
+        let wasClosed = closedEarly.remove(id) != nil
+        defer { forgetEarlyClosesWhenIdle() }
+        if let pending = pendingRecords[key] {
+            guard pending.ticket == ticket else {
+                let isCurrent = pending.replaces == id || deliveredRecords[key]?.id == id
+                return Update(commands: isCurrent || wasClosed ? [] : [.close(id)])
+            }
+            pendingRecords[key] = nil
+            deliveredRecords[key] = wasClosed ? nil : Delivered(ticket: ticket, id: id, call: pending.call, notification: pending.notification)
+            return Update(events: [.delivered(pending.notification)])
+        }
+        if let delivered = deliveredRecords[key], delivered.id == id {
+            guard delivered.ticket < ticket else { return Update() }
+            deliveredRecords[key] = nil
+        }
+        return Update(commands: wasClosed ? [] : [.close(id)])
+    }
+
+    public mutating func fail(ticket: UInt64) -> Update {
+        guard let key = tickets.removeValue(forKey: ticket) else { return Update() }
+        defer { forgetEarlyClosesWhenIdle() }
+        guard let pending = pendingRecords[key], pending.ticket == ticket else { return Update() }
+        pendingRecords[key] = nil
+        let leftover = pending.replaces != 0 && deliveredRecords[key] == nil
+        return Update(commands: leftover ? [.close(pending.replaces)] : [])
+    }
+
+    public mutating func removePending(identifiers: [String]) {
+        let identifiers = Set(identifiers)
+        pendingRecords = pendingRecords.filter { !identifiers.contains($0.key.identifier) }
+    }
+
+    public mutating func removeDelivered(identifiers: [String]) -> Update {
+        let identifiers = Set(identifiers)
+        let removed = deliveredRecords.filter { identifiers.contains($0.key.identifier) }.sorted { $0.value.ticket < $1.value.ticket }
+        return Update(commands: removed.flatMap { remove($0.key, id: $0.value.id) })
+    }
+
+    public mutating func closed(id: UInt32) {
+        if let key = key(for: id) {
+            deliveredRecords[key] = nil
+        } else if !tickets.isEmpty, !pendingRecords.values.contains(where: { $0.replaces == id }) {
+            closedEarly.insert(id)
+        }
+    }
+
+    public mutating func invoked(id: UInt32, action: String) -> Update {
+        switch DesktopNotificationAction(rawValue: action) {
+        case .open?:
+            return respond(id, .open, .opened)
+        case .dismiss?:
+            return respond(id, .dismiss, .dismissedWithButton)
+        case .reply?, nil:
+            return Update()
+        }
+    }
+
+    public mutating func replied(id: UInt32, text: String) -> Update {
+        respond(id, .reply, .replied(text))
+    }
+
+    public mutating func serverRestarted() -> Update {
+        let unsent = pendingRecords.sorted { $0.value.ticket < $1.value.ticket }
+        pendingRecords = [:]
+        deliveredRecords = [:]
+        tickets = [:]
+        closedEarly = []
+        return Update(commands: unsent.map { send($0.key, replaces: 0, call: $0.value.call, notification: $0.value.notification) })
+    }
+
+    private mutating func send(_ key: Key, replaces: UInt32, call: DesktopNotificationCall, notification: PlatformDeliveredNotification) -> Command {
+        lastTicket += 1
+        tickets[lastTicket] = key
+        pendingRecords[key] = Pending(ticket: lastTicket, replaces: replaces, call: call, notification: notification)
+        return .notify(ticket: lastTicket, replaces: replaces, call: call)
+    }
+
+    private mutating func respond(_ id: UInt32, _ action: DesktopNotificationAction, _ response: PlatformNotificationResponse) -> Update {
+        guard let key = key(for: id), let record = deliveredRecords[key], record.call.offers(action) else { return Update() }
+        return Update(commands: remove(key, id: id), events: [.response(record.notification, response)])
+    }
+
+    private mutating func remove(_ key: Key, id: UInt32) -> [Command] {
+        deliveredRecords[key] = nil
+        return pendingRecords[key]?.replaces == id ? [] : [.close(id)]
+    }
+
+    private func key(for id: UInt32) -> Key? {
+        deliveredRecords.first { $0.value.id == id }?.key
+    }
+
+    private mutating func forgetEarlyClosesWhenIdle() {
+        if tickets.isEmpty { closedEarly = [] }
+    }
+}
