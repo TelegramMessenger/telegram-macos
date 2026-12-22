@@ -1,6 +1,17 @@
 import Foundation
+import CoreGraphics
 
 public enum PlatformWindowEvent: CaseIterable { case focus, occlusion, minimization, close }
+
+public struct PlatformWindowHit {
+    public let window: AnyObject
+    public let point: CGPoint
+
+    public init(window: AnyObject, point: CGPoint) {
+        self.window = window
+        self.point = point
+    }
+}
 
 public struct PlatformWindowState: Equatable {
     public var isKey: Bool

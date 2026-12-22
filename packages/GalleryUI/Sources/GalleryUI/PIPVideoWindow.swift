@@ -92,7 +92,7 @@ fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
         __window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
             if event.clickCount == 2, let strongSelf = self {
                 let inner = strongSelf.control.view.convert(event.locationInWindow, from: nil)                
-                if NSWindow.windowNumber(at: Platform.current.input.mouseLocation, belowWindowWithWindowNumber: 0) == strongSelf.windowNumber, strongSelf.control.view.hitTest(inner) is MediaPlayerView {
+                if Platform.current.application.windowHit(at: Platform.current.input.mouseLocation)?.window === strongSelf, strongSelf.control.view.hitTest(inner) is MediaPlayerView {
                     strongSelf.hide()
                 }
             }

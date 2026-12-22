@@ -192,6 +192,14 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertEqual(application.windowState(NSObject()), PlatformWindowState())
     }
 
+    func testAWindowThatIsNotOrderedInAndForeignWindowsAreNeverHit() {
+        _ = NSApplication.shared
+        let application = MacApplication(), window = FakeWindow()
+        window.setFrame(CGRect(x: -1920, y: 200, width: 800, height: 600), display: false)
+        XCTAssertNil(application.windowHit(at: CGPoint(x: -1800, y: 500)))
+        XCTAssertNil(application.windowHit(at: CGPoint(x: -1.0e6, y: -1.0e6)))
+    }
+
     func testALateNotificationFromTheOldWindowIsDroppedAfterRebinding() {
         let first = FakeWindow(), second = FakeWindow(), posted = expectation(description: "posted")
         var events = 0
