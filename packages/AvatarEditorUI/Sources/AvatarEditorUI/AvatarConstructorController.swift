@@ -55,10 +55,10 @@ private final class AvatarConstructorSession {
         var swatches: [Value] = []
         for index in 0 ..< 7 {
             let pair = dayClassicPalette.peerColors(index)
-            let colors = [pair.top, pair.bottom]
+            let colors = [pair.top, pair.bottom].map { Self.deviceRGB($0.cgColor) }
             let id = "g\(index)"
             backgrounds[id] = .colors(colors)
-            swatches.append(.record(["id": .string(id), "colors": .list(colors.map { .int(Self.deviceRGB($0.cgColor)) })]))
+            swatches.append(.record(["id": .string(id), "colors": .list(colors.map { .int($0) })]))
         }
         self.gradientSwatches = .list(swatches)
     }

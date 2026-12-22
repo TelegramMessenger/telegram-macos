@@ -105,10 +105,10 @@ $(SRCROOT)/skins/desktop-base/components/AuthUpdateBar.loom
 $(SRCROOT)/skins/desktop-base/components/AvailabilityBar.loom
 $(SRCROOT)/skins/desktop-base/components/Avatar.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarBackdrop.loom
+$(SRCROOT)/skins/desktop-base/components/AvatarBackground.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarBadge.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarEditorBar.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarEditorChoice.loom
-$(SRCROOT)/skins/desktop-base/components/AvatarGradientDisc.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarOverflow.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarPatternDisc.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarPreviewDisc.loom

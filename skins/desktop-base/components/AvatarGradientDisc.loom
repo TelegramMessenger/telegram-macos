@@ -1,4 +1,0 @@
-component AvatarGradientDisc(colors, side) {
-    Rect().gradient(colors: colors, start: [0.5, 1], end: [0.5, 0])
-        .frame(width: side, height: side).cornerRadius(side / 2).accessibility(role: "none")
-}

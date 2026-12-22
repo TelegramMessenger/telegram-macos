@@ -10,6 +10,7 @@ import stickers
 import navigate
 import ui
 import motion
+import colors from "telegram:colors"
 
 state peerId = ""
 state gradients = []
@@ -63,7 +64,6 @@ func previewInset(file) {
     return ["x": round((150 - size.width) / 2), "y": round((150 - size.height) / 2)]
 }
 func initials(names) = join(map(names, name => upper(substring(name ?? "", 0, 1))), "")
-func swatchColor(rgb) = "#" + upper(padStart(hex(rgb), 6, "0"))
 
 func fitted(size, width, height) {
     let scale = min(width / max(1, size.width), height / max(1, size.height))
@@ -194,7 +194,7 @@ component ItemRow(entry, selected, hot) {
 }
 
 component AvatarGradient(swatch, side) {
-    AvatarGradientDisc(colors: map(swatch.colors, rgb => swatchColor(rgb)), side: side)
+    AvatarBackground(colors: map(swatch.colors, rgb => colors.filteredHex(rgb, nil)), side: side, radius: side / 2)
 }
 
 component Swatch(swatch, selected) {

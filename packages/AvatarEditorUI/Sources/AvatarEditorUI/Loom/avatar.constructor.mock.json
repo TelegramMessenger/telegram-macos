@@ -1,0 +1,14 @@
+{"width": 540, "height": 540, "state": {"gradients": [
+    {"id": "g1", "colors": [16742493, 13917766]},
+    {"id": "solid", "colors": [5941482]},
+    {"id": "reversed", "colors": [13917766, 16742493]},
+    {"id": "three", "colors": [7050239, 9924607, 14969550]},
+    {"id": "four", "colors": [16764108, 16737894, 10181046, 3447003]}
+  ]},
+  "scenarios": {
+    "solid": {"state": {"optionS": "b", "color": "solid"}},
+    "reversed": {"state": {"optionS": "b", "color": "reversed"}},
+    "three": {"state": {"optionS": "b", "color": "three"}},
+    "four-zoomed": {"state": {"item": "m", "optionM": "b", "seeded": true, "monogram": "AB", "color": "four", "zoom": 0.25}}
+  }
+}

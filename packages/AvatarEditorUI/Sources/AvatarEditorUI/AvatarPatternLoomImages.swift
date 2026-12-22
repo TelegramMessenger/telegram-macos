@@ -134,15 +134,3 @@ func avatarPatternWallpaperSignal(account: Account, file: TelegramMediaFile, fal
     let representations = [TelegramMediaImageRepresentation(dimensions: dimensions, resource: file.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)]
     return chatWallpaper(account: account, representations: representations, file: file, mode: .thumbnail, isPattern: true, autoFetchFullSize: true, scale: scale, isBlurred: false, synchronousLoad: false, drawPatternOnly: false, palette: palette)
 }
-
-func drawAvatarGradientBackground(_ colors: [NSColor], in size: CGSize, context ctx: CGContext) -> Bool {
-    let imageRect = size.bounds
-    if colors.count == 1, let color = colors.first {
-        ctx.setFillColor(color.cgColor)
-        ctx.fill(imageRect)
-    } else if colors.count > 1 {
-        guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors.map(\.cgColor) as CFArray, locations: nil) else { return false }
-        ctx.drawLinearGradient(gradient, start: CGPoint(x: 0.0, y: 0.0), end: CGPoint(x: 0.0, y: imageRect.height), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-    }
-    return true
-}

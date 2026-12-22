@@ -7,9 +7,9 @@ component AvatarEditorChoice(image, title, selected) {
     }.padding(leading: 10).frame(height: 30).fillWidth()
         .background(selected ? "surface" : "card").cornerRadius(5)
 }
-component AvatarGradientDisc(colors, side) {
+component AvatarBackground(colors, side, radius = 0) {
     Rect().gradient(colors: colors, start: [0.5, 1], end: [0.5, 0])
-        .frame(width: side, height: side).cornerRadius(side / 2).accessibility(role: "none")
+        .frame(width: side, height: side).cornerRadius(radius).accessibility(role: "none")
 }
 component AvatarPatternDisc(image, side) {
     Image(image).frame(width: side, height: side).cornerRadius(side / 2).clip().accessibility(role: "none")

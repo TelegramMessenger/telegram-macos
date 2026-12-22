@@ -336,7 +336,7 @@ public final class MediaObjectToAvatar {
             }
         }
         public enum Background {
-            case colors([NSColor])
+            case colors([Int])
             case pattern(Wallpaper, ColorPalette)
         }
         public let foreground: Foreground
@@ -412,10 +412,7 @@ public final class MediaObjectToAvatar {
         switch object.background {
         case let .colors(colors):
             background = Signal { subscriber in
-                let image = avatarDrawingImage(size: CGSize(width: 640, height: 640)) { size, ctx in
-                    drawAvatarGradientBackground(colors, in: size, context: ctx)
-                }
-                if let image {
+                if let image = avatarBackgroundImage(colors, side: 640) {
                     subscriber.putNext(image)
                 }
                 subscriber.putCompletion()
