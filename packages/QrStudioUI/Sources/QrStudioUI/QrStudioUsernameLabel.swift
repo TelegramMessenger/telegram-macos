@@ -1,5 +1,7 @@
 import Cocoa
 import CoreText
+import InputDataUI
+import LoomCore
 import LoomAppKit; import Colors
 import LoomUI
 
@@ -15,9 +17,7 @@ func qrStudioUsernameFont(size: CGFloat, weight: NSFont.Weight) -> NSFont {
     return NSFont(name: weight == .heavy ? ".SFCompactRounded-Heavy" : ".SFCompactRounded-Bold", size: size) ?? NSFont.systemFont(ofSize: size, weight: weight)
 }
 
-private func qrStudioFontLineHeight(_ font: NSFont) -> CGFloat {
-    font.ascender - font.descender + font.leading
-}
+private let qrStudioUsernamePlacement = LoomMotionPlan("qr.username", bundle: .module)
 
 private func qrStudioUsernameText(_ username: String, size: CGFloat, color: NSColor) -> LoomCoreTextBackend.Label {
     var sign = LoomCoreTextBackend.Label.Span("@", font: qrStudioUsernameFont(size: size, weight: .heavy), color: color)
@@ -45,27 +45,10 @@ struct QrStudioUsernameLabel {
     let origin: CGPoint
 
     static func make(username: String, cardSize: CGSize) -> QrStudioUsernameLabel {
-        let font = qrStudioUsernameFont(size: 24.0, weight: .bold)
-        let lineHeight = qrStudioFontLineHeight(font), height = ceil(lineHeight)
-        let baseline = (50.0 + QrStudioCardMetrics.codeSide + cardSize.height) * 0.5 + font.capHeight * 0.5
-        let y = baseline - font.ascender - (height - lineHeight) * 0.5
-        let scale = System.backingScale
-        let frame = CGRect(x: 20.0, y: (y * scale).rounded() / scale, width: cardSize.width - 40.0, height: height)
-
-        var fontSize: CGFloat = 24.0
-        var width = lineWidth(username: username, size: fontSize)
-        var attempts = 0
-        while width > frame.width, fontSize > 12.0, attempts < 8 {
-            fontSize = max(12.0, min(fontSize - 0.25, floor(fontSize * frame.width / width * 4.0) / 4.0))
-            width = lineWidth(username: username, size: fontSize)
-            attempts += 1
-        }
-        let fitted = qrStudioUsernameFont(size: fontSize, weight: .bold)
-        return QrStudioUsernameLabel(username: username, frame: frame, fontSize: fontSize, origin: CGPoint(x: 0.0, y: (frame.height - qrStudioFontLineHeight(fitted)) * 0.5 + fitted.ascender))
-    }
-
-    private static func lineWidth(username: String, size: CGFloat) -> CGFloat {
-        CGFloat(CTLineGetTypographicBounds(qrStudioUsernameText(username, size: size, color: .black).line, nil, nil, nil))
+        let plan = qrStudioUsernamePlacement("place", .string(username), .double(cardSize.width), .double(cardSize.height), .double(QrStudioCardMetrics.codeSide), .double(System.backingScale))
+        func value(_ key: String) -> CGFloat { CGFloat(plan[key]?.asDouble ?? 0) }
+        let frame = CGRect(x: 20.0, y: value("y"), width: value("width"), height: value("height"))
+        return QrStudioUsernameLabel(username: username, frame: frame, fontSize: value("size"), origin: CGPoint(x: 0.0, y: value("origin")))
     }
 
     func line(color: NSColor) -> CTLine {

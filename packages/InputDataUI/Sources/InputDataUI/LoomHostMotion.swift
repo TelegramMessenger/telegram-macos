@@ -42,7 +42,7 @@ public final class LoomMotionPlan {
 
     public init(_ id: String, bundle: Bundle, tokens: [String] = []) {
         guard let document = try? LoomScreenSource.bundled(id: id, bundle: bundle).bundledDocument() else { preconditionFailure("Missing motion document \(id)") }
-        (self.id, self.tokens, self.runtime) = (id, tokens, LoomRuntime(document: document, trust: .app))
+        (self.id, self.tokens, self.runtime) = (id, tokens, LoomRuntime(document: document, libraries: .standard, trust: .app))
     }
 
     public func callAsFunction(_ event: String, _ arguments: Value...) -> LoomRecord {
