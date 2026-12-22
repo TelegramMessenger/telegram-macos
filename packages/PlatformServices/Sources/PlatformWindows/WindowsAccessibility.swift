@@ -40,10 +40,11 @@ public final class WindowsAccessibility: PlatformAccessibility {
         self.assistive = assistive
         self.maxAnnouncementUTF16Units = max(0, maxAnnouncementUTF16Units)
         self.deliver = deliver
-        self.state = assistive.currentAssistiveState()
+        self.state = WindowsAssistiveState()
         self.sourceObservation = assistive.observeChanges { [weak self] in
             self?.refresh()
         }
+        self.refresh()
     }
 
     deinit {
