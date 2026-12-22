@@ -42,6 +42,22 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertFalse(workspace.openFile("C:\\Users\\Alice\\file.txt"))
     }
 
+    func testWorkspaceAcceptsLocalhostSharesAndRejectsUnsupportedAuthorities() throws {
+        let share = try XCTUnwrap(URL(string: "file://localhost/share/folder/file.txt"))
+        XCTAssertTrue(workspace.open(share))
+        XCTAssertEqual(shell.files, ["\\\\localhost\\share\\folder\\file.txt"])
+        workspace.activateFileViewerSelecting([share])
+        XCTAssertEqual(shell.revealed.first?.folder, "\\\\localhost\\share\\folder")
+        for value in ["file://user@localhost/C:/test.txt", "file://server:8080/share/doc.txt"] {
+            let url = try XCTUnwrap(URL(string: value))
+            XCTAssertFalse(workspace.open(url))
+            workspace.recycle([url]) { _, error in
+                XCTAssertEqual(error as? WindowsWorkspaceError, .invalidPath)
+            }
+        }
+        XCTAssertTrue(shell.recycled.isEmpty)
+    }
+
     func testSupportedSchemesPreservePayloadsAndDangerousInputsAreRejected() throws {
         let allowed = ["http://example.org", "mailto:me@example.org?subject=A%20B", "tel:+123456"]
         for uri in allowed {
