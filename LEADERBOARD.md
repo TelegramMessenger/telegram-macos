@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 11 | [@atvrd](https://github.com/atvrd) | 245 | Regular | 17 | 0 | – |
 | 12 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 13 | [@vedma1337](https://github.com/vedma1337) | 193 | Regular | 19 | 0 | – |
+| 13 | [@vedma1337](https://github.com/vedma1337) | 218 | Regular | 20 | 0 | – |
 | 14 | [@synt2x](https://github.com/synt2x) | 174 | Regular | 14 | 0 | 3 |
 | 15 | [@vitalikgpt](https://github.com/vitalikgpt) | 162 | Regular | 7 | 1 | – |
 | 16 | [@ballisarium](https://github.com/ballisarium) | 155 | Regular | 6 | 1 | – |
