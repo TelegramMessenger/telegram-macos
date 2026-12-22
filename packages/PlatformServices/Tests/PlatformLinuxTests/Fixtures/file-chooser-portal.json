@@ -1,0 +1,227 @@
+{
+  "packages": {
+    "xdg-desktop-portal": "1.21.1+ds-1ubuntu3.2",
+    "xdg-desktop-portal-gtk": "1.15.3-2ubuntu1"
+  },
+  "interface": 4,
+  "exchanges": [
+    {
+      "name": "open_file",
+      "method": "OpenFile",
+      "options": {
+        "current_folder": {
+          "path": "/home/runner/portal/files"
+        },
+        "directory": {
+          "flag": false
+        },
+        "filters": {
+          "filters": [
+            {
+              "name": "*.txt",
+              "rules": [
+                [
+                  0,
+                  "*.[tT][xX][tT]"
+                ]
+              ]
+            }
+          ]
+        },
+        "handle_token": {
+          "string": "tg_open_file"
+        },
+        "modal": {
+          "flag": true
+        },
+        "multiple": {
+          "flag": false
+        }
+      },
+      "response": {
+        "code": 0,
+        "uris": [
+          "file:///home/runner/portal/files/%D0%9E%D1%82%D1%87%D1%91%D1%82%20%E2%84%961.txt"
+        ]
+      }
+    },
+    {
+      "name": "open_files",
+      "method": "OpenFile",
+      "options": {
+        "current_folder": {
+          "path": "/home/runner/portal/files"
+        },
+        "directory": {
+          "flag": false
+        },
+        "filters": {
+          "filters": [
+            {
+              "name": "*.txt",
+              "rules": [
+                [
+                  0,
+                  "*.[tT][xX][tT]"
+                ]
+              ]
+            }
+          ]
+        },
+        "handle_token": {
+          "string": "tg_open_files"
+        },
+        "modal": {
+          "flag": true
+        },
+        "multiple": {
+          "flag": true
+        }
+      },
+      "response": {
+        "code": 0,
+        "uris": [
+          "file:///home/runner/portal/files/a%20b.txt",
+          "file:///home/runner/portal/files/c%231%25.txt",
+          "file:///home/runner/portal/files/%D0%9E%D1%82%D1%87%D1%91%D1%82%20%E2%84%961.txt"
+        ]
+      }
+    },
+    {
+      "name": "open_folder",
+      "method": "OpenFile",
+      "options": {
+        "current_folder": {
+          "path": "/home/runner/portal/Папка с файлами"
+        },
+        "directory": {
+          "flag": true
+        },
+        "handle_token": {
+          "string": "tg_open_folder"
+        },
+        "modal": {
+          "flag": true
+        },
+        "multiple": {
+          "flag": false
+        }
+      },
+      "response": {
+        "code": 0,
+        "uris": [
+          "file:///home/runner/portal/%D0%9F%D0%B0%D0%BF%D0%BA%D0%B0%20%D1%81%20%D1%84%D0%B0%D0%B9%D0%BB%D0%B0%D0%BC%D0%B8"
+        ]
+      }
+    },
+    {
+      "name": "save_file",
+      "method": "SaveFile",
+      "options": {
+        "current_folder": {
+          "path": "/home/runner/portal/files"
+        },
+        "current_name": {
+          "string": "Отчёт 2.txt"
+        },
+        "filters": {
+          "filters": [
+            {
+              "name": "*.txt",
+              "rules": [
+                [
+                  0,
+                  "*.[tT][xX][tT]"
+                ]
+              ]
+            }
+          ]
+        },
+        "handle_token": {
+          "string": "tg_save_file"
+        },
+        "modal": {
+          "flag": true
+        }
+      },
+      "response": {
+        "code": 0,
+        "uris": [
+          "file:///home/runner/portal/files/%D0%9E%D1%82%D1%87%D1%91%D1%82%202.txt"
+        ]
+      }
+    },
+    {
+      "name": "cancel_button",
+      "method": "OpenFile",
+      "options": {
+        "current_folder": {
+          "path": "/home/runner/portal/files"
+        },
+        "directory": {
+          "flag": false
+        },
+        "handle_token": {
+          "string": "tg_cancel_button"
+        },
+        "modal": {
+          "flag": true
+        },
+        "multiple": {
+          "flag": false
+        }
+      },
+      "response": {
+        "code": 1,
+        "uris": []
+      }
+    },
+    {
+      "name": "escape",
+      "method": "OpenFile",
+      "options": {
+        "current_folder": {
+          "path": "/home/runner/portal/files"
+        },
+        "directory": {
+          "flag": false
+        },
+        "handle_token": {
+          "string": "tg_escape"
+        },
+        "modal": {
+          "flag": true
+        },
+        "multiple": {
+          "flag": false
+        }
+      },
+      "response": {
+        "code": 2,
+        "uris": []
+      }
+    },
+    {
+      "name": "closed_by_caller",
+      "method": "OpenFile",
+      "options": {
+        "current_folder": {
+          "path": "/home/runner/portal/files"
+        },
+        "directory": {
+          "flag": false
+        },
+        "handle_token": {
+          "string": "tg_closed_by_caller"
+        },
+        "modal": {
+          "flag": true
+        },
+        "multiple": {
+          "flag": false
+        }
+      },
+      "response": null
+    }
+  ]
+}

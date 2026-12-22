@@ -1,0 +1,181 @@
+import Foundation
+import PlatformLinux
+import PlatformServices
+import XCTest
+
+final class PortalFileChooserTests: XCTestCase {
+    private let files = URL(fileURLWithPath: "/home/runner/portal/files", isDirectory: true)
+    private let folder = URL(fileURLWithPath: "/home/runner/portal/Папка с файлами", isDirectory: true)
+
+    func testRequestsMatchTheOnesTheRecordedPortalAccepted() throws {
+        let recorded = try Recording.load()
+        let plain = PlatformOpenPanelRequest(directoryURL: files)
+        let requests = [
+            "open_file": open(PlatformOpenPanelRequest(allowedFileExtensions: ["txt"], directoryURL: files), "open_file"),
+            "open_files": open(PlatformOpenPanelRequest(allowsMultipleSelection: true, allowedFileExtensions: ["txt"], directoryURL: files), "open_files"),
+            "open_folder": open(PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true, directoryURL: folder), "open_folder"),
+            "save_file": save(PlatformSavePanelRequest(nameFieldStringValue: "Отчёт 2.txt", allowedFileExtensions: ["txt"], directoryURL: files), "save_file"),
+            "cancel_button": open(plain, "cancel_button"),
+            "escape": open(plain, "escape"),
+            "closed_by_caller": open(plain, "closed_by_caller"),
+        ]
+        XCTAssertEqual(Set(recorded.exchanges.map(\.name)), Set(requests.keys))
+        for exchange in recorded.exchanges {
+            let request = try XCTUnwrap(requests[exchange.name])
+            XCTAssertEqual(request.method.rawValue, exchange.method, exchange.name)
+            XCTAssertEqual(request.options, exchange.options.mapValues(\.option), exchange.name)
+        }
+    }
+
+    func testRecordedResponsesKeepOrderAndUnicodeNames() throws {
+        let recorded = try Recording.load()
+        let one = open(PlatformOpenPanelRequest(), "t")
+        let many = open(PlatformOpenPanelRequest(allowsMultipleSelection: true), "t")
+        let directory = open(PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true), "t")
+        XCTAssertEqual(try recorded.response("open_file").files(for: one).value?.map(\.path), ["/home/runner/portal/files/Отчёт №1.txt"])
+        XCTAssertEqual(try recorded.response("open_files").files(for: many).value?.map(\.lastPathComponent), ["a b.txt", "c#1%.txt", "Отчёт №1.txt"])
+        XCTAssertEqual(try recorded.response("open_folder").files(for: directory).value, [folder])
+        XCTAssertEqual(try recorded.response("save_file").file(for: save(PlatformSavePanelRequest(), "t")).value?.lastPathComponent, "Отчёт 2.txt")
+        XCTAssertEqual(outcome(try recorded.response("cancel_button").files(for: one)), "cancelled")
+        XCTAssertEqual(outcome(try recorded.response("escape").files(for: one)), "cancelled")
+        XCTAssertNil(try XCTUnwrap(recorded.exchanges.first { $0.name == "closed_by_caller" }).response)
+    }
+
+    func testUnusableResponsesFail() {
+        let one = open(PlatformOpenPanelRequest(), "t")
+        let many = open(PlatformOpenPanelRequest(allowsMultipleSelection: true), "t")
+        let rejected = ["https://example.com/a", "smb://host/a", "file://host/a", "file:relative", "file:///a?b", "file:///a#b", "file:///a%00b", "file:///%FF", "/a", ""]
+        for uri in rejected {
+            XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: [uri]).files(for: one)), "failed", uri)
+            XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: ["file:///ok", uri]).files(for: many)), "failed", uri)
+        }
+        XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: []).files(for: many)), "failed")
+        XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: ["file:///a", "file:///b"]).files(for: one)), "failed")
+        XCTAssertEqual(outcome(PortalFileChooserResponse(code: 3, uris: ["file:///a"]).files(for: one)), "failed")
+        XCTAssertEqual(PortalFileChooserResponse(code: 0, uris: ["FILE://localhost/a"]).files(for: one).value?.map(\.path), ["/a"])
+    }
+
+    func testParentsAndModality() {
+        let window = Window()
+        XCTAssertEqual(PortalFileChooserRequest(open: PlatformOpenPanelRequest(), host: .sheet(window: window), token: "t").parent, "x11:1a")
+        XCTAssertEqual(PortalFileChooserRequest(open: PlatformOpenPanelRequest(), host: .sheet(window: NSObject()), token: "t").parent, "")
+        let floating = PortalFileChooserRequest(open: PlatformOpenPanelRequest(), host: .floating, token: "t")
+        XCTAssertEqual(floating.parent, "")
+        XCTAssertEqual(floating.options["modal"], .flag(false))
+        XCTAssertEqual(open(PlatformOpenPanelRequest(), "t").options["modal"], .flag(true))
+        XCTAssertEqual(PortalFileChooserRequest.handlePath(sender: ":1.42", token: "t1"), "/org/freedesktop/portal/desktop/request/1_42/t1")
+    }
+
+    func testFilters() {
+        let images = open(PlatformOpenPanelRequest(allowedContentTypeIdentifiers: ["public.image", "public.movie"]), "t")
+        XCTAssertEqual(filter(images)?.rules, [.mimeType("image/*"), .mimeType("video/*")])
+        XCTAssertNil(filter(open(PlatformOpenPanelRequest(allowedContentTypeIdentifiers: ["public.image", "org.example.unknown"]), "t")))
+        XCTAssertNil(filter(open(PlatformOpenPanelRequest(allowedFileExtensions: []), "t")))
+        XCTAssertNil(filter(open(PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true, allowedFileExtensions: ["png"]), "t")))
+        let mixed = open(PlatformOpenPanelRequest(canChooseDirectories: true, allowedFileExtensions: ["png", "mp4"]), "t")
+        XCTAssertEqual(mixed.options["directory"], .flag(false))
+        XCTAssertEqual(filter(mixed)?.name, "*.png, *.mp4")
+        XCTAssertEqual(filter(mixed)?.rules, [.glob("*.[pP][nN][gG]"), .glob("*.[mM][pP]4")])
+    }
+
+    func testLabelsAndSuggestedNames() {
+        let labelled = open(PlatformOpenPanelRequest(directoryURL: URL(string: "https://example.com/a"), message: "Pick", prompt: "Use_it"), "t")
+        XCTAssertEqual(labelled.title, "Pick")
+        XCTAssertEqual(labelled.options["accept_label"], .string("Use__it"))
+        XCTAssertNil(labelled.options["current_folder"])
+        let names = ["theme": "theme.tgskin", "theme.TGSKIN": "theme.TGSKIN", "a/b": "a_b.tgskin"]
+        for (suggested, expected) in names {
+            let request = save(PlatformSavePanelRequest(nameFieldStringValue: suggested, allowedFileExtensions: ["tgskin"]), "t")
+            XCTAssertEqual(request.options["current_name"], .string(expected))
+        }
+        XCTAssertNil(save(PlatformSavePanelRequest(allowedFileExtensions: ["tgskin"]), "t").options["current_name"])
+    }
+
+    private func open(_ request: PlatformOpenPanelRequest, _ name: String) -> PortalFileChooserRequest {
+        PortalFileChooserRequest(open: request, host: .modal, token: "tg_" + name)
+    }
+
+    private func save(_ request: PlatformSavePanelRequest, _ name: String) -> PortalFileChooserRequest {
+        PortalFileChooserRequest(save: request, host: .modal, token: "tg_" + name)
+    }
+
+    private func filter(_ request: PortalFileChooserRequest) -> PortalFileFilter? {
+        guard case let .filters(filters)? = request.options["filters"] else { return nil }
+        return filters.first
+    }
+
+    private func outcome<Value>(_ result: PlatformPanelResult<Value>) -> String {
+        switch result {
+        case .chosen: return "chosen"
+        case .cancelled: return "cancelled"
+        case .failed: return "failed"
+        }
+    }
+}
+
+private final class Window: PortalParentWindow {
+    let portalIdentifier = "x11:1a"
+}
+
+private struct Recording: Decodable {
+    struct Response: Decodable {
+        let code: UInt32
+        let uris: [String]
+    }
+
+    struct Exchange: Decodable {
+        let name: String
+        let method: String
+        let options: [String: Option]
+        let response: Response?
+    }
+
+    struct Option: Decodable {
+        let option: PortalOption
+
+        private enum Key: CodingKey {
+            case string, flag, path, filters
+        }
+
+        private struct Filter: Decodable {
+            let name: String
+            let rules: [Rule]
+        }
+
+        private struct Rule: Decodable {
+            let rule: PortalFileFilter.Rule
+
+            init(from decoder: Decoder) throws {
+                var values = try decoder.unkeyedContainer()
+                let kind = try values.decode(UInt32.self)
+                let text = try values.decode(String.self)
+                rule = kind == 0 ? .glob(text) : .mimeType(text)
+            }
+        }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: Key.self)
+            if let text = try values.decodeIfPresent(String.self, forKey: .string) {
+                option = .string(text)
+            } else if let flag = try values.decodeIfPresent(Bool.self, forKey: .flag) {
+                option = .flag(flag)
+            } else if let path = try values.decodeIfPresent(String.self, forKey: .path) {
+                option = .path(Array(URL(fileURLWithPath: path, isDirectory: true).path.utf8) + [0])
+            } else {
+                option = .filters(try values.decode([Filter].self, forKey: .filters).map { PortalFileFilter(name: $0.name, rules: $0.rules.map(\.rule)) })
+            }
+        }
+    }
+
+    let exchanges: [Exchange]
+
+    static func load() throws -> Recording {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/file-chooser-portal.json")
+        return try JSONDecoder().decode(Recording.self, from: Data(contentsOf: file))
+    }
+
+    func response(_ name: String) throws -> PortalFileChooserResponse {
+        let response = try XCTUnwrap(exchanges.first { $0.name == name }?.response)
+        return PortalFileChooserResponse(code: response.code, uris: response.uris)
+    }
+}
