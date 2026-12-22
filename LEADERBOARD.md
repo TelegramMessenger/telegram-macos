@@ -112,10 +112,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 75 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 6 | Newcomer | 2 | 0 | – |
 | 76 | [@shttrkk](https://github.com/shttrkk) | 6 | Newcomer | 2 | 0 | – |
 | 77 | [@apolovenckov](https://github.com/apolovenckov) | 6 | Newcomer | 2 | 0 | – |
-| 78 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
-| 79 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 80 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 81 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
-| 82 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
-| 83 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 3 | Newcomer | 1 | 0 | – |
-| 84 | [@githuber632](https://github.com/githuber632) | 3 | Newcomer | 1 | 0 | – |
+| 78 | [@githuber632](https://github.com/githuber632) | 6 | Newcomer | 2 | 0 | – |
+| 79 | [@Shilmoon](https://github.com/Shilmoon) | 3 | Newcomer | 1 | 0 | – |
+| 80 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 81 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 82 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 3 | Newcomer | 1 | 0 | – |
+| 83 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
+| 84 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 3 | Newcomer | 1 | 0 | – |
