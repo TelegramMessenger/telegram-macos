@@ -198,6 +198,7 @@ private final class HeadlessFilePanels: PlatformFilePanels, PlatformSharing {
 public final class HeadlessWindows {
     private final class Record {
         weak var window: AnyObject?
+        var name: String?
         var state = PlatformWindowState()
         init(_ window: AnyObject) { self.window = window }
     }
@@ -241,6 +242,16 @@ public final class HeadlessWindows {
     public func close(_ window: AnyObject) {
         send(.close, to: window)
         update(window) { $0 = PlatformWindowState() }
+        records.first { $0.window === window }?.name = nil
+    }
+
+    public func setName(_ name: String, of window: AnyObject) {
+        update(window) { _ in }
+        records.first { $0.window === window }?.name = name
+    }
+
+    fileprivate func hasWindow(named name: String) -> Bool {
+        records.contains { $0.window != nil && $0.name == name }
     }
 
     public func send(_ event: PlatformWindowEvent, to window: AnyObject) {
@@ -292,6 +303,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
     var effectiveAppearance: PlatformAppearance { return .light }
     var accentColor: PlatformDeviceRGBA?
+    func hasWindow(named name: String) -> Bool { windows.hasWindow(named: name) }
 
     var currentEvent: PlatformInputEvent? { nil }
     func postEvent(_ event: PlatformInputEvent, atStart: Bool) {}

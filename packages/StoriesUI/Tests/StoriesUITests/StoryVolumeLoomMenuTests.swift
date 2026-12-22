@@ -96,10 +96,61 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
         XCTAssertTrue(LoomMenuPresenter.isShown)
         var state = StoryInteraction.State()
         state.windowIsKey = true
-        state.hasMenu = LoomMenuPresenter.isShown(excluding: ["volume"])
+        state.hasMenu = StoryInteraction.menuIsShown
         XCTAssertFalse(state.isPaused)
         presenter.name = nil
-        state.hasMenu = LoomMenuPresenter.isShown(excluding: ["volume"])
+        state.hasMenu = StoryInteraction.menuIsShown
         XCTAssertTrue(state.isPaused)
+    }
+
+    func testStoryResumesOnlyAfterTheReactionsWindowAndEveryOtherBlockerAreGone() {
+        let previous = Platform.current
+        let windows = HeadlessWindows()
+        Platform.install(Platform.headless(windows: windows))
+        defer { Platform.install(previous) }
+        var state = StoryInteraction.State()
+        state.windowIsKey = true
+        let reactions = NSObject(), other = NSObject()
+        func refresh() { state.hasMenu = StoryInteraction.menuIsShown }
+
+        refresh()
+        XCTAssertFalse(state.isPaused)
+
+        windows.setName("sticker-picker", of: other)
+        refresh()
+        XCTAssertFalse(state.isPaused)
+
+        windows.setName("reactions", of: reactions)
+        refresh()
+        XCTAssertTrue(state.isPaused)
+
+        state.hasPopover = true
+        windows.close(reactions)
+        refresh()
+        XCTAssertFalse(state.hasMenu)
+        XCTAssertTrue(state.isPaused)
+
+        state.hasPopover = false
+        XCTAssertFalse(state.isPaused)
+    }
+
+    func testAReleasedReactionsWindowNoLongerPausesTheStory() {
+        let previous = Platform.current
+        let windows = HeadlessWindows()
+        Platform.install(Platform.headless(windows: windows))
+        defer { Platform.install(previous) }
+        var state = StoryInteraction.State()
+        state.windowIsKey = true
+        weak var released: NSObject?
+        autoreleasepool {
+            let reactions = NSObject()
+            released = reactions
+            windows.setName("reactions", of: reactions)
+            state.hasMenu = StoryInteraction.menuIsShown
+            XCTAssertTrue(state.isPaused)
+        }
+        XCTAssertNil(released)
+        state.hasMenu = StoryInteraction.menuIsShown
+        XCTAssertFalse(state.isPaused)
     }
 }

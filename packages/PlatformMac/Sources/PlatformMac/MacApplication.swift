@@ -161,6 +161,10 @@ final class MacApplication: PlatformApplication, PlatformInput {
         return (color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent)
     }
 
+    func hasWindow(named name: String) -> Bool {
+        application?.windows.contains { ($0 as? PlatformNamedWindow)?.name == name } == true
+    }
+
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
         switch event {
         case .didBecomeActive: return NSApplication.didBecomeActiveNotification

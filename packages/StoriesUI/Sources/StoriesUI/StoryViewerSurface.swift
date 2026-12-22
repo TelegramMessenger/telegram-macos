@@ -125,6 +125,8 @@ final class StoryInteraction {
         var inTransition: Bool { _inTransition || lock }
     }
 
+    static var menuIsShown: Bool { LoomMenuPresenter.isShown(excluding: ["volume"]) || Platform.current.application.hasWindow(named: "reactions") }
+
     struct Update: Equatable {
         let value: State
         let animated: Bool
@@ -757,7 +759,7 @@ enum StoryViewerLoomLibrary {
                     guard let self, !self.closed else { return }
                     self.interactions.update { current in
                         let modal = self.hostModal
-                        current.hasMenu = LoomMenuPresenter.isShown(excluding: ["volume"]) || NSApp.windows.contains(where: { ($0 as? Window)?.name == "reactions" })
+                        current.hasMenu = StoryInteraction.menuIsShown
                         current.hasModal = FeatureNavigationHooks.shared.hasFeatureModal(.previewSender, modal)
                         || LoomModals.find(LoomScreenModal.self, above: modal) != nil
                         || self.hasLoomModalAbove

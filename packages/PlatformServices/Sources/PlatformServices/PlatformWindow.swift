@@ -41,3 +41,7 @@ public final class PlatformWindowWatch {
         observation = Platform.current.application.observeWindow(window, events) { [weak self] event in self?.changed(event) }
     }
 }
+
+public protocol PlatformNamedWindow: AnyObject {
+    var name: String { get }
+}

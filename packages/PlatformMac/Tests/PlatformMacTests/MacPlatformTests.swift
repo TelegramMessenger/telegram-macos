@@ -208,4 +208,29 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         second.post(NSWindow.didChangeOcclusionStateNotification)
         XCTAssertEqual(events, 1)
     }
+
+    private final class NamedWindow: NSWindow, PlatformNamedWindow {
+        var name = ""
+
+        convenience init(name: String) {
+            self.init(contentRect: CGRect(x: 0, y: 0, width: 10, height: 10), styleMask: .borderless, backing: .buffered, defer: true)
+            self.name = name
+            isReleasedWhenClosed = false
+        }
+    }
+
+    func testAWindowIsFoundByItsNameWhileItExists() {
+        _ = NSApplication.shared
+        let application = MacApplication()
+        weak var released: NamedWindow?
+        autoreleasepool {
+            let reactions = NamedWindow(name: "reactions")
+            released = reactions
+            XCTAssertTrue(application.hasWindow(named: "reactions"))
+            XCTAssertFalse(application.hasWindow(named: "volume"))
+            XCTAssertFalse(application.hasWindow(named: ""))
+        }
+        XCTAssertNil(released)
+        XCTAssertFalse(application.hasWindow(named: "reactions"))
+    }
 }
