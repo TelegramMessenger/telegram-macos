@@ -1,7 +1,6 @@
 import AppKit
 import Darwin
 import DocumentRecords
-import DocumentTextCore
 
 public enum DocumentFilePreview {
     public static let maximumImageSide: CGFloat = 2048

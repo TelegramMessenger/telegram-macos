@@ -64,6 +64,51 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertNil(DocumentHTMLParser.importText(data: Data("<p>".utf8) + Data(repeating: 65, count: DocumentTextPolicy.maximumInputBytes), sanitized: true))
         XCTAssertNil(DocumentHTMLParser.importText(data: Data(), sanitized: true))
         XCTAssertNil(DocumentHTMLParser.importText(data: Data([0xff, 0xfe, 0x00]), sanitized: true))
+        let slashed = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<p>Keep</p><script/>alert(1)</script><script src=\"https://evil.example\"/>alert(2)</script><p>End</p>".utf8), sanitized: true))
+        XCTAssertTrue(slashed.text.contains("Keep"))
+        XCTAssertTrue(slashed.text.contains("End"))
+        XCTAssertFalse(slashed.text.contains("alert"))
+    }
+
+    func testUnclosedTagsStayLinear() throws {
+        let html = String(repeating: "<a", count: 200_000)
+        let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true))
+        XCTAssertEqual(value.text, html)
+    }
+
+    func testSlashOnAnchorsKeepsTheLink() throws {
+        let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<b><a href=\"https://example.org\"/>site</a></b>".utf8), sanitized: true))
+        XCTAssertEqual(value.text, "site")
+        XCTAssertEqual(value.runs.compactMap(\.link), ["https://example.org"])
+        XCTAssertTrue(value.runs.contains { $0.bold && $0.link == "https://example.org" })
+    }
+
+    func testOptionalListItemEndTagsStayWithinNestingLimit() throws {
+        let html = (1 ... 65).map { "<li>item\($0)" }.joined()
+        let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true))
+        XCTAssertTrue(value.text.contains("item1"))
+        XCTAssertTrue(value.text.contains("item65"))
+    }
+
+    func testClosingTagsPopOnlyMatchingElements() throws {
+        let stray = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<b>one</p> two</b>".utf8), sanitized: true))
+        XCTAssertTrue(stray.text.contains("one"))
+        XCTAssertTrue(stray.text.contains("two"))
+        XCTAssertFalse(stray.runs.contains { !$0.bold })
+        let rule = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<b>one</hr>two</b>".utf8), sanitized: true))
+        XCTAssertTrue(rule.text.contains("one"))
+        XCTAssertTrue(rule.text.contains("two"))
+        XCTAssertFalse(rule.runs.contains { !$0.bold })
+        let wrap = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<b>one</wbr>two</b>".utf8), sanitized: true))
+        XCTAssertTrue(wrap.text.contains("one"))
+        XCTAssertTrue(wrap.text.contains("two"))
+        XCTAssertFalse(wrap.runs.contains { !$0.bold })
+    }
+
+    func testHeadEndsAtBodyWithoutHeadClose() throws {
+        let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<html><head><title>T</title><body>Hello".utf8), sanitized: true))
+        XCTAssertEqual(value.text, "Hello")
+        XCTAssertFalse(value.text.contains("T"))
     }
 
     func testHostValidationRejectsAttachmentsAndUnsafeSchemes() {
