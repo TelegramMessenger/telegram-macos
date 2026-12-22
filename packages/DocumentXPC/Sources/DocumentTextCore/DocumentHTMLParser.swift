@@ -40,6 +40,7 @@ public enum DocumentHTMLParser {
     private struct Frame {
         var name: String
         var style: Style
+        var hasCell = false
     }
 
     private static func parse(_ html: String, sanitized: Bool) -> DocumentAttributedText? {
@@ -319,7 +320,17 @@ public enum DocumentHTMLParser {
             switch name {
             case "li": return closeOpen(["li"])
             case "dt", "dd": return closeOpen(["dt", "dd"])
-            case "td", "th": return closeOpen(["td", "th"])
+            case "td", "th":
+                guard closeOpen(["td", "th"]) else { return false }
+                guard let row = stack.lastIndex(where: { $0.name == "tr" || $0.name == "table" }) else { return true }
+                space = false
+                if stack[row].hasCell {
+                    text.append("\t")
+                    utf16 += 1
+                    wrote = true
+                }
+                stack[row].hasCell = true
+                return utf16 <= textLimit
             case "tr": return closeOpen(["td", "th", "tr"])
             case "thead", "tbody", "tfoot": return closeOpen(["td", "th", "tr", "thead", "tbody", "tfoot"])
             case "option": return closeOpen(["option"])

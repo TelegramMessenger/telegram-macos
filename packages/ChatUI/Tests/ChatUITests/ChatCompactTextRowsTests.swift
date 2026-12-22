@@ -200,10 +200,11 @@ extension ChatHistoryMediaModeTests {
             let (expanded, expRun, updated) = try buildRow(412)
             XCTAssertEqual(updated.first?.selectedRange.range, NSRange(location: 0, length: title.value.length))
             XCTAssertEqual(expRun.layout.selectedRange.range, selected)
-            selectManager.removeAll()
-            XCTAssertTrue(!expRun.layout.hasSelectText && expRun.frame.height > run.frame.height && expanded.height > collapsed.height)
             _ = collapsed.makeSize(412, oldWidth: 390)
             XCTAssertEqual(collapsed.foldedBody?.selectedRange, expected)
+            selectManager.removeAll()
+            XCTAssertNil(collapsed.foldedBody?.selectedRange)
+            XCTAssertTrue(!expRun.layout.hasSelectText && expRun.frame.height > run.frame.height && expanded.height > collapsed.height)
 
             let appended = "\n\nRecent sessions of user #tq8479455915 were logged out."
             let hash = (appended as NSString).range(of: "#tq8479455915")

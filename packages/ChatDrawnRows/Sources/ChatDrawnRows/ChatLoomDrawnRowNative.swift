@@ -488,6 +488,7 @@ public final class ChatLoomDrawnRowNative {
     private var quotes: [Int: Quote] = [:]
     private var quoteNonce = 0
     private(set) var linkTap: LinkTap?
+    private var menuSelection: (stableId: AnyHashable, range: NSRange)?
     private var linkTapNonce = 0
 
     public init() {
@@ -728,6 +729,7 @@ public final class ChatLoomDrawnRowNative {
                 scalePress(element, root: root)
             }
         }
+        dropTextSelection(event)
         guard let (target, local, root, _) = hitTarget(for: event) else { return false }
         if event.modifiers.contains(.control) {
             if event.clickCount == 1 { showMenu(target, local: local, event: event, root: root) }
@@ -779,6 +781,20 @@ public final class ChatLoomDrawnRowNative {
             }
         }
         return false
+    }
+
+    private func dropTextSelection(_ event: PlatformInputEvent) {
+        guard !event.modifiers.contains(.control), !event.modifiers.contains(.shift), observedInteraction?.presentation.state != .selecting,
+              !ChatDrawnRowsHooks.shared.selectManagerIsEmpty(), let root = host?.drawnRoot,
+              let hit = exposedView(event, root: root), hit.isWithin(root) else { return }
+        if ChatDrawnRowsHooks.shared.isSelectManagerFirstResponder(root) { _ = root.window?.makeFirstResponder(nil) }
+        clearTextSelection()
+    }
+
+    private func clearTextSelection() {
+        menuSelection = nil
+        ChatDrawnRowsHooks.shared.selectManagerRemoveAll()
+        scheduleRefresh()
     }
 
     private func scrubDragged(_ event: PlatformInputEvent) {
@@ -981,6 +997,8 @@ public final class ChatLoomDrawnRowNative {
 
     private func showMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent, root: LoomView) {
         cancelPendingMenu()
+        if let (stableId, range) = menuSelection, ChatDrawnRowsHooks.shared.selectManagerMatchesRange(stableId, range) { clearTextSelection() }
+        menuSelection = nil
         let item = target.item
         let presentation = item.chatInteraction.presentation
         var copyLink: ContextMenuItem?
@@ -1008,6 +1026,9 @@ public final class ChatLoomDrawnRowNative {
 
     private func showTextMenu(_ layout: ChatDrawnSelectableText, point: CGPoint, target: ChatLoomDrawnRowTarget, event: PlatformInputEvent, root: LoomView) -> Bool {
         guard layout.mayItems else { return false }
+        if layout.hasSelectText, let link = layout.link(at: point), NSIntersectionRange(link.2, layout.selectedRange.range).length == 0 {
+            layout.clearSelect()
+        }
         if (!layout.hasSelectText || layout.selectedRange.range.length == 0) && (!layout.alwaysStaticItems || layout.link(at: point) != nil) {
             layout.selectWord(at: point)
         }
@@ -1020,6 +1041,7 @@ public final class ChatLoomDrawnRowNative {
             let range = layout.selectedRange.range
             if !ChatDrawnRowsHooks.shared.selectManagerMatchesRange(target.item.stableId, range) {
                 ChatDrawnRowsHooks.shared.selectManagerClearAndSelect(range, layout, target.item.stableId, target.selectableIndex(layout), nil)
+                menuSelection = (target.item.stableId, range)
             }
         }
         scheduleRefresh()

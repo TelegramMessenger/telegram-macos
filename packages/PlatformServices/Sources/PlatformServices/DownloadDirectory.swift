@@ -16,7 +16,7 @@ enum DownloadDirectory {
 
     static func resolve(home: String, configHome: String?) -> String {
         let root = configHome.flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + "/.config"
-        let file = root + "/user-dirs.dirs"
+        let file = URL(fileURLWithPath: root + "/user-dirs.dirs").resolvingSymlinksInPath().path
         let fallback = home + "/Downloads"
         let limit = 65536
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: file),
