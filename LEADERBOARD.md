@@ -54,7 +54,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 50 | Contributor | 1 | 1 | – |
 | 19 | [@sozidatel](https://github.com/sozidatel) | 40 | Newcomer | 4 | 0 | – |
 | 20 | [@yakushevhk](https://github.com/yakushevhk) | 25 | Newcomer | 1 | 0 | – |
-| 21 | [@kesha1225](https://github.com/kesha1225) | 20 | Newcomer | 2 | 0 | – |
-| 22 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
-| 23 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
-| 24 | [@atvrd](https://github.com/atvrd) | 10 | Newcomer | 1 | 0 | – |
+| 21 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
+| 22 | [@kesha1225](https://github.com/kesha1225) | 20 | Newcomer | 2 | 0 | – |
+| 23 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 24 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
+| 25 | [@atvrd](https://github.com/atvrd) | 10 | Newcomer | 1 | 0 | – |
