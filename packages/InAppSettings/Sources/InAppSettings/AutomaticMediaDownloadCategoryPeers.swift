@@ -1,3 +1,4 @@
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -98,7 +99,7 @@ public struct AutomaticMediaDownloadSettings: Codable, Equatable {
     public let automaticSaveDownloadedFiles: Bool
     private static let storedDefaultSettings: AutomaticMediaDownloadSettings = {
         let categories = AutomaticMediaDownloadCategories(photo: AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: nil), video: AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: 10 * 1024 * 1024), files: AutomaticMediaDownloadCategoryPeers(privateChats: false, groupChats: false, channels: false, fileSize: 10 * 1024 * 1024))
-        return AutomaticMediaDownloadSettings(categories: categories, automaticDownload: true, downloadFolder: "~/Downloads/".nsstring.expandingTildeInPath, automaticSaveDownloadedFiles: false)
+        return AutomaticMediaDownloadSettings(categories: categories, automaticDownload: true, downloadFolder: Platform.current.workspace.defaultDownloadDirectory, automaticSaveDownloadedFiles: false)
     }()
 
     public static var defaultSettings: AutomaticMediaDownloadSettings {

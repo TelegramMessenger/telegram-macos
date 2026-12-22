@@ -1,0 +1,48 @@
+import Foundation
+@testable import PlatformServices
+import XCTest
+
+final class DownloadDirectoryTests: XCTestCase {
+    private let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+
+    override func tearDownWithError() throws {
+        if FileManager.default.fileExists(atPath: home.path) { try FileManager.default.removeItem(at: home) }
+    }
+
+    private func write(_ text: String, in directory: String = ".config") throws {
+        let root = home.appendingPathComponent(directory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: root.appendingPathComponent("user-dirs.dirs"))
+    }
+
+    func testLocalizedFolderAndRelativeConfigFallback() throws {
+        try write("# XDG_DOWNLOAD_DIR=\"/old\"\r\n XDG_DOWNLOAD_DIR = \"$HOME/Téléchargements 1/\" # local\r\n")
+        XCTAssertEqual(DownloadDirectory.resolve(home: home.path, configHome: "relative"), home.path + "/Téléchargements 1")
+    }
+
+    func testExplicitConfigAndLastAssignment() throws {
+        try write(#"XDG_DOWNLOAD_DIR="$HOME/Default""#)
+        try write("XDG_DOWNLOAD_DIR=\"/first\"\n" + #"XDG_DOWNLOAD_DIR="/mnt/a\"b\$c\\d""#, in: "custom")
+        XCTAssertEqual(DownloadDirectory.resolve(home: home.path, configHome: home.path + "/custom"), #"/mnt/a"b$c\d"#)
+    }
+
+    func testDisabledDirectoryUsesHome() throws {
+        try write(#"XDG_DOWNLOAD_DIR="$HOME/""#)
+        XCTAssertEqual(DownloadDirectory.resolve(home: home.path, configHome: nil), home.path)
+    }
+
+    func testMissingMalformedAndOversizedSettings() throws {
+        let fallback = home.path + "/Downloads"
+        XCTAssertEqual(DownloadDirectory.resolve(home: home.path, configHome: nil), fallback)
+        for value in ["relative", "$HOMELESS/a", "$HOME/$(cmd)", "/a\0b", "/`cmd`", "/a\" trailing", "/" + String(repeating: "a", count: 65536)] {
+            try write("XDG_DOWNLOAD_DIR=\"\(value)\"")
+            XCTAssertEqual(DownloadDirectory.resolve(home: home.path, configHome: nil), fallback)
+        }
+    }
+
+    #if os(macOS)
+    func testExistingDefault() {
+        XCTAssertEqual(Platform.current.workspace.defaultDownloadDirectory, ("~/Downloads/" as NSString).expandingTildeInPath)
+    }
+    #endif
+}
