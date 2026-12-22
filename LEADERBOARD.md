@@ -35,7 +35,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 2293 | Legend | 399 | 0 | 10 |
+| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 2296 | Legend | 400 | 0 | 10 |
 | 2 🥈 | [@idkemty](https://github.com/idkemty) | 2256 | Legend | 90 | 12 | – |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 1697 | Legend | 47 | 17 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1288 | Legend | 75 | 11 | 3 |
@@ -63,9 +63,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@elaylama](https://github.com/elaylama) | 69 | Contributor | 6 | 0 | – |
 | 27 | [@sozidatel](https://github.com/sozidatel) | 63 | Contributor | 7 | 0 | – |
 | 28 | [@viteax](https://github.com/viteax) | 54 | Contributor | 5 | 0 | 10 |
-| 29 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
-| 30 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
-| 31 | [@tazhate](https://github.com/tazhate) | 48 | Newcomer | 16 | 0 | – |
+| 29 | [@tazhate](https://github.com/tazhate) | 54 | Contributor | 18 | 0 | – |
+| 30 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 | – |
+| 31 | [@MakStashkevich](https://github.com/MakStashkevich) | 50 | Contributor | 3 | 0 | – |
 | 32 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 33 | [@TheStalin1](https://github.com/TheStalin1) | 42 | Newcomer | 14 | 0 | – |
 | 34 | [@citr00n](https://github.com/citr00n) | 33 | Newcomer | 4 | 0 | – |
