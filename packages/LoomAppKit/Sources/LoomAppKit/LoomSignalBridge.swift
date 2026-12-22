@@ -10,12 +10,18 @@ import SwiftSignalKit
 extension HandlerPriority: ValueComparable {
     public func isValueLess(than rhs: HandlerPriority) -> Bool { rawValue < rhs.rawValue }
 }
+
+public protocol LoomControllerAttachmentKey {
+    associatedtype Value: AnyObject
+}
+
 private final class ControllerSignalBox {
     let ready = Promise<Bool>()
     let isKeyWindow = Promise<Bool>(false)
     let viewOnStage = ValuePromise<Bool>(false, ignoreRepeated: true)
     let atomicSize = Atomic<NSSize>(value: .zero)
     let changes = ValuePipe<Void>()
+    var attachments: [ObjectIdentifier: AnyObject] = [:]
 }
 private let controllerSignalLock = NSLock()
 private extension LoomController {
@@ -24,6 +30,10 @@ private extension LoomController {
         if let box = signalBox as? ControllerSignalBox { return box }
         controllerSignalLock.lock()
         defer { controllerSignalLock.unlock() }
+        return signalBoxLocked()
+    }
+
+    func signalBoxLocked() -> ControllerSignalBox {
         if let box = signalBox as? ControllerSignalBox { return box }
         let box = ControllerSignalBox()
         _ = box.atomicSize.swap(currentSize)
@@ -37,6 +47,28 @@ public extension View {
     var _window: Window? { super.window as? Window }
 }
 public extension LoomController {
+    subscript<Key: LoomControllerAttachmentKey>(attachment key: Key.Type) -> Key.Value? {
+        get {
+            controllerSignalLock.lock()
+            let value = (signalBox as? ControllerSignalBox)?.attachments[ObjectIdentifier(key)]
+            controllerSignalLock.unlock()
+            return value as? Key.Value
+        }
+        set {
+            if newValue != nil { Window.installLoomBridge() }
+            let id = ObjectIdentifier(key)
+            controllerSignalLock.lock()
+            let previous: AnyObject?
+            if let newValue {
+                previous = signalBoxLocked().attachments.updateValue(newValue, forKey: id)
+            } else {
+                previous = (signalBox as? ControllerSignalBox)?.attachments.removeValue(forKey: id)
+            }
+            controllerSignalLock.unlock()
+            withExtendedLifetime(previous) {}
+        }
+    }
+
     var _window: Window? {
         get { storedWindow as? Window }
         set { storedWindow = newValue }

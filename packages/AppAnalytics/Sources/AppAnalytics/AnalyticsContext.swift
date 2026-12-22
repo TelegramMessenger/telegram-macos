@@ -1,5 +1,4 @@
 import Foundation
-import ObjectiveC
 import Postbox
 import TelegramCore
 import LoomAppKit
@@ -136,14 +135,14 @@ extension Analytics {
     }
 }
 
-private var analyticsContextKey: UInt8 = 0
+private enum AnalyticsContextKey: LoomControllerAttachmentKey { typealias Value = AnalyticsContext }
 
 public extension LoomController {
     var analyticsContext: AnalyticsContext? {
-        get { objc_getAssociatedObject(self, &analyticsContextKey) as? AnalyticsContext }
+        get { self[attachment: AnalyticsContextKey.self] }
         set {
             let previous = analyticsContext
-            objc_setAssociatedObject(self, &analyticsContextKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            self[attachment: AnalyticsContextKey.self] = newValue
             previous?.analytics?.screens.contextChanged(self)
             if previous?.analytics !== newValue?.analytics {
                 newValue?.analytics?.screens.contextChanged(self)
