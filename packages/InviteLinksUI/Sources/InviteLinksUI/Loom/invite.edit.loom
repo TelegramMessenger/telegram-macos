@@ -203,7 +203,7 @@ on primary() {
 FormPage(sections: [
     ["footer": l10n("EditInvitation.TitleDesc"), "rows": [
         ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("EditInvitation.TitlePlaceholder"), "limit": 32]]],
-    ["footer": isEditing ? l10n("InviteLink.Sub.Info.Editing") : l10n("InviteLink.Sub.Info"), "trailing": feeOn ? 0 : 1, "rows": [
+    ["hidden": chat.kind != "channel", "footer": isEditing ? l10n("InviteLink.Sub.Info.Editing") : l10n("InviteLink.Sub.Info"), "trailing": feeOn ? 0 : 1, "rows": [
         ["kind": "switch", "id": "subscription", "title": l10n("InviteLink.Sub.Text"), "on": feeOn, "enabled": !isEditing],
         ["kind": "fee", "id": "fee", "hidden": !feeOn]]],
     ["hidden": isPublic(), "footer": feeOn ? l10n("InviteLink.Sub.ReqApproval") : approval ? l10n("EditInvitation.RequestApproval.Channel.On") : l10n("EditInvitation.RequestApproval.Channel.Off"), "rows": [

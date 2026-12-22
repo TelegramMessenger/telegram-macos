@@ -93,6 +93,19 @@ final class WidgetInputCaptureTests: XCTestCase {
         return try XCTUnwrap(NSEvent(cgEvent: cg))
     }
 
+    private func magnify(_ amount: Double, phase: Int64, over view: NSView, at p: CGPoint) throws -> NSEvent {
+        let screenPoint = view.convert(p, to: nil)
+        let cg = try XCTUnwrap(CGEvent(source: nil))
+        cg.type = try XCTUnwrap(CGEventType(rawValue: 29))
+        cg.setIntegerValueField(try XCTUnwrap(CGEventField(rawValue: 110)), value: 8)
+        cg.setDoubleValueField(try XCTUnwrap(CGEventField(rawValue: 113)), value: amount)
+        cg.setIntegerValueField(try XCTUnwrap(CGEventField(rawValue: 132)), value: phase)
+        cg.location = CGPoint(x: screenPoint.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - screenPoint.y)
+        let event = try XCTUnwrap(NSEvent(cgEvent: cg))
+        XCTAssertEqual(event.type, .magnify)
+        return event
+    }
+
     private func number(_ view: LoomView, _ name: String) -> Double {
         view.runtime.value(of: name)?.asDouble ?? .nan
     }
@@ -181,5 +194,25 @@ final class WidgetInputCaptureTests: XCTestCase {
         XCTAssertFalse(host.route(try scroll(-2, phase: 1, over: view, at: beside)))
         XCTAssertFalse(host.route(try scroll(-2, phase: 2, over: view, at: over)))
         XCTAssertEqual(number(view, "wheel"), -5, accuracy: 0.001)
+    }
+
+    func testAPinchStaysWithTheWidgetItBeganOver() throws {
+        let (host, view, _, _) = try makeHost("""
+        state pinches = 0
+        state presses = 0
+        VStack(spacing: 0) {
+            Rect().frame(width: 360, height: 80).onMagnify { pinches += 1 }
+            Rect().frame(width: 360, height: 80).onTap { presses += 1 }
+        }
+        """)
+        try click(view, CGPoint(x: 180, y: 120))
+        let over = CGPoint(x: 180, y: 40)
+        let beside = CGPoint(x: 180, y: 120)
+        XCTAssertTrue(host.route(try magnify(0.1, phase: 1, over: view, at: over)))
+        XCTAssertTrue(host.route(try magnify(0.1, phase: 2, over: view, at: beside)))
+        XCTAssertTrue(host.route(try magnify(0, phase: 4, over: view, at: beside)))
+        XCTAssertFalse(host.route(try magnify(0.1, phase: 1, over: view, at: beside)))
+        XCTAssertFalse(host.route(try magnify(0.1, phase: 2, over: view, at: over)))
+        XCTAssertGreaterThan(number(view, "pinches"), 0)
     }
 }
