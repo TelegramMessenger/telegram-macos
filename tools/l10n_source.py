@@ -708,7 +708,6 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                     scopes[-1].pop(name, None)
                     if text == "let" and _words(tokens, index + 2, "="):
                         if keys := loom_binding_keys(index + 3):
-                            # Several branches can reuse the same binding and source token.
                             scopes[-1][name] = list(dict.fromkeys(keys))
                 if text in LOOM_CALLS:
                     qualified = _words(tokens, index - 1, ".") or _words(tokens, index - 1, "?.")
