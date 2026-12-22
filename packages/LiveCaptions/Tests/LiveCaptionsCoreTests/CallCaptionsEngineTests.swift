@@ -198,6 +198,81 @@ final class CallCaptionsEngineTests: XCTestCase {
         }
     }
 
+    func testExpiredPrerollIsNotRevivedJustBeforeTheNextTick() {
+        let provider = FakeProvider()
+        var configuration = CallCaptionsEngine.Configuration()
+        configuration.idleCloseSeconds = 2
+        let engine = self.makeEngine(provider, configuration: configuration)
+        self.queue.sync {
+            engine.push(speaker: 1, sampleRate: 16_000, int16: int16([0.001953125]))
+            self.time = 1.9
+            engine.tick()
+            self.time = 2.1
+            engine.push(speaker: 1, sampleRate: 16_000, int16: int16([0.25]))
+            XCTAssertEqual(provider.streams.first?.samples, [0.25])
+        }
+    }
+
+    func testTickKeepsFreshInputWaitingForInterpolation() {
+        let provider = FakeProvider()
+        let engine = self.makeEngine(provider)
+        self.queue.sync {
+            engine.push(speaker: 1, sampleRate: 8_000, int16: int16([0.5]))
+            self.time = 0.1
+            engine.tick()
+            engine.push(speaker: 1, sampleRate: 8_000, int16: int16([0.25]))
+            XCTAssertEqual(provider.streams.first?.samples, [0.5, 0.375])
+        }
+    }
+
+    func testEvictedSpeakerDropsExpiredSpeechButKeepsTheClosingFinal() throws {
+        let provider = FakeProvider()
+        var configuration = CallCaptionsEngine.Configuration()
+        configuration.maximumStreams = 1
+        configuration.evictAfterSeconds = 1
+        configuration.idleCloseSeconds = 2
+        let engine = self.makeEngine(provider, configuration: configuration)
+        self.queue.sync {
+            engine.push(speaker: 1, sampleRate: 16_000, int16: int16([0.25]))
+            self.time = 1
+            engine.push(speaker: 2, sampleRate: 16_000, int16: int16([0.5]))
+            XCTAssertEqual(provider.streams.first?.closed, true)
+            engine.push(speaker: 1, sampleRate: 16_000, int16: int16([0.375]))
+            XCTAssertEqual(provider.streams.count, 2)
+            self.time = 3
+            engine.tick()
+        }
+        let word = CaptionWord(text: "Final", start: 0, end: 0, join: false)
+        try XCTUnwrap(provider.streams.first).handler([.commit([word])])
+        self.queue.sync {
+            XCTAssertEqual(self.updates.last?.map(\.text), ["Final"])
+            engine.push(speaker: 1, sampleRate: 16_000, int16: int16([0.001953125]))
+            engine.push(speaker: 1, sampleRate: 16_000, int16: int16([0.75]))
+            XCTAssertEqual(provider.streams.count, 3)
+            XCTAssertEqual(provider.streams.last?.samples, [0.001953125, 0.75])
+        }
+    }
+
+    func testIdleSpeakerRestartsWithFreshResamplingHistory() throws {
+        let provider = FakeProvider()
+        var configuration = CallCaptionsEngine.Configuration()
+        configuration.idleCloseSeconds = 2
+        let engine = self.makeEngine(provider, configuration: configuration)
+        let next = int16([0.25, 0.25, 0.25])
+        var fresh = try XCTUnwrap(CaptionResampler(inputRate: 8_000))
+        self.queue.sync {
+            engine.push(speaker: 1, sampleRate: 8_000, int16: int16([0.5, 0.5, 0.5]))
+            self.time = 1.5
+            engine.tick()
+            self.time = 2
+            engine.tick()
+            XCTAssertEqual(provider.streams.first?.closed, true)
+            engine.push(speaker: 1, sampleRate: 8_000, int16: next)
+            XCTAssertEqual(provider.streams.count, 2)
+            XCTAssertEqual(provider.streams.last?.samples, fresh.process(int16: next))
+        }
+    }
+
     func testStreamsAreCappedAndTheOldestQuietOneIsEvicted() {
         let provider = FakeProvider()
         let engine = self.makeEngine(provider)

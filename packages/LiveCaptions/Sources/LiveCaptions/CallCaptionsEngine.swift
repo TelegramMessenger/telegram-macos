@@ -48,8 +48,15 @@ public final class CallCaptionsEngine {
         var streamToken: UUID?
         var lastVoice: Double = -.infinity
         var lastAudio: Double = -.infinity
+        var lastPCM: Double = -.infinity
         var lineId: Int64?
         var language: String?
+
+        func discardExpiredInput(at time: Double, after interval: Double) {
+            guard stream == nil, time - lastPCM >= interval else { return }
+            resampler = nil
+            preroll.removeAll()
+        }
     }
 
     public let queue: DispatchQueue
@@ -80,12 +87,14 @@ public final class CallCaptionsEngine {
 
     public func push(speaker key: UInt32, sampleRate: Int, int16 samples: Data) {
         dispatchPrecondition(condition: .onQueue(self.queue))
-        guard !self.closed else {
+        guard !self.closed, samples.count >= MemoryLayout<Int16>.size else {
             return
         }
+        let time = self.now()
         let speaker: Speaker
         if let current = self.speakers[key] {
             speaker = current
+            speaker.discardExpiredInput(at: time, after: self.configuration.idleCloseSeconds)
         } else {
             speaker = Speaker()
             self.speakers[key] = speaker
@@ -96,12 +105,12 @@ public final class CallCaptionsEngine {
         guard var resampler = speaker.resampler else {
             return
         }
+        speaker.lastPCM = time
         let floats = resampler.process(int16: samples)
         speaker.resampler = resampler
         guard !floats.isEmpty else {
             return
         }
-        let time = self.now()
         speaker.lastAudio = time
         let voiced = CaptionResampler.rms(floats) >= self.configuration.voiceThreshold
         if voiced {
@@ -128,8 +137,11 @@ public final class CallCaptionsEngine {
         for (key, speaker) in self.speakers {
             if speaker.stream != nil && time - speaker.lastVoice >= self.configuration.idleCloseSeconds {
                 self.closeStream(speaker)
-            } else if speaker.streamToken == nil && time - speaker.lastAudio >= self.configuration.idleCloseSeconds {
+            }
+            if speaker.streamToken == nil && time - speaker.lastPCM >= self.configuration.idleCloseSeconds {
                 self.speakers.removeValue(forKey: key)
+            } else {
+                speaker.discardExpiredInput(at: time, after: self.configuration.idleCloseSeconds)
             }
         }
         for (_, speaker) in self.speakers {
