@@ -14,7 +14,7 @@ state appearFade = false
 
 state accountsData = ["primary": "", "avatar": "", "title": "", "accounts": []] from shareExtension.accounts()
 state foldersData = ["ready": false, "folders": [], "defaultId": 0] from shareExtension.folders()
-state items = ["ready": false, "loading": false, "rows": [], "communityChildren": [:]] from shareExtension.items(itemsMode(), inDestination() ? last(destinations).peerId : folderId, query)
+state items = ["ready": false, "loading": false, "mode": "chats", "id": "", "query": "", "title": "", "saved": nil, "rows": [], "communityChildren": [:]] from shareExtension.items(itemsMode(), inDestination() ? last(destinations).peerId : folderId, query)
 
 func inDestination() = count(destinations) > 0
 func itemsMode() = inDestination() ? last(destinations).kind : searchFocused ? "search" : "chats"
@@ -22,7 +22,18 @@ func hasMultipleAccounts() = count(accountsData.accounts) > 1
 func activeFolderIndex() = max(0, findIndex(foldersData.folders, f => f.id == folderId))
 func showFolders() = !inDestination() && !searchFocused && count(foldersData.folders) > 1
 func isPicked(row) = row.isCommunity ? any(items.communityChildren[row.peerId] ?? [], cid => contains(selectedPeerIds, cid)) : contains(selectedPeerIds, row.peerId)
-func findRow(id) = first(items.rows, r => r.id == id)
+func rowTitle(row) = row.isSaved ? l10n("Peer.SavedMessages") : row.title
+func showsSaved() = items.saved != nil && startsWith(lower(l10n("Peer.SavedMessages")), lower(items.query))
+func sectionTitle(found) = items.mode != "search" ? items.title : items.query == "" && count(found) > 0 ? upper(l10n("Search.Separator.Recent")) : ""
+func listRows() {
+    let saved = showsSaved() ? [items.saved] : []
+    let found = showsSaved() ? filter(items.rows, r => r.id != items.saved.id) : items.rows
+    let title = sectionTitle(found)
+    let section = title == "" ? [] : [["id": "section:" + (items.mode == "search" ? "recent" : items.mode + ":" + items.id), "kind": "section", "title": title]]
+    return saved + section + found
+}
+func hasDivider(rows, index) = index < count(rows) - 1 || index == 0 && items.mode == "search" && showsSaved()
+func findRow(id) = first(listRows(), r => r.id == id)
 func topicLetter(title) = title == "" ? "A" : upper(substring(title, 0, 1))
 func canSend() = count(selectedPeerIds) > 0
 
@@ -160,23 +171,23 @@ component ShareSectionRow(row) {
     }.pixelCenter().padding(h: 10).frame(height: 22).fillWidth().background(.surface).id(row.id)
 }
 
-component SharePeerRow(row, picked) {
+component SharePeerRow(row, picked, divider) {
     VStack(spacing: 0) {
         HStack(spacing: 0) {
             Image(row.avatar).frame(width: 30, height: 30)
-            Text(row.title).font(size: 14, weight: .medium).color(.text).lineLimit(1).margin(leading: 10)
+            Text(rowTitle(row)).font(size: 14, weight: .medium).color(.text).lineLimit(1).margin(leading: 10)
             Spacer()
             Checkbox(selected: picked).transition("bounce").margin(leading: 10)
         }.pixelCenter().padding(h: 10).frame(height: 39).fillWidth().pressColor("#00000000")
             .onTap { emit("activateRow", row.id) }.id(row.id)
-        if row.separator { Divider().padding(leading: 50, trailing: 10) } else { Spacer().frame(height: 1) }
+        if divider { Divider().padding(leading: 50, trailing: 10) } else { Spacer().frame(height: 1) }
     }.fillWidth()
 }
 
-component ShareTopicRow(row) {
+component ShareTopicRow(row, divider) {
     VStack(spacing: 0) {
         HStack(spacing: 0) {
-            if row.topicMedia != "" {
+            if row.topicMedia != nil {
                 Media(row.topicMedia).frame(width: 24, height: 24)
             } else if row.avatar != "" {
                 Image(row.avatar).frame(width: 24, height: 24)
@@ -188,7 +199,7 @@ component ShareTopicRow(row) {
             Spacer()
         }.pixelCenter().padding(h: 10).frame(height: 39).fillWidth().pressColor("#00000000")
             .onTap { emit("activateRow", row.id) }.id(row.id)
-        if row.separator { Divider().padding(leading: 50) } else { Spacer().frame(height: 1) }
+        if divider { Divider().padding(leading: 50) } else { Spacer().frame(height: 1) }
     }.fillWidth()
 }
 
@@ -228,17 +239,18 @@ ZStack(alignment: .topLeading) {
         ScrollView {
             if items.loading {
                 LoadingState().id("loading")
-            } else if items.ready && count(items.rows) == 0 {
+            } else if items.ready && count(listRows()) == 0 {
                 EmptyState(icon: "icon.emptySearch").id("empty")
             } else {
+                let rows = listRows()
                 List(spacing: 0) {
-                    for row in items.rows key row.id {
+                    for row, index in rows key row.id {
                         if row.kind == "section" {
                             ShareSectionRow(row: row).sticky()
                         } else if row.kind == "topic" {
-                            ShareTopicRow(row: row)
+                            ShareTopicRow(row: row, divider: hasDivider(rows, index))
                         } else {
-                            SharePeerRow(row: row, picked: isPicked(row))
+                            SharePeerRow(row: row, picked: isPicked(row), divider: hasDivider(rows, index))
                         }
                     }
                 }.fillWidth()

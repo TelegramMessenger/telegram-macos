@@ -49,6 +49,21 @@ final class ShareExtensionFlowTests: XCTestCase {
         return out
     }
 
+    private func divided(_ e: Element) -> Bool { e.kind == .divider || e.children.contains(where: divided) }
+
+    private func layout(_ runtime: LoomRuntime) -> [String] {
+        realizeLists(runtime)
+        var list: Element?
+        runtime.root.forEachDescendant { if list == nil && $0.lazyRows != nil { list = $0 } }
+        return (list?.lazyRows ?? []).compactMap { row in
+            guard var row else { return nil }
+            while row.style.id.isEmpty, row.children.count == 1 { row = row.children[0] }
+            let content = row.style.id.isEmpty ? row.children[0] : row
+            let title = content.children.first { $0.kind == .text }?.style.text ?? ""
+            return "\(content.style.id) \(title)" + (divided(row) ? " -" : "")
+        }
+    }
+
     private func selectedPeerIds(_ runtime: LoomRuntime) -> [String] {
         (runtime.value(of: "selectedPeerIds")?.asList ?? []).map(\.text)
     }
@@ -68,8 +83,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         title: String = "",
         isCommunity: Bool = false,
         isForum: Bool = false,
-        isMonoforum: Bool = false,
-        separator: Bool = true
+        isMonoforum: Bool = false
     ) -> Value {
         .record([
             "id": .string(id),
@@ -77,18 +91,19 @@ final class ShareExtensionFlowTests: XCTestCase {
             "peerId": .string(peerId),
             "threadId": .string(threadId),
             "avatar": .string(avatar.isEmpty && kind == "peer" ? "peer:\(peerId)" : avatar),
-            "topicMedia": .string(topicMedia),
+            "topicMedia": topicMedia.isEmpty ? .null : .string(topicMedia),
+            "isSaved": .bool(avatar == "peerLook:saved"),
             "iconColor": .int(0xFB6F5F),
             "title": .string(title),
             "isCommunity": .bool(isCommunity),
             "isForum": .bool(isForum),
             "isMonoforum": .bool(isMonoforum),
-            "separator": .bool(separator),
         ])
     }
 
-    private func items(_ rows: [Value], children: Value = .record([:])) -> Value {
-        .record(["ready": .bool(true), "loading": .bool(false), "rows": .list(rows), "communityChildren": children])
+    private func items(_ rows: [Value], saved: Value = .null, mode: String = "chats", id: String = "", query: String = "", title: String = "", children: Value = .record([:])) -> Value {
+        .record(["ready": .bool(true), "loading": .bool(false), "mode": .string(mode), "id": .string(id), "query": .string(query),
+                 "title": .string(title), "saved": saved, "rows": .list(rows), "communityChildren": children])
     }
 
     private final class StubState {
@@ -153,21 +168,22 @@ final class ShareExtensionFlowTests: XCTestCase {
 
     func testInitialLoadFoldersSelectionAndSend() throws {
         let stub = StubState()
+        let saved = row(id: "peer:1", peerId: "1", avatar: "peerLook:saved", title: "Me")
         stub.itemsProvider = { _, id, _ in
             if id == 2 {
                 return self.items([self.row(id: "peer:30", peerId: "30", title: "Work Group")])
             }
             return self.items([
-                self.row(id: "peer:1", peerId: "1", avatar: "peerLook:saved", title: "Saved Messages"),
                 self.row(id: "peer:10", peerId: "10", title: "Alice"),
                 self.row(id: "peer:20", peerId: "20", title: "Bob"),
-            ])
+            ], saved: saved)
         }
 
         let runtime = try makeScreen(stub)
         XCTAssertEqual(runtime.value(of: "ready"), .bool(true))
         XCTAssertTrue(stub.calls.contains("ready"))
         XCTAssertEqual(runtime.value(of: "folderId"), .int(-1))
+        XCTAssertEqual(layout(runtime), ["peer:1 Peer.SavedMessages -", "peer:10 Alice -", "peer:20 Bob"])
         XCTAssertNotNil(find(runtime, "tab.folders.0"))
         XCTAssertNotNil(find(runtime, "tab.folders.1"))
         XCTAssertNil(find(runtime, "accountButton"))
@@ -216,21 +232,10 @@ final class ShareExtensionFlowTests: XCTestCase {
 
     func testSearchFocusSectionsEmptyStateTrackSelectionAndEscape() throws {
         let stub = StubState()
+        let saved = row(id: "peer:1", peerId: "1", avatar: "peerLook:saved", title: "Me")
+        let peers = [row(id: "peer:55", peerId: "55", title: "Friend"), saved, row(id: "peer:77", peerId: "77", title: "Found Peer")]
         stub.itemsProvider = { mode, _, query in
-            if query == "zzz" {
-                return self.items([])
-            }
-            if mode == "search" && query.isEmpty {
-                return self.items([
-                    self.row(id: "peer:1", peerId: "1", avatar: "peerLook:saved", title: "Saved Messages"),
-                    self.row(id: "section:recent", kind: "section", title: "RECENT", separator: false),
-                    self.row(id: "peer:55", peerId: "55", title: "Recent Friend"),
-                ])
-            }
-            if mode == "search" {
-                return self.items([self.row(id: "peer:77", peerId: "77", title: "Found Peer")])
-            }
-            return self.items([self.row(id: "peer:10", peerId: "10", title: "Alice")])
+            self.items(["peer", "zzz"].contains(query) ? [] : peers, saved: query == "zzz" ? .null : saved, mode: mode, query: query)
         }
 
         let runtime = try makeScreen(stub)
@@ -241,8 +246,13 @@ final class ShareExtensionFlowTests: XCTestCase {
         realizeLists(runtime)
         XCTAssertEqual(runtime.value(of: "searchFocused"), .bool(true))
         XCTAssertNil(find(runtime, "tab.folders.0"))
-        XCTAssertNotNil(find(runtime, "section:recent"))
-        XCTAssertNotNil(find(runtime, "peer:55"))
+        XCTAssertEqual(layout(runtime), ["peer:1 Peer.SavedMessages -", "section:recent SEARCH.SEPARATOR.RECENT", "peer:55 Friend -", "peer:77 Found Peer"])
+
+        runtime.writeBinding(search, .string("PEER.s"))
+        XCTAssertEqual(layout(runtime), ["peer:1 Peer.SavedMessages -", "peer:55 Friend -", "peer:77 Found Peer"])
+
+        runtime.writeBinding(search, .string("peer"))
+        XCTAssertEqual(layout(runtime), ["peer:1 Peer.SavedMessages -"])
 
         runtime.writeBinding(search, .string("zzz"))
         realizeLists(runtime)
@@ -250,7 +260,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertEqual(stub.requests.last, "search 2 zzz")
 
         runtime.writeBinding(search, .string("found"))
-        realizeLists(runtime)
+        XCTAssertEqual(layout(runtime), ["peer:55 Friend -", "peer:1 Peer.SavedMessages -", "peer:77 Found Peer"])
         try tap(runtime, "peer:77")
         XCTAssertTrue(stub.calls.contains("trackSearch 77"))
         XCTAssertEqual(selectedPeerIds(runtime), ["77"])
@@ -272,17 +282,15 @@ final class ShareExtensionFlowTests: XCTestCase {
             if mode == "community" && id == 500 {
                 communityChildren = .record(["500": .list([.string("501"), .string("502")])])
                 return self.items([
-                    self.row(id: "section:community:500", kind: "section", title: "My Community", separator: false),
                     self.row(id: "peer:501", peerId: "501", title: "Child Chat"),
                     self.row(id: "peer:502", peerId: "502", title: "Child Forum", isForum: true, isMonoforum: true),
-                ], children: communityChildren)
+                ], mode: mode, id: "500", title: "My Community", children: communityChildren)
             }
             if mode == "monoforum" && id == 502 {
                 return self.items([
-                    self.row(id: "section:forum:502", kind: "section", title: "Child Forum", separator: false),
                     self.row(id: "topic:1", kind: "topic", peerId: "502", threadId: "1", avatar: "topic:general", title: "General"),
                     self.row(id: "topic:42", kind: "topic", peerId: "502", threadId: "42", topicMedia: "shareExt:topic:42", title: "Releases"),
-                ], children: communityChildren)
+                ], mode: mode, id: "502", title: "Child Forum", children: communityChildren)
             }
             if mode == "forum" && id == 300 {
                 return self.items([self.row(id: "topic:9", kind: "topic", peerId: "300", threadId: "9", title: "e\u{301}clair")], children: communityChildren)
@@ -312,7 +320,7 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         try tap(runtime, "peer:500")
         XCTAssertEqual((runtime.value(of: "destinations")?.asList ?? []).count, 1)
-        XCTAssertNotNil(find(runtime, "section:community:500"))
+        XCTAssertEqual(layout(runtime), ["section:community:500 My Community", "peer:501 Child Chat -", "peer:502 Child Forum"])
         XCTAssertEqual(stub.requests.last, "community 500 ")
         XCTAssertNotNil(find(runtime, "peer:502"))
 
