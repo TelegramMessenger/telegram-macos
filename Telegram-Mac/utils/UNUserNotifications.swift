@@ -71,7 +71,7 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
     }
 
     private func activateNotification(userInfo:[String : Any], replyText: String? = nil) {
-        if manager.deferUntilPasscodeUnlock({ [weak self] in self?.activateNotification(userInfo: userInfo) }) {
+        if manager.deferUntilPasscodeUnlock({ [weak self] in self?.activateNotification(userInfo: userInfo, replyText: replyText) }) {
             focusWindow(nil)
             return
         }
