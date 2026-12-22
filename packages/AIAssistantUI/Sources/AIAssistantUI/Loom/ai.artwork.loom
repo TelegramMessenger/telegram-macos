@@ -1,0 +1,74 @@
+import text
+
+state kind = "agent"
+state side = 0
+state glyph = ""
+state palette = 0
+state shape = 0
+state corner = 0
+state auto = false
+state symbolWidth = 0
+state symbolHeight = 0
+
+let palettes = [["#ff9a62", "#ee3b57"], ["#52e6c6", "#0b94a0"], ["#ff8ec8", "#e5337c"], ["#e6f466", "#86bf23"], ["#b894ff", "#6a33e6"], ["#ffc548", "#fa6e1e"], ["#63daff", "#1a84e6"], ["#9daec9", "#4b5978"], ["#86eb86", "#1fa14a"], ["#f08cff", "#b12fd4"], ["#ffe36a", "#ec9a0c"], ["#84a6ff", "#3b4ce6"]]
+
+func wrap(value, count) = ((value % count) + count) % count
+func pointText(p) = str(p[0]) + " " + str(p[1])
+func outline(points) = "M" + join(map(points, p => pointText(p)), "L") + "Z"
+
+func radius(kind, c, a) = kind == 0 ? c * (0.78 + 0.09 * sin(3 * a + 0.6) + 0.05 * sin(2 * a + 2.1) + 0.025 * sin(5 * a + 1.2))
+    : kind == 1 ? c * 0.7 / pow(pow(abs(cos(a + 0.2617993877991494)), 4.2) + pow(abs(sin(a + 0.2617993877991494)), 4.2), 1 / 4.2)
+    : kind == 2 ? c * (0.62 + 0.28 * pow(abs(cos(4 * a)), 0.8))
+    : kind == 3 ? c * 0.88 : c * 0.58
+func around(kind, c, a) = [c + cos(a) * radius(kind, c, a), c - sin(a) * radius(kind, c, a)]
+func polar(kind, c, steps) = outline(map(range(steps), i => around(kind, c, i / steps * 6.283185307179586)))
+
+func unit(v) = [v[0] / sqrt(v[0] * v[0] + v[1] * v[1]), v[1] / sqrt(v[0] * v[0] + v[1] * v[1])]
+func starVertex(c, i) {
+    let angle = 1.5707963267948966 + i * 0.6283185307179586
+    let r = c * (i % 2 == 0 ? 0.94 : 0.5)
+    return [c + cos(angle) * r, c * 1.03 - sin(angle) * r]
+}
+func starCorner(c, i) {
+    let at = starVertex(c, i)
+    let before = starVertex(c, (i + 9) % 10)
+    let after = starVertex(c, (i + 1) % 10)
+    let a = unit([before[0] - at[0], before[1] - at[1]])
+    let b = unit([after[0] - at[0], after[1] - at[1]])
+    let radius = c * (i % 2 == 0 ? 0.16 : 0.1)
+    let half = atan2(abs(a[0] * b[1] - a[1] * b[0]), a[0] * b[0] + a[1] * b[1]) / 2
+    let reach = radius * cos(half) / sin(half)
+    let sweep = (0 - a[0]) * b[1] + a[1] * b[0] > 0 ? 1 : 0
+    return pointText([at[0] + a[0] * reach, at[1] + a[1] * reach]) + "A" + str(radius) + " " + str(radius) + " 0 0 " + str(sweep) + " " + pointText([at[0] + b[0] * reach, at[1] + b[1] * reach])
+}
+func star(c) {
+    let first = starVertex(c, 0)
+    let last = starVertex(c, 9)
+    return "M" + pointText([(first[0] + last[0]) / 2, (first[1] + last[1]) / 2]) + "L" + join(map(range(10), i => starCorner(c, i)), "L") + "Z"
+}
+
+func waveEdge(s, i, level, shift) {
+    let x = i / 96 * s
+    return [x, s - (s * level + sin(x / (s * 0.62) * 6.283185307179586 + 0.4 + shift) * s * 0.045)]
+}
+func wave(s) = outline(map(range(97), i => waveEdge(s, i, 0.48, 0)) + reverse(map(range(97), i => waveEdge(s, i, 0.16, 2.670353755551324))))
+
+func shapePath(kind, s) = kind < 2 ? polar(kind, s / 2, 240) : kind == 2 ? polar(2, s / 2, 360)
+    : kind == 3 ? polar(3, s / 2, 240) + polar(4, s / 2, 240) : kind == 4 ? star(s / 2) : wave(s)
+
+component EmojiGlyph() {
+    let reference = text.ink(glyph, ["size": 100]) ?? [0, 0, 0, 0]
+    let extent = max(reference[2], reference[3])
+    if extent > 0 {
+        let size = 100 * side * 0.56 / extent
+        AgentArtworkGlyph(glyph: glyph, side: side, size: size, ink: text.ink(glyph, ["size": size]) ?? [0, 0, 0, 0],
+            box: text.measure(glyph, ["size": size], nil, 1), baseline: first(text.lines(glyph, ["size": size])).baseline ?? 0)
+    }
+}
+
+VStack(spacing: 0) {
+    if kind == "agent" { AgentArtwork(side: side, colors: palettes[wrap(palette, 12)], path: shapePath(wrap(shape, 6), side), rule: wrap(shape, 6) == 3 ? "evenOdd" : "winding", emoji: glyph != "") }
+    if kind == "glyph" { EmojiGlyph() }
+    if kind == "logo" || kind == "mark" || kind == "badge" { AssistantMark(kind: kind, side: side, corner: corner) }
+    if kind == "chats" { AssistantChatsIcon(auto: auto, symbolWidth: symbolWidth, symbolHeight: symbolHeight) }
+}.accessibility(role: "none")

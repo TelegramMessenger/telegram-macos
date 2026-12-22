@@ -11213,6 +11213,34 @@
       "parameters": ["entering = false", "leaving = false", "opacity = []", "scale = []", "y = []"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "entering: false, leaving: false"
+    },
+    "AgentArtworkGlyph": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "The emoji of an agent mark, placed by its measured ink in a side by side square.",
+      "parameters": ["glyph", "side", "size", "ink", "box", "baseline"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "glyph: \"a\", side: 80, size: 60, ink: [0, -40, 40, 40], box: [40, 70], baseline: 55"
+    },
+    "AgentArtwork": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "The agent mark: palette circle, shape and, when emoji is true, the glyph picture named glyph with its soft shadow.",
+      "parameters": ["side", "colors", "path", "rule", "emoji"],
+      "events": {}, "ids": ["agent", "emoji"], "roles": [], "sizes": {},
+      "sample": "side: 80, colors: [\"#ff9a62\", \"#ee3b57\"], path: \"M0 0L80 0L80 40Z\", rule: \"winding\", emoji: true"
+    },
+    "AssistantMark": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "Assistant brand artwork. kind is logo, mark or badge; logo and mark draw the picture named source.",
+      "parameters": ["kind", "side", "corner"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "kind: \"badge\", side: 80, corner: 40"
+    },
+    "AssistantChatsIcon": {
+      "family": "assistant", "version": 1, "protected": false,
+      "summary": "The recent chats header icon drawn from the picture named source; auto adds the automatic-mode badge.",
+      "parameters": ["auto", "symbolWidth", "symbolHeight"],
+      "events": {}, "ids": ["chats", "automatic"], "roles": [], "sizes": {},
+      "sample": "auto: true, symbolWidth: 24, symbolHeight: 18"
     }
   }
 }

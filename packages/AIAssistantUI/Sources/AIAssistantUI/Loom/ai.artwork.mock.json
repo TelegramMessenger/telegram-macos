@@ -1,0 +1,15 @@
+{
+  "width": 160,
+  "height": 160,
+  "state": {"kind": "agent", "side": 80, "glyph": "🦊", "palette": 5, "shape": 3},
+  "scenarios": {
+    "emoji-night": {"theme": "dark", "state": {}},
+    "empty": {"state": {"glyph": ""}},
+    "empty-night": {"theme": "dark", "state": {"glyph": ""}},
+    "double": {"state": {"side": 160, "shape": 4, "glyph": "🇮🇹"}},
+    "family-night": {"theme": "dark", "state": {"glyph": "👨‍👩‍👧‍👦", "shape": 0}},
+    "automatic": {"state": {"kind": "chats", "auto": true, "symbolWidth": 24, "symbolHeight": 18}},
+    "automatic-night": {"theme": "dark", "state": {"kind": "chats", "auto": true, "symbolWidth": 24, "symbolHeight": 18}},
+    "manual": {"state": {"kind": "chats", "auto": false, "symbolWidth": 24, "symbolHeight": 18}}
+  }
+}

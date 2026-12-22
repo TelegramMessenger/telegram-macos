@@ -7,7 +7,7 @@ import LocalAgent
 
 enum AIAgentPeers {
     static let avatarSize: Int32 = 160
-    private static let artworkVersion = 1
+    private static let artworkVersion = 2
     private static let stored = Atomic<Set<String>>(value: Set())
 
     static func agentPeerId(_ agent: Int) -> PeerId {
