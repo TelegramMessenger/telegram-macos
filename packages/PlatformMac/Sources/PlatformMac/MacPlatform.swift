@@ -15,6 +15,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let sharing: PlatformSharing
     public let mediaControls: PlatformMediaControls
     public let location: PlatformLocation = MacLocation()
+    public let capturePermissions: PlatformCapturePermissions = MacCapturePermissions()
     public let application: PlatformApplication
     public let input: PlatformInput
     public let glass: PlatformGlassFactory = MacGlassFactory()

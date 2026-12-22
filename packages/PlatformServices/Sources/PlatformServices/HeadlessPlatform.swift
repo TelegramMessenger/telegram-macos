@@ -14,6 +14,7 @@ final class HeadlessPlatform: PlatformServicing {
     let sharing: PlatformSharing = HeadlessFilePanels()
     let mediaControls: PlatformMediaControls = MemoryMediaControls()
     let location: PlatformLocation = HeadlessLocation()
+    let capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions()
     let application: PlatformApplication
     let input: PlatformInput
     let glass: PlatformGlassFactory = HeadlessGlass()

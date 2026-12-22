@@ -109,28 +109,6 @@ final class StoryCreationCamera: NSObject {
         if let runtimeObserver { NotificationCenter.default.removeObserver(runtimeObserver) }
     }
 
-    static func isAuthorized(for mediaType: AVMediaType) -> Bool {
-        if #available(macOS 10.14, *) {
-            return AVCaptureDevice.authorizationStatus(for: mediaType) == .authorized
-        }
-        return true
-    }
-
-    static func needsPermission(for mediaType: AVMediaType) -> Bool {
-        if #available(macOS 10.14, *) {
-            return AVCaptureDevice.authorizationStatus(for: mediaType) == .notDetermined
-        }
-        return false
-    }
-
-    static func requestAccess(for mediaType: AVMediaType, completionHandler: @escaping @Sendable (Bool) -> Void) {
-        if #available(macOS 10.14, *) {
-            AVCaptureDevice.requestAccess(for: mediaType, completionHandler: completionHandler)
-        } else {
-            completionHandler(true)
-        }
-    }
-
     func start() {
         queue.async {
             self.devices = AVCaptureDevice.devices(for: .video).filter { device in

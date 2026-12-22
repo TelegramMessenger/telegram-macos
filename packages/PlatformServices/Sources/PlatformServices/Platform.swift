@@ -13,6 +13,7 @@ public protocol PlatformServicing: AnyObject {
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
     var location: PlatformLocation { get }
+    var capturePermissions: PlatformCapturePermissions { get }
     var application: PlatformApplication { get }
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
