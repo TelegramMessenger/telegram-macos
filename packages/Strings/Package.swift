@@ -6,18 +6,10 @@ let package = Package(
     name: "Strings",
     platforms: [.macOS(.v10_13)],
     products: [
-        .library(
-            name: "Strings",
-            targets: ["Strings"]),
-        .library(
-            name: "IdentifiedEquatable",
-            targets: ["IdentifiedEquatable"]),
-        .library(
-            name: "Colors",
-            targets: ["Colors"]),
-        .library(
-            name: "ColorEquality",
-            targets: ["ColorEquality"]),
+        .library(name: "Strings", targets: ["Strings"]),
+        .library(name: "IdentifiedEquatable", targets: ["IdentifiedEquatable"]),
+        .library(name: "Colors", targets: ["Colors"]),
+        .library(name: "ColorEquality", targets: ["ColorEquality"]),
     ],
     dependencies: [],
     targets: [
@@ -41,3 +33,11 @@ let package = Package(
         .testTarget(name: "ColorLiteralsTests", dependencies: ["ColorLiterals", .target(name: "Colors", condition: .when(platforms: [.macOS]))]),
     ]
 )
+
+#if os(Linux)
+let appKitTargets = ["Colors", "ColorEquality"]
+package.products.removeAll { appKitTargets.contains($0.name) }
+package.targets.removeAll { appKitTargets.contains($0.name) }
+package.targets.first { $0.name == "Strings" }?.exclude = ["Strings.swift", "NumberFormatting.swift"]
+package.targets.first { $0.name == "ColorLiteralsTests" }?.dependencies = ["ColorLiterals"]
+#endif
