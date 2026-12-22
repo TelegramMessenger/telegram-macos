@@ -410,3 +410,19 @@ test "Rotated preset keeps its new ratio on the next corner drag" {
     handle("canvasCommand", args: ["rotate"])
     expect(currentEdit().dimensions == "3x4" && rw == 330 && rh == 440)
 }
+
+test "A pasted image keeps its saved pixels when the canvas resizes or the photo rotates" {
+    set(sourceWidth: 4000, sourceHeight: 3000)
+    handle("canvasSize", args: [808, 608])
+    handle("insertImages", args: [[["id": "p", "image": "canvas:item:p", "width": 400, "height": 400, "tx": 0.5, "ty": 0.5]]])
+    handle("canvasCommand", args: ["undo"])
+    handle("canvasSize", args: [408, 308])
+    handle("canvasCommand", args: ["redo"])
+    expect(state("items")[0].w == 150 && state("items")[0].mx == 10)
+    handle("canvasCommand", args: ["deleteSelectedImage"])
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["undo"])
+    expect(round(state("items")[0].w * state("items")[0].mx) == 1500 && round(state("items")[0].w * 3000 / state("w")) == 1500)
+    handle("canvasSize", args: [808, 608])
+    expect(state("items")[0].w == 225 && round(state("items")[0].w * state("items")[0].mx) == 1500)
+}
