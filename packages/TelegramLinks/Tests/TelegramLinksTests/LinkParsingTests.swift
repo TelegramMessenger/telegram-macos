@@ -172,6 +172,7 @@ final class LinkParsingTests: XCTestCase {
     func testChatActionPayloads() {
         assertPeer("https://t.me/alice?start=hello%20world", username: "alice", action: .start(parameter: "hello world", behavior: .none))
         assertPeer("tg://resolve?domain=alice&text=hello%20world", username: "alice", action: .inputText(text: "hello world", behavior: .automatic))
+        assertPeer("tg://resolve?phone=1112223333&text=hello%20world", username: "1112223333", action: .inputText(text: "hello world", behavior: .automatic))
         assertPeer("tg://resolve?domain=alice&voicechat", username: "alice", action: .joinVoiceChat(nil))
         assertPeer("tg://resolve?domain=alice&voicechat=abc", username: "alice", action: .joinVoiceChat("abc"))
         assertPeer("tg://resolve?domain=alice&videochat", username: "alice", action: .joinVoiceChat(nil))

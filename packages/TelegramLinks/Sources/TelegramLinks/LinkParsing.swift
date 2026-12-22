@@ -463,7 +463,8 @@ private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>
     }
     guard options.hasOpenInfo else { return nil }
     guard let username = vars[keyURLUsername] else {
-        return vars["phone"].flatMap { options.hasContext ? .followResolvedName(link: urlString, username: $0, postId: nil, forceProfile: emptyVars.contains("profile"), action: nil) : nil }
+        let draft = vars["text"].flatMap { $0.isEmpty ? nil : ParsedChatLinkAction.inputText(text: escape(with: $0, addPercent: false), behavior: .automatic) }
+        return vars["phone"].flatMap { options.hasContext ? .followResolvedName(link: urlString, username: $0, postId: nil, forceProfile: emptyVars.contains("profile"), action: draft) : nil }
     }
 
     let parsed = parseQueryChatAction(vars: vars, emptyVars: emptyVars, username: username, urlString: urlString, options: options, inviteBehavior: .none, isResolve: true)
