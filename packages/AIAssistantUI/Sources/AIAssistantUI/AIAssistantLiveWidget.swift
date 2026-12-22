@@ -12,14 +12,26 @@ enum AIAssistantLiveWidget {
         return object?["key"] as? String
     }
 
-    static func data(key: String, live: Bool, title: String, started: Date, speaking: String?, speakers: Int, lines: Int, error: String?) -> String {
-        var object: [String: Any] = ["key": key, "state": live ? "live" : "ended", "title": title, "started": Int(started.timeIntervalSince1970), "speakers": speakers, "lines": lines]
-        object["speaking"] = speaking
-        object["error"] = error
-        if !live {
-            object["ended"] = Int(Date().timeIntervalSince1970)
+    struct Card {
+        let key: String
+        let title: String
+        let started: Date
+        var speaking: String?
+        var speakers = 0
+        var lines = 0
+        var error: String?
+        var ended: Date?
+
+        var data: String {
+            var object: [String: Any] = ["key": key, "state": ended == nil ? "live" : "ended", "title": title, "started": Int(started.timeIntervalSince1970), "speakers": speakers, "lines": lines]
+            if let ended {
+                object["ended"] = Int(ended.timeIntervalSince1970)
+            } else {
+                object["speaking"] = speaking
+                object["error"] = error
+            }
+            let json = (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(data: $0, encoding: .utf8) }
+            return json ?? "{}"
         }
-        let json = (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(data: $0, encoding: .utf8) }
-        return json ?? "{}"
     }
 }
