@@ -4761,19 +4761,6 @@ test "every endpoint that sends video is requested once, the own ones only while
     ]]])
 }
 
-test "twenty-five senders get twenty-five different requests" {
-    fixture("live-facts")
-    set(call: mergeRecord(state("call"), ["participants": [
-        ["peerId": "1", "camera": "c1", "audioSource": 1], ["peerId": "2", "camera": "c2", "audioSource": 2], ["peerId": "3", "camera": "c3", "audioSource": 3], ["peerId": "4", "camera": "c4", "audioSource": 4], ["peerId": "5", "camera": "c5", "audioSource": 5],
-        ["peerId": "6", "camera": "c6", "audioSource": 6], ["peerId": "7", "camera": "c7", "audioSource": 7], ["peerId": "8", "camera": "c8", "audioSource": 8], ["peerId": "9", "camera": "c9", "audioSource": 9], ["peerId": "10", "camera": "c10", "audioSource": 10],
-        ["peerId": "11", "camera": "c11", "audioSource": 11], ["peerId": "12", "camera": "c12", "audioSource": 12], ["peerId": "13", "camera": "c13", "audioSource": 13], ["peerId": "14", "camera": "c14", "audioSource": 14], ["peerId": "15", "camera": "c15", "audioSource": 15],
-        ["peerId": "16", "camera": "c16", "audioSource": 16], ["peerId": "17", "camera": "c17", "audioSource": 17], ["peerId": "18", "camera": "c18", "audioSource": 18], ["peerId": "19", "camera": "c19", "audioSource": 19], ["peerId": "20", "camera": "c20", "audioSource": 20],
-        ["peerId": "21", "camera": "c21", "audioSource": 21], ["peerId": "22", "camera": "c22", "audioSource": 22], ["peerId": "23", "camera": "c23", "audioSource": 23], ["peerId": "24", "camera": "c24", "audioSource": 24], ["peerId": "25", "camera": "c25", "audioSource": 25],
-    ]]))
-    expect(count(videoRequests(640, 580, [:], false, videoRequesters(state("call")), nil, false)) == 25)
-    expect(count(unique(videoRequests(640, 580, [:], false, videoRequesters(state("call")), nil, false))) == 25)
-}
-
 test "new remote presentations pin in roster order and respect exclusions" {
     expect(automaticSpotlight([], [["peerId": "me", "isSelf": true, "isSpeaking": false, "videoEndpoint": "", "presentationEndpoint": "self"], ["peerId": "a", "isSelf": false, "isSpeaking": false, "videoEndpoint": "", "presentationEndpoint": "screen-a"], ["peerId": "b", "isSelf": false, "isSpeaking": false, "videoEndpoint": "", "presentationEndpoint": "screen-b"]], [], nil, ["permanent": nil, "focused": nil, "exclude": []], 100) == ["permanent": true, "endpoint": "screen-a"])
     expect(automaticSpotlight([], [["peerId": "me", "isSelf": true, "isSpeaking": false, "videoEndpoint": "", "presentationEndpoint": "self"], ["peerId": "a", "isSelf": false, "isSpeaking": false, "videoEndpoint": "", "presentationEndpoint": "screen-a"], ["peerId": "b", "isSelf": false, "isSpeaking": false, "videoEndpoint": "", "presentationEndpoint": "screen-b"]], [], nil, ["permanent": nil, "focused": nil, "exclude": ["screen-a"]], 100) == ["permanent": true, "endpoint": "screen-b"])
@@ -4805,6 +4792,133 @@ test "manual pins move the focus and unpinning excludes the released endpoint on
     expect(unpinnedVideo(["permanent": "camera", "focused": nil, "exclude": ["camera"]]).exclude == ["camera"])
     expect(spotlightPin(["permanent": nil, "focused": nil, "exclude": ["x"]], ["permanent": true, "endpoint": "s"], 9) == ["permanent": "s", "focused": nil, "exclude": ["x"]])
     expect(spotlightPin(["permanent": nil, "focused": nil, "exclude": ["x"]], ["permanent": false, "endpoint": "s"], 9) == ["permanent": nil, "focused": ["id": "s", "time": 9], "exclude": ["x"]])
+}
+
+test "a pin whose person left stops holding the stage and holds it again when they return" {
+    fixture("live-facts")
+    set(call: mergeRecord(state("call"), ["participants": [
+        ["peerId": "1", "compactTitle": "P1", "audioSource": 1, "joined": 10, "camera": "c1"],
+        ["peerId": "2", "compactTitle": "P2", "audioSource": 2, "joined": 10, "camera": "c2"],
+        ["peerId": "3", "compactTitle": "P3", "audioSource": 3, "joined": 10, "camera": "c3"],
+        ["peerId": "4", "compactTitle": "P4", "audioSource": 4, "joined": 10, "camera": "c4"],
+    ], "activeVideos": [["endpoint": "c1", "mode": "main", "order": 1], ["endpoint": "c2", "mode": "main", "order": 2], ["endpoint": "c3", "mode": "main", "order": 3], ["endpoint": "c4", "mode": "main", "order": 4]]]))
+    handle("change", args: ["call"])
+    handle("pinVideo", args: ["c1"])
+    expect(state("dominant").endpoint == "c1" && !hasMultipleUnpinnedVideos(state("data")))
+    set(pin: mergeRecord(pin, ["focused": ["id": "c1", "time": 1765799990]]))
+    set(call: mergeRecord(state("call"), ["participants": slice(state("call").participants, 1, 4), "activeVideos": slice(state("call").activeVideos, 1, 4)]))
+    handle("change", args: ["call"])
+    expect(pin.permanent == "c1" && state("dominant") == nil)
+    expect(hasMultipleUnpinnedVideos(state("data")))
+    expect(count(state("data").videoTiles) == 3)
+    expect(state("data").videoTiles[0].key == "4_c4")
+    expect(state("data").videoTiles[1].key == "3_c3")
+    expect(state("data").videoTiles[2].key == "2_c2")
+    set(call: mergeRecord(state("call"), ["participants": [
+        ["peerId": "2", "compactTitle": "P2", "audioSource": 2, "joined": 10, "camera": "c2"],
+        ["peerId": "3", "compactTitle": "P3", "audioSource": 3, "joined": 10, "camera": "c3", "speaking": true],
+        ["peerId": "4", "compactTitle": "P4", "audioSource": 4, "joined": 10, "camera": "c4"],
+    ], "activeVideos": [["endpoint": "c2", "mode": "main", "order": 2], ["endpoint": "c3", "mode": "main", "order": 3], ["endpoint": "c4", "mode": "main", "order": 4]]]))
+    handle("change", args: ["call"])
+    expect(pin.permanent == "c1" && state("dominant").endpoint == "c3" && !state("dominant").permanent)
+    expectCall("ui.publish", args: [["requestVideo", [
+        ["peerId": "2", "endpoint": "c2", "screencast": false, "local": false, "minimum": "thumbnail", "maximum": "thumbnail", "modes": ["list", "main"]],
+        ["peerId": "3", "endpoint": "c3", "screencast": false, "local": false, "minimum": "thumbnail", "maximum": "full", "modes": ["list", "main"]],
+        ["peerId": "4", "endpoint": "c4", "screencast": false, "local": false, "minimum": "thumbnail", "maximum": "thumbnail", "modes": ["list", "main"]],
+    ]]])
+    set(call: mergeRecord(state("call"), ["participants": [
+        ["peerId": "2", "compactTitle": "P2", "audioSource": 2, "joined": 10, "camera": "c2"],
+        ["peerId": "3", "compactTitle": "P3", "audioSource": 3, "joined": 10, "camera": "c3", "speaking": true],
+        ["peerId": "4", "compactTitle": "P4", "audioSource": 4, "joined": 10, "camera": "c4"],
+        ["peerId": "1", "compactTitle": "P1", "audioSource": 1, "joined": 10, "camera": "c1"],
+    ], "activeVideos": [["endpoint": "c2", "mode": "main", "order": 2], ["endpoint": "c3", "mode": "main", "order": 3], ["endpoint": "c4", "mode": "main", "order": 4], ["endpoint": "c1", "mode": "main", "order": 5]]]))
+    handle("change", args: ["call"])
+    expect(state("dominant").endpoint == "c1" && state("dominant").permanent)
+    expect(pin == ["permanent": "c1", "focused": ["id": "c1", "time": 1765800000], "exclude": []])
+    expect(count(state("data").videoTiles) == 4)
+    expect(state("data").videoTiles[0].key == "1_c1")
+    expect(state("data").videoTiles[1].key == "4_c4")
+    expect(state("data").videoTiles[2].key == "3_c3")
+    expect(state("data").videoTiles[3].key == "2_c2")
+}
+
+test "a reconnect keeps the pin of the only other person" {
+    fixture("live-facts")
+    set(call: mergeRecord(state("call"), ["participants": [
+        ["peerId": "1", "compactTitle": "P1", "audioSource": 1, "joined": 10, "camera": "c1"],
+    ], "activeVideos": [["endpoint": "c1", "mode": "main", "order": 1]]]))
+    handle("change", args: ["call"])
+    handle("pinVideo", args: ["c1"])
+    expect(count(state("data").videoTiles) == 1)
+    expect(state("data").videoTiles[0].key == "1_c1")
+    set(call: mergeRecord(state("call"), ["networkState": "connecting", "participants": [
+    ], "activeVideos": []]))
+    handle("change", args: ["call"])
+    expect(pin.permanent == "c1" && state("dominant") == nil && count(state("data").videoTiles) == 0)
+    set(call: mergeRecord(state("call"), ["networkState": "connected", "participants": [
+        ["peerId": "1", "compactTitle": "P1", "audioSource": 1, "joined": 10, "camera": "c1"],
+    ], "activeVideos": [["endpoint": "c1", "mode": "main", "order": 2]]]))
+    handle("change", args: ["call"])
+    expect(state("dominant").permanent && state("data").videoTiles[0].pinMode == "permanent")
+    expect(count(state("data").videoTiles) == 1)
+    expect(state("data").videoTiles[0].key == "1_c1")
+    expectCall("ui.publish", args: [["requestVideo", [
+        ["peerId": "1", "endpoint": "c1", "screencast": false, "local": false, "minimum": "thumbnail", "maximum": "full", "modes": ["list", "main"]],
+    ]]], count: 3)
+}
+
+test "twenty-five people keep their tiles while a screen share starts, takes the stage and stops" {
+    fixture("live-facts")
+    set(call: mergeRecord(state("call"), ["participants": [
+        ["peerId": "1", "compactTitle": "P1", "audioSource": 1, "joined": 10, "camera": "c1"],
+        ["peerId": "2", "compactTitle": "P2", "audioSource": 2, "joined": 10, "camera": "c2"],
+        ["peerId": "3", "compactTitle": "P3", "audioSource": 3, "joined": 10, "camera": "c3"],
+        ["peerId": "4", "compactTitle": "P4", "audioSource": 4, "joined": 10, "camera": "c4"],
+        ["peerId": "5", "compactTitle": "P5", "audioSource": 5, "joined": 10, "camera": "c5"],
+        ["peerId": "6", "compactTitle": "P6", "audioSource": 6, "joined": 10, "camera": "c6"],
+        ["peerId": "7", "compactTitle": "P7", "audioSource": 7, "joined": 10, "camera": "c7"],
+        ["peerId": "8", "compactTitle": "P8", "audioSource": 8, "joined": 10, "camera": "c8"],
+        ["peerId": "9", "compactTitle": "P9", "audioSource": 9, "joined": 10, "camera": "c9"],
+        ["peerId": "10", "compactTitle": "P10", "audioSource": 10, "joined": 10, "camera": "c10"],
+        ["peerId": "11", "compactTitle": "P11", "audioSource": 11, "joined": 10, "camera": "c11"],
+        ["peerId": "12", "compactTitle": "P12", "audioSource": 12, "joined": 10, "camera": "c12"],
+        ["peerId": "13", "compactTitle": "P13", "audioSource": 13, "joined": 10, "camera": "c13"],
+        ["peerId": "14", "compactTitle": "P14", "audioSource": 14, "joined": 10, "camera": "c14"],
+        ["peerId": "15", "compactTitle": "P15", "audioSource": 15, "joined": 10, "camera": "c15"],
+        ["peerId": "16", "compactTitle": "P16", "audioSource": 16, "joined": 10, "camera": "c16"],
+        ["peerId": "17", "compactTitle": "P17", "audioSource": 17, "joined": 10, "camera": "c17"],
+        ["peerId": "18", "compactTitle": "P18", "audioSource": 18, "joined": 10, "camera": "c18"],
+        ["peerId": "19", "compactTitle": "P19", "audioSource": 19, "joined": 10, "camera": "c19"],
+        ["peerId": "20", "compactTitle": "P20", "audioSource": 20, "joined": 10, "camera": "c20"],
+        ["peerId": "21", "compactTitle": "P21", "audioSource": 21, "joined": 10, "camera": "c21"],
+        ["peerId": "22", "compactTitle": "P22", "audioSource": 22, "joined": 10, "camera": "c22"],
+        ["peerId": "23", "compactTitle": "P23", "audioSource": 23, "joined": 10, "camera": "c23"],
+        ["peerId": "24", "compactTitle": "P24", "audioSource": 24, "joined": 10, "camera": "c24"],
+        ["peerId": "25", "compactTitle": "P25", "audioSource": 25, "joined": 10, "camera": "c25"],
+    ], "activeVideos": [["endpoint": "c1", "mode": "main", "order": 1], ["endpoint": "c2", "mode": "main", "order": 2], ["endpoint": "c3", "mode": "main", "order": 3], ["endpoint": "c4", "mode": "main", "order": 4], ["endpoint": "c5", "mode": "main", "order": 5], ["endpoint": "c6", "mode": "main", "order": 6], ["endpoint": "c7", "mode": "main", "order": 7], ["endpoint": "c8", "mode": "main", "order": 8], ["endpoint": "c9", "mode": "main", "order": 9], ["endpoint": "c10", "mode": "main", "order": 10], ["endpoint": "c11", "mode": "main", "order": 11], ["endpoint": "c12", "mode": "main", "order": 12], ["endpoint": "c13", "mode": "main", "order": 13], ["endpoint": "c14", "mode": "main", "order": 14], ["endpoint": "c15", "mode": "main", "order": 15], ["endpoint": "c16", "mode": "main", "order": 16], ["endpoint": "c17", "mode": "main", "order": 17], ["endpoint": "c18", "mode": "main", "order": 18], ["endpoint": "c19", "mode": "main", "order": 19], ["endpoint": "c20", "mode": "main", "order": 20], ["endpoint": "c21", "mode": "main", "order": 21], ["endpoint": "c22", "mode": "main", "order": 22], ["endpoint": "c23", "mode": "main", "order": 23], ["endpoint": "c24", "mode": "main", "order": 24], ["endpoint": "c25", "mode": "main", "order": 25]]]))
+    handle("change", args: ["call"])
+    expect(state("dominant") == nil && count(state("data").videoTiles) == 25)
+    expect(state("data").videoTiles[0].key == "25_c25" && state("data").videoTiles[24].key == "1_c1")
+    expect(count(unique(videoRequests(380, 600, ["fullscreen": false, "stream": false, "hideParticipants": false, "conference": false], false, videoRequesters(state("call")), nil, false))) == 25)
+    expectCall("ui.publish", args: [["requestVideo", videoRequests(380, 600, ["fullscreen": false, "stream": false, "hideParticipants": false, "conference": false], false, videoRequesters(state("call")), nil, false)]])
+    set(call: mergeRecord(state("call"), [
+        "participants": slice(state("call").participants, 0, 6) + [mergeRecord(state("call").participants[6], ["screen": "s7"])] + slice(state("call").participants, 7, 25),
+        "activeVideos": state("call").activeVideos + [["endpoint": "s7", "mode": "main", "order": 26]],
+    ]))
+    handle("change", args: ["call"])
+    expect(state("dominant").endpoint == "s7" && state("dominant").permanent)
+    expect(count(state("data").videoTiles) == 26 && state("data").videoTiles[0].key == "7_s7")
+    expect(state("data").videoTiles[1].key == "25_c25" && state("data").videoTiles[25].key == "1_c1")
+    expect(count(unique(videoRequests(380, 600, ["fullscreen": false, "stream": false, "hideParticipants": false, "conference": false], false, videoRequesters(state("call")), "s7", false))) == 26)
+    expectCall("ui.publish", args: [["requestVideo", videoRequests(380, 600, ["fullscreen": false, "stream": false, "hideParticipants": false, "conference": false], false, videoRequesters(state("call")), "s7", false)]])
+    set(call: mergeRecord(state("call"), [
+        "participants": slice(state("call").participants, 0, 6) + [mergeRecord(state("call").participants[6], ["screen": nil])] + slice(state("call").participants, 7, 25),
+        "activeVideos": slice(state("call").activeVideos, 0, 25),
+    ]))
+    handle("change", args: ["call"])
+    expect(state("dominant") == nil && count(state("data").videoTiles) == 25)
+    expect(state("data").videoTiles[0].key == "25_c25" && state("data").videoTiles[24].key == "1_c1")
+    expect(hasMultipleUnpinnedVideos(state("data")))
 }
 
 test "the speak artwork opens on the still of the call state" {

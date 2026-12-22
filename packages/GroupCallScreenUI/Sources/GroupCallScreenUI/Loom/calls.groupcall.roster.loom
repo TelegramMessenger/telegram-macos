@@ -1,10 +1,13 @@
 func activeVideo(videos, endpoint) = endpoint == nil ? nil : first(videos, v => v.endpoint == endpoint)
 func isSpeaking(call, p) = p.speaking && !(p.peerId == call.account.peerId && call.isMuted)
 
+func mainVideoOwner(call, endpoint) = endpoint != nil && any(call.activeVideos, v => v.endpoint == endpoint && v.mode == "main")
+    ? first(call.participants, p => p.camera == endpoint || p.screen == endpoint) : nil
+
 func dominantVideo(call, pin) {
-    let endpoint = pin.permanent ?? pin.focused.id
-    let shown = endpoint != nil && any(call.activeVideos, v => v.endpoint == endpoint && v.mode == "main")
-    let owner = shown ? first(call.participants, p => p.camera == endpoint || p.screen == endpoint) : nil
+    let pinned = mainVideoOwner(call, pin.permanent)
+    let endpoint = pinned == nil ? pin.focused.id : pin.permanent
+    let owner = pinned ?? mainVideoOwner(call, endpoint)
     return owner == nil ? nil : [
         "peerId": owner.peerId, "endpoint": endpoint, "screencast": owner.camera != endpoint,
         "permanent": endpoint == pin.permanent,

@@ -402,7 +402,7 @@ func presentCall(now) {
         "hasListVideos": count(videoMembers(call, members, "list")) > 0,
         "videoTiles": map(tiles, (t, i) => mergeRecord(t, layout.tiles[i])),
         "videoAreaHeight": layout.height,
-        "pinnedEndpoint": pin.focused.id ?? pin.permanent,
+        "pinnedEndpoint": staged.endpoint,
         "callMembers": members,
         "members": call.isStream ? [] : memberRows(members, staged),
         "memberCount": call.isStream ? 0 : count(members),
@@ -427,14 +427,15 @@ func refreshCall() {
             let shown = dominant
             let now = app.now()
             presentCall(now)
-            let spotlight = automaticSpotlight(before.callMembers, data.callMembers, data.mainVideoMembers, shown, pin, now)
+            let spotlight = automaticSpotlight(before.callMembers, data.callMembers, data.mainVideoMembers, shown, shownPin(pin, dominant), now)
             if spotlight != nil {
                 pin = spotlightPin(pin, spotlight, now)
                 presentCall(now)
             }
+            pin = restoredPin(pin, dominant, now)
             ui.publish(["requestVideo", videoRequests(call.width, call.height,
                 ["fullscreen": data.isFullScreen, "stream": call.isStream, "hideParticipants": data.hideParticipants, "conference": call.isConference],
-                data.isFullScreen, videoRequesters(call), pin.permanent ?? pin.focused.id, call.isStream)])
+                data.isFullScreen, videoRequesters(call), dominant.endpoint ?? pin.permanent ?? pin.focused.id, call.isStream)])
             ui.publish(["updateSharing", call.hasScreencast, call.hasVideo,
                 !data.isVideoEnabled && any(call.participants, p => p.camera != nil || p.screen != nil)])
             showCallIcons()

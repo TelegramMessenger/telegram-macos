@@ -26,11 +26,14 @@ func automaticSpotlight(previous, current, active, dominant, pin, now) {
 }
 
 func spotlightPin(pin, decision, now) = [
-    "permanent": decision.permanent ? decision.endpoint : nil,
+    "permanent": decision.permanent ? decision.endpoint : pin.permanent,
     "focused": decision.permanent ? nil : ["id": decision.endpoint, "time": now],
     "exclude": pin.exclude,
 ]
 
+func shownPin(pin, dominant) = dominant.permanent == true ? pin : mergeRecord(pin, ["permanent": nil])
+func restoredPin(pin, dominant, now) = dominant.permanent == true && pin.focused != nil && pin.focused.id != pin.permanent
+    ? pinnedVideo(pin, pin.permanent, now) : pin
 func pinnedVideo(pin, endpoint, now) = ["permanent": endpoint, "focused": ["id": endpoint, "time": now], "exclude": pin.exclude]
 func unpinnedVideo(pin) = ["permanent": nil, "focused": pin.focused,
     "exclude": pin.permanent == nil || contains(pin.exclude, pin.permanent) ? pin.exclude : pin.exclude + [pin.permanent]]
