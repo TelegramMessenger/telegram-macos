@@ -190,6 +190,30 @@ def summary(rows):
     }
 
 
+class TgdocsLibraryDeclarationTests(unittest.TestCase):
+    def test_only_declaration_names_supply_catalog_lines(self):
+        import tgdocs_modules as modules
+
+        catalog = r"""[{
+  "metadata": [{"name": "library", "functions": [{"name": "first"}]}],
+  "functions": [
+    {"name": "first", "kind": "source", "access": "user", "summary": "Café: \"name\" and ]",
+     "rules": {"name": "second"}},
+    {"kind": "action", "access": "user", "summary": "update",
+     "name": "second"}
+  ],
+  "summary": "test",
+  "name": "library"
+}]"""
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / modules.LIBRARIES_PATH
+            path.parent.mkdir(parents=True)
+            path.write_text(catalog, encoding="utf-8")
+            library = modules.library_declarations(root)["library"]
+        self.assertEqual(library["line"], 10)
+        self.assertEqual([(f[0], f[5]) for f in library["functions"]], [("first", 4), ("second", 7)])
+
+
 class TgdocsRecipeRankingTests(unittest.TestCase):
     def test_matching_recipe_survives_the_general_candidate_limit(self):
         def section(doc_id, kind, title, text):
