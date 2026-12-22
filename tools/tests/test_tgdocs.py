@@ -310,6 +310,14 @@ class TgdocsMcpServerTests(unittest.TestCase):
 
 
 class TgdocsPageTests(unittest.TestCase):
+    def test_example_fences_do_not_create_sections_or_hide_the_next_heading(self):
+        for opening, example, closing in [("````md", "```", "````"), ("~~~", "```", "~~~~"), ("```", "```swift", "```")]:
+            with self.subTest(example=example):
+                text = f"# Guide\n## First\n{opening}\n{example}\n## Sample\n{closing}\n## Last\nBody"
+                sections = tgdocs_core.markdown_sections(text, "guide", "guide.md", "guide", 1)
+                self.assertIn("guide/last", [section["id"] for section in sections])
+                self.assertNotIn("guide/sample", [section["id"] for section in sections])
+
     def test_long_lines_keep_their_tail_and_fit_the_byte_limit(self):
         limit = tgdocs_core.PAGE_BYTES
         for line in ("a" * (2 * limit) + "tail", "猫" * 4000, "x" * (limit - 1) + "🐈end", " " * limit + "end"):

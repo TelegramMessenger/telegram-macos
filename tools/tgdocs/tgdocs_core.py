@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 10
+INDEX_VERSION = 11
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -191,13 +191,23 @@ def github_slug(heading):
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
 
 
+def next_fence(line, fence):
+    stripped = line.lstrip()
+    if fence:
+        if stripped.startswith(fence) and not stripped.rstrip().strip(fence[0]):
+            return ""
+        return fence
+    marker = re.match(r"`{3,}|~{3,}", stripped)
+    return marker.group() if marker else ""
+
+
 def page_split(text, limit=PAGE_BYTES):
     if len(text.encode("utf-8")) <= limit:
         return [text]
     pages = []
     current = []
     size = 0
-    fence = False
+    fence = ""
     paragraph = []
     psize = 0
 
@@ -230,8 +240,7 @@ def page_split(text, limit=PAGE_BYTES):
         psize = 0
 
     for line in text.split("\n"):
-        if line.lstrip().startswith(("```", "~~~")):
-            fence = not fence
+        fence = next_fence(line, fence)
         paragraph.append(line)
         psize += len(line.encode("utf-8")) + 1
         if not fence and not line.strip():
@@ -244,15 +253,13 @@ def page_split(text, limit=PAGE_BYTES):
 
 def markdown_sections(text, base_id, path, kind, prior, topic=None):
     lines = text.split("\n")
-    fence = False
+    fence = ""
     doc_title = topic
     blocks = []
     current = {"heading": "", "level": 1, "line": 1, "lines": [], "trail": []}
     trail = {}
     for number, line in enumerate(lines, 1):
-        stripped = line.lstrip()
-        if stripped.startswith(("```", "~~~")):
-            fence = not fence
+        fence = next_fence(line, fence)
         if not fence:
             match = HEADING_RE.match(line)
             if match:
@@ -631,11 +638,11 @@ def excerpt(text, terms, width=170):
     best = ""
     best_score = -1
     wanted = set(term for term, _ in terms)
-    fence = False
+    fence = ""
     for line in text.split("\n"):
         stripped = line.strip()
-        if stripped.startswith("```"):
-            fence = not fence
+        fence = next_fence(line, fence)
+        if stripped.startswith(("```", "~~~")):
             continue
         if not stripped or stripped.startswith("#") or set(stripped) <= set("|-: "):
             continue
