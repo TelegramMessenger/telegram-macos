@@ -60,10 +60,9 @@ final class StorageUsageScreenRecordTests: XCTestCase {
 
     func testCategoryRowsKeepTheOrderAndTheBaseSizeLabels() throws {
         let rows = try render(stateRecord(categories: [("photos", 1_099_511_627_776), ("videos", 1_234_567_890_123_456), ("files", 1_073_741_824), ("music", 999_950), ("stickers", 9_950), ("avatars", 1023), ("misc", 999), ("stories", 1)]))
-        let ids = ["videos", "photos", "files", "music", "stickers", "other", "avatars", "misc"]
+        let ids = ["videos", "photos", "files", "music", "stickers", "other", "avatars", "misc", "stories"]
         XCTAssertEqual(ids.compactMap { rows["#category." + $0].flatMap(Int.init) }, ids.compactMap { rows["#category." + $0].flatMap(Int.init) }.sorted())
-        XCTAssertNil(rows["category.stories"])
-        let labels = ["videos": "1234.6 TB", "photos": "1.1 TB", "files": "1.1 GB", "music": "1000.0 KB", "stickers": "9.9 KB", "other": "2.0 KB", "avatars": "1.0 KB", "misc": "999 B"]
+        let labels = ["videos": "1234.6 TB", "photos": "1.1 TB", "files": "1.1 GB", "music": "1000.0 KB", "stickers": "9.9 KB", "other": "2.0 KB", "avatars": "1.0 KB", "misc": "999 B", "stories": "1 B"]
         for (id, label) in labels {
             XCTAssertEqual(rows["category." + id]?.components(separatedBy: "|").last, label, id)
         }
