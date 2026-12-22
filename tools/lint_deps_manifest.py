@@ -666,7 +666,7 @@ _DIRECTIVE = re.compile(r"[ \t]*#(if|elseif|else|endif)\b(.*)")
 
 
 def _active_on_macos(condition, start):
-    expression = condition.strip()
+    expression = condition.partition("//")[0].strip()
     negated = False
     while expression.startswith("!"):
         negated = not negated

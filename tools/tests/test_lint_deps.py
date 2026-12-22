@@ -142,6 +142,17 @@ let last = "kept"
         self.assertEqual(env["other"], "mac")
         self.assertEqual(env["last"], "kept")
 
+    def test_trailing_comments_on_os_conditions(self):
+        env = evaluate('''#if !os(macOS) // other platforms
+let name = "other"
+#elseif os(macOS) // desktop
+let name = "mac"
+#endif
+''')
+        self.assertEqual(env["name"], "mac")
+        with self.assertRaises(ManifestError):
+            evaluate("#if os(macOS) && DEBUG // unsupported\n#endif\n")
+
     def test_qualified_calls_and_raw_strings(self):
         env = evaluate('''let flag = #"-I\\(root)"#
 let other = Target.Dependency.product(name: "Other", package: "Other")
