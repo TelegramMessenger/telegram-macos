@@ -488,7 +488,7 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
         textView.interactions.canTransform = field["transforms"]?.isTruthy == true
         switch field["eventFilter"]?.asString {
         case "reactions": textView.interactions.filterEvent = Self.reactionFilter
-        case "digits": textView.interactions.filterEvent = digitsOnlyFilterEvent
+        case "digits": textView.interactions.filterEvent = { digitsOnlyFilterAllows($0.characters) }
         default: textView.interactions.filterEvent = { _ in true }
         }
         textView.interactions.inputIsEnabled = !style.disabled
