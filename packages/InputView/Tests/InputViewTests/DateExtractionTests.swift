@@ -21,4 +21,19 @@ final class DateExtractionTests: XCTestCase {
         XCTAssertEqual(matched("через 5 годин"), ["через 5 годин"])
         XCTAssertEqual(matched("праз 1 гадзіну"), ["праз 1 гадзіну"])
     }
+
+    func testOrdinaryWordsAfterANumberAreNotTimeUnits() {
+        for text in ["see you on the 1st", "I have 5 stickers", "I got 100 stars", "buy 3 messages", "5 tags", "2 sons", "4 monkeys", "7 oysters"] {
+            XCTAssertTrue(matched(text).isEmpty, text)
+        }
+    }
+
+    func testGermanSpanishAndUzbekUnitsAreStillDetected() {
+        XCTAssertEqual(matched("in 3 Stunden"), ["in 3 Stunden"])
+        XCTAssertEqual(matched("in 2 Std."), ["in 2 Std."])
+        XCTAssertEqual(matched("in 3 Tagen"), ["in 3 Tagen"])
+        XCTAssertEqual(matched("en 3 meses"), ["en 3 meses"])
+        XCTAssertEqual(matched("in 2 months"), ["in 2 months"])
+        XCTAssertEqual(matched("ichida 10 soniya"), ["ichida 10 soniya"])
+    }
 }
