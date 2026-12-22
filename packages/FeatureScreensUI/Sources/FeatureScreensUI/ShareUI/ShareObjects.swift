@@ -115,7 +115,7 @@ public class SharefilterCallbackObject: ShareObject {
 
     public override func possibilityPerformTo(_ peer: Peer) -> Bool {
         guard canSendMessagesToPeer(.init(peer)) else { return false }
-        return [(peer.isBot, "bots"), (peer.isUser, "users"), (peer.isChannel, "channels"), (peer.isGroup || peer.isSupergroup || peer.isGigagroup, "groups")].allSatisfy { !$0.0 || limits.contains($0.1) }
+        return [(peer.isBot, "bots"), (peer.isUser && !peer.isBot, "users"), (peer.isChannel, "channels"), (peer.isGroup || peer.isSupergroup || peer.isGigagroup, "groups")].allSatisfy { !$0.0 || limits.contains($0.1) }
     }
 }
 
