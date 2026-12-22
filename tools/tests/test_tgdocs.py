@@ -286,6 +286,7 @@ class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
 
             git("init", "-q")
             git("config", "core.quotePath", "true")
+            git("config", "grep.column", "true")
             strings = Path(root, tgdocs_ios.IOS_STRINGS)
             strings.parent.mkdir(parents=True)
             strings.touch()
@@ -302,7 +303,7 @@ class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
             self.assertEqual(data["files"], [file])
             self.assertEqual(data["guides"], [guide])
             lines, _ = tgdocs_ios.declaration_lines(data, "Panel")
-            self.assertTrue(lines[0].startswith("submodules/telegram-ios/" + file + ":1:"))
+            self.assertTrue(lines[0].startswith("submodules/telegram-ios/" + file + ":1:class Panel"))
             self.assertEqual(tgdocs_ios.files_using_prefix(data, "Panel"), [(1, file)])
             self.assertTrue(tgdocs_ios.mac_users(root, ["Panel.Title"])[0].startswith(screen + "  "))
 

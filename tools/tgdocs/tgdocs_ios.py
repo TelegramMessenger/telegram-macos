@@ -270,7 +270,7 @@ def grep_command(directory):
 
 
 def ios_grep(data, arguments, limit=10, paths=("*.swift",)):
-    command = grep_command(data["ios"]) + ["-n", "-I"] + arguments + ["--"] + list(paths) + [":(exclude)third-party", ":(exclude)build-system"]
+    command = grep_command(data["ios"]) + ["-n", "--no-column", "-I"] + arguments + ["--"] + list(paths) + [":(exclude)third-party", ":(exclude)build-system"]
     try:
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError:
