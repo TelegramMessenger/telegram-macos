@@ -38,7 +38,7 @@ public final class AccountPrivacySession {
         case "passkeys":
             if #available(macOS 12.0, *) {
                 let source = screen?.loomView.map { LoomModalSource.element("passkeys", in: $0) } ?? .automatic
-                LoomScreens.present("settings.privacy.passkeys", context: context, native: ["passkeys": store.passkeysCurrent], source: source)
+                LoomScreens.present("settings.privacy.passkeys", context: context, native: ["passkeys": store.passkeysCurrent], source: source, onClose: { [weak store] in store?.reloadPasskeys() })
             }
         case "hiddenChats": _ = LoomScreens.open("hiddenchats.phrase", context: context)
         case "globalTimer":
@@ -107,14 +107,7 @@ public final class AccountPrivacySession {
         self.twoStepCurrent = twoStep
         self.twoStep.set(.single(twoStep))
         self.privacySettings.set(.single(initialSettings) |> then(context.engine.privacy.requestAccountPrivacySettings() |> map(Optional.init)))
-        passkeysDisposable.set((context.engine.auth.passkeysData() |> deliverOnMainQueue).start(next: { [weak self] value in
-            self?.passkeysCurrent = value
-            self?.passkeys.set(.single(value))
-        }))
-        let loginEmail = context.engine.auth.twoStepAuthData() |> map { data -> String? in data.loginEmailPattern } |> `catch` { _ -> Signal<String?, NoError> in .single(nil) }
-        loginEmailDisposable.set((loginEmail |> deliverOnMainQueue).start(next: { [weak self] value in
-            self?.loginEmail.set(.single(value))
-        }))
+        reloadPasskeys()
     }
 
     deinit {
@@ -234,6 +227,17 @@ public final class AccountPrivacySession {
         twoStepDisposable.set(signal.start(next: { [weak self] value in
             self?.twoStepCurrent = value
             self?.twoStep.set(.single(value))
+        }))
+        let loginEmail = context.engine.auth.twoStepAuthData() |> map { data -> String? in data.loginEmailPattern } |> `catch` { _ -> Signal<String?, NoError> in .complete() }
+        loginEmailDisposable.set((loginEmail |> deliverOnMainQueue).start(next: { [weak self] value in
+            self?.loginEmail.set(.single(value))
+        }))
+    }
+
+    private func reloadPasskeys() {
+        passkeysDisposable.set((context.engine.auth.passkeysData() |> deliverOnMainQueue).start(next: { [weak self] value in
+            self?.passkeysCurrent = value
+            self?.passkeys.set(.single(value))
         }))
     }
 
