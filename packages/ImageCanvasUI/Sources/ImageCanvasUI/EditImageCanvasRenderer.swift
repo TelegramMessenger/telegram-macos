@@ -1,3 +1,4 @@
+import CanvasMetrics
 import Cocoa
 import LoomAppKit; import Colors; import FoundationUtils
 import LoomCore
@@ -49,22 +50,14 @@ func editImageCanvasBlurredImage(_ image: CGImage?, size: CGSize, colorSpace sou
     return context.makeImage()
 }
 
-func editImageCanvasGaussianKernel(sigma: Double) -> [Float] {
-    let radius = max(1, Int(ceil(sigma * 3)))
-    let kernel = (-radius ... radius).map { Float(exp(-Double($0 * $0) / (2 * sigma * sigma))) }
-    let total = kernel.reduce(0, +)
-    return kernel.map { $0 / total }
-}
-
 func editImageCanvasGaussianBlur(_ image: CGImage, sigma: Double) -> CGImage? {
-    guard image.bitsPerComponent == 32, image.bitsPerPixel == 128, image.bitmapInfo.contains(.floatComponents), let colorSpace = image.colorSpace else {
+    guard image.bitsPerComponent == 32, image.bitsPerPixel == 128, image.bitmapInfo.contains(.floatComponents), let colorSpace = image.colorSpace, let blur = GaussianBlur(sigma: sigma) else {
         return nil
     }
-    let kernel = editImageCanvasGaussianKernel(sigma: sigma)
     if #available(macOS 10.15, *) {
-        return editImageCanvasAccelerateBlur(image, colorSpace: colorSpace, kernel: kernel)
+        return editImageCanvasAccelerateBlur(image, colorSpace: colorSpace, kernel: blur.kernel)
     }
-    return editImageCanvasPortableBlur(image, colorSpace: colorSpace, kernel: kernel)
+    return editImageCanvasPortableBlur(image, colorSpace: colorSpace, blur: blur)
 }
 
 @available(macOS 10.15, *)
@@ -90,7 +83,7 @@ private func editImageCanvasAccelerateBlur(_ image: CGImage, colorSpace: CGColor
     return try? source.createCGImage(format: format)
 }
 
-func editImageCanvasPortableBlur(_ image: CGImage, colorSpace: CGColorSpace, kernel: [Float]) -> CGImage? {
+func editImageCanvasFloatPixels(_ image: CGImage) -> [Float]? {
     let width = image.width
     let height = image.height
     let rowBytes = image.bytesPerRow
@@ -105,42 +98,25 @@ func editImageCanvasPortableBlur(_ image: CGImage, colorSpace: CGColorSpace, ker
             pixels[y * width * 4 + x] = Float(bitPattern: UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24)
         }
     }
-    let radius = kernel.count / 2
-    var horizontal = [Float](repeating: 0, count: pixels.count)
-    for y in 0 ..< height {
-        for x in 0 ..< width {
-            for channel in 0 ..< 4 {
-                var sum: Float = 0
-                for k in 0 ..< kernel.count {
-                    let sx = min(width - 1, max(0, x + k - radius))
-                    sum += kernel[k] * pixels[(y * width + sx) * 4 + channel]
-                }
-                horizontal[(y * width + x) * 4 + channel] = sum
-            }
-        }
+    return pixels
+}
+
+func editImageCanvasPortableBlur(_ image: CGImage, colorSpace: CGColorSpace, blur: GaussianBlur) -> CGImage? {
+    guard let pixels = editImageCanvasFloatPixels(image), let blurred = blur.apply(to: pixels, width: image.width, height: image.height) else {
+        return nil
     }
-    var output = [UInt8](repeating: 0, count: width * height * 16)
-    for y in 0 ..< height {
-        for x in 0 ..< width {
-            for channel in 0 ..< 4 {
-                var sum: Float = 0
-                for k in 0 ..< kernel.count {
-                    let sy = min(height - 1, max(0, y + k - radius))
-                    sum += kernel[k] * horizontal[(sy * width + x) * 4 + channel]
-                }
-                let bits = sum.bitPattern
-                let offset = ((y * width + x) * 4 + channel) * 4
-                output[offset] = UInt8(truncatingIfNeeded: bits)
-                output[offset + 1] = UInt8(truncatingIfNeeded: bits >> 8)
-                output[offset + 2] = UInt8(truncatingIfNeeded: bits >> 16)
-                output[offset + 3] = UInt8(truncatingIfNeeded: bits >> 24)
-            }
-        }
+    var output = [UInt8](repeating: 0, count: blurred.count * 4)
+    for (index, value) in blurred.enumerated() {
+        let bits = value.bitPattern
+        output[index * 4] = UInt8(truncatingIfNeeded: bits)
+        output[index * 4 + 1] = UInt8(truncatingIfNeeded: bits >> 8)
+        output[index * 4 + 2] = UInt8(truncatingIfNeeded: bits >> 16)
+        output[index * 4 + 3] = UInt8(truncatingIfNeeded: bits >> 24)
     }
     guard let provider = CGDataProvider(data: Data(output) as CFData) else {
         return nil
     }
-    return CGImage(width: width, height: height, bitsPerComponent: 32, bitsPerPixel: 128, bytesPerRow: width * 16, space: colorSpace, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    return CGImage(width: image.width, height: image.height, bitsPerComponent: 32, bitsPerPixel: 128, bytesPerRow: image.width * 16, space: colorSpace, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
 }
 
 func editImageCanvasDrawUpright(_ image: CGImage, in rect: CGRect, context: CGContext) {
