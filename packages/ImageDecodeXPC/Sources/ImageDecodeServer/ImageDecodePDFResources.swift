@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import BoundedMemory
+import ImageDecodeCore
 import ImageDecodeNative
 
 final class ImageDecodePDFResources {

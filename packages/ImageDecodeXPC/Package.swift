@@ -19,8 +19,10 @@ let package = Package(
         .package(name: "Svg", path: "../Svg"),
     ],
     targets: [
+        .target(name: "ImageDecodeValidation"),
         .target(name: "ImageDecodeTransportNative", linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("IOSurface")]),
         .target(name: "ImageDecodeTransport", dependencies: [
+            "ImageDecodeValidation",
             "ImageDecodeTransportNative",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
         ]),
@@ -30,10 +32,18 @@ let package = Package(
             "ImageDecodeTransportNative",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
         ]),
-        .target(name: "ImageDecodeNative", cSettings: [
+        .target(name: "ImageDecodeWebPNative", cSettings: [
             .unsafeFlags(["-I" + root.appendingPathComponent("submodules/libwebp/SharedHeaders/libwebp/include").path]),
+        ], linkerSettings: [
+            .unsafeFlags(["-L\(webp)"]),
+            .linkedLibrary("webpdemux"),
+            .linkedLibrary("webp"),
+            .linkedLibrary("sharpyuv"),
         ]),
+        .target(name: "ImageDecodeCore", dependencies: ["ImageDecodeValidation", "ImageDecodeWebPNative"]),
+        .target(name: "ImageDecodeNative", dependencies: ["ImageDecodeWebPNative"]),
         .target(name: "ImageDecodeServer", dependencies: [
+            "ImageDecodeCore",
             "ImageDecodeTransport",
             .product(name: "BoundedInflateNative", package: "BoundedInflate"),
             .product(name: "BoundedMemory", package: "BoundedInflate"),
@@ -41,19 +51,17 @@ let package = Package(
             "ImageDecodeNative",
             .product(name: "SvgCore", package: "Svg"),
         ], linkerSettings: [
-            .unsafeFlags(["-L\(webp)"]),
-            .linkedLibrary("webp"),
-            .linkedLibrary("webpdemux"),
-            .linkedLibrary("sharpyuv"),
             .linkedFramework("CoreGraphics"),
             .linkedFramework("ImageIO"),
             .linkedFramework("IOSurface"),
             .linkedFramework("Accelerate"),
         ]),
+        .testTarget(name: "ImageDecodeCoreTests", dependencies: ["ImageDecodeCore", "ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeXPCTests", dependencies: [
             .product(name: "PlatformServices", package: "PlatformServices"),
             "ImageDecodeXPC",
             "ImageDecodeServer",
+            "ImageDecodeCore",
             "ImageDecodeNative",
             "ImageDecodeTransportNative",
             .product(name: "BoundedMemory", package: "BoundedInflate"),

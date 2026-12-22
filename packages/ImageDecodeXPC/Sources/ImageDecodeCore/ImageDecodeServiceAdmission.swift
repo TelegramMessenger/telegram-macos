@@ -1,16 +1,16 @@
 import Foundation
-import ImageDecodeTransport
+import ImageDecodeValidation
 
-final class ImageDecodeServiceAdmission {
-    final class Ticket {
+public final class ImageDecodeServiceAdmission {
+    public final class Ticket {
         private let lock = NSLock()
         private var releaseAction: (() -> Void)?
 
-        init(release: @escaping () -> Void) { releaseAction = release }
+        public init(release: @escaping () -> Void) { releaseAction = release }
 
         deinit { release() }
 
-        func release() {
+        public func release() {
             lock.lock()
             let action = releaseAction
             releaseAction = nil
@@ -38,19 +38,19 @@ final class ImageDecodeServiceAdmission {
     private var waiters: [Waiter] = []
     private var total = Usage()
 
-    init(maximumCount: Int = ImageDecodeLimits.maximumPending, maximumBytes: Int = ImageDecodeLimits.maximumPendingBytes, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+    public init(maximumCount: Int = ImageDecodeLimits.maximumPending, maximumBytes: Int = ImageDecodeLimits.maximumPendingBytes, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.maximumCount = maximumCount
         self.maximumBytes = maximumBytes
         self.clock = clock
     }
 
-    func removeWaiter(_ owner: UUID) {
+    public func removeWaiter(_ owner: UUID) {
         lock.lock()
         waiters.removeAll { $0.owner == owner }
         lock.unlock()
     }
 
-    func reserve(owner: UUID, bytes: Int) -> Ticket? {
+    public func reserve(owner: UUID, bytes: Int) -> Ticket? {
         guard bytes > 0, bytes <= maximumBytes else { return nil }
         lock.lock()
         defer { lock.unlock() }
