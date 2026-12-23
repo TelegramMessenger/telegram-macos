@@ -30,6 +30,9 @@ private let audioSampleRateListener: AudioObjectPropertyListenerProc = { _, _, _
 
 final class MacCaptureDevices: PlatformCaptureDevices {
     private static let system = AudioObjectID(kAudioObjectSystemObject)
+    private let permission: () -> PlatformPermissionStatus
+
+    init(permission: @escaping () -> PlatformPermissionStatus = { MacCapturePermissions.authorization(.audio) }) { self.permission = permission }
 
     func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] {
         (AVCaptureDevice.devices(for: .video) + (includingMuxed ? AVCaptureDevice.devices(for: .muxed) : [])).filter { $0.isConnected && !$0.isSuspended }
@@ -49,6 +52,16 @@ final class MacCaptureDevices: PlatformCaptureDevices {
     var defaultMicrophone: PlatformCaptureInput? {
         let defaultID = MacAudioObject.defaultDevice(kAudioHardwarePropertyDefaultInputDevice).map(MacAudioObject.uniqueID)
         return microphones.first { $0.uniqueID == defaultID } ?? microphones.first
+    }
+
+    func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
+        guard permission() != .denied else { throw PlatformMicrophoneError.denied }
+        guard let device = uniqueID.map(AVCaptureDevice.init(uniqueID:)) ?? defaultMicrophone as? AVCaptureDevice,
+              let microphone = MacMicrophone(device: device, queue: queue, handler: handler) else { throw PlatformMicrophoneError.unavailable }
+        if uniqueID == nil {
+            microphone.route = NotificationCenter.default.observe([.audioInputChanged]) { [weak microphone] in microphone?.send(.routeChanged) }
+        }
+        return microphone
     }
 
     var audioOutputs: [PlatformAudioOutput] {
