@@ -1,5 +1,6 @@
 import AppKit
 import LoomUI
+import PlatformMac
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -79,7 +80,7 @@ final class CodeBlockBox {
 
         syntaxHighlight = accepted
         return layout.setText(text as String, attributes: Self.codeAttributes(appearance: mapper.appearance),
-                              foreground: accepted.map { ($0.range, $0.color) })
+                              foreground: accepted.map { ($0.range, $0.color.nsColor) })
     }
 
     func currentCode() -> CodeBlock {
