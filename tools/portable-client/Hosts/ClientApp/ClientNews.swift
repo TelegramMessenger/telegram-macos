@@ -110,7 +110,7 @@ final class ClientNews {
     private var nextKey = 1
     private var page: Page?
     private var focused: Int?
-    private var target: Int?
+    private var target: (key: Int, top: CGFloat)?
     private var reactionAccess = ClientNewsReactions.Access()
     private var offer = false
     private var toTop = false
@@ -239,8 +239,8 @@ final class ClientNews {
                 if sample == nil { _ = engine.feed.setSelectedTab(openAdded: added).startStandalone() }
             }
         case "newsHome.setMode":
+            target = readingAnchor()
             expanded = args.first?.asInt == 1
-            target = focused
             render()
         case "newsHome.search":
             let text = args.first?.asString ?? ""
@@ -262,8 +262,7 @@ final class ClientNews {
             guard let key = args.first?.asInt, let post = posts.first(where: { keys[$0.key] == key }) else { return }
             switch action {
             case "newsList.open":
-                focused = key
-                target = key
+                target = (key, 0)
                 expanded = true
                 screen.show(["mode": 1])
                 render()
@@ -482,11 +481,37 @@ final class ClientNews {
         screen.show(["now": .int(Int(Date().timeIntervalSince1970))])
     }
 
-    private func settle() -> Bool {
-        guard visible, started, let page else { return false }
+    private var feedList: Element? {
         var list: Element?
         screen.root.forEachDescendant { if $0.style.id == "feed\(tab)" { list = $0 } }
-        guard let list else { return false }
+        return list
+    }
+
+    private var currentRows: [Value] {
+        screen.value(added ? "rows1" : "rows").asList ?? []
+    }
+
+    private func rowHeight(_ row: Value) -> CGFloat {
+        CGFloat(row.fields?["height"]?.asDouble ?? 0).rounded(.up)
+    }
+
+    private func readingAnchor() -> (key: Int, top: CGFloat)? {
+        guard let list = feedList, list.scrollOffset.y > 0.5 else { return nil }
+        let offset = list.scrollOffset.y
+        let line = min(list.frame.height / 3, offset)
+        var top = -offset
+        for row in currentRows {
+            let bottom = top + rowHeight(row)
+            if bottom > line, row.fields?["kind"] == "post", let key = row.fields?["key"]?.asInt {
+                return (key, max(0, top))
+            }
+            top = bottom
+        }
+        return nil
+    }
+
+    private func settle() -> Bool {
+        guard visible, started, let page, let list = feedList else { return false }
         if toTop, !posts.isEmpty {
             toTop = false
             list.scrollOffset.y = 0
@@ -496,13 +521,14 @@ final class ClientNews {
         let atTop = list.scrollOffset.y <= 0.5
         let first = page.entries.first?.position
         let anchor = addedTop.restore(first, atTop: atTop)
-        if let key = target ?? anchor {
+        if let key = target?.key ?? anchor {
+            let top = target?.top ?? 0
             target = nil
-            let values = screen.value(added ? "rows1" : "rows").asList ?? []
+            let values = currentRows
             let above = values.prefix { $0.fields?["key"]?.asInt != key }
             if above.count < values.count {
-                let y = above.reduce(CGFloat.zero) { $0 + CGFloat($1.fields?["height"]?.asDouble ?? 0).rounded(.up) }
-                list.scrollOffset.y = min(y, list.maxScrollOffset)
+                let y = above.reduce(CGFloat.zero) { $0 + rowHeight($1) }
+                list.scrollOffset.y = min(max(0, y - top), list.maxScrollOffset)
                 list.sticksToBottom = false
                 return true
             }

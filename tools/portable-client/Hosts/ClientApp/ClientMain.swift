@@ -87,7 +87,10 @@ final class ClientMain {
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), manager: app.session.manager), labels: labels, avatars: avatars)
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
-        pages.chat = { [weak self] in self?.open($0) }
+        pages.chat = { [weak self] peer in
+            self?.closeNews()
+            self?.open(peer)
+        }
         pages.reveal = { [weak self] in self?.reveal($0) }
         pages.folder = { [weak self] id in
             self?.leaveSearch()
@@ -510,6 +513,7 @@ final class ClientMain {
         do {
             if search == nil {
                 let made = try ClientSearch(app, account: account, labels: labels, avatars: avatars, sample: app.sample) { [weak self] peer, message in
+                    if message == nil { self?.closeNews() }
                     self?.open(peer, message: message)
                     if message == nil { self?.leaveSearch() }
                 }
