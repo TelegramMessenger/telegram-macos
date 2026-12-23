@@ -1,5 +1,6 @@
+import Foundation
+import QrStudioModel
 import XCTest
-@testable import QrStudioUI
 
 final class QrStudioColorTests: XCTestCase {
     func testOklabRoundTrip() {
@@ -60,5 +61,25 @@ final class QrStudioColorTests: XCTestCase {
 
     func testSwatchPixelsRejectsShortPalette() {
         XCTAssertTrue(qrStudioSwatchPixels(colors: [], side: 8).isEmpty)
+    }
+
+    func testColorHslPastelAndBackdropInk() {
+        for rgb: UInt32 in [0x9662D4, 0x2F5FC6, 0xFFC36A, 0x808080, 0x000000, 0xFFFFFF] {
+            let color = QrStudioColor(rgb: rgb)
+            let (h, s, l) = color.hsl
+            let back = QrStudioColor(h: h, s: s, l: l)
+            XCTAssertEqual(back.r, color.r, accuracy: 0.002)
+            XCTAssertEqual(back.g, color.g, accuracy: 0.002)
+            XCTAssertEqual(back.b, color.b, accuracy: 0.002)
+        }
+        let pastel = QrStudioColor(rgb: 0xFF0000).pastel
+        XCTAssertEqual(pastel.hsl.l, 0.8, accuracy: 0.01)
+        XCTAssertLessThanOrEqual(pastel.hsl.s, 0.81)
+        let black = QrStudioPalette.backdrop(id: 0, center: 0x363738, edge: 0x0e0f0f, pattern: 0x6c6868, text: 0x8c8f91)
+        XCTAssertEqual(black.ink, QrStudioColor(0.02, 0.02, 0.025))
+        let colored = QrStudioPalette.backdrop(id: 3, center: 0x6ec2b7, edge: 0x4891ad, pattern: 0x112233, text: 0xffffff)
+        XCTAssertEqual(colored.ink, QrStudioColor.ink(center: QrStudioColor(rgb: 0x6ec2b7), edge: QrStudioColor(rgb: 0x4891ad)))
+        XCTAssertEqual(qrStudioSwatchPixels(colors: colored.colors, side: 32).count, 4096)
+        XCTAssertTrue(qrStudioSwatchPixels(colors: [], side: 32).isEmpty)
     }
 }

@@ -46,7 +46,7 @@ private final class QrStudioCodeSweep {
         guard let lifetime = plan["lifetime"]?.asDouble, let births = plan["births"] else { return nil }
         self.lifetime = lifetime
         let size = CGSize(width: side, height: side)
-        let palette: [String: Value] = ["side": .double(side), "ink": .string(qrStudioHex(ink)), "pastel": .string(qrStudioHex(ink.pastel))]
+        let palette: [String: Value] = ["side": .double(side), "ink": .string(ink.hex), "pastel": .string(ink.pastel.hex)]
         var masks: [LoomLayerHost] = []
         func surface(_ part: String, mask: QrStudioCode? = nil) -> LoomLayerHost {
             var state = palette

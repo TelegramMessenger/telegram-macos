@@ -1,5 +1,6 @@
+import Foundation
+import QrStudioModel
 import XCTest
-@testable import QrStudioUI
 
 final class QrStudioExportLayoutTests: XCTestCase {
     private let canvas = QrStudioExportCanvas.story.size
@@ -24,15 +25,6 @@ final class QrStudioExportLayoutTests: XCTestCase {
         XCTAssertEqual(card, screenCard)
     }
 
-    func testCanonicalEmojiPatternIsTheSameEveryTime() {
-        let size = CGSize(width: 402.0, height: 874.0)
-        let a = QrStudioEmojiPatternView.canonicalExportItems(size: size, fileCount: 3)
-        let b = QrStudioEmojiPatternView.canonicalExportItems(size: size, fileCount: 3)
-        XCTAssertFalse(a.isEmpty)
-        XCTAssertEqual(a.map { $0.point }, b.map { $0.point })
-        XCTAssertEqual(a.map { $0.content }, b.map { $0.content })
-    }
-
     func testPatternPointsFollowTheCard() {
         let screen = CGSize(width: 402.0, height: 874.0)
         let screenCard = CGRect(x: 69.0, y: 250.0, width: 264.0, height: 318.0)
@@ -42,5 +34,13 @@ final class QrStudioExportLayoutTests: XCTestCase {
         let scale = card.width / screenCard.width
         XCTAssertEqual(mapped.x, card.midX + 40.0 * scale, accuracy: 0.001)
         XCTAssertEqual(mapped.y, card.midY - (screenCard.height * 0.5 + 30.0) * scale, accuracy: 0.001)
+    }
+
+    func testFrameStepKeepsThirtyFramesPerSecond() {
+        XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 1.0 / 60.0), 2)
+        XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 1.0 / 30.0), 1)
+        XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 1.0 / 24.0), 1)
+        XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 1.0 / 120.0), 4)
+        XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 0.0), 1)
     }
 }

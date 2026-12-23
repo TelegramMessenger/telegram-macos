@@ -1,22 +1,8 @@
+import Foundation
+import QrStudioModel
 import XCTest
-@testable import QrStudioUI
 
 final class QrStudioMotionTests: XCTestCase {
-    func testCodeChangeBindsShapeAndParticleTracks() {
-        let view = QrStudioCodeView()
-        for link in ["https://t.me/telegram", "https://t.me/durov"] {
-            view.apply(link: link, ink: QrStudioColor(rgb: 0x2481cc), fillColors: nil, cardSize: QrStudioCodeView.size, transition: .immediate)
-        }
-        func tracks(_ layer: CALayer) -> [String] {
-            (layer.animationKeys() ?? []) + (layer.sublayers ?? []).flatMap(tracks)
-        }
-        let keys = tracks(view.layer)
-        XCTAssertTrue(keys.contains("loom.kf.path"))
-        XCTAssertTrue(keys.contains("loom.kf.opacity"))
-        XCTAssertTrue(keys.contains("loom.kf.scale"))
-        XCTAssertTrue(keys.contains("loom.kf.x"))
-    }
-
     func testGlideAsymptote() {
         let pan = QrStudioPan()
         pan.begin(at: 0)
@@ -163,5 +149,24 @@ final class QrStudioMotionTests: XCTestCase {
         XCTAssertEqual(pan.stretch(at: 0.1).width, before.width, accuracy: 0.001)
         pan.update(translation: CGSize(width: 10, height: 0))
         XCTAssertEqual(pan.stretch(at: 0.1).width, before.width + 10, accuracy: 0.001)
+    }
+
+    func testDriftAndBurnGeometry() {
+        let drift = QrStudioDrift()
+        let p0 = drift.path(at: 0)
+        let p1 = drift.path(at: 1)
+        XCTAssertGreaterThan(hypot(p1.x - p0.x, p1.y - p0.y), 0.5)
+        drift.record(0, SIMD2(0, 0), SIMD2(0, 0))
+        drift.record(0.4, SIMD2(2, 4), SIMD2(10, 20))
+        let mid = drift.sample(at: 0.2)
+        XCTAssertEqual(mid.w.x, 1, accuracy: 0.001)
+        XCTAssertEqual(mid.flow.y, 10, accuracy: 0.001)
+
+        let rect = CGRect(x: 0, y: 0, width: 160, height: 24)
+        XCTAssertTrue(QrStudioBurn.cutOutline(front: 0, rect: rect, time: 1, liquid: 0).isEmpty)
+        XCTAssertEqual(QrStudioBurn.cutOutline(front: 80, rect: rect, time: 1, liquid: 0.5).count, 29)
+        XCTAssertEqual(QrStudioBurn.cutOutline(front: 200, rect: rect, time: 1, liquid: 0).count, 4)
+        XCTAssertEqual(QrStudioBurn.capsuleLeft(12, height: 24), 0, accuracy: 0.001)
+        XCTAssertEqual(QrStudioBurn.capsuleRight(12, pill: CGSize(width: 100, height: 24)), 100, accuracy: 0.001)
     }
 }

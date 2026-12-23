@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramContext
 
 func qrStudioGiftDisc(inner: QrStudioColor, outer: QrStudioColor) -> LoomPixelImage? {
-    qrStudioInkImage("qr.gift", state: ["inner": .string(qrStudioHex(inner)), "outer": .string(qrStudioHex(outer))])
+    qrStudioInkImage("qr.gift", state: ["inner": .string(inner.hex), "outer": .string(outer.hex)])
 }
 
 func qrStudioGiftDiscRect(center: CGPoint, scale: CGFloat) -> CGRect {

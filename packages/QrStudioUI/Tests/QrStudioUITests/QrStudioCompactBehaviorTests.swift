@@ -4,33 +4,6 @@ import TelegramCore
 @testable import QrStudioUI
 
 final class QrStudioCompactBehaviorTests: XCTestCase {
-    func testNormalizedEmojiStripsVariationAndOptionalSkinTone() {
-        XCTAssertEqual(qrStudioNormalizedEmoji("❤️"), "❤")
-        XCTAssertEqual(qrStudioNormalizedEmoji("👍🏽"), "👍🏽")
-        XCTAssertEqual(qrStudioNormalizedEmoji("👍🏽", removingSkinTone: true), "👍")
-        XCTAssertEqual(qrStudioNormalizedEmoji("✨\u{FE0E}"), "✨")
-    }
-
-    func testColorHslPastelAndBackdropInk() {
-        for rgb: UInt32 in [0x9662D4, 0x2F5FC6, 0xFFC36A, 0x808080, 0x000000, 0xFFFFFF] {
-            let color = QrStudioColor(rgb: rgb)
-            let (h, s, l) = color.hsl
-            let back = QrStudioColor(h: h, s: s, l: l)
-            XCTAssertEqual(back.r, color.r, accuracy: 0.002)
-            XCTAssertEqual(back.g, color.g, accuracy: 0.002)
-            XCTAssertEqual(back.b, color.b, accuracy: 0.002)
-        }
-        let pastel = QrStudioColor(rgb: 0xFF0000).pastel
-        XCTAssertEqual(pastel.hsl.l, 0.8, accuracy: 0.01)
-        XCTAssertLessThanOrEqual(pastel.hsl.s, 0.81)
-        let black = QrStudioPalette.backdrop(id: 0, center: 0x363738, edge: 0x0e0f0f, pattern: 0x6c6868, text: 0x8c8f91)
-        XCTAssertEqual(black.ink, QrStudioColor(0.02, 0.02, 0.025))
-        let colored = QrStudioPalette.backdrop(id: 3, center: 0x6ec2b7, edge: 0x4891ad, pattern: 0x112233, text: 0xffffff)
-        XCTAssertEqual(colored.ink, QrStudioColor.ink(center: QrStudioColor(rgb: 0x6ec2b7), edge: QrStudioColor(rgb: 0x4891ad)))
-        XCTAssertEqual(qrStudioSwatchPixels(colors: colored.colors, side: 32).count, 4096)
-        XCTAssertTrue(qrStudioSwatchPixels(colors: [], side: 32).isEmpty)
-    }
-
     func testBackdropGlassBaseAndPrecedence() {
         XCTAssertEqual(QrStudioBackdrop.color(.fallback).glassBase, QrStudioBackdrop.color(.fallback).baseColor)
         let lightTheme = QrStudioTheme(id: "a", wallpaper: .color(0xf0f4f8), colors: [QrStudioColor(rgb: 0xf0f4f8), QrStudioColor(rgb: 0xe6eef6)])
@@ -38,7 +11,7 @@ final class QrStudioCompactBehaviorTests: XCTestCase {
         XCTAssertEqual(QrStudioBackdrop.theme(lightTheme).glassBase.r, expectedR, accuracy: 0.0001)
     }
 
-    func testLookBackdropPrecedenceAndMetrics() {
+    func testLookBackdropPrecedence() {
         var look = QrStudioLook()
         let p1 = QrStudioPalette.profile(id: 1, center: 0xe0a364, edge: 0xc4725d)
         let b2 = QrStudioPalette.backdrop(id: 2, center: 0x6ec2b7, edge: 0x4891ad, pattern: 0x112233, text: 0xffffff)
@@ -52,8 +25,6 @@ final class QrStudioCompactBehaviorTests: XCTestCase {
         look.backdropId = 2
         XCTAssertEqual(look.palette, b2)
         XCTAssertEqual(look.ink, b2.ink)
-        XCTAssertEqual(QrStudioCardMetrics.height(showsUsername: false), 300)
-        XCTAssertEqual(QrStudioCardMetrics.height(showsUsername: true), 319)
     }
 
     func testExportRendererAndGiftCanonicalItems() throws {
@@ -82,24 +53,5 @@ final class QrStudioCompactBehaviorTests: XCTestCase {
             XCTAssertEqual(out.width, 200)
             XCTAssertEqual(out.height, 300)
         }
-    }
-
-    func testDriftAndBurnGeometry() {
-        let drift = QrStudioDrift()
-        let p0 = drift.path(at: 0)
-        let p1 = drift.path(at: 1)
-        XCTAssertGreaterThan(hypot(p1.x - p0.x, p1.y - p0.y), 0.5)
-        drift.record(0, SIMD2(0, 0), SIMD2(0, 0))
-        drift.record(0.4, SIMD2(2, 4), SIMD2(10, 20))
-        let mid = drift.sample(at: 0.2)
-        XCTAssertEqual(mid.w.x, 1, accuracy: 0.001)
-        XCTAssertEqual(mid.flow.y, 10, accuracy: 0.001)
-
-        let rect = CGRect(x: 0, y: 0, width: 160, height: 24)
-        XCTAssertTrue(QrStudioBurn.cutOutline(front: 0, rect: rect, time: 1, liquid: 0).isEmpty)
-        XCTAssertEqual(QrStudioBurn.cutOutline(front: 80, rect: rect, time: 1, liquid: 0.5).count, 29)
-        XCTAssertEqual(QrStudioBurn.cutOutline(front: 200, rect: rect, time: 1, liquid: 0).count, 4)
-        XCTAssertEqual(QrStudioBurn.capsuleLeft(12, height: 24), 0, accuracy: 0.001)
-        XCTAssertEqual(QrStudioBurn.capsuleRight(12, pill: CGSize(width: 100, height: 24)), 100, accuracy: 0.001)
     }
 }

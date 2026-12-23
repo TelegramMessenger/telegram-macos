@@ -15,7 +15,7 @@ struct QrStudioCardState {
     func ink(code: QrStudioCode?, plane: String) -> [String: Value] {
         let colors = qrStudioCardGradientColors(self.fillColors ?? [])
         return [
-            "height": .double(self.size.height), "ink": .string(qrStudioHex(self.ink)), "colors": .list(colors.map { .string(qrStudioHex($0)) }),
+            "height": .double(self.size.height), "ink": .string(self.ink.hex), "colors": .list(colors.map { .string($0.hex) }),
             "shape": code?.shape ?? .list([]), "logo": .double(Double(code?.logoDiameter ?? 0.0)), "line": self.username.map { .record($0.placement) } ?? .null, "plane": .string(plane),
         ]
     }

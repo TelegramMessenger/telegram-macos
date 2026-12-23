@@ -1,5 +1,4 @@
 import AppAnalytics
-import Cocoa
 import ColorPalette
 import InlineStickerLayer
 import InputDataUI
@@ -15,15 +14,15 @@ import LoomAppKit; import Colors; import FoundationUtils
 import ThemeSettings
 import LoomTelegramAPI
 
-public extension AppAction where Input == (String, String, NSWindow), Output == Void {
+public extension AppAction where Input == (String, String, PlatformWindow), Output == Void {
     static var qrStudioShareImage: Self { .init("qrStudio.shareImage") }
 }
 
-public extension AppAction where Input == TelegramMediaFile, Output == CGImage? {
+public extension AppAction where Input == TelegramMediaFile, Output == LoomPixelImage? {
     static var qrStudioCachedPatternGlyph: Self { .init("qrStudio.cachedPatternGlyph") }
 }
 
-public extension AppAction where Input == TelegramMediaFile, Output == Signal<CGImage, NoError> {
+public extension AppAction where Input == TelegramMediaFile, Output == Signal<LoomPixelImage, NoError> {
     static var qrStudioLoadPatternGlyph: Self { .init("qrStudio.loadPatternGlyph") }
 }
 
@@ -61,14 +60,7 @@ public func showQrStudio(context: any AccountContextProtocol, peerId: PeerId, mo
     })
 }
 
-func qrStudioNormalizedEmoji(_ emoji: String, removingSkinTone: Bool = false) -> String {
-    String(String.UnicodeScalarView(emoji.unicodeScalars.filter {
-        $0.value != 0xFE0F && $0.value != 0xFE0E && (!removingSkinTone || !(0x1F3FB ... 0x1F3FF).contains($0.value))
-    }))
-}
-
 private func qrStudioRGB(_ value: Int32) -> UInt32 { UInt32(bitPattern: value) & 0xffffff }
-func qrStudioHex(_ color: QrStudioColor) -> String { String(format: "#%06x", color.rgb) }
 
 private func qrStudioGift(_ gift: StarGift.UniqueGift, reference: StarGiftReference?) -> QrStudioGift? {
     var model: TelegramMediaFile?
@@ -107,19 +99,12 @@ private final class QrStudioEmojiPickerSlot {
     let picker: QrStudioEmojiPicker
     var appearance: Appearance = .initial
     var isReady = false
-    var appliedFileIds: [Int64: Int]?
-    var appliedUnicode: [String: Int]?
+    var applied: QrStudioEmojiSelection?
     weak var control: LoomNativeControl?
     let readyDisposable = MetaDisposable()
 
     init(picker: QrStudioEmojiPicker) { self.picker = picker }
     deinit { self.readyDisposable.dispose() }
-}
-
-private func qrStudioParsePaletteKey(_ key: String) -> QrStudioPaletteId? {
-    guard let value = Int32(key.dropFirst(2)) else { return nil }
-    if key.hasPrefix("b:") { return .backdrop(value) }
-    return key.hasPrefix("c:") ? .color(value) : nil
 }
 
 public enum QrCard {
@@ -143,7 +128,7 @@ public enum QrCard {
         let pillEffects = QrStudioPillEffects()
         let hostText = LoomHostText(limit: 8, keepsTextForRegistration: true)
         private var emojiPickers: [Bool: QrStudioEmojiPickerSlot] = [:]
-        private let availableEmoji = Atomic<Set<String>?>(value: nil)
+        private let availableEmoji = Atomic<QrStudioEmojiNames?>(value: nil)
         private weak var screen: LoomScreenController?
 
         private var look = QrStudioLook()
@@ -159,20 +144,16 @@ public enum QrCard {
 
         private let pan = QrStudioPan()
         private let drift = QrStudioDrift()
-        private var tilt = SIMD2<Double>(0.0, 0.0)
-        private var tiltTarget = SIMD2<Double>(0.0, 0.0)
+        private var tilt = QrStudioTilt()
+        private var drag = QrStudioDrag()
         private var displayLink: LoomFrameLink?
         private var displayLinkIsFullRate = false
         private var isVisible = false
         private var tiltMonitor: PlatformObservation?
 
-        private var dragLast: (dx: Double, dy: Double, time: Double)?
-        private var dragVelocity = CGSize.zero
-
         private var isLookLoaded = false
         private var customEmojiFiles: [Int64: TelegramMediaFile] = [:]
         private var unicodeEmojiFiles: [String: TelegramMediaFile] = [:]
-        private var unicodeEmojiKeys: [String: String] = [:]
         private var areGiftsLoaded = false
         private var isEmojiPlaceholder = false
         private var isRevealed = false
@@ -271,8 +252,7 @@ public enum QrCard {
             }
             if unicodeEmojiFiles.isEmpty && !unicode.isEmpty {
                 unicodeEmojiFiles = unicode.mapValues { $0.file._parse() }
-                unicodeEmojiKeys = Dictionary(unicode.keys.map { (qrStudioNormalizedEmoji($0), $0) }, uniquingKeysWith: { _, latest in latest })
-                _ = availableEmoji.swap(Set(unicodeEmojiKeys.keys))
+                _ = availableEmoji.swap(QrStudioEmojiNames(unicode.keys))
             }
             look.backdrops = colors.map {
                 .backdrop(id: $0.id, center: qrStudioRGB($0.centerColor), edge: qrStudioRGB($0.edgeColor), pattern: qrStudioRGB($0.patternColor), text: qrStudioRGB($0.textColor))
@@ -321,7 +301,7 @@ public enum QrCard {
         public func apply(_ command: LoomCardCommand, _ call: LoomCall) {
             switch command {
             case let .export(target):
-                let window = (call.origin as? LoomView)?.window
+                let window = (call.origin as? PlatformHost)?.hostWindow
                 switch target {
                 case .share: shareImage(window: window)
                 case .save: saveImage(window: window)
@@ -359,17 +339,18 @@ public enum QrCard {
                 let key = element.style.image
                 switch key {
                 case "qrStudio.stage":
-                    return QrStudioHostedLayer(layer: self.stage.layer) { [weak self] layer, size, scale, _ in
+                    return QrStudioHostedLayer(self.stage.layer) { [weak self] size, scale, _ in
                         guard let self, size.width > 0, size.height > 0 else { return }
-                        qrStudioEnsureTopDown(layer)
-                        layer.contentsScale = scale
+                        qrStudioEnsureTopDown(self.stage.layer)
+                        self.stage.layer.contentsScale = scale
                         if self.modalSize != size {
                             self.modalSize = size
                             self.publish(animated: false)
                         }
                     }
                 case "qrStudio.code":
-                    return QrStudioHostedLayer(layer: self.codeView.layer) { layer, _, scale, _ in
+                    let layer = self.codeView.layer
+                    return QrStudioHostedLayer(layer) { _, scale, _ in
                         qrStudioEnsureTopDown(layer)
                         layer.contentsScale = scale
                     }
@@ -378,9 +359,9 @@ public enum QrCard {
                 case "qrStudio.pillEffects":
                     let root = qrStudioMakeRootLayer(masksToBounds: false)
                     root.addSublayer(self.pillEffects.layer)
-                    return QrStudioHostedLayer(layer: root) { [weak self] layer, size, scale, content in
+                    return QrStudioHostedLayer(root) { [weak self] size, scale, content in
                         guard let self else { return }
-                        if self.pillEffects.layer.superlayer !== layer { layer.addSublayer(self.pillEffects.layer) }
+                        if self.pillEffects.layer.superlayer !== root { root.addSublayer(self.pillEffects.layer) }
                         self.pillEffects.layout(size: size, scale: scale, content: content) {
                             self.screen?.loomView?.artworkImage(source: "pill-burn-ink", scale: scale)
                         }
@@ -404,7 +385,7 @@ public enum QrCard {
         }
 
         func palette(for key: String) -> QrStudioPalette? {
-            guard let id = qrStudioParsePaletteKey(key) else { return nil }
+            guard let id = QrStudioPaletteId(key: key) else { return nil }
             return self.look.backdrops.first { $0.id == id } ?? self.look.palettes.first { $0.id == id }
         }
 
@@ -428,10 +409,7 @@ public enum QrCard {
             if let existing = self.emojiPickers[isDark] { return existing }
             let availableEmoji = self.availableEmoji
             let emojiFilter: (String) -> Bool = { emoji in
-                availableEmoji.with { keys in
-                    guard let keys else { return true }
-                    return keys.contains(qrStudioNormalizedEmoji(emoji)) || keys.contains(qrStudioNormalizedEmoji(emoji, removingSkinTone: true))
-                }
+                availableEmoji.with { $0.map { $0[emoji] != nil } ?? true }
             }
             guard let picker = AppActions.perform(.qrStudioMakeEmojiPicker, self.context, (Session.emojiPresentation(isDark: isDark), emojiFilter, { [weak self] in self?.pickEmoji(file: $0, unicode: $1) })) ?? nil else {
                 return nil
@@ -473,23 +451,10 @@ public enum QrCard {
         }
 
         func syncEmojiPickers() {
-            let selected = self.isEmojiPlaceholder ? [] : self.look.emoji
-            var fileIds: [Int64: Int] = [:]
-            var unicode: [String: Int] = [:]
-            for (i, item) in selected.enumerated() {
-                if let value = item.unicode {
-                    let stripped = String(String.UnicodeScalarView(value.unicodeScalars.filter { $0.value != 0xFE0F }))
-                    for variant in [value, stripped, stripped + "\u{FE0F}"] where unicode[variant] == nil { unicode[variant] = i + 1 }
-                } else {
-                    fileIds[item.id] = i + 1
-                }
-            }
-            guard let slot = self.emojiPickers[self.panelIsDark], slot.control != nil else { return }
-            if slot.appliedFileIds != fileIds || slot.appliedUnicode != unicode {
-                slot.appliedFileIds = fileIds
-                slot.appliedUnicode = unicode
-                slot.picker.setSelected(fileIds, unicode)
-            }
+            let selection = QrStudioEmojiSelection(self.isEmojiPlaceholder ? [] : self.look.emoji.map { ($0.id, $0.unicode) })
+            guard let slot = self.emojiPickers[self.panelIsDark], slot.control != nil, slot.applied != selection else { return }
+            slot.applied = selection
+            slot.picker.setSelected(selection.fileIds, selection.unicode)
         }
 
         func setScreen(_ screen: LoomScreenController?) {
@@ -526,43 +491,21 @@ public enum QrCard {
 
         private func installTiltMonitor() {
             guard self.tiltMonitor == nil else { return }
-            self.tiltMonitor = Platform.current.input.monitorLocal(matching: [.mouseMoved, .mouseExited]) { [weak self] event in
-                guard let self, let view = self.screen?.loomView, let window = view.window, event.window === window else { return event }
-                let point = event.type == .mouseExited ? CGPoint(x: -1, y: -1) : view.convert(event.locationInWindow, from: nil)
-                if event.type != .mouseExited, view.bounds.contains(point) {
-                    let x = Double(max(-1.0, min(1.0, (point.x - view.bounds.midX) / max(1.0, view.bounds.width * 0.5))))
-                    let y = Double(max(-1.0, min(1.0, (point.y - view.bounds.midY) / max(1.0, view.bounds.height * 0.5))))
-                    self.tiltTarget = SIMD2(y * 0.35, x * 0.35)
-                } else {
-                    self.tiltTarget = SIMD2(0.0, 0.0)
-                }
+            self.tiltMonitor = Platform.current.input.monitorLocal(mask: QrStudioTilt.eventMask) { [weak self] event in
+                guard let self, let host: PlatformHost = self.screen?.loomView, let window = host.hostWindow, event.hostWindow === window else { return event }
+                let point = host.point(event.locationInWindow, fromHost: nil), bounds = host.bounds
+                self.tilt.point(at: event.kind == .mouseExited ? nil : CGPoint(x: point.x - bounds.minX, y: point.y - bounds.minY), in: bounds.size)
                 return event
             }
         }
 
         private func removeTiltMonitor() {
             if let monitor = self.tiltMonitor { monitor.cancel(); self.tiltMonitor = nil }
-            self.tiltTarget = SIMD2(0.0, 0.0)
+            self.tilt.point(at: nil, in: .zero)
         }
 
         private func handlePan(dx: Double, dy: Double, ended: Bool) {
-            let time = QrStudioClock.now, translation = CGSize(width: dx, height: dy)
-            if let last = self.dragLast {
-                if time > last.time {
-                    let dt = CGFloat(time - last.time)
-                    self.dragVelocity = CGSize(width: CGFloat(dx - last.dx) / dt, height: CGFloat(dy - last.dy) / dt)
-                }
-            } else {
-                self.dragVelocity = .zero
-                self.pan.begin(at: time)
-            }
-            if ended {
-                self.pan.end(translation: translation, velocity: self.dragVelocity, at: time)
-                self.dragLast = nil
-            } else {
-                self.dragLast = (dx, dy, time)
-                self.pan.update(translation: translation)
-            }
+            self.drag.move(dx: dx, dy: dy, ended: ended, at: QrStudioClock.now, pan: self.pan)
             self.updateDisplayLink()
         }
 
@@ -578,19 +521,15 @@ public enum QrCard {
             self.displayLinkIsFullRate = isFullRate
             self.displayLink = LoomScreenFrames.shared.link(maxFps: isFullRate ? 60 : 30, { [weak self] _ in
                 guard let self else { return }
-                self.tilt += (self.tiltTarget - self.tilt) * 0.08
-                self.stage.tick(time: QrStudioClock.now, pan: self.pan, drift: self.drift, tilt: self.tilt)
+                self.tilt.step()
+                self.stage.tick(time: QrStudioClock.now, pan: self.pan, drift: self.drift, tilt: self.tilt.value)
                 self.updateDisplayLink()
             })
         }
 
         private func unicodeEmojiItem(_ emoji: String) -> QrStudioEmojiItem? {
-            for candidate in [qrStudioNormalizedEmoji(emoji), qrStudioNormalizedEmoji(emoji, removingSkinTone: true)] {
-                if let key = self.unicodeEmojiKeys[candidate], let file = self.unicodeEmojiFiles[key] {
-                    return QrStudioEmojiItem(file: file, unicode: key)
-                }
-            }
-            return nil
+            guard let key = self.availableEmoji.with({ $0?[emoji] }), let file = self.unicodeEmojiFiles[key] else { return nil }
+            return QrStudioEmojiItem(file: file, unicode: key)
         }
 
         private func showToast(_ kind: String) {
@@ -609,14 +548,13 @@ public enum QrCard {
         }
 
         private func makeExportScene(canvas: QrStudioExportCanvas, completion: @escaping (QrStudioExportScene?) -> Void) -> Disposable {
-            let build: (CGImage?) -> Disposable = { [weak self] plane in
+            let build: (LoomPixelImage?) -> Disposable = { [weak self] plane in
                 guard let self, let state = self.cardState, let cardImage = qrStudioCardImage(state: state, code: self.codeView.code, plane: plane ?? self.codeView.planeImage, scale: canvas.scale * 1.5) else {
                     completion(nil)
                     return EmptyDisposable
                 }
                 let screenSize = self.modalSize
-                let centerY = QrStudioCardMetrics.cardCenterY(screenHeight: screenSize.height, showsUsername: state.username != nil)
-                let screenCard = CGRect(x: (screenSize.width - state.size.width) * 0.5, y: centerY - state.size.height * 0.5, width: state.size.width, height: state.size.height)
+                let screenCard = QrStudioCardMetrics.cardRect(screen: screenSize, cardSize: state.size, showsUsername: state.username != nil)
                 let backdrop = self.look.backdrop
                 let isLight = backdrop.isLight
                 let ink = self.look.ink.platformColor
@@ -628,7 +566,7 @@ public enum QrCard {
                     finish(.mesh(palette.colors))
                     return EmptyDisposable
                 case .theme:
-                    var snapshot: CGImage?
+                    var snapshot: LoomPixelImage?
                     self.stage.forEachContent { if let view = $0 as? QrStudioThemeBackgroundView { snapshot = view.snapshotImage(scale: canvas.scale) } }
                     if let snapshot { finish(.image(snapshot)) } else { completion(nil) }
                     return EmptyDisposable
@@ -654,7 +592,7 @@ public enum QrCard {
             return ActionDisposable { plane.dispose(); scene.dispose() }
         }
 
-        private func exportImage(canvas: QrStudioExportCanvas, window: NSWindow? = nil, _ onImage: @escaping (Session, CGImage) -> Void) {
+        private func exportImage(canvas: QrStudioExportCanvas, window: PlatformWindow? = nil, _ onImage: @escaping (Session, LoomPixelImage) -> Void) {
             let requiresWindow = window != nil
             let presentation = self.analyticsContext.beginPresentation()
             self.setTask(.export, self.makeExportScene(canvas: canvas, completion: { [weak self, weak window] scene in
@@ -664,7 +602,7 @@ public enum QrCard {
                     }
                     return
                 }
-                let signal = Signal<CGImage?, NoError> { subscriber in
+                let signal = Signal<LoomPixelImage?, NoError> { subscriber in
                     subscriber.putNext(qrStudioExportImage(scene, canvas: canvas))
                     subscriber.putCompletion()
                     return EmptyDisposable
@@ -679,11 +617,11 @@ public enum QrCard {
             }))
         }
 
-        private func resolvedWindow(_ window: NSWindow?) -> NSWindow {
-            window ?? self.screen?.loomView?.window ?? self.context.window
+        private func resolvedWindow(_ window: PlatformWindow?) -> PlatformWindow {
+            window ?? self.screen?.loomView?.hostWindow ?? self.context.window
         }
 
-        private func shareImage(window: NSWindow?) {
+        private func shareImage(window: PlatformWindow?) {
             let targetWindow = self.resolvedWindow(window)
             let link = self.link
             let canvas = QrStudioExportCanvas.screen(size: self.modalSize, scale: max(1.0, targetWindow.backingScaleFactor))
@@ -697,7 +635,7 @@ public enum QrCard {
             }
         }
 
-        private func saveImage(window: NSWindow?) {
+        private func saveImage(window: PlatformWindow?) {
             let targetWindow = self.resolvedWindow(window)
             let analyticsContext = self.analyticsContext
             self.exportImage(canvas: .story, window: targetWindow) { [weak targetWindow] session, image in
@@ -772,7 +710,7 @@ public enum QrCard {
             if resolvedLink.isEmpty && self.temporary { resolvedLink = self.placeholderContactLink }
             let username = self.peer.addressName.flatMap { $0.isEmpty ? nil : $0 }
 
-            let cardCenter = CGPoint(x: size.width * 0.5, y: QrStudioCardMetrics.cardCenterY(screenHeight: size.height, showsUsername: username != nil))
+            let cardCenter = QrStudioCardMetrics.cardCenter(screen: size, showsUsername: username != nil)
             if self.isLookLoaded {
                 self.stage.update(backdrop: backdrop, size: size, revealCenter: cardCenter, animated: animated && self.isRevealed)
                 let inkColor = ink.platformColor
@@ -780,7 +718,7 @@ public enum QrCard {
             }
 
             let fillColors: [QrStudioColor]? = if case let .theme(themeItem) = backdrop, !themeItem.colors.isEmpty { themeItem.colors } else { nil }
-            let cardSize = CGSize(width: QrStudioCardMetrics.width, height: QrStudioCardMetrics.height(showsUsername: username != nil))
+            let cardSize = QrStudioCardMetrics.cardSize(showsUsername: username != nil)
             let bounceToken = backdrop.signature + resolvedLink
             if let lastBounceToken = self.lastBounceToken, lastBounceToken != bounceToken, transition.isAnimated {
                 self.cardBounce += 1
@@ -790,21 +728,21 @@ public enum QrCard {
             let usernameLabel = username.map { QrStudioUsernameLabel.make(username: $0, cardSize: cardSize) }
             self.cardState = QrStudioCardState(size: cardSize, ink: ink, fillColors: fillColors, username: usernameLabel)
             let usernameText = self.registerUsername(label: usernameLabel, ink: ink)
-            let fillHex = (fillColors.map(qrStudioCardGradientColors) ?? []).map(qrStudioHex)
+            let fillHex = (fillColors.map(qrStudioCardGradientColors) ?? []).map(\.hex)
 
             self.publishPill()
             self.syncEmojiPickers()
 
             let glassBase = backdrop.glassBase
             let themes: [Value] = self.look.themes.map { item in
-                .record(["id": .string(item.id), "colors": .list(item.colors.map { .string(qrStudioHex($0)) })])
+                .record(["id": .string(item.id), "colors": .list(item.colors.map { .string($0.hex) })])
             }
             let palettes: [Value] = self.look.backdrops.compactMap { palette in
                 guard case let .backdrop(value) = palette.id else { return nil }
-                return .record(["id": .int(Int(value)), "colors": .list(palette.colors.map { .string(qrStudioHex($0)) })])
+                return .record(["id": .int(Int(value)), "colors": .list(palette.colors.map { .string($0.hex) })])
             }
             let gifts: [Value] = self.look.gifts.map { gift in
-                .record(["id": .string(String(gift.id)), "ringColor": .string(qrStudioHex(gift.outer)), "label": .string(gift.gift.title)])
+                .record(["id": .string(String(gift.id)), "ringColor": .string(gift.outer.hex), "label": .string(gift.gift.title)])
             }
 
             var state: [String: Value] = [
@@ -813,9 +751,9 @@ public enum QrCard {
                 "temporary": .bool(self.temporary),
                 "username": .string(username ?? ""),
                 "screenHeight": .double(Double(size.height)),
-                "baseColor": .string(qrStudioHex(backdrop.baseColor)),
+                "baseColor": .string(backdrop.baseColor.hex),
                 "isLight": .bool(backdrop.isLight),
-                "ink": .string(qrStudioHex(ink)),
+                "ink": .string(ink.hex),
                 "glassBase": .list([.double(Double(glassBase.r)), .double(Double(glassBase.g)), .double(Double(glassBase.b))]),
                 "panelIsDark": .bool(self.panelIsDark),
                 "cardBounce": .int(self.cardBounce),
@@ -851,13 +789,13 @@ public enum QrCard {
 
     private final class QrStudioImageSource: LoomImageSource {
         private weak var session: Session?
-        private var cache: [String: CGImage] = [:]
+        private var cache: [String: LoomPixelImage] = [:]
         private lazy var giftImages = session.flatMap { AppActions.perform(.qrStudioGiftImages, $0.context) }
 
         init(session: Session) { self.session = session }
         func handles(_ name: String) -> Bool { name.hasPrefix("qrStudio:") }
 
-        func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (_ image: CGImage?, _ animated: Bool) -> Void) -> LoomImageRequest? {
+        func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (_ image: LoomPixelImage?, _ animated: Bool) -> Void) -> LoomImageRequest? {
             if let gift = session?.gift(for: name, prefix: "qrStudio:giftBg:"), let giftImages, let backdrop = giftImages.backdrop(gift.gift, size.height) {
                 return giftImages.images.loadImage(backdrop, size: size, scale: scale, update: update)
             }
@@ -872,7 +810,7 @@ public enum QrCard {
             return nil
         }
 
-        private func render(name: String, scale: CGFloat) -> CGImage? {
+        private func render(name: String, scale: CGFloat) -> LoomPixelImage? {
             let suffix = name.dropFirst("qrStudio:".count)
             guard suffix.hasPrefix("palette:") else { return nil }
             return self.session?.palette(for: String(suffix.dropFirst("palette:".count))).flatMap { palette in
@@ -882,15 +820,15 @@ public enum QrCard {
         }
     }
 
-    private final class QrStudioHostedLayer: LoomHostedLayer {
-        let layer: CALayer
-        private let onUpdate: (CALayer, CGSize, CGFloat, Value) -> Void
+    private final class QrStudioHostedLayer: LoomLayerProvider {
+        let nativeContent: LoomHostLayer
+        private let onUpdate: (CGSize, CGFloat, Value) -> Void
 
-        init(layer: CALayer, onUpdate: @escaping (CALayer, CGSize, CGFloat, Value) -> Void) {
-            self.layer = layer
+        init(_ nativeContent: LoomHostLayer, onUpdate: @escaping (CGSize, CGFloat, Value) -> Void) {
+            self.nativeContent = nativeContent
             self.onUpdate = onUpdate
         }
 
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) { self.onUpdate(self.layer, size, scale, element.style.embedState) }
+        func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { self.onUpdate(size, scale, element.style.embedState) }
     }
 }
