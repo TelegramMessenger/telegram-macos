@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import VideoToolbox
 import FFMpegBinding
 
 struct EditVideoStreamingConfiguration {
@@ -55,8 +54,8 @@ final class EditVideoStreamingWriter {
     private var audioBitrate = 64000
 
     private var writer: FFMpegMP4StreamWriter?
-    private var session: VTCompressionSession?
-    private var frameDuration = CMTime(value: 1, timescale: 30)
+    private var videoEncoder: PlatformH264Encoder?
+    private var frameDurationSeconds: Double = 1.0 / 30.0
 
     private var headerWritten = false
     private var pendingPackets: [Packet] = []
@@ -76,7 +75,11 @@ final class EditVideoStreamingWriter {
     private var statusValue: Status = .unknown
     private var wroteMoovAtEndValue = false
 
-    var wroteMoovAtEnd: Bool { lock.withLock { wroteMoovAtEndValue } }
+    var wroteMoovAtEnd: Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.wroteMoovAtEndValue
+    }
     private var hasAudio = false
     private var lastVideoTime: Double = 0.0
     private var lastAudioTime: Double = 0.0
@@ -104,9 +107,7 @@ final class EditVideoStreamingWriter {
     }
 
     deinit {
-        if let session = self.session {
-            VTCompressionSessionInvalidate(session)
-        }
+        self.videoEncoder?.invalidate()
     }
 
     func setup(configuration: EditVideoStreamingConfiguration, outputPath: String) {
@@ -130,7 +131,7 @@ final class EditVideoStreamingWriter {
     func setupVideoInput(configuration: EditVideoStreamingConfiguration, sourceFrameRate: Float) {
         guard self.status == .unknown else { return }
         if sourceFrameRate.isFinite, sourceFrameRate > 0 {
-            self.frameDuration = CMTime(seconds: 1.0 / Double(sourceFrameRate), preferredTimescale: 600000)
+            self.frameDurationSeconds = 1.0 / Double(sourceFrameRate)
         }
         let reservationFrameRate = sourceFrameRate.isFinite ? max(Double(sourceFrameRate), Double(configuration.frameRate), 240.0) : max(Double(configuration.frameRate), 240.0)
         let reservedMoovSize = EditVideoStreamingWriter.reservedMoovSize(duration: self.expectedDuration, frameRate: reservationFrameRate, audioSampleRate: self.audioSampleRate)
@@ -146,73 +147,49 @@ final class EditVideoStreamingWriter {
         }
         self.writer = writer
 
-        let width = Int32(self.dimensions.width)
-        let height = Int32(self.dimensions.height)
-        let sourceAttributes: [String: Any] = [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: width,
-            kCVPixelBufferHeightKey as String: height,
-            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
-            kCVPixelBufferMetalCompatibilityKey as String: true
-        ]
-        var session: VTCompressionSession?
-        let status = VTCompressionSessionCreate(
-            allocator: nil,
-            width: width,
-            height: height,
-            codecType: kCMVideoCodecType_H264,
-            encoderSpecification: nil,
-            imageBufferAttributes: sourceAttributes as CFDictionary,
-            compressedDataAllocator: nil,
-            outputCallback: nil,
-            refcon: nil,
-            compressionSessionOut: &session
+        let compressionSettings = configuration.videoSettings["AVVideoCompressionPropertiesKey"] as? [String: Any] ?? [:]
+        let averageBitRate = (compressionSettings["AverageBitRate"] as? NSNumber)?.intValue
+        let profileLevel = compressionSettings["ProfileLevel"] as? String
+        let entropyMode = compressionSettings["H264EntropyMode"] as? String
+        let encoderConfig = PlatformH264EncoderConfiguration(
+            width: Int32(self.dimensions.width),
+            height: Int32(self.dimensions.height),
+            expectedFrameRate: sourceFrameRate,
+            maxKeyFrameInterval: EditVideoStreamingWriter.maxKeyFrameInterval,
+            averageBitRate: averageBitRate,
+            profileLevel: profileLevel,
+            entropyMode: entropyMode,
+            timescale: EditVideoStreamingWriter.videoTimescale
         )
-        guard status == noErr, let session else {
+        guard let videoEncoder = Platform.current.makeH264Encoder(encoderConfig) else {
             self.fail()
             return
         }
-
-        let compressionSettings = configuration.videoSettings["AVVideoCompressionPropertiesKey"] as? [String: Any] ?? [:]
-        var properties: [CFString: Any] = [
-            kVTCompressionPropertyKey_RealTime: kCFBooleanFalse as Any,
-            kVTCompressionPropertyKey_ExpectedFrameRate: sourceFrameRate,
-            kVTCompressionPropertyKey_MaxKeyFrameInterval: EditVideoStreamingWriter.maxKeyFrameInterval
-        ]
-        if let bitrate = compressionSettings["AverageBitRate"] {
-            properties[kVTCompressionPropertyKey_AverageBitRate] = bitrate
-        }
-        if let profileLevel = compressionSettings["ProfileLevel"] {
-            properties[kVTCompressionPropertyKey_ProfileLevel] = profileLevel
-        }
-        if let entropyMode = compressionSettings["H264EntropyMode"] {
-            properties[kVTCompressionPropertyKey_H264EntropyMode] = entropyMode
-        }
-        for (key, value) in properties {
-            _ = VTSessionSetProperty(session, key: key, value: value as CFTypeRef)
-        }
-        VTCompressionSessionPrepareToEncodeFrames(session)
-        self.session = session
+        self.videoEncoder = videoEncoder
     }
 
-    func enableAudio() { lock.withLock { hasAudio = true } }
+    func enableAudio() {
+        self.lock.lock()
+        self.hasAudio = true
+        self.lock.unlock()
+    }
 
     func startWriting() -> Bool {
         self.lock.lock()
         defer {
             self.lock.unlock()
         }
-        guard self.writer != nil, self.session != nil, self.statusValue == .unknown else {
+        guard self.writer != nil, self.videoEncoder != nil, self.statusValue == .unknown else {
             return false
         }
         self.statusValue = .writing
         return true
     }
 
-    func startSession(atSourceTime time: CMTime) {
+    func startSession(atSourceSeconds seconds: Double) {
         self.lock.lock()
-        self.lastVideoTime = time.seconds
-        self.lastAudioTime = time.seconds
+        self.lastVideoTime = seconds
+        self.lastAudioTime = seconds
         self.lock.unlock()
     }
 
@@ -267,9 +244,17 @@ final class EditVideoStreamingWriter {
         return self.lastAudioTime <= self.lastVideoTime + EditVideoStreamingWriter.interleaveWindow
     }
 
-    var isReadyForMoreVideoData: Bool { lock.withLock { isReadyForMoreVideoDataLocked } }
+    var isReadyForMoreVideoData: Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.isReadyForMoreVideoDataLocked
+    }
 
-    var isReadyForMoreAudioData: Bool { lock.withLock { isReadyForMoreAudioDataLocked } }
+    var isReadyForMoreAudioData: Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.isReadyForMoreAudioDataLocked
+    }
 
     private func schedulePump() {
         self.lock.lock()
@@ -324,24 +309,24 @@ final class EditVideoStreamingWriter {
         }
     }
 
-    func appendVideoBuffer(_ buffer: CMSampleBuffer) -> Bool {
-        guard let pixelBuffer = CMSampleBufferGetImageBuffer(buffer) else {
-            return false
-        }
-        let time = CMSampleBufferGetPresentationTimeStamp(buffer)
+    func appendVideoBuffer(_ buffer: AnyObject) -> Bool {
         self.lock.lock()
-        guard let session = self.session, self.statusValue == .writing else {
+        guard let videoEncoder = self.videoEncoder, self.statusValue == .writing else {
             self.lock.unlock()
             return false
         }
-        self.lastVideoTime = time.seconds
+        guard let presentationSeconds = videoEncoder.samplePresentationSeconds(of: buffer) else {
+            self.lock.unlock()
+            return false
+        }
+        self.lastVideoTime = presentationSeconds
         self.pendingVideoFrames += 1
         self.lock.unlock()
 
-        let status = VTCompressionSessionEncodeFrame(session, imageBuffer: pixelBuffer, presentationTimeStamp: time, duration: .invalid, frameProperties: nil, infoFlagsOut: nil, outputHandler: { [weak self] status, _, sampleBuffer in
-            self?.handleEncodedFrame(status: status, sampleBuffer: sampleBuffer)
-        })
-        if status != noErr {
+        let accepted = videoEncoder.encode(sampleBuffer: buffer, defaultFrameDuration: self.frameDurationSeconds) { [weak self] frame in
+            self?.handleEncodedFrame(frame)
+        }
+        if !accepted {
             self.lock.lock()
             self.pendingVideoFrames -= 1
             self.lock.unlock()
@@ -351,7 +336,7 @@ final class EditVideoStreamingWriter {
         return true
     }
 
-    private func handleEncodedFrame(status: OSStatus, sampleBuffer: CMSampleBuffer?) {
+    private func handleEncodedFrame(_ result: PlatformH264EncodeResult) {
         defer {
             self.lock.lock()
             self.pendingVideoFrames -= 1
@@ -359,50 +344,27 @@ final class EditVideoStreamingWriter {
             self.lock.unlock()
             self.schedulePump()
         }
-        guard status == noErr else {
+        let frame: PlatformH264EncodedFrame
+        switch result {
+        case .failed:
             self.fail()
             return
-        }
-        guard let sampleBuffer, let dataBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else {
+        case .dropped:
             return
+        case let .frame(encoded):
+            frame = encoded
         }
-
-        var extradata: Data?
-        if let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer), let atoms = CMFormatDescriptionGetExtension(formatDescription, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms) as? [String: Any] {
-            extradata = atoms["avcC"] as? Data
-        }
-
-        let length = CMBlockBufferGetDataLength(dataBuffer)
-        var bytes = [UInt8](repeating: 0, count: length)
-        let copyStatus = length > 0 ? CMBlockBufferCopyDataBytes(dataBuffer, atOffset: 0, dataLength: length, destination: &bytes) : -1
-        let data = Data(bytes)
-        guard copyStatus == noErr else {
-            self.fail()
-            return
-        }
-
-        var isKeyframe = true
-        if let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[CFString: Any]], let first = attachments.first {
-            isKeyframe = !((first[kCMSampleAttachmentKey_NotSync] as? Bool) ?? false)
-        }
-
-        let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        let rawDecodeTime = CMSampleBufferGetDecodeTimeStamp(sampleBuffer)
-        let decodeTime = rawDecodeTime.isValid ? rawDecodeTime : presentationTime
-        let duration = CMSampleBufferGetDuration(sampleBuffer)
-
-        let timescale = EditVideoStreamingWriter.videoTimescale
         let packet = Packet(
             isVideo: true,
-            data: data,
-            pts: CMTimeConvertScale(presentationTime, timescale: timescale, method: .roundHalfAwayFromZero).value,
-            dts: CMTimeConvertScale(decodeTime, timescale: timescale, method: .roundHalfAwayFromZero).value,
-            duration: CMTimeConvertScale(duration.isValid ? duration : self.frameDuration, timescale: timescale, method: .roundHalfAwayFromZero).value,
-            isKeyframe: isKeyframe
+            data: frame.data,
+            pts: frame.pts,
+            dts: frame.dts,
+            duration: frame.duration,
+            isKeyframe: frame.isKeyframe
         )
         self.muxQueue.async {
             if self.videoExtradata == nil {
-                self.videoExtradata = extradata
+                self.videoExtradata = frame.extradata
             }
             self.enqueue(packet)
         }
@@ -416,18 +378,19 @@ final class EditVideoStreamingWriter {
         self.schedulePump()
     }
 
-    func appendAudioBuffer(_ buffer: CMSampleBuffer) -> Bool {
+    func appendAudioBuffer(_ buffer: AnyObject) -> Bool {
         guard let encoder = self.audioEncoder, let pcmBuffer = encoder.prepareBuffer(from: buffer) else {
             self.fail()
             return false
         }
-        let endTime = (CMSampleBufferGetPresentationTimeStamp(buffer) + CMSampleBufferGetDuration(buffer)).seconds
         self.lock.lock()
         guard self.statusValue == .writing else {
             self.lock.unlock()
             return false
         }
-        self.lastAudioTime = endTime
+        if let endTime = self.videoEncoder?.sampleEndSeconds(of: buffer) {
+            self.lastAudioTime = endTime
+        }
         self.lock.unlock()
 
         self.audioQueue.async {
@@ -550,7 +513,7 @@ final class EditVideoStreamingWriter {
         let index = self.videoPacketIndex
         self.videoPacketIndex += 1
         if index < depth {
-            let frameTicks = max(1, CMTimeConvertScale(self.frameDuration, timescale: EditVideoStreamingWriter.videoTimescale, method: .roundHalfAwayFromZero).value)
+            let frameTicks = max(1, Int64((self.frameDurationSeconds * Double(EditVideoStreamingWriter.videoTimescale)).rounded()))
             return self.videoFirstPts - Int64(depth - index) * frameTicks
         }
         return self.videoPendingPts.removeFirst()
@@ -620,9 +583,10 @@ final class EditVideoStreamingWriter {
 
     func finishWriting(completion: @escaping () -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            if let session = self.session {
-                VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid)
-            }
+            self.lock.lock()
+            let videoEncoder = self.videoEncoder
+            self.lock.unlock()
+            videoEncoder?.completeFrames()
             self.audioQueue.sync {}
             self.muxQueue.async {
                 if !self.headerWritten {
@@ -646,6 +610,11 @@ final class EditVideoStreamingWriter {
                     self.fail()
                 }
                 self.writer = nil
+                self.lock.lock()
+                let encoderToInvalidate = self.videoEncoder
+                self.videoEncoder = nil
+                self.lock.unlock()
+                encoderToInvalidate?.invalidate()
                 completion()
             }
         }
@@ -658,16 +627,18 @@ final class EditVideoStreamingWriter {
             return
         }
         self.statusValue = .cancelled
-        let session = self.session
-        self.session = nil
+        let videoEncoder = self.videoEncoder
+        self.videoEncoder = nil
         self.lock.unlock()
-        if let session {
-            VTCompressionSessionInvalidate(session)
-        }
+        videoEncoder?.invalidate()
         self.schedulePump()
     }
 
-    var status: Status { lock.withLock { statusValue } }
+    var status: Status {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.statusValue
+    }
 
     private func fail() {
         self.lock.lock()

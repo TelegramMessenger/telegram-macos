@@ -1,6 +1,7 @@
 import Foundation
-import AVFoundation
+import LoomCore
 import LoomAppKit
+import PlatformServices
 import SwiftSignalKit
 import LottiePlayer
 import TelegramMedia
@@ -100,11 +101,13 @@ final class EditImageCanvasStickerFrameSource {
             self.frameCount = reader.frameCount
             self.render = reader.image(at:)
         case .video:
-            guard let reader = EditImageCanvasVideoReader(path: animation.path) else {
+            guard let reader = Platform.current.videoMedia?.makeFrameReader(path: animation.path, pathExtension: "mp4", targetFps: editImageCanvasAnimationFps, openByteSource: editImageCanvasVideoByteSource(path: animation.path)) else {
                 return nil
             }
             self.frameCount = reader.frameCount
-            self.render = reader.image(at:)
+            self.render = { index in
+                reader.image(at: index).flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) }
+            }
         }
     }
 
@@ -133,7 +136,8 @@ private final class EditImageCanvasWebmReader {
                 break
             }
             count += 1
-            let position = frame.position.seconds
+            let time = frame.position
+            let position = time.timescale > 0 ? Double(time.value) / Double(time.timescale) : .nan
             if position.isFinite {
                 lastPosition = max(lastPosition, position)
             }
@@ -174,83 +178,27 @@ private final class EditImageCanvasWebmReader {
             position += 1
             reachedEnd = loop
             if position == target || loop {
-                current = CMSampleBufferGetImageBuffer(frame.sampleBuffer).flatMap { PlatformImage(videoFrame: $0)?.cgImage }
+                current = Platform.current.videoMedia?.image(fromSampleBuffer: frame.sampleBuffer).flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) }
             }
         }
         return current
     }
 }
 
-private func editImageCanvasVideoAsset(path: String) -> AVURLAsset {
-    return mediaBoxAsset(path: path, pathExtension: "mp4").urlAsset
+private func editImageCanvasVideoByteSource(path: String) -> (() -> PlatformVideoByteSource?)? {
+    if !URL(fileURLWithPath: path).pathExtension.isEmpty, !MediaBoxContent.isProtected(path: path) {
+        return nil
+    }
+    return {
+        MediaBoxContent.reader(path: path).map { reader in
+            PlatformVideoByteSource(size: reader.contentSize) { reader.readData(offset: $0, count: $1) }
+        }
+    }
 }
 
 public func editImageCanvasVideoPreview(path: String) -> CGImage? {
-    let generator = AVAssetImageGenerator(asset: editImageCanvasVideoAsset(path: path))
-    generator.appliesPreferredTrackTransform = true
-    generator.maximumSize = NSMakeSize(1024, 1024)
-    return try? generator.copyCGImage(at: .zero, actualTime: nil)
-}
-
-private final class EditImageCanvasVideoReader {
-    private let asset: AVURLAsset
-    private var reader: AVAssetReader?
-    private var output: AVAssetReaderTrackOutput?
-    private var position: Int = -1
-    private var current: CGImage?
-    private let fps: Double
-    let frameCount: Int
-
-    init?(path: String) {
-        self.asset = editImageCanvasVideoAsset(path: path)
-        guard let track = asset.tracks(withMediaType: .video).first, asset.duration.seconds > 0 else {
-            return nil
-        }
-        let fps = Double(track.nominalFrameRate)
-        self.fps = fps > 0 ? fps : Double(editImageCanvasAnimationFps)
-        self.frameCount = max(1, Int(asset.duration.seconds * Double(editImageCanvasAnimationFps)))
-    }
-
-    private func restart() {
-        reader?.cancelReading()
-        reader = nil
-        output = nil
-        position = -1
-        guard let track = asset.tracks(withMediaType: .video).first, let reader = try? AVAssetReader(asset: asset) else {
-            return
-        }
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
-        output.alwaysCopiesSampleData = false
-        guard reader.canAdd(output) else {
-            return
-        }
-        reader.add(output)
-        guard reader.startReading() else {
-            return
-        }
-        self.reader = reader
-        self.output = output
-    }
-
-    func image(at index: Int) -> CGImage? {
-        let target = Int(Double(index) * fps / Double(editImageCanvasAnimationFps))
-        if target < position || output == nil {
-            restart()
-        }
-        while position < target, let output = output {
-            guard let sample = output.copyNextSampleBuffer() else {
-                break
-            }
-            position += 1
-            if position == target, let buffer = CMSampleBufferGetImageBuffer(sample) {
-                current = PlatformImage(videoFrame: buffer)?.cgImage
-            }
-        }
-        return current
-    }
-
-    deinit {
-        reader?.cancelReading()
+    Platform.current.videoMedia?.previewImage(path: path, pathExtension: "mp4", maximumSize: CGSize(width: 1024, height: 1024), openByteSource: editImageCanvasVideoByteSource(path: path)).flatMap {
+        Platform.current.nativeImage($0, as: LoomPixelImage.self)
     }
 }
 
@@ -359,35 +307,12 @@ final class EditImageCanvasStickerAnimator {
 
 func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled: () -> Bool, prepare: (Range<Int>) -> [Frame], render: (Frame) -> CGImage?) -> URL? {
     let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_\(UUID().uuidString).mp4")
-    let width = Int(size.width)
-    let height = Int(size.height)
-    guard width > 0, height > 0, frameCount > 0, let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else {
+    guard frameCount > 0, let writer = Platform.current.videoMedia?.makeFrameWriter(url: url, size: size, fps: editImageCanvasAnimationFps) else {
         return nil
     }
-    let settings: [String: Any] = [
-        AVVideoCodecKey: AVVideoCodecType.h264,
-        AVVideoWidthKey: width,
-        AVVideoHeightKey: height,
-        AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: max(2000000, width * height * 4)]
-    ]
-    let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-    input.expectsMediaDataInRealTime = false
-    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferWidthKey as String: width,
-        kCVPixelBufferHeightKey as String: height
-    ])
-    guard writer.canAdd(input) else {
-        return nil
-    }
-    writer.add(input)
-    guard writer.startWriting() else {
-        return nil
-    }
-    writer.startSession(atSourceTime: .zero)
 
     let fail: () -> URL? = {
-        writer.cancelWriting()
+        writer.cancel()
         try? FileManager.default.removeItem(at: url)
         return nil
     }
@@ -411,33 +336,17 @@ func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled
         }
         for (offset, index) in range.enumerated() {
             let appended: Bool = autoreleasepool {
-                guard let image = images[offset], let pool = adaptor.pixelBufferPool else {
+                guard let image = images[offset], let platformImage = Platform.current.image(image) else {
                     return false
                 }
-                var pixelBuffer: CVPixelBuffer?
-                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer)
-                guard let buffer = pixelBuffer else {
-                    return false
-                }
-                guard PlatformImage(image).fill(videoFrame: buffer) else { return false }
-                while !input.isReadyForMoreMediaData, writer.status == .writing {
-                    Thread.sleep(forTimeInterval: 0.005)
-                }
-                return writer.status == .writing && adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(index), timescale: Int32(editImageCanvasAnimationFps)))
+                return writer.append(platformImage, atFrame: index)
             }
             if !appended {
                 return fail()
             }
         }
     }
-    input.markAsFinished()
-    writer.endSession(atSourceTime: CMTime(value: Int64(frameCount), timescale: Int32(editImageCanvasAnimationFps)))
-    let semaphore = DispatchSemaphore(value: 0)
-    writer.finishWriting {
-        semaphore.signal()
-    }
-    semaphore.wait()
-    guard writer.status == .completed else {
+    guard writer.finish(frameCount: frameCount) else {
         try? FileManager.default.removeItem(at: url)
         return nil
     }

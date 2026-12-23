@@ -590,7 +590,7 @@ enum EditVideoExport {
                 fail()
                 return EmptyDisposable
             }
-            writer.startSession(atSourceTime: .zero)
+            writer.startSession(atSourceSeconds: 0)
             let queue = DispatchQueue(label: "org.telegram.editVideo.streaming")
             let remaining = Atomic<Int>(value: audioOutput == nil ? 1 : 2)
             let finish: () -> Void = {
