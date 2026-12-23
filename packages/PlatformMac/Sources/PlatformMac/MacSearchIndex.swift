@@ -1,5 +1,5 @@
-import AppKit
 import CoreSpotlight
+import Foundation
 import PlatformServices
 
 final class MacSearchIndex: PlatformSearchIndex {
@@ -14,13 +14,12 @@ final class MacSearchIndex: PlatformSearchIndex {
     }
 
     func update(_ entries: [PlatformSearchEntry]) {
-        var encoded: (image: PlatformImage, png: Data?)?
+        var thumbnails = PlatformSearchThumbnailCache<Data>()
         add(entries.map { entry in
-            if let image = entry.thumbnail, encoded?.image != image { encoded = (image, Self.png(image)) }
-            let attributes = CSSearchableItemAttributeSet(itemContentType: kUTTypeData as String)
+            let attributes = CSSearchableItemAttributeSet(itemContentType: "public.data")
             attributes.title = entry.title
             attributes.contentDescription = entry.detail
-            attributes.thumbnailData = entry.thumbnail == nil ? nil : encoded?.png
+            attributes.thumbnailData = thumbnails.thumbnail(for: entry.thumbnail) { MacBitmapRepresentation($0)?.png }
             attributes.creator = "Telegram"
             attributes.kind = entry.kind
             return CSSearchableItem(uniqueIdentifier: entry.id, domainIdentifier: Bundle.main.bundleIdentifier, attributeSet: attributes)
@@ -28,10 +27,6 @@ final class MacSearchIndex: PlatformSearchIndex {
     }
 
     func remove(ids: [String]) { delete(ids) }
-
-    private static func png(_ image: PlatformImage) -> Data? {
-        image.cgImage.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
-    }
 }
 
 public extension PlatformSearchIndex {

@@ -22,6 +22,18 @@ extension MacPlatform: PlatformBoxBlurring {
     }
 }
 
+struct MacBitmapRepresentation {
+    private let bitmap: NSBitmapImageRep
+
+    init?(_ image: PlatformImage) {
+        guard let native = image.cgImage else { return nil }
+        bitmap = NSBitmapImageRep(cgImage: native)
+    }
+
+    var png: Data? { bitmap.representation(using: .png, properties: [:]) }
+    var tiff: Data? { bitmap.tiffRepresentation }
+}
+
 private final class MacImage: PlatformImageStorage {
     let image: CGImage
     var identity: AnyObject { image }

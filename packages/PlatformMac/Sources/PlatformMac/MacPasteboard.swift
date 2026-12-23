@@ -66,12 +66,10 @@ final class MacPasteboard: PlatformPasteboard {
     }
 
     func copyImage(_ image: PlatformImage) -> Bool {
-        guard let native = image.cgImage else { return false }
-        let bitmap = NSBitmapImageRep(cgImage: native)
-        guard let png = bitmap.representation(using: .png, properties: [:]) else { return false }
+        guard let bitmap = MacBitmapRepresentation(image), let png = bitmap.png else { return false }
         _ = clearContents()
         guard setData(png, forType: .png) else { return false }
-        if let tiff = bitmap.tiffRepresentation {
+        if let tiff = bitmap.tiff {
             _ = setData(tiff, forType: .tiff)
         }
         return true

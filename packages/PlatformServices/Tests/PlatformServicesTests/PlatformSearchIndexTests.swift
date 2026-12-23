@@ -26,6 +26,34 @@ final class PlatformSearchIndexTests: XCTestCase {
         }
     }
 
+    func testPublisherRepublishesGeometryChangesButNotIdenticalThumbnails() throws {
+        let pixels = PlatformPixels(premultipliedRGBA: Data([255, 0, 0, 255, 0, 0, 255, 255]))
+        let horizontal = try XCTUnwrap(PlatformImage(width: 2, height: 1, pixels: pixels))
+        let vertical = PlatformImage(width: 1, height: 2, storage: horizontal.storage)
+        publisher.hide([])
+        for thumbnail in [horizontal, vertical, vertical] {
+            publisher.show([entry("1", thumbnail: thumbnail)])
+        }
+        XCTAssertEqual(index.takeCalls(), ["update 1", "update 1"])
+    }
+
+    func testThumbnailsReuseOnlyTheLastImageInTheBatchIncludingUnavailableResults() throws {
+        let pixels = PlatformPixels(premultipliedRGBA: Data([64, 32, 0, 128]))
+        let a = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: pixels))
+        let b = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: pixels))
+        let resized = PlatformImage(width: 1, height: 1, scale: 2, storage: a.storage)
+        var calls = 0
+        var thumbnails = PlatformSearchThumbnailCache<Int>()
+        let results = [nil, a, nil, a, b, b, nil, a, resized].map { image in
+            thumbnails.thumbnail(for: image) { value in
+                calls += 1
+                return value == b ? nil : calls
+            }
+        }
+        XCTAssertEqual(results, [nil, 1, nil, 1, nil, nil, nil, 3, 4])
+        XCTAssertEqual(calls, 4)
+    }
+
     private let index = FakeIndex()
     private lazy var publisher = PlatformSearchPublisher(index: index)
 

@@ -16,6 +16,20 @@ public struct PlatformSearchEntry: Equatable {
     }
 }
 
+public struct PlatformSearchThumbnailCache<Thumbnail> {
+    private var previous: (image: PlatformImage, thumbnail: Thumbnail?)?
+
+    public init() {}
+
+    public mutating func thumbnail(for image: PlatformImage?, make: (PlatformImage) -> Thumbnail?) -> Thumbnail? {
+        guard let image else { return nil }
+        if let previous, previous.image == image { return previous.thumbnail }
+        let thumbnail = make(image)
+        previous = (image, thumbnail)
+        return thumbnail
+    }
+}
+
 public enum PlatformSearchRequest: Equatable {
     case open(id: String, terms: [String])
     case search(terms: [String])

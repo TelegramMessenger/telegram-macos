@@ -143,6 +143,19 @@ final class GnomeSearchProviderTests: XCTestCase {
         XCTAssertEqual(Array(icon.pixels), [255, 0, 0, 255, 128, 64, 0, 128, 0, 0, 0, 0])
     }
 
+    func testThumbnailsSharingTheirBytesKeepTheirOwnDimensions() throws {
+        let horizontal = try XCTUnwrap(PlatformImage(width: 2, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([255, 0, 0, 255, 0, 0, 255, 255]))))
+        let vertical = PlatformImage(width: 1, height: 2, storage: horizontal.storage)
+        let entries = [horizontal, vertical].enumerated().map { index, thumbnail in
+            PlatformSearchEntry(id: String(index), title: "Contact", detail: "", thumbnail: thumbnail, kind: "Contact")
+        }
+        provider.update(entries)
+        let icons = try XCTUnwrap(bus.metas("0", "1")).compactMap(\.icon)
+        XCTAssertEqual(icons.map(\.width), [2, 1])
+        XCTAssertEqual(icons.map(\.height), [1, 2])
+        XCTAssertEqual(icons.map(\.rowStride), [8, 4])
+    }
+
     func testLargeThumbnailsAreScaledDown() throws {
         let image = try XCTUnwrap(PlatformImage(width: 256, height: 128, pixels: PlatformPixels(premultipliedRGBA: Data(repeating: 255, count: 256 * 128 * 4))))
         add(["1": "Anna"], thumbnail: image)
