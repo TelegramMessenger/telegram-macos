@@ -86,7 +86,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@Jevga22](https://github.com/Jevga22) | 331 | Core | 13 | 4 | 57 |
 | 50 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 51 | [@BayDACK777](https://github.com/BayDACK777) | 301 | Core | 9 | 5 | 3 |
-| 52 | [@larrymandes](https://github.com/larrymandes) | 289 | Regular | 19 | 1 | 26 |
+| 52 | [@larrymandes](https://github.com/larrymandes) | 292 | Regular | 19 | 1 | 29 |
 | 53 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
 | 54 | [@waitmyhomie](https://github.com/waitmyhomie) | 269 | Regular | 9 | 1 | 34 |
 | 55 | [@RealMidnightman](https://github.com/RealMidnightman) | 250 | Regular | 4 | 4 | – |
