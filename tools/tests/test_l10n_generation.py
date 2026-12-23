@@ -211,6 +211,81 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.run_tool("gen")
         self.assertTrue(output.is_file())
 
+    def test_swift_for_loop_keeps_the_sequence_accessor(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
+        source = self.target("Fixture")
+        (source / "Fixture.swift").write_text(
+            "func render() {\n"
+            "    for L in [L.common.cancel] { print(L) }\n"
+            "    print(L.common.ok)\n"
+            "}\n"
+        )
+        self.run_tool("gen")
+        self.run_tool("gen", "--check")
+        output = (source / "Strings+Fixture.swift").read_text()
+        self.assertIn('translate(key: "Common.Cancel"', output)
+        self.assertIn('translate(key: "Common.OK"', output)
+
+    def test_swift_for_loop_keeps_local_alias_accessor(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
+        source = self.target("Fixture")
+        for value in ("L10n.self", "Localization.strings()"):
+            with self.subTest(value=value):
+                (source / "Fixture.swift").write_text(
+                    "func render(_ models: [Model]) {\n"
+                    "    for L in models.map({ item in\n"
+                    f"        let L = {value}\n"
+                    "        return L.commonCancel\n"
+                    "    }) { print(L) }\n"
+                    "    print(L.common.ok)\n"
+                    "}\n"
+                )
+                self.run_tool("gen")
+                self.run_tool("gen", "--check")
+                output = (source / "Strings+Fixture.swift").read_text()
+                self.assertIn('translate(key: "Common.Cancel"', output)
+                self.assertIn('translate(key: "Common.OK"', output)
+
+    def test_swift_for_loop_keeps_capture_initializer_accessor(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
+        source = self.target("Fixture")
+        for parameter in ("L", "(L: Model)", "(L: Model) -> String"):
+            with self.subTest(parameter=parameter):
+                (source / "Fixture.swift").write_text(
+                    "struct Model { let label: String }\n"
+                    "func render(_ models: [Model]) {\n"
+                    "    for L in models.filter({ !$0.label.isEmpty }).map({\n"
+                    f"        [labels = models.map {{ {parameter} in L.common.cancel }}]\n"
+                    "        item in labels + [item.label]\n"
+                    "    }) { print(L) }\n"
+                    "    print(L.common.ok)\n"
+                    "}\n"
+                )
+                self.run_tool("gen")
+                self.run_tool("gen", "--check")
+                output = (source / "Strings+Fixture.swift").read_text()
+                self.assertIn('translate(key: "Common.Cancel"', output)
+                self.assertIn('translate(key: "Common.OK"', output)
+
+    def test_swift_for_loop_keeps_accessors_in_following_closure_and_if(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
+        source = self.target("Fixture")
+        for call in ("()", ".self()", "\n        .self()"):
+            with self.subTest(call=call):
+                (source / "Fixture.swift").write_text(
+                    "struct Model { let label: String }\n"
+                    "func render(_ models: [Model]) {\n"
+                    "    for L in models where L.label.count > 0 { print(L.label.count) }\n"
+                    "    { print(L.common.cancel) }" + call + "\n"
+                    "    if true { print(L.common.ok) }\n"
+                    "}\n"
+                )
+                self.run_tool("gen")
+                self.run_tool("gen", "--check")
+                output = (source / "Strings+Fixture.swift").read_text()
+                self.assertIn('translate(key: "Common.Cancel"', output)
+                self.assertIn('translate(key: "Common.OK"', output)
+
     def test_mixed_target_generates_only_typed_accessors(self):
         self.catalog(
             '"Both.Header" = "Header";\n'

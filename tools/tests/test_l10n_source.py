@@ -157,6 +157,168 @@ func other() {
             [(4, "chat.title")],
         )
 
+    def test_swift_for_loop_shadows_l_from_where_through_the_body(self):
+        source = """for (index, L) in makeItems({ L.chat.title }, L.alert.ok).enumerated()
+    where matches(L.item.label, { L.item.enabled }) {
+    for L in L.item.children { print(L.item.label) }
+    print(index, L.item.label)
+}
+print(L.common.cancel)
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(1, "chat.title"), (1, "alert.ok"), (6, "common.cancel")],
+        )
+
+    def test_swift_for_loop_distinguishes_header_closures_from_the_body(self):
+        source = """for L in [1].map { _ in L.common.cancel } { print(L.item.label) }
+for L in [L.common.ok] where { L.item.active }() { print(L.item.label) };
+{ print(L.chat.title) }()
+for L in items { print(L.item.label) }
+print(L.alert.ok)
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(1, "common.cancel"), (2, "common.ok"), (3, "chat.title"), (5, "alert.ok")],
+        )
+
+    def test_swift_for_loop_separates_spaced_closure_calls_from_new_statements(self):
+        source = """for L in [makeItem(L.common.cancel)] where { L.item.active } () { print(L.item.label) }
+(print(L.common.ok))
+for L in [1].map { _ in makeItem(L.alert.ok) } + models { print(L.item.label) };
+{ print(L.chat.title) } ()
+"""
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["common.cancel", "common.ok", "alert.ok", "chat.title"],
+        )
+
+    def test_swift_for_loop_ends_before_expressions_on_the_next_line(self):
+        for newline in ("\n", "\r", "\r\n"):
+            with self.subTest(newline=newline):
+                source = newline.join([
+                    "for L in models { print(L.label.count) }",
+                    ".init(L.common.cancel) as String",
+                    "for L in models { print(L.label.count) }",
+                    "(print(L.common.ok))",
+                    "for L in models where Double(L.label.count) > 0.0 { print(L.label.count) }",
+                    "{ print(L.chat.title) }",
+                    "    .self()",
+                ])
+                self.assertEqual(
+                    [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+                    ["common.cancel", "common.ok", "chat.title"],
+                )
+
+    def test_swift_for_loop_closures_shadow_l_only_in_their_body(self):
+        source = """for L in models.map({ (L: Model) -> Int in L.label.count }) { print(L) }
+for L in models.map({ L -> Int in L.label.count }) { print(L) }
+for L in models.map({ (_ L: Model) in L.label.count }) { print(L) }
+for L in models.map({ (`L`: Model) in L.label.count }) { print(L) }
+for L in models.map({ [unowned(safe) L = models[0]] _ in L.label.count }) { print(L) }
+for L in models.map({ [`L` = models[0]] _ in L.label.count }) { print(L) }
+for L in models.map({ `L` in L.label.count }) { print(L) }
+for L in models.map({ [L = Model(label: L.common.cancel)] _ in L.label.count }) { print(L) }
+for L in try models.map({ (L: Model) throws -> Int in L.label.utf8.count }) { print(L) }
+for L in try models.map({ (L: Model) throws(Problem) in L.label.utf8.count }) { print(L) }
+for L in try await mapped({ @Sendable (L: Model) async throws -> Int in L.label.utf8.count }) { print(L) }
+for L in try models.map({ (item: Model) throws -> String in L.common.ok }) { print(L) }
+for L in models.map({ [s = L.common.cancel] (L: Model) in s + L.label.text }) { print(L) }
+for L in items.map({ (_ item: L) -> L in L(title: L.chat.title) }) { print(L) }
+for L in models.map({ [s = "\\(models.map { L in L.common.cancel })"] L in s + String(L.label.count) }) { print(L) }
+"""
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["common.cancel", "common.ok", "common.cancel", "chat.title", "common.cancel"],
+        )
+
+    def test_swift_for_loop_local_bindings_shadow_l_after_the_initializer(self):
+        source = """for L in models.enumerated().map({ pair in
+    let (_, L) = pair
+    return L.label.count
+}) { print(L) }
+for L in models.map({ item in
+    let upper = item.label.uppercased(), L = item
+    return upper + L.label.text
+}) { print(L) }
+for L in models.map({ item in
+    let (L, _): (Model, Int) = (Model(label: L.common.cancel), 0)
+    return L.label.count
+}) { print(L) }
+for L in models.map({ item in
+    let label: String = item.label, L: Model = item
+    return label + L.label.text
+}) { print(L) }
+for L in models.map({ item in
+    let header = item.label +
+        "!", L = item
+    return header + L.label.text
+}) { print(L) }
+for L in models.map({ item in
+    let dict = Dictionary<String, Int>(), L = item
+    return dict.count + L.label.count
+}) { print(L) }
+print(L.common.ok)
+"""
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["common.cancel", "common.ok"],
+        )
+
+    def test_swift_for_loop_local_binding_after_postfix_operator(self):
+        for binding, expected in (
+            ("L = models.first!", ["common.ok"]),
+            ("n = 0, L = models.first!", ["common.ok"]),
+            ("(_, L) = models.enumerated().first!", ["common.ok"]),
+            ("L = models.first ??\n        Model(label: L.common.cancel)", ["common.cancel", "common.ok"]),
+        ):
+            with self.subTest(binding=binding):
+                source = f"""for L in models.map({{ item in
+    let {binding}
+    print(L.label.count)
+    return item.label
+}}) {{ print(L) }}
+print(L.common.ok)
+"""
+                self.assertEqual([ref.spelling for ref in scan_source(Path("Swift.swift"), source)], expected)
+
+    def test_swift_for_loop_preserves_local_metatype_aliases(self):
+        path = Path("Swift.swift")
+        entries = {"commonCancel": SimpleNamespace(typed="common.cancel", params=[])}
+        for value in ("L10n.self", "Localization.strings()"):
+            with self.subTest(value=value):
+                declaration = f"    let L = {value}\n"
+                source = "for L in models.map({ item in\n" + declaration + "    return L.commonCancel\n}) { print(L) }\n"
+                expected = source.replace(declaration, "").replace("L.commonCancel", "L.common.cancel")
+                self.assertEqual(rewrite(source, scan_source(path, source), entries), expected)
+                with self.assertRaisesRegex(ValueError, "immutable localization metatype"):
+                    scan_source(path, source.replace("let L", "var L"))
+                with self.assertRaisesRegex(ValueError, "metatype 'L' escapes"):
+                    scan_source(path, source.replace("L.commonCancel", "L"))
+
+    def test_swift_closure_outside_for_keeps_outer_references(self):
+        source = """func render(_ models: [Model]) {
+    let title = { [labels = models.map { (L: Model) -> String in L.common.cancel }] in labels }
+    print(title(), L.common.ok)
+}
+"""
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["common.cancel", "common.ok"],
+        )
+
+    def test_swift_for_loop_preserves_an_outer_local_l(self):
+        source = """func render(_ L: Model) {
+    for L in L.item.children { print(L.item.label) }
+    print(L.item.label)
+}
+print(L.chat.title)
+"""
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["chat.title"],
+        )
+
     def test_swift_closure_capture_list_still_declares_its_parameter(self):
         source = """items.map { [weak self] L in L.item.label }
 items.map { [weak self] in L.chat.title }
@@ -166,6 +328,26 @@ let visible = L.alert.ok
         self.assertEqual(
             [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
             [(2, "chat.title"), (4, "alert.ok")],
+        )
+
+    def test_swift_for_loop_restores_l_across_switch_cases_in_the_sequence(self):
+        source = """func render(_ models: [Model?]) {
+    for L in models.map({ value in
+        switch value {
+        case .some(let L) where L.label.count > 0:
+            for L in [L.label.count] { print(L) }
+            return String(L.label.count)
+        default:
+            for L in [L.common.cancel] { print(L.utf8.count) }
+            return L.common.done
+        }
+    }) { print(L.utf8.count) }
+    print(L.common.ok)
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(8, "common.cancel"), (9, "common.done"), (12, "common.ok")],
         )
 
     def test_swift_switch_pattern_shadows_l_only_in_its_case(self):
