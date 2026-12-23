@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 
 public extension CGSize {
     func fitted(_ size: CGSize) -> CGSize {

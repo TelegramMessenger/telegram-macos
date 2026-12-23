@@ -1,6 +1,3 @@
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 import Foundation
 
 package func pickerHit<Node, Result>(
