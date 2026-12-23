@@ -3,6 +3,22 @@ import XCTest
 @testable import SceneEffects
 
 final class DiamondAnimationTests: XCTestCase {
+    func testDiamondTargetsRoundUpAndIncludeTheCompositeBorderInTheBudget() throws {
+        func target(_ width: Double, _ height: Double) -> EffectPixelSize? {
+            EffectPixelSize(width, height, scale: 2, rounding: .up, inset: 2)
+        }
+        let size = try XCTUnwrap(target(100.1, 50.5))
+        XCTAssertEqual(size.width, 201)
+        XCTAssertEqual(size.height, 101)
+        XCTAssertNotNil(target(2046, 2046))
+        XCTAssertNil(target(2046.1, 2046))
+        XCTAssertNil(target(4094.1, 1))
+        for value in [Double.nan, .infinity, .greatestFiniteMagnitude, 0, -1] {
+            XCTAssertNil(target(value, 1))
+            XCTAssertNil(target(1, value))
+        }
+    }
+
     private func placement(yaw: Float, speed: Float = 0, triggered: Bool = false) -> DiamondSparkleAnimation.MainPlacement {
         let pitch = DiamondMotion.referencePitch
         let x = SIMD4<Float>(cos(yaw), sin(pitch) * sin(yaw), -cos(pitch) * sin(yaw), 0)

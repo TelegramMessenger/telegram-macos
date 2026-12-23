@@ -636,9 +636,11 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
 
     public func update(context: MetalEngineSubjectContext) {
         let canvasSize = self.renderSize ?? self.bounds.size
-        guard self.isInHierarchy, self.isRenderingEnabled, canvasSize.width > 0.0, canvasSize.height > 0.0 else { return }
         let pixelsPerPoint = System.backingScale
-        let size = RenderSize(width: Int(ceil(canvasSize.width * pixelsPerPoint)), height: Int(ceil(canvasSize.height * pixelsPerPoint)))
+        let edgeInset = 2
+        guard self.isInHierarchy, self.isRenderingEnabled,
+              let pixels = EffectPixelSize(Double(canvasSize.width), Double(canvasSize.height), scale: Double(pixelsPerPoint), rounding: .up, inset: edgeInset) else { return }
+        let size = RenderSize(width: pixels.width, height: pixels.height)
         let motion = self.motion
         let time = self.elapsed
         let starBursts = self.starBursts
@@ -687,7 +689,6 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
             return targets.color
         })
 
-        let edgeInset = 2
         context.renderToLayer(spec: RenderLayerSpec(size: size, edgeInset: edgeInset, pixelFormat: highDynamicRange ? .rgba16Float : .bgra8Unorm), state: CompositeState.self, layer: self, inputs: frame, commands: { [weak self] encoder, placement, texture in
             guard let texture else { return }
             if let self, self.renderSize != nil, self.bounds.size != canvasSize {
