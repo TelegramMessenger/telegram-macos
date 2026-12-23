@@ -803,6 +803,15 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(code, "12345")
     }
 
+    func testPollOptionsAcceptBothBase64Alphabets() {
+        let option = Data("~~~???".utf8)
+        for encoded in ["fn5-Pz8_", "fn5+Pz8/", "fn5%2BPz8%2F"] {
+            assertPeer("https://t.me/alice/42?option=\(encoded)", username: "alice", post: 42, action: .pollOption(option))
+            assertPeer("https://t.me/c/123/42?option=\(encoded)", username: "_private_123", post: 42, action: .pollOption(option))
+        }
+        assertPeer("https://t.me/alice/42?option=fn4", username: "alice", post: 42, action: .pollOption(Data("~~".utf8)))
+    }
+
     func testUnknownAndFileSchemes() {
         guard case .nothing = parse("file:///tmp/example") else { return XCTFail("File links must not execute") }
         guard case let .unsupportedScheme(_, path) = parse("tg://unknown?value=1") else { return XCTFail("Expected unsupported scheme") }

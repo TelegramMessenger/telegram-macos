@@ -111,7 +111,8 @@ private func parseWallpaperSettings(_ vars: [String: String], colorSource: Strin
 
 private func parsePollOption(_ raw: String?) -> Data? {
     guard let raw else { return nil }
-    return Data(base64Encoded: raw.padding(toLength: ((raw.count + 3) / 4) * 4, withPad: "=", startingAt: 0))
+    let standard = raw.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    return Data(base64Encoded: standard.padding(toLength: ((standard.count + 3) / 4) * 4, withPad: "=", startingAt: 0))
 }
 
 private func parseShareUrl(link: String, vars: [String: String], options: InAppLinkParsingOptions) -> ParsedInAppLink? {
