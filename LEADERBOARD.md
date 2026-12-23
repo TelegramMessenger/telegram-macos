@@ -67,8 +67,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 169 | Regular | 9 | 1 | – |
 | 31 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 32 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 33 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
-| 34 | [@set-night](https://github.com/set-night) | 157 | Regular | 8 | 0 | 76 |
+| 33 | [@set-night](https://github.com/set-night) | 160 | Regular | 9 | 0 | 76 |
+| 34 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
 | 35 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
 | 36 | [@zetgame123](https://github.com/zetgame123) | 150 | Regular | 18 | 0 | 25 |
 | 37 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
