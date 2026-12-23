@@ -103,9 +103,13 @@ final class FormulaMarksTests: XCTestCase {
     }
 
     func testRendersNothingWithoutAFont() {
-        XCTAssertNil(MTMathRenderer.renderForAuthoring(latex: "1", fontSize: 20))
-        XCTAssertNil(MTMathRenderer.render(latex: "1", fontSize: 20))
+        XCTAssertNil(MTMathRenderer.renderForAuthoring(latex: "1", fontSize: 20, fonts: NoFormulaFonts()))
+        XCTAssertNil(MTMathRenderer.render(latex: "1", fontSize: 20, fonts: NoFormulaFonts()))
     }
+}
+
+private final class NoFormulaFonts: PlatformFormulaFonts {
+    func font(contentsOf url: URL) -> PlatformFormulaFont? { nil }
 }
 
 private extension CGFloat {
