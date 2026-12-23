@@ -194,8 +194,6 @@ public final class MTOutputStream {
 public final class MTQueue: NSObject {
     private static let key = DispatchSpecificKey<ObjectIdentifier>()
     private static let mainInstance = MTQueue(queue: .main, isMain: true)
-    private static let concurrentDefaultInstance = MTQueue(queue: .global(qos: .default), isMain: false)
-    private static let concurrentLowInstance = MTQueue(queue: .global(qos: .utility), isMain: false)
 
     private let queue: DispatchQueue
     private let isMain: Bool
@@ -214,14 +212,6 @@ public final class MTQueue: NSObject {
 
     public static func main() -> MTQueue! {
         return self.mainInstance
-    }
-
-    public static func concurrentDefault() -> MTQueue! {
-        return self.concurrentDefaultInstance
-    }
-
-    public static func concurrentLow() -> MTQueue! {
-        return self.concurrentLowInstance
     }
 
     public func nativeQueue() -> DispatchQueue! {
