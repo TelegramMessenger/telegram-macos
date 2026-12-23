@@ -54,7 +54,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@Alkury](https://github.com/Alkury) | 277 | Regular | 17 | 2 | 3 |
-| 20 | [@Asofwar](https://github.com/Asofwar) | 268 | Regular | 9 | 0 | 87 |
+| 20 | [@Asofwar](https://github.com/Asofwar) | 271 | Regular | 9 | 0 | 90 |
 | 21 | [@atvrd](https://github.com/atvrd) | 266 | Regular | 22 | 0 | 6 |
 | 22 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 23 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
@@ -65,7 +65,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 29 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 30 | [@tazhate](https://github.com/tazhate) | 177 | Regular | 55 | 0 | 12 |
-| 31 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 169 | Regular | 9 | 1 | – |
+| 31 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 172 | Regular | 10 | 1 | – |
 | 32 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 33 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 34 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
