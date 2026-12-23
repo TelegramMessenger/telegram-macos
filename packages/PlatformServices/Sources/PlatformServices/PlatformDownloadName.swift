@@ -41,6 +41,27 @@ public struct PlatformDownloadName {
 
     public var fileName: String { candidate(0) }
 
+    public static func pathExtension(_ path: String) -> String {
+        var utf8 = path.utf8[...]
+        while utf8.last == UInt8(ascii: "/") {
+            utf8 = utf8.dropLast()
+        }
+        guard !utf8.isEmpty else { return "" }
+        let component: Substring.UTF8View
+        if let slash = utf8.lastIndex(of: UInt8(ascii: "/")) {
+            component = utf8[utf8.index(after: slash)...]
+        } else {
+            component = utf8
+        }
+        guard let dot = component.lastIndex(of: UInt8(ascii: ".")),
+              dot != component.startIndex else {
+            return ""
+        }
+        let next = component.index(after: dot)
+        guard next != component.endIndex else { return "" }
+        return String(decoding: component[next...], as: UTF8.self)
+    }
+
     private func candidate(_ index: Int) -> String {
         let ending = index == 0 ? suffix : " (\(index))" + suffix
         var remaining = Self.componentLimit - ending.utf8.count

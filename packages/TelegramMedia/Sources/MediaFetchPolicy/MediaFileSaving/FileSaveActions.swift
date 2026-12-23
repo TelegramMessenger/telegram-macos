@@ -1,5 +1,6 @@
 import TelegramMediaImages
 import Foundation
+import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -13,10 +14,10 @@ public func saveAs(_ file: TelegramMediaFile, account: Account) {
         guard data.complete else {
             return .complete()
         }
-        if let ext = file.fileName?.nsstring.pathExtension {
+        if let ext = file.fileName.map(PlatformDownloadName.pathExtension) {
             return .single((data.storagePath, ext))
         }
-        let ext = data.storagePath.nsstring.pathExtension
+        let ext = PlatformDownloadName.pathExtension(data.storagePath)
         return resourceType(mimeType: file.mimeType) |> map { type in
             return (data.storagePath, type == "*" || type == nil ? (ext.isEmpty ? "file" : ext) : type!)
         }
@@ -34,7 +35,7 @@ public func saveAs(_ file: TelegramMediaFile, account: Account) {
 
 public func saveAs(_ file: TelegramMediaFile, context: any AccountContextProtocol, message: Message) {
     let extSignal: Signal<String, NoError>
-    if let ext = file.fileName?.nsstring.pathExtension, !ext.isEmpty {
+    if let ext = file.fileName.map(PlatformDownloadName.pathExtension), !ext.isEmpty {
         extSignal = .single(ext)
     } else {
         extSignal = resourceType(mimeType: file.mimeType) |> map { type in

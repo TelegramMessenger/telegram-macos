@@ -87,7 +87,7 @@ public struct WindowsToast: Equatable {
               !path.contains(where: { $0 == "\\" || $0 == ":" }),
               path.rangeOfCharacter(from: .controlCharacters) == nil,
               path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && !$0.hasSuffix(".") && !$0.hasSuffix(" ") }),
-              ["aac", "flac", "m4a", "mp3", "wav", "wma"].contains((path as NSString).pathExtension.lowercased()),
+              ["aac", "flac", "m4a", "mp3", "wav", "wma"].contains(PlatformDownloadName.pathExtension(path).lowercased()),
               let encoded = path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")) else { return fallback }
         let audio = "<audio src=\"ms-appx:///\(encoded)\"/>"
         return audio.utf8.count <= budget ? audio : fallback

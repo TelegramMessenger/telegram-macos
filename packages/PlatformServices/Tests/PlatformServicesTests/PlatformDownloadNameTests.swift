@@ -84,4 +84,40 @@ final class PlatformDownloadNameTests: XCTestCase {
         })
         XCTAssertEqual(attempts, 1)
     }
+
+    func testPathExtensionHandlesRepeatedSlashesAndMatchesFoundationRules() {
+        let cases: [(String, String)] = [
+            ("a//é", ""),
+            ("a///a//", ""),
+            ("a//é.txt", "txt"),
+            ("a/b.tar.gz", "gz"),
+            ("a/b.tar.gz/", "gz"),
+            ("a/b.tar.gz///", "gz"),
+            (".hidden", ""),
+            (".hidden.txt", "txt"),
+            ("a/.hidden", ""),
+            ("a/.hidden/", ""),
+            ("a/.hidden.txt", "txt"),
+            (".", ""),
+            ("..", ""),
+            ("a/.", ""),
+            ("a/..", ""),
+            ("..foo", "foo"),
+            ("a/b.", ""),
+            ("a/b.c/d", ""),
+            ("a/b.c/d/", ""),
+            ("a/b.c/d.e", "e"),
+            ("a/b\\c.txt", "txt"),
+            ("a.\u{0301}", "\u{0301}"),
+            ("a/.\u{0301}", ""),
+            ("/", ""),
+            ("///", ""),
+            ("", ""),
+            ("foo", ""),
+            ("foo.MP4", "MP4"),
+        ]
+        for (input, expected) in cases {
+            XCTAssertEqual(PlatformDownloadName.pathExtension(input), expected, "input: \(input)")
+        }
+    }
 }
