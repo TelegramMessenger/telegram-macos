@@ -361,13 +361,15 @@ private func parseWebAction(_ link: String, urlString: String, options: InAppLin
         guard let manager = pathParts.first, !manager.isEmpty, options.hasContext else { return nil }
         return .createBot(link: urlString, managerUsername: manager, botUsername: pathParts.count >= 2 ? pathParts[1] : "", title: urlVars(with: value).0["name"]?.replacingOccurrences(of: "+", with: " "))
     }
-    if string.hasPrefix("confirmphone") {
+    let path = string.prefix { $0 != "?" }
+    let command = path.hasSuffix("/") ? path.dropLast() : path
+    if command == "confirmphone" {
         let vars = urlVars(with: string).0
         if options.hasContext, let phone = vars["phone"], let hash = vars["hash"] {
             return .confirmPhone(link: urlString, phone: phone, hash: hash)
         }
-    } else if string.hasPrefix("socks") || string.hasPrefix("proxy") {
-        let isMtp = string.hasPrefix("proxy")
+    } else if command == "socks" || command == "proxy" {
+        let isMtp = command == "proxy"
         if options.hasContext, options.hasApplyProxy, let settings = parseProxySettings(urlVars(with: string).0, mtp: isMtp, escapeCredentials: !isMtp) {
             return .socks(link: urlString, settings)
         }
