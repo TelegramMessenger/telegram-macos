@@ -99,10 +99,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 62 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
 | 63 | [@ZHURIk29](https://github.com/ZHURIk29) | 115 | Contributor | 6 | 0 | 31 |
 | 64 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 65 | [@fizicore](https://github.com/fizicore) | 110 | Contributor | 4 | 1 | 51 |
-| 66 | [@weeik28](https://github.com/weeik28) | 109 | Contributor | 4 | 0 | 31 |
-| 67 | [@ixorium1337](https://github.com/ixorium1337) | 104 | Contributor | 6 | 1 | – |
-| 68 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 102 | Contributor | 6 | 0 | 6 |
+| 65 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 112 | Contributor | 7 | 0 | 6 |
+| 66 | [@fizicore](https://github.com/fizicore) | 110 | Contributor | 4 | 1 | 51 |
+| 67 | [@weeik28](https://github.com/weeik28) | 109 | Contributor | 4 | 0 | 31 |
+| 68 | [@ixorium1337](https://github.com/ixorium1337) | 104 | Contributor | 6 | 1 | – |
 | 69 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 70 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
 | 71 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
