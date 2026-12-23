@@ -14,6 +14,7 @@ final class ClientPages {
     private let labels: ClientLabels
     private let avatars: ClientAvatars
     var chat: (PeerId) -> Void = { _ in }
+    var reveal: (MessageId) -> Void = { _ in }
     var leave: (PeerId) -> Void = { _ in }
     private var stack: [(id: String, screen: Screen, facts: ClientProfile?)] = []
     private var modal: Screen?
@@ -119,7 +120,7 @@ final class ClientPages {
         case ("action", "leave"): leave(id)
         case ("action", "block"):
             let _ = (account.account.postbox.transaction { ($0.getPeerCachedData(peerId: id) as? CachedUserData)?.isBlocked == true } |> mapToSignal { engine.privacy.requestUpdatePeerIsBlocked(peerId: id, isBlocked: !$0) }).start()
-        default: return false
+        default: return stack.last?.facts?.handle(name, value, on: self) == true
         }
         return true
     }

@@ -7,7 +7,7 @@ final class ClientAvatars {
     static let saved = "chatList:saved"
 
     private let labels: ClientLabels
-    private let pictures: ClientPictures
+    let pictures: ClientPictures
     private var peers: [String: Peer] = [:]
 
     init(_ labels: ClientLabels, pictures: ClientPictures) { (self.labels, self.pictures) = (labels, pictures) }
