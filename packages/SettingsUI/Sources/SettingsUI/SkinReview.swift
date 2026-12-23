@@ -1,6 +1,5 @@
 #if !APP_STORE
 import Foundation
-import CoreGraphics
 import AssistantStudio
 import InputDataUI
 import LoomCompilerXPC
@@ -90,7 +89,7 @@ struct SkinReview {
         return Sample(id: id, document: document, restricted: replacement != nil, state: state)
     }
 
-    func render(_ samples: [Sample], images: [String: CGImage]) throws -> [String: Any] {
+    func render(_ samples: [Sample], images: [String: LoomPixelImage]) throws -> [String: Any] {
         guard let (context, themes) = TelegramSkins.snapshotContext?() else { throw LoomOverrideError("Missing offline themes.") }
         var results = [[String: String]](), changes = [String: [[String: Any]]]()
         var labels = [String]()

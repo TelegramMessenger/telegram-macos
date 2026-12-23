@@ -1,4 +1,4 @@
-import Foundation; import CoreGraphics
+import Foundation
 import LoomTelegramAPI
 import LoomAppKit
 import TelegramCore

@@ -2,7 +2,7 @@ import LoomTelegramAPI
 import AppAnalytics
 import FoundationUtils
 import ChatModeTypes
-import Cocoa
+import Foundation
 import InAppSettings
 import InlineStickerLayer
 import FeatureNavigation
@@ -343,7 +343,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         didShow.set(true)
     }
 
-    func setSearchFocused(_ focused: Bool, origin: NSView?) {
+    func setSearchFocused(_ focused: Bool, origin: LoomView?) {
         guard let window = (origin?.window ?? view?.window) as? Window else { return }
         if focused {
             window._canBecomeKey = true
@@ -673,7 +673,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
             }
             visited.append(id)
             guard let next = current.superlayer else {
-                guard current.delegate is NSView else { return false }
+                guard current.delegate is LoomHost else { return false }
                 rememberLiveAncestors(visited)
                 return true
             }
@@ -1047,9 +1047,9 @@ private struct EmojiesPlayback {
     }
 }
 
-private final class EmojiesHostedLayer: LoomHostedLayer {
+private final class EmojiesHostedLayer: LoomLayerProvider {
     private var rootLayer: CALayer?
-    var layer: CALayer {
+    var nativeContent: LoomHostLayer {
         if let rootLayer { return rootLayer }
         let container = CALayer()
         rootLayer = container
@@ -1097,8 +1097,8 @@ private final class EmojiesHostedLayer: LoomHostedLayer {
         carriedPlayback.dispose()
     }
 
-    func hosted(in view: NSView?) {
-        self.view = view
+    func attached(to host: LoomHost?) {
+        view = host as? PlatformHost
         sticker?.superview = view
     }
 

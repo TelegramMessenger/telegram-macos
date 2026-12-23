@@ -1,6 +1,7 @@
-import XCTest
-import Cocoa
+import Colors
+import LoomAppKit
 import LoomCore
+import XCTest
 @testable import InlineStickerLayer
 
 final class LoomNativeShimmerTests: XCTestCase {
@@ -38,7 +39,7 @@ final class LoomNativeShimmerTests: XCTestCase {
     }
 
     func testFadeOutKeepsThePlaceholderUntilTheDocumentSaysItIsGone() throws {
-        let parent = CALayer()
+        let parent = SimpleLayer()
         var placeholder: StickerShimmer? = StickerShimmer()
         let size = CGSize(width: 60, height: 40)
         placeholder?.update(backgroundColor: nil, data: nil, size: size, imageSize: size)
@@ -58,6 +59,39 @@ final class LoomNativeShimmerTests: XCTestCase {
         }
         XCTAssertNil(host.layer.superlayer)
         XCTAssertNil(released)
+    }
+
+    func testPlacingAgainMovesTheSameLayerInsteadOfAddingOne() throws {
+        let first = SimpleLayer(), second = SimpleLayer()
+        let placeholder = StickerSilhouetteShimmer()
+        let size = CGSize(width: 24, height: 18)
+        placeholder.update(foregroundColor: .black, shimmeringColor: .white, data: nil, size: size, imageSize: size)
+        let layer = try XCTUnwrap(placeholder.host?.layer)
+        for origin in [CGPoint(x: 1, y: 2), CGPoint(x: 3, y: 4)] {
+            placeholder.place(in: first, at: origin)
+            XCTAssertEqual(first.sublayers?.count, 1)
+            XCTAssertTrue(layer.superlayer === first)
+            XCTAssertEqual(layer.frame, CGRect(origin: origin, size: size))
+        }
+        placeholder.place(in: second, at: .zero)
+        XCTAssertTrue(layer.superlayer === second)
+        XCTAssertTrue(first.sublayers?.isEmpty ?? true)
+        placeholder.remove()
+        XCTAssertNil(layer.superlayer)
+    }
+
+    func testSilhouetteShimmerPublishesItsSizeAndBothAlphas() throws {
+        let shimmer = StickerSilhouetteShimmer()
+        let size = CGSize(width: 40, height: 20)
+        shimmer.update(foregroundColor: PlatformColor(rgb: 0x748391, alpha: 0.2), shimmeringColor: PlatformColor(rgb: 0x748391, alpha: 0.35), data: nil, size: size, imageSize: size, blankCornerRadius: 6)
+        let state = try XCTUnwrap(shimmer.host).value(of: "silhouette")
+        XCTAssertEqual(field(state, "width")?.asDouble, 40)
+        XCTAssertEqual(field(state, "height")?.asDouble, 20)
+        XCTAssertEqual(field(state, "foreground")?.text, "#748391FF")
+        XCTAssertEqual(try XCTUnwrap(field(state, "baseAlpha")?.asDouble), 0.2, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(field(state, "shineAlpha")?.asDouble), 0.35, accuracy: 1e-6)
+        XCTAssertEqual(field(state, "radius")?.asDouble, 6)
+        XCTAssertEqual(field(state, "image")?.text, "")
     }
 
     func testShimmerLayerNamesANewSilhouetteOnlyWhenTheThumbnailChanges() throws {

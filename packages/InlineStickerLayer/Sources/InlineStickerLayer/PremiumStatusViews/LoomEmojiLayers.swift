@@ -1,5 +1,5 @@
 import Colors
-import Cocoa
+import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -13,10 +13,10 @@ import LoomUI
 import LottiePlayer
 import InlineStickerLayer
 
-public final class LoomEmojiStatusLayer: LoomHostedLayer {
+public final class LoomEmojiStatusLayer: LoomLayerProvider {
     public static let prefix = "peerStatus:"
 
-    private let content = CALayer()
+    private let content = SimpleLayer()
     private let status = PremiumStatusLayer()
     private let context: any AccountContextProtocol
     private let account: Account?
@@ -64,10 +64,10 @@ public final class LoomEmojiStatusLayer: LoomHostedLayer {
 
     deinit { disposable.dispose() }
 
-    public var layer: CALayer { content }
+    public var nativeContent: LoomHostLayer { content }
     public var playsMedia: Bool { true }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme _: LoomTheme) {
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme _: LoomTheme) {
         let nextSelected = selectedFromName || element.style.value != 0
         if !resolved {
             resolved = true
@@ -99,7 +99,7 @@ public final class LoomEmojiStatusLayer: LoomHostedLayer {
         }
     }
 
-    public func hosted(in view: NSView?) { status.visibilityView = view }
+    public func attached(to host: LoomHost?) { status.visibilityView = host as? PlatformHost }
     public func setPlayable(_ playable: Bool) { status.setPlayable(playable) }
 }
 
@@ -117,19 +117,19 @@ public final class LoomAnimatedEmoji: LoomHostedArtwork {
         self.init(sticker) { !respectsLiteMode || !TelegramUtilsHooks.shared.isLite(.emoji) }
     }
 
-    private convenience init(emoji: TextInputTextCustomEmojiAttribute, size: CGSize, tint: CGColor, context: any AccountContextProtocol,
+    private convenience init(emoji: TextInputTextCustomEmojiAttribute, size: CGSize, tint: LoomColor, context: any AccountContextProtocol,
                              policy: LottiePlayPolicy, canPlay: @escaping () -> Bool) {
         self.init(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size,
                                          playPolicy: policy, textColor: PlatformColor(tint)), canPlay: canPlay)
     }
 
-    public static func make(_ id: String, size: CGSize, tint: CGColor, context: any AccountContextProtocol, animated: Bool = true) -> LoomAnimatedEmoji? {
+    public static func make(_ id: String, size: CGSize, tint: LoomColor, context: any AccountContextProtocol, animated: Bool = true) -> LoomAnimatedEmoji? {
         guard let fileId = Int64(id), size.width > 0, size.height > 0 else { return nil }
         return LoomAnimatedEmoji(emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, tint: tint, context: context,
                                  policy: animated ? .loop : .framesCount(1)) { !TelegramUtilsHooks.shared.isLite(.emoji) }
     }
 
-    public static func still(fileId: Int64, file: TelegramMediaFile?, size: CGSize, tint: CGColor, context: any AccountContextProtocol) -> LoomAnimatedEmoji {
+    public static func still(fileId: Int64, file: TelegramMediaFile?, size: CGSize, tint: LoomColor, context: any AccountContextProtocol) -> LoomAnimatedEmoji {
         let color = PlatformColor(tint)
         if let file, file.fileId.id == fileId {
             return LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: .framesCount(1), textColor: color), respectsLiteMode: false)
@@ -137,7 +137,7 @@ public final class LoomAnimatedEmoji: LoomHostedArtwork {
         return LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: clown), size: size, playPolicy: .framesCount(1), textColor: color), respectsLiteMode: false)
     }
 
-    public static func make(_ item: InlineStickerItem, size: CGSize, tint: CGColor, context: any AccountContextProtocol) -> LoomAnimatedEmoji? {
+    public static func make(_ item: InlineStickerItem, size: CGSize, tint: LoomColor, context: any AccountContextProtocol) -> LoomAnimatedEmoji? {
         guard let emoji = item.customEmojiAttribute, size.width > 0, size.height > 0 else { return nil }
         return LoomAnimatedEmoji(emoji: emoji, size: size, tint: tint, context: context, policy: item.playPolicy ?? .loop) {
             [weak context] in context?.isLite(.emoji) == false
@@ -148,7 +148,7 @@ public final class LoomAnimatedEmoji: LoomHostedArtwork {
     public override func hostChanged() { sticker.superview = host }
 }
 
-public final class LoomStickerEffectLayer: LoomHostedLayer {
+public final class LoomStickerEffectLayer: LoomLayerProvider {
     private let player = LottieLayerPlayer(frame: .zero)
     private let engine: TelegramEngine
     private let file: TelegramMediaFile
@@ -156,7 +156,7 @@ public final class LoomStickerEffectLayer: LoomHostedLayer {
     private let finished: (() -> Void)?
     private var selected = false
     private let fetch = MetaDisposable()
-    public var layer: CALayer { player.layer }
+    public var nativeContent: LoomHostLayer { player.layer }
 
     public init(engine: TelegramEngine, file: TelegramMediaFile, animation: TelegramMediaFile? = nil, finished: (() -> Void)? = nil) {
         self.engine = engine
@@ -167,7 +167,7 @@ public final class LoomStickerEffectLayer: LoomHostedLayer {
 
     deinit { fetch.dispose() }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, let resource = animation?.resource ?? file.premiumEffect?.resource else { return }
         let active = element.style.value != 0
         guard active != selected else { return }
