@@ -5,6 +5,10 @@ component Checkbox(selected, selectedImage = "icon.chatToggleSelected", unselect
     }.frame(width: 22, height: 22).accessibility(role: role, value: selected)
 }
 
+component TemplateIcon(name, ink, width = nil, height = nil) {
+    Image(name).tint(ink).contentMode("fit").frame(width: width, height: height).accessibility(role: "none")
+}
+
 component TokenFieldTokens(tokens, failed = []) {
     Wrap(spacing: 4) {
         for token in tokens key token.id {
