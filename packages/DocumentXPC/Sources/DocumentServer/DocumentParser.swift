@@ -3,6 +3,7 @@ import Svg
 import PDFKit
 import Vision
 import DocumentXPC
+import DocumentImportCore
 import DocumentNative
 import BoundedMemory
 
@@ -351,7 +352,7 @@ enum DocumentParser {
     }
 
     @available(macOS 10.15, *)
-    static func recognitionRequests(progress: ((Double) -> Void)?) -> (text: VNRecognizeTextRequest, qr: VNDetectBarcodesRequest) {
+    static func recognitionRequests() -> (text: VNRecognizeTextRequest, qr: VNDetectBarcodesRequest) {
         let text = VNRecognizeTextRequest()
         text.preferBackgroundProcessing = true
         text.usesLanguageCorrection = true
@@ -360,7 +361,6 @@ enum DocumentParser {
             text.revision = VNRecognizeTextRequestRevision3
             text.automaticallyDetectsLanguage = true
         }
-        if let progress { text.progressHandler = { _, fraction, _ in progress(fraction) } }
         let qr = VNDetectBarcodesRequest()
         qr.preferBackgroundProcessing = true
         qr.symbologies = [.qr]
@@ -429,5 +429,21 @@ enum DocumentParser {
             }
         }
         return result.allSatisfy(\.isValid) ? result : nil
+    }
+}
+
+@available(macOS 10.15, *)
+typealias DocumentRecognitionRuntime = DocumentRecognitionCache<(text: VNRecognizeTextRequest, qr: VNDetectBarcodesRequest)>
+
+@available(macOS 10.15, *)
+extension DocumentRecognitionRuntime {
+    convenience init() {
+        self.init(make: DocumentParser.recognitionRequests) { requests, progress in
+            if let progress {
+                requests.text.progressHandler = { _, fraction, _ in progress(fraction) }
+            } else {
+                requests.text.setValue(nil, forKey: "progressHandler")
+            }
+        }
     }
 }
