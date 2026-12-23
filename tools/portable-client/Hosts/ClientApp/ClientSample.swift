@@ -98,7 +98,10 @@ enum ClientSample {
         let everybody = SelectivePrivacySettings.enableEveryone(disableFor: [:])
         let contacts = SelectivePrivacySettings.enableContacts(enableFor: [:], disableFor: [:], enableForPremium: false, enableForBots: false)
         let nobody = SelectivePrivacySettings.disableEveryone(enableFor: [:], enableForCloseFriends: false, enableForPremium: false, enableForBots: false)
-        return AccountPrivacySettings(presence: contacts, groupInvitations: everybody, voiceCalls: contacts, voiceCallsP2P: contacts, profilePhoto: everybody, forwards: everybody, phoneNumber: nobody, phoneDiscoveryEnabled: true,
+        func listed(_ indexes: Int...) -> [PeerId: SelectivePrivacyPeer] { Dictionary(uniqueKeysWithValues: indexes.map { (people[$0].peer.id, SelectivePrivacyPeer(peer: people[$0].peer, participantCount: nil)) }) }
+        let seen = SelectivePrivacySettings.enableContacts(enableFor: listed(4), disableFor: listed(1, 2), enableForPremium: false, enableForBots: false)
+        let invited = SelectivePrivacySettings.enableContacts(enableFor: listed(0), disableFor: [:], enableForPremium: true, enableForBots: false)
+        return AccountPrivacySettings(presence: seen, groupInvitations: invited, voiceCalls: contacts, voiceCallsP2P: contacts, profilePhoto: everybody, forwards: everybody, phoneNumber: nobody, phoneDiscoveryEnabled: true,
                                       voiceMessages: everybody, bio: everybody, birthday: contacts, giftsAutoSave: contacts, noPaidMessages: everybody, savedMusic: everybody, globalSettings: .default, accountRemovalTimeout: 47_347_200,
                                       messageAutoremoveTimeout: nil)
     }()

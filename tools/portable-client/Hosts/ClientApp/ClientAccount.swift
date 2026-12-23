@@ -6,15 +6,6 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientAccount: LoomAppDataBackend {
-    typealias Rule = (path: WritableKeyPath<AccountPrivacySettings, SelectivePrivacySettings>, type: UpdateSelectiveAccountPrivacySettingsType)
-
-    private static let rules: [String: Rule] = [
-        "presence": (\.presence, .presence), "groupInvitations": (\.groupInvitations, .groupInvitations), "voiceCalls": (\.voiceCalls, .voiceCalls), "profilePhoto": (\.profilePhoto, .profilePhoto),
-        "forwards": (\.forwards, .forwards), "phoneNumber": (\.phoneNumber, .phoneNumber), "voiceMessages": (\.voiceMessages, .voiceMessages), "bio": (\.bio, .bio), "birthday": (\.birthday, .birthday),
-        "savedMusic": (\.savedMusic, .savedMusic), "gifts": (\.giftsAutoSave, .giftsAutoSave),
-    ]
-    private static let giftKinds: [(String, TelegramDisallowedGifts)] = [("unlimited", .unlimited), ("limited", .limited), ("unique", .unique), ("premium", .premium), ("channel", .channel)]
-
     let hub = LoomAppDataHub()
     let engine: TelegramEngine
     weak var pages: ClientPages?
@@ -30,11 +21,10 @@ final class ClientAccount: LoomAppDataBackend {
     private let privacy = Promise<AccountPrivacySettings?>(nil)
     private let twoStep = Promise<Bool?>(nil)
     private let content = Promise<ContentSettingsConfiguration?>(nil)
-    private let rule = Promise<Value>(.null)
+    private let rules: ClientPrivacyRules
     private var known: AccountPrivacySettings?
     private var listed: [RecentAccountSession] = []
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: "en")
-    private var ruleKind = ""
     private let watching = DisposableSet()
 
     init(_ account: Account, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>) {
@@ -44,6 +34,7 @@ final class ClientAccount: LoomAppDataBackend {
         web = engine.privacy.webSessions()
         blocked = BlockedPeersContext(account: account, subject: .blocked)
         categories = ClientNotificationCategories(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
+        rules = ClientPrivacyRules(account, labels: labels, avatars: avatars)
         privacy.set(sample ? .single(ClientSample.privacy) : .single(nil) |> then(engine.privacy.requestAccountPrivacySettings() |> map(Optional.init)))
         content.set(.single(nil) |> then(contentSettingsConfiguration(network: account.network) |> map(Optional.init)))
         watching.add((privacy.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.known = $0 }))
@@ -76,7 +67,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .settingsSidebar: return sidebar()
         case .settingsDestination: return pages?.destination.get()
         case .privacyState: return privacyState()
-        case .privacyRule: return rule.get()
+        case .privacyRule: return rules.value
         case .sessions: return sample ? .single(ClientSample.sessions) : sessions.state |> map(environment.list)
         case let .session(id):
             return sample ? .single(ClientSample.session(id)) : sessions.state |> map { [environment] state in state.sessions.first { String($0.hash) == id }.map(environment.details) ?? .null }
@@ -113,6 +104,7 @@ final class ClientAccount: LoomAppDataBackend {
     }
 
     private func privacyState() -> Signal<Value, NoError> {
+        if !sample, let known { privacy.set(.single(known) |> then(engine.privacy.requestAccountPrivacySettings() |> map(Optional.init))) }
         let web = sample ? Signal<Int, NoError>.single(0) : .single(0) |> then(web.state |> map { $0.sessions.count } |> distinctUntilChanged)
         let blocked: Signal<Int?, NoError> = sample ? .single(1) : .single(nil) |> then(blocked.state |> map { $0.totalCount } |> distinctUntilChanged)
         return combineLatest(combineLatest(privacy.get(), twoStep.get(), content.get()), combineLatest(web, blocked, engine.peers.recentPeers(), sessionCount)) |> map { first, second in
@@ -131,7 +123,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     private static func record(_ privacy: AccountPrivacySettings) -> Value {
         var fields: [String: Value] = ["messageAutoremoveTimeout": privacy.messageAutoremoveTimeout.map { .int(Int($0)) } ?? .null, "accountRemovalTimeout": .int(Int(privacy.accountRemovalTimeout))]
-        for (name, rule) in rules {
+        for (name, rule) in ClientRuleDraft.rules {
             let parts = ClientRule(privacy[keyPath: rule.path])
             fields[name] = ["mode": .string(parts.mode), "allowed": users(parts.allowed), "denied": users(parts.denied), "premium": .bool(parts.premium)]
         }
@@ -188,6 +180,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .reloadSessions: sessions.loadMore()
         case .loadBlockedPeers: blocked.loadMore()
         case let .savePrivacyRule(selection): save(selection)
+        case let .privacyExceptions(list, title): if let pages { rules.exceptions(list, title, on: pages) }
         case let .setAccountTimeout(seconds):
             change { $0.accountRemovalTimeout = Int32(clamping: seconds) }
             run(engine.privacy.updateAccountRemovalTimeout(timeout: Int32(clamping: seconds)))
@@ -273,46 +266,21 @@ final class ClientAccount: LoomAppDataBackend {
                 let _ = self?.engine.privacy.updateNonContactChatsPrivacy(value: choice).start()
             }
         default:
-            guard let path = Self.rules[kind]?.path else { return Log.note("no page: \(kind)") }
-            ruleKind = kind
-            let rule = ClientRule(settings[keyPath: path]), calls = kind == "voiceCalls" ? ClientRule(settings.voiceCallsP2P) : nil, global = settings.globalSettings
-            let postbox = account.postbox, id = account.peerId
-            self.rule.set(postbox.transaction { transaction -> Value in
-                let user = transaction.getPeer(id) as? TelegramUser, birthday = (transaction.getPeerCachedData(peerId: id) as? CachedUserData)?.birthday
-                return [
-                    "kind": .string(kind), "premium": .bool(user?.isPremium == true), "phone": kind == "phoneNumber" ? user?.phone.map { .string($0) } ?? .null : .null, "enableForPremium": .bool(rule.premium), "enableForBots": .bool(rule.bots),
-                    "exceptionUsers": ["disable": Self.users(rule.denied), "enable": Self.users(rule.allowed), "p2pDisable": Self.users(calls?.denied ?? [:]), "p2pEnable": Self.users(calls?.allowed ?? [:])],
-                    "hasBirthday": .bool(birthday != nil), "hasFallbackPhoto": false, "fallbackAvatar": "", "uploading": false,
-                    "initial": ["setting": .string(rule.mode), "p2p": calls.map { .string($0.mode) } ?? .null, "discovery": kind == "phoneNumber" ? .bool(settings.phoneDiscoveryEnabled) : .null, "hideReadTime": .bool(global.hideReadTime),
-                                "gifts": .record(LoomRecord(Dictionary(uniqueKeysWithValues: Self.giftKinds.map { ($0.0, Value.bool(global.disallowedGifts.contains($0.1))) }))), "showGiftButton": .bool(global.displayGiftButton)],
-                ]
-            })
+            guard rules.open(kind, settings) else { return Log.note("no page: \(kind)") }
             pages?.open("settings.privacy.selective")
         }
     }
 
     private func save(_ selection: LoomRecord) {
-        guard let rule = Self.rules[ruleKind], let settings = known else { return }
-        func update(_ path: WritableKeyPath<AccountPrivacySettings, SelectivePrivacySettings>, _ type: UpdateSelectiveAccountPrivacySettingsType, _ mode: String?) {
-            guard let mode else { return }
-            let next = ClientRule(settings[keyPath: path]).settings(mode)
-            guard next != settings[keyPath: path] else { return }
-            change { $0[keyPath: path] = next }
-            let _ = engine.privacy.updateSelectiveAccountPrivacySettings(type: type, settings: next).start()
+        guard let draft = rules.draft, let global = known?.globalSettings else { return }
+        for update in draft.changes(selection, now: global) {
+            change { $0.apply(update) }
+            switch update {
+            case let .rule(rule, settings): let _ = engine.privacy.updateSelectiveAccountPrivacySettings(type: rule.type, settings: settings).start()
+            case let .discovery(on): let _ = engine.privacy.updatePhoneNumberDiscovery(value: on).start()
+            case let .global(settings): let _ = engine.privacy.updateGlobalPrivacySettings(settings: settings).start()
+            }
         }
-        update(rule.path, rule.type, selection["setting"]?.asString)
-        if ruleKind == "voiceCalls" { update(\.voiceCallsP2P, .voiceCallsP2P, selection["p2p"]?.asString) }
-        if ruleKind == "phoneNumber", let discovery = selection["discovery"], discovery != .null, discovery.isTruthy != settings.phoneDiscoveryEnabled {
-            change { $0.phoneDiscoveryEnabled = discovery.isTruthy }
-            let _ = engine.privacy.updatePhoneNumberDiscovery(value: discovery.isTruthy).start()
-        }
-        var global = settings.globalSettings
-        if ruleKind == "presence", let hide = selection["hideReadTime"], hide != .null { global.hideReadTime = hide.isTruthy }
-        if ruleKind == "gifts", let gifts = selection["gifts"]?.fields {
-            global.disallowedGifts = TelegramDisallowedGifts(Self.giftKinds.filter { gifts[$0.0]?.isTruthy == true }.map(\.1))
-            global.displayGiftButton = selection["showGiftButton"]?.isTruthy == true
-        }
-        if global != settings.globalSettings { updateGlobal { $0 = global } }
     }
 }
 

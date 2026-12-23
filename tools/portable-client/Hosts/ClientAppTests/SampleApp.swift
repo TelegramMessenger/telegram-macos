@@ -54,12 +54,12 @@ final class SampleApp {
     }
 
     private static func find(_ name: String, _ screen: Screen?) -> (element: Element, center: CGPoint)? {
-        var ids: Element?, texts: Element?
+        var ids: Element?, shown: Element?
         screen?.root.forEachDescendant { element in
             if element.style.hidden { return }
-            if element.style.id == name { ids = ids ?? element } else if element.kind == .text, element.style.text == name { texts = texts ?? element }
+            if element.style.id == name { ids = ids ?? element } else if element.kind == .text ? element.style.text == name : element.style.image == name { shown = shown ?? element }
         }
-        guard let found = ids ?? texts else { return nil }
+        guard let found = ids ?? shown else { return nil }
         var center = CGPoint(x: found.frame.midX, y: found.frame.midY), parent = found.layoutParent
         while let outer = parent {
             center = CGPoint(x: center.x + outer.frame.minX - outer.scrollOffset.x, y: center.y + outer.frame.minY - outer.scrollOffset.y)
@@ -81,6 +81,12 @@ final class SampleApp {
     func texts(_ name: String) -> [String] {
         var texts: [String] = []
         find(name)?.element.forEachDescendant { if $0.kind == .text, !$0.style.text.isEmpty { texts.append($0.style.text) } }
+        return texts
+    }
+
+    func texts() -> [String] {
+        var texts: [String] = []
+        for screen in [app.window] + Array(app.screens.values) { screen?.root.forEachDescendant { texts.append($0.style.text) } }
         return texts
     }
 
@@ -110,6 +116,11 @@ final class SampleApp {
     func leave() throws {
         try tap("page-close")
         try settle("empty page") { page == nil }
+    }
+
+    func act(_ title: String) throws {
+        try settle("button \(title)") { app.window?.value("page").fields?["action"]?.fields?["title"]?.asString == title }
+        _ = app.window?.emitted?("pageAction", [])
     }
 
     func type(_ text: String) { app.window?.type(text) }

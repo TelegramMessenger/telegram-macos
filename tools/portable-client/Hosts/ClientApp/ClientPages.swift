@@ -25,6 +25,7 @@ final class ClientPages {
         let id: String
         let screen: Screen
         var facts: ClientProfile?
+        var title = ""
     }
 
     private var stack: [Page] = []
@@ -70,6 +71,11 @@ final class ClientPages {
         if let screen = make(id, state) { push(Page(id: id, screen: screen)) }
     }
 
+    func push(_ id: String, _ state: [String: Value], title: String, _ published: @escaping (Value, Screen?) -> Void) {
+        let screen = make(id, state) { libraries in libraries.implementAction("ui.publish") { arguments, call in published(arguments.first ?? .null, call.origin as? Screen) } }
+        if let screen { push(Page(id: id, screen: screen, title: title)) }
+    }
+
     private func push(_ page: Page) {
         page.screen.settled = { [weak self, weak screen = page.screen] in
             if let self, let screen, self.stack.last?.screen === screen { self.showTitle() }
@@ -102,6 +108,7 @@ final class ClientPages {
         case "settings": showSettings()
         case "settingsClosed": leaveSettings()
         case "pageClosed": back()
+        case "pageAction": act()
         case "modalClosed": if modal?.screen.send("close") != true { closeModal() }
         case "modalPrimary": _ = modal?.screen.send("primary")
         default: return false
@@ -142,10 +149,24 @@ final class ClientPages {
 
     private var title: String {
         guard let page = stack.last else { return "" }
-        return labels.text([page.screen.value("barTitle").asString ?? "", page.screen.title].first { !$0.isEmpty && $0 != page.id } ?? "")
+        return labels.text([page.title, page.screen.value("barTitle").asString ?? "", page.screen.title].first { !$0.isEmpty && $0 != page.id } ?? "")
     }
 
-    private func showTitle() { app.show(["page": stack.isEmpty ? .null : ["title": .string(title)]]) }
+    private var action: (title: String, enabled: Bool, loading: Bool, id: Value?)? {
+        let bar = stack.last?.screen.value("bar"), button = bar?.asList?.first?.fields
+        guard let item = button ?? bar?.fields, let title = item["title"]?.asString, item["hidden"]?.isTruthy != true else { return nil }
+        return (labels.text(title), item["enabled"]?.isTruthy != false, item["loading"]?.isTruthy == true, button?["id"])
+    }
+
+    private func act() {
+        guard let page = stack.last?.screen, let action, action.enabled, !action.loading else { return }
+        _ = action.id.map { page.send("barButton", [$0]) } ?? page.send("done")
+    }
+
+    private func showTitle() {
+        let action = action.map { ["title": .string($0.title), "enabled": .bool($0.enabled), "loading": .bool($0.loading)] as Value } ?? .null
+        app.show(["page": stack.isEmpty ? .null : ["title": .string(title), "action": action]])
+    }
 
     private func present() {
         app.place(stack.last?.screen, "page")
@@ -187,6 +208,7 @@ final class ClientPages {
         libraries.implementAction("app.presentModal") { [weak self] arguments, _ in self?.show(text(arguments), state(arguments)) }
         libraries.implementAction("app.closeModal") { [weak self] _, _ in self?.closeModal() }
         libraries.implementAction("navigate.back") { [weak self] _, _ in self?.back() }
+        libraries.implementAction("navigate.peer") { [weak self] arguments, _ in if let id = Int64(text(arguments)) { self?.profile(PeerId(id)) } }
         libraries.implementSource("peers.get") { [weak self] arguments, _, emit in
             let ids = arguments.first?.asList?.compactMap { ($0.asString ?? $0.asInt.map(String.init)).flatMap(Int64.init) } ?? []
             let disposable = self?.account.people(ids.map { PeerId($0) }).start(next: { emit($0) })
