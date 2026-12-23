@@ -523,7 +523,7 @@ final class PendingInAppPurchaseState: Codable {
             case .giveaway:
                 self = .giveaway(
                     boostPeer: EnginePeer.Id(try container.decode(Int64.self, forKey: .boostPeer)),
-                    additionalPeerIds: try container.decode([Int64].self, forKey: .randomId).map { EnginePeer.Id($0) },
+                    additionalPeerIds: try container.decode([Int64].self, forKey: .additionalPeerIds).map { EnginePeer.Id($0) },
                     countries: try container.decodeIfPresent([String].self, forKey: .countries) ?? [],
                     onlyNewSubscribers: try container.decode(Bool.self, forKey: .onlyNewSubscribers),
                     showWinners: try container.decodeIfPresent(Bool.self, forKey: .showWinners) ?? false,
@@ -545,7 +545,7 @@ final class PendingInAppPurchaseState: Codable {
                 self = .starsGiveaway(
                     stars: try container.decode(Int64.self, forKey: .stars),
                     boostPeer: EnginePeer.Id(try container.decode(Int64.self, forKey: .boostPeer)),
-                    additionalPeerIds: try container.decode([Int64].self, forKey: .randomId).map { EnginePeer.Id($0) },
+                    additionalPeerIds: try container.decode([Int64].self, forKey: .additionalPeerIds).map { EnginePeer.Id($0) },
                     countries: try container.decodeIfPresent([String].self, forKey: .countries) ?? [],
                     onlyNewSubscribers: try container.decode(Bool.self, forKey: .onlyNewSubscribers),
                     showWinners: try container.decodeIfPresent(Bool.self, forKey: .showWinners) ?? false,

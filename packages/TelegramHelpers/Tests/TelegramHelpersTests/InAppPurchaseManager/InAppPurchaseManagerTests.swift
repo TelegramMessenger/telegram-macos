@@ -1,4 +1,5 @@
 import XCTest
+import Postbox
 import StoreKit
 import SwiftSignalKit
 import TelegramCore
@@ -196,14 +197,14 @@ private final class FakeServer {
 }
 
 private final class FakePendingStore {
-    private let states = Locked<[String: PendingInAppPurchaseState]>([:])
+    private let states = Locked<[String: CodableEntry]>([:])
 
     func state(_ productId: String) -> PendingInAppPurchaseState? {
-        return self.states.current[productId]
+        return self.states.current[productId]?.get(PendingInAppPurchaseState.self)
     }
 
     func set(_ productId: String, _ state: PendingInAppPurchaseState?) {
-        self.states.with { $0[productId] = state }
+        self.states.with { $0[productId] = state.flatMap { CodableEntry($0) } }
     }
 
     func get(_ productId: String) -> Signal<PendingInAppPurchaseState?, NoError> {
@@ -230,10 +231,9 @@ private final class Harness {
     let productRequests: Locked<[SKProductsRequest]>
     let manager: InAppPurchaseManager
 
-    init(canMakePayments: Bool = true) {
+    init(canMakePayments: Bool = true, pending: FakePendingStore = FakePendingStore()) {
         let queue = FakePaymentQueue()
         let server = FakeServer()
-        let pending = FakePendingStore()
         let productRequests = Locked<[SKProductsRequest]>([])
         self.queue = queue
         self.server = server
@@ -294,6 +294,10 @@ private final class Harness {
         self.settle()
     }
 }
+
+private let giveaway = "org.telegram.telegramPremium.threeMonths.code_x5"
+private let channel = EnginePeer.Id(7_000_000_001)
+private let otherChannels = [EnginePeer.Id(1), EnginePeer.Id(2)]
 
 private func isSubscription(_ purpose: AppStoreTransactionPurpose) -> Bool {
     if case .subscription = purpose {
@@ -583,6 +587,61 @@ final class InAppPurchaseManagerTests: XCTestCase {
         guard let result = results.first, case .succeed(false) = result else {
             XCTFail("Unexpected restore result")
             return
+        }
+    }
+
+    func testAGiveawayPaidBeforeARelaunchIsStillAssigned() {
+        let first = Harness()
+        first.loadProducts([giveaway])
+        let disposable = first.manager.buyProduct(InAppPurchaseProduct(skProduct: FakeProduct(giveaway)), purpose: .giveaway(boostPeer: channel, additionalPeerIds: otherChannels, countries: ["DE"], onlyNewSubscribers: true, showWinners: false, prizeDescription: "Prize", randomId: 77, untilDate: 1_800_000_000, currency: "USD", amount: 999)).start()
+        first.settle()
+        first.deliver([FakeTransaction(nil, .purchasing, product: giveaway)])
+        disposable.dispose()
+
+        let second = Harness(pending: first.pending)
+        second.loadProducts([giveaway])
+        second.deliver([FakeTransaction("T1", .purchased, product: giveaway)])
+
+        XCTAssertEqual(second.server.requests.count, 1)
+        guard let request = second.server.requests.first, case let .giveaway(boostPeer, additionalPeerIds, countries, onlyNewSubscribers, showWinners, prizeDescription, randomId, untilDate, _, _) = request.purpose else {
+            XCTFail("The giveaway was lost")
+            return
+        }
+        XCTAssertEqual(boostPeer, channel)
+        XCTAssertEqual(additionalPeerIds, otherChannels)
+        XCTAssertEqual(countries, ["DE"])
+        XCTAssertTrue(onlyNewSubscribers)
+        XCTAssertFalse(showWinners)
+        XCTAssertEqual(prizeDescription, "Prize")
+        XCTAssertEqual(randomId, 77)
+        XCTAssertEqual(untilDate, 1_800_000_000)
+        XCTAssertEqual(second.queue.finished.current, [])
+
+        second.server.succeed(0)
+        second.settle()
+        XCTAssertEqual(second.queue.finished.current, ["T1"])
+        XCTAssertNil(second.pending.state(giveaway))
+    }
+
+    func testEveryPurposeSurvivesStorage() {
+        let purposes: [PendingInAppPurchaseState.Purpose] = [
+            .subscription, .upgrade, .restore, .gift(peerId: channel),
+            .giftCode(peerIds: otherChannels, boostPeer: channel, text: "Text", entities: [MessageTextEntity(range: 0 ..< 4, type: .Bold)]),
+            .giftCode(peerIds: [], boostPeer: nil, text: nil, entities: nil),
+            .giveaway(boostPeer: channel, additionalPeerIds: otherChannels, countries: ["DE", "FR"], onlyNewSubscribers: true, showWinners: true, prizeDescription: "Prize", randomId: -77, untilDate: 5),
+            .giveaway(boostPeer: channel, additionalPeerIds: [], countries: [], onlyNewSubscribers: false, showWinners: false, prizeDescription: nil, randomId: 0, untilDate: 0),
+            .stars(count: 100, peerId: channel), .stars(count: 100, peerId: nil), .starsGift(peerId: channel, count: 50),
+            .starsGiveaway(stars: 500, boostPeer: channel, additionalPeerIds: otherChannels, countries: ["DE"], onlyNewSubscribers: false, showWinners: true, prizeDescription: nil, randomId: 9, untilDate: 10, users: 3)
+        ]
+        let store = FakePendingStore()
+        for purpose in purposes {
+            store.set(annual, PendingInAppPurchaseState(productId: annual, purpose: purpose))
+            guard let state = store.state(annual) else {
+                XCTFail("Lost \(purpose)")
+                continue
+            }
+            XCTAssertEqual(state.productId, annual)
+            XCTAssertEqual(String(describing: state.purpose), String(describing: purpose))
         }
     }
 
