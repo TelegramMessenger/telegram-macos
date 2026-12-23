@@ -4,7 +4,6 @@ import LoomUI
 import LottiePlayer
 
 final class ChatListLoomRevealIcon {
-    private let layer = CALayer()
     private let animation: LottieAnimation
     private var player: AnimationPlayerContext?
     private var generation = 0
@@ -22,20 +21,15 @@ final class ChatListLoomRevealIcon {
         let colors = key.isEmpty ? [] : [LottieColor(keyPath: key, color: tint)]
         let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: size, backingScale: Int(displayScale)), cachePurpose: .none,
                                         playPolicy: .framesCount(1), maximumFps: 60, colors: colors, runOnQueue: .mainQueue())
-        let icon = ChatListLoomRevealIcon(animation: animation, size: size, flipped: spec["flip"])
-        return LoomRevealIcon(layer: icon.layer, size: size, verticalOffset: spec.number("verticalOffset"), setPlaying: icon.setPlaying)
+        let icon = ChatListLoomRevealIcon(animation: animation)
+        return LoomRevealIcon.bitmap(size: size, verticalOffset: spec.number("verticalOffset"), flipped: spec["flip"], setPlaying: icon.setPlaying)
     }
 
-    private init(animation: LottieAnimation, size: CGSize, flipped: Bool) {
+    private init(animation: LottieAnimation) {
         self.animation = animation
-        layer.frame = CGRect(origin: .zero, size: size)
-        layer.contentsGravity = .resize
-        layer.actions = ["contents": NSNull()]
-        if flipped { layer.setAffineTransform(CGAffineTransform(scaleX: 1, y: -1)) }
-        setPlaying(false)
     }
 
-    private func setPlaying(_ playing: Bool) {
+    private func setPlaying(_ playing: Bool, update: @escaping (CGImage?) -> Void) {
         generation += 1
         let request = generation
         let animation = playing ? animation.withUpdatedPolicy(.toEnd(from: 1)) : animation
@@ -43,7 +37,7 @@ final class ChatListLoomRevealIcon {
             let image = frame.image
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.generation == request else { return }
-                self.layer.contents = image
+                update(image)
             }
         }, release: {}, updateState: { _ in })
     }

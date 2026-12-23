@@ -9,35 +9,19 @@ final class ChatListFolderLoomSurface {
         let key: Value
     }
 
-    private struct Backing {
-        weak var element: Element?
-        let layer: CALayer
-    }
-
     private(set) weak var view: LoomView?
     private(set) var targetFrame: CGRect = .zero
     private weak var element: Element?
-    private let layer: CALayer?
-    private let backings: [Backing]
+    private let backing: LoomElementBacking
     private let ancestry: [Ancestor]
     private let hiddenKey = "chatFolderDragHidden." + UUID().uuidString
     private var hidden = false
 
     init?(view: LoomView, element: Element) {
-        let layer = element.renderObject as? CALayer
+        guard let backing = LoomElementBacking(element: element) else { return nil }
         self.view = view
         self.element = element
-        self.layer = layer
-        var backings: [Backing] = []
-        func collect(_ element: Element) {
-            if let layer = element.renderObject as? CALayer {
-                backings.append(Backing(element: element, layer: layer))
-            } else {
-                for child in element.children where element.hostsChosenAlternative(child) && !child.style.hidden { collect(child) }
-            }
-        }
-        collect(element)
-        self.backings = backings
+        self.backing = backing
         var ancestry: [Ancestor] = []
         var current: Element? = element
         while let ancestor = current {
@@ -49,7 +33,7 @@ final class ChatListFolderLoomSurface {
     }
 
     var isCurrent: Bool {
-        guard let view, let element, element.renderObject === layer,
+        guard let view, let element,
               ancestry.last?.element === view.runtime.root else { return false }
         var current: Element? = element
         for ancestor in ancestry {
@@ -59,16 +43,7 @@ final class ChatListFolderLoomSurface {
                   node.parent.map({ parent in parent.children.contains(where: { $0 === node }) }) != false else { return false }
             current = node.parent
         }
-        for backing in backings {
-            guard let content = backing.element, content.renderObject === backing.layer, content.rendered else { return false }
-            var ancestor: Element? = content
-            while let node = ancestor, node !== element { ancestor = node.parent }
-            guard ancestor === element else { return false }
-            var parent: CALayer? = backing.layer
-            while let node = parent, node !== view.contentLayer { parent = node.superlayer }
-            guard parent === view.contentLayer else { return false }
-        }
-        return !backings.isEmpty
+        return backing.isAttached(to: element, in: view)
     }
 
     var frame: CGRect? {
@@ -106,34 +81,18 @@ final class ChatListFolderLoomSurface {
 
     func snapshot(scale: CGFloat? = nil) -> CGImage? {
         guard let view, let frame else { return nil }
-        let bounds = layer?.bounds ?? CGRect(origin: .zero, size: frame.size)
-        let scale = scale ?? max(1, view.window?.backingScaleFactor ?? backings.first?.layer.contentsScale ?? 1)
-        guard scale.isFinite, scale > 0, bounds.width * scale <= 8192, bounds.height * scale <= 8192, bounds.width * bounds.height * scale * scale <= 16_777_216 else { return nil }
-        if let layer {
-            let flipped = layer.contentsAreFlipped() || layer.isGeometryFlipped || layer.superlayer?.contentsAreFlipped() == true
-            return LoomRaster.image(in: bounds, scale: scale, flipped: flipped) { layer.render(in: $0) }
-        }
-        let parts = backings.compactMap { backing in backing.element.map { (backing.layer, view.renderedFrame($0)) } }
-        guard parts.count == backings.count else { return nil }
-        return LoomRaster.image(in: frame, scale: scale) { context in
-            for (layer, child) in parts {
-                context.saveGState()
-                context.translateBy(x: child.minX - layer.bounds.minX, y: child.minY - layer.bounds.minY)
-                layer.render(in: context)
-                context.restoreGState()
-            }
-        }
+        return backing.snapshot(frame: frame, in: view, scale: scale)
     }
 
     func hide() {
         guard !hidden, isCurrent else { return }
-        LoomLayerConceal.hide(backings.map(\.layer), key: hiddenKey)
+        backing.hide(key: hiddenKey)
         hidden = true
     }
 
     func restore() {
         guard hidden else { return }
-        LoomLayerConceal.show(backings.map(\.layer), key: hiddenKey)
+        backing.show(key: hiddenKey)
         hidden = false
     }
 
