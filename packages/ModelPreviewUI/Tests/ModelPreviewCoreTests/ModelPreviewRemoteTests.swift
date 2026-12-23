@@ -103,9 +103,10 @@ final class ModelPreviewRemoteTests: XCTestCase {
     }
 
     func testSmallAndLargePayloadsArriveUnchanged() throws {
-        for count in [1, 1 << 20, (1 << 20) + 1, (5 << 20) + 77] {
+        let inlineLimit = IsolatedMessage.maximumInlineBytes
+        for count in [1, inlineLimit, inlineLimit + 1, 1 << 20, (1 << 20) + 1, (5 << 20) + 77] {
             let payload = Data((0 ..< count).map { UInt8(truncatingIfNeeded: $0 &* 31) }), message = try XCTUnwrap(IsolatedMessage(bulk: payload))
-            XCTAssertEqual(message.attachments.surfaces.count, count > 1 << 20 ? 1 : 0)
+            XCTAssertEqual(message.attachments.surfaces.count, count > inlineLimit ? 1 : 0)
             XCTAssertEqual(try outcome(Imports { _ in .message(message) }.remote()), .success(payload))
         }
     }
