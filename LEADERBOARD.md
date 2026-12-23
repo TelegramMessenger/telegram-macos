@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@vedma1337](https://github.com/vedma1337) | 368 | Core | 24 | 1 | 25 |
 | 14 | [@akamevsworld](https://github.com/akamevsworld) | 364 | Core | 13 | 0 | 201 |
 | 15 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
-| 16 | [@TheStalin1](https://github.com/TheStalin1) | 317 | Core | 47 | 1 | – |
+| 16 | [@TheStalin1](https://github.com/TheStalin1) | 320 | Core | 48 | 1 | – |
 | 17 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 18 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 270 | Regular | 8 | 2 | 80 |
 | 19 | [@atvrd](https://github.com/atvrd) | 263 | Regular | 21 | 0 | 6 |
@@ -93,7 +93,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 56 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 57 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
 | 58 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
-| 59 | [@MrJackcall](https://github.com/MrJackcall) | 68 | Contributor | 17 | 0 | 3 |
+| 59 | [@MrJackcall](https://github.com/MrJackcall) | 71 | Contributor | 17 | 0 | 6 |
 | 60 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 61 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 62 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
