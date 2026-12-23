@@ -2301,14 +2301,6 @@
    "size": 14629
   },
   {
-   "ext": "bin",
-   "messageId": 335,
-   "name": "ocr_nn",
-   "remote": true,
-   "sha256": "068ff713ea9ada7dcca202106d90022de4fbbb762a2a004c39642e802b2063fe",
-   "size": 135656
-  },
-  {
    "ext": "scn",
    "messageId": 336,
    "name": "star2",

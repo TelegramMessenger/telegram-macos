@@ -2,77 +2,8 @@ import Foundation
 import DocumentRecords
 
 public enum DocumentNativeKind: Int32 {
-    case contact = 1, passport, phone, favicon, wallpaper, sizedImage
+    case contact = 1, phone = 3, favicon, wallpaper, sizedImage
     case preparedSVG = 8, boundedImage
-}
-
-public struct DocumentPassport: Codable {
-    public let documentType: String
-    public let issuingCountry: String
-    public let firstName: String
-    public let lastName: String
-    public let documentNumber: String
-    public let nationality: String
-    public let birthDate: Date
-    public let gender: String
-    public let expiryDate: Date
-
-    public init(documentType: String, issuingCountry: String, firstName: String, lastName: String, documentNumber: String, nationality: String, birthDate: Date, gender: String, expiryDate: Date) {
-        self.documentType = documentType
-        self.issuingCountry = issuingCountry
-        self.firstName = firstName
-        self.lastName = lastName
-        self.documentNumber = documentNumber
-        self.nationality = nationality
-        self.birthDate = birthDate
-        self.gender = gender
-        self.expiryDate = expiryDate
-    }
-
-    public var isValid: Bool {
-        [documentType, issuingCountry, firstName, lastName, documentNumber, nationality, gender].allSatisfy { $0.utf16.count <= 1024 } && birthDate.timeIntervalSince1970.isFinite && expiryDate.timeIntervalSince1970.isFinite && abs(birthDate.timeIntervalSince1970) <= 253402300800 && abs(expiryDate.timeIntervalSince1970) <= 253402300800
-    }
-}
-
-public struct DocumentPassportResult: Codable {
-    private let utcPassport: DocumentPassport?
-    private enum CodingKeys: String, CodingKey { case utcPassport = "passport" }
-    private static let utc = TimeZone(secondsFromGMT: 0)!
-
-    public init(passport: DocumentPassport?) {
-        utcPassport = passport.flatMap { Self.convert($0, from: NSTimeZone.default, to: Self.utc) } ?? passport
-    }
-
-    public var passport: DocumentPassport? {
-        guard isValid, let utcPassport else { return nil }
-        return Self.convert(utcPassport, from: Self.utc, to: NSTimeZone.default)
-    }
-
-    public var isValid: Bool {
-        guard let utcPassport else { return true }
-        return utcPassport.isValid && utcPassport.birthDate.timeIntervalSince1970.truncatingRemainder(dividingBy: 86400) == 0 && utcPassport.expiryDate.timeIntervalSince1970.truncatingRemainder(dividingBy: 86400) == 0
-    }
-
-    private static func convert(_ passport: DocumentPassport, from source: TimeZone, to destination: TimeZone) -> DocumentPassport? {
-        guard passport.isValid else { return nil }
-        if source == destination { return passport }
-        var sourceCalendar = Calendar(identifier: .gregorian)
-        sourceCalendar.timeZone = source
-        var destinationCalendar = Calendar(identifier: .gregorian)
-        destinationCalendar.timeZone = destination
-        func convertDate(_ date: Date) -> Date? {
-            var components = sourceCalendar.dateComponents([.era, .year, .month, .day], from: date)
-            components.hour = 0
-            components.minute = 0
-            components.second = 0
-            guard let first = destinationCalendar.date(from: components),
-                  destinationCalendar.dateComponents([.era, .year, .month, .day, .hour, .minute, .second], from: first) == components else { return nil }
-            if destination == Self.utc { return first }
-            return destinationCalendar.nextDate(after: first.addingTimeInterval(-1), matching: components, matchingPolicy: .strict, repeatedTimePolicy: .last)
-        }
-        guard let birthDate = convertDate(passport.birthDate), let expiryDate = convertDate(passport.expiryDate) else { return nil }
-        return DocumentPassport(documentType: passport.documentType, issuingCountry: passport.issuingCountry, firstName: passport.firstName, lastName: passport.lastName, documentNumber: passport.documentNumber, nationality: passport.nationality, birthDate: birthDate, gender: passport.gender, expiryDate: expiryDate)
-    }
 }
 
 public struct DocumentPhone: Codable {

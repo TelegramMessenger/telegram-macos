@@ -1631,7 +1631,6 @@
 		9F3D5F6000000000000A0002 /* ChannelUpdateDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelUpdateDriver.swift; sourceTree = "<group>"; };
 		9F3D5F6000000000000A0003 /* UpdateSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateSelection.swift; sourceTree = "<group>"; };
 		9F3D5F6000000000000A0004 /* UpdateVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateVerification.swift; sourceTree = "<group>"; };
-		9F3EAB3F20A5ED2F003FE7E3 /* ocr_nn.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = ocr_nn.bin; sourceTree = "<group>"; };
 		9F4EEF8321D4F59C002C3B33 /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
 		9F52E74E2074C12B0048791C /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
 		9F6FF3212248E298004364FE /* UserNotifications.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UserNotifications.framework; path = System/Library/Frameworks/UserNotifications.framework; sourceTree = SDKROOT; };
@@ -3041,7 +3040,6 @@
 				C27A6F721ECF610C00C65577 /* currencies.json */,
 				271F78CD280AD9520040EE8F /* durgerking.placeholder */,
 				C250B0361DB7BB09004E9FBE /* mime-types.txt */,
-				9F3EAB3F20A5ED2F003FE7E3 /* ocr_nn.bin */,
 			);
 			path = data;
 			sourceTree = "<group>";

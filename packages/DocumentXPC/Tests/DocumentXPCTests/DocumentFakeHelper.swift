@@ -67,7 +67,6 @@ final class FakeDocumentHelper {
             return bulk(format.isInlineMarkdown ? DocumentWire.encode(DocumentInlineMarkdown(text: "ok", entities: [], wantsPage: false)) : DocumentWire.encode(DocumentAttributedText(text: "ok", runs: [])))
         case .native(.contact): return bulk(DocumentWire.encode(contact()))
         case .native(.phone): return bulk(DocumentWire.encode(DocumentPhone(formatted: "+1 202-555-0123")))
-        case .native(.passport): return bulk(DocumentWire.encode(DocumentPassportResult(passport: nil)))
         case .native(.wallpaper): return bulk(DocumentWire.encode(DocumentWallpaperResult(image: nil, metadata: nil)))
         case .native(.boundedImage): return bulk(naturalPage())
         case .native(.favicon), .native(.sizedImage), .native(.preparedSVG):

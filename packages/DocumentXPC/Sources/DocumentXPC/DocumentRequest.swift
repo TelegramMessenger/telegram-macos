@@ -73,7 +73,7 @@ public struct DocumentRequest {
         case let .text(format, lockdown):
             guard Self.accepts(format, lockdown) else { return false }
             (needsSurface, bytes) = (false, 1 ... DocumentTextPolicy.maximumInputBytes)
-        case let .native(kind): (needsSurface, bytes) = (kind == .passport, 1 ... (kind == .contact ? DocumentLimits.maximumContactBytes : DocumentLimits.maximumInputBytes))
+        case let .native(kind): (needsSurface, bytes) = (false, 1 ... (kind == .contact ? DocumentLimits.maximumContactBytes : DocumentLimits.maximumInputBytes))
         case .recognize: (needsSurface, bytes) = (true, 0 ... 0)
         case let .liftSubject(point):
             guard point.map({ (0 ... 1).contains($0.x) && (0 ... 1).contains($0.y) }) ?? true,

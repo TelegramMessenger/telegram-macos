@@ -14,7 +14,7 @@ final class DocumentHostileMessageTests: XCTestCase {
     private func requests() throws -> [DocumentRequest] {
         [DocumentRequest(.warmUp([.pdf, .text])), DocumentRequest(.warmUp(.subject)), DocumentRequest(.receivedPDF, data: Data("%PDF".utf8)), DocumentRequest(.naturalPDF(page: 3, includeText: true), data: Data([1, 2])),
          DocumentRequest(.text(.inlineMarkdown, .init(imageWithAlt: "{alt}", image: "{host}")), data: Data("md".utf8)), DocumentRequest(.text(.sanitizedRTF, nil), data: Data("rtf".utf8)),
-         DocumentRequest(.native(.contact), data: Data("card".utf8)), try DocumentRequest(.native(.passport), data: Data("model".utf8), surface: surface()),
+         DocumentRequest(.native(.contact), data: Data("card".utf8)), DocumentRequest(.native(.phone), data: Data("phone".utf8)),
          try DocumentRequest(.recognize(.textAndQR, reportsProgress: true), surface: surface()),
          try DocumentRequest(.liftSubject(CGPoint(x: 0.5, y: 1)), data: XCTUnwrap(DocumentSubjectWire.transport(nil)).data, surface: surface())]
     }
@@ -48,7 +48,7 @@ final class DocumentHostileMessageTests: XCTestCase {
             DocumentRequest(.naturalPDF(page: -1, includeText: false), data: Data([1])), DocumentRequest(.naturalPDF(page: Int(Int32.max) + 1, includeText: false), data: Data([1])),
             DocumentRequest(.text(.sanitizedHTML, nil), data: Data(count: DocumentTextPolicy.maximumInputBytes + 1)), DocumentRequest(.text(.rtf, nil), data: Data([1])),
             DocumentRequest(.text(.sanitizedMarkdown, nil), data: Data([1])), DocumentRequest(.text(.outgoingMarkdown, .init(imageWithAlt: "a", image: "b")), data: Data([1])),
-            DocumentRequest(.native(.contact), data: Data(count: DocumentLimits.maximumContactBytes + 1)), DocumentRequest(.native(.passport), data: Data([1])),
+            DocumentRequest(.native(.contact), data: Data(count: DocumentLimits.maximumContactBytes + 1)),
             try DocumentRequest(.native(.phone), data: Data([1]), surface: surface()), DocumentRequest(.recognize(.text, reportsProgress: false)),
             try DocumentRequest(.recognize(.text, reportsProgress: false), data: Data([1]), surface: surface()), DocumentRequest(.liftSubject(nil), data: color),
             try DocumentRequest(.liftSubject(nil), surface: surface()), try DocumentRequest(.liftSubject(CGPoint(x: 1.5, y: 0)), data: color, surface: surface()),

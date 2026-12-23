@@ -28,7 +28,6 @@ REMOTE_FILES = {
     'badge.scn': 'Resources/premium/badge.scn',
     'coin.scn': 'Resources/premium/coin.scn',
     'lightspeed.scn': 'Resources/premium/lightspeed.scn',
-    'ocr_nn.bin': 'Resources/data/ocr_nn.bin',
     'star2.scn': 'Resources/premium/star2.scn',
     'swirl.scn': 'Resources/premium/swirl.scn',
 }
