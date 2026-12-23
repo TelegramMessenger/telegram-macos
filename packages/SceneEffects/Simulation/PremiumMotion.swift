@@ -47,6 +47,22 @@ package enum PremiumMotion {
     }
 }
 
+package enum PremiumParticleScene: String {
+    case swirl, lightspeed, badge
+
+    package init?(_ name: String) {
+        switch name {
+        case "premiumScene:dataRain", "premiumScene:swirlStars": self = .swirl
+        case "premiumScene:fasterStars": self = .lightspeed
+        case "premiumScene:badgeStars": self = .badge
+        default: return nil
+        }
+    }
+
+    package var nodes: [String] { self == .badge ? ["particles_left", "particles_right"] : ["particles"] }
+    package var opacity: CGFloat { self == .lightspeed ? 0.4 : 0.6 }
+}
+
 package struct PremiumStarSpeed {
     package struct Transition {
         package let speed: (from: Double, to: Double, final: Double)

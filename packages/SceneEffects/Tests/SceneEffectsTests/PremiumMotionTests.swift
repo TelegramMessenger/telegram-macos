@@ -2,6 +2,19 @@ import XCTest
 import SceneSimulation
 
 final class PremiumMotionTests: XCTestCase {
+    func testParticleScenes() throws {
+        for (name, resource, nodes, opacity) in [
+            ("dataRain", "swirl", ["particles"], 0.6), ("swirlStars", "swirl", ["particles"], 0.6),
+            ("fasterStars", "lightspeed", ["particles"], 0.4), ("badgeStars", "badge", ["particles_left", "particles_right"], 0.6)
+        ] {
+            let scene = try XCTUnwrap(PremiumParticleScene("premiumScene:\(name)"))
+            XCTAssertEqual(scene.rawValue, resource)
+            XCTAssertEqual(scene.nodes, nodes)
+            XCTAssertEqual(scene.opacity, CGFloat(opacity))
+        }
+        XCTAssertNil(PremiumParticleScene("badgeStars"))
+    }
+
     func testFasterStarsTransitions() throws {
         var stars = PremiumStarSpeed()
         XCTAssertNil(stars.update(active: true, reduced: true))

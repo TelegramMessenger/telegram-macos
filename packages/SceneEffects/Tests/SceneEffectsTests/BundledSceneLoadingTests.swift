@@ -1,4 +1,5 @@
 import LoomAppKit
+import SceneSimulation
 import SceneKit
 import XCTest
 @testable import SceneEffects
@@ -35,13 +36,20 @@ final class BundledSceneLoadingTests: XCTestCase {
     func testEmittersStayInASceneThatLoadsBeforeItIsShown() throws {
         let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../../Resources/premium").resolvingSymlinksInPath()
-        let scene = try XCTUnwrap(BundledScene.scene(at: assets.appendingPathComponent("lightspeed.scn"), assets: assets))
-        let node = try XCTUnwrap(scene.rootNode.childNode(withName: "particles", recursively: false))
-        let particles = LoomSceneParticles(view: SCNView(frame: .zero))
-        particles.install(scene, names: ["particles"])
-        XCTAssertTrue(particles.ready)
-        XCTAssertTrue(node.parent === scene.rootNode)
-        particles.setOpacity(0.4, reduced: false)
-        XCTAssertTrue(node.parent === scene.rootNode)
+        for name in ["fasterStars", "badgeStars", "swirlStars"] {
+            let effect = try XCTUnwrap(PremiumParticleScene("premiumScene:\(name)"))
+            let scene = try XCTUnwrap(BundledScene.scene(at: assets.appendingPathComponent("\(effect.rawValue).scn"), assets: assets))
+            let nodes = try effect.nodes.map { try XCTUnwrap(scene.rootNode.childNode(withName: $0, recursively: false)) }
+            let particles = LoomSceneParticles(view: SCNView(frame: .zero))
+            particles.install(scene, names: effect.nodes)
+            XCTAssertTrue(particles.ready)
+            XCTAssertTrue(nodes.allSatisfy { $0.parent === scene.rootNode })
+            particles.setOpacity(effect.opacity, reduced: false)
+            XCTAssertTrue(nodes.allSatisfy { $0.parent === scene.rootNode })
+            particles.setOpacity(0, reduced: true)
+            XCTAssertTrue(nodes.allSatisfy { $0.parent == nil })
+            particles.setOpacity(effect.opacity, reduced: true)
+            XCTAssertTrue(nodes.allSatisfy { $0.parent === scene.rootNode })
+        }
     }
 }

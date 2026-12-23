@@ -47,6 +47,17 @@ extension BundledScene {
     }
 }
 
+extension PremiumParticleSceneView {
+    public convenience init?(_ name: String, frame: CGRect) {
+        guard let scene = PremiumParticleScene(name) else { return nil }
+        let sceneView = SCNView(frame: frame)
+        sceneView.backgroundColor = .clear
+        sceneView.wantsLayer = true
+        sceneView.layer?.opacity = 0
+        self.init(scene, host: sceneView, particles: LoomSceneParticles(view: sceneView))
+    }
+}
+
 public class PremiumRotatingSceneView {
     class var sceneName: String { "star2" }
 

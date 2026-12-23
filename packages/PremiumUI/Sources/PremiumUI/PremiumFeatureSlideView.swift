@@ -29,14 +29,8 @@ final class PremiumFeatureSlideView {
     }
 
     static func decoration(_ name: String) -> PremiumFeatureNativeControl? {
-        let particles: PremiumParticleSceneView
-        switch name {
-        case "premiumScene:dataRain", "premiumScene:swirlStars": particles = SwirlStarsView(frame: .zero)
-        case "premiumScene:fasterStars": particles = FasterStarsView(frame: .zero)
-        case "premiumScene:badgeStars": particles = BadgeStarsView(frame: .zero)
-        default: return nil
-        }
-        return PremiumFeatureNativeControl(particles.sceneView, decoration: particles)
+        guard let particles = PremiumParticleSceneView(name, frame: .zero) else { return nil }
+        return PremiumFeatureNativeControl(particles.nativeHost, decoration: particles)
     }
 }
 
@@ -45,13 +39,13 @@ final class PremiumFeatureNativeControl: LoomHostProvider {
     fileprivate let configuration = MetaDisposable()
     private let playback = MetaDisposable()
     private var player: MediaPlayer?
-    private let decoration: PremiumDecorationProtocol?
+    private let decoration: PremiumParticleSceneView?
     private var appeared = false
     private let timestamp: ((Value) -> Void)?
     var hitPolicy: LoomNativeHitPolicy { .none }
     var drawsOutsideFrame: Bool { true }
 
-    init(_ view: LoomHost, decoration: PremiumDecorationProtocol? = nil, timestamp: ((Value) -> Void)? = nil) {
+    init(_ view: LoomHost, decoration: PremiumParticleSceneView? = nil, timestamp: ((Value) -> Void)? = nil) {
         nativeHost = view
         self.decoration = decoration
         self.timestamp = timestamp
@@ -83,8 +77,8 @@ final class PremiumFeatureNativeControl: LoomHostProvider {
         }
         guard case let .record(options) = element.style.playback else { return }
         switch options["effect"]?.asString {
-        case "start": decoration.startAnimation()
-        case "reset": decoration.resetAnimation()
+        case "start": decoration.refreshMotion(active: true)
+        case "reset": decoration.refreshMotion(active: false)
         default: break
         }
     }
