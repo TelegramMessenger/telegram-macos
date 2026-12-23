@@ -50,6 +50,7 @@ final class ClientMain {
     private let exporting = MetaDisposable()
     private let facts = MetaDisposable()
     private let limiting = MetaDisposable()
+    private let countries = MetaDisposable()
     private let selfPeer = MetaDisposable()
     private lazy var saver = FileSaver(media.downloads) { [weak self] in self?.saved($0) }
 
@@ -81,6 +82,8 @@ final class ClientMain {
                 self?.limits = limits
                 self?.attachments.maximumBytes = Int64(limits.maxUploadFileParts) << 19
             }))
+        countries.set((engine.localization.getCountriesList(accountManager: app.session.manager, langCode: ClientLanguage.system.code)
+            |> deliverOnMainQueue).start(next: { if !$0.isEmpty { ClientPhone.countries = $0 } }))
         selfPeer.set((data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
             |> deliverOnMainQueue).start(next: { [weak self] peer in
                 guard let self, let peer = peer?._asPeer() else { return }
@@ -101,6 +104,7 @@ final class ClientMain {
         exporting.dispose()
         facts.dispose()
         limiting.dispose()
+        countries.dispose()
         selfPeer.dispose()
     }
 

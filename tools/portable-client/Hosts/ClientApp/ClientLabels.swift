@@ -257,16 +257,38 @@ final class ClientLabels {
     func media(_ message: Message) -> String? {
         for media in message.media {
             switch media {
-            case is TelegramMediaImage: return text("Chat.List.Photo")
+            case is TelegramMediaImage: return text(message.containsSecretMedia ? "ChatList.Service.DestructingPhoto" : "Chat.List.Photo")
             case let file as TelegramMediaFile:
                 if file.isSticker || file.isAnimatedSticker || file.isVideoSticker { return text("Chat.List.Sticker", "").trimmingCharacters(in: .whitespaces) }
                 if file.isVoice { return text("Chat.List.Voice") }
                 if file.isInstantVideo { return text("Chat.List.InstantVideo") }
+                if file.isVideo, message.containsSecretMedia { return text("ChatList.Service.DestructingVideo") }
                 if file.isAnimated { return text("Chat.List.GIF") }
                 if file.isVideo { return text("Chat.List.Video") }
+                for case let .Audio(false, _, title, performer, _) in file.attributes {
+                    let names = [title, performer].compactMap { $0 }.filter { !$0.allSatisfy(\.isWhitespace) }
+                    return "🎵 " + (names.isEmpty ? file.fileName ?? "" : names.joined(separator: " - "))
+                }
                 return file.fileName ?? text("ChatList.UnsupportedMessage")
+            case let expired as TelegramMediaExpiredContent:
+                switch expired.data {
+                case .image: return text("ServiceMessage.ExpiredPhoto")
+                case .file: return text("ServiceMessage.ExpiredVideo")
+                case .voiceMessage: return text("ServiceMessage.ExpiredVoiceMessage")
+                case .videoMessage: return text("ServiceMessage.ExpiredVideoMessage")
+                }
             case is TelegramMediaMap: return text("Chat.List.Map")
             case is TelegramMediaContact: return text("Chat.List.Contact")
+            case let poll as TelegramMediaPoll: return "📊 " + poll.text
+            case let todo as TelegramMediaTodo: return "☑️ " + todo.text
+            case let game as TelegramMediaGame: return "🎮 " + game.title
+            case let dice as TelegramMediaDice: return dice.emoji
+            case let invoice as TelegramMediaInvoice: return invoice.title
+            case is TelegramMediaGiveaway: return message.forwardInfo?.author.map { text("Message.GiveawayStartedOther", person($0)) } ?? text("Message.GiveawayStarted")
+            case is TelegramMediaGiveawayResults: return text("Message.GiveawayResult")
+            case let story as TelegramMediaStory:
+                guard story.isMention else { return text("ChatList.Story") }
+                return text("Chat.Service.StoryMentioned" + (message.flags.contains(.Incoming) ? "" : ".You"), person(message.peers[message.id.peerId]))
             case is TelegramMediaWebpage, is TelegramMediaAction: continue
             default: return text("ChatList.UnsupportedMessage")
             }
@@ -276,8 +298,19 @@ final class ClientLabels {
 
     func preview(_ message: Message) -> String {
         if let service = service(message) { return service }
-        guard let media = media(message) else { return message.text.isEmpty ? text("ChatList.UnsupportedMessage") : message.text }
-        return message.text.isEmpty ? media : media + ", " + message.text
+        let shown = message.containsSecretMedia ? "" : veiled(message)
+        guard let media = media(message) else { return shown.isEmpty ? text("ChatList.UnsupportedMessage") : shown }
+        return shown.isEmpty ? media : media + ", " + shown
+    }
+
+    func veiled(_ text: String, _ entities: [MessageTextEntity]) -> String {
+        entities.reduce(text) { $1.type == .Spoiler ? $0.spoiler(NSRange($1.range)) : $0 }
+    }
+
+    func veiled(_ message: Message) -> String {
+        let shown = veiled(message.text, message.textEntitiesAttribute?.entities ?? []), chat = message.id.peerId
+        guard message.id.namespace == Namespaces.Message.Cloud, chat.isTelegramNotifications || chat.isVerificationCodes else { return shown }
+        return loginCodeRanges(in: shown).reduce(shown) { $0.spoiler($1) }
     }
 }
 

@@ -331,7 +331,7 @@ final class ClientHistory {
                     let type = labels.text(item.kind == .video ? "Chat.List.Video" : "Chat.List.Photo")
                     return Value.string("\(type) \(index + 1)")
                 }
-                interactions[String(key)] = ["al": .string(labels.album(photos: album.items.count - videos, videos: videos)), "av": .string(message.text),
+                interactions[String(key)] = ["al": .string(labels.album(photos: album.items.count - videos, videos: videos)), "av": .string(labels.veiled(message)),
                                              "aa": .list(actions), "ah": "", "dx": 0, "dd": 0]
             }
             if let event {
