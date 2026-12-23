@@ -1,306 +1,119 @@
-import Metal
-import MetalEngine
-import FoundationUtils; import Colors
+import FoundationUtils
+import Colors
 import LoomAppKit
 import LoomCore
 import LoomUI
 import PeerInfoLayout
 import PlatformServices
 
-final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
-    struct Parameters: Equatable {
-        var geometry: SIMD4<Float>
-        var motion: SIMD4<Float>
-        var pullSquash: SIMD4<Float>
-        var tint: SIMD4<Float>
-        var extra: SIMD4<Float>
+public struct ProfileGiftDropParameters: Equatable {
+    public var geometry: SIMD4<Float>, motion: SIMD4<Float>, pullSquash: SIMD4<Float>, tint: SIMD4<Float>, extra: SIMD4<Float>
+    public init(geometry: SIMD4<Float>, motion: SIMD4<Float>, pullSquash: SIMD4<Float>, tint: SIMD4<Float>, extra: SIMD4<Float>) {
+        (self.geometry, self.motion, self.pullSquash, self.tint, self.extra) = (geometry, motion, pullSquash, tint, extra)
     }
+}
 
-    enum Pass: String, CaseIterable {
-        case body = "profileGiftDropBodyFragment"
-        case front = "profileGiftDropFrontFragment"
-        case lensMap = "profileGiftLensMapFragment"
-        case lensMask = "profileGiftLensMaskFragment"
-        case rim = "profileGiftLightFragment"
-        case club = "profileClubFragment"
-    }
+public enum ProfileGiftDropPass: String, CaseIterable {
+    case body = "profileGiftDropBodyFragment", front = "profileGiftDropFrontFragment", lensMap = "profileGiftLensMapFragment"
+    case lensMask = "profileGiftLensMaskFragment", rim = "profileGiftLightFragment", club = "profileClubFragment"
+}
 
-    private struct Renderer {
-        let pipelines: [Pass: MTLRenderPipelineState]
-        let emptyTexture: MTLTexture
-    }
+public protocol ProfileGiftDropSurface: AnyObject {
+    var layer: LoomHostLayer { get }
+    var opacity: Float { get set }
+    var contentsScale: CGFloat { get set }
+    var isHidden: Bool { get set }
+    func setCloneLayers(_ layers: [LoomHostLayer])
+    func update(frame: CGRect, parameters: ProfileGiftDropParameters, stars: [Float], symbol: AnyObject?)
+    func clear()
+}
 
-    private static let renderer: Renderer? = {
-        guard MTLCreateSystemDefaultDevice() != nil else { return nil }
-        let device = MetalEngine.shared.device
-        guard let library = try? device.makeDefaultLibrary(bundle: .module),
-              let dropVertex = library.makeFunction(name: "profileGiftDropVertex") else { return nil }
-        let clubVertex = library.makeFunction(name: "profileClubVertex")
-        var pipelines: [Pass: MTLRenderPipelineState] = [:]
-        for pass in Pass.allCases {
-            guard let vertex = pass == .club ? clubVertex : dropVertex,
-                  let fragment = library.makeFunction(name: pass.rawValue) else {
-                if pass == .club { continue }
-                return nil
-            }
-            let descriptor = MTLRenderPipelineDescriptor()
-            descriptor.vertexFunction = vertex
-            descriptor.fragmentFunction = fragment
-            let attachment = descriptor.colorAttachments[0]!
-            attachment.pixelFormat = .bgra8Unorm
-            attachment.isBlendingEnabled = true
-            attachment.sourceRGBBlendFactor = .one
-            attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
-            attachment.sourceAlphaBlendFactor = .one
-            attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-            guard let pipeline = MetalEngine.shared.pipelineCache.makeRenderPipelineState(descriptor: descriptor) else {
-                if pass == .club { continue }
-                return nil
-            }
-            pipelines[pass] = pipeline
-        }
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
-        guard let empty = device.makeTexture(descriptor: descriptor) else { return nil }
-        var pixel: UInt32 = 0
-        empty.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &pixel, bytesPerRow: 4)
-        return Renderer(pipelines: pipelines, emptyTexture: empty)
-    }()
-
-    private final class State: RenderToLayerState {
-        let pipelineState: MTLRenderPipelineState
-
-        required init?(device: MTLDevice) {
-            guard let pipeline = renderer?.pipelines[.body] else { return nil }
-            pipelineState = pipeline
-        }
-    }
-
-    static var isAvailable: Bool { renderer != nil }
-    static var supportsClubLighting: Bool { renderer?.pipelines[.club] != nil }
-
-    var internalData: MetalEngineSubjectInternalData?
-    private let pass: Pass
-    private var parameters: Parameters?
-    private var stars: [Float] = []
-    private var symbol: MTLTexture?
-
-    override var contentsRect: CGRect {
-        get { super.contentsRect }
-        set {
-            if pass == .club {
-                super.contentsRect = CGRect(x: newValue.minX, y: 1 - newValue.maxY,
-                                            width: newValue.width, height: newValue.height)
-            } else {
-                super.contentsRect = newValue
-            }
-        }
-    }
-
-    init(pass: Pass) {
-        self.pass = pass
-        super.init()
-        isOpaque = false
-        if pass == .rim {
-            compositingFilter = "plusL"
-        }
-    }
-
-    override init(layer: Any) {
-        self.pass = (layer as? ProfileGiftDropLayer)?.pass ?? .body
-        super.init(layer: layer)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func update(frame: CGRect, parameters: Parameters, stars: [Float] = [], symbol: MTLTexture? = nil) {
-        guard self.frame != frame || self.parameters != parameters || self.stars != stars || self.symbol !== symbol || contents == nil else { return }
-        self.frame = frame
-        self.parameters = parameters
-        self.stars = stars
-        self.symbol = symbol
-        setNeedsUpdate()
-    }
-
+extension ProfileGiftDropSurface {
     func updateRim(size: CGSize, radius: CGFloat, opacity: CGFloat, scale: CGFloat, lights: [Float]) {
         let frame = CGRect(origin: .zero, size: size)
-        self.opacity = Float(opacity)
-        let center = SIMD4<Float>(Float(frame.width / 2), Float(frame.height / 2), Float(radius), Float(scale))
-        let parameters = Parameters(geometry: center, motion: .zero, pullSquash: .zero, tint: .zero, extra: .zero)
-        contentsScale = scale
-        update(frame: frame, parameters: parameters, stars: lights)
+        (self.opacity, contentsScale) = (Float(opacity), scale)
+        update(frame: frame, parameters: ProfileGiftDropParameters(geometry: SIMD4(Float(frame.width / 2), Float(frame.height / 2), Float(radius), Float(scale)), motion: .zero, pullSquash: .zero, tint: .zero, extra: .zero), stars: lights, symbol: nil)
     }
 
     func updateClub(in profile: LoomView, extendingTo backdrop: LoomView, mirror: LoomHostLayer, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: PlatformColor, lights: [Float]) {
         let bounds = profile.bounds
-        guard let window = profile.window, backdrop.window === window,
-              backdrop.bounds.width > bounds.width, !backdrop.bounds.isEmpty else {
+        guard let window = profile.window, backdrop.window === window, backdrop.bounds.width > bounds.width, !backdrop.bounds.isEmpty else {
             mirror.isHidden = true
             updateClub(frame: bounds, avatar: avatar, night: night, pulse: pulse, fallback: fallback, lights: lights)
             return
         }
-        let frame = profile.convert(backdrop.bounds, from: backdrop)
-        let offsetX = bounds.minX - frame.minX
-        let offsetY = frame.maxY - bounds.maxY
-        let sharedLights = ProfileGiftOrbitGeometry.moved(lights, x: offsetX, y: offsetY)
+        let frame = profile.convert(backdrop.bounds, from: backdrop), offsetX = bounds.minX - frame.minX, offsetY = frame.maxY - bounds.maxY
         mirror.frame = backdrop.bounds
-        updateClub(frame: frame, avatar: avatar.offsetBy(dx: offsetX, dy: offsetY), night: night, pulse: pulse, fallback: fallback, lights: sharedLights)
+        updateClub(frame: frame, avatar: avatar.offsetBy(dx: offsetX, dy: offsetY), night: night, pulse: pulse, fallback: fallback, lights: ProfileGiftOrbitGeometry.moved(lights, x: offsetX, y: offsetY))
         mirror.isHidden = false
     }
 
-    func hideClub() {
-        guard !isHidden else { return }
-        isHidden = true
-        clear()
-    }
+    func hideClub() { guard !isHidden else { return }; isHidden = true; clear() }
 
     func updateClub(frame: CGRect, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: PlatformColor, lights: [Float]) {
         isHidden = false
-        let parameters = Parameters(
+        let parameters = ProfileGiftDropParameters(
             geometry: SIMD4(Float(avatar.midX), Float(avatar.midY), Float(avatar.width / 2), 1),
             motion: SIMD4(Float(pulse.on * pulse.beat), Float(pulse.on * pulse.bass), 1, 0),
             pullSquash: SIMD4(Float(fallback.redComponent), Float(fallback.greenComponent), Float(fallback.blueComponent), 0),
             tint: .zero, extra: SIMD4(Float(night), 0, 0, 0))
-        update(frame: frame, parameters: parameters, stars: lights)
-    }
-
-    func update(context: MetalEngineSubjectContext) {
-        guard let parameters, !bounds.isEmpty else { return }
-        let scale = CGFloat(parameters.geometry.w)
-        let size = RenderSize(width: Int((bounds.width * scale).rounded()), height: Int((bounds.height * scale).rounded()))
-        guard size.width > 0, size.height > 0 else { return }
-        let stars = self.stars
-        let pass = self.pass
-        let symbol = self.symbol
-        context.renderToLayer(spec: RenderLayerSpec(size: size, prefersDedicatedSurface: true), state: State.self, layer: self) { encoder, placement in
-            Self.draw(pass, encoder: encoder, rect: placement.effectiveRect, size: CGSize(width: size.width, height: size.height), parameters: parameters, stars: stars, symbol: symbol)
-        }
-    }
-
-    func clear() {
-        parameters = nil
-        if contents != nil { releaseSurface() }
-    }
-
-    static func draw(_ pass: Pass, encoder: MTLRenderCommandEncoder, rect: CGRect, size: CGSize, parameters: Parameters, stars: [Float] = [], symbol: MTLTexture? = nil) {
-        guard let renderer, let pipeline = renderer.pipelines[pass] else { return }
-        encoder.setRenderPipelineState(pipeline)
-        var rect = SIMD4<Float>(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height))
-        var resolution = SIMD2<Float>(Float(size.width), Float(size.height))
-        var parameters = parameters
-        encoder.setVertexBytes(&rect, length: MemoryLayout.size(ofValue: rect), index: 0)
-        encoder.setVertexBytes(&resolution, length: MemoryLayout.size(ofValue: resolution), index: 1)
-        if pass == .rim {
-            let radius = parameters.geometry.z
-            let lightParameters = [SIMD4(parameters.geometry.x, parameters.geometry.y, radius, radius), SIMD4(parameters.geometry.w, 1, radius, 0)]
-            encoder.setFragmentBytes(lightParameters, length: MemoryLayout<SIMD4<Float>>.stride * lightParameters.count, index: 0)
-        } else if pass == .club {
-            let clubParameters = [
-                SIMD4(parameters.geometry.x, parameters.geometry.y, parameters.geometry.z, parameters.extra.x),
-                parameters.motion, parameters.pullSquash,
-            ]
-            encoder.setFragmentBytes(clubParameters, length: MemoryLayout<SIMD4<Float>>.stride * clubParameters.count, index: 0)
-        } else {
-            encoder.setFragmentBytes(&parameters, length: MemoryLayout.size(ofValue: parameters), index: 0)
-        }
-        if pass == .body || pass == .front || pass == .rim || pass == .club {
-            var count = Int32(stars.count)
-            if stars.isEmpty {
-                var empty: Float = 0
-                encoder.setFragmentBytes(&empty, length: MemoryLayout<Float>.size, index: 1)
-            } else {
-                encoder.setFragmentBytes(stars, length: MemoryLayout<Float>.stride * stars.count, index: 1)
-            }
-            encoder.setFragmentBytes(&count, length: MemoryLayout.size(ofValue: count), index: 2)
-            if pass == .body || pass == .front {
-                encoder.setFragmentTexture(symbol ?? renderer.emptyTexture, index: 0)
-            }
-        }
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
-    }
-
-    static func symbolAtlas(_ image: CGImage) -> MTLTexture? {
-        let width = 118, height = 64
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
-        descriptor.usage = .shaderRead
-        guard let texture = MetalEngine.shared.device.makeTexture(descriptor: descriptor) else { return nil }
-        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: [UInt8](repeating: 0, count: width * height * 4), bytesPerRow: width * 4)
-        for (x, level) in [(0, 64), (66, 32), (100, 16)] {
-            guard let pixels = PlatformImage(image).pixels(width: level, height: level) else { return nil }
-            texture.replace(region: MTLRegionMake2D(x, 0, level, level), mipmapLevel: 0, withBytes: [UInt8](pixels.premultipliedRGBA), bytesPerRow: level * 4)
-        }
-        return texture
+        update(frame: frame, parameters: parameters, stars: lights, symbol: nil)
     }
 }
 
 private final class ProfileGiftLens {
     let layer: LoomHostLayer
-    private let lens: PlatformGlassLens
-    private let map = ProfileGiftDropLayer(pass: .lensMap)
-    private let mask = ProfileGiftDropLayer(pass: .lensMask)
+    private let lens: PlatformGlassLens, map: any ProfileGiftDropSurface, mask: any ProfileGiftDropSurface
     private var amount: CGFloat = 0
 
     init?() {
-        guard let lens = Platform.current.glass.makeLens(map: map, mask: mask, blur: 0.5), let layer = lens.layer as? LoomHostLayer else { return nil }
-        (self.lens, self.layer) = (lens, layer)
+        guard let map = PeerInfoUIHooks.shared.makeProfileGiftDropSurface(.lensMap),
+              let mask = PeerInfoUIHooks.shared.makeProfileGiftDropSurface(.lensMask),
+              let lens = Platform.current.glass.makeLens(map: map.layer, mask: mask.layer, blur: 0.5),
+              let layer = lens.layer as? LoomHostLayer else { return nil }
+        (self.map, self.mask, self.lens, self.layer) = (map, mask, lens, layer)
         map.contentsScale = 1
     }
 
-    func update(center: CGPoint, bodyFrame: CGRect, parameters: ProfileGiftDropLayer.Parameters) {
+    func update(center: CGPoint, bodyFrame: CGRect, parameters: ProfileGiftDropParameters) {
         let radius = CGFloat(parameters.geometry.z), scale = CGFloat(parameters.geometry.w)
         amount = ProfileGiftOrbitGeometry.lensAmount(radius: radius, current: amount)
         let frame = ProfileGiftOrbitGeometry.lensFrame(center: center, radius: radius, amount: amount)
         lens.update(frame: frame, amount: amount, scale: scale)
         var mapParameters = parameters
-        mapParameters.geometry.x = Float(center.x - frame.minX)
-        mapParameters.geometry.y = Float(center.y - frame.minY)
-        mapParameters.geometry.w = 1
-        mapParameters.tint.w = 0.7
-        mapParameters.extra.z = Float(amount)
-        mapParameters.extra.w = 1.47
-        map.update(frame: CGRect(origin: .zero, size: frame.size), parameters: mapParameters)
+        mapParameters.geometry = SIMD4(Float(center.x - frame.minX), Float(center.y - frame.minY), mapParameters.geometry.z, 1)
+        (mapParameters.tint.w, mapParameters.extra.z, mapParameters.extra.w) = (0.7, Float(amount), 1.47)
+        map.update(frame: CGRect(origin: .zero, size: frame.size), parameters: mapParameters, stars: [], symbol: nil)
         mask.contentsScale = scale
-        mask.update(frame: bodyFrame.offsetBy(dx: -frame.minX, dy: -frame.minY), parameters: parameters)
+        mask.update(frame: bodyFrame.offsetBy(dx: -frame.minX, dy: -frame.minY), parameters: parameters, stars: [], symbol: nil)
     }
 }
 
 final class ProfileGiftGlass {
-    private let body: ProfileGiftDropLayer
-    private let front: ProfileGiftDropLayer
-    private var lens: ProfileGiftLens? {
-        willSet { lens?.layer.removeFromSuperlayer() }
-    }
-    private let color: SIMD3<Float>
-    private var symbol: MTLTexture?
-    private var hasLens = false
-    private let host = SimpleLayer()
-    private let foreground = SimpleLayer()
+    private let body: any ProfileGiftDropSurface, front: any ProfileGiftDropSurface, color: SIMD3<Float>
+    private var lens: ProfileGiftLens? { willSet { lens?.layer.removeFromSuperlayer() } }
+    private var symbol: AnyObject?, hasLens = false
+    private let host = SimpleLayer(), foreground = SimpleLayer()
     var back: LoomHostLayer { host }
     var cover: LoomHostLayer { foreground }
 
     init?(tint: PlatformColor) {
-        guard ProfileGiftDropLayer.isAvailable else { return nil }
-        body = ProfileGiftDropLayer(pass: .body)
-        front = ProfileGiftDropLayer(pass: .front)
+        guard let body = PeerInfoUIHooks.shared.makeProfileGiftDropSurface(.body),
+              let front = PeerInfoUIHooks.shared.makeProfileGiftDropSurface(.front) else { return nil }
+        (self.body, self.front) = (body, front)
         let tint = tint.sRGB
         color = SIMD3<Float>(Float(tint.redComponent), Float(tint.greenComponent), Float(tint.blueComponent))
-        host.addSublayer(body)
-        foreground.addSublayer(front)
+        if let layer = body.layer.appKitLayer { host.addSublayer(layer) }
+        if let layer = front.layer.appKitLayer { foreground.addSublayer(layer) }
     }
 
     func setSymbol(_ image: CGImage) -> Bool {
-        guard symbol == nil, let atlas = ProfileGiftDropLayer.symbolAtlas(image) else { return false }
+        guard symbol == nil, let atlas = PeerInfoUIHooks.shared.makeProfileGiftSymbolAtlas(image) else { return false }
         symbol = atlas
         return true
     }
 
-    func release() {
-        body.clear()
-        front.clear()
-        lens = nil
-        hasLens = false
-    }
+    func release() { body.clear(); front.clear(); lens = nil; hasLens = false }
 
     private func rasterOffset(scale: CGFloat) -> CGPoint {
         guard let parent = host.superlayer else { return .zero }
@@ -319,7 +132,7 @@ final class ProfileGiftGlass {
         let halfSide = ((radius * 1.22 + 1.2 * hypot(pull.width, pull.height) + 24) / 8).rounded(.up) * 8
         let frame = CGRect(x: center.x - halfSide + rasterOffset.x, y: center.y - halfSide + rasterOffset.y,
                            width: halfSide * 2, height: halfSide * 2)
-        let parameters = ProfileGiftDropLayer.Parameters(
+        let parameters = ProfileGiftDropParameters(
             geometry: SIMD4<Float>(Float(halfSide - rasterOffset.x), Float(halfSide - rasterOffset.y), Float(radius), Float(scale)),
             motion: SIMD4<Float>(Float(time.truncatingRemainder(dividingBy: 3_600)), Float((time * 0.9).truncatingRemainder(dividingBy: 3_600)),
                                  Float(1.05 * (1 - 0.45 * grow) * moment.liquid), Float(0.08 * min(max(-moment.z / 100, 0), 1))),
