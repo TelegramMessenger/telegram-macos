@@ -26,6 +26,7 @@ public protocol PlatformServicing: AnyObject {
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder?
+    func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock?
     var fonts: PlatformFonts { get }
     var formulaFonts: PlatformFormulaFonts { get }
     var textStyles: PlatformTextStyles { get }
@@ -95,6 +96,7 @@ public extension PlatformServicing {
     }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
     var modelPreview: PlatformModelPreview? { nil }
+    func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { nil }
 }
 
 public protocol PlatformServicesProvider: AnyObject {

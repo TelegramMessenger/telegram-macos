@@ -73,6 +73,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public func distanceString(meters: Double) -> String { MacPlatform.distanceFormatter.string(fromDistance: meters) }
 
     public func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { MacStoryCameraRecorder(queue: queue) }
+    public func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { MacDisplayClock(display: display, frame: frame) }
 
     public static func makePlatformServices() -> PlatformServicing {
         return MacPlatform()

@@ -23,6 +23,9 @@ func extractDates(from text: String, referenceDate: Date = Date()) -> [Extracted
             results.append(ExtractedDate(range: range, date: date, format: detectDateFormat(from: matchedText)))
         }
     }
+    #else
+    let dated = extractDatesWithTime(from: text, referenceDate: referenceDate)
+    results = results.filter { result in !dated.contains { $0.range.overlaps(result.range) } } + dated
     #endif
     return results.sorted { $0.range.lowerBound < $1.range.lowerBound }
 }
