@@ -68,3 +68,17 @@ package struct PremiumStarSpeed {
         return Transition(speed: (3, 1, 1), stretch: (0.3, 0.05), duration: reduced ? 0 : 0.35)
     }
 }
+
+package struct PremiumScenePlayback {
+    private var ready = false
+    private var started = false
+
+    package init() {}
+
+    package mutating func shouldStart(rendered: Bool, reduced: Bool) -> Bool {
+        ready = ready || rendered
+        guard ready, !reduced, !started else { return false }
+        started = true
+        return true
+    }
+}

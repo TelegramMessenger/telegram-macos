@@ -22,6 +22,23 @@ final class BurstSimulationTests: XCTestCase {
         }
     }
 
+    func testReducedStrikeKeepsStickerLifetimeWithoutSprites() {
+        for reducedFrom in [0, 10] {
+            var visible = BurstSimulation(.strike, size: size, reduceMotion: false, seed: 42)
+            var quiet = BurstSimulation(.strike, size: size, reduceMotion: reducedFrom == 0, seed: 42)
+            var done = false
+            for frame in 0..<800 {
+                done = visible.advance(1 / 60, boundsHeight: size.height, frameHeight: size.height, reduceMotion: false)
+                let finished = quiet.advance(1 / 60, boundsHeight: size.height, frameHeight: size.height, reduceMotion: frame >= reducedFrom)
+                XCTAssertEqual(finished, done)
+                if frame >= reducedFrom { XCTAssertTrue(quiet.particles.isEmpty) }
+                if frame == 0 { XCTAssertFalse(finished) }
+                if done { break }
+            }
+            XCTAssertTrue(done)
+        }
+    }
+
     func testEmissionAndMotionPolicy() {
         var burst = BurstSimulation(.confetti, size: size, reduceMotion: false, seed: 17)
         XCTAssertTrue(burst.particles.prefix(70).allSatisfy { $0.position.y < 0 })

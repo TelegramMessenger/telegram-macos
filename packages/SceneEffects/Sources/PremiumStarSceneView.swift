@@ -17,6 +17,8 @@ public class PremiumRotatingSceneView {
     private var previousAngle: CGFloat = 0.0
     private var driver: LoomSceneDriver?
     private var starHidden: Bool?
+    private var displayOptions: PlatformObservation?
+    private var playback = PremiumScenePlayback()
 
     public var sceneBackground: PlatformColor = .clear {
         didSet {
@@ -25,6 +27,7 @@ public class PremiumRotatingSceneView {
     }
 
     deinit {
+        displayOptions?.cancel()
         appearanceDelay.dispose()
         tapDelay.dispose()
         sceneDisposable.dispose()
@@ -36,9 +39,12 @@ public class PremiumRotatingSceneView {
         sceneView.wantsLayer = true
         sceneView.autoresizingMask = [.width, .height]
         sceneView.layer?.masksToBounds = false
-        driver = LoomSceneDriver(view: sceneView, ready: { [weak self] in self?.ready() }, tap: { [weak self] offset, width, frame in
+        driver = LoomSceneDriver(view: sceneView, ready: { [weak self] in self?.refreshMotion(rendered: true) }, tap: { [weak self] offset, width, frame in
             self?.handleTap(offset: offset, width: width, frame: frame)
         }, drag: { [weak self] event, tap in self?.handlePan(event, tap: tap) })
+        displayOptions = Platform.current.accessibility.observeDisplayOptions { [weak self] in
+            DispatchQueue.main.async { self?.refreshMotion(rendered: false) }
+        }
         sceneDisposable.set(BundledScene.load(Self.sceneName, apply: { [weak self] scene in self?.apply(scene) }))
     }
 
@@ -98,15 +104,18 @@ public class PremiumRotatingSceneView {
         }
         self.sceneView.preferredFramesPerSecond = 120
         self.sceneView.isJitteringEnabled = true
-        if Platform.current.accessibility.reduceMotion { scene.isPaused = true }
+        scene.isPaused = Platform.current.accessibility.reduceMotion
         sceneView.delegate = driver
         sceneView.scene = scene
     }
 
-    private func ready() {
+    private func refreshMotion(rendered: Bool) {
+        guard let scene = sceneView.scene else { return }
         let reduced = Platform.current.accessibility.reduceMotion
-        setupShine(reduced: reduced)
-        guard !reduced else { return }
+        scene.isPaused = reduced
+        if rendered && reduced { setupShine(reduced: true) }
+        guard playback.shouldStart(rendered: rendered, reduced: reduced) else { return }
+        setupShine(reduced: false)
         if let diffuse = star?.geometry?.materials.first?.diffuse {
             let gradient = PremiumMotion.gradient
             LoomSceneDriver.scroll(diffuse, key: "gradient", offset: gradient.offset, duration: gradient.duration)

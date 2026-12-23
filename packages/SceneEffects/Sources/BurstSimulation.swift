@@ -25,7 +25,9 @@ struct BurstSimulation {
     }
 
     let effect: Effect
-    private(set) var particles: [Particle] = []
+    private var trajectories: [Particle] = []
+    private(set) var hidden = false
+    var particles: [Particle] { hidden ? [] : trajectories }
     private var generator: Generator
     private var time: Float = 0
     private var turbulence = [Float](repeating: 0, count: 20)
@@ -34,21 +36,22 @@ struct BurstSimulation {
         self.effect = effect
         generator = Generator(seed: seed)
         let w = size.width, h = size.height
-        guard !reduceMotion, w >= 1, h >= 1, w <= 65536, h <= 65536 else { return }
+        hidden = reduceMotion
+        guard effect == .strike || !reduceMotion, w >= 1, h >= 1, w <= 65536, h <= 65536 else { return }
         if effect == .strike {
             let radius = max(25, w / 8)
             for i in 0..<7 {
                 let side = CGFloat(generator.sample(20, 28))
                 let angle = 360 / CGFloat(7) * CGFloat(i)
                 let origin = CGPoint(x: w / 2 + radius * sin(angle), y: h / 2 + radius * cos(angle))
-                particles.append(Particle(sprite: i, size: CGSize(width: side, height: side), mass: generator.sample(40, 50),
+                trajectories.append(Particle(sprite: i, size: CGSize(width: side, height: side), mass: generator.sample(40, 50),
                     spin: 0, position: origin, velocity: SIMD2(0, generator.sample(3, 5))))
             }
             return
         }
         let base = Float(h * 0.85), spread = Float(h / 12)
         let angle = Float.pi / 2 + atan(base / Float(w * 0.8))
-        particles.reserveCapacity(150)
+        trajectories.reserveCapacity(150)
         for i in 0..<150 {
             let sprite = (i < 70 ? i : i - 70) % 8
             let factor = CGFloat(generator.sample(0.8, 1.6))
@@ -68,13 +71,14 @@ struct BurstSimulation {
                 velocity = SIMD2(sign * speed * sin(direction), speed * cos(direction))
                 mass = generator.sample(100, 110)
             }
-            particles.append(Particle(sprite: sprite, size: dimensions, mass: mass, spin: generator.sample(1, 6),
+            trajectories.append(Particle(sprite: sprite, size: dimensions, mass: mass, spin: generator.sample(1, 6),
                                       position: origin, velocity: velocity))
         }
     }
 
     mutating func advance(_ duration: Double, boundsHeight: CGFloat, frameHeight: CGFloat, reduceMotion: Bool) -> Bool {
-        guard !reduceMotion, !particles.isEmpty, frameHeight > 0, frameHeight.isFinite, boundsHeight.isFinite,
+        if reduceMotion && effect == .strike { hidden = true }
+        guard effect == .strike || !reduceMotion, !trajectories.isEmpty, frameHeight > 0, frameHeight.isFinite, boundsHeight.isFinite,
               duration.isFinite, time < 12 else { return true }
         guard duration > 0 else { return false }
         let currentTime = time
@@ -92,8 +96,8 @@ struct BurstSimulation {
         }
         let appear = effect == .strike ? Self.appearance(time: currentTime) : 1
         var finished = true
-        for i in particles.indices {
-            var p = particles[i]
+        for i in trajectories.indices {
+            var p = trajectories[i]
             p.position.x += CGFloat(p.velocity.x * dt)
             p.position.y += CGFloat(p.velocity.y * dt)
             switch effect {
@@ -116,7 +120,7 @@ struct BurstSimulation {
             }
             if p.position.y > 0 { p.velocity *= decay }
             if p.position.y < bottom { finished = false }
-            particles[i] = p
+            trajectories[i] = p
         }
         return finished
     }

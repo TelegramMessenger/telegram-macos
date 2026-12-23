@@ -31,6 +31,17 @@ final class PremiumMotionTests: XCTestCase {
         XCTAssertEqual(stars.update(reduced: false)?.duration, 0.8)
     }
 
+    func testSceneStartsOnceWhenReadyAndMotionIsAllowed() {
+        for initiallyReduced in [true, false] {
+            var scene = PremiumScenePlayback()
+            XCTAssertFalse(scene.shouldStart(rendered: false, reduced: false))
+            XCTAssertEqual(scene.shouldStart(rendered: true, reduced: initiallyReduced), !initiallyReduced)
+            XCTAssertEqual(scene.shouldStart(rendered: false, reduced: false), initiallyReduced)
+            XCTAssertFalse(scene.shouldStart(rendered: false, reduced: true))
+            XCTAssertFalse(scene.shouldStart(rendered: false, reduced: false))
+        }
+    }
+
     func testScaledTap() {
         XCTAssertEqual(PremiumMotion.tap(offset: -30, width: 100, frameWidth: 200), -0.6)
         XCTAssertEqual(PremiumMotion.tap(offset: 30, width: 100, frameWidth: 200), 0.6)
