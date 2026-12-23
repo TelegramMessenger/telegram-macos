@@ -1,5 +1,5 @@
-import AppKit
 import EditorButtonLayout
+import Foundation
 import LoomUI
 import RichTextEditorCore
 
@@ -167,7 +167,7 @@ extension ButtonRowBox: CanvasBlock {
             }
             result.append(.isolated(pillPaint))
             if let badge = RichTextEditorButtonBadges.provider?(buttons[index]),
-               let badgePaint = badgePaint(badge, forPill: pill, labelColor: attachment.colors.label) {
+               let badgePaint = badgePaint(badge, forPill: pill, ink: .coreGraphics(attachment.colors.label.cgColor)) {
                 result.append(badgePaint)
             }
         }
@@ -175,7 +175,7 @@ extension ButtonRowBox: CanvasBlock {
         return result
     }
 
-    private func badgePaint(_ image: LoomImage, forPill pill: CGRect, labelColor: NSColor) -> LoomContextPaint? {
+    private func badgePaint(_ image: LoomImage, forPill pill: CGRect, ink: LoomContextPaint.Color) -> LoomContextPaint? {
         guard let mask = image.cgImage else { return nil }
         let iconSize = image.size
         guard iconSize.width > 0, iconSize.height > 0 else { return nil }
@@ -183,7 +183,7 @@ extension ButtonRowBox: CanvasBlock {
         let vInset = max(4.0, (pill.height * 0.2).rounded())
         let rect = CGRect(x: pill.maxX - iconSize.width - hInset, y: pill.minY + vInset,
                           width: iconSize.width, height: iconSize.height)
-        return .imageMask(mask, rect, .coreGraphics(labelColor.cgColor))
+        return .imageMask(mask, rect, ink)
     }
 
     private func menuAffordancePaint() -> LoomContextPaint? {
