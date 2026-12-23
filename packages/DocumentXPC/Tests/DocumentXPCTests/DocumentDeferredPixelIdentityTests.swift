@@ -111,9 +111,9 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
             let rendered = try XCTUnwrap(image.bytes(in: CGColorSpaceCreateDeviceRGB(), bytesPerRow: row, limit: allocation))
             XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: allocation), rendered + Data(count: allocation - rendered.count))
         }
-        XCTAssertEqual(DocumentDigest.bytes(Data(), prefix: "pdf"), HeapBytes.sha256(Data("pdf\0".utf8)))
         let large = Data((0 ..< 200_001).map { UInt8(truncatingIfNeeded: $0 &* 31) })
-        XCTAssertEqual(DocumentDigest.bytes(large, prefix: "pdf"), HeapBytes.sha256(Data("pdf\0".utf8) + large))
-        XCTAssertEqual(DocumentDigest.bytes(large.dropFirst(7), prefix: "pdf"), HeapBytes.sha256(Data("pdf\0".utf8) + large.dropFirst(7)))
+        XCTAssertEqual(DocumentDigest.bytes(Data(), prefix: "pdf").base64EncodedString(), "AK4pWmqGtR2dtE8raJPcCHB38P6mxvSjkFbEs1L1ehg=")
+        XCTAssertEqual(DocumentDigest.bytes(large, prefix: "pdf").base64EncodedString(), "n5GKmJJ9JQkWz+LVKoQa5uHr0c7axd1UB9FYHDMCpp8=")
+        XCTAssertEqual(DocumentDigest.bytes(large.dropFirst(7), prefix: "pdf").base64EncodedString(), "C5nmKPpNEfqLheqHgstogAwsI6bDQcFEXV5Cf5kMo3E=")
     }
 }
