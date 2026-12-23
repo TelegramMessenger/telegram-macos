@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
-| 4 | [@akamevsworld](https://github.com/akamevsworld) | 2258 | Legend | 41 | 8 | 1350 |
+| 4 | [@akamevsworld](https://github.com/akamevsworld) | 2536 | Legend | 41 | 8 | 1628 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1732 | Legend | 25 | 9 | 1030 |
 | 7 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
@@ -98,11 +98,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
 | 62 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 63 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
-| 64 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 90 | Contributor | 7 | 0 | 25 |
-| 65 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
-| 66 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
-| 67 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 68 | [@scarexx](https://github.com/scarexx) | 70 | Contributor | 2 | 0 | 20 |
+| 64 | [@scarexx](https://github.com/scarexx) | 95 | Contributor | 3 | 0 | 20 |
+| 65 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 90 | Contributor | 7 | 0 | 25 |
+| 66 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
+| 67 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
+| 68 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 69 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 70 | [@shttrkk](https://github.com/shttrkk) | 65 | Contributor | 6 | 0 | 18 |
 | 71 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
