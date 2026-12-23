@@ -194,6 +194,18 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertEqual(recorder.received, [.magnify, .smartMagnify])
     }
 
+    func testAfterAnimationsRunsOnceTheBatchIsCommitted() {
+        let mac = MacPlatform().compositor, headless = Platform.headless().compositor
+        var ended: [String] = []
+        headless.batch(animated: false) { headless.afterAnimations { ended.append("headless") } }
+        mac.batch(animated: false) {
+            mac.afterAnimations { ended.append("mac") }
+            XCTAssertEqual(ended, ["headless"])
+        }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(ended, ["headless", "mac"])
+    }
+
     func testModifierAndPasteboardRawValuesMatchAppKit() {
         let flags: [PlatformModifierFlags] = [.command, .option, .shift, .control, .function]
         let native: [NSEvent.ModifierFlags] = [.command, .option, .shift, .control, .function]
