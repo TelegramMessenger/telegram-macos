@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1423 | Legend | 23 | 8 | 796 |
+| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1476 | Legend | 23 | 8 | 849 |
 | 8 | [@akamevsworld](https://github.com/akamevsworld) | 1337 | Legend | 36 | 4 | 632 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 678 | Legend | 52 | 1 | 180 |
@@ -127,9 +127,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 90 | [@BayDACK777](https://github.com/BayDACK777) | 20 | Newcomer | 2 | 0 | – |
 | 91 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 19 | Newcomer | 4 | 0 | – |
 | 92 | [@sashcheka](https://github.com/sashcheka) | 18 | Newcomer | 5 | 0 | 3 |
-| 93 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
-| 94 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
-| 95 | [@fizicore](https://github.com/fizicore) | 15 | Newcomer | 2 | 0 | 9 |
+| 93 | [@fizicore](https://github.com/fizicore) | 18 | Newcomer | 3 | 0 | 9 |
+| 94 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
+| 95 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
 | 96 | [@roxyash](https://github.com/roxyash) | 15 | Newcomer | 3 | 0 | 6 |
 | 97 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 13 | Newcomer | 3 | 0 | – |
 | 98 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
