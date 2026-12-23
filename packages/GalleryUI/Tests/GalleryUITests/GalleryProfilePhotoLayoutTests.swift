@@ -5,29 +5,35 @@ import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
 @testable import GalleryUI
 
-final class GalleryProfilePhotoLayoutTests: XCTestCase, NSPageControllerDelegate {
-    func pageController(_ pageController: NSPageController, identifierFor object: Any) -> NSPageController.ObjectIdentifier { String(describing: object) }
-    func pageController(_ pageController: NSPageController, viewControllerForIdentifier identifier: NSPageController.ObjectIdentifier) -> NSViewController {
-        let frame = pageController.view.bounds
+final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
+    private let pageFrame = CGRect(x: 0, y: 0, width: 600, height: 400)
+    private var prepared: [Int] = []
+
+    func pageIdentifier(for object: Any) -> String { String(describing: object) }
+    func pageFrame(for object: Any) -> CGRect { pageFrame }
+    func makePage(for identifier: String) -> HostedPage {
         let photo = GalleryPageController.makePager().view
-        let magnify = GMagnifyView(photo, contentSize: frame.size, progressContext: nil, navigation: nil, fillFrame: { _ in frame }, prevAction: {}, nextAction: {}, hasPrev: { false }, hasNext: { false }, dismiss: {})
-        return (pageController as! GalleryPager).makePage(magnify)
+        return GMagnifyView(photo, contentSize: pageFrame.size, progressContext: nil, navigation: nil, fillFrame: { [pageFrame] _ in pageFrame }, prevAction: {}, nextAction: {}, hasPrev: { false }, hasNext: { false }, dismiss: {})
     }
-    func pageController(_ pageController: NSPageController, prepare viewController: NSViewController, with object: Any?) {}
+    func prepare(_ page: HostedPage, for object: Any) { if let id = object as? Int { prepared.append(id) } }
+    func pageTransitionBegan() {}
+    func pageSelectionChanged(to index: Int) {}
+    func pageTransitionEnded() {}
 
     func testOpeningSecondHistoryPhotoHasAMountedGalleryPage() {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: .borderless, backing: .buffered, defer: false)
-        let pager = GalleryPager()
-        pager.view = GalleryPageController.makePager().view
-        window.contentView = pager.view
-        pager.delegate = self
-        pager.transitionStyle = .horizontalStrip
+        let window = NSWindow(contentRect: pageFrame, styleMask: .borderless, backing: .buffered, defer: false)
+        let pager = HostedPageStrip()
+        let slot = GalleryPageController.makePager()
+        slot.view.frame = pageFrame
+        window.contentView = slot.view
+        pager.install(in: slot, source: self, cacheLimit: 10)
         pager.arrangedObjects = [2, 3, 4]
         pager.completeTransition()
         pager.selectedIndex = 1
         pager.completeTransition()
-        XCTAssertTrue(pager.selectedMagnifyView?.view.window === window)
+        XCTAssertTrue(prepared.contains(3))
+        XCTAssertTrue((pager.selectedPage as? GMagnifyView)?.view.window === window)
     }
 
     func testGalleryChromeReadsLoomMetrics() {

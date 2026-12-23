@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit; import FoundationUtils; import Colors
 import LoomUI
 import RangeSet
@@ -41,10 +41,26 @@ struct SVideoInteractions {
     let hideCursor: () -> Void
 }
 
-public class SVideoView: NSView {
-    public var initialedSize: NSSize = NSZeroSize
-    private var playerVisualFrame: NSRect = .zero
-    public private(set) var mediaPlayer: (NSView & UniversalVideoContentView)
+struct GalleryVideoRotation {
+    var degrees: CGFloat = 0
+    var preview: (LoomPixelImage) -> LoomPixelImage = { $0 }
+    var isQuarterTurn: Bool { abs(degrees) == 90 }
+
+    func frames(in size: CGSize, initial: CGSize) -> (player: CGRect, visual: CGRect) {
+        guard isQuarterTurn else { return (size.bounds, size.bounds) }
+        let video = initial == .zero ? size : initial
+        let visual = CGSize(width: video.height, height: video.width).aspectFitted(size)
+        func centered(_ w: CGFloat, _ h: CGFloat) -> CGRect {
+            CGRect(x: floor((size.width - w) / 2), y: floor((size.height - h) / 2), width: w, height: h)
+        }
+        return (centered(visual.height, visual.width), centered(visual.width, visual.height))
+    }
+}
+
+public class SVideoView: View {
+    public var initialedSize: CGSize = .zero
+    private var playerVisualFrame: CGRect = .zero
+    public private(set) var mediaPlayer: View & UniversalVideoContentView
     private var overlayPreview: LoomPresentationHost?
     private var frameStepOverlay: LoomPresentationHost?
     weak var messageCaption: GalleryCaptionPanel?
@@ -52,25 +68,10 @@ public class SVideoView: NSView {
     private var overlayController: LoomScreenHost?
     private var controlsMouseTracking = false
 
-    private func rotatedPreviewImage(_ image: CGImage) -> CGImage {
-        rotation.flatMap { LoomImageTransform.undoOrientation($0, of: image) } ?? image
-    }
-
-    public var rotation: CGImagePropertyOrientation? {
-        didSet { if oldValue != rotation { updateLayout(size: frame.size, transition: .immediate) } }
-    }
-
-    var interactions: SVideoInteractions? {
-        didSet { videoPlayback?.interactions = interactions }
-    }
-
-    public var isStreamable = true {
-        didSet { videoPlayback?.setIsStreamable(isStreamable) }
-    }
-
-    public var isControlsLimited = false {
-        didSet { videoPlayback?.setIsControlsLimited(isControlsLimited) }
-    }
+    var rotation = GalleryVideoRotation() { didSet { updateLayout(size: frame.size, transition: .immediate) } }
+    var interactions: SVideoInteractions? { didSet { videoPlayback?.interactions = interactions } }
+    public var isStreamable = true { didSet { videoPlayback?.setIsStreamable(isStreamable) } }
+    public var isControlsLimited = false { didSet { videoPlayback?.setIsControlsLimited(isControlsLimited) } }
 
     public var status: MediaPlayerStatus? = nil {
         didSet {
@@ -89,12 +90,10 @@ public class SVideoView: NSView {
         didSet { videoPlayback?.setBufferingStatus(bufferingStatus) }
     }
 
-    public var insideControls: Bool {
-        window.map { containsControls(at: $0.mouseLocationOutsideOfEventStream) } ?? false
-    }
+    public var insideControls: Bool { hostWindow.map { containsControls(at: $0.pointerLocation) } ?? false }
 
-    func containsControls(at windowPoint: NSPoint) -> Bool {
-        videoPlayback?.insideControls(in: self, at: convert(windowPoint, from: nil)) ?? false
+    func containsControls(at windowPoint: CGPoint) -> Bool {
+        videoPlayback?.insideControls(in: self, at: point(windowPoint, fromHost: nil)) ?? false
     }
 
     func trackControlsMouse(_ event: PlatformInputEvent) -> Bool {
@@ -122,12 +121,10 @@ public class SVideoView: NSView {
     public var mouseDownIncontrols: Bool { videoPlayback?.isScrubbing ?? false }
     public override var mouseDownCanMoveWindow: Bool { true }
     public override var isOpaque: Bool { true }
-    public override var isFlipped: Bool { true }
-
-    public override init(frame frameRect: NSRect) { fatalError("init(frame:) has not been implemented") }
+    public required init(frame frameRect: CGRect) { fatalError("init(frame:) has not been implemented") }
     public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    public init(frame frameRect: NSRect, mediaPlayer: (NSView & UniversalVideoContentView), context: (any AccountContextProtocol)? = nil) {
+    public init(frame frameRect: CGRect, mediaPlayer: View & UniversalVideoContentView, context: (any AccountContextProtocol)? = nil) {
         self.mediaPlayer = mediaPlayer
         let playback = context.map { GalleryVideoPlayback(context: $0) }
         self.videoPlayback = playback
@@ -156,7 +153,7 @@ public class SVideoView: NSView {
         }
     }
 
-    func replace(mediaPlayer: (NSView & UniversalVideoContentView)) {
+    func replace(mediaPlayer: View & UniversalVideoContentView) {
         let previous = self.mediaPlayer
         guard previous !== mediaPlayer else { return }
         hideFrameStepOverlay()
@@ -170,9 +167,9 @@ public class SVideoView: NSView {
         updateLayout(size: frame.size, transition: .immediate)
     }
 
-    public override func setFrameSize(_ newSize: NSSize) {
+    public override func setFrameSize(_ newSize: CGSize) {
         super.setFrameSize(newSize)
-        if initialedSize == NSZeroSize { initialedSize = newSize }
+        if initialedSize == .zero { initialedSize = newSize }
     }
 
     public override func layout() {
@@ -180,24 +177,17 @@ public class SVideoView: NSView {
         updateLayout(size: frame.size, transition: .immediate)
     }
 
-    public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        let isQuarterTurn = rotation?.isQuarterTurn == true
-        var visualSize = size
-        if isQuarterTurn {
-            let videoSize = initialedSize == NSZeroSize ? size : initialedSize
-            visualSize = NSMakeSize(videoSize.height, videoSize.width).aspectFitted(size)
-        }
-        let playerSize = isQuarterTurn ? NSMakeSize(visualSize.height, visualSize.width) : visualSize
-        let center = NSMakePoint(size.width / 2, size.height / 2)
+    public func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
+        let frames = rotation.frames(in: size, initial: initialedSize)
         mediaPlayer.frameCenterRotation = 0
-        transition.updateFrame(view: mediaPlayer, frame: NSRect(origin: NSMakePoint(floor(center.x - playerSize.width / 2), floor(center.y - playerSize.height / 2)), size: playerSize))
-        mediaPlayer.updateLayout(size: playerSize, transition: transition)
-        mediaPlayer.frameCenterRotation = rotation?.viewRotationDegrees ?? 0
-        playerVisualFrame = NSRect(origin: NSMakePoint(floor(center.x - visualSize.width / 2), floor(center.y - visualSize.height / 2)), size: visualSize)
+        transition.updateFrame(view: mediaPlayer, frame: frames.player)
+        mediaPlayer.updateLayout(size: frames.player.size, transition: transition)
+        mediaPlayer.frameCenterRotation = rotation.degrees
+        playerVisualFrame = frames.visual
         overlayPreview?.frame = playerVisualFrame
         frameStepOverlay?.frame = playerVisualFrame
         if let overlayView = overlayController?.view {
-            transition.updateFrame(view: overlayView, frame: NSRect(origin: .zero, size: size))
+            transition.updateFrame(view: overlayView, frame: size.bounds)
             (overlayController as? LoomScreenController)?.viewDidResized(size)
         }
         videoPlayback?.setViewportSize(size)
@@ -205,27 +195,16 @@ public class SVideoView: NSView {
 
     func send(_ event: String, _ facts: Value) { videoPlayback?.send(event, facts) }
 
-    public func setMode(_ mode: PictureInPictureControlMode) {
-        videoPlayback?.setPipMode(mode == .pip)
-    }
-
-    public func set(isInPictureInPicture: Bool) {
-        videoPlayback?.setStyle(.isPip, enabled: isInPictureInPicture)
-    }
+    public func setMode(_ mode: PictureInPictureControlMode) { videoPlayback?.setPipMode(mode == .pip) }
+    public func set(isInPictureInPicture: Bool) { videoPlayback?.setStyle(.isPip, enabled: isInPictureInPicture) }
 
     public func set(isInFullScreen: Bool) {
         videoPlayback?.setStyle(.isFullscreen, enabled: isInFullScreen)
         background = isInFullScreen ? .black : .clear
     }
 
-    func set(adMessage: Message?, arguments: SVideoAdsArguments?) {
-        videoPlayback?.setAd(message: adMessage, arguments: arguments)
-    }
-
-    func setCaptionSource(_ file: FileMediaReference?) {
-        videoPlayback?.setCaptionSource(file)
-    }
-
+    func set(adMessage: Message?, arguments: SVideoAdsArguments?) { videoPlayback?.setAd(message: adMessage, arguments: arguments) }
+    func setCaptionSource(_ file: FileMediaReference?) { videoPlayback?.setCaptionSource(file) }
     public func refreshOptions() { videoPlayback?.refreshOptions() }
 
     private func makeMediaOverlay(background: PlatformColor? = nil) -> LoomPresentationHost {
@@ -244,12 +223,12 @@ public class SVideoView: NSView {
 
     public func setCurrentScrubblingState(_ state: MediaPlayerFramePreviewResult?, live: Bool) {
         guard case let .image(image)? = state else { return }
-        let previewImage = rotatedPreviewImage(image)
+        let previewImage = rotation.preview(image)
         if live {
             overlayPreview?.layer?.contents = previewImage
         } else {
             let useFrame = initialedSize == .zero
-            videoPlayback?.updatePreviewFrame(previewImage, size: useFrame ? frame.size : initialedSize, quarterTurn: !useFrame && rotation?.isQuarterTurn == true)
+            videoPlayback?.updatePreviewFrame(previewImage, size: useFrame ? frame.size : initialedSize, quarterTurn: !useFrame && rotation.isQuarterTurn)
         }
     }
 
@@ -262,10 +241,10 @@ public class SVideoView: NSView {
         }
     }
 
-    public func showFrameStepImage(_ image: CGImage) {
+    public func showFrameStepImage(_ image: LoomPixelImage) {
         let overlay = frameStepOverlay ?? makeMediaOverlay()
         frameStepOverlay = overlay
-        overlay.layer?.contents = rotatedPreviewImage(image)
+        overlay.layer?.contents = rotation.preview(image)
         overlay.frame = playerVisualFrame
     }
 
