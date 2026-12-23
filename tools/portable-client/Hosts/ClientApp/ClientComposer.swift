@@ -92,11 +92,18 @@ final class ClientComposer: FieldEditing {
             var span = Span(text: source.substring(with: range), face: palette.face(font), ink: ink)
             for (key, flag) in [(TextInputAttributes.italic, 1), (TextInputAttributes.underline, 2), (TextInputAttributes.strikethrough, 4)] as [(NSAttributedString.Key, UInt32)] where attributes[key] != nil { span.flags |= flag }
             if attributes[TextInputAttributes.textUrl] != nil || attributes[TextInputAttributes.textMention] != nil || attributes[TextInputAttributes.formattedDate] != nil { span.ink = accent }
-            if attributes[TextInputAttributes.quote] != nil { span.background = accent.faded(0.12) }
-            if attributes[TextInputAttributes.spoiler] != nil { span.background = ink.faded(0.15) }
             spans.append(span)
         }
         return spans
+    }
+
+    func shades(_ ink: Ink, _ palette: Palette) -> [(range: Range<Int>, ink: Ink)] {
+        let shown = editor.attributedString(), whole = NSRange(location: 0, length: shown.length)
+        var shades: [(Range<Int>, Ink)] = []
+        for (key, shade) in [(TextInputAttributes.quote, palette.ink(.token("accent"), "accent").faded(0.12)), (TextInputAttributes.spoiler, ink.faded(0.15))] {
+            shown.enumerateAttribute(key, in: whole) { value, range, _ in if value != nil { shades.append((range.location..<NSMaxRange(range), shade)) } }
+        }
+        return shades
     }
 }
 
