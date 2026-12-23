@@ -1,4 +1,3 @@
-import AppKit
 import InputDataUI
 import LoomCompiler
 import LoomCore

@@ -28,6 +28,15 @@ final class DateExtractionTests: XCTestCase {
         }
     }
 
+    func testPastTimesAreNotFutureDates() {
+        for text in ["I left 5 minutes ago", "5 min. ago", "1 hour and 5 minutes ago", "1 hour, 5 minutes ago", "ушёл 30 минут назад", "2 дня тому назад", "2 часа, 5 минут назад", "1 ч. 5 мин. назад", "5 хвилин тому", "2 дні та 3 години тому", "vor 2 Stunden", "vor etwa 2 Stunden", "vor 1 Stunde und 5 Minuten", "vor 1 Std. und 5 Min.", "hace unas 2 horas", "il y a environ 3 jours", "5 minuti fa", "2 godziny i 5 minut temu", "2 soat va 5 daqiqa oldin", "2 kun burun"] {
+            XCTAssertTrue(extractDates(from: text, referenceDate: referenceDate).allSatisfy { if case .relative = $0.format { return false } else { return true } }, text)
+        }
+        for (text, expected) in [("Give me 2 hours. 5 minutes ago I was still busy", "2 hours"), ("ETA 20 min\n5 min ago I left home", "20 min"), ("буду 20 минут. 5 минут назад вышел", "20 минут"), ("vor 5 Minuten 20 Minuten Pause", "20 Minuten"), ("дам 5 минут тому парню", "5 минут"), ("зачекай 5 хвилин тому що я зайнятий", "5 хвилин"), ("brb 5 min, 1 hour ago I promised", "5 min"), ("перезвоню 5 мин. 2 часа назад был занят", "5 мин"), ("komm vor 18 Uhr 10 Minuten reichen", "10 Minuten"), ("5 minutes ago, back in 2 hours", "in 2 hours"), ("5 minutes, not long ago", "5 minutes")] {
+            XCTAssertEqual(matched(text), [expected], text)
+        }
+    }
+
     func testDimensionLabelsAreNotDayCounts() {
         XCTAssertTrue(matched("2D animation in 3D.").isEmpty)
         XCTAssertEqual(matched("💡 Скинь 3D-модель через 5 минут"), ["через 5 минут"])
