@@ -12,6 +12,8 @@ on:
       - 'packages/MediaRecorder/**'
       - 'packages/Svg/**'
       - 'packages/SwiftMath/**'
+      - 'packages/ImageDecodePortable/**'
+      - 'packages/LottiePlayer/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
       - 'packages/LoomStore/**'

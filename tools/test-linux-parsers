@@ -51,6 +51,8 @@ SUITES = [
     {"package": "MediaRecorder", "suite": "MediaRecorderTests", "submodules": []},
     {"package": "Svg", "suite": "SvgPlaybackTests", "submodules": []},
     {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": []},
+    {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": []},
+    {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "submodules": []},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "submodules": []},
 ]
 
