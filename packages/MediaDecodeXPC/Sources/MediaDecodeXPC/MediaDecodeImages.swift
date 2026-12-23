@@ -1,5 +1,6 @@
 import Foundation
 import MediaDecodeTransport
+import PlatformRasterMac
 import PlatformServices
 
 public enum MediaDecodeVideoColor {
@@ -181,11 +182,11 @@ public enum MediaDecodeImages {
             return decoded
         }
         let colorSpace = decoded.colorSpace ?? CGColorSpaceCreateDeviceRGB()
-        guard let target = CGContext(data: nil, width: Int(outputSize.width), height: Int(outputSize.height), bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
-        target.interpolationQuality = .low
-        target.concatenate(imageTransform)
-        target.draw(decoded, in: CGRect(origin: .zero, size: sourceSize))
-        return target.makeImage()
+        return MacRaster.image(width: Int(outputSize.width), height: Int(outputSize.height), space: colorSpace, .bgra) { target in
+            target.interpolationQuality = .low
+            target.concatenate(imageTransform)
+            target.draw(decoded, in: CGRect(origin: .zero, size: sourceSize))
+        }
     }
 
     private static func resampledYUV(_ buffer: CVPixelBuffer, width: Int, height: Int, rotated: Bool) -> CVPixelBuffer? {

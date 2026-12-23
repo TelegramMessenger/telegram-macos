@@ -242,7 +242,7 @@ public struct ChatLoomDrawnRowChrome {
 
     public static func avatarFont(_ size: CGSize) -> LoomFont {
         switch size.width {
-        case 36: return .avatar(.title)
+        case 36, ChatHistoryMetrics.current.avatarSize: return .avatar(.title)
         case ChatHistoryMetrics.inlineAvatarSize: return .avatar(8)
         case 14: return .avatar(6)
         default: return .avatar(size.height / 3 + 3)
@@ -281,24 +281,23 @@ public struct ChatLoomDrawnRowChrome {
     }
 
     public typealias Comments = (widths: [CGFloat], titleSize: CGSize, peers: [Peer], hasUnread: Bool, isLoading: Bool,
-                                 drawBorder: Bool, bubbleMode: Bool, text: String)
+                                 drawBorder: Bool, bubbleMode: Bool, text: String, width: CGFloat)
 
-    public mutating func addComments(_ data: Comments, frame: CGRect) -> Bool {
-        Self.addComments(data, frame: frame, into: &self)
+    public mutating func addComments(_ data: Comments, content: CGRect, rowHeight: CGFloat) -> Bool {
+        addComments(data, ["content": ChatLoomDrawnRecord.rect(content), "height": .double(rowHeight)])
     }
 
-    public mutating func addComments(_ data: Comments, bubble: CGRect, incoming: Bool) -> Bool {
-        let height = ChatHistoryMetrics.channelCommentsBubbleHeight
-        let frame = CGRect(x: bubble.minX, y: bubble.maxY - height, width: bubble.width, height: height)
-        let tail = ChatCompactRowGeometry.additionInset
-        return Self.addComments(data, frame: frame, bodyInset: (incoming ? tail : 0, incoming ? 0 : tail), into: &self)
+    public mutating func addComments(_ data: Comments, bubble: CGRect, leading: Bool) -> Bool {
+        addComments(data, ["bubble": ChatLoomDrawnRecord.rect(bubble), "leading": .bool(leading)])
     }
 
-    public static func addComments(_ data: Comments, frame: CGRect, bodyInset: (leading: CGFloat, trailing: CGFloat) = (0, 0), into chrome: inout Self) -> Bool {
-        guard valid(frame) else { return false }
-        chrome.comments = CommentsFooter(frame: frame, bodyInset: bodyInset, data: data, icon: theme.icons[.channel_comments_bubble],
-                                         arrow: theme.icons[.channel_comments_bubble_next])
-        chrome.families.insert(.comments)
+    private mutating func addComments(_ data: Comments, _ place: LoomRecord) -> Bool {
+        let bar = CGSize(width: data.width, height: ChatHistoryMetrics.channelCommentsBubbleHeight)
+        guard let plan = ChatHistoryStatus.plan("commentsBar", .record(place.merging(["bar": ChatHistoryStatus.size(bar)]))), let frame = ChatHistoryStatus.rect(plan["frame"]), Self.valid(frame),
+              let leading = plan["leading"]?.asFiniteDouble, let trailing = plan["trailing"]?.asFiniteDouble else { return false }
+        comments = CommentsFooter(frame: frame, bodyInset: (leading, trailing), data: data, icon: theme.icons[.channel_comments_bubble],
+                                  arrow: theme.icons[.channel_comments_bubble_next])
+        families.insert(.comments)
         return true
     }
 

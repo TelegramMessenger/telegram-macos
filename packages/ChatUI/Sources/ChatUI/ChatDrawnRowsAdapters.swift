@@ -307,7 +307,7 @@ extension ChatLoomHistoryListHost: ChatSelectTextDrawnSource {
     }
 
     func selectionChatRow(at row: Int) -> ChatSelectTextRow? {
-        guard let item = model.optionalItem(at: row), list.interaction?.native != nil, let root = list.loomView,
+        guard let item = model.optionalItem(at: row), list.interaction.native != nil, let root = list.loomView,
               let target = list.drawnTarget(for: item) else { return nil }
         return ChatLoomDrawnSelectRow(target: target, root: root, host: list)
     }
@@ -324,7 +324,7 @@ extension ChatLoomHistoryListHost: ChatSelectTextDrawnSource {
 
 extension ChatLoomHistoryList {
     func selectionDrawnText(for item: HostedRowItem) -> (sources: ChatTextSelectionSources, header: ChatSelectionCopyHeader?)? {
-        guard let native = interaction?.native, rowView(for: item) == nil, let target = drawnTarget(for: item) else { return nil }
+        guard let native = interaction.native, let target = drawnTarget(for: item) else { return nil }
         let texts = native.textSelections(for: target)
         guard !texts.isEmpty else { return nil }
         let header = target.item.message.map {

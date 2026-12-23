@@ -3,14 +3,16 @@ import Foundation
 public struct DesktopLinkHandler {
     private let executable: String
     private let installedDesktopFile: String?
+    private let menuIcon: String?
     private let files = FileManager.default
     var environment = ProcessInfo.processInfo.environment
     var home = NSHomeDirectory()
     var flatpakInfo = "/.flatpak-info"
 
-    public init(executable: String, installedDesktopFile: String? = nil) {
+    public init(executable: String, installedDesktopFile: String? = nil, menuIcon: String? = nil) {
         self.executable = executable
         self.installedDesktopFile = installedDesktopFile
+        self.menuIcon = menuIcon
     }
 
     func register(scheme: String) {
@@ -31,14 +33,15 @@ public struct DesktopLinkHandler {
     }
 
     private func writeDesktopFile(_ id: String, type: String) -> String? {
-        guard executable.hasPrefix("/"), !executable.unicodeScalars.contains(where: { $0 == "=" || $0.value < 32 || $0.value == 127 }) else { return nil }
+        guard Self.isPath(executable), !executable.contains("=") else { return nil }
+        let menu = menuIcon.flatMap { Self.isPath($0) ? "Icon=\(Self.escaped($0, ["\\": #"\\"#]))\nCategories=Network;InstantMessaging;\nStartupWMClass=telegram" : nil }
         let entry = Data("""
         [Desktop Entry]
         Type=Application
         Name=Telegram
         Exec=\(command) %u
-        TryExec=\(escaped(["\\": #"\\"#]))
-        NoDisplay=true
+        TryExec=\(Self.escaped(executable, ["\\": #"\\"#]))
+        \(menu ?? "NoDisplay=true")
         MimeType=\(type);
 
         """.utf8)
@@ -48,12 +51,16 @@ public struct DesktopLinkHandler {
 
     private var command: String {
         func has(_ characters: String) -> Bool { executable.rangeOfCharacter(from: CharacterSet(charactersIn: characters)) != nil }
-        let argument = escaped(["%": "%%", "\\": #"\\\\"#, "\"": #"\\""#, "`": #"\\`"#, "$": #"\\$"#])
+        let argument = Self.escaped(executable, ["%": "%%", "\\": #"\\\\"#, "\"": #"\\""#, "`": #"\\`"#, "$": #"\\$"#])
         return (has("%") ? "env " : "") + (has(" \"'\\><~|&;$*?#()`") ? "\"\(argument)\"" : argument)
     }
 
-    private func escaped(_ replacements: [Unicode.Scalar: String]) -> String {
-        executable.unicodeScalars.map { replacements[$0] ?? String($0) }.joined()
+    private static func isPath(_ text: String) -> Bool {
+        text.hasPrefix("/") && !text.unicodeScalars.contains { $0.value < 32 || $0.value == 127 }
+    }
+
+    private static func escaped(_ text: String, _ replacements: [Unicode.Scalar: String]) -> String {
+        text.unicodeScalars.map { replacements[$0] ?? String($0) }.joined()
     }
 
     private func directory(_ variable: String, fallback: String) -> String {

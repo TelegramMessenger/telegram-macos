@@ -1,0 +1,37 @@
+import "./chat.history.media-layout.loom"
+
+let keyHeight = 34
+let keyGap = 2
+let keyCorner = 5
+let keyTail = 6
+
+func commentsBar(f) = f.content == nil
+    ? ["frame": mediaRect(f.bubble.x, f.bubble.y + f.bubble.h - f.bar[1], f.bubble.w, f.bar[1]), "leading": f.leading ? keyTail : 0, "trailing": f.leading ? 0 : keyTail]
+    : ["frame": mediaRect(f.content.x, f.height - 2 - f.bar[1], max(f.content.w, f.bar[0] + 10), f.bar[1]), "leading": 0, "trailing": 0]
+
+func keyboardHeight(rows) = rows * keyHeight + (rows - 1) * keyGap
+func keyWidth(f, buttons) = floor((f.width - keyGap * (buttons - 1)) / buttons * f.scale) / f.scale
+
+func keyboardOrigin(f) {
+    let bottom = reduce(f.above, f.box.y + f.box.h, (y, r) => r == nil ? y : max(y, r.y + r.h))
+    return [f.box.x + (f.list || !f.leading ? 0 : keyTail), bottom + f.gap]
+}
+
+func keyFrame(f, key, frame, outer) = [
+    "frame": frame, "leading": outer[0] ? 12 : keyCorner, "trailing": outer[1] ? 12 : keyCorner,
+    "text": [round((frame.w - key.text[0]) / 2), round((frame.h - key.text[1]) / 2)],
+    "icon": key.icon == nil ? nil : mediaRect(frame.w - key.icon[0] - 5, 5, key.icon[0], key.icon[1])
+]
+
+func keyboardRow(f, origin, keys, row) {
+    let step = keyWidth(f, count(keys)) + keyGap
+    let outer = !f.list && row == count(f.rows) - 1
+    return map(keys, (key, i) => keyFrame(f, key,
+        mediaRect(origin[0] + i * step, origin[1] + row * (keyHeight + keyGap), i == count(keys) - 1 ? f.width - i * step : step - keyGap, keyHeight),
+        [outer && i == 0, outer && i == count(keys) - 1]))
+}
+
+func keyboardFrames(f) {
+    let origin = keyboardOrigin(f)
+    return map(f.rows, (keys, row) => keyboardRow(f, origin, keys, row))
+}

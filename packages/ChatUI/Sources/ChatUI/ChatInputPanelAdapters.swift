@@ -38,7 +38,7 @@ private let installChatInputPanelHooksOnce: Void = {
     hooks.processPasteboard = { InputPasteboardParser.proccess(pasteboard: $0, chatInteraction: $1, window: $2) }
     hooks.pasteboardRichText = InputPasteboardParser.richText
     hooks.launchVoiceSendFlight = { $0.voiceSendFlight?.launch(from: $1) ?? false }
-    hooks.isRecordingNavigationHit = ChatScreenChromeHost.isRecordingNavigationHit(in:at:)
+    hooks.isRecordingNavigationHit = ChatScreenLoomHost.isRecordingNavigationHit(in:at:)
     ChatInputPanelHooks.shared = hooks
 }()
 

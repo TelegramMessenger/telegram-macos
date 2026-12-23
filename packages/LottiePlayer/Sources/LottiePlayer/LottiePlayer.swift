@@ -9,7 +9,7 @@ import LoomAppKit; import Colors; import FoundationUtils
 import TelegramCore
 import MediaDecodeXPC
 
-public protocol LottieRendererBridge: NSObject {
+public protocol LottieRendererBridge: AnyObject {
     var hasTerminalFailure: Bool { get }
     var terminalFailureCheck: () -> Bool { get }
     func renderFrameIfPossible(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32) -> Bool

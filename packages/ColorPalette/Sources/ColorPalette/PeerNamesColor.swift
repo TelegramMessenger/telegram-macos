@@ -119,39 +119,11 @@ public class PeerNameColors: ValueEquatable {
     
     
     public func isValueEqual(to rhs: PeerNameColors) -> Bool {
-    
-    
-        let lhs = self
-        if lhs.colors != rhs.colors {
-            return false
-        }
-        if lhs.darkColors != rhs.darkColors {
-            return false
-        }
-        if lhs.displayOrder != rhs.displayOrder {
-            return false
-        }
-        if lhs.profileColors != rhs.profileColors {
-            return false
-        }
-        if lhs.profileDarkColors != rhs.profileDarkColors {
-            return false
-        }
-        if lhs.profilePaletteColors != rhs.profilePaletteColors {
-            return false
-        }
-        if lhs.profilePaletteDarkColors != rhs.profilePaletteDarkColors {
-            return false
-        }
-        if lhs.profileStoryColors != rhs.profileStoryColors {
-            return false
-        }
-        if lhs.profileStoryDarkColors != rhs.profileStoryDarkColors {
-            return false
-        }
-        if lhs.profileDisplayOrder != rhs.profileDisplayOrder {
-            return false
-        }
-        return true
+        colors == rhs.colors && darkColors == rhs.darkColors && displayOrder == rhs.displayOrder
+            && profileColors == rhs.profileColors && profileDarkColors == rhs.profileDarkColors
+            && profilePaletteColors == rhs.profilePaletteColors && profilePaletteDarkColors == rhs.profilePaletteDarkColors
+            && profileStoryColors == rhs.profileStoryColors && profileStoryDarkColors == rhs.profileStoryDarkColors
+            && profileDisplayOrder == rhs.profileDisplayOrder && nameColorsChannelMinRequiredBoostLevel == rhs.nameColorsChannelMinRequiredBoostLevel
+            && nameColorsGroupMinRequiredBoostLevel == rhs.nameColorsGroupMinRequiredBoostLevel
     }
 }

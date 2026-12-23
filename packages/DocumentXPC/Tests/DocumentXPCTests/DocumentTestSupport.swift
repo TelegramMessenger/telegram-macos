@@ -1,5 +1,8 @@
 import XCTest
 import AppKit
+import BoundedMemory
+import IOSurface
+import PlatformRasterMac
 import SQLite3
 @testable import DocumentXPC
 @testable import DocumentServer
@@ -141,9 +144,11 @@ extension XCTestCase {
     }
 
     func normalizeRGBA(_ image: CGImage, space: CGColorSpace = CGColorSpaceCreateDeviceRGB(), bitmapInfo: UInt32 = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) throws -> Data {
-        try XCTUnwrap(DocumentPixelBytes.render(prefix: Data(), width: image.width, height: image.height, space: space, bitmapInfo: bitmapInfo) { context in
-            context.setBlendMode(.copy); context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height)); return true
-        })
+        try XCTUnwrap(image.bytes(in: space, MacRasterLayout(bits: 8, info: bitmapInfo), limit: DocumentLimits.maximumPixelBytes))
+    }
+
+    func bitmap(_ surface: IOSurface) throws -> CGContext {
+        try XCTUnwrap(SurfaceBytes.context(surface, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: DocumentLimits.layout(of: surface).info))
     }
 
     @discardableResult

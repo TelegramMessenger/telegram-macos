@@ -3,7 +3,6 @@ meta minimumHeight = 1
 meta heightStep = 1
 meta initialWidth = 100
 meta initialHeight = 100
-meta prewarmDelay = 0.5
 meta createMargin = 0
 meta keepMargin = 240
 
@@ -32,12 +31,12 @@ func rowSignalDirective(bits) =
     publicationFlag(bits, 1) ? 1 : publicationFlag(bits, 2) ? 5 : publicationFlag(bits, 4) ? 6 : 8
 
 func clearsNow(bits) =
-    !publicationFlag(bits, 1) && publicationFlag(bits, 2) && publicationFlag(bits, 4)
+    !publicationFlag(bits, 1) && publicationFlag(bits, 2)
 
 state selectionReads = map(range(8), bits => observesSelection(bits))
 state selectionDirectives = map(range(18), code => selectionDirective(code))
 state publicationDirectives = map(range(32), bits => publicationDirective(bits))
 state rowSignalDirectives = map(range(8), bits => rowSignalDirective(bits))
-state clearDirectives = map(range(8), bits => clearsNow(bits))
+state clearDirectives = map(range(4), bits => clearsNow(bits))
 
 Spacer()

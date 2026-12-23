@@ -1,19 +1,19 @@
+import "telegram:bubble"
+
 func textRect(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
 
 func textColumn(f) {
     let m = f.m
-    let wide = !f.list && m.historyWideWidth > 0 && f.width >= m.historyWideWidth
-    let lead = f.incoming || wide
-    let forum = f.vertical && (lead || f.list) ? 89 : 0
-    let avatar = f.list ? (f.avatarColumn ? 46 : 0) : f.avatar + (wide ? f.wideAvatar : 0)
-    let left = m.historyInset + avatar + forum
-    let inner = m.bubblePadding * 2 + 6
+    let side = f.list ? ["leading": f.incoming, "left": m.historyInset + (f.avatarColumn ? 46 : 0)]
+        : bubbleSide(m, f.width, f.incoming, f.avatar, f.wideAvatar)
+    let left = side.left + (f.vertical && (side.leading || f.list) ? 89 : 0)
+    let inner = bubbleInner(f.padding ?? m.bubblePadding)
     let space = f.width - left - inner - 56 - 35 * f.buttons
-    let trailing = f.vertical && !lead ? 80 : 0
+    let trailing = f.vertical && !side.leading ? 80 : 0
     let full = f.list ? min(800, f.width) - left - (f.date ?? f.right) - 44 - f.forward - f.after
         : min(space - f.forward, m.bubbleMaxWidth) - trailing - f.after
     let page = !f.list && f.webpage ? min(min(space, m.bubbleMaxWidth) - trailing, 340) : nil
-    return ["lead": lead, "left": left, "forum": forum, "inner": inner, "top": f.list ? 6 : m.rowTopOffset,
+    return ["leading": side.leading, "left": left, "inner": inner, "top": f.list ? 6 : m.rowTopOffset,
             "block": page == nil ? full : page - f.forward - f.after, "available": full, "page": page ?? 0,
             "preview": f.list ? full : min(full, 340)]
 }
@@ -49,13 +49,15 @@ func textRow(f, column, body, reply, replyInset) {
     let y = (f.tight && !f.list && top == column.top ? m.rowTightTop : top) + (f.above && !f.list ? 2 : 0)
     let extras = (f.reactions ? f.reactions[1] + 7 : 0) + (f.fact ? f.fact[1] + 7 : 0)
     let h = max(f.stamp[1] + 8, body.h + column.top + y + body.extra + f.delta + author + extras) + f.comments + f.bottom
-    let x = f.centered ? round((f.width - (width + m.centeredThreadTailInset)) / 2)
-        : column.lead ? column.left : f.width - width - m.historyInset - column.forum
+    let x = bubbleX(m, f.width, column, width, f.centered)
     let bubble = textRect(x, 2, width, h - 4 - f.bottom)
-    let contentX = f.list ? column.left + f.forward : x + m.bubblePadding + (column.lead ? 6 : 0)
-    let stampX = f.list ? f.width - (f.selecting ? 44 : 12) : x + width - m.bubblePadding - (column.lead ? 0 : 6)
+    let contentX = f.list ? column.left + f.forward : bubbleContentX(x, column, m.bubblePadding)
+    let stampX = f.list ? f.width - (f.selecting ? 44 : 12) - f.stamp[0] : bubbleStampX(x, width, column, f.stamp[0], m.bubblePadding)
     let stampY = f.list ? column.top : bubble.y + bubble.h - f.stamp[1] - m.timestampBottomInset - f.comments
+    let under = y + body.h + 7
     return ["height": h, "bubble": bubble, "content": textRect(contentX, y, body.w, body.h),
-            "stamp": textRect(stampX - f.stamp[0], stampY, f.stamp[0], f.stamp[1]),
+            "fact": f.fact ? textRect(contentX, under, f.fact[0], f.fact[1]) : nil,
+            "reactions": f.reactions ? textRect(contentX, under + (f.fact ? f.fact[1] + 7 : 0), f.reactions[0], f.reactions[1]) : nil,
+            "stamp": textRect(stampX, stampY, f.stamp[0], f.stamp[1]),
             "header": header - author, "badge": f.badge ? textRect(f.list ? column.left : contentX, column.top + f.header, f.badge[0], f.badge[1]) : nil]
 }

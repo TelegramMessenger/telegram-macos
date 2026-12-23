@@ -6,7 +6,9 @@ import Postbox
 import TelegramCore
 import InAppSettings
 import Localization
+#if canImport(libphonenumber)
 import libphonenumber
+#endif
 import SpeechNative
 
 public enum SpeechModelState: Equatable {
@@ -382,8 +384,7 @@ public final class SpeechModels: @unchecked Sendable {
         if !autoDetect {
             return queue.sync { routing.starting(candidates: preferences.languages, fallback: allowFallback) }
         }
-        let engine = TelegramEngine(account: account)
-        async let chat = first(engine.messages.getTranscriptionLanguages(peerId: peerId), fallback: [], seconds: 1.5)
+        async let chat = first(Self.chatLanguages(account, peerId), fallback: [], seconds: 1.5)
         async let phone = first(account.postbox.transaction { ($0.getPeer(account.peerId) as? TelegramUser)?.phone }, fallback: nil, seconds: 1.5)
         let keyboards: [String] = await withCheckedContinuation { continuation in
             let keyboardLanguages = queue.sync { self.keyboardLanguages }
@@ -1060,7 +1061,16 @@ public final class SpeechModels: @unchecked Sendable {
         return "\(account.peerId.toInt64())-\(account.testingEnvironment)"
     }
 
+    private static func chatLanguages(_ account: Account, _ peerId: PeerId?) -> Signal<[String], NoError> {
+        #if os(macOS)
+        return TelegramEngine(account: account).messages.getTranscriptionLanguages(peerId: peerId)
+        #else
+        return .single([])
+        #endif
+    }
+
     private static func phoneLanguages(_ phone: String?) -> [String] {
+        #if canImport(libphonenumber)
         guard let phone = phone, !phone.isEmpty else { return [] }
         let util = NBPhoneNumberUtil()
         guard let number = try? util.parse("+" + phone, defaultRegion: nil),
@@ -1069,6 +1079,9 @@ public final class SpeechModels: @unchecked Sendable {
             let locale = Locale(identifier: identifier)
             return locale.regionCode == country ? locale.languageCode : nil
         }
+        #else
+        return []
+        #endif
     }
 
     @available(macOS 10.15, *)

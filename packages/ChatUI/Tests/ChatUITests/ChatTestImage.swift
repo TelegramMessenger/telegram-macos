@@ -1,12 +1,11 @@
-import CoreGraphics
+import Foundation
+import PlatformMac
+import PlatformServices
 import XCTest
 
 func makeChatTestImage(_ size: CGSize, gray: CGFloat? = nil, alpha: CGFloat = 1) throws -> CGImage {
-    let bitmap = try XCTUnwrap(CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
-                                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    if let gray {
-        bitmap.setFillColor(CGColor(gray: gray, alpha: alpha))
-        bitmap.fill(CGRect(origin: .zero, size: size))
-    }
-    return try XCTUnwrap(bitmap.makeImage())
+    let width = Int(size.width), height = Int(size.height), level = UInt8(((gray ?? 0) * alpha * 255).rounded())
+    let pixel = gray == nil ? [0, 0, 0, 0] : [level, level, level, UInt8((alpha * 255).rounded())]
+    let pixels = PlatformPixels(premultipliedRGBA: Data((0 ..< width * height).flatMap { _ in pixel }))
+    return try XCTUnwrap(PlatformImage(width: width, height: height, pixels: pixels)?.cgImage)
 }

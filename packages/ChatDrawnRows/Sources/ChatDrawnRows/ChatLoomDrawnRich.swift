@@ -196,7 +196,6 @@ public struct ChatLoomDrawnChrome {
     public let content: CGRect
     public let stamp: CGRect
     public let time: ChatLoomTextBubble.Text?
-    public let edit: ChatLoomTextBubble.Text?
     public let state: ChatLoomTextBubble.Check?
     public let read: ChatLoomTextBubble.Check?
     public var fillMode: String
@@ -281,7 +280,7 @@ public struct ChatLoomDrawnChrome {
             texts.append(ChatLoomDrawnText(frame: stamp, layout: time.layout, role: .time, selectable: false))
         }
         extras.texts = texts
-        return ChatLoomTextBubble(backdrop: backdrop ?? self.backdrop, body: body, time: time, edit: edit, state: state, read: read,
+        return ChatLoomTextBubble(backdrop: backdrop ?? self.backdrop, body: body, time: time, state: state, read: read,
                                   fillMode: fillMode, extras: extras, families: families, chrome: rowChrome)
     }
 
@@ -294,7 +293,6 @@ public struct ChatLoomDrawnChrome {
         content: CGRect,
         stamp: CGRect,
         time: ChatLoomTextBubble.Text?,
-        edit: ChatLoomTextBubble.Text?,
         state: ChatLoomTextBubble.Check?,
         read: ChatLoomTextBubble.Check?,
         fillMode: String,
@@ -306,7 +304,6 @@ public struct ChatLoomDrawnChrome {
         self.content = content
         self.stamp = stamp
         self.time = time
-        self.edit = edit
         self.state = state
         self.read = read
         self.fillMode = fillMode

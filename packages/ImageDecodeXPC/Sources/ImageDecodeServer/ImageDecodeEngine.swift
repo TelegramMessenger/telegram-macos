@@ -7,6 +7,7 @@ import Svg
 import ImageDecodeTransport
 import BoundedInflateNative
 import BoundedMemory
+import PlatformRasterMac
 import ImageDecodeTransportNative
 import PlatformServices
 
@@ -444,12 +445,13 @@ public enum ImageDecodeEngine {
         let rowBytes = ImageDecodeLimits.bytesPerRow(width: rasterWidth, bytesPerPixel: colorSpace.bytesPerPixel)
         try workingSet.reserve(rowBytes * rasterHeight * 2 + outputBytes(width: width, height: height, maximum: maximum, bytesPerPixel: colorSpace.bytesPerPixel))
         try resources.reserve(page: page)
-        guard let context = CGContext(data: nil, width: rasterWidth, height: rasterHeight, bitsPerComponent: colorSpace.bitsPerComponent, bytesPerRow: rowBytes, space: colorSpace.colorSpace, bitmapInfo: colorSpace.bitmapInfo) else { return nil }
-        let bounds = CGRect(x: 0, y: 0, width: rasterWidth, height: rasterHeight)
-        context.clear(bounds)
-        context.concatenate(page.getDrawingTransform(.cropBox, rect: bounds, rotate: 0, preserveAspectRatio: true))
-        context.drawPDFPage(page)
-        guard let image = context.makeImage() else { return nil }
+        let image = MacRaster.image(width: rasterWidth, height: rasterHeight, space: colorSpace.colorSpace, MacRasterLayout(bits: colorSpace.bitsPerComponent, info: colorSpace.bitmapInfo), bytesPerRow: rowBytes) { context in
+            let bounds = CGRect(x: 0, y: 0, width: rasterWidth, height: rasterHeight)
+            context.clear(bounds)
+            context.concatenate(page.getDrawingTransform(.cropBox, rect: bounds, rotate: 0, preserveAspectRatio: true))
+            context.drawPDFPage(page)
+        }
+        guard let image else { return nil }
         return try render(image, options: options, metadata: metadata, retainOutput: retainOutput)
     }
 
@@ -599,7 +601,7 @@ public enum ImageDecodeEngine {
                 context.interpolationQuality = .high
                 context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
                 guard let converter else { return true }
-                return ImageDecodeDisplayConversion.convert(converter, context: context)
+                return ImageDecodeConvertBitmapContextInPlace(converter, context)
             }
             if let conversion, draw(drawSpace, convertingWith: conversion) {
                 return (surface, nil, width, height, surface.bytesPerRow)
@@ -616,7 +618,7 @@ public enum ImageDecodeEngine {
                 context.interpolationQuality = .high
                 context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
                 guard let converter else { return true }
-                return ImageDecodeDisplayConversion.convert(converter, context: context)
+                return ImageDecodeConvertBitmapContextInPlace(converter, context)
             }
         }
         guard let pixels = conversion.flatMap({ render(drawSpace, convertingWith: $0) }) ?? render(colorSpace, convertingWith: nil), pixels.count == rowBytes * height else { return nil }
@@ -653,9 +655,5 @@ enum ImageDecodeDisplayConversion {
             return false
         }
         return space.model == .rgb && space.numberOfComponents == 3 && !CGColorSpaceUsesExtendedRange(space)
-    }
-
-    static func convert(_ converter: CFTypeRef, context: CGContext) -> Bool {
-        ImageDecodeConvertBitmapContextInPlace(converter, context)
     }
 }

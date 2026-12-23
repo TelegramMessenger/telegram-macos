@@ -287,6 +287,16 @@ class SaveTests(FolderTests):
                 self.assertTrue(list(files.hunks(section)))
 
 
+class IconTests(unittest.TestCase):
+    def test_every_icon_has_a_drawing(self):
+        self.assertEqual([icon["file"] for icon in stage.ICONS.values() if not stage.drawing(icon["file"]).is_file()], [])
+
+    def test_the_newest_messages_button_has_its_arrow(self):
+        icon = stage.ICONS["icon.chatNavigation.scroller"]
+        self.assertEqual(icon["tint"], "palette.text")
+        self.assertIn(b"M9.5 16l9 9 9-9", stage.drawing(icon["file"]).read_bytes())
+
+
 class CredentialTests(unittest.TestCase):
     PUBLIC = 'static var apiId: Int32 {\n Int32(environment("TELEGRAM_API_ID")) ?? 9 }\nstatic var apiHash: String {\n environment("TELEGRAM_API_HASH") }'
 

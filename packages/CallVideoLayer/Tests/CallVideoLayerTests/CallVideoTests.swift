@@ -43,16 +43,14 @@ final class CallVideoTests: XCTestCase {
         XCTAssertEqual(frame.metrics.sourceId, 7)
     }
 
-    func testNativeFrameCanArriveBeforeItsAspect() {
-        let video = CallVideo()
-        var calls = 0
-        video.firstFrameRendered = { calls += 1 }
-        video.notifyFirstFrameIfReady(requiresMetrics: false)
-        video.notifyFirstFrameIfReady(requiresMetrics: false)
-        XCTAssertEqual(calls, 1)
-        XCTAssertNil(callVideoMetrics(displayAspect: .nan))
-        let aspect = nativeCallVideoDisplayAspect(reported: .infinity, fallback: 0.75)
-        XCTAssertEqual(callVideoMetrics(displayAspect: aspect)?.resolution, CGSize(width: 750, height: 1000))
+    func testVerticalMirrorIsAHorizontalMirrorTurnedByHalf() {
+        func metrics(_ quarter: Int, _ mirror: CallVideoFrame.MirrorDirection) -> CallVideo.VideoMetrics {
+            .init(resolution: .zero, rotationAngle: .pi / 2 * Float(quarter), followsDeviceOrientation: false, sourceId: 0, mirrorDirection: mirror)
+        }
+        for quarter in 0 ..< 4 {
+            XCTAssertEqual([[], .horizontal, .vertical, [.horizontal, .vertical]].map { metrics(quarter, $0).turns }, [quarter, quarter, (quarter + 2) % 4, (quarter + 2) % 4])
+        }
+        XCTAssertEqual([[], .horizontal, .vertical, [.horizontal, .vertical]].map { metrics(1, $0).isMirrored }, [false, true, true, false])
     }
 
     func testHiddenStreamWaitsForOneFrameThenRendersItOnceWhilePaused() {

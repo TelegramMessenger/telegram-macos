@@ -8,6 +8,9 @@ import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import XCTest
+#if compiler(>=6.2)
+import Testing
+#endif
 
 final class LoomAppsSmokeTests: XCTestCase {
     private final class Recorder {
@@ -99,6 +102,46 @@ final class LoomAppsSmokeTests: XCTestCase {
         let session = try XCTUnwrap(outcome).get()
         XCTAssertTrue(waitFor(30) { session.phase == .running && session.documentsSent >= 1 }, "log: \(session.log)")
         return session
+    }
+
+    private func launchHost(_ redirections: String, input: Pipe = Pipe(), output: Pipe = Pipe()) throws -> Process {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "exec \"$1\" --headless \(redirections)", "sh", helper.path]
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        return process
+    }
+
+    func testHeadlessHostReportsItsPIDAndClosesInheritedFiles() throws {
+        let input = Pipe(), output = Pipe()
+        let process = try launchHost("7<\"$1\" 8<. 9>&2", input: input, output: output)
+        defer { if process.isRunning { process.terminate() } }
+        let channel = try XCTUnwrap(LoomAppChannel(duplicatingRead: output.fileHandleForReading.fileDescriptor,
+                                                   write: input.fileHandleForWriting.fileDescriptor))
+        defer { channel.close() }
+        var frames: [LoomAppFrame] = []
+        channel.onFrame = { frames.append($0) }
+        channel.start()
+        channel.send(LoomAppFrame(.probe))
+        XCTAssertTrue(waitFor(10) { frames.count == 2 })
+        XCTAssertEqual(frames.map(\.message), [.ready, .probeResult])
+        XCTAssertEqual(frames.first?.int("pid"), Int(process.processIdentifier))
+        XCTAssertEqual(frames.last?.int("inheritedFiles"), 2)
+        channel.send(LoomAppFrame(.quit))
+        guard waitFor(10, { !process.isRunning }) else { return XCTFail("Host did not quit") }
+        XCTAssertEqual(process.terminationStatus, 0)
+    }
+
+    func testHostRejectsMissingOrMisdirectedStandardStreams() throws {
+        for redirect in ["0<&-", "1>&-", "0>/dev/null", "1</dev/null"] {
+            let process = try launchHost(redirect)
+            defer { if process.isRunning { process.terminate() } }
+            guard waitFor(5, { !process.isRunning }) else { return XCTFail("Host accepted \(redirect)") }
+            XCTAssertEqual(process.terminationStatus, 70)
+        }
     }
 
     func testDemoAppReadsTheChatListThroughTelegramAndOpensAChat() throws {
@@ -327,3 +370,41 @@ final class LoomAppsSmokeTests: XCTestCase {
         XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
     }
 }
+
+#if compiler(>=6.2)
+@Test func standardIOReservesTheOriginalOutputForTheChannel() async {
+    await #expect(processExitsWith: .success) {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        let file = open(path, O_RDWR | O_CREAT | O_EXCL, 0o600)
+        guard file >= 3, unlink(path) == 0, dup2(file, STDIN_FILENO) >= 0, dup2(file, STDOUT_FILENO) >= 0 else { exit(1) }
+        let directory = open(".", O_RDONLY | O_DIRECTORY)
+        let pipe = Pipe()
+        signal(SIGPIPE, SIG_DFL)
+        let (saved, closed) = Platform.makeStandardIOChannel(orExitWith: 70) { input, output -> Int32? in
+            guard input == STDIN_FILENO else { return nil }
+            FileHandle(fileDescriptor: output).write(Data("channel".utf8))
+            return output
+        }
+        guard directory >= 3, closed == 2,
+              fcntl(file, F_GETFD) == -1, fcntl(directory, F_GETFD) == -1, fcntl(saved, F_GETFD) == -1,
+              fcntl(pipe.fileHandleForWriting.fileDescriptor, F_GETFD) >= 0, fcntl(STDERR_FILENO, F_GETFD) >= 0 else { exit(1) }
+        raise(SIGPIPE)
+        FileHandle.standardOutput.write(Data("ordinary".utf8))
+        FileHandle.standardInput.seek(toFileOffset: 0)
+        guard FileHandle.standardInput.readDataToEndOfFile() == Data("channel".utf8) else { exit(1) }
+    }
+}
+
+@Test func standardIOExitsWhenChannelCreationFails() async throws {
+    let result = try await #require(processExitsWith: .exitCode(70), observing: [\.standardErrorContent]) {
+        let null = open("/dev/null", O_RDWR)
+        guard null >= 0, dup2(null, STDIN_FILENO) >= 0, dup2(null, STDOUT_FILENO) >= 0 else { exit(1) }
+        if null > STDERR_FILENO { close(null) }
+        _ = Platform.makeStandardIOChannel(orExitWith: 70) { _, _ -> Void? in
+            FileHandle.standardError.write(Data("factory".utf8))
+            return nil
+        }
+    }
+    #expect(result.standardErrorContent == Array("factory".utf8))
+}
+#endif

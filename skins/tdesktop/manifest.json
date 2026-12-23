@@ -3,7 +3,7 @@
   "id": "tdesktop",
   "name": "Telegram Desktop",
   "author": "Telegram",
-  "platforms": ["macos", "linux", "windows"],
+  "platform": "macos",
   "version": "7.1.0",
   "extends": "desktop-base",
   "minimumBuild": 0,

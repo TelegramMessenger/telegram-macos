@@ -14,16 +14,21 @@ import TelegramUtils
 final class ChatTopicImages: LoomImageSource {
     private static let prefix = "topic:"
     private let account: Account
+    private let fallback: LoomImageSource?
 
-    init(account: Account) { self.account = account }
+    init(account: Account, fallback: LoomImageSource? = nil) {
+        self.account = account
+        self.fallback = fallback
+    }
 
     static func name(_ info: EngineMessageHistoryThread.Info, general: Bool) -> String {
         "\(prefix)\(info.icon ?? 0):\(info.iconColor):\(general):\(info.title)"
     }
 
-    func handles(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
+    func handles(_ name: String) -> Bool { name.hasPrefix(Self.prefix) || fallback?.handles(name) == true }
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        guard name.hasPrefix(Self.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
         let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
         guard parts.count == 4, let icon = Int64(parts[0]), let color = Int32(parts[1]) else { return nil }
         let info = EngineMessageHistoryThread.Info(title: String(parts[3]), icon: icon == 0 ? nil : icon, iconColor: color)
@@ -33,74 +38,35 @@ final class ChatTopicImages: LoomImageSource {
     }
 }
 
-final class ChatScreenMonoforumHost {
-    let screen: LoomEmbeddedScreen
-    let slot: LoomViewSlot
-    private var view: LoomView { screen.view }
-
-    private let images: any LoomPeerAvatarSource
-    private weak var chatInteraction: ChatInteraction?
-    private var items: [EngineChatList.Item] = []
-    private var selectedId: Int64?
-
-    init?(chatInteraction: ChatInteraction) {
-        let context = chatInteraction.interactionContext
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let images = LoomPeerAvatars.make(account: context.account, fallback: ChatTopicImages(account: context.account), placeholderFont: { _ in .avatar(13) })
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.screen.monoforum", bundle: .module), environment: environment, account: context as AnyObject, frame: .zero, images: images, rendersInitially: false) else { return nil }
-        self.screen = screen
-        slot = LoomViewSlot(screen.view)
-        self.images = images
-        self.chatInteraction = chatInteraction
-        screen.onEvent = { [weak self] name, args in self?.perform(name, args) }
-        slot.onUpdate = { [weak self] element in
-            self?.send("layout", [.double(element.frame.width), .double(element.frame.height)], animated: element.style.animation > 0)
+extension ChatControllerView {
+    func showTopics(_ topics: ChatHeaderState.MonoforumData, animated: Bool) {
+        topicTabs = topics
+        screenHost.avatars.update(topics.items.compactMap { $0.renderedPeer.chatMainPeer?._asPeer() })
+        let records = topics.records(chatInteraction) { item, id in
+            item.threadData.map { ChatTopicImages.name($0.info, general: id == 1) } ?? item.renderedPeer.chatMainPeer.map { LoomPeerAvatars.name($0.id) }
         }
+        _ = view.runtime.handle("tabs", [.record(records), .bool(animated)])
     }
 
-    private func perform(_ name: String, _ args: [Value]) {
-        guard let chatInteraction else { return }
+    func performTopics(_ name: String, _ args: [Value]) {
+        guard var topics = topicTabs else { return }
+        let index = args.first?.asInt ?? 0, item = topics.items.indices.contains(index - 1) ? topics.items[index - 1] : nil
         switch name {
         case "monoforumToggle":
             chatInteraction.toggleMonoforumState()
-        case "monoforumSelect", "monoforumMenu":
-            guard let index = args.first?.asInt, index >= 0, index <= items.count else { return }
-            let item = index == 0 ? nil : items[index - 1]
-            if name == "monoforumSelect" {
-                let id = item.map(ChatHeaderState.MonoforumData.threadId) ?? 0
-                chatInteraction.updateChatLocationThread(id == 0 ? nil : id)
-            } else if let event = view.menuEvent {
-                let menu = chatInteraction.monoforumMenuItems(item)
-                if !menu.isEmpty { LoomMenuHost.present(menu, event: event, for: view) }
-            }
+        case "monoforumSelect":
+            let id = item.map(ChatHeaderState.MonoforumData.threadId) ?? 0
+            chatInteraction.updateChatLocationThread(id == 0 ? nil : id)
+        case "monoforumMenu":
+            let menu = chatInteraction.monoforumMenuItems(item)
+            if !menu.isEmpty, let event = view.menuEvent { LoomMenuHost.present(menu, event: event, for: view) }
         case "monoforumMove":
-            guard args.count == 2, let from = args[0].asInt, let to = args[1].asInt, items.indices.contains(from - 1), items.indices.contains(to - 1) else { return }
-            var reordered = items
-            reordered.move(at: from - 1, to: to - 1)
-            set(items: reordered, selected: selectedId, chatInteraction: chatInteraction, animated: false)
+            guard item != nil, let to = args.last?.asInt, topics.items.indices.contains(to - 1) else { return }
+            topics.items.move(at: index - 1, to: to - 1)
+            showTopics(topics, animated: false)
+            view.updateNow()
         default:
             break
         }
-    }
-
-    func refreshTheme() {
-        if let chatInteraction {
-            set(items: items, selected: selectedId, chatInteraction: chatInteraction, animated: false)
-        }
-    }
-
-    func set(items: [EngineChatList.Item], selected: Int64?, chatInteraction: ChatInteraction, animated: Bool) {
-        self.chatInteraction = chatInteraction
-        self.items = items
-        self.selectedId = selected
-        images.update(items.compactMap { $0.renderedPeer.chatMainPeer?._asPeer() })
-        let topics = ChatHeaderState.MonoforumData(items: items, selected: selected).records(chatInteraction) { item, id in
-            item.threadData.map { ChatTopicImages.name($0.info, general: id == 1) } ?? item.renderedPeer.chatMainPeer.map { LoomPeerAvatars.name($0.id) }
-        }
-        send("update", [.record(topics)], animated: animated)
-    }
-
-    private func send(_ name: String, _ arguments: [Value], animated: Bool) {
-        Platform.current.compositor.batch(animated: animated) { _ = screen.handle(name, arguments) }
     }
 }

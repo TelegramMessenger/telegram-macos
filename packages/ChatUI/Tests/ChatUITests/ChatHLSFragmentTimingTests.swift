@@ -1,14 +1,17 @@
 import XCTest
 import Foundation
-import AVFoundation
 import HLSPlayback
 import TelegramMediaPlayer
 import MediaDecodeXPC
 import MediaDecodeServer
 
 final class ChatHLSFragmentTimingTests: XCTestCase {
+    private var repositoryRoot: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../..").standardizedFileURL
+    }
+
     private func fixture(_ name: String) -> URL {
-        return URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../submodules/telegram-ios/submodules/MediaPlayer/Tests/Fixtures/\(name).mp4").standardizedFileURL
+        repositoryRoot.appendingPathComponent("submodules/telegram-ios/submodules/MediaPlayer/Tests/Fixtures/\(name).mp4")
     }
 
     private func assertTrack(_ actual: MediaDecodeTiming.Track?, _ expected: FFMpegMediaInfo.Info?, _ label: String) {
@@ -40,22 +43,13 @@ final class ChatHLSFragmentTimingTests: XCTestCase {
     }
 
     func testNativePartTimingFallsBackForAnOrdinaryMP4() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let output = directory.appendingPathComponent("ordinary.mp4")
-        let asset = AVURLAsset(url: fixture("fragment-edit"))
-        let export = try XCTUnwrap(AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough))
-        export.outputURL = output
-        export.outputFileType = .mp4
-        let finished = expectation(description: "remux ordinary MP4")
-        export.exportAsynchronously { finished.fulfill() }
-        wait(for: [finished], timeout: 20)
-        XCTAssertEqual(export.status, .completed, String(describing: export.error))
-        let data = try Data(contentsOf: output)
+        let url = repositoryRoot.appendingPathComponent("tools/tests/video-playback/fixtures/h264.mp4")
+        let data = try Data(contentsOf: url)
         XCTAssertNil(HLSFragmentTiming.parse(data))
-        let expected = try XCTUnwrap(extractFFMpegMediaInfo(path: output.path))
-        let actual = try timing(output)
+        let expected = try XCTUnwrap(extractFFMpegMediaInfo(path: url.path))
+        XCTAssertNotNil(expected.audio)
+        XCTAssertNotNil(expected.video)
+        let actual = try timing(url)
         assertTrack(actual.audio, expected.audio, "fallback audio")
         assertTrack(actual.video, expected.video, "fallback video")
         XCTAssertEqual(actual.videoCodecName, expected.video?.codecName)

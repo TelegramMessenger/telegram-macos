@@ -1,4 +1,5 @@
-import BoundedMemory
+import Foundation
+import PlatformRasterMac
 import DocumentRecords
 
 extension DocumentImagePreview {
@@ -10,11 +11,7 @@ extension DocumentImagePreview {
     }
 
     public static func pixels(of image: CGImage) -> Data? {
-        HeapBytes.render(width: image.width, height: image.height, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue, limit: DocumentTextAttachment.maximumBytes) { context in
-            context.setBlendMode(.copy)
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            return true
-        }
+        image.bytes(in: CGColorSpaceCreateDeviceRGB(), limit: DocumentTextAttachment.maximumBytes)
     }
 
     public func makeImage() -> CGImage? {

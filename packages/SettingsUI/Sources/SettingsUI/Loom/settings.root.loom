@@ -608,7 +608,7 @@ component AccountHeader(header) {
                         let muted = storyMuted()
                         StoryRing(count: story.count, unseen: story.unseen, active: story.hasUnseen || story.close, close: story.close, live: story.live,
                                   colors: muted == nil ? nil : ["accent", muted], closeColors: muted == nil ? nil : [muted, "accent"],
-                                  liveColors: muted == nil ? nil : ["accent", "accent"])
+                                  liveColors: muted == nil ? nil : ["accent", "accent"], size: size)
                             .frame(width: size, height: size).transition(.bounce).id("info-story-ring")
                     }
                 }.frame(width: size, height: size)

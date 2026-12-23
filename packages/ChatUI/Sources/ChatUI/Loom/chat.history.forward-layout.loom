@@ -1,0 +1,28 @@
+import "telegram:bubble"
+
+func forwardRect(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+
+func forwardLine(kind, x, name, height) = kind == "full" ? [...forwardRect(x, name, 2, height - name), "corners": [1, 1, 0, 1]]
+    : kind == "short" ? [...forwardRect(x, name, 2, height - name - 6), "corners": [1, 1, 0, 0]]
+    : kind == "inside" ? [...forwardRect(x, 0, 2, height), "corners": [0, 0, 0, 0]]
+    : [...forwardRect(x, 0, 2, height - 6), "corners": [0, 0, 1, 1]]
+
+func forwardHeader(f) {
+    let left = f.m.historyInset + 46 + f.lead
+    let top = (f.list ? 7 : f.m.rowTopOffset) + (f.author ?? 0)
+    let name = top + (f.heading == nil ? 0 : f.heading[1] + 7)
+    let x = f.list ? left + 10 : bubbleContentX(f.bubble, ["leading": f.incoming], f.m.bubblePadding)
+    let y = name - (f.author == nil ? 3 : 0)
+    return ["name": forwardRect(x, y, f.name[0], f.name[1]),
+        "photo": f.photo == nil ? nil : forwardRect(x + f.photo[0], y + f.photo[1], 14, 14),
+        "heading": f.heading == nil ? nil : forwardRect(left, top, f.heading[0], f.heading[1]),
+        "line": f.line == nil ? nil : forwardLine(f.line, left, name, ceil(f.height))]
+}
+
+func forwardSide(f) {
+    let w = f.name[0] + 10
+    let x = f.leading ? f.x + f.width : f.x - w
+    let y = f.reply == nil ? f.y : max(f.y, f.reply + 7)
+    return ["frame": forwardRect(x, y, w, f.name[1] + 10), "name": forwardRect(x + 5, y + 5, f.name[0], f.name[1]),
+        "photo": f.photo == nil ? nil : forwardRect(x + 5 + f.photo[0], y + 5 + f.photo[1], 14, 14)]
+}

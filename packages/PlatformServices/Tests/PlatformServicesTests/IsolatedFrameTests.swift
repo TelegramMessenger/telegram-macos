@@ -47,6 +47,16 @@ final class IsolatedFrameTests: XCTestCase {
         for split in 0...stream.count { XCTAssertEqual(try decode([stream[..<split], stream[split...]]), frames) }
     }
 
+    func testAPayloadThatArrivesInPiecesIsAdmittedOnce() throws {
+        var decoder = IsolatedFrameDecoder(), admitted: [IsolatedFrame.Kind] = [], payloads: [Data] = []
+        for byte in Golden.request + Golden.message {
+            decoder.append(Data([byte]))
+            while let frame = try decoder.next(admit: { admitted.append($0.kind) }) { payloads.append(frame.payload) }
+        }
+        XCTAssertEqual(admitted, [.request, .message])
+        XCTAssertEqual(payloads, [Golden.payload, Golden.payload])
+    }
+
     func testEveryTruncatedPrefixIsRejectedAtTheEndOfTheStream() {
         for (_, bytes) in vectors {
             for count in 1..<bytes.count { XCTAssertEqual(error([bytes.prefix(count)]), .truncated) }

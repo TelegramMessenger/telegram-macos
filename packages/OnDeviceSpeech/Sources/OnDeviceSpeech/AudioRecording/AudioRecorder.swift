@@ -1,3 +1,4 @@
+#if os(macOS)
 import AudioToolbox
 import Strings
 import Foundation
@@ -184,4 +185,4 @@ public enum AudioRecordingState: ValueEquatable {
         }
     }
 }
-
+#endif

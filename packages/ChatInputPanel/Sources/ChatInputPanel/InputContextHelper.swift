@@ -113,15 +113,12 @@ public final class InputContextHelper {
     private weak var handlerWindow: HandlerWindow?
     private var position: InputContextPosition = .above
     private var presentationViewport: (() -> NSRect)?
-    private var placementAnimated = false
 
     var isHostedByChatComposer: Bool { composerView != nil }
 
-    public var updatedSize: ((NSSize, Bool) -> Void)?
     public var getHeight: (() -> CGFloat)?
     public var fullWidthInset: CGFloat?
     public var didScroll: (() -> Void)?
-    public var onDisappear: (() -> Void)?
 
     public init(chatInteraction: any InputContextInteraction, highlightInsteadOfSelect: Bool = false) {
         self.chatInteraction = chatInteraction
@@ -170,7 +167,6 @@ public final class InputContextHelper {
 
     private func place(_ host: InputContextLoomHost, motion: ChatInputDocumentMotion) {
         guard let container, let relativeView else { return }
-        placementAnimated = motion.duration > 0
         host.place(in: presentationViewport?() ?? container.bounds, field: relativeView.rect(relativeView.bounds, toHost: container),
                    height: getHeight?(), inset: fullWidthInset, above: position == .above, motion: motion)
     }
@@ -182,11 +178,7 @@ public final class InputContextHelper {
     }
 
     func popupEvent(_ name: String, _ values: [Value]) {
-        if name == "resized", values.count == 2, let width = values[0].asDouble, let height = values[1].asDouble {
-            updatedSize?(NSSize(width: width, height: height), placementAnimated)
-        } else if name == "left", !isPresented, let host = loomHost {
-            remove(host)
-        }
+        if name == "left", !isPresented, let host = loomHost { remove(host) }
     }
 
     private func remove(_ host: InputContextLoomHost) {
@@ -195,7 +187,6 @@ public final class InputContextHelper {
     }
 
     public func viewWillRemove() {
-        if isPresented { onDisappear?() }
         removeWindowHandlers()
     }
 
@@ -208,9 +199,7 @@ public final class InputContextHelper {
     }
 
     private func stopPresentation() {
-        let wasPresented = isPresented
         isPresented = false
-        if wasPresented { onDisappear?() }
         removeWindowHandlers()
     }
 

@@ -93,6 +93,7 @@ final class ClientEventsTests: XCTestCase {
         XCTAssertEqual(event.text, "Ada changed topic icon to \u{fffc}")
         XCTAssertEqual(event.icon, 77)
         XCTAssertEqual(event.line, "Ada changed topic icon to")
+        XCTAssertEqual(try SamplePeers.labels().line(icon, group: true)["text"], [["text": "Ada changed topic icon to "], ["text": "🤡", "emoji": "77"], ["text": ""]])
     }
 
     func testPaymentsAndGifts() throws {
@@ -101,9 +102,9 @@ final class ClientEventsTests: XCTestCase {
             .starGift(gift: gift, convertStars: 40, text: nil, entities: nil, nameHidden: false, savedToProfile: false, converted: false, upgraded: false, canUpgrade: false, upgradeStars: upgrade, isRefunded: false, isPrepaidUpgrade: false, upgradeMessageId: nil,
                       peerId: nil, senderId: nil, savedId: nil, prepaidUpgradeHash: nil, giftMessageId: nil, upgradeSeparate: separate, isAuctionAcquired: false, toPeerId: nil, number: nil)
         }
-        func collectible(upgraded: Bool = false, transferred: Bool = false, resale: CurrencyAmount? = nil) -> TelegramMediaActionType {
+        func collectible(upgraded: Bool = false, transferred: Bool = false, resale: CurrencyAmount? = nil, assigned: Bool = false, fromOffer: Bool = false) -> TelegramMediaActionType {
             .starGiftUnique(gift: unique, isUpgrade: upgraded, isTransferred: transferred, savedToProfile: false, canExportDate: nil, transferStars: nil, isRefunded: false, isPrepaidUpgrade: false, peerId: nil, senderId: nil, savedId: nil, resaleAmount: resale,
-                            canTransferDate: nil, canResaleDate: nil, dropOriginalDetailsStars: nil, assigned: false, fromOffer: false, canCraftAt: nil, isCrafted: false, text: nil, entities: nil, nameHidden: false)
+                            canTransferDate: nil, canResaleDate: nil, dropOriginalDetailsStars: nil, assigned: assigned, fromOffer: fromOffer, canCraftAt: nil, isCrafted: false, text: nil, entities: nil, nameHidden: false)
         }
         try check([
             (.giftPremium(currency: "USD", amount: 1199, days: 90, cryptoCurrency: nil, cryptoAmount: nil, text: nil, entities: nil), "Ada sent you a gift for $11.99"),
@@ -128,6 +129,7 @@ final class ClientEventsTests: XCTestCase {
             (given(), "You sent a gift for 50 Stars"),
             (.paymentSent(currency: "USD", totalAmount: 500, invoiceSlug: nil, isRecurringInit: false, isRecurringUsed: false), "You have successfully transferred $5.00 to Ada"),
         ], in: ada, by: own)
+        try check([(collectible(resale: grams, assigned: true, fromOffer: true), "You bought this gift for 2 Grams")], in: own, by: own)
         try check([(.paymentRefunded(peerId: bot.id, currency: "XTR", totalAmount: 1500, payload: nil, transactionId: ""), "Helper refunded 1,500 Stars")], in: bot, by: bot)
         try check([
             (.giveawayLaunched(stars: nil), "Channel just started a giveaway of Telegram Premium subscriptions for its followers."),
@@ -142,6 +144,9 @@ final class ClientEventsTests: XCTestCase {
         let labels = try SamplePeers.labels("de_DE")
         XCTAssertEqual(labels.money(1199, "USD"), "11,99\u{a0}$")
         XCTAssertEqual(labels.money(500, "JPY"), "500\u{a0}¥")
+        for (currency, amount) in [("ALL", "1.000,00"), ("HUF", "1.000,00"), ("IQD", "100,000"), ("KHR", "100.000")] {
+            XCTAssertEqual(labels.money(100_000, currency).filter { $0.isNumber || $0 == "." || $0 == "," }, amount, currency)
+        }
     }
 
     func testClearedHistoryLeavesNoRowAndNamesKeepTheirStars() throws {

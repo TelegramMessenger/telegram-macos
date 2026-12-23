@@ -8,17 +8,8 @@ import SwiftSignalKit
 import TelegramTheme
 
 extension ChatLoomDrawnService {
-    static func presentation(of item: HostedRowItem) -> TelegramPresentationTheme? {
-        switch item {
-        case let item as ChatHistoryDateSeparator: return item.presentation
-        case let item as ChatLoomHistoryTopicItem: return item.presentation
-        case let item as ChatHistoryMessageRow: return item.presentation
-        default: return nil
-        }
-    }
-
     static func date(_ item: ChatLoomHistoryDateItem, width: CGFloat, height: CGFloat, hidden: Bool, counter: LoomHostTextLayout?) -> Self? {
-        var result = Self(kind: .date, requiresEnabledFamilies: false)
+        var result = Self(kind: .date)
         guard !hidden, let text = item.text.service else { return result }
         guard let frames = dateFrames(textSize: text.size, counterSize: counter?.size, width: width, height: height,
                                       vertical: item.monoforumState == .vertical, list: !item.isBubbled, floating: false, expanded: false) else { return nil }
@@ -34,11 +25,9 @@ extension ChatLoomDrawnService {
     }
 
     static func topic(_ item: ChatLoomHistoryTopicItem, width: CGFloat, height: CGFloat, hidden: Bool) -> Self {
-        guard let text = item.text.service else { return Self(kind: .topic, requiresEnabledFamilies: false) }
-        var result = topic(item, textSize: text.size, width: width, height: height, hidden: hidden) { .preparedText("t", text, $0) }
+        guard let text = item.text.service else { return Self(kind: .topic) }
+        return topic(item, textSize: text.size, width: width, height: height, hidden: hidden) { .preparedText("t", text, $0) }
             ?? Self(kind: .topic)
-        result.requiresEnabledFamilies = false
-        return result
     }
 
     private static func topic(_ item: ChatLoomHistoryTopicItem, textSize: CGSize, width: CGFloat, height: CGFloat, hidden: Bool, textLayer: (CGPoint) -> Layer) -> Self? {
@@ -92,7 +81,7 @@ extension ChatLoomDrawnService {
     }
 
     static func userInfo(_ item: ChatLoomHistoryUserInfoItem, width: CGFloat, height: CGFloat) -> Self {
-        var result = Self(kind: .userInfo, requiresEnabledFamilies: false)
+        var result = Self(kind: .userInfo)
         var layout = item.layout
         let card = ChatLoomHistoryUserInfoItem.plan("place", [.record(layout), .double(width), .double(height)]).frame("rect")
         guard ChatLoomDrawnRecord.validRect(card) else { return result }
@@ -112,42 +101,6 @@ extension ChatLoomDrawnService {
     static func handles(_ item: HostedRowItem) -> Bool {
         item is ChatHistoryDateSeparator || item is ChatLoomHistoryHeaderItem || item is ChatLoomUnreadRowItem
             || item is ChatLoomHistoryTopicItem || item is ChatHistoryServiceRow || item is ChatLoomHistoryUserInfoItem
-    }
-
-    static func candidate(_ row: HostedRowItem?, owner: ChatLoomDrawnRows?, width: ChatLoomHistoryList.DrawnWidth?,
-                          theme: (presentation: TelegramPresentationTheme, identity: Int, filterID: AnyHashable?)?,
-                          palette: Int?, eligible: Bool) -> ChatLoomDrawnRows.Candidate? {
-        guard let row, handles(row), let owner, owner.families.contains(.service), (eligible || row is ChatHistoryServiceRow), let width, let theme,
-              let palette, theme.identity == palette, let presentation = presentation(of: row) else { return nil }
-        guard width.isSettled, row.oldWidth == width.points else { return .staleWidth }
-        let filter = presentation.contentFilter
-        let filterID: AnyHashable? = filter.isIdentity ? nil : AnyHashable(filter)
-        guard presentation.colors == theme.presentation.colors, presentation.fontSize == theme.presentation.fontSize,
-              presentation.fonts.id == theme.presentation.fonts.id, filterID == theme.filterID else { return nil }
-        let hidden = owner.floatingServices.contains(ObjectIdentifier(row))
-        let made = make(row, width: width.points, hidden: hidden)
-        return made.map { .service($0) }
-    }
-
-    static func make(_ row: HostedRowItem, width: CGFloat, hidden: Bool = false) -> Self? {
-        guard width.isFinite, width > 0, row.oldWidth == width else { return nil }
-        let height = ChatLoomHistoryList.height(row)
-        switch row {
-        case let item as ChatLoomHistoryHeaderItem:
-            return header(item, width: width)
-        case let item as ChatLoomUnreadRowItem:
-            return unread(item, width: width, height: height)
-        case let item as ChatLoomHistoryDateItem:
-            return date(item, width: width, height: height, hidden: hidden, counter: nil)
-        case let item as ChatLoomHistoryTopicItem:
-            return topic(item, width: width, height: height, hidden: hidden)
-        case let item as ChatHistoryServiceRow:
-            return service(item, width: width)
-        case let item as ChatHistoryContentFallbackItem:
-            return item.drawn()
-        default:
-            return nil
-        }
     }
 
     @discardableResult
@@ -180,28 +133,9 @@ extension ChatLoomDrawnService {
     }
 }
 
-extension ChatLoomHistoryList {
-    func syncDrawnStickRows(floating: Set<ObjectIdentifier>) {
-        guard let owner = drawnRows else { return }
-        guard owner.floatingServices != floating else { return }
-        let changed = owner.floatingServices.symmetricDifference(floating)
-        owner.floatingServices = floating
-        var keys = Set<Int>()
-        for key in owner.realizedKeyView {
-            if let item = item(for: key), changed.contains(ObjectIdentifier(item)) { keys.insert(key) }
-        }
-        if !keys.isEmpty { republishDrawn(keys: keys) }
-    }
-
-    func showsDrawnStick(_ item: HostedRowItem) -> Bool {
-        guard let owner = drawnRows else { return false }
-        return !owner.floatingServices.contains(ObjectIdentifier(item))
-    }
-}
-
 extension ChatLoomDrawnCard {
     static func handles(_ item: HostedRowItem) -> Bool {
-        item is ChatCompactActivityItem || item is ChatCompactAssistantWidgetItem
+        item is ChatCompactActivityItem || item is ChatCompactAssistantWidgetItem || item is ChatSurfaceRow
     }
 
     static func make(_ row: HostedRowItem, width: CGFloat, env: Env = .detached) -> Self? {

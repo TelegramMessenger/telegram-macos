@@ -493,7 +493,7 @@ open class TelegramPresentationTheme : PresentationTheme {
         #endif
         self.backgroundSize = backgroundSize
         self.tabBar = tabBar
-        self.icons = icons
+        self.icons = icons.atScale(scaleFactor)
         self.wallpaper = wallpaper
         self.bubbled = bubbled
         self.emoticonThemes = emoticonThemes

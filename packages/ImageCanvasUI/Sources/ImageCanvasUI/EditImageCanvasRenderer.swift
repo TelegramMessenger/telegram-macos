@@ -8,8 +8,7 @@ import SwiftSignalKit
 import TelegramTheme
 
 extension EditImageCanvasEntity.TextAlignment {
-    private static let nativeAlignments: [LoomAppKit.TextAlignment] = [.left, .center, .right]
-    var nsAlignment: LoomAppKit.TextAlignment { Self.nativeAlignments[rawValue] }
+    var platformAlignment: PlatformTextAlignment { [.left, .center, .right][rawValue] }
 }
 
 func editImageCanvasBlurredImage(_ image: LoomPixelImage) -> LoomPixelImage? {
@@ -22,48 +21,16 @@ func editImageCanvasBlurredImage(_ image: LoomPixelImage) -> LoomPixelImage? {
 }
 
 func editImageCanvasDensePoints(_ points: [CGPoint]) -> [CGPoint] {
-    guard points.count > 2 else {
-        return points
-    }
-    var result: [CGPoint] = [points[0]]
-    var current = points[0]
-    for i in 1 ..< points.count - 1 {
-        let control = points[i]
-        let end = CGPoint(x: (points[i].x + points[i + 1].x) / 2.0, y: (points[i].y + points[i + 1].y) / 2.0)
-        let length = hypot(control.x - current.x, control.y - current.y) + hypot(end.x - control.x, end.y - control.y)
-        let steps = max(2, min(48, Int(length / 2.0)))
-        for step in 1 ... steps {
-            let t = CGFloat(step) / CGFloat(steps)
-            let x = (1 - t) * (1 - t) * current.x + 2 * (1 - t) * t * control.x + t * t * end.x
-            let y = (1 - t) * (1 - t) * current.y + 2 * (1 - t) * t * control.y + t * t * end.y
-            result.append(CGPoint(x: x, y: y))
-        }
-        current = end
-    }
-    result.append(points[points.count - 1])
-    return result
+    CanvasVectorGeometry.densePoints(points.map { (x: Double($0.x), y: Double($0.y)) }).map { CGPoint(x: $0.x, y: $0.y) }
 }
 
 func editImageCanvasArrowHead(points: [CGPoint], lineWidth: CGFloat, canvasSize: CGSize) -> [CGPoint]? {
-    let dense = editImageCanvasDensePoints(points)
-    guard dense.count > 4, let last = dense.last else {
-        return nil
-    }
-    let longSide = max(canvasSize.width, canvasSize.height)
-    let arrowLength = max(max(10.0, longSide * 0.02), lineWidth * 3.0)
-    var origin: CGPoint?
-    for point in dense.reversed().prefix(200) {
-        if hypot(point.x - last.x, point.y - last.y) > arrowLength * 0.5 {
-            origin = point
-            break
-        }
-    }
-    guard let origin = origin else {
-        return nil
-    }
-    let angle = atan2(last.y - origin.y, last.x - origin.x) + .pi
-    return [CGPoint(x: last.x + arrowLength * cos(angle - 0.45), y: last.y + arrowLength * sin(angle - 0.45)), last,
-            CGPoint(x: last.x + arrowLength * cos(angle + 0.45), y: last.y + arrowLength * sin(angle + 0.45))]
+    CanvasVectorGeometry.arrowHead(
+        points: points.map { (x: Double($0.x), y: Double($0.y)) },
+        lineWidth: Double(lineWidth),
+        canvasWidth: Double(canvasSize.width),
+        canvasHeight: Double(canvasSize.height)
+    )?.map { CGPoint(x: $0.x, y: $0.y) }
 }
 
 enum EditImageCanvasPaint {
@@ -112,11 +79,10 @@ enum EditImageCanvasPaint {
             mark["brush"] = .string(name)
         }
         guard touch.action == .marker, let brush else { return [.record(mark)] }
-        let step = max(1, weight / 16)
-        images[name] = LoomImageTransform.tinted(brush, color: color.withAlpha(min(1, color.alpha / max(1, weight / step) * 5.5)).cgColor, space: LoomRasterSpace.sRGB)
+        let tintAlpha = CGFloat(CanvasVectorGeometry.markerBrushAlpha(alpha: Double(color.alpha), weight: Double(weight)))
+        images[name] = LoomImageTransform.tinted(brush, color: color.withAlpha(tintAlpha).cgColor, space: LoomRasterSpace.sRGB)
         mark["brush"] = .string(name)
-        var stamps: [CGPoint] = []
-        for sample in editImageCanvasDensePoints(points) where stamps.last.map({ hypot(sample.x - $0.x, sample.y - $0.y) >= step }) ?? true { stamps.append(sample) }
+        let stamps = CanvasVectorGeometry.markerStamps(points: points.map { (x: Double($0.x), y: Double($0.y)) }, weight: Double(weight)).map { CGPoint(x: $0.x, y: $0.y) }
         return stride(from: 0, to: stamps.count, by: 1024).map { start in
             mark["stamps"] = list(Array(stamps[start ..< min(stamps.count, start + 1024)]))
             return .record(mark)
@@ -179,12 +145,12 @@ final class EditImageCanvasTextLayout {
         let font = text.font.font(size: metrics.dimension("size"))
 
         let string = text.string.isEmpty ? " " : text.string
-        let content = LoomCoreTextBackend.Label(string, font: font, color: color.cgColor, alignment: text.alignment.nsAlignment)
+        let content = LoomCoreTextBackend.Label(string, font: font, color: color.cgColor, alignment: [.left, .center, .right][text.alignment.rawValue])
         let native = LoomTextKitParagraph(content, width: max(1, text.width), padding: metrics.dimension("padding"))
         let boxWidth = planner.evaluate("measure", [.double(native.size.width), .double(unit)]).dimension("width")
         native.container.size.width = boxWidth
         let boxHeight = planner.evaluate("fit", [.double(native.size.height), .double(font.ascender), .double(font.descender)]).dimension("height")
-        self.boxSize = NSMakeSize(boxWidth, boxHeight)
+        self.boxSize = CGSize(width: boxWidth, height: boxHeight)
         self.fragments = Self.lineFragments(native.container.lineFragments)
         if let layout = native.layout(size: boxSize) {
             let generation = registry.register("caption", layout)

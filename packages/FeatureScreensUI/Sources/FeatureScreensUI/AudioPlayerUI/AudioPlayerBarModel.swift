@@ -119,14 +119,13 @@ final class AudioPlaylistScope {
     }
 }
 
-final class AudioPlaybackObserver: NSObject, APDelegate {
+final class AudioPlaybackObserver: APDelegate {
     let player: APController
     private let peerId: PeerId, update: (AudioPlaybackFacts?) -> Void, completed: (Bool) -> Void
     private let buffering = MetaDisposable()
     private var loaded: (RangeSet<Int64>, Int64)?, animated = true
     init(_ player: APController, peerId: PeerId, update: @escaping (AudioPlaybackFacts?) -> Void, completed: @escaping (Bool) -> Void) {
         (self.player, self.peerId, self.update, self.completed) = (player, peerId, update, completed)
-        super.init()
         player.add(listener: self)
         publish(animated: true)
         buffering.set((player.bufferingStatus |> deliverOnMainQueue).start(next: { [weak self] status in

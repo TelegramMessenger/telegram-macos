@@ -13,7 +13,9 @@ let package = Package(
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
         .library(name: "PlatformColorMac", targets: ["PlatformColorMac"]),
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
+        .library(name: "PlatformModelMac", targets: ["PlatformModelMac"]),
         .library(name: "PlatformGiftMac", targets: ["PlatformGiftMac"]),
+        .library(name: "PlatformRasterMac", targets: ["PlatformRasterMac"]),
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
@@ -27,6 +29,8 @@ let package = Package(
         .target(name: "PlatformColorMac", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "MacKeyboardLayout"),
         .target(name: "PlatformMacSystem"),
+        .target(name: "PlatformModelMac", linkerSettings: [.linkedFramework("SceneKit")]),
+        .testTarget(name: "PlatformModelMacTests", dependencies: ["PlatformModelMac"]),
         .target(
             name: "IsolatedBulk",
             dependencies: [
@@ -53,6 +57,17 @@ let package = Package(
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
         .target(
+            name: "PlatformRasterMac",
+            dependencies: [
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
+            ]),
+        .testTarget(
+            name: "PlatformRasterMacTests",
+            dependencies: [
+                "PlatformRasterMac",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
+            ]),
+        .target(
             name: "PlatformGiftMac",
             dependencies: [
                 .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
@@ -72,6 +87,7 @@ let package = Package(
                 "MacKeyboardLayout",
                 "PlatformColorMac",
                 "PlatformFormulaMac",
+                "PlatformRasterMac",
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/PlatformMac"),

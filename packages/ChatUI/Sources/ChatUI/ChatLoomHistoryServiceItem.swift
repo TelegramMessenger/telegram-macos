@@ -427,14 +427,6 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         return text
     }
 
-    var preparedTextSize: CGSize { prepared.layout.size }
-
-    func fallbackLabel(_ text: ChatHostSelectableText) -> TelegramTextLayout {
-        let layout = text.spans?.paragraph.layout(width: preparedWidth, alignment: .center)
-            ?? TelegramTextLayout(LoomCoreTextBackend.Label(text.value.string, font: .normal(.text), color: presentation.chatServiceItemTextColor.cgColor), width: preparedWidth, alignment: .center)
-        return layout.selectable(interactions: text.interactions, mayItems: false)
-    }
-
     func drawnBubbleFrame(rowWidth: CGFloat) -> CGRect {
         serviceLayout(width: rowWidth, textSize: prepared.layout.size).frame("text")
     }

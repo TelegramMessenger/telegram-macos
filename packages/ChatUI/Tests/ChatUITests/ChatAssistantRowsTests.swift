@@ -5,6 +5,11 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatModeTypes
+import ChatCompactRows
+import InputDataUI
+import LoomCompiler
+import LoomCore
+import LoomUI
 import LoomAppKit; import FoundationUtils; import Colors; import TelegramTheme
 @testable import ChatUI
 
@@ -52,7 +57,7 @@ final class ChatAssistantRowsTests: XCTestCase {
         typealias G = ChatCompactRowGeometry
         let body = G.Body(size: CGSize(width: 30, height: 10), lastLine: nil, forcesLine: false), right = G.Right(date: CGSize(width: 38, height: 12), hidesDate: hides)
         let geo = G(.init(rowWidth: 300, isIncoming: true, sideButtons: 0, text: body, right: right, isList: true, listAvatarColumn: false))
-        XCTAssertTrue(geo.rightFrames?.date == nil && geo.stampFrame.size == .zero && geo.blockWidth == G.listBlockWidth(rowWidth: 300, rightWidth: 0, avatarColumn: false) && geo.height == body.size.height + G.listTopOffset * 2 && G.rightFrames(right, isIncoming: true, isList: true, leading: 24).width > 24)
+        XCTAssertTrue(geo.rightFrames?.date == nil && geo.stampFrame.size == .zero && geo.blockWidth == 300 - G.leftInset - 44 && geo.height == body.size.height + G.listTopOffset * 2 && G.rightFrames(right, isIncoming: true, isList: true, leading: 24).width > 24)
 
         let draft = message(Int32.max - 50_000 - 7, outgoing: false, peerId: me.id, attributes: [TypingDraftMessageAttribute(randomId: 7, canStop: true, keepOnStop: false, isStopped: false)])
         XCTAssertTrue(ChatCompactTextEntry.typingDraft(draft) && ChatCompactTextEntry.admitsMessageId(draft, mode: .history) && !ChatCompactTextEntry.admitsMessageId(message(8, outgoing: false, peerId: me.id), mode: .history))
@@ -64,7 +69,53 @@ final class ChatAssistantRowsTests: XCTestCase {
     }
 }
 
+private final class TestAssistantCard: ChatEmbeddedCard {
+    let revision = 0
+    let canvas: LoomView
+
+    init() throws {
+        canvas = LoomView(document: try LoomCompiler.compile("Rect().background(.accent).fillWidth().fillHeight()"), frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+    }
+
+    func estimatedHeight(for _: CGFloat) -> CGFloat { 80 }
+    func measure(width _: CGFloat) -> CGFloat { 80 }
+    func view(width _: CGFloat) -> LoomView? { canvas }
+}
+
 extension ChatHistoryMediaModeTests {
+    func testAssistantCardsAreProjectedIntoTheHistoryAndReplacedWithTheirRow() throws {
+        let shared = try sharedCardAccount()
+        let context = MediaModeTestContext(account: shared.account, accountManager: shared.accountManager)
+        let assistant = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9_990_777_001))
+        let interaction = ChatInteraction(chatLocation: .peer(assistant), context: context, mode: .customChatContents(contents: AssistantContents(.aiAssistant(title: "Assistant", status: ""))))
+        let frame = CGRect(x: 0, y: 0, width: 420, height: 300)
+        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = list.view; defer { window.close() }
+        func show(_ card: TestAssistantCard) throws -> ChatCompactEmbeddedCardItem {
+            let message = makeChatTestMessage(stableId: 9, id: MessageId(peerId: assistant, namespace: Namespaces.Message.Local, id: 9), timestamp: 1, flags: [.Incoming], author: nil,
+                                              attributes: [ChatEmbeddedCardAttribute(card)])
+            let layout = ChatCompactEmbeddedCardItem.Layout(x: 12, width: 320, padding: 3)
+            let item = try XCTUnwrap(ChatCompactEmbeddedCardItem.make(frame.size, entry: bubbleTestEntry(message), interaction: interaction, initial: layout) { _ in layout })
+            _ = item.makeSize(frame.width, oldWidth: 0)
+            list.set(newestFirst: [item], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
+            list.view.updateNow()
+            return item
+        }
+        let first = try TestAssistantCard(), second = try TestAssistantCard()
+        let item = try show(first)
+        let row = try XCTUnwrap(list.view.element(id: "m\(list.key(for: item))"))
+        XCTAssertEqual(list.view.rect(of: row).height, 86)
+        XCTAssertTrue(first.canvas.isDescendant(of: list.view))
+        XCTAssertEqual(first.canvas.convert(first.canvas.bounds, to: list.view), CGRect(x: 12, y: list.view.rect(of: row).minY + 3, width: 320, height: 80))
+        XCTAssertFalse(first.canvas.layer?.sublayers?.contains { !$0.bounds.isEmpty } ?? false)
+        _ = try show(second)
+        XCTAssertTrue(first.canvas.superview == nil && second.canvas.isDescendant(of: list.view))
+        list.set(newestFirst: [], animated: false)
+        list.view.updateNow()
+        XCTAssertTrue(second.canvas.superview == nil && second.canvas.layer?.sublayers?.isEmpty == false)
+    }
+
     func testAssistantAudioSelectsTheDeliveredResourceWithSavedMessagesAsTheHost() throws {
         let shared = try sharedCardAccount()
         let context = MediaModeTestContext(account: shared.account, accountManager: shared.accountManager)

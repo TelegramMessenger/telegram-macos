@@ -140,12 +140,7 @@ final class InstantVideoPIP: APDelegate {
             case nil, .collapsed?: break
             case .loading?, .revealed?: return true
             }
-            let fullyVisible: Bool
-            if let view = item.view?.view {
-                fullyVisible = view.visibleRect.size == view.frame.size
-            } else {
-                fullyVisible = row.drawsRoundVideo && item.height > 0 && history.visibleRect(of: item).height == item.height
-            }
+            let fullyVisible = row.drawsRoundVideo && item.height > 0 && history.visibleRect(of: item).height == item.height
             if fullyVisible {
                 shouldShow = false
             }

@@ -267,7 +267,7 @@ public final class ChatHistoryPositionBridge {
         item.stableId == ChatHistoryPositionBridge.spacerId && item is ChatLoomHistorySpacerItem
     }
 
-    private func incrementalOps(_ changes: RowChanges, scale: PixelScale, locations: [AnyHashable: ChangeLocation], allowArrivals: Bool) -> [RowOp]? {
+    private func incrementalOps(_ changes: RowChanges, scale: PixelScale, locations: [AnyHashable: ChangeLocation], defaultLocation: ChangeLocation, allowArrivals: Bool) -> [RowOp]? {
         guard !known.isEmpty, engine.lines.scale == scale else { return nil }
         let list = model.list
         let count = list.count
@@ -363,7 +363,7 @@ public final class ChatHistoryPositionBridge {
             let height = RowSpec(key: key, heightPx: heightPx(item, scale: scale), order: knownOrders[key] ?? HistoryOrder(major: 0)).heightPx
             guard height != previous else { continue }
             knownHeights[key] = height
-            ops.append(.update(key, heightPx: height, location: locations[item.stableId] ?? .end, byUser: false))
+            ops.append(.update(key, heightPx: height, location: locations[item.stableId] ?? defaultLocation, byUser: false))
         }
         if ChatHistoryPositionBridge.verifiesIncrementalOps {
             let specs = self.specs(oldestFirst: Array(list.reversed()), scale: scale)
@@ -379,7 +379,7 @@ public final class ChatHistoryPositionBridge {
         }
     }
 
-    private func diffOps(scale: PixelScale, locations: [AnyHashable: ChangeLocation], allowArrivals: Bool) -> [RowOp] {
+    private func diffOps(scale: PixelScale, locations: [AnyHashable: ChangeLocation], defaultLocation: ChangeLocation, allowArrivals: Bool) -> [RowOp] {
         let previousScale = engine.lines.scale
         let items = Array(model.list.reversed())
         let specs = self.specs(oldestFirst: items, scale: scale)
@@ -452,7 +452,7 @@ public final class ChatHistoryPositionBridge {
                 }
                 if let height = knownHeights[spec.key], (previousScale == scale ? height : previousScale.rescale(height, to: scale)) != spec.heightPx {
                     let stableId = stableIdOf[spec.key]
-                    let location = stableId.flatMap { locations[$0] } ?? .end
+                    let location = stableId.flatMap { locations[$0] } ?? defaultLocation
                     updates.append(.update(spec.key, heightPx: spec.heightPx, location: location, byUser: false))
                 }
             }
@@ -579,12 +579,12 @@ public final class ChatHistoryPositionBridge {
 
     var hasRows: Bool { engine.rowCount > 0 }
 
-    func transact(intents: [Intent] = [], resolutions extra: [TargetResolution] = [], cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:], allowArrivals: Bool = true, snapshot preparedSnapshot: Snapshot? = nil, changes: RowChanges? = nil) -> Decision {
+    func transact(intents: [Intent] = [], resolutions extra: [TargetResolution] = [], cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:], defaultLocation: ChangeLocation = .end, allowArrivals: Bool = true, snapshot preparedSnapshot: Snapshot? = nil, changes: RowChanges? = nil) -> Decision {
         depth += 1
         defer { depth -= 1 }
         let snapshot = preparedSnapshot ?? self.snapshot()
         let lines = currentLines()
-        let ops = changes.flatMap { incrementalOps($0, scale: lines.scale, locations: locations, allowArrivals: allowArrivals) } ?? diffOps(scale: lines.scale, locations: locations, allowArrivals: allowArrivals)
+        let ops = changes.flatMap { incrementalOps($0, scale: lines.scale, locations: locations, defaultLocation: defaultLocation, allowArrivals: allowArrivals) } ?? diffOps(scale: lines.scale, locations: locations, defaultLocation: defaultLocation, allowArrivals: allowArrivals)
         var resolutions = extra
         if let awaiting = awaitingWindow {
             switch awaiting.target {

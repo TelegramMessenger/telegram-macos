@@ -27,10 +27,6 @@ final class DocumentIngressPerformanceTests: XCTestCase {
         XCTAssertFalse(DocumentPixelBytes.appendRows(of: image(padded, width: 5, height: 3, bytesPerRow: 32), rowBytes: 33, to: &rows))
         XCTAssertFalse(DocumentPixelBytes.appendRows(of: image(padded, width: 5, height: 3, bytesPerRow: 32), rowBytes: 0, to: &rows))
         XCTAssertEqual(rows, packed)
-        XCTAssertNil(DocumentPixelBytes.render(prefix: Data([1]), width: 0, height: 3, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) { _ in true })
-        XCTAssertNil(DocumentPixelBytes.render(prefix: Data([1]), width: 8193, height: 1, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) { _ in true })
-        XCTAssertNil(DocumentPixelBytes.render(prefix: Data(count: DocumentNaturalWire.maximumReplyBytes), width: 1, height: 1, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) { _ in true })
-        XCTAssertEqual(DocumentPixelBytes.render(prefix: Data([9, 8]), width: 1, height: 1, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) { _ in true }, Data([9, 8, 0, 0, 0, 0]))
     }
 
     private func image(_ pixels: Data, width: Int, height: Int, bytesPerRow: Int) -> CGImage {
@@ -39,21 +35,13 @@ final class DocumentIngressPerformanceTests: XCTestCase {
                 provider: CGDataProvider(data: pixels as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
     }
 
-    func testNaturalEncoderRejectsFailedAndOversizedInitialization() {
-        let valid = DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 16, height: 8))
-        XCTAssertNil(DocumentNaturalWire.encode(metadata: valid) { _ in false })
-        let large = DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 8193, height: 8192))
-        XCTAssertNil(DocumentNaturalWire.encode(metadata: large) { _ in XCTFail("Oversized pixels were allocated"); return true })
-    }
-
-    func testNaturalPixelContextSupportsEveryTextHeaderAlignment() throws {
+    func testNaturalPixelsConvertBehindEveryTextHeaderAlignment() throws {
+        let red = CGContext(data: nil, width: 16, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        red.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+        red.fill(CGRect(x: 0, y: 0, width: 16, height: 8))
         for length in 0 ..< 16 {
             let metadata = DocumentPDFMetadata(text: String(repeating: "A", count: length), pageCount: 1, pageSize: CGSize(width: 16, height: 8))
-            let data = try XCTUnwrap(DocumentNaturalWire.encode(metadata: metadata) { context in
-                context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
-                context.fill(CGRect(x: 0, y: 0, width: 16, height: 8))
-                return true
-            })
+            let data = try XCTUnwrap(DocumentNaturalWire.encode(metadata: metadata, image: XCTUnwrap(red.makeImage())))
             let page = try XCTUnwrap(DocumentNaturalWire.decode(data))
             let bytes = try XCTUnwrap(page.image.dataProvider?.data) as Data
             for offset in stride(from: 0, to: bytes.count, by: 4) {

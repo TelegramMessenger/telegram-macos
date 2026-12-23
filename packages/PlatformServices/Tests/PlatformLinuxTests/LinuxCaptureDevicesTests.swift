@@ -153,6 +153,33 @@ final class LinuxCaptureDevicesTests: XCTestCase {
         XCTAssertEqual(changed.wait(timeout: .now() + 0.3), .timedOut)
     }
 
+    func testPlaybackRateChanges() throws {
+        try addSound(cards: " 1 [USB            ]: USB - Headset\n", pcm: "01-03: USB : USB : playback 2\n01-04: DAC : DAC : playback 1\n")
+        let selected = "proc/asound/card1/pcm3p/sub1/hw_params"
+        let other = "proc/asound/card1/pcm4p/sub0/hw_params"
+        let initial = "channels: 2\nrate: 48000 (48000/1)\n"
+        let next = "channels: 2\nrate: 44100 (44100/1)\n"
+        try write(initial, to: selected)
+        try write(initial, to: other)
+        var event = expectation(description: "Ignore idle and unselected streams")
+        event.isInverted = true
+        let observation = devices.observeSampleRates(of: [try XCTUnwrap(devices.audioOutputs.first)]) {
+            XCTAssertTrue(Thread.isMainThread)
+            event.fulfill()
+        }
+        try write(next, to: other)
+        try write("closed\n", to: selected)
+        wait(for: [event], timeout: 0.3)
+        event = expectation(description: "Playback rate changed")
+        try write(next, to: selected)
+        wait(for: [event], timeout: 5)
+        event = expectation(description: "No repeats or callbacks after cancellation")
+        event.isInverted = true
+        observation.cancel()
+        try write(initial, to: selected)
+        wait(for: [event], timeout: 0.3)
+    }
+
     func testTheRealSystemCanBeRead() {
         let devices = LinuxCaptureDevices()
         XCTAssertEqual(Set(devices.cameras(includingMuxed: true).map(\.uniqueID)).count, devices.cameras(includingMuxed: true).count)

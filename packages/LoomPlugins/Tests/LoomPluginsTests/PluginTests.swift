@@ -522,19 +522,21 @@ final class PluginTests: PluginArchiveTestCase {
             if let content { content.frame = slot.bounds; slot.addSubview(content) }
             return true
         }
-        let panels = LoomPluginPanels(parent: window, persistence: placement, theme: { .light }, dock: dock)
+        let panels = LoomPluginPanels(parent: window, persistence: placement, theme: { .light }, dock: dock), windows = PluginMemoryWindows()
+        panels.makeWindow = windows.make
         let first = try panels.open(item, session: runtime.open(item, context: input))
-        let firstWindow = try XCTUnwrap(window.childWindows?.last)
+        let firstWindow = try XCTUnwrap(windows.all.last)
         let second = try panels.open(item, session: runtime.open(item, context: input))
-        XCTAssertEqual(window.childWindows?.count, 2)
+        XCTAssertEqual(windows.all.filter { $0.owner === window }.count, 2)
         XCTAssertTrue(panels.setDocked(first, true) && slot.subviews.count == 1)
-        XCTAssertTrue(panels.setDocked(second, true) && firstWindow.parent === window)
+        XCTAssertTrue(panels.setDocked(second, true) && firstWindow.owner === window)
         XCTAssertTrue(panels.setDocked(second, false) && slot.subviews.isEmpty)
         panels.close(second)
         let key = item.pluginID + ":" + item.entryID
         let saved = try XCTUnwrap(LoomPluginPanels.preparePlacements(at: placement)[key])
         panels.close(first)
         let restoredPanels = LoomPluginPanels(parent: window, persistence: placement, theme: { .dark }, dock: dock)
+        restoredPanels.makeWindow = windows.make
         let restored = try restoredPanels.open(item, session: runtime.open(item, context: input))
         XCTAssertEqual(try LoomPluginPanels.preparePlacements(at: placement)[key], saved)
         restoredPanels.close(restored)
@@ -557,7 +559,7 @@ final class PluginTests: PluginArchiveTestCase {
         let beforeCount = engine.messages(in: "peer:0:42").count
         let runtime = LoomPluginRuntime(registry: registry, backend: { engine }, writeBackend: { engine }, isPeerVisible: { _ in true })
         let window = pluginTestWindow(NSRect(x: 20, y: 20, width: 640, height: 500))
-        window.makeKeyAndOrderFront(nil); defer { window.close() }
+        defer { window.close() }
         let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: root.appendingPathComponent("panels.json"), theme: { .light }, dock: { _, _ in true })
         defer { interface.dismiss() }
 

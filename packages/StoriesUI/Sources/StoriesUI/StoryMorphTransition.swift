@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices
 import SwiftSignalKit
 import LoomAppKit; import FoundationUtils; import Colors
 import InputDataUI
@@ -9,30 +9,19 @@ private let storyMorphMotion = LoomHostMotion("stories.morph.motion", bundle: .m
 
 struct StoryMorphEndpoint {
     let shape: StoryMorphShape
-    let view: NSView
+    let view: PlatformHost
     let snapshot: CGImage?
 
-    static func resolve(_ control: NSView, in host: NSView) -> StoryMorphEndpoint? {
-        guard let window = host.window, control.window === window, !control.isHiddenOrHasHiddenAncestor else {
+    static func resolve(_ view: PlatformHost, in host: PlatformHost) -> StoryMorphEndpoint? {
+        guard let window = host.hostWindow, view.hostWindow === window, !view.isConcealed else {
             return nil
         }
-        let view: NSView
-        let snapshot: CGImage?
-        if let control = control as? LoomInteractionView {
-            view = control
-            snapshot = control.elementSnapshot
-        } else {
-            view = control
-            snapshot = StoryMorphEndpoint.image(control.layer?.contents)
-        }
+        let snapshot = view.morphImage
         let bounds = view.bounds
-        guard bounds.width >= 1, bounds.height >= 1 else {
+        guard bounds.width >= 1, bounds.height >= 1, view.visibleFraction >= 0.25 else {
             return nil
         }
-        guard StoryMorphEndpoint.visibleFraction(of: view) >= 0.25 else {
-            return nil
-        }
-        let rect = host.convert(bounds, from: view)
+        let rect = host.rect(bounds, fromHost: view)
         guard rect.intersects(host.bounds) else {
             return nil
         }
@@ -43,7 +32,7 @@ struct StoryMorphEndpoint {
         } else if let snapshot = snapshot {
             cornerRadius = StoryMorphImageShape.cornerRadius(of: PlatformImage(snapshot), displaySize: rect.size) ?? min(rect.width, rect.height) / 2
         } else {
-            cornerRadius = (view.layer?.cornerRadius ?? 0) * scale
+            cornerRadius = (view.morphLayer?.appKitLayer?.cornerRadius ?? 0) * scale
         }
         let shape = StoryMorphShape(rect: rect, cornerRadius: min(cornerRadius, min(rect.width, rect.height) / 2))
         guard shape.isValid else {
@@ -51,57 +40,31 @@ struct StoryMorphEndpoint {
         }
         return StoryMorphEndpoint(shape: shape, view: view, snapshot: snapshot)
     }
-
-    static func visibleFraction(of view: NSView) -> CGFloat {
-        guard let window = view.window, view.bounds.width > 0, view.bounds.height > 0 else {
-            return 0
-        }
-        let full = view.convert(view.bounds, to: nil)
-        var visible = full
-        var ancestor = view.superview
-        while let current = ancestor, !visible.isNull {
-            if current is NSClipView || current.layer?.masksToBounds == true || current === window.contentView {
-                visible = visible.intersection(current.convert(current.bounds, to: nil))
-            }
-            ancestor = current.superview
-        }
-        if visible.isNull || visible.isEmpty {
-            return 0
-        }
-        return (visible.width * visible.height) / (full.width * full.height)
-    }
-
-    private static func image(_ contents: Any?) -> CGImage? {
-        guard let contents = contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID else {
-            return nil
-        }
-        return (contents as! CGImage)
-    }
 }
 
 final class StoryMorphHold {
     private struct Entry {
-        weak var view: NSView?
+        weak var view: PlatformHost?
         var count: Int
         var alpha: CGFloat
     }
     private static var entries: [ObjectIdentifier: Entry] = [:]
 
-    fileprivate private(set) weak var view: NSView?
+    fileprivate private(set) weak var view: PlatformHost?
     private let key: ObjectIdentifier
     private var released = false
 
-    static func originalAlpha(of view: NSView) -> CGFloat {
+    static func originalAlpha(of view: PlatformHost) -> CGFloat {
         return self.entries[ObjectIdentifier(view)]?.alpha ?? view.alphaValue
     }
 
     #if DEBUG
-    static func isHeld(_ view: NSView) -> Bool {
+    static func isHeld(_ view: PlatformHost) -> Bool {
         return (self.entries[ObjectIdentifier(view)]?.count ?? 0) > 0
     }
     #endif
 
-    init(_ view: NSView) {
+    init(_ view: PlatformHost) {
         self.view = view
         self.key = ObjectIdentifier(view)
         if var entry = StoryMorphHold.entries[self.key], entry.view === view {
@@ -111,7 +74,7 @@ final class StoryMorphHold {
             StoryMorphHold.entries[self.key] = Entry(view: view, count: 1, alpha: view.alphaValue)
         }
         withoutLayerActions {
-            view.layer?.stopLoomMotion()
+            view.morphLayer?.appKitLayer?.stopLoomMotion()
             view.alphaValue = 0
         }
     }
@@ -139,7 +102,7 @@ final class StoryMorphHold {
         }
         withoutLayerActions { view.alphaValue = entry.alpha }
         if fadesIn, entry.alpha > 0 {
-            storyMorphMotion.play("holdRelease", [.double(ContainerLayout.metric("handoffFade"))], [.play("hold.release", on: view.layer)])
+            storyMorphMotion.play("holdRelease", [.double(ContainerLayout.metric("handoffFade"))], [.play("hold.release", on: view.morphLayer?.appKitLayer)])
         }
     }
 
@@ -151,7 +114,7 @@ final class StoryMorphHold {
 }
 
 final class StoryMorphTransition {
-    static let hostIdentifier = NSUserInterfaceItemIdentifier("StoryMorphHost")
+    static let hostIdentifier = "StoryMorphHost"
 
     enum Phase: Equatable {
         case opening
@@ -177,23 +140,23 @@ final class StoryMorphTransition {
     let bubble: View
     let snapshotLayer = SimpleLayer()
     let snapshotHost: LoomPresentationHost
-    let content: NSView
+    let content: View
     private let contentSize: CGSize
-    private let chrome: (NSView) -> Bool
+    private let chrome: (PlatformHost) -> Bool
     private let targetRadius: CGFloat
     private var restore: (() -> Void)?
 
     private(set) var timeline: StoryMorphTimeline?
     private var fades: StoryMorphFades
-    private(set) var startTime: CFTimeInterval = 0
+    private(set) var startTime: TimeInterval = 0
     private var generation: Int = 0
     private var hold: StoryMorphHold?
-    private var fadedView: NSView?
+    private var fadedView: PlatformHost?
     private var completion: (() -> Void)?
 
     var onPhaseCompleted: ((Phase) -> Void)?
 
-    private init(content: NSView, host: LoomPresentationHost, phase: Phase, targetRadius: CGFloat, chrome: @escaping (NSView) -> Bool, restore: (() -> Void)?) {
+    private init(content: View, host: LoomPresentationHost, phase: Phase, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, restore: (() -> Void)?) {
         self.content = content
         self.contentSize = content.frame.size
         self.host = host
@@ -213,24 +176,24 @@ final class StoryMorphTransition {
         self.fades = .opening(hasSnapshot: false)
     }
 
-    private static func makeHost(in window: NSWindow) -> LoomPresentationHost? {
-        guard let contentView = window.contentView else {
+    private static func makeHost(over content: View) -> LoomPresentationHost? {
+        guard let contentView = content.window?.contentView else {
             return nil
         }
         let host = LoomPresentationHost(frame: contentView.bounds)
         host.autoresizingMask = [.width, .height]
-        host.identifier = hostIdentifier
+        host.identifier = .init(hostIdentifier)
         host.autoresizesSubviews = false
         host.layer?.masksToBounds = false
         contentView.addSubview(host)
         return host
     }
 
-    static func open(content: NSView, from control: NSView, targetRadius: CGFloat, chrome: @escaping (NSView) -> Bool, restore: @escaping () -> Void) -> StoryMorphTransition? {
-        guard let window = content.window, let home = content.superview, content.frame.width >= 1, content.frame.height >= 1 else {
+    static func open(content: View, from control: PlatformHost, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, restore: @escaping () -> Void) -> StoryMorphTransition? {
+        guard let home = content.superview, content.frame.width >= 1, content.frame.height >= 1 else {
             return nil
         }
-        guard let host = StoryMorphTransition.makeHost(in: window) else {
+        guard let host = StoryMorphTransition.makeHost(over: content) else {
             return nil
         }
         guard let source = StoryMorphEndpoint.resolve(control, in: host) else {
@@ -264,11 +227,11 @@ final class StoryMorphTransition {
         return transition
     }
 
-    static func close(content: NSView, to control: NSView?, targetRadius: CGFloat, chrome: @escaping (NSView) -> Bool, completion: @escaping () -> Void) -> StoryMorphTransition? {
-        guard let window = content.window, let home = content.superview, content.frame.width >= 1, content.frame.height >= 1 else {
+    static func close(content: View, to control: PlatformHost?, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, completion: @escaping () -> Void) -> StoryMorphTransition? {
+        guard let home = content.superview, content.frame.width >= 1, content.frame.height >= 1 else {
             return nil
         }
-        guard let host = StoryMorphTransition.makeHost(in: window) else {
+        guard let host = StoryMorphTransition.makeHost(over: content) else {
             return nil
         }
         let rest = StoryMorphShape(rect: host.convert(content.frame, from: home), cornerRadius: targetRadius)
@@ -285,7 +248,7 @@ final class StoryMorphTransition {
         return transition
     }
 
-    func close(to control: NSView?, completion: @escaping () -> Void) {
+    func close(to control: PlatformHost?, completion: @escaping () -> Void) {
         switch self.phase {
         case .open, .closing, .closed:
             completion()
@@ -304,7 +267,7 @@ final class StoryMorphTransition {
         self.phase = .closing
         self.restore = nil
         self.beginClose(to: control, completion: completion, start: {
-            previousFaded?.layer?.removeAnimation(forKey: "storyMorph.opacity")
+            previousFaded?.morphLayer?.appKitLayer?.removeAnimation(forKey: "storyMorph.opacity")
             if let openPlan = openPlan {
                 let t = max(0, ProcessInfo.processInfo.systemUptime - openStart)
                 let state = openPlan.state(at: t)
@@ -324,7 +287,7 @@ final class StoryMorphTransition {
         self.complete(generation: self.generation)
     }
 
-    private func beginClose(to control: NSView?, completion: @escaping () -> Void, start: @escaping () -> (StoryMorphState, StoryMorphVelocity, StoryMorphFades.Values)) {
+    private func beginClose(to control: PlatformHost?, completion: @escaping () -> Void, start: @escaping () -> (StoryMorphState, StoryMorphVelocity, StoryMorphFades.Values)) {
         self.completion = completion
         let previousHold = self.hold
         self.hold = nil
@@ -384,22 +347,18 @@ final class StoryMorphTransition {
         let generation = self.generation
         self.startTime = ProcessInfo.processInfo.systemUptime
         self.cancelPendingStart()
-        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, false, 1_999_999, { [weak self] _, _ in
-            guard let self = self else {
+        self.pendingStart = generation
+        Platform.current.compositor.beforeCommit { [weak self] in
+            guard let self, self.pendingStart == generation else {
                 return
             }
             self.cancelPendingStart()
-            guard generation == self.generation else {
-                return
-            }
             let (plan, fades) = prepare()
             guard generation == self.generation else {
                 return
             }
             self.begin(plan: plan, fades: fades, generation: generation)
-        })
-        self.pendingStart = observer
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + StoryMorphSampling.maximumDuration + 1.0, execute: { [weak self] in
             self?.complete(generation: generation)
         })
@@ -434,17 +393,14 @@ final class StoryMorphTransition {
         self.startAnimations(timeline: timeline, generation: generation)
     }
 
-    private var pendingStart: CFRunLoopObserver?
+    private var pendingStart: Int?
 
     var isStartPending: Bool {
         return self.pendingStart != nil
     }
 
     private func cancelPendingStart() {
-        if let observer = self.pendingStart {
-            self.pendingStart = nil
-            CFRunLoopObserverInvalidate(observer)
-        }
+        self.pendingStart = nil
     }
 
     private var chromeTrack: Value = .null
@@ -468,7 +424,7 @@ final class StoryMorphTransition {
             play("bubble", on: self.bubble.layer) { [weak self] in self?.complete(generation: generation) }
             play("content", on: self.content.layer)
             play("snapshot", on: self.snapshotLayer)
-            play("source", on: self.fadedView?.layer)
+            play("source", on: self.fadedView?.morphLayer)
             self.chromeTrack = motion["chrome"] ?? .null
             self.animatedChrome = []
             self.syncChrome(self.content.subviews)
@@ -487,8 +443,8 @@ final class StoryMorphTransition {
 
     private var animatedChrome: [Weak<AnyObject>] = []
 
-    func syncChrome(_ views: [NSView]) {
-        self.syncChrome(layers: views.filter(self.chrome).compactMap { $0.layer })
+    func syncChrome(_ views: [PlatformHost]) {
+        self.syncChrome(layers: views.filter(self.chrome).compactMap(\.morphLayer))
     }
 
     func syncChrome(layers: [LoomHostLayer]) {
@@ -506,7 +462,7 @@ final class StoryMorphTransition {
     }
 
     private func removeAnimations() {
-        let layers: [LoomHostLayer?] = [self.bubble.layer, self.content.layer, self.snapshotLayer, self.fadedView?.layer] + self.animatedChrome.map { $0.value as? LoomHostLayer }
+        let layers: [LoomHostLayer?] = [self.bubble.layer, self.content.layer, self.snapshotLayer, self.fadedView?.morphLayer] + self.animatedChrome.map { $0.value as? LoomHostLayer }
         for layer in layers {
             for key in StoryMorphTransition.animationKeys {
                 layer?.appKitLayer?.removeAnimation(forKey: key)

@@ -1,17 +1,27 @@
-import AppKit
+import Foundation
 import PlatformServices
 import WidgetRenderCore
 import WidgetRenderXPC
 
 final class WidgetRenderStage {
-    static let origin = NSPoint(x: -30000, y: -30000)
+    static let origin = CGPoint(x: -30000, y: -30000)
     static let step: CGFloat = CGFloat(WidgetRenderStageLayout.step)
     static var margin: CGFloat = CGFloat(WidgetRenderStageLayout.defaultMargin)
 
-    let window: NSWindow
-    let container: NSView
-    let content: NSView
+    private let native: PlatformWidgetStage
     private var layout: WidgetRenderStageLayout
+
+    var window: PlatformWindow {
+        return native.window
+    }
+
+    var content: PlatformHost {
+        return native.content
+    }
+
+    var root: AnyObject? {
+        return native.rootLayer
+    }
 
     var size: CGSize {
         return CGSize(width: layout.width, height: layout.height)
@@ -33,30 +43,14 @@ final class WidgetRenderStage {
         return CGFloat(WidgetRenderStageLayout.canvasHeight(for: Double(height)))
     }
 
-    init(content: NSView, size: CGSize, scale: CGFloat) {
-        self.content = content
-        self.layout = WidgetRenderStageLayout(width: Double(size.width), height: Double(size.height), scale: Double(scale), windowThreshold: WidgetRenderXPCInterface.windowThreshold, margin: Double(WidgetRenderStage.margin))
-        let frame = NSRect(origin: WidgetRenderStage.origin, size: NSSize(width: layout.canvasWidth, height: layout.canvasHeight))
-        window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.ignoresMouseEvents = true
-        window.hasShadow = false
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.animationBehavior = .none
-        window.collectionBehavior = [.transient, .ignoresCycle, .stationary]
-        container = NSView(frame: NSRect(origin: .zero, size: frame.size))
-        container.wantsLayer = true
-        container.layer?.masksToBounds = false
-        window.contentView = container
-        window.setFrameOrigin(WidgetRenderStage.origin)
-        window.orderFrontRegardless()
-        container.addSubview(content)
+    init?(content: AnyObject, size: CGSize, scale: CGFloat) {
+        let layout = WidgetRenderStageLayout(width: Double(size.width), height: Double(size.height), scale: Double(scale), windowThreshold: WidgetRenderXPCInterface.windowThreshold, margin: Double(WidgetRenderStage.margin))
+        guard let native = Platform.current.makeWidgetStage(content: content, origin: WidgetRenderStage.origin, canvasSize: CGSize(width: layout.canvasWidth, height: layout.canvasHeight), scale: CGFloat(layout.scale)) else {
+            return nil
+        }
+        self.native = native
+        self.layout = layout
         _ = applyLayout(regrow: true)
-    }
-
-    var root: CALayer? {
-        return container.layer
     }
 
     var pixelSize: (width: Int, height: Int) {
@@ -90,37 +84,25 @@ final class WidgetRenderStage {
         let currentSize = size
         let currentCanvas = canvas
         if regrow {
-            window.setContentSize(NSSize(width: currentCanvas.width, height: currentCanvas.height))
-            window.setFrameOrigin(WidgetRenderStage.origin)
-            container.frame = NSRect(origin: .zero, size: window.contentLayoutRect.size)
-            applyTransform()
+            native.applyCanvas(size: currentCanvas, scale: scale)
         }
-        let placed = NSRect(x: 0, y: currentCanvas.height + top - currentSize.height, width: currentSize.width, height: currentSize.height)
-        if regrow || content.frame != placed {
-            content.frame = placed
+        let placed = CGRect(x: 0, y: currentCanvas.height + top - currentSize.height, width: currentSize.width, height: currentSize.height)
+        if regrow || native.contentFrame != placed {
+            native.setContentFrame(placed)
             Platform.current.compositor.flush()
         }
         return regrow
     }
 
-    private func applyTransform() {
-        Platform.current.compositor.batch(animated: false) {
-            container.layer?.sublayerTransform = CATransform3DConcat(CATransform3DMakeScale(scale, -scale, 1), CATransform3DMakeTranslation(0, canvas.height * scale, 0))
-        }
+    func windowPoint(_ point: CGPoint) -> CGPoint {
+        return native.windowPoint(point)
     }
 
-    func windowPoint(_ point: CGPoint) -> NSPoint {
-        let local = content.isFlipped ? point : NSPoint(x: point.x, y: content.bounds.height - point.y)
-        return content.convert(local, to: nil)
-    }
-
-    func hit(_ windowPoint: NSPoint) -> NSView? {
-        return content.hitTest(container.convert(windowPoint, from: nil)) ?? container.hitTest(windowPoint)
+    func hit(_ windowPoint: CGPoint) -> PlatformHost? {
+        return native.hit(windowPoint)
     }
 
     func close() {
-        content.removeFromSuperview()
-        window.orderOut(nil)
-        window.close()
+        native.close()
     }
 }

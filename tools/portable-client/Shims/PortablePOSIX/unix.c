@@ -26,7 +26,7 @@ int32_t posix_open(const char *path, int32_t flags, uint32_t mode) {
     return open(path, native, (mode_t)mode);
 }
 
-int32_t posix_close(int32_t fd) { return close(fd); }
+int32_t portable_close(int32_t fd) { return close(fd); }
 intptr_t posix_read(int32_t fd, void *data, intptr_t count) { return read(fd, data, (size_t)count); }
 intptr_t posix_write(int32_t fd, const void *data, intptr_t count) { return write(fd, data, (size_t)count); }
 intptr_t posix_pread(int32_t fd, void *data, intptr_t count, int64_t offset) { return pread(fd, data, (size_t)count, offset); }

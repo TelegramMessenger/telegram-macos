@@ -17,7 +17,7 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
         libraries.implement("app.rowData") { args in
             guard args.count == 2, let key = args[0].asInt, let revision = args[1].asInt else { return .null }
-            if revision == 3 { return .record(["hosted": .bool(true)]) }
+            if revision == 3 { return .null }
             var rec: [String: Value] = [
                 "list": .bool(true), "boxes": .list([.record(["w": .int(90), "h": .int(revision == 4 ? 86 : 30), "x": .int(45), "y": .int(4), "r": .int(8), "c": .string("accent")])]),
                 "text": .list([.record(["text": .string("Message")])]), "tx": .int(60), "ty": .int(8),
@@ -79,8 +79,7 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
         try assertSliding(after, delta: 40)
         XCTAssertTrue(try XCTUnwrap(afterTargets[6]).layers.allSatisfy { $0.animation(forKey: LoomRowMotion.enterKey) != nil })
         XCTAssertTrue(view.runtime.applyListOps("rows", [.update(key: .int(6), record: row(6, revision: 3), at: 5)])); view.updateNow()
-        var hosted = false; view.element(id: "m6")?.forEachDescendant { if $0.kind == .media, $0.style.image == "chathistory:6" { hosted = true } }
-        XCTAssertTrue(hosted); try assertSliding(try XCTUnwrap(targets(view, root: root, presented: false)[4]), delta: 40)
+        XCTAssertTrue(view.elements(where: { $0.kind == .media }).isEmpty); try assertSliding(try XCTUnwrap(targets(view, root: root, presented: false)[4]), delta: 40)
         XCTAssertTrue(restoreDelay == LoomRowMotion.Policy.chatHistory.duration && view.renderMargins.keep == 120)
         try XCTUnwrap(restoreWork)(); XCTAssertEqual(view.renderMargins.keep, 0)
 

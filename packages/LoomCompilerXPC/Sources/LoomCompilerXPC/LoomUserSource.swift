@@ -18,6 +18,7 @@ public struct LoomUserSource {
         return runtime
     }
 
+    #if os(macOS)
     @MainActor
     public func makeView(in scope: LoomDocumentScope, frame: NSRect, theme: LoomTheme = .light, host: LoomLibraries = .standard, grants: Set<String> = []) throws -> LoomView {
         var native = LoomUIContext(theme: theme, localize: { $0 })
@@ -27,6 +28,7 @@ public struct LoomUserSource {
         view.runtime.activateSources()
         return view
     }
+    #endif
 }
 
 extension LoomCompilerClient {

@@ -51,7 +51,7 @@ private let installChatCompactRowsHooksOnce: Void = {
     hooks.scrambleSymbols = ChatDictationTextEffect.symbols
     hooks.scrambleAllSymbols = ChatDictationTextEffect.allSymbols
     hooks.scrambleDuration = ChatDictationTextEffect.scrambleDuration
-    LoomView.focusedEventRoute = ChatCompactLoomWidgetMount.focusedEventRoute
+    LoomView.focusedEventRoute = ChatCompactLoomWidgetItem.focusedEventRoute
     ChatCompactRowsHooks.shared = hooks
 }()
 

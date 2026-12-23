@@ -25,7 +25,7 @@ extension ChatControllerView {
             .double(Double(chatInteraction.bottomInset.with { $0 }))
         ]), let bottom = plan["bottom"]?.asFiniteDouble else { return }
         _ = chatInteraction.bottomInset.swap(bottom)
-        loomHistoryList.floatingAvatars.setBottomInset(bottom, animated: window != nil)
+        loomHistoryList.photos.setInset(bottom, animated: window != nil)
         guard plan["changed"]?.isTruthy == true, let item = history.item(stableId: ChatHistoryEntryId.bottom),
               let index = history.index(of: item) else { return }
         if item.view != nil || history.historyRowIsRealized(index) {

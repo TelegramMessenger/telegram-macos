@@ -1,5 +1,6 @@
 import Foundation
 import BoundedMemory
+import PlatformRasterMac
 import DocumentMessages
 @_exported import DocumentRecords
 
@@ -23,17 +24,12 @@ extension DocumentLimits {
         return result
     }
 
-    public static func context(_ surface: IOSurface, colorSpace: CGColorSpace = CGColorSpaceCreateDeviceRGB()) -> CGContext? {
-        guard validSurface(surface) else { return nil }
-        let info = surface.pixelFormat == 0x42475241 ? CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-        return SurfaceBytes.context(surface, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: info)
-    }
+    static func layout(of surface: IOSurface) -> MacRasterLayout { surface.pixelFormat == 0x42475241 ? .bgra : .rgba }
 
     public static func image(_ surface: IOSurface, colorSpace: CGColorSpace) -> CGImage? {
         guard validSurface(surface) else { return nil }
         guard let data = SurfaceBytes.copy(surface, offset: 0, count: surface.bytesPerRow * surface.height), let provider = CGDataProvider(data: data as CFData) else { return nil }
-        let info = surface.pixelFormat == 0x42475241 ? CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-        return CGImage(width: surface.width, height: surface.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        return CGImage(width: surface.width, height: surface.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: layout(of: surface).info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
 

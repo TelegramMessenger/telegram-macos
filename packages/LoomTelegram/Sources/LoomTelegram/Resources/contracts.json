@@ -11033,11 +11033,11 @@
       "sample": "width: 720, height: 560, duration: 0"
     },
     "CallVideoSlot": {
-      "family": "call", "version": 1, "protected": false,
-      "summary": "Live video host slot with a clipped preview and optional local camera mirroring.",
-      "parameters": ["source", "preview", "mirrored"],
+      "family": "call", "version": 2, "protected": false,
+      "summary": "A call's live video as a picture that fits its frame. A frame is mirrored first and then turned clockwise in quarter turns. curve moves the picture with its frame. preview rounds the corners; bars fills the space around the picture with a dim blurred copy.",
+      "parameters": ["source", "width", "height", "turns", "mirrored", "preview", "bars", "curve"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "source: \"peerCall:video:v1\", preview: true, mirrored: true"
+      "sample": "source: \"peerCall:video:v1:0\", width: 190, height: 106, turns: 0, mirrored: true, preview: true, bars: false, curve: [\"duration\": 0]"
     },
     "CallIdentityLabel": {
       "family": "call", "version": 1, "protected": false,

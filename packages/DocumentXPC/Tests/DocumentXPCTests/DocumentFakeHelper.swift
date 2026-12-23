@@ -1,3 +1,4 @@
+import PlatformRasterMac
 import DocumentRecords
 import Foundation
 @testable import PlatformServices
@@ -78,7 +79,9 @@ final class FakeDocumentHelper {
     static func contact(_ name: String = "Alice") -> DocumentContact { DocumentContact(fields: [], organizationName: "", jobTitle: "", birthday: nil, givenName: name) }
 
     static func naturalPage(count: Int = 1) -> Data? {
-        DocumentNaturalWire.encode(metadata: DocumentPDFMetadata(text: "", pageCount: count, pageSize: CGSize(width: 1, height: 1))) { _ in true }
+        MacRaster.image(width: 1, height: 1, space: CGColorSpaceCreateDeviceRGB(), draw: { _ in }).flatMap {
+            DocumentNaturalWire.encode(metadata: DocumentPDFMetadata(text: "", pageCount: count, pageSize: CGSize(width: 1, height: 1)), image: $0)
+        }
     }
 
     static func picture(width: Int = 4, height: Int = 4) -> Answer {

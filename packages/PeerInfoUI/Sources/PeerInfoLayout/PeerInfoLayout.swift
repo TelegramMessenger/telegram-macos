@@ -26,12 +26,12 @@ public enum PeerInfoRowMetrics {
 
     public static func blockWidth(totalWidth: CGFloat, outerHorizontalInset: CGFloat, isLegacy: Bool, cardLayout: PeerInfoCardLayout?) -> CGFloat {
         if isLegacy {
-            return totalWidth - outerHorizontalInset
+            return max(0, totalWidth - outerHorizontalInset)
         }
         if let card = cardLayout {
             return card.width(for: totalWidth)
         }
-        return min(defaultModernMaxWidth, totalWidth - outerHorizontalInset)
+        return max(0, min(defaultModernMaxWidth, totalWidth - outerHorizontalInset))
     }
 
     public static func actionRowHeight(baseHeight: CGFloat, isLegacy: Bool, verticalInsets: CGFloat, titleHeight: CGFloat) -> CGFloat {

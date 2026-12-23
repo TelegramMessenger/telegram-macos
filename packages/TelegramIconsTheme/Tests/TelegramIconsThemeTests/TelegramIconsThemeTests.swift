@@ -9,7 +9,7 @@ final class TelegramIconsThemeTests: XCTestCase {
     func testEveryIconResolvesOnceOnFirstUse() {
         var calls: [Theme.Key: Int] = [:]
         var made: [Theme.Key: Picture] = [:]
-        let theme = Theme { key in
+        let theme = Theme(scale: 2) { key, _ in
             calls[key, default: 0] += 1
             made[key] = Picture()
             return made[key]!
@@ -24,9 +24,26 @@ final class TelegramIconsThemeTests: XCTestCase {
         XCTAssertTrue(calls.values.allSatisfy { $0 == 1 })
     }
 
+    func testChangingScaleKeepsTheOriginalCacheAndResolver() {
+        var scales: [CGFloat] = []
+        let original = Theme(scale: 1) { _, scale in
+            scales.append(scale)
+            return Picture()
+        }
+        let back = original[.chatNavigationBack]
+        let retina = original.atScale(2)
+        XCTAssertIdentical(original.atScale(1), original)
+        XCTAssertEqual(scales, [1])
+        let larger = retina[.chatNavigationBack]
+        XCTAssertFalse(larger === back)
+        XCTAssertIdentical(retina.atScale(2)[.chatNavigationBack], larger)
+        XCTAssertIdentical(original[.chatNavigationBack], back)
+        XCTAssertEqual(scales, [1, 2])
+    }
+
     func testAnIconMayReadAnotherIconWhileItResolves() {
         var theme: Theme!
-        theme = Theme { $0 == .chatSearchCancel ? theme[.chatSearch] : Picture() }
+        theme = Theme(scale: 1) { key, _ in key == .chatSearchCancel ? theme[.chatSearch] : Picture() }
         XCTAssertTrue(theme[.chatSearchCancel] === theme[.chatSearch])
     }
 
@@ -36,7 +53,7 @@ final class TelegramIconsThemeTests: XCTestCase {
         let lock = NSLock()
         var waiting = 0
         var seen: [Picture] = []
-        let theme = Theme { _ in
+        let theme = Theme(scale: 2) { _, _ in
             lock.lock()
             waiting += 1
             if waiting == 2 { (0 ..< readers).forEach { _ in together.signal() } }

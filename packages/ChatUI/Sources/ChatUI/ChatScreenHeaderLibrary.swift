@@ -245,16 +245,11 @@ extension ChatControllerView {
         }
         monoforumHorizontalData = plan["strip"]?.isTruthy == true ? .init(items: items, selected: threadId) : nil
         if plan["column"]?.isTruthy == true {
-            monoforumColumn = monoforumColumn ?? ChatScreenMonoforumHost(chatInteraction: chatInteraction)
-            monoforumColumn?.set(items: items, selected: threadId, chatInteraction: chatInteraction, animated: animated)
-        } else if let column = monoforumColumn {
-            monoforumColumn = nil
-            screenHost.slots.unmount(column.slot, animated: animated && plan["slideOut"]?.isTruthy == true)
+            showTopics(.init(items: items, selected: threadId), animated: animated && topicTabs != nil)
+        } else {
+            topicTabs = nil
         }
         updateLayout(transition: panelTransition(animated: animated))
-        if let column = monoforumColumn {
-            screenHost.slots.mount(column.slot, slot: .monoforum, placement: .topics, enters: animated)
-        }
         let restore = plan["restore"]?.isTruthy == true
         if restore {
             setForumSidebarOpen(true)

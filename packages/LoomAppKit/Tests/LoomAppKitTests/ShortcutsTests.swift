@@ -257,15 +257,13 @@ final class ShortcutsTests: XCTestCase {
     func testMainMenuFollowsBindings() {
         let registry = self.registry()
         let menu = NSMenu()
-        let app = NSMenuItem(title: "App", action: nil, keyEquivalent: "")
-        app.submenu = NSMenu()
+        let submenu = NSMenu()
+        menu.addItem(withTitle: "App", action: nil, keyEquivalent: "").submenu = submenu
         let quick = NSMenuItem(title: "Quick", action: NSSelectorFromString("showQuickSwitcher:"), keyEquivalent: "k")
         let find = NSMenuItem(title: "Find", action: NSSelectorFromString("globalSearch:"), keyEquivalent: "F")
         let other = NSMenuItem(title: "Other", action: NSSelectorFromString("terminate:"), keyEquivalent: "q")
-        app.submenu?.addItem(quick)
-        app.submenu?.addItem(find)
-        app.submenu?.addItem(other)
-        menu.addItem(app)
+        other.keyEquivalentModifierMask = .control
+        [quick, find, other].forEach(submenu.addItem)
 
         registry.applyMenuEquivalents(to: menu)
         XCTAssertEqual(quick.keyEquivalent, "k")
@@ -278,12 +276,14 @@ final class ShortcutsTests: XCTestCase {
         XCTAssertEqual(quick.keyEquivalent, "j")
         XCTAssertEqual(quick.keyEquivalentModifierMask, [.option, .command])
         XCTAssertEqual(find.keyEquivalent, "")
+        XCTAssertEqual(find.keyEquivalentModifierMask, [])
         XCTAssertEqual(other.keyEquivalent, "q")
+        XCTAssertEqual(other.keyEquivalentModifierMask, .control)
 
         registry.replaceSettings(ShortcutSettings(overrides: ["quick_search": "cmd+Keypad1"]))
         registry.applyMenuEquivalents(to: menu)
         XCTAssertEqual(quick.keyEquivalent, "")
-        XCTAssertEqual(registry.menuSelector(for: "quick_search"), NSSelectorFromString("showQuickSwitcher:"))
+        XCTAssertEqual(registry.menuAction(for: "quick_search"), "showQuickSwitcher:")
     }
 
     func testRuntimeCommands() {

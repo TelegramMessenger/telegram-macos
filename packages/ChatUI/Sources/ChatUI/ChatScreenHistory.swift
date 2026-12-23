@@ -105,14 +105,13 @@ extension ChatControllerView {
             if previous.height != historyRect.height, case let .animated(duration, curve) = transition,
                let contentTopBefore, let contentTopAfter = loomHistoryList.surfaceContentTop {
                 let shift = contentTopBefore - contentTopAfter
-                loomHistoryList.list.loomView?.followViewportSlides(floatingPhotosView)
                 loomHistoryList.slideContent(by: shift, duration: duration, curve: PlatformCurve(curve))
             }
         }
     }
 
     func protectHistory() {
-        for view in [history.view, floatingPhotosView] + history.mountedViewportAccessories {
+        for view in [history.view] + history.mountedViewportAccessories {
             view.protectFromCapture(isCopyProtectionEnabled)
         }
     }

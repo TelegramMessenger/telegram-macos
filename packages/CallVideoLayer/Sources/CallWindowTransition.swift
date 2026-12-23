@@ -99,7 +99,7 @@ public final class CallWindowSource {
         case .control:
             if let sourceView { overlay.mirror(id, onto: sourceView) }
         case .element:
-            if let layer = element?.element.renderObject as? CALayer { overlay.mirror(id, onto: layer) }
+            if let target = element?.element.renderObject as? LoomKeyframeTarget { overlay.mirror(id, onto: target) }
         case .point:
             break
         }

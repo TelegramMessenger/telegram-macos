@@ -76,3 +76,20 @@ scenario "chrome-outgoing" {
         "chrome": ["k": 1, "parts": [["s": [["text": "via @gif", "size": 13, "weight": "medium", "color": "accent"]], "x": 110, "y": 9, "r": "senderName"]],
             "share": ["x": 60, "y": 40, "w": 31, "h": 31, "r": 15.5, "i": "icon.menuCocoon", "iw": 16, "ih": 16, "ix": 7.5, "iy": 7.5]]]])
 }
+
+scenario "widget" {
+    height(180)
+    library("app.rowData", ["value": ["kind": "surface", "widget": true, "source": "chatsurface:1:7", "x": 12, "y": 3, "w": 254, "h": 100, "install": "Install widget"]])
+    state(rows: [["k": 1, "h": 132, "r": 1]])
+}
+
+scenario "surface" {
+    height(180)
+    library("app.rowData", ["value": ["kind": "surface", "source": "chatsurface:1:9", "x": 58, "y": 3, "w": 240, "h": 94]])
+    state(rows: [["k": 1, "h": 100, "r": 1]])
+}
+
+scenario "unavailable" {
+    library("app.rowData", ["value": nil])
+    state(rows: [["k": 1, "h": 44, "r": 0]])
+}

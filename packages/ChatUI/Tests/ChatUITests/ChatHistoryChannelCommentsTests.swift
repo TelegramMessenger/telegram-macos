@@ -166,7 +166,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(Set(comments.peers.map(\.id)), Set(repliers.map(\.id)))
         var chrome = ChatLoomDrawnRowChrome()
         chrome.account = context.account
-        XCTAssertTrue(chrome.addComments(comments.drawn(bubbleMode: true), bubble: CGRect(x: 40, y: 10, width: 320, height: 140), incoming: true))
+        XCTAssertTrue(chrome.addComments(comments.drawn(bubbleMode: true), bubble: CGRect(x: 40, y: 10, width: 320, height: 140), leading: true))
         let scope = ChatLoomDrawnRows(textOffset: 0)
         let admitted = try XCTUnwrap(chrome.admit(key: 9, prefix: "comments", palette: LoomTheme.light.identity, registry: scope.registry, images: scope.images))
         guard case let .record(value) = admitted.value, case let .record(footer) = value["cmf"] else { return XCTFail() }
@@ -183,7 +183,7 @@ extension ChatHistoryMediaModeTests {
         requests.forEach { $0.cancel() }
     }
 
-    func testMidRunSplitCapturesFloatingAvatarMotionGeometryThroughReshapingBeginMotion() throws {
+    func testMidRunSplitKeepsThePhotoWithTheNewestPartAndMovesItWithItsRows() throws {
         UITestBootstrap.install()
         let groupId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7001))
         let alice = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(501)), firstName: "Alice")
@@ -196,13 +196,9 @@ extension ChatHistoryMediaModeTests {
         defer { window.close() }
 
         let model = ChatLoomHistoryModel(frame: frame)
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: nil))
+        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
         window.contentView?.addSubview(model.container)
-        let pinned = FlippableView(frame: frame)
-        pinned.flip = true
-        window.contentView?.addSubview(pinned)
-        host.floatingAvatars.pinnedContainer = pinned
-        host.floatingAvatars.isEnabled = true
+        host.photos.isEnabled = true
 
         let interaction = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
         func makeRow(_ id: Int32, itemType: ChatItemType) throws -> ChatCompactTextItem {
@@ -216,7 +212,12 @@ extension ChatHistoryMediaModeTests {
             return try makeRow(i, itemType: itemType)
         }
         model.merge(with: ChatHistoryTransition(deleted: [], inserted: initial.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
-        XCTAssertEqual(host.floatingAvatars.avatarCount, 1)
+        host.list.view.updateNow()
+        func photos() throws -> [LoomRecord] {
+            try XCTUnwrap(host.photos.screen?.view.runtime.value(of: "photos")?.asList).compactMap { if case let .record(photo) = $0 { photo } else { nil } }
+        }
+        let whole = try XCTUnwrap(photos().first)
+        XCTAssertEqual(try photos().count, 1)
 
         let deletedHeight = initial[3].height
         let updatedRow4 = try makeRow(3, itemType: .Full(rank: nil, rankType: .none, header: .short))
@@ -224,12 +225,12 @@ extension ChatHistoryMediaModeTests {
         host.surfaceBeginMotion(initial, range: NSRange(location: 0, length: initial.count), removing: [initial[3].stableId], reshaping: [updatedRow4.stableId])
         host.surfacePresent(splitItems, animated: false, hold: nil, inserted: [], morphing: [])
         host.surfaceEndMotion(ChatLoomHistoryMotion(slides: true, fadeOut: [initial[3].stableId]), items: splitItems, range: NSRange(location: 0, length: splitItems.count))
-        XCTAssertEqual(host.floatingAvatars.avatarCount, 2)
-        XCTAssertTrue(host.floatingAvatars.avatarLayers.contains { layer in
-            (layer.appKitLayer?.animationKeys() ?? []).contains { key in
-                key.hasPrefix("floatingAvatar.") && ((layer.appKitLayer?.animation(forKey: key) as? CAKeyframeAnimation)?.values?.first as? NSValue).map { abs(abs($0.pointValue.y) - deletedHeight) < 2 } == true
-            }
-        })
+        let split = try photos()
+        XCTAssertEqual(split.count, 2)
+        XCTAssertEqual(split.last?["id"], whole["id"])
+        XCTAssertNotEqual(split.first?["id"], whole["id"])
+        let view = try XCTUnwrap(host.photos.screen?.view), id = try XCTUnwrap(whole["id"]?.asString)
+        XCTAssertNotNil(view.element(id: "photo:" + id))
     }
 
     func testSummarizeAnchorFollowsTheChangedEntry() {

@@ -310,6 +310,47 @@ final class CanvasNativeCompactionTests: XCTestCase {
         return (screen, view)
     }
 
+    func testCanvasTextIsTypedInALoomEditorThatOwnsReturnAndTheShortcuts() throws {
+        let (session, view) = try hostedEditor()
+        let window = Window(contentRect: view.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        func text() -> String? { session.state.entities.first?.text?.string }
+        func key(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags = []) throws {
+            window.firstResponder?.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)))
+        }
+        session.addText()
+        let editor = try XCTUnwrap(session.canvas.textEditor)
+        XCTAssertTrue(window.firstResponder === editor.responder)
+        XCTAssertTrue(window.hasTextResponder)
+        try key(0, "a")
+        try key(36, "\r")
+        try key(0, "\"")
+        XCTAssertEqual(text(), "a\n\"")
+        XCTAssertEqual(editor.input.string, text())
+
+        session.updateSelectedText { $0.alignment = .right }
+        XCTAssertEqual(editor.input.selectedRange(), NSRange(location: 3, length: 0))
+        let style = editor.input.attributedString().attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        XCTAssertEqual(style?.alignment, .right)
+        XCTAssertFalse(editor.input.layout.lineFragments.isEmpty)
+
+        try key(36, "\r", .command)
+        XCTAssertNil(session.state.editingEntityId)
+        XCTAssertNil(session.canvas.textEditor)
+        XCTAssertFalse(window.hasTextResponder)
+        XCTAssertEqual(text(), "a\n\"")
+
+        let id = try XCTUnwrap(session.state.selectedEntityId)
+        session.beginTextEditing(id)
+        let reopened = try XCTUnwrap(session.canvas.textEditor)
+        XCTAssertEqual(reopened.input.string, "a\n\"")
+        XCTAssertEqual(reopened.input.selectedRange(), NSRange(location: 3, length: 0))
+        session.finishTextEditing(commit: false)
+        XCTAssertTrue(view.subviews.isEmpty)
+    }
+
     func testEditorViewTakesClicksOverItsChromeAndLeavesTheRestToTheCanvas() throws {
         let (session, view) = try hostedEditor()
         defer { withExtendedLifetime(view) {} }

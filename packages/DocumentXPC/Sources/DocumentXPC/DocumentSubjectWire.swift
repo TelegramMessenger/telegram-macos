@@ -1,4 +1,5 @@
-import BoundedMemory; import Foundation
+import BoundedMemory
+import PlatformRasterMac; import Foundation
 import IOSurface
 import DocumentRecords
 
@@ -55,7 +56,7 @@ public enum DocumentSubjectWire {
 
     static func drawable(_ space: CGColorSpace) -> Bool {
         guard space.model == .rgb, space.numberOfComponents == 3, !CGColorSpaceUsesExtendedRange(space) else { return false }
-        return CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) != nil
+        return HeapBytes.render(width: 1, height: 1, bytesPerRow: 4, space: space, bitmapInfo: MacRasterLayout.rgba.info, limit: 4) { _ in true } != nil
     }
 
     public static func validInput(width: Int, height: Int) -> Bool {

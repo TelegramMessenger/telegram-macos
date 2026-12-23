@@ -24,7 +24,7 @@ extension ChatCompactChrome {
         public static var height: CGFloat { ChatHistoryMetrics.channelCommentsBubbleHeight }
 
         public func drawn(bubbleMode: Bool, drawBorder: Bool = true) -> ChatLoomDrawnRowChrome.Comments {
-            (widths, titleSize, peers, hasUnread, isLoading, drawBorder, bubbleMode, text)
+            (widths, titleSize, peers, hasUnread, isLoading, drawBorder, bubbleMode, text, width)
         }
     }
 

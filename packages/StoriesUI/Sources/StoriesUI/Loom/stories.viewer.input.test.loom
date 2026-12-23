@@ -71,7 +71,7 @@ test "Reply text grows while the action row stays fixed" {
     expect(state("bar").reply.action.w == 46 && state("bar").reply.action.h == 50)
 }
 
-test "Reply reserves space for suggestions and a wide action" {
+test "Reply fits a bar taller than its field and a wide action" {
     handle("update", args: ["reply", [
         "w": 248,
         "h": 480,
@@ -451,17 +451,16 @@ test "reply action gestures dispatch only the permitted effects" {
     expectEvent("reactStars", args: [false])
 }
 
-test "reply host sizing preserves widening and suggestions above the bottom anchor" {
+test "reply host sizing preserves widening above the bottom anchor" {
     expect(composerSize(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "recording": true]).width == 363 && composerSize(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "recording": true]).wide && composerSize(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "recording": true]).editable)
-    expect(composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, true, 35).hostY == 120 && composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, true, 35).hostHeight == 480)
-    expect(composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, true, 35).barY == 395 && composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, true, 35).barHeight == 85)
-    expect(composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, false, 35).barY == 430 && composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50, false, 35).barHeight == 50)
+    expect(composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50).hostY == 120 && composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50).hostHeight == 480)
+    expect(composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50).barY == 430 && composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50).barHeight == 50)
 }
 
 test "live composer respects its own inset and locks editing during transitions" {
     expect(composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).width == 200 && !composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).wide && !composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).editable)
     expect(composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": true, "transition": true]).width == 260 && composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": true, "transition": true]).wide && !composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": true, "transition": true]).editable)
-    expect(composerPosition(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 260, 40, true, 35).hostY == -65 && composerPosition(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 260, 40, true, 35).barY == 440)
+    expect(composerPosition(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 260, 40).hostY == -65 && composerPosition(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 260, 40).barY == 440)
 }
 
 test "Seen avatars keep the legacy strip width and overlap by 14 points" {
@@ -574,17 +573,18 @@ test "the document sizes and colours the star and paid badges from the raw amoun
     expect(!storyInputActionBadges(["key": "text"]).paid.on)
 }
 
-test "reply field grows and keeps the suggestion anchor above the input" {
+test "reply field grows and leaves the suggestions their own area above the input" {
     handle("prepareField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "fieldEmpty": true, "voice": true, "ink": [:]]])
     expect(state("composerField").fieldWidth == 213 && state("composerField").action.key == "empty.voice")
-    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 20, true, 34, 200, nil])
+    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 20, true, 34, 200])
     expect(state("composerLayout").value.fieldHeight == 50 && state("composerLayout").textHeight == 26)
-    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 20, false, 34, 200, nil])
+    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 20, false, 34, 200])
     expect(state("composerLayout").value.fieldHeight == 50)
-    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "focused": true], 120, false, 34, 200, 35])
-    expect(state("composerLayout").bar.h == 171 && state("composerLayout").context.y == 309)
+    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "focused": true], 120, false, 34, 200])
+    expect(state("composerLayout").bar.h == 136 && state("composerLayout").context.h == suggestionsArea && state("composerLayout").relative.y == suggestionsArea)
+    expect(state("composerLayout").context.y + state("composerLayout").context.h == state("composerLayout").bar.y)
     expect(state("composerLayout").value.fieldHeight == 136 && state("composerLayout").textHeight == 120)
-    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 500, false, 34, 200, nil])
+    handle("finishField", args: [["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 500, false, 34, 200])
     expect(state("composerLayout").value.fieldHeight == 216)
 }
 
@@ -592,9 +592,9 @@ test "live field deducts only visible controls and keeps its own padding" {
     handle("prepareField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640, "sendAs": ["on": true, "w": 40], "ink": [:]]])
     expect(state("composerField").fieldWidth == 326 - 50 - 46 - 46 - 10 - 40)
     expect(state("composerField").action.w == 46 && state("composerField").like.key == "setPrice")
-    handle("finishField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640], 20, true, 34, 200, nil])
+    handle("finishField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640], 20, true, 34, 200])
     expect(state("composerLayout").value.fieldHeight == 40)
-    handle("finishField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640], 120, false, 34, 200, nil])
+    handle("finishField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640], 120, false, 34, 200])
     expect(state("composerLayout").value.fieldHeight == 126)
     handle("prepareField", args: [["live": true, "windowWidth": 476, "windowHeight": 800, "storyWidth": 360, "storyHeight": 640, "presentationEmpty": true, "inputInFocus": true, "ink": [:]]])
     expect(state("composerField").fieldWidth == 326 - 46 - 10)

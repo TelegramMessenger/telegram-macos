@@ -408,7 +408,7 @@ final class StoryListView {
     }
     
     private var morph: StoryMorphTransition?
-    private var pendingMorphSource: NSView?
+    private var pendingMorphSource: PlatformHost?
     private var morphLayoutSize: NSSize = .zero
 
     static var reduceMotion: Bool {
@@ -418,7 +418,7 @@ final class StoryListView {
         return Platform.current.accessibility.reduceMotion
     }
 
-    private var morphChrome: (NSView) -> Bool { { [weak self] in $0 !== self?.current?.surface && $0 !== self?.displayedMedia?.surface } }
+    private var morphChrome: (PlatformHost) -> Bool { { [weak self] in $0 !== self?.current?.surface && $0 !== self?.displayedMedia?.surface } }
     private func setMorphInTransition(_ value: Bool) { arguments?.interaction.update { $0._inTransition = value } }
     private func withoutTransactionActions(_ body: () -> Void) {
         withoutLayerActions(body)

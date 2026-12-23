@@ -99,12 +99,11 @@ final class ChatHistoryContentFallbackMount {
     private var publishedTrust = LoomTrust.app
     private let menu = MetaDisposable()
     private var menuRevision = 0
-    private var focusPulsed = false
 
     private(set) var item: ChatHistoryContentFallbackItem
     var view: LoomView { screen.view }
 
-    init?(item: ChatHistoryContentFallbackItem, frame: CGRect, list: ChatLoomHistoryList? = nil, environment: LoomUIEnvironment? = nil) {
+    init?(item: ChatHistoryContentFallbackItem, frame: CGRect, environment: LoomUIEnvironment? = nil) {
         let appearance: LoomTheme = item.presentation.colors.isDark ? .dark : .light
         let context = item.chatInteraction.interactionContext
         let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI ?? LoomUIEnvironment {
@@ -124,7 +123,6 @@ final class ChatHistoryContentFallbackMount {
         self.item = item
         self.registry = registry
         owner = self
-        screen.forwardScroll(to: list?.root)
         screen.onEvent = { [weak self] action, values in
             guard let self else { return }
             perform(action, values, in: view)
@@ -148,10 +146,6 @@ final class ChatHistoryContentFallbackMount {
             self.item = item
             menuRevision += 1
             menu.set(nil)
-            if focusPulsed {
-                focusPulsed = false
-                _ = screen.handle("resetFocus")
-            }
         }
         let hosted = overrideLabels?.allObjects ?? []
         let selectionCanvas = keyboardView ?? hosted.first(where: { $0.canvas.selectedTextRange != nil })?.canvas ?? view
@@ -505,16 +499,6 @@ final class ChatHistoryContentFallbackMount {
             guard let self, let item, let window, self.item === item, self.view.window === window, self.menuRevision == revision else { return }
             self.view.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side)
         }))
-    }
-
-    func focus() -> Bool {
-        guard view.window != nil else { return false }
-        let color = item.presentation.colors.focusAnimationColor.cgColor
-        if view.theme.colors["chatFocusPulse"] != color {
-            view.theme.colors["chatFocusPulse"] = color
-        }
-        focusPulsed = screen.handle("focus")
-        return focusPulsed
     }
 }
 

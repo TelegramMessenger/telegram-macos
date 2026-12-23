@@ -94,15 +94,16 @@ func composerSize(v) {
     ]
 }
 
-func composerPosition(v, width, height, focused, suggestionsHeight) {
+let suggestionsArea = 160
+
+func composerPosition(v, width, height) {
     let hostHeight = 480
-    let barHeight = height + (!v.live && focused ? suggestionsHeight : 0)
     return [
         "width": width,
         "hostHeight": hostHeight,
         "hostY": floor(v.storyHeight * composerAspectScale(v)) + 60 - hostHeight,
-        "barHeight": barHeight,
-        "barY": hostHeight - barHeight
+        "barHeight": height,
+        "barY": hostHeight - height
     ]
 }
 
@@ -280,16 +281,15 @@ on prepareField(v) {
         "like": v.live ? [...v.ink, "key": v.starPrice == nil ? "setPrice" : "emoji", "on": extra, "w": 46, "h": 40, "glassAvailable": false] : v.like]
 }
 
-on finishField(v, measured, single, minimum, maximum, suggestions) {
+on finishField(v, measured, single, minimum, maximum) {
     let f = composerField
     let height = single ? (v.live ? 40 : 50) : min(maximum, max(minimum, measured)) + (v.live ? 6 : 16)
-    let pos = composerPosition(v, f.width, v.live || f.wide ? height : 50, v.focused, suggestions ?? 0)
-    let contextH = suggestions ?? 1
+    let pos = composerPosition(v, f.width, v.live || f.wide ? height : 50)
     composerLayout = [
         "host": inputFrame(0, pos.hostY, f.width, pos.hostHeight),
         "bar": inputFrame(0, pos.barY, f.width, pos.barHeight),
-        "context": inputFrame(0, pos.hostHeight - height - contextH, f.width, contextH),
-        "relative": inputFrame(0, contextH, f.width, 1),
+        "context": inputFrame(0, pos.hostHeight - height - suggestionsArea, f.width, suggestionsArea),
+        "relative": inputFrame(0, suggestionsArea, f.width, 1),
         "textHeight": single ? 26 : measured,
         "value": ["w": f.width, "h": pos.hostHeight, "barH": pos.barHeight, "fieldHeight": height, "fieldWidth": f.fieldWidth,
             "action": f.action, "like": f.like, "toggle": f.toggle, "sendAs": v.sendAs ?? ["on": false], "bg": v.live ? v.ink.idleBg : v.background]

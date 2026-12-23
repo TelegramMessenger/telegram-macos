@@ -139,7 +139,7 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
 
 extension ChatCompactUnsupportedItem: HostedRowPreviewItem, ChatDrawnUnsupportedWarningArtwork {
     func mountPreview(in frame: CGRect) -> (any HostedRowPreviewMount)? {
-        ChatLoomHistoryServiceMount(item: self, frame: frame)
+        ChatUnsupportedPreviewMount(item: self, frame: frame)
     }
 
     var warningCard: Value {

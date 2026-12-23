@@ -9,7 +9,7 @@ import WidgetSandboxProtocol
 extension IOSurface: @retroactive WidgetSurfaceStorage {}
 public typealias WidgetSurfaceAllocation = RetainedWidgetSurface<IOSurface>
 
-public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, SurfaceHostingRenderer, ParsedMessageRenderer, MainTimedRenderer {
+public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingRenderer, ParsedMessageRenderer, MainTimedRenderer {
     public static var channels: IsolatedChannels? = {
         let service = Bundle.main.bundleURL.appendingPathComponent("Contents/XPCServices/\(WidgetServiceHelper.name).xpc", isDirectory: true)
         return Bundle(url: service)?.bundleIdentifier.map { _ in WidgetServiceHelper.channels }
@@ -107,7 +107,6 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         self.receiver = receiver
         let meter = MainTimeMeter(label: "render")
         self.mainMeter = meter
-        super.init()
         receiver.owner = self
         channel = channels.open(.renderer, onMessage: receiver.receive, onEnd: { receiver.died("the widget render service stopped") })
         proxy = WidgetRenderServiceChannel(channel)
@@ -624,11 +623,8 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             self?.menuOpen = false
             reply(choice.flatMap { menu.accepts($0) ? $0 : nil } ?? -1)
         }
-        if let present = RemoteWidgetRenderer.presentMenu {
-            present(menu, anchor, remoteView, finish)
-        } else {
-            RemoteWidgetMenu.present(menu, anchor: anchor, view: remoteView, completion: finish)
-        }
+        guard let present = RemoteWidgetRenderer.presentMenu else { return finish(nil) }
+        present(menu, anchor, remoteView, finish)
     }
 
     func overloaded(_ reason: String) {
@@ -1130,44 +1126,5 @@ final class Receiver: WidgetRenderClientXPC {
                 owner.received(menu: menu, reply: reply)
             }
         }
-    }
-}
-
-private final class RemoteWidgetMenu: NSObject {
-    private var chosen: Int?
-
-    static func present(_ remote: WidgetRemoteMenu, anchor: CGRect, view: NSView, completion: @escaping (Int?) -> Void) {
-        let target = RemoteWidgetMenu()
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        var selected: NSMenuItem?
-        for (index, item) in remote.items.enumerated() {
-            switch item.kind {
-            case .separator:
-                menu.addItem(.separator())
-            case .header:
-                let header = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
-                header.isEnabled = false
-                menu.addItem(header)
-            case .option:
-                let entry = NSMenuItem(title: item.title, action: #selector(RemoteWidgetMenu.choose(_:)), keyEquivalent: "")
-                entry.target = target
-                entry.tag = index
-                entry.isEnabled = item.enabled
-                entry.state = item.selected ? .on : .off
-                menu.addItem(entry)
-                if item.selected {
-                    selected = entry
-                }
-            }
-        }
-        menu.minimumWidth = anchor.width
-        let location = view.isFlipped ? CGPoint(x: anchor.minX, y: anchor.minY) : CGPoint(x: anchor.minX, y: anchor.maxY)
-        menu.popUp(positioning: selected, at: location, in: view)
-        completion(target.chosen)
-    }
-
-    @objc private func choose(_ sender: NSMenuItem) {
-        chosen = sender.tag
     }
 }

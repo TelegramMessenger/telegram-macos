@@ -1,11 +1,11 @@
-import LoomUI; import Colors
+import LoomCore; import LoomUI; import Colors
 import ChatCore
 import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
 
-public final class ChatCompactEmbeddedCardItem: HostedRowItem {
+public final class ChatCompactEmbeddedCardItem: HostedRowItem, ChatSurfaceRow {
     public struct Layout {
         let x: CGFloat
         let width: CGFloat
@@ -44,12 +44,13 @@ public final class ChatCompactEmbeddedCardItem: HostedRowItem {
         super.init(size, stableId: entry.stableId)
     }
 
-    public var embeddedFrame: CGRect {
-        CGRect(x: layout.x, y: layout.padding, width: layout.width, height: contentHeight)
+    public func surface(key: Int) -> Value? {
+        let frame = CGRect(x: layout.x, y: layout.padding, width: layout.width, height: contentHeight)
+        return card.view(width: frame.width).map { ChatSurfaceControl.record(key: key, view: $0, frame: frame) }
     }
 
-    public func embeddedView() -> LoomView? {
-        card.view(width: embeddedFrame.width)
+    public func surfaceControl(for _: Element, key _: Int, in _: LoomView) -> LoomNativeControl? {
+        card.view(width: layout.width).map(ChatSurfaceControl.init)
     }
 
     public override var height: CGFloat {
@@ -85,10 +86,5 @@ public final class ChatCompactEmbeddedCardItem: HostedRowItem {
         } else {
             noteHeightOfRow(animated: false)
         }
-    }
-
-    public override func isEqual(_ object: Any?) -> Bool {
-        guard let object = object as? ChatCompactEmbeddedCardItem else { return false }
-        return entry == object.entry && card === object.card && revision == object.revision
     }
 }

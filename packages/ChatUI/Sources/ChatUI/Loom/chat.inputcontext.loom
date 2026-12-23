@@ -61,7 +61,6 @@ on place(viewport, anchor, height, inset, above, d, c) {
     placing = ["height": height, "inset": inset, "above": above]
     motion = ["d": d, "c": c]
     stage = popupStage()
-    if shown() { emit("resized", stage[2], popupHeight()) }
 }
 
 on leave() {
@@ -207,7 +206,6 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText) {
     leaving.cancel()
     leaving = nil
     dismissed = false
-    if shown() { emit("resized", stage[2], popupHeight()) }
     updateAudioRows()
     let size = count(displayed)
     if size > 0 {
@@ -252,7 +250,6 @@ on widgetHeight(id, height) {
     let i = rowIndex(id)
     if i >= 0 && rows[i].kind == "widget" && rows[i].widgetRequestedHeight <= 0 {
         rows[i] = widgetLayout([...rows[i], "widgetReportedHeight": height], width, false)
-        emit("resized", stage[2], popupHeight())
         updateAudioRows()
     }
 }

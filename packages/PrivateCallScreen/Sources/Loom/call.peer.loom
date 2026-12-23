@@ -60,7 +60,11 @@ func visibleVideos(d) = callEnded(d.callStatus) ? [] : filter(d.videos ?? [], v 
     v.incoming ? d.remoteVideo == "active" : d.videoActive && !d.outgoingVideoPaused)
 func placedVideos() = sortBy(map(visibleVideos(data), v => mergeRecord(v, ["small": v.incoming == videosSwapped])), v => v.small ? 1 : 0)
 func corner() = previewCorner == "" ? "bottomRight" : previewCorner
-func mirrored(v) = v.fromLibrary == true && !v.incoming && !data.isScreenCapture
+func leavesBars(v) {
+    let wide = data.width * (v.resolution.height ?? 0)
+    let tall = data.height * (v.resolution.width ?? 0)
+    return !v.small && wide > 0 && abs(wide - tall) > max(v.resolution.width, v.resolution.height) / 2
+}
 func largeVideo() = any(visibleVideos(data), v => v.incoming != videosSwapped)
 func chromeHidden() = !keyRevealed() && largeVideo() && !data.mouseInside && callIsActive(data.callStatus)
 func chromeOpacity() = chromeHidden() ? 0 : 1
@@ -237,6 +241,7 @@ func smallVideoSize(resolution) {
 }
 func videoX(v, width) = !v.small ? 0 : dragging(v) ? max(0, min(data.width - width, drag.x + drag.dx)) : cornerX(corner(), width)
 func videoY(v, size) = !v.small ? 0 : dragging(v) ? max(0, min(data.height - size.height, drag.y + drag.dy)) : cornerY(corner(), size)
+func videoSpring() = ["mass": 3, "stiffness": 1000, "damping": 500, "springDuration": 0.5, "duration": reduced || drag != nil ? 0 : videoMove]
 func videoTransition() = !reduced && videoMove > 0 ? "fade/0.2|" : "none"
 func smallPreview() {
     let small = first(placedVideos(), v => v.small)
@@ -467,10 +472,10 @@ component CallVideos() {
     }
     for v in slice(placedVideos(), 0, 2) key v.id {
         let size = v.small ? smallVideoSize(v.resolution) : data
-        CallVideoSlot(source: "peerCall:video:\(v.id)", preview: v.small, mirrored: mirrored(v)).frame(width: size.width, height: size.height)
+        CallVideoSlot(source: v.source, width: size.width, height: size.height, turns: v.turns ?? 0, mirrored: v.mirrored == true,
+                      preview: v.small, bars: leavesBars(v), curve: videoSpring())
             .margin(leading: videoX(v, size.width), top: videoY(v, size))
             .transition(videoTransition())
-            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: reduced || drag != nil ? 0 : videoMove)
             .accessibility(role: "none").id("video_\(v.id)")
     }
     for v in slice(placedVideos(), 0, 2) key v.id {
@@ -621,7 +626,6 @@ CallWallpaper(index: sceneIndex(), width: data.width, height: data.height, metal
         }
     }
     .frame(width: data.width, height: data.height)
-    .aboveNatives()
     .id("callChrome")
 
     if data.peer != nil && animating && !settled {

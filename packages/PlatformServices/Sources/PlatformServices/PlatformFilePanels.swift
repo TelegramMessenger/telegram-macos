@@ -119,6 +119,40 @@ public protocol PlatformPhoto: AnyObject {
     func copy(into directory: URL, completion: @escaping (URL?) -> Void) -> Progress?
 }
 
+public final class PlatformFilePhoto: PlatformPhoto {
+    public typealias Load = (String, @escaping (URL?) -> Void) -> Progress?
+    private let types: [String]
+    private let load: Load
+
+    public init(typeIdentifiers: [String], load: @escaping Load) {
+        self.types = typeIdentifiers
+        self.load = load
+    }
+
+    public func copy(into directory: URL, completion: @escaping (URL?) -> Void) -> Progress? {
+        let app = Platform.current.application
+        let image = types.first { app.typeIdentifier($0, conformsTo: "public.image") }
+        let movie = types.first { app.typeIdentifier($0, conformsTo: "public.movie") }
+        let live = types.contains { $0.caseInsensitiveCompare("com.apple.live-photo") == .orderedSame }
+        guard let type = live ? image ?? movie : movie ?? image else { completion(nil); return nil }
+        return load(type) { url in
+            completion(url.flatMap { source in
+                let ext = source.pathExtension
+                let matches = app.typeIdentifier(forFileExtension: ext).map { app.typeIdentifier($0, conformsTo: type) } == true
+                let suffix = matches ? ext : app.preferredFilenameExtension(forTypeIdentifier: type) ?? (type == movie ? "mov" : "jpg")
+                let destination = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(suffix)
+                do {
+                    try FileManager.default.copyItem(at: source, to: destination)
+                    return destination
+                } catch {
+                    try? FileManager.default.removeItem(at: destination)
+                    return nil
+                }
+            })
+        }
+    }
+}
+
 public protocol PlatformFilePanels: AnyObject {
     func mimeType(forExtension ext: String) -> String?
     func filenameExtension(forMIMEType type: String) -> String?

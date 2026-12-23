@@ -18,8 +18,8 @@ final class DesktopLinkHandlerTests: XCTestCase {
 
     override func tearDownWithError() throws { try files.removeItem(atPath: root) }
 
-    private func handler(_ executable: String = "/opt/Telegram/telegram", installed: String? = nil) -> DesktopLinkHandler {
-        var handler = DesktopLinkHandler(executable: executable, installedDesktopFile: installed)
+    private func handler(_ executable: String = "/opt/Telegram/telegram", installed: String? = nil, icon: String? = nil) -> DesktopLinkHandler {
+        var handler = DesktopLinkHandler(executable: executable, installedDesktopFile: installed, menuIcon: icon)
         handler.environment = ["XDG_CONFIG_HOME": root + "/config", "XDG_DATA_HOME": root + "/data", "SNAP": ""]
         handler.home = root + "/home"
         handler.flatpakInfo = root + "/flatpak-info"
@@ -43,6 +43,28 @@ final class DesktopLinkHandlerTests: XCTestCase {
 
         """)
         XCTAssertEqual(try read(list), "[Default Applications]\n\(tg)=\(id);\n\n[Added Associations]\n\(tg)=\(id);\n")
+    }
+
+    func testAnIconPutsTheEntryInTheApplicationsMenu() throws {
+        handler().register(scheme: "tg")
+        handler(icon: #"/opt/Tele gram\b=c/icon.png"#).register(scheme: "tg")
+        XCTAssertEqual(try read(entry), #"""
+        [Desktop Entry]
+        Type=Application
+        Name=Telegram
+        Exec=/opt/Telegram/telegram %u
+        TryExec=/opt/Telegram/telegram
+        Icon=/opt/Tele gram\\b=c/icon.png
+        Categories=Network;InstantMessaging;
+        StartupWMClass=telegram
+        MimeType=x-scheme-handler/tg;
+
+        """#)
+        for path in ["icon.png", "", "/a\nExec=b/icon.png"] {
+            handler(icon: path).register(scheme: "tg")
+            let hidden = try read(entry)
+            XCTAssertTrue(hidden.contains("\nNoDisplay=true\n") && !hidden.contains("Icon="), path)
+        }
     }
 
     func testLaterRegistrationsWriteOnlyWhatChanged() throws {

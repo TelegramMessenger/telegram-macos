@@ -29,13 +29,12 @@ public final class PeerCallArguments {
     let endcall: (ExternalPeerCallState) -> Void
     let recall: () -> Void
     let acceptcall: () -> Void
-    let video: (Bool) -> VideoSource?
-    let nativeVideo: (Bool, @escaping (CallVideo?) -> Void) -> Void
+    let video: (Bool) -> CallVideoPictures?
     let audioLevel: () -> Signal<Float, NoError>
     let openSettings: (Window) -> Void
     let upgradeToConference: (Window, String) -> Void
     public var loomEnvironment: LoomUIEnvironment?
-    public init(engine: TelegramEngine, peerId: PeerId, toggleMute: @escaping () -> Void, setCamera: @escaping (Bool) -> Void, openCameraSettings: @escaping () -> Void, toggleScreencast: @escaping () -> Void, endcall: @escaping (ExternalPeerCallState) -> Void, recall: @escaping () -> Void, acceptcall: @escaping () -> Void, video: @escaping (Bool) -> VideoSource?, nativeVideo: @escaping (Bool, @escaping (CallVideo?) -> Void) -> Void, audioLevel: @escaping () -> Signal<Float, NoError>, openSettings: @escaping (Window) -> Void, upgradeToConference: @escaping (Window, String) -> Void) {
+    public init(engine: TelegramEngine, peerId: PeerId, toggleMute: @escaping () -> Void, setCamera: @escaping (Bool) -> Void, openCameraSettings: @escaping () -> Void, toggleScreencast: @escaping () -> Void, endcall: @escaping (ExternalPeerCallState) -> Void, recall: @escaping () -> Void, acceptcall: @escaping () -> Void, video: @escaping (Bool) -> CallVideoPictures?, audioLevel: @escaping () -> Signal<Float, NoError>, openSettings: @escaping (Window) -> Void, upgradeToConference: @escaping (Window, String) -> Void) {
         self.engine = engine
         self.peerId = peerId
         self.toggleMute = toggleMute
@@ -46,7 +45,6 @@ public final class PeerCallArguments {
         self.recall = recall
         self.acceptcall = acceptcall
         self.video = video
-        self.nativeVideo = nativeVideo
         self.audioLevel = audioLevel
         self.openSettings = openSettings
         self.upgradeToConference = upgradeToConference

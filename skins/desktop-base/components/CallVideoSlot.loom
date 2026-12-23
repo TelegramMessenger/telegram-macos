@@ -1,3 +1,17 @@
-component CallVideoSlot(source, preview, mirrored) {
-    Media(source).cornerRadius(preview ? 10 : 0, curve: "continuous").clip().scaleX(mirrored ? -1 : 1)
+component CallVideoSlot(source, width, height, turns, mirrored, preview, bars, curve) {
+    let w = turns % 2 == 1 ? height : width
+    let h = turns % 2 == 1 ? width : height
+    let angle = turns * (mirrored ? -90 : 90)
+    ZStack(alignment: .topLeading) {
+        if bars {
+            ZStack {
+                Rect().frame(width: width, height: height).color("#000000").animation(curve)
+                Image(source).contentMode("fill").frame(width: w / 16, height: h / 16).blur(1.5)
+                    .rotation(angle).scaleX(mirrored ? -18 : 18).scaleY(18).opacity(0.7).animation(curve)
+                Rect().frame(width: width, height: height).color("#ffffff@0.2").animation(curve)
+            }.frame(width: width, height: height).opacity(0.2).animation(curve)
+        }
+        Image(source).contentMode("fit").frame(width: w, height: h).margin(leading: (width - w) / 2, top: (height - h) / 2)
+            .rotation(angle).scaleX(mirrored ? -1 : 1).animation(curve)
+    }.frame(width: width, height: height).cornerRadius(preview ? 10 : 0, curve: "continuous").clip().animation(curve)
 }

@@ -761,7 +761,7 @@ private final class StoryCreationSession {
         return runtime
     }
     private weak var registeredWindow: Window?
-    private let canvasHost = NSView(frame: .zero)
+    private let canvasHost = View(frame: .zero)
 
     private var subscriber: ((Value) -> Void)?
     private var viewportSize: CGSize
@@ -1094,9 +1094,7 @@ private final class StoryCreationSession {
             self.collageTilePlaying = playing
             self.publishState()
         }
-
-        canvasHost.wantsLayer = true
-        canvasHost.layer?.backgroundColor = CGColorSpace(name: CGColorSpace.genericGrayGamma2_2).flatMap { CGColor(colorSpace: $0, components: [0.055, 1]) }
+        canvasHost.backgroundColor = PlatformColor(0x060606).cgColor
     }
 
     func register() -> String {
@@ -1224,7 +1222,7 @@ private final class StoryCreationSession {
 
     func handlePlaybackKey(_ event: PlatformInputEvent) -> KeyHandlerResult {
         guard event.modifiers.intersection([.command, .control, .option, .shift]).isEmpty else { return .rejected }
-        if hostView?.window?.firstResponder is NSTextView { return .invokeNext }
+        if hostView?.window?.hasEditableTextResponder == true { return .invokeNext }
         guard let route = decide("playbackKey", editorFacts).asString else { return .rejected }
         if !event.isARepeat {
             if route == "tile" { toggleCollageClipPlayback() } else { togglePlayback() }
@@ -2316,8 +2314,7 @@ private final class StoryCreationSession {
             switch media.content {
             case .photo:
                 let file = StoryDraftFile.temporary("jpg")
-                let bitmap = NSBitmapImageRep(cgImage: media.preview)
-                guard let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.94]),
+                guard let data = Platform.current.jpegData(media.preview, quality: 0.94, preservingColorProfile: true),
                       (try? data.write(to: file.url, options: .atomic)) != nil else { return nil }
                 return file
             case let .video(file, _, _):
@@ -2581,7 +2578,7 @@ private final class StoryCreationSession {
         embeddedCanvas = nil
         controller.view.removeFromSuperview()
         controller.viewDidDisappear(false)
-        if hostView?.window?.firstResponder is NSText { focusHostView() }
+        if hostView?.window?.hasTextResponder == true { focusHostView() }
         publishState()
     }
 

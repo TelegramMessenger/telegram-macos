@@ -2,7 +2,7 @@ import Foundation
 import IOSurface
 import IsolatedBulk
 import PlatformServices
-import BoundedMemory
+import PlatformRasterMac
 import ImageDecodeTransportNative
 @_exported import ImageDecodeValidation
 
@@ -74,11 +74,7 @@ public struct ImageDecodeSVGSlot: Hashable {
     public init?(image: CGImage, pattern: Bool) {
         guard ImageDecodeLimits.validOutput(width: image.width, height: image.height), image.width * image.height * 4 <= Self.maximumBytes else { return nil }
         let count = image.width * image.height * 4
-        guard let pixels = HeapBytes.render(width: image.width, height: image.height, bytesPerRow: image.width * 4, space: ImageDecodeLimits.colorSpace, bitmapInfo: ImageDecodeLimits.bitmapInfo, limit: count, draw: { context in
-            guard context.bytesPerRow * context.height == count else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            return true
-        }), pixels.count == count else { return nil }
+        guard let pixels = image.bytes(in: ImageDecodeLimits.colorSpace, MacRasterLayout(bits: 8, info: ImageDecodeLimits.bitmapInfo), limit: count) else { return nil }
         self.pixels = pixels
         self.width = image.width
         self.height = image.height

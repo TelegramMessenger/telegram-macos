@@ -1,0 +1,121 @@
+import Foundation
+import PlatformServices
+
+public enum WindowsAudioFlow: UInt32, Sendable {
+    case render = 0, capture = 1
+}
+
+public struct WindowsAudioEndpoint: Equatable, Sendable {
+    public static let active: UInt32 = 1
+
+    public let id: String
+    public let name: String
+    public let state: UInt32
+
+    public init(id: String, name: String, state: UInt32) {
+        self.id = id
+        self.name = name
+        self.state = state
+    }
+}
+
+public struct WindowsCamera: Equatable, Sendable {
+    public let link: String
+    public let name: String
+
+    public init(link: String, name: String) {
+        self.link = link
+        self.name = name
+    }
+
+    var id: String { link.components(separatedBy: "#{")[0].lowercased() }
+}
+
+public protocol WindowsCaptureSource: AnyObject {
+    func audioEndpoints(_ flow: WindowsAudioFlow) -> [WindowsAudioEndpoint]
+    func communicationsEndpoint(_ flow: WindowsAudioFlow) -> String?
+    func cameras() -> [WindowsCamera]
+    func observeDeviceChanges(_ handler: @escaping () -> Void) -> PlatformObservation
+}
+
+private struct WindowsDevice: Equatable {
+    let id: String
+    let name: String
+}
+
+private struct WindowsDevices: Equatable {
+    let cameras, microphones, outputs: [WindowsDevice]
+    let microphone, output: String?
+}
+
+private final class WindowsCaptureInput: PlatformCaptureInput {
+    let uniqueID: String
+    let localizedName: String
+    let isConnected = true
+    let isSuspended = false
+    let capturesVideo: Bool
+    let capturesMuxedMedia = false
+
+    init(_ device: WindowsDevice, capturesVideo: Bool) {
+        (uniqueID, localizedName, self.capturesVideo) = (device.id, device.name, capturesVideo)
+    }
+}
+
+public final class WindowsCaptureDevices: PlatformCaptureDevices {
+    private let source: WindowsCaptureSource
+
+    public init(source: WindowsCaptureSource) { self.source = source }
+
+    public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { WindowsCaptureInput($0, capturesVideo: true) } }
+    public var microphones: [PlatformCaptureInput] { endpoints(.capture).map { WindowsCaptureInput($0, capturesVideo: false) } }
+    public var defaultCamera: PlatformCaptureInput? { cameras(includingMuxed: false).first }
+    public var defaultMicrophone: PlatformCaptureInput? { chosen(.capture, in: endpoints(.capture)).map { WindowsCaptureInput($0, capturesVideo: false) } }
+    public var audioOutputs: [PlatformAudioOutput] {
+        endpoints(.render).map { PlatformAudioOutput(id: Self.number($0.id), uniqueID: $0.id, localizedName: $0.name) }
+    }
+    public var defaultAudioOutputID: String { chosen(.render, in: endpoints(.render))?.id ?? "" }
+
+    public func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation {
+        var isKnown = false
+        let watch = PlatformWatch<WindowsDevices>(queue: queue) { _ in
+            if isKnown { handler() }
+            isKnown = true
+        }
+        let reader = DispatchQueue(label: "windows-capture-devices", qos: .utility)
+        let read: () -> Void = { [weak watch, self] in
+            reader.async { [weak watch] in watch?.refresh { $0(self.devices) } }
+        }
+        watch.follow(source.observeDeviceChanges(read))
+        read()
+        return watch
+    }
+
+    public func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+    public func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
+    public func afterCameraPreviewChanges(_ action: @escaping () -> Void) { DispatchQueue.main.async(execute: action) }
+
+    private var devices: WindowsDevices {
+        let microphones = endpoints(.capture), outputs = endpoints(.render)
+        return WindowsDevices(cameras: listedCameras, microphones: microphones, outputs: outputs,
+                              microphone: chosen(.capture, in: microphones)?.id, output: chosen(.render, in: outputs)?.id)
+    }
+
+    private var listedCameras: [WindowsDevice] { distinct(source.cameras().map { WindowsDevice(id: $0.id, name: $0.name) }) }
+
+    private func endpoints(_ flow: WindowsAudioFlow) -> [WindowsDevice] {
+        distinct(source.audioEndpoints(flow).filter { $0.state == WindowsAudioEndpoint.active }.map { WindowsDevice(id: $0.id, name: $0.name) })
+    }
+
+    private func distinct(_ devices: [WindowsDevice]) -> [WindowsDevice] {
+        var known: Set<String> = []
+        return devices.filter { !$0.id.isEmpty && known.insert($0.id).inserted }.map { WindowsDevice(id: $0.id, name: $0.name.isEmpty ? $0.id : $0.name) }
+    }
+
+    private func chosen(_ flow: WindowsAudioFlow, in devices: [WindowsDevice]) -> WindowsDevice? {
+        guard !devices.isEmpty else { return nil }
+        let id = source.communicationsEndpoint(flow)
+        return devices.first { $0.id == id } ?? devices.first
+    }
+
+    private static func number(_ id: String) -> UInt32 { id.utf8.reduce(2_166_136_261) { ($0 ^ UInt32($1)) &* 16_777_619 } }
+}

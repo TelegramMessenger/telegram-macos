@@ -73,15 +73,14 @@ A skin is a source-only UTF-8 JSON package (`.tgskin`). Its source is the folder
 
 | File | Holds |
 |---|---|
-| `manifest.json` | `formatVersion` and the manifest: id, name, author, `platforms` (or legacy `platform`), version, `extends` or `abstract`, build and Loom ranges |
-| `theme.json`, `theme@<target>.json` | `icons` (icon colour roles) and `slots`, plus optional per-platform or per-form-factor overrides |
-| `style.json`, `style@<target>.json` | Tokens, titlebar, presentations, motion and the window keys (`menu`, `scrollbar`, `wallpaper`, `sidebar`, …), plus optional per-target overrides |
-| `palette.json`, `palette@<target>.json` | Colours with day and night side by side, `{"accent": {"day": "#168ACD", "night": "#6AB3F3"}}`: `loom` is the Loom palette (`style.day`/`style.night`), `native` the app palette (`style.palette`), plus optional per-target overrides |
-| `components/<Contract>.loom`, `components@<target>/<Contract>.loom` | One component per file, named after the contract it implements; optional per-platform or per-form-factor variants (`<target>` is `macos`, `ios`, `android`, `linux`, `windows`, `web`, `desktop`, or `mobile`) |
-| `icons/*.svg`, `icons@<target>/*.svg` | Optional icon drawings and per-target icon overrides |
+| `manifest.json` | `formatVersion` and the manifest: id, name, author, platform, version, `extends` or `abstract`, build and Loom ranges |
+| `theme.json` | `icons` (icon colour roles) and `slots` |
+| `style.json` | Tokens, titlebar, presentations, motion and the window keys (`menu`, `scrollbar`, `wallpaper`, `sidebar`, …) |
+| `palette.json` | Colours with day and night side by side, `{"accent": {"day": "#168ACD", "night": "#6AB3F3"}}`: `loom` is the Loom palette (`style.day`/`style.night`), `native` the app palette (`style.palette`) |
+| `components/<Contract>.loom` | One component per file, named after the contract it implements |
 | `<screen>.loom`, `replacements/<id>.loom` | Added screens (`drawer.loom` is the screen `drawer`) and replacements; `.test.loom` and `.mock.*` stay out of the package |
 
-`skins/pack.py <folder>` assembles the package: the manifest's `contracts` map comes from the files in `components/` and `components@<target>/` with each contract's version from `contracts.json` (a `contracts` entry in `manifest.json` pins a different version). Per-target files pack under top-level `"variants": {"<target>": {…}}`. `pack.py --check` refuses an unformatted source: CRLF, tabs, trailing spaces, a missing final newline, double blank lines, a line indented less than its bracket depth, a one-line source over 200 characters, a component file that doesn't hold exactly one component named after the file, or a contract whose signature differs across variants. The check requires a current checkout CLI. If it is stale, run `tools/loom/loom --print-bin-path` to rebuild it. The check packs the skin and the official skins it extends and runs `tools/loom/loom skin-check` on the result for every platform declared in `manifest.platforms`: the app's skin compiler and its validation of the reply, at the build in `Telegram-Mac/Info.plist` and with official limits for folders in `skins/` (user limits elsewhere). Anything the app would refuse at launch (an unknown token, style field, presentation screen or theme key, an out-of-range value, too many icons) or skip (a component that doesn't compile, a broken icon) fails with the app's own message. Add a new key to `LoomSkinPackage.validate` and `LoomSkinCompiler.checkStyle` in the same change as the skin that uses it. A one-file `skin.json` (older and third-party skins) still packs; `skins/split.py <folder>` turns it into the folder layout and refuses unless the result packs to the same bytes.
+`skins/pack.py <folder>` assembles the package: the manifest's `contracts` map comes from the files in `components/` with each contract's version from `contracts.json` (a `contracts` entry in `manifest.json` pins a different version). `pack.py --check` refuses an unformatted source: CRLF, tabs, trailing spaces, a missing final newline, double blank lines, a line indented less than its bracket depth, a one-line source over 200 characters, or a component file that doesn't hold exactly one component named after the file. The check requires a current checkout CLI. If it is stale, run `tools/loom/loom --print-bin-path` to rebuild it. The check packs the skin and the official skins it extends and runs `tools/loom/loom skin-check` on the result: the app's skin compiler and its validation of the reply, at the build in `Telegram-Mac/Info.plist` and with official limits for folders in `skins/` (user limits elsewhere). Anything the app would refuse at launch (an unknown token, style field, presentation screen or theme key, an out-of-range value, too many icons) or skip (a component that doesn't compile, a broken icon) fails with the app's own message. Add a new key to `LoomSkinPackage.validate` and `LoomSkinCompiler.checkStyle` in the same change as the skin that uses it. A one-file `skin.json` (older and third-party skins) still packs; `skins/split.py <folder>` turns it into the folder layout and refuses unless the result packs to the same bytes.
 
 The archives are build products, never committed: the app target's "Pack Official Skins" phase and `buildbox/build-mac.sh` run `pack.py --official`, which writes `skins/OfficialSkins/<id>.tgskin` for every folder, rewrites only changed archives and drops their stale `.sig`. CI signs them after packing (`loom-publish.py sign-skins`). The in-app editor exports a skin as this folder (`loom_skin_export` returns the files by relative path) and imports a folder or a `.tgskin`.
 
@@ -92,7 +91,7 @@ The archives are build products, never committed: the app target's "Pack Officia
   "formatVersion": 2,
   "manifest": {
     "id": "tdesktop", "name": "Telegram Desktop", "author": "Telegram",
-    "platforms": ["macos", "linux", "windows"],
+    "platform": "macos",
     "version": "7.0.0",
     "extends": "desktop-base",
     "contracts": {"ModalFooter": 1, "ModalHeader": 1, "AlertActions": 1},
@@ -103,10 +102,6 @@ The archives are build products, never committed: the app target's "Pack Officia
   "theme": {"icons": {"chat_header_translate": "accentIcon"}},
   "icons": {"Icon_SearchField": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"12\" height=\"12\">…</svg>"},
   "components": {"ModalFooter": "component ModalFooter(f, width, cancel = \"\") { … }"},
-  "variants": {
-    "desktop": {"style": {"tokens": {"cardCornerRadius": 10}}, "components": {}},
-    "linux": {"style": {"tokens": {"cardCornerRadius": 8}}}
-  },
   "screens": {"drawer": "…"},
   "slots": {"chatList.leading": "drawer"}
 }
@@ -114,8 +109,7 @@ The archives are build products, never committed: the app target's "Pack Officia
 
 | Field | Rule |
 |---|---|
-| `platforms` | Non-empty list of unique supported platforms from `macos`, `ios`, `android`, `linux`, `windows`, `web`. Legacy `platform` (`macos`, `ios`, `android`, `linux`, `windows`, `web`, or `any` for all six) still loads when `platforms` is absent. The app refuses skins that don't declare the host platform and the skin picker hides them |
-| `variants` | Optional map keyed by platform (`macos`, `ios`, `android`, `linux`, `windows`, `web`) or form factor (`desktop` for `macos`/`linux`/`windows`/`web`; `mobile` for `ios`/`android`). Each entry may carry `style`, `theme`, `slots`, `components`, and `icons` overrides. Contracts stay identical across variants (same signature, events, IDs, roles); a contract whose signature differs across variants is refused |
+| `platform` | `macos` today; later `ios`, `windows`, `linux`, or `any` for a theme-only skin. The app refuses a skin for another platform |
 | `version` | Semantic version of the design. Format 1's integer `N` reads as `N.0.0` |
 | `extends` | Optional parent skin id (section 5) |
 | `contracts` | The contract version of every component in `components` |
@@ -152,18 +146,10 @@ For user-authored text that must export with the same glyph positions as a nativ
 ## 5. Inheritance and resolution
 
 ```
-built-in defaults (prelude)       ◀── parent skin (base → form factor → platform) ◀── skin (base → form factor → platform)
+built-in defaults (prelude)       ◀── desktop-base ◀── tdesktop
 ```
 
-Most-specific-first resolution for any component, token, colour, theme role, slot or icon:
-
-```
-platform  →  form factor (desktop / mobile)  →  base  →  parent skin  →  built-in default
-```
-
-- The host supplies `(platform, formFactor)` to the skin resolver (`desktop` for `macos`, `linux`, `windows`, `web`; `mobile` for `ios`, `android`). Core documents never branch on platform; only skin variants do.
-- Every skin in the `extends` chain must declare support for the target platform. See `skins/examples/adaptive/` for a sample multi-platform skin with `desktop`, `mobile`, and `linux` variants.
-- A skin names at most one parent in `manifest.extends`. The chain is explicit, at most 4 deep, without cycles, and every ancestor must be an official skin bundled with the app or an installed package supporting the same platform.
+- A skin names at most one parent in `manifest.extends`. The chain is explicit, at most 4 deep, without cycles, and every ancestor must be an official skin bundled with the app or an installed package of the same platform.
 - **Tokens and colours cascade by key**: the parent's `style`, then the child's on top (`null` removes a key and inherits the default again). Window keys (`menu`, `scrollbar`, `wallpaper`) merge the same way.
 - **Components resolve by name**: the skin's implementation, else the nearest ancestor's, else the built-in default.
 - **`BuiltIn()`** inside an implementation is the next implementation down the chain (the parent's, or the default), so a skin can wrap or reuse its parent: `if f.subtitle != "" { BuiltIn() } else { … }`.
@@ -350,7 +336,7 @@ A paired agent works on drafts through the `loom_skin_*` MCP tools of a Debug or
 - A draft is a format 2 package in the pairing's private folder. `loom_skin_create` starts it empty or with `extends` set to an official skin (`desktop-base`, `tdesktop`). `loom_skin_override` writes a component and records its contract version in `manifest.contracts`; `loom_skin_set_tokens` merges `style` and `theme`. LoomCompilerXPC makes the edits (`editSkin`); the app never parses the package.
 - Every edit compiles the whole chain in LoomCompilerXPC (`compileSkin`) with the draft as an imported layer: the probe runs, protected contracts are refused, locked and sensitive screens stay out of reach. The reply's `problems` give each failure with its line, column and source line in the draft.
 - `loom_skin_preview` activates the compiled package without touching the saved choice. While a draft is the preview, each valid edit activates the new package at once (`live: true`): the user prelude worker recompiles the affected screens in the background and open screens reload in place. An invalid edit keeps the last good preview.
-- The message history (`chat.history.list`, `chat.history.list.drawn`) resolves through the same resolver when a chat opens, in release builds too, so contracts such as `BubbleFrame` reach real messages. A chat that is already open keeps its document until it opens again; palette changes reach it at once.
+- The message history (`chat.history.list.drawn`) resolves through the same resolver when a chat opens, in release builds too, so contracts such as `BubbleFrame` reach real messages. A chat that is already open keeps its document until it opens again; palette changes reach it at once.
 - `loom_skin_reset`, and deleting the previewed draft, return to the user's saved choice; ⌘⌥⇧R and `-ResetSkin` still restore Built-in.
 - An agent never signs. A draft is never official, even when it extends one, and its export is an ordinary imported package.
 

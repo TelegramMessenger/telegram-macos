@@ -27,6 +27,7 @@ let package = Package(
             "ImageDecodeTransportNative",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "IsolatedBulk", package: "PlatformMac"),
+            .product(name: "PlatformRasterMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
         .target(name: "ImageDecodeXPC", dependencies: [
@@ -54,6 +55,7 @@ let package = Package(
             "ImageDecodeTransportNative",
             "ImageDecodeNative",
             .product(name: "IsolatedXPC", package: "PlatformMac"),
+            .product(name: "PlatformRasterMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "Svg", package: "Svg"),
         ], linkerSettings: [
@@ -67,6 +69,7 @@ let package = Package(
         .testTarget(name: "ImageDecodeXPCTests", dependencies: [
             .product(name: "IsolatedBulk", package: "PlatformMac"),
             .product(name: "PlatformMac", package: "PlatformMac"),
+            .product(name: "PlatformRasterMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             "ImageDecodeTransport",
             "ImageDecodeXPC",

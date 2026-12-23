@@ -77,7 +77,7 @@ final class ClientCallCardTests: XCTestCase {
     func testAnOldDateFollowsTheLanguage() throws {
         for (language, date) in [("en-US", "3/5/24"), ("en-GB", "5/03/24"), ("de-DE", "5.03.24"), ("ru-RU", "5.03.24"), ("nl-NL", "5-03-24")] {
             let labels = try SamplePeers.labels(language)
-            XCTAssertEqual(labels.brief(1_709_640_000), date, language)
+            XCTAssertEqual(labels.brief(Int32(1_709_640_000)), date, language)
             XCTAssertEqual(labels.presence(TelegramUserPresence(status: .present(until: 1_709_640_000), lastActivity: 0)), "last seen 5.03.24", language)
         }
     }

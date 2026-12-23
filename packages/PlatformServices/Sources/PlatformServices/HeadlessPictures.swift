@@ -28,11 +28,20 @@ private final class PictureSpace {
     let output: PlatformColorSpace
     let linear: Bool
     private var inputBytesLeft = 64 * 1024 * 1024
+    private var filterBytesLeft = 64 * 1024 * 1024
+    private var filterSamplesLeft = 512 * 1024 * 1024
     private var buffers: [ObjectIdentifier: Buffer] = [:]
 
     init(output: PlatformColorSpace, linear: Bool) {
         self.output = output
         self.linear = linear
+    }
+
+    func reserveFilter(bytes: Int, samples: Int) -> Bool {
+        guard bytes <= filterBytesLeft, samples <= filterSamplesLeft else { return false }
+        filterBytesLeft -= bytes
+        filterSamplesLeft -= samples
+        return true
     }
 
     func buffer(_ image: PlatformImage) -> Buffer? {
@@ -53,11 +62,11 @@ private final class PictureSpace {
         return nil
     }
 
-    private static func decode(_ c: Float) -> Float {
+    static func decode(_ c: Float) -> Float {
         c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
     }
 
-    private static func encode(_ c: Float) -> Float {
+    static func encode(_ c: Float) -> Float {
         if c <= 0 { return 0 }
         if c >= 1 { return 1 }
         return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055
@@ -124,15 +133,19 @@ private struct PictureBitmap {
     }
 
     func sample(_ x: CGFloat, _ y: CGFloat) -> Ink {
-        guard x >= 0, x < CGFloat(width), y >= 0, y < CGFloat(height) else { return .zero }
-        let u = max(0, x - 0.5), v = max(0, y - 0.5)
-        let left = Int(u), bottom = Int(v)
-        let right = min(left + 1, width - 1), top = min(bottom + 1, height - 1)
-        let dx = Float(u - CGFloat(left)), dy = Float(v - CGFloat(bottom))
-        let a = pixel(left, bottom)
-        if dx == 0, dy == 0 { return a }
-        return mix(mix(a, pixel(right, bottom), dx), mix(pixel(left, top), pixel(right, top), dx), dy)
+        sampleGrid(x, y, width: width, height: height, pixel: pixel)
     }
+}
+
+private func sampleGrid(_ x: CGFloat, _ y: CGFloat, width: Int, height: Int, pixel: (Int, Int) -> Ink) -> Ink {
+    guard x >= 0, x < CGFloat(width), y >= 0, y < CGFloat(height) else { return .zero }
+    let u = max(0, x - 0.5), v = max(0, y - 0.5)
+    let left = Int(u), bottom = Int(v)
+    let right = min(left + 1, width - 1), top = min(bottom + 1, height - 1)
+    let dx = Float(u - CGFloat(left)), dy = Float(v - CGFloat(bottom))
+    let a = pixel(left, bottom)
+    if dx == 0, dy == 0 { return a }
+    return mix(mix(a, pixel(right, bottom), dx), mix(pixel(left, top), pixel(right, top), dx), dy)
 }
 
 private final class Picture: PlatformPicture {
@@ -213,8 +226,79 @@ private final class Picture: PlatformPicture {
         combine(base) { a, b in a + b * (1 - a.w) }
     }
 
+    private func mapped(_ transform: @escaping (Ink, Bool) -> Ink) -> Picture {
+        Picture(extent, cost: cost + 1) { [prepare] space in
+            guard let source = prepare(space) else { return nil }
+            return { [linear = space.linear] x, y in
+                let pixel = source(x, y)
+                guard pixel.w > 0 else { return .zero }
+                return transform(pixel / pixel.w, linear) * pixel.w
+            }
+        }
+    }
+
+    private func channels(_ curve: @escaping (Float) -> Float) -> Picture {
+        mapped { color, _ in Ink(curve(color.x), curve(color.y), curve(color.z), 1) }
+    }
+
+    private func blurred(_ sigma: CGFloat) -> Picture {
+        guard sigma != 0 else { return self }
+        let bounds = extent.normalized, minX = bounds.origin.x, minY = bounds.origin.y, maxX = NSMaxX(bounds), maxY = NSMaxY(bounds)
+        guard !NSIsEmptyRect(bounds), !bounds.isUnbounded, [minX, maxX, minY, maxY].allSatisfy(\.isFinite) else { return Self.unavailable(extent) }
+        guard let width = Int(exactly: ceil(bounds.size.width)), let height = Int(exactly: ceil(bounds.size.height)),
+              (1...Self.maximumSide).contains(width), (1...Self.maximumSide).contains(height),
+              width * height <= Self.maximumPixels else { return Self.unavailable(extent) }
+        return Picture(extent, cost: cost + 1) { [prepare, cost] space in
+            guard let kernel = PictureGaussian(width: width, height: height, sigma: sigma, cost: cost, reserve: space.reserveFilter),
+                  let source = prepare(space) else { return nil }
+            let pixels = kernel.apply { x, y in
+                let column = max(0, min(width - 1, x)), row = max(0, min(height - 1, y))
+                return source(min(maxX.nextDown, minX + CGFloat(column) + 0.5),
+                              min(maxY.nextDown, minY + CGFloat(row) + 0.5))
+            }
+            let step = CGFloat(kernel.step), border = CGFloat(kernel.border)
+            let columns = kernel.width, rows = kernel.height
+            return { x, y in
+                guard NSPointInRect(CGPoint(x: x, y: y), bounds) else { return .zero }
+                return sampleGrid((x - minX) / step + border, (y - minY) / step + border,
+                                  width: columns, height: rows) { pixels[$1 * columns + $0] }
+            }
+        }
+    }
+
     func applying(_ effect: PlatformPictureEffect) -> PlatformPicture {
         switch effect {
+        case .blur(let sigma): return blurred(sigma)
+        case .encodeSRGB: return channels(PictureSpace.encode)
+        case .decodeSRGB: return channels(PictureSpace.decode)
+        case let .polynomial(a, b, c, d):
+            let (a, b, c, d) = (Float(a), Float(b), Float(c), Float(d))
+            guard a.isFinite, b.isFinite, c.isFinite, d.isFinite else { return Self.unavailable(extent) }
+            return channels { x in min(1, max(0, ((d * x + c) * x + b) * x + a)) }
+        case let .colorControls(brightness, contrast, saturation):
+            let lift = Float(brightness), gain = Float(contrast), amount = Float(saturation)
+            guard lift.isFinite, gain.isFinite, amount.isFinite else { return Self.unavailable(extent) }
+            if lift == 0, gain == 1, amount == 1 { return self }
+            return mapped { color, linear in
+                let gray = 0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z
+                func adjust(_ value: Float) -> Float {
+                    let saturated = gray + (value - gray) * amount
+                    let adjusted = (saturated - 0.5) * gain + 0.5 + lift
+                    if linear, adjusted.isFinite { return adjusted }
+                    return min(1, max(0, adjusted))
+                }
+                return Ink(adjust(color.x), adjust(color.y), adjust(color.z), 1)
+            }
+        case let .colorCube(data, dimension):
+            return Picture(extent, cost: cost + 1) { [prepare] space in
+                guard space.reserveFilter(bytes: data.count, samples: data.count / 16),
+                      let cube = PictureColorCube(data, dimension: dimension), let source = prepare(space) else { return nil }
+                return { x, y in
+                    let pixel = source(x, y)
+                    guard pixel.w > 0 else { return .zero }
+                    return cube.lookup(pixel / pixel.w) * pixel.w
+                }
+            }
         case let .dissolve(target, amount) where amount.isFinite:
             let t = Float(min(1, max(0, amount)))
             return combine(target) { mix($0, $1, t) }

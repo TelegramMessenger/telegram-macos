@@ -15,8 +15,6 @@ extension ChatCompactStickerLocationRow {
     public var dateFrame: CGRect? { stampParts.date?.offsetBy(dx: stamp.minX, dy: stamp.minY) }
     public var effectFrame: CGRect? { stampParts.effect?.offsetBy(dx: stamp.minX, dy: stamp.minY) }
     public var stakeFrame: CGRect? { stampParts.stake?.offsetBy(dx: stamp.minX, dy: stamp.minY) }
-    public var editFrame: CGRect? { stampParts.edit?.offsetBy(dx: stamp.minX, dy: stamp.minY) }
-    public var paidFrame: CGRect? { stampParts.paid?.offsetBy(dx: stamp.minX, dy: stamp.minY) }
     public var authorFrame: CGRect? {
         author.map { CGRect(origin: CGPoint(x: contentLeft - forwardInset, y: contentTop), size: $0.layoutSize) }
     }
@@ -39,19 +37,10 @@ extension ChatCompactStickerLocationRow {
             if let stake, let frame = stakeFrame {
                 chrome.parts.append(.init(suffix: "ls", text: .init(stake, drawingSize: frame.size, origin: frame.origin)))
             }
-            if let label = edit?.label, let frame = editFrame {
-                chrome.parts.append(.init(suffix: "le", text: .init(label, drawingSize: frame.size, origin: frame.origin)))
-            }
-            if let paid, let frame = paidFrame {
-                chrome.parts.append(.init(suffix: "lpd", text: .init(paid.count, drawingSize: frame.size, origin: frame.origin)))
-            }
             chrome.marks += stampMarks
-            listChannel?.appendListStamp(at: stamp, to: &chrome)
+            marks.append(to: &chrome, at: stamp)
             if let comments {
-                let height = ChatCompactChrome.Comments.height
-                let content = chromeContent
-                _ = chrome.addComments(comments.drawn(bubbleMode: false),
-                                       frame: CGRect(x: content.minX, y: self.height - 2 - height, width: max(content.width, comments.width + 10), height: height))
+                _ = chrome.addComments(comments.drawn(bubbleMode: false), content: chromeContent, rowHeight: height)
             }
             if let author, let frame = authorFrame {
                 chrome.parts.append(.init(suffix: "ln", text: .init(author, drawingSize: frame.size, origin: frame.origin), region: .senderName))
@@ -99,12 +88,6 @@ extension ChatCompactStickerItem {
             if let stake, let frame = stakeFrame {
                 result.parts.append(.init(suffix: "s", text: .init(stake, drawingSize: frame.size, origin: frame.origin), slot: .pill))
             }
-            if let label = edit?.label, let frame = editFrame {
-                result.parts.append(.init(suffix: "e", text: .init(label, drawingSize: frame.size, origin: frame.origin), slot: .pill))
-            }
-            if let paid, let frame = paidFrame {
-                result.parts.append(.init(suffix: "pd", text: .init(paid.count, drawingSize: frame.size, origin: frame.origin), slot: .pill))
-            }
             result.marks = stampMarks
             result.regions.append((.status, stamp))
         }
@@ -117,18 +100,15 @@ extension ChatCompactStickerItem {
         if let author, let frame = authorFrame {
             result.texts.append(.init(frame: frame, layout: author, role: .name, selectable: false))
         }
-        if let forward = bubbleForward, let frame = bubbleForwardFrame {
+        let sideForward = bubbleForward.map { ($0, $0.side(of: content, leading: leading, y: contentTop - 1)) }
+        if let (forward, side) = sideForward {
             let index = result.boxes.count
-            result.boxes.append(.init(frame: frame, color: presentation.colors.bubbleBackground_incoming, radius: .cornerRadius))
-            let origin = ChatLoomDrawnSticker.centered(forward.layoutSize, in: frame.size)
-            result.parts.append(.init(suffix: "f", text: .init(forward, drawingSize: forward.layoutSize, origin: origin), slot: .box(index)))
-            result.texts.append(.init(frame: CGRect(origin: CGPoint(x: frame.minX + origin.x, y: frame.minY + origin.y), size: forward.layoutSize),
-                                      layout: forward, role: .forward, selectable: false))
-            result.regions.append((.forwardName, frame))
-            result.families.insert(.headers)
-            if bubbleForwardHasLink {
-                result.families.insert(.links)
-            }
+            result.boxes.append(.init(frame: side.frame, color: presentation.colors.bubbleBackground_incoming, radius: .cornerRadius))
+            result.parts.append(.init(suffix: "f", text: .init(forward.text, drawingSize: side.name.size, origin: side.name.origin.offsetBy(dx: -side.frame.minX, dy: -side.frame.minY)),
+                                      slot: .box(index)))
+            result.texts.append(.init(frame: side.name, layout: forward.text, role: .forward, selectable: false))
+            result.regions.append((.forwardName, side.frame))
+            result.families.formUnion(forward.source.hasLink ? [.headers, .links] : .headers)
         }
         if let dateFrame {
             result.texts.append(.init(frame: isBubbled ? dateFrame : stamp, layout: date, role: .time, selectable: false))
@@ -138,14 +118,7 @@ extension ChatCompactStickerItem {
             result.regions.append((.reactions, rect))
         }
         var chrome = drawnChrome()
-        if let photo = bubbleForwardPhoto, let frame = bubbleForwardFrame, let forward = bubbleForward {
-            let origin = ChatLoomDrawnSticker.centered(forward.layoutSize, in: frame.size)
-            let rect = CGRect(origin: CGPoint(x: frame.minX + origin.x + photo.offset.x, y: frame.minY + origin.y + photo.offset.y).toScreenPixel, size: CGSize(width: 14, height: 14))
-            chrome.avatars.append((peer: photo.peer, message: parent, name: ChatLoomDrawnChromeAvatars.name(photo.peer, message: parent),
-                                        frame: rect))
-            chrome.regions.append((.forwardPhoto, rect))
-            chrome.families.insert(.avatars)
-        }
+        if let (forward, side) = sideForward { forward.appendPhoto(side.photo, message: parent, to: &chrome) }
         if let forward = listForward {
             forward.append(message: parent, authorHeight: author?.layoutSize.height, bubble: geometry.bubble, rowHeight: height,
                            incoming: isIncoming, suffix: "cf", to: &chrome)

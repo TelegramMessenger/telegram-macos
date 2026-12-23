@@ -96,7 +96,7 @@ extension PeerCallSurface {
         if faded {
             state.mouseInside = false
             state.externalState.remoteVideoState = .active
-            let view = MetalCallVideo()
+            let view = CallVideoPictures(frames: .never())
             view.videoMetrics = .init(resolution: CGSize(width: 1280, height: 720), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
             videos = [.init(view: view, isIncoming: true)]
         }

@@ -1,0 +1,40 @@
+let widgetCorners = [10, 10, 10, 10]
+let installHeight = 26
+
+component SurfaceSlot(s) {
+    for source in [s.source] key source {
+        EmbeddedScreenSlot(source: source, id: source, height: s.h)
+    }
+}
+
+component WidgetSurface(s, k, focused) {
+    ZStack(alignment: .topLeading) {
+        MediaTileClip(corners: widgetCorners) {
+            SurfaceSlot(s: s)
+        }.frame(width: s.w, height: s.h).margin(top: s.y, leading: s.x)
+        if focused {
+            WidgetFocusRing().frame(width: s.w - 2, height: s.h - 2).margin(top: s.y + 1, leading: s.x + 1)
+                .transition("fade/0.12/easeOut|none").aboveNatives().hitThrough().accessibility(role: "none").id("widget.focus.\(k)")
+        }
+        if s.install {
+            ZStack(alignment: .leading) {
+                ZStack {
+                    Label(s.install, role: s.smooth ? .calloutStrongSmooth : .calloutStrong, tone: .accent).lineLimit(1).accessibility(role: "none")
+                }.padding(h: 6, v: 3).pressScale(1.03).accessibility(s.install, role: "button")
+                    .onTap { emit("surfaceInstall", k) }.onAccessibilityPress { emit("surfaceInstall", k) }.id("widget.install.\(k)")
+            }.frame(height: installHeight).margin(top: s.y + s.h, leading: s.x - 6)
+        }
+    }.fillWidth().fillHeight().onMenu { emit("surfaceMenu", k) }.id("widget.\(k)")
+}
+
+component SurfaceRow(s, k, h, focus) {
+    ZStack(alignment: .topLeading) {
+        if s.widget {
+            WidgetSurface(s: s, k: k, focused: focus == k)
+        } else {
+            ZStack {
+                SurfaceSlot(s: s)
+            }.frame(width: s.w, height: s.h).margin(top: s.y, leading: s.x)
+        }
+    }.frame(height: h).fillWidth().layoutDirection(.leftToRight).id("m\(k)")
+}

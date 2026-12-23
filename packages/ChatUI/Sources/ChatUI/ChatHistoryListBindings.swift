@@ -4,6 +4,7 @@ import HostedRows
 import LoomCore
 import LoomUI
 import Postbox
+import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -23,11 +24,10 @@ final class ChatLoomHistoryList {
     typealias RowPositions = LoomReversedListIndex
     let root: LoomView
     let isAttached: Bool
-    let drawnRows: ChatLoomDrawnRows?
-    let interaction: ChatLoomDrawnRowInteraction?
+    let drawnRows: ChatLoomDrawnRows
+    let interaction = ChatLoomDrawnRowInteraction()
     let delivery = PublicationState()
     let resources = ResourceState()
-    let controls = NSMapTable<NSNumber, RecyclingSlot>.strongToWeakObjects()
     var drawnWidth: DrawnWidth?
     var keys = ChatLoomHistoryStableMap<Int>()
     var positions = RowPositions()
@@ -40,6 +40,7 @@ final class ChatLoomHistoryList {
     var opened = false
     private(set) var isBound = false
     private var observers: [Int] = []
+    let surfaceMenu = MetaDisposable()
     typealias Reference = (presentation: TelegramPresentationTheme, identity: Int, filterID: AnyHashable?)
     private(set) var drawnTheme: Reference? { didSet { drawnAssistantTheme = nil } }
     private var drawnAssistantTheme: Reference??
@@ -48,62 +49,55 @@ final class ChatLoomHistoryList {
     var scrollElement: Element? { root.firstScroll() }
     private var screen: LoomEmbeddedScreen?
     private var nextKey = 0
-    private var pool: [HostedRowView] = []
     private var itemRowState: [Int: [String: Value]] = [:]
     private var stripRowState: [Int: [String: Value]] = [:]
     private var scheduledRowState = false
     private var attachedImagesIdentity: Int?
     private var chainingAttachedImages = false
-    private var hostedFloatingSeparators = Set<ObjectIdentifier>()
+    private(set) var floatingSeparators = Set<Int>()
     private var rowState: [String: Value] = [:]
     private var prefetching = false
-    private var prewarmedDate: ChatLoomHistoryDateMount?
     private var insets: (top: CGFloat, bottom: CGFloat) = (0, 0)
     private(set) var pendingInvalidations = Set<Int>()
 
-    init(attaching root: LoomView, presentation: TelegramPresentationTheme, owner: ChatLoomDrawnRows?, context: (any AccountContextProtocol)?, embedded: Bool = true) {
+    init(attaching root: LoomView, presentation: TelegramPresentationTheme, owner: ChatLoomDrawnRows, context: (any AccountContextProtocol)?, embedded: Bool = true) {
         self.root = root
         isAttached = embedded
         drawnRows = owner
-        interaction = owner.map { _ in ChatLoomDrawnRowInteraction() }
-        if let owner {
-            drawnTheme = (presentation, root.theme.identity, root.theme.hostTextContentFilter?.id)
-            if embedded { chainAttachedImages(); installDrawn(owner, context: context) }
-        }
+        drawnTheme = (presentation, root.theme.identity, root.theme.hostTextContentFilter?.id)
+        if embedded { chainAttachedImages(); installDrawn(owner, context: context) }
     }
 
-    convenience init?(context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil, frame: NSRect = .zero, bubbleShape: ChatLoomBubbleShape? = nil, drawnOptions: ChatLoomDrawnRows.Options = .init()) {
+    convenience init?(context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil, frame: NSRect = .zero, bubbleShape: ChatLoomBubbleShape, drawnOptions: ChatLoomDrawnRows.Options = .init()) {
         guard let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let id = bubbleShape == nil ? "chat.history.list" : "chat.history.list.drawn"
-        let owner = bubbleShape.map { ChatLoomDrawnRows(textOffset: 0, shape: $0, options: drawnOptions) }
-        guard let screen = LoomEmbeddedScreen(.bundled(id: id, bundle: .module), environment: environment, account: context,
-                                              frame: ChatHistoryPublicationPolicy.sizing.bounds(frame.size), libraries: owner.map { LoomLibraries.rowData($0) },
+        let owner = ChatLoomDrawnRows(textOffset: 0, shape: bubbleShape, options: drawnOptions)
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.history.list.drawn", bundle: .module), environment: environment, account: context,
+                                              frame: ChatHistoryPublicationPolicy.sizing.bounds(frame.size), libraries: LoomLibraries.rowData(owner),
                                               automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false,
-                                              hostTextRegistry: owner?.registry) else { return nil }
+                                              hostTextRegistry: owner.registry) else { return nil }
         self.init(attaching: screen.view, presentation: theme, owner: owner, context: context, embedded: false)
         self.screen = screen
         root.media = { [weak self] element, _ in self?.mediaControl(element) }
         root.onScroll = { [weak self] _ in self?.rootScrolled() }
         root.renderMargins = (0, 0)
         root.mediaFollowsScroll = Self.mediaFollowsScroll
-        root.retainsFollowedMedia = Self.mediaFollowsScroll && Self.retainsRecycled
-        root.retainsFollowedMediaControl = { ($0 as? RecyclingSlot)?.owner is HostedRowView }
         screen.bindLazyRowResources = { [weak self] view in
             guard let self else { return }
             self.attachedImagesIdentity = nil
             self.chainAttachedImages()
             view.configureTable(from: view.runtime.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
-            if let owner { _ = self.bindDrawnRows(to: view, owner: owner) }
+            _ = self.bindDrawnRows(to: view, owner: owner)
         }
         root.configureTable(from: screen.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
-        if let owner {
-            chainAttachedImages()
-            guard bindAttached() else { return nil }
-            installDrawn(owner, context: context)
-        }
+        chainAttachedImages()
+        guard bindAttached() else { return nil }
+        installDrawn(owner, context: context)
     }
 
-    deinit { observers.forEach { root.removeScrollObserver($0) } }
+    deinit {
+        observers.forEach { root.removeScrollObserver($0) }
+        surfaceMenu.dispose()
+    }
 
     private var drawnAssistantReference: Reference? {
         if let drawnAssistantTheme { return drawnAssistantTheme }
@@ -131,9 +125,9 @@ final class ChatLoomHistoryList {
     }
 
     func updateTheme(_ presentation: TelegramPresentationTheme) {
-        guard let owner = drawnRows, let current = drawnTheme, current.presentation !== presentation,
+        guard let current = drawnTheme, current.presentation !== presentation,
               var context = Self.themeContext(presentation) else { return }
-        Self.chainImages(&context.theme, owner: owner)
+        Self.chainImages(&context.theme, owner: drawnRows)
         drawnTheme = (presentation, context.theme.identity, context.theme.hostTextContentFilter?.id)
         root.update(theme: context)
         republish(forced: [])
@@ -141,17 +135,17 @@ final class ChatLoomHistoryList {
 
     func bindAttached() -> Bool {
         if isBound { return true }
-        guard let owner = drawnRows, bindDrawnRows(to: root, owner: owner) else { return false }
+        guard bindDrawnRows(to: root, owner: drawnRows) else { return false }
         isBound = true
         return true
     }
 
     func chainAttachedImages() {
-        guard !chainingAttachedImages, let owner = drawnRows, attachedImagesIdentity != root.theme.identity else { return }
+        guard !chainingAttachedImages, attachedImagesIdentity != root.theme.identity else { return }
         chainingAttachedImages = true
         defer { chainingAttachedImages = false }
         var theme = root.theme
-        Self.chainImages(&theme, owner: owner)
+        Self.chainImages(&theme, owner: drawnRows)
         root.replaceTheme(theme)
         attachedImagesIdentity = root.theme.identity
     }
@@ -185,7 +179,7 @@ final class ChatLoomHistoryList {
     }
 
     private func isOnScreen(_ key: Int) -> Bool {
-        Self.isOnScreen(positioned: positions[key] != nil, realised: drawnRows?.token(for: key) != nil)
+        Self.isOnScreen(positioned: positions[key] != nil, realised: drawnRows.token(for: key) != nil)
     }
 
     static func isOnScreen(positioned: Bool, realised: Bool) -> Bool {
@@ -273,80 +267,19 @@ final class ChatLoomHistoryList {
     }
 
     func mediaControl(_ element: Element) -> LoomNativeControl? {
-        if let control = drawnRows?.mediaControl(source: element.style.image, size: element.frame.size) { return control }
+        if let control = drawnRows.mediaControl(source: element.style.image, size: element.frame.size) { return control }
         let source = element.style.image
-        guard source.hasPrefix("chathistory:"), let key = Int(source.dropFirst("chathistory:".count)),
-              let slot = RecyclingSlot(element, resolve: { [weak self] size, previous in
-                  self?.mount(key, size, previous)
-              }, release: { [weak self] owner in
-                  guard let self, let row = owner as? HostedRowView else { return false }
-                  self.enqueue(row)
-                  return true
-              }) else { return nil }
-        slot.placement = { owner, rect in
-            (owner as? ChatCompactEmbeddedCardItem)?.embeddedFrame.offsetBy(dx: rect.minX, dy: rect.minY) ?? rect
-        }
-        controls.setObject(slot, forKey: NSNumber(value: key))
-        return slot
-    }
-
-    private func mount(_ key: Int, _ size: CGSize, _ previous: AnyObject?) -> LoomViewSlot? {
-        guard let item = item(for: key) else { return nil }
-        if let card = item as? ChatCompactEmbeddedCardItem {
-            return card === previous ? nil : LoomViewSlot(card.embeddedView() ?? .init(), owner: card)
-        }
-        let size = CGSize(width: size.width > 0 ? size.width : item.width, height: size.height > 0 ? size.height : Self.height(item))
-        let frame = size.bounds
-        if let row = item as? ChatLoomHistoryTopicItem {
-            let hidden = hostedSeparatorIsHidden(row)
-            if let old = previous as? ChatLoomHistoryTopicMount {
-                if old.view.frame.size != size { old.view.setFrameSize(size) }
-                old.update(item: row, hidden: hidden)
-                return nil
-            }
-            return ChatLoomHistoryTopicMount(item: row, frame: frame, floating: false, hidden: hidden, list: self).map { LoomViewSlot($0.view, owner: $0) }
-        }
-        if let row = item as? ChatLoomHistoryDateItem {
-            if let old = previous as? ChatLoomHistoryDateMount {
-                if old.view.frame.size != size { old.view.setFrameSize(size) }
-                old.update(item: row, visible: !hostedSeparatorIsHidden(row))
-                return nil
-            }
-            return ChatLoomHistoryDateMount(item: row, frame: frame, floating: false, list: self).map { LoomViewSlot($0.view, owner: $0) }
-        }
-        if let row = item as? ChatCompactLoomWidgetItem {
-            if let old = previous as? ChatCompactLoomWidgetMount { old.update(item: row, size: size); return nil }
-            return ChatCompactLoomWidgetMount(item: row, frame: frame).map { LoomViewSlot($0.view, owner: $0) }
-        }
-        if let row = item as? ChatHistoryContentFallbackItem {
-            if let old = previous as? ChatHistoryContentFallbackMount { old.update(item: row, size: size); return nil }
-            return ChatHistoryContentFallbackMount(item: row, frame: frame, list: self).map { LoomViewSlot($0.view, owner: $0) }
-        }
-        if let row = ChatLoomHistoryServiceMount.row(item) ?? (item as? ChatCompactUnsupportedItem) {
-            if let old = previous as? ChatLoomHistoryServiceMount, old.isWarning == (item is ChatCompactUnsupportedItem) {
-                if old.view.frame.size != size { old.view.setFrameSize(size) }
-                old.update(item: row)
-                return nil
-            }
-            return ChatLoomHistoryServiceMount(item: row, frame: frame, list: self).map { LoomViewSlot($0.view, owner: $0) }
-        }
-        if let old = previous as? HostedRowView {
-            if old.item === item { old.view.setFrameSize(size) }
-            else if item.hostsRowView { old.set(item: item, animated: false) }
-            return nil
-        }
-        guard item.hostsRowView, let row = dequeue(size: size) else { return nil }
-        if previous == nil { row.view.frame = frame }
-        row.set(item: item, animated: false)
-        return LoomViewSlot(row.view, owner: row)
+        guard source.hasPrefix(ChatSurfaceControl.sourcePrefix),
+              let key = source.dropFirst(ChatSurfaceControl.sourcePrefix.count).split(separator: ":").first.flatMap({ Int($0) }) else { return nil }
+        return (item(for: key) as? ChatSurfaceRow)?.surfaceControl(for: element, key: key, in: root)
     }
 
     func rootScrolled() {
         if opened, !isAttached { startPrefetching() }
-        interaction?.removeTooltip()
-        interaction?.cancelLongHover()
-        interaction?.native?.historyScrolled()
-        drawnRows?.pointerMoved()
+        interaction.removeTooltip()
+        interaction.cancelLongHover()
+        interaction.native?.historyScrolled()
+        drawnRows.pointerMoved()
         flushPendingInvalidations()
         onScroll?()
     }
@@ -381,7 +314,6 @@ final class ChatLoomHistoryList {
     private static let createMarginOverride = env("TG_CHAT_HISTORY_CREATE")
     private static let keepMarginOverride = env("TG_CHAT_HISTORY_KEEP")
     static let mediaFollowsScroll = ProcessInfo.processInfo.environment["TG_CHAT_HISTORY_FOLLOW"] != "0"
-    static let retainsRecycled = ProcessInfo.processInfo.environment["TG_CHAT_HISTORY_RETAIN"] != "0"
     func item(for key: Int) -> HostedRowItem? {
         positions[key].map { lastList[$0] }
     }
@@ -399,59 +331,16 @@ final class ChatLoomHistoryList {
         return nextKey
     }
 
-    func dequeue(size: NSSize) -> HostedRowView? {
-        if let row = pool.popLast() {
-            row.view.setFrameSize(size)
-            row.view.isHidden = false
-            return row
-        }
-        return HostedRowView(frame: size.bounds)
-    }
-
-    func enqueue(_ row: HostedRowView) {
-        if pool.count < (drawnRows == nil ? 8 : 4) {
-            if !ChatLoomHistoryList.retainsRecycled || !row.view.isHidden {
-                row.view.removeFromSuperview()
-            }
-            pool.append(row)
-        } else {
-            row.view.removeFromSuperview()
-        }
-    }
-
     static func height(_ item: HostedRowItem) -> CGFloat {
         ChatHistoryPublicationPolicy.sizing.height(item.height)
     }
 
-    func hostedSeparatorIsHidden(_ item: ChatLoomHistorySeparatorItem) -> Bool {
-        hostedFloatingSeparators.contains(ObjectIdentifier(item))
-    }
-
-    func syncHostedSeparators(floating: Set<ObjectIdentifier>) {
-        guard hostedFloatingSeparators != floating else { return }
-        hostedFloatingSeparators = floating
-        let enumerator = controls.objectEnumerator()
-        while let control = enumerator?.nextObject() as? RecyclingSlot {
-            if let topic = control.owner as? ChatLoomHistoryTopicMount { topic.setHidden(hostedSeparatorIsHidden(topic.item)) }
-            if let date = control.owner as? ChatLoomHistoryDateMount { date.setVisible(!hostedSeparatorIsHidden(date.item)) }
-        }
-    }
-
-    func prewarmAfterOpen() {
-        guard !isAttached, scrollElement != nil, prewarmedDate == nil,
-              let date = lastList.lazy.compactMap({ $0 as? ChatLoomHistoryDateItem }).first else { return }
-        let frame = CGRect(x: 0, y: 0, width: root.bounds.width, height: Self.height(date))
-        prewarmedDate = ChatLoomHistoryDateMount(item: date, frame: frame, floating: true, list: self)
-    }
-
-    func mountFloatingDate(_ date: ChatLoomHistoryDateItem, frame: CGRect) -> ChatLoomHistoryDateMount? {
-        guard let mount = prewarmedDate else {
-            return ChatLoomHistoryDateMount(item: date, frame: frame, floating: true, list: self)
-        }
-        prewarmedDate = nil
-        mount.view.frame = frame
-        mount.update(item: date, visible: true)
-        return mount
+    func hideSeparators(_ floating: Set<Int>) {
+        let changed = floatingSeparators.symmetricDifference(floating)
+        guard !changed.isEmpty else { return }
+        floatingSeparators = floating
+        let drawn = changed.intersection(drawnRows.realizedKeyView)
+        if !drawn.isEmpty { republishDrawn(keys: drawn) }
     }
 
     private func startPrefetching() {
@@ -466,91 +355,5 @@ final class ChatLoomHistoryList {
         insets = (top, bottom)
         root.setScrollInsets(top: top, bottom: bottom)
         return true
-    }
-
-    func rowView(for item: HostedRowItem) -> HostedRowView? {
-        guard controls.count != 0 else { return nil }
-        let key: Int
-        if let index = item._index, lastList.indices.contains(index), index < order.count, lastList[index] === item {
-            key = order[order.count - 1 - index]
-        } else if let existing = keys[item.stableId] {
-            key = existing
-        } else {
-            return nil
-        }
-        return controls.object(forKey: NSNumber(value: key))?.owner as? HostedRowView
-    }
-
-    var hasRowViews: Bool { controls.count != 0 }
-
-    var visibleRowViews: [HostedRowView] {
-        let liveCount = controls.count
-        guard liveCount != 0 else { return [] }
-        if liveCount * 4 < order.count {
-            var pairs: [(position: Int, row: HostedRowView)] = []
-            pairs.reserveCapacity(liveCount)
-            let enumerator = controls.keyEnumerator()
-            while let number = enumerator.nextObject() as? NSNumber {
-                let key = number.intValue
-                if let position = positions[key], let row = controls.object(forKey: number)?.owner as? HostedRowView, row.view.window != nil {
-                    pairs.append((position, row))
-                }
-            }
-            pairs.sort { $0.position > $1.position }
-            return pairs.map(\.row)
-        }
-        var result: [HostedRowView] = []
-        for key in order {
-            if let row = controls.object(forKey: NSNumber(value: key))?.owner as? HostedRowView, row.view.window != nil {
-                result.append(row)
-            }
-        }
-        return result
-    }
-}
-
-final class RecyclingSlot: LoomHostedControl {
-    private let resolve: (CGSize, AnyObject?) -> LoomViewSlot?
-    private let release: (AnyObject?) -> Bool
-    private weak var element: Element?
-    private var bounds: CGRect?
-    private(set) var owner: AnyObject?
-    var placement: ((AnyObject?, CGRect) -> CGRect)?
-
-    init?(_ element: Element, resolve: @escaping (CGSize, AnyObject?) -> LoomViewSlot?, release: @escaping (AnyObject?) -> Bool) {
-        guard let initial = resolve(element.frame.size, nil) else { return nil }
-        self.element = element
-        self.resolve = resolve
-        self.release = release
-        owner = initial.owner
-        super.init(initial.view)
-    }
-
-    deinit { _ = release(owner) }
-
-    override func frame(for rect: CGRect) -> CGRect {
-        bounds = rect
-        return placement?(owner, rect) ?? rect
-    }
-
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        self.element = element
-        refresh()
-    }
-
-    func refresh() {
-        if let next = resolve(element?.frame.size ?? bounds?.size ?? view.frame.size, owner) {
-            if next.view !== view {
-                next.view.frame = view.frame
-                view.superview?.addSubview(next.view, positioned: .above, relativeTo: view)
-                if !release(owner) { view.removeFromSuperview() }
-                view = next.view
-            }
-            owner = next.owner
-        }
-        if let bounds, let placement {
-            let frame = placement(owner, bounds)
-            if view.frame != frame { view.frame = frame }
-        }
     }
 }

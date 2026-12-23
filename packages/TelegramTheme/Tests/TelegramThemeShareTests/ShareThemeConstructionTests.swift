@@ -129,6 +129,31 @@ final class ShareThemeConstructionTests: XCTestCase {
         }
     }
 
+    func testLazyBackIconKeepsTheThemeScaleAcrossDisplayChanges() throws {
+        let previous = System.backingScale
+        defer { System.updateScaleFactor(previous); installThemeHooks { .standart } }
+        let back = try XCTUnwrap(Self.vectorImage("Icon_ChatNavigationBack"))
+        let menu = try XCTUnwrap(Self.vectorImage("Icon_ChatActionsActive"))
+        registerThemeHooks(image: { $0 == .iconChatNavigationBack ? back : menu })
+        for scale: CGFloat in [1, 2] {
+            System.updateScaleFactor(scale)
+            let original = generateTheme(palette: darkPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper())
+            let actions = original.icons[.chatActions]
+            let next: CGFloat = scale == 1 ? 2 : 1
+            System.updateScaleFactor(next)
+            let arrow = original.icons[.chatNavigationBack]
+            XCTAssertEqual(arrow.width, Int(8 * scale))
+            XCTAssertEqual(arrow.height, Int(14 * scale))
+            XCTAssertEqual(original.icons[.settingsSecurity].width, Int(24 * scale))
+            XCTAssertEqual(original.icons[.settingsSecurityActive].width, Int(24 * scale))
+            XCTAssertIdentical(original.icons[.chatActions], actions)
+            let refreshed = original.new()
+            XCTAssertEqual(refreshed.icons[.chatNavigationBack].height, Int(14 * next))
+            XCTAssertEqual(refreshed.icons[.chatActions].width, Int(30 * next))
+            XCTAssertIdentical(original.icons[.chatNavigationBack], arrow)
+        }
+    }
+
     func testNativeIconVariantsKeepTheirAssetLoadsAndSize() {
         let sourceSize = CGSize(width: 20, height: 20)
         let sourceImage = LoomRaster.image(in: sourceSize.bounds, scale: 1, flipped: false, space: deviceColorSpace, draw: { [size = sourceSize] context in

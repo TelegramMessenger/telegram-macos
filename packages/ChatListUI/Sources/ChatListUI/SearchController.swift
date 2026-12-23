@@ -230,7 +230,7 @@ enum SearchControllerTarget {
     }
 }
 
-final class ChatListSearchSession<Context: AccountContextProtocol>: NSObject {
+final class ChatListSearchSession<Context: AccountContextProtocol> {
     typealias Target = SearchControllerTarget
     typealias MessaagesSourceValue = SearchControllerMessaagesSourceValue
 
@@ -299,7 +299,6 @@ final class ChatListSearchSession<Context: AccountContextProtocol>: NSObject {
         self.communityId = communityId
         self.searchTags = tags
         self.loomSearch = ChatListSearchLoomResults(context: context)
-        super.init()
         globalDisposable.set((context.globalPeerHandler.get() |> deliverOnMainQueue).start(next: { [weak self] peerId in
             if peerId == nil { self?.loomSearch.clearSelection() }
         }))

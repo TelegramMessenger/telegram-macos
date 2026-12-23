@@ -1,5 +1,6 @@
-@_exported import BoundedMemoryNative
 import Foundation
+#if canImport(IOSurface)
+@_exported import BoundedMemoryNative
 import IOSurface
 
 public struct BoardWord: Equatable {
@@ -102,22 +103,12 @@ public enum SurfaceBytes {
         return BMSurfaceCreateDataProvider(surface as IOSurfaceRef, offset, count, useCount)
     }
 
-    public static func context(_ surface: IOSurface, offset: Int = 0, width: Int, height: Int, bitsPerComponent: Int = 8, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32) -> CGContext? {
-        guard offset >= 0, width > 0, height > 0, bitsPerComponent > 0, bytesPerRow > 0 else { return nil }
-        return BMSurfaceCreateBitmapContext(surface as IOSurfaceRef, offset, width, height, bitsPerComponent, bytesPerRow, space, bitmapInfo)
-    }
-
     public static func pixelBuffer(_ surface: IOSurface, attributes: [String: Any]? = nil) -> CVPixelBuffer? {
         BMPixelBufferCreateWithSurface(surface as IOSurfaceRef, attributes as CFDictionary?)
     }
 }
 
 public enum HeapBytes {
-    public static func render(prefix: Data? = nil, width: Int, height: Int, bitsPerComponent: Int = 8, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32, limit: Int, draw: (CGContext) -> Bool) -> Data? {
-        guard width > 0, height > 0, bitsPerComponent > 0, bytesPerRow > 0, limit > 0 else { return nil }
-        return BMBytesRender(prefix as CFData?, width, height, bitsPerComponent, bytesPerRow, space, bitmapInfo, limit, draw) as Data?
-    }
-
     public static func rows(of source: CFData, from sourceOffset: Int = 0, sourceRow: Int, rowBytes: Int, rows: Int, targetRow: Int? = nil, prefix: Data? = nil) -> Data? {
         guard sourceOffset >= 0, sourceRow > 0, rowBytes > 0, rows > 0 else { return nil }
         let targetRow = targetRow ?? rowBytes
@@ -149,6 +140,7 @@ public enum HeapBytes {
         return BMBytesCreateSHA256(data, range.lowerBound, range.count) as Data?
     }
 }
+#endif
 
 public final class CallbackContexts<Value: AnyObject> {
     private let lock = NSLock()

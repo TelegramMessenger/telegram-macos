@@ -1,3 +1,4 @@
+import MediaPlayerCore
 import Foundation
 import Strings
 import TelegramVoip
@@ -51,7 +52,7 @@ public final class PresentationCallVideoView {
     
     public let holder: AnyObject
     public let view: NSView
-    public let setVideoContentMode:(CALayerContentsGravity)->Void
+    public let setVideoContentMode: (VideoGravity) -> Void
     public let setOnIsMirroredUpdated: (((Bool) -> Void)?) -> Void
     public let setIsPaused: (Bool) -> Void
     public let renderToSize: (NSSize, Bool) -> Void
@@ -62,7 +63,7 @@ public final class PresentationCallVideoView {
         setOnFirstFrameReceived _: @escaping (((Float) -> Void)?) -> Void,
         getOrientation _: @escaping () -> Orientation,
         getAspect _: @escaping () -> CGFloat,
-        setVideoContentMode:@escaping(CALayerContentsGravity)->Void,
+        setVideoContentMode: @escaping (VideoGravity) -> Void,
         setOnOrientationUpdated _: @escaping (((Orientation, CGFloat) -> Void)?) -> Void,
         setOnIsMirroredUpdated: @escaping (((Bool) -> Void)?) -> Void,
         setIsPaused: @escaping(Bool)->Void,

@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import LoomTelegram
 import LoomUI
 
 public struct LoomSkinManifest: Codable, Equatable {
@@ -8,7 +7,6 @@ public struct LoomSkinManifest: Codable, Equatable {
     public let version: Int
     public let release: String
     public let platform: String
-    public let platforms: [String]
     public let extends: String?
     public let contracts: [String: Int]
     public let abstract: Bool
@@ -30,16 +28,7 @@ public struct LoomSkinManifest: Codable, Equatable {
             version = try container.decode(Int.self, forKey: .version)
             release = try container.decodeIfPresent(String.self, forKey: .release) ?? "\(version).0.0"
         }
-        let declared = try container.decodeIfPresent([String].self, forKey: .platforms)
-        let single = try container.decodeIfPresent(String.self, forKey: .platform)
-        if let declared {
-            platforms = declared
-            platform = single ?? (declared.count == 1 ? declared[0] : (Set(declared) == LoomSkinPlatform.allSet ? "any" : (declared.first ?? "macos")))
-        } else {
-            let value = single ?? "macos"
-            platform = value
-            platforms = value == "any" ? LoomSkinPlatform.all : [value]
-        }
+        platform = try container.decodeIfPresent(String.self, forKey: .platform) ?? "macos"
         extends = try container.decodeIfPresent(String.self, forKey: .extends)
         contracts = try container.decodeIfPresent([String: Int].self, forKey: .contracts) ?? [:]
         abstract = try container.decodeIfPresent(Bool.self, forKey: .abstract) ?? false
@@ -47,10 +36,6 @@ public struct LoomSkinManifest: Codable, Equatable {
         maximumBuild = try container.decode(Int.self, forKey: .maximumBuild)
         minimumLoom = try container.decode(UInt16.self, forKey: .minimumLoom)
         maximumLoom = try container.decode(UInt16.self, forKey: .maximumLoom)
-    }
-
-    public func supports(platform target: String) -> Bool {
-        platforms.contains(target)
     }
 
     public static func semver(_ text: String) -> (major: Int, minor: Int, patch: Int)? {
@@ -298,17 +283,19 @@ public struct LoomSkinPackage: Codable {
         self.probes = probes
     }
 
-    public static func compiled(_ reply: Data, build: Int, platform: String = LoomSkinPlatform.current) throws -> LoomSkinPackage {
+    public static func compiled(_ reply: Data, build: Int) throws -> LoomSkinPackage {
         guard reply.count <= maxReply else { throw LoomCompilation.Failure(message: "Invalid skin response") }
         let result = try PropertyListDecoder().decode(LoomSkinPackage.self, from: reply).sharingPreludes
-        try result.validate(build: build, platform: platform, contractLimit: maxOfficialComponents)
+        try result.validate(build: build, contractLimit: maxOfficialComponents)
         return result
     }
 
+    #if os(macOS)
     public func iconSet() -> LoomIconSet? {
         guard let icons, !icons.isEmpty else { return nil }
         return try? LoomIconSet(bytes: [UInt8](icons))
     }
+    #endif
 
     public static let ranges = [
         "windowControlsInset": 64...128, "windowControlsX": 0...36, "windowControlsY": 0...18,
@@ -449,7 +436,7 @@ public struct LoomSkinPackage: Codable {
             digits.allSatisfy { (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }
     }
 
-    public func validate(build: Int, platform: String = LoomSkinPlatform.current, manifest checked: LoomSkinManifest? = nil, contractLimit: Int = LoomSkinPackage.maxContracts) throws {
+    public func validate(build: Int, manifest checked: LoomSkinManifest? = nil, contractLimit: Int = LoomSkinPackage.maxContracts) throws {
         let info = checked ?? manifest
         func label(_ string: String) -> Bool {
             (1...100).contains(string.utf8.count) && !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -461,16 +448,8 @@ public struct LoomSkinPackage: Codable {
               info.extends.map({ valid($0) && $0 != info.id }) ?? true, info.contracts.count <= contractLimit else {
             throw LoomCompilation.Failure(message: "Use a lowercase skin id, a short name and author, a semantic version and a different parent id.")
         }
-        guard !info.platforms.isEmpty, Set(info.platforms).count == info.platforms.count,
-              info.platforms.allSatisfy(LoomSkinPlatform.isPlatform) else {
-            throw LoomCompilation.Failure(message: "Declare unique supported platforms from \(LoomSkinPlatform.all.joined(separator: ", ")).")
-        }
-        guard LoomSkinPlatform.isPlatform(platform) else {
-            throw LoomCompilation.Failure(message: "Unknown target platform \(platform.prefix(16)).")
-        }
-        guard info.supports(platform: platform) else {
-            let declared = info.platforms.joined(separator: ", ")
-            throw LoomCompilation.Failure(message: "Incompatible skin. It is made for \(declared.prefix(64)); this app is \(platform).")
+        guard info.platform == "macos" else {
+            throw LoomCompilation.Failure(message: "Incompatible skin. It is made for \(info.platform.prefix(16)); this app is macos.")
         }
         if let icons = theme?.icons {
             guard icons.count <= 256, icons.allSatisfy({ valid($0.key) && LoomSkinTheme.roles.contains($0.value) }) else {

@@ -525,15 +525,15 @@ final class StoryMorphTransitionTests: XCTestCase {
         host.addSubview(row)
         let half = self.avatar(frame: NSRect(x: 10, y: 40, width: 50, height: 50))
         row.addSubview(half)
-        XCTAssertEqual(StoryMorphEndpoint.visibleFraction(of: half), 0.6, accuracy: 1e-6)
+        XCTAssertEqual(half.visibleFraction, 0.6, accuracy: 1e-6)
         XCTAssertNotNil(StoryMorphEndpoint.resolve(half, in: host))
         let sliver = self.avatar(frame: NSRect(x: 100, y: 60, width: 50, height: 50))
         row.addSubview(sliver)
-        XCTAssertEqual(StoryMorphEndpoint.visibleFraction(of: sliver), 0.2, accuracy: 1e-6)
+        XCTAssertEqual(sliver.visibleFraction, 0.2, accuracy: 1e-6)
         XCTAssertNil(StoryMorphEndpoint.resolve(sliver, in: host))
         let inside = self.avatar(frame: NSRect(x: 200, y: 10, width: 50, height: 50))
         row.addSubview(inside)
-        XCTAssertEqual(StoryMorphEndpoint.visibleFraction(of: inside), 1, accuracy: 1e-6)
+        XCTAssertEqual(inside.visibleFraction, 1, accuracy: 1e-6)
     }
 
     #if DEBUG
@@ -808,7 +808,7 @@ final class StoryMorphTransitionTests: XCTestCase {
         XCTAssertTrue(closed)
         XCTAssertEqual(closing.phase, .closed)
         XCTAssertNil(closing.host.superview)
-        XCTAssertEqual(self.window.contentView!.subviews.filter { $0.identifier == StoryMorphTransition.hostIdentifier }.count, 1)
+        XCTAssertEqual(self.window.contentView!.subviews.filter { $0.identifier?.rawValue == StoryMorphTransition.hostIdentifier }.count, 1)
         XCTAssertEqual(avatar.alphaValue, 0)
         let openPlan = try XCTUnwrap(reopened.timeline?.plan)
         let expectedLow = closingPlan.state(at: after)

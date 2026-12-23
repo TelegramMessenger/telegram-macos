@@ -1,4 +1,4 @@
-import Foundation; import LoomUI
+import Foundation; import LoomUI; import PlatformMac; import PlatformServices
 import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
@@ -68,7 +68,9 @@ private func roundVideoDecoration(deadline: CFAbsoluteTime) -> (watermark: CGIma
     return (watermark, planeFrames)
 }
 
-public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, VideoCameraMovieRecorderDelegate, AVCaptureAudioDataOutputSampleBufferDelegate  {
+public class VideoRecorderPipeline: VideoCameraMovieRecorderDelegate {
+    private lazy var samples = MacCaptureSamples { [weak self] in self?.receive($0, from: $1) }
+
     
     
     public func movieRecorderDidFinishPreparing(_ recorder: any VideoCameraMovieRecorder) {
@@ -205,7 +207,6 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
         self.liveUploading = liveUploading
         self.config = config
         self.renderer = MediaRecorderHooks.shared.makeVideoCameraGLRenderer?()
-        super.init()
         
         recorder = MediaRecorderHooks.shared.makeVideoCameraMovieRecorder?(url, self, VideoRecorderPipeline.queue.queue)
         
@@ -253,10 +254,10 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
 
         videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferIOSurfacePropertiesKey as String: [:], kCVPixelBufferWidthKey as String: 500, kCVPixelBufferHeightKey as String: 500]
         
-        videoOutput.setSampleBufferDelegate(self, queue: VideoRecorderPipeline.queue.queue)
+        videoOutput.setSampleBufferDelegate(samples, queue: VideoRecorderPipeline.queue.queue)
         session.addOutput(videoOutput)
 
-        audioOutput.setSampleBufferDelegate(self, queue: VideoRecorderPipeline.queue.queue)
+        audioOutput.setSampleBufferDelegate(samples, queue: VideoRecorderPipeline.queue.queue)
         
         
         session.addOutput(audioOutput)
@@ -319,10 +320,7 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
    
     private let skip:Atomic<Int32> = Atomic(value: 0)
     
-    public func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        
-        
-        
+    private func receive(_ sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer);
         
         if self.skip.modify({ $0 + 1 }) < 10 {
@@ -378,7 +376,7 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
         }
         if let renderedPixelBuffer = renderedPixelBuffer {
             if thumbnail == nil {
-                if let thumb = pixelBufferCGImage(renderedPixelBuffer) {
+                if let thumb = PlatformImage(videoFrame: renderedPixelBuffer)?.cgImage {
                     status = .madeThumbnail(thumb)
                     thumbnail = thumb
                 }
@@ -387,24 +385,6 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
         }
         
     }
-
-    private func pixelBufferCGImage(_ imageBuffer: CVPixelBuffer) -> CGImage? {
-        CVPixelBufferLockBaseAddress(imageBuffer, CVPixelBufferLockFlags.readOnly)
-        let baseAddress = CVPixelBufferGetBaseAddress(imageBuffer)
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(imageBuffer)
-        let width = CVPixelBufferGetWidth(imageBuffer)
-        let height = CVPixelBufferGetHeight(imageBuffer)
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        var bitmapInfo: UInt32 = CGBitmapInfo.byteOrder32Little.rawValue
-        bitmapInfo |= CGImageAlphaInfo.premultipliedFirst.rawValue & CGBitmapInfo.alphaInfoMask.rawValue
-        let context = CGContext(data: baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: bitmapInfo)
-        let quartzImage = context?.makeImage()
-        CVPixelBufferUnlockBaseAddress(imageBuffer, CVPixelBufferLockFlags.readOnly)
-        return quartzImage
-    }
-    
-
-
 
     private func startRecording() {
         

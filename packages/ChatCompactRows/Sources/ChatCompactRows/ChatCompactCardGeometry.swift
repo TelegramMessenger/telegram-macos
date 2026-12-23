@@ -24,7 +24,7 @@ public struct ChatCompactCardGeometry: Equatable {
 
 extension ChatCompactCardGeometry {
     public static func blockWidth(rowWidth: CGFloat, chrome: Chrome = .none) -> CGFloat {
-        Row.blockWidth(rowWidth: rowWidth - chrome.avatarInset - chrome.forwardInset, sideButtons: chrome.sideButtons) - chrome.forwardTrailingInset
+        Row.block(rowWidth, chrome: chrome)
     }
 
     public static func fallback(rowWidth: CGFloat, height: CGFloat) -> Self {
@@ -32,11 +32,17 @@ extension ChatCompactCardGeometry {
              bubbleFrame: .zero, contentFrame: .zero, stampFrame: .zero, drawable: false)
     }
 
-    public func placed(rowWidth: CGFloat, blockWidth: CGFloat, bubbleFrame: CGRect? = nil,
-                       contentFrame: CGRect? = nil, stampFrame: CGRect) -> Self {
+    public func placed(rowWidth: CGFloat, stampFrame: CGRect, dx: CGFloat = 0) -> Self {
         Self(rowWidth: rowWidth, blockWidth: blockWidth, contentSize: contentSize, rightFrames: rightFrames, rightSize: rightSize,
-             height: height, bubbleFrame: bubbleFrame ?? self.bubbleFrame, contentFrame: contentFrame ?? self.contentFrame,
+             height: height, bubbleFrame: bubbleFrame.offsetBy(dx: dx, dy: 0), contentFrame: contentFrame.offsetBy(dx: dx, dy: 0),
              stampFrame: stampFrame, drawable: drawable, leading: leading)
+    }
+
+    public func moved(rowWidth: CGFloat, isIncoming: Bool, chrome: Chrome) -> Self? {
+        guard let plan = Self.plan("move", row: rowWidth, incoming: isIncoming, chrome: chrome, size: bubbleFrame.size),
+              plan["leading"]?.isTruthy == leading, let x = plan["x"]?.asFiniteDouble else { return nil }
+        let dx = x - bubbleFrame.minX
+        return placed(rowWidth: rowWidth, stampFrame: stampFrame.offsetBy(dx: dx, dy: 0), dx: dx)
     }
 
     public static func right(_ right: Row.Right, isIncoming: Bool, chrome: Chrome) -> (frames: Row.RightFrames, size: CGSize) {
@@ -46,9 +52,9 @@ extension ChatCompactCardGeometry {
 
     static let document = ChatPresentationDocument("chat.card.layout", bundle: .module)
 
-    static func plan(row: CGFloat, incoming: Bool, chrome: Chrome, size: CGSize, stamp: CGSize, reply: ChatCompactReply? = nil,
+    static func plan(_ handler: String = "layout", row: CGFloat, incoming: Bool, chrome: Chrome, size: CGSize, stamp: CGSize = .zero, reply: ChatCompactReply? = nil,
                      reactions: ChatReactionsLayout? = nil, block: CGFloat = 0, line: (width: CGFloat, single: Bool)? = nil,
-                     available: CGFloat = 0, details: LoomRecord) -> LoomRecord? {
+                     available: CGFloat = 0, details: LoomRecord = LoomRecord()) -> LoomRecord? {
         var facts = details
         facts["m"] = ChatHistoryMetrics.current.mediaLayout
         facts["row"] = .double(row)
@@ -72,14 +78,8 @@ extension ChatCompactCardGeometry {
             facts["chips"] = ["reaction": true, "width": .double(reactions.lastLineSize.width), "single": .bool(reactions.oneLine),
                               "size": ChatHistoryStatus.size(reactions.size), "inset": .double(chrome.forwardInset), "block": .double(block)]
         }
-        guard case let .record(plan)? = document.value(details["music"] == nil ? "layout" : "music", [.record(facts)], slot: "plan") else { return nil }
+        guard case let .record(plan)? = document.value(handler, [.record(facts)], slot: "plan") else { return nil }
         return plan
-    }
-
-    static func bubbleStampFrame(rowWidth: CGFloat, size: CGSize, bubble: CGRect, content: CGRect, isIncoming: Bool, commentsHeight: CGFloat = 0) -> CGRect {
-        ChatRowGeometry.timestampFrame(.init(rowWidth: rowWidth, size: size, rightInset: Row.rightInset, topOffset: Row.topOffset,
-                                            bubbleFrame: bubble, contentFrame: content, isBubbled: true, hasBubble: true,
-                                            isIncoming: isIncoming, bubbleInset: Row.bubbleInset, additionInset: Row.additionInset, commentsHeight: commentsHeight))
     }
 
     public init(rowWidth: CGFloat, isIncoming: Bool, chrome: Chrome, content: CGSize, right: Row.Right, captionHeight: CGFloat,
@@ -93,10 +93,10 @@ extension ChatCompactCardGeometry {
                   details: ["captionHeight": .double(captionHeight), "below": .bool(reactions == nil && forceRightLine(size, rightSize))])
     }
 
-    private init(row: CGFloat, incoming: Bool, chrome: Chrome, size: CGSize, frames: Row.RightFrames, stamp: CGSize,
-                 reply: ChatCompactReply?, reactions: ChatReactionsLayout? = nil, elementsInset: CGFloat = 0, details: LoomRecord) {
-        let block = Self.blockWidth(rowWidth: row, chrome: chrome)
-        guard let plan = Self.plan(row: row, incoming: incoming, chrome: chrome, size: size, stamp: stamp, reply: reply,
+    init(_ handler: String = "layout", row: CGFloat, incoming: Bool, chrome: Chrome = .none, size: CGSize, frames: Row.RightFrames? = nil, stamp: CGSize = .zero,
+         reply: ChatCompactReply? = nil, reactions: ChatReactionsLayout? = nil, elementsInset: CGFloat = 0, details: LoomRecord = LoomRecord()) {
+        let block = Row.block(row, list: handler == "listAd", chrome: chrome)
+        guard let plan = Self.plan(handler, row: row, incoming: incoming, chrome: chrome, size: size, stamp: stamp, reply: reply,
                                    reactions: reactions, block: block, details: details),
               let bubble = ChatHistoryStatus.rect(plan["bubble"]), let content = ChatHistoryStatus.rect(plan["content"]),
               let time = ChatHistoryStatus.rect(plan["stamp"]), let height = plan["height"]?.asFiniteDouble else {

@@ -368,17 +368,14 @@ A component that fails these checks, names another contract version, or doesn't 
 ```json
 {
   "formatVersion": 2,
-  "manifest": {"id": "violet-desk", "name": "Violet Desk", "author": "Example", "platforms": ["macos", "linux", "windows"], "version": "1.2.0",
+  "manifest": {"id": "violet-desk", "name": "Violet Desk", "author": "Example", "platform": "macos", "version": "1.2.0",
                "extends": "desktop-base", "contracts": {"AlertActions": 1},
                "minimumBuild": 0, "maximumBuild": 99999999, "minimumLoom": 9, "maximumLoom": 10},
-  "components": {"AlertActions": "component AlertActions(…) { … }"},
-  "variants": {"linux": {"style": {"tokens": {"cardCornerRadius": 8}}}}
+  "components": {"AlertActions": "component AlertActions(…) { … }"}
 }
 ```
 
-- `platforms` lists the platforms the skin supports (`macos`, `ios`, `android`, `linux`, `windows`, `web`). Legacy `platform` (`macos`, `any`, …) still works when `platforms` is absent. The skin picker hides skins that don't support the current platform.
-- Per-platform and per-form-factor overrides live in `components@<target>/`, `style@<target>.json`, `palette@<target>.json`, `theme@<target>.json` and `icons@<target>/` (`<target>` is a platform or `desktop`/`mobile`), packed under `variants.<target>`. They resolve most-specific-first: `platform → form factor → base → parent skin`. Contracts keep identical signatures across all variants. See `skins/examples/adaptive/` for a desktop/mobile example.
-- `version` is a semantic version; format 1's integer `N` means `N.0.0`.
+- `platform` is `macos`. `version` is a semantic version; format 1's integer `N` means `N.0.0`.
 - `extends` names one parent: an official skin such as `desktop-base` or `tdesktop`, or another installed package. The child's tokens, colours, window keys and icon roles apply on top of the parent's, key by key; `null` inherits the default again. Components resolve to the child's, then the parent's, then the built-in one. Chains stop at 4 levels.
 - `desktop-base` is the official desktop skin other desktop skins start from: box modals, flat header and composer strips, chat list buttons in the title row, no bottom tab bar. It has no colours of its own and isn't listed in the picker.
 

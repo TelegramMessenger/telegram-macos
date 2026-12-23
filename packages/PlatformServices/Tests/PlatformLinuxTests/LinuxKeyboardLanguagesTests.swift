@@ -28,6 +28,24 @@ final class LinuxKeyboardLanguagesTests: XCTestCase {
         func postEvent(_ event: LinuxInputEvent, atStart: Bool) { currentEvent = event }
     }
 
+    func testX11RulesNamesPreserveEmptyModelAndVariantPositions() throws {
+        let registry = try XCTUnwrap(LinuxKeyboardLanguages.Registry(systemRules: Data(rules.utf8)))
+        let property = Data("evdev\0\0us,us,ca\0,ru,\0grp:alt_shift_toggle\0".utf8)
+        let result = try XCTUnwrap(registry.resolve(x11RulesNames: property, activeGroup: 1))
+        XCTAssertEqual(result.keyboardLanguages, ["en", "ru", "fr"])
+        XCTAssertEqual(result.keyboardLanguage, "ru")
+        XCTAssertNil(registry.resolve(x11RulesNames: property.dropLast(), activeGroup: 1))
+    }
+
+    func testGnomeSourcesKeepIBusPositionsWithoutGuessingTheirLanguage() throws {
+        let registry = try XCTUnwrap(LinuxKeyboardLanguages.Registry(systemRules: Data(rules.utf8)))
+        let sources = [("xkb", "ca"), ("ibus", "us"), ("xkb", "us+ru"), ("xkb", "us+intl")]
+        let result = registry.resolve(gnomeSources: sources, activeSourceIndex: 2)
+        XCTAssertEqual(result.keyboardLanguages, ["fr", "en", "ru"])
+        XCTAssertEqual(result.keyboardLanguage, "ru")
+        XCTAssertNil(registry.resolve(gnomeSources: sources, activeSourceIndex: 1).keyboardLanguage)
+    }
+
     func testInputReadsNewGroupWithoutRebuildingTheRegistry() throws {
         let registry = try XCTUnwrap(LinuxKeyboardLanguages.Registry(systemRules: Data(rules.utf8)))
         let host = Host(registry.resolve(layouts: "us,ca", activeGroup: 0))

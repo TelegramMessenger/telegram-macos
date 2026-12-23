@@ -32,20 +32,13 @@ final class DeveloperAppResetBackupTests: XCTestCase {
     }
 
     func testABackupIsRemovedOnlyAfterTheResettingProcessExits() throws {
-        let process = Process()
-        let input = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/bin/cat")
-        process.standardInput = input
-        try process.run()
         let store = try store()
-        for identifier in [process.processIdentifier, 1] {
+        for identifier in [ProcessInfo.processInfo.processIdentifier, 1] {
             try store.save(backup, resetProcessIdentifier: identifier)
             try store.completeRestoration(store.loadForRestoration())
             XCTAssertNotNil(try store.loadForRestoration())
         }
-        try store.save(backup, resetProcessIdentifier: process.processIdentifier)
-        input.fileHandleForWriting.closeFile()
-        process.waitUntilExit()
+        try store.save(backup, resetProcessIdentifier: .max)
         try store.completeRestoration(store.loadForRestoration())
         XCTAssertNil(try store.loadForRestoration())
     }

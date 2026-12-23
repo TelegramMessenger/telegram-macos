@@ -31,15 +31,23 @@ IMPORT = import_pattern(FRAMEWORKS)
 DRAWING_IMPORT = import_pattern(DRAWING_FRAMEWORKS)
 DRAWING = re.compile(r"\b(?:CG(?:Context|MutablePath|Gradient|Shading|Pattern)|CT(?:Line|Run|Font|Frame|Framesetter|Typesetter)"
                      r"|CI(?:Image|Filter|Context|Kernel)|CA(?:[A-Z]\w*)?(?:Layer|Animation|AnimationGroup|Transaction)|DrawingContext)(?![a-z])\w*")
+APPLE_TYPES = ("CGImage", "CGColor", "CGColorSpace", "CATransform3D", "IOSurface", "IOSurfaceRef", "CVPixelBuffer", "CVImageBuffer",
+               "CMSampleBuffer", "NSView", "NSWindow", "NSEvent", "NSImage", "NSColor", "NSFont", "NSResponder", "NSTextAlignment",
+               "TextLine", "TextRun", "TextTypesetter", "PlatformResponder")
+APPLE = re.compile(r"(?<![\w.])(?:" + "|".join(APPLE_TYPES) + r")(?!\w)")
 OBJC = re.compile(r"\bNSObject\b|@objc(?:Members)?\b")
 DRAWING_HINT = ("Draw in the .loom document or a shared prelude component (shapes, paths, gradients, masks, Svg, text layout) and keep geometry as "
                 "LoomGeometry values. A missing primitive goes to packages/Loom, platform conversions to PlatformMac (issue #966).")
 POLICY = ("Owner rule (2026-12-21): Swift packages compile for any platform; only PlatformMac, PlatformIOS and LoomAppKit, the app target and "
           "the XPC services import AppKit, UIKit and the other Apple UI and device frameworks. New files and new packages are portable. "
           "NSObject and @objc need the Objective-C runtime, so each package's count of them only goes down too. "
+          "Apple type names that arrive without an import (CGImage, CGColor, NSView and the LoomAppKit aliases) only go down per file. "
           "--update-baseline only removes entries; --accept-new records a renamed or split file without letting a package or the total grow.")
 HINT = ("Use a portable value (Loom and PlatformServices colors, images, fonts), Platform.current for services and events, or put the binding "
         "in PlatformMac or LoomAppKit. Foundation is allowed.")
+APPLE_HINT = ("These Apple types reach the package without an import, through the re-exports of LoomUI, LoomAppKit and PlatformMac. "
+              "Use PlatformImage, PlatformColor, PlatformColorSpace, the Loom image handle or a portable protocol, and convert at the "
+              "PlatformMac or LoomAppKit boundary (issue #2817).")
 OBJC_HINT = "Use a plain Swift class, a protocol, a closure or a Loom action. A delegate that Apple requires belongs in PlatformMac or LoomAppKit."
 
 
@@ -72,6 +80,9 @@ def drawing_of(masked):
     return {**{name: 1 for name in imports_of(masked, DRAWING_IMPORT)}, "types": len(DRAWING.findall(masked))}
 
 
+MASKED = {}
+
+
 def sources(root, words):
     listed = subprocess.run(["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-l", "-z", "-E"]
                             + [part for name in words for part in ("-e", name)] + ["--", "packages/*.swift"],
@@ -79,11 +90,16 @@ def sources(root, words):
     if listed.returncode not in (0, 1):
         raise RuntimeError("git grep failed: " + listed.stderr.decode("utf-8", "replace").strip())
     for path in sorted(p for p in listed.stdout.decode("utf-8", "replace").split("\0") if p and counted(p)):
+        full = os.path.join(root, path)
         try:
-            with open(os.path.join(root, path), encoding="utf-8-sig", errors="replace") as handle:
-                yield path, shared.masked_source(handle.read())
+            status = os.stat(full)
+            key = (full, status.st_mtime_ns, status.st_size)
+            if key not in MASKED:
+                with open(full, encoding="utf-8-sig", errors="replace") as handle:
+                    MASKED[key] = shared.masked_source(handle.read())
         except OSError:
             continue
+        yield path, MASKED[key]
 
 
 def scan(root):
@@ -94,6 +110,11 @@ def scan(root):
 def scan_drawing(root):
     found = {path: drawing_of(masked) for path, masked in sources(root, (*DRAWING_FRAMEWORKS, "CG[A-Z]", "CT[A-Z]", "CI[A-Z]", "CA[A-Z]", "DrawingContext"))}
     return {path: {name: count for name, count in counts.items() if count} for path, counts in found.items() if any(counts.values())}
+
+
+def scan_apple(root):
+    found = {path: len(APPLE.findall(masked)) for path, masked in sources(root, APPLE_TYPES)}
+    return {path: count for path, count in found.items() if count}
 
 
 def scan_objc(root):
@@ -128,7 +149,7 @@ def load_baseline(root):
         with open(os.path.join(root, BASELINE), encoding="utf-8") as handle:
             data = json.load(handle)
     except FileNotFoundError:
-        return None, None, None
+        return None, None, None, None
     files = data.get("files")
     if not isinstance(files, dict) or not all(isinstance(names, list) and names and set(names) <= set(FRAMEWORKS) for names in files.values()):
         raise ValueError(f"{BASELINE}: \"files\" must map a path to its frameworks")
@@ -140,10 +161,13 @@ def load_baseline(root):
     objc = data.get("objc")
     if objc is not None and (not isinstance(objc, dict) or data.get("objc_total") != sum(objc.values())):
         raise ValueError(f"{BASELINE}: \"objc_total\" doesn't add up to \"objc\"; change it only with --update-baseline")
-    return files, drawing, objc
+    apple = data.get("apple")
+    if apple is not None and (not isinstance(apple, dict) or data.get("apple_total") != sum(apple.values())):
+        raise ValueError(f"{BASELINE}: \"apple_total\" doesn't add up to \"apple\"; change it only with --update-baseline")
+    return files, drawing, objc, apple
 
 
-def write_baseline(root, files, drawing, objc):
+def write_baseline(root, files, drawing, objc, apple):
     def table(name, rows):
         body = ",\n".join(f"    {json.dumps(key)}: {json.dumps(value)}" for key, value in rows.items())
         return f"  {json.dumps(name)}: {{\n{body}\n  }}" if rows else f"  {json.dumps(name)}: {{}}"
@@ -151,7 +175,8 @@ def write_baseline(root, files, drawing, objc):
     with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
         handle.write(f"{{\n  \"total\": {len(files)},\n" + table("packages", packages_of(files)) + ",\n" + table("files", files)
                      + f",\n  \"drawing_total\": {uses_of(drawing)},\n" + table("drawing", drawing)
-                     + f",\n  \"objc_total\": {sum(objc.values())},\n" + table("objc", objc) + "\n}\n")
+                     + f",\n  \"objc_total\": {sum(objc.values())},\n" + table("objc", objc)
+                     + f",\n  \"apple_total\": {sum(apple.values())},\n" + table("apple", dict(sorted(apple.items()))) + "\n}\n")
 
 
 def new_imports(current, ceilings):
@@ -168,13 +193,21 @@ def grown_objc(objc, limits):
     return {name: count for name, count in objc.items() if count > limits.get(name, 0)}
 
 
-def update(root, files, drawing, objc, accept_new):
-    limits, drawing_limits, objc_limits = load_baseline(root)
+def per_package(counts):
+    totals = {}
+    for path, count in counts.items():
+        totals[package_of(path)] = totals.get(package_of(path), 0) + count
+    return dict(sorted(totals.items()))
+
+
+def update(root, files, drawing, objc, apple, accept_new):
+    limits, drawing_limits, objc_limits, apple_limits = load_baseline(root)
     if objc_limits is not None:
         objc = {name: min(count, objc[name]) for name, count in objc_limits.items() if name in objc}
     if accept_new:
         pairs = [(packages_of(limits), packages_of(files))] if limits is not None else []
         pairs += [(drawing_packages(drawing_limits), drawing_packages(drawing))] if drawing_limits is not None else []
+        pairs += [(per_package(apple_limits), per_package(apple))] if apple_limits is not None else []
         grown = [f"{name} {before.get(name, 0)} -> {count}" for before, after in pairs for name, count in after.items() if count > before.get(name, 0)]
         if grown:
             return "--accept-new records a renamed or split file only; these packages would grow: " + ", ".join(grown)
@@ -184,7 +217,10 @@ def update(root, files, drawing, objc, accept_new):
         if drawing_limits is not None:
             drawing = {path: {name: min(count, drawing.get(path, {}).get(name, 0)) for name, count in counts.items()} for path, counts in drawing_limits.items()}
             drawing = {path: {name: count for name, count in counts.items() if count} for path, counts in drawing.items()}
-    write_baseline(root, {path: names for path, names in files.items() if names}, {path: counts for path, counts in drawing.items() if counts}, objc)
+        if apple_limits is not None:
+            apple = {path: min(count, apple.get(path, 0)) for path, count in apple_limits.items()}
+    write_baseline(root, {path: names for path, names in files.items() if names}, {path: counts for path, counts in drawing.items() if counts}, objc,
+                   {path: count for path, count in apple.items() if count})
     return None
 
 
@@ -199,37 +235,42 @@ def main(argv):
     parser.add_argument("--accept-new", action="store_true", help="with --update-baseline: also record renamed or split files; no package may grow")
     args = parser.parse_args(argv)
     root = os.path.abspath(args.root)
+    MASKED.clear()
     started = time.time()
     try:
-        current, drawing, objc = scan(root), scan_drawing(root), scan_objc(root)
-        ceilings, drawing_ceilings, objc_limits = load_baseline(root)
+        current, drawing, objc, apple = scan(root), scan_drawing(root), scan_objc(root), scan_apple(root)
+        ceilings, drawing_ceilings, objc_limits, apple_limits = load_baseline(root)
     except (RuntimeError, ValueError, OSError) as error:
         print(f"error: {error}")
         return 1
     if args.update_baseline:
-        refusal = update(root, current, drawing, objc, args.accept_new)
+        refusal = update(root, current, drawing, objc, apple, args.accept_new)
         if refusal:
             print(f"error: {refusal}")
             return 1
-        ceilings, drawing_ceilings, objc_limits = load_baseline(root)
-    elif None in (ceilings, drawing_ceilings, objc_limits):
+        ceilings, drawing_ceilings, objc_limits, apple_limits = load_baseline(root)
+    elif None in (ceilings, drawing_ceilings, objc_limits, apple_limits):
         print(f"error: {BASELINE} is missing or incomplete; run python3 -B {TOOL} --update-baseline to create it")
         return 1
     new, packages, limits = new_imports(current, ceilings), packages_of(current), packages_of(ceilings)
     drawn, uses, use_limits = new_drawing(drawing, drawing_ceilings), drawing_packages(drawing), drawing_packages(drawing_ceilings)
     new_objc, objc_uses, objc_limit = grown_objc(objc, objc_limits), sum(objc.values()), sum(objc_limits.values())
+    new_apple = {path: count for path, count in apple.items() if count > apple_limits.get(path, 0)}
+    apple_uses, apple_packages, apple_package_limits = sum(apple.values()), per_package(apple), per_package(apple_limits)
     seconds = time.time() - started
     if args.json:
         json.dump({"total": len(current), "ceiling": len(ceilings), "packages": packages, "files": current, "new": new, "drawing": drawing,
                    "drawing_packages": uses, "drawing_ceiling": uses_of(drawing_ceilings), "new_drawing": drawn,
-                   "objc": objc, "objc_total": objc_uses, "objc_ceiling": objc_limit, "new_objc": new_objc, "policy": POLICY, "hint": HINT, "seconds": round(seconds, 3)}, sys.stdout, indent=2)
+                   "objc": objc, "objc_total": objc_uses, "objc_ceiling": objc_limit, "new_objc": new_objc,
+                   "apple": apple, "apple_total": apple_uses, "apple_packages": apple_packages, "apple_ceiling": sum(apple_limits.values()), "new_apple": new_apple, "policy": POLICY, "hint": HINT, "seconds": round(seconds, 3)}, sys.stdout, indent=2)
         print()
-        return 1 if new or drawn or new_objc else 0
+        return 1 if new or drawn or new_objc or new_apple else 0
     if not args.ci:
         print(f"lint-portable: {len(current)} files in {len(packages)} packages, in {seconds:.2f} s")
-        for name in sorted({*packages, *limits, *uses, *use_limits, *objc, *objc_limits}, key=lambda name: (-packages.get(name, 0), -uses.get(name, 0), name)):
+        for name in sorted({*packages, *limits, *uses, *use_limits, *objc, *objc_limits, *apple_packages, *apple_package_limits},
+                           key=lambda name: (-packages.get(name, 0), -uses.get(name, 0), -apple_packages.get(name, 0), name)):
             print(f"    {name:<30} {packages.get(name, 0):>4}  ceiling {limits.get(name, 0):<4} drawing {uses.get(name, 0):>4}  ceiling {use_limits.get(name, 0):<4}"
-                  f" NSObject/@objc {objc.get(name, 0):>4}  ceiling {objc_limits.get(name, 0)}")
+                  f" NSObject/@objc {objc.get(name, 0):>4}  ceiling {objc_limits.get(name, 0):<4} Apple types {apple_packages.get(name, 0):>4}  ceiling {apple_package_limits.get(name, 0)}")
     if args.all:
         for path, names in current.items():
             if not args.package or package_of(path) in args.package:
@@ -237,9 +278,13 @@ def main(argv):
         for path, counts in drawing.items():
             if not args.package or package_of(path) in args.package:
                 print(f"  {path}: {', '.join(name if name != 'types' else f'{count} drawing types' for name, count in counts.items())}")
+        for path, count in apple.items():
+            if not args.package or package_of(path) in args.package:
+                print(f"  {path}: {count} Apple types")
     print(f"portable: {len(current)} files in {len(packages)} packages import a platform framework (ceiling {len(ceilings)})")
     print(f"drawing: {uses_of(drawing)} graphics imports and drawing types in {len(drawing)} files (ceiling {uses_of(drawing_ceilings)})")
     print(f"objc: {objc_uses} NSObject and @objc uses in {len(objc)} packages (ceiling {objc_limit})")
+    print(f"apple: {apple_uses} Apple type names outside the platform layers in {len(apple)} files of {len(apple_packages)} packages (ceiling {sum(apple_limits.values())})")
     if new:
         print(f"\nNew platform framework imports (not in {BASELINE}):")
         for path, names in new.items():
@@ -256,10 +301,15 @@ def main(argv):
         for name, count in new_objc.items():
             print(f"  packages/{name}: {count}, ceiling {objc_limits.get(name, 0)}")
         print(OBJC_HINT)
-    if new or drawn or new_objc:
+    if new_apple:
+        print(f"\nMore Apple type names than {BASELINE} allows:")
+        for path, count in new_apple.items():
+            print(f"  {path}: {count} Apple types, ceiling {apple_limits.get(path, 0)}")
+        print(APPLE_HINT)
+    if new or drawn or new_objc or new_apple:
         print(POLICY)
         return 1
-    if ceilings != current or drawing_ceilings != drawing or objc_limits != objc:
+    if ceilings != current or drawing_ceilings != drawing or objc_limits != objc or apple_limits != apple:
         print(f"fewer imports than the baseline; run python3 -B {TOOL} --update-baseline to lower the ceiling")
     print("portable ok")
     return 0

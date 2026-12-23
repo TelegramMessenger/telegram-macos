@@ -5,6 +5,7 @@ import Postbox
 import Strings
 
 public func clearUserDefaultsObject(forKeyPrefix prefix: String) {
+    #if canImport(Darwin)
     let domain = CFPreferencesCopyMultiple(nil, kCFPreferencesCurrentApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as NSDictionary
     let defaults = UserDefaults.standard
     let lowercase = UInt8(ascii: "a")...UInt8(ascii: "z")
@@ -24,12 +25,11 @@ public func clearUserDefaultsObject(forKeyPrefix prefix: String) {
             defaults.removeObject(forKey: key)
         }
     }
+    #else
+    let defaults = UserDefaults.standard
+    defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(prefix) }.forEach(defaults.removeObject)
+    #endif
 }
-
-
-
-
-
 
 public enum SendingType :String {
     case enter = "enter"
@@ -120,14 +120,14 @@ public class FastSettings {
     
     public static var contactsSort: ContactsSort {
         get {
-            if let value = UserDefaults.standard.value(forKey: kContactsSort) as? Int32 {
+            if let value = UserDefaults.standard.object(forKey: kContactsSort) as? Int32 {
                 return .init(rawValue: value) ?? .lastSeen
             } else {
                 return .lastSeen
             }
         }
         set {
-            UserDefaults.standard.setValue(newValue.rawValue, forKey: kContactsSort)
+            UserDefaults.standard.set(newValue.rawValue, forKey: kContactsSort)
         }
     }
 
@@ -137,12 +137,12 @@ public class FastSettings {
             return UserDefaults.standard.bool(forKey: kHashtagChannel)
         }
         set {
-            UserDefaults.standard.setValue(newValue, forKey: kHashtagChannel)
+            UserDefaults.standard.set(newValue, forKey: kHashtagChannel)
         }
     }
     
     public static var sendingType:SendingType {
-        let type = UserDefaults.standard.value(forKey: kSendingType) as? String
+        let type = UserDefaults.standard.object(forKey: kSendingType) as? String
         if let type = type {
             return SendingType(rawValue: type) ?? .enter
         }
@@ -188,7 +188,7 @@ public class FastSettings {
 
     
     public static var photoDimension: CGFloat {
-        if let largePhotos = UserDefaults.standard.value(forKey: kPhotoSize) as? Bool {
+        if let largePhotos = UserDefaults.standard.object(forKey: kPhotoSize) as? Bool {
             return largePhotos ? 2560 : 1280
         } else {
             return 1280
@@ -200,7 +200,7 @@ public class FastSettings {
     }
     
     public static func sendLargePhotos(_ value: Bool) {
-        UserDefaults.standard.setValue(value, forKey: kPhotoSize)
+        UserDefaults.standard.set(value, forKey: kPhotoSize)
     }
 
     
@@ -213,7 +213,7 @@ public class FastSettings {
     }
     
     public static func shouldConfirmWebApp(_ peerId: PeerId, accountId: PeerId) -> Bool {
-        let value = UserDefaults.standard.value(forKey: "\(peerId)_\(kConfirmWebApp)_\(accountId.toInt64())")
+        let value = UserDefaults.standard.object(forKey: "\(peerId)_\(kConfirmWebApp)_\(accountId.toInt64())")
         return value as? Bool ?? true
     }
     
@@ -222,22 +222,22 @@ public class FastSettings {
     }
     
     public static func botAccessTo(_ captureType: Int, peerId: PeerId, accountId: PeerId) -> Bool {
-        return UserDefaults.standard.value(forKey: "wk2_bot_access_\(captureType)_\(accountId.toInt64())_\(peerId.toInt64())") as? Bool ?? false
+        return UserDefaults.standard.object(forKey: "wk2_bot_access_\(captureType)_\(accountId.toInt64())_\(peerId.toInt64())") as? Bool ?? false
     }
     
     public static func allowBotAccessToBiometric(peerId: PeerId, accountId: PeerId) {
         FastSettings.setBotAccessToBiometricRequested(peerId: peerId, accountId: accountId)
-        UserDefaults.standard.setValue(true, forKey: "_biometric_bot_\(peerId.toInt64())_\(accountId.toInt64())")
+        UserDefaults.standard.set(true, forKey: "_biometric_bot_\(peerId.toInt64())_\(accountId.toInt64())")
         UserDefaults.standard.synchronize()
     }
     public static func setBotAccessToBiometricRequested(peerId: PeerId, accountId: PeerId) {
-        UserDefaults.standard.setValue(true, forKey: "_biometric_bot_\(peerId.toInt64())_requested_\(accountId.toInt64())")
+        UserDefaults.standard.set(true, forKey: "_biometric_bot_\(peerId.toInt64())_requested_\(accountId.toInt64())")
         UserDefaults.standard.synchronize()
     }
     
     
     public static func allowBotAccessTo(_ captureType: Int, peerId: PeerId, accountId: PeerId) {
-        UserDefaults.standard.setValue(true, forKey: "wk2_bot_access_\(captureType)_\(accountId.toInt64())_\(peerId.toInt64())")
+        UserDefaults.standard.set(true, forKey: "wk2_bot_access_\(captureType)_\(accountId.toInt64())_\(peerId.toInt64())")
         UserDefaults.standard.synchronize()
     }
 
@@ -384,7 +384,7 @@ public class FastSettings {
     
     public static var isNeedCollage: Bool {
         get {
-            if UserDefaults.standard.value(forKey: kNeedCollage) == nil {
+            if UserDefaults.standard.object(forKey: kNeedCollage) == nil {
                 return true
             }
             return UserDefaults.standard.bool(forKey: kNeedCollage)
@@ -406,17 +406,17 @@ public class FastSettings {
     }
     
     public static func updateVCShareMicro(_ value: Bool) {
-        UserDefaults.standard.setValue(value, forKey: kSVCShareMicro)
+        UserDefaults.standard.set(value, forKey: kSVCShareMicro)
     }
     
     public static var emptyTips: Bool {
-        if let value = UserDefaults.standard.value(forKey: kShowEmptyTips) as? Bool {
+        if let value = UserDefaults.standard.object(forKey: kShowEmptyTips) as? Bool {
             return value
         }
         return true
     }
     public static func updateEmptyTips(_ value: Bool) {
-        UserDefaults.standard.setValue(value, forKey: kShowEmptyTips)
+        UserDefaults.standard.set(value, forKey: kShowEmptyTips)
     }
     
     public static func systemUnsupported(_ _: Int32?) -> Bool {
@@ -437,7 +437,7 @@ public class FastSettings {
     
     public static var lastAgeVerification: TimeInterval? {
         get {
-            return UserDefaults.standard.value(forKey: kAgeVerification) as? TimeInterval
+            return UserDefaults.standard.object(forKey: kAgeVerification) as? TimeInterval
         }
         set {
             UserDefaults.standard.set(newValue, forKey: kAgeVerification)
@@ -445,7 +445,7 @@ public class FastSettings {
     }
     
     public static var forceTouchAction: ForceTouchAction {
-        if UserDefaults.standard.value(forKey: kForceTouchAction) != nil {
+        if UserDefaults.standard.object(forKey: kForceTouchAction) != nil {
             let value = UserDefaults.standard.integer(forKey: kForceTouchAction)
             return Int32(exactly: value).flatMap(ForceTouchAction.init(rawValue:)) ?? .react
         } else {
@@ -500,13 +500,13 @@ public class FastSettings {
     }
     
     public static var suggestSwapEmoji: Bool {
-        if let value = UserDefaults.standard.value(forKey: kSuggestSwapEmoji) as? Bool {
+        if let value = UserDefaults.standard.object(forKey: kSuggestSwapEmoji) as? Bool {
             return value
         }
         return true
     }
     public static func toggleSwapEmoji(_ value: Bool) -> Void {
-        UserDefaults.standard.setValue(value, forKey: kSuggestSwapEmoji)
+        UserDefaults.standard.set(value, forKey: kSuggestSwapEmoji)
         UserDefaults.standard.synchronize()
     }
     
@@ -531,7 +531,7 @@ public class FastSettings {
     }
     
     public static func isSecretChatWebPreviewAvailable(for accountId: Int64) -> Bool? {
-        return UserDefaults.standard.value(forKey: "IsSecretChatWebPreviewAvailable_\(accountId)") as? Bool
+        return UserDefaults.standard.object(forKey: "IsSecretChatWebPreviewAvailable_\(accountId)") as? Bool
     }
     
     public static func setSecretChatWebPreviewAvailable(for accountId: Int64, value: Bool) -> Void {
@@ -541,7 +541,7 @@ public class FastSettings {
     
     public static var storyIsMuted: Bool {
         get {
-            return UserDefaults.standard.value(forKey: kStoryMuted) as? Bool ?? false
+            return UserDefaults.standard.object(forKey: kStoryMuted) as? Bool ?? false
         }
         set {
             UserDefaults.standard.set(newValue, forKey: kStoryMuted)
@@ -552,7 +552,7 @@ public class FastSettings {
     private static let kDefaultScreenShareKey = "kDefaultScreenShare"
     private static let kDefaultVideoShare = "kDefaultVideoShare"
     public static func defaultScreenShare() -> String? {
-        return UserDefaults.standard.value(forKey: kDefaultScreenShareKey) as? String
+        return UserDefaults.standard.object(forKey: kDefaultScreenShareKey) as? String
     }
     public static func setDefaultScreenShare(_ uniqueId: String?) -> Void {
         if let uniqueId = uniqueId {
@@ -563,7 +563,7 @@ public class FastSettings {
         UserDefaults.standard.synchronize()
     }
     public static func defaultVideoShare() -> String? {
-        return UserDefaults.standard.value(forKey: kDefaultVideoShare) as? String
+        return UserDefaults.standard.object(forKey: kDefaultVideoShare) as? String
     }
     public static func setDefaultVideoShare(_ uniqueId: String?) -> Void {
         if let uniqueId = uniqueId {
@@ -641,7 +641,7 @@ public class FastSettings {
         return UserDefaults.standard.set(!animateInputEmoji, forKey: kAnimateInputEmoji)
     }
     public static var useNativeGraphicContext: Bool {
-        let value = UserDefaults.standard.value(forKey: kUseNativeGraphicContext) as? Bool
+        let value = UserDefaults.standard.object(forKey: kUseNativeGraphicContext) as? Bool
         return value ?? true
     }
     public static func toggleNativeGraphicContext() {
@@ -702,7 +702,7 @@ public class FastSettings {
             return .init(uuidString: stored)
         } else {
             let uuid: UUID = UUID()
-            UserDefaults.standard.setValue(uuid.uuidString, forKey: "_uuid_\(id)")
+            UserDefaults.standard.set(uuid.uuidString, forKey: "_uuid_\(id)")
             return uuid
         }
     }
@@ -713,18 +713,18 @@ public class FastSettings {
             return .init(uuidString: stored)
         } else {
             let uuid: UUID = UUID()
-            UserDefaults.standard.setValue(uuid.uuidString, forKey: "_uuid_default")
+            UserDefaults.standard.set(uuid.uuidString, forKey: "_uuid_default")
             return uuid
         }
     }
     
     public static func isDefaultAccount(_ id: Int64) -> Bool {
-        let accountId = UserDefaults.standard.value(forKey: "_default_account_id")
+        let accountId = UserDefaults.standard.object(forKey: "_default_account_id")
         
         if let accountId = accountId as? Int64 {
             return accountId == id
         } else {
-            UserDefaults.standard.setValue(id, forKey: "_default_account_id")
+            UserDefaults.standard.set(id, forKey: "_default_account_id")
             return true
         }
 

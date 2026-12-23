@@ -22,14 +22,12 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
     private let reply: ChatCompactReply?
     public override var compactReply: ChatCompactReply? { reply }
     private var bubbleForwardWidth: CGFloat = 0
-    public private(set) var bubbleForward: ChatHostSelectableText?
+    public private(set) var bubbleForward: ChatCompactForward.Header?
     private let bubbleForwardSource: ChatCompactForward.Source?
-    private var bubbleForwardAvailable = false
-    public var bubbleForwardHasLink: Bool { bubbleForwardSource?.hasLink == true }
     private let listForwardSource: ChatCompactForward.Source?
     public private(set) var listForward: ChatCompactForward.Header?
     public override var forwardInset: CGFloat { listForwardSource != nil ? 10 : 0 }
-    public override var forwardHeight: CGFloat { bubbleForward?.layoutSize.height ?? listForward?.height ?? 0 }
+    public override var forwardHeight: CGFloat { bubbleForward?.height ?? listForward?.height ?? 0 }
     private var approximateSynchronousValue = Thread.isMainThread
     public let isLockdownPlaceholder: Bool
     private static let pendingPremiumPacks = NSHashTable<ChatCompactStickerItem>.weakObjects()
@@ -111,23 +109,9 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
         return (spans ?? ChatTextSpans(message.text, color: color, font: font)).paragraph
     }
 
-    public var bubbleForwardFrame: CGRect? {
-        guard bubbleForwardAvailable, let bubbleForward, bubbleForward.layoutSize.width > 0, bubbleForward.layoutSize.height > 0 else { return nil }
-        let padding = ChatLoomDrawnSticker.accessoryPadding
-        let size = CGSize(width: bubbleForward.layoutSize.width + padding, height: bubbleForward.layoutSize.height + padding)
-        let content = geometry.content
-        return CGRect(origin: CGPoint(x: leading ? content.maxX : content.minX - size.width, y: contentTop - 1), size: size)
-    }
-
     private var sideForwardReplyInset: CGFloat {
-        guard isBubbled, bubbleForwardAvailable, let bubbleForward, bubbleForward.layoutSize.height > 0 else { return 0 }
-        return bubbleForward.layoutSize.height + ChatHistoryMetrics.defaultContentInnerInset
-    }
-
-    public var bubbleForwardPhoto: (peer: Peer, offset: CGPoint)? {
-        guard let bubbleForward, let photo = bubbleForwardSource?.photo, bubbleForward.layoutSize.width > 0,
-              let offset = ChatCompactForward.photoOffset(bubbleForward.host, range: photo.range) else { return nil }
-        return (photo.peer, offset)
+        guard isBubbled, let bubbleForward else { return 0 }
+        return bubbleForward.height + ChatHistoryMetrics.defaultContentInnerInset
     }
 
     public override var menuText: ChatDrawnSelectableText? { emoji }
@@ -149,11 +133,9 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
             measureAuthor(isBubbled ? size.width : available)
             if let bubbleForwardSource {
                 let forwardWidth = min(width - size.width - 85 - (entry.additionalData.monoforumState == .vertical ? 80 : 0), 250)
-                bubbleForwardAvailable = forwardWidth > 0
-                if bubbleForwardAvailable, forwardWidth != bubbleForwardWidth {
+                if forwardWidth != bubbleForwardWidth {
                     bubbleForwardWidth = forwardWidth
-                    bubbleForward = ChatHostSelectableText(bubbleForwardSource.text, width: forwardWidth, lines: 2, mode: .textView,
-                                                           interactions: LinkHooks.shared.globalLinkExecutor(), alwaysStaticItems: true)
+                    bubbleForward = forwardWidth > 0 ? ChatCompactForward.measure(bubbleForwardSource, blockWidth: forwardWidth) : nil
                 }
             }
             listForward = ChatCompactForward.measure(listForwardSource, blockWidth: available)

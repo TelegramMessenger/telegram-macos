@@ -19,10 +19,6 @@ final class ChatLoomTextBubbleTests: XCTestCase {
         var scale: CGFloat = 1
         override var backingScaleFactor: CGFloat { scale }
     }
-    private final class HostedProbe: LoomNativeControl {
-        let view = NSView()
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-    }
     private final class LinkValue: NSObject {}
 
     override func setUp() { super.setUp(); UITestBootstrap.install() }
@@ -37,11 +33,13 @@ final class ChatLoomTextBubbleTests: XCTestCase {
 
     private func bubble(_ layout: TelegramTextLayout, mask: CGImage, edited: Bool = true, x: CGFloat = 20, fill: CGImage? = nil) -> ChatLoomTextBubble {
         let time = text("14:30"), edit = text("edited")
+        var extras = ChatLoomTextBubble.Extras()
+        if edited { extras.lead = .init(origin: CGPoint(x: x + 43, y: 31), texts: [("le", .init(edit, drawingSize: edit.layoutSize, origin: .zero))], marks: []) }
         return ChatLoomTextBubble(
             backdrop: ChatLoomBubbleBackdrop(frame: CGRect(x: x, y: 3, width: 130, height: 48), fill: fill ?? mask, mask: mask, slice: "slice 12 13 12 12", assetScale: 1),
             body: .init(layout, drawingSize: layout.layoutSize, origin: CGPoint(x: x + 8, y: 8)),
             time: .init(time, drawingSize: time.layoutSize, origin: CGPoint(x: x + 82, y: 31)),
-            edit: edited ? .init(edit, drawingSize: edit.layoutSize, origin: CGPoint(x: x + 43, y: 31)) : nil, state: nil, read: nil
+            state: nil, read: nil, extras: extras
         )
     }
 
@@ -121,7 +119,7 @@ final class ChatLoomTextBubbleTests: XCTestCase {
             XCTAssertTrue(scope.presentation(key: 7, revision: 1) == prev.value && scope.presentation(key: 7, revision: 2) == next.value)
             XCTAssertTrue(Set(prev.registrations.map(\.gen)).isDisjoint(with: next.registrations.map(\.gen)) && next.registrations.count == 2)
             guard case let .record(record) = next.value, case let .list(spans) = record["text"], case let .record(span) = spans.first else { return XCTFail("Missing span") }
-            XCTAssertTrue(record["x"] == .double(35) && record["edit"] == nil && span["host"]?.asString == next.registrations[0].id)
+            XCTAssertTrue(record["x"] == .double(35) && record["lead"] == nil && span["host"]?.asString == next.registrations[0].id)
             if measures {
                 XCTAssertTrue(scope.starts == [7: 1] && scope.attempts == [7: 2] && scope.stagedAttempts == 1 && scope.admissions == 2 && scope.peakCount == prevCount + 2)
             }
@@ -230,7 +228,6 @@ final class ChatLoomTextBubbleTests: XCTestCase {
         var theme = LoomTheme.light; theme.images = { [weak images = scope.images] in images?.image($0) }
         let palette = theme.identity
         let view = try boundView(drawnDocument(), scope: scope, theme: theme, frame: CGRect(x: 0, y: 0, width: 240, height: 240)) { $0 == 1 ? .bubble(stable) : ($0 == 2 ? .bubble(initial) : .hosted) }
-        let control = HostedProbe(); view.media = { element, _ in element.style.image == "chathistory:3" ? control : nil }
         let window = ScaleWindow(contentRect: view.bounds, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false; window.contentView = view; defer { window.close() }
         view.structuralAnimation = 0
@@ -246,7 +243,7 @@ final class ChatLoomTextBubbleTests: XCTestCase {
             publish([(1, 1), (2, revision), (3, revision)], in: view); CATransaction.flush()
             try assertRegisteredPaint(unaffected, key: 1, expectedText: "Stable", in: view)
             try assertRegisteredPaint(next, key: 2, expectedText: nextCandidate.body.layout.attributedString.string, in: view)
-            XCTAssertTrue(view.element(id: "m3")?.kind == .media && control.view.window === window && !control.view.isHiddenOrHasHiddenAncestor)
+            XCTAssertTrue(view.element(id: "m3") != nil && view.subviews.isEmpty)
             scope.finishPublication(previousCount: 4, previousCost: cost)
             XCTAssertTrue(previous.registrations.allSatisfy { scope.registry.entry($0.id) == nil } && scope.registry.count == scope.committedEntryLimit)
             previous = next; prevCandidate = nextCandidate
@@ -304,7 +301,7 @@ final class ChatLoomTextBubbleTests: XCTestCase {
             }
             let folded = ChatLoomFoldedText(string: whole, revealed: [], interactions: TextViewInteractions(), strokeLinks: false, spoilerColor: nil, mayItems: true, selectText: PlatformColor(0x0000ff), width: width)
             let parts = folded.blocks.map { ChatLoomTextBubble.Text($0.text, drawingSize: $0.text.layoutSize, origin: CGPoint(x: 28, y: 8 + $0.y), fold: $0.fold) }
-            var result = ChatLoomTextBubble(backdrop: bubble(layouts[0], mask: mask, edited: false).backdrop, body: parts[0], time: nil, edit: nil, state: nil, read: nil)
+            var result = ChatLoomTextBubble(backdrop: bubble(layouts[0], mask: mask, edited: false).backdrop, body: parts[0], time: nil, state: nil, read: nil)
             result.extras.parts = parts.dropFirst().enumerated().map { .init(suffix: "t\($0 + 1)", text: $1) }
             result.families = .richText
             return result
@@ -345,11 +342,10 @@ final class ChatLoomTextBubbleTests: XCTestCase {
     }
 
     func testRowSignalsFamiliesExtrasLinksListBackdropAndGating() throws {
-        let hosted = Value.record(LoomRecord(shape: LoomTableRow.hostedShape, values: [.double(35.5), .int(1)]))
         let settled = Value.record(LoomRecord(shape: LoomTableRow.revisionShape, values: [.double(44), .int(0), .int(3), .int(9), .null]))
         let inserted = Value.record(LoomRecord(shape: LoomTableRow.revisionShape, values: [.double(44), .int(9), .int(3), .int(9), .null]))
         let morphing = Value.record(LoomRecord(shape: LoomTableRow.revisionShape, values: [.double(44), .int(0), .int(3), .int(9), .bool(true)]))
-        XCTAssertTrue(LoomTableRow.hostedHeight(hosted) == 35.5 && LoomTableRow.hostedHeight(settled) == nil && LoomTableRow.height(hosted) == nil && LoomTableRow.height(settled) == 44)
+        XCTAssertTrue(LoomTableRow.height(settled) == 44)
         XCTAssertTrue(LoomTableRow.identity(inserted)?.key == 3 && LoomTableRow.insertion(inserted) == 9 && !LoomTableRow.hasTransition(settled) && LoomTableRow.hasTransition(morphing))
 
         let familyCases: [(String, ChatLoomBubbleFamilies)] = [
@@ -401,7 +397,7 @@ final class ChatLoomTextBubbleTests: XCTestCase {
 
         let listToken = NSObject(), backdrop = try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 300, height: 60))
         let listScope = ChatLoomDrawnRows(textOffset: 0)
-        listScope.begin(listToken, key: 1, revision: 1, palette: palette, candidate: .bubble(ChatLoomTextBubble(backdrop: backdrop, body: .init(name, drawingSize: name.layoutSize, origin: .zero), time: nil, edit: nil, state: .init(image: icon, frame: CGRect(x: 210, y: 16, width: 16, height: 16)), read: nil, isList: true)))
+        listScope.begin(listToken, key: 1, revision: 1, palette: palette, candidate: .bubble(ChatLoomTextBubble(backdrop: backdrop, body: .init(name, drawingSize: name.layoutSize, origin: .zero), time: nil, state: .init(image: icon, frame: CGRect(x: 210, y: 16, width: 16, height: 16)), read: nil, isList: true)))
         guard case let .record(listRec) = listScope.registration(for: 1)?.value else { return XCTFail("Missing list row") }
         XCTAssertTrue(listRec["list"] == .bool(true) && listRec["fill"] == nil && listScope.images.count == 1)
         listScope.end(listToken)

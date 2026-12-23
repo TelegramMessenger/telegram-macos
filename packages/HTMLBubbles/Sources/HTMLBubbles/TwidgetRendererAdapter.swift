@@ -76,6 +76,7 @@ enum TwidgetRemoteRendering {
         guard canMake else {
             return nil
         }
+        _ = HTMLBubbleMenus.installed
         let renderer = RemoteWidgetRenderer(theme: theme, width: width, selectsTextByDefault: true)
         renderer?.colorMatrix = presentation.contentFilter.flatMatrix
         return renderer

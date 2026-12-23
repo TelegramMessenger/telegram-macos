@@ -127,9 +127,7 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
             }
             layout.forwardShare = ChatCompactForward.canShare(parent, incoming: isIncoming, interaction: interaction)
             layout.forwardHasTrailingInset = layout.forward != nil && ChatCompactForward.hasTrailingInset(first)
-            guard layout.attachEdit(files.map { $0.0 }, interaction: interaction, look: statusLook),
-                  let paid = ChatCompactChrome.paid(parent, presentation: presentation, isIncoming: isIncoming, lead: layout.insets.rightLead, count: files.count) else { return nil }
-            layout.paid = paid
+            layout.marks = .init(files.map { $0.0 }, channel: layout.channel, interaction: interaction, look: statusLook, pins: false)
             layout.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: isIncoming, isList: false)
             guard let comments = ChatCompactChrome.media(parent, entry: first, interaction: interaction, presentation: presentation, chat: layout.chat) else { return nil }
             layout.comments = comments
@@ -258,23 +256,16 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
         fileprivate let cache: MeasuredLayoutCache
     }
 
-    private static func place(group: GroupedLayout, captions: [Caption], inset: CGFloat, layouts: [ChatCompactCaption.Layout], inline: Bool, captionX: CGFloat)
+    private static func place(group: GroupedLayout, captions: [Caption], inset: CGFloat, layouts: [ChatCompactCaption.Layout], inline: Bool)
         -> (size: CGSize, tracks: [CGRect], captions: [CGRect]) {
-        guard inline else {
-            return (group.dimensions, group.messages.indices.map { group.frame(at: $0) }, [])
-        }
-        var offset: CGFloat = 0
-        var tracks: [CGRect] = []
-        var frames = [CGRect](repeating: .zero, count: captions.count)
-        for index in group.messages.indices {
-            let frame = group.frame(at: index).offsetBy(dx: 0, dy: offset)
-            tracks.append(frame)
-            for (position, caption) in captions.enumerated() where caption.index == index {
-                frames[position] = CGRect(origin: CGPoint(x: captionX, y: frame.maxY + inset), size: layouts[position].size)
-                offset += layouts[position].size.height + 6
-            }
-        }
-        return (CGSize(width: group.dimensions.width, height: group.dimensions.height + offset), tracks, frames)
+        let tracks = group.messages.indices.map { group.frame(at: $0) }
+        guard inline, let plan = ChatHistoryStatus.plan("captionedTracks", [
+            "tracks": .list(tracks.map { ["x": .double($0.minX), "y": .double($0.minY), "w": .double($0.width), "h": .double($0.height)] }),
+            "captions": .list(zip(captions, layouts).map { ["track": .int($0.index), "w": .double($1.size.width), "h": .double($1.size.height)] }),
+            "height": .double(group.dimensions.height), "gap": .double(inset)
+        ]), let height = plan["height"]?.asFiniteDouble else { return (group.dimensions, tracks, []) }
+        func frames(_ key: String) -> [CGRect] { plan[key]?.asList?.map { ChatHistoryStatus.rect($0) ?? .zero } ?? [] }
+        return (CGSize(width: group.dimensions.width, height: height), frames("tracks"), frames("captions"))
     }
 
     private static func measure(_ width: CGFloat, incoming: Bool, right: ChatCompactRowGeometry.Right, chrome: ChatCompactChrome.Layout?, list: ChatCompactChrome.List?,
@@ -300,7 +291,7 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
             let header = list.header(width: block)
             reactions?.measure(for: block)
             guard let texts = captionLayouts() else { return nil }
-            let placed = place(group: group, captions: captions, inset: inner, layouts: texts, inline: inline, captionX: 0)
+            let placed = place(group: group, captions: captions, inset: inner, layouts: texts, inline: inline)
             let bottom = inline ? nil : texts.first
             let cache = MeasuredLayoutCache(block: block, placedSize: placed.size, chromeInsets: .none, bottomCaptionSize: bottom?.size, reactionsWidth: group.dimensions.width, forceRightLine: false)
             return Measured(geometry: ChatCompactMediaGeometry(list: list, width: width, size: placed.size, header: header, captionSize: bottom?.size,
@@ -317,11 +308,7 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
         var insets = chrome.insets(forward: forward)
         if insets.headerHeight > 0 { insets.headerHeight += ChatHistoryMetrics.defaultContentInnerInset }
         guard let texts = captionLayouts() else { return nil }
-        let captionX = texts.first.map {
-            ChatRowGeometry.captionFrame(contentFrame: CGRect(origin: .zero, size: group.dimensions), size: $0.size, offset: 0, invertedOffset: 0, contentInset: inner,
-                                         innerInset: inner, elementsInset: 0, invertMedia: false, isBubbled: true).minX
-        } ?? 0
-        let placed = place(group: group, captions: captions, inset: inner, layouts: texts, inline: inline, captionX: captionX)
+        let placed = place(group: group, captions: captions, inset: inner, layouts: texts, inline: inline)
         let bottom = inline ? nil : texts.first
         let forceRightLine = !texts.isEmpty || tracks.contains { $0.kind == .file }
         let value = ChatCompactCardGeometry(rowWidth: width, isIncoming: incoming, chrome: insets, content: placed.size, right: right,
@@ -403,7 +390,7 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
     var fullDate: String {
         ChatMessageFullDate(parent, timeDifference: context.timeDifference,
                             signature: (listChrome?.channel ?? mediaChrome?.channel)?.signatureName,
-                            editDate: (listChrome?.edit ?? mediaChrome?.edit)?.date).text
+                            editDate: (listChrome?.marks ?? mediaChrome?.marks)?.edit?.date).text
     }
 
 

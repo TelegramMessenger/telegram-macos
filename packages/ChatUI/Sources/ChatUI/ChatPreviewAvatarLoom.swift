@@ -78,13 +78,11 @@ private final class ChatLoomAvatarArtwork: LoomHostedArtwork, LoomInteractionSna
 private final class ChatLoomAvatarVideo: LoomHostedArtwork {
     private let surface = MediaPlayerSurface()
     private let player: MediaPlayer
-    private let followsFloatingFrame: Bool
     private var playing: Bool?
     let video: TelegramMediaImage.VideoRepresentation
 
-    init(video: TelegramMediaImage.VideoRepresentation, context: any AccountContextProtocol, peer: Peer, followsFloatingFrame: Bool) {
+    init(video: TelegramMediaImage.VideoRepresentation, context: any AccountContextProtocol, peer: Peer) {
         self.video = video
-        self.followsFloatingFrame = followsFloatingFrame
         player = ChatLoomAvatar.makeVideoPlayer(video, context: context, peer: peer)
         super.init(surface.layer)
         player.attachPlayerSurface(surface)
@@ -95,7 +93,7 @@ private final class ChatLoomAvatarVideo: LoomHostedArtwork {
     }
 
     override func playbackChanged() {
-        guard followsFloatingFrame || playing != isPlayable else { return }
+        guard playing != isPlayable else { return }
         playing = isPlayable
         if isPlayable {
             player.play()
@@ -106,18 +104,10 @@ private final class ChatLoomAvatarVideo: LoomHostedArtwork {
 
     override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         surface.bounds = CGRect(origin: .zero, size: size)
-        if followsFloatingFrame {
-            layer.superlayer?.removeAnimation(forKey: "cornerRadius")
-        }
     }
 }
 
 final class ChatLoomAvatar {
-    enum Placement {
-        case embedded
-        case floating
-    }
-
     static func makeVideoPlayer(_ video: TelegramMediaImage.VideoRepresentation, context: any AccountContextProtocol, peer: Peer) -> MediaPlayer {
         let reference: MediaResourceReference
         if let peerReference = PeerReference(peer) {
@@ -148,12 +138,8 @@ final class ChatLoomAvatar {
     private var menu: (() -> LoomMenuHost?)?
     private var pressEvent: PlatformInputEvent?
     fileprivate private(set) weak var item: (any ChatFloatingAvatarRow)?
-    private let placement: Placement
-    private var floatingStoryStats: PeerStoryStats?
-    private weak var floatingStoryTheme: TelegramPresentationTheme?
 
-    init(_ document: Document, placement: Placement = .embedded) {
-        self.placement = placement
+    init(_ document: Document) {
         var context = LoomUIContext(theme: theme.colors.isDark ? .dark : .light, localize: _NSLocalizedString)
         context.format = { key, args in
             guard key == "VoiceOver.Common.PhotoOf", let name = args.first?.asString else { return nil }
@@ -219,8 +205,8 @@ final class ChatLoomAvatar {
         return view.interactionView(id: "preview-avatar-image")
     }
 
-    func update(_ item: any ChatFloatingAvatarRow, peer: Peer, videoEnabled: Bool? = nil) {
-        if placement == .embedded, self.item !== item {
+    func update(_ item: any ChatFloatingAvatarRow, peer: Peer) {
+        if self.item !== item {
             view.runtime.handle("endAvatarStoryLoad", [.int(loadingToken)])
         }
         self.item = item
@@ -247,27 +233,13 @@ final class ChatLoomAvatar {
             "storyMonochrome": .bool(theme.colors.parent.isMonochrome), "ownPeer": .bool(peer.id == item.context.peerId),
             "hasMessage": .bool(messagePeer != nil),
             "groupMessage": .bool(messagePeer?.namespace == Namespaces.Peer.CloudChannel || messagePeer?.namespace == Namespaces.Peer.CloudGroup),
-        ]), .bool(placement == .floating)])
-        let nextStats = stats != nil && view.runtime.value(of: "avatarRingPending")?.isTruthy == true ? stats : nil
-        var geometryChanged = false
-        if placement == .floating {
-            geometryChanged = floatingStoryStats != nextStats || (nextStats != nil && floatingStoryTheme !== theme)
-            if geometryChanged {
-                floatingStoryStats = nextStats
-                floatingStoryTheme = nextStats != nil ? theme : nil
-            }
-        }
-        let enabled: Bool
-        if let videoEnabled {
-            enabled = videoEnabled
-        } else {
-            let flags: Value = .record([
-                "premium": .bool(peer.isPremium), "video": .bool(peer.hasVideo),
-                "animationsLite": .bool(TelegramUtilsHooks.shared.isLite(.animations))
-            ])
-            enabled = view.runtime.handle("deriveAvatarVideo", [flags]) && view.runtime.value(of: "avatarCanPlayVideo")?.isTruthy == true
-        }
-        updateVideo(context: context, peer: peer, enabled: enabled, geometryChanged: geometryChanged)
+        ])])
+        let flags: Value = .record([
+            "premium": .bool(peer.isPremium), "video": .bool(peer.hasVideo),
+            "animationsLite": .bool(TelegramUtilsHooks.shared.isLite(.animations))
+        ])
+        let enabled = view.runtime.handle("deriveAvatarVideo", [flags]) && view.runtime.value(of: "avatarCanPlayVideo")?.isTruthy == true
+        updateVideo(context: context, peer: peer, enabled: enabled)
     }
 
     private func showStoryProgress(_ signal: Signal<Never, NoError>) {
@@ -290,86 +262,62 @@ final class ChatLoomAvatar {
         })
     }
 
-    private func updateVideo(context: any AccountContextProtocol, peer: Peer, enabled: Bool, geometryChanged: Bool) {
+    private func updateVideo(context: any AccountContextProtocol, peer: Peer, enabled: Bool) {
         guard enabled else {
-            let hadSubscription = videoPeer != nil
-            if hadSubscription {
-                photoGeneration &+= 1
-                photoRequest.set(nil)
-                videoPeer = nil
-                videoAccount = nil
-            }
-            if hadSubscription || geometryChanged {
-                setVideo(nil)
-            }
+            guard videoPeer != nil else { return }
+            photoGeneration &+= 1
+            photoRequest.set(nil)
+            videoPeer = nil
+            videoAccount = nil
+            setVideo(nil)
             return
         }
-        if videoAccount === context.account, videoPeer?.isEqual(peer) == true {
-            if geometryChanged { setVideo(video, animated: true) }
-            return
-        }
+        if videoAccount === context.account, videoPeer?.isEqual(peer) == true { return }
         photoGeneration &+= 1
         let generation = photoGeneration
-        if videoAccount !== context.account || (placement == .embedded && videoPeer?.id != peer.id) {
-            if video != nil { setVideo(nil, animated: false) }
-        }
+        if videoAccount !== context.account || videoPeer?.id != peer.id { setVideo(nil) }
         videoPeer = peer
         videoAccount = context.account
-        var first = true
         photoRequest.set((peerPhotos(context: context, peerId: peer.id) |> deliverOnMainQueue).start(next: { [weak self] photos in
             guard let self, self.photoGeneration == generation else { return }
-            let animated = !first
-            first = false
             guard let representation = photos.first?.image.videoRepresentations.first else {
-                self.setVideo(nil, animated: animated)
+                self.setVideo(nil)
                 return
             }
             if self.video?.video.resource.id != representation.resource.id {
-                let video = ChatLoomAvatarVideo(video: representation, context: context, peer: peer, followsFloatingFrame: self.placement == .floating)
-                self.setVideo(video, animated: animated)
-            } else if self.placement == .floating {
-                self.setVideo(self.video, animated: animated)
+                self.setVideo(ChatLoomAvatarVideo(video: representation, context: context, peer: peer))
             }
         }))
     }
 
-    private func setVideo(_ next: ChatLoomAvatarVideo?, animated: Bool? = nil) {
-        let replaced = video !== next
-        guard replaced || placement == .floating else { return }
-        if replaced {
-            video?.setPlayable(false)
-            video?.layer.removeFromSuperlayer()
-            video = next
-        }
-        let source = next.map { Value.string($0.video.resource.id.stringRepresentation) } ?? .null
-        if placement == .floating {
-            let motion = animated.map(Value.bool) ?? .null
-            view.runtime.handle("prepareFloatingAvatarVideo", [source, motion, .bool(replaced)])
-            if view.runtime.value(of: "avatarVideoNeedsPreparation")?.isTruthy == true {
-                view.updateNow()
-            }
-            view.handle("layoutFloatingAvatarVideo", [source, motion])
-        } else {
-            view.handle("showAvatarVideo", [source])
-        }
+    private func setVideo(_ next: ChatLoomAvatarVideo?) {
+        guard video !== next else { return }
+        video?.setPlayable(false)
+        video?.layer.removeFromSuperlayer()
+        video = next
+        view.handle("showAvatarVideo", [next.map { .string($0.video.resource.id.stringRepresentation) } ?? .null])
     }
 }
 
-final class ChatLoomInlineAvatarControl: LoomHostedControl {
+final class ChatLoomInlineAvatarControl: LoomHostedControl, LoomSceneProjectedControl {
     private let avatar: ChatLoomAvatar
+    var projectedView: LoomView { avatar.view }
     private weak var owner: ChatLoomDrawnRows?
-    private let key: Int
+    private(set) var key: Int
+
+    var storyControl: PlatformHost? { avatar.storyControl }
 
     init?(item: any ChatFloatingAvatarRow, owner: ChatLoomDrawnRows, key: Int, size: CGSize) {
         guard let peer = item.peer, let document = ChatLoomAvatar.document else { return nil }
-        self.owner = owner
-        self.key = key
+        (self.owner, self.key) = (owner, key)
         avatar = ChatLoomAvatar(document)
         super.init(avatar.view)
         avatar.view.setFrameSize(size)
         avatar.update(item, peer: peer)
         avatar.view.updateNow()
     }
+
+    func show(_ key: Int) { self.key = key }
 
     override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard let current = owner?.rowItem?(key) as? any ChatFloatingAvatarRow,

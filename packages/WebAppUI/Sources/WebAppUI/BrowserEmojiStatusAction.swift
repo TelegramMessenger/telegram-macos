@@ -1,5 +1,4 @@
 import Foundation
-import CoreFoundation
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -28,6 +27,14 @@ final class BrowserEmojiStatusAction {
         }
     }
 
+    private static func isBooleanNumber(_ number: NSNumber) -> Bool {
+        #if canImport(ObjectiveC)
+        return type(of: number) == type(of: NSNumber(value: true))
+        #else
+        return [66, 99].contains(number.objCType.pointee)
+        #endif
+    }
+
     static func parse(_ data: [String: Any]?, timestamp: Int32) -> Result<Parameters, Failure> {
         guard let text = data?["custom_emoji_id"] as? String, let fileId = Int64(text), fileId != 0 else {
             return .failure(.invalidEmoji)
@@ -37,7 +44,7 @@ final class BrowserEmojiStatusAction {
             let integer: Int64?
             if let text = value as? String {
                 integer = Int64(text)
-            } else if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() {
+            } else if let number = value as? NSNumber, !Self.isBooleanNumber(number) {
                 integer = Int64(exactly: number.doubleValue)
             } else {
                 integer = nil
