@@ -69,8 +69,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 33 | [@TheStalin1](https://github.com/TheStalin1) | 536 | Core | 59 | 2 | 48 |
 | 34 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
-| 35 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 36 | [@savvax](https://github.com/savvax) | 510 | Core | 17 | 3 | 93 |
+| 35 | [@savvax](https://github.com/savvax) | 525 | Core | 18 | 3 | 93 |
+| 36 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 37 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
 | 38 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
 | 39 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
