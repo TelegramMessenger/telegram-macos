@@ -491,6 +491,30 @@ class TgdocsPageTests(unittest.TestCase):
                 pages = tgdocs_core.markdown_sections(body, "doc", "test.md", "guide", 1)
                 self.assertEqual([(p["line"], p["text"]) for p in pages[1:]], [(blanks + 2, "next")])
 
+    def test_show_preserves_tildes_in_document_names(self):
+        from unittest.mock import patch
+
+        sections = tgdocs_core.markdown_sections("# Setup\n\n## Install\n\nExample", "setup~windows",
+                                                 "docs/setup~windows.md", "guide", 1)
+        for name in ("notes", "notes~2"):
+            body = "x" * (tgdocs_core.PAGE_BYTES + 1) if name == "notes~2" else "short"
+            sections.extend(tgdocs_core.markdown_sections(body, name, name + ".md", "guide", 1))
+        postings, lengths = tgdocs_core.build_postings(sections)
+        index = tgdocs_core.Index({"sections": [tgdocs_core.pack_section(s) for s in sections],
+                                   "postings": postings, "lengths": lengths})
+        with patch.object(tgdocs_core, "load_index", return_value=index), patch.object(tgdocs_core, "emit_json") as emit:
+            for args, expected, following in [
+                (["docs/setup~windows.md:3"], "setup~windows/install", None),
+                (["notes"], "notes", None),
+                (["notes~2"], "notes~2", "notes~2~2"),
+                (["notes~2", "2"], "notes~2~2", None),
+                (["notes~2~2"], "notes~2~2", None),
+            ]:
+                with self.subTest(args=args):
+                    self.assertEqual(tgdocs_core.command_show(args, True), 0)
+                    result = emit.call_args.args[0]
+                    self.assertEqual((result["id"], result["next"]), (expected, following))
+
     def test_page_start_lines_remember_consumed_positions(self):
         prefix = "a" * 80
         body = "## Demo\n" + prefix + "X" * 4000 + "\n" + prefix + "Y" * 4000
