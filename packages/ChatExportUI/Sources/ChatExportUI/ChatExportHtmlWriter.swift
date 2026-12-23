@@ -591,13 +591,14 @@ final class ChatExportHtmlWriter {
             let tag = ordered ? "ol" : "ul"
             var inner = ""
             for item in items {
+                let value = ordered ? item.num.flatMap { Int32($0) }.map { " value=\"\($0)\"" } ?? "" : ""
                 switch item {
                 case .unknown:
                     break
                 case let .text(text, _, checked):
-                    inner += "<li>\(richListPrefix(checked))\(richToHtml(text))</li>\n"
+                    inner += "<li\(value)>\(richListPrefix(checked))\(richToHtml(text))</li>\n"
                 case let .blocks(blocks, _, checked):
-                    inner += "<li>\(richListPrefix(checked))\(richBlocksToHtml(blocks))</li>\n"
+                    inner += "<li\(value)>\(richListPrefix(checked))\(richBlocksToHtml(blocks))</li>\n"
                 }
             }
             return "<\(tag)>\n\(inner)</\(tag)>\n"
@@ -633,8 +634,7 @@ final class ChatExportHtmlWriter {
                     if cell.rowspan > 1 {
                         attributes += " rowspan=\"\(cell.rowspan)\""
                     }
-                    let content = cell.text.map { richToHtml($0) } ?? ""
-                    html += "<\(tag)\(attributes)>\(content)</\(tag)>\n"
+                    html += "<\(tag)\(attributes)>\(cell.text.map { richToHtml($0) } ?? "")</\(tag)>\n"
                 }
                 html += "</tr>\n"
             }
