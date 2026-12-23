@@ -76,13 +76,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 40 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 41 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
-| 42 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
-| 43 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
-| 44 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
-| 45 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
-| 46 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 47 | [@waitmyhomie](https://github.com/waitmyhomie) | 110 | Contributor | 4 | 0 | 25 |
-| 48 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 106 | Contributor | 4 | 0 | 6 |
+| 42 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 129 | Contributor | 4 | 0 | 29 |
+| 43 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
+| 44 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
+| 45 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
+| 46 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
+| 47 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
+| 48 | [@waitmyhomie](https://github.com/waitmyhomie) | 110 | Contributor | 4 | 0 | 25 |
 | 49 | [@larrymandes](https://github.com/larrymandes) | 105 | Contributor | 12 | 0 | 20 |
 | 50 | [@ixorium1337](https://github.com/ixorium1337) | 104 | Contributor | 6 | 1 | – |
 | 51 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
@@ -152,3 +152,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 115 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
 | 116 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
 | 117 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
+| 118 | [@farmneft](https://github.com/farmneft) | 3 | Newcomer | 1 | 0 | – |
