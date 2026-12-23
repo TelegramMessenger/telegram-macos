@@ -52,6 +52,13 @@ test "item fixtures 1" {
     expect(cellMedia(["id": "pack.1_2"], ["id": "9007199254740991"]) == "stickerPanel:c:pack.1_2:9007199254740991")
 }
 
+test "A single emoji suppresses text search without suppressing a normal character or a pair" {
+    expect(searchRoute("👍").stickerQuery == nil)
+    expect(searchRoute("a").stickerQuery == "a")
+    expect(searchRoute("👍👍").stickerQuery == "👍👍")
+    expect(searchRoute("👍a").stickerQuery == "👍a")
+}
+
 test "search fixtures 1" {
     expect(relatedOrderIds([]) == [])
     expect(relatedOrderIds([["animated": false, "id": "1", "label": "😀", "premium": false]]) == ["1"])

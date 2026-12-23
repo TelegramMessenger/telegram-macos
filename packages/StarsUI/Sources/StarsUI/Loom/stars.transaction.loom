@@ -10,6 +10,7 @@ requires account
 import starReceipt
 import "telegram:giftcard"
 import account
+import app
 import navigate
 import payments
 import gifts
@@ -19,6 +20,7 @@ import "./stars.gift.link.loom"
 import "./stars.transaction.header.loom"
 import "./stars.transaction.rows.loom"
 
+state appLocale = nil from app.locale()
 state convertPeriod = nil from account.config("stargifts_convert_period_max")
 state model = nil from payments.receipt()
 state convertClosed = false from ui.after(convertWait(model))
@@ -159,7 +161,7 @@ on convertStars() {
             ui.confirm(
                 "convertConfirmed",
                 l10n("Star.Transaction.ConvertAlert.Header"),
-                l10n("Star.Transaction.ConvertAlert.Info.Until", q.peer.name, l10n("Star.List.Item.Count_other", q.gift.convertStars), formatDate(q.convertDeadline - (q.timeDifference ?? 0), "medium")),
+                l10n("Star.Transaction.ConvertAlert.Info.Until", q.peer.name, l10n("Star.List.Item.Count_other", q.gift.convertStars), formatDate(q.convertDeadline - (q.timeDifference ?? 0), "medium", appLocale.language)),
                 l10n("Star.Transaction.ConvertAlert.OK")
             )
         } else {

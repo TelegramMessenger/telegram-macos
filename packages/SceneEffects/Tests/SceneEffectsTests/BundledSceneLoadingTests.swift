@@ -1,0 +1,32 @@
+import XCTest
+@testable import SceneEffects
+
+final class BundledSceneLoadingTests: XCTestCase {
+    func testRemotePremiumScenesUseBundledTextures() throws {
+        let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../Resources/premium").resolvingSymlinksInPath()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for (name, nodes, texture) in [
+            ("star2", ["coins_left", "coins_right"], "badgestar.png"),
+            ("badge", ["particles_left", "particles_right"], "badgestar.png"),
+            ("coin", ["coins_left", "coins_right"], "coin_anim.png"),
+            ("lightspeed", ["particles"], "lightstreak.png"),
+            ("swirl", ["particles"], "particles.png")
+        ] {
+            let file = directory.appendingPathComponent("\(name).scn")
+            try FileManager.default.copyItem(at: assets.appendingPathComponent(file.lastPathComponent), to: file)
+            let scene = try XCTUnwrap(BundledScene.scene(at: file, assets: assets))
+            for node in nodes {
+                let particles = scene.rootNode.childNode(withName: node, recursively: true)?.particleSystems?.first
+                XCTAssertEqual(particles?.particleImage as? URL, assets.appendingPathComponent(texture), "\(name) \(node)")
+            }
+            if name == "star2" {
+                let star = scene.rootNode.childNode(withName: "star", recursively: true)?.geometry?.firstMaterial
+                XCTAssertEqual(star?.diffuse.contents as? URL, assets.appendingPathComponent("texture.jpg"))
+                XCTAssertEqual(star?.emission.contents as? URL, assets.appendingPathComponent("diagonal_shine.png"))
+            }
+        }
+    }
+}

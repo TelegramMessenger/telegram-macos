@@ -1,29 +1,29 @@
-import AppKit
 import ColorPalette
+import Foundation
 import LoomCore
 import LoomAppKit
 import LoomUI
 
 public protocol InputEmojiLayerAttachment: AnyObject {
-    var attachmentLayer: CALayer { get }
+    var attachmentLayer: SimpleLayer { get }
     var renderSize: CGSize { get }
 
     func hosted(in view: PlatformHost?)
     func setRenderFrame(_ frame: CGRect)
 }
 
-final class EditableEditorNativeMount: LoomHostFramedControl {
-    let view: NSView
+final class EditableEditorNativeMount: LoomHostFramedControl, LoomHostProvider {
+    let nativeHost: LoomHost
 
-    init(_ view: NSView) {
-        self.view = view
+    init(_ host: LoomHost) {
+        nativeHost = host
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }
 
-private final class EditableEmojiMediaMount: LoomHostedLayer {
-    let layer: CALayer = SimpleLayer()
+private final class EditableEmojiMediaMount: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     let viewport = SimpleLayer()
 
     init() {
@@ -39,7 +39,7 @@ final class EditableEmojiOverlay {
     var emojiLayerProvider: ((TextInputTextCustomEmojiAttribute, NSSize, InputViewTheme) -> (any InputEmojiLayerAttachment)?)?
 
     let documentView: LoomView
-    private let viewport: CALayer
+    private let viewport: SimpleLayer
     private let presentation: EditableInputEmojiPresentation
     private var attachments: [String: any InputEmojiLayerAttachment] = [:]
     private var attachmentOrder: [String] = []

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import WidgetSandbox
 import WidgetSandboxProtocol

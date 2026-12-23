@@ -155,7 +155,7 @@ class PrecommitTests(unittest.TestCase):
                         self.assertIn(compiled, report.rows[0][2][0])
 
     def test_rename_to_markdown_still_checks_the_source_package(self):
-        old = "packages/Example/Sources/Example/Old.swift"
+        old = "packages/SettingsUI/Sources/SettingsUI/Old.swift"
         new = "docs/Example.md"
         change = tgprecommit.Change("paths", None, [])
         change.entries = [{"status": "R", "old_path": old, "path": new}]
@@ -291,6 +291,17 @@ class PrecommitTests(unittest.TestCase):
         support = "packages/FeatureScreensUI/Tests/CrashSignalMarkerTestSupport/Removed.swift"
         self.assertEqual(tgprecommit.library_sources([support]), [support])
 
+    def test_builds_skip_the_sources_of_a_removed_package(self) -> None:
+        old = "packages/RemovedUI/Sources/RemovedUI/View.swift"
+        new = "packages/SettingsUI/Sources/SettingsUI/View.swift"
+        for entry, expected in [({"status": "R", "old_path": old, "path": new}, [[new], [new]]), ({"status": "D", "path": old}, [])]:
+            with self.subTest(entry=entry), mock.patch.object(tgprecommit, "run_tool") as run:
+                change = tgprecommit.Change("paths", None, [])
+                change.entries = [entry]
+                tgprecommit.typecheck_targets(change, SilentReport())
+                tgprecommit.check_1013(change, SilentReport())
+                self.assertEqual([[a for a in call.args[1] if a.endswith(".swift")] for call in run.call_args_list], expected)
+
     def test_affected_tests_for_a_screen_and_a_package(self):
         change = FakeChange([
             {"path": "packages/SettingsUI/Sources/SettingsUI/Loom/passkeys.frozenaccount.loom", "status": "M", "old_mode": "100644", "new_mode": "100644"},
@@ -361,6 +372,30 @@ class PrecommitTests(unittest.TestCase):
             self.assertIn(b"FAIL  dependency rules (tools/lint-deps)", result.stdout)
             self.assertIn(b"Example/Package.swift", result.stdout)
             self.assertEqual(result.returncode, 1, result.stdout)
+
+
+class PackageDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name, "repo[1]")
+        for checkout in (self.root, Path(directory.name, "repo1")):
+            package = checkout / "packages" / "Example"
+            tests = package / "Tests" / "ExampleTests"
+            tests.mkdir(parents=True)
+            (tests / "PanelTests.swift").write_text("final class PanelTests: XCTestCase {}")
+            (package / "Package.swift").write_text('let package = Package(name: "Example", targets: [.target(name: "Panel")])')
+
+    def test_tgtest_uses_the_literal_checkout_for_targets_and_classes(self):
+        names = ["ExampleTests", "PanelTests"]
+        with mock.patch.object(tgtest, "ROOT", str(self.root)):
+            self.assertEqual(tgtest.locate(names), ({str(self.root / "packages" / "Example"): names}, []))
+
+    def test_tgcheck_resolves_the_target_inside_the_literal_checkout(self):
+        with mock.patch.object(tgcheck, "ROOT", str(self.root)):
+            targets, problem = tgcheck.resolve("Panel")
+        self.assertIsNone(problem)
+        self.assertEqual([t["path"] for t in targets], ["packages/Example/Sources/Panel"])
 
 
 class TgtestTests(unittest.TestCase):

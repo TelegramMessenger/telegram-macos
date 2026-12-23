@@ -23,10 +23,15 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public var sounds: PlatformSounds { feedback }
     public let notifications: PlatformNotifications = MacNotifications()
     public let filePanels: PlatformFilePanels = MacFilePanels()
+    public var filePreviews: PlatformFilePreviews? { MacFilePreviews.shared }
     public let sharing: PlatformSharing = MacSharing()
     public let mediaControls: PlatformMediaControls = MacMediaControls()
+    public let capturePermissions: PlatformCapturePermissions = MacCapturePermissions()
     public let location: PlatformLocation = MacLocation()
     public let userVerification: PlatformUserVerification = MacUserVerification()
+    public let secrets: PlatformSecrets = MacSecrets()
+    public let verifiedSecrets: PlatformVerifiedSecrets = MacVerifiedSecrets()
+    public let processUsage: PlatformProcessUsage = MacProcessUsage()
     public var application: PlatformApplication { macApplication }
     public var input: PlatformInput { macApplication }
     public let glass: PlatformGlassFactory = MacGlassFactory()
@@ -34,9 +39,14 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let formulaFonts: PlatformFormulaFonts = MacFormulaFonts.shared
     public let geocoder: PlatformGeocoder = MacGeocoder()
     public let passkeys: PlatformPasskeys = MacPasskeys()
+    public let store: PlatformStore? = MacStore()
     public let network: PlatformNetwork = MacNetwork()
     public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     public let compositor: PlatformCompositor = MacCompositor()
+
+    public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
+
+    public func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { PaymentWebControl(setup) }
 
     public func pasteboard(named name: String) -> PlatformPasteboard {
         return MacPasteboard(NSPasteboard(name: NSPasteboard.Name(name)))
@@ -54,6 +64,8 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     private static let distanceFormatter: MKDistanceFormatter = { let formatter = MKDistanceFormatter(); formatter.unitStyle = .full; return formatter }()
     public func distanceString(meters: Double) -> String { MacPlatform.distanceFormatter.string(fromDistance: meters) }
 
+    public func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { MacStoryCameraRecorder(queue: queue) }
+
     public static func makePlatformServices() -> PlatformServicing {
         return MacPlatform()
     }
@@ -70,9 +82,13 @@ extension NotificationCenter {
     }
 }
 
-private func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
+func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
 
-extension NSWindow: @retroactive PlatformWindow {
+public protocol MacSnapshotWindow: PlatformWindow {
+    var frame: CGRect { get }
+}
+
+extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
     public var visibleScreenFrame: CGRect? { screen?.visibleFrame }
     public var contentHost: PlatformHost? { contentView }
     public var isExposed: Bool { isVisible && occlusionState.contains(.visible) }
@@ -84,7 +100,48 @@ extension NSWindow: @retroactive PlatformWindow {
     @discardableResult public func setCaptureExclusion(_ rect: CGRect?) -> Bool { MacSystem.setCaptureExclusion(rect ?? .null, windowNumber: windowNumber) }
 }
 
-extension NSView: @retroactive PlatformHost {
+public protocol MacSnapshotHost: PlatformHost {
+    var layer: CALayer? { get }
+    var alphaValue: CGFloat { get set }
+    var snapshotScale: CGFloat { get }
+    func attachSnapshotLayer(_ layer: CALayer)
+    func hideSnapshotChildren()
+    func transitionImage<Host: PlatformHost>(capture: (Host, CGRect) -> CGImage?, fallback: (Host) -> CGImage?,
+                                            prepareFallback: (() -> Void)?) -> CGImage?
+}
+
+extension NSView: @retroactive PlatformHost, MacSnapshotHost {
+    public var snapshotScale: CGFloat { window?.backingScaleFactor ?? 2 }
+    public func attachSnapshotLayer(_ overlay: CALayer) {
+        wantsLayer = true
+        layer?.addSublayer(overlay)
+    }
+    public func hideSnapshotChildren() { subviews.forEach { $0.isHidden = true } }
+    public func transitionImage<Host: PlatformHost>(capture: (Host, CGRect) -> CGImage?, fallback: (Host) -> CGImage?,
+                                            prepareFallback: (() -> Void)?) -> CGImage? {
+        guard let host = self as? Host, !self.bounds.isEmpty else { return nil }
+        layoutSubtreeIfNeeded()
+        displayIfNeeded()
+        let rect = self.bounds
+        guard rect.width > 0, rect.height > 0 else { return nil }
+        let image: CGImage
+        if let captured = capture(host, rect) {
+            image = captured
+        } else {
+            prepareFallback?()
+            guard let cached = fallback(host) else { return nil }
+            image = cached
+        }
+        guard let radius = layer?.cornerRadius, radius > 0 else { return image }
+        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let corner = radius * CGFloat(image.width) / rect.width
+        context.addPath(CGPath(roundedRect: bounds, cornerWidth: corner, cornerHeight: corner, transform: nil))
+        context.clip()
+        context.draw(image, in: bounds)
+        return context.makeImage()
+    }
+
     public var hostWindow: PlatformWindow? { window }
     public func deliver(_ event: PlatformInputEvent) {
         guard let event = event as? NSEvent else { return }
@@ -94,6 +151,8 @@ extension NSView: @retroactive PlatformHost {
         case .leftMouseUp: mouseUp(with: event)
         case .scrollWheel: scrollWheel(with: event)
         case .pressure: pressureChange(with: event)
+        case .magnify: magnify(with: event)
+        case .smartMagnify: smartMagnify(with: event)
         default: break
         }
     }
@@ -108,6 +167,14 @@ extension NSView: @retroactive PlatformHost {
     public func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {
         if let sibling { nativeHost(slot).map { addSubview($0, positioned: .below, relativeTo: nativeHost(sibling)) } }
         else { nativeHost(slot).map(addSubview) }
+    }
+    public func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
+        let center = NotificationCenter.default, clip = enclosingScrollView?.contentView
+        let hosts = [self, superview, clip].compactMap { $0 }
+        hosts.forEach { $0.postsFrameChangedNotifications = true }
+        let sources = hosts.map { (Self.frameDidChangeNotification, $0) } + (clip.map { [(Self.boundsDidChangeNotification, $0)] } ?? [])
+        let tokens = sources.map { name, host in center.addObserver(forName: name, object: host, queue: .main) { _ in changed() } }
+        return PlatformBlockObservation { tokens.forEach(center.removeObserver) }
     }
 }
 

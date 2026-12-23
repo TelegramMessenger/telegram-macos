@@ -1,5 +1,4 @@
 import Foundation
-import Vision
 import TelegramContext
 import WalletContext
 import InputDataUI
@@ -69,7 +68,7 @@ final class WalletStickerTutorial {
         sticker = WalletContext.CardSticker(gift: gift, x: Double(offer.spot.center.x / max(1, size.width)), y: Double(offer.spot.center.y / max(1, size.height)), angle: 0, scale: Double(offer.spot.scale), modelFile: nil, geometryVersion: 1)
         tip?.handle("begin", [.double(ProcessInfo.processInfo.systemUptime)])
         if let image = WalletCollectibleArtworks.shared.current(gift.address).art {
-            walletStickerOutline(image) { [weak self] path in
+            walletStickerOutline(PlatformImage(image)) { [weak self] path in
                 guard let self, let sticker = self.sticker, sticker.gift.address == gift.address, let path else { return }
                 self.card?.setStickerHint(sticker, outline: path)
             }
@@ -158,31 +157,11 @@ final class WalletStickerTutorial {
     }
 }
 
-private func walletStickerOutline(_ image: CGImage, completion: @escaping ([CGPoint]?) -> Void) {
-    guard #available(macOS 11.0, *) else {
-        completion((0 ..< 48).map { index in
-            let angle = CGFloat(index) / 48 * 2 * .pi
-            return CGPoint(x: 0.5 + 0.42 * cos(angle), y: 0.5 + 0.42 * sin(angle))
-        })
-        return
-    }
+private func walletStickerOutline(_ image: PlatformImage, completion: @escaping ([CGPoint]?) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
         let side = 256
-        var path: [CGPoint]?
-        if let alpha = PlatformImage(image).pixels(width: side, height: side)?.premultipliedRGBA.enumerated().filter({ $0.offset % 4 == 3 }).map(\.element),
-           let silhouette = PlatformImage(width: side, height: side, pixels: PlatformPixels(premultipliedRGBA: Data(alpha.flatMap { [$0, $0, $0, 255] })))?.cgImage {
-            let request = VNDetectContoursRequest()
-            request.detectsDarkOnLight = false
-            request.maximumImageDimension = side
-            try? VNImageRequestHandler(cgImage: silhouette, options: [:]).perform([request])
-            if let outer = request.results?.first?.topLevelContours.max(by: { lhs, rhs in
-                let a = lhs.normalizedPath.boundingBox
-                let b = rhs.normalizedPath.boundingBox
-                return a.width * a.height < b.width * b.height
-            }) {
-                let smooth = (try? outer.polygonApproximation(epsilon: 0.003)) ?? outer
-                path = smooth.normalizedPoints.map { CGPoint(x: CGFloat($0.x), y: 1 - CGFloat($0.y)) }
-            }
+        let path = image.pixels(width: side, height: side).flatMap {
+            StickerOutline.trace($0.premultipliedRGBA, side: side)
         }
         DispatchQueue.main.async { completion(path) }
     }

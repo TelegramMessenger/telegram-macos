@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import FoundationUtils
 import LoomCore
 import LoomUI
@@ -7,8 +7,8 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-final class InstantPageGifLayer: LoomHostedLayer {
-    let layer = CALayer()
+final class InstantPageGifLayer: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     let playsMedia = true
     private let surface = GIFPlayerSurface()
     private let dataDisposable = MetaDisposable()
@@ -38,8 +38,8 @@ final class InstantPageGifLayer: LoomHostedLayer {
         dataDisposable.dispose()
     }
 
-    func hosted(in view: NSView?) {
-        host = view
+    func attached(to view: LoomHost?) {
+        host = view as? PlatformHost
         refresh()
     }
 

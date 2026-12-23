@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomAssetServer
 import LoomAssetWire
 import LoomCore
@@ -44,17 +44,13 @@ final class PluginBotTests: XCTestCase {
     }
 
     private func session(grants: Set<String>, transport: LoomPluginBotTransport?) throws -> (LoomPluginRegistry, LoomView) {
-        _ = NSApplication.shared
-        let package = try LoomPluginPackage(files: files(bot: bot))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-bot-"))
-        try registry.install(registry.prepare(package), consent: grants)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-bot-", files: files(bot: bot), consent: grants)
         runtime.botTransport = transport
         let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first)
         let session = try runtime.open(item, context: .settings)
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         addTeardownBlock { _ = runtime; session.cancel() }
-        return (registry, view)
+        return (runtime.registry, view)
     }
 
     private func failureType(_ view: LoomView) -> String? {
@@ -100,12 +96,10 @@ final class PluginBotTests: XCTestCase {
 
     func testSigningVectors() throws {
         let jefe = Array("Jefe".utf8), message = Array("what do ya want for nothing?".utf8)
-        XCTAssertEqual(LoomPluginBot.hex(LoomPluginBot.portableHMACSHA256(key: jefe, message: message)),
-                       "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
         XCTAssertEqual(LoomPluginBot.hex(LoomPluginBot.hmacSHA256(key: jefe, message: message)),
                        "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
         let long = [UInt8](repeating: 0xaa, count: 131), text = Array("Test Using Larger Than Block-Size Key - Hash Key First".utf8)
-        XCTAssertEqual(LoomPluginBot.hex(LoomPluginBot.portableHMACSHA256(key: long, message: text)),
+        XCTAssertEqual(LoomPluginBot.hex(LoomPluginBot.hmacSHA256(key: long, message: text)),
                        "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
         XCTAssertEqual(LoomPluginBot.signature(key: key, name: "hello", timestamp: 1765100000, payload: #"{"x":1}"#),
                        "114dc472fd7ae23a7cbc7b31b722f4b6f8c9bdbea77f267b98b03737b004551b",

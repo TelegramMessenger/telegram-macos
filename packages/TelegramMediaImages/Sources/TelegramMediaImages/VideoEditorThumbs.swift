@@ -1,5 +1,4 @@
 import SwiftSignalKit
-import Accelerate
 import CoreMedia
 import AVFoundation
 import VideoThumbnailTiming
@@ -23,14 +22,8 @@ private func videoEditorThumbnailImage(_ image: CGImage, size: CGSize, blurred: 
     guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
     context.interpolationQuality = .high
     context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-    if blurred {
-        guard let data = context.data, let output = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), let outputData = output.data else { return nil }
-        var source = vImage_Buffer(data: data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
-        var destination = vImage_Buffer(data: outputData, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
-        guard vImageBoxConvolve_ARGB8888(&source, &destination, nil, 0, 0, 15, 15, nil, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else { return nil }
-        return output.makeImage()
-    }
-    return context.makeImage()
+    guard let thumbnail = context.makeImage() else { return nil }
+    return blurred ? blurredImage(thumbnail, radius: 15, iterations: 1) : thumbnail
 }
 
 private final class VideoEditorImageRequest {
@@ -133,25 +126,12 @@ public func generateVideoScrubberThumbs(for asset: AVAsset, composition: AVVideo
         let request = VideoEditorImageRequest(asset: asset, composition: composition, size: size, times: {
             videoEditorThumbnailTimes(duration: asset.duration, count: count)
         }, gradually: gradually, updated: { images, complete in
-            let available = images.indices.filter { images[$0] != nil }
-            let frames: [CGImage]
-            if let first = available.first, let fallbackImage = images[first] {
-                if blur, placeholder == nil, images.contains(where: { $0 == nil }) {
-                    placeholder = videoEditorThumbnailImage(fallbackImage, size: size, blurred: true) ?? fallbackImage
-                }
-                frames = images.enumerated().map { index, image in
-                    if let image { return image }
-                    if let placeholder { return placeholder }
-                    let nearest = available.min(by: { abs($0 - index) < abs($1 - index) }) ?? first
-                    return images[nearest] ?? fallbackImage
-                }
-            } else {
-                frames = []
+            let frames = filledVideoThumbnails(images) { first in
+                if blur, placeholder == nil { placeholder = videoEditorThumbnailImage(first, size: size, blurred: true) ?? first }
+                return placeholder
             }
             subscriber.putNext((frames, complete))
-            if complete {
-                subscriber.putCompletion()
-            }
+            if complete { subscriber.putCompletion() }
         })
         request.start()
         return ActionDisposable { request.cancel() }

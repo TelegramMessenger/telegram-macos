@@ -1,5 +1,5 @@
 import XCTest
-import AppKit
+import Foundation
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -75,7 +75,7 @@ final class CanvasSpanTests: XCTestCase {
             .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "x + y")])),
             .paragraph(ParagraphBlock(id: BlockID("end"), runs: [TextRun(text: "fin")]))
         ], width: 320)
-        view.frame = NSMakeRect(0, 0, 320, 500)
+        view.frame = CGRect(x: 0, y: 0, width: 320, height: 500)
         view.layoutSubtreeIfNeeded()
         let regions = view.allLeafRegions()
         XCTAssertEqual(regions.count, 6)
@@ -88,7 +88,7 @@ final class CanvasSpanTests: XCTestCase {
                     let start = max(0, from - region.globalStart)
                     let end = min(region.length, to - region.globalStart)
                     guard start < end else { continue }
-                    text += (region.layout.attributedString.string as NSString).substring(with: NSMakeRange(start, end - start))
+                    text += (region.layout.attributedString.string as NSString).substring(with: NSRange(location: start, length: end - start))
                     for rect in region.layout.selectionRects(start: start, end: end) {
                         rects.append(rect.offsetBy(dx: region.canvasOrigin.x, dy: region.canvasOrigin.y))
                     }

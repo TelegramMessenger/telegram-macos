@@ -58,6 +58,8 @@ state headerTooltip = nil
 state giftTooltipShown = false
 state giftIntroRan = false
 state giftOrbit = false
+state avatarLight = nil
+state cardRadius = 0
 state headerBusy = ""
 state headerAsking = false
 state headerPending = -1
@@ -901,15 +903,16 @@ func pageHoursCard(card) = card.hoursIndex == nil ? card
     : [...card, "rows": map(card.rows, row => row.kind == "hours" ? pageHoursRow(row) : row)]
 
 component InfoCard(row, colored) {
-    let height = infoCardHeight(row.card)
+    let card = pageHoursCard(row.card)
+    let rows = infoRows(card)
+    let height = row.card.hoursIndex == nil ? reduce(rows, 0, (sum, r) => sum + r.height) : infoCardHeight(row.card)
     let part = all(row.card.rows, r => r.kind == "footer") ? "footer" : "section"
     ZStack(alignment: .topLeading) {
         ProfileSectionSurface(part: part, height: height, colored: colored)
         VStack(spacing: 0, justify: .start) {
-            let card = pageHoursCard(row.card)
             let animation = card.resizeAnimation
             let data = animation.requested ? [...card, "resizeDuration": animation.duration] : card
-            InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible], agentIcons: agentIcons, pending: rowPending)
+            InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible], rows: rows, agentIcons: agentIcons, pending: rowPending)
         }.frame(width: row.card.width).margin(leading: pageCardInset(row, row.card.width)).id(row.media + "/card")
     }.frame(height: height).fillWidth().id(row.media)
 }
@@ -947,7 +950,7 @@ ZStack(alignment: .topLeading) {
                 let colored = profileBackdrop != nil || topicBackdrop != nil
                 if header != nil && row.media == header.media {
                     ZStack(alignment: .topLeading) {
-                        ProfileHeader(row: header, balanceLifted: balanceLifted, presentation: headerPresentation, avatar: headerPulledAvatar(pageScrolledAvatar(pageResolvedAvatar(headerAvatar, expandedPhoto, avatarVideo)), avatarPullProgress), pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerGiftTooltipRecord(), overlays: headerOverlays, busy: headerBusy, pending: headerPending, colored: colored, giftOrbit: giftOrbit,
+                        ProfileHeader(row: header, balanceLifted: balanceLifted, presentation: headerPresentation, avatar: headerPulledAvatar(pageScrolledAvatar(pageResolvedAvatar(headerAvatar, expandedPhoto, avatarVideo)), avatarPullProgress), pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerGiftTooltipRecord(), overlays: headerOverlays, busy: headerBusy, pending: headerPending, colored: colored, giftOrbit: giftOrbit, avatarLight: avatarLight,
                                       dropping: headerDropping, photoHovered: photoHovered, release: ["from": headerPullReleaseFrom, "run": headerPullReleaseRun],
                                       morph: ["closing": headerPhotoClosing && headerAvatar.expanded != true, "openAt": headerPhotoOpenAt, "closeAt": headerPhotoCloseAt,
                                               "from": headerPhotoFrom, "to": headerAvatar == nil ? nil : headerPhotoRect(headerAvatar), "last": headerPhotoLast], corners: headerCorners)
@@ -1029,7 +1032,9 @@ ZStack(alignment: .topLeading) {
                        visible: hasPinned || headerOverlays).aboveNatives()
     }
     if giftOrbit && header != nil {
-        GiftOrbitPlane(plane: "front").fillWidth().fillHeight().aboveNatives()
+        ProfileCornerFrame(topRadius: cardRadius, bottomRadius: cardRadius, curve: "continuous") {
+            GiftOrbitPlane(plane: "front").fillWidth().fillHeight()
+        }.fillWidth().fillHeight().aboveNatives()
     }
     ZStack {}.frame(width: 0, height: 0).accessibility(role: "none")
         .onChange(of: [pageScroll, headerAvatar.expanded == true, avatarToggling]) { headerScrollRules() }

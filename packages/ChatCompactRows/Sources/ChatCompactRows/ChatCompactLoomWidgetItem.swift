@@ -1,5 +1,5 @@
 import ChatCore
-import Cocoa
+import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -13,7 +13,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import PlatformServices
 
 public final class ChatCompactLoomWidgetItem: HostedRowItem {
@@ -31,9 +31,8 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem {
     private var measuredWidth: CGFloat = 0
     private weak var session: LoomWidgetSession?
     private var cardSession: LoomWidgetSession?
-    private let cacheKey = NSObject()
-    private static let recentGames: NSCache<NSObject, LoomWidgetSession> = {
-        let cache = NSCache<NSObject, LoomWidgetSession>()
+    private static let recentGames: NSCache<LoomWidgetSession, LoomWidgetSession> = {
+        let cache = NSCache<LoomWidgetSession, LoomWidgetSession>()
         cache.countLimit = 2
         return cache
     }()
@@ -168,7 +167,7 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem {
         )
         self.session = session
         if document.nodes.contains(where: { $0.kind == .scene3D || $0.kind == .particles || $0.prop(.physics) != nil || $0.prop(.particles) != nil }) {
-            Self.recentGames.setObject(session, forKey: cacheKey)
+            Self.recentGames.setObject(session, forKey: session)
         } else {
             cardSession = session
         }
@@ -233,17 +232,16 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem {
 }
 
 public final class ChatCompactLoomWidgetMount {
-    private final class WidgetControl: LoomNativePlaybackControl {
+    public static let focusedEventRoute = { (view: LoomView) in LoomWidgetHostView.router(for: view)?.route ?? view.routeCapturedPointer }
+
+    private final class WidgetControl: LoomHostedControl, LoomNativePlaybackControl {
         let container: LoomWidgetHostView
-        let game: LoomView
-        var view: NSView { game }
 
         init(_ container: LoomWidgetHostView, _ game: LoomView) {
             self.container = container
-            self.game = game
+            super.init(game)
         }
 
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
         func setPlayable(_ playable: Bool) { container.setPlayable(playable) }
     }
 
@@ -408,9 +406,3 @@ private enum ChatCompactWidgetLayout {
     }
 }
 
-extension LoomView: WindowFocusedEventResponder {
-    public func routeFocusedEvent(_ event: NSEvent) -> Bool {
-        if let host = LoomWidgetHostView.router(for: self) { return host.route(event) }
-        return routeCapturedPointer(event)
-    }
-}

@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public enum ModelPreviewFormat {
     public static let sceneKitExtensions: Set<String> = ["usdz", "usd", "usda", "usdc"]
@@ -29,7 +30,7 @@ public enum ModelPreviewFormat {
 
     public static func fileExtension(fileName: String?, mimeType: String?) -> String? {
         if let fileName = fileName {
-            let ext = (fileName as NSString).pathExtension.lowercased()
+            let ext = fileName.portablePathExtension.lowercased()
             if supportedExtensions.contains(ext) {
                 return ext
             }

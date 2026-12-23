@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import ImageIO
 import Svg
 import DocumentXPC
 import BoundedInflateNative
@@ -52,8 +53,9 @@ extension DocumentParser {
             data = input.data
         }
         var bitmap: (image: CGImage, size: CGSize)?
-        if input.render, let rep = NSBitmapImageRep(data: data), let image = rep.cgImage {
-            bitmap = (image, rep.size)
+        if input.render, let source = CGImageSourceCreateWithData(data as CFData, nil),
+           let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+            bitmap = (image, bitmapLogicalSize(source: source, image: image))
         }
         guard bitmap != nil || DocumentSVGPreflight.isAcceptable(data) else { return nil }
         var slots: [[String: Any]] = []
@@ -83,5 +85,14 @@ extension DocumentParser {
             metadata = decoded
         }
         return DocumentWallpaperResult(image: preview, metadata: metadata)
+    }
+
+    private static func bitmapLogicalSize(source: CGImageSource, image: CGImage) -> CGSize {
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let dpiWidth = (properties?[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue ?? 0
+        let dpiHeight = (properties?[kCGImagePropertyDPIHeight] as? NSNumber)?.doubleValue ?? 0
+        let width = dpiWidth > 0 ? CGFloat(image.width) * 72.0 / CGFloat(dpiWidth) : CGFloat(image.width)
+        let height = dpiHeight > 0 ? CGFloat(image.height) * 72.0 / CGFloat(dpiHeight) : CGFloat(image.height)
+        return CGSize(width: width, height: height)
     }
 }

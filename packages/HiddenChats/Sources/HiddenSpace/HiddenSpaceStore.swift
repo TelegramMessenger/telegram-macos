@@ -291,7 +291,11 @@ public final class HiddenSpaceStore {
                 return false
             }
         }
+        #if canImport(Darwin)
         return fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0
+        #else
+        return fsync(descriptor) == 0
+        #endif
     }
 
     static func replaceFile(at url: URL, with data: Data) throws {

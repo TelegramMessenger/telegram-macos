@@ -1,6 +1,6 @@
 import LoomCore
 import LoomUI
-import Cocoa
+import LoomAppKit; import PlatformServices
 import Postbox
 import TelegramCore
 import TelegramContext
@@ -20,8 +20,8 @@ public struct NewsNativePostContent {
     public let collapsedHeight: CGFloat?
     public let shortCollapsedHeight: CGFloat?
     public let shortCollapsedLineEnd: CGPoint?
-    public let makeView: () -> NSView
-    public var openLink: (NSView, NSPoint) -> Bool = { _, _ in false }
+    public let makeView: (() -> LoomHost)?
+    public var openLink: (PlatformHost, CGPoint) -> Bool = { _, _ in false }
     public var claimOwner: (AnyObject) -> AnyObject? = { _ in nil }
     public var timings = ""
     public var drawn: NewsDrawnPostBody?
@@ -29,7 +29,7 @@ public struct NewsNativePostContent {
     public var drawnPreview: NewsDrawnPostPreview?
     var previewRegistration: NewsDrawnPreviewRegistration?
 
-    public init(key: String, size: CGSize, textOrigin: CGPoint, collapsedHeight: CGFloat?, shortCollapsedHeight: CGFloat? = nil, shortCollapsedLineEnd: CGPoint? = nil, makeView: @escaping () -> NSView = { NSView(frame: .zero) }) {
+    public init(key: String, size: CGSize, textOrigin: CGPoint, collapsedHeight: CGFloat?, shortCollapsedHeight: CGFloat? = nil, shortCollapsedLineEnd: CGPoint? = nil, makeView: (() -> LoomHost)? = nil) {
         self.key = key
         self.size = size
         self.textOrigin = textOrigin
@@ -178,7 +178,7 @@ final class NewsPostContentCache {
         return message.withUpdatedText(translation.text).withUpdatedAttributes(attributes)
     }
 
-    private final class Entry: NSObject {
+    private final class Entry {
         let post: NewsPost
         let appearance = appAppearance
         let column: CGFloat
@@ -204,8 +204,7 @@ final class NewsPostContentCache {
     static let hostTextLimit = 400
     static let hostTextByteLimit = 8 * 1024 * 1024
 
-    private let entriesLock = NSLock()
-    private let entries = NSMapTable<NSString, Entry>.strongToWeakObjects()
+    private let entries = NewsWeakCache<Entry>()
     let hostText = LoomHostText(limit: NewsPostContentCache.hostTextLimit, costLimit: NewsPostContentCache.hostTextByteLimit)
 
     private func registered(_ content: NewsNativePostContent?) -> NewsNativePostContent? {
@@ -226,11 +225,7 @@ final class NewsPostContentCache {
     }
 
     func content(context: any AccountContextProtocol, post: NewsPost, column: CGFloat, fontSize: CGFloat) -> (body: NewsNativePostContent?, preview: NewsNativePostContent?, owner: AnyObject?) {
-        let key = post.identity as NSString
-        entriesLock.lock()
-        let cached = entries.object(forKey: key)
-        entriesLock.unlock()
-        if let entry = cached, entry.matches(post, column: column, fontSize: fontSize) {
+        if let entry = entries[post.identity], entry.matches(post, column: column, fontSize: fontSize) {
             return (entry.body, entry.preview, entry)
         }
         let pages = post.message.media.filter { $0 is TelegramMediaWebpage }
@@ -262,9 +257,7 @@ final class NewsPostContentCache {
             NewsFeedTrace.log("content \(post.identity) main \(Thread.isMainThread) drawn \(body?.drawn != nil) total \(NewsFeedTrace.ms(from: bodyStarted, to: previewEnded, digits: 2)) ms body \(NewsFeedTrace.ms(from: bodyStarted, to: previewStarted, digits: 2)) ms [\(body?.timings ?? "")] preview \(NewsFeedTrace.ms(from: previewStarted, to: previewEnded, digits: 2)) ms previewDrawn \(preview?.drawnPreview != nil) {\(preview?.timings ?? "")}\(previewEnded - bodyStarted > NewsPostContentCache.slowContent ? " slow" : "") text \(message.text.count) entities \(message.textEntitiesAttribute?.entities.count ?? 0) media \(post.message.media.map { String(describing: type(of: $0)) }.joined(separator: ","))")
         }
         let entry = Entry(post: post, column: column, fontSize: fontSize, body: body, preview: preview)
-        entriesLock.lock()
-        entries.setObject(entry, forKey: key)
-        entriesLock.unlock()
+        entries[post.identity] = entry
         return (body, preview, entry)
     }
 
@@ -385,9 +378,10 @@ struct NewsExpandedPostLayout {
     }
 }
 
-final class NewsPostSlotControl: LoomNativeControl {
+final class NewsPostSlotControl: LoomHostProvider {
     private let content: NewsNativePostContent
-    lazy var view = claim(content.makeView())
+    private let makeView: () -> LoomHost
+    lazy var nativeHost = claim(makeView())
     private var owner: AnyObject?
     private lazy var nativeFrame = view.frame
     private var viewport = CGRect.zero
@@ -395,11 +389,11 @@ final class NewsPostSlotControl: LoomNativeControl {
     var followsAncestorMotion: Bool { true }
     var drawsOutsideFrame: Bool { true }
 
-    init(_ content: NewsNativePostContent) {
-        self.content = content
+    init(_ content: NewsNativePostContent, makeView: @escaping () -> LoomHost) {
+        (self.content, self.makeView) = (content, makeView)
     }
 
-    private func claim<Made: AnyObject>(_ made: Made) -> Made {
+    private func claim(_ made: LoomHost) -> LoomHost {
         owner = content.claimOwner(made)
         return made
     }
@@ -409,7 +403,7 @@ final class NewsPostSlotControl: LoomNativeControl {
         return nativeFrame.offsetBy(dx: rect.minX, dy: rect.minY)
     }
 
-    func openLink(atWindowPoint point: NSPoint, in window: NSWindow) -> Bool {
+    func openLink(atWindowPoint point: CGPoint, in window: PlatformWindow) -> Bool {
         guard view.window === window, !view.isHiddenOrHasHiddenAncestor, let parent = view.superview else { return false }
         let location = parent.convert(point, from: nil)
         guard viewport.contains(location), let hit = view.hitTest(location) else { return false }

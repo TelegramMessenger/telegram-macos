@@ -1,10 +1,10 @@
-import Cocoa
 import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
 import LoomCore
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import LoomAppKit; import FoundationUtils
@@ -98,7 +98,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private var selecting = false
     private var isCaptureProtected = false
     private var captureToken: Any?
-    private weak var captureWindow: NSWindow?
+    private weak var captureWindow: PlatformWindow?
     var navigationProvider: () -> LoomNavigationHost? = { nil }
     var screenProvider: () -> LoomScreenController? = { nil }
     private weak var giftsExternalArguments: (any PeerInfoGiftAlbums)?
@@ -118,7 +118,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private weak var profileScreen: LoomScreenController?
     private weak var profileNavigationOwner: PeerInfoSession<Context>?
     private weak var profileKeyWindow: Window?
-    private let profileKeyOwner = NSObject()
+    private let profileKeyOwner = PeerMediaKeyOwner()
     private var memberStatus: String?
     private var subtitleMode: PeerMediaCollectionMode?
     private var profileStatus: String?
@@ -480,7 +480,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         }
         profileViewDidMoveToWindow()
         screen.view.background = .clear
-        screen.view.layer?.masksToBounds = headerOverflow == nil
+        screen.clipsContent = headerOverflow == nil
         screen.loomView?.backgroundToken = "clear"
         screen.onStateUpdate = { [weak self] in
             guard let self else { return }
@@ -518,7 +518,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             guard newValue != profileScroll.headerOverflow else { return }
             profileScroll.headerOverflow = newValue
             tabsBar?.headerOverflow = newValue
-            profileScreen?.view.layer?.masksToBounds = newValue == nil
+            profileScreen?.clipsContent = newValue == nil
             if let screen = screenProvider(), screen.isLoaded() {
                 screen.updateContainerContentInsets(screen.containerContentInsets, transition: .immediate)
             }
@@ -547,7 +547,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
 
     private func prepareProfilePage(_ page: LoomScreenHost) {
         if let table = pageScrollable(page) {
-            profileScroll.prepare(page.view, table: table)
+            profileScroll.prepare(table)
         }
     }
 
@@ -854,9 +854,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             guard let self, let screen else { return }
             switch name {
             case "searchTab":
-                if let event = Platform.current.input.nativeEvent, event.type == .keyDown {
-                    if let input = screen.firstResponder() as? NSTextView, input.delegate is LoomSearchField { input.keyDown(with: event) }
-                }
+                if let event = Platform.current.input.nativeEvent, event.type == .keyDown { LoomSearchField.type(event, in: screen.firstResponder()) }
             case "subtitle":
                 self.applySubtitle(args.first)
             case "myStoriesEscape":
@@ -1235,3 +1233,5 @@ private extension PeerInfoRowTheme {
         PeerInfoStoryMediaColors(textColor: textColor, grayTextColor: grayTextColor, accentColor: accentColor, backgroundColor: backgroundColor, selectedImage: selectedImage)
     }
 }
+
+private final class PeerMediaKeyOwner {}

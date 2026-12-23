@@ -1,13 +1,28 @@
 #if !defined(_WIN32)
 
+#include <fcntl.h>
+#include <signal.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "ClientPlatform.h"
+
+void client_output_prepare(void) {
+    signal(SIGPIPE, SIG_IGN);
+    for (int descriptor = 0; descriptor <= 2; descriptor++) {
+        if (fcntl(descriptor, F_GETFD) < 0) {
+            open("/dev/null", O_RDWR);
+        }
+    }
+}
+
+void client_time_zone_prepare(void (*read)(void)) {
+    (void)read;
+}
 
 #if defined(__linux__)
 #include <poll.h>
 #include <pthread.h>
-#include <unistd.h>
 
 int _dispatch_get_main_queue_handle_4CF(void);
 void _dispatch_main_queue_callback_4CF(void *message);

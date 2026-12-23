@@ -1,5 +1,4 @@
 import Foundation
-import ImageIO
 import ImageDecodeXPC
 import TGGifConverter
 
@@ -39,8 +38,7 @@ final class IsolatedGifFrameSource {
               let result = client.decodeSynchronously(data, options: options, isCancelled: isCancelled),
               !isCancelled(), result.typeIdentifier == "com.compuserve.gif", result.frameCount == frameCount,
               let image = result.image, image.width == Int(size.width), image.height == Int(size.height),
-              let properties = result.properties[kCGImagePropertyGIFDictionary as String] as? [String: Any] else { return nil }
-        let duration = (properties[kCGImagePropertyGIFUnclampedDelayTime as String] as? NSNumber)?.doubleValue ?? (properties[kCGImagePropertyGIFDelayTime as String] as? NSNumber)?.doubleValue ?? 0.1
+              let duration = result.gifFrameDuration else { return nil }
         decodedFrameCount += 1
         return TGGifConverterFrame(image: image, duration: duration)
     }

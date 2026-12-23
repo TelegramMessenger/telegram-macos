@@ -51,107 +51,21 @@ public protocol WindowsSessionBus: AnyObject {
     func observe(_ handler: @escaping (WindowsSessionSignal, _ handled: @escaping () -> Void) -> Void) -> PlatformObservation
 }
 
-struct WindowsSessionState {
-    private var isSleeping = false
-    private var isConnected = true
-    private var isLocked = false
-    private var awaitsUnlock = false
-    private var areDisplaysAsleep = false
+public typealias WindowsSessionEvents = DesktopSessionEventStream<WindowsSessionSignal>
 
-    var isAvailable: Bool { isConnected && !isLocked }
+public extension WindowsSessionEvents {
+    convenience init(bus: WindowsSessionBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+        self.init(bus: bus, observe: bus.observe, translate: Self.translate, deliver: deliver)
+    }
 
-    mutating func receive(_ signal: WindowsSessionSignal) -> [PlatformWorkspaceEvent] {
-        let previous = self
+    private static func translate(_ signal: WindowsSessionSignal) -> DesktopSessionChange {
         switch signal {
-        case .suspend:
-            isSleeping = true
-        case .resume:
-            isSleeping = false
-        case let .displayPower(on):
-            areDisplaysAsleep = !on
-        case let .sessionLocked(value):
-            if value { awaitsUnlock = false }
-            if !awaitsUnlock { isLocked = value }
-        case let .sessionConnected(value):
-            isConnected = value
-        case .notificationLost:
-            isSleeping = false
-            areDisplaysAsleep = false
-            awaitsUnlock = isLocked
+        case .suspend: return .sleeping(true)
+        case .resume: return .sleeping(false)
+        case let .displayPower(on): return .displaysAsleep(!on)
+        case let .sessionLocked(value): return .locked(value)
+        case let .sessionConnected(value): return .active(value)
+        case .notificationLost: return .notificationLost
         }
-        var emitted: [PlatformWorkspaceEvent] = []
-        if isSleeping != previous.isSleeping {
-            emitted.append(isSleeping ? .willSleep : .didWake)
-        }
-        if areDisplaysAsleep != previous.areDisplaysAsleep {
-            emitted.append(areDisplaysAsleep ? .screensDidSleep : .screensDidWake)
-        }
-        if isAvailable != previous.isAvailable {
-            emitted.append(isAvailable ? .sessionDidBecomeActive : .sessionDidResignActive)
-        }
-        return emitted
-    }
-}
-
-public final class WindowsSessionEvents {
-    private struct Observer {
-        let event: PlatformWorkspaceEvent
-        let handler: () -> Void
-    }
-
-    private let bus: WindowsSessionBus
-    private let deliver: (@escaping () -> Void) -> Void
-    private let receiving = NSRecursiveLock()
-    private let lock = NSLock()
-    private var state = WindowsSessionState()
-    private var observers: [UInt64: Observer] = [:]
-    private var lastID: UInt64 = 0
-    private var observation: PlatformObservation?
-
-    public init(bus: WindowsSessionBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
-        self.bus = bus
-        self.deliver = deliver
-        observation = self.bus.observe { [weak self] signal, handled in
-            guard let self else { return handled() }
-            self.receive(signal, handled: handled)
-        }
-    }
-
-    deinit { observation?.cancel() }
-
-    public var isSessionAvailable: Bool { lock.withLock { state.isAvailable } }
-
-    public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
-        let id: UInt64 = lock.withLock {
-            lastID += 1
-            observers[lastID] = Observer(event: event, handler: handler)
-            return lastID
-        }
-        return PlatformBlockObservation { [weak self] in self?.remove(id) }
-    }
-
-    private func remove(_ id: UInt64) {
-        _ = lock.withLock { observers.removeValue(forKey: id) }
-    }
-
-    private func receive(_ signal: WindowsSessionSignal, handled: @escaping () -> Void) {
-        receiving.lock()
-        defer { receiving.unlock() }
-        let ids: [UInt64] = lock.withLock {
-            let events = state.receive(signal)
-            guard !events.isEmpty else { return [] }
-            return events.flatMap { event in
-                observers.filter { $0.value.event == event }.keys.sorted()
-            }
-        }
-        guard !ids.isEmpty else { return handled() }
-        deliver { [weak self] in
-            ids.forEach { self?.notify($0) }
-            handled()
-        }
-    }
-
-    private func notify(_ id: UInt64) {
-        lock.withLock { observers[id]?.handler }?()
     }
 }

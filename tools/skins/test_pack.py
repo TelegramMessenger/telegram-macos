@@ -125,6 +125,22 @@ class LayoutTests(unittest.TestCase):
             self.assertEqual(json.loads((folder / "palette.json").read_text())["loom"]["text"], {"night": "#FFFFFF"})
             self.assertEqual(packer["check"](folder), [])
 
+    def test_multiline_block_comments_keep_line_depths_aligned(self):
+        problems = lambda text: "\n".join(packer["format_problems"](Path("Card.loom"), text, True))
+        self.assertEqual(problems("component Card() {\n    /*\n    note\n    */\n    VStack {\n        Text(\"hi\")\n    }\n}\n"), "")
+        self.assertEqual(problems("/*\nheader\n*/\ncomponent Card() {\n    Spacer()\n}\n"), "")
+        self.assertIn("indent line 5", problems("component Card() {\n    /*\n    note\n    */\nText(\"unindented\")\n}\n"))
+        for trailing in ["/* extra */ component Other() {\n}\n", "/*\nheader\n*/ component Other() {\n}\n"]:
+            self.assertIn("declare exactly one component named Card", problems("component Card() {\n    Spacer()\n}\n" + trailing))
+
+    def test_comment_markers_inside_nested_strings_are_not_comments(self):
+        nested = 'component Card() {\n    Text("\\(kind == "image/*" ? "a" : "b")")\n}\ncomponent Other() {\n}\n'
+        self.assertIn("declare exactly one component named Card", "\n".join(packer["format_problems"](Path("Card.loom"), nested, True)))
+
+    def test_indented_declarations_are_still_refused(self):
+        indented = "    component Card() {\n        Spacer()\n    }\n"
+        self.assertIn("declare exactly one component named Card", "\n".join(packer["format_problems"](Path("Card.loom"), indented, True)))
+
     def test_check_refuses_unformatted_components(self):
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root)

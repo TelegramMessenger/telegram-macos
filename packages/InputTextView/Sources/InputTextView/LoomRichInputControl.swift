@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import PlatformServices; import PlatformLoom; import FoundationUtils; import Colors; import InAppSettings
 import Postbox; import TelegramCore
 import InputView
@@ -61,7 +61,7 @@ private final class LoomRichInputCounter {
     }
 }
 
-public final class LoomRichInputControl: NSObject, LoomSecretInput {
+public final class LoomRichInputControl: NSObject, LoomSecretInput, LoomHostProvider, LoomFocusProvider {
     private static let presentationDocument = try? LoomScreenSource.bundled(id: "input.rich.presentation", bundle: .module).bundledDocument()
     private static let presentationRuntime = presentationDocument.map { LoomRuntime(document: $0, trust: .app) }
     private static let presentationLock = NSLock()
@@ -151,16 +151,16 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
     public var onInputStateChange: ((InputEditingSession, Updated_ChatTextInputState) -> Void)?
     public var onResponderChange: ((InputEditingSession) -> Void)?
     public var onSubmit: ((String) -> Void)?
-    public var view: NSView { loomSurface }
-    public var responder: NSResponder? { textView.responder }
+    public var nativeHost: LoomHost { loomSurface }
+    public var focusTarget: LoomFocusTarget? { textView.responder }
 
     public static func isRich(_ element: Element) -> Bool {
         if case .record = element.style.rich { return true }
         return false
     }
 
-    public static func find(in view: NSView, id: String) -> LoomRichInputControl? {
-        for subview in view.subviews {
+    public static func find(in view: LoomHost, id: String) -> LoomRichInputControl? {
+        for subview in view.childHosts {
             let editor = ChatInputTextView.owner(of: subview)?.delegate as? InputEditingSession
             if let control = editor?.richInputControl, control.fieldId == id {
                 return control

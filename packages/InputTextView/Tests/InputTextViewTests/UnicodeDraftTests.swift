@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InputView
 import LoomCore
 import XCTest
@@ -11,7 +11,7 @@ final class UnicodeDraftTests: XCTestCase {
     }
 
     func testReplacingEquivalentTextMovesTheCaretToTheCorrectUTF16Offset() {
-        let editor = InputEditingSession(size: NSMakeSize(300, 80))
+        let editor = InputEditingSession(size: CGSize(width: 300, height: 80))
         for text in ["éZ", "e\u{301}Z", "éZ"] {
             let end = text.utf16.count
             editor.set(ChatTextInputState(inputText: text, selectionRange: end ..< end, attributes: []))
@@ -32,16 +32,16 @@ final class UnicodeDraftTests: XCTestCase {
         let initial = try field(composed)
         var updates: [Value] = []
         let control = LoomRichInputControl(initial, changed: { updates.append($0) })
-        control.view.frame = NSMakeRect(0, 0, 300, 80)
+        control.view.frame = CGRect(x: 0, y: 0, width: 300, height: 80)
         control.update(initial, theme: .light, animated: false)
         let view = try XCTUnwrap(control.responder.flatMap(ChatInputTextView.owner(of:))?.textView)
         XCTAssertEqual(Array(view.string.utf16), Array(composed.utf16))
         control.update(try field(decomposed), theme: .light, animated: false)
         XCTAssertEqual(Array(view.string.utf16), Array(decomposed.utf16))
-        XCTAssertEqual(view.selectedRange(), NSMakeRange(3, 0))
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 3, length: 0))
         XCTAssertTrue(updates.isEmpty)
-        view.insertText(composed, replacementRange: NSMakeRange(0, view.string.utf16.count))
-        XCTAssertEqual(view.selectedRange(), NSMakeRange(2, 0))
+        view.insertText(composed, replacementRange: NSRange(location: 0, length: view.string.utf16.count))
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 2, length: 0))
         XCTAssertEqual(updates.count, 1)
         guard case let .record(record)? = updates.last else { return XCTFail() }
         XCTAssertEqual(Array(try XCTUnwrap(record["text"]?.asString).utf16), Array(composed.utf16))

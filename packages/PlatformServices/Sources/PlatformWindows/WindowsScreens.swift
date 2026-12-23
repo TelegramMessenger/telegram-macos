@@ -6,89 +6,23 @@ public protocol WindowsDisplaySource: AnyObject {
     func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation
 }
 
-public final class WindowsScreens: PlatformScreens {
-    private let source: WindowsDisplaySource
-    private let lock = NSLock()
-    private var layout: WindowsDisplayLayout
-    private var observers: [UInt64: () -> Void] = [:]
-    private var nextObserverID: UInt64 = 1
-    private var sourceObservation: PlatformObservation?
+public typealias WindowsScreens = PlatformScreensStore<WindowsDisplayLayout>
 
-    public init(source: WindowsDisplaySource) {
-        self.source = source
-        self.layout = WindowsDisplayLayout([])
-        self.sourceObservation = source.observeDisplayChanges { [weak self] in
-            self?.refresh()
-        }
-        refresh()
+public extension PlatformScreensStore where Layout == WindowsDisplayLayout {
+    convenience init(source: WindowsDisplaySource) {
+        self.init(
+            initial: WindowsDisplayLayout([]),
+            readLayout: { WindowsDisplayLayout(source.currentMonitors()) },
+            readScreens: { $0.screens },
+            observeChanges: source.observeDisplayChanges
+        )
     }
 
-    deinit {
-        sourceObservation?.cancel()
+    func screen(for window: WindowsRect) -> PlatformScreen? {
+        currentLayout().screen(for: window)
     }
 
-    public var main: PlatformScreen? {
-        lock.lock()
-        defer { lock.unlock() }
-        return layout.screens.first
-    }
-
-    public var all: [PlatformScreen] {
-        lock.lock()
-        defer { lock.unlock() }
-        return layout.screens
-    }
-
-    public func currentLayout() -> WindowsDisplayLayout {
-        lock.lock()
-        defer { lock.unlock() }
-        return layout
-    }
-
-    public func screen(for window: WindowsRect) -> PlatformScreen? {
-        lock.lock()
-        defer { lock.unlock() }
-        return layout.screen(for: window)
-    }
-
-    public func frame(of window: WindowsRect) -> CGRect? {
-        lock.lock()
-        defer { lock.unlock() }
-        return layout.frame(of: window)
-    }
-
-    public func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation {
-        let id: UInt64
-        lock.lock()
-        id = nextObserverID
-        nextObserverID &+= 1
-        if nextObserverID == 0 { nextObserverID = 1 }
-        observers[id] = handler
-        lock.unlock()
-        return PlatformBlockObservation { [weak self] in
-            self?.removeObserver(id: id)
-        }
-    }
-
-    public func refresh() {
-        let updated = WindowsDisplayLayout(source.currentMonitors())
-        let handlers: [() -> Void]
-        lock.lock()
-        guard updated != layout else {
-            lock.unlock()
-            return
-        }
-        layout = updated
-        handlers = Array(observers.values)
-        lock.unlock()
-        for handler in handlers {
-            handler()
-        }
-    }
-
-    private func removeObserver(id: UInt64) {
-        lock.lock()
-        observers.removeValue(forKey: id)
-        lock.unlock()
+    func frame(of window: WindowsRect) -> CGRect? {
+        currentLayout().frame(of: window)
     }
 }

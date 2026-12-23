@@ -1,4 +1,4 @@
-import LoomCore; import LoomUI; import LoomAppKit
+import LoomCore; import LoomUI
 import Foundation
 import TelegramCore
 import Postbox
@@ -32,9 +32,9 @@ public enum ChatServicePayloads {
             textOrigin = pill?.textOrigin ?? .zero
         }
 
-        public init(leadingLine text: LoomCoreTextBackend.Label, width: CGFloat, truncation: TextTruncation, color: PlatformColor) {
+        public init(leadingLine text: LoomCoreTextBackend.Label, width: CGFloat, color: PlatformColor) {
             func label(_ alignment: LoomTextAlignment) -> TelegramTextLayout {
-                TelegramTextLayout(text, width: width, lineLimit: 1, alignment: alignment, truncation: truncation)
+                TelegramTextLayout(text, width: width, lineLimit: 1, alignment: alignment, truncation: .middle)
             }
             let natural = label(.leading)
             let startsAtTheRight = natural.lines.first?.flush == 1
@@ -172,7 +172,7 @@ public enum ChatServicePayloads {
             self.giftMessage = giftMessage
             self.isPrepaidUpgrade = isPrepaidUpgrade
             authorBlock = authorTitle.map { title in
-                TextBlock(leadingLine: title, width: Self.textWidth, truncation: .middle, color: PlatformColor.black.withAlphaComponent(0.15))
+                TextBlock(leadingLine: title, width: Self.textWidth, color: PlatformColor.black.withAlphaComponent(0.15))
             }
             self.author = author
         }

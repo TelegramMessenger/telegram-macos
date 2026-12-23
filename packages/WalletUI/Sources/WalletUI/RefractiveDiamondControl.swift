@@ -1,16 +1,14 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 import PlatformServices
 import LoomCore
 import FoundationUtils
 import LoomUI
-import Metal
-import MetalEngine
 import SceneEffects
 
 #if arch(arm64)
-private final class RefractiveVisualLayer: LoomHostedLayer {
-    let layer: CALayer = SimpleLayer()
+private final class RefractiveVisualLayer: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     let diamondContainer = SimpleLayer()
 
     init() {
@@ -35,7 +33,7 @@ final class RefractiveVisuals {
     }
 }
 
-private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, LoomNativeAnimatedControl, LoomNativeSnapshotControl {
+private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, LoomNativeAnimatedControl, LoomNativeSnapshotControl, LoomHostProvider {
     private let visuals: RefractiveVisuals
     private let diamond = InteractiveDiamondView(frame: NSZeroRect)
     private weak var container: RefractiveVisualLayer?
@@ -46,7 +44,7 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
     private var introEnded = false
     private var lightBackground = false
     private var snapshot: LoomElementSnapshot?
-    private var refractionTexture: MTLTexture?
+    private var refractionRegion: LoomTextureRegion?
 
     init(visuals: RefractiveVisuals) {
         self.visuals = visuals
@@ -63,10 +61,10 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
     }
 
     deinit {
-        diamond.setRenderingContainer(nil)
+        diamond.mount.place(in: nil)
     }
 
-    var view: NSView { diamond.slot.view }
+    var nativeHost: LoomHost { diamond.slot.view }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard case let .record(fields) = element.style.playback else {
@@ -103,7 +101,7 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
 
     func snapshotChanged(_ snapshot: LoomElementSnapshot?) {
         self.snapshot = snapshot
-        refractionTexture = nil
+        refractionRegion = nil
         updateRefraction()
     }
 
@@ -119,10 +117,10 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
         let inWindow = diamond.slot.view.window != nil
         if !inWindow {
             container = nil
-            diamond.setRenderingContainer(nil)
+            diamond.mount.place(in: nil)
         } else if container !== visuals.layer {
             container = visuals.layer
-            diamond.setRenderingContainer(container?.diamondContainer)
+            diamond.mount.place(in: container?.diamondContainer)
         }
         position()
         diamond.update(size: cutout.size, diamondWidth: diamondWidth, isVisible: inWindow, lightBackground: lightBackground, animationMode: .continuous)
@@ -157,15 +155,15 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
             diamond.updateRefractionSource(nil)
             return
         }
-        if refractionTexture == nil {
-            refractionTexture = walletDiamondRefractionTexture(PlatformImage(image))
+        if refractionRegion == nil {
+            refractionRegion = InteractiveDiamondView.refraction(image: PlatformImage(image))
         }
-        guard let texture = refractionTexture else {
+        guard var region = refractionRegion else {
             diamond.updateRefractionSource(nil)
             return
         }
-        let rect = snapshot.rect.offsetBy(dx: -cutout.midX, dy: -(cutout.midY + lift))
-        diamond.updateRefractionSource(InteractiveDiamondView.RefractionSource(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: rect, preservesColors: true))
+        region.rect = snapshot.rect.offsetBy(dx: -cutout.midX, dy: -(cutout.midY + lift))
+        diamond.updateRefractionSource(region)
     }
 }
 #endif

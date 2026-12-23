@@ -120,7 +120,7 @@ public enum LoomUpdateFormat {
     }
 
     static func integer(_ object: [String: Any], _ key: String) throws -> Int64 {
-        guard let number = object[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+        guard let number = object[key] as? NSNumber, String(cString: number.objCType) != "c",
               let value = Int64(exactly: number.doubleValue), value >= 0 else {
             throw LoomUpdateError("\(key) is not a whole number")
         }

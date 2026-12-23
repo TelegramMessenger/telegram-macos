@@ -1,3 +1,4 @@
+import LoomAppKit
 import InlineStickerLayer
 import PlatformServices
 import HostedRows
@@ -7,7 +8,7 @@ import LoomCore
 import LoomUI
 import Strings
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation; import FoundationUtils; import Colors
 import LocalAnimations
 import InputView
 import TelegramCore
@@ -503,7 +504,7 @@ final class ChatHistoryContentFallbackMount {
         let source = ChatLoomDrawnRowNative.rowMenuSources(entries, addition: item.menuAdditionView, side: item.menuSideView)
         menu.set(source.start(next: { [weak self, weak item, weak window] items, top, side in
             guard let self, let item, let window, self.item === item, self.view.window === window, self.menuRevision == revision else { return }
-            self.view.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side)
+            self.view.showRowMenu(items, event: event, appearance: item.menuPresentation, top: top, side: side)
         }))
     }
 

@@ -630,6 +630,46 @@ extension DocumentCanvasSession {
         return true
     }
 
+    func insertReturn(leavingBlock: Bool) {
+        if leavingBlock { return leaveBlockWithReturn() }
+        if moveCaretFromCodeLanguageToBody() { return }
+        if let active = activeStack(at: head), let item = active.box as? BlockBox, let list = item.listMembership {
+            if item.textLength > 0 { insertParagraphBreak() } else if list.level > 0 { outdent() } else { setList(nil) }
+        } else if caretAtQuoteTrailingBlankLine() {
+            exitQuoteBelow()
+        } else if !exitBlockQuoteFromBlankLine() {
+            commitText("\n")
+        }
+    }
+
+    private func leaveBlockWithReturn() {
+        clearTableSelection()
+        if isInsideTable(head), let table = activeTable()?.box {
+            if let exit = positionAfterTable(table) { setCaret(global: exit) } else { editing { insertBodyParagraph(at: boxes.count) } }
+        } else if selFrom == selTo, let index = imageBox(atGap: head)?.index {
+            editing { insertBodyParagraph(at: index) }
+        } else if selFrom == selTo, let position = resolveBox(at: head),
+                  position.box is CaptionedMediaBlock || position.box is CodeBlockBox || position.box is PullQuoteBox || position.box is ButtonRowBox {
+            editing { insertBodyParagraph(at: position.index + 1) }
+        } else {
+            insertParagraphBreak(newParagraphAsBody: true)
+        }
+    }
+
+    private func exitBlockQuoteFromBlankLine() -> Bool {
+        guard selFrom == selTo, isInsideBlockQuote(head), let active = activeStack(at: head), let child = active.box as? BlockBox,
+              active.local == child.textLength, let (quote, parent, index) = enclosingBlockQuote(at: head), quote.children.boxes.last === child else { return false }
+        let isEmpty = child.textLength == 0, dropsQuote = isEmpty && quote.children.boxes.count == 1
+        guard isEmpty || child.textLayout.attributedString.string.hasSuffix("\n") else { return false }
+        editing {
+            if dropsQuote { parent.boxes.remove(at: index) } else if isEmpty { quote.children.boxes.removeLast() } else {
+                child.textLayout.replace(start: child.textLength - 1, end: child.textLength)
+            }
+            insertBodyParagraph(in: parent, at: dropsQuote ? index : index + 1)
+        }
+        return true
+    }
+
     func insertNewline(_: Any?) {
         if let onReturnKey = onReturnKey, onReturnKey() { return }
         clearTableSelection()

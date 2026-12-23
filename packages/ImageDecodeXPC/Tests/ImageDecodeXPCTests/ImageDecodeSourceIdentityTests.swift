@@ -22,6 +22,11 @@ final class ImageDecodeSourceIdentityTests: ImageDecodeLiveTestCase {
         return onBackground(timeout: 10) { remoteImageSourceCreateThumbnailAtIndex(source, 0, options) }
     }
 
+    func testThumbnailOptionKeysMatchImageIO() {
+        XCTAssertEqual(RemoteImageOption.maxPixelSize, kCGImageSourceThumbnailMaxPixelSize as String)
+        XCTAssertEqual(RemoteImageOption.transform, kCGImageSourceCreateThumbnailWithTransform as String)
+    }
+
     func testDifferentIdentitiesNeverShareACachedImage() throws {
         let first = try png(red: 1), second = try png(red: 0)
         XCTAssertEqual(first.count, second.count)
@@ -81,7 +86,7 @@ final class ImageDecodeSourceIdentityTests: ImageDecodeLiveTestCase {
         let data = try png(red: 1)
         let identified = thumbnail(data, "cloud:d:\(data.count)")
         let incremental = RemoteImageSource(data: Data(), incremental: true, sourceIdentity: "cloud:d:\(data.count)", client: client)
-        remoteImageSourceUpdateData(incremental, data as CFData, true)
+        incremental.update(data, complete: true)
         let options = thumbnailOptions
         let updated = onBackground(timeout: 10) { remoteImageSourceCreateThumbnailAtIndex(incremental, 0, options) }
         XCTAssertNotNil(updated)

@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import LoomUI
 import LoomAppKit; import FoundationUtils
 import SwiftSignalKit
 import ChatModeTypes
@@ -7,6 +8,13 @@ import TelegramTheme
 import LocalAgent
 import InputDataUI
 import LoomCore
+
+extension LoomModalSource {
+    static func shortcutAnchor(_ host: LoomHost?, rect: CGRect? = nil) -> Self {
+        guard let host else { return .automatic }
+        return .region { [weak host] in host.map { .init(host: $0, rect: rect ?? $0.bounds) } }
+    }
+}
 
 final class AIAssistantShortcuts {
     let store: AIShortcutStore
@@ -141,10 +149,7 @@ final class AIAssistantShortcuts {
     }
 
     private func menu(_ shortcut: AIShortcut, kind: AIShortcutChip.Kind, contents: AIAssistantChatContents, scope: String, from source: InteractionContentAnchor.Region) -> [ContextMenuItem] {
-        let rect = source.rect
-        let region: () -> ModalMorphRegion? = { [weak view = source.view] in
-            view.map { ModalMorphRegion(view: $0, rect: rect) }
-        }
+        let anchor = LoomModalSource.shortcutAnchor(source.view, rect: source.rect)
         let data: Value = .record(["pinned": .bool(kind == .pinned), "running": .bool(runners[key(shortcut.id, scope)] != nil)])
         return LoomMenuHost.items("ai.shortcut.menu", bundle: .module, data: data) { [weak self, weak contents] id in
             guard let self, let contents else {
@@ -154,9 +159,9 @@ final class AIAssistantShortcuts {
             case "stop":
                 self.stop(shortcut.id, scope: scope)
             case "edit":
-                self.edit(shortcut, window: contents.floatingWindow, morphRegion: region)
+                self.edit(shortcut, window: contents.floatingWindow, from: anchor)
             case "library":
-                self.openLibrary(contents: contents, morphRegion: region)
+                self.openLibrary(contents: contents, from: anchor)
             case "delete":
                 if let window = contents.window() {
                     self.confirmDelete(shortcut, window: window)
@@ -293,7 +298,7 @@ final class AIAssistantShortcuts {
         }
     }
 
-    func edit(_ shortcut: AIShortcut?, window: Window? = nil, from source: NSView? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) {
+    func edit(_ shortcut: AIShortcut?, window: Window? = nil, from source: LoomModalSource = .automatic) {
         guard let chats else {
             return
         }
@@ -310,10 +315,10 @@ final class AIAssistantShortcuts {
             return
         }
         screens.append(Weak(controller))
-        LoomScreens.present(controller, for: window, source: morphRegion.map(LoomModalSource.region) ?? source.map { view in .region { [weak view] in view.map { .init(view: $0, rect: $0.bounds) } } } ?? .automatic)
+        LoomScreens.present(controller, for: window, source: source)
     }
 
-    func openLibrary(contents: AIAssistantChatContents?, from source: NSView? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) {
+    func openLibrary(contents: AIAssistantChatContents?, from source: LoomModalSource = .automatic) {
         guard let chats else {
             return
         }
@@ -322,7 +327,7 @@ final class AIAssistantShortcuts {
             return
         }
         screens.append(Weak(controller))
-        LoomScreens.present(controller, for: window, source: morphRegion.map(LoomModalSource.region) ?? source.map { view in .region { [weak view] in view.map { .init(view: $0, rect: $0.bounds) } } } ?? .automatic)
+        LoomScreens.present(controller, for: window, source: source)
     }
 
     func closeScreens() -> Int {
@@ -429,7 +434,7 @@ final class AIAssistantShortcutHost: AIShortcutHost {
 }
 
 public extension AIAssistantChats {
-    static var pickEmoji: ((any AccountContextProtocol, NSView, @escaping (String, Int64?) -> Void) -> Void)?
+    static var pickEmoji: ((any AccountContextProtocol, LoomHost, @escaping (String, Int64?) -> Void) -> Void)?
 
     static func shortcutLibrary(context: any AccountContextProtocol) -> (store: AIShortcutStore, changed: () -> Void) {
         let shortcuts = shared(context: context).shortcuts

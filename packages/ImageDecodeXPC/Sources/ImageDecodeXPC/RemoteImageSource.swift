@@ -1,7 +1,11 @@
 import Foundation
-import ImageIO
 import BoundedMemory
 import ImageDecodeTransportNative
+
+enum RemoteImageOption {
+    static let maxPixelSize = "kCGImageSourceThumbnailMaxPixelSize"
+    static let transform = "kCGImageSourceCreateThumbnailWithTransform"
+}
 
 public final class RemoteImageSource {
     fileprivate struct ProbeMetadata {
@@ -39,7 +43,7 @@ public final class RemoteImageSource {
         self.client = client
     }
 
-    fileprivate func update(_ data: Data, complete: Bool) {
+    func update(_ data: Data, complete: Bool) {
         let bounded = data.count <= ImageDecodeLimits.maximumInputBytes ? data : Data()
         let nextIncremental = !complete
         lock.lock()
@@ -83,13 +87,13 @@ public final class RemoteImageSource {
         lock.unlock()
         let dictionary = options as? [String: Any] ?? [:]
         var request = ImageDecodeOptions()
-        if let value = dictionary[kCGImageSourceThumbnailMaxPixelSize as String] as? NSNumber {
+        if let value = dictionary[RemoteImageOption.maxPixelSize] as? NSNumber {
             guard value.doubleValue.isFinite, value.doubleValue >= 1, value.doubleValue <= Double(ImageDecodeLimits.maximumSide) else { return nil }
             request.maxPixelSize = value.intValue
         }
         request.frameIndex = index
         request.thumbnail = thumbnail
-        request.transform = thumbnail && (dictionary[kCGImageSourceCreateThumbnailWithTransform as String] as? NSNumber)?.boolValue == true
+        request.transform = thumbnail && (dictionary[RemoteImageOption.transform] as? NSNumber)?.boolValue == true
         request.incremental = incremental
         request.probeOnly = probe
         request.sourceIdentity = sourceIdentity
@@ -145,14 +149,6 @@ public func remoteImageSourceCreateWithURL(_ url: CFURL, _ options: CFDictionary
     return remoteImageSourceCreateWithData(data as CFData, options, sourceIdentity: isolatedFileIdentity(fileURL, count: data.count))
 }
 
-public func remoteImageSourceCreateIncremental(_ _: CFDictionary?) -> RemoteImageSource {
-    return RemoteImageSource(data: Data(), incremental: true)
-}
-
-public func remoteImageSourceUpdateData(_ source: RemoteImageSource, _ data: CFData, _ complete: Bool) {
-    source.update(data as Data, complete: complete)
-}
-
 public func remoteImageSourceCreateImageAtIndex(_ source: RemoteImageSource, _ index: Int, _ options: CFDictionary?) -> CGImage? {
     return source.result(index: index, options: options, thumbnail: false, probe: false)?.image
 }
@@ -185,6 +181,10 @@ public func isolatedCGImage(data: Data, maxPixelSize: Int = 4096, client: ImageD
 
 public func isolatedCGImage(contentsOf url: URL, displayColorSpace: ImageDecodeColorSpace? = nil) -> CGImage? {
     isolatedImageData(contentsOf: url).flatMap { isolatedCGImage(data: $0, displayColorSpace: displayColorSpace, sourceIdentity: isolatedFileIdentity(url, count: $0.count)) }
+}
+
+public func isolatedIcnsImage(_ data: Data, identity: String?, pixels: Int) -> CGImage? {
+    ImageDecodeIcns.representation(in: data, pixels: pixels).flatMap { isolatedCGImage(data: $0, sourceIdentity: identity.map { "\($0):\(pixels)" }) } ?? isolatedCGImage(data: data, sourceIdentity: identity)
 }
 
 public func isolatedFileIdentity(_ url: URL, count: Int) -> String? {

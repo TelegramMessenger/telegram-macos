@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatCore
 import ChatDrawnRows; import ChatModeTypes
 import LoomCompiler
@@ -19,7 +19,7 @@ extension ChatHistoryMediaModeTests {
         let attr = FactCheckMessageAttribute(content: .Loaded(text: text, entities: entities, country: "US"), hash: 1)
         let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: "Claim", attributes: [attr], peers: SimpleDictionary([peerId: peer]))
         let bubble = theme.chat.bubble(true, true)
-        return FactCheckMessageLayout(msg, factCheck: attr, context: context, presentation: WPLayoutPresentation(text: bubble.text, activity: .init(main: PlatformColor(.systemBlue)), link: bubble.link, selectText: bubble.selectText, renderType: .bubble, pattern: nil), chatInteraction: ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .history), revealed: revealed)
+        return FactCheckMessageLayout(msg, factCheck: attr, context: context, presentation: WPLayoutPresentation(text: bubble.text, activity: .init(main: PlatformColor(0x007aff)), link: bubble.link, selectText: bubble.selectText, renderType: .bubble, pattern: nil), chatInteraction: ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .history), revealed: revealed)
     }
 
     func testFactCheckLayoutFoldingRemeasureEntitiesAndRevealActions() throws {

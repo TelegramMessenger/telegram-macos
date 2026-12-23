@@ -36,6 +36,7 @@ let package = Package(
         .library(name: "AIAssistantUI", targets: ["AIAssistantUI"]),
     ],
     dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
@@ -61,6 +62,7 @@ let package = Package(
             name: "AIAssistantUITests",
             dependencies: [
                 "AIAssistantUI",
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LocalAgent", package: "LocalAgent"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),

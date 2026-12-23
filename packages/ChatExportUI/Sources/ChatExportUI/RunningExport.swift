@@ -1,5 +1,7 @@
 
 final class RunningExport {
+    final class Preparation {}
+
     private(set) var session: AnyObject?
 
     func claim(_ session: AnyObject) -> Bool {

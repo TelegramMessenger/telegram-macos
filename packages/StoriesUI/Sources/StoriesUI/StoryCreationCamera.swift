@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import PlatformServices
 import SwiftSignalKit
 import TelegramUtils
 
@@ -110,28 +111,6 @@ final class StoryCreationCamera: NSObject {
         if let runtimeObserver { NotificationCenter.default.removeObserver(runtimeObserver) }
     }
 
-    static func isAuthorized(for mediaType: AVMediaType) -> Bool {
-        if #available(macOS 10.14, *) {
-            return AVCaptureDevice.authorizationStatus(for: mediaType) == .authorized
-        }
-        return true
-    }
-
-    static func needsPermission(for mediaType: AVMediaType) -> Bool {
-        if #available(macOS 10.14, *) {
-            return AVCaptureDevice.authorizationStatus(for: mediaType) == .notDetermined
-        }
-        return false
-    }
-
-    static func requestAccess(for mediaType: AVMediaType, completionHandler: @escaping @Sendable (Bool) -> Void) {
-        if #available(macOS 10.14, *) {
-            AVCaptureDevice.requestAccess(for: mediaType, completionHandler: completionHandler)
-        } else {
-            completionHandler(true)
-        }
-    }
-
     func start() {
         queue.async {
             self.devices = AVCaptureDevice.devices(for: .video).filter { device in
@@ -160,7 +139,7 @@ final class StoryCreationCamera: NSObject {
             }
             self.videoRecorder.install(in: self.session, allowsAudio: self.allowsAudio)
             self.session.commitConfiguration()
-            let ready = self.videoInput != nil && self.videoRecorder.videoOutput.connection(with: .video) != nil
+            let ready = self.videoInput != nil && self.videoRecorder.hasVideoConnection
             if ready {
                 self.runtimeObserver = NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: self.session, queue: nil) { [weak self] _ in
                     self?.queue.async { [weak self] in
@@ -273,7 +252,7 @@ final class StoryCreationCamera: NSObject {
     }
 
     private func makeAudioInput() -> AVCaptureDeviceInput? {
-        guard allowsAudio, Self.isAuthorized(for: .audio),
+        guard allowsAudio, Platform.current.capturePermissions.status(of: .audio) == .granted,
               !session.inputs.contains(where: { $0.ports.contains(where: { $0.mediaType == .audio }) }),
               let device = defaultAudioCaptureDevice() else { return nil }
         return try? AVCaptureDeviceInput(device: device)

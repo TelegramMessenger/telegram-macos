@@ -2,15 +2,6 @@
 import PackageDescription
 import Foundation
 
-#if os(Linux)
-let package = Package(
-    name: "ImageDecodeXPC",
-    targets: [
-        .target(name: "ImageDecodeValidation"),
-        .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
-    ]
-)
-#else
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let webp = root.appendingPathComponent("core-xprojects/libwebp/build/libwebp/lib").path
 
@@ -71,6 +62,7 @@ let package = Package(
         .testTarget(name: "ImageDecodeCoreTests", dependencies: ["ImageDecodeCore", "ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeXPCTests", dependencies: [
+            .product(name: "PlatformMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             "ImageDecodeXPC",
             "ImageDecodeServer",
@@ -82,5 +74,3 @@ let package = Package(
         ]),
     ]
 )
-
-#endif

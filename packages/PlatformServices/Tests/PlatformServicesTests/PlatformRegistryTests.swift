@@ -13,16 +13,23 @@ final class PlatformRegistryTests: XCTestCase {
 
     func testWithoutAProviderTheRegistryFallsBackToHeadless() {
         XCTAssertNil(Platform.linkedProvider)
+        XCTAssertNil(Platform.headless().makeExternalVideoPlayer())
         XCTAssertTrue(Platform.current is HeadlessPlatform)
         XCTAssertNil(Platform.current.application.competingWindow(excluding: nil))
 
         XCTAssertEqual(Platform.current.sounds.outputLatency, 0)
+        let recognition = Platform.current.languageRecognition
+        XCTAssertEqual(recognition.languages, [])
+        XCTAssertEqual(recognition.sentences(in: "One. Two."), ["One. Two."])
+        XCTAssertEqual(recognition.hypotheses(for: "The weather is nice today.", maximum: 4), [:])
+        XCTAssertNil(Platform.current.jpegData(NSObject(), quality: 1))
         Platform.current.application.showDefinition("word", at: .zero, in: NSObject())
         let factory = Platform.current.glass
         factory.enabled = true
         XCTAssertFalse(factory.available)
         XCTAssertFalse(factory.enabled)
         XCTAssertNil(factory.makeGroup(flipped: true, spacing: 5))
+        XCTAssertNil(Platform.headless().cameraVideoRecorder(queue: .main))
     }
 
     func testConcurrentCallersShareOneProviderAndItsNamedPasteboards() {
@@ -89,6 +96,15 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertEqual(typeface.glyphCount(in: "a👩🏽‍🚀"), 2)
         XCTAssertEqual(typeface.width(of: "ab"), 20)
         XCTAssertTrue(typeface.renders("a") && !typeface.renders(""))
+    }
+
+    func testUnsupportedImageCopyKeepsThePreviousContents() {
+        let board: PlatformPasteboard = MemoryPasteboard()
+        XCTAssertTrue(board.copy("keep"))
+        let before = board.changeCount
+        XCTAssertFalse(board.copyImage(.empty))
+        XCTAssertEqual(board.changeCount, before)
+        XCTAssertEqual(board.string(forType: .string), "keep")
     }
 
     func testMemoryPasteboardCopiesTextAndCountsChanges() {

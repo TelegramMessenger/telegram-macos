@@ -58,22 +58,45 @@ test "edges and corners name their resize cursor in both coordinate systems" {
 }
 
 test "a resize moves only the held sides and stops at the window margin and the minimum size" {
-    handle("resize", args: [[100, 80, 380, 600], ["x": -1, "y": 0], -50, 70, [0, 0, 1440, 875], 16])
+    expect(stretched([100, 80, 380, 600], ["x": -1, "y": 0], -50, 70, [0, 0, 1440, 875], 16) == [50, 80, 430, 600])
+    expect(stretched([100, 80, 380, 600], ["x": 1, "y": 1], 40, 30, [0, 0, 1440, 875], 16) == [100, 80, 420, 630])
+    expect(stretched([100, 80, 380, 600], ["x": -1, "y": -1], 500, 500, [0, 0, 1440, 875], 16) == [160, 280, 320, 400])
+    expect(stretched([100, 80, 380, 600], ["x": 1, "y": 1], -500, -500, [0, 0, 1440, 875], 16) == [100, 80, 320, 400])
+    expect(stretched([100, 80, 380, 600], ["x": -1, "y": -1], -900, -900, [0, 0, 1440, 875], 16) == [16, 16, 464, 664])
+    expect(stretched([100, 80, 380, 600], ["x": 1, "y": 1], 9000, 9000, [0, 0, 1440, 875], 16) == [100, 80, 1324, 779])
+    expect(stretched([100, 80, 380, 600], ["x": 0, "y": 0], 60, 60, [0, 0, 1440, 875], 16) == [100, 80, 380, 600])
+    expect(stretched([16, 16, 268, 268], ["x": 1, "y": 1], -90, 90, [0, 0, 300, 300], 16) == [16, 16, 268, 268])
+    expect(stretched([16, 16, 268, 268], ["x": -1, "y": -1], 90, 90, [0, 0, 300, 300], 16) == [16, 16, 268, 268])
+}
+
+test "a drag moves only the side that was grabbed and measures from the press" {
+    handle("grab", args: [100, 300, [100, 80, 380, 600], 2, true])
+    expect(state("plan").name == "left")
+    handle("drag", args: [50, 370, [0, 0, 1440, 875], 16])
     expect(state("plan").frame == [50, 80, 430, 600])
-    handle("resize", args: [[100, 80, 380, 600], ["x": 1, "y": 1], 40, 30, [0, 0, 1440, 875], 16])
-    expect(state("plan").frame == [100, 80, 420, 630])
-    handle("resize", args: [[100, 80, 380, 600], ["x": -1, "y": -1], 500, 500, [0, 0, 1440, 875], 16])
-    expect(state("plan").frame == [160, 280, 320, 400])
-    handle("resize", args: [[100, 80, 380, 600], ["x": 1, "y": 1], -500, -500, [0, 0, 1440, 875], 16])
-    expect(state("plan").frame == [100, 80, 320, 400])
-    handle("resize", args: [[100, 80, 380, 600], ["x": -1, "y": -1], -900, -900, [0, 0, 1440, 875], 16])
-    expect(state("plan").frame == [16, 16, 464, 664])
-    handle("resize", args: [[100, 80, 380, 600], ["x": 1, "y": 1], 9000, 9000, [0, 0, 1440, 875], 16])
-    expect(state("plan").frame == [100, 80, 1324, 779])
-    handle("resize", args: [[100, 80, 380, 600], ["x": 0, "y": 0], 60, 60, [0, 0, 1440, 875], 16])
-    expect(state("plan").frame == [100, 80, 380, 600])
-    handle("resize", args: [[16, 16, 268, 268], ["x": 1, "y": 1], -90, 90, [0, 0, 300, 300], 16])
-    expect(state("plan").frame == [16, 16, 268, 268])
-    handle("resize", args: [[16, 16, 268, 268], ["x": -1, "y": -1], 90, 90, [0, 0, 300, 300], 16])
-    expect(state("plan").frame == [16, 16, 268, 268])
+    handle("drag", args: [90, 10, [0, 0, 1440, 875], 16])
+    expect(state("plan").frame == [90, 80, 390, 600])
+    handle("grab", args: [300, 300, [100, 80, 380, 600], 2, true])
+    expect(state("plan").name == "" && state("session") == nil)
+}
+
+test "an interrupted resize forgets its press and the next one starts from the current frame" {
+    handle("grab", args: [479, 300, [100, 80, 380, 600], 2, true])
+    handle("drag", args: [579, 300, [0, 0, 1440, 875], 16])
+    expect(state("plan").frame == [100, 80, 480, 600])
+    handle("interrupt")
+    expect(state("session") == nil && state("plan") == nil)
+    handle("drag", args: [600, 300, [0, 0, 1440, 875], 16])
+    expect(state("plan") == nil)
+    handle("grab", args: [219, 320, [20, 40, 200, 500], 2, true])
+    handle("drag", args: [419, 320, [0, 0, 1440, 875], 16])
+    expect(state("plan").frame == [20, 40, 400, 500])
+}
+
+test "the emblem flies with the morph samples and stays hidden at rest" {
+    expect(element("emblem").exists && state("emblem") == nil)
+    handle("fly", args: [["opacity": [1, 0.5, 0], "scale": [4, 2, 1], "times": [0, 0.4, 1], "duration": 0.5, "since": 14]])
+    expect(state("flights") == 1 && state("emblem").opacity == [1, 0.5, 0])
+    handle("fly", args: [nil])
+    expect(state("flights") == 2 && state("emblem") == nil)
 }

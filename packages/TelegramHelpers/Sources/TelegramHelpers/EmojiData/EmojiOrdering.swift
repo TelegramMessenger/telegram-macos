@@ -1,7 +1,5 @@
+import ContentDigest
 import Foundation
-#if canImport(CryptoKit)
-import CryptoKit
-#endif
 
 public enum EmojiCategory: Int, CaseIterable {
     case people
@@ -89,15 +87,7 @@ public struct EmojiOrdering: Equatable {
     }
 
     public static func verify(data: Data, signature: Data, publicKey: Data) -> Bool {
-        #if canImport(CryptoKit)
-        if #available(macOS 10.15, *) {
-            guard let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey) else {
-                return false
-            }
-            return key.isValidSignature(signature, for: data)
-        }
-        #endif
-        return false
+        return Ed25519.isValidSignature(signature, for: data, publicKey: publicKey)
     }
 
     public var payload: Data {
@@ -107,18 +97,6 @@ public struct EmojiOrdering: Equatable {
             "excluded": self.excluded.joined(separator: " "),
         ]
         return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
-    }
-
-    public static func sign(_ data: Data, privateKey: Data) -> Data? {
-        #if canImport(CryptoKit)
-        if #available(macOS 10.15, *) {
-            guard let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey) else {
-                return nil
-            }
-            return try? key.signature(for: data)
-        }
-        #endif
-        return nil
     }
 
     public static func remote(data: Data, signature: Data, publicKey: Data = EmojiOrdering.publicKey, newerThan minimumVersion: Int) throws -> EmojiOrdering {

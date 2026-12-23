@@ -1,6 +1,6 @@
 import Foundation
 
 @inline(__always)
-func diamondFrameTime() -> CFTimeInterval {
+func diamondFrameTime() -> TimeInterval {
     return ProcessInfo.processInfo.systemUptime
 }

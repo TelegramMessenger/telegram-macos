@@ -3,10 +3,14 @@ import Foundation
 public final class HeadlessIsolatedHelpers: IsolatedBackend {
     public enum Answer {
         case reply(Data)
+        case message(IsolatedMessage)
         case unchecked(Data)
+        case uncheckedMessage(IsolatedMessage)
         case failure(IsolatedFailureCode)
         case bytes(Data)
+        case attached(Data, IsolatedAttachments)
         case crash
+        case blamedCrash
     }
 
     public typealias Handler = (_ request: IsolatedHelperRequest, _ answer: @escaping (Answer) -> Void) -> Void
@@ -16,15 +20,23 @@ public final class HeadlessIsolatedHelpers: IsolatedBackend {
     private var launches: [String: Int] = [:]
     private var payloads: [String: [Data]] = [:]
     private let honorsCancellation: Bool
+    public let carriesAttachments: Bool
 
-    public init(honorsCancellation: Bool = true) { self.honorsCancellation = honorsCancellation }
+    public init(honorsCancellation: Bool = true, carriesAttachments: Bool = true) {
+        self.honorsCancellation = honorsCancellation
+        self.carriesAttachments = carriesAttachments
+    }
 
     public static func service(_ helper: IsolatedHelper, work: @escaping IsolatedHelperHost.Work) -> IsolatedService {
+        service(helper, messageWork: { request, isCancelled in work(request, isCancelled).map { IsolatedMessage($0) } })
+    }
+
+    public static func service(_ helper: IsolatedHelper, messageWork work: @escaping IsolatedHelperHost.MessageWork) -> IsolatedService {
         let helpers = HeadlessIsolatedHelpers()
         helpers.handle(helper.name) { request, answer in
             DispatchQueue.global(qos: .userInitiated).async {
                 switch work(request, { false }) {
-                case let .success(payload): answer(.reply(payload))
+                case let .success(message): answer(.message(message))
                 case let .failure(code): answer(.failure(code))
                 }
             }
@@ -66,37 +78,45 @@ private final class HeadlessIsolatedConnection: IsolatedConnection {
         self.handler = handler
     }
 
-    func send(_ frame: Data) { queue.async { self.receive(frame) } }
+    func send(_ frame: Data) { send(frame, attachments: IsolatedAttachments()) }
+    func send(_ frame: Data, attachments: IsolatedAttachments) { queue.async { self.receive(frame, attachments) } }
     func terminate() { queue.async { self.events = nil } }
 
-    private func receive(_ frame: Data) {
+    private func receive(_ frame: Data, _ attachments: IsolatedAttachments) {
         guard events != nil else { return }
-        guard let received = try? session.receive(frame) else { return close() }
+        guard let received = try? session.receive(frame, attachments: attachments) else { return close() }
         for event in received {
             switch event {
             case .start: emit(session.ready())
             case let .request(request): handler(request) { answer in self.queue.async { self.deliver(answer, to: request.id) } }
             case let .cancel(id): if honorsCancellation { emit(session.fail(.cancelled, to: id)) }
-            case let .respond(bytes): emit(bytes)
+            case let .respond(message): emit(message)
             }
         }
     }
 
     private func deliver(_ answer: HeadlessIsolatedHelpers.Answer, to id: UInt64) {
         switch answer {
-        case let .reply(payload): emit(session.reply(payload, to: id))
-        case let .unchecked(payload): emit(session.uncheckedReply(payload, to: id))
+        case let .reply(payload): emit(session.reply(IsolatedMessage(payload), to: id))
+        case let .message(message): emit(session.reply(message, to: id))
+        case let .unchecked(payload): emit(session.uncheckedReply(IsolatedMessage(payload), to: id))
+        case let .uncheckedMessage(message): emit(session.uncheckedReply(message, to: id))
         case let .failure(code): emit(session.fail(code, to: id))
-        case let .bytes(bytes): emit(bytes)
+        case let .bytes(bytes): emit(IsolatedMessage(bytes))
+        case let .attached(bytes, attachments): emit(IsolatedMessage(bytes, attachments: attachments))
         case .crash: close()
+        case .blamedCrash: close(.crashed([id]))
         }
     }
 
-    private func emit(_ bytes: Data?) { if let bytes { events?(.received(bytes)) } }
+    private func emit(_ message: IsolatedMessage?) {
+        guard let message else { return }
+        events?(message.attachments.isEmpty ? .received(message.data) : .attached(message.data, message.attachments))
+    }
 
-    private func close() {
+    private func close(_ event: IsolatedConnectionEvent = .closed) {
         let events = self.events
         self.events = nil
-        events?(.closed)
+        events?(event)
     }
 }

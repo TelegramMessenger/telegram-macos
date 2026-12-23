@@ -1,4 +1,4 @@
-import LoomAppKit
+import Foundation
 import InlineStickerLayer
 import InputTextView
 import LoomCore
@@ -13,11 +13,15 @@ public final class ChatPreviewChromeSurface {
     private let registry = LoomHostText(limit: 16, costLimit: 256 * 1024, keepsTextForRegistration: true)
     private lazy var badgeText = Label(kind: "badge", registry: registry)
     private lazy var authorText = Label(kind: "author", registry: registry)
-    private var authorPointer: AuthorPointer? { view.plugin(AuthorPointer.self) }
+    private var authorPointer: AuthorPointer? { Self.authorPointers.object(forKey: view) }
+    private static let authorPointers = NSMapTable<LoomView, AuthorPointer>.weakToWeakObjects()
 
     private static let installsAuthorPointer: Void = {
         LoomPlugins.register { view, _ in
-            view.runtime.value(of: "previewRowRoot")?.isTruthy == true ? AuthorPointer() : nil
+            guard view.runtime.value(of: "previewRowRoot")?.isTruthy == true else { return nil }
+            let pointer = AuthorPointer()
+            authorPointers.setObject(pointer, forKey: view)
+            return ChatDrawnRowsHooks.shared.pointerPlugin(pointer)
         }
     }()
 
@@ -137,7 +141,7 @@ public final class ChatPreviewChromeSurface {
     }
 }
 
-private final class AuthorPointer: PointerPlugin {
+private final class AuthorPointer: ChatPointerHandler {
     private typealias Link = (Any, LinkType, NSRange, NSRect)
 
     private(set) var text: TelegramTextLayout?
@@ -230,7 +234,7 @@ private final class AuthorPointer: PointerPlugin {
         move(to: nil, in: view)
     }
 
-    override func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool {
+    func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool {
         if capturesPrimary { _ = dispatch("cancelled", at: point, in: view) }
         capturesPrimary = false
         move(to: point, in: view)
@@ -240,14 +244,14 @@ private final class AuthorPointer: PointerPlugin {
         return capturesPrimary
     }
 
-    override func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool {
+    func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool {
         move(to: point, in: view)
         guard capturesPrimary else { return false }
         if tracksMotion { _ = dispatch("dragged", at: point, in: view) }
         return true
     }
 
-    override func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
+    func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
         move(to: point, in: view)
         guard capturesPrimary else { return false }
         capturesPrimary = false
@@ -292,13 +296,13 @@ private final class AuthorPointer: PointerPlugin {
         return exposed
     }
 
-    override func didRender(_ view: LoomView) { refreshHover(in: view) }
-    override func detach(_ view: LoomView) {
+    func didRender(_ view: LoomView) { refreshHover(in: view) }
+    func detach(_ view: LoomView) {
         cancel(in: view)
         windowWatch = nil
     }
 
-    override func windowChanged(_ view: LoomView) {
+    func windowChanged(_ view: LoomView) {
         let watch = windowWatch ?? PlatformWindowWatch([.focus]) { [weak self, weak view] _ in
             guard let self, let view, self.windowWatch?.state.isKey == false else { return }
             self.cancel(in: view)
@@ -338,7 +342,7 @@ private final class AuthorAccessibility: PlatformAccessibilityNode {
 
     var children: [Any]? {
         guard let text, isElement else { return nil }
-        if let links { return links }
+        if let links { return links.map(\.exposed) }
         let links = ChatTextLinkElement.elements(of: text, parent: { [weak self] in self?.exposed },
             isActive: { [weak self] in self?.isElement == true },
             screenFrame: { [weak self, weak text] range in
@@ -348,6 +352,6 @@ private final class AuthorAccessibility: PlatformAccessibilityNode {
                 return window.convertToScreen(view.convert(relative.offsetBy(dx: frame.minX, dy: frame.minY), to: nil))
             })
         self.links = links
-        return links
+        return links.map(\.exposed)
     }
 }

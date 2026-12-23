@@ -1,7 +1,7 @@
 import InlineStickerLayer
 import ChatCore
 import PlatformServices
-import LoomAppKit
+import Foundation
 import InputDataUI
 import InputTextView
 import LoomCore

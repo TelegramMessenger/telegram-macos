@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -10,14 +9,8 @@ final class TextStoreTests: WindowTestCase {
         var theme = LoomTheme.light
         theme.images = nil
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.colorSpace = .sRGB
-        windows.append(window)
-        window.contentView = view
-        view.updateNow()
-        return view
+        let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        return mountTestView(view, windows: &windows, sRGB: true)
     }
 
     private func texts(_ view: LoomView) -> [TextLayer] {

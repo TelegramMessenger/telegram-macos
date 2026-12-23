@@ -21,12 +21,13 @@ enum ClientSample {
     ]
 
     private static let attachments: [(talk: Int, author: Int, minutes: Int32, file: String, width: Int32, height: Int32, text: String)] = [
-        (0, -1, 10, "photo.png", 1920, 1200, "The same build on Linux"), (0, 0, 8, "photo.jpg", 512, 512, ""), (0, 0, 6, "sticker.webp", 64, 48, ""), (0, 0, 5, "sticker.tgs", 512, 512, ""), (0, -1, 4, "video.mp4", 320, 180, "And a video"),
+        (0, -1, 10, "photo.png", 1920, 1200, "The same build on Linux"), (0, 0, 8, "photo.jpg", 512, 512, ""), (0, 0, 6, "sticker.webp", 64, 48, ""), (0, 0, 5, "sticker.tgs", 512, 512, ""), (0, 0, 5, "sticker.webm", 101, 75, ""), (0, -1, 4, "video.mp4", 320, 180, "And a video"),
         (1, 1, 70, "blurred.png", 1920, 1200, "Still loading"), (1, 1, 60, "animation.mp4", 320, 180, ""), (1, -1, 50, "animation.gif", 64, 48, "An old one"),
         (2, 2, 2800, "voice.ogg", 0, 0, ""), (2, -1, 2790, "voice.ogg", 0, 0, ""), (2, 2, 2700, "music.mp3", 0, 0, ""), (2, 2, 2600, "round.mp4", 320, 320, ""), (2, -1, 2500, "video.mp4", 320, 180, ""),
+        (3, 3, 4000, "notes.txt", 0, 0, ""), (3, 3, 3900, "panorama, the lake path from the north side.png", 0, 0, "The full size picture"), (3, 3, 3800, "survey.zip", 0, 0, ""), (3, -1, 3700, "notes.txt", 0, 0, ""),
     ]
     private static let portrait: Int64 = 8900, thumbsUp: Int64 = 8901, emoji: Int64 = 8902
-    private static let extras: [(id: Int64, file: String)] = [(portrait, "photo.jpg"), (thumbsUp, "thumbsup.tgs"), (emoji, "diamond.tgs"), (emoji + 1, "sticker.tgs")]
+    private static let extras: [(id: Int64, file: String)] = [(portrait, "photo.jpg"), (thumbsUp, "thumbsup.tgs"), (emoji, "diamond.tgs"), (emoji + 1, "sticker.tgs"), (emoji + 2, "emoji.webm")]
     private static let tiny = Data(base64Encoded: "ARkozrexmuIy8ezbnHLYp76dPGpZtmB1w2a0NGkRbRgzAfOTz+FWbplaJynIwOcUCuc+YwO5ppVfXNTytkMCoH0FDEzqFCRxbfwzTYFY47Zop7xbFzvRvYGikMu6fqKWkJRo2Yk5yDU0mrQS7g0DYIx1FZFFAF/7TZEcwzf99Cq00waQmIFU7A8moaKAFJJopKKAPw==")
 
     private static func file(_ id: Int64, _ type: String, space: Int32 = Namespaces.Media.LocalFile, resource: Int64? = nil, preview: TelegramMediaImageRepresentation? = nil, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
@@ -34,38 +35,73 @@ enum ClientSample {
                           mimeType: type, size: nil, attributes: attributes, alternativeRepresentations: [])
     }
 
+    private static let remote: Set = ["blurred", "panorama", "survey"]
+    private static var samples = URL(fileURLWithPath: ".")
+
+    private static func sample(_ file: String) -> Data? { try? Data(contentsOf: samples.appendingPathComponent(file.hasPrefix("panorama") ? "photo.png" : file)) }
+
+    private static func document(_ id: Int64, _ name: String, _ type: String) -> TelegramMediaFile {
+        let size = Int64(sample(name)?.count ?? 48_300_000)
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: size), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+                                 mimeType: type, size: size, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
+    }
+
+    static func serve(_ account: Account) {
+        account.postbox.mediaBox.fetchResource = { resource, _, _ in
+            let index = Int((resource as? LocalFileMediaResource)?.fileId ?? 0) - 9000
+            guard attachments.indices.contains(index), !attachments[index].file.hasPrefix("blurred") else { return .never() }
+            guard let data = sample(attachments[index].file) else { return .fail(.generic) |> delay(1, queue: .mainQueue()) }
+            return Signal { subscriber in
+                var offset = 0
+                let timer = SwiftSignalKit.Timer(timeout: 0.05, repeat: true, completion: {
+                    let part = Data(data[offset ..< min(data.count, offset + data.count / 60 + 1)]), complete = offset + part.count == data.count
+                    subscriber.putNext(.dataPart(resourceOffset: Int64(offset), data: part, range: 0 ..< Int64(part.count), complete: complete))
+                    offset += part.count
+                    if complete { subscriber.putCompletion() }
+                }, queue: .mainQueue())
+                timer.start()
+                return ActionDisposable { timer.invalidate() }
+            }
+        }
+    }
+
     private static func image(_ id: Int64, _ size: PixelDimensions) -> TelegramMediaImageRepresentation {
         TelegramMediaImageRepresentation(dimensions: size, resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)
     }
 
     private static func attachment(_ index: Int) -> Media {
-        let item = attachments[index], id = Int64(9000 + index), size = PixelDimensions(width: item.width, height: item.height), kind = item.file.split(separator: ".").map(String.init)
+        let item = attachments[index], id = Int64(9000 + index), size = PixelDimensions(width: item.width, height: item.height), kind = item.file.split { ".,".contains($0) }.map(String.init)
         func video(_ flags: TelegramMediaVideoFlags = []) -> TelegramMediaFileAttribute { .Video(duration: 4, size: size, flags: flags, preloadSize: nil, coverTime: nil, videoCodec: nil) }
         switch kind[0] {
         case "video": return file(id, "video/mp4", preview: image(id + 100, size), [video()])
         case "round": return file(id, "video/mp4", [video(.instantRoundVideo)])
         case "animation": return file(id, kind[1] == "gif" ? "image/gif" : "video/mp4", kind[1] == "gif" ? [.Animated, .ImageSize(size: size)] : [.Animated, video()])
-        case "sticker": return file(id, kind[1] == "tgs" ? "application/x-tgsticker" : "image/webp", [.FileName(fileName: item.file), .Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: size)])
+        case "sticker": return file(id, ["tgs": "application/x-tgsticker", "webm": "video/webm"][kind[1]] ?? "image/webp", [.FileName(fileName: item.file), .Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: size)])
         case "voice": return file(id, "audio/ogg", [.Audio(isVoice: true, duration: 2, title: nil, performer: nil, waveform: Data((0 ..< 63).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ $0 &* $0) }))])
         case "music": return file(id, "audio/mpeg", [.FileName(fileName: item.file), .Audio(isVoice: false, duration: 1, title: "Morning Tone", performer: "Alex Sample", waveform: nil)])
+        case "notes": return document(id, item.file, "text/plain")
+        case "panorama": return document(id, item.file, "image/png")
+        case "survey": return document(id, item.file, "application/zip")
         default:
             return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [image(id, size)], immediateThumbnailData: tiny, reference: nil, partialReference: nil, flags: [])
         }
     }
 
     private static func animate(_ transaction: Transaction) {
-        func sticker(_ id: Int64, _ space: Int32, _ attribute: TelegramMediaFileAttribute) -> TelegramMediaFile {
-            file(id, "application/x-tgsticker", space: space, [.FileName(fileName: "sticker.tgs"), attribute, .ImageSize(size: PixelDimensions(width: 512, height: 512))])
+        func sticker(_ id: Int64, _ space: Int32, _ attribute: TelegramMediaFileAttribute, type: String = "application/x-tgsticker") -> TelegramMediaFile {
+            file(id, type, space: space, [.FileName(fileName: "sticker.tgs"), attribute, .ImageSize(size: PixelDimensions(width: 512, height: 512))])
         }
-        for id in [emoji, emoji + 1] { transaction.storeMediaIfNotPresent(media: sticker(id, Namespaces.Media.CloudFile, .CustomEmoji(isPremium: false, isSingleColor: false, alt: "💎", packReference: nil))) }
+        for (id, type) in [(emoji, "application/x-tgsticker"), (emoji + 1, "application/x-tgsticker"), (emoji + 2, "video/webm")] {
+            transaction.storeMediaIfNotPresent(media: sticker(id, Namespaces.Media.CloudFile, .CustomEmoji(isPremium: false, isSingleColor: false, alt: "💎", packReference: nil), type: type))
+        }
         let pack = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudAnimatedEmoji, id: 0)
         let info = StickerPackCollectionInfo(id: pack, flags: [], accessHash: 0, title: "Emoji", shortName: "emoji", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 1, count: 1)
         let item = StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: thumbsUp), file: sticker(thumbsUp, Namespaces.Media.CloudFile, .Sticker(displayText: "👍", packReference: nil, maskData: nil)), indexKeys: [MemoryBuffer(data: Data("👍".utf8))])
         transaction.replaceItemCollections(namespace: pack.namespace, itemCollections: [(pack, info, [item])])
     }
 
-    private static func user(_ id: Int64, _ name: String, phone: String? = nil, username: String? = nil, online: Bool = false, photo: Int64? = nil) -> (peer: TelegramUser, online: Bool) {
-        let parts = name.split(separator: " ").map(String.init)
+    static func user(_ id: Int64, _ name: String, phone: String? = nil, username: String? = nil, online: Bool = false, photo: Int64? = nil) -> (peer: TelegramUser, online: Bool) {
+        let parts = name.split(separator: " ", maxSplits: 1).map(String.init)
         return (TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id)), accessHash: .personal(id), firstName: parts[0], lastName: parts[1], username: username,
                              phone: phone, photo: photo.map { [image($0, PixelDimensions(width: 160, height: 160))] } ?? [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil,
                              profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil), online)
@@ -98,7 +134,10 @@ enum ClientSample {
         let everybody = SelectivePrivacySettings.enableEveryone(disableFor: [:])
         let contacts = SelectivePrivacySettings.enableContacts(enableFor: [:], disableFor: [:], enableForPremium: false, enableForBots: false)
         let nobody = SelectivePrivacySettings.disableEveryone(enableFor: [:], enableForCloseFriends: false, enableForPremium: false, enableForBots: false)
-        return AccountPrivacySettings(presence: contacts, groupInvitations: everybody, voiceCalls: contacts, voiceCallsP2P: contacts, profilePhoto: everybody, forwards: everybody, phoneNumber: nobody, phoneDiscoveryEnabled: true,
+        func listed(_ indexes: Int...) -> [PeerId: SelectivePrivacyPeer] { Dictionary(uniqueKeysWithValues: indexes.map { (people[$0].peer.id, SelectivePrivacyPeer(peer: people[$0].peer, participantCount: nil)) }) }
+        let seen = SelectivePrivacySettings.enableContacts(enableFor: listed(4), disableFor: listed(1, 2), enableForPremium: false, enableForBots: false)
+        let invited = SelectivePrivacySettings.enableContacts(enableFor: listed(0), disableFor: [:], enableForPremium: true, enableForBots: false)
+        return AccountPrivacySettings(presence: seen, groupInvitations: invited, voiceCalls: contacts, voiceCallsP2P: contacts, profilePhoto: everybody, forwards: everybody, phoneNumber: nobody, phoneDiscoveryEnabled: true,
                                       voiceMessages: everybody, bio: everybody, birthday: contacts, giftsAutoSave: contacts, noPaidMessages: everybody, savedMusic: everybody, globalSettings: .default, accountRemovalTimeout: 47_347_200,
                                       messageAutoremoveTimeout: nil)
     }()
@@ -108,6 +147,7 @@ enum ClientSample {
         let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7)), title: "Design Review", photo: [], participantCount: 6, role: .member,
                                   membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: now - 900_000, version: 1)
         transaction.updatePeersInternal([own.peer, group, news] + people.map(\.peer)) { $1 }
+        transaction.updateCurrentPeerNotificationSettings(exceptions.settings)
         let members = CachedGroupParticipants(participants: [.creator(id: people[0].peer.id, rank: nil), .admin(id: people[2].peer.id, invitedBy: people[0].peer.id, invitedAt: now, rank: nil)]
             + ([own] + [people[1], people[3], people[4]]).map { .member(id: $0.peer.id, invitedBy: people[0].peer.id, invitedAt: now, rank: nil) }, version: 1)
         transaction.updatePeerCachedData(peerIds: [group.id, people[0].peer.id]) { id, _ -> CachedPeerData? in
@@ -116,6 +156,7 @@ enum ClientSample {
         }
         let presences = [own] + people
         transaction.updatePeerPresencesInternal(presences: Dictionary(uniqueKeysWithValues: presences.map { ($0.peer.id, TelegramUserPresence(status: $0.online ? .present(until: now + 86_400) : .recently(isHidden: false), lastActivity: now)) }), merge: { $1 })
+        transaction.replaceContactPeerIds(Set(people.map(\.peer.id)))
         transaction.replaceChatListHole(groupId: .root, index: MessageIndex(id: MessageId(peerId: PeerId(namespace: Namespaces.Peer.Empty, id: PeerId.Id._internalFromInt64Value(0)), namespace: Namespaces.Message.Cloud, id: 1), timestamp: Int32.max - 1), hole: nil)
         animate(transaction)
         var id: Int32 = 300
@@ -131,17 +172,22 @@ enum ClientSample {
             }
             for index in attachments.indices where attachments[index].talk == talk.peer {
                 id += 1
-                let item = attachments[index], author = item.author < 0 ? own.peer.id : people[item.author].peer.id
+                let item = attachments[index], author = item.author < 0 ? own.peer.id : people[item.author].peer.id, media = [attachment(index)]
                 stored.append(StoreMessage(id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil,
-                                           timestamp: now - item.minutes * 60, flags: item.author < 0 ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: item.text,
-                                           attributes: [], media: [attachment(index)]))
+                                           timestamp: now - item.minutes * 60, flags: item.author < 0 ? [] : [.Incoming], tags: ClientSampleChannels.tags(media), globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: item.text,
+                                           attributes: [], media: media))
             }
             if talk.peer == 100 { stored += detailed(group: peer, now: now, before: stored.count) }
-            let _ = transaction.addMessages(stored, location: .UpperHistoryBlock)
-            transaction.closeHistoryRange(peerId: peer, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1)
-            transaction.updatePeerChatListInclusion(peer, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
-            transaction.resetIncomingReadStates([peer: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: id - talk.unread, maxOutgoingReadId: id, maxKnownId: id, count: talk.unread, markedUnread: false)]])
+            keep(stored, in: peer, last: id, unread: talk.unread, transaction)
         }
+        ClientSampleChannels.fill(transaction, now: now)
+    }
+
+    static func keep(_ stored: [StoreMessage], in peer: PeerId, last id: Int32, unread: Int32 = 0, _ transaction: Transaction) {
+        let _ = transaction.addMessages(stored, location: .UpperHistoryBlock)
+        transaction.closeHistoryRange(peerId: peer, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1)
+        transaction.updatePeerChatListInclusion(peer, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+        transaction.resetIncomingReadStates([peer: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: id - unread, maxOutgoingReadId: id, maxKnownId: id, count: unread, markedUnread: false)]])
     }
 
     private static func detailed(group: PeerId, now: Int32, before: Int) -> [StoreMessage] {
@@ -156,7 +202,7 @@ enum ClientSample {
             let source = forward.map { StoreMessageForwardInfo(authorId: $0.id, sourceId: $0.id, sourceMessageId: nil, date: now - 90_000, authorSignature: nil, psaType: nil, flags: []) }
             let media: [Media] = action.map { [TelegramMediaAction(action: $0)] } ?? [], flags: StoreMessageFlags = author < 0 ? [] : [.Incoming]
             let writer: PeerId = author < 0 ? own.peer.id : people[author].peer.id, place = MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: id)
-            return StoreMessage(id: place, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - minutes * 60, flags: flags, tags: [], globalTags: [], localTags: [],
+            return StoreMessage(id: place, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - minutes * 60, flags: flags, tags: ClientSampleChannels.tags(media, attributes), globalTags: [], localTags: [],
                                 forwardInfo: source, authorId: writer, text: text, attributes: attributes, media: media)
         }
         let topics = ["Spacing on the login page", "The badge colour", "Icons for the menu", "Contrast at night", "The empty search", "Wording of the error"]
@@ -172,7 +218,7 @@ enum ClientSample {
             message(203, 3, 290, "Rounded corners are final now\nDoes that include the sheets?", [("Rounded corners are final now", .BlockQuote(isCollapsed: false))], reply: 202),
             message(204, -1, 285, "They do. Same line of code:\nlet radius = 14", [("let radius = 14", .Pre(language: "swift"))], reply: 203, edited: true),
             message(205, 2, 200, "New layouts are out for every size", forward: news),
-            message(207, 1, 198, "Diamonds 💎 and a duck 🦆 move inside the text", [("💎", .CustomEmoji(stickerPack: nil, fileId: emoji)), ("🦆", .CustomEmoji(stickerPack: nil, fileId: emoji + 1))]),
+            message(207, 1, 198, "Diamonds 💎, a duck 🦆 and a video 🎬 move inside the text", [("💎", .CustomEmoji(stickerPack: nil, fileId: emoji)), ("🦆", .CustomEmoji(stickerPack: nil, fileId: emoji + 1)), ("🎬", .CustomEmoji(stickerPack: nil, fileId: emoji + 2))]),
             message(206, 2, 199, "", reply: 205, action: .pinnedMessageUpdated),
         ]
         return older + recent
@@ -197,14 +243,17 @@ enum ClientSample {
     }
 
     static func adopt(_ account: UnauthorizedAccount, _ session: ClientSession, samples: URL) -> Signal<Void, NoError> {
+        self.samples = samples
         var files = extras
-        for index in attachments.indices where !attachments[index].file.hasPrefix("blurred") {
+        for index in attachments.indices where !remote.contains(where: attachments[index].file.hasPrefix) {
             files.append((Int64(9000 + index), attachments[index].file))
             if attachments[index].file.hasPrefix("video") { files.append((Int64(9100 + index), "video.jpg")) }
         }
+        files += ClientSampleChannels.files
         for (id, file) in files {
-            if let data = try? Data(contentsOf: samples.appendingPathComponent(file)) { account.postbox.mediaBox.storeResourceData(LocalFileMediaResource(fileId: id).id, data: data, synchronous: true) }
+            if let data = sample(file) { account.postbox.mediaBox.storeResourceData(LocalFileMediaResource(fileId: id).id, data: data, synchronous: true) }
         }
+        let _ = updateProxySettingsInteractively(accountManager: session.manager) { _ in proxySettings }.start()
         return session.adopt(account, as: own.peer.id, fill)
     }
 }

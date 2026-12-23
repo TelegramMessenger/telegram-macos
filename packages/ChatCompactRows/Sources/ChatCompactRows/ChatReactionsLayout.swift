@@ -207,7 +207,7 @@ public final class ChatReactionsLayout {
                     switch id.text {
                     case "filter": self?.action(tag, false)
                     case "rename":
-                        ChatNavigationHooks.shared.showEditTagLabelObserved(context, tag, label, context.window, analyticsContext: origin, entry: .reactionMenu)
+                        ChatNavigationHooks.shared.showEditTagLabelObserved(context, tag, label, analyticsContext: origin, entry: .reactionMenu)
                     case "remove": self?.action(tag, true)
                     default: break
                     }

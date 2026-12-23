@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import Colors
 import TelegramCore
 import TelegramTheme
@@ -11,7 +12,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     private static let horizontalInset: CGFloat = 30
     static let contentTabsInset: CGFloat = 12
     static let tabsHeight: CGFloat = 40
-    private static var contentCornerRadius: CGFloat { CGFloat(LoomSkinHost.tokens["profileCardRadius"] ?? 20) }
+    static var contentCornerRadius: CGFloat { CGFloat(LoomSkinHost.tokens["profileCardRadius"] ?? 20) }
     private let showsTabs: Bool
     private let library: PeerMediaTabState
     private weak var host: LoomSectionsBar?
@@ -19,7 +20,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     var selectProfileTab: ((Int) -> Void)?
     var setMainTab: ((Int) -> Void)?
     var positionChanged: (() -> Void)?
-    var scrollPage: ((NSEvent) -> Bool)?
+    var scrollPage: ((PlatformInputEvent) -> Bool)?
     var profileAppearance: PeerInfoCardAppearance? {
         didSet {
             facts.tint = profileAppearance.map { String(PeerInfoLoomRowsItem.hex($0.fill).prefix(7)) }
@@ -30,10 +31,10 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     var directoryId: Int?
     private let isProfileIntended: Bool
     var drawsOutsideBar: Bool { isProfileIntended }
-    private weak var sectionsContainer: NSView?
+    private weak var sectionsContainer: LoomView?
     private var appliedPosition: CGFloat?
 
-    var attachedPageViews: [NSView] { sectionsContainer?.subviews.filter { !$0.isHidden } ?? [] }
+    var attachedPageViews: [LoomHost] { sectionsContainer?.childHosts.filter { !$0.isHidden } ?? [] }
 
     var headerOverflow: CGFloat? {
         didSet {
@@ -131,7 +132,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
 
     private func publish() { library.publish(facts) }
 
-    func barScrollWheel(_ event: NSEvent) -> Bool { scrollPage?(event) == true }
+    func barScrollWheel(_ event: PlatformInputEvent) -> Bool { scrollPage?(event) == true }
 
     private var backingScaleFactor: CGFloat { host?.view.backingScaleFactor ?? System.backingScale }
 

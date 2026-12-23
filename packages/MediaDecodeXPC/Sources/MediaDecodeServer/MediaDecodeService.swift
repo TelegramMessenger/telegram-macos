@@ -1,7 +1,4 @@
 import Foundation
-import CoreVideo
-import CoreMedia
-import IOSurface
 import Darwin
 import MediaDecodeXPC
 import MediaDecodeFFmpeg

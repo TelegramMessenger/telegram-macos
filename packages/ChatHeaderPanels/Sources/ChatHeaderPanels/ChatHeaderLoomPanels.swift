@@ -1,5 +1,5 @@
 import ChatCore
-import Cocoa
+import Foundation; import LoomAppKit
 import InAppSettings
 import InputDataUI
 import Localization
@@ -14,11 +14,8 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
-final class HeaderMediaSlot: LoomHostedLayer {
-    let layer: CALayer = SimpleLayer()
+final class HeaderMediaSlot: LoomHostedArtwork {
     private(set) var content: LoomHostedLayer?
-    private var playable = false
-    var playsMedia: Bool { true }
 
     func replace(_ next: LoomHostedLayer?, animated: Bool) {
         guard next !== content else { return }
@@ -29,17 +26,14 @@ final class HeaderMediaSlot: LoomHostedLayer {
         content = next
         if let next {
             layer.addSublayer(next.layer)
-            next.setPlayable(playable)
+            next.setPlayable(isPlayable)
         }
     }
 
-    func setPlayable(_ playable: Bool) {
-        self.playable = playable
-        content?.setPlayable(playable)
-    }
+    override func playbackChanged() { content?.setPlayable(isPlayable) }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        content?.update(element, size: size, scale: scale, space: space, theme: theme)
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+        content?.update(element, size: size, scale: scale, space: colorSpace, theme: theme)
     }
 }
 
@@ -52,7 +46,7 @@ class ChatHeaderLoomPanelView {
     let images: LoomImageSource?
     private var language = ObjectIdentifier(appCurrentLanguage)
     private(set) var layoutMotion = ChatHeaderLoomMotion.none
-    private(set) var layoutSize: NSSize
+    private(set) var layoutSize: CGSize
 
     class func makeImages(_ chatInteraction: ChatInteraction) -> LoomImageSource? {
         usesNamedImages ? ChatHeaderClusterImages() : nil
@@ -63,7 +57,7 @@ class ChatHeaderLoomPanelView {
     private(set) weak var document: ChatHeaderDocumentView?
     private(set) var documentKey: String = ""
 
-    required init(_ chatInteraction: ChatInteraction, state: ChatHeaderState, size: NSSize, document: ChatHeaderDocumentView, documentKey: String? = nil) {
+    required init(_ chatInteraction: ChatInteraction, state: ChatHeaderState, size: CGSize, document: ChatHeaderDocumentView, documentKey: String? = nil) {
         self.chatInteraction = chatInteraction
         self.headerState = state
         self.images = type(of: self).makeImages(chatInteraction)
@@ -137,7 +131,7 @@ class ChatHeaderLoomPanelView {
     func capture(_ id: String, relativeTo parent: String) -> Value {
         let prefix = documentKey.isEmpty ? "" : documentKey + "|"
         guard let view = loomScreen?.view, let child = view.element(id: prefix + id), let anchor = view.element(id: prefix + parent),
-              let layer = child.renderObject as? CALayer else { return .null }
+              let layer = (child.renderObject as? LoomHostLayer)?.appKitLayer else { return .null }
         let rect = view.rect(of: child), origin = view.rect(of: anchor).origin
         return .record(["x": .double(rect.minX - origin.x), "y": .double(rect.minY - origin.y),
             "width": .double(rect.width), "height": .double(rect.height), "opacity": .double(Double(layer.presentation()?.opacity ?? layer.opacity))])
@@ -145,7 +139,7 @@ class ChatHeaderLoomPanelView {
 
     var tappedElementId: String?
 
-    var menuAnchor: NSView? {
+    var menuAnchor: PlatformHost? {
         guard let document else { return nil }
         if let tappedElementId, let anchor = document.anchor(for: tappedElementId, slot: ChatHeaderDocumentView.menuSlot(documentKey)) {
             return anchor
@@ -167,9 +161,9 @@ class ChatHeaderLoomPanelView {
         if let event = loomScreen?.view.menuEvent {
             return event
         }
-        let window = menuAnchor?.window
+        let window = menuAnchor?.hostWindow
         guard let window else { return nil }
-        return Platform.current.input.pressEvent(in: window, at: window.mouseLocationOutsideOfEventStream)
+        return Platform.current.input.pressEvent(in: window, at: window.pointerLocation)
     }
 
     func update(with state: ChatHeaderState, animated: Bool) {
@@ -185,12 +179,12 @@ class ChatHeaderLoomPanelView {
 
     func measure(_ width: CGFloat) {}
 
-    func sizeRecord(_ size: NSSize) -> Value? {
+    func sizeRecord(_ size: CGSize) -> Value? {
         nil
     }
 
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        layoutSize = NSMakeSize(max(0, size.width), max(0, size.height))
+    func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
+        layoutSize = CGSize(width: max(0, size.width), height: max(0, size.height))
         layoutMotion = ChatHeaderLoomMotion(transition)
         if let value = sizeRecord(layoutSize) {
             push(value)
@@ -223,7 +217,7 @@ public enum ChatHeaderLoomPanels {
         }
     }
 
-    static func make<Panel: ChatHeaderLoomPanelView>(_ type: Panel.Type, _ chatInteraction: ChatInteraction, environment: LoomUIEnvironment? = nil, size: NSSize = .zero, document: ChatHeaderDocumentView?, key: String? = nil) -> Panel? {
+    static func make<Panel: ChatHeaderLoomPanelView>(_ type: Panel.Type, _ chatInteraction: ChatInteraction, environment: LoomUIEnvironment? = nil, size: CGSize = .zero, document: ChatHeaderDocumentView?, key: String? = nil) -> Panel? {
         guard let document, (environment ?? self.environment(chatInteraction)) != nil else { return nil }
         return type.init(chatInteraction, state: .init(main: .none), size: size, document: document, documentKey: key)
     }
@@ -243,25 +237,12 @@ public enum ChatHeaderLoomPanels {
     }
 }
 
-struct ChatHeaderLoomMotion: Equatable {
-    let duration: Double
-    let curve: String
-    static let none = ChatHeaderLoomMotion(duration: 0, curve: "easeOut")
-
-    init(duration: Double, curve: String) {
-        self.duration = duration
-        self.curve = curve
-    }
-
+extension ChatHeaderLoomMotion {
     init(_ transition: ContainedViewLayoutTransition) {
         switch transition {
         case .immediate: self = .none
-        case let .animated(duration, curve): self.init(duration: duration, curve: Self.curve(curve))
+        case let .animated(duration, curve): self.init(duration: duration, curve: curve == .spring ? "easeInOut" : curve.loomMotionCurve)
         }
-    }
-
-    static func curve(_ curve: CAMediaTimingFunctionName) -> String {
-        curve == .spring ? "easeInOut" : curve.loomMotionCurve
     }
 }
 
@@ -333,7 +314,7 @@ final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
         _ = document?.screen.view.runtime.handle("groupCallModel", [.string(documentKey), .record(facts), .bool(animated)])
     }
 
-    override func sizeRecord(_ size: NSSize) -> Value? {
+    override func sizeRecord(_ size: CGSize) -> Value? {
         guard let facts else { return nil }
         let scale = Value.double(Double(System.backingScale))
         return .record(facts.merging(["layoutWidth": .double(Double(size.width)), "textBackingScale": scale, "backingScale": scale]))
@@ -342,7 +323,7 @@ final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
     override func initialRecord(_ state: ChatHeaderState) -> Value { sizeRecord(layoutSize) ?? .null }
     override func stateRecord() -> Value { sizeRecord(layoutSize) ?? .null }
 
-    override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+    override func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
         _ = document?.screen.view.runtime.handle("groupCallLayout", [.string(documentKey)])
         super.updateLayout(size: size, transition: transition)
     }
@@ -361,15 +342,15 @@ final class ChatHeaderActionsLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.actions" }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        record(state, chatInteraction: chatInteraction, size: NSSize(width: 380, height: 36))
+        record(state, chatInteraction: chatInteraction, size: CGSize(width: 380, height: 36))
     }
 
-    override func sizeRecord(_ size: NSSize) -> Value? {
+    override func sizeRecord(_ size: CGSize) -> Value? {
         guard case .shareInfo = headerState.main else { return nil }
         return Self.record(headerState, chatInteraction: chatInteraction, size: size)
     }
 
-    private static func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction, size: NSSize) -> Value {
+    private static func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction, size: CGSize) -> Value {
         var fields: [String: Value] = ["dismissIcon": ChatHeaderLoomPanels.dismissIcon]
         switch state.main {
         case let .addContact(canBlock, autoArchived):
@@ -423,9 +404,9 @@ final class ChatHeaderActionsLoomView: ChatHeaderLoomPanelView {
 final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.translate" }
 
-    private var resize: (size: NSSize, motion: ChatHeaderLoomMotion)?
+    private var resize: (size: CGSize, motion: ChatHeaderLoomMotion)?
 
-    static func resizeMotion(previous: (size: NSSize, motion: ChatHeaderLoomMotion)?, size: NSSize, layout: ChatHeaderLoomMotion) -> ChatHeaderLoomMotion {
+    static func resizeMotion(previous: (size: CGSize, motion: ChatHeaderLoomMotion)?, size: CGSize, layout: ChatHeaderLoomMotion) -> ChatHeaderLoomMotion {
         previous?.size == size ? previous!.motion : layout
     }
 
@@ -459,7 +440,7 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
         currentRecord(layoutSize)
     }
 
-    private func currentRecord(_ size: NSSize, motion: ChatHeaderLoomMotion? = nil) -> Value {
+    private func currentRecord(_ size: CGSize, motion: ChatHeaderLoomMotion? = nil) -> Value {
         let resize = motion ?? layoutMotion
         self.resize = (size, resize)
         return Self.record(headerState, height: size.height > 0 ? size.height : 36, width: size.width, resize: resize)
@@ -470,7 +451,7 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
         super.update(with: state, animated: animated)
     }
 
-    override func sizeRecord(_ size: NSSize) -> Value? {
+    override func sizeRecord(_ size: CGSize) -> Value? {
         currentRecord(size, motion: Self.resizeMotion(previous: resize, size: size, layout: layoutMotion))
     }
 
@@ -626,15 +607,15 @@ final class HeaderInputSlot: ChatHeaderLoomPanelView {
 }
 
 public final class ChatHeaderClusterImages: LoomImageSource {
-    var deferred: (name: String, load: (CGSize, CGFloat) -> Signal<CGImage?, NoError>)?
+    var deferred: (name: String, load: (CGSize, CGFloat) -> Signal<LoomPixelImage?, NoError>)?
     public static let prefix = "chatHeaderCluster:"
-    private var images: [String: CGImage] = [:]
-    private var current: [String: (image: CGImage, name: String)] = [:]
+    private var images: [String: LoomPixelImage] = [:]
+    private var current: [String: (image: LoomPixelImage, name: String)] = [:]
     private var revision = 0
 
     public init() {}
 
-    public func name(_ id: String, image: CGImage?) -> String {
+    public func name(_ id: String, image: LoomPixelImage?) -> String {
         guard let image else { return "" }
         if let existing = current[id] {
             if existing.image === image { return existing.name }
@@ -649,7 +630,7 @@ public final class ChatHeaderClusterImages: LoomImageSource {
 
     public func handles(_ name: String) -> Bool { name.hasPrefix(ChatHeaderClusterImages.prefix) }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if let deferred, name == deferred.name {
             let request = (deferred.load(size, scale) |> deliverOnMainQueue).start(next: { update($0, false) })
             return LoomImageRequest { request.dispose() }
@@ -690,7 +671,7 @@ final class ChatHeaderBackLoomView: ChatHeaderLoomPanelView {
 }
 
 extension ChatHeaderLoomPanelView {
-    func asset(_ key: String, _ image: CGImage?, _ label: String? = nil) -> Value {
+    func asset(_ key: String, _ image: LoomPixelImage?, _ label: String? = nil) -> Value {
         let name = (images as? ChatHeaderClusterImages)?.name(key, image: image) ?? ""
         let size = image?.backingSize ?? .zero
         return .record(["icon": .string(name), "w": .double(Double(size.width)), "h": .double(Double(size.height)), "label": label.map(Value.string) ?? .null])

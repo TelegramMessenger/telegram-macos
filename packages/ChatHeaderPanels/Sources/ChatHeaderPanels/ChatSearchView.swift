@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ColorPalette
 import Strings
 import ChatCore
@@ -16,7 +16,7 @@ enum TokenSearchState : Equatable {
     case emojiTag(tag: EmojiTag)
 }
 
-final class ChatSearchView: NSObject {
+final class ChatSearchView {
     private static let editorPolicy = (try? LoomScreenSource.bundled(id: "chat.header.search-editor-policy", bundle: ChatCoreBundle.bundle).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
 
     let field: LoomSearchField
@@ -36,7 +36,6 @@ final class ChatSearchView: NSObject {
     }
     var state: SearchFieldState { field.state == .focus ? .Focus : .None }
     var query: String { field.query }
-    var window: NSWindow? { field.window }
     var isLoading: Bool { get { field.isLoading } set { field.isLoading = newValue } }
     var placeholderTextInset: CGFloat { startTextInset + tokensWidth }
 
@@ -45,9 +44,8 @@ final class ChatSearchView: NSObject {
         return field.makeLoomPresentation(document: document)
     }()
 
-    init(frame: NSRect) {
+    init(frame: CGRect) {
         field = LoomSearchField(frame: frame, style: .init(presentation.search), editorOnly: true)
-        super.init()
         field.installEditorPolicy(Self.editorPolicy)
         field.clearAccessibilityLabel = localizedString("VoiceOver.Search.Clear")
         field.onWindowDeparture = { [weak self] in self?.removeHandlers() }
@@ -61,8 +59,8 @@ final class ChatSearchView: NSObject {
         field.onText = { [weak self] text in
             guard let self else { return }
             self.searchInteractions?.textModified(SearchState(state: self.state, request: text, responder: self.field.isResponder))
-            if self.state == .Focus, self.query.isEmpty, let window = self.window, window.firstResponder !== self.field.textInput {
-                window.makeFirstResponder(self.field.textInput)
+            if self.state == .Focus, self.query.isEmpty, let window = self.field.window, window.firstResponder !== self.field.textInput {
+                _ = window.makeFirstResponder(self.field.textInput)
             }
             if self.searchPolicy("fieldTracksSender", [.string(self.tokenMode), .bool(self.fromToken.complete)])?.isTruthy == true {
                 self.tokenState = .from(query: self.query, complete: false)
@@ -74,10 +72,10 @@ final class ChatSearchView: NSObject {
             self.searchInteractions?.responderModified(SearchState(state: self.state, request: self.query, responder: responder))
             if responder { self.installHandlers() } else { self.removeHandlers() }
         }
-        field.onCommand = { [weak self] selector in
+        field.onEditCommand = { [weak self] edit in
             guard let self else { return false }
-            if selector == #selector(NSResponder.cancelOperation(_:)) { return self.escape() }
-            guard selector == #selector(NSResponder.deleteBackward(_:)) else { return false }
+            if edit == .cancel { return self.escape() }
+            guard edit == .deleteBackward else { return false }
             let command = self.searchPolicy("fieldCommand", [.bool(true), .string(self.query), .string(self.tokenMode)])?.asString
             if command == "cancel" { self.cancelSearch() }
             return command == "cancel" || command == "swallow"
@@ -97,19 +95,19 @@ final class ChatSearchView: NSObject {
     }
 
     private func installHandlers() {
-        guard let window = window as? Window else { return }
+        guard let window = field.window as? Window else { return }
         removeHandlers()
         handlersWindow = window
-        window.set(escape: { [weak self] _ in self?.escape() == true ? .invoked : .rejected }, with: self, priority: .modal)
-        window.set(handler: { [weak self] _ in self?.state == .Focus ? .invokeNext : .rejected }, with: self, for: .RightArrow, priority: .modal)
-        window.set(handler: { [weak self] _ in self?.state == .Focus ? .invokeNext : .rejected }, with: self, for: .LeftArrow, priority: .modal)
-        window.set(responder: { [weak self] in self?.field.textInput }, with: self, priority: .modal)
+        window.set(escape: { [weak self] _ in self?.escape() == true ? .invoked : .rejected }, with: field, priority: .modal)
+        window.set(handler: { [weak self] _ in self?.state == .Focus ? .invokeNext : .rejected }, with: field, for: .RightArrow, priority: .modal)
+        window.set(handler: { [weak self] _ in self?.state == .Focus ? .invokeNext : .rejected }, with: field, for: .LeftArrow, priority: .modal)
+        window.set(responder: { [weak self] in self?.field.textInput }, with: field, priority: .modal)
     }
 
     private func removeHandlers() {
         guard let window = handlersWindow else { return }
-        window.removeAllHandlers(for: self)
-        window.removeObserver(for: self)
+        window.removeAllHandlers(for: field)
+        window.removeObserver(for: field)
         handlersWindow = nil
     }
 

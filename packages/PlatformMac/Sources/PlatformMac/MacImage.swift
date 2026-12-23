@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import PlatformServices
 
 private final class MacImage: PlatformImageStorage {
@@ -23,6 +24,46 @@ private final class MacImage: PlatformImageStorage {
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return (context.makeImage()?.dataProvider?.data).map { PlatformPixels(premultipliedRGBA: $0 as Data, colorSpace: portable) }
+    }
+}
+
+public extension MacPlatform {
+    static func rasterRows(of image: CGImage, in rect: CGRect, width: Int, height: Int, channels: Int, scale: CGFloat = 1, space: CGColorSpace, alpha: CGImageAlphaInfo) -> [UInt8]? {
+        let row = width.multipliedReportingOverflow(by: channels)
+        guard width > 0, height > 0, (channels == 1 || channels == 4), scale.isFinite, scale > 0, !row.overflow,
+              !row.partialValue.multipliedReportingOverflow(by: height).overflow else { return nil }
+        let rowLength = row.partialValue
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: rowLength, space: space, bitmapInfo: alpha.rawValue), context.height == height else {
+            return nil
+        }
+        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        context.scaleBy(x: scale, y: scale)
+        context.draw(image, in: rect)
+        let rowBytes = context.bytesPerRow
+        let count = rowBytes.multipliedReportingOverflow(by: height)
+        guard let data = context.data, rowBytes >= rowLength, !count.overflow else { return nil }
+        let source = [UInt8](Data(bytes: data, count: count.partialValue))
+        if rowBytes == rowLength {
+            return source
+        }
+        var packed = [UInt8](repeating: 0, count: rowLength * height)
+        for row in 0 ..< height {
+            packed[row * rowLength ..< (row + 1) * rowLength] = source[row * rowBytes ..< row * rowBytes + rowLength]
+        }
+        return packed
+    }
+
+    static var compressJPEG: ((CGImage, Int32) -> Data?)?
+
+    func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
+        guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
+        let image = nativeImage as! CGImage
+        if let result = MacPlatform.compressJPEG?(image, Int32(quality * 100.0)) { return result }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
+        guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
+        return data as Data
     }
 }
 

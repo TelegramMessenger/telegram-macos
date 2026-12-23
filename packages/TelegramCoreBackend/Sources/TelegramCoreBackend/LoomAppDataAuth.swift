@@ -136,7 +136,7 @@ public struct LoomAppDataAuthHooks {
     }
 }
 
-public final class LoomAppDataAuthBackend: NSObject, LoomAppDataBackend, LoomScreenLibrary {
+public final class LoomAppDataAuthBackend: LoomAppDataBackend, LoomScreenLibrary {
     private static let languageKey = "Login.ContinueOnLanguage"
 
     public struct PasskeyChallengeData: Equatable {
@@ -324,7 +324,6 @@ public final class LoomAppDataAuthBackend: NSObject, LoomAppDataBackend, LoomScr
         for step in ["phone", "code", "password", "email", "emailSetup", "word", "awaitingReset", "signup", "qr"] {
             stepStates[step] = ValuePromise<Value>(.record(["ready": .bool(false)]), ignoreRepeated: true)
         }
-        super.init()
         hooks.phone.onChange { [weak self] in self?.publishPhoneStep() }
         hooks.phone.onSubmit { [weak self] number in self?.publishPrompt("confirmPhone", value: number) }
         publishShellState()

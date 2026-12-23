@@ -1,9 +1,27 @@
 import XCTest
 import InputDataUI
 import LoomCore
+import LoomUI
 @testable import GalleryUI
 
 final class GalleryLoomScreensTests: XCTestCase {
+    func testChromeImagesLoadOnlyTheRequestedArtwork() throws {
+        let pixel = try XCTUnwrap(LoomBitmap.image([0, 0, 0, 255], width: 1, height: 1, bytesPerRow: 4, space: LoomRasterSpace.sRGB))
+        var loads = 0
+        let images = GalleryChromeImages(["play": { loads += 1; return pixel }])
+        XCTAssertTrue(images.handles("play"))
+        XCTAssertFalse(images.handles("missing"))
+        XCTAssertNil(images.loadImage("missing", size: .zero, scale: 1) { _, _ in XCTFail() })
+        XCTAssertEqual(loads, 0)
+        var received: LoomPixelImage?
+        XCTAssertNil(images.loadImage("play", size: .zero, scale: 2) { image, animated in
+            received = image
+            XCTAssertFalse(animated)
+        })
+        XCTAssertTrue(received === pixel)
+        XCTAssertEqual(loads, 1)
+    }
+
     func testThumbnailReuseRequiresTheSameObjectsInTheSameOrder() {
         let first = NSMutableString(string: "first")
         let second = NSMutableString(string: "second")

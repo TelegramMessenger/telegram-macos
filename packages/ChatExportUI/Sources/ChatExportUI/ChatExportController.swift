@@ -22,67 +22,68 @@ func sizeLimitBytes(_ mb: Int32) -> Int64 {
 
 // MARK: - Export session (single run, multicast progress)
 
-final class ChatExportSession {
+final class ExportSession {
     let context: any AccountContextProtocol
-    let peerTitle: String
-    let downloadsMedia: Bool
-
-    private let statePipe = ValuePipe<ChatExportUpdate>()
-    private let lastState = Atomic<ChatExportUpdate?>(value: nil)
-    private let disposable = MetaDisposable()
-    fileprivate let banner = MetaDisposable()
-    private let finishedFlag = Atomic<Bool>(value: false)
-
     let passwordBox: ExportPasswordBox?
 
-    var onFinished: ((URL?) -> Void)?
-    var onEncryptedExport: ((URL) -> Void)?
+    private(set) var state: ExportState
+    private let takeoutId: Int64?
+    private weak var navigation: LoomNavigationHost?
+    private let statePipe = ValuePipe<Void>()
+    private let disposable = MetaDisposable()
+    fileprivate let banner = MetaDisposable()
 
-    init(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, password: String? = nil) {
+    init(context: any AccountContextProtocol, state: ExportState, navigation: LoomNavigationHost, password: String?, takeoutId: Int64?, updates: Signal<ExportUpdate, NoError>) {
         self.context = context
-        self.peerTitle = peerTitle
-        self.downloadsMedia = !settings.mediaTypes.isEmpty
-        self.passwordBox = settings.encrypted ? password.map { ExportPasswordBox(password: $0) } : nil
-        disposable.set((exportChatToHtml(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, password: settings.encrypted ? password : nil) |> deliverOnMainQueue).start(next: { [weak self] update in
+        self.state = state
+        self.navigation = navigation
+        self.passwordBox = password.map { ExportPasswordBox(password: $0) }
+        self.takeoutId = takeoutId
+        disposable.set((updates |> deliverOnMainQueue).start(next: { [weak self] update in
             guard let self = self else {
                 return
             }
-            _ = self.lastState.swap(update)
-            self.statePipe.putNext(update)
-            switch update {
-            case let .completed(url, encrypted):
-                if encrypted {
-                    self.onEncryptedExport?(url)
-                }
-                self.finish(url)
-            case let .failed(reason):
-                LoomAppUI.toast(reason, for: context.window)
-                self.finish(nil)
-            default:
-                break
-            }
+            let effects = self.state.apply(update)
+            self.statePipe.putNext(())
+            effects.forEach(self.perform)
         }))
     }
 
-    var updates: Signal<ChatExportUpdate, NoError> {
+    var changes: Signal<Void, NoError> {
         return statePipe.signal()
     }
 
-    var current: ChatExportUpdate? {
-        return lastState.with { $0 }
-    }
-
-    private func finish(_ url: URL?) {
-        if finishedFlag.swap(true) {
-            return
-        }
-        disposable.dispose()
-        onFinished?(url)
-        runningExport.release(self)
-    }
-
     func cancel() {
-        finish(nil)
+        state.cancel().forEach(perform)
+    }
+
+    func reveal() {
+        if let url = state.result {
+            perform(.reveal(url))
+        }
+    }
+
+    private func perform(_ effect: ExportEffect) {
+        switch effect {
+        case let .finish(success):
+            disposable.dispose()
+            if takeoutId != nil {
+                finishTakeoutSession(context: context, success: success)
+            }
+            runningExport.release(self)
+        case let .showPassword(url):
+            if let box = passwordBox, let ready = encryptedExportReady(context: context, box: box, folderURL: url) {
+                LoomScreens.present(ready, for: context.window)
+            }
+        case .hideBanner:
+            navigation?.hideHeader(.additional)
+        case let .reveal(url):
+            Platform.current.workspace.activateFileViewerSelecting([url])
+        case .reportCompleted:
+            exportNotice("completed", context: context)
+        case let .reportFailure(failure):
+            exportNotice("failed", [failure.value], context: context)
+        }
     }
 
     deinit {
@@ -91,78 +92,113 @@ final class ChatExportSession {
     }
 }
 
+extension ExportFailure {
+    var value: Value {
+        .record(["kind": .string(kind.rawValue), "detail": detail.map(Value.string) ?? .null, "required": required.map { .int(Int($0)) } ?? .null, "available": available.map { .int(Int($0)) } ?? .null])
+    }
+}
+
+extension ExportState {
+    func value(password: String? = nil) -> Value {
+        var state: [String: Value] = ["downloadsMedia": .bool(downloadsMedia), "secret": password.map(Value.string) ?? .null]
+        if case let .chat(title) = kind {
+            state["peerTitle"] = .string(title)
+        }
+        switch update {
+        case let .progress(progress):
+            state["phase"] = "progress"
+            state["stage"] = progress.stage.map { .string($0.rawValue) } ?? .null
+            state["chatIndex"] = .int(progress.chatIndex)
+            state["chatCount"] = .int(progress.chatCount)
+            state["peerId"] = progress.peerId.map { .string(String($0)) } ?? .null
+            state["processed"] = .int(progress.processed)
+            state["total"] = .int(progress.total)
+            state["media"] = progress.media.map { .record(["name": .string($0.name), "fraction": .double(Double($0.progress))]) } ?? .null
+            state["failed"] = failedValue(progress.failedChats)
+        case let .encrypting(fraction):
+            state["phase"] = "encrypting"
+            state["fraction"] = .double(Double(fraction))
+        case let .completed(_, failedChats, _):
+            state["phase"] = "completed"
+            state["failed"] = failedValue(failedChats)
+        case let .failed(failure):
+            state["phase"] = "failed"
+            state["failure"] = failure.value
+        case nil:
+            state["phase"] = "preparing"
+        }
+        return .record(LoomRecord(state))
+    }
+
+    private func failedValue(_ chats: [ExportFailedChat]) -> Value {
+        .list(chats.map { .record(["peerId": .string(String($0.peerId)), "reason": $0.reason.value]) })
+    }
+}
+
+private func exportNotice(_ event: String, _ arguments: [Value] = [], context: any AccountContextProtocol) {
+    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
+    LoomScreens.notice(.bundled(id: "export.account.notice", bundle: .module), environment: environment, account: context, event: event, arguments: arguments, for: context.window)
+}
+
 func exportBannerAction(_ session: AnyObject, present: @escaping (AnyObject) -> Void) -> (String, [Value]) -> Void {
     return { event, _ in
         if event == "showProgress" { present(session) }
     }
 }
 
-private func presentExportHeader(on navigation: LoomNavigationHost, context: any AccountContextProtocol, session: AnyObject, bannerUpdates: MetaDisposable, current: Value, updates: Signal<Value, NoError>) {
+private func presentExportHeader(on navigation: LoomNavigationHost, session: ExportSession) {
+    let context = session.context
     guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-          let screen = LoomEmbeddedScreen(.bundled(id: "export.banner", bundle: .module), environment: environment, account: context, frame: navigation.view.bounds, state: ["accountExport": .bool(session is FullExportSession), "data": current]),
+          let screen = LoomEmbeddedScreen(.bundled(id: "export.banner", bundle: .module), environment: environment, account: context, frame: navigation.view.bounds, state: ["accountExport": .bool(session.state.kind == .account), "data": session.state.value()]),
           let banner = screen.view.element(id: "banner") else { return }
     screen.onEvent = exportBannerAction(session) { _ = presentRunningExport($0) }
-    bannerUpdates.set((updates |> deliverOnMainQueue).start(next: { [weak screen] in screen?.view.runtime.set("data", $0) }))
+    session.banner.set((session.changes |> deliverOnMainQueue).start(next: { [weak screen, weak session] in
+        guard let session else { return }
+        screen?.view.runtime.set("data", session.state.value())
+    }))
     let height = screen.view.rect(of: banner).height
     navigation.headerOwners[.additional] = screen
     navigation.showHeader(.additional, view: screen.view, height: height)
 }
 
-
 // MARK: - Start / banner presentation
 
-public func startChatExport(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings) {
-    if presentRunningExport() {
+private func startExport(context: any AccountContextProtocol, state: ExportState, encrypted: Bool, takeoutId: Int64? = nil, updates: (String?) -> Signal<ExportUpdate, NoError>) {
+    let isRunning = presentRunningExport()
+    let password = encrypted && !isRunning ? makeExportPassword() : nil
+    if isRunning || (encrypted && password == nil) {
+        if takeoutId != nil {
+            finishTakeoutSession(context: context, success: false)
+        }
+        if !isRunning {
+            exportNotice("failed", [ExportFailure(.password).value], context: context)
+        }
         return
     }
-    var password: String?
-    if settings.encrypted {
-        guard let generated = makeExportPassword() else {
-            LoomAppUI.toast(encryptedExportMissingPasswordText(), for: context.window)
-            return
-        }
-        password = generated
-    }
     let navigation = context.bindings.rootNavigation()
-    let session = ChatExportSession(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, password: password)
+    let session = ExportSession(context: context, state: state, navigation: navigation, password: password, takeoutId: takeoutId, updates: updates(password))
     _ = runningExport.claim(session)
-
-    session.onFinished = { [weak navigation] url in
-        navigation?.hideHeader(.additional)
-        if let url = url, !settings.encrypted {
-            Platform.current.workspace.activateFileViewerSelecting([url])
-            LoomAppUI.toast(L.chatExport.completed, for: context.window)
-        }
-    }
-    session.onEncryptedExport = { [weak session] url in
-        if let box = session?.passwordBox, let ready = encryptedExportReady(context: context, box: box, folderURL: url) {
-            LoomScreens.present(ready, for: context.window)
-        }
-    }
-
-    presentExportHeader(on: navigation, context: context, session: session, bannerUpdates: session.banner, current: session.progress(session.current), updates: session.updates |> map { [weak session] in session?.progress($0) ?? .null })
+    presentExportHeader(on: navigation, session: session)
     _ = presentRunningExport(session)
 }
 
-// MARK: - Settings modal
+public func startChatExport(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings) {
+    startExport(context: context, state: ExportState(kind: .chat(title: peerTitle), downloadsMedia: !settings.mediaTypes.isEmpty), encrypted: settings.encrypted) {
+        exportChatToHtml(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, password: $0)
+    }
+}
 
-
+private func startFullExport(context: any AccountContextProtocol, settings: FullExportSettings, takeoutId: Int64?) {
+    startExport(context: context, state: ExportState(kind: .account, downloadsMedia: !settings.mediaTypes.isEmpty), encrypted: settings.encrypted, takeoutId: takeoutId) {
+        exportAllChatsToHtml(context: context, settings: settings, password: $0)
+    }
+}
 
 private func presentRunningExport(_ session: AnyObject? = runningExport.session) -> Bool {
-    switch session {
-    case let session as ChatExportSession:
-        if let modal = chatExportProgressScreen(session: session) {
-            LoomScreens.present(modal, for: session.context.window)
-        }
-        return true
-    case let session as FullExportSession:
-        if let modal = fullExportProgressScreen(session: session) {
-            LoomScreens.present(modal, for: session.context.window)
-        }
-        return true
-    default:
-        return session != nil
+    if let session = session as? ExportSession, let modal = exportProgressScreen(session) {
+        LoomScreens.present(modal, for: session.context.window)
     }
+    return session != nil
 }
 
 public func showChatExportModal(context: any AccountContextProtocol, peer: Peer) {
@@ -176,80 +212,12 @@ public func chatExportMenuTitle() -> String {
     return L.chatExport.menuTitle
 }
 
-// MARK: - Session (single run, multicast progress)
-
-final class FullExportSession {
-    let context: any AccountContextProtocol
-    let downloadsMedia: Bool
-
-    private let statePipe = ValuePipe<FullExportUpdate>()
-    private let lastState = Atomic<FullExportUpdate?>(value: nil)
-    private let disposable = MetaDisposable()
-    fileprivate let banner = MetaDisposable()
-    private let finishedFlag = Atomic<Bool>(value: false)
-
-    let passwordBox: ExportPasswordBox?
-
-    var onFinished: ((URL?) -> Void)?
-    var onEncryptedExport: ((URL) -> Void)?
-
-    init(context: any AccountContextProtocol, settings: FullExportSettings, password: String? = nil) {
-        self.context = context
-        self.downloadsMedia = !settings.mediaTypes.isEmpty
-        self.passwordBox = settings.encrypted ? password.map { ExportPasswordBox(password: $0) } : nil
-        disposable.set((exportAllChatsToHtml(context: context, settings: settings, password: settings.encrypted ? password : nil) |> deliverOnMainQueue).start(next: { [weak self] update in
-            guard let self = self else {
-                return
-            }
-            _ = self.lastState.swap(update)
-            self.statePipe.putNext(update)
-            switch update {
-            case let .completed(url, failedChats, encrypted):
-                if encrypted {
-                    self.onEncryptedExport?(url)
-                }
-                self.finish(failedChats.isEmpty ? url : nil)
-            case .failed:
-                self.finish(nil)
-            default:
-                break
-            }
-        }))
-    }
-
-    var updates: Signal<FullExportUpdate, NoError> {
-        return statePipe.signal()
-    }
-
-    var current: FullExportUpdate? {
-        return lastState.with { $0 }
-    }
-
-    private func finish(_ url: URL?) {
-        if finishedFlag.swap(true) {
-            return
-        }
-        disposable.dispose()
-        onFinished?(url)
-        runningExport.release(self)
-    }
-
-    func cancel() {
-        finish(nil)
-    }
-
-    deinit {
-        banner.dispose()
-        disposable.dispose()
-    }
-}
-
 func beginFullExport(context: any AccountContextProtocol, settings: FullExportSettings) {
     if runningExport.session != nil {
         _ = presentRunningExport()
         return
     }
-    let preparation = NSObject()
+    let preparation = RunningExport.Preparation()
     guard runningExport.claim(preparation) else { return }
     let signal = requestTakeoutSession(context: context, settings: settings) |> take(1) |> deliverOnMainQueue
     _ = pendingToast(signal, for: context.window, cancellable: false).startStandalone(next: { result in
@@ -258,8 +226,7 @@ func beginFullExport(context: any AccountContextProtocol, settings: FullExportSe
         case let .ready(takeoutId):
             startFullExport(context: context, settings: settings, takeoutId: takeoutId)
         case let .delay(seconds):
-            guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
-            LoomScreens.notice(.bundled(id: "export.account.notice", bundle: .module), environment: environment, account: context, event: "delayed", arguments: [.int(Int(seconds)), .int(Int(Date().timeIntervalSince1970))], for: context.window)
+            exportNotice("delayed", [.int(Int(seconds)), .int(Int(Date().timeIntervalSince1970))], context: context)
         case .failed:
             startFullExport(context: context, settings: settings, takeoutId: nil)
         }
@@ -268,57 +235,6 @@ func beginFullExport(context: any AccountContextProtocol, settings: FullExportSe
     })
 }
 
-func startFullExport(context: any AccountContextProtocol, settings: FullExportSettings, takeoutId: Int64?) {
-    if presentRunningExport() {
-        if takeoutId != nil {
-            finishTakeoutSession(context: context, success: false)
-        }
-        return
-    }
-    var password: String?
-    if settings.encrypted {
-        guard let generated = makeExportPassword() else {
-            if takeoutId != nil {
-                finishTakeoutSession(context: context, success: false)
-            }
-            LoomAppUI.toast(encryptedExportMissingPasswordText(), for: context.window)
-            return
-        }
-        password = generated
-    }
-    let navigation = context.bindings.rootNavigation()
-    let session = FullExportSession(context: context, settings: settings, password: password)
-    _ = runningExport.claim(session)
-
-    session.onFinished = { [weak navigation, weak session] url in
-        if takeoutId != nil {
-            finishTakeoutSession(context: context, success: url != nil)
-        }
-        if case let .completed(_, failedChats, _)? = session?.current, !failedChats.isEmpty {
-            return
-        }
-        if case .failed? = session?.current {
-            return
-        }
-        navigation?.hideHeader(.additional)
-        if let url = url, !settings.encrypted {
-            Platform.current.workspace.activateFileViewerSelecting([url])
-            LoomAppUI.toast(L.chatExport.completed, for: context.window)
-        }
-    }
-    session.onEncryptedExport = { [weak session] url in
-        if let box = session?.passwordBox, let ready = encryptedExportReady(context: context, box: box, folderURL: url) {
-            LoomScreens.present(ready, for: context.window)
-        }
-    }
-
-    presentExportHeader(on: navigation, context: context, session: session, bannerUpdates: session.banner, current: session.progress(session.current), updates: session.updates |> map { [weak session] in session?.progress($0) ?? .null })
-    _ = presentRunningExport(session)
-}
-
-// MARK: - Settings modal
-
-
 public func showFullExportModal(context: any AccountContextProtocol) {
     if presentRunningExport() {
         return
@@ -326,119 +242,20 @@ public func showFullExportModal(context: any AccountContextProtocol) {
     LoomScreens.open("export.account", context: context, state: ChatExportLoomScreens.initialState, presentation: .modal, onResult: { ChatExportLoomScreens.exportAccount(context, $0) })
 }
 
-enum ExportProgress {
-    private static func mediaValue(_ media: ChatExportMediaProgress?) -> Value {
-        guard let media else { return .null }
-        return .record(["name": .string(media.name), "fraction": .double(Double(media.progress))])
-    }
-
-    private static func failedPeers(_ failures: [FullExportChatFailure]) -> Value {
-        .list(failures.map { .record(["peerId": .string(String($0.peer.peer.id.toInt64())), "reason": .string($0.reason)]) })
-    }
-
-    static func chatState(_ update: ChatExportUpdate?, peerTitle: String, downloadsMedia: Bool, password: String?) -> Value {
-        var state: [String: Value] = [
-            "peerTitle": .string(peerTitle), "downloadsMedia": .bool(downloadsMedia), "secret": password.map(Value.string) ?? .null,
-        ]
-        switch update {
-        case let .progress(processed, total, _, media):
-            state["phase"] = "progress"
-            state["processed"] = .int(processed)
-            state["total"] = .int(total)
-            state["media"] = mediaValue(media)
-        case let .encrypting(fraction):
-            state["phase"] = "encrypting"
-            state["fraction"] = .double(Double(fraction))
-        case .completed:
-            state["phase"] = "completed"
-        case .failed:
-            state["phase"] = "failed"
-        case nil:
-            state["phase"] = "preparing"
-        }
-        return .record(LoomRecord(state))
-    }
-
-    static func fullState(_ update: FullExportUpdate?, downloadsMedia: Bool, password: String?) -> Value {
-        var state: [String: Value] = [
-            "downloadsMedia": .bool(downloadsMedia), "secret": password.map(Value.string) ?? .null,
-        ]
-        switch update {
-        case let .progress(progress):
-            state["phase"] = "progress"
-            state["stage"] = .string(progress.stage)
-            state["chatIndex"] = .int(progress.chatIndex)
-            state["chatCount"] = .int(progress.chatCount)
-            state["peerId"] = progress.currentPeer.map { .string(String($0.peer.id.toInt64())) } ?? .null
-            state["processed"] = .int(progress.processed)
-            state["total"] = .int(progress.total)
-            state["media"] = mediaValue(progress.media)
-            state["failed"] = failedPeers(progress.failedChats)
-        case let .encrypting(fraction):
-            state["phase"] = "encrypting"
-            state["fraction"] = .double(Double(fraction))
-        case let .completed(_, failures, _):
-            state["phase"] = "completed"
-            state["failed"] = failedPeers(failures)
-        case let .failed(reason):
-            state["phase"] = "failed"
-            state["failure"] = .string(reason)
-        case nil:
-            state["phase"] = "preparing"
-        }
-        return .record(LoomRecord(state))
-    }
-
-}
-
-private extension ChatExportSession {
-    func progress(_ update: ChatExportUpdate?, password: String? = nil) -> Value {
-        ExportProgress.chatState(update, peerTitle: peerTitle, downloadsMedia: downloadsMedia, password: password)
-    }
-}
-
-private extension FullExportSession {
-    func progress(_ update: FullExportUpdate?, password: String? = nil) -> Value {
-        ExportProgress.fullState(update, downloadsMedia: downloadsMedia, password: password)
-    }
-}
-
-private func progressScreen(_ id: String, context: any AccountContextProtocol, current: Value, updates: Signal<Value, NoError>, result: @escaping (Value) -> Void) -> LoomScreenModal? {
+private func exportProgressScreen(_ session: ExportSession) -> LoomScreenModal? {
+    let state: () -> Value = { session.state.value(password: session.passwordBox?.password) }
     let subscription = MetaDisposable()
-    guard let controller = LoomScreens.modal(id, context: context, state: ["data": current], onResult: result, onClose: subscription.dispose) else { return nil }
-    subscription.set((updates |> deliverOnMainQueue).start(next: { [weak controller] data in
-        controller?.screen.set("data", data)
-        controller?.screen.handle("change", [.string("data")])
-    }))
-    return controller
-}
-
-private func chatExportProgressScreen(session: ChatExportSession) -> LoomScreenModal? {
-    let state: (ChatExportUpdate?) -> Value = { session.progress($0, password: session.passwordBox?.password) }
-    return progressScreen("chat.export.progress", context: session.context, current: state(session.current), updates: session.updates |> map { state($0) }) { action in
+    guard let controller = LoomScreens.modal(session.state.kind == .account ? "export.account.progress" : "chat.export.progress", context: session.context, state: ["data": state()], onResult: { action in
         switch action.text {
         case "cancel": session.cancel()
         case "copyPassword": session.passwordBox?.copy()
+        case "showInFinder": session.reveal()
         default: break
         }
-    }
-}
-
-private func fullExportProgressScreen(session: FullExportSession) -> LoomScreenModal? {
-    let state: (FullExportUpdate?) -> Value = { session.progress($0, password: session.passwordBox?.password) }
-    return progressScreen("export.account.progress", context: session.context, current: state(session.current), updates: session.updates |> map { state($0) }) { action in
-        switch action.text {
-        case "cancel":
-            switch session.current {
-            case .completed?, .failed?: session.context.bindings.rootNavigation().hideHeader(.additional)
-            default: session.cancel()
-            }
-        case "copyPassword": session.passwordBox?.copy()
-        case "showInFinder":
-            if case let .completed(url, _, _)? = session.current {
-                Platform.current.workspace.activateFileViewerSelecting([url])
-            }
-        default: break
-        }
-    }
+    }, onClose: subscription.dispose) else { return nil }
+    subscription.set((session.changes |> deliverOnMainQueue).start(next: { [weak controller] in
+        controller?.screen.set("data", state())
+        controller?.screen.handle("change", [.string("data")])
+    }))
+    return controller
 }

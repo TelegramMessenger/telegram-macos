@@ -1,5 +1,5 @@
 import XCTest
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -19,7 +19,7 @@ final class WalletTonConnectInputRearmTests: WalletUITestCase {
 
     func testReturningFromTheConfirmationPageRearmsTheInputDelay() throws {
         let root = try connectionPage()
-        let modal = LoomScreenModal(root, size: NSMakeSize(400, 300))
+        let modal = LoomScreenModal(root, size: CGSize(width: 400, height: 300))
         var rearms = 0
         root.onEvent = { event, _ in if event == "rearm" { rearms += 1 } }
         _ = modal.view
@@ -49,7 +49,7 @@ final class WalletTonConnectInputRearmTests: WalletUITestCase {
 
     func testPopWithoutAPushedPageDoesNotRearm() throws {
         let root = try connectionPage()
-        let modal = LoomScreenModal(root, size: NSMakeSize(400, 300))
+        let modal = LoomScreenModal(root, size: CGSize(width: 400, height: 300))
         var rearms = 0
         root.onEvent = { event, _ in if event == "rearm" { rearms += 1 } }
         _ = modal.view

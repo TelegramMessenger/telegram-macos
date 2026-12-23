@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -81,31 +81,10 @@ public enum TransferUniqueGiftHeader {
                     }
                     guard selected != buyForSelected else { return }
                     onBuyChanged(selected)
-                    if selected == .stars {
-                        presentTonTooltip(in: NSApp.keyWindow?.contentView)
-                    }
                 default:
                     break
                 }
             }
         )
-    }
-
-    static func presentTonTooltip(in view: NSView?) {
-        guard let view = view.flatMap({ loomView(withElement: "buy.ton", in: $0) }) else { return }
-        let rect = view.element(id: "buy.ton").map { view.rect(of: $0) }
-        LoomTooltip.show(at: .init(view: view, rect: rect ?? view.bounds), text: L.star.sellTonTooltip)
-    }
-
-    private static func loomView(withElement id: String, in view: NSView) -> LoomView? {
-        if let loom = view as? LoomView, loom.element(id: id) != nil {
-            return loom
-        }
-        for subview in view.subviews.reversed() {
-            if let found = loomView(withElement: id, in: subview) {
-                return found
-            }
-        }
-        return nil
     }
 }

@@ -352,14 +352,14 @@ test "Holding a gift conceals it until the modal lands on it, freezes the orbit 
     handle("facts", args: [true, 0, false, 120, 120, 440, 600, 1, false])
     handle("frame", args: [2, [["id": "a", "x": 100, "y": 0, "z": 40, "radius": 30, "pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "glow": 0, "grow": 0, "glass": true]], [], false])
     handle("morph", args: ["a", true])
-    expect(morphable)
+    expect(abs(morphFrame.x - 290) < 0.001 && abs(morphFrame.y - 70) < 0.001 && abs(morphFrame.w - 60) < 0.001 && morphFrame.h == morphFrame.w)
     handle("morph", args: ["a", false])
-    expect(!morphable)
+    expect(morphFrame == nil)
     handle("morph", args: ["z", true])
-    expect(!morphable)
+    expect(morphFrame == nil)
     handle("hold", args: ["a", true, true, true])
     handle("morph", args: ["a", true])
-    expect(morphable && !gate.freezes)
+    expect(morphFrame != nil && !gate.freezes)
     handle("land", args: ["b"])
     expect(!landing && concealedNow("a"))
     handle("land", args: ["a"])
@@ -368,7 +368,7 @@ test "Holding a gift conceals it until the modal lands on it, freezes the orbit 
     expect(gate.freezes)
     handle("hold", args: ["b", true, true, true])
     handle("morph", args: ["a", true])
-    expect(!morphable && !landing)
+    expect(morphFrame == nil && !landing)
     handle("hold", args: ["a", false, false, true])
     expect(concealed == "a" && !gate.freezes)
 }
@@ -387,4 +387,14 @@ test "Bubble paints are cached per tint" {
     expect(count(keys(paints)) == 1 && paints["#ff0000"][0].paint == bubblePaint(look, "#ff0000"))
     expect(tintPaint(look, "#ff0000") == bubblePaint(look, "#ff0000") && tintPaint(look, "#0000ff") == bubblePaint(look, "#0000ff"))
     expect(bubbleSpec(placements[0], look, []).rim.path == "M0.8 30 A29.2 29.2 0 1 1 59.2 30 A29.2 29.2 0 1 1 0.8 30 Z")
+}
+
+test "Glass gifts stack the lens, the sticker and the highlight in one group" {
+    handle("prepare", args: [440, ["x": 160, "y": 40, "w": 120, "h": 120], ["x": 0, "y": -40, "w": 440, "h": 600], 0, 0, 0, false])
+    handle("frame", args: [2, [["id": "a", "x": 100, "y": 0, "z": 40, "radius": 30, "pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "glow": 0, "grow": 0, "glass": true]], [], false])
+    expect(element("giftOrbit:glass:a").frame.width == placements[0].radius * 2 && element("giftOrbit:glass:a").frame.height == placements[0].radius * 2)
+    expect(element("giftOrbit:front:a").frame.x == element("giftOrbit:glass:a").frame.x && element("giftOrbit:front:a").frame.width == element("giftOrbit:glass:a").frame.width)
+    expect(abs(element("giftOrbit:sticker:a").frame.width - placements[0].sticker.size) < 0.01 && element("giftOrbit:sticker:a").frame.width < element("giftOrbit:glass:a").frame.width)
+    handle("frame", args: [2.1, [["id": "a", "plain": true]], [], true])
+    expect(!element("giftOrbit:glass:a").exists && !element("giftOrbit:front:a").exists && element("giftOrbit:sticker:a").exists)
 }

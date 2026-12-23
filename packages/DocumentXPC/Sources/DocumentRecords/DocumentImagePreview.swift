@@ -1,13 +1,10 @@
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 import Foundation
 
 public struct DocumentImagePreview: Codable {
     public let data: Data
     public let width: Int
     public let height: Int
-    public let size: CGSize
+    @DocumentCoded public private(set) var size: CGSize
 
     public init(data: Data, width: Int, height: Int, size: CGSize) {
         self.data = data
@@ -22,15 +19,17 @@ public struct DocumentImagePreview: Codable {
 }
 
 public struct DocumentFaviconInput: Codable {
+    private enum CodingKeys: String, CodingKey { case data, size, density = "scale", allowSVG }
     public let data: Data
-    public let size: CGSize
-    public let scale: CGFloat
+    @DocumentCoded public private(set) var size: CGSize
+    private let density: Double
+    public var scale: CGFloat { CGFloat(density) }
     public let allowSVG: Bool
 
     public init(data: Data, size: CGSize, scale: CGFloat, allowSVG: Bool) {
         self.data = data
         self.size = size
-        self.scale = scale
+        density = Double(scale)
         self.allowSVG = allowSVG
     }
 

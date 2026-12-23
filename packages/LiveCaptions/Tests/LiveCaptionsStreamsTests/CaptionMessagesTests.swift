@@ -15,7 +15,7 @@ final class CaptionMessagesTests: XCTestCase {
         let requests: [CaptionRequest] = [
             .beginLoad(recognizerBytes: LiveCaptionsXPCInterface.maximumModelBytes, voiceDetectorBytes: 1, threads: 8),
             .modelPart(.voiceDetector, offset: 7, bytes: Data([1, 2, 3])), .finishLoad, .open(1, languages: "ru,en"),
-            .append(.max, sequence: 3, samples: half), .finish(2, sequence: .max), .close(9),
+            .append(.max, sequence: 3, samples: half), .finish(2, sequence: .max), .close(9), .release,
         ]
         XCTAssertEqual(Set(requests.map(\.operation)), Set(CaptionOperation.allCases))
         for request in requests {
@@ -59,7 +59,7 @@ final class CaptionMessagesTests: XCTestCase {
         let append = CaptionRequest.append(1, sequence: 4, samples: half)
         let transcript = CaptionReply.transcript(1, sequence: 4, events: [.commit([word])])
         let pairs: [(CaptionReply, CaptionRequest)] = [
-            (.accepted, .open(1, languages: "en")), (.languages(["en", "ru"]), .finishLoad), (transcript, append), (transcript, .finish(1, sequence: 4)),
+            (.accepted, .open(1, languages: "en")), (.accepted, .release), (.languages(["en", "ru"]), .finishLoad), (transcript, append), (transcript, .finish(1, sequence: 4)),
             (.loadFailed("немає"), .finishLoad), (.refused(.outOfOrder), append),
         ]
         for (reply, request) in pairs {
@@ -153,5 +153,65 @@ final class CaptionMessagesTests: XCTestCase {
         }
         ledger.reset()
         XCTAssertEqual(ledger.count, 0)
+    }
+
+    func testACallCarriesItsSessionAndRejectsAForgedOne() throws {
+        let call = CaptionCall(session: 0x0102_0304_0506_0708, request: .close(9)), data = try XCTUnwrap(call.encode())
+        XCTAssertEqual(data, Data([1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 0, 0, 0, 9]))
+        XCTAssertEqual(CaptionCall(.close, data), call)
+        for count in 0 ..< data.count { XCTAssertNil(CaptionCall(.close, data.prefix(count))) }
+        XCTAssertNil(CaptionCall(.close, data + [0]))
+        XCTAssertNil(CaptionCall(.close, Data(count: 8) + data.dropFirst(8)))
+        XCTAssertNil(CaptionCall(session: 1, request: .close(-1)).encode())
+    }
+
+    func testSamplesDecodeFromAnExplicitLittleEndianFixture() {
+        let rows: [(name: String, bytes: [UInt8], decoded: UInt32)] = [
+            ("zero", [0x00, 0x00, 0x00, 0x00], 0x0000_0000),
+            ("negative zero", [0x00, 0x00, 0x00, 0x80], 0x8000_0000),
+            ("half", [0x00, 0x00, 0x00, 0x3f], 0x3f00_0000),
+            ("negative three quarters", [0x00, 0x00, 0x40, 0xbf], 0xbf40_0000),
+            ("one", [0x00, 0x00, 0x80, 0x3f], 0x3f80_0000),
+            ("negative one", [0x00, 0x00, 0x80, 0xbf], 0xbf80_0000),
+            ("smallest subnormal", [0x01, 0x00, 0x00, 0x00], 0x0000_0001),
+            ("just above one", [0x01, 0x00, 0x80, 0x3f], 0x3f80_0000),
+            ("just below negative one", [0x01, 0x00, 0x80, 0xbf], 0xbf80_0000),
+            ("ten", [0x00, 0x00, 0x20, 0x41], 0x3f80_0000),
+            ("lowest finite", [0xff, 0xff, 0x7f, 0xff], 0xbf80_0000),
+            ("positive infinity", [0x00, 0x00, 0x80, 0x7f], 0x0000_0000),
+            ("negative infinity", [0x00, 0x00, 0x80, 0xff], 0x0000_0000),
+            ("quiet NaN", [0x00, 0x00, 0xc0, 0x7f], 0x0000_0000),
+            ("signalling NaN", [0x01, 0x00, 0x80, 0x7f], 0x0000_0000),
+            ("negative NaN", [0xff, 0xff, 0xff, 0xff], 0x0000_0000),
+        ]
+        for row in rows {
+            XCTAssertEqual(LiveCaptionsXPCInterface.decode(Data(row.bytes))?.map(\.bitPattern), [row.decoded], row.name)
+        }
+        let decoded = LiveCaptionsXPCInterface.decode(Data(rows.flatMap(\.bytes)))
+        XCTAssertEqual(decoded?.map(\.bitPattern), rows.map(\.decoded))
+    }
+
+    func testTrailingBytesAfterWholeSamplesRejectTheBlock() {
+        let whole: [UInt8] = [0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x3f]
+        XCTAssertEqual(LiveCaptionsXPCInterface.decode(Data(whole)), [1, 0.5])
+        for extra in 1...3 {
+            XCTAssertNil(LiveCaptionsXPCInterface.decode(Data(whole + [UInt8](repeating: 0x3f, count: extra))), "\(extra)")
+        }
+    }
+
+    func testTheLargestAppendDecodesEverySampleAndOneMoreIsRejected() {
+        let limit = LiveCaptionsXPCInterface.maximumAppendSamples
+        let body: [UInt8] = [0x00, 0x00, 0x40, 0xbf]
+        let last: [UInt8] = [0x00, 0x00, 0x00, 0x3f]
+        var largest = Data(Array(repeating: body, count: limit - 1).joined())
+        largest.append(contentsOf: last)
+        let decoded = LiveCaptionsXPCInterface.decode(largest)
+        XCTAssertEqual(decoded?.count, limit)
+        XCTAssertEqual(decoded?.dropLast().allSatisfy { $0 == -0.75 }, true)
+        XCTAssertEqual(decoded?.last, 0.5)
+        XCTAssertNil(LiveCaptionsXPCInterface.decode(largest + body))
+        for extra in 1...3 {
+            XCTAssertNil(LiveCaptionsXPCInterface.decode(largest + [UInt8](repeating: 0x00, count: extra)), "\(extra)")
+        }
     }
 }

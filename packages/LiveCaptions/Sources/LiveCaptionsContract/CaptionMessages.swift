@@ -1,13 +1,13 @@
 import Foundation
 
 public enum CaptionOperation: UInt16, CaseIterable, Sendable {
-    case beginLoad = 1, modelPart, finishLoad, open, append, finish, close
+    case beginLoad = 1, modelPart, finishLoad, open, append, finish, close, release
 
     public var maximumRequestBytes: Int {
         switch self {
         case .beginLoad: return 12
         case .modelPart: return 9 + CaptionRequest.maximumPartBytes
-        case .finishLoad: return 0
+        case .finishLoad, .release: return 0
         case .open: return 12 + LiveCaptionsXPCInterface.maximumLanguagesLength
         case .append: return 16 + LiveCaptionsXPCInterface.maximumAppendSamples * MemoryLayout<Float>.size
         case .finish: return 12
@@ -17,7 +17,7 @@ public enum CaptionOperation: UInt16, CaseIterable, Sendable {
 
     public var maximumReplyBytes: Int {
         switch self {
-        case .beginLoad, .modelPart, .open, .close: return 2
+        case .beginLoad, .modelPart, .open, .close, .release: return 2
         case .finishLoad: return 5 + max(CaptionReply.maximumReasonBytes, CaptionReply.maximumLanguages * (4 + CaptionReply.maximumLanguageBytes))
         case .append, .finish: return 17 + CaptionEventWire.maximumBytes
         }
@@ -36,6 +36,7 @@ public enum CaptionRequest: Equatable, Sendable {
     case append(Int64, sequence: UInt32, samples: Data)
     case finish(Int64, sequence: UInt32)
     case close(Int64)
+    case release
 
     public var operation: CaptionOperation {
         switch self {
@@ -46,6 +47,7 @@ public enum CaptionRequest: Equatable, Sendable {
         case .append: return .append
         case .finish: return .finish
         case .close: return .close
+        case .release: return .release
         }
     }
 
@@ -57,7 +59,7 @@ public enum CaptionRequest: Equatable, Sendable {
                 && (1 ... LiveCaptionsXPCInterface.maximumThreads).contains(threads)
         case let .modelPart(_, offset, bytes):
             return (0 ... LiveCaptionsXPCInterface.maximumModelBytes).contains(offset) && (1 ... Self.maximumPartBytes).contains(bytes.count)
-        case .finishLoad: return true
+        case .finishLoad, .release: return true
         case let .open(stream, languages):
             return stream > 0 && (1 ... LiveCaptionsXPCInterface.maximumLanguagesLength).contains(languages.utf8.count)
         case let .append(stream, _, samples):
@@ -79,7 +81,7 @@ public enum CaptionRequest: Equatable, Sendable {
             writer.put(part.rawValue)
             writer.put(UInt32(offset))
             writer.put(bytes)
-        case .finishLoad: break
+        case .finishLoad, .release: break
         case let .open(stream, languages):
             writer.put(stream)
             writer.put(languages)
@@ -123,6 +125,7 @@ public enum CaptionRequest: Equatable, Sendable {
             guard let stream = reader.take(Int64.self), let sequence = reader.take(UInt32.self) else { return nil }
             return .finish(stream, sequence: sequence)
         case .close: return reader.take(Int64.self).map { .close($0) }
+        case .release: return .release
         }
     }
 }
@@ -144,7 +147,7 @@ public enum CaptionReply: Equatable, Sendable {
 
     public func answers(_ request: CaptionRequest) -> Bool {
         switch (self, request) {
-        case (.refused, _), (.accepted, .beginLoad), (.accepted, .modelPart), (.accepted, .open), (.accepted, .close), (.loadFailed, .finishLoad): return true
+        case (.refused, _), (.accepted, .beginLoad), (.accepted, .modelPart), (.accepted, .open), (.accepted, .close), (.accepted, .release), (.loadFailed, .finishLoad): return true
         case let (.languages(codes), .finishLoad):
             return codes.count <= Self.maximumLanguages && codes.allSatisfy { (1 ... Self.maximumLanguageBytes).contains($0.utf8.count) }
         case let (.transcript(stream, sequence, _), .append(requested, expected, _)), let (.transcript(stream, sequence, _), .finish(requested, expected)):

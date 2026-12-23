@@ -1,6 +1,5 @@
 import XCTest
 import AppKit
-import CoreText
 import PDFKit
 @testable import DocumentXPC
 @testable import DocumentServer

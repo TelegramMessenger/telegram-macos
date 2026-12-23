@@ -1,5 +1,4 @@
-import AppKit
-import CryptoKit
+import ContentDigest
 import Foundation
 import Loom3D
 import LoomCompiler
@@ -214,15 +213,15 @@ final class PluginModelAssetsTests: PluginArchiveTestCase {
         let documentFixture = try LoomCompiler.compile(sceneSource, libraries: LoomPluginLibraries.declarations(), trust: .user, sourceID: "documents/main.loom")
         let compiler: LoomPluginPackage.Compile = { _, _, _ in documentFixture }
 
-        let key = Curve25519.Signing.PrivateKey()
-        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey.rawRepresentation)
+        let key = Ed25519.SigningKey()
+        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey)
         let repository = try XCTUnwrap(LoomPluginRepository(baseURL: URL(string: "https://plugins.example.com")!, trust: trust))
         let manifest = try JSONDecoder().decode(LoomPluginManifest.self, from: XCTUnwrap(files["plugin.json"]))
         let digest = LoomPluginPackage.hash(files)
         let entry = LoomPluginRepository.Entry(id: manifest.id, name: manifest.name, author: manifest.author, version: manifest.version, digest: digest)
         XCTAssertThrowsError(try repository.package(LoomPluginArchive.make(files), entry: entry, compile: compiler, importModel: importer))
         XCTAssertEqual(importCount, 0)
-        let signedFiles = files.merging(["signature.json": try JSONEncoder().encode(LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID, signature: try key.signature(for: XCTUnwrap(LoomPluginArchive.digestBytes(digest)))))]) { $1 }
+        let signedFiles = files.merging(["signature.json": try JSONEncoder().encode(LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID, signature: key.signature(for: XCTUnwrap(LoomPluginArchive.digestBytes(digest)))))]) { $1 }
         let pkg = try repository.package(LoomPluginArchive.make(signedFiles), entry: entry, compile: compiler, importModel: importer)
         XCTAssertEqual(importCount, 1)
 

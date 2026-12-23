@@ -6,7 +6,7 @@ import DocumentXPC
 import TelegramCore
 import SwiftSignalKit
 import Postbox
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramUtils
 import TelegramMedia
@@ -28,8 +28,10 @@ public class InputPasteboardParser: NSObject {
         let fallback = pasteboard.string(forType: .string).map { String(decoding: $0.utf16.prefix(400_000), as: UTF16.self) }
         return Signal { subscriber in
             let request = DocumentClient.fast.importSanitizedText(data: input.0, format: input.1) { value in
-                if let value, !value.text.isEmpty, value.isSanitized, let runs = value.mapSpans({ RichTextPaste.Run(text: $0.text, font: $0.font, link: $0.link, underline: $0.underline, strikethrough: $0.strikethrough, attachment: $0.attachment) }) {
-                    subscriber.putNext(RichTextPaste(runs: runs))
+                if let value, !value.text.isEmpty, value.isSanitized, let spans = value.spans {
+                    subscriber.putNext(RichTextPaste(runs: spans.map { span in
+                        RichTextPaste.Run(text: span.text, isBold: span.run?.bold == true, isItalic: span.run?.italic == true, isMonospaced: span.run?.monospaced == true, link: span.run?.link, underline: span.run?.underline, strikethrough: span.run?.strikethrough, attachment: span.run?.attachment.map { .init(data: $0.data, filename: $0.filename) })
+                    }))
                 } else if let fallback, !fallback.isEmpty {
                     subscriber.putNext(RichTextPaste(text: fallback))
                 }
@@ -76,7 +78,7 @@ public class InputPasteboardParser: NSObject {
         return files.isEmpty && !hasImage
     }
 
-    public class func proccess(pasteboard:PlatformPasteboard, chatInteraction:ChatInteraction, window:Window) -> Bool {
+    public class func proccess(pasteboard:PlatformPasteboard, chatInteraction:ChatInteraction, window: PlatformWindow) -> Bool {
         let analyticsContext = chatInteraction.captureAnalyticsContext()
         let analyticsPresentation = analyticsContext.beginPresentation()
         defer { analyticsPresentation.end() }
@@ -132,7 +134,7 @@ public class InputPasteboardParser: NSObject {
                         chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: .permission)
                     }
                     journey?.fail(.permission)
-                    LoomAppUI.info(permissionText, for: mainWindow)
+                    LoomAppUI.info(permissionText, for: window)
                     return false
                 }
             }

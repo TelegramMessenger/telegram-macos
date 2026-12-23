@@ -1,9 +1,9 @@
 import ImageDecodeXPC
+import Foundation
 import SwiftSignalKit
 import TelegramCore
 import LoomUI
 import RangeSet
-import ImageIO
 import FoundationUtils
 import TelegramMediaResources
 import TelegramUtils

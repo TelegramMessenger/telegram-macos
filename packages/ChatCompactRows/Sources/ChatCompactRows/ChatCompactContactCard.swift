@@ -3,7 +3,7 @@ import ChatCore
 import ChatDrawnRows
 import ChatModeTypes
 import ColorPalette
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import TelegramHelpers
 import Postbox
 import TelegramContext

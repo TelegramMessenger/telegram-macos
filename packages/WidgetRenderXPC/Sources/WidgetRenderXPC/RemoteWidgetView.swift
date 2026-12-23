@@ -1,6 +1,5 @@
 import AppKit
 import IOSurface
-import QuartzCore
 
 final class RemoteWidgetView: NSView {
     weak var owner: RemoteWidgetRenderer?
@@ -235,5 +234,14 @@ final class RemoteWidgetView: NSView {
         } else {
             super.scrollWheel(with: event)
         }
+    }
+}
+
+enum WidgetSurfaceColor {
+    static let sRGB: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
+
+    static func adopt(_ surface: IOSurface) {
+        surface.removeAllAttachments()
+        if let sRGB { surface.setAttachment(sRGB, forKey: kIOSurfaceColorSpace as String) }
     }
 }

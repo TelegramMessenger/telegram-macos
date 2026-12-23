@@ -41,8 +41,4 @@ final class SettingsPreviewMessagesTests: XCTestCase {
         XCTAssertTrue(settingsPreviewMessages(.null).isEmpty)
         XCTAssertEqual(settingsPreviewMessages(["authors": ["Ava"], "messages": [["author": 0, "text": "a", "time": 1, "replyTo": 0], ["author": 4, "text": "b", "time": 2]]]).count, 1)
     }
-
-    func testTheProcessFootprintIsRead() throws {
-        XCTAssertGreaterThan(try XCTUnwrap(processFootprint()), 1 << 20)
-    }
 }

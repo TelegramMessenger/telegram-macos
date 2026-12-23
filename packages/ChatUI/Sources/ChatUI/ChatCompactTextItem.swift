@@ -14,7 +14,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import Colors; import FoundationUtils
+import Foundation; import LoomCore; import Colors; import FoundationUtils
 import InputView
 import Foundation
 import InputDataUI
@@ -1167,7 +1167,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         return ChatHistoryRowActions.reactionIsEligible(for: message, entry: entry, isPeerSavedMessages: chatInteraction.isPeerSavedMessages)
     }
 
-    private func reactionMenu() -> Signal<Window?, NoError> {
+    private func reactionMenu() -> Signal<PlatformWindow?, NoError> {
         guard let message, !ChatMessageEligibility.isUnsupported(message) else { return .single(nil) }
         return ChatHistoryRowActions.reactionMenu(for: message, entry: entry, interaction: chatInteraction)
     }
@@ -1799,20 +1799,12 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     }
 
     private func addListHeader(_ header: ChatCompactChrome.Header, author: ChatHostSelectableText, content: CGRect, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
-        func add(_ suffix: String, _ text: ChatHostSelectableText, _ origin: CGPoint, region: ChatLoomTextBubble.Region? = nil) -> CGRect? {
-            guard let used = ChatLoomTextBubble.textFamilies(text) else { return nil }
-            let rect = CGRect(origin: origin, size: text.layoutSize)
-            guard ChatLoomTextBubble.valid(rect) else { return nil }
-            chrome.families.formUnion(used)
-            chrome.parts.append(ChatLoomTextBubble.Part(suffix: suffix, text: ChatLoomTextBubble.Text(text, drawingSize: text.layoutSize, origin: origin), region: region))
-            return rect
-        }
         let verification = header.verification.flatMap { PremiumStatusControl.controlSize($0, false, left: true) }
         guard let ink = ChatCompactChrome.listHeaderInk(
             author: CGRect(x: content.minX, y: ChatCompactRowGeometry.listTopOffset, width: author.layoutSize.width, height: author.layoutSize.height),
             forwardInset: self.chrome.insets.forwardInset, verification: verification, status: header.status?.size,
             badge: header.badge?.layoutSize, badgeBackground: header.badgeBox != nil, boost: header.boost
-        ), ink.name.map({ add("ln", author, $0.origin, region: .senderName) != nil }) ?? true else { return false }
+        ), ink.name.map({ chrome.add("ln", author, at: $0.origin, region: .senderName) != nil }) ?? true else { return false }
         if let peer = header.verification, let rect = ink.verification {
             guard ChatLoomTextBubble.valid(rect) else { return false }
             let color = ChatAuthorVerification.color(incoming: isIncoming, bubbled: isBubbled, presentation: presentation)
@@ -1826,7 +1818,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             guard let label = ink.boostLabel else { return false }
             var boostMarks: [ChatLoomTextBubble.Check] = []
             guard ChatCompactChrome.placeBoost(boost, labelOrigin: label.origin, iconFrame: ink.boostIcon,
-                                               marks: &boostMarks, add: { add("lbb", $0, $1) }) else { return false }
+                                               marks: &boostMarks, add: { chrome.add("lbb", $0, at: $1) }) else { return false }
             chrome.marks += boostMarks
         }
         if let badge = header.badge, let frame = ink.badge {
@@ -1834,7 +1826,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                 guard let outline = ink.outline, let radius = ink.radius, ChatLoomTextBubble.valid(outline) else { return false }
                 chrome.boxes.append(.init(frame: outline, color: color.withAlphaComponent(0.2), radius: radius, bar: nil))
             }
-            guard add("lb", badge, frame.origin, region: chatInteraction.peer is TelegramChannel ? .adminBadge : nil) != nil else { return false }
+            guard chrome.add("lb", badge, at: frame.origin, region: chatInteraction.peer is TelegramChannel ? .adminBadge : nil) != nil else { return false }
         }
         return true
     }

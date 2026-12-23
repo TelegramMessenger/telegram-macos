@@ -1,5 +1,5 @@
 import InputDataUI
-import Cocoa
+import Foundation; import LoomAppKit
 import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
@@ -170,7 +170,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
     }
 
     private func accessibility() -> Value {
-        let windows = NSApp.windows.filter { $0.isVisible }
+        let windows = windowContents().compactMap { $0.appKitView?.window }.filter { $0.isVisible }
         let issues: [Value] = windows.flatMap { window in
             let windowClass = String(describing: type(of: window))
             return (window.contentView.map(Platform.current.accessibility.audit) ?? []).map { issue -> Value in
@@ -263,14 +263,8 @@ private extension TelegramEngine {
     func developerAccountBackupData() -> Signal<AccountBackupData?, NoError> { accountBackupData(postbox: account.postbox) }
 }
 
-func processFootprint() -> Int? {
-    let wordSize = MemoryLayout<integer_t>.size
-    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / wordSize)
-    var words = [integer_t](repeating: 0, count: Int(count))
-    guard let offset = MemoryLayout<task_vm_info_data_t>.offset(of: \.phys_footprint),
-          task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), &words, &count) == KERN_SUCCESS,
-          case let index = offset / wordSize, index + 1 < min(words.count, Int(count)) else { return nil }
-    return Int(UInt32(bitPattern: words[index + 1])) << 32 | Int(UInt32(bitPattern: words[index]))
+private func windowContents() -> [LoomHost] {
+    Platform.current.application.openWindows.compactMap { ($0 as? PlatformWindow)?.contentHost as? LoomHost }
 }
 
 private func layerMemorySnapshot() -> Value {
@@ -317,8 +311,8 @@ private func layerMemorySnapshot() -> Value {
         }
         layer.sublayers?.forEach { visit($0, space: space) }
     }
-    for window in NSApp.windows {
-        if let layer = window.contentView?.layer { visit(layer, space: window.colorSpace?.cgColorSpace ?? currentDisplayColorSpace()) }
+    for content in windowContents() {
+        if let view = content.appKitView, let layer = view.layer { visit(layer, space: view.window?.colorSpace?.cgColorSpace ?? currentDisplayColorSpace()) }
     }
 
     var mallocStats = malloc_statistics_t()
@@ -326,7 +320,7 @@ private func layerMemorySnapshot() -> Value {
 
     return .record([
         "invalidFrames": .int(invalidFrames), "conversionBytes": .int(convertedBytes),
-        "footprint": processFootprint().map(Value.int) ?? .null,
+        "footprint": Platform.current.processUsage.memoryBytes.map(Value.int) ?? .null,
         "mallocUsed": .int(Int(mallocStats.size_in_use)),
         "mallocAllocated": .int(Int(mallocStats.size_allocated)),
         "layerBytes": .int(totalBytes),

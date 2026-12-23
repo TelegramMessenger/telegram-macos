@@ -644,7 +644,7 @@ public final class ChatInputView: NSObject {
         return plan.height
     }
 
-    public var responder: PlatformResponder? { container.richDraftPreview?.editorResponder ?? textView.responder }
+    public var responder: PlatformResponder? { container.richDraftPreview?.editorResponder as? PlatformResponder ?? textView.responder }
 
     public func updateInterface(with interaction: ChatInteraction) { inDocumentBatch { applyInterface(interaction) } }
 

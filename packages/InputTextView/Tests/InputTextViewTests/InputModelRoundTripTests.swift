@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InputView
 import LoomAppKit; import FoundationUtils; import Colors
 import Postbox
@@ -119,7 +119,7 @@ final class InputModelRoundTripTests: XCTestCase {
             XCTAssertEqual(model.string, sample.text, sample.name)
             XCTAssertEqual(key(model.textInputState().messageTextEntities([])), key(sample.entities), sample.name)
 
-            let editor = InputEditingSession(size: NSMakeSize(400, 200))
+            let editor = InputEditingSession(size: CGSize(width: 400, height: 200))
             editor.set(draft)
             XCTAssertEqual(editor.string(), sample.text, sample.name)
             let live = editor.inputTextState
@@ -140,7 +140,7 @@ final class InputModelRoundTripTests: XCTestCase {
             XCTAssertTrue(decoded.hasExcludedAnalytics, sample.name)
             XCTAssertEqual(key(decoded.messageTextEntities([])), key(sample.entities), sample.name)
 
-            let editor = InputEditingSession(size: NSMakeSize(400, 200))
+            let editor = InputEditingSession(size: CGSize(width: 400, height: 200))
             editor.set(decoded)
             let restored = editor.inputTextState.textInputState()
             XCTAssertTrue(restored.hasExcludedAnalytics, sample.name)
@@ -154,7 +154,7 @@ final class InputModelRoundTripTests: XCTestCase {
             MessageTextEntity(range: utf16(text, "bold"), type: .Bold),
             MessageTextEntity(range: utf16(text, "world"), type: .TextUrl(url: "https://t.me"))
         ])
-        let editor = InputEditingSession(size: NSMakeSize(400, 200))
+        let editor = InputEditingSession(size: CGSize(width: 400, height: 200))
         editor.set(draft(sample))
         editor.inputView.setSelectedRange(NSMakeRange(0, 0))
         editor.inputView.insertText("Oh ", replacementRange: NSMakeRange(0, 0))
@@ -172,7 +172,7 @@ final class InputModelRoundTripTests: XCTestCase {
     }
 
     private func editor(_ text: String, _ entities: [MessageTextEntity], selection: Range<Int>) -> InputEditingSession {
-        let editor = InputEditingSession(size: NSMakeSize(400, 200))
+        let editor = InputEditingSession(size: CGSize(width: 400, height: 200))
         let attributes = chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))
         editor.set(ChatTextInputState(inputText: text, selectionRange: selection, attributes: attributes))
         return editor

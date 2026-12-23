@@ -1,4 +1,4 @@
-import Cocoa; import PlatformServices
+import Foundation; import PlatformServices
 import LoomAppKit; import PlatformLoom; import FoundationUtils; import TelegramTheme
 
 public final class DetachedWindowControls {
@@ -26,15 +26,15 @@ public final class DetachedWindowControls {
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        let toolbar = NSToolbar(identifier: "detached-window")
-        (toolbar.allowsUserCustomization, toolbar.showsBaselineSeparator) = (false, false)
-        window.toolbar = toolbar
+        window.toolbar = .init(identifier: "detached-window")
+        window.toolbar?.allowsUserCustomization = false
+        window.toolbar?.showsBaselineSeparator = false
         if #available(macOS 11.0, *) { window.toolbarStyle = .unified }
         glass.addGhost(capsule)
         place()
         window.set(mouseHandler: { [weak self] event in
             guard let self, let window = self.window, self.startsDrag(event) else { return .rejected }
-            (event as? NSEvent).map(window.performDrag)
+            window.performDrag(event)
             return .invoked
         }, with: glass, for: .mouseDown)
         let notifications = NotificationCenter.default
@@ -74,11 +74,11 @@ public final class DetachedWindowControls {
     private func place() {
         guard let window, let contentView = window.contentView else { return }
         contentView.superview?.layoutSubtreeIfNeeded()
-        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        let buttons = [Window.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
         guard let titlebar = buttons.first?.superview else { return }
         let height = window.frame.height
-        let topLeft: (NSRect) -> NSRect = { rect in return NSRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height) }
-        let buttonsFrame = buttons.map { $0.convert($0.bounds, to: nil) }.reduce(NSRect.null) { $0.union($1) }
+        let topLeft: (CGRect) -> CGRect = { rect in return CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height) }
+        let buttonsFrame = buttons.map { $0.convert($0.bounds, to: nil) }.reduce(CGRect.null) { $0.union($1) }
         let layout = DetachedWindowHeaderLayout(buttonsFrame: topLeft(buttonsFrame), titlebarFrame: topLeft(titlebar.convert(titlebar.bounds, to: nil)))
         self.layout = layout
         window.setTrafficLightsInset(layout.buttonsOffset)
@@ -87,7 +87,7 @@ public final class DetachedWindowControls {
             glass.frame = capsuleFrame
             glass.autoresizingMask = [.maxXMargin, .maxYMargin]
         } else {
-            glass.frame = NSRect(x: capsuleFrame.minX, y: contentView.bounds.height - capsuleFrame.maxY, width: capsuleFrame.width, height: capsuleFrame.height)
+            glass.frame = CGRect(x: capsuleFrame.minX, y: contentView.bounds.height - capsuleFrame.maxY, width: capsuleFrame.width, height: capsuleFrame.height)
             glass.autoresizingMask = [.maxXMargin, .minYMargin]
         }
         glass.layout(size: glass.bounds.size)

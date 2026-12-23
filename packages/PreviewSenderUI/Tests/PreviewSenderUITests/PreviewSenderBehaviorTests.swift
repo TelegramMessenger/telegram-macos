@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomUI
 import Postbox
 import LoomAppKit; import Colors

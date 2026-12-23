@@ -6,6 +6,30 @@ import PlatformLoom
 @testable import PlatformMac
 
 final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
+    func testPreviewFontKeepsTheFamilyAndBothTraits() throws {
+        let original = try XCTUnwrap(NSFont(name: "Helvetica", size: 18))
+        let bold = NSFontManager.shared.convert(original, toHaveTrait: .boldFontMask)
+        let font = MacPlatform().fonts.nativeFont(named: original.fontName, size: 18, bold: true, italic: true)
+        XCTAssertEqual(font as? NSFont, NSFontManager.shared.convert(bold, toHaveTrait: .italicFontMask))
+    }
+
+    func testPDFRejectsOverflowInsteadOfReturningPartialPages() throws {
+        let text = NSAttributedString(string: String(repeating: "Line\n", count: 60), attributes: [.font: NSFont.systemFont(ofSize: 12)])
+        let platform = MacPlatform()
+        let size = CGSize(width: 200, height: 160)
+        func pdf(pages: Int = 100, bytes: Int = 1 << 24) -> Data? {
+            platform.pdf(of: text, layout: PlatformPDFLayout(page: size, margin: 20, maximumPages: pages, maximumBytes: bytes))
+        }
+        let data = try XCTUnwrap(pdf())
+        let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
+        let document = try XCTUnwrap(CGPDFDocument(provider))
+        XCTAssertGreaterThan(document.numberOfPages, 1)
+        XCTAssertEqual(document.page(at: 1)?.getBoxRect(.mediaBox).size, size)
+        XCTAssertNotNil(pdf(pages: document.numberOfPages))
+        XCTAssertNil(pdf(pages: document.numberOfPages - 1))
+        XCTAssertNil(pdf(bytes: 100))
+    }
+
     var background = PlatformColor(NSColor.white), lightBackground = PlatformColor(NSColor.white), darkBackground = PlatformColor(NSColor.black)
     var appearance = PlatformAppearance.light, isDark = false, usesPlainMaterial = true
 
@@ -23,6 +47,21 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         window.contentView = nil
         XCTAssertNil(application.definitionPoint(point, in: window))
         application.showDefinition("word", at: point, in: window)
+    }
+
+    func testSystemSoundPlaysAudioFilesAndRejectsOthers() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let silence = directory.appendingPathComponent("silence.wav"), text = directory.appendingPathComponent("text.wav")
+        let header: [UInt8] = [0x52, 0x49, 0x46, 0x46, 0x64, 0x03, 0, 0, 0x57, 0x41, 0x56, 0x45, 0x66, 0x6D, 0x74, 0x20, 16, 0, 0, 0, 1, 0, 1, 0,
+                               0x40, 0x1F, 0, 0, 0x80, 0x3E, 0, 0, 2, 0, 16, 0, 0x64, 0x61, 0x74, 0x61, 0x40, 0x03, 0, 0]
+        try (Data(header) + Data(count: 832)).write(to: silence)
+        try Data("not audio".utf8).write(to: text)
+        let sounds = Platform.current.sounds
+        XCTAssertTrue(sounds.playSystemSound(contentsOf: silence))
+        XCTAssertFalse(sounds.playSystemSound(contentsOf: text))
+        XCTAssertFalse(sounds.playSystemSound(contentsOf: directory.appendingPathComponent("missing.wav")))
     }
 
     func testGlassButtonHasOnlyOneHostAboveItsEffect() throws {
@@ -61,7 +100,7 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
 
     func testTypefacesReportTheFontAndGlyphsThatDrawEachRun() {
         let system = Platform.current.fonts.typeface(named: nil, size: 26), emoji = Platform.current.fonts.typeface(named: "AppleColorEmoji", size: 20)
-        XCTAssertEqual(system.runs(in: "a😀").map(\.glyphs.count), [1, 1]); XCTAssertEqual(system.runs(in: "a😀").last?.font, "AppleColorEmoji")
+        XCTAssertEqual(system.runs(in: "a😀").map(\.glyphs.count), [1, 1]); XCTAssertEqual(system.runs(in: "a😀").last?.font, CTFontCopyPostScriptName(CTFontCreateForString(NSFont.systemFont(ofSize: 26), "😀" as CFString, CFRange(location: 0, length: 2))) as String)
         XCTAssertEqual(emoji.glyphCount(in: "👩🏽‍🚀"), 1); XCTAssertEqual(emoji.glyphName(emoji.runs(in: "😀")[0].glyphs[0]), "u1F600")
         XCTAssertEqual(system.width(of: "To AV"), CTLineGetTypographicBounds(LoomCoreTextBackend.line("To AV", font: .systemFont(ofSize: 26)), nil, nil, nil))
         XCTAssertTrue(system.renders("∴")); XCTAssertFalse(system.renders("\u{10FFFE}")); XCTAssertFalse(system.renders(""))
@@ -113,6 +152,24 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
             XCTAssertTrue(CFEqual(try XCTUnwrap(screen.colorSpace?.cgColorSpace), try XCTUnwrap(native.colorSpace?.cgColorSpace)))
         }
     }
+    func testCopyImageWritesPNGAndTIFFWithoutClearingOnConversionFailure() throws {
+        final class MissingPixels: PlatformImageStorage {
+            func pixels() -> PlatformPixels? { nil }
+        }
+        let native = NSPasteboard.withUniqueName()
+        defer { native.releaseGlobally() }
+        let board: PlatformPasteboard = MacPasteboard(native)
+        XCTAssertTrue(board.copy("keep"))
+        XCTAssertFalse(board.copyImage(PlatformImage(width: 1, height: 1, storage: MissingPixels())))
+        XCTAssertEqual(native.string(forType: .string), "keep")
+        let pixels = PlatformPixels(premultipliedRGBA: Data([255, 0, 0, 255, 0, 64, 0, 64, 0, 0, 0, 0]))
+        let image = try XCTUnwrap(PlatformImage(width: 3, height: 1, pixels: pixels)?.cgImage)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        XCTAssertTrue(board.copyImage(PlatformImage(image)))
+        XCTAssertNil(native.string(forType: .string))
+        XCTAssertEqual(try XCTUnwrap(native.data(forType: .png)), try XCTUnwrap(bitmap.representation(using: .png, properties: [:])))
+        XCTAssertEqual(try XCTUnwrap(native.data(forType: .tiff)), try XCTUnwrap(bitmap.tiffRepresentation))
+    }
     func testImagesRoundTripTransparencyScaleAndDimensions() throws {
         let bytes = Data([255, 0, 0, 255, 0, 64, 0, 64, 0, 0, 0, 0, 10, 20, 30, 255, 0, 0, 128, 128, 1, 1, 1, 1])
         for space in [PlatformColorSpace.sRGB, .displayP3] {
@@ -139,6 +196,18 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertEqual(MacWorkspace.name(of: .didWake), NSWorkspace.didWakeNotification); XCTAssertEqual(MacWorkspace.name(of: .sessionDidResignActive), NSWorkspace.sessionDidResignActiveNotification)
         XCTAssertEqual(Set(PlatformWorkspaceEvent.allCases.map(MacWorkspace.name)).count, PlatformWorkspaceEvent.allCases.count)
     }
+    func testTheScreenLockComesFromTheDistributedCenter() {
+        let workspace = MacWorkspace(), center = NotificationCenter()
+        workspace.distributed = center
+        var events: [PlatformWorkspaceEvent] = []
+        let observations = PlatformWorkspaceEvent.allCases.map { event in workspace.observe(event) { events.append(event) } }
+        func toggle() { ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"].forEach { center.post(name: Notification.Name($0), object: nil) } }
+        toggle()
+        XCTAssertEqual(events, [.screenDidLock, .screenDidUnlock])
+        observations.forEach { $0.cancel() }
+        toggle()
+        XCTAssertEqual(events.count, 2)
+    }
     func testAppearanceObservationRefreshesOncePerChangeUntilCancelled() throws {
         guard #available(macOS 10.14, *) else { return MacApplication().observeAppearance { XCTFail() }.cancel() }
         let application = NSApplication.shared, previous = application.appearance
@@ -161,6 +230,36 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         drain()
         XCTAssertEqual(names, [.darkAqua])
     }
+    func testDeliveredZoomGesturesReachTheView() {
+        final class Gesture: NSEvent {
+            var kindOfGesture = NSEvent.EventType.magnify
+            override var type: NSEvent.EventType { kindOfGesture }
+        }
+        final class Recorder: NSResponder {
+            var received: [NSEvent.EventType] = []
+            override func magnify(with event: NSEvent) { received.append(event.type) }
+            override func smartMagnify(with event: NSEvent) { received.append(event.type) }
+        }
+        let view = NSView(), recorder = Recorder(), event = Gesture()
+        view.nextResponder = recorder
+        view.deliver(event)
+        event.kindOfGesture = .smartMagnify
+        view.deliver(event)
+        XCTAssertEqual(recorder.received, [.magnify, .smartMagnify])
+    }
+
+    func testAfterAnimationsRunsOnceTheBatchIsCommitted() {
+        let mac = MacPlatform().compositor, headless = Platform.headless().compositor
+        var ended: [String] = []
+        headless.batch(animated: false) { headless.afterAnimations { ended.append("headless") } }
+        mac.batch(animated: false) {
+            mac.afterAnimations { ended.append("mac") }
+            XCTAssertEqual(ended, ["headless"])
+        }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(ended, ["headless", "mac"])
+    }
+
     func testModifierAndPasteboardRawValuesMatchAppKit() {
         let flags: [PlatformModifierFlags] = [.command, .option, .shift, .control, .function]
         let native: [NSEvent.ModifierFlags] = [.command, .option, .shift, .control, .function]
@@ -195,6 +294,8 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         }
         let window = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
         XCTAssertEqual(once(.floating, openPanel: true), ["will", "cancel"]); XCTAssertEqual(once(.sheet(window: window)), ["will", "cancel"]); XCTAssertEqual(once(.sheet(window: NSObject())), ["will", "cancel"])
+        window.level = .floating
+        XCTAssertEqual(once(.above(window: window)), ["will", "cancel"]); XCTAssertEqual(window.level, .floating)
     }
 
     func testLegacyNotificationActivationBecomesAResponse() {
@@ -302,5 +403,31 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         }
         XCTAssertNil(released)
         XCTAssertFalse(application.hasWindow(named: "reactions"))
+    }
+}
+
+final class MacTextAttributesTests: XCTestCase {
+    func testForegroundUsesTheSameUTF16OffsetsAsTheLink() {
+        let text = NSMutableAttributedString(string: "a🙂b")
+        let emoji = NSRange(location: 1, length: 2)
+        let color = PlatformColor(red: 0.25, green: 0.5, blue: 0.75, alpha: 0.5).nsColor
+        let link = "https://telegram.org/"
+        text.addAttribute(.foregroundColor, value: color, range: emoji)
+        text.addAttribute(.link, value: link, range: emoji)
+        var range = NSRange()
+        XCTAssertEqual(text.attribute(PlatformTextAttributes.link, at: 2, effectiveRange: &range) as? String, link)
+        XCTAssertEqual(range, emoji)
+        for offset in [1, 2] {
+            XCTAssertEqual(PlatformTextAttributes.foreground(in: text, at: offset), PlatformColor(color))
+        }
+        for offset in [-1, 0, 3, text.length] {
+            XCTAssertNil(PlatformTextAttributes.foreground(in: text, at: offset))
+        }
+    }
+
+    func testMissingOrInvalidForegroundIsIgnored() {
+        let text = NSAttributedString(string: "x", attributes: [.foregroundColor: "blue"])
+        XCTAssertNil(PlatformTextAttributes.foreground(in: text, at: 0))
+        XCTAssertNil(PlatformTextAttributes.foreground(in: NSAttributedString(string: ""), at: 0))
     }
 }

@@ -1,4 +1,4 @@
-import LoomAppKit
+import Foundation
 import ChatCore
 import InlineStickerLayer
 import LoomCore

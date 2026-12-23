@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InputView
 import LoomAppKit; import Colors
 import TelegramCore

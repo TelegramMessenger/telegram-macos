@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 import LoomTelegram
 import LoomTools
@@ -42,17 +42,25 @@ extension LoomDesignReview {
     }
 
     public static func isBlank(_ png: Data) -> Bool {
-        guard let image = NSBitmapImageRep(data: png), image.pixelsWide > 0, image.pixelsHigh > 0,
-              let first = image.colorAt(x: 0, y: 0) else { return false }
-        let steps = 24
-        for row in 0..<steps {
-            for column in 0..<steps {
-                let x = (2 * column + 1) * image.pixelsWide / (2 * steps)
-                let y = (2 * row + 1) * image.pixelsHigh / (2 * steps)
-                if image.colorAt(x: x, y: y) != first { return false }
-            }
+        guard let image = LoomImage(data: png)?.cgImage,
+              image.bitsPerPixel >= 8, image.bitsPerPixel % 8 == 0,
+              let pixels = image.dataProvider?.data as Data? else { return false }
+        let bytesPerPixel = image.bitsPerPixel / 8
+        let pad = image.bitsPerComponent % 8 == 0 ? image.bitsPerComponent / 8 : 0
+        let compareRange: Range<Int>
+        switch image.alphaInfo {
+        case .noneSkipLast: compareRange = 0..<max(1, bytesPerPixel - pad)
+        case .noneSkipFirst: compareRange = min(pad, bytesPerPixel - 1)..<bytesPerPixel
+        default: compareRange = 0..<bytesPerPixel
         }
-        return true
+        return DesignReviewBlankGrid.isBlank(
+            width: image.width,
+            height: image.height,
+            bytesPerRow: image.bytesPerRow,
+            bytesPerPixel: bytesPerPixel,
+            compareRange: compareRange,
+            pixels: pixels
+        )
     }
 
     public static func render(source: String, prelude: String?, context: LoomUIContext, themes: [(name: String, theme: LoomTheme)],
@@ -84,7 +92,7 @@ extension LoomDesignReview {
                     offline.localize = { strings[$0]?.asString ?? localize($0) }
                 }
                 let view = LoomView(document: document, context: offline, initialState: initialState,
-                                    frame: NSRect(x: 0, y: 0, width: width, height: height), trust: .app)
+                                    frame: CGRect(x: 0, y: 0, width: width, height: height), trust: .app)
                 view.updateNow()
                 guard let png = LoomView.withSoftwareSnapshot({ view.snapshotPNG(scale: scale) }) else {
                     errors.append("\(name) \(width) pt could not be captured")

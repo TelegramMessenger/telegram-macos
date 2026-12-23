@@ -113,6 +113,13 @@ test "a song with no performer or size keeps its file name and has no caption" {
     expectCall("media.playOrPause", args: ["untitled"], count: 1)
 }
 
+test "month titles and the dates of files and links follow the Telegram language" {
+    set(appLocale: ["language": "de"])
+    expect(sectionTitle(["timestamp": 1760529600]) == "Oktober 2025")
+    expect(contains(fileSubtitle(["postedAt": 1760529600, "bytes": 1024]), formatDate(1760529600, ["pattern": "MMM d, yyyy"], "de")))
+    expect(sharedLink(["postedAt": 1760529600, "title": "Plan", "links": []], nil).day == "Oktober 15")
+}
+
 test "an unheard voice keeps its date heading, broadcast author and playback target" {
     set(data: ["mode": "history", "section": "secondary", "secondary": "secondary", "timeDifference": -1, "rows": [
         ["kind": "date", "id": "today", "timestamp": 1704067200],

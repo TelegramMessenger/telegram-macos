@@ -1,7 +1,7 @@
 import PlatformServices
 import Colors
 import Foundation
-import LoomAppKit
+import LoomCore; import LoomUI
 
 struct ChatFrostedPanel {
     let rect: CGRect

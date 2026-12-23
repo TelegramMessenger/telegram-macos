@@ -33,6 +33,56 @@ extension WKWebViewConfiguration: PlatformWebViewConfiguration {
     }
 }
 
+private final class PaymentWebMessages: NSObject, WKScriptMessageHandler {
+    private let received: (Any, Bool) -> Void
+
+    init(_ received: @escaping (Any, Bool) -> Void) {
+        self.received = received
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        received(message.body, message.frameInfo.isMainFrame)
+    }
+}
+
+final class PaymentWebControl: NSObject, PlatformPaymentPage, WKNavigationDelegate {
+    private let webView: WKWebView
+    private let decide: (PlatformPaymentNavigation, @escaping (Bool) -> Void) -> Void
+    var host: PlatformHost { webView }
+
+    init(_ setup: PlatformPaymentPageSetup) {
+        let configuration = WKWebViewConfiguration.sharingAppLifetimeProcessPool()
+        setup.configure(configuration)
+        if setup.isInspectable {
+            configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        }
+        if let script = setup.script {
+            configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
+        if let name = setup.messageName {
+            configuration.userContentController.add(PaymentWebMessages(setup.received), name: name)
+        }
+        decide = setup.decide
+        webView = WKWebView(frame: .zero, configuration: configuration)
+        super.init()
+        webView.allowsLinkPreview = false
+        webView.navigationDelegate = self
+    }
+
+    func load(_ url: URL) {
+        webView.load(URLRequest(url: url))
+    }
+
+    func close() {
+        webView.navigationDelegate = nil
+        webView.stopLoading()
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        decide(PlatformPaymentNavigation(url: action.request.url, isLinkActivation: action.navigationType == .linkActivated)) { decisionHandler($0 ? .allow : .cancel) }
+    }
+}
+
 extension NSImage: PlatformApplicationIcon {
     public func bitmap(pixelSize: CGSize) -> PlatformImage? {
         var rect = CGRect(origin: .zero, size: pixelSize)
@@ -44,6 +94,22 @@ public extension PlatformApplicationIcon {
     var nativeImage: NSImage? {
         if let image = self as? NSImage { return image }
         return bitmap(pixelSize: size)?.cgImage.map { NSImage(cgImage: $0, size: size) }
+    }
+}
+
+final class MacContentWindow: NSWindow, NSWindowDelegate, PlatformContentWindow {
+    private let onClose: () -> Void
+
+    init(title: String, size: CGSize, onClose: @escaping () -> Void) {
+        self.onClose = onClose
+        super.init(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        self.title = title
+        isReleasedWhenClosed = false
+        delegate = self
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        onClose()
     }
 }
 
@@ -66,6 +132,18 @@ public extension PlatformStatusItem {
 }
 
 public extension PlatformApplication {
+    func registerNativeImage(named name: String, size: CGSize, draw: @escaping (Int) -> CGImage?) {
+        let image = NSImage(size: size, flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            let transform = context.userSpaceToDeviceSpaceTransform
+            let scale = max(1, min(3, Int(hypot(transform.a, transform.b).rounded())))
+            guard let bitmap = draw(scale) else { return false }
+            context.draw(bitmap, in: rect)
+            return true
+        }
+        image.setName(name)
+    }
+
     var nativeMainMenu: NSMenu? {
         get { (self as? MacApplication)?.application?.mainMenu }
         set { (self as? MacApplication)?.application?.mainMenu = newValue }
@@ -85,6 +163,17 @@ final class MacApplication: PlatformApplication, PlatformInput {
     func restrictImageFormats(to types: [String]) -> Bool {
         guard #available(macOS 14.2, *) else { return false }
         return CGImageSourceSetAllowableTypes(types as CFArray) == noErr
+    }
+
+    private static let imageTypes = CGImageSourceCopyTypeIdentifiers() as? [String] ?? []
+    var readableImageTypes: [String] { MacApplication.imageTypes }
+
+    func typeIdentifier(forFileExtension fileExtension: String) -> String? {
+        UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, fileExtension as CFString, nil)?.takeRetainedValue() as String?
+    }
+
+    func typeIdentifier(_ type: String, conformsTo parent: String) -> Bool {
+        UTTypeConformsTo(type as CFString, parent as CFString)
     }
 
     var isRightToLeft: Bool { application?.userInterfaceLayoutDirection == .rightToLeft }
@@ -273,6 +362,15 @@ final class MacApplication: PlatformApplication, PlatformInput {
         guard let window = window as? NSWindow else { return PlatformWindowState() }
         return PlatformWindowState(isKey: window.isKeyWindow, isVisible: window.occlusionState.contains(.visible),
                                    isMinimized: window.isMiniaturized, isOrderedIn: window.isVisible)
+    }
+
+    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow? {
+        guard let content = content as? PlatformHost else { return nil }
+        let window = MacContentWindow(title: title, size: size, onClose: onClose)
+        window.contentView = nativeHost(content)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        return window
     }
 
     func windowHit(at screenPoint: CGPoint) -> PlatformWindowHit? {

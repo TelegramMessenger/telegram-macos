@@ -95,7 +95,7 @@ final class ChatSearchController {
             let results = self.inputInteraction.state.messages.0, index = results.firstIndex { $0.id == messageId.messageId }
             if let index { self.interactions.jump(results[index], state) } else { self.parentInteractions.focusMessageId(fromId, messageId, state) }
             self.inputInteraction.update { $0.selectedIndex = index ?? -1 }
-            _ = self.searchView.window?.makeFirstResponder(nil)
+            _ = self.searchView.field.window?.makeFirstResponder(nil)
         }
 
         initialize(state)
@@ -329,7 +329,7 @@ final class ChatSearchController {
     func applySearchResponder(_ animated: Bool = false) {
         guard !isRemoved else { return }
         searchView.presentationView.layoutSubtreeIfNeeded()
-        if searchView.state == .Focus, let window = searchView.window, window.firstResponder != searchView.field.textInput {
+        if searchView.state == .Focus, let window = searchView.field.window, window.firstResponder != searchView.field.textInput {
             _ = window.makeFirstResponder(searchView.field.textInput)
         }
         searchView.change(state: .Focus, animated)
@@ -341,7 +341,7 @@ final class ChatSearchController {
     }
 
     private func closeCalendarPopover() {
-        if !calendar.hidden, let window = searchView.window as? Window {
+        if !calendar.hidden, let window = searchView.field.window as? Window {
             LoomPopovers.closeAll(in: window)
         }
     }
@@ -369,7 +369,7 @@ final class ChatSearchController {
         if let index = searchView.searchPolicy("step", [.bool(previous), .int(state.selectedIndex), .int(state.messages.0.count)])?.asInt {
             inputInteraction.update { $0.selectedIndex = index }
         }
-        _ = searchView.window?.makeFirstResponder(nil)
+        _ = searchView.field.window?.makeFirstResponder(nil)
         if let currentMessage = inputInteraction.currentMessage {
             interactions.jump(currentMessage, nil)
         }

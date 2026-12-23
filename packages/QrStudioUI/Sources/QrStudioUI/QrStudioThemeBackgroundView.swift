@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomUI; import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramContext
@@ -16,9 +16,9 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
     private let wallpaperDisposable = MetaDisposable()
     private var mode: TableBackgroundMode = .plain
     private var size = CGSize.zero
-    private var gradientLayer: CAGradientLayer?
-    private var previewLayer: CALayer?
-    private var tileLayers: [CALayer] = []
+    private let gradientLayer = LoomEffects.gradientLayer(scale: System.backingScale)
+    private let previewLayer = SimpleLayer()
+    private var tileLayers: [SimpleLayer] = []
     private var gradientColors: [CGColor] = []
     private var gradientRotation: Int32?
 
@@ -56,10 +56,8 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
     }
 
     private func clearSublayers() {
-        self.gradientLayer?.removeFromSuperlayer()
-        self.gradientLayer = nil
-        self.previewLayer?.removeFromSuperlayer()
-        self.previewLayer = nil
+        self.gradientLayer.removeFromSuperlayer()
+        self.previewLayer.removeFromSuperlayer()
         for tile in self.tileLayers { tile.removeFromSuperlayer() }
         self.tileLayers = []
         self.gradientColors = []
@@ -90,19 +88,18 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         let size = self.size
         let bounds = CGRect(origin: .zero, size: size)
         self.contentLayer.frame = bounds
-        if let plane = self.previewLayer {
-            plane.contents = self.gradientPreview(side: 16.0)
-            plane.frame = bounds
-        }
-        if let gradient = self.gradientLayer {
-            gradient.frame = bounds
+        if self.gradientColors.count > 2 {
+            self.previewLayer.contents = self.gradientPreview(side: 16.0)
+            self.previewLayer.frame = bounds
+        } else {
+            self.gradientLayer.frame = bounds
             let angle = CGFloat(self.gradientRotation ?? 0) * CGFloat.pi / 180.0
             let x = size.width * sin(angle) / size.height, y = cos(angle)
             let length = x * x + y * y
             if length > 0.0 {
                 let dx = x / length / 2.0, dy = y / length / 2.0
-                gradient.startPoint = CGPoint(x: 0.5 - dx, y: 0.5 + dy)
-                gradient.endPoint = CGPoint(x: 0.5 + dx, y: 0.5 - dy)
+                self.gradientLayer.startPoint = CGPoint(x: 0.5 - dx, y: 0.5 + dy)
+                self.gradientLayer.endPoint = CGPoint(x: 0.5 + dx, y: 0.5 - dy)
             }
         }
         if case let .background(image, intensity, _, _) = self.mode {
@@ -120,19 +117,14 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
     }
 
     private func buildGradient(colors: [CGColor], rotation: Int32?) {
-        let scale = System.backingScale
         self.gradientColors = colors.map { $0.copy(alpha: 1.0) ?? $0 }
         self.gradientRotation = rotation
         if colors.count > 2 {
-            let plane = CALayer()
-            plane.contentsGravity = .resize
-            plane.contentsScale = scale
-            self.contentLayer.addSublayer(plane)
-            self.previewLayer = plane
+            self.contentLayer.addSublayer(self.previewLayer)
             return
         }
-        let gradient = CAGradientLayer()
-        gradient.contentsScale = scale
+        let gradient = self.gradientLayer
+        (gradient.colors, gradient.locations) = (nil, nil)
         let cgColors = self.gradientEndpoints
         if let first = cgColors.first, let last = cgColors.last {
             let space = CGColorSpaceCreateDeviceRGB()
@@ -160,7 +152,6 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
             }
         }
         self.contentLayer.addSublayer(gradient)
-        self.gradientLayer = gradient
     }
 
     private var shouldTile: Bool { self.gradientColors.count > 1 }
@@ -180,13 +171,12 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
     }
 
     private func layoutTiles(image: LoomImage, intensity: Int32?) {
-        let parent = self.previewLayer ?? self.gradientLayer ?? self.contentLayer
+        let parent = self.gradientColors.isEmpty ? self.contentLayer : self.gradientColors.count > 2 ? self.previewLayer : self.gradientLayer
         let rects = self.patternRects(imageSize: image.size)
         while self.tileLayers.count > rects.count { self.tileLayers.removeLast().removeFromSuperlayer() }
         while self.tileLayers.count < rects.count {
             let tile = SimpleLayer()
-            tile.contents = image.nsImage
-            tile.contentsScale = System.backingScale
+            tile.contents = image.identity
             if self.shouldTile {
                 tile.compositingFilter = "softLightBlendMode"
                 tile.opacity = Float(abs(intensity ?? 50)) / 100.0

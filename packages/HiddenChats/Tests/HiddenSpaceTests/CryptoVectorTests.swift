@@ -1,3 +1,4 @@
+import ContentDigest
 import XCTest
 @testable import HiddenSpace
 
@@ -65,6 +66,28 @@ final class CryptoVectorTests: XCTestCase {
         var output = [UInt8](repeating: 0, count: plaintext.count)
         try HiddenSpaceCrypto.aes256CTR(key: [UInt8](key), counter: [UInt8](counter), input: [UInt8](plaintext), output: &output)
         XCTAssertEqual(Data(output), hexData("601ec313775789a5b7a7f504bbf3d228f443e3ca4d62b59aca84e990cacaf5c5"))
+    }
+
+    func testPortableAES256MatchesThePlatformCipher() throws {
+        for length in Array(0 ... 130) + [4096, 65537] {
+            var key = [UInt8](repeating: 0, count: 32), counter = [UInt8](repeating: 0, count: 16), input = [UInt8](repeating: 0, count: length)
+            try HiddenSpaceCrypto.fillRandom(&key)
+            try HiddenSpaceCrypto.fillRandom(&counter)
+            try HiddenSpaceCrypto.fillRandom(&input)
+            if length % 2 == 0 { counter.replaceSubrange(4 ..< 16, with: repeatElement(0xff, count: 12)) }
+            var platform = [UInt8](repeating: 0, count: length + 3), portable = platform
+            try HiddenSpaceCrypto.aes256CTR(key: key, counter: counter, input: input, output: &platform)
+            AES256(key: key).applyCounterMode(counter: counter, input: input, output: &portable)
+            XCTAssertEqual(portable, platform, "length \(length)")
+        }
+    }
+
+    func testAES256CTRRejectsWrongSizes() {
+        var output = [UInt8](repeating: 0, count: 4)
+        let key = [UInt8](repeating: 0, count: 32), counter = [UInt8](repeating: 0, count: 16)
+        XCTAssertThrowsError(try HiddenSpaceCrypto.aes256CTR(key: Array(key.dropLast()), counter: counter, input: [1], output: &output))
+        XCTAssertThrowsError(try HiddenSpaceCrypto.aes256CTR(key: key, counter: [1], input: [1], output: &output))
+        XCTAssertThrowsError(try HiddenSpaceCrypto.aes256CTR(key: key, counter: counter, input: [1, 2, 3, 4, 5], output: &output))
     }
 
     func testConstantTimeEqual() {

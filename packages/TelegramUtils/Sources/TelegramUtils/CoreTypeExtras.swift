@@ -1,4 +1,4 @@
-import ObjcUtils
+import Foundation
 import ColorPalette
 import Strings
 import Postbox
@@ -93,7 +93,7 @@ public extension Date {
     var birthday: TelegramBirthday {
         let calendar = Calendar(identifier: .gregorian)
         let year = calendar.component(.year, from: self)
-        return TelegramBirthday(day: Int32(calendar.component(.day, from: self)), month: Int32(calendar.component(.month, from: self)), year: CalendarUtils.isYearHidden(year) ? nil : Int32(year))
+        return TelegramBirthday(day: Int32(calendar.component(.day, from: self)), month: Int32(calendar.component(.month, from: self)), year: [1, TelegramBirthday.yearForNoYear].contains(year) ? nil : Int32(year))
     }
 }
 

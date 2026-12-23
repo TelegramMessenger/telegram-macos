@@ -88,16 +88,11 @@ final class DeviceKeyRecovery {
         return ActionDisposable { work.cancel() }
     }
     private static func observe(_ action: @escaping () -> Void) -> Disposable {
-        return observe(workspace: Platform.current.workspace.observe, distributed: DistributedNotificationCenter.default(), action: action)
+        return observe(workspace: Platform.current.workspace.observe, action: action)
     }
-    static func observe(workspace: (PlatformWorkspaceEvent, @escaping () -> Void) -> PlatformObservation, distributed: NotificationCenter,
-                        action: @escaping () -> Void) -> Disposable {
-        let observations = [PlatformWorkspaceEvent.sessionDidBecomeActive, .screensDidWake, .didWake].map { workspace($0, action) }
-        let unlocked = distributed.addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { _ in action() }
-        return ActionDisposable {
-            observations.forEach { $0.cancel() }
-            distributed.removeObserver(unlocked)
-        }
+    static func observe(workspace: (PlatformWorkspaceEvent, @escaping () -> Void) -> PlatformObservation, action: @escaping () -> Void) -> Disposable {
+        let observations = [PlatformWorkspaceEvent.sessionDidBecomeActive, .screensDidWake, .didWake, .screenDidUnlock].map { workspace($0, action) }
+        return ActionDisposable { observations.forEach { $0.cancel() } }
     }
     deinit {
         retryTimer.dispose()

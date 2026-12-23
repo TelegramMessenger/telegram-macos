@@ -2,6 +2,21 @@
 
 import PackageDescription
 
+#if !os(macOS)
+let package = Package(
+    name: "WebAppUI",
+    products: [
+        .library(name: "BrowserFind", targets: ["BrowserFind"]),
+    ],
+    dependencies: [.package(path: "../PlatformServices"), .package(path: "../Strings")],
+    targets: [
+        .target(name: "WebAppUI", dependencies: ["PlatformServices", "Strings"], path: "Sources/WebAppUI/BrowserShortcuts"),
+        .testTarget(name: "BrowserShortcutTests", dependencies: ["WebAppUI", "PlatformServices"], path: "Tests/WebAppUITests/BrowserShortcuts"),
+        .target(name: "BrowserFind", path: "BrowserFind"),
+        .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
+    ]
+)
+#else
 let deps: [String: String] = [:]
 
 let package = Package(
@@ -24,9 +39,11 @@ let package = Package(
         .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
+        .target(name: "BrowserFind", path: "BrowserFind"),
         .target(
             name: "WebAppUI",
             dependencies: [
+                "BrowserFind",
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -56,5 +73,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/WebAppUITests"),
+        .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
     ]
 )
+#endif

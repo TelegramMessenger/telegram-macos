@@ -1,7 +1,5 @@
 import XCTest
 import AppKit
-import CoreGraphics
-import CoreVideo
 import IOSurface
 @testable import DocumentXPC
 @testable import DocumentServer

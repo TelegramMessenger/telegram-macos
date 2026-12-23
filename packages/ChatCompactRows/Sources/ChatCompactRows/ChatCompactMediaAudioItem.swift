@@ -11,7 +11,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomCore; import LoomUI; import Colors; import FoundationUtils
 import InputView
 
 public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompactListRow, ChatReactionsRow {
@@ -391,8 +391,8 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         ChatCompactRowsHooks.shared.chatMenuItems(parent, entry, (captionMenuText, nil), chatInteraction)
     }
-    public override var menuAdditionView: Signal<Window?, NoError> { historyRowActions.menuAdditionView() }
-    public override var menuSideView: Signal<Window?, NoError> { historyRowActions.menuSideView() }
+    public override var menuAdditionView: Signal<PlatformWindow?, NoError> { historyRowActions.menuAdditionView() }
+    public override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }
 
     private var accessibility: ChatMessageAccessibility {
         let status: ChatMessageAccessibility.Status = isIncoming ? .none : isFailed ? .failed : sending ? .sending : .sent(read: isRead, played: kind == .round ? (parent.consumableContent?.consumed ?? false) : nil)

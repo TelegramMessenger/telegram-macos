@@ -2,6 +2,9 @@ import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 import LoomTelegram
+#if os(macOS)
+@_spi(LoomTools) import LoomUI
+#endif
 
 final class ShareExtensionFlowTests: XCTestCase {
     static let legacyBehaviour = [
@@ -59,7 +62,7 @@ final class ShareExtensionFlowTests: XCTestCase {
 
     private func divided(_ e: Element) -> Bool { e.kind == .divider || e.children.contains(where: divided) }
 
-    private func layout(_ runtime: LoomRuntime) -> [String] {
+    private func layout(_ runtime: LoomRuntime, describe: ((Element) -> String)? = nil) -> [String] {
         realizeLists(runtime)
         var list: Element?
         runtime.root.forEachDescendant { if list == nil && $0.lazyRows != nil { list = $0 } }
@@ -67,6 +70,7 @@ final class ShareExtensionFlowTests: XCTestCase {
             guard var row else { return nil }
             while row.style.id.isEmpty, row.children.count == 1 { row = row.children[0] }
             let content = row.style.id.isEmpty ? row.children[0] : row
+            if let describe { return describe(content) }
             let title = content.children.first { $0.kind == .text }?.style.text ?? ""
             return "\(content.style.id) \(title)" + (divided(row) ? " -" : "")
         }
@@ -88,6 +92,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         threadId: String = "",
         avatar: String = "",
         topicMedia: String = "",
+        topicTitle: String? = nil,
         title: String = "",
         isCommunity: Bool = false,
         isForum: Bool = false,
@@ -100,6 +105,7 @@ final class ShareExtensionFlowTests: XCTestCase {
             "peerId": .string(peerId),
             "threadId": .string(threadId),
             "avatar": .string(avatar.isEmpty && kind == "peer" ? "peer:\(peerId)" : avatar),
+            "topicTitle": topicTitle.map(Value.string) ?? .null,
             "topicMedia": topicMedia.isEmpty ? .null : .string(topicMedia),
             "isSaved": .bool(avatar == "peerLook:saved"),
             "iconColor": iconColor.map(Value.int) ?? .null,
@@ -110,8 +116,8 @@ final class ShareExtensionFlowTests: XCTestCase {
         ])
     }
 
-    private func items(_ rows: [Value], saved: Value = .null, mode: String = "chats", id: String = "", query: String = "", title: String = "", children: Value = .record([:])) -> Value {
-        .record(["ready": .bool(true), "loading": .bool(false), "mode": .string(mode), "id": .string(id), "query": .string(query),
+    private func items(_ rows: [Value], saved: Value = .null, mode: String = "chats", id: String = "", query: String = "", title: String = "", children: Value = .record([:]), loading: Bool = false) -> Value {
+        .record(["ready": .bool(true), "loading": .bool(loading), "mode": .string(mode), "id": .string(id), "query": .string(query),
                  "title": .string(title), "saved": saved, "rows": .list(rows), "communityChildren": children])
     }
 
@@ -127,10 +133,8 @@ final class ShareExtensionFlowTests: XCTestCase {
         var calls: [String] = []
         var accounts: Value = .record([
             "primary": .string("1"),
-            "avatar": .string("account:1"),
-            "title": .string("Primary"),
             "accounts": .list([
-                .record(["id": .string("1"), "title": .string("Primary"), "avatar": .string("account:1"), "selected": .bool(true)]),
+                .record(["id": .string("1"), "title": .string("Primary"), "avatar": .string("account:1")]),
             ]),
         ])
         var folders = ShareExtensionFlowTests.folders(nil, 2)
@@ -139,8 +143,15 @@ final class ShareExtensionFlowTests: XCTestCase {
         var requests: [String] = []
     }
 
-    private func makeScreen(_ stub: StubState) throws -> LoomRuntime {
+    private func makeScreen(_ stub: StubState, itemsSource: ((String, Int64, String, LoomEmit) -> () -> Void)? = nil) throws -> LoomRuntime {
         let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension, LoomTelegramLibraries.ui]).merged(with: .standard)
+        #if os(Linux)
+        libraries.implement("text.ink") { args in
+            guard let letter = args.first?.asString, !letter.isEmpty else { return .null }
+            return .list([0, -8, 7, 8])
+        }
+        libraries.implement("text.lines") { _ in .list([.record(["baseline": 10])]) }
+        #endif
         libraries.implementSource("shareExtension.accounts") { _, _, update in
             update(stub.accounts)
             return {}
@@ -152,6 +163,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         }
         libraries.bindSource("shareExtension.items") { (mode: String, id: Int64, query: String, emit: LoomEmit) in
             stub.requests.append("\(mode) \(id) \(query)")
+            if let itemsSource { return itemsSource(mode, id, query, emit) }
             emit(stub.itemsProvider(mode, id, query))
             return {}
         }
@@ -303,6 +315,80 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertTrue(stub.calls.contains("cancel"))
     }
 
+    func testCommunitySearchFiltersLateUpdatesAndCurrentRowsOnReturn() throws {
+        let stub = StubState()
+        let alpine = ("501", "Alpine Club"), forum = ("510", "Orchard Forum")
+        func community(_ members: [(id: String, title: String)]) -> Value {
+            let rows = members.map { row(id: "peer:\($0.id)", peerId: $0.id, title: $0.title, isForum: $0.id == forum.0) }
+            return items(rows, mode: "community", id: "500", title: "Garden", children: .record(["500": .list(members.map { .string($0.id) })]))
+        }
+        var publish: ((Value) -> Void)?
+        var resultOnReturn: Value?
+        let runtime = try makeScreen(stub) { mode, id, _, emit in
+            switch mode {
+            case "community":
+                emit(self.items([], loading: true))
+                publish = emit.update
+                if let resultOnReturn { emit(resultOnReturn) }
+                return { publish = nil }
+            case "forum":
+                emit(self.items([], mode: mode, id: String(id)))
+            default:
+                emit(self.items([self.row(id: "peer:500", peerId: "500", title: "Garden", isCommunity: true)]))
+            }
+            return {}
+        }
+        func search(_ text: String) throws {
+            let field = try XCTUnwrap(find(runtime, "search"))
+            if runtime.value(of: "searchFocused") != .bool(true) {
+                runtime.perform(action: try XCTUnwrap(field.style.onFocus), on: field, arguments: [.bool(true), .bool(true), .bool(true)])
+                realizeLists(runtime)
+                XCTAssertEqual(runtime.value(of: "searchFocused"), .bool(true))
+            }
+            runtime.writeBinding(field, .string(text))
+        }
+        func expectPeers(_ ids: [String], _ requests: [String], line: UInt = #line) {
+            let peers = layout(runtime) { $0.style.id }.filter { $0.hasPrefix("peer:") }
+            XCTAssertEqual(peers, ids.map { "peer:\($0)" }, line: line)
+            XCTAssertEqual(stub.requests, requests, line: line)
+        }
+        func checkQueries(_ all: [String], matching: String, requests: [String]) throws {
+            for (query, expected) in [("", all), ("iVeR", [matching]), ("missing", []), ("", all)] {
+                try search(query)
+                expectPeers(expected, requests)
+                XCTAssertEqual(selectedPeerIds(runtime), ["501"], "query: \(query)")
+            }
+            let child = try XCTUnwrap(find(runtime, "peer:501"))
+            XCTAssertEqual(child.children.first { !$0.style.checkmark.isEmpty }?.style.value, 1)
+        }
+
+        try tap(runtime, "peer:500")
+        let first = ["chats 0 ", "community 500 "]
+        XCTAssertNotNil(find(runtime, "loading"))
+        try search("iVeR")
+        expectPeers([], first)
+        let update = try XCTUnwrap(publish)
+        update(community([("502", "River Walk"), alpine, forum]))
+        expectPeers(["502"], first)
+        try search("")
+        expectPeers(["502", "501", "510"], first)
+        try tap(runtime, "peer:501")
+        try search("iVeR")
+        expectPeers(["502"], first)
+        update(community([forum, ("503", "River Park"), alpine]))
+        expectPeers(["503"], first)
+        try checkQueries(["510", "503", "501"], matching: "503", requests: first)
+
+        try tap(runtime, "peer:510")
+        let visited = first + ["forum 510 "]
+        XCTAssertEqual(stub.requests, visited)
+        resultOnReturn = community([alpine, ("504", "River Path")])
+        try tap(runtime, "dismiss")
+        let returned = visited + ["community 500 "]
+        expectPeers(["501", "504"], returned)
+        try checkQueries(["501", "504"], matching: "504", requests: returned)
+    }
+
     func testForumAndCommunityTwoLevelDrillDownAndCheckmarks() throws {
         let stub = StubState()
         var communityChildren: Value = .record([:])
@@ -383,11 +469,9 @@ final class ShareExtensionFlowTests: XCTestCase {
         let stub = StubState()
         stub.accounts = .record([
             "primary": .string("1"),
-            "avatar": .string("account:1"),
-            "title": .string("Personal"),
             "accounts": .list([
-                .record(["id": .string("1"), "title": .string("Personal"), "avatar": .string("account:1"), "selected": .bool(true)]),
-                .record(["id": .string("2"), "title": .string("Work"), "avatar": .string("account:2"), "selected": .bool(false)]),
+                .record(["id": .string("1"), "title": .string("Personal"), "avatar": .string("account:1")]),
+                .record(["id": .string("2"), "title": .string("Work"), "avatar": .string("account:2")]),
             ]),
         ])
         stub.itemsProvider = { _, _, _ in
@@ -396,12 +480,14 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         let runtime = try makeScreen(stub)
         XCTAssertNotNil(find(runtime, "accountButton"))
+        XCTAssertEqual(try XCTUnwrap(find(runtime, "accountButton")).style.accessibilityLabel, "Personal")
         XCTAssertNil(find(runtime, "accountMenu"))
 
         try tap(runtime, "accountButton")
         XCTAssertNotNil(find(runtime, "accountMenu"))
         XCTAssertNotNil(find(runtime, "account:1"))
         XCTAssertNotNil(find(runtime, "account:2"))
+        XCTAssertEqual(try XCTUnwrap(find(runtime, "account:1")).style.accessibilityValue, .string("VoiceOver.Common.Selected"))
 
         runtime.handle("escapePressed")
         realizeLists(runtime)
@@ -412,6 +498,8 @@ final class ShareExtensionFlowTests: XCTestCase {
         try tap(runtime, "account:2")
         XCTAssertNil(find(runtime, "accountMenu"))
         XCTAssertTrue(stub.calls.contains("switchAccount 2"))
+        runtime.handle("switchAccount", [.string("9")])
+        XCTAssertEqual(stub.calls.filter { $0.hasPrefix("switchAccount ") }.count, 1)
 
         try tap(runtime, "peer:10")
         runtime.writeBinding(try XCTUnwrap(find(runtime, "comment")), .string("draft"))
@@ -421,17 +509,39 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(find(makeScreen(stub), "comment")).style.text, "")
     }
 
-    func testTopicBadges() throws {
-        let stub = StubState()
-        stub.itemsProvider = { mode, _, _ in
-            guard mode == "forum" else { return self.items([self.row(id: "peer:300", peerId: "300", title: "Forum", isForum: true)]) }
-            return self.items([
-                self.row(id: "topic:2", kind: "topic", peerId: "300", threadId: "2", title: "News"),
-                self.row(id: "topic:3", kind: "topic", peerId: "300", threadId: "3", iconColor: 123456),
-                self.row(id: "topic:4", kind: "topic", peerId: "300", threadId: "4", iconColor: nil),
-            ], mode: mode, id: "300", title: "Forum")
+    private let topicInitials = [
+        ("empty", "", "A"), ("accent", "e\u{301}clair", "É"),
+        ("family", "👨‍👩‍👧‍👦Family", "👨‍👩‍👧‍👦"), ("flag", "🇯🇵Japan", "🇯🇵"),
+    ]
+
+    private func badgeItems() -> (chats: Value, forum: Value) {
+        func topic(_ id: String, _ title: String, color: Int = 0xFB6F5F, avatar: String = "", media: String = "") -> Value {
+            row(id: id, kind: "topic", peerId: "300", avatar: avatar, topicMedia: media, topicTitle: title, title: "Forum", iconColor: color)
         }
+        let pairs = topicInitials.flatMap { id, title, initial in [topic(id, title), topic(id + ".initial", initial)] }
+        let saved = row(id: "peer:1", peerId: "1", avatar: "peerLook:saved")
+        let forum = items(pairs + [
+            topic("blank", " "), topic("blue", "A", color: 0x6FB9F0),
+            topic("general", "🇯🇵Japan", avatar: "topic:general"), topic("custom", "👨‍👩‍👧‍👦Family", media: "shareExt:topic:42"),
+            row(id: "topic:2", kind: "topic", peerId: "300", threadId: "2", title: "News"),
+            row(id: "topic:3", kind: "topic", peerId: "300", threadId: "3", iconColor: 123456),
+            row(id: "topic:4", kind: "topic", peerId: "300", threadId: "4", iconColor: nil),
+        ], mode: "forum", id: "300", title: "Forum")
+        return (items([row(id: "peer:300", peerId: "300", title: "Forum", isForum: true)], saved: saved), forum)
+    }
+
+    func testTopicBadges() throws {
+        let (chats, forum) = badgeItems()
+        let stub = StubState()
+        stub.itemsProvider = { mode, _, _ in mode == "forum" ? forum : chats }
         let runtime = try makeScreen(stub)
+        func assertAvatar(_ id: String, _ kind: NodeKind, _ name: String) throws {
+            let slot = try XCTUnwrap(find(runtime, id)?.layoutChildren.first, id)
+            XCTAssertEqual(slot.kind, kind, id)
+            XCTAssertEqual(slot.style.image, name, id)
+            XCTAssertEqual(try badgeColors(runtime, id), [], id)
+        }
+        try assertAvatar("peer:1", .image, "peerLook:saved")
         try tap(runtime, "peer:300")
         XCTAssertEqual(try topicContent(runtime, "topic:2"), ["N", "News"])
         XCTAssertEqual(try badgeColors(runtime, "topic:2"), [["#fb6f5f", "#d72615"], ["#dc1908", "#b61506"]])
@@ -439,5 +549,63 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertEqual(try badgeColors(runtime, "topic:3"), [["#6fb9f0", "#0261e4"], ["#026cb5", "#064bb7"]])
         XCTAssertEqual(try topicContent(runtime, "topic:4"), [""])
         XCTAssertEqual(try badgeColors(runtime, "topic:4"), [])
+        for (id, title, initial) in topicInitials {
+            XCTAssertEqual(try topicContent(runtime, id), [initial, title], id)
+        }
+        try assertAvatar("general", .image, "topic:general")
+        try assertAvatar("custom", .media, "shareExt:topic:42")
     }
+
+    #if os(macOS)
+    func testRenderedTopicBadges() throws {
+        final class Avatars: LoomImageSource {
+            var requests: [String: CGSize] = [:]
+            func handles(_ name: String) -> Bool { name == "topic:general" || name == "peerLook:saved" }
+            func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+                requests[name] = size
+                return nil
+            }
+        }
+        let (chats, forum) = badgeItems()
+        let document = try makeScreen(StubState()).document
+        for theme in [LoomTheme.light, .dark] {
+            for scale: CGFloat in [1, 2] {
+                let label = "\(theme.isDark ? "dark" : "light") \(scale)×"
+                let avatars = Avatars()
+                var media: [String: CGSize] = [:]
+                let view = LoomView(document: document, theme: theme, initialState: ["items": chats],
+                                    frame: CGRect(x: 0, y: 0, width: 380, height: 780), images: avatars,
+                                    media: { element, _ in media[element.style.image] = element.frame.size; return nil },
+                                    trust: .app, startsSources: false, rendersInitially: false)
+                view.setDeveloperRasterScale(scale)
+                view.updateNow()
+                XCTAssertEqual(avatars.requests["peerLook:saved"], CGSize(width: 30, height: 30), label)
+                view.runtime.set("items", forum)
+                view.updateNow()
+                XCTAssertEqual(avatars.requests["topic:general"], CGSize(width: 24, height: 24), label)
+                XCTAssertEqual(media, ["shareExt:topic:42": CGSize(width: 24, height: 24)], label)
+
+                func pixels(_ id: String) throws -> Data {
+                    let slot = try XCTUnwrap(view.element(id: id)?.layoutChildren.first, id)
+                    let image = try XCTUnwrap(view.renderedImage(of: view.rect(of: slot), scale: scale))
+                    XCTAssertEqual(image.pixelSize, CGSize(width: 24 * scale, height: 24 * scale), label)
+                    var data = Data()
+                    _ = LoomImageTransform.mappingPixels(image) { bytes, width, height, stride in
+                        for y in 0..<height { data.append(contentsOf: bytes[(y * stride)..<(y * stride + width * 4)]) }
+                    }
+                    return data
+                }
+                let blank = try pixels("blank")
+                for (id, _, _) in topicInitials {
+                    let badge = try pixels(id)
+                    XCTAssertEqual(badge, try pixels(id + ".initial"), "\(id) \(label)")
+                    XCTAssertNotEqual(badge, blank, "\(id) \(label)")
+                }
+                XCTAssertNotEqual(try pixels("family"), try pixels("flag"), label)
+                XCTAssertEqual(try pixels("topic:3"), try pixels("blue"), label)
+                XCTAssertNotEqual(try pixels("blue"), try pixels("empty"), label)
+            }
+        }
+    }
+    #endif
 }

@@ -22,12 +22,14 @@ let package = Package(
     targets: [
         .target(name: "LoomPlugins", dependencies: [
             .product(name: "ContentDigest", package: "BoundedInflate"),
+            .product(name: "IsolatedXPC", package: "PlatformMac"),
             .product(name: "PlatformMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "Loom3D", package: "Loom"),
             .product(name: "LoomAssetClient", package: "Loom"),
             .product(name: "LoomAssetWire", package: "Loom"),
+            .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
             .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -40,6 +42,7 @@ let package = Package(
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(name: "LoomPluginPublishing", dependencies: [
             "LoomPlugins",
+            .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "LoomAssetServer", package: "Loom"),
             .product(name: "LoomGLTF", package: "Loom"),
             .product(name: "LoomModelPayload", package: "Loom"),
@@ -47,9 +50,13 @@ let package = Package(
         ]),
         .executableTarget(name: "LoomPluginPublish", dependencies: ["LoomPluginPublishing"]),
         .testTarget(name: "LoomPluginsTests", dependencies: [
+            .product(name: "ContentDigest", package: "BoundedInflate"),
             "LoomPlugins",
             "LoomPluginPublishing",
+            .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
+            .product(name: "LoomCMSHelperServer", package: "LoomCompilerXPC"),
             .product(name: "LoomCMSVerifierServer", package: "Loom"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomAssetServer", package: "Loom"),
             .product(name: "LoomAssetWire", package: "Loom"),
             .product(name: "LoomAssetClient", package: "Loom"),

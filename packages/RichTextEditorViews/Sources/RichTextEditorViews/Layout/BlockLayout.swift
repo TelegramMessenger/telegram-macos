@@ -1,4 +1,5 @@
 import AppKit
+import EditorTextGeometry
 import LoomUI
 
 @available(macOS 12, *)
@@ -67,8 +68,7 @@ final class BlockLayout: NSObject, NSTextStorageDelegate {
             restyled.enumerateAttribute(.font, in: full, options: []) { value, range, _ in
                 guard let font = value as? NSFont,
                       !font.fontDescriptor.symbolicTraits.contains(.bold) else { return }
-                let traits = font.fontDescriptor.symbolicTraits.union(.bold)
-                if let bold = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(traits), size: font.pointSize) {
+                if let bold = font.settingEditorTrait(.bold, enabled: true) {
                     restyled.addAttribute(.font, value: bold, range: range)
                 }
             }
@@ -86,8 +86,10 @@ final class BlockLayout: NSObject, NSTextStorageDelegate {
         return true
     }
 
+    var editableText: NSMutableAttributedString? { contentStorage.textStorage }
+
     var attributedString: NSAttributedString {
-        get { contentStorage.textStorage ?? NSAttributedString() }
+        get { editableText ?? NSAttributedString() }
         set {
             clearSpoilerRendering()
             contentStorage.textStorage?.setAttributedString(newValue)
@@ -228,43 +230,26 @@ final class BlockLayout: NSObject, NSTextStorageDelegate {
         let total = length
         guard total > 0 else { return 0 }
         let clamped = max(0, min(offset, total))
-        let band = caretRect(atOffset: clamped)
-        func onSameLine(_ offset: Int) -> Bool {
-            let rect = caretRect(atOffset: offset)
-            return rect.minY < band.maxY - 0.5 && rect.maxY > band.minY + 0.5
-        }
+        var search = EditorLineBoundary(offset: clamped, textLength: total, forward: forward, caret: caretRect(atOffset: clamped))
+        enumerateLines { line, _, _, _ in search.visit(line) }
+        return search.resolve(caretAt: caretRect(atOffset:))
+    }
+
+    private func enumerateLines(_ body: (EditorTextLine, NSTextLineFragment, CGPoint, Int) -> Bool) {
+        let total = length
         let documentStart = contentStorage.documentRange.location
-        var match: Int?
         layoutManager.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout]) { fragment in
             let fragmentStart = contentStorage.offset(from: documentStart, to: fragment.rangeInElement.location)
-            let originY = fragment.layoutFragmentFrame.minY
+            let origin = fragment.layoutFragmentFrame.origin
             for line in fragment.textLineFragments {
-                let start = max(0, min(total, fragmentStart + line.characterRange.location))
-                let end = max(start, min(total, start + line.characterRange.length))
-                guard clamped >= start, clamped <= end else { continue }
-                let boundary = forward ? end : start
+                let range = line.characterRange
                 let bounds = line.typographicBounds
-                if originY + bounds.minY < band.maxY - 0.5 && originY + bounds.maxY > band.minY + 0.5 {
-                    match = boundary
-                    return false
-                }
-                if match == nil { match = boundary }
+                let box = EditorTextLine(location: fragmentStart + range.location, length: range.length, textLength: total,
+                                         minY: origin.y + bounds.minY, maxY: origin.y + bounds.maxY)
+                if !body(box, line, origin, fragmentStart) { return false }
             }
             return true
         }
-        let direction = forward ? 1 : -1
-        var boundary = match ?? clamped
-        if match != nil, !onSameLine(boundary) {
-            while boundary != clamped {
-                boundary -= direction
-                if boundary == clamped || onSameLine(boundary) { break }
-            }
-        } else {
-            while (forward ? boundary < total : boundary > 0), onSameLine(boundary + direction) {
-                boundary += direction
-            }
-        }
-        return boundary
     }
 
     func selectionRects(start: Int, end: Int) -> [CGRect] {
@@ -282,80 +267,18 @@ final class BlockLayout: NSObject, NSTextStorageDelegate {
     }
 
     func closestOffset(toPoint point: CGPoint) -> Int {
-        let total = length
-        if total == 0 { return 0 }
-        let docStart = contentStorage.documentRange.location
-        struct LineCandidate {
-            let line: NSTextLineFragment
-            let fragmentOrigin: CGPoint
-            let fragmentStart: Int
-            let start: Int
-            let end: Int
-            let dy: CGFloat
-        }
-        var lines: [LineCandidate] = []
-        var bestLineDy = CGFloat.greatestFiniteMagnitude
-        layoutManager.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout]) { fragment in
-            let fragmentStart = contentStorage.offset(from: docStart, to: fragment.rangeInElement.location)
-            let origin = fragment.layoutFragmentFrame.origin
-            for line in fragment.textLineFragments {
-                let bounds = line.typographicBounds
-                let minY = origin.y + bounds.minY
-                let maxY = origin.y + max(bounds.maxY, bounds.minY + 20)
-                let dy = point.y < minY ? minY - point.y
-                       : point.y > maxY ? point.y - maxY : 0
-                if dy <= bestLineDy + 1.0 {
-                    let start = max(0, min(total, fragmentStart + line.characterRange.location))
-                    let end = max(start, min(total, start + line.characterRange.length))
-                    if dy < bestLineDy {
-                        bestLineDy = dy
-                    }
-                    lines.append(LineCandidate(line: line, fragmentOrigin: origin, fragmentStart: fragmentStart, start: start, end: end, dy: dy))
-                }
-            }
+        guard length > 0 else { return 0 }
+        var search = EditorClosestOffset<(line: NSTextLineFragment, origin: CGPoint, start: Int)>(to: point)
+        enumerateLines { line, fragment, origin, start in
+            search.visit(line, (fragment, origin, start))
             return true
         }
-        guard !lines.isEmpty else { return 0 }
-
-        var best = 0
-        var bestDy = CGFloat.greatestFiniteMagnitude
-        var bestDx = CGFloat.greatestFiniteMagnitude
-        var evaluated: [Int] = []
-        evaluated.reserveCapacity(16)
-
-        func consider(_ offset: Int) {
-            if evaluated.contains(offset) { return }
-            evaluated.append(offset)
-            let caret = caretRect(atOffset: offset)
-            let dy = point.y < caret.minY ? caret.minY - point.y
-                   : point.y > caret.maxY ? point.y - caret.maxY : 0
-            let dx = abs(caret.midX - point.x)
-            if dy < bestDy - 0.5 || (dy <= bestDy + 0.5 && dx < bestDx) || (dy <= bestDy + 0.5 && dx == bestDx && offset < best) {
-                bestDy = dy; bestDx = dx; best = offset
-            }
-        }
-
-        for candidate in lines where candidate.dy <= bestLineDy + 1.0 {
-            let bounds = candidate.line.typographicBounds
-            let localPoint = CGPoint(
-                x: point.x - candidate.fragmentOrigin.x - bounds.minX,
-                y: bounds.height * 0.5
-            )
-            let rawIndex = candidate.line.characterIndex(for: localPoint)
-            let center = rawIndex == NSNotFound ? candidate.end
-                : max(candidate.start, min(candidate.end, candidate.fragmentStart + rawIndex))
-            consider(candidate.start)
-            if candidate.end > candidate.start {
-                consider(candidate.end - 1)
-            }
-            consider(candidate.end)
-            let low = max(candidate.start, center - 4)
-            let high = min(candidate.end, center + 4)
-            for offset in low ... high {
-                consider(offset)
-            }
-        }
-        return best
+        return search.resolve(index: { fragment in
+            let bounds = fragment.line.typographicBounds
+            let local = CGPoint(x: point.x - fragment.origin.x - bounds.minX, y: bounds.height * 0.5)
+            let index = fragment.line.characterIndex(for: local)
+            return index == NSNotFound ? nil : fragment.start + index
+        }, caretAt: caretRect(atOffset:))
     }
 
     func textPaint(at origin: CGPoint) -> LoomContextPaint {

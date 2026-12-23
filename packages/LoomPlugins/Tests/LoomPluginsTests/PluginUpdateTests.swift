@@ -1,5 +1,5 @@
 import AppKit
-import CryptoKit
+import ContentDigest
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
@@ -210,7 +210,7 @@ final class PluginUpdateTests: PluginUpdateTestCase {
         }
         wait(for: [refused], timeout: 20)
 
-        let foreign = try archive(files(version: "3.0.0"), key: Curve25519.Signing.PrivateKey())
+        let foreign = try archive(files(version: "3.0.0"), key: Ed25519.SigningKey())
         let foreignURL = "\(repository)/releases/download/v3.0.0/updates-3.0.0.loomplugin"
         network.responses[feed] = try index([entry("3.0.0", foreign)])
         network.responses[foreignURL] = foreign

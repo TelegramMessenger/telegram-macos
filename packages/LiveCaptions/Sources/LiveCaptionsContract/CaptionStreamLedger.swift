@@ -78,7 +78,7 @@ private extension CaptionRequest {
     var stream: Int64? {
         switch self {
         case let .open(stream, _), let .append(stream, _, _), let .finish(stream, _), let .close(stream): return stream
-        case .beginLoad, .modelPart, .finishLoad: return nil
+        case .beginLoad, .modelPart, .finishLoad, .release: return nil
         }
     }
 }

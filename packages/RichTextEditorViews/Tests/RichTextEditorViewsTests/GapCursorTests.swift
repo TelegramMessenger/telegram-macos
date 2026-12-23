@@ -1,5 +1,5 @@
 import XCTest
-import AppKit
+import Foundation
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -66,10 +66,10 @@ final class GapCursorTests: AppKitTestCase {
             XCTAssertEqual(runs.first?.attributes.emoji?.id, "123")
             XCTAssertEqual(runs.first?.attributes.emoji?.altText, "👋")
         }
-        XCTAssertEqual(view.view.selectedRange(), NSMakeRange(paragraph.textStart + 1, 0))
+        XCTAssertEqual(view.view.selectedRange(), NSRange(location: paragraph.textStart + 1, length: 0))
         manager.undo()
         XCTAssertEqual(view.currentModelBlocks(), original)
-        XCTAssertEqual(view.view.selectedRange(), NSMakeRange(position, 0))
+        XCTAssertEqual(view.view.selectedRange(), NSRange(location: position, length: 0))
     }
 
     func test_gapPositionIsImageNodeStart_andHasNoTextBox() {

@@ -4,13 +4,15 @@ public enum LottieRenderLimits {
     public static let maximumKeyPathLength = 1024
     package static let maximumOptionsSize = 1024
     public static let maximumJSONSize = 32 * 1024 * 1024
-    public static let maximumInstancesPerConnection = 4096
+    package static let maximumInstances = 16384
+    package static let maximumColors = 256
     public static let maximumSide: Int32 = 16384
     public static let maximumFrameBytes = 256 * 1024 * 1024
     public static let maximumBatchFrames: Int32 = 4
     public static let maximumBatchStep: Int32 = 2
     public static let batchByteBudget = 1024 * 1024
     public static let maximumRowBytes = Int(maximumSide) * 4 + 4096
+    package static let maximumSurfaceBytes = maximumFrameBytes + maximumRowBytes * 2
     public static let maximumFrameIndex: Int32 = 100_000
     public static let frameRates: ClosedRange<Int32> = 1 ... 240
     public static let renderWatchdog: TimeInterval = 8.0

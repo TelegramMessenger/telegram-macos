@@ -1,5 +1,5 @@
 import Strings
-import Cocoa
+import Foundation
 import FoundationUtils
 import ImageDecodeXPC
 import InputDataUI
@@ -75,7 +75,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
                                                account: account, frame: .zero, state: state, rendersInitially: false) else { return nil }
         self.surface = surface
         view.images = LoomClosureImageSource(prefix: "canvas:") { [weak self] key in
-            key.hasPrefix("canvas:photo:") ? self?.preview : self?.layers[String(key.dropFirst("canvas:item:".count))]?.img._cgImage
+            key.hasPrefix("canvas:photo:") ? self?.preview : self?.layers[String(key.dropFirst("canvas:item:".count))]?.image
         }
         view.onFrameSizeChange = { [weak surface] _, size in _ = surface?.handle("canvasSize", [.double(size.width), .double(size.height)]) }
         render()
@@ -267,7 +267,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
             guard event == "canvasOutput", args.count == 2, case let .record(edit) = args[1], let (crop, size) = self.read(edit) else { return }
             switch args[0] {
             case "copy":
-                if let layer = self.data.images.first(where: { $0.stableId == self.data.selectedImage }) { Platform.current.pasteboard.write(fileURL: layer.url, image: layer.img) }
+                if let layer = self.data.images.first(where: { $0.stableId == self.data.selectedImage }) { Platform.current.pasteboard.write(fileURLs: [layer.url], images: [PlatformImage(layer.image)]) }
             case "save": self.export(crop, size)
             case "openDraw": self.present("openDraw", crop: crop)
             case "openCutout" where self.cutout: self.present("openCutout", crop: crop)

@@ -126,7 +126,7 @@ func installLoomHostFonts() {
 
 func installLoomEngines() {
     installLoomHostFonts()
-    MenuIconFrames.registerNames()
+    menuIconFrames.registerNames(Platform.current.application.registerNativeImage)
     LoomImageNames.named = TelegramVectorIcons.bundledNamed
     LoomSkinHost.bundledIcons = bundledIconsContext
     InlineStickerLayerHooks.install(InlineStickerLayerHooks(loomTheme: { telegramLoomUI.refreshTheme().theme }))
@@ -792,7 +792,7 @@ let telegramLoomLibraries: LoomLibraries = {
     accountAction("navigate.faq") { context, _, _ in openFaq(context: context) }
     accountAction("navigate.editSavedTag") { context, args, call in
         guard args.count >= 2, let reaction = LoomAppDataAccountBackend.reaction(args[0]), let window = window(call) else { return }
-        ChatNavigationHooks.shared.showEditTagLabelObserved(context, reaction, args[1].text, window, analyticsContext: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext(), entry: args.count > 2 && args[2].text == "searchTagMenu" ? .searchTagMenu : nil)
+        ChatNavigationHooks.shared.showEditTagLabelObserved(context, reaction, args[1].text, analyticsContext: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext(), entry: args.count > 2 && args[2].text == "searchTagMenu" ? .searchTagMenu : nil) { LoomScreens.present($0, for: window) }
     }
     accountAction("navigate.premium") { context, args, call in
         guard let window = window(call) else { return }
@@ -1800,9 +1800,15 @@ private final class LoomMenuEmojiMedia: LoomMediaContent {
     }
 }
 
+let menuIconFrames = MenuIconFrames { image in
+    guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, image.bitmapInfo.rawValue == LoomBitmap.bgra,
+          let space = image.colorSpace, let data = image.dataProvider?.data as Data? else { return nil }
+    return (data, space)
+}
+
 private final class LoomMenuLottieMedia: LoomMediaContent {
     private let sticker: LocalAnimatedSticker
-    private let player = LottieLayerPlayer(frame: NSMakeRect(0, 0, 18, 18))
+    private let player = LottieLayerPlayer(frame: menuIconSize.bounds)
     private var hot = false
 
     init(_ sticker: LocalAnimatedSticker) {
@@ -1817,7 +1823,7 @@ private final class LoomMenuLottieMedia: LoomMediaContent {
         player.set(nil)
         player.layer.contents = sticker.menuIcon(color, scale: scale)
         guard player.layer.contents == nil else { return }
-        MenuIconFrames.load(sticker, color: color, scale: scale) { [weak self] image in
+        menuIconFrames.load(sticker, color: color, scale: scale) { [weak self] image in
             guard let self, self.player.animation == nil, (self.tint ?? theme.colors.text) == color else { return }
             self.player.layer.contents = image
         }
@@ -1829,8 +1835,7 @@ private final class LoomMenuLottieMedia: LoomMediaContent {
               sticker.skinMenuIcon == nil else { return }
         if player.animation != nil {
             if player.currentState != .playing { player.playAgain() }
-        } else if let data = sticker.data {
-            let animation = MenuIconFrames.animation(sticker, data: data, color: tint ?? theme.colors.text, scale: Int(System.backingScale))
+        } else if let animation = menuIconFrames.animation(sticker, color: tint ?? theme.colors.text, scale: Int(System.backingScale)) {
             player.layer.contents = nil
             player.set(animation.withUpdatedPolicy(.once), saveContext: true)
         }

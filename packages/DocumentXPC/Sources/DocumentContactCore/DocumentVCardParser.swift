@@ -2,6 +2,7 @@ import DocumentRecords
 import Foundation
 
 public enum DocumentVCardParser {
+    private typealias RankedItem = (rank: Int, item: DocumentContactSource.Item)
     public static func sources(_ data: Data) -> [DocumentContactSource]? {
         guard let text = decode(data) else { return nil }
         return cards(in: text)
@@ -31,7 +32,7 @@ public enum DocumentVCardParser {
             }
             bytes.append(byte)
         }
-        return String(validating: bytes, as: UTF8.self)
+        return String(bytes: bytes, encoding: .utf8)
     }
 
     static func unescape(_ value: String) -> String {
@@ -137,13 +138,9 @@ public enum DocumentVCardParser {
         }
         if properties.isEmpty { return nil }
         var source = DocumentContactSource()
-        var phones: [(Bool, DocumentContactSource.Item)] = []
-        var emails: [(Bool, DocumentContactSource.Item)] = []
-        var urls: [(Bool, DocumentContactSource.Item)] = []
-        var addresses: [(Bool, DocumentContactSource.Item)] = []
-        var socials: [(Bool, DocumentContactSource.Item)] = []
-        var messages: [(Bool, DocumentContactSource.Item)] = []
-        var seenIM: Set<String> = []
+        let empty: [RankedItem] = []
+        var (phones, emails, urls, addresses, socials, messages) = (empty, empty, empty, empty, empty, empty)
+        var messageIndices: [String: Int] = [:]
         var nameFromN = false
         var formattedName: String?
         var company = false
@@ -178,26 +175,30 @@ public enum DocumentVCardParser {
             case "TEL":
                 let value = unescape(decoded).trimmingCharacters(in: .whitespaces)
                 guard !value.isEmpty else { continue }
-                phones.append((property.preferred, .init(label: customLabel(property, labels) ?? phoneLabel(property), value: value, identifier: "phone-\(phones.count)")))
+                phones.append((property.preferenceRank, .init(label: customLabel(property, labels) ?? phoneLabel(property), value: value, identifier: "phone-\(phones.count)")))
             case "EMAIL":
                 let value = unescape(decoded).trimmingCharacters(in: .whitespaces)
                 guard !value.isEmpty else { continue }
-                emails.append((property.preferred, .init(label: customLabel(property, labels) ?? emailLabel(property), value: value, identifier: "email-\(emails.count)")))
+                emails.append((property.preferenceRank, .init(label: customLabel(property, labels) ?? emailOrURLLabel(property), value: value, identifier: "email-\(emails.count)")))
             case "URL":
                 let value = urlValue(unescape(decoded))
                 guard !value.isEmpty else { continue }
-                urls.append((property.preferred, .init(label: customLabel(property, labels) ?? urlLabel(property), value: value, identifier: "url-\(urls.count)")))
+                urls.append((property.preferenceRank, .init(label: customLabel(property, labels) ?? emailOrURLLabel(property), value: value, identifier: "url-\(urls.count)")))
             case "ADR":
-                addresses.append((property.preferred, .init(label: customLabel(property, labels) ?? addressLabel(property), value: addressValue(decoded), identifier: "postal-\(addresses.count)")))
+                addresses.append((property.preferenceRank, .init(label: customLabel(property, labels) ?? addressLabel(property), value: addressValue(decoded), identifier: "postal-\(addresses.count)")))
             case "X-SOCIALPROFILE", "SOCIALPROFILE":
                 let profile = social(unescape(decoded), property: property)
-                socials.append((property.preferred, .init(label: profile.service, value: profile.value, identifier: "social-\(socials.count)")))
+                socials.append((property.preferenceRank, .init(label: profile.service, value: profile.value, identifier: "social-\(socials.count)")))
             case "IMPP", "X-AIM", "X-JABBER", "X-ICQ", "X-SKYPE", "X-SKYPE-USERNAME", "X-MSN", "X-YAHOO", "X-GOOGLE-TALK", "X-QQ":
                 guard let item = instant(unescape(decoded), property: property) else { continue }
                 let key = item.label + "\u{1e}" + item.value
-                if seenIM.contains(key) { continue }
-                seenIM.insert(key)
-                messages.append((property.preferred, .init(label: item.label, value: item.value, identifier: "im-\(messages.count)")))
+                let rank = property.preferenceRank
+                if let index = messageIndices[key] {
+                    messages[index].rank = min(messages[index].rank, rank)
+                } else {
+                    messageIndices[key] = messages.count
+                    messages.append((rank, .init(label: item.label, value: item.value, identifier: "im-\(messages.count)")))
+                }
             default:
                 break
             }
@@ -222,12 +223,12 @@ public enum DocumentVCardParser {
     }
 
     private static func customLabel(_ property: VCardProperty, _ labels: [String: String]) -> String? {
-        guard let group = property.group, let label = labels[group], !label.hasPrefix("_$!<") else { return nil }
+        guard let group = property.group, let label = labels[group], !label.isEmpty else { return nil }
         return label
     }
 
-    private static func ordered(_ items: [(Bool, DocumentContactSource.Item)]) -> [DocumentContactSource.Item] {
-        (items.filter(\.0) + items.filter { !$0.0 }).map(\.1)
+    private static func ordered(_ items: [RankedItem]) -> [DocumentContactSource.Item] {
+        items.sorted { $0.rank < $1.rank }.map(\.item)
     }
 
     private static func applyFormattedName(_ value: String, to source: inout DocumentContactSource) {
@@ -309,7 +310,7 @@ public enum DocumentVCardParser {
     private static func phoneLabel(_ property: VCardProperty) -> String {
         let types = Set(property.types.map { $0.uppercased() })
         if types.contains("IPHONE") { return "iPhone" }
-        if types.contains("CELL") { return "_$!<Mobile>!$_" }
+        if types.contains("CELL") || types.contains("MOBILE") { return "_$!<Mobile>!$_" }
         if types.contains("PAGER") { return "_$!<Pager>!$_" }
         if types.contains("MAIN") { return "_$!<Main>!$_" }
         if types.contains("FAX") && types.contains("HOME") { return "_$!<HomeFAX>!$_" }
@@ -323,21 +324,15 @@ public enum DocumentVCardParser {
         return ""
     }
 
-    private static func emailLabel(_ property: VCardProperty) -> String {
+    private static func emailOrURLLabel(_ property: VCardProperty) -> String {
         let types = Set(property.types.map { $0.uppercased() })
         if types.contains("HOME") { return "_$!<Home>!$_" }
         if types.contains("WORK") { return "_$!<Work>!$_" }
         if types.contains("OTHER") { return "_$!<Other>!$_" }
-        if let custom = property.types.first(where: { !["INTERNET", "PREF"].contains($0.uppercased()) }) { return custom }
-        return ""
-    }
-
-    private static func urlLabel(_ property: VCardProperty) -> String {
-        let types = Set(property.types.map { $0.uppercased() })
-        if types.contains("HOME") { return "_$!<Home>!$_" }
-        if types.contains("WORK") { return "_$!<Work>!$_" }
-        if types.contains("OTHER") { return "_$!<Other>!$_" }
-        return "_$!<HomePage>!$_"
+        let isURL = property.name == "URL"
+        let ignoredTypes = isURL ? ["INTERNET", "PREF", "HOMEPAGE"] : ["INTERNET", "PREF"]
+        let custom = property.types.first { !ignoredTypes.contains($0.uppercased()) }
+        return custom ?? (isURL ? "_$!<HomePage>!$_" : "")
     }
 
     private static func addressLabel(_ property: VCardProperty) -> String {
@@ -438,7 +433,13 @@ private struct VCardProperty {
     var parameters: [String: String]
     var types: [String]
     var value: String
-    var preferred: Bool { types.contains { $0.uppercased() == "PREF" } || parameters["PREF"] != nil }
+    var preferenceRank: Int {
+        if let raw = parameters["PREF"], raw.utf8.count <= 2 || raw == "100",
+           raw.allSatisfy({ $0.isASCII && $0.isNumber }), let rank = Int(raw), rank > 0 {
+            return rank
+        }
+        return types.contains { $0.uppercased() == "PREF" } ? 1 : .max
+    }
 
     init?(_ line: String) {
         guard let colon = Self.colon(in: line) else { return nil }

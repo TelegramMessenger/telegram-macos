@@ -1,33 +1,38 @@
+import ClientNative
 import Foundation
 
-public enum WebProxyTransportError: Error {
-    case unavailable
-}
-
-public final class WebProxyRawStream {
-    public func write(_ data: Data) {
-    }
-
-    public func consumed(_ count: Int) {
-    }
-
-    public func close() {
-    }
-}
-
 public final class WebProxyTransport {
-    public static let shared = WebProxyTransport()
+    public static let shared = WebProxyTransport(want: pc_web_proxy_want)
+
+    private let want: (Bool) -> Void
+    private let lock = NSLock()
+    private var holders = Set<AnyHashable>()
+
+    init(want: @escaping (Bool) -> Void) {
+        self.want = want
+    }
 
     public func apply(configuration: WebProxyConfiguration?) {
+        let address = Array((configuration?.bridgeAddress ?? "").utf8)
+        pc_web_proxy_set(address, address.count)
     }
 
     public func setCarrierDemand(_ token: AnyHashable, wanted: Bool) {
-    }
-
-    public func openRawStream(timeout: TimeInterval, queue: DispatchQueue, opened: @escaping () -> Void, received: @escaping (Data) -> Void, sent: @escaping (Int) -> Void, closed: @escaping (Error?) -> Void) -> WebProxyRawStream {
-        queue.async {
-            closed(WebProxyTransportError.unavailable)
+        self.lock.lock()
+        defer {
+            self.lock.unlock()
         }
-        return WebProxyRawStream()
+        if wanted {
+            self.holders.insert(token)
+        } else {
+            self.holders.remove(token)
+        }
+        self.want(!self.holders.isEmpty)
+    }
+}
+
+public extension WebProxyConfiguration {
+    var bridgeAddress: String {
+        return "https://\(self.host)\(self.base)?bridge=\(self.bridgeCapability())"
     }
 }

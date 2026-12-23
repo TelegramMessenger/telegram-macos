@@ -135,8 +135,9 @@ func packSections() {
     let recent = count(resolved.recent) > 0 ? [stickerSection("recent", resolved.recent, createId)] : []
     let group = packs.group
     let specific = count(resolved.specific) > 0 ? [gridSection("specific", "specific", group.packId, group.title, false, resolved.specific, createId)] : []
-    let eligiblePacks = map(packs.installed, pack => mergeRecord(pack, ["items": eligible(pack.items, packs.premiumBlocked ?? false)]))
-    let installed = map(filter(eligiblePacks, p => count(p.items) > 0), p => gridSection("pack." + p.packId, "pack", p.packId, packTitle(p), true, premiumLast(p.items), createId))
+    let blocked = packs.premiumBlocked ?? false
+    let eligiblePacks = blocked ? map(packs.installed, pack => mergeRecord(pack, ["items": eligible(pack.items, blocked)])) : packs.installed
+    let installed = map(filter(eligiblePacks, p => count(p.items) > 0), p => gridSection("pack." + p.packId, "pack", p.packId, packTitle(p), true, blocked ? p.items : premiumLast(p.items), createId))
     return saved + recent + specific + installed
 }
 func searchSections() {
@@ -288,7 +289,7 @@ on scrollToGridTop() {
 }
 
 func searchRoute(current) = searchRules.stickerSearchRequest(current, category == nil ? "" : category.premium ? "premium" : "category",
-    count(current), text.glyphCount(current) == 1 && text.withoutEmoji(current) == "")
+    count(current), (text.glyphCount(current) ?? count(current)) == 1 && text.withoutEmoji(current) == "")
 func searchCategory(route) = route.lane == "category" ? category.id : ""
 func searchOptions(route) = ["premium": route.premium, "packs": route.packs, "completeMatch": route.completeMatch, "stickerQuery": route.stickerQuery]
 
@@ -497,10 +498,8 @@ on hostWillAppear() { stickerPanel.mediaVisibility("hostWillAppear") }
 on hostWillDisappear() { stickerPanel.mediaVisibility("hostWillDisappear") }
 on prepare() { stickerPanel.mediaVisibility("prepare") }
 
-component StickerCell(section, item, column) {
-    let size = cellFitted(item)
-    let media = cellMedia(section, item)
-    Media(media)
+component StickerCell(section, item, column, size) {
+    Media(cellMedia(section, item))
         .frame(width: 60, height: 60)
         .margin(leading: 5 + 70 * column + floor((60 - size.w) / 2), top: floor((60 - size.h) / 2))
         .id(section.cellPrefix + item.id)
@@ -509,7 +508,7 @@ component StickerCell(section, item, column) {
         .onTap { emit("tapCell", section, item) }
         .onMenu { emit("cellMenu", section, item) }
         .onLongPress { ui.peekMedia() }
-        .onDrag { if !item.premium || isPremium { stickerPanel.dragMedia(media, ended) } }
+        .onDrag { if !item.premium || isPremium { stickerPanel.dragMedia(cellMedia(section, item), ended) } }
 }
 
 component CreateTile(cell) {
@@ -533,12 +532,14 @@ component GridRow(row) {
         SectionHeader(section: row.section, height: row.height).id(row.id)
     } else {
         ZStack(alignment: .topLeading) {
-            for cell, column in row.cells key cell.id {
-                if cell.create {
-                    CreateTile(cell: cell)
-                } else {
-                    StickerCell(section: row.section, item: cell, column: column)
-                }
+            let create = row.cells[0].create
+            let cells = create ? removeAt(row.cells, 0) : row.cells
+            let sizes = map(cells, cell => cellFitted(cell))
+            if create {
+                CreateTile(cell: row.cells[0])
+            }
+            for cell, index in cells key cell.id {
+                StickerCell(section: row.section, item: cell, column: create ? index + 1 : index, size: sizes[index])
             }
         }.frame(height: row.height).fillWidth().id(row.id)
     }
@@ -558,10 +559,12 @@ component Tabs(footer) {
             for tab in fixedTabs() key tab.id {
                 TabItem(tab: tab, active: selectedId == tab.id)
             }
-            for pack in packs.installed key "pack." + pack.packId {
-                let id = "pack." + pack.packId
-                TabItem(tab: tab("pack", id, pack.packId, pack.title, packCover(pack)), active: selectedId == id)
-            }.onMove(hold: true) { emit("movePack", from, to) }
+            List(.horizontal, spacing: 0) {
+                for pack in packs.installed key "pack." + pack.packId {
+                    let id = "pack." + pack.packId
+                    TabItem(tab: tab("pack", id, pack.packId, pack.title, packCover(pack)), active: selectedId == id)
+                }.onMove(hold: true) { emit("movePack", from, to) }.rowHeight(36)
+            }.frame(height: 36)
         }.frame(height: 36).fillWidth().margin(top: footer ? 1 : 5)
         if !menuPanel {
             ColorFill(color: chrome()) {}.frame(height: 1).fillWidth().margin(top: footer ? 0 : 45)

@@ -13,19 +13,22 @@ final class HeadlessPlatform: PlatformServicing {
     let filePanels: PlatformFilePanels = HeadlessFilePanels()
     let sharing: PlatformSharing = HeadlessFilePanels()
     let mediaControls: PlatformMediaControls = MemoryMediaControls()
+    let capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions()
     let location: PlatformLocation = HeadlessLocation()
     let userVerification: PlatformUserVerification = HeadlessUserVerification()
     let application: PlatformApplication
     let input: PlatformInput
     let glass: PlatformGlassFactory = HeadlessGlass()
     let compositor: PlatformCompositor = HeadlessCompositor()
+    let speech: PlatformSpeech
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
     private let isolatedHelpers: IsolatedBackend
     private var isolatedServices: [String: IsolatedService] = [:]
 
-    init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers()) {
+    init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech()) {
         self.isolatedHelpers = isolatedHelpers
+        self.speech = speech
         let application = HeadlessApplication(windows: windows)
         self.application = application
         self.input = application
@@ -52,6 +55,7 @@ final class HeadlessPlatform: PlatformServicing {
 
 private final class HeadlessCompositor: PlatformCompositor {
     func begin(animated: Bool?) {}
+    func afterAnimations(_ action: @escaping () -> Void) { action() }
     func commit() {}
     func flush() {}
     func openImplicit() {}
@@ -64,6 +68,7 @@ private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility 
     func open(_ urls: [URL], withApplicationAt application: URL) {}
     func openFile(_ path: String) -> Bool { return false }
     func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { false }
+    let revealsFiles = false
     func activateFileViewerSelecting(_ urls: [URL]) {}
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { return nil }
     func urlForApplication(toOpen url: URL) -> URL? { return nil }
@@ -175,7 +180,9 @@ private final class HeadlessFeedback: PlatformCursor, PlatformHaptics, PlatformS
     func hide() {}
     func unhide() {}
     func perform(_ pattern: PlatformHapticPattern, performanceTime: PlatformHapticTime) {}
+    func isAudible(_ output: PlatformSoundOutput) -> Bool { false }
     func beep() {}
+    func playSystemSound(contentsOf url: URL) -> Bool { return false }
     func sound(named name: String) -> PlatformSound? { return nil }
     func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { return nil }
     func sound(data: Data) -> PlatformSound? { return nil }

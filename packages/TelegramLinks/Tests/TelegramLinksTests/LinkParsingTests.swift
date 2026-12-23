@@ -57,6 +57,26 @@ final class LinkParsingTests: XCTestCase {
         }
     }
 
+    func testSubdomainLinkKeepsItsQueryWithoutASlash() {
+        guard case let .followResolvedName(_, username, _, _, action) = parse("https://somebot.t.me?start=ref"),
+              case .start("ref", _) = action else {
+            return XCTFail("Lost the start parameter")
+        }
+        XCTAssertEqual(username, "somebot")
+    }
+
+    func testTrailingSlashKeepsInviteAndSlugLinks() {
+        guard case .joinchat(_, "abc") = parse("https://t.me/joinchat/abc/") else {
+            return XCTFail("Expected an invite link")
+        }
+        for value in ["https://t.me/$bill/", "https://t.me/invoice/bill/"] {
+            guard case .invoice(_, "bill") = parse(value) else {
+                XCTFail("Expected an invoice: \(value)")
+                continue
+            }
+        }
+    }
+
     func testTelegramDomainsAndSubdomains() {
         for domain in ["t.me", "telegram.me", "telegram.dog"] {
             assertPeer("https://\(domain)/alice/42", username: "alice", post: 42)
@@ -252,6 +272,45 @@ final class LinkParsingTests: XCTestCase {
         }
         assertPeer("https://t.me/alice/42?x=a/b", username: "alice", post: 42)
         assertPeer("https://t.me/c/123/42?x=a/b?", username: "_private_123", post: 42)
+    }
+
+    func testOtherParametersDoNotChangeTheTarget() {
+        for query in ["", "?utm_source=site", "?fbclid=a/b", "?single&x=1#top", "#top"] {
+            guard case let .joinchat(link, "abc") = parse("https://t.me/joinchat/abc" + query) else { return XCTFail("Expected an invite: \(query)") }
+            XCTAssertEqual(link, "https://t.me/joinchat/abc" + query)
+            guard case .stickerPack(_, .stickers("cats"), _) = parse("https://t.me/addstickers/cats" + query) else { return XCTFail("Expected stickers: \(query)") }
+            guard case .stickerPack(_, .emoji("cats"), _) = parse("t.me/addemoji/cats" + query) else { return XCTFail("Expected emoji: \(query)") }
+            guard case .applyLocalization(_, "en") = parse("https://t.me/setlanguage/en" + query) else { return XCTFail("Expected a language: \(query)") }
+            guard case .boost(_, "alice") = parse("https://t.me/boost/alice" + query) else { return XCTFail("Expected a boost: \(query)") }
+            assertPeer("https://t.me/alice" + query, username: "alice")
+            assertPeer("https://t.me/alice/42" + query, username: "alice", post: 42)
+        }
+        for query in ["x=1", "x=a/b"] {
+            guard case .boost(_, "_private_123") = parse("https://t.me/boost?c=123&" + query) else { return XCTFail("The query names a private channel: \(query)") }
+        }
+        guard case .shareUrl(_, "https://example.com/#part", "Hi") = parse("https://t.me/share/url?url=https://example.com/#part&text=Hi") else { return XCTFail("Shared addresses keep their fragment") }
+    }
+
+    func testFlagsWorkNextToOtherParameters() {
+        for query in ["?startapp&mode=compact", "?mode=compact&startapp"] {
+            assertPeer("https://t.me/alice" + query, username: "alice", action: .makeWebview(appname: "", command: nil))
+        }
+        assertPeer("https://t.me/alice?videochat&x=1", username: "alice", action: .joinVoiceChat(nil))
+        assertPeer("https://t.me/alice?videochat&text=hi", username: "alice", action: .inputText(text: "hi", behavior: .automatic))
+        assertPeer("https://t.me/alice?direct&x=1", username: "alice", action: .direct)
+        for link in ["https://t.me/alice?boost&x=1", "https://t.me/alice?x&boost"] {
+            guard case .boost(_, "alice") = parse(link) else { return XCTFail("Expected a boost: \(link)") }
+        }
+        for query in ["?boost&single", "?single&boost", "?x&y&boost"] {
+            guard case .boost(_, "_private_123") = parse("https://t.me/c/123" + query) else { return XCTFail("Expected a boost: \(query)") }
+        }
+        for (link, profile) in [("https://t.me/alice?text=hi&profile", true), ("https://t.me/alice?profile&text=hi", true), ("https://t.me/profile", false), ("https://t.me/profile/42", false)] {
+            guard case let .followResolvedName(_, _, _, forceProfile, _) = parse(link) else { return XCTFail("Expected a peer: \(link)") }
+            XCTAssertEqual(forceProfile, profile, link)
+        }
+        for name in ["direct", "livestream", "startattach", "startapp"] {
+            assertPeer("https://t.me/" + name, username: name)
+        }
     }
 
     func testSchemeMessageLinksKeepThePollOption() {

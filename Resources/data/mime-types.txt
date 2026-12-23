@@ -178,7 +178,6 @@ hqx:application/x-mac-binhex40
 hta:application/hta
 htc:text/x-component
 htm:text/html
-html:text/html
 htmls:text/html
 htt:text/webviewhtml
 htx:text/html
@@ -290,11 +289,9 @@ mme:application/base64
 mod:audio/mod
 mod:audio/x-mod
 moov:video/quicktime
-mov:video/mov
 movie:video/x-sgi-movie
 mp2:audio/mpeg
 mp2:audio/x-mpeg
-mp3:audio/mpeg3
 mpa:audio/mpeg
 mpa:video/mpeg
 mpc:application/x-project
@@ -303,6 +300,8 @@ mpeg:video/mpeg
 mpg:audio/mpeg
 mpg:video/mpeg
 mpga:audio/mpeg
+mp3:audio/mpeg
+mp3:audio/mpeg3
 mpp:application/vnd.ms-project
 mpt:application/x-project
 mpv:application/x-project
@@ -372,10 +371,6 @@ ppa:application/vnd.ms-powerpoint
 ppm:image/x-portable-pixmap
 pps:application/mspowerpoint
 pps:application/vnd.ms-powerpoint
-ppt:application/mspowerpoint
-ppt:application/powerpoint
-ppt:application/vnd.ms-powerpoint
-ppt:application/x-mspowerpoint
 ppz:application/mspowerpoint
 pre:application/x-freelance
 prt:application/pro_eng
@@ -383,6 +378,10 @@ ps:application/postscript
 psd:application/octet-stream
 pvu:paleovu/x-pv
 pwz:application/vnd.ms-powerpoint
+ppt:application/mspowerpoint
+ppt:application/powerpoint
+ppt:application/vnd.ms-powerpoint
+ppt:application/x-mspowerpoint
 py:text/x-script.phyton
 pyc:application/x-bytecode.python
 qcp:audio/vnd.qcelp
@@ -390,6 +389,8 @@ qd3:x-world/x-3dmf
 qd3d:x-world/x-3dmf
 qif:image/x-quicktime
 qt:video/quicktime
+mov:video/quicktime
+mov:video/mov
 qtc:video/x-qtc
 qti:image/x-quicktime
 qtif:image/x-quicktime
@@ -418,11 +419,11 @@ rp:image/vnd.rn-realpix
 rpm:audio/x-pn-realaudio-plugin
 rt:text/richtext
 rt:text/vnd.rn-realtext
+rtx:application/rtf
+rtx:text/richtext
 rtf:application/rtf
 rtf:application/x-rtf
 rtf:text/richtext
-rtx:application/rtf
-rtx:text/richtext
 rv:video/vnd.rn-realvideo
 s:text/x-asm
 s3m:audio/s3m
@@ -450,6 +451,7 @@ sh:text/x-script.sh
 shar:application/x-bsh
 shar:application/x-shar
 shtml:text/html
+html:text/html
 shtml:text/x-server-parsed-html
 sid:audio/x-psid
 sit:application/x-sit
@@ -510,7 +512,6 @@ tsp:application/dsptype
 tsp:audio/tsplayer
 tsv:text/tab-separated-values
 turbot:image/florian
-txt:text/plain
 uil:text/x-uil
 uni:text/uri-list
 unis:text/uri-list
@@ -606,10 +607,6 @@ xll:application/x-excel
 xlm:application/excel
 xlm:application/vnd.ms-excel
 xlm:application/x-excel
-xls:application/excel
-xls:application/vnd.ms-excel
-xls:application/x-excel
-xls:application/x-msexcel
 xlt:application/excel
 xlt:application/x-excel
 xlv:application/excel
@@ -618,6 +615,10 @@ xlw:application/excel
 xlw:application/vnd.ms-excel
 xlw:application/x-excel
 xlw:application/x-msexcel
+xls:application/excel
+xls:application/vnd.ms-excel
+xls:application/x-excel
+xls:application/x-msexcel
 xm:audio/xm
 xml:application/xml
 xml:text/xml
@@ -639,4 +640,5 @@ zip:multipart/x-zip
 zsh:text/x-script.zsh
 swift:text/plain
 crash:text/plain
+txt:text/plain
 icns:image/icns

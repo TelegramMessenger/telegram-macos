@@ -37,10 +37,11 @@ func storyExceptions() = count(prefs.exceptions, e => exceptions.storiesConfigur
 
 component CategoryTitle(title, exceptions) {
     if exceptions > 0 {
+        let summary = l10n(exceptions == 1 ? "NotificationSettings.OneException" : "NotificationSettings.Exceptions_other", exceptions)
         VStack(spacing: 3, alignment: .leading) {
             Label(title, role: .row).padding(bottom: 1)
-            Label(l10n("NotificationSettings.Exceptions_other", exceptions), role: .secondary).padding(bottom: 1)
-        }.justify(.spaceBetween).padding(top: 3, bottom: 5).fillHeight().accessibility(title, help: l10n("NotificationSettings.Exceptions_other", exceptions))
+            Label(summary, role: .secondary).padding(bottom: 1)
+        }.justify(.spaceBetween).padding(top: 3, bottom: 5).fillHeight().accessibility(title, help: summary)
     } else {
         RowTitle(text: title)
     }

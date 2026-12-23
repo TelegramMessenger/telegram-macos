@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit; import FoundationUtils; import Colors
 import TelegramCore
 import SwiftSignalKit
@@ -30,7 +30,7 @@ public final class ReactionsWindowController : NSObject {
     private var panelKeyDisposable: Disposable?
 
     private func makeView(_ controller: LoomScreenController, frame: CGRect, inset: CGFloat, material: String) -> (Window, ReactionsPopup) {
-        let popup = ReactionsPopup(controller.view, renderer: controller.loomView, theme: self.presentation, material: material)
+        let popup = ReactionsPopup(controller, theme: self.presentation, material: material)
         let panel = MenuPanelWindow(contentRect: frame, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
         panel._canBecomeMain = false
         panel._canBecomeKey = false
@@ -56,7 +56,7 @@ public final class ReactionsWindowController : NSObject {
     
     private let parentWindow: Window
     private let analyticsScreen: AnalyticsScreen?
-    public init<Context: AccountContextProtocol>(_ context: Context, peerId: PeerId, selectedItems: [EmojiesSectionRowItem.SelectedItem], react: @escaping(StickerPackItem, NSRect?)->Void, reactLarge: ((StickerPackItem, NSRect?)->Void)? = nil, onClose:(()->Void)? = nil, presentation: TelegramPresentationTheme = theme, name: String = "", moveTop: Bool = false, mode: EmojiesControllerMode = .reactions, parentWindow: Window? = nil, orderedTags: [RecentReactionItem]? = nil) {
+    public init<Context: AccountContextProtocol>(_ context: Context, peerId: PeerId, selectedItems: [EmojiesSectionRowItem.SelectedItem], react: @escaping(StickerPackItem, CGRect?)->Void, reactLarge: ((StickerPackItem, CGRect?)->Void)? = nil, onClose:(()->Void)? = nil, presentation: TelegramPresentationTheme = theme, name: String = "", moveTop: Bool = false, mode: EmojiesControllerMode = .reactions, parentWindow: Window? = nil, orderedTags: [RecentReactionItem]? = nil) {
         self.parentWindow = parentWindow ?? context.window
         self.context = context
         self.presentation = presentation
@@ -106,8 +106,7 @@ public final class ReactionsWindowController : NSObject {
     }
 
     public func show(_ source: StickerFrameSource, animated _: Bool = true) {
-        let initialView = source.view
-        guard Platform.current.screens.main != nil, let emojies, let initialWindow = initialView.window,
+        guard let initialView = source.view.appKitView, Platform.current.screens.main != nil, let emojies, let initialWindow = initialView.window,
               let geometry = ReactionPickerReveal.makeRuntime() else { return }
 
         let initialScreenRect = initialWindow.convertToScreen(initialView.convert(initialView.bounds, to: nil))
@@ -225,7 +224,7 @@ public final class ReactionsWindowController : NSObject {
                 emojies.handle("playAppearance", [.record(carried.mapValues { _ in .bool(true) }), .bool(animateNew)])
             }
 
-            if moveMenuBy != 0, let menu = LoomAppMenu.activeWindow {
+            if moveMenuBy != 0, let menu = LoomAppMenu.activeWindow as? Window {
                 menu.setFrame(menu.frame.offsetBy(dx: 0, dy: moveMenuBy), display: true, animate: false)
             }
             
@@ -299,8 +298,7 @@ private final class ReactionsPopup {
     }
 
     let panel: LoomMenuPanel
-    private let tint: CALayer?
-    private let contentView: NSView
+    private let tint: SimpleLayer?
     private var animator: LoomFrameLink?
     var motion: LoomEmbeddedScreen?
 
@@ -308,8 +306,8 @@ private final class ReactionsPopup {
         animator?.invalidate()
     }
 
-    init(_ content: NSView, renderer: LoomView?, theme: TelegramPresentationTheme, material: String) {
-        self.contentView = content
+    init(_ controller: LoomScreenController, theme: TelegramPresentationTheme, material: String) {
+        let content = controller.view, renderer = controller.loomView
         let backdrop: LoomMenuPanel.Backdrop
         switch material {
         case "glass":
@@ -320,16 +318,13 @@ private final class ReactionsPopup {
             backdrop = .veil
         }
         let presentation = theme.colors
-        if backdrop != .glass {
-            let tint = CALayer()
+        self.tint = backdrop == .glass ? nil : SimpleLayer()
+        if let tint {
             tint.backgroundColor = presentation.backdropColor(nativeGlass: false, blur: System.blurEnabled).cgColor
             tint.cornerRadius = Self.cornerRadius
             if #available(macOS 10.15, *) {
                 tint.cornerCurve = .continuous
             }
-            self.tint = tint
-        } else {
-            self.tint = nil
         }
         self.panel = LoomMenuPanel(
             content: content,
@@ -367,7 +362,7 @@ private final class ReactionsPopup {
         return body.contains(panel.view.convert(point, from: nil)) && panel.view.hitTest(point) != nil
     }
 
-    func initFake(_ bar: NSRect) {
+    func initFake(_ bar: CGRect) {
         if usesGlass {
             panel.view.alphaValue = 0
             return
@@ -395,10 +390,10 @@ private final class ReactionsPopup {
         }
     }
 
-    func appearAnimated(from bar: NSRect) {
+    func appearAnimated(from bar: CGRect) {
         Platform.current.compositor.begin(animated: false)
         if !usesGlass {
-            CATransaction.setCompletionBlock { [weak panel] in
+            Platform.current.compositor.afterAnimations { [weak panel] in
                 guard let panel, let layer = panel.layer, panel.window?.isVisible == true else { return }
                 let radius = ReactionsPopup.cornerRadius
                 let shadow = LoomMenuShadowLayer(radius: 2, opacity: 0.2)
@@ -407,6 +402,7 @@ private final class ReactionsPopup {
                 layer.insertSublayer(shadow, at: 0)
             }
         }
+        let contentView = panel.content
         panel.backdropRect = panel.bodyRect
         if let tint {
             tint.removeFromSuperlayer()
@@ -437,8 +433,8 @@ private final class ReactionsPopup {
     }
 
     private func grow(_ reveal: ReactionPickerReveal) {
-        guard let layer = contentView.layer, !Platform.current.accessibility.reduceMotion else { return }
-        let mask = CALayer()
+        guard let layer = panel.content.layer, !Platform.current.accessibility.reduceMotion else { return }
+        let mask = SimpleLayer()
         mask.backgroundColor = PlatformColor.black.cgColor
         mask.cornerRadius = ReactionsPopup.cornerRadius
         if #available(macOS 10.15, *) {
@@ -447,7 +443,7 @@ private final class ReactionsPopup {
         let start = ProcessInfo.processInfo.systemUptime
         mask.frame = reveal.source
         layer.mask = mask
-        panel.backdropRect = panel.view.convert(mask.frame, from: contentView)
+        panel.backdropRect = panel.view.convert(mask.frame, from: panel.content)
         let animator = LoomScreenFrames.shared.link(maxFps: 0, { [weak self] _ in
             guard let self else { return }
             let elapsed = ProcessInfo.processInfo.systemUptime - start
@@ -455,9 +451,9 @@ private final class ReactionsPopup {
             withoutLayerActions {
                 if let frame {
                     mask.frame = frame
-                    self.panel.backdropRect = self.panel.view.convert(frame, from: self.contentView)
+                    self.panel.backdropRect = self.panel.view.convert(frame, from: self.panel.content)
                 } else {
-                    self.contentView.layer?.mask = nil
+                    self.panel.content.layer?.mask = nil
                     self.panel.backdropRect = self.panel.bodyRect
                     self.animator?.invalidate()
                     self.animator = nil

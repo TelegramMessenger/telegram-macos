@@ -1,13 +1,12 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
 import LoomTelegram
 
-final class GlassForceBlurTests: XCTestCase {
+final class GlassForceBlurTests: WindowTestCase {
     final class FakeGlass: LoomHostedGlass {
-        let view = NSView()
+        let view = makeTestPlatformView()
         var specs: [LoomGlassSpec] = []
 
         func update(_ spec: LoomGlassSpec, size: CGSize, transition: LoomGlassTransition?) {
@@ -16,12 +15,10 @@ final class GlassForceBlurTests: XCTestCase {
         }
     }
 
-    private var windows: [NSWindow] = []
     private var made: [FakeGlass] = []
 
     override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
+        closeTestWindows()
         made = []
         super.tearDown()
     }
@@ -34,13 +31,8 @@ final class GlassForceBlurTests: XCTestCase {
             self.made.append(g)
             return g
         }
-        let view = LoomView(document: try Document(data: doc.encoded()), context: context, frame: NSRect(x: 0, y: 0, width: 300, height: 200))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        let view = LoomView(document: try Document(data: doc.encoded()), context: context, frame: CGRect(x: 0, y: 0, width: 300, height: 200))
+        return mountTestView(view, windows: &windows)
     }
 
     private func element(_ view: LoomView, id: String) -> Element? {

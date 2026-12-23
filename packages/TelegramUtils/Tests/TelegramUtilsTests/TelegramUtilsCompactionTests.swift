@@ -1,4 +1,3 @@
-import Cocoa
 import Foundation
 import FoundationUtils
 import Localization
@@ -7,7 +6,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramUtils
-import LoomAppKit; import Colors
 import XCTest
 
 final class TelegramUtilsCompactionTests: XCTestCase {

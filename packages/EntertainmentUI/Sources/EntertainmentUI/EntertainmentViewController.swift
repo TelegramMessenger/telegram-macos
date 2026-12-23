@@ -1,5 +1,5 @@
 import InputView
-import Cocoa
+import Foundation
 import ChatPermissions
 import LoomAppKit; import FoundationUtils
 import SwiftSignalKit
@@ -19,8 +19,8 @@ import LoomTelegram
 import LoomUI
 
 public enum EntertainmentStickerDrag {
-    case moved(NSPoint)
-    case ended(NSPoint)
+    case moved(CGPoint)
+    case ended(CGPoint)
 }
 
 public enum EntertainmentDragItem {
@@ -42,13 +42,13 @@ public final class EntertainmentInteractions {
         showStickerPremium = { file, _ in pick(file, true) }
     }
     public var sendEmoji: (String, CGRect?) -> Void = { _, _ in }
-    public var sendAnimatedEmoji: (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void = { _, _, _, _, _ in }
-    var sendLargeReaction: ((StickerPackItem, NSRect?) -> Void)?
+    public var sendAnimatedEmoji: (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, CGRect?) -> Void = { _, _, _, _, _ in }
+    var sendLargeReaction: ((StickerPackItem, CGRect?) -> Void)?
     public var sendSticker: (TelegramMediaFile, Bool, Bool, ItemCollectionId?) -> Void = { _, _, _, _ in }
     public var sendGIF: (TelegramMediaFile, Bool, Bool) -> Void = { _, _, _ in }
     public var dragItem: ((EntertainmentDragItem, CGImage?, EntertainmentStickerDrag) -> Void)?
     var close: () -> Void = {}
-    public var showStickerPremium: (TelegramMediaFile, NSView) -> Void = { _, _ in }
+    public var showStickerPremium: (TelegramMediaFile, LoomHost) -> Void = { _, _ in }
 
     public init(_ _: EntertainmentState, peerId _: PeerId) {}
 }
@@ -201,7 +201,7 @@ public final class EntertainmentPanel: NSObject, LoomScreenLibrary {
 
     private let presentation: TelegramPresentationTheme?
 
-    public static func screen(context: any AccountContextProtocol, mode: Mode = .common, size: NSSize = NSMakeSize(350, 350), presentation: TelegramPresentationTheme? = nil) -> LoomScreenHost {
+    public static func screen(context: any AccountContextProtocol, mode: Mode = .common, size: CGSize = CGSize(width: 350, height: 350), presentation: TelegramPresentationTheme? = nil) -> LoomScreenHost {
         let panel = EntertainmentPanel(context: context, mode: mode, presentation: presentation)
         let screen = panel.sections.isEmpty ? nil : LoomScreens.controller("entertainment.panel", context: context, native: ["panel": panel]) as? LoomScreenController
         screen?._frameRect = size.bounds
@@ -322,7 +322,7 @@ public final class EntertainmentPanel: NSObject, LoomScreenLibrary {
         }
         let controller = sections[index].controller
         prepare(controller)
-        let control = EntertainmentHostedPageControl(hosting: controller.view)
+        let control = EntertainmentHostedPageControl(hosting: controller.view, scroll: controller.loomView)
         pageControls[index] = control
         return control
     }
@@ -485,7 +485,7 @@ public final class EntertainmentPanel: NSObject, LoomScreenLibrary {
         screen.onEvent = { [weak self] name, args in self?.perform(name, args) }
         screen.hostedTextInputResponder = { [weak self] in
             guard let self, self.panelScreen?.popover != nil else { return nil }
-            return self.selectedController.firstResponder() as? NSResponder
+            return self.selectedController.firstResponder()
         }
         screen.hostedEscape = { [weak self] in self?.escape() ?? .rejected }
     }
@@ -536,7 +536,7 @@ extension EntertainmentPanel {
     }
 
     struct Geometry {
-        let size: NSSize
+        let size: CGSize
         let tabsHeight: CGFloat
         let sidebarWidth: CGFloat
         let sidebarInsets: NSEdgeInsets
@@ -549,7 +549,7 @@ extension EntertainmentPanel {
               case let .record(size)? = plan["size"], case let .record(sidebar)? = plan["sidebar"],
               case let .record(insets)? = sidebar["insets"] else { return nil }
         func number(_ value: Value?) -> CGFloat { CGFloat(value?.asFiniteDouble ?? 0) }
-        return Geometry(size: NSSize(width: number(size["width"]), height: number(size["height"])), tabsHeight: number(plan["tabsHeight"]),
+        return Geometry(size: CGSize(width: number(size["width"]), height: number(size["height"])), tabsHeight: number(plan["tabsHeight"]),
                         sidebarWidth: number(sidebar["width"]),
                         sidebarInsets: NSEdgeInsets(top: number(insets["top"]), left: number(insets["left"]), bottom: number(insets["bottom"]), right: number(insets["right"])))
     }

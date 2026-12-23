@@ -271,8 +271,6 @@ func formatTime(seconds) = formatSeconds(seconds > 0 && seconds < 92233720368547
 func isCompact() = viewWidth < 300
 func controlsWidth() = galleryControlsWidth(viewWidth)
 func controlsHeight() = data.isControlsLimited ? 46 : 94
-func hideRewind() = viewWidth < 400 || controlsWidth() < 450 || data.isControlsLimited
-func showsBuffering() = bufferVisible
 func playActive() = data.status == "playing" || (data.status == "buffering" && data.bufferingWhilePlaying)
 func canPlay() = data.duration > 0
 func rewindEnabled() = data.duration > 30
@@ -320,19 +318,21 @@ func qualityBadge(size) = size == nil ? ""
     : l10n("Gallery.VideoSettings.IconQualityQHD")
 
 component VideoSettingsIcon(rate, quality) {
-    let speedText = speedBadge(rate)
-    let qualityText = qualityBadge(quality)
     ZStack {
-        Icon(name: "icon.videoSettings", size: 24)
-        if speedText != "" {
-            ZStack(alignment: .topLeading) {
-                VideoSettingsBadge(label: speedText, badgeId: "videoSpeedBadge")
-            }.frame(width: 40, height: 34)
-        }
-        if qualityText != "" {
-            ZStack(alignment: .bottomTrailing) {
-                VideoSettingsBadge(label: qualityText, badgeId: "videoQualityBadge")
-            }.frame(width: 40, height: 34)
+        Icon(name: "theme:Icon_VideoSettings:white", size: 24)
+        if rate != 1 || quality != nil {
+            let speedText = speedBadge(rate)
+            let qualityText = qualityBadge(quality)
+            if speedText != "" {
+                ZStack(alignment: .topLeading) {
+                    VideoSettingsBadge(label: speedText, badgeId: "videoSpeedBadge")
+                }.frame(width: 40, height: 34)
+            }
+            if qualityText != "" {
+                ZStack(alignment: .bottomTrailing) {
+                    VideoSettingsBadge(label: qualityText, badgeId: "videoQualityBadge")
+                }.frame(width: 40, height: 34)
+            }
         }
     }.frame(width: 40, height: 34)
 }
@@ -421,33 +421,31 @@ on sliderScrub(id, phase, value) {
 }
 
 ZStack(alignment: .topLeading) {
-    let elapsedClock = measuredClock(currentTimeText())
-    let durationClock = measuredClock(durationText())
-    let durationWidth = durationClock.width > 33 ? 40 : 33
-    let progressX = isCompact() ? 32 + elapsedClock.width : 32 + data.volumeIconWidth
-    let progressWidth = max(0, controlsWidth() - progressX - 32 - durationWidth)
-
-    if !data.isPipMode && !data.isPip && data.captionFrame != nil && (data.captionInset ?? 0) <= viewHeight * 0.6 {
-        let cue = data.captionFrame
-        let lineHeight = round(cue.size * 1.32)
-        VideoCaptionLine(cue: cue, lineHeight: lineHeight, reduceMotion: reduceMotion)
-        .margin(leading: floor((viewWidth - cue.width - 2) / 2), top: max(0, captionBottom() - lineHeight - 6))
-        .keyframes(opacity: reduceMotion ? [] : [0, 1], duration: 0.15, restart: cue.text)
-        .id("videoCaption")
+    if (data.captionFrame != nil || data.captionDownloading) && !data.isPipMode && !data.isPip {
+        if data.captionFrame != nil && (data.captionInset ?? 0) <= viewHeight * 0.6 {
+            let cue = data.captionFrame
+            let lineHeight = round(cue.size * 1.32)
+            VideoCaptionLine(cue: cue, lineHeight: lineHeight, reduceMotion: reduceMotion)
+            .margin(leading: floor((viewWidth - cue.width - 2) / 2), top: max(0, captionBottom() - lineHeight - 6))
+            .keyframes(opacity: reduceMotion ? [] : [0, 1], duration: 0.15, restart: cue.text)
+            .id("videoCaption")
+        }
+        if data.captionDownloading {
+            VideoCaptionDownload(message: l10n("Gallery.LiveCaptions.Downloading"), undoTitle: l10n("Chat.UndoManager.Undo"),
+                width: min(340, max(0, viewWidth - 16)))
+            .margin(leading: max(8, floor((viewWidth - 340) / 2)), top: 24)
+            .id("videoCaptionDownload")
+        }
     }
-    if !data.isPipMode && !data.isPip && data.captionDownloading {
-        VideoCaptionDownload(message: l10n("Gallery.LiveCaptions.Downloading"), undoTitle: l10n("Chat.UndoManager.Undo"),
-            width: min(340, max(0, viewWidth - 16)))
-        .margin(leading: max(8, floor((viewWidth - 340) / 2)), top: 24)
-        .id("videoCaptionDownload")
-    }
-    if showsBuffering() {
+    if bufferVisible {
         BusyIndicator(variant: .buffering)
         .margin(leading: floor((viewWidth - 40) / 2), top: floor((viewHeight - 40) / 2))
         .id("buffering")
     }
 
     if hasAd() {
+        let cardWidth = adWidth()
+        let cardHeight = adHeight()
         MediaBlurPlate(radius: 10, kind: "ad") {
         ZStack(alignment: .topLeading) {
             Avatar(image: data.ad.authorId == nil ? "" : "peer:\(data.ad.authorId)", size: 36, shape: .circle)
@@ -480,7 +478,7 @@ ZStack(alignment: .topLeading) {
                     RichLabel(spans: adText, role: "text", tone: "onColor").id("adText")
                 }
             }
-            .frame(width: max(0, adWidth() - 108))
+            .frame(width: max(0, cardWidth - 108))
             .margin(leading: 56, top: 8, bottom: 8)
 
             ZStack {
@@ -509,28 +507,39 @@ ZStack(alignment: .topLeading) {
                 }
             }
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-            .margin(leading: max(0, adWidth() - 46), top: round((adHeight() - 40) / 2))
+            .margin(leading: max(0, cardWidth - 46), top: round((cardHeight - 40) / 2))
             .id("adClose")
         }
-        .frame(width: adWidth(), height: adHeight())
+        .frame(width: cardWidth, height: cardHeight)
         }
         .clip()
         .pressScale(1.03)
         .pressOpacity(1)
         .onTap { ui.publish(["invokeAd"]) }
-        .margin(leading: round((viewWidth - adWidth()) / 2), top: viewHeight - adHeight() - 20)
+        .margin(leading: round((viewWidth - cardWidth) / 2), top: viewHeight - cardHeight - 20)
         .transition(.fade).animation(duration: 0.2, curve: "easeOut")
         .id("adCard")
     }
 
-    let preview = data.previewFrame == nil ? nil : previewSize(data.previewFrame)
-    if !data.isPipMode && !controlsHidden && preview != nil && preview.w > 0 && preview.h > 0 {
-        SeekPreview(image: "galleryVideo:preview:\(data.previewFrame.sequence)", time: formatTime(round(data.duration * data.previewFraction)), width: preview.w, height: preview.h)
-        .margin(leading: previewX(progressX, progressWidth, preview.w), top: previewY(preview.h))
-        .id("previewCard")
-    }
-
     if !data.isPipMode && !controlsHidden {
+        let elapsedLabel = currentTimeText()
+        let durationLabel = durationText()
+        let elapsedClock = measuredClock(elapsedLabel)
+        let durationClock = durationLabel == elapsedLabel ? elapsedClock : measuredClock(durationLabel)
+        let durationWidth = durationClock.width > 33 ? 40 : 33
+        let panelWidth = controlsWidth()
+        let progressX = 32 + (isCompact() ? elapsedClock.width : data.volumeIconWidth)
+        let progressWidth = max(0, panelWidth - progressX - 32 - durationWidth)
+
+        if data.previewFrame != nil {
+            let preview = previewSize(data.previewFrame)
+            if preview.w > 0 && preview.h > 0 {
+                SeekPreview(image: "galleryVideo:preview:\(data.previewFrame.sequence)", time: formatTime(round(data.duration * data.previewFraction)), width: preview.w, height: preview.h)
+                    .margin(leading: previewX(progressX, progressWidth, preview.w), top: previewY(preview.h))
+                    .id("previewCard")
+            }
+        }
+
         MediaPlayerBar {
             if !data.isControlsLimited && !isCompact() {
                 HStack(spacing: 16, alignment: .center) {
@@ -549,7 +558,7 @@ ZStack(alignment: .topLeading) {
 
             if !data.isControlsLimited {
                 HStack(spacing: 36, alignment: .center) {
-                    if !hideRewind() {
+                    if viewWidth >= 400 && panelWidth >= 450 {
                         ImageButton(image: "icon.videoPlayerRewind15Backward", scale: 1.03, enabled: rewindEnabled(), animated: false)
                             .opacity(rewindEnabled() ? 1 : 0.3)
                             .onTap { seekTo(position() - 15) }
@@ -560,7 +569,7 @@ ZStack(alignment: .topLeading) {
                         .onTap { ui.publish(["playOrPause"]) }
                         .accessibility(l10n(playActive() ? "VoiceOver.Media.PlaybackPause" : "VoiceOver.Media.PlaybackPlay"), role: "button")
                         .id("playOrPause")
-                    if !hideRewind() {
+                    if viewWidth >= 400 && panelWidth >= 450 {
                         ImageButton(image: "icon.videoPlayerRewind15Forward", scale: 1.03, enabled: rewindEnabled(), animated: false)
                             .opacity(rewindEnabled() ? 1 : 0.3)
                             .onTap { seekTo(position() + 15) }
@@ -569,7 +578,7 @@ ZStack(alignment: .topLeading) {
                     }
                 }
                 .justify(.center)
-                .frame(width: controlsWidth())
+                .frame(width: panelWidth)
                 .margin(top: 16)
             }
 
@@ -611,7 +620,7 @@ ZStack(alignment: .topLeading) {
                     }
                 }
                 .padding(trailing: data.isControlsLimited ? 48 : (data.isPip ? 16 : 8))
-                .frame(width: controlsWidth())
+                .frame(width: panelWidth)
                 .margin(top: data.isPip || data.isControlsLimited ? 16 : 13)
             }
 
@@ -625,32 +634,29 @@ ZStack(alignment: .topLeading) {
                     .padding(h: 4.5)
                     .frame(width: progressWidth, height: 12)
                     .disabled(!canPlay())
-                    .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: "\(currentTimeText()) / \(durationText())")
+                    .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: "\(elapsedLabel) / \(durationLabel)")
                     .margin(leading: progressX, top: progressY())
 
                 ZStack(alignment: .topLeading) {
-                    let textWidth = durationClock.width
                     TintedRichLabel(spans: durationClock.spans, font: 11, ink: "#ffffff", weight: "medium").textAlign(.center).lineLimit(1)
-                        .frame(width: textWidth, height: 13)
-                        .offset(x: (durationWidth - textWidth) / 2)
+                        .frame(width: durationClock.width, height: 13)
+                        .offset(x: (durationWidth - durationClock.width) / 2)
                         .id("durationText")
                 }
                 .frame(width: durationWidth, height: 13)
                 .clip()
-                .margin(leading: max(0, controlsWidth() - durationWidth - 16), top: progressY())
+                .margin(leading: max(0, panelWidth - durationWidth - 16), top: progressY())
                 .id("duration")
             }
-            .frame(width: controlsWidth())
+            .frame(width: panelWidth)
             .layoutDirection(.leftToRight)
         }
-        .frame(width: controlsWidth(), height: controlsHeight())
+        .frame(width: panelWidth, height: controlsHeight())
         .onDrag { emit("dragControls", dx, dy, ended) }
         .margin(leading: panelX(), top: panelY())
         .transition(reduceMotion ? "none" : "fade/0.2/linear|fade/0.2/linear")
         .id("controlsPanel")
-    }
-
-    if data.isPipMode && !controlsHidden {
+    } else if !controlsHidden {
         MediaPlate(kind: "strong") {
             Spacer().fillWidth().fillHeight()
                 .onDrag { ui.publish(["movePipWindow", dx, dy, ended]) }

@@ -509,8 +509,8 @@ func installPeerInfoUIHooks() {
     hooks.selectVerifyAccount = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .chats(settings: [.bots, .channels, .groups, .remote], excludePeerIds: [$2]), limit: 1, confirmation: $3) }
     hooks.selectGroupOrChannel = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .chats(settings: [.groups, .channels]), limit: 1) }
     hooks.presentBotInvitePicker = LoomPeerPicker.presentBotInvite(context:window:bot:)
-    hooks.addCaptureExclusion = { accountCaptureExclusionManager(for: $0)?.addExclusion(for: $1, view: $2) }
-    hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: $2) } }
+    hooks.addCaptureExclusion = { if let window = $1 as? NSWindow, let view = ($2 as? LoomHost)?.appKitView { accountCaptureExclusionManager(for: $0)?.addExclusion(for: window, view: view) } else { nil } }
+    hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token, let window = $2 as? NSWindow { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: window) } }
     hooks.diceAnimationEffect = { $0.diceCache.animationEffect(for: $1) }
     PeerInfoUIHooks.install(hooks)
     installPeerInfoChannelAppActions()

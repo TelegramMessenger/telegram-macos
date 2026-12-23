@@ -1,7 +1,5 @@
 import Foundation
 import IOSurface
-import CoreVideo
-import CoreGraphics
 
 public final class WidgetSurfaceAllocation {
     private static let lock = NSLock()
@@ -17,7 +15,7 @@ public final class WidgetSurfaceAllocation {
         let height = surface.height
         let stride = surface.bytesPerRow
         let bytes = surface.allocationSize
-        guard surface.pixelFormat == kCVPixelFormatType_32BGRA, surface.bytesPerElement == 4, surface.planeCount == 0,
+        guard surface.pixelFormat == WidgetSurfaceLayout.bgraPixelFormat, surface.bytesPerElement == 4, surface.planeCount == 0,
               WidgetSurfaceLayout.acceptable(width: width, height: height, stride: stride, allocation: bytes) else { return nil }
         return (width, height, stride, bytes)
     }
@@ -44,14 +42,5 @@ public final class WidgetSurfaceAllocation {
         Self.lock.lock()
         Self.retainedBytes -= bytes
         Self.lock.unlock()
-    }
-}
-
-enum WidgetSurfaceColor {
-    static let sRGB: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
-
-    static func adopt(_ surface: IOSurface) {
-        surface.removeAllAttachments()
-        if let sRGB { surface.setAttachment(sRGB, forKey: kIOSurfaceColorSpace as String) }
     }
 }

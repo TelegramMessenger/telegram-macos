@@ -1,4 +1,5 @@
 import AppKit
+import PlatformServices
 
 struct MacFonts: PlatformFonts {
     private final class Typeface: PlatformTypeface {
@@ -24,5 +25,40 @@ struct MacFonts: PlatformFonts {
 
     func typeface(named name: String?, size: CGFloat) -> PlatformTypeface {
         Typeface(name.map { CTFontCreateWithName($0 as CFString, size, nil) } ?? NSFont.systemFont(ofSize: size))
+    }
+
+    func nativeFont(named name: String?, size: CGFloat, bold: Bool, italic: Bool) -> AnyObject? {
+        guard size.isFinite, size > 0 else { return nil }
+        var font = name.flatMap { NSFont(name: $0, size: size) } ?? NSFont.systemFont(ofSize: size)
+        if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
+        if italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+        return font
+    }
+}
+
+extension MacPlatform {
+    public func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? {
+        guard layout.isValid else { return nil }
+        let data = NSMutableData()
+        var page = CGRect(origin: .zero, size: layout.page)
+        guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: &page, nil) else { return nil }
+        let setter = CTFramesetterCreateWithAttributedString(text)
+        let path = CGPath(rect: page.insetBy(dx: layout.margin, dy: layout.margin), transform: nil)
+        var offset = 0
+        var pages = 0
+        repeat {
+            let frame = CTFramesetterCreateFrame(setter, CFRange(location: offset, length: 0), path, nil)
+            let visible = CTFrameGetVisibleStringRange(frame)
+            guard text.length == 0 || visible.length > 0, pages < layout.maximumPages else { context.closePDF(); return nil }
+            context.beginPDFPage(nil)
+            context.textMatrix = .identity
+            CTFrameDraw(frame, context)
+            context.endPDFPage()
+            offset += visible.length
+            pages += 1
+            guard data.length <= layout.maximumBytes else { context.closePDF(); return nil }
+        } while offset < text.length
+        context.closePDF()
+        return data.length <= layout.maximumBytes ? data as Data : nil
     }
 }

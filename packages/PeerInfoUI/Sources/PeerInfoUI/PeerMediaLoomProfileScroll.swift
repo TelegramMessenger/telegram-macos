@@ -1,7 +1,8 @@
-import Cocoa
-import LoomAppKit
+import Foundation
 import InputDataUI
-import LoomUI; import Colors
+import LoomUI
+import PeerInfoLayout
+import PlatformServices
 
 final class PeerMediaLoomProfileScroll {
     private var observations: [ObjectIdentifier: () -> Void] = [:]
@@ -9,61 +10,36 @@ final class PeerMediaLoomProfileScroll {
 
     var tabsHeight = PeerMediaLoomTabsBar.tabsHeight + PeerMediaLoomTabsBar.contentTabsInset * 2
     private var pageLayout: PeerMediaProfilePageLayout {
-        PeerMediaProfilePageLayout(headerOverflow: headerOverflow, tabsHeight: tabsHeight)
+        PeerMediaProfilePageLayout(headerOverflow: headerOverflow, tabsHeight: tabsHeight, cornerRadius: PeerMediaLoomTabsBar.contentCornerRadius)
     }
 
     deinit {
         for cancel in observations.values { cancel() }
     }
 
-    func prepareInitialInsets(_ screen: LoomScreenController) {
-        var insets = screen.pageInsets
+    func prepareInitialInsets(_ page: LoomScreenController) {
+        var insets = page.pageInsets
         insets.top = pageLayout.topInset
-        screen.pageInsets = insets
+        page.pageInsets = insets
     }
 
-    func prepare(_ view: NSView, table: LoomScreenController) {
-        let inset = pageLayout.topInset
-        let previous = table.pageInsets
-        if previous.top != inset {
-            let offset = table.pageOffset.y + previous.top
-            table.pageInsets = NSEdgeInsets(top: inset, left: previous.left, bottom: previous.bottom, right: previous.right)
-            table.pageScroll(toY: offset - inset)
+    func prepare(_ page: LoomScreenController) {
+        if let offset = pageLayout.preservedOffset(page.pageOffset.y, previousInset: page.pageInsets.top) {
+            prepareInitialInsets(page)
+            page.pageScroll(toY: offset)
         }
-        let key = ObjectIdentifier(view)
-        if observations[key] == nil, let cancel = table.observePageScroll({ [weak self, weak view, weak table] in
-            guard let view, let table else { return }
-            self?.updateMask(view, table: table)
-        }) {
-            let frame = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: nil) { [weak self, weak view, weak table] _ in
-                guard let view, let table else { return }
-                self?.updateMask(view, table: table)
-            }
-            observations[key] = {
-                NotificationCenter.default.removeObserver(frame)
-                cancel()
+        let key = ObjectIdentifier(page)
+        if observations[key] == nil {
+            observations[key] = page.observePageScroll { [weak self, weak page] in
+                if let page { self?.updateClip(page) }
             }
         }
-        updateMask(view, table: table)
+        updateClip(page)
     }
 
-    private func updateMask(_ view: NSView, table: LoomScreenController) {
-        guard let layer = view.layer else { return }
-        guard let top = pageLayout.maskTop(scrollOffset: table.pageOffset.y, blurEnabled: System.blurEnabled) else {
-            if layer.mask != nil { layer.mask = nil }
-            return
-        }
-        let frame = NSRect(x: 0, y: top, width: view.frame.width, height: max(0, view.frame.height - top))
-        guard layer.mask?.frame != frame else { return }
-        withoutLayerActions {
-            let mask = layer.mask ?? CALayer()
-            mask.backgroundColor = PlatformColor.black.cgColor
-            mask.cornerRadius = PeerMediaProfilePageLayout.cornerRadius
-            mask.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-            mask.frame = frame
-            if layer.mask == nil {
-                layer.mask = mask
-            }
-        }
+    private func updateClip(_ page: LoomScreenController) {
+        let layout = pageLayout
+        page.pageClip = layout.maskTop(scrollOffset: page.pageOffset.y, blurEnabled: System.blurEnabled)
+            .map { LoomPageClip(top: $0, cornerRadius: layout.cornerRadius) }
     }
 }

@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import LoomAppKit
 import InputDataUI
 import LoomCore
 import Postbox
@@ -11,7 +12,7 @@ import PlatformServices; import FoundationUtils
 
 public final class NewsHomeFeeds {
     private static var live: [() -> NewsHomeFeeds?] = []
-    public static func dropTarget(in window: NSWindow, atWindowPoint point: NSPoint) -> (message: Message, chat: Peer, rect: NSRect)? {
+    public static func dropTarget(in window: Window, atWindowPoint point: NSPoint) -> (message: Message, chat: Peer, rect: NSRect)? {
         guard let content = window.contentView, let frame = content.superview, let hit = content.hitTest(frame.convert(point, from: nil)) else { return nil }
         return sequence(first: hit, next: \.superview).compactMap { view in
             (view as? LoomView).flatMap { loom in live.compactMap({ $0() }).first { $0.surface.view === loom }.flatMap { NewsFeedRows.peerDropTarget(in: loom, atWindowPoint: point, rows: $0.rows(forKey:)) } }

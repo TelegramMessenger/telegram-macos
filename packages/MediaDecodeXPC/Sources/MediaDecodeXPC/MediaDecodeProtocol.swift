@@ -1,7 +1,5 @@
 import Foundation
-import IOSurface
 import CoreMedia
-import CoreVideo
 import MediaDecodeTransport
 import BoundedMemory
 @_exported import MediaDecodeValidation

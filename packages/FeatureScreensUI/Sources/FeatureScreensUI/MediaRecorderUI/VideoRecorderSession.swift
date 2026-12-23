@@ -1,4 +1,4 @@
-import AppAnalytics; import AVFoundation; import ChatModeTypes; import Cocoa
+import AppAnalytics; import AVFoundation; import ChatModeTypes; import Foundation
 import InputDataUI; import LoomCore; import FoundationUtils
 import LoomTelegramAPI; import LoomUI; import MediaRecorder; import SwiftSignalKit; import TelegramMedia
 
@@ -127,7 +127,7 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
     }
 }
 
-final class VideoRecorderLoomPreview: LoomNativeSlot {
+final class VideoRecorderLoomPreview: LoomNativeSlot, LoomHostProvider {
     private struct PausedPreview {
         let path: String, layer: AVPlayerLayer, itemRange: Range<Double>?
         var trimRange: Range<Double>?
@@ -138,7 +138,7 @@ final class VideoRecorderLoomPreview: LoomNativeSlot {
     let finishedPlayer = GIFPlayer()
     private var paused: PausedPreview?
     private var seekGeneration = 0
-    var view: NSView { finishedPlayer.slot.view }
+    var nativeHost: LoomHost { finishedPlayer.slot.view }
     init() {
         finishedPlayer.sampleBufferLayer.isHidden = true
         capture.videoGravity = .resizeAspectFill

@@ -6,6 +6,7 @@ meta ready = "card"
 meta titleState = "cardTitle"
 meta analytics = "chat.contact_card"
 
+import app
 import text
 import ui
 
@@ -13,6 +14,7 @@ state card = nil
 state cardTitle = nil
 state contactName = nil
 state closed = false
+state appLocale = nil from app.locale()
 
 func contactTitle(name) = name.firstName == "" ? name.lastName : "\(name.firstName) \(name.lastName)"
 
@@ -24,10 +26,12 @@ func labelKey(label) = [
     "_$!<Work>!$_": "ContactInfo.PhoneLabelWork",
     "_$!<Mobile>!$_": "ContactInfo.PhoneLabelMobile",
     "_$!<Main>!$_": "ContactInfo.PhoneLabelMain",
-    "_$!<HomeFax>!$_": "ContactInfo.PhoneLabelHomeFax",
-    "_$!<WorkFax>!$_": "ContactInfo.PhoneLabelWorkFax",
+    "_$!<HomeFAX>!$_": "ContactInfo.PhoneLabelHomeFax",
+    "_$!<WorkFAX>!$_": "ContactInfo.PhoneLabelWorkFax",
     "_$!<Pager>!$_": "ContactInfo.PhoneLabelPager"
 ][label] ?? "ContactInfo.PhoneLabelOther"
+
+func fieldLabel(label) = (label ?? "") == "" || startsWith(label, "_$!<") ? l10n(labelKey(label ?? "")) : label
 
 func collapseBlankLines(value) {
     let next = text.find(value, "\n\n\n") == nil ? nil : text.replacing(value, "\n\n\n", "\n\n")
@@ -79,11 +83,11 @@ component ContactDetail(id, label, value, separator) {
 FormPage(sections: [["id": "details"]]) {
     slot section(s) {
         if card != nil {
-            let fields = map(filter(card.fields, f => !isAccountField(f)), f => detail(f.identifier, l10n(labelKey(f.label ?? "")), f.value))
+            let fields = map(filter(card.fields, f => !isAccountField(f)), f => detail(f.identifier, fieldLabel(f.label), f.value))
             let accounts = map(filter(card.fields, f => isAccountField(f)), f => detail(f.identifier, f.label ?? "", f.value))
             let details = fields + optionalDetail("job_company", "ContactInfo.Job", card.organization)
                 + optionalDetail("job_title", "ContactInfo.Title", card.jobTitle)
-                + optionalDetail("birthday", "ContactInfo.BirthdayLabel", card.birthday == nil ? nil : formatDate(card.birthday, "long")) + accounts
+                + optionalDetail("birthday", "ContactInfo.BirthdayLabel", card.birthday == nil ? nil : formatDate(card.birthday, "long", appLocale.language)) + accounts
             if count(details) > 0 {
                 Card(trailing: 0) {
                     for field, index in details key field.id {

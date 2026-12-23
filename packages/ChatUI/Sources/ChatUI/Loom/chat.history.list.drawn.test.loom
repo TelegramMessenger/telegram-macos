@@ -354,5 +354,7 @@ test "Share stays hidden until the pointer is over the row" {
     scenario("chrome-outgoing")
     expect(element("senderName-1").exists && !element("share-1").exists && !element("comments-1").exists)
     set(chromeHover: 1)
-    expect(element("share-1").exists)
+    expect(element("senderName-1").exists && element("share-1").exists)
+    set(chromeHover: -1)
+    expect(element("senderName-1").exists && !element("share-1").exists)
 }

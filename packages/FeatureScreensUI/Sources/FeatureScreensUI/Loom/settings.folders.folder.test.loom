@@ -11,6 +11,18 @@ test "done with an empty name shakes the name field" {
     expectCall("ui.shake", args: ["name"], count: 1)
 }
 
+test "a folder that only leaves chats out asks for chats instead of being saved" {
+    scenario("new")
+    set(title: "Work", data: [...data, "excludePeerIds": ["201"], "categoryPeers": ["excludeMuted": ["id": "1", "categoryName": "excludeMuted"]]])
+    handle("done")
+    expectCall("folderEditor.save", count: 0)
+    expectCall("ui.toast", args: ["Please add some chats or chat types to the folder."], count: 1)
+    expectCall("ui.shake", args: ["addInclude"], count: 1)
+    set(title: "Work", data: [...data, "includePeerCount": 1])
+    handle("done")
+    expectCall("folderEditor.save", count: 1)
+}
+
 test "show more reveals the hidden chats" {
     scenario("many")
     expect(!element("inc.311").exists)

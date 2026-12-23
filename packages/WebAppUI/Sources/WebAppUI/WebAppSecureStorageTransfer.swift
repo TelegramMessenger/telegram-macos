@@ -1,5 +1,5 @@
 import Foundation
-import Security
+import PlatformServices
 
 enum WebAppSecureStorageKey {
     static let maxKeyLength = 1024
@@ -59,92 +59,81 @@ enum WebAppSecureStorageKey {
 struct WebAppSecureStorageTransfer {
     static let service = "TMASecureStorage"
     static let journalService = "TMASecureStorage.transfer.v1"
-    let keychain: WebAppKeychain
+    static let lock = NSRecursiveLock()
+    let secrets: PlatformSecrets
 
-    init(keychain: WebAppKeychain = .live) {
-        self.keychain = keychain
+    init(secrets: PlatformSecrets = Platform.current.secrets) {
+        self.secrets = secrets
     }
 
     @discardableResult
     func recover(toPrefix: String, activeUuids: Set<String>) throws -> (source: String, conflicts: Int)? {
-        WebAppKeychain.lock.lock()
-        defer { WebAppKeychain.lock.unlock() }
-        guard let data = try keychain.read(service: Self.journalService, account: toPrefix) else { return nil }
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        guard let data = try secrets.read(service: Self.journalService, account: toPrefix) else { return nil }
         guard let source = String(data: data, encoding: .utf8), WebAppSecureStorageKey.isTransfer(from: source, to: toPrefix, activeUuids: activeUuids) else {
-            try keychain.remove(service: Self.journalService, account: toPrefix)
+            try secrets.remove(service: Self.journalService, account: toPrefix)
             return nil
         }
         var conflicts = 0
-        for account in try keychain.accounts(service: Self.service).filter({ $0.hasPrefix(source) }).sorted() {
-            guard let value = try keychain.read(service: Self.service, account: account) else { continue }
+        for account in try secrets.accounts(service: Self.service).filter({ $0.hasPrefix(source) }).sorted() {
+            guard let value = try secrets.read(service: Self.service, account: account) else { continue }
             let destination = toPrefix + account.dropFirst(source.count)
-            let current = try keychain.read(service: Self.service, account: destination)
+            let current = try secrets.read(service: Self.service, account: destination)
             if current == nil {
-                var query = WebAppKeychain.query(service: Self.service, account: destination)
-                query[kSecValueData as String] = value
-                query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-                let status = keychain.add(query)
-                guard status == errSecSuccess else { throw WebAppKeychain.Failure(status: status) }
+                try secrets.add(value, service: Self.service, account: destination)
             } else if current != value {
                 conflicts += 1
                 continue
             }
-            guard try keychain.read(service: Self.service, account: destination) == value,
-                  try keychain.read(service: Self.service, account: account) == value else {
-                throw WebAppKeychain.Failure(status: errSecDecode)
+            guard try secrets.read(service: Self.service, account: destination) == value,
+                  try secrets.read(service: Self.service, account: account) == value else {
+                throw PlatformSecretsError.failed
             }
-            try keychain.remove(service: Self.service, account: account)
+            try secrets.remove(service: Self.service, account: account)
         }
-        try keychain.remove(service: Self.journalService, account: toPrefix)
+        try secrets.remove(service: Self.journalService, account: toPrefix)
         return (source, conflicts)
     }
 
     func transfer(fromPrefix: String, toPrefix: String, activeUuids: Set<String>) throws {
         guard WebAppSecureStorageKey.isTransfer(from: fromPrefix, to: toPrefix, activeUuids: activeUuids) else {
-            throw WebAppKeychain.Failure(status: errSecParam)
+            throw PlatformSecretsError.failed
         }
-        WebAppKeychain.lock.lock()
-        defer { WebAppKeychain.lock.unlock() }
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
         if let recovered = try recover(toPrefix: toPrefix, activeUuids: activeUuids), recovered.source == fromPrefix {
-            guard recovered.conflicts == 0 else { throw WebAppKeychain.Failure(status: errSecDuplicateItem) }
+            guard recovered.conflicts == 0 else { throw PlatformSecretsError.duplicate }
             return
         }
-        let allAccounts = try keychain.accounts(service: Self.service)
+        let allAccounts = try secrets.accounts(service: Self.service)
         guard !allAccounts.contains(where: { $0.hasPrefix(toPrefix) }) else {
-            throw WebAppKeychain.Failure(status: errSecDuplicateItem)
+            throw PlatformSecretsError.duplicate
         }
         let accounts = allAccounts.filter { $0.hasPrefix(fromPrefix) }.sorted()
         var records: [(source: String, destination: String, data: Data)] = []
         for account in accounts {
-            guard let data = try keychain.read(service: Self.service, account: account) else {
-                throw WebAppKeychain.Failure(status: errSecItemNotFound)
+            guard let data = try secrets.read(service: Self.service, account: account) else {
+                throw PlatformSecretsError.failed
             }
             records.append((account, toPrefix + account.dropFirst(fromPrefix.count), data))
         }
-        var journal = WebAppKeychain.query(service: Self.journalService, account: toPrefix)
-        journal[kSecValueData as String] = Data(fromPrefix.utf8)
-        journal[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-        let status = keychain.add(journal)
-        guard status == errSecSuccess else { throw WebAppKeychain.Failure(status: status) }
+        try secrets.add(Data(fromPrefix.utf8), service: Self.journalService, account: toPrefix)
         for record in records {
-            var query = WebAppKeychain.query(service: Self.service, account: record.destination)
-            query[kSecValueData as String] = record.data
-            query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-            let status = keychain.add(query)
-            guard status == errSecSuccess else { throw WebAppKeychain.Failure(status: status) }
-            guard try keychain.read(service: Self.service, account: record.destination) == record.data else {
-                throw WebAppKeychain.Failure(status: errSecDecode)
+            try secrets.add(record.data, service: Self.service, account: record.destination)
+            guard try secrets.read(service: Self.service, account: record.destination) == record.data else {
+                throw PlatformSecretsError.failed
             }
         }
         for record in records {
-            guard try keychain.read(service: Self.service, account: record.source) == record.data,
-                  try keychain.read(service: Self.service, account: record.destination) == record.data else {
-                throw WebAppKeychain.Failure(status: errSecDecode)
+            guard try secrets.read(service: Self.service, account: record.source) == record.data,
+                  try secrets.read(service: Self.service, account: record.destination) == record.data else {
+                throw PlatformSecretsError.failed
             }
         }
         for record in records {
-            try keychain.remove(service: Self.service, account: record.source)
+            try secrets.remove(service: Self.service, account: record.source)
         }
-        try keychain.remove(service: Self.journalService, account: toPrefix)
+        try secrets.remove(service: Self.journalService, account: toPrefix)
     }
 }

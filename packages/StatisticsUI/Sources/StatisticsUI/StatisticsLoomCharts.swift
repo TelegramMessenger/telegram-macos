@@ -1,9 +1,7 @@
-import Foundation; import Colors
-import GraphCore
+import Foundation
 import SwiftSignalKit
 import TelegramCore
 import LoomCore
-import LoomUI
 
 public final class StatisticsLoomCharts {
     public enum Content {
@@ -42,7 +40,7 @@ public final class StatisticsLoomCharts {
         switch graph {
         case let .Loaded(_, string):
             do {
-                let collection = try Self.parse(string)
+                let collection = try Self.data(string)
                 fields = Self.fields(collection, type: type, rate: rate, zoomable: details != nil)
             } catch {
                 fields = Self.placeholder(.error(error.localizedDescription))
@@ -84,51 +82,23 @@ public final class StatisticsLoomCharts {
     }
 
     public static func data(_ json: String) throws -> (x: [Double], series: [Value]) {
-        let collection = try parse(json)
-        let series: [Value] = collection.chartValues.enumerated().map { index, chart in
-            .record([
-                "id": .string("y\(index)"),
-                "name": .string(chart.name),
-                "color": .string(hexColor(PlatformColor(chart.color))),
-                "values": .list(chart.values.map(Value.double)),
-            ])
-        }
-        return (collection.axisValues.map(\.timeIntervalSince1970), series)
-    }
-
-    private static func parse(_ data: String) throws -> ChartsCollection {
-        guard let object = try JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String: Any] else {
+        guard let object = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        return try ChartsCollection(from: object)
+        return try StatisticsChartColumns.data(object)
     }
 
-    private static func fields(_ collection: ChartsCollection, type: ChartItemType, rate: Double, zoomable: Bool = false) -> [String: Value] {
-        let axis = collection.axisValues.map(\.timeIntervalSince1970)
-        let series: [Value] = collection.chartValues.enumerated().map { index, chart in
-            .record([
-                "id": .string("y\(index)"),
-                "name": .string(chart.name),
-                "color": .string(hexColor(PlatformColor(chart.color))),
-                "values": .list(chart.values.map(Value.double)),
-            ])
-        }
+    private static func fields(_ collection: (x: [Double], series: [Value]), type: ChartItemType, rate: Double, zoomable: Bool = false) -> [String: Value] {
         return [
             "state": "chart",
             "kind": .string(type.kindName),
-            "series": .list(series),
-            "x": .list(axis.map(Value.double)),
+            "series": .list(collection.series),
+            "x": .list(collection.x.map(Value.double)),
             "currency": .string(type.currency),
             "rate": .double(rate),
             "zoomable": .bool(zoomable),
             "zoomed": false,
         ]
-    }
-
-    private static func hexColor(_ color: PlatformColor) -> String {
-        let rgb = color.sRGB
-        return String(format: "#%02X%02X%02X", Int((rgb.redComponent * 255).rounded()),
-                      Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
     }
 
     private static func placeholder(_ content: Content) -> [String: Value] {

@@ -34,15 +34,15 @@ test "Info and edit cards use the same pixel floor at both backing scales" {
     expect(element("four/body").frame.x == 0 && element("four/body").frame.width == 400)
 }
 
-test "Cover pattern requires both the request and a native layer" {
+test "Cover pattern follows the request and hides its gradient under native lighting" {
     expect(!element("peerHeader:profileGradient").exists && !element("peerHeader:profilePattern").exists)
     set(profileBackdrop: [
-        "pattern": true, "hasPatternLayer": false, "nativeLighting": false,
+        "pattern": false, "nativeLighting": false,
         "colors": ["#00000000", "#00000000", "#00000000"], "x": 0, "y": 0,
         "w": 401.5, "h": 600, "viewportW": 401.5, "viewportH": 600
     ])
     expect(element("peerHeader:profileGradient").exists && !element("peerHeader:profilePattern").exists)
-    set(profileBackdrop: [...profileBackdrop, "colors": ["#ea0000ff", "#ea0000ff", "#ff0000ff"], "pattern": false, "hasPatternLayer": true])
+    set(profileBackdrop: [...profileBackdrop, "colors": ["#ea0000ff", "#ea0000ff", "#ff0000ff"], "pattern": false])
     expect(element("peerHeader:profileGradient").exists && !element("peerHeader:profilePattern").exists)
     set(profileBackdrop: [...profileBackdrop, "colors": ["#ea0000ff", "#3b00bfff", "#0000ffff"], "pattern": true])
     expect(element("peerHeader:profileGradient").exists && element("peerHeader:profilePattern").exists)
@@ -619,6 +619,26 @@ test "The header avatar draws the peer's picture with 30 point letters inside it
     set(headerAvatar: [...["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false], "video": "7"])
     expect(!element("peerHeader:avatar:video").exists)
     expect(!element("peerHeader:avatar:video").exists)
+}
+
+test "Orbiting gifts scale the avatar and light its rim without moving its place in the header" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: ["media": "peerinfo-row:1", "height": 320, "width": 400, "blockWidth": 380, "scale": 2, "top": 8, "profile": true], headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false])
+    expect(!element("peerHeader:avatar:rim").exists)
+    set(avatarLight: ["scale": 1.05, "rim": [-7, -7, 134, 134]])
+    expect(element("peerHeader:avatar").frame.x == 140 && element("peerHeader:avatar").frame.width == 120)
+    expect(element("peerHeader:avatar:rim").frame.width == 134 && element("peerHeader:avatar:rim").frame.height == 134)
+    set(avatarLight: ["scale": 1, "rim": nil])
+    expect(!element("peerHeader:avatar:rim").exists)
+}
+
+test "The beat scales the avatar and its rim on an element of its own after an animated layout" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: ["media": "peerinfo-row:1", "height": 320, "width": 400, "blockWidth": 380, "scale": 2, "top": 8, "profile": true], headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": true])
+    set(avatarLight: ["scale": 1.05, "rim": [-7, -7, 134, 134]])
+    expect(element("peerHeader:avatar:beat").frame.x == 140 && element("peerHeader:avatar:beat").frame.width == 120 && element("peerHeader:avatar:beat").frame.height == 120)
+    expect(element("peerHeader:avatar").frame.width == 120 && element("peerHeader:avatar:rim").frame.width == 134)
+    tap("peerHeader:avatar")
+    set(avatarLight: ["scale": 1, "rim": nil])
+    expect(element("peerHeader:avatar:beat").exists && !element("peerHeader:avatar:rim").exists)
 }
 
 test "The avatar hides under a topic icon and a loaded expanded photo, and only the picture hides while the photo collapses" {
@@ -1298,7 +1318,7 @@ test "Joined group presents mute leave and overflow at the profile layer width" 
 
 test "Colored profile collapsed navigation bar continues the exact profile cover gradient and offset" {
     set(profileBackdrop: ["colors": ["#b68438ff", "#8b5e22ff", "#654016ff"], "x": 10, "y": 14, "w": 420, "h": 360,
-            "viewportW": 400, "viewportH": 800, "pattern": false, "hasPatternLayer": false, "nativeLighting": false],
+            "viewportW": 400, "viewportH": 800, "pattern": false, "nativeLighting": false],
         navigationBackdrop: ["x": 0, "y": 6, "w": 400, "h": 88, "bar": 62],
         navigationEdge: ["alpha": 0.46, "fade": 72, "capture": [0, 0, 400, 62], "captureEdge": 62, "radius": 4],
         navigationBackground: "#8b5e22ff",

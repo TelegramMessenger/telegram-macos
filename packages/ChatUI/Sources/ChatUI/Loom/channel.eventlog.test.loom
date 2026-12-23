@@ -126,14 +126,14 @@ test "search and filters resume the expanded log without transferring reveals to
     expect(state("messages") == ["47"])
     expectCall("recentActions.messages", args: [["47"], [], "weekend", "Original message"])
     handle("filtersApplied", args: [["selectedEvents": ["newMembers", "restrictions", "deletedMessages"], "selectedAdmins": ["10"], "full": false]])
-    expect(state("flags") == 8217)
+    expect(state("flags") == 8285)
     key("escape")
     expect(state("query") == "")
     set(data: ["complete": true, "events": [["id": "43", "actorId": "10", "kind": "deleted", "hasMessage": true], ["id": "44", "actorId": "10", "kind": "deleted", "hasMessage": true], ["id": "45", "actorId": "10", "kind": "deleted", "hasMessage": true]]])
     handle("change", args: ["data"])
     expect(state("messages") == ["43", "44", "45"])
     expect(state("admins") == ["10"])
-    expect(state("flags") == 8217)
+    expect(state("flags") == 8285)
     expect(state("barStatus") == "Channel.EventLogs.TitleSelected")
     expect(state("unhidden") == ["44"])
 }
@@ -168,9 +168,9 @@ test "click, menu and keyboard share the rendered event" {
 }
 
 test "the default and explicit event filters keep overlapping permission bits" {
-    expect(filterBits(keys(eventBits())) == state("flags"))
-    expect(filterBits(nil) == 786431)
-    expect(filterBits(["restrictions", "newMembers"]) == 25)
+    expect(filterBits(nil) == 786431 && state("flags") == 786431)
+    expect(filterBits(["restrictions", "newMembers"]) == 93)
+    expect(filterBits(["newMembers", "newAdmins", "restrictions", "groupInfo"]) == 657373)
     expect(filterBits(["deletedMessages"]) == 8192)
 }
 
@@ -184,4 +184,12 @@ test "a live deletion by the same moderator grows the existing row in place" {
     handle("link", args: ["toggle:45"])
     expect(state("messages") == ["43"])
     expect(element("more-45").exists)
+}
+
+test "all actions ask for every event type again after a narrower filter" {
+    handle("filtersApplied", args: [["selectedEvents": ["deletedMessages"], "full": false]])
+    expect(state("flags") == 8192)
+    handle("filtersApplied", args: [["selectedEvents": ["newMembers", "deletedMessages"], "full": true]])
+    expect(state("flags") == 786431)
+    expectCall("recentActions.history", args: ["", 786431, nil], count: 2)
 }

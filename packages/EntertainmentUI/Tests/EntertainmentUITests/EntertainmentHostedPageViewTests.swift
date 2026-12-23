@@ -38,9 +38,9 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
 
     func testAxisLockKeepsHorizontalEventsOutOfTheHost() throws {
         let hosted = NSView(frame: .zero)
-        let child = NSView(frame: .zero)
+        let child = LoomView(document: Document(nodes: [Node(kind: .text, props: [Prop(.text, .constant(.string("Page")))])]), frame: .zero)
         hosted.addSubview(child)
-        let page = EntertainmentHostedPageControl(hosting: hosted)
+        let page = EntertainmentHostedPageControl(hosting: hosted, scroll: child)
         let root = pageHost(page)
         var received: [NSEvent.Phase] = []
         root.shouldScroll = { event in received.append(event.phase); return false }
@@ -65,9 +65,9 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
         XCTAssertEqual(received, [.began, .changed, .cancelled, []])
     }
 
-    func testResponderFollowsTheMountedPageToAnotherHost() throws {
-        let hosted = NSView(frame: .zero)
-        let page = EntertainmentHostedPageControl(hosting: hosted)
+    func testAxisLockFollowsTheMountedPageToAnotherHost() throws {
+        let hosted = LoomView(document: Document(nodes: [Node(kind: .text, props: [Prop(.text, .constant(.string("Page")))])]), frame: .zero)
+        let page = EntertainmentHostedPageControl(hosting: hosted, scroll: hosted)
         let previous = pageHost(page)
         let current = pageHost(page)
         var previousEvents = 0

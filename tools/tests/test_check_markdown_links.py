@@ -19,6 +19,39 @@ def load_checker():
 
 
 class MarkdownLinkTests(unittest.TestCase):
+    def test_linked_images_and_their_outer_links_are_both_checked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.md"
+            (page.parent / "badge(v2).png").touch()
+            page.write_text("[![Download](missing.png)](https://example.org)\n"
+                            "[![Badge](badge(v2).png)](missing.md)\n"
+                            "[![Badge](<badge(v2).png>)](#ok)\n"
+                            "# OK\n", encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("5 relative links: 2 broken", result.stdout)
+            self.assertIn(":1: missing.png (missing target)", result.stdout)
+            self.assertIn(":2: missing.md (missing target)", result.stdout)
+
+    def test_inline_destinations_distinguish_nested_links_and_images(self) -> None:
+        checker = load_checker()
+        cases = [
+            ("[![badge](badge.png)](outer.md)", ["badge.png", "outer.md"]),
+            (r"[\![label](inner.md)](outer.md)", ["inner.md"]),
+            (r"[\\![badge](badge.png)](outer.md)", ["badge.png", "outer.md"]),
+            (r"[\``![badge](ignored.png)`](outer.md)", ["outer.md"]),
+            ("[outer [inner](inner.md)](ignored.md) [after](after.md)", ["inner.md", "after.md"]),
+            ("[![badge [inner](inner.md)](badge.png)](ignored.md)", ["inner.md", "badge.png"]),
+            (
+                "[![badge ![logo](logo.png)](badge.png)](outer.md)",
+                ["logo.png", "badge.png", "outer.md"],
+            ),
+        ]
+        for line, expected in cases:
+            with self.subTest(line=line):
+                self.assertEqual(checker.extract_inline_links(line), expected)
+
     def test_data_attributes_do_not_hide_missing_anchors(self):
         with tempfile.TemporaryDirectory() as directory:
             page = Path(directory) / "index.md"
@@ -242,11 +275,84 @@ class MarkdownCodeSpanTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual([t for _, _, t in checker.inline_destinations(line) if t], expected)
 
-    def test_cli_reports_only_links_outside_code_spans(self):
+    def test_backslash_escapes_only_the_first_opening_backtick(self) -> None:
+        checker = load_checker()
+        cases = [
+            (r"\``[x](missing.md)`", []),
+            (r"\`[x](outside.md)`", ["outside.md"]),
+            (r"\\``[x](inside.md)``", []),
+            (r"\\\``[x](inside.md)`", []),
+            (r"`[x](inside.md)\` [real](outside.md)", ["outside.md"]),
+            (r"`[x](outside.md)\``", ["outside.md"]),
+            (r"\``[x](inside.md)\` [real](outside.md)", ["outside.md"]),
+        ]
+        for line, expected in cases:
+            with self.subTest(line=line):
+                self.assertEqual(
+                    [target for _, _, target in checker.inline_destinations(line)],
+                    expected,
+                )
+
+    def test_escaped_backticks_respect_inline_token_order(self) -> None:
+        checker = load_checker()
+        cases = [
+            (
+                r'[x](ok.md "example \``") [broken](missing.md) `tail',
+                ["ok.md", "missing.md"],
+            ),
+            (
+                r"[x](<file\``.md>) [broken](missing.md) `tail",
+                [r"file\``.md", "missing.md"],
+            ),
+            (
+                r"[x](<folder name/file(\``.md>) [y](b.md) `tail",
+                [r"folder name/file(\``.md", "b.md"],
+            ),
+            (r"[x](<file)\``.md>) [y](b.md) `tail", [r"file)\``.md", "b.md"]),
+            (r'[x](url(1).md "example ) \``") [y](b.md) `tail', ["url(1).md", "b.md"]),
+            (r'[x](url(1).md "example ( \``") [y](b.md) `tail', ["url(1).md", "b.md"]),
+            (
+                r'<span title="> example \``"></span> [broken](missing.md) `tail',
+                ["missing.md"],
+            ),
+            (r"Example <!-- \`` --> [y](b.md) `tail", ["b.md"]),
+            (r"Example <!-- a -- \`` --> [y](b.md) `tail", ["b.md"]),
+            (r"Example <?sample \`` ?> [y](b.md) `tail", ["b.md"]),
+            (r"Example <![CDATA[\``]]> [y](b.md) `tail", ["b.md"]),
+            (r"Example <!DOCTYPE \``> [y](b.md) `tail", ["b.md"]),
+            (r"Example <?sample \`` > [ignored](inside.md) `tail", []),
+            (r"Example <![CDATA[\``]> [ignored](inside.md) `tail", []),
+            (r"Example <!sample \``> [ignored](inside.md) `tail", []),
+            (r"[x](bad title \\` ) [ignored](inside.md) `tail", []),
+            (r"< not html \``> [ignored](inside.md) `tail", []),
+            (r'](fake.md "example \``") [ignored](inside.md) `tail', []),
+            (r'[x](guide.md "malformed \`` [ignored](inside.md) `tail', []),
+            (r'`prefix <span title="` example \``"> [ignored](inside.md) `tail', []),
+            (
+                r'`prefix [x](a.md "inside ` example \``") [ignored](inside.md) `tail',
+                [],
+            ),
+            (
+                r'`<span title="example \``"></span> [ignored](inside.md)` [after](after.md)',
+                ["after.md"],
+            ),
+        ]
+        for line, expected in cases:
+            with self.subTest(line=line):
+                self.assertEqual(checker.extract_inline_links(line), expected)
+                self.assertEqual(len(checker.strip_inline_code(line)), len(line))
+
+    def test_cli_reports_only_links_outside_code_spans(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             page = root / "index.md"
             cases = [
+                (r"\``[x](ignored.md)`", "0 relative links: 0 broken", []),
+                (
+                    r'[x](index.md "example \``") [broken](missing.md) `tail',
+                    "2 relative links: 1 broken",
+                    ["missing.md (missing target)"],
+                ),
                 ("Example `` a ``` [sample](ignored.md) `` [broken](missing.md) `tail`\n",
                  "1 relative links: 1 broken", ["missing.md (missing target)"]),
                 ("``` `[sample](ignored.md)`\n",
@@ -255,8 +361,12 @@ class MarkdownCodeSpanTests(unittest.TestCase):
             for text, summary, lines in cases:
                 with self.subTest(text=text):
                     page.write_text(text, encoding="utf-8")
-                    result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
-                                            capture_output=True, text=True)
+                    result = subprocess.run(
+                        [sys.executable, "-B", str(CHECKER), str(page)],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
                     self.assertEqual(result.returncode, 1 if lines else 0, result.stdout + result.stderr)
                     self.assertIn(summary, result.stdout)
                     for line in lines:

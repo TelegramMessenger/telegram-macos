@@ -1,4 +1,4 @@
-import AppKit; import TelegramCore
+import Foundation; import TelegramCore
 
 import Postbox
 import SwiftSignalKit
@@ -189,9 +189,9 @@ class MGalleryPhotoItem: MGalleryItem {
         if animated { layer.animateAlpha(from: visible ? 0 : 1, to: CGFloat(opacity), duration: 0.2) }
     }
 
-    override func singleView() -> NSView {
+    override func singleView() -> LoomHost {
         let view = super.singleView()
-        if livePhotoVideo != nil { view.addSubview(Self.makeLivePhotoPlayerView(frame: view.bounds)) }
+        if livePhotoVideo != nil { view.appKitView?.addSubview(Self.makeLivePhotoPlayerView(frame: view.bounds)) }
         return view
     }
 

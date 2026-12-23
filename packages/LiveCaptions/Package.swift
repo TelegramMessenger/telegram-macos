@@ -18,7 +18,9 @@ let package = Package(
         .library(name: "LiveCaptionsServer", targets: ["LiveCaptionsServer"]),
     ],
     dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
         .target(
@@ -31,14 +33,15 @@ let package = Package(
             ]),
         .target(
             name: "LiveCaptionsContract",
+            dependencies: [.product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/LiveCaptionsContract"),
         .target(
             name: "LiveCaptionsStreams",
-            dependencies: ["LiveCaptionsContract"],
+            dependencies: ["LiveCaptionsContract", .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/LiveCaptionsStreams"),
         .target(
             name: "LiveCaptions",
-            dependencies: ["LiveCaptionsContract"],
+            dependencies: ["LiveCaptionsContract", .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/LiveCaptions"),
         .target(
             name: "LiveCaptionsCore",
@@ -50,31 +53,31 @@ let package = Package(
         .target(
             name: "LiveCaptionsServer",
             dependencies: [
-                "LiveCaptions",
+                "LiveCaptionsContract",
                 "LiveCaptionsCore",
                 "LiveCaptionsStreams",
-                .product(name: "ServiceSandbox", package: "PlatformMac"),
+                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LiveCaptionsServer"),
         .testTarget(
             name: "LiveCaptionsStreamsTests",
-            dependencies: ["LiveCaptionsContract", "LiveCaptionsStreams"],
+            dependencies: ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsStreams", .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Tests/LiveCaptionsStreamsTests"),
         .testTarget(
             name: "LiveCaptionsCoreTests",
-            dependencies: ["LiveCaptions", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsStreams"],
+            dependencies: ["LiveCaptions", "LiveCaptionsCore", "LiveCaptionsStreams", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Tests/LiveCaptionsCoreTests"),
     ]
 )
 
 #if !os(macOS)
-package.dependencies.removeAll()
+package.dependencies.removeAll { ["BoundedInflate", "PlatformMac"].contains($0.name) }
 package.products.removeAll { $0.name != "LiveCaptions" }
 package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsCoreTests"].contains($0.name) }
-package.targets.first { $0.name == "LiveCaptions" }?.exclude = ["LiveCaptionsClient.swift", "LiveCaptionsXPCProtocols.swift"]
 package.targets.append(.testTarget(
     name: "CallCaptionsEngineTests",
     dependencies: ["LiveCaptions"],
     path: "Tests/LiveCaptionsCoreTests",
-    exclude: ["CaptionRecognizerTests.swift", "LiveCaptionsKnownAnswerTests.swift", "LiveCaptionsXPCTests.swift"]))
+    exclude: ["CaptionRecognizerTests.swift", "LiveCaptionsKnownAnswerTests.swift", "LiveCaptionsCorpusTests.swift"]))
 #endif

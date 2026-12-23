@@ -54,10 +54,10 @@ final class RemoteImageSourceTests: ImageDecodeLiveTestCase {
             XCTAssertEqual(ImageDecodeClient.sentCount, sentAfterDecode)
 
             let incremental = RemoteImageSource(data: Data(), incremental: true, client: client)
-            remoteImageSourceUpdateData(incremental, data as CFData, true)
+            incremental.update(data, complete: true)
             XCTAssertEqual(remoteImageSourceGetCount(incremental), 1)
             let sentAfterFirst = ImageDecodeClient.sentCount
-            remoteImageSourceUpdateData(incremental, data as CFData, true)
+            incremental.update(data, complete: true)
             XCTAssertEqual(remoteImageSourceGetCount(incremental), 1)
             XCTAssertEqual(ImageDecodeClient.sentCount, sentAfterFirst)
         }

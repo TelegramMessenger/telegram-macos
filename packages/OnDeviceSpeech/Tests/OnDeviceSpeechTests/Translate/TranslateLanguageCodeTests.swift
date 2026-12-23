@@ -1,9 +1,19 @@
+import PlatformServices
 import XCTest
 @testable import OnDeviceSpeech
 
 final class TranslateLanguageCodeTests: XCTestCase {
     private func isTranslationTarget(_ code: String) -> Bool {
         return Translate.codes.contains(where: { $0.code.contains(code) })
+    }
+
+    func testTheInstalledPlatformDetectsTheLanguage() {
+        let text = "Сегодня очень хорошая погода, и мы идём гулять в парк."
+        let previous = Platform.current
+        defer { Platform.install(previous) }
+        XCTAssertEqual(Translate.detectLanguage(for: text), "ru")
+        Platform.install(Platform.headless())
+        XCTAssertNil(Translate.detectLanguage(for: text))
     }
 
     func testRegionalInterfaceLanguageIsNotATranslationTarget() {

@@ -1,5 +1,4 @@
 import AppKit
-import CoreText
 import InlineStickerLayer
 import LocalAnimations
 import Postbox

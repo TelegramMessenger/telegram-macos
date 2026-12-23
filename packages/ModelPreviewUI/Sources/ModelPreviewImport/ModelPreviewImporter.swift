@@ -1,7 +1,6 @@
 import Foundation
 import SceneKit
 import SceneKit.ModelIO
-import ModelIO
 import ModelPreviewCore
 import LoomGLTF
 
@@ -10,7 +9,6 @@ enum ModelPreviewImportError: Error {
     case tooLarge
     case emptyModel
     case tooComplex
-    case notSandboxed
     case failed
 }
 

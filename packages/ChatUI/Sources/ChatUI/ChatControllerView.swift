@@ -1,8 +1,9 @@
+import LoomAppKit
 import PlatformServices
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit; import FoundationUtils
+import Foundation; import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit

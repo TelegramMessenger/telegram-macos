@@ -28,9 +28,9 @@ public struct AVGifData : ValueEquatable {
     
 }
 
-public final class GIFPlayerMirror: LoomHostedLayer {
+public final class GIFPlayerMirror: LoomLayerProvider {
     fileprivate let display = AVSampleBufferDisplayLayer()
-    public var layer: CALayer { display }
+    public var nativeContent: LoomHostLayer { display }
     public init(protected: Bool) {
         if protected, #available(macOS 10.15, *) { display.preventsCapture = true }
         display.videoGravity = .resizeAspect
@@ -138,7 +138,7 @@ public final class GIFPlayerSurface {
     }
 }
 
-public final class GIFPlayer: LoomHostedLayer {
+public final class GIFPlayer: LoomLayerProvider {
     
     public let surface: GIFPlayerSurface
     public let thumbnailLayer = LoomImageLoad()
@@ -147,7 +147,7 @@ public final class GIFPlayer: LoomHostedLayer {
         return surface.layer
     }
     
-    public let layer = CALayer()
+    public let nativeContent: LoomHostLayer = SimpleLayer()
     public lazy var slot: LoomLayerSlot = {
         let slot = LoomLayerSlot()
         thumbnailLayer.didDisplay = { [weak host = slot.view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }

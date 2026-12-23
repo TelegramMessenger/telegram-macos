@@ -1,5 +1,5 @@
 import InputDataUI
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -188,7 +188,7 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
                 } else {
                     ChatNavigationHooks.shared.showWallpaperPreview(context, data.wallpaper, message.id, { [weak interaction] in
                         interaction?.closeChatThemes()
-                    }, context.window)
+                    })
                 }
             } else {
                 interaction.setupChatThemes()

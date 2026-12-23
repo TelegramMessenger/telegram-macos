@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -194,8 +195,8 @@ public struct PeerInfoUIHooks {
     public var selectVerifyAccount: (any AccountContextProtocol, String, PeerId, @escaping ([PeerId]) -> Signal<Bool, NoError>) -> Signal<[PeerId], NoError> = { _, _, _, _ in .complete() }
     public var selectGroupOrChannel: (any AccountContextProtocol, String) -> Signal<[PeerId], NoError> = { _, _ in .complete() }
     public var presentBotInvitePicker: (any AccountContextProtocol, Window, TelegramUser) -> Void = { _, _, _ in }
-    public var addCaptureExclusion: (any AccountContextProtocol, NSWindow, NSView) -> Any? = { _, _, _ in nil }
-    public var removeCaptureExclusion: (any AccountContextProtocol, Any, NSWindow) -> Void = { _, _, _ in }
+    public var addCaptureExclusion: (any AccountContextProtocol, PlatformWindow, PlatformHost) -> Any? = { _, _, _ in nil }
+    public var removeCaptureExclusion: (any AccountContextProtocol, Any, PlatformWindow) -> Void = { _, _, _ in }
     public var diceAnimationEffect: (any AccountContextProtocol, String) -> Signal<[(String, Data?, TelegramMediaFile)], NoError> = { _, _ in .single([]) }
 
     public init(showInlineAudioPlayer: @escaping (AnyObject, any AccountContextProtocol) -> Void,

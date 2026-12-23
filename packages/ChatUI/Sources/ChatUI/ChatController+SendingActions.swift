@@ -1,6 +1,6 @@
 import Foundation
 import ChatPermissions
-import LoomAppKit
+import LoomUI; import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -215,7 +215,7 @@ extension ChatController {
                             return .failed(.requestFailed)
                         }
                         self.setEditLoadingState(.none)
-                        ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), for: context.window)
+                        ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
                     }, completed: { [weak self] in
                         mediaEditSubmission?.discard()
                         guard let self, self.chatInteraction.isCurrentMediaEditSubmission(editSubmissionId), self.chatInteraction.presentation.interfaceState.editState?.message.id == state.message.id else { return }
@@ -264,7 +264,7 @@ extension ChatController {
                 let command = input.trimmingCharacters(in: .whitespacesAndNewlines)
                 if command == "/grams_modal" {
                     self.chatInteraction.updateInput(with: "")
-                    ChatNavigationHooks.shared.showFirstGramsModal(self.context, self.context.window)
+                    ChatNavigationHooks.shared.showFirstGramsModal(self.context)
                     return
                 }
                 if command == "/unsupported_message" || command == "/unsupported_message2" {
@@ -357,7 +357,7 @@ extension ChatController {
                 if ci.peerId.namespace == Namespaces.Peer.SecretChat {
                     let fallback = secretChatRichTextFallback(from: outgoing)
                     let spec = ChatSendPresentation.output("secretRichText", fields: ["hasPlainText": .bool(fallback != nil)])
-                    ChatSendPresentation.present(spec, for: context.window, completion: { _ in
+                    ChatSendPresentation.present(spec, in: context, completion: { _ in
                         guard let fallback else { return }
                         ci.storePendingRichTextDraft?()
                         guard deferredSendAction?.takeIfCurrent(onInvalidated: { submission?.discard() }) == true else { return }
@@ -778,13 +778,7 @@ extension ChatController {
 
                 let rect = NSMakeRect(0, 0, w_width, 40 + 20 + aboveHint.frame.height + 4)
                 
-                let panel = MenuPanelWindow(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-                panel._canBecomeMain = false
-                panel._canBecomeKey = false
-                panel.level = .popUpMenu
-                panel.backgroundColor = .clear
-                panel.isOpaque = false
-                panel.hasShadow = false
+                let panel = ChatHistoryRowActions.makePopupPanel(rect)
 
                 var selectedItems: [ChatHistoryEmojiSelectedItem] = []
                 
@@ -827,7 +821,6 @@ extension ChatController {
                 }, revealReactions: reveal, aboveText: aboveHint)
 
                 panel.contentView?.addSubview(view)
-                panel.contentView?.wantsLayer = true
                 view.autoresizingMask = [.width, .height]
                 
                 return ChatSendMenuFacts(facts: facts, actions: actions, topWindow: peer.isUser && peer.id != context.peerId ? panel : nil)
@@ -1345,7 +1338,7 @@ extension ChatController {
                                     }))
                                 }
                             } else {
-                                ChatSendPresentation.present(ChatSendPresentation.output("editAttachment"), for: context.window)
+                                ChatSendPresentation.present(ChatSendPresentation.output("editAttachment"), in: context)
                             }
                         } else {
                             if updated.count < urls.count {

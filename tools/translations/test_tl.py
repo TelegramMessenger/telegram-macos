@@ -1,0 +1,115 @@
+import importlib.machinery
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+HERE = Path(__file__).resolve().parent
+loader = importlib.machinery.SourceFileLoader('tl_command', str(HERE / 'tl'))
+spec = importlib.util.spec_from_loader('tl_command', loader)
+tl = importlib.util.module_from_spec(spec)
+loader.exec_module(tl)
+
+import tl_worker
+
+
+class TranslationJobTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.old_work = tl.WORK
+        tl.WORK = str(self.root)
+        self.addCleanup(setattr, tl, 'WORK', self.old_work)
+        self.write('pull/langs-ios.json', [{'code': 'ru', 'name': 'Russian', 'plural_forms': ['other']}])
+        self.write('pull/langs-macos.json', [{'code': 'ru', 'name': 'Russian', 'plural_forms': ['other']}])
+
+    def write(self, relative, value):
+        target = self.root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(value, ensure_ascii=False), encoding='utf-8')
+
+    def read(self, relative):
+        return json.loads((self.root / relative).read_text(encoding='utf-8'))
+
+    def plan(self, items):
+        self.write('lang/ru/items.json', {'lang': 'ru', 'language': 'Russian', 'pluralForms': ['other'], 'rtl': False,
+                                          'alwaysOn': '', 'items': items})
+        self.write('lang/ru/reuse.json', {})
+
+    def run_jobs(self):
+        self.assertEqual(tl.command_jobs(SimpleNamespace(size=100, langs='ru')), 0)
+
+    def job_files(self):
+        folder = self.root / 'jobs/ru'
+        return sorted(path.name for path in folder.glob('*.json')) if folder.exists() else []
+
+    def test_job_items_keep_their_source_hash(self):
+        self.plan([{'k': 'Alerts.Toggle', 'en': 'Turn off notifications', 'hash': 'sourcehash'}])
+        self.run_jobs()
+        names = self.job_files()
+        self.assertEqual(len(names), 1)
+        job = self.read('jobs/ru/' + names[0])
+        self.assertEqual(job['items'][0]['hash'], 'sourcehash')
+
+    def test_only_results_with_the_current_source_hash_stop_requeueing(self):
+        self.plan([{'k': 'Alerts.Toggle', 'en': 'Turn on notifications', 'hash': 'new'},
+                   {'k': 'Chat.Done', 'en': 'Done', 'hash': 'same'}])
+        self.write('out/ru/result.json', {'translations': {'Alerts.Toggle': 'Включить уведомления', 'Chat.Done': 'Готово'},
+                                          'hashes': {'Alerts.Toggle': 'old', 'Chat.Done': 'same'}})
+        self.run_jobs()
+        names = self.job_files()
+        self.assertEqual(len(names), 1)
+        job = self.read('jobs/ru/' + names[0])
+        self.assertEqual([item['k'] for item in job['items']], ['Alerts.Toggle'])
+
+    def test_legacy_result_uses_the_matching_saved_job_source(self):
+        english = 'Turn off notifications'
+        source = tl.tl_plan.english_hash(english)
+        self.assertEqual(tl.translated_keys('ru', {'Alerts.Toggle': source}), set())
+        self.write('jobs/ru/legacy.json', {'items': [{'k': 'Alerts.Toggle', 'en': english}]})
+        self.write('out/ru/legacy.json', {'translations': {'Alerts.Toggle': 'Выключить уведомления'}})
+        self.assertEqual(tl.translated_keys('ru', {'Alerts.Toggle': source}), {'Alerts.Toggle'})
+        self.assertEqual(tl.translated_keys('ru', {'Alerts.Toggle': 'changed'}), set())
+
+    def test_legacy_result_without_a_matching_source_is_excluded(self):
+        self.write('out/ru/orphan.json', {'translations': {'Alerts.Toggle': 'Выключить уведомления'}})
+        self.assertEqual(tl.translated_keys('ru', {'Alerts.Toggle': tl.tl_plan.english_hash('Turn off notifications')}), set())
+        self.write('out/ru/unverifiable.json', {'translations': {'Alerts.Toggle': 'Выключить уведомления'}, 'hashes': {}})
+        self.assertEqual(tl.translated_keys('ru', {'Alerts.Toggle': tl.tl_plan.english_hash('Turn off notifications')}), set())
+
+    def test_merge_ignores_model_output_for_a_changed_source(self):
+        english = 'Done'
+        same = tl.tl_plan.english_hash(english)
+        self.plan([{'k': 'Alerts.Toggle', 'en': 'Turn on notifications', 'hash': 'new'},
+                   {'k': 'Chat.Done', 'en': english, 'hash': same}])
+        self.write('jobs/ru/legacy.json', {'items': [{'k': 'Alerts.Toggle', 'en': 'Turn off notifications'},
+                                                      {'k': 'Chat.Done', 'en': english}]})
+        self.write('out/ru/legacy.json', {'translations': {'Alerts.Toggle': 'Включить уведомления', 'Chat.Done': 'Готово'}})
+        values, _ = tl.merged('ru')
+        self.assertNotIn('Alerts.Toggle', values)
+        self.assertEqual(values['Chat.Done'], {'value': 'Готово', 'source': 'model', 'en': same})
+
+    def test_job_generation_does_not_reuse_an_existing_same_minute_name(self):
+        self.plan([{'k': 'Alerts.Toggle', 'en': 'Turn off notifications', 'hash': 'sourcehash'}])
+        with patch.object(tl.time, 'strftime', return_value='01010203'):
+            self.write('jobs/ru/ru-01010203-001.json', {'id': 'ru-01010203-001', 'items': []})
+            self.write('out/ru/ru-01010203-001.json', {'translations': {}})
+            self.run_jobs()
+        self.assertEqual(self.job_files(), ['ru-01010203-001.json', 'ru-01010203-002.json'])
+        self.assertEqual(self.read('jobs/ru/ru-01010203-001.json')['items'], [])
+        self.assertEqual(self.read('jobs/ru/ru-01010203-002.json')['items'][0]['k'], 'Alerts.Toggle')
+
+    def test_worker_result_hashes_preserve_or_reconstruct_item_sources(self):
+        items = [{'k': 'one', 'en': 'One', 'hash': 'stored'}, {'k': 'two', 'en': 'Two'}]
+        self.assertEqual(tl_worker.translation_hashes(items), {'one': 'stored', 'two': tl_worker.english_hash('Two')})
+        self.assertEqual(tl_worker.translation_hashes([{'k': 'missing'}]), {})
+        job = {'lang': 'ru', 'language': 'Russian', 'pluralForms': ['other'], 'items': items}
+        self.assertNotIn('"hash"', tl_worker.job_prompt(job, items))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -787,11 +787,23 @@ test "A popover blocks autoplay and group navigation clears active input first" 
     expectCall("ui.publish", args: [["closeReactions"]], count: 0)
     handle("advanceStory", args: [true])
     expectCall("ui.publish", args: [["closeReactions"]], count: 1)
-    set(data: ["ready": true, "isInputFocused": true, "itemAfter": true])
+    set(data: ["ready": true, "isInputFocused": true, "isTextEmpty": true, "itemAfter": true])
     handle("keyControl", args: ["down"])
     handle("advanceStory", args: [false])
     expectCall("ui.publish", args: [["resetInput"]], count: 1)
     expectCall("ui.publish", args: [["next"]], count: 0)
+}
+
+test "The up and down keys move the caret in a written reply and turn to another person outside of it" {
+    set(data: ["ready": true, "hasPrevSlice": true, "hasNextSlice": true, "isInputFocused": true, "isTextEmpty": false])
+    handle("key", args: ["up"])
+    handle("key", args: ["down"])
+    expectCall("ui.publish", args: [["resetInput"]], count: 0)
+    expectCall("ui.pass", count: 2)
+    set(data: ["ready": true, "hasPrevSlice": true, "hasNextSlice": true, "isInputFocused": false, "isTextEmpty": false])
+    handle("key", args: ["down"])
+    advance(300)
+    expectCall("ui.publish", args: [["previousPeer"]], count: 1)
 }
 
 test "An empty page delegates pending item navigation without closing the viewer" {

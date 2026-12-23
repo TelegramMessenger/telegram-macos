@@ -1,5 +1,4 @@
-import Cocoa
-import QuartzCore
+import Foundation
 import Colors; import FoundationUtils
 import LoomUI
 import LoomCore
@@ -22,7 +21,7 @@ final class QrStudioPillEffects {
     private let inkLayer = SimpleLayer()
     private let particlesLayer = SimpleLayer()
     private let haloLayer = LoomEffects.shapeLayer(scale: System.backingScale)
-    private let coreLayers: [CAShapeLayer]
+    private let coreLayers = (0 ..< QrStudioPillEffects.heatLevels * QrStudioPillEffects.alphaLevels).map { _ in LoomEffects.shapeLayer(scale: System.backingScale) }
 
     private var state = QrStudioCodeState()
     private var ink = QrStudioColor(0.5, 0.5, 0.5)
@@ -38,14 +37,13 @@ final class QrStudioPillEffects {
     private var labelContent: Value?
 
     init() {
-        self.coreLayers = (0 ..< Self.heatLevels * Self.alphaLevels).map { _ in LoomEffects.shapeLayer(scale: System.backingScale) }
         self.burn.masksToBounds = true
         self.burn.isHidden = true
         self.cutMask.fillColor = PlatformColor.black.cgColor
         self.burn.mask = self.cutMask
         self.flashLayer.backgroundColor = PlatformColor.white.cgColor
         self.flashLayer.opacity = 0.0
-        for sublayer in [self.tintLayer, self.flashLayer, self.inkLayer] as [CALayer] { self.burn.addSublayer(sublayer) }
+        for sublayer in [self.tintLayer, self.flashLayer, self.inkLayer] { self.burn.addSublayer(sublayer) }
         self.layer.addSublayer(self.burn)
         self.particlesLayer.isHidden = true
         self.layer.addSublayer(self.particlesLayer)
@@ -54,12 +52,6 @@ final class QrStudioPillEffects {
     }
 
     deinit { self.displayLink?.invalidate() }
-
-    func attach(to parent: CALayer) {
-        guard self.layer.superlayer !== parent else { return }
-        self.layer.removeFromSuperlayer()
-        parent.addSublayer(self.layer)
-    }
 
     func layout(size: CGSize, scale: CGFloat, content: Value, artwork: () -> CGImage?) {
         qrStudioEnsureTopDown(self.layer)
@@ -116,7 +108,7 @@ final class QrStudioPillEffects {
     private func applyGeometry() {
         let bounds = CGRect(origin: .zero, size: self.pillSize)
         qrStudioNoActions {
-            for layer in [self.layer, self.burn, self.cutMask, self.tintLayer, self.flashLayer, self.inkLayer] as [CALayer] { layer.frame = bounds }
+            for layer in [self.layer, self.burn, self.cutMask, self.tintLayer, self.flashLayer, self.inkLayer] as [LoomHostLayer] { layer.frame = bounds }
             self.layer.contentsScale = self.scale
             self.inkLayer.contentsScale = self.scale
             self.burn.cornerRadius = bounds.height * 0.5

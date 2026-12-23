@@ -154,7 +154,7 @@ extension ChatHistoryMediaModeTests {
         }
         LoomAppMenu(menu: menu).show(event: try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 100, y: 180), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)), view: anchor)
         XCTAssertTrue(menu.isShown)
-        let content = try XCTUnwrap(LoomAppMenu.activeWindow?.contentView?.descendant(of: LoomView.self))
+        let content = try XCTUnwrap((LoomAppMenu.activeWindow as? NSWindow)?.contentView?.descendant(of: LoomView.self))
         XCTAssertTrue(content.accessibilityChildren()?.contains { ($0 as? NSAccessibilityElement)?.accessibilityLabel()?.contains("Forum") == true } == true)
         try send(125, "\u{f701}")
         try send(36, "\r")

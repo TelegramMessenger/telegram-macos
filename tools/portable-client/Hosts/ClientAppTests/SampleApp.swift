@@ -1,0 +1,156 @@
+@testable import ClientApp
+import ClientSession
+import Foundation
+import LoomCore
+import SwiftSignalKit
+import TelegramCore
+import XCTest
+
+final class SampleApp {
+    private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings")]
+    private static let logs: URL = {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-logs")
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        Logger.setSharedLogger(Logger(rootPath: folder.path, basePath: folder.path))
+        Logger.shared.logToConsole = false
+        return folder
+    }()
+
+    let app: ClientApp
+    let account: Account
+    private let root: URL
+    private let size = CGSize(width: 1100, height: 1600)
+    private var time = 0.0
+
+    init(_ test: XCTestCase, _ options: [String] = []) throws {
+        _ = Self.logs
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-" + UUID().uuidString)
+        let documents = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/fixtures").standardized
+        app = try ClientApp(ClientOptions(["--root", root.path, "--documents", documents.path, "--sample"] + options))
+        app.start()
+        guard case let .ready(account)? = test.first(app.session.state.get(), where: { if case .ready = $0 { true } else { false } }) else { throw Failure("no sample account") }
+        self.account = account
+        try tap("settings-open")
+        try settle("settings") { shows("privacy") }
+    }
+
+    deinit { try? FileManager.default.removeItem(at: root) }
+
+    var page: Screen? { app.screens["page"] }
+    var title: String { shown("page", "title") }
+    var sheet: String { shown("modal", "title") }
+    var dialog: String { shown("dialog", "text") }
+
+    private func shown(_ part: String, _ name: String) -> String { app.window?.value(part).fields?[name]?.asString ?? "" }
+
+    private func draw() {
+        app.window?.frame(size, scale: 1, time: time)
+        time += 0.1
+        RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+    }
+
+    func settle(_ what: String, _ done: () -> Bool) throws {
+        let end = Date().addingTimeInterval(20)
+        repeat { draw() } while !done() && Date() < end
+        if !done() { throw Failure("no \(what), only \([title, sheet, dialog].filter { !$0.isEmpty })") }
+    }
+
+    private static func find(_ name: String, _ screen: Screen?) -> (element: Element, center: CGPoint)? {
+        var ids: Element?, shown: Element?
+        screen?.root.forEachDescendant { element in
+            if element.style.hidden { return }
+            if element.style.id == name { ids = ids ?? element } else if element.kind == .text ? element.style.text == name : element.style.image == name { shown = shown ?? element }
+        }
+        guard let found = ids ?? shown else { return nil }
+        var center = CGPoint(x: found.frame.midX, y: found.frame.midY), parent = found.layoutParent
+        while let outer = parent {
+            center = CGPoint(x: center.x + outer.frame.minX - outer.scrollOffset.x, y: center.y + outer.frame.minY - outer.scrollOffset.y)
+            parent = outer.layoutParent
+        }
+        return (found, center)
+    }
+
+    private func find(_ name: String) -> (element: Element, center: CGPoint)? {
+        for (part, place) in Self.parts {
+            guard let area = Self.find(place, app.window), let found = Self.find(name, app.screens[part]) else { continue }
+            return (found.element, CGPoint(x: area.center.x - area.element.frame.width / 2 + found.center.x, y: area.center.y - area.element.frame.height / 2 + found.center.y))
+        }
+        return Self.find(name, app.window)
+    }
+
+    func shows(_ name: String) -> Bool { find(name) != nil }
+
+    func texts(_ name: String) -> [String] {
+        var texts: [String] = []
+        find(name)?.element.forEachDescendant { if $0.kind == .text, !$0.style.text.isEmpty { texts.append($0.style.text) } }
+        return texts
+    }
+
+    func texts() -> [String] {
+        var texts: [String] = []
+        for screen in [app.window] + Array(app.screens.values) { screen?.root.forEachDescendant { texts.append($0.style.text) } }
+        return texts
+    }
+
+    func tap(_ name: String, button: UInt32 = 0) throws {
+        try settle(name) { shows(name) }
+        guard let center = find(name)?.center else { return }
+        app.window?.down(center, button: button, clicks: 1, modifiers: 0)
+        app.window?.up(center, button: button, clicks: 1, modifiers: 0)
+        draw()
+    }
+
+    func open(_ id: String, _ title: String) throws {
+        try tap(id)
+        try settle(title) { self.title == title }
+    }
+
+    func back(_ title: String) throws { try open("page-close", title) }
+
+    func sheet(_ id: String, _ title: String, close: String = "modal-close", _ body: () throws -> Void = {}) throws {
+        try tap(id)
+        try settle(title) { sheet == title }
+        try body()
+        try tap(close)
+        try settle("page below \(title)") { sheet.isEmpty }
+    }
+
+    func written() throws -> [(name: String, data: Data)] {
+        Logger.shared.sync()
+        return try [root, Self.logs].flatMap { folder in
+            try FileManager.default.subpathsOfDirectory(atPath: folder.path).map(folder.appendingPathComponent).filter { !$0.hasDirectoryPath }.compactMap { file in
+                (try? Data(contentsOf: file)).map { (file.path, $0) }
+            }
+        }
+    }
+
+    func leave() throws {
+        try tap("page-close")
+        try settle("empty page") { page == nil }
+    }
+
+    func act(_ title: String) throws {
+        try settle("button \(title)") { app.window?.value("page").fields?["action"]?.fields?["title"]?.asString == title }
+        _ = app.window?.emitted?("pageAction", [])
+    }
+
+    func type(_ text: String) { app.window?.type(text) }
+
+    func press(_ key: String) { app.window?.key(key, modifiers: 0) }
+}
+
+extension XCTestCase {
+    func first<T>(_ signal: Signal<T, NoError>, _ line: UInt = #line, where matches: @escaping (T) -> Bool = { _ in true }) -> T? {
+        let found = expectation(description: "value at line \(line)")
+        var result: T?
+        let watching = (signal |> deliverOnMainQueue).start(next: { value in
+            guard result == nil, matches(value) else { return }
+            result = value
+            found.fulfill()
+        })
+        wait(for: [found], timeout: 20)
+        watching.dispose()
+        return result
+    }
+}

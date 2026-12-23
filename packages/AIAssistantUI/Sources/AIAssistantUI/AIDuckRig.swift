@@ -1,7 +1,5 @@
 import Foundation
 import LoomAppKit
-import QuartzCore
-import simd
 
 final class AIDuckRig {
     static var reducesMotion: () -> Bool = { false }
@@ -78,12 +76,11 @@ final class AIDuckRig {
         }
     }
 
-    let layer = CALayer()
+    let layer = SimpleLayer()
 
     init() {
         layer.isOpaque = false
         layer.needsDisplayOnBoundsChange = false
-        layer.actions = ["contents": NSNull()]
     }
 
     deinit {

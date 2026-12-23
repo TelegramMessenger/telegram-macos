@@ -3,7 +3,7 @@ import FeatureNavigation
 import AppAnalytics
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import TelegramContext
 
 public func joinChannel(context: any AccountContextProtocol, peerId: PeerId) {

@@ -1,6 +1,11 @@
 import Foundation
-import LoomCore
-import LoomUI
+import LoomAppKit
+
+public extension VideoTrimTimeline {
+    func setThumbnails(_ images: [CGImage], width: CGFloat? = nil) {
+        applyThumbnails(images.map { PlatformImage($0) }, width: width, replacing: true)
+    }
+}
 
 public final class VideoTrimLoomBinding: LoomImageSource {
     public static let imagePrefix = "videoTrim:"
@@ -107,7 +112,7 @@ public final class VideoTrimLoomBinding: LoomImageSource {
             return nil
         }
         let cancel = timeline.observeThumbnail(generation: generation, index: index) { image in
-            update(image.map { VideoTrimLoomBinding.centerCropped($0, to: size) }, false)
+            update(image?.cgImage.map { VideoTrimLoomBinding.centerCropped($0, to: size) }, false)
         }
         return LoomImageRequest(cancel: cancel)
     }

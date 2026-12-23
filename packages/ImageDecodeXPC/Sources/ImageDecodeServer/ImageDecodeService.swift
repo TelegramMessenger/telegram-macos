@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 import Accelerate
 import ImageIO
 import IOSurface

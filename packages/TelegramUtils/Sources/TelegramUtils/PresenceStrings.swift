@@ -94,7 +94,7 @@ public func stringForDate(timestamp: Int32) -> String {
 }
 
 public extension Date {
-    var isToday: Bool { CalendarUtils.isSameDate(self, date: Date(), checkDay: true) }
+    var isToday: Bool { Calendar(identifier: .gregorian).isDateInToday(self) }
     var isTomorrow: Bool { Calendar.current.isDateInTomorrow(self) }
 }
 
@@ -126,7 +126,7 @@ func formatBirthdayToString(day: Int, month: Int, year: Int?) -> String? {
     guard let utc = TimeZone(secondsFromGMT: 0) else { return nil }
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = utc
-    let dateYear = year ?? CalendarUtils.yearForNoYear
+    let dateYear = year ?? TelegramBirthday.yearForNoYear
     guard let date = calendar.date(from: DateComponents(year: dateYear, month: month, day: day)) else { return nil }
     let components = calendar.dateComponents([.year, .month, .day], from: date)
     guard components.year == dateYear, components.month == month, components.day == day else { return nil }

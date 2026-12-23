@@ -221,7 +221,11 @@ final class WindowsStatusItemTests: XCTestCase {
         transport.reply(at: 1, accepted: true)
         XCTAssertTrue(item.isAvailable)
         transport.send(.taskbarCreated)
-        XCTAssertEqual(transport.additions.count, 2)
+        XCTAssertEqual(transport.additions.count, 3)
+        XCTAssertEqual(transport.removedIDs, [1])
+        XCTAssertFalse(item.isAvailable)
+        transport.reply(at: 2, accepted: true)
+        XCTAssertTrue(item.isAvailable)
 
         transport.send(.shellLost)
         XCTAssertFalse(item.isAvailable)
@@ -229,8 +233,119 @@ final class WindowsStatusItemTests: XCTestCase {
         XCTAssertTrue(transport.modifications.isEmpty)
 
         transport.send(.taskbarCreated)
-        XCTAssertEqual(transport.additions.count, 3)
-        XCTAssertEqual(transport.additions[2].tooltip, "after restart")
+        XCTAssertEqual(transport.additions.count, 4)
+        XCTAssertEqual(transport.additions[3].tooltip, "after restart")
+        XCTAssertEqual(transport.removedIDs, [1])
+    }
+
+    func testTaskbarCreatedWhileAvailableReplacesSingleIconWithLatestState() throws {
+        final class UniqueTransport: WindowsTrayTransport {
+            var activeIDs: Set<UInt32> = []
+            var additions: [WindowsTrayIconDescriptor] = []
+            var replies: [(Bool) -> Void] = []
+            var removedIDs: [UInt32] = []
+            var observer: ((WindowsTrayEvent) -> Void)?
+
+            func add(_ item: WindowsTrayIconDescriptor, reply: @escaping (Bool) -> Void) {
+                additions.append(item)
+                if activeIDs.contains(item.id) {
+                    replies.append { _ in reply(false) }
+                    return
+                }
+                activeIDs.insert(item.id)
+                replies.append(reply)
+            }
+
+            func modify(_ item: WindowsTrayIconDescriptor) {}
+
+            func remove(id: UInt32) {
+                removedIDs.append(id)
+                activeIDs.remove(id)
+            }
+
+            func observe(_ handler: @escaping (WindowsTrayEvent) -> Void) -> PlatformObservation {
+                observer = handler
+                return PlatformBlockObservation {}
+            }
+        }
+
+        let transport = UniqueTransport()
+        let item = WindowsStatusItem(
+            transport: transport,
+            id: 11,
+            title: "Telegram",
+            tooltip: "v1",
+            menu: [PlatformStatusMenuItem(id: "open", title: "Open")]
+        )
+        transport.replies[0](true)
+        XCTAssertTrue(item.isAvailable)
+
+        item.setTooltip("v2")
+        item.setMenu([PlatformStatusMenuItem(id: "quit", title: "Quit")])
+
+        var clicks = 0
+        var actions: [String] = []
+        item.onActivate = { clicks += 1 }
+        item.onMenuAction = { actions.append($0) }
+
+        transport.observer?(.taskbarCreated)
+        XCTAssertEqual(transport.removedIDs, [11])
+        XCTAssertEqual(transport.additions.count, 2)
+        XCTAssertEqual(transport.additions[1].tooltip, "v2")
+        XCTAssertEqual(transport.additions[1].commands.map(\.itemID), ["quit"])
+        XCTAssertEqual(transport.activeIDs, [11])
+        XCTAssertFalse(item.isAvailable)
+
+        transport.observer?(.activated)
+        XCTAssertEqual(clicks, 0)
+
+        transport.replies[1](true)
+        XCTAssertTrue(item.isAvailable)
+        let quitCommand = try XCTUnwrap(transport.additions[1].commands.first?.commandID)
+        transport.observer?(.activated)
+        transport.observer?(.menuCommand(quitCommand))
+        XCTAssertEqual(clicks, 1)
+        XCTAssertEqual(actions, ["quit"])
+
+        transport.observer?(.taskbarCreated)
+        transport.observer?(.taskbarCreated)
+        XCTAssertEqual(transport.additions.count, 4)
+        transport.replies[2](true)
+        XCTAssertFalse(item.isAvailable)
+        transport.replies[3](true)
+        XCTAssertTrue(item.isAvailable)
+        XCTAssertEqual(transport.activeIDs, [11])
+    }
+
+    func testRemovalDuringTaskbarRecreationCancelsReAdd() {
+        final class ReentrantTransport: WindowsTrayTransport {
+            var additions = 0
+            var reply: ((Bool) -> Void)?
+            var observer: ((WindowsTrayEvent) -> Void)?
+            var onRemove: (() -> Void)?
+
+            func add(_ item: WindowsTrayIconDescriptor, reply: @escaping (Bool) -> Void) {
+                additions += 1
+                self.reply = reply
+            }
+
+            func modify(_ item: WindowsTrayIconDescriptor) {}
+            func remove(id: UInt32) { onRemove?() }
+
+            func observe(_ handler: @escaping (WindowsTrayEvent) -> Void) -> PlatformObservation {
+                observer = handler
+                return PlatformBlockObservation {}
+            }
+        }
+
+        let transport = ReentrantTransport()
+        let item = WindowsStatusItem(transport: transport, id: 3, title: "Telegram")
+        transport.reply?(true)
+        XCTAssertTrue(item.isAvailable)
+        transport.onRemove = { item.remove() }
+        transport.observer?(.taskbarCreated)
+        XCTAssertEqual(transport.additions, 1)
+        XCTAssertFalse(item.isAvailable)
     }
 
     func testStaleRegistrationRepliesAreIgnoredAcrossShellRestarts() {

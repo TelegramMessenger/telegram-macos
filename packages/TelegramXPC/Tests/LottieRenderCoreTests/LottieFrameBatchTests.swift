@@ -25,24 +25,26 @@ final class LottieFrameBatchTests: XCTestCase {
     func testStridedFramesAndPaddedOffsets() throws {
         let request = try XCTUnwrap(batch(3, count: 3, step: 2))
         var frames: [Int32] = [], offsets: [Int] = []
-        XCTAssertEqual(request.render(start: 3, end: 7) { frame, offset in
+        XCTAssertTrue(request.render(start: 3, end: 7) { frame, offset in
             frames.append(frame)
             offsets.append(offset)
             return true
-        }, 3)
+        })
         XCTAssertEqual(frames, [3, 5, 7])
         XCTAssertEqual(offsets, [0, 1024, 2048])
-        XCTAssertEqual(request.render(start: 4, end: 8) { _, _ in XCTFail(); return true }, 0)
-        XCTAssertEqual(request.render(start: 0, end: 6) { _, _ in XCTFail(); return true }, 0)
+        XCTAssertFalse(request.render(start: 4, end: 8) { _, _ in XCTFail(); return true })
+        XCTAssertFalse(request.render(start: 0, end: 6) { _, _ in XCTFail(); return true })
+        XCTAssertEqual((2 ... 8).map { request.offset(of: $0, width: 1, height: 1, bytesPerRow: 1024) }, [nil, 0, nil, 1024, nil, 2048, nil])
+        XCTAssertNil(request.offset(of: 3, width: 1, height: 1, bytesPerRow: 1028))
     }
 
     func testFailedBatchReportsNoFramesAndStopsDrawing() throws {
         let request = try XCTUnwrap(batch(0, count: 3))
         var attempted: [Int32] = []
-        XCTAssertEqual(request.render(start: 0, end: 3) { frame, _ in
+        XCTAssertFalse(request.render(start: 0, end: 3) { frame, _ in
             attempted.append(frame)
             return frame != 1
-        }, 0)
+        })
         XCTAssertEqual(attempted, [0, 1])
     }
 }

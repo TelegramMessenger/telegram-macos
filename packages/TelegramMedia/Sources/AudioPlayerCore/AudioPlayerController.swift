@@ -16,7 +16,9 @@ public protocol APDelegate: AnyObject {
     func audioDidCompleteQueue(for controller: APController, animated: Bool)
 }
 
-public class APController {
+public class APController: Equatable {
+    public static func == (lhs: APController, rhs: APController) -> Bool { lhs === rhs }
+
     public static func current(_ context: (any AccountContextProtocol)?) -> APController? {
         (context?.sharedContext as? any SharedAudioPlayer)?.getAudioPlayer()
     }

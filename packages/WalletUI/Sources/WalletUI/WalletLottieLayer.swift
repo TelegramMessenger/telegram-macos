@@ -1,14 +1,14 @@
-import QuartzCore
+import Foundation
 import LoomCore
 import LoomUI
 import LottiePlayer
 
-final class WalletLottieLayer: LoomHostedLayer {
+final class WalletLottieLayer: LoomLayerProvider {
     private static let lock = Bundle.module.url(forResource: "WalletCommentLock", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     private static let gram = Bundle.module.url(forResource: "GramDiamondLight", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     private static let staking = Bundle.module.url(forResource: "WalletStakingOk", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     private var current: (CGSize, Int, LottiePlayPolicy, CGColor)?
-    let layer = CALayer()
+    let nativeContent: LoomHostLayer = SimpleLayer()
     private var player: AnimationPlayerContext?
     private var generation = 0
 

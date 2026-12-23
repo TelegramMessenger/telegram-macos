@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import PlatformServices
 import LoomCore
 import LoomUI
 
@@ -105,7 +105,7 @@ final class ChatScreenSlots {
         guard value != published else { return }
         published = value
         if let rootView {
-            withoutLayerActions {
+            Platform.current.compositor.batch(animated: false) {
                 _ = rootView.handle("slots", [value])
                 rootView.updateNow()
             }

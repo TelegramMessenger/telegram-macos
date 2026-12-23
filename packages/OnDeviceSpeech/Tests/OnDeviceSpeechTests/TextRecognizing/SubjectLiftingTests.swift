@@ -128,4 +128,45 @@ final class SubjectLiftingTests: XCTestCase {
         XCTAssertEqual(alpha(decoded, x: 2, y: 2), 0)
         XCTAssertEqual(alpha(decoded, x: 128, y: 256), 255)
     }
+
+    private func rgba(_ image: CGImage, x: Int, y: Int) -> (UInt8, UInt8, UInt8, UInt8) {
+        let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let index = (y * image.width + x) * 4
+        guard let pixels = context.makeImage()?.dataProvider?.data as Data?, index + 3 < pixels.count else { return (0, 0, 0, 0) }
+        return (pixels[pixels.startIndex + index], pixels[pixels.startIndex + index + 1], pixels[pixels.startIndex + index + 2], pixels[pixels.startIndex + index + 3])
+    }
+
+    func testOutlinedStickerAddsWhiteBorderAndEncodesWebP() throws {
+        let cutout = makeCanvas(CGSize(width: 300, height: 600)) { context in
+            context.clear(CGRect(x: 0, y: 0, width: 300, height: 600))
+            context.setFillColor(CGColor(srgbRed: 0.9, green: 0.2, blue: 0.3, alpha: 1))
+            context.fillEllipse(in: CGRect(x: 30, y: 30, width: 240, height: 540))
+        }
+        let subject = TextRecognizing.Subject(image: cutout, rect: .zero)
+        let outlined = try XCTUnwrap(subject.stickerImage(outline: true))
+        XCTAssertEqual(outlined.width, 266)
+        XCTAssertEqual(outlined.height, 512)
+        XCTAssertEqual(alpha(outlined, x: 2, y: 2), 0)
+        XCTAssertEqual(alpha(outlined, x: 133, y: 15), 0)
+        let borderPixel = rgba(outlined, x: 133, y: 29)
+        XCTAssertEqual(borderPixel.0, 255)
+        XCTAssertEqual(borderPixel.1, 255)
+        XCTAssertEqual(borderPixel.2, 255)
+        XCTAssertEqual(borderPixel.3, 255)
+        let centerPixel = rgba(outlined, x: 133, y: 256)
+        XCTAssertGreaterThan(centerPixel.0, 200)
+        XCTAssertLessThan(centerPixel.1, 80)
+        XCTAssertEqual(centerPixel.3, 255)
+
+        let data = try XCTUnwrap(subject.stickerData(outline: true))
+        XCTAssertEqual(String(data: data.subdata(in: 8 ..< 12), encoding: .ascii), "WEBP")
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let decoded = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(decoded.width, 266)
+        XCTAssertEqual(decoded.height, 512)
+        XCTAssertEqual(alpha(decoded, x: 2, y: 2), 0)
+        XCTAssertEqual(alpha(decoded, x: 133, y: 29), 255)
+        XCTAssertEqual(alpha(decoded, x: 133, y: 256), 255)
+    }
 }

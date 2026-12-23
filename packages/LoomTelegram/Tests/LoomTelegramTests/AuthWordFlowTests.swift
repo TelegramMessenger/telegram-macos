@@ -2,7 +2,9 @@ import XCTest
 @testable import LoomCore
 import LoomCompiler
 import LoomTelegram
+#if os(macOS)
 @testable import LoomUI
+#endif
 
 final class AuthWordFlowTests: XCTestCase {
     static let legacyBehaviour = [
@@ -128,25 +130,40 @@ final class AuthWordFlowTests: XCTestCase {
 
     func testResend() throws {
         let runtime = try makeRuntime(state())
+        let size = CGSize(width: 380, height: 551)
+        #if os(macOS)
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = try XCTUnwrap(runtime.libraries)
-        let view = LoomView(document: runtime.document, context: context, frame: CGRect(x: 0, y: 0, width: 380, height: 551), trust: .app)
+        let view = LoomView(document: runtime.document, context: context, frame: CGRect(origin: .zero, size: size), trust: .app)
         view.updateNow()
+        let element = view.element(id:)
+        let rect = view.rect(of:)
+        #else
+        LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: size)
+        let element = { (id: String) in find(runtime, id) }
+        let rect = { (element: Element) in element.frameInRoot }
+        #endif
 
-        let resend = try XCTUnwrap(view.element(id: "resend"))
+        let resend = try XCTUnwrap(element("resend"))
         guard case let .record(span)? = resend.style.spans.asList?.first else {
             return XCTFail("Expected a resend link span")
         }
         XCTAssertEqual(span["text"], .string("Login.SendSmsIfNotReceivedAppCode"))
+        XCTAssertEqual(span["link"], .string("resend"))
         XCTAssertEqual(span["color"], .string("link"))
-        let frame = view.rect(of: resend)
-        XCTAssertEqual(frame.minY - view.rect(of: try XCTUnwrap(view.element(id: "next"))).maxY, 40)
-        let fieldBox = view.rect(of: try XCTUnwrap(view.element(id: "wordBox")))
-        let underline = view.rect(of: try XCTUnwrap(view.element(id: "underline")))
+        let frame = rect(resend)
+        XCTAssertEqual(frame.minY - rect(try XCTUnwrap(element("next"))).maxY, 40)
+        let fieldBox = rect(try XCTUnwrap(element("wordBox")))
+        let underline = rect(try XCTUnwrap(element("underline")))
         XCTAssertEqual(underline.minY - fieldBox.minY, 39)
+        #if os(macOS)
         let hit = try XCTUnwrap(view.link(at: CGPoint(x: frame.midX, y: frame.midY)))
         XCTAssertTrue(hit.0 === resend)
         view.openLink(hit.0, hit.1)
+        #else
+        let target = try XCTUnwrap(span["link"]?.asString)
+        runtime.perform(action: try XCTUnwrap(resend.style.onLink), on: resend, arguments: [.string(target)])
+        #endif
         XCTAssertEqual(calls, ["resend"])
     }
 }

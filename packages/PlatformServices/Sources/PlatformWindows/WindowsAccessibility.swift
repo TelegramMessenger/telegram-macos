@@ -137,7 +137,8 @@ public final class WindowsAccessibility: PlatformAccessibility {
     }
 
     private func removeObserver(id: UInt64) {
-        _ = lock.withLock { observers.removeValue(forKey: id) }
+        let removed = lock.withLock { observers.removeValue(forKey: id) }
+        withExtendedLifetime(removed) {}
     }
 
     private func notify(_ id: UInt64) {

@@ -141,10 +141,6 @@ public final class WindowsAppearanceCenter {
         lock.withLock { state.effectiveAppearance }
     }
 
-    public var accentChannels: WindowsColorChannels? {
-        lock.withLock { state.accentColor }
-    }
-
     public var accentColor: PlatformDeviceRGBA? {
         lock.withLock { state.accentColor?.platformRGBA }
     }
@@ -202,7 +198,8 @@ public final class WindowsAppearanceCenter {
     }
 
     private func remove(_ id: UInt64) {
-        _ = lock.withLock { observers.removeValue(forKey: id) }
+        let removed = lock.withLock { observers.removeValue(forKey: id) }
+        withExtendedLifetime(removed) {}
     }
 
     private func notify(_ id: UInt64) {

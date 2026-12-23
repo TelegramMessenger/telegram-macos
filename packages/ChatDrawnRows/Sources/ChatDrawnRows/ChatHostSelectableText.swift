@@ -1,4 +1,4 @@
-import LoomAppKit
+import Foundation; import PlatformServices
 import LoomCore
 import InlineStickerLayer
 import InputTextView
@@ -60,7 +60,7 @@ public final class ChatHostSelectableText: ChatLaidOutText {
     }
 
     public var layoutSize: NSSize { preparedText?.size ?? host.size }
-    public var drawnLines: [TextLine] { host.lines }
+    public var drawnLines: [some PlatformTextLine] { host.lines }
     public var drawnOrigins: [CGPoint] { host.origins }
     public var drawnLineHeight: CGFloat { host.lineHeight }
 

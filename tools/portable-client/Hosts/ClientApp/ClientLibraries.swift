@@ -59,8 +59,8 @@ final class ClientLibraries: ScreenLibraries {
                                       single: spec["single"]?.isTruthy == true, destructive: spec["destructive"]?.isTruthy == true)
             self?.app?.ask(dialog) { call.reply(["button": .string($0), "ok": .bool($0 != "cancel")]) }
         }
-        result.implementAction("ui.info") { [weak self] arguments, _ in
-            self?.app?.ask(ClientDialog(text: text(arguments, 0), single: true)) { _ in }
+        for name in ["ui.info", "ui.alert"] {
+            result.implementAction(name) { [weak self] arguments, _ in self?.app?.ask(ClientDialog(text: text(arguments, 0), single: true)) { _ in } }
         }
         result.implementAction("ui.menu") { [weak self] arguments, call in
             self?.app?.choose(arguments.count > 1 ? arguments[1].asList ?? [] : []) { call.send(arguments.first?.asString ?? "", [$0]) }
@@ -68,9 +68,21 @@ final class ClientLibraries: ScreenLibraries {
         result.implementAction("ui.focus") { [weak self] arguments, _ in
             self?.screen?.focus(on: text(arguments, 0), selectAll: flag(arguments, 1))
         }
-        result.implementAction("navigate.external") { arguments, _ in
-            if let url = arguments.first?.asString, url.hasPrefix("https://") { loom_host_open_url(url) }
+        result.implementAction("ui.shake") { [weak self] arguments, _ in
+            self?.screen?.focus(on: text(arguments, 0), selectAll: true)
         }
+        result.implementAction("ui.toast") { [weak self] arguments, _ in
+            self?.app?.ask(ClientDialog(title: text(arguments, 1), text: text(arguments, 0), single: true)) { _ in }
+        }
+        result.implementAction("navigate.external") { arguments, _ in
+            if let url = Self.address(text(arguments, 0)) { loom_host_open_url(url) }
+        }
+        result.implementAction("navigate.url") { arguments, _ in if let url = Self.address(text(arguments, 0)) { loom_host_open_url(url) } }
+    }
+
+    static func address(_ link: String) -> String? {
+        let url = link.contains("://") ? link : "https://" + link
+        return url.hasPrefix("https://") ? url : nil
     }
 }
 

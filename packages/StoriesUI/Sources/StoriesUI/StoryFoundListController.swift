@@ -1,11 +1,11 @@
-import AppKit
+import Foundation
 import AppAnalytics
 import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
-import MapKit
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -15,7 +15,7 @@ import TelegramUtils
 
 final class StorySearch: LoomBoundLibrary {
     private let context: any AccountContextProtocol, analytics: AnalyticsContext, presentation: TelegramPresentationTheme
-    private var title: String?, coordinate: CLLocationCoordinate2D?
+    private var title: String?, coordinate: PlatformCoordinate?
     private let tiles: StoryTileImages, avatars: any LoomPeerAvatarSource
     private let search: (key: String, list: SearchStoryListContext, close: () -> Void)
     private let lifetime: StorySourceLifetime
@@ -31,7 +31,7 @@ final class StorySearch: LoomBoundLibrary {
         case let .hashtag(peerId, hashtag):
             if let peerId { origin = origin.restricting(peerId: peerId) }
             title = hashtag
-        case .mediaArea(.venue(_, let venue)): coordinate = CLLocationCoordinate2D(latitude: venue.latitude, longitude: venue.longitude)
+        case .mediaArea(.venue(_, let venue)): coordinate = PlatformCoordinate(latitude: venue.latitude, longitude: venue.longitude)
         case .mediaArea: break
         }
         let tiles = StoryTileImages(account: context.account, thumbnails: thumbnails, avatars: avatars)
@@ -47,7 +47,7 @@ final class StorySearch: LoomBoundLibrary {
         (screen.title, screen.libraries, screen.images) = (title, libraries, avatars)
         screen.media = { [coordinate, presentation] element, _ in
             guard element.style.image == "stories-search:map", let coordinate else { return nil }
-            return StorySearchMap(coordinate: coordinate, appearance: presentation.colors.appearance.nsAppearance)
+            return StoriesHooks.shared.makeStorySearchMap?(coordinate, presentation)
         }
         screen.state["source"] = .string(search.key)
         screen.state["coordinate"] = coordinate.map { .record(["latitude": .double($0.latitude), "longitude": .double($0.longitude)]) }
@@ -72,9 +72,8 @@ final class StorySearch: LoomBoundLibrary {
     }
 }
 
-private func storyVenue(_ coordinate: CLLocationCoordinate2D, screen: LoomScreenController) -> Disposable {
+private func storyVenue(_ coordinate: PlatformCoordinate, screen: LoomScreenController) -> Disposable {
     weak var screen = screen
-    let place = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
     var city: String?
     var street: String?
     var meters: Double?
@@ -89,7 +88,9 @@ private func storyVenue(_ coordinate: CLLocationCoordinate2D, screen: LoomScreen
     let requests = DisposableSet()
     requests.add((FeatureNavigationHooks.shared.requestUserLocation() |> deliverOnMainQueue).start(next: { result in
         if case let .success(location) = result {
-            meters = place.distance(from: CLLocation(latitude: location.latitude, longitude: location.longitude))
+            if let userCoordinate = PlatformCoordinate(latitude: location.latitude, longitude: location.longitude) {
+                meters = coordinate.distance(to: userCoordinate)
+            }
             publish()
         }
     }))
@@ -99,32 +100,4 @@ private func storyVenue(_ coordinate: CLLocationCoordinate2D, screen: LoomScreen
         publish()
     }))
     return requests
-}
-
-private final class StorySearchMap: NSObject, LoomNativeControl, MKMapViewDelegate {
-    private let map = MKMapView(frame: NSRect(x: 0, y: 0, width: 350, height: 200))
-    private let pin = MKPointAnnotation()
-
-    var view: NSView { map }
-
-    init(coordinate: CLLocationCoordinate2D, appearance: NSAppearance?) {
-        super.init()
-        pin.coordinate = coordinate
-        map.appearance = appearance
-        map.showsBuildings = false
-        map.showsUserLocation = true
-        map.showsZoomControls = true
-        StoriesHooks.shared.configureLocationPinMap?(map, coordinate)
-        map.delegate = self
-        map.addAnnotation(pin)
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        map.setAccessibilityLabel(element.style.accessibilityLabel)
-    }
-
-    func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-        guard annotation === pin else { return nil }
-        return StoriesHooks.shared.dequeueLocationPinView?(mapView, annotation)
-    }
 }

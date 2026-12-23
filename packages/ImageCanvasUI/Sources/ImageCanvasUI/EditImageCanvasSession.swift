@@ -1,5 +1,4 @@
-import PlatformServices
-import Cocoa
+import Foundation; import PlatformServices
 import ColorPalette
 import ImageDecodeXPC
 import InputDataUI
@@ -177,7 +176,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         options: EditImageCanvasOptions,
         initialToolSettings: (tools: [EditImageCanvasTool: EditImageCanvasToolState], selected: EditImageCanvasTool)? = nil,
         persistToolSettings: Bool = true,
-        initialViewportSize: CGSize = NSMakeSize(720, 600)
+        initialViewportSize: CGSize = CGSize(width: 720, height: 600)
     ) {
         let settings = initialToolSettings ?? EditImageCanvasToolSettings.load()
         self.image = image
@@ -256,10 +255,10 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         case "finishCancel": finishCancel()
         case "hoverEyedropper":
             guard args.count >= 3, let x = args[1].asDouble, let y = args[2].asDouble else { return }
-            self.hoverEyedropper(hovering: args[0].isTruthy, at: NSPoint(x: x, y: y))
+            self.hoverEyedropper(hovering: args[0].isTruthy, at: CGPoint(x: x, y: y))
         case "pickEyedropper":
             guard args.count >= 2, let x = args[0].asDouble, let y = args[1].asDouble else { return }
-            self.pickEyedropper(at: NSPoint(x: x, y: y))
+            self.pickEyedropper(at: CGPoint(x: x, y: y))
         case "selectTool":
             guard let tool = EditImageCanvasTool(loomName: args.first) else { return }
             self.modeDraw(selecting: tool)
@@ -389,7 +388,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         func bind(_ keys: [KeyboardKey], modifiers: PlatformModifierFlags? = nil, shortcut: String, when canHandle: @escaping () -> Bool = { true }) {
             for key in keys {
                 window.set(handler: { [weak self] _ in
-                    guard let self, !self.isTextInputActive, canHandle() else { return .invokeNext }
+                    guard let self, self.currentWindow?.hasTextResponder != true, canHandle() else { return .invokeNext }
                     guard let loomView = self.loomView else { return .invoked }
                     return loomView.handleTaking("windowShortcut", [.string(shortcut)]) ? .invoked : .invokeNext
                 }, with: keyHandlerOwner, for: key, priority: .modal, modifierFlags: modifiers)
@@ -411,10 +410,6 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
     private var currentWindow: Window? {
         attachedWindow ?? (canvas.window as? Window) ?? (loomView?.window as? Window) ?? context?.window
-    }
-
-    private var isTextInputActive: Bool {
-        currentWindow?.firstResponder is NSText
     }
 
     private var hasChanges: Bool {
@@ -553,7 +548,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         ])
     }
 
-    func hoverEyedropper(hovering: Bool, at point: NSPoint) {
+    func hoverEyedropper(hovering: Bool, at point: CGPoint) {
         guard eyedropperOpen, let eyedropper else { return }
         let hover = hovering ? eyedropper.hover(at: point) : nil
         guard hover != nil || eyedropperHover != nil else { return }
@@ -561,7 +556,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         publishState()
     }
 
-    func pickEyedropper(at point: NSPoint) {
+    func pickEyedropper(at point: CGPoint) {
         guard eyedropperOpen, let eyedropper else { return }
         finishEyedropper(color: eyedropper.hover(at: point)?.color)
     }
@@ -867,8 +862,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
     func addSticker(_ image: CGImage, fileId: Int64? = nil, animation: EditImageCanvasStickerAnimation? = nil, position: CGPoint? = nil) {
         let reference = self.image.size
-        let side = EditImageCanvasReaction.size(in: reference).width
-        let baseSize = image.size.aspectFitted(NSMakeSize(side, side))
+        let baseSize = image.size.aspectFitted(EditImageCanvasReaction.size(in: reference))
         let sticker = EditImageCanvasEntity.Sticker(image: image, baseSize: baseSize, fileId: fileId, animation: animation)
         let entity = EditImageCanvasEntity(content: .sticker(sticker), position: position ?? newEntityPosition(verticalOnly: false), scale: 1.0 / canvas.zoom, referenceSize: reference)
         addEntity(entity)
@@ -880,7 +874,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         updateStickerDrag(.ended)
     }
 
-    private func stickerDropPosition(_ point: NSPoint) -> CGPoint? {
+    private func stickerDropPosition(_ point: CGPoint) -> CGPoint? {
         guard let local = canvas.localPoint(fromWindow: point), let view = loomView, !chromeClaimsHit(at: view.convert(point, from: nil)), canvas.contentFrame.contains(local) else { return nil }
         return canvas.toReference(local)
     }
@@ -903,7 +897,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
                 stickerDragImageSize = image.size
             }
             let side = EditImageCanvasReaction.size(in: self.image.size).width * canvas.viewScale / canvas.zoom
-            let size = (stickerDragImageSize ?? NSMakeSize(side, side)).aspectFitted(NSMakeSize(side, side))
+            let size = (stickerDragImageSize ?? CGSize(width: side, height: side)).aspectFitted(CGSize(width: side, height: side))
             let location = contentView.convert(point, from: nil)
             view.frame = CGRect(x: location.x - size.width / 2.0, y: location.y - size.height / 2.0, width: size.width, height: size.height)
             view.layer?.opacity = stickerDropPosition(point) != nil ? 1.0 : 0.5
@@ -920,7 +914,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
                 let data = animation.kind == .webm ? animation.path.data(using: .utf8) : MediaBoxContent.read(path: animation.path)
                 guard let data else { return }
                 let side = EditImageCanvasReaction.size(in: self.image.size).width * canvas.viewScale / canvas.zoom
-                let size = pick.image.size.aspectFitted(NSMakeSize(side, side))
+                let size = pick.image.size.aspectFitted(CGSize(width: side, height: side))
                 let player = LottiePlayerView(frame: view.bounds)
                 player.autoresizingMask = [.width, .height]
                 view.addSubview(player)
@@ -973,7 +967,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         let number = { (key: String) in CGFloat(spec[key]?.asDouble ?? 0) }
         let color = state.drawingColor
         let position = newEntityPosition(verticalOnly: false)
-        let size = NSMakeSize(number("width"), number("height"))
+        let size = CGSize(width: number("width"), height: number("height"))
         let content: EditImageCanvasEntity.Content
         switch spec["kind"]?.asString {
         case "rectangle": content = .shape(.init(type: .rectangle, drawType: .stroke, color: color, lineWidth: number("lineWidth"), size: size))
@@ -1223,7 +1217,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         guard let entity = state.entity(id), case let .sticker(sticker) = entity.content else { return }
         let signal = TextRecognizing.liftSubject(sticker.image, at: nil)
             |> map { subject -> CGImage? in
-                subject.flatMap(editImageCanvasCutoutImage)
+                subject.flatMap { editImageCanvasCutoutImage(PlatformImage($0.image), in: $0.rect)?.cgImage }
             }
             |> deliverOnMainQueue
         cutoutDisposable.set(signal.start(next: { [weak self] image in

@@ -1,8 +1,9 @@
+import LoomAppKit
 import DocumentXPC
 import PlatformServices
 import ImageDecodeXPC
 import HostedRows
-import LoomAppKit
+import Foundation
 import ColorPalette
 import TelegramCore
 import Postbox

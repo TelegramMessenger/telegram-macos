@@ -2,7 +2,9 @@ import XCTest
 @testable import LoomCore
 import LoomCompiler
 import LoomTelegram
+#if os(macOS)
 import LoomUI
+#endif
 
 final class AuthEmailSetupFlowTests: XCTestCase {
     static let legacyBehaviour = [
@@ -52,7 +54,12 @@ final class AuthEmailSetupFlowTests: XCTestCase {
 
     func testNextSendsTheTrimmedAddress() throws {
         let runtime = try makeRuntime(state())
-        LayoutEngine(measurer: TextSystem(theme: .light)).layout(runtime.root, in: CGSize(width: 380, height: 600))
+        #if os(macOS)
+        let measurer = TextSystem(theme: .light)
+        #else
+        let measurer = FixedMeasurer()
+        #endif
+        LayoutEngine(measurer: measurer).layout(runtime.root, in: CGSize(width: 380, height: 600))
         let field = try XCTUnwrap(find(runtime, "email"))
         XCTAssertEqual(field.frame, CGRect(x: 10, y: 10, width: 260, height: 18))
         XCTAssertEqual(field.style.placeholder, "AuthEmailSetup.Placeholder")

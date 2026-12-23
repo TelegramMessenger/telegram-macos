@@ -10,6 +10,26 @@ final class VideoTrimModelTests: XCTestCase {
         return model
     }
 
+    func testThumbnailRequestFitsTheStripAndUsesTheDisplayScale() throws {
+        let landscape = try XCTUnwrap(model().thumbnailRequest(displaySize: CGSize(width: 1920, height: 1080), scale: 2))
+        XCTAssertEqual(landscape.size, CGSize(width: 72, height: 40))
+        XCTAssertEqual(landscape.pixels, CGSize(width: 144, height: 80))
+        XCTAssertEqual(landscape.count, 6)
+        let portrait = CGSize(width: 1, height: 4)
+        XCTAssertEqual(model().thumbnailRequest(displaySize: portrait, scale: 1)?.size.width, 20)
+        let wide = try XCTUnwrap(model(width: 2048).thumbnailRequest(displaySize: portrait, scale: 1))
+        XCTAssertEqual(wide.size.width, 32)
+        XCTAssertEqual(wide.count, 64)
+    }
+
+    func testThumbnailRequestRejectsInvalidOrOversizedFrames() {
+        let square = CGSize(width: 1, height: 1)
+        XCTAssertNil(model(width: 1).thumbnailRequest(displaySize: square, scale: 1))
+        XCTAssertNil(model().thumbnailRequest(displaySize: .zero, scale: 1))
+        XCTAssertNil(model().thumbnailRequest(displaySize: square, scale: .nan))
+        XCTAssertNil(model().thumbnailRequest(displaySize: CGSize(width: 52, height: 1), scale: 2))
+    }
+
     private func seekTime(_ effects: [VideoTrimModel.Effect]) -> Double? {
         for effect in effects {
             if case let .seek(time) = effect {

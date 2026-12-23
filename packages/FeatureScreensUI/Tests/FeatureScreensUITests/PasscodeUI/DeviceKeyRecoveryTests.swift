@@ -1,5 +1,4 @@
 import XCTest
-import AppKit
 import BuildConfig
 import SwiftSignalKit
 import PlatformServices
@@ -88,30 +87,28 @@ final class DeviceKeyRecoveryTests: XCTestCase {
     }
 
     func testAllAvailabilitySignalsRetryAndUnsubscribeAfterRecovery() {
-        let workspace = NotificationCenter()
-        let distributed = NotificationCenter()
+        let signals: [PlatformWorkspaceEvent] = [.sessionDidBecomeActive, .screensDidWake, .didWake, .screenDidUnlock]
         let clock = RecoveryClock()
+        var handlers: [PlatformWorkspaceEvent: () -> Void] = [:]
         var attempts = 0
         let recovery = DeviceKeyRecovery(now: { clock.time }, schedule: clock.schedule, observe: {
             DeviceKeyRecovery.observe(workspace: { event, handler in
-                let names: [PlatformWorkspaceEvent: Notification.Name] = [.sessionDidBecomeActive: NSWorkspace.sessionDidBecomeActiveNotification,
-                                                                          .screensDidWake: NSWorkspace.screensDidWakeNotification, .didWake: NSWorkspace.didWakeNotification]
-                let token = workspace.addObserver(forName: names[event]!, object: nil, queue: nil) { _ in handler() }
-                return PlatformBlockObservation { workspace.removeObserver(token) }
-            }, distributed: distributed, action: $0)
+                handlers[event] = handler
+                return PlatformBlockObservation { handlers[event] = nil }
+            }, action: $0)
         })
         func apply(_ status: AppEncryptionStatus) {
             _ = recovery.handle(status, retry: { attempts += 1; apply(.deviceKeyUnavailable) }, waiting: {})
         }
-        let signals = [(workspace, NSWorkspace.sessionDidBecomeActiveNotification), (workspace, NSWorkspace.screensDidWakeNotification), (workspace, NSWorkspace.didWakeNotification), (distributed, Notification.Name("com.apple.screenIsUnlocked"))]
         apply(.deviceKeyUnavailable)
+        XCTAssertEqual(Set(handlers.keys), Set(signals))
         for (index, signal) in signals.enumerated() {
-            signal.0.post(name: signal.1, object: nil)
+            handlers[signal]?()
             XCTAssertEqual(attempts, index + 1)
             XCTAssertEqual(clock.time, 0)
         }
         apply(.ok)
-        for signal in signals { signal.0.post(name: signal.1, object: nil) }
+        XCTAssertTrue(handlers.isEmpty)
         XCTAssertEqual(attempts, 4)
         XCTAssertEqual(clock.pending, 0)
     }

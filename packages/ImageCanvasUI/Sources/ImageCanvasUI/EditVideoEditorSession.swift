@@ -5,6 +5,7 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
+import SwiftSignalKit
 import TelegramContext
 import TelegramMediaImages
 import TelegramMedia
@@ -294,8 +295,9 @@ final class EditVideoEditorSession: LoomScreenLibrary {
 
     private func updateThumbnailsIfNeeded() {
         guard presentationActive, !isClosing, duration.isFinite, duration > 0 else { return }
-        timeline.requestThumbnails(asset: asset, displaySize: displaySize) { asset, composition, size, count in
-            generateVideoScrubberThumbs(for: asset, composition: composition, size: size, count: count, gradually: true, blur: true)
+        timeline.requestThumbnails(displaySize: displaySize, scale: System.backingScale) { size, count in
+            generateVideoScrubberThumbs(for: asset, composition: nil, size: size, count: count, gradually: true, blur: true)
+            |> map { images, _ in images.map { PlatformImage($0) } }
         }
     }
 

@@ -14,10 +14,8 @@ let package = Package(
     ]
 )
 
-#if os(Linux)
-package.targets.first { $0.name == "UniqueGiftRenderer" }?.exclude = [
-    "UniqueGiftBackgroundCache.swift", "UniqueGiftBackgroundRenderer.swift",
-]
+#if !os(macOS)
+package.targets.first { $0.name == "UniqueGiftRenderer" }?.exclude = ["UniqueGiftBackgroundRenderer.swift"]
 package.targets.first { $0.name == "UniqueGiftRendererTests" }?.exclude = [
     "UniqueGiftBackgroundRendererTests.swift", "UniqueGiftGlyphTests.swift",
 ]

@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 
 public extension CGSize {
     func fitted(_ size: CGSize) -> CGSize {
@@ -26,20 +23,27 @@ public extension CGSize {
     }
 
     var bounds: CGRect {
-        return CGRect(origin: .zero, size: self)
+        return CGRect(origin: CGPoint(x: 0, y: 0), size: self)
     }
 }
 
 public extension CGRect {
     var center: CGPoint {
-        return CGPoint(x: self.midX, y: self.midY)
+        return CGPoint(x: corner.x + extent.width / 2, y: corner.y + extent.height / 2)
     }
     func focus(_ size: CGSize) -> CGRect {
-        let x = round((width - size.width) / 2)
-        let y = round((height - size.height) / 2)
-        return CGRect(x: x, y: y, width: size.width, height: size.height)
+        let extent = self.extent
+        let x = round((extent.width - size.width) / 2)
+        let y = round((extent.height - size.height) / 2)
+        return CGRect(origin: CGPoint(x: x, y: y), size: size)
     }
 
+    fileprivate var corner: CGPoint {
+        return CGPoint(x: min(origin.x, origin.x + size.width), y: min(origin.y, origin.y + size.height))
+    }
+    fileprivate var extent: CGSize {
+        return CGSize(width: abs(size.width), height: abs(size.height))
+    }
 }
 
 public extension CGPoint {
@@ -54,9 +58,10 @@ public extension CGSize {
     }
 
     func centered(in rect: CGRect) -> CGRect {
+        let extent = rect.extent
         let origin = CGPoint(
-            x: rect.origin.x + (rect.width - self.width) / 2,
-            y: rect.origin.y + (rect.height - self.height) / 2
+            x: rect.origin.x + (extent.width - self.width) / 2,
+            y: rect.origin.y + (extent.height - self.height) / 2
         )
         return CGRect(origin: origin, size: self)
     }
@@ -64,8 +69,8 @@ public extension CGSize {
 
 public extension CGRect {
     func apply(multiplier: CGSize) -> CGRect {
-        return CGRect(x: round(minX * multiplier.width), y: round(minY * multiplier.height),
-                      width: round(width * multiplier.width), height: round(height * multiplier.height))
+        return CGRect(origin: CGPoint(x: round(corner.x * multiplier.width), y: round(corner.y * multiplier.height)),
+                      size: CGSize(width: round(extent.width * multiplier.width), height: round(extent.height * multiplier.height)))
     }
 }
 

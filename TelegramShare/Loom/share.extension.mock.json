@@ -1,0 +1,88 @@
+{
+  "width": 380,
+  "height": 520,
+  "state": {
+    "accountsData": {
+      "primary": "1",
+      "accounts": [
+        {"id": "1", "title": "Personal", "avatar": "account:1"},
+        {"id": "2", "title": "Work", "avatar": "account:2"}
+      ]
+    },
+    "folders": [
+      {"id": 0, "title": null}
+    ],
+    "items": {
+      "ready": true,
+      "loading": false,
+      "mode": "chats",
+      "id": "",
+      "query": "",
+      "title": "",
+      "saved": null,
+      "rows": [],
+      "communityChildren": {}
+    }
+  },
+  "libraries": {
+    "shareExtension.accounts": {
+      "value": {
+        "primary": "1",
+        "accounts": [
+          {"id": "1", "title": "Personal", "avatar": "account:1"},
+          {"id": "2", "title": "Work", "avatar": "account:2"}
+        ]
+      }
+    },
+    "shareExtension.folders": {
+      "value": [
+        {"id": 0, "title": null}
+      ]
+    },
+    "shareExtension.items": {
+      "value": {
+        "ready": true,
+        "loading": false,
+        "mode": "chats",
+        "id": "",
+        "query": "",
+        "title": "",
+        "saved": null,
+        "rows": [],
+        "communityChildren": {}
+      }
+    }
+  },
+  "scenarios": {
+    "none": {
+      "state": {"accountsData": {"primary": "", "accounts": []}},
+      "libraries": {"shareExtension.accounts": {"value": {"primary": "", "accounts": []}}}
+    },
+    "one": {
+      "state": {"accountsData": {"primary": "1", "accounts": [{"id": "1", "title": "Personal", "avatar": "account:1"}]}},
+      "libraries": {"shareExtension.accounts": {"value": {"primary": "1", "accounts": [{"id": "1", "title": "Personal", "avatar": "account:1"}]}}}
+    },
+    "removedPrimary": {
+      "state": {
+        "accountsData": {
+          "primary": "9",
+          "accounts": [
+            {"id": "1", "title": "Personal", "avatar": "account:1"},
+            {"id": "2", "title": "Work", "avatar": "account:2"}
+          ]
+        }
+      },
+      "libraries": {
+        "shareExtension.accounts": {
+          "value": {
+            "primary": "9",
+            "accounts": [
+              {"id": "1", "title": "Personal", "avatar": "account:1"},
+              {"id": "2", "title": "Work", "avatar": "account:2"}
+            ]
+          }
+        }
+      }
+    }
+  }
+}

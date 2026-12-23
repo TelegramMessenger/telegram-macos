@@ -1,4 +1,5 @@
 import LoomAppKit
+import Foundation
 import HostedRows
 import PlatformServices; import FoundationUtils
 import LoomCore
@@ -116,8 +117,8 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         let held = hold.map { hold in
             LoomView.LoomScrollPosition(key: .int(list.key(for: hold.item)), offset: hold.rowTop)
         }
-        LayerBatch.begin()
-        defer { LayerBatch.commit() }
+        Platform.current.compositor.begin(animated: nil)
+        defer { Platform.current.compositor.commit() }
         quiet += 1
         if let held {
             list.loomView?.setScrollPosition(held, updateImmediately: false)
@@ -185,7 +186,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             return
         }
         ChatHistoryTrace.log("loom.animate target=\(target) from=\(scroll.scrollOffset.y) duration=\(duration)")
-        loomView.scroll(scroll, toOffset: target, animated: true, duration: duration, timingFunction: .curve(timing)) { [weak self] landed in
+        loomView.scroll(scroll, toOffset: target, animated: true, duration: duration, timing: .curve(timing)) { [weak self] landed in
             completion(self?.scrollGeneration == generation && landed)
         }
         if let flight = loomView.scrollFlight(of: scroll) {
@@ -258,9 +259,9 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 
     func surfaceLayout(frame: NSRect, insets: PlatformEdgeInsets) {
         quiet += 1
-        LayerBatch.begin(actions: false)
+        Platform.current.compositor.begin(animated: false)
         defer {
-            LayerBatch.commit()
+            Platform.current.compositor.commit()
             quiet -= 1
         }
         var changed = lastViewportSize != frame.size
@@ -430,8 +431,8 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         guard !items.isEmpty || !list.order.isEmpty else { return }
         let prepared = model.prepareEngineRepublish(cause: measurement ? .width : .history)
         let held = prepared?.hold.map { LoomView.LoomScrollPosition(key: .int(list.key(for: $0.item)), offset: $0.rowTop) }
-        LayerBatch.begin()
-        defer { LayerBatch.commit() }
+        Platform.current.compositor.begin(animated: nil)
+        defer { Platform.current.compositor.commit() }
         quiet += 1
         if let held {
             list.loomView?.setScrollPosition(held, updateImmediately: false)

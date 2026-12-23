@@ -3,9 +3,7 @@ import InputView
 import InputTextView
 import LoomCore
 import LoomUI
-import Cocoa
-import CoreLocation
-import MapKit
+import Foundation
 import PlatformServices
 import AppAnalytics
 import LoomAppKit
@@ -141,8 +139,7 @@ public protocol StoryCaptionSuggestionsHost: AnyObject {
 
 public typealias StorySendAs = (view: LoomView, update: ([SendAsPeer], PeerId, any StoryChatSession, Bool, CGFloat) -> Void)
 
-public protocol StoryReactionsListHost: AnyObject {
-    var view: NSView { get }
+public protocol StoryReactionsListHost: LoomNativeControl {
     func invokeFirst()
 }
 
@@ -186,7 +183,7 @@ public protocol StoryChatSession: AnyObject {
     func attachFile()
     func attachPhotoOrVideo(_ type: StoryAttachMediaType?)
     func processPasteboard(_ pasteboard: PlatformPasteboard, window: Window) -> Bool
-    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool, updatedSize: @escaping (NSSize, Bool) -> Void, onDisappear: @escaping () -> Void)
+    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool, updatedSize: @escaping (CGSize, Bool) -> Void, onDisappear: @escaping () -> Void)
 }
 
 private final class PlaceholderStoryDocumentPasteCoordinator: StoryDocumentPasteCoordinator {
@@ -246,7 +243,7 @@ private final class PlaceholderStoryChatSession: StoryChatSession {
     func attachFile() {}
     func attachPhotoOrVideo(_ type: StoryAttachMediaType?) {}
     func processPasteboard(_ pasteboard: PlatformPasteboard, window: Window) -> Bool { false }
-    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool, updatedSize: @escaping (NSSize, Bool) -> Void, onDisappear: @escaping () -> Void) {}
+    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool, updatedSize: @escaping (CGSize, Bool) -> Void, onDisappear: @escaping () -> Void) {}
 }
 
 public extension AppAction where Input == Void, Output == Void {
@@ -296,13 +293,12 @@ public struct StoriesHooks {
     public var makeStoryCanvas: (any AccountContextProtocol, CGImage, StoryCanvasSetup, @escaping (Value) -> Void) -> LoomScreenController? = { _, _, _, _ in nil }
     public var makeStoryCameraInset: ((CGImage, CGRect, CGSize) -> (any StoryCanvasEdits)?)?
     public var reverseGeocodeCityStreet: ((Double, Double) -> Signal<(city: String?, street: String?), NoError>)?
-    public var configureLocationPinMap: ((MKMapView, CLLocationCoordinate2D) -> Void)?
-    public var dequeueLocationPinView: ((MKMapView, MKAnnotation) -> MKAnnotationView?)?
+    public var makeStorySearchMap: ((PlatformCoordinate, TelegramPresentationTheme) -> (any LoomHostProvider)?)?
     public var fixUndefinedEmojies: (String, [MessageTextEntity]) -> (text: String, entities: [MessageTextEntity]) = { ($0, $1) }
     public var selectStoryPrivacyPeers: (Window, any AccountContextProtocol, String, TelegramPresentationTheme, Set<PeerId>) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }
-    public var makeStoryEntertainment: (any AccountContextProtocol, NSSize, TelegramPresentationTheme, AnalyticsContext) -> (any StoryEntertainmentHost)? = { _, _, _, _ in nil }
+    public var makeStoryEntertainment: (any AccountContextProtocol, CGSize, TelegramPresentationTheme, AnalyticsContext) -> (any StoryEntertainmentHost)? = { _, _, _, _ in nil }
     public var makeStoryEmojiPopover: (any AccountContextProtocol, TelegramPresentationTheme) -> (any StoryEmojiPopoverHost)? = { _, _ in nil }
-    public var showStoryReactionsWindow: (any AccountContextProtocol, PeerId, [StorySelectedReaction], NSView, TelegramPresentationTheme, String, @escaping (TelegramMediaFile, NSRect?) -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _ in }
+    public var showStoryReactionsWindow: (any AccountContextProtocol, PeerId, [StorySelectedReaction], LoomHost, TelegramPresentationTheme, String, @escaping (TelegramMediaFile, CGRect?) -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _ in }
     public var animatedEmojies: (any AccountContextProtocol, [String]) -> Signal<[String: StickerPackItem], NoError> = { _, _ in .single([:]) }
     public var emojiesReactions: (any AccountContextProtocol, Int) -> Signal<ItemCollectionsView, NoError> = { _, _ in .complete() }
     public var startStoryRecording: (any AccountContextProtocol, AnalyticsContext, AnalyticsRecordingJourney, Bool, Bool, @escaping ([MediaSenderContainer]) -> Void, (([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void)?, @escaping () -> Void) -> (any StoryRecordingSession)? = { _, _, _, _, _, _, _, _ in nil }
@@ -313,7 +309,7 @@ public struct StoriesHooks {
     public var makeStorySendAsView: (any StoryChatSession) -> StorySendAs? = { _ in nil }
     public var makeStoryDocumentPasteCoordinator: () -> any StoryDocumentPasteCoordinator = { PlaceholderStoryDocumentPasteCoordinator() }
     public var pasteboardRichText: (PlatformPasteboard) -> Signal<RichTextPaste, NoError>? = { _ in nil }
-    public var makeStoryReactionsList: (any AccountContextProtocol, [ContextReaction], Int, Bool, TelegramPresentationTheme, @escaping (MessageReaction.Reaction, CGRect?) -> Void, ((NSView) -> Void)?) -> (Window, any StoryReactionsListHost)? = { _, _, _, _, _, _, _ in nil }
+    public var makeStoryReactionsList: (any AccountContextProtocol, [ContextReaction], Int, Bool, TelegramPresentationTheme, @escaping (MessageReaction.Reaction, CGRect?) -> Void, ((LoomHost) -> Void)?) -> (Window, any StoryReactionsListHost)? = { _, _, _, _, _, _, _ in nil }
     public var makeSeenPeerMenuItem: (String, Peer, any AccountContextProtocol, @escaping () -> Void) -> ContextMenuItem = { title, _, _, handler in ContextMenuItem(title, handler: handler) }
     public var openStoryChat: (any AccountContextProtocol, PeerId, MessageId?, ChatInitialAction?) -> Void = { _, _, _, _ in }
     public var bindPreviewSendValidation: (ModalPresentable, @escaping () -> Bool) -> Bool = { _, _ in false }

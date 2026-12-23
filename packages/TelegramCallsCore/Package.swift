@@ -42,6 +42,7 @@ let package = Package(
     ]),
     dependencies: portableOnly ? [] : [
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "TelegramVoip", path: "../../submodules/telegram-ios/submodules/TelegramVoip"),
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
         .package(name: "TdBinding", path: "../../submodules/telegram-ios/third-party/td/TdBinding"),
@@ -60,6 +61,7 @@ let package = Package(
         .target(name: "TelegramCallsCore",
             dependencies: [
                 "CallDeviceRouting",
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
                 .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: nil),

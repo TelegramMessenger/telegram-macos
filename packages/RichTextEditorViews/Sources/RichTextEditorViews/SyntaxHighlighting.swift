@@ -1,10 +1,12 @@
-import AppKit
+import Foundation
+import PlatformMac
+import PlatformServices
 
 public struct RichTextSyntaxToken: Equatable {
     public let range: NSRange
-    public let color: NSColor
+    public let color: PlatformColor
 
-    public init(range: NSRange, color: NSColor) {
+    public init(range: NSRange, color: PlatformColor) {
         self.range = range
         self.color = color
     }
@@ -22,21 +24,18 @@ struct CachedSyntaxHighlight {
 
 @available(macOS 12, *)
 func richTextSyntaxPaletteToken(_ appearance: EditorAppearance) -> String {
-    func component(_ color: NSColor?) -> String {
+    func component(_ color: PlatformColor?) -> String {
         guard let color else { return "-" }
-        guard let rgb = color.usingColorSpace(.sRGB) else { return String(describing: color) }
-        return String(format: "%.4f/%.4f/%.4f/%.4f",
-                      Double(rgb.redComponent), Double(rgb.greenComponent),
-                      Double(rgb.blueComponent), Double(rgb.alphaComponent))
+        return color.components.map { String(format: "%.4f", Double($0)) }.joined(separator: "/")
     }
     return [
         appearance.isDark ? "dark" : "light",
-        component(appearance.defaultForeground),
-        component(appearance.secondaryForeground),
-        component(appearance.linkColor),
-        component(appearance.codeAccent),
-        component(appearance.codeLanguageText),
-        component(appearance.inlineCodeBackground),
+        component(PlatformColor(appearance.defaultForeground)),
+        component(PlatformColor(appearance.secondaryForeground)),
+        component(PlatformColor(appearance.linkColor)),
+        component(appearance.codeAccent.map { PlatformColor($0) }),
+        component(appearance.codeLanguageText.map { PlatformColor($0) }),
+        component(PlatformColor(appearance.inlineCodeBackground)),
     ].joined(separator: "|")
 }
 

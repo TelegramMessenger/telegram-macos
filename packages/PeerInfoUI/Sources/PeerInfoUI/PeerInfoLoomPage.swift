@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import HostedRows
 import LoomAppKit; import FoundationUtils
 import LoomCore
@@ -10,6 +10,7 @@ import LoomTelegram
 import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
+import InlineStickerLayer
 import InputTextView
 import InputView
 import Localization
@@ -42,7 +43,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private let cardText = LoomHostText(limit: .max, costLimit: .max, keepsTextForRegistration: true)
     static let headerIdentityNameID = "peerHeader:identity:name"
     static let headerIdentityStatusID = "peerHeader:identity:status"
-    private var headerSubtitleImages: [String: CGImage] = [:]
+    private var headerSubtitleImages: [String: LoomPixelImage] = [:]
     private var inlineHeaderIdentityRow: Value = .null
     private var pendingPinnedHeaderIdentity: Value = .null
     private var pinnedHeaderIdentityVisible = true
@@ -56,15 +57,16 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var giftOrbitShown: Value = .bool(false)
     private var headerCover: Value = .null, headerNavigationCover: Value = .null
     private var headerNavigationEdge: Value = .null, headerNavigationBackground: Value = .null, headerNavigationShade: Value = .null
-    private var coverPattern: PeerInfoHeaderBlockLayer?
-    private weak var fadingProfilePattern: CALayer?
-    private var headerUpload: (image: CGImage, key: String)?
+    let coverPattern = PeerInfoPatternMount(source: "peerHeader:profilePattern")
+    private var fadingProfilePattern = false
+    private var avatarLight: Value = .null, cardRadius: Value = .double(0)
+    private var headerUpload: (image: LoomPixelImage, key: String)?
     private var headerUploadSerial = 0
     private lazy var headerActions = PeerInfoPageHeaderActions()
     private let cardImages = PeerInfoLoomRowsImages()
     private var cardAvatars: (any LoomPeerAvatarSource)?
     private var cardAppearance: PeerInfoCardAppearance?
-    private var cardColor: ((CGFloat) -> CGColor)?
+    private var cardColor: ((CGFloat) -> LoomColor)?
     private let cardMenu = MetaDisposable()
     private let rowWorks = PeerInfoWorks()
     fileprivate var editRecords: [Int: (width: CGFloat, coloured: Bool, record: Value)] = [:]
@@ -73,7 +75,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     fileprivate var editValidated: [Int: ObjectIdentifier] = [:]
     fileprivate var editThemeKey: ObjectIdentifier?
     fileprivate var editAppearance: PeerInfoCardAppearance?
-    fileprivate var editFill: ((CGFloat) -> CGColor)?
+    fileprivate var editFill: ((CGFloat) -> LoomColor)?
     fileprivate var editSpaces: Set<String> = []
     fileprivate var measuringEdit = false
     private var measuringInfo = false
@@ -84,10 +86,9 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
     var frame: NSRect { screen?.view.frame ?? initialFrame }
     var bounds: NSRect { NSRect(origin: .zero, size: frame.size) }
-    var window: NSWindow? { screen?.view.window }
-    var layer: CALayer? { screen?.view.layer }
+    var window: Window? { screen?.view.window as? Window }
     var visibleRect: NSRect { screen?.view.visibleRect ?? .zero }
-    var backingScaleFactor: CGFloat { window?.backingScaleFactor ?? System.backingScale }
+    var backingScaleFactor: CGFloat { screen?.view.window?.backingScaleFactor ?? System.backingScale }
     var isDynamicContentLocked = false
 
     func convert(_ rect: NSRect, from view: LoomView?) -> NSRect {
@@ -103,8 +104,9 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         giftOrbitPlanes.onAttach = { [weak self] attached in
             self?.publishState("giftOrbit", .bool(attached), retaining: \.giftOrbitShown)
         }
-        giftOrbitPlanes.avatarGroup = { [weak self] in
-            self?.screen?.loomView?.element(id: Self.headerAvatarGroupID)?.renderObject as? CALayer
+        giftOrbitPlanes.onAvatarLight = { [weak self] light in
+            let rim = light.rim.map { Value.list([$0.minX, $0.minY, $0.width, $0.height].map { .double($0) }) } ?? .null
+            self?.publishState("avatarLight", .record(["scale": .double(light.scale), "rim": rim]), retaining: \.avatarLight)
         }
     }
 
@@ -154,14 +156,14 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         }
         let layers: LoomHostedLayerFactory = { [weak self] element in
             guard let self else { return nil }
-            if let pattern = self.coverPattern, element.style.image == pattern.source { return pattern }
+            if element.style.image == self.coverPattern.source { return self.coverPattern }
             if let layer = self.headerBinding?.hostedLayer(element) { return layer }
             return self.giftOrbitPlanes.layer(element)
         }
         guard let screen = LoomScreens.make(Self.source, environment: cardsEnvironment(environment), account: account, state: ["memberKey": .string(sidebarMembers?.key ?? ""),
                                                    "inlineHeaderIdentity": inlineHeaderIdentityRow,
                                                    "pinnedHeaderVisible": .bool(pinnedHeaderIdentityVisible),
-                                                   "giftOrbit": giftOrbitShown, "profileBackdrop": headerCover, "navigationBackdrop": headerNavigationCover,
+                                                   "giftOrbit": giftOrbitShown, "avatarLight": avatarLight, "cardRadius": cardRadius, "profileBackdrop": headerCover, "navigationBackdrop": headerNavigationCover,
                                                    "navigationEdge": headerNavigationEdge, "navigationBackground": headerNavigationBackground, "navigationShade": headerNavigationShade], libraries: cardLibraries(), media: media,
                                             layers: layers, images: images, hostTextRegistry: cardText, aboveNativesInScrolls: true) as? LoomScreenController else {
             NSLog("PeerInfoLoomPage: failed to make peer.info.page")
@@ -304,24 +306,25 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         _ = screen?.loomView?.runtime.handle("headerPhotoMorph", [.string(Self.media(key)), .bool(started)])
     }
 
-    func showProfilePattern(animated: Bool) {
-        fadingProfilePattern = nil
+    func showProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
+        guard coverPattern.show(pattern) || fadingProfilePattern else { return }
+        fadingProfilePattern = false
         _ = screen?.loomView?.runtime.handle("profilePattern", [.bool(true), animated ? .double(ProcessInfo.processInfo.systemUptime) : .null])
     }
 
-    func fadeOutProfilePattern(_ pattern: CALayer) -> Bool {
-        removeFadedProfilePattern()
-        guard screen?.loomView?.runtime.handle("profilePattern", [.bool(false), .double(ProcessInfo.processInfo.systemUptime)]) == true else { return false }
-        fadingProfilePattern = pattern
-        return true
+    func hideProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
+        guard coverPattern.pattern === pattern else { return }
+        fadingProfilePattern = animated && screen?.loomView?.runtime.handle("profilePattern", [.bool(false), .double(ProcessInfo.processInfo.systemUptime)]) == true
+        if !fadingProfilePattern { coverPattern.show(nil) }
     }
 
     private func removeFadedProfilePattern() {
-        if let pattern = fadingProfilePattern, pattern.superlayer === coverPattern?.layer { pattern.removeFromSuperlayer() }
-        fadingProfilePattern = nil
+        guard fadingProfilePattern else { return }
+        fadingProfilePattern = false
+        coverPattern.show(nil)
     }
 
-    func installCover(pattern: CALayer) { coverPattern = PeerInfoHeaderBlockLayer(layer: pattern, source: "peerHeader:profilePattern") }
+    func setCardRadius(_ radius: CGFloat) { publishState("cardRadius", .double(radius), retaining: \.cardRadius) }
 
     func setProfileCover(stops: [String]?, outerSize: CGSize, pattern: Bool, nativeLighting: Bool) {
         let next: Value
@@ -331,7 +334,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
                 "x": .double(Double(frame.minX)), "y": .double(Double(frame.minY)),
                 "w": .double(Double(outerSize.width)), "h": .double(Double(outerSize.height)),
                 "viewportW": .double(Double(bounds.width)), "viewportH": .double(Double(bounds.height)),
-                "pattern": .bool(pattern), "hasPatternLayer": .bool(coverPattern != nil), "nativeLighting": .bool(nativeLighting),
+                "pattern": .bool(pattern), "nativeLighting": .bool(nativeLighting),
             ])
         } else {
             next = .null
@@ -346,7 +349,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
     func setNavigationShade(_ value: Value) { publishState("navigationShade", value, retaining: \.headerNavigationShade) }
 
-    static let headerAvatarGroupID = "peerHeader:avatar"
     static let headerAvatarPictureID = "peerHeader:avatar:picture"
     static let headerExpandedPhotoID = "peerHeader:expandedPhoto"
 
@@ -402,7 +404,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         window?.backingScaleFactor ?? System.backingScale
     }
 
-    private func placeHeaderIdentity(top: CGFloat, centerX: CGFloat, nameTop: CGFloat? = nil, nav: CGRect? = nil, availableWidth: CGFloat? = nil, colored: Bool = false, media: ProfileMediaSubtitle? = nil, fadeSubtitle: Bool = false, animateSubtitle: Bool = false, captureSelection: () -> CGImage? = { nil }) -> (record: Value, pinned: Bool) {
+    private func placeHeaderIdentity(top: CGFloat, centerX: CGFloat, nameTop: CGFloat? = nil, nav: CGRect? = nil, availableWidth: CGFloat? = nil, colored: Bool = false, media: ProfileMediaSubtitle? = nil, fadeSubtitle: Bool = false, animateSubtitle: Bool = false, captureSelection: () -> LoomPixelImage? = { nil }) -> (record: Value, pinned: Bool) {
         guard let runtime = screen?.loomView?.runtime else { return (.null, false) }
         func num(_ x: CGFloat?) -> Value { x.map { .double(Double($0)) } ?? .null }
         let input: LoomRecord = [
@@ -450,7 +452,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         return result.pinned
     }
 
-    private func selectedHeaderSubtitleSnapshot() -> CGImage? {
+    private func selectedHeaderSubtitleSnapshot() -> LoomPixelImage? {
         guard let view = screen?.loomView,
               let element = view.element(id: Self.headerIdentityStatusID), view.hasTextSelection(in: element) else { return nil }
         let id = Self.headerIdentityStatusID
@@ -934,16 +936,14 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         return visibleRect.intersection(row).isEmpty ? nil : binding
     }
 
-    func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView? {
+    func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
         guard let header = boundHeader(stableId) else { return nil }
-        return screen?.loomView?.interactionView(id: header.interactionPhoto(animateIn: animateIn))
+        return screen?.loomView?.interactionView(id: header.interactionPhoto(animateIn: animateIn)).map(InteractionContentAnchor.init(view:))
     }
 
     func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {
         boundHeader(stableId)?.interactionFinished()
     }
-
-    func addAccesoryOnCopiedView(for stableId: AnyHashable, view: NSView) {}
 
 }
 
@@ -1056,7 +1056,7 @@ extension PeerInfoLoomPage {
         return refreshed
     }
 
-    func peerInfoUpdateCards(appearance: PeerInfoCardAppearance?, color: @escaping (CGFloat) -> CGColor) {
+    func peerInfoUpdateCards(appearance: PeerInfoCardAppearance?, color: @escaping (CGFloat) -> LoomColor) {
         let changed = cardAppearance != appearance
         cardAppearance = appearance
         cardColor = appearance == nil ? nil : color
@@ -1084,7 +1084,7 @@ extension PeerInfoLoomPage {
         guard case let .record(fields)? = cardRecords[key]?.record, let rows = fields["rows"]?.asList else { return nil }
         for row in rows {
             guard case let .record(values) = row, let id = values["id"]?.asString, let element = view.element(id: id),
-                  let layer = element.renderObject as? CALayer, layer.superlayer != nil else { continue }
+                  element.rendered else { continue }
             return frame.minY + view.absoluteFrame(element).minY - view.rect(of: element).minY
         }
         return nil
@@ -1204,7 +1204,7 @@ extension PeerInfoLoomPage {
                   case let .record(fields)? = source["text"] else { return nil }
             return fields["title"]?.asString
         }()
-        let translation = (window as? Window).flatMap { window in
+        let translation = window.flatMap { window in
             text.flatMap { interactions?.translate?($0, window) }
         }
         let items = LoomMenuHost.copyItems(linkTitle: nil, resolved: false, translation: translation) {
@@ -1457,7 +1457,7 @@ extension PeerInfoLoomPage {
         }
     }
 
-    func peerInfoUpdateEditCards(appearance: PeerInfoCardAppearance?, fill: @escaping (CGFloat) -> CGColor) {
+    func peerInfoUpdateEditCards(appearance: PeerInfoCardAppearance?, fill: @escaping (CGFloat) -> LoomColor) {
         let changed = (editAppearance == nil) != (appearance == nil)
         editAppearance = appearance
         editFill = appearance == nil ? nil : fill
@@ -1486,7 +1486,7 @@ extension PeerInfoLoomPage {
         let found = elements(Set(names.map(\.0)), in: view)
         var offset: CGFloat?
         for (id, _) in names {
-            guard let element = found[id], let layer = element.renderObject as? CALayer, layer.superlayer != nil else { continue }
+            guard let element = found[id], element.rendered else { continue }
             offset = frame.minY + view.absoluteFrame(element).minY - view.rect(of: element).minY
             break
         }
@@ -1579,13 +1579,13 @@ extension PeerInfoLoomPage {
         }
     }
 
-    var peerInfoEditInputViews: [NSView] {
+    var peerInfoEditInputViews: [PlatformHost] {
         guard let view = screen?.loomView else { return [] }
         let ids = Set(orderedEditCards.filter { !$0.item.isStandaloneFooter }.flatMap { card in card.item.expectedFields.map { card.ns + $0.rawValue } })
         return elements(ids, in: view).values.compactMap { view.nativeView(for: $0) }
     }
 
-    func peerInfoEditMorphSource(stableId: AnyHashable) -> NSView? {
+    func peerInfoEditMorphSource(stableId: AnyHashable) -> PlatformHost? {
         guard let view = screen?.loomView else { return nil }
         for card in orderedEditCards {
             if let id = card.item.actionRowId(stableId: stableId) {

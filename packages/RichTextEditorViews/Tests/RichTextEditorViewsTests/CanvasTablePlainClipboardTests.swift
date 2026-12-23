@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore

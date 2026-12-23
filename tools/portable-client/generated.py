@@ -1,0 +1,199 @@
+import hashlib
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from files import extended, listed, mirror, read, rename, unix_newlines, write
+
+LEAN = "4.36.0"
+LEAN_ROOTS = "Init,Std.Data.HashMap,Std.Data.HashSet"
+FLATC = "24.12.23"
+LEAN_FILES = f"https://github.com/leanprover/lean4/releases/download/v{LEAN}/lean-{LEAN}-"
+FLATC_FILES = f"https://github.com/google/flatbuffers/releases/download/v{FLATC}/"
+DOWNLOADS = {
+    "lean": {
+        "Windows": (LEAN_FILES + "windows.zip", "5af5f955df6cfe37082d71c56c7d47fe620faa9f59e14b917b43976c08dc676b"),
+        "Linux-x86_64": (LEAN_FILES + "linux.zip", "92a996be487b48e1c2f2985be6b150490475c94d02f5a5e26665a9dab780902a"),
+        "Linux-aarch64": (LEAN_FILES + "linux_aarch64.zip", "3f738f79418929e215b69661c7cc34dba193ee1db648cb9b5020efbd9118bab6"),
+    },
+    "flatc": {
+        "Windows": (FLATC_FILES + "Windows.flatc.binary.zip", "150d71aa2faaf8eb225193c578789fb60499106b83ad5a30e920fa3e003af6b6"),
+        "Linux-x86_64": (FLATC_FILES + "Linux.flatc.binary.g%2B%2B-13.zip", "9e3b46402076388e61ceeb07344e95a71b2c67fa54b861eaaef905bbe9311b86"),
+    },
+}
+VERSIONS = {"lean": LEAN, "flatc": FLATC}
+EXE = ".exe" if sys.platform == "win32" else ""
+
+
+def version(program):
+    try:
+        found = subprocess.run([program, "--version"], capture_output=True, encoding="utf-8", errors="replace").stdout
+    except OSError:
+        return None
+    return next(iter(re.findall(r"version ([^\s,)]+)", found)), None)
+
+
+def download(name, folder):
+    system = platform.system()
+    host = system if system == "Windows" else f"{system}-{platform.machine()}"
+    if host not in DOWNLOADS[name]:
+        sys.exit(f"{name} {VERSIONS[name]} is needed to generate the sync core and has no download for {host}: put it on PATH")
+    address, checksum = DOWNLOADS[name][host]
+    print(f"downloading {address}", file=sys.stderr)
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder, ignore_cleanup_errors=True) as scratch:
+        archive = Path(scratch) / "archive.zip"
+        digest = hashlib.sha256()
+        with urllib.request.urlopen(address) as source, archive.open("wb") as target:
+            while block := source.read(1 << 20):
+                digest.update(block)
+                target.write(block)
+        if digest.hexdigest() != checksum:
+            sys.exit(f"{address} has the checksum {digest.hexdigest()} instead of {checksum}")
+        with zipfile.ZipFile(archive) as contents:
+            contents.extractall(Path(scratch) / "files", [entry for entry in contents.namelist() if not entry.endswith(".a")])
+        rename(Path(scratch) / "files", folder / f"{name}-{VERSIONS[name]}")
+
+
+def tool(name, cache):
+    candidates = [shutil.which(name)]
+    if name == "lean":
+        candidates = [Path(folder) / "bin" / f"lean{EXE}" for folder in (os.environ.get("LEAN_TOOLCHAIN"), Path.home() / f".elan/toolchains/leanprover--lean4---v{LEAN}") if folder] + candidates
+    for program in candidates:
+        if program and version(program) == VERSIONS[name]:
+            return Path(program)
+    folder = cache / f"{name}-{VERSIONS[name]}"
+    if not folder.exists():
+        download(name, cache)
+    program = next(path for path in folder.rglob(name + EXE) if path.is_file())
+    program.chmod(0o755)
+    if version(program) != VERSIONS[name]:
+        sys.exit(f"{program} does not start or is not version {VERSIONS[name]}")
+    return program
+
+
+def flat_serialization(models, cache, output):
+    run = subprocess.run([str(tool("flatc", cache)), "--require-explicit-ids", "--swift", "-o", str(output), *map(str, sorted(models.glob("*.fbs")))])
+    made = {path.name for path in output.glob("*.swift")}
+    if run.returncode or not made or made != {f"{model.stem}_generated.swift" for model in models.glob("*.fbs")}:
+        sys.exit("flatc did not generate the FlatSerialization sources")
+
+
+def modules(build, target):
+    match = re.search(rf'name = "{target}",.*?srcs = \[(.*?)\]', build, re.S)
+    if match is None:
+        sys.exit(f"{target} is missing from the sync core's BUILD file")
+    return re.findall(r'"([^"]+)\.lean"', match.group(1))
+
+
+class SyncCore:
+    def __init__(self, sources, cache, work):
+        self.package = sources / "submodules/TelegramCore/SyncCore"
+        self.exports = sources / "third-party/lean-runtime/runtime_lean_exports.txt"
+        self.driver = sources / "build-system/lean/lean_build.py"
+        self.lean = tool("lean", cache)
+        self.work = work
+        self.sysroot = Path(self.run(self.lean, "--print-prefix").strip())
+        for folder in ("olean", "c", "gen", "stdlib"):
+            (work / folder).mkdir()
+
+    def run(self, *command, **options):
+        environment = os.environ | {"LEAN_PATH": str(self.work / "olean"), "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+        result = subprocess.run([str(part) for part in command], env=environment, capture_output=True, encoding="utf-8", errors="replace", **options)
+        if result.returncode:
+            sys.exit(f"{result.stdout}{result.stderr}\nthe Lean sync core could not be generated: {' '.join(map(str, command))}")
+        return result.stdout
+
+    def drive(self, command, *arguments):
+        return self.run(sys.executable, self.driver, command, *arguments)
+
+    def compile(self, root, path, emits=False):
+        olean = self.work / "olean" / path
+        output = self.work / "c" / f"{path.replace('/', '.')}.c"
+        checks = ["--c", output, "--allowed-imports", f"{LEAN_ROOTS},SyncCore", "--stdlib-modules", self.work / "stdlib.txt"] if emits else []
+        self.drive("compile-module", "--lean", self.lean, "--root", root, "--src", root / f"{path}.lean", "--olean", f"{olean}.olean", "--ilean", f"{olean}.ilean", "--lean-path", self.work / "olean", *checks)
+        if emits:
+            output.write_bytes(unix_newlines(output.read_bytes()))
+
+    def bind(self, name, *spec):
+        made = self.work / "gen"
+        outputs = [part for kind, suffix in (("lean", "Export.lean"), ("h", "Bindings.h"), ("c", "Bindings.c"), ("swift", "Bindings.swift")) for part in (f"--out-{kind}", made / (name + suffix))]
+        self.run(self.lean, "--run", self.package / "Bindings/Main.lean", "--sysroot", self.sysroot, *spec, *outputs)
+        self.compile(made, f"{name}Export", emits=True)
+
+    def standard(self, module):
+        output = self.work / "stdlib" / f"{module}.c"
+        self.drive("stdlib-module", "--lean", self.lean, "--sysroot", self.sysroot, "--module", module, "--c", output)
+        output.write_bytes(unix_newlines(output.read_bytes()))
+
+    def generate(self, output):
+        build = read(self.package / "BUILD")
+        library = self.drive("closure", "--sysroot", self.sysroot, "--roots", LEAN_ROOTS).split()
+        write(self.work / "stdlib.txt", "".join(f"{module}\n" for module in library))
+        core = modules(build, "SyncCoreLean")
+        for path in core:
+            self.compile(self.package, path, emits=True)
+        for path in modules(build, "BindingsLean"):
+            self.compile(self.package, path)
+        self.bind("SyncCore")
+        self.compile(self.package / "Bindings", "IndexSpec")
+        self.bind("SyncIndex", "--spec-module", "IndexSpec", "--spec", "Bindings.indexSpec")
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            list(pool.map(self.standard, library))
+        made = self.work / "gen"
+        self.run(self.lean, "--run", self.package / "Tools/Shaker.lean", "--sysroot", self.sysroot, "--modules", ",".join([*(path.replace("/", ".") for path in core), "SyncCoreExport", "SyncIndexExport"]),
+                 "--runtime-exports", self.exports, "--stdlib-c", self.work / "stdlib", "--out-c", made / "lean_sync_core_stdlib_init.c", "--out-list", made / "globals.txt")
+        host = self.package / "Host"
+        for folder, files in {
+            "SyncCore/src": [*(self.work / "c").glob("*.c"), *(self.work / "stdlib").glob("*.c"), *made.glob("*.c"), host / "lean_sync_core_host.c"],
+            "SyncCore/include": [*made.glob("*.h"), host / "lean_sync_core_host.h"],
+            "TelegramCore": [made / "SyncCoreBindings.swift"],
+            "Postbox": [made / "SyncIndexBindings.swift"],
+        }.items():
+            (output / folder).mkdir(parents=True)
+            for file in files:
+                (output / folder / file.name).write_bytes(unix_newlines(file.read_bytes()))
+
+
+def fingerprint(*folders):
+    digest = hashlib.sha256(f"{LEAN} {FLATC}\n".encode() + Path(__file__).read_bytes())
+    for folder in folders:
+        for name in sorted(listed(folder)):
+            digest.update(name.encode() + b"\0" + hashlib.sha256(unix_newlines((extended(folder) / name).read_bytes())).digest())
+    return digest.hexdigest()
+
+
+def source_stamp(inputs, output):
+    digest = hashlib.sha256(inputs.encode())
+    root = extended(output)
+    for name in sorted(listed(root)):
+        size = (root / name).stat().st_size
+        digest.update(f"\0{name}\0{size}".encode())
+    return digest.hexdigest()
+
+
+def generated_sources(sources, cache):
+    core = sources / "submodules/TelegramCore"
+    models = core / "FlatSerialization/Models"
+    output, stamp = cache / "generated", cache / "generated.stamp"
+    inputs = fingerprint(core / "SyncCore", models, sources / "build-system/lean", sources / "third-party/lean-runtime")
+    if stamp.is_file() and stamp.read_text() == source_stamp(inputs, output):
+        return output
+    stamp.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory(dir=cache, ignore_cleanup_errors=True) as scratch:
+        made, work = Path(scratch) / "made", Path(scratch) / "work"
+        for folder in (made / "FlatSerialization", work):
+            folder.mkdir(parents=True)
+        flat_serialization(models, cache, made / "FlatSerialization")
+        SyncCore(sources, cache, work).generate(made)
+        mirror(made, output)
+    stamp.write_text(source_stamp(inputs, output))
+    return output

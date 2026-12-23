@@ -680,8 +680,8 @@
 		080A395E05534DCB825CE428 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B021D71A0C464A8C160CD2 /* main.swift */; };
 		A6D34605E23AAB352C0BE1B2 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = E089F82BD035B71A28C7D145 /* main.swift */; };
 		D86DA7718F9FE95882F99009 /* ModelPreviewImport in Frameworks */ = {isa = PBXBuildFile; productRef = FB26C576BD5C1F58F0027397 /* ModelPreviewImport */; };
-		E2C00C52945E40049F3A1279 /* LoomAssetServer in Frameworks */ = {isa = PBXBuildFile; productRef = F3E4166845804F9583302634 /* LoomAssetServer */; };
-		C426CABA568E456E973DA730 /* LoomCMSVerifierServer in Frameworks */ = {isa = PBXBuildFile; productRef = 7A9EB4D86DCF42F8B35E3085 /* LoomCMSVerifierServer */; };
+		E2C00C52945E40049F3A1279 /* LoomAssetHelperServer in Frameworks */ = {isa = PBXBuildFile; productRef = F3E4166845804F9583302634 /* LoomAssetHelperServer */; };
+		C426CABA568E456E973DA730 /* LoomCMSHelperServer in Frameworks */ = {isa = PBXBuildFile; productRef = 7A9EB4D86DCF42F8B35E3085 /* LoomCMSHelperServer */; };
 		74B4AC0D2716FEAD61BE748A /* AudioDecodeServer in Frameworks */ = {isa = PBXBuildFile; productRef = 522B9563EAA132687D934933 /* AudioDecodeServer */; };
 		E03A10625CA8D594E52BD5CA /* ModelPreviewService.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = BA0F7C5D0E2393517FE68382 /* ModelPreviewService.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		CDB7319B566043FCBBBF3C86 /* LoomAssetService.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = EE33B7C73BDB4C46953F275B /* LoomAssetService.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -713,6 +713,7 @@
 		8957B2149D2A120B82920B5E /* WidgetService.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = 29073723FC54A8553D47BE5E /* WidgetService.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AB43812C4595323370148413 /* WidgetEngineXPC in Frameworks */ = {isa = PBXBuildFile; productRef = 44ADA01DFCFE7374EA00FD45 /* WidgetEngineXPC */; };
 		F559A8A10A00C6505351DA8E /* LottieRenderXPC in Frameworks */ = {isa = PBXBuildFile; productRef = B4A096E9CB00017C7C8872F4 /* LottieRenderXPC */; };
+		7C1E5A90B3D24F68A0E1C760 /* LoomAssetHelper in Frameworks */ = {isa = PBXBuildFile; productRef = 7C1E5A91B3D24F68A0E1C760 /* LoomAssetHelper */; };
 		54B89C79357F9F95DE333F12 /* LoomCompilerXPC in Frameworks */ = {isa = PBXBuildFile; productRef = 3F1F110E1FBDB14184F1E6C1 /* LoomCompilerXPC */; };
 		C3EDE8478F24C4F6180B9946 /* LoomStore in Frameworks */ = {isa = PBXBuildFile; productRef = A6951EF05913346868E8EFC9 /* LoomStore */; };
 		CC2E46984824DA635E76B87A /* LoomUpdates in Frameworks */ = {isa = PBXBuildFile; productRef = E0BDAC9CDA195524044827DC /* LoomUpdates */; };
@@ -2041,6 +2042,7 @@
 				6A1C0E5B2D4F4B7A9E3C1D22 /* LoomAppsCore in Frameworks */,
 				AB43812C4595323370148413 /* WidgetEngineXPC in Frameworks */,
 				F559A8A10A00C6505351DA8E /* LottieRenderXPC in Frameworks */,
+				7C1E5A90B3D24F68A0E1C760 /* LoomAssetHelper in Frameworks */,
 				54B89C79357F9F95DE333F12 /* LoomCompilerXPC in Frameworks */,
 				C3EDE8478F24C4F6180B9946 /* LoomStore in Frameworks */,
 				CC2E46984824DA635E76B87A /* LoomUpdates in Frameworks */,
@@ -2214,7 +2216,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E2C00C52945E40049F3A1279 /* LoomAssetServer in Frameworks */,
+				E2C00C52945E40049F3A1279 /* LoomAssetHelperServer in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2222,7 +2224,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C426CABA568E456E973DA730 /* LoomCMSVerifierServer in Frameworks */,
+				C426CABA568E456E973DA730 /* LoomCMSHelperServer in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3786,6 +3788,7 @@
 				6A1C0E5B2D4F4B7A9E3C1D21 /* LoomAppsCore */,
 				44ADA01DFCFE7374EA00FD45 /* WidgetEngineXPC */,
 				B4A096E9CB00017C7C8872F4 /* LottieRenderXPC */,
+				7C1E5A91B3D24F68A0E1C760 /* LoomAssetHelper */,
 				3F1F110E1FBDB14184F1E6C1 /* LoomCompilerXPC */,
 				A6951EF05913346868E8EFC9 /* LoomStore */,
 				E0BDAC9CDA195524044827DC /* LoomUpdates */,
@@ -3931,7 +3934,7 @@
 			);
 			name = LoomAssetService;
 			packageProductDependencies = (
-				F3E4166845804F9583302634 /* LoomAssetServer */,
+				F3E4166845804F9583302634 /* LoomAssetHelperServer */,
 			);
 			productName = LoomAssetService;
 			productReference = EE33B7C73BDB4C46953F275B /* LoomAssetService.xpc */;
@@ -3951,7 +3954,7 @@
 			);
 			name = LoomCMSVerifier;
 			packageProductDependencies = (
-				7A9EB4D86DCF42F8B35E3085 /* LoomCMSVerifierServer */,
+				7A9EB4D86DCF42F8B35E3085 /* LoomCMSHelperServer */,
 			);
 			productName = LoomCMSVerifier;
 			productReference = 2A94B69D079C41C19D323EE8 /* LoomCMSVerifier.xpc */;
@@ -7684,13 +7687,13 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = ModelPreviewImport;
 		};
-		F3E4166845804F9583302634 /* LoomAssetServer */ = {
+		F3E4166845804F9583302634 /* LoomAssetHelperServer */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = LoomAssetServer;
+			productName = LoomAssetHelperServer;
 		};
-		7A9EB4D86DCF42F8B35E3085 /* LoomCMSVerifierServer */ = {
+		7A9EB4D86DCF42F8B35E3085 /* LoomCMSHelperServer */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = LoomCMSVerifierServer;
+			productName = LoomCMSHelperServer;
 		};
 		522B9563EAA132687D934933 /* AudioDecodeServer */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7735,6 +7738,10 @@
 		B4A096E9CB00017C7C8872F4 /* LottieRenderXPC */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LottieRenderXPC;
+		};
+		7C1E5A91B3D24F68A0E1C760 /* LoomAssetHelper */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoomAssetHelper;
 		};
 		3F1F110E1FBDB14184F1E6C1 /* LoomCompilerXPC */ = {
 			isa = XCSwiftPackageProductDependency;

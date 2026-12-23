@@ -1,5 +1,4 @@
 import Foundation; import LoomCore
-import CoreText
 import FoundationUtils; import TelegramTheme; import Colors
 import InputView
 import LoomUI
@@ -78,7 +77,7 @@ public final class TelegramTextLayout {
     public var isTruncated: Bool { shape.truncated }
 
     public convenience init(_ label: LoomCoreTextBackend.Label, width: CGFloat = .greatestFiniteMagnitude, lineLimit: Int = 0, alignment: LoomTextAlignment = .leading,
-                truncation: CTLineTruncationType = .end, cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
+                truncation: LoomTextTruncation = .end, cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
                 truncationColor: PlatformColor? = nil, isBigEmoji: Bool = false, centersOnlyFirstLine: Bool = false, value: ChatTextValue? = nil) {
         self.init(label, paragraph: .init(label), embedded: [], width: width, lineLimit: lineLimit, alignment: alignment, truncation: truncation, cutouts: cutouts,
                   lineSpacing: lineSpacing, truncationColor: truncationColor, isBigEmoji: isBigEmoji, centersOnlyFirstLine: centersOnlyFirstLine, value: value)
@@ -86,7 +85,7 @@ public final class TelegramTextLayout {
 
     init(_ label: LoomCoreTextBackend.Label, paragraph: TextSystem.AttributedParagraph, embedded: [Any],
          width: CGFloat, lineLimit: Int = 0, alignment: LoomTextAlignment = .leading,
-         truncation: CTLineTruncationType = .end, cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
+         truncation: LoomTextTruncation = .end, cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
          truncationColor: PlatformColor? = nil, isBigEmoji: Bool = false, centersOnlyFirstLine: Bool = false,
          value: ChatTextValue? = nil, quote: ((Shape.Block) -> Quote)? = nil) {
         var options = TextSystem.AttributedParagraphOptions()
@@ -94,7 +93,11 @@ public final class TelegramTextLayout {
         options.lineLimit = lineLimit
         options.lineSpacing = lineSpacing
         options.cutouts = cutouts
-        options.truncation = truncation
+        switch truncation {
+        case .start: options.truncation = .start
+        case .middle: options.truncation = .middle
+        case .end: options.truncation = .end
+        }
         options.truncationColor = truncationColor?.cgColor
         options.penFlush = Self.flush(alignment)
         options.embeddedPixelScale = System.backingScale

@@ -1,5 +1,6 @@
-import AppKit
+import Foundation
 import InputDataUI
+import LoomAppKit
 import LoomCore
 import LoomUI
 import Postbox
@@ -9,7 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import FoundationUtils
 
-public final class CallNavigationLoomContent: NSObject, AppearanceViewProtocol {
+public final class CallNavigationLoomContent: AppearanceViewProtocol {
     private weak var navigation: LoomNavigationHost?
     private var session: Any?
 
@@ -33,6 +34,8 @@ public final class CallNavigationLoomContent: NSObject, AppearanceViewProtocol {
     private var facts: LoomRecord?
     private var contentSize: CGSize?
     private var hostHeight: CGFloat = 47
+    private var cancelFrameObserver: (() -> Void)?
+    private var skinObserver: NSObjectProtocol?
 
     private init?(_ navigation: LoomNavigationHost, environment: LoomUIEnvironment) {
         let embeddedScreen = CallNavigationWindowObserver.makeScreen {
@@ -41,24 +44,26 @@ public final class CallNavigationLoomContent: NSObject, AppearanceViewProtocol {
         guard let screen = embeddedScreen else { return nil }
         self.screen = screen
         self.navigation = navigation
-        super.init()
         screen.onEvent = { [weak self] event, _ in self?.perform(event) }
         CallNavigationWindowObserver.contents.setObject(self, forKey: screen.view)
         screen.view.autoresizingMask = [.width]
         screen.view.layer?.masksToBounds = false
         screen.view.postsFrameChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(viewFrameChanged(_:)), name: NSView.frameDidChangeNotification, object: screen.view)
-        NotificationCenter.default.addObserver(self, selector: #selector(skinChanged), name: LoomSkinHost.changed, object: nil)
+        cancelFrameObserver = screen.view.observeFrame { [weak self] in self?.viewFrameChanged() }
+        skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: nil) { [weak self] _ in
+            self?.skinChanged()
+        }
     }
 
-    @objc private func skinChanged() {
+    private func skinChanged() {
         if let facts { apply(facts) }
     }
 
     deinit {
         sessionSubscriptions.dispose()
         audioLevelSubscription.dispose()
-        NotificationCenter.default.removeObserver(self)
+        cancelFrameObserver?()
+        if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) }
     }
 
     public static func show(in navigation: LoomNavigationHost, environment: LoomUIEnvironment, session: Any, binding: Binding) {
@@ -110,7 +115,7 @@ public final class CallNavigationLoomContent: NSObject, AppearanceViewProtocol {
         return facts
     }
 
-    fileprivate func windowChanged(_ window: NSWindow?) {
+    fileprivate func windowChanged(_ window: AnyObject?) {
         guard window != nil, let binding else { stopObserving(); return }
         if facts == nil { observeState(binding) } else { startEffects(binding) }
     }
@@ -187,7 +192,7 @@ public final class CallNavigationLoomContent: NSObject, AppearanceViewProtocol {
         }
     }
 
-    @objc private func viewFrameChanged(_: Notification) {
+    private func viewFrameChanged() {
         let size = screen.view.bounds.size
         guard contentSize != size else { return }
         contentSize = size
@@ -197,7 +202,7 @@ public final class CallNavigationLoomContent: NSObject, AppearanceViewProtocol {
     public func updateLocalizationAndTheme(theme _: PresentationTheme) { skinChanged() }
 }
 
-private final class CallNavigationWindowObserver: LoomViewPlugin {
+private final class CallNavigationWindowObserver: PointerPlugin {
     static let contents = NSMapTable<LoomView, CallNavigationLoomContent>.weakToWeakObjects()
 
     private static var constructingContent = false
@@ -215,12 +220,5 @@ private final class CallNavigationWindowObserver: LoomViewPlugin {
         return create()
     }
 
-    func didRender(_ view: LoomView) {}
-    func transform(for element: Element) -> CATransform3D? { nil }
-    func mouseDown(_ view: LoomView, at point: CGPoint, event: NSEvent) -> Bool { false }
-    func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool { false }
-    func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool { false }
-    func detach(_ view: LoomView) {}
-    func windowChanged(_ view: LoomView) { Self.contents.object(forKey: view)?.windowChanged(view.window) }
-    var blocksScrollFastPath: Bool { false }
+    override func windowChanged(_ view: LoomView) { Self.contents.object(forKey: view)?.windowChanged(view.window) }
 }

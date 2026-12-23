@@ -4,7 +4,11 @@ This folder builds the real Telegram client for Windows, Linux and macOS with Sw
 
 ## Build
 
+`stage.py` and `package.py` need Git, Swift and Python 3.10 or newer and run the same way on Windows, Linux and macOS. To build only a package, go to [Package](#package) after the third command. The submodules need their history, so don't fetch them with `--depth`.
+
 ```sh
+git submodule update --init -- packages/Loom submodules/telegram-ios
+git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine third-party/libvpx/libvpx
 python3 -B tools/portable-client/stage.py <folder>
 cd <folder>/tree
 cargo build --release --manifest-path native/Cargo.toml
@@ -18,9 +22,38 @@ CLIENT_NATIVE_LIBRARY=$PWD/native/target/release LOOM_HOST_LIBRARY=$PWD/host/gpu
 
 The Loom sources come from the commit in `LOOM_COMMIT` (`stage.py`), not from the `packages/Loom` checkout, so the client and the Mac app can move to a new Loom separately.
 
+A public checkout gets its sources with other commands: the pinned commit of `submodules/telegram-ios` is not public, and the branch `loom-macos-pin` holds the newest public sources. Run these instead of the two `git submodule` lines, on Windows too. They need no SSH key:
+
+```sh
+git config submodule.packages/Loom.url https://github.com/TelegramMessenger/Loom.git
+git submodule update --init -- packages/Loom
+git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
+git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine third-party/libvpx/libvpx
+```
+
 On Linux install a C compiler and the development packages of ALSA (`libasound2-dev`), fontconfig, Wayland, X11-xcb, xcb-randr, xcb-xfixes, xkbcommon and xkbcommon-x11, plus a Vulkan driver (`mesa-vulkan-drivers` draws without a GPU). Tested on Ubuntu 24.04 with Swift 6.2.3.
 
-On Windows, stage on a Mac or Linux machine, copy `<folder>/tree` over, and build there with Swift 6.2 and the MSVC Rust toolchain. The first build takes about ten minutes, mostly the generated C of the sync core.
+Four groups of sources are not in Git: `FlatSerialization`, the Lean sync core and its bindings for TelegramCore and Postbox. `stage.py` copies them from `submodules/telegram-ios` when they were generated there, and otherwise makes them in `<folder>/cache` with flatc 24.12.23 and Lean 4.36.0. It uses the ones on `PATH` (for Lean also `LEAN_TOOLCHAIN` and elan's) or downloads the official releases and checks their SHA-256. Lean is a 0.9 GB download and 2.6 GB unpacked; `<folder>/cache/lean-4.36.0` can go once the tree is staged. There is no download for macOS, and none of flatc for Linux on ARM64: install them there or generate the sources in the submodule.
+
+Set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` before staging a public checkout. Without them the client only shows `--sample`.
+
+### Windows x64 and ARM64
+
+Everything runs in PowerShell on the machine itself. No Mac, Linux machine, WSL, `rsync` or `patch` is involved, and the checkout can have any `core.autocrlf` and `core.symlinks` setting: the staged sources are the same, byte for byte, as on Linux. Only the two bubble pictures in `app/assets/media` can be compressed differently, because that depends on the zlib in Python. Install, all for the machine's own processor:
+
+- Visual Studio 2022 or newer, or its Build Tools, with the C++ build tools and a Windows SDK. On ARM64 add the C++ ARM64 build tools.
+- Swift 6.2 from [swift.org](https://www.swift.org/install/windows/).
+- Rust 1.96.1 or newer from [rustup.rs](https://rustup.rs) with its default `x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc` toolchain.
+
+```powershell
+git submodule update --init -- packages/Loom submodules/telegram-ios
+git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine third-party/libvpx/libvpx
+python -B tools\portable-client\stage.py C:\client
+cd C:\client\tree
+python -B package.py C:\client\Telegram-windows-x64 --smoke
+```
+
+Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Windows fails on paths with accents or non-Latin letters, so the checkout, `<folder>` and `TEMP` must not have any. If Git can't check out a submodule, run `git config --global core.longpaths true`.
 
 ## Package
 
@@ -28,6 +61,8 @@ On Windows, stage on a Mac or Linux machine, copy `<folder>/tree` over, and buil
 
 - **Windows** makes `<new folder>.zip` with the Swift and Visual C++ runtimes inside. Unpack it anywhere and start `ClientApp.exe`. There is no installer: nothing needs administrator rights or the registry.
 - **Linux** makes `<new folder>.tar.gz`. Unpack it and start `Telegram`. The third-party libraries are in `lib`; the machine provides glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40) and a Vulkan driver. `Telegram` uses the machine's ALSA library, which knows its sound server, and the bundled one only when there is none.
+
+`--smoke` unpacks the finished package into a temporary folder, starts it with `--sample --wait 10 --shot` (on Windows with only the system folders on `PATH`) and fails when the screenshot is missing or blank. On Windows `package.py` also checks that every program and library in the package is built for the machine's processor and that each DLL they import is in the package or part of Windows, and names the one that is missing.
 
 The package holds the folder's name as its top folder, so name it like `Telegram-linux-arm64`. It is built for the machine's own processor and isn't signed.
 
@@ -40,20 +75,36 @@ ClientApp --root <folder> --sample    # a made-up local database, no network
 
 `ClientApp` looks for the `app` folder of the staged tree beside itself or above it; `--documents <tree>/app/fixtures` points at it. The LoomDesktop options `--size`, `--theme Night`, `--shot out.png`, `--click x,y`, `--type text`, `--key enter`, `--pull x,y,x2,y2` (a mouse drag) and `--wait seconds` work too.
 
+`--walk 20` opens the first 20 chats one after another in the real window, scrolls each back a few pages and quits. It marks nothing as read and logs only row counts, times and the longest stall of the main thread, so it is the way to check a build on a real account.
+
+Warnings go to `<root>/logs` and to the error output if there is one: a windowed program started from Explorer or a scheduled task has none.
+
+## Test
+
+`swift test` in the tree, with the same variables as `swift build`, runs `ClientAppTests`, `ClientDownloadsTests` and `ClientUploadsTests` on Windows and Linux. On Windows put `host/gpui/target/release` on the `PATH` first.
+
+A real window drains only the main dispatch queue, not the run loop, so use `ClientTimer` and never `Foundation.Timer`. `--shot` pumps the run loop too and hides the difference.
+
 ## Parts
 
 | Path | What it is |
 |---|---|
 | `stage.py` | Copies the sources, renames POSIX calls to the portable layer, generates the pure-Swift API and applies the patch |
+| `files.py` | Copying, mirroring, unpacking and patching with the same result on every system |
+| `generated.py` | Makes the sources that are not in Git with flatc and Lean |
+| `package.py` | Builds in release mode, packs and checks the package |
 | `Patches/client.patch` | Edits to telegram-ios sources that Windows and Linux need |
 | `Shims/` | Portable replacements for Apple and ObjC modules |
-| `native/` | One Rust library: the MTProto engine, the CommonCrypto functions we use, gzip, big numbers and sound output |
+| `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, gzip, big numbers and sound output. `cargo test --manifest-path native/Cargo.toml` in the tree runs every kind of proxy against servers on the same machine |
 | `Hosts/ClientSession` | Account manager, storage key and sign-in |
 | `Hosts/ClientApp` | The window: hosts the Loom documents, binds their library functions to the engine, runs search, settings and the message and chat menus from their own documents and draws nothing itself except the QR code and media |
+| `Hosts/ClientDownloads` | Received files: safe file names, download states over `MediaBox`, copies in the download folder, Save As and Show Folder through `Platform.current` |
+| `Hosts/ClientUploads` | Files to send: the picker through `Platform.current`, private copies, photos re-encoded in the image helper, messages and upload states |
 | `Loom/client.window.loom` | The window's own layout: chat list, chat, composer, pages, dialogs and menus |
+| `Loom/families/window.loom` | Prelude components this client draws differently from the Mac app: check marks, the chips of a peer picker, and rows and buttons that highlight under the pointer. Families load by name and the last one wins, so this name must sort after the shared families |
 | `Loom/client.profile.loom` | The profile of a person, group or channel, built from the info card of `peer.info.card.loom` |
-| `Hosts/ImageDecodeHelper`, `Hosts/CLoomMedia` | The sandboxed image decoder: [ImageDecodePortable](../../packages/ImageDecodePortable) over `loom_media` |
-| `playback/`, `Hosts/MediaPlaybackHelper`, `Hosts/CLoomPlayback` | The sandboxed player: a Rust crate that decodes TGS, GIF, MP4 (H.264 and AAC), Ogg Opus and MP3, linked only into `MediaPlaybackHelper` |
+| `Hosts/ImageDecodeHelper`, `Hosts/CLoomMedia` | The sandboxed image decoder, which also makes the JPEG of a photo to send: [ImageDecodePortable](../../packages/ImageDecodePortable) over `loom_media` |
+| `playback/`, `Hosts/MediaPlaybackHelper`, `Hosts/CLoomPlayback` | The sandboxed player: a Rust crate that decodes TGS, GIF, WebM (VP9 with alpha), MP4 (H.264 and AAC), Ogg Opus and MP3, linked only into `MediaPlaybackHelper`. `playback/vp9` compiles the VP9 decoder of the libvpx that Telegram-iOS pins, without its assembly and threads |
 | `Hosts/MediaPlayback` | `PlaybackSession`: serves byte ranges of one file to the helper and receives frames and samples |
 | `Hosts/ClientProbe` | Command-line client that signs in on the test servers, prints the chat list and sends a message |
 
@@ -66,18 +117,24 @@ python3 -B tools/portable-client/stage.py --save <folder>
 python3 -B tools/portable-client/stage.py <folder>
 ```
 
-`--save` compares with the unpatched copy in `<folder>/base`, so stage once before editing. Edit shims, hosts and `Package.swift` here, not in the tree.
+`--save` compares with the unpatched copy in `<folder>/base`, so stage once before editing. It leaves the parts of the patch that still give the tree's files as they are. Edit shims, hosts and `Package.swift` here, not in the tree.
+
+Tests of the scripts: `python3 -B -m unittest discover -s tools/portable-client -p 'test_*.py'`.
 
 ## Limits
 
-- Traffic goes over TCP, directly or through a SOCKS5 or MTProxy server. Set one up in Settings (Edit, then Proxy) or, when Telegram can't be reached, with the button on the sign-in page. Web proxies and the TLS and HTTP carriers are off.
+- Traffic goes over TCP or, where that is blocked, over HTTP or TLS to the servers of Telegram Web. It can go through a SOCKS5, MTProxy (also with a fake TLS secret) or web proxy. Set one up in Settings (Edit, then Proxy) or, when Telegram can't be reached, with the button on the sign-in page. The list there asks Telegram for an answer through every server and shows the time. While the server in use doesn't work, the window says why and asks again every five seconds.
+- The system checks every TLS certificate, and no setting turns that off. A web proxy's page is only searched for its token: none of its code runs.
 - The storage key is protected with DPAPI on Windows. On Linux and macOS it is a file only the user can read.
-- Media bytes are decoded only in two helper processes that `ProcessIsolatedBackend` starts in the platform sandbox (seccomp and Landlock on Linux, an AppContainer on Windows). `ImageDecodeHelper` turns photos, stickers and thumbnails into RGBA of at most 2048 pixels per edge. `MediaPlaybackHelper` returns frames and samples of animated stickers, custom emoji, GIFs, videos, round videos, voice messages and music. Keep both beside `ClientApp`.
-- On Windows the first helper launch lets application packages read the helper and the DLLs beside it, so the app runs from any folder its user owns. In a session without a visible desktop, such as SSH, it also lets them read the attributes of that session's window station, which Windows needs to load `user32.dll`. If the user can't change the folder's permissions and packages can't read it (Program Files is fine), media stays unavailable.
-- At most 16 animations are open at once, each closes a second after it leaves the screen, and decoded pictures stay under 96 MB. VP9 video stickers show their thumbnail. Single-colour custom emoji keep the file's colour. Videos play inside the chat: the gallery and the player bar are not connected. Without a sound device playback follows the clock.
-- Message rows are laid out in `ClientBubble.swift` for the shared row painter: text with entities, replies, forwards, quotes, code, service messages, photos, videos, stickers, voice and music. Other media, plain files included, shows as a label. This file goes away when `ChatDrawnRows` builds without AppKit.
+- Media bytes are decoded only in two helper processes that `ProcessIsolatedBackend` starts in the platform sandbox (seccomp and Landlock on Linux, an AppContainer on Windows). `ImageDecodeHelper` turns photos, stickers and thumbnails into RGBA of at most 2048 pixels per edge. `MediaPlaybackHelper` returns frames and samples of animated and video stickers, custom emoji, GIFs, videos, round videos, voice messages and music. Keep both beside `ClientApp`.
+- On Windows the first helper launch lets application packages read the helper and the DLLs beside it, so the app runs from any folder its user owns. In a session without a visible desktop, such as SSH, it also lets them read the attributes of that session's window station, which Windows needs to load `user32.dll`. If the user can't change the folder's permissions and packages can't read it (Program Files is fine), media stays unavailable. This happens when an administrator unpacked the folder for another user; there run `icacls <folder> /grant *S-1-15-2-1:(OI)(CI)(RX)` once as administrator. The log then says `unavailable` for every picture.
+- Foundation for Windows finds the time zone only when Windows is in English, so the client looks it up at start (`Shims/ClientPlatform/windows.c`). The five zones listed there end the app when they become Foundation's default, so they get a fixed offset. The list is complete for Swift 6.2.3: check it again when you update Swift, because other ICU versions return other names.
+- At most 16 animations are open at once, each closes a second after it leaves the screen, and decoded pictures stay under 96 MB. A video sticker shows its thumbnail when it is damaged or over 4 MB, 512 pixels per edge, 900 frames or 128 frames of 512 by 512 in total pixels. Single-colour custom emoji keep the file's colour. Videos play inside the chat: the gallery and the player bar are not connected. Without a sound device playback follows the clock.
+- Message rows are laid out in `ClientBubble.swift` for the shared row painter: text with entities, replies, forwards, quotes, code, service messages, photos, videos, stickers, voice, music and files. Other media shows as a label. This file goes away when `ChatDrawnRows` builds without AppKit.
+- A click on a received file downloads it, a second click stops it, and the finished file is copied to the download folder. Save As in the message menu works for every photo and file that isn't copy protected. Until a platform with file panels and a file manager is installed ([#2155](https://github.com/TelegramMessenger/telegram-macos/issues/2155)), Save As uses the download folder and Show Folder tells the path. File rows have no thumbnails and files are never opened from the chat.
+- Photos and files are attached with the paper clip or by dropping them on the chat, wait above the text field and are sent in order, the first one with the text as its caption. The paper clip needs a platform with file panels too ([#2155](https://github.com/TelegramMessenger/telegram-macos/issues/2155)); without one it says to drop the files. JPEG, PNG and still WebP pictures go as photos of at most 1280 pixels per edge without their metadata, unless they are picked as files. When such a picture is too large or damaged for that, the client asks before it attaches the original as a file. Everything else, videos included, goes as a file. A click on the progress ring cancels the upload. Albums, pasting pictures, secret chats and replacing the media of a sent message are not connected.
 - Search finds chats, people and messages. Its media, links, files and music tabs, and the filters by date and sender, are not connected.
-- Settings has Privacy and Security with its rules, Active Sessions, Blocked Users and Notifications. `ClientAccount.swift` answers their typed bindings from the engine and `ClientPages.swift` keeps the open pages. Exceptions to privacy rules, two-step verification, passcode, hidden chats, lockdown mode, editing the profile and the per-category notification pages answer "Unavailable". The switches under "On this device" stay off, because the client shows no notifications yet.
+- Settings has Privacy and Security with its rules, their exceptions and two-step verification, Active Sessions, Blocked Users and Notifications with a page and a list of exceptions for every category. `ClientAccount.swift` answers their typed bindings from the engine and `ClientPages.swift` keeps the open pages. Passcode, hidden chats, lockdown mode, editing the profile and uploading a sound answer "Unavailable". The switches under "On this device" stay off, because the client shows no notifications yet. A chosen sound is saved but not played, and a chat can't be muted until a date.
 - A profile shows the facts, the main actions and up to 64 members. Shared media, gifts, stories, editing and administration are missing: `peer.info.page.loom` expects its header and media rows from the Mac host.
-- Sending, read marks and typing use the engine, but nobody has signed in on a real account with this client yet: the test servers refuse the codes of the public test numbers.
+- Sending text and files, read marks and typing use the engine but haven't been checked against the servers: a real account was only used to restore the session, load the chat list and open and scroll chats.
 - Passkey sign-in is off.

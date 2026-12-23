@@ -1,17 +1,15 @@
 import BoundedMemory
-import CoreGraphics
-import CoreVideo
 import Foundation
 import IOSurface
 import XCTest
 
 final class BoundedMemoryTests: XCTestCase {
-    private func surface(bytes: Int) throws -> IOSurface {
-        try XCTUnwrap(IOSurface(properties: [.width: bytes / 4, .height: 1, .bytesPerElement: 4, .bytesPerRow: bytes, .pixelFormat: kCVPixelFormatType_32BGRA]))
+    private func surface(rowBytes: Int = 64, height: Int = 1) throws -> IOSurface {
+        try XCTUnwrap(IOSurface(properties: [.width: rowBytes / 4, .height: height, .bytesPerElement: 4, .bytesPerRow: rowBytes, .pixelFormat: kCVPixelFormatType_32BGRA]))
     }
 
     func testBoardWordsRejectOffsetsOutsideTheSurface() throws {
-        let board = try surface(bytes: 64)
+        let board = try surface()
         let size = board.allocationSize
         for offset in [-4, -1, 1, 2, 3, size - 3, size - 2, size - 1, size, size + 4, Int.max - 3, Int.max] {
             XCTAssertNil(BoardWord(board, offset: offset), "\(offset)")
@@ -27,7 +25,7 @@ final class BoundedMemoryTests: XCTestCase {
     }
 
     func testCrashMarkerRestoresThePreviousMarker() throws {
-        let board = try surface(bytes: 64)
+        let board = try surface()
         let word = try XCTUnwrap(BoardWord(board, offset: 8))
         let outer = try XCTUnwrap(BoardWord(board, offset: 12))
         let result: Int = outer.withCrashMarker {
@@ -41,13 +39,13 @@ final class BoundedMemoryTests: XCTestCase {
     }
 
     func testSurfaceRangesAreChecked() throws {
-        let target = try surface(bytes: 64)
+        let target = try surface()
         let size = target.allocationSize
         let bytes = Data((0 ..< 16).map { UInt8($0) })
         XCTAssertTrue(SurfaceBytes.zero(target))
-        XCTAssertFalse(SurfaceBytes.zero(target, offset: -1, count: 1))
-        XCTAssertFalse(SurfaceBytes.zero(target, offset: size, count: 1))
-        XCTAssertFalse(SurfaceBytes.zero(target, offset: 1, count: size))
+        for offset in [Int.min, -1, size + 1, Int.max] { XCTAssertFalse(SurfaceBytes.zero(target, offset: offset)) }
+        for (offset, count) in [(-1, 1), (size, 1), (1, size), (0, -1)] { XCTAssertFalse(SurfaceBytes.zero(target, offset: offset, count: count)) }
+        XCTAssertTrue(SurfaceBytes.zero(target, offset: size))
         XCTAssertTrue(SurfaceBytes.write(bytes, to: target, at: size - 16))
         XCTAssertFalse(SurfaceBytes.write(bytes, to: target, at: size - 15))
         XCTAssertFalse(SurfaceBytes.write(bytes, to: target, at: -1))
@@ -56,6 +54,8 @@ final class BoundedMemoryTests: XCTestCase {
         XCTAssertTrue(SurfaceBytes.write(bytes[4 ..< 8], to: target, at: 0))
         XCTAssertEqual(SurfaceBytes.copy(target, offset: 0, count: 4), Data([4, 5, 6, 7]))
         XCTAssertEqual(SurfaceBytes.copy(target, offset: size - 16, count: 16), bytes)
+        XCTAssertTrue(SurfaceBytes.zero(target, offset: size - 2))
+        XCTAssertEqual(SurfaceBytes.copy(target, offset: size - 4, count: 4), Data([12, 13, 0, 0]))
         XCTAssertNil(SurfaceBytes.copy(target, offset: size - 15, count: 16))
         XCTAssertNil(SurfaceBytes.copy(target, offset: 0, count: -1))
         XCTAssertNil(SurfaceBytes.copy(target, offset: 0, count: Int.max))
@@ -64,7 +64,7 @@ final class BoundedMemoryTests: XCTestCase {
     }
 
     func testSurfaceRowsPadAndRejectShortSources() throws {
-        let target = try surface(bytes: 64)
+        let target = try surface()
         SurfaceBytes.zero(target)
         XCTAssertTrue(SurfaceBytes.write(Data(repeating: 0xFF, count: 64), to: target, at: 0))
         let source = Data([1, 2, 3, 9, 4, 5, 6, 9])
@@ -83,7 +83,7 @@ final class BoundedMemoryTests: XCTestCase {
         var provider: CGDataProvider?
         weak var weakSurface: IOSurface?
         try autoreleasepool {
-            let target = try surface(bytes: 64)
+            let target = try surface()
             weakSurface = target
             XCTAssertTrue(SurfaceBytes.write(Data([9, 8, 7, 6]), to: target, at: 4))
             XCTAssertNil(SurfaceBytes.dataProvider(target, offset: target.allocationSize, count: 1))
@@ -97,7 +97,7 @@ final class BoundedMemoryTests: XCTestCase {
     }
 
     func testSurfaceContextsAreBoundedByTheAllocation() throws {
-        let target = try XCTUnwrap(IOSurface(properties: [.width: 4, .height: 4, .bytesPerElement: 4, .bytesPerRow: 16, .pixelFormat: kCVPixelFormatType_32BGRA]))
+        let target = try surface(rowBytes: 16, height: 4)
         let space = CGColorSpaceCreateDeviceRGB()
         let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         XCTAssertNil(SurfaceBytes.context(target, width: 4, height: target.allocationSize / 16 + 1, bytesPerRow: 16, space: space, bitmapInfo: info))

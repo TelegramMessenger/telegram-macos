@@ -76,6 +76,7 @@ let package = Package(
             .linkedLibrary("propsys", .when(platforms: [.windows])),
             .linkedFramework("AudioToolbox", .when(platforms: [.macOS])),
             .linkedFramework("CoreAudio", .when(platforms: [.macOS])),
+            .linkedFramework("Security", .when(platforms: [.macOS])),
             .linkedLibrary("ws2_32", .when(platforms: [.windows])),
             .linkedLibrary("userenv", .when(platforms: [.windows])),
             .linkedLibrary("ntdll", .when(platforms: [.windows])),
@@ -120,6 +121,7 @@ let package = Package(
                 .define("MI_SECURE", to: "0"),
                 .define("MI_WIN_NOREDIRECT"),
                 .define("_CRT_SECURE_NO_WARNINGS"),
+                .define("_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", .when(platforms: [.windows])),
                 .unsafeFlags(["-O3", "-DNDEBUG", "-w"]),
             ],
             linkerSettings: [
@@ -147,6 +149,7 @@ let package = Package(
                 .define("NOMINMAX", .when(platforms: [.windows])),
                 .define("WIN32_LEAN_AND_MEAN", .when(platforms: [.windows])),
                 .define("_CRT_SECURE_NO_WARNINGS", .when(platforms: [.windows])),
+                .define("_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", .when(platforms: [.windows])),
                 .unsafeFlags(["-O3", "-DNDEBUG", "-ffp-contract=off", "-w"]),
             ]
         ),
@@ -172,7 +175,7 @@ let package = Package(
         module("DarwinDirStat"),
         module("Reachability", ["SwiftSignalKit"]),
         module("MurMurHash32", ["MurMurHashC"]),
-        module("WebProxyTransport", [commonCrypto, "CryptoUtils", "SwiftSignalKit"]),
+        module("WebProxyTransport", ["ClientNative", commonCrypto]),
         module("NetworkPrimitives", ["ClientNative", commonCrypto, "CryptoUtils", "EncryptionProvider"]),
         module("ManagedFile", ["SwiftSignalKit"]),
         module("RangeSet"),
@@ -188,7 +191,7 @@ let package = Package(
             "Reachability", "Emoji", "FlatBuffers", "FlatSerialization", "EncryptionProvider", "MediaPreuploadRegistry", "SimBindRules", "LeanSyncCoreC",
         ], settings: api),
         module("MTProtoRustEngineMapping"),
-        module("MTProtoRustEngine", ["TelegramCore", "SwiftSignalKit", "NetworkPrimitives", "WebProxyTransport", "MTProtoEngineFFI", "MTProtoRustEngineMapping"]),
+        module("MTProtoRustEngine", ["ClientNative", "TelegramCore", "SwiftSignalKit", "NetworkPrimitives", "MTProtoEngineFFI", "MTProtoRustEngineMapping"]),
         module("ClientSession", ["ClientPlatform", "TelegramCore", "Postbox", "SwiftSignalKit", "MTProtoRustEngine", "EncryptionProvider"]),
         .executableTarget(name: "ClientProbe", dependencies: ["ClientSession", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation"], path: "Sources/ClientProbe", swiftSettings: portable),
         loom("LoomPortableSIMD"),
@@ -221,10 +224,14 @@ let package = Package(
             path: "Sources/MediaPlaybackHelper",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        module("ClientDownloads", ["PlatformServices", "Postbox", "SwiftSignalKit"]),
+        .testTarget(name: "ClientDownloadsTests", dependencies: ["ClientDownloads", "PlatformServices", "Postbox", "SwiftSignalKit"], path: "Sources/ClientDownloadsTests", swiftSettings: portable),
+        module("ClientUploads", ["ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"]),
+        .testTarget(name: "ClientUploadsTests", dependencies: ["ClientUploads", "ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"], path: "Sources/ClientUploadsTests", swiftSettings: portable),
         .executableTarget(
             name: "ClientApp",
             dependencies: [
-                "ClientSession", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
+                "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
                 "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices",
             ],
             path: "Sources/ClientApp",
@@ -233,6 +240,12 @@ let package = Package(
                 .unsafeFlags(["-L", hostLibrary] + hostLink.flatMap { ["-Xlinker", $0] }), .linkedLibrary("loom_gpui"),
                 .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"], .when(platforms: [.windows], configuration: .release)),
             ]
+        ),
+        .testTarget(
+            name: "ClientAppTests",
+            dependencies: ["ClientApp", "ClientPlatform", "ImageDecodeIsolated", "LoomCompiler", "LoomCore", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation"],
+            path: "Sources/ClientAppTests",
+            swiftSettings: portable
         ),
     ],
     cxxLanguageStandard: .cxx20

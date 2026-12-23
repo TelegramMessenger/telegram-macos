@@ -1,6 +1,7 @@
 import CLoomHost
 import Foundation
 import ImageDecodeIsolated
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -8,14 +9,15 @@ import TelegramCore
 final class ClientImage {
     private let id = loom_image_create()
     private(set) var bytes = 0
+    private(set) var size = CGSize.zero
 
     deinit { loom_image_close(id) }
 
     func show(_ width: Int, _ height: Int, _ pixels: [UInt8]) {
-        if loom_image_show(id, UInt32(width), UInt32(height), pixels, pixels.count) { bytes = pixels.count }
+        if loom_image_show(id, UInt32(width), UInt32(height), pixels, pixels.count) { (bytes, size) = (pixels.count, CGSize(width: width, height: height)) }
     }
 
-    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii()) { _ = canvas.image(id, rect, picture: rect, radii, time: 0, tint: nil) }
+    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii(), picture: CGRect? = nil) { _ = canvas.image(id, rect, picture: picture ?? rect, radii, time: 0, tint: nil) }
 }
 
 struct ClientResource {
@@ -25,6 +27,10 @@ struct ClientResource {
     let peerId: PeerId?
 
     var key: String { resource.id.stringRepresentation }
+
+    func fetch(_ box: MediaBox, range: (Range<Int64>, MediaBoxFetchPriority)? = nil) -> Signal<FetchResourceSourceType, FetchResourceError> {
+        fetchedMediaResource(mediaBox: box, userLocation: peerId.map { .peer($0) } ?? .other, userContentType: type, reference: reference, range: range)
+    }
 }
 
 final class ClientPictures {
@@ -43,6 +49,7 @@ final class ClientPictures {
     private var used: [String: Double] = [:]
     private var files: [String: String] = [:]
     private var fetching = Set<String>()
+    private var tries: [String: Int] = [:]
 
     init(_ account: Account) { self.account = account }
 
@@ -57,8 +64,7 @@ final class ClientPictures {
             return path
         }
         guard fetching.insert(key).inserted else { return nil }
-        let location: MediaResourceUserLocation = source.peerId.map { .peer($0) } ?? .other
-        disposables.add(fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: location, userContentType: source.type, reference: source.reference).start())
+        disposables.add(source.fetch(account.postbox.mediaBox).start())
         disposables.add((account.postbox.mediaBox.resourceData(source.resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] data in
             self?.files[key] = data.path
             loom_host_redraw()
@@ -66,9 +72,13 @@ final class ClientPictures {
         return nil
     }
 
-    func image(_ source: ClientResource, edge: Double) -> ClientImage? {
+    func image(_ source: ClientResource, edge: Double) -> ClientImage? { image(source.key, edge) { file(source).map { URL(fileURLWithPath: $0) } } }
+
+    func image(_ file: URL, edge: Double) -> ClientImage? { image(file.path, edge) { file } }
+
+    private func image(_ key: String, _ edge: Double, _ file: () -> URL?) -> ClientImage? {
         let edge = min(ImageDecodeRequest.maximumEdge, max(1, Int(edge.rounded(.up))))
-        return image("\(source.key) \(edge)", edge: edge) { file(source).flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) } }
+        return image("\(key) \(edge)", edge: edge) { file().flatMap { try? Data(contentsOf: $0) } }
     }
 
     func tiny(_ data: Data) -> ClientImage? {
@@ -86,22 +96,32 @@ final class ClientPictures {
         guard let data = bytes() else { return nil }
         states[key] = .loading
         decoder.decode(data, maximumEdge: edge) { result in
-            let picture = (try? result.get()).map { soft ? $0.softened() : $0 }
-            if picture == nil { Log.warn("picture \(key): \(result)") }
-            DispatchQueue.main.async { [weak self] in self?.finish(key, picture) }
+            let result = result.map { soft ? $0.softened() : $0 }
+            DispatchQueue.main.async { [weak self] in self?.finish(key, result) }
         }
         return nil
     }
 
-    private func finish(_ key: String, _ picture: DecodedImage?) {
-        if let picture {
+    private func finish(_ key: String, _ result: Result<DecodedImage, IsolatedServiceError>) {
+        switch result {
+        case let .success(picture):
             let image = ClientImage()
             image.show(picture.width, picture.height, picture.pixels)
             states[key] = .ready(image)
-            used[key] = Self.now
+            (used[key], tries[key]) = (Self.now, nil)
             trim()
-        } else {
-            states[key] = .failed
+        case let .failure(error):
+            Log.warn("picture \(key): \(error)")
+            let count = tries[key, default: 0] + 1
+            tries[key] = count
+            guard error.mayPass, count < 4 else {
+                states[key] = .failed
+                break
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(count)) { [weak self] in
+                self?.states[key] = nil
+                loom_host_redraw()
+            }
         }
         loom_host_redraw()
     }
@@ -127,6 +147,15 @@ final class ClientPictures {
         var result = [UInt8](head)
         (result[164], result[166]) = (bytes[1], bytes[2])
         return Data(result + bytes[3...] + [0xff, 0xd9])
+    }
+}
+
+extension IsolatedServiceError {
+    var mayPass: Bool {
+        switch self {
+        case .overloaded, .cancelled, .deadlineExceeded, .timeLimitExceeded, .connectionLost: return true
+        default: return false
+        }
     }
 }
 

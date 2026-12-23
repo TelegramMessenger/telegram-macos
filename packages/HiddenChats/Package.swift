@@ -2,6 +2,27 @@
 
 import PackageDescription
 
+let contentDigest = Package.Dependency.package(name: "BoundedInflate", path: "../BoundedInflate")
+let hiddenSpace: [Target] = [
+    .target(
+        name: "HiddenSpaceArgon2",
+        path: "Sources/HiddenSpaceArgon2",
+        exclude: ["LICENSE"],
+        cSettings: [
+            .define("ARGON2_NO_THREADS"),
+            .headerSearchPath("."),
+        ]),
+    .target(
+        name: "HiddenSpace",
+        dependencies: ["HiddenSpaceArgon2", .product(name: "ContentDigest", package: "BoundedInflate")],
+        path: "Sources/HiddenSpace"),
+    .testTarget(
+        name: "HiddenSpaceTests",
+        dependencies: ["HiddenSpace", .product(name: "ContentDigest", package: "BoundedInflate")],
+        path: "Tests/HiddenSpaceTests"),
+]
+
+#if os(macOS)
 let package = Package(
     name: "HiddenChats",
     platforms: [.macOS(.v10_13)],
@@ -10,9 +31,9 @@ let package = Package(
         .library(name: "HiddenSpace", targets: ["HiddenSpace"]),
     ],
     dependencies: [
-        .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore"),
+        contentDigest, .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore"),
     ],
-    targets: [
+    targets: hiddenSpace + [
         .target(
             name: "HiddenChats",
             dependencies: [
@@ -23,21 +44,13 @@ let package = Package(
             name: "HiddenChatsTests",
             dependencies: ["HiddenChats"],
             path: "Tests/HiddenChatsTests"),
-        .target(
-            name: "HiddenSpaceArgon2",
-            path: "Sources/HiddenSpaceArgon2",
-            exclude: ["LICENSE"],
-            cSettings: [
-                .define("ARGON2_NO_THREADS"),
-                .headerSearchPath("."),
-            ]),
-        .target(
-            name: "HiddenSpace",
-            dependencies: ["HiddenSpaceArgon2"],
-            path: "Sources/HiddenSpace"),
-        .testTarget(
-            name: "HiddenSpaceTests",
-            dependencies: ["HiddenSpace"],
-            path: "Tests/HiddenSpaceTests"),
     ]
 )
+#else
+let package = Package(
+    name: "HiddenChats",
+    products: [.library(name: "HiddenSpace", targets: ["HiddenSpace"])],
+    dependencies: [contentDigest],
+    targets: hiddenSpace
+)
+#endif

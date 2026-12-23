@@ -3,6 +3,7 @@ import Foundation
 public struct MediaDecodeMetadata {
     public let duration: Double
     public let audioDuration: Double
+    public let hasVideo: Bool
 
     init?(wire: Data, title: String?, performer: String?) {
         guard let values = MediaDecodeWire.decode(wire, count: 9),
@@ -15,6 +16,7 @@ public struct MediaDecodeMetadata {
               (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]) else { return nil }
         self.duration = numbers[0]
         self.audioDuration = numbers[1]
+        self.hasVideo = values[7] == 1
     }
 }
 

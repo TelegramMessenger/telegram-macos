@@ -4,6 +4,7 @@ test "The chip sits under the code, centred on it, and both open the code" {
     expect(codeChip(state("recognition").barcodes[0], size).frame[1] == 504 && codeChip(state("recognition").barcodes[0], size).frame[3] == 28)
     expect(abs(codeChip(state("recognition").barcodes[0], size).frame[0] + codeChip(state("recognition").barcodes[0], size).frame[2] / 2 - 500) <= 1)
     expect(!element("codeChip-0").exists)
+    expect(element("codeArea-0").frame.width == 216 && element("codeArea-0").frame.height == 176)
     set(hover: "near-0")
     expect(element("codeChip-0").exists && element("codeChip-0").frame.height == 28)
     expect(element("codeChip-0").text == "t.me/durov")
@@ -65,6 +66,11 @@ test "Dragging selects the blocks whose centre the sweep covers and reports thei
     handle("cancelSelection")
     expect(state("selectedText") == nil && !element("selected-0").exists)
     expectEvent("selection", args: [nil], count: 1)
+}
+
+test "Translated labels use the largest fitting font or the minimum when none fits" {
+    expect(fittedFontSize("Hello", 500) == 30)
+    expect(fittedFontSize("Hello", 0) == 10)
 }
 
 test "Translation hides the codes' controls and draws one text per translated block" {

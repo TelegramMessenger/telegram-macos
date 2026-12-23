@@ -36,7 +36,7 @@ public protocol ComposerEditor: AnyObject {
     var alignment: NSTextAlignment { get set }
     var needsDisplay: Bool { get set }
     var isEditable: Bool { get set }
-    var isSelectable: Bool { get set }
+    var allowsSelection: Bool { get set }
     var appearance: NSAppearance? { get set }
     var effectiveAppearance: NSAppearance { get }
     var isFlipped: Bool { get }
@@ -56,6 +56,11 @@ public protocol ComposerEditor: AnyObject {
 }
 
 extension NSTextView: ComposerEditor {
+    public var allowsSelection: Bool {
+        get { isSelectable }
+        set { isSelectable = newValue }
+    }
+
     public var caretColor: NSColor {
         get { insertionPointColor ?? .textColor }
         set { insertionPointColor = newValue }

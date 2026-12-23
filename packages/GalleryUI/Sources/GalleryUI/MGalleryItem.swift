@@ -24,6 +24,10 @@ public struct GPreviewValue {
 
     public var hasValue: Bool { image != nil }
     public var size: NSSize? { image?.size }
+
+    func recognitionCacheId(for mediaId: MediaId?) -> MediaId? {
+        rotation == nil ? mediaId : nil
+    }
 }
 
 public func <(lhs: GalleryEntry, rhs: GalleryEntry) -> Bool {
@@ -273,7 +277,7 @@ public class MGalleryItem: NSObject, Comparable {
     public var realStatus: Signal<MediaResourceStatus, NoError> { status }
     public func toggleFullScreen() {}
     public func togglePlayerOrPause() {}
-    public func singleView() -> NSView { LoomLayerSlot(flipped: false, interactive: true).view }
+    public func singleView() -> LoomHost { LoomLayerSlot(flipped: false, interactive: true).view }
     public func request(immediately: Bool = true) {}
     public func fetch() {}
     public func releaseResources() {}
