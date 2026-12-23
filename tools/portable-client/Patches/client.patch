@@ -678,7 +678,7 @@
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
          let e = painter.field?.element, edit = painter.field?.edit, secure = e.map(Field.secret) ?? false
          let marked = edit?.marked, none = UInt32.max
-@@ -1370,13 +1435,15 @@
+@@ -1370,12 +1435,15 @@
          return true
      }
  
@@ -689,12 +689,12 @@
  
      var openMenu: EditMenu? { painter.menu }
      var editing: Bool { painter.field?.element != nil || nested.values.contains(where: \.editing) }
- 
-+    var composing: Bool { painter.field?.edit.marked != nil || nested.values.contains(where: \.composing) }
++    var focused: String? { painter.field?.element?.style.id }
 +
++    var composing: Bool { painter.field?.edit.marked != nil || nested.values.contains(where: \.composing) }
+ 
      func show(_ values: [String: Value]) {
          updates.merge(values) { $1 }
-         loom_host_redraw()
 @@ -1421,6 +1488,7 @@
          if let field = painter.field, let e = field.element, field.edit.marked == nil, let key = FieldTexts.key(e), pressed?(key, name, field.edit.selection) == true { return }
          if name == "tab" { return tab(back: extending) }

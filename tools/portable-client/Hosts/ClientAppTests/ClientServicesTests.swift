@@ -147,6 +147,41 @@ final class ClientServicesTests: XCTestCase {
         observation.cancel()
     }
 
+    func testPicturesFilesAndTextOfOtherProgramsArePasted() throws {
+        let other = Clipboard(NativeOwner()), png = try XCTUnwrap(PlatformPNG.encode(width: 2, height: 1, premultipliedRGBA: [255, 0, 0, 255, 0, 0, 0, 0]))
+        let paths = ["C:\\Folder\\b 🎁.txt", "\\\\server\\share\\a привет.txt"], text = "Saturday\nПривет 🎁"
+        expect(true) { other.copyPNG(png) }
+        expect(png) { HostPasteboard().data(forType: .png) }
+        XCTAssertEqual(HostPasteboard().availableType(from: [.string, .png]), .png)
+        let mixed = WindowsPasteboard(other)
+        mixed.declareTypes([.png, .string])
+        expect(true) { mixed.setString(text, forType: .string) && mixed.setData(png, forType: .png) }
+        XCTAssertEqual([[.string, .png], [.png, .string], [.fileNames, .string]].map(HostPasteboard().availableType), [.string, .png, .string])
+        expect(true) { other.copyPaths(paths) }
+        expect(paths) { HostPasteboard().filePaths }
+        XCTAssertNil(HostPasteboard().availableType(from: [.png]))
+        expect(true) { other.copy(text) }
+        expect(text) { HostPasteboard().string(forType: .string) }
+        let before = handles
+        for _ in 0 ..< 100 { _ = (HostPasteboard().filePaths, HostPasteboard().string(forType: .string), HostPasteboard().data(forType: .png)) }
+        XCTAssertLessThan(handles - before, 50)
+    }
+
+    private var handles: Int {
+        var count: DWORD = 0
+        XCTAssertTrue(GetProcessHandleCount(GetCurrentProcess(), &count))
+        return Int(count + GetGuiResources(GetCurrentProcess(), DWORD(GR_USEROBJECTS)))
+    }
+
+    private func expect<T: Equatable>(_ value: T, line: UInt = #line, _ read: () -> T?) {
+        var found = read()
+        for _ in 0 ..< 200 where found != value {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            found = read()
+        }
+        XCTAssertEqual(found, value, line: line)
+    }
+
     func testTheIdleTimeComesFromTheSession() {
         let idle = WindowsIdleTime(lastInput: { 1_000 }, ticks: { 5_200 })
         XCTAssertEqual(ClientServices.windows(shell: Shell(), displays: Displays(), idle: idle).input.idleTime, 4.2)

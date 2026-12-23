@@ -111,6 +111,46 @@ final class AttachmentsTests: XCTestCase {
         XCTAssertEqual(refusals.count, 1)
     }
 
+    func testAPictureWithoutAFileBecomesAPhoto() throws {
+        attachments.add(picture: { Data("picture".utf8) }, to: chat)
+        XCTAssertEqual(attachments.items(chat).map(\.name), ["image.png"])
+        settled(1)
+        let made = try XCTUnwrap(attachments.items(chat).first?.ready)
+        XCTAssertEqual(made.photo, PixelDimensions(width: 1280, height: 720))
+        XCTAssertEqual(waiting, [String(made.id)])
+        attachments.add(picture: { nil }, to: chat)
+        wait("nothing to read") { refusals == [.unreadable("image.png")] }
+        XCTAssertEqual(attachments.items(chat).count, 1)
+    }
+
+    func testAPictureWithoutAFileCanBeSentAsAFile() throws {
+        answer = { _ in .failure(.resourceLimit) }
+        attachments.add(picture: { Data("long picture".utf8) }, to: chat)
+        wait("the question") { refusals.count == 1 }
+        guard case let .notAPhoto(file)? = refusals.first else { return XCTFail("\(refusals)") }
+        XCTAssertEqual(file.lastPathComponent, "image.png")
+        let own = try self.file("own.txt", "kept")
+        attachments.add([file], to: chat, asPhotos: false)
+        for used in [file, own] { attachments.drop(used) }
+        settled(1)
+        let made = try XCTUnwrap(attachments.items(chat).first?.ready)
+        XCTAssertEqual(try Data(contentsOf: attachments.file(made)), Data("long picture".utf8))
+        wait("only the copy is left") { waiting == [String(made.id)] }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: own.path))
+    }
+
+    func testAPictureIsReadWhileAnotherFileIsPrepared() throws {
+        let read = DispatchSemaphore(value: 0)
+        answer = { $0.input == Data("slow".utf8) && read.wait(timeout: .now() + 10) == .timedOut ? .crash : .failure(.unsupportedInput) }
+        attachments.add([try file("first.png", "slow")], to: chat, asPhotos: true)
+        attachments.add(picture: {
+            read.signal()
+            return Data("second".utf8)
+        }, to: chat)
+        settled(2)
+        XCTAssertEqual(refusals, [])
+    }
+
     func testUnusableFilesAreRefused() throws {
         let folder = root.appendingPathComponent("folder", isDirectory: true), empty = try file("empty.txt", ""), good = try file("good.txt", "1")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

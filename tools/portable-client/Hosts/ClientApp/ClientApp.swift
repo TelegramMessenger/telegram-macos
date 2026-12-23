@@ -76,6 +76,15 @@ final class ClientApp {
 
     private var isEditing: Bool { window?.editing == true || screens.values.contains(where: \.editing) }
 
+    func paste(_ board: PlatformPasteboardReading) {
+        guard let window, isEditing else { return }
+        let chat = window.focused == ClientComposer.field ? main : nil
+        if let chat, let paths = board.filePaths { return chat.attach(files: paths.map { URL(fileURLWithPath: $0) }) }
+        let text = board.string(forType: .string) ?? ""
+        if let chat, text.allSatisfy(\.isWhitespace), board.availableType(from: [.png]) != nil { return chat.attach(picture: { board.data(forType: .png) }) }
+        if !text.isEmpty { window.type(text) }
+    }
+
     private func scroll(_ name: String) -> Bool {
         guard ["pageup", "pagedown"].contains(name), let window, let history = screens["history"], !screens.values.contains(where: \.editing) else { return false }
         guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) else { return false }

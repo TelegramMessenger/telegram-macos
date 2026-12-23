@@ -394,10 +394,16 @@ final class ClientMain {
 
     private static let thumbnail = "client-attached:"
 
-    private func attach(_ files: [URL]? = nil) {
+    private func attach(_ add: (PeerAndThreadId) -> Void) {
         guard let place, header.writable, header.attachable, !header.isClosed, !offersStart else { return }
         guard drafts[place]?.edit == nil else { return notice("Chat.Edit.Attach.Error") }
-        if let files { return attachments.add(files, to: place, asPhotos: true) }
+        add(place)
+    }
+
+    func attach(files: [URL]) { attach { attachments.add(files, to: $0, asPhotos: true) } }
+    func attach(picture: @escaping () -> Data?) { attach { attachments.add(picture: picture, to: $0) } }
+
+    private func choose(for place: PeerAndThreadId) {
         let choices: [Value] = [["title": .string(labels.text("InputAttach.Popover.Photo")), "icon": "menu_shared_media", "id": "photo"], ["title": .string(labels.text("InputAttach.Popover.File")), "icon": "menu_file", "id": "file"]]
         app.choose(choices) { [weak self] in self?.attachments.choose(for: place, asPhotos: $0.asString == "photo") }
     }
@@ -409,6 +415,7 @@ final class ClientMain {
         case let .notAPhoto(file):
             app.ask(ClientDialog(title: file.lastPathComponent, text: labels.text("PreviewSender.SendAsFile"), ok: labels.text("PreviewSender.Dialog.File"))) { [weak self] in
                 if $0 == "ok" { self?.attachments.add([file], to: place, asPhotos: false) }
+                self?.attachments.drop(file)
             }
         case let .tooLarge(limit): notice("App.MaxFileSizeNew", labels.bytes(limit))
         case let .failed(error): notice("ReadingActions.SaveFailed", error)
@@ -431,8 +438,8 @@ final class ClientMain {
         case "send": submit()
         case "search": find(value)
         case "searchClosed": search = nil
-        case "attach": attach()
-        case "dropped": attach((arguments.first?.asList ?? []).compactMap { $0.asString.map { URL(fileURLWithPath: $0) } })
+        case "attach": attach(choose)
+        case "dropped": attach(files: (arguments.first?.asList ?? []).compactMap { $0.asString.map { URL(fileURLWithPath: $0) } })
         case "fileRemoved": if let place, let id = Int64(value) { attachments.remove(id, from: place) }
         case "typing":
             keepDraft()

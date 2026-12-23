@@ -7,6 +7,7 @@ import PlatformServices
 import PlatformLinux
 #elseif os(Windows)
 import PlatformWindows
+import WinSDK
 #endif
 
 enum ClientServices {
@@ -57,6 +58,13 @@ enum ClientServices {
     }
 
     static func inputReceived() { idle.inputReceived() }
+
+    private static var pasted: ((PlatformPasteboardReading) -> Void)?
+
+    static func onPaste(_ handler: @escaping (PlatformPasteboardReading) -> Void) {
+        pasted = handler
+        loom_host_on_paste { ClientServices.pasted?(HostPasteboard()) }
+    }
 
     static func windows(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), shell: WindowsShellBus, displays: WindowsDisplaySource, pasteboard: PlatformPasteboard? = nil,
                         settings: WindowsSettingsSource? = nil, links: WindowsLinkHandler? = nil, idle: WindowsIdleTime? = nil) -> PlatformServicing {
@@ -164,6 +172,35 @@ private final class HostSettings: WindowsSettingsSource {
         Self.lock.withLock { Self.changed = handler }
         client_theme_watch { HostSettings.lock.withLock { HostSettings.changed }?() }
         return PlatformBlockObservation { HostSettings.lock.withLock { HostSettings.changed = nil } }
+    }
+}
+
+final class HostPasteboard: PlatformPasteboardReading {
+    private static let png = RegisterClipboardFormatW(Array("PNG".utf16) + [0]), maximumPixels = 4 << 20
+    private let clipboard: Clipboard
+    private let board: WindowsPasteboard
+
+    init(_ clipboard: Clipboard = Clipboard(NativeOwner())) { (self.clipboard, board) = (clipboard, WindowsPasteboard(clipboard)) }
+
+    var filePaths: [String]? { board.filePaths }
+    func string(forType type: PlatformPasteboardType) -> String? { board.string(forType: type) }
+
+    func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType? {
+        types.first { $0 == .png ? IsClipboardFormatAvailable(Self.png) || IsClipboardFormatAvailable(UINT(CF_DIB)) : board.availableType(from: [$0]) != nil }
+    }
+
+    func data(forType type: PlatformPasteboardType) -> Data? {
+        if let data = board.data(forType: type) { return data }
+        return type == .png ? bitmap().flatMap { WindowsClipboardCodec.decodeDIBToPNG($0, maximumPixels: Self.maximumPixels) } : nil
+    }
+
+    private func bitmap() -> Data? {
+        clipboard.snapshot { _ in
+            let size = client_clipboard_bitmap(nil, 0)
+            guard size > 0, size <= WindowsClipboardCodec.maxPayloadBytes else { return nil }
+            var bytes = [UInt8](repeating: 0, count: Int(size))
+            return client_clipboard_bitmap(&bytes, size) == size ? Data(bytes) : nil
+        }
     }
 }
 

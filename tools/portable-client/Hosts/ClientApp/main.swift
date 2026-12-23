@@ -77,6 +77,9 @@ do {
     client_main_queue_watch { loom_host_signal() }
     app.start()
     if options.opensSystemLinks { Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg") }
+    #if os(Windows)
+    ClientServices.onPaste(app.paste)
+    #endif
     ClientInstance.received = { links in
         links.forEach(app.visit)
         loom_host_activate()

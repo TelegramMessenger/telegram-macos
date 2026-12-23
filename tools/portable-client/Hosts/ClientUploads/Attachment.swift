@@ -34,12 +34,34 @@ public struct Attachment {
 
 struct AttachmentMaker {
     static let pictures: Set<String> = ["jpg", "jpeg", "png", "webp"]
+    static let pasted = "image.png"
 
     let box: MediaBox
     let photos: ImageDecodeIsolatedClient
     let folder: URL
 
     func copy(_ id: Int64) -> URL { folder.appendingPathComponent(String(id)) }
+
+    func make(_ picture: Data?, id: Int64, limit: Int64) -> Result<Attachment, Attachments.Refusal> {
+        guard let picture, !picture.isEmpty else { return .failure(.unreadable(Self.pasted)) }
+        let file = folder.appendingPathComponent("pasted-\(id)", isDirectory: true).appendingPathComponent(Self.pasted)
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try picture.write(to: file)
+        } catch {
+            drop(file)
+            return .failure(.failed(error.localizedDescription))
+        }
+        let result = make(file, id: id, asPhoto: true, limit: limit)
+        if case .failure(.notAPhoto) = result { return result }
+        drop(file)
+        return result
+    }
+
+    func drop(_ pasted: URL) {
+        let holder = pasted.deletingLastPathComponent()
+        if holder.deletingLastPathComponent().path == folder.path { try? FileManager.default.removeItem(at: holder) }
+    }
 
     func make(_ file: URL, id: Int64, asPhoto: Bool, limit: Int64) -> Result<Attachment, Attachments.Refusal> {
         let name = file.lastPathComponent, source = file.resolvingSymlinksInPath()

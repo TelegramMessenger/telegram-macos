@@ -59,8 +59,7 @@ public final class Attachments {
 
     public func add(_ files: [URL], to place: PeerAndThreadId, asPhotos: Bool) {
         for file in files {
-            let id = Int64.random(in: 1 ... .max)
-            items[place, default: []].append(Item(id: id, name: file.lastPathComponent, ready: nil))
+            let id = hold(file.lastPathComponent, in: place)
             queue.async { [weak self, maker, maximumBytes] in
                 let result = maker.make(file, id: id, asPhoto: asPhotos, limit: maximumBytes)
                 DispatchQueue.main.async { self?.finish(id, place, result) }
@@ -68,6 +67,26 @@ public final class Attachments {
         }
         changed?(place)
     }
+
+    public func add(picture: @escaping () -> Data?, to place: PeerAndThreadId) {
+        let id = hold(AttachmentMaker.pasted, in: place)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, queue, maker, maximumBytes] in
+            let data = picture()
+            queue.async {
+                let result = maker.make(data, id: id, limit: maximumBytes)
+                DispatchQueue.main.async { self?.finish(id, place, result) }
+            }
+        }
+        changed?(place)
+    }
+
+    private func hold(_ name: String, in place: PeerAndThreadId) -> Int64 {
+        let id = Int64.random(in: 1 ... .max)
+        items[place, default: []].append(Item(id: id, name: name, ready: nil))
+        return id
+    }
+
+    public func drop(_ pasted: URL) { queue.async { [maker] in maker.drop(pasted) } }
 
     private func finish(_ id: Int64, _ place: PeerAndThreadId, _ result: Result<Attachment, Refusal>) {
         guard let index = items[place]?.firstIndex(where: { $0.id == id }) else {
