@@ -4,6 +4,10 @@ public enum DocumentRecognitionMode: Int32 {
     case text = 1, qr, textAndQR
 }
 
+private extension CGRect {
+    var corners: [CGFloat] { [origin.x, origin.y, origin.x + size.width, origin.y + size.height] }
+}
+
 public struct DocumentRecognition: Codable {
     public enum Kind: String, Codable { case text, qr }
     public let kind: Kind
@@ -25,8 +29,8 @@ public struct DocumentRecognition: Codable {
     }
 
     public var isValid: Bool {
-        let values = [topLeft.x, topLeft.y, topRight.x, topRight.y, bottomLeft.x, bottomLeft.y, bottomRight.x, bottomRight.y, boundingBox.minX, boundingBox.minY, boundingBox.maxX, boundingBox.maxY]
-        return text.utf16.count <= DocumentLimits.maximumTextUnits && values.allSatisfy { $0.isFinite && $0 >= -0.01 && $0 <= 1.01 } && boundingBox.width >= 0 && boundingBox.height >= 0
+        let values = [topLeft.x, topLeft.y, topRight.x, topRight.y, bottomLeft.x, bottomLeft.y, bottomRight.x, bottomRight.y] + boundingBox.corners
+        return text.utf16.count <= DocumentLimits.maximumTextUnits && values.allSatisfy { $0.isFinite && $0 >= -0.01 && $0 <= 1.01 }
     }
 }
 
@@ -42,7 +46,6 @@ public struct DocumentSubject: Codable {
     }
 
     public var isValid: Bool {
-        let values = [rect.minX, rect.minY, rect.maxX, rect.maxY]
-        return width > 0 && height > 0 && width <= DocumentLimits.maximumSubjectSide && height <= DocumentLimits.maximumSubjectSide && values.allSatisfy { $0.isFinite && $0 >= -0.01 && $0 <= 1.01 } && rect.width > 0 && rect.height > 0
+        return width > 0 && height > 0 && width <= DocumentLimits.maximumSubjectSide && height <= DocumentLimits.maximumSubjectSide && rect.corners.allSatisfy { $0.isFinite && $0 >= -0.01 && $0 <= 1.01 } && rect.size.width != 0 && rect.size.height != 0
     }
 }
