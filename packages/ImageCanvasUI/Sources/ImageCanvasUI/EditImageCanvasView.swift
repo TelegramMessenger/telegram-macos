@@ -1,5 +1,5 @@
 import ImageDecodeXPC; import PlatformServices
-import Cocoa
+import CanvasMetrics
 import LoomAppKit; import Colors; import FoundationUtils
 import LoomUI
 import ColorPalette
@@ -194,23 +194,12 @@ struct EditImageCanvasSelection {
     let contentFrame: CGRect
     let textSize: (EditImageCanvasEntity.Text, CGSize) -> CGSize
 
-    private var viewScale: CGFloat {
-        return contentFrame.width / max(1, entity.referenceSize.width)
+    private var placement: CanvasPlacement {
+        CanvasPlacement(origin: contentFrame.origin, viewScale: contentFrame.width / max(1, entity.referenceSize.width),
+            position: entity.position, rotation: entity.rotation, scale: entity.scale)
     }
 
-    func toCanvas(_ point: CGPoint) -> CGPoint {
-        return CGPoint(x: contentFrame.minX + point.x * viewScale, y: contentFrame.minY + point.y * viewScale)
-    }
-
-    private var canvasTransform: CGAffineTransform {
-        let scale = viewScale
-        var transform = CGAffineTransform(translationX: contentFrame.minX, y: contentFrame.minY)
-        transform = transform.scaledBy(x: scale, y: scale)
-        transform = transform.translatedBy(x: entity.position.x, y: entity.position.y)
-        transform = transform.rotated(by: entity.rotation)
-        transform = transform.scaledBy(x: entity.scale, y: entity.scale)
-        return transform
-    }
+    func toCanvas(_ point: CGPoint) -> CGPoint { placement.canvas(point) }
 
     func handles() -> [(EditImageCanvasHandle, CGPoint)] {
         switch entity.content {
@@ -218,35 +207,16 @@ struct EditImageCanvasSelection {
             let mid = editImageCanvasVectorMidPoint(start: vector.start, end: vector.end, mid: vector.mid)
             return [(.vectorStart, toCanvas(vector.start)), (.vectorEnd, toCanvas(vector.end)), (.vectorMid, toCanvas(mid))]
         case .text, .sticker, .location, .link, .reaction, .weather:
-            let rect = selectionRect
-            let transform = canvasTransform
-            return [(.scaleRotate, CGPoint(x: rect.minX, y: rect.midY).applying(transform)), (.scaleRotate, CGPoint(x: rect.maxX, y: rect.midY).applying(transform))]
+            return placement.edgeHandles(entity.selectionLocalRect(textSize: textSize).size, inset: outlineInset).map { (.scaleRotate, $0) }
         case let .shape(shape):
             return resizeHandles(size: shape.size)
         case let .bubble(bubble):
-            var result = resizeHandles(size: bubble.size)
-            let tail = CGPoint(x: -bubble.size.width / 2.0 + bubble.tailPosition.x * bubble.size.width, y: bubble.size.height / 2.0 + bubble.tailPosition.y)
-            result.append((.tail, tail.applying(canvasTransform)))
-            return result
+            return resizeHandles(size: bubble.size) + [(.tail, placement.tailHandle(bubble.size, tail: bubble.tailPosition))]
         }
     }
 
     private func resizeHandles(size: CGSize) -> [(EditImageCanvasHandle, CGPoint)] {
-        let transform = canvasTransform
-        var result: [(EditImageCanvasHandle, CGPoint)] = []
-        for dy in -1 ... 1 {
-            for dx in -1 ... 1 where dx != 0 || dy != 0 {
-                let point = CGPoint(x: CGFloat(dx) * size.width / 2.0, y: CGFloat(dy) * size.height / 2.0)
-                result.append((.resize(dx, dy), point.applying(transform)))
-            }
-        }
-        return result
-    }
-
-    private var selectionRect: CGRect {
-        let rect = entity.selectionLocalRect(textSize: textSize)
-        let localInset = outlineInset / max(0.001, viewScale * entity.scale)
-        return rect.insetBy(dx: -localInset, dy: -localInset)
+        placement.resizeHandles(size).map { (.resize($0.dx, $0.dy), $0.point) }
     }
 
     private var outlineInset: CGFloat {
@@ -263,9 +233,7 @@ struct EditImageCanvasSelection {
     var outline: (shape: String, center: CGPoint, size: CGSize)? {
         switch entity.content {
         case .text, .sticker, .location, .link, .reaction, .weather:
-            let rect = entity.selectionLocalRect(textSize: textSize)
-            let scale = viewScale * entity.scale
-            let size = CGSize(width: rect.width * scale + outlineInset * 2, height: rect.height * scale + outlineInset * 2)
+            let size = placement.outline(entity.selectionLocalRect(textSize: textSize).size, inset: outlineInset)
             let shape = entity.sticker != nil || entity.isStoryReaction ? "ellipse" : "rounded"
             return (shape, toCanvas(entity.position), size)
         default:
@@ -274,68 +242,39 @@ struct EditImageCanvasSelection {
     }
 }
 
-final class EditImageCanvasTextEditor: NSTextView {
-    var attributesKey: EditImageCanvasEntity.Text?
-    var onChange: ((String) -> Void)?
-    var onCommit: (() -> Void)?
-
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil, let textStorage = self.textStorage {
-            self.undoManager?.removeAllActions(withTarget: textStorage)
-        }
-        super.viewWillMove(toWindow: newWindow)
-    }
-
-    override func keyDown(with event: NSEvent) {
-        if (event.keyCode == 36 || event.keyCode == 76) && event.modifierFlags.contains(.command) {
-            onCommit?()
-            return
-        }
-        super.keyDown(with: event)
-    }
-
-    override func didChangeText() {
-        super.didChangeText()
-        onChange?(string)
-    }
-}
-
 private enum EditImageCanvasDragMode {
     case none
     case stroke
-    case move(id: Int64, start: NSPoint, original: EditImageCanvasEntity, wasSelected: Bool)
-    case handle(id: Int64, handle: EditImageCanvasHandle, start: NSPoint, original: EditImageCanvasEntity)
+    case move(id: Int64, start: CGPoint, original: EditImageCanvasEntity, wasSelected: Bool)
+    case handle(id: Int64, handle: EditImageCanvasHandle, start: CGPoint, original: EditImageCanvasEntity)
 }
 
 final class EditImageCanvasArea {
-    let imageSize: CGSize
     let drawView: EditImageCanvasMedia
     private let stage = EditImageCanvasStage(playsMedia: false)
     private let contentLayer = CALayer()
     private let captions = LoomHostedArtwork(playsMedia: false)
     private var surface: LoomLayerHost?
-    private(set) var size: CGSize
+    private var viewport: CanvasViewport
     weak var host: LoomView?
     private(set) var selectedEntity: EditImageCanvasEntity?
     private(set) var snapX = false
     private(set) var snapY = false
     private(set) var rotationGuide: CGFloat?
-    private var publishedSize: NSSize = .zero
+    private var publishedSize: CGSize = .zero
     private var caption: LoomLayerHost?
     private(set) var textEditor: EditImageCanvasTextEditor?
+    private var editorStyle: EditImageCanvasEntity.Text?
     private var editorScale: CGFloat = 1
     weak var session: EditImageCanvasSession?
 
-    private(set) var zoom: CGFloat = 1
-    private var zoomOffset: CGPoint = .zero
     private var dragMode: EditImageCanvasDragMode = .none
     private var didDrag = false
     private var fillTimer: Timer? { willSet { fillTimer?.invalidate() } }
     private var gestureUndoPushed = false
 
     init(size: CGSize, image: CGImage) {
-        self.imageSize = image.size
-        self.size = size
+        viewport = CanvasViewport(size: size, imageSize: image.size)
         self.drawView = EditImageCanvasMedia(photo: image)
         stage.layer.masksToBounds = true
         surface = drawView.makeSurface(size: .zero, scale: System.backingScale, sampling: false)
@@ -360,7 +299,7 @@ final class EditImageCanvasArea {
         }
     }
 
-    var window: NSWindow? { host?.window }
+    var window: LoomHostWindow? { host?.window }
 
     private var hostRect: CGRect? {
         guard let host, let element = host.element(id: "canvas-area") else { return nil }
@@ -371,20 +310,20 @@ final class EditImageCanvasArea {
         rect.offsetBy(dx: hostRect?.minX ?? 0, dy: hostRect?.minY ?? 0)
     }
 
-    func localPoint(fromWindow point: NSPoint) -> CGPoint? {
+    func localPoint(fromWindow point: CGPoint) -> CGPoint? {
         guard let host, let rect = hostRect else { return nil }
         let local = host.convert(point, from: nil)
         return rect.contains(local) ? CGPoint(x: local.x - rect.minX, y: local.y - rect.minY) : nil
     }
 
-    func attach(_ window: NSWindow?) {
+    func attach(_ window: LoomHostWindow?) {
         drawView.animator.isActive = window != nil
         session?.attachWindow(window as? Window)
     }
 
     func resize(_ size: CGSize) {
         guard self.size != size else { return }
-        self.size = size
+        viewport.size = size
         layoutContent()
         if selectedEntity != nil, publishedSize != size {
             publishedSize = size
@@ -394,70 +333,26 @@ final class EditImageCanvasArea {
         }
     }
 
-    var baseContentFrame: CGRect {
-        let fitted = imageSize.fitted(NSMakeSize(max(1, size.width), max(1, size.height)))
-        return CGRect(x: floor((size.width - fitted.width) / 2.0), y: floor((size.height - fitted.height) / 2.0), width: fitted.width, height: fitted.height)
-    }
-
-    var contentFrame: CGRect {
-        let base = baseContentFrame
-        let scaled = NSMakeSize(base.width * zoom, base.height * zoom)
-        var x = (size.width - scaled.width) / 2.0 + zoomOffset.x
-        var y = (size.height - scaled.height) / 2.0 + zoomOffset.y
-        if scaled.width > size.width {
-            x = min(0, max(size.width - scaled.width, x))
-        } else {
-            x = (size.width - scaled.width) / 2.0
-        }
-        if scaled.height > size.height {
-            y = min(0, max(size.height - scaled.height, y))
-        } else {
-            y = (size.height - scaled.height) / 2.0
-        }
-        return CGRect(x: x, y: y, width: scaled.width, height: scaled.height)
-    }
-
-    var viewScale: CGFloat {
-        return contentFrame.width / max(1, imageSize.width)
-    }
+    var size: CGSize { viewport.size }
+    var imageSize: CGSize { viewport.imageSize }
+    var zoom: CGFloat { viewport.zoom }
+    var contentFrame: CGRect { viewport.contentFrame }
+    var viewScale: CGFloat { viewport.scale }
+    var visibleReferenceCenter: CGPoint { toReference(viewport.center) }
 
     deinit {
         fillTimer?.invalidate()
         textEditor?.removeFromSuperview()
     }
 
-    func toReference(_ point: NSPoint) -> CGPoint {
-        let frame = contentFrame
-        let scale = viewScale
-        return CGPoint(x: (point.x - frame.minX) / scale, y: (point.y - frame.minY) / scale)
-    }
+    func toReference(_ point: CGPoint) -> CGPoint { viewport.reference(point) }
 
-    func toCanvas(_ point: CGPoint) -> NSPoint {
-        let frame = contentFrame
-        let scale = viewScale
-        return NSPoint(x: frame.minX + point.x * scale, y: frame.minY + point.y * scale)
-    }
+    func toCanvas(_ point: CGPoint) -> CGPoint { viewport.canvas(point) }
 
-    var visibleReferenceCenter: CGPoint {
-        return toReference(NSMakePoint(size.width / 2.0, size.height / 2.0))
-    }
-
-    func setZoom(_ value: CGFloat, anchor: NSPoint?) {
-        let anchor = anchor ?? NSMakePoint(size.width / 2.0, size.height / 2.0)
-        let reference = toReference(anchor)
-        zoom = max(1, min(3, value))
-        let base = baseContentFrame
-        let scaled = NSMakeSize(base.width * zoom, base.height * zoom)
-        let scale = scaled.width / max(1, imageSize.width)
-        zoomOffset = CGPoint(x: anchor.x - reference.x * scale - (size.width - scaled.width) / 2.0, y: anchor.y - reference.y * scale - (size.height - scaled.height) / 2.0)
-        clampZoomOffset()
+    func setZoom(_ value: CGFloat, anchor: CGPoint?) {
+        viewport.setZoom(value, anchor: anchor)
         layoutContent()
         session?.publishState()
-    }
-
-    private func clampZoomOffset() {
-        let current = contentFrame
-        zoomOffset = CGPoint(x: current.minX - (size.width - current.width) / 2.0, y: current.minY - (size.height - current.height) / 2.0)
     }
 
     private func layoutContent() {
@@ -491,20 +386,7 @@ final class EditImageCanvasArea {
     }
 
     private func startEditor(entity: EditImageCanvasEntity, text: EditImageCanvasEntity.Text) {
-        let editor = EditImageCanvasTextEditor(frame: NSMakeRect(0, 0, 100, 40))
-        editor.drawsBackground = false
-        editor.isRichText = false
-        editor.importsGraphics = false
-        editor.allowsUndo = true
-        editor.isAutomaticQuoteSubstitutionEnabled = false
-        editor.isAutomaticDashSubstitutionEnabled = false
-        editor.isAutomaticTextReplacementEnabled = false
-        editor.isVerticallyResizable = false
-        editor.isHorizontallyResizable = false
-        editor.textContainerInset = .zero
-        editor.textContainer?.widthTracksTextView = false
-        editor.textContainer?.heightTracksTextView = false
-        editor.focusRingType = .none
+        let editor = EditImageCanvasTextEditor()
         editor.onChange = { [weak self] string in
             self?.session?.updateEditorText(string)
         }
@@ -515,7 +397,7 @@ final class EditImageCanvasArea {
         textEditor = editor
 
         applyEditor(entity: entity, text: text, resetString: true)
-        window?.makeFirstResponder(editor)
+        host?.window?.makeFirstResponder(editor)
     }
 
     private func applyEditor(entity: EditImageCanvasEntity, text: EditImageCanvasEntity.Text, resetString: Bool) {
@@ -529,8 +411,8 @@ final class EditImageCanvasArea {
         let k = editorScale
         var key = text
         key.string = ""
-        if resetString || editor.attributesKey != key {
-            editor.attributesKey = key
+        if resetString || editorStyle != key {
+            editorStyle = key
             let font = text.font.font(size: layout.metrics.dimension("size") * k)
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = text.alignment.nsAlignment
@@ -578,8 +460,8 @@ final class EditImageCanvasArea {
     }
 
     private func stopEditor() {
-        if let editor = textEditor, window?.firstResponder === editor {
-            window?.makeFirstResponder(nil)
+        if let editor = textEditor, host?.window?.firstResponder === editor {
+            host?.window?.makeFirstResponder(nil)
         }
         textEditor?.removeFromSuperview()
         textEditor = nil
@@ -591,7 +473,7 @@ final class EditImageCanvasArea {
         return drawView.cache.boxSize(for: text, referenceSize: referenceSize)
     }
 
-    func hitEntity(at point: NSPoint, state: EditImageCanvasState) -> EditImageCanvasEntity? {
+    func hitEntity(at point: CGPoint, state: EditImageCanvasState) -> EditImageCanvasEntity? {
         let reference = toReference(point)
         let tolerance = 8.0 / max(0.0001, viewScale)
         for entity in state.entities.reversed() {
@@ -602,7 +484,7 @@ final class EditImageCanvasArea {
         return nil
     }
 
-    private func hitHandle(at point: NSPoint) -> EditImageCanvasHandle? {
+    private func hitHandle(at point: CGPoint) -> EditImageCanvasHandle? {
         for (handle, position) in (selection?.handles() ?? []).reversed() {
             if hypot(position.x - point.x, position.y - point.y) <= 12 {
                 return handle
@@ -740,7 +622,7 @@ final class EditImageCanvasArea {
             touch.addPoint(drawPoint)
             drawView.updateStroke()
         case let .move(id, start, original, _):
-            let delta = NSMakePoint(point.x - start.x, point.y - start.y)
+            let delta = CGPoint(x: point.x - start.x, y: point.y - start.y)
             if !didDrag && hypot(delta.x, delta.y) < 2 {
                 return
             }
@@ -750,7 +632,7 @@ final class EditImageCanvasArea {
             }
             moveEntity(id: id, original: original, delta: delta)
         case let .handle(id, handle, start, original):
-            let delta = NSMakePoint(point.x - start.x, point.y - start.y)
+            let delta = CGPoint(x: point.x - start.x, y: point.y - start.y)
             if !didDrag {
                 didDrag = true
                 session.beginGestureEdit()
@@ -759,7 +641,7 @@ final class EditImageCanvasArea {
         }
     }
 
-    private func moveEntity(id: Int64, original: EditImageCanvasEntity, delta: NSPoint) {
+    private func moveEntity(id: Int64, original: EditImageCanvasEntity, delta: CGPoint) {
         let offset = CGPoint(x: delta.x / viewScale, y: delta.y / viewScale)
         if case var .vector(vector) = original.content {
             vector.start = CGPoint(x: vector.start.x + offset.x, y: vector.start.y + offset.y)
@@ -769,43 +651,24 @@ final class EditImageCanvasArea {
             })
             return
         }
-        let center = CGPoint(x: imageSize.width / 2.0, y: imageSize.height / 2.0)
-        let range = 0.02 * size.width / viewScale
-        var position = CGPoint(x: original.position.x + offset.x, y: original.position.y + offset.y)
-        let snapX = abs(position.x - center.x) < range
-        let snapY = abs(position.y - center.y) < range
+        let (position, snapX, snapY) = CanvasManipulation.moved(original.position, by: offset, in: viewport)
         if (snapX && !self.snapX) || (snapY && !self.snapY) {
             performAlignmentFeedback()
         }
         self.snapX = snapX
         self.snapY = snapY
-        if snapX {
-            position.x = center.x
-        }
-        if snapY {
-            position.y = center.y
-        }
         updateEntity(id, { entity in
             entity.position = position
         })
     }
 
-    private func snapRotation(_ rotation: CGFloat) -> (CGFloat, Bool) {
-        let step = CGFloat.pi / 4.0
-        let nearest = (rotation / step).rounded() * step
-        if abs(rotation - nearest) < 0.06 {
-            return (nearest, true)
-        }
-        return (rotation, false)
-    }
-
-    private func dragHandle(id: Int64, handle: EditImageCanvasHandle, original: EditImageCanvasEntity, start: NSPoint, point: NSPoint, delta: NSPoint) {
+    private func dragHandle(id: Int64, handle: EditImageCanvasHandle, original: EditImageCanvasEntity, start: CGPoint, point: CGPoint, delta: CGPoint) {
         let referenceDelta = CGPoint(x: delta.x / viewScale, y: delta.y / viewScale)
         switch handle {
         case .scaleRotate:
             dragScaleRotate(id: id, original: original, start: start, point: point)
         case let .resize(dx, dy):
-            dragResize(id: id, original: original, dx: CGFloat(dx), dy: CGFloat(dy), referenceDelta: referenceDelta)
+            dragResize(id: id, original: original, dx: dx, dy: dy, referenceDelta: referenceDelta)
         case .tail:
             dragTail(id: id, original: original, point: point)
         case .vectorStart, .vectorEnd, .vectorMid:
@@ -823,12 +686,9 @@ final class EditImageCanvasArea {
         })
     }
 
-    private func dragScaleRotate(id: Int64, original: EditImageCanvasEntity, start: NSPoint, point: NSPoint) {
-        let center = toCanvas(original.position)
-        let from = CGPoint(x: start.x - center.x, y: start.y - center.y)
-        let to = CGPoint(x: point.x - center.x, y: point.y - center.y)
-        let scale = max(0.05, original.scale * hypot(to.x, to.y) / max(1, hypot(from.x, from.y)))
-        let (rotation, snapped) = snapRotation(original.rotation + atan2(to.y, to.x) - atan2(from.y, from.x))
+    private func dragScaleRotate(id: Int64, original: EditImageCanvasEntity, start: CGPoint, point: CGPoint) {
+        let (scale, rotation, snapped) = CanvasManipulation.turned(scale: original.scale, rotation: original.rotation,
+            around: toCanvas(original.position), from: start, to: point)
         if snapped && rotationGuide != rotation {
             performAlignmentFeedback()
         }
@@ -839,7 +699,7 @@ final class EditImageCanvasArea {
         })
     }
 
-    private func dragResize(id: Int64, original: EditImageCanvasEntity, dx: CGFloat, dy: CGFloat, referenceDelta: CGPoint) {
+    private func dragResize(id: Int64, original: EditImageCanvasEntity, dx: Int, dy: Int, referenceDelta: CGPoint) {
         let size: CGSize
         var keepAspect = false
         switch original.content {
@@ -851,32 +711,17 @@ final class EditImageCanvasArea {
         default:
             return
         }
-        let unrotate = CGAffineTransform(rotationAngle: -original.rotation)
-        let local = referenceDelta.applying(unrotate)
-        let minimum = min(imageSize.width, imageSize.height) * 0.05
-        var width = max(minimum, size.width + dx * local.x / original.scale)
-        var height = max(minimum, size.height + dy * local.y / original.scale)
-        if dx == 0 {
-            width = size.width
-        }
-        if dy == 0 {
-            height = size.height
-        }
-        if keepAspect {
-            let side = dy == 0 ? width : (dx == 0 ? height : max(width, height))
-            width = side
-            height = side
-        }
-        let shift = CGPoint(x: dx * (width - size.width) / 2.0 * original.scale, y: dy * (height - size.height) / 2.0 * original.scale).applying(CGAffineTransform(rotationAngle: original.rotation))
+        let (resized, shift) = CanvasManipulation.resized(size, dx: dx, dy: dy, by: referenceDelta, scale: original.scale, rotation: original.rotation,
+            minimum: CanvasManipulation.minimumSide(imageSize), keepsAspect: keepAspect)
         updateEntity(id, { entity in
             entity.position = CGPoint(x: original.position.x + shift.x, y: original.position.y + shift.y)
             switch entity.content {
             case var .shape(shape):
-                shape.size = NSMakeSize(width, height)
+                shape.size = resized
                 entity.content = .shape(shape)
             case var .bubble(bubble):
-                bubble.size = NSMakeSize(width, height)
-                bubble.tailPosition.y = min(bubble.tailPosition.y, height)
+                bubble.size = resized
+                bubble.tailPosition.y = min(bubble.tailPosition.y, resized.height)
                 entity.content = .bubble(bubble)
             default:
                 break
@@ -884,15 +729,13 @@ final class EditImageCanvasArea {
         })
     }
 
-    private func dragTail(id: Int64, original: EditImageCanvasEntity, point: NSPoint) {
+    private func dragTail(id: Int64, original: EditImageCanvasEntity, point: CGPoint) {
         let local = toReference(point).applying(original.localTransform.inverted())
         updateEntity(id, { entity in
             guard case var .bubble(bubble) = entity.content else {
                 return
             }
-            let x = (local.x + bubble.size.width / 2.0) / max(1, bubble.size.width)
-            let y = local.y - bubble.size.height / 2.0
-            bubble.tailPosition = CGPoint(x: max(0, min(1, x)), y: max(0, min(bubble.size.height, y)))
+            bubble.tailPosition = CanvasManipulation.tail(at: local, of: bubble.size)
             entity.content = .bubble(bubble)
         })
     }
@@ -996,15 +839,15 @@ final class EditImageCanvasArea {
                 gestureUndoPushed = true
                 session.beginGestureEdit()
             }
-            let minimum = min(imageSize.width, imageSize.height) * 0.05
+            let minimum = CanvasManipulation.minimumSide(imageSize)
             session.updateState(false, { state in
                 state.updateEntity(entity.id, { entity in
                     switch entity.content {
                     case var .shape(shape):
-                        shape.size = NSMakeSize(max(minimum, shape.size.width * factor), max(minimum, shape.size.height * factor))
+                        shape.size = CanvasManipulation.magnified(shape.size, by: factor, minimum: minimum)
                         entity.content = .shape(shape)
                     case var .bubble(bubble):
-                        bubble.size = NSMakeSize(max(minimum, bubble.size.width * factor), max(minimum, bubble.size.height * factor))
+                        bubble.size = CanvasManipulation.magnified(bubble.size, by: factor, minimum: minimum)
                         bubble.tailPosition.y *= factor
                         entity.content = .bubble(bubble)
                     case .text:
@@ -1046,8 +889,7 @@ final class EditImageCanvasArea {
         guard zoom > 1 else {
             return
         }
-        zoomOffset = CGPoint(x: zoomOffset.x + dx, y: zoomOffset.y + dy)
-        clampZoomOffset()
+        viewport.scroll(dx, dy)
         layoutContent()
         if selectedEntity != nil {
             session?.publishState()
