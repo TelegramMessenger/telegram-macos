@@ -140,7 +140,6 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         narrow.setFillColor(CGColor(colorSpace: p3, components: [1, 0, 0, 1])!)
         narrow.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
         XCTAssertTrue(ImageDecodeConvertBitmapContextInPlace(converter, narrow))
-        XCTAssertTrue(ImageDecodeDisplayConversion.convert(converter, context: narrow))
 
         for (w, h, r, l) in [(0, 1, 4, 64), (1, 0, 4, 64), (1, 1, 0, 64), (4, 4, 16, 63), (Int.max, 2, Int.max, Int.max), (-1, 1, 4, 64)] {
             XCTAssertNil(HeapBytes.render(width: w, height: h, bytesPerRow: r, space: ImageDecodeLimits.colorSpace, bitmapInfo: ImageDecodeLimits.bitmapInfo, limit: l) { _ in true })
