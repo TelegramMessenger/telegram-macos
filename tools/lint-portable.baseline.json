@@ -1,9 +1,8 @@
 {
-  "total": 16,
+  "total": 15,
   "packages": {
     "CallVideoLayer": 2,
     "DocumentXPC": 1,
-    "ImageCanvasUI": 1,
     "LoomPlugins": 6,
     "StoriesUI": 1,
     "WidgetRenderXPC": 5
@@ -12,7 +11,6 @@
     "packages/CallVideoLayer/Sources/CallWindowTransition.swift": ["Cocoa"],
     "packages/CallVideoLayer/Sources/MetalCallVideoView.swift": ["QuartzCore"],
     "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift": ["AppKit"],
-    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasView.swift": ["Cocoa"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginComposer.swift": ["AppKit"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginConfirmationField.swift": ["AppKit"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginInterface.swift": ["AppKit"],
@@ -65,7 +63,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": {"types": 2},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"types": 2}
   },
-  "objc_total": 22,
+  "objc_total": 20,
   "objc": {
     "AIAssistantUI": 1,
     "ChatListUI": 1,
@@ -74,12 +72,10 @@
     "HostedRows": 1,
     "InputDataUI": 1,
     "LoomPlugins": 5,
-    "LottiePlayer": 1,
     "MediaDecodeXPC": 1,
     "MediaRecorder": 1,
     "SettingsUI": 1,
     "TelegramCallsCore": 1,
-    "TelegramXPC": 1,
     "WidgetRenderXPC": 4
   }
 }

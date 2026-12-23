@@ -78,7 +78,7 @@ public final class LottieRenderPool {
     }
 }
 
-public final class LottieRemoteRenderer: NSObject {
+public final class LottieRemoteRenderer {
     private enum Frames {
         case surface(IsolatedFrameSurface)
         case bytes([Data])
@@ -173,7 +173,6 @@ public final class LottieRemoteRenderer: NSObject {
         end = opened.end
         rate = opened.fps
         cleanSince = pool.policy.clock()
-        super.init()
     }
 
     deinit { closeAnimation() }
