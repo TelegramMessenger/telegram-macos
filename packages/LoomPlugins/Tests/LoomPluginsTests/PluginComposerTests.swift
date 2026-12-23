@@ -318,11 +318,11 @@ final class PluginComposerTests: XCTestCase {
 
         let frames = h.runtime.composerFrames(in: h.window)
         XCTAssertEqual(frames.count, 1)
-        let overlay = LoomPluginOverlayView(frame: h.surface.root.bounds)
-        h.surface.root.addSubview(overlay)
-        overlay.exclude(frames.map { overlay.convert($0, from: nil) })
-        XCTAssertNotNil(overlay.layer?.mask)
-        XCTAssertNil(overlay.hitTest(NSPoint(x: 100, y: 20)))
+        let overlay = LoomPluginOverlayView(theme: .light)
+        overlay.mount(in: h.surface.root)
+        overlay.exclude(frames.map { overlay.host.convert($0, from: nil) })
+        XCTAssertNotNil(overlay.host.layer?.mask)
+        XCTAssertNil(overlay.host.hitTest(NSPoint(x: 100, y: 20)))
 
         XCTAssertTrue(h.composer.submit("very secret text"))
         XCTAssertFalse(h.composer.submit("two"))
@@ -348,7 +348,19 @@ final class PluginComposerTests: XCTestCase {
         try tap(h.plugin, "off")
         XCTAssertTrue(h.runtime.composerFrames(in: h.window).isEmpty)
         overlay.exclude([])
-        XCTAssertNil(overlay.layer?.mask)
+        XCTAssertNil(overlay.host.layer?.mask)
+    }
+
+    func testDefaultColorsAreTheSystemGraysInSRGB() throws {
+        let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        for (sample, grays) in [(CGFloat(1), [CGFloat(0.07), 0.38, 0]), (0, [0.96, 0.68, 1])] {
+            let colors = LoomPluginComposerContrast.resolve(LoomPluginComposerSlot(), samples: [.init(red: sample, green: sample, blue: sample)])
+            for (color, gray) in zip([colors.text, colors.placeholder, colors.accent], grays) {
+                let native = try XCTUnwrap(CGColor(gray: gray, alpha: 1).converted(to: sRGB, intent: .defaultIntent, options: nil)?.components)
+                XCTAssertEqual(color.components.count, native.count)
+                for (value, expected) in zip(color.components, native) { XCTAssertEqual(value, expected, accuracy: 0.001) }
+            }
+        }
     }
 
     func testComposeGrantAndPanelsRestrictions() throws {

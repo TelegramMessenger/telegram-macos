@@ -178,9 +178,7 @@ extension ClientRun {
         case .Underline: underline = true
         case .Strikethrough: strike = true
         case .Spoiler: spoiler = true
-        case .Code:
-            mono = true
-            color = "palette.monospacedCodeBubble_" + side
+        case .Code: mono = true
         case .Url: link = whole.contains("://") ? whole : "https://" + whole
         case let .TextUrl(url): link = ClientLink.masked + url
         case .Email: link = "mailto:" + whole

@@ -3,9 +3,9 @@ import PlatformServices
 import BoundedMemory
 import ImageDecodeTransportNative
 
-enum RemoteImageOption {
-    static let maxPixelSize = "kCGImageSourceThumbnailMaxPixelSize"
-    static let transform = "kCGImageSourceCreateThumbnailWithTransform"
+public enum RemoteImageOption {
+    public static let maxPixelSize = "kCGImageSourceThumbnailMaxPixelSize"
+    public static let transform = "kCGImageSourceCreateThumbnailWithTransform"
 }
 
 public final class RemoteImageSource {

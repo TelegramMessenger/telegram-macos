@@ -1,7 +1,7 @@
 import BoundedMemory
+import Foundation
 import IOSurface
-import Metal
-import QuartzCore
+import PlatformServices
 import WidgetRenderCore
 import WidgetRenderNative
 import WidgetRenderXPC
@@ -10,7 +10,7 @@ final class WidgetFrameRing {
     struct Slot {
         let allocation: WidgetSurfaceAllocation
         var surface: IOSurface { allocation.surface }
-        let texture: MTLTexture
+        let target: PlatformLayerTarget
     }
 
     enum Outcome {
@@ -25,38 +25,28 @@ final class WidgetFrameRing {
         let slot: Int
     }
 
-    private let device: MTLDevice
-    private let queue: MTLCommandQueue
-    private var renderer: CARenderer?
+    private let targets: PlatformLayerTargets
+    private var renderer: PlatformLayerRenderer?
+    private lazy var placeholder = targets.makePlaceholder()
     private(set) var slots: [Slot] = []
     private(set) var pixelWidth = 0
     private(set) var pixelHeight = 0
     private var frames = WidgetFrameSlots()
-    private var needsFull = true
-    private(set) var skipped = 0
-    private(set) var rendered = 0
+    var skipped: Int { frames.skipped }
+    var rendered: Int { frames.rendered }
+    var pending: Bool { frames.pending }
     static var beginFrameCalls = 0
     static var renderEvaluations = 0
 
-    private static let shared: (device: MTLDevice, queue: MTLCommandQueue)? = {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
-            return nil
-        }
-        return (device, queue)
-    }()
-
     init?() {
-        guard let shared = WidgetFrameRing.shared else {
-            return nil
-        }
-        self.device = shared.device
-        self.queue = shared.queue
+        guard let targets = Platform.current.compositor.layerTargets else { return nil }
+        self.targets = targets
     }
 
     var colorMatrix: WidgetColorMatrix?
 
     var nextFrameTime: CFTimeInterval {
-        return renderer?.nextFrameTime() ?? .infinity
+        return renderer?.nextFrameTime ?? .infinity
     }
 
     private static let colorSpace: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
@@ -73,13 +63,8 @@ final class WidgetFrameRing {
         if let space = WidgetFrameRing.colorSpace {
             IOSurfaceSetValue(surface as IOSurfaceRef, kIOSurfaceColorSpace, space)
         }
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
-        descriptor.usage = [.renderTarget, .shaderRead]
-        descriptor.storageMode = .managed
-        guard let texture = device.makeTexture(descriptor: descriptor, iosurface: surface as IOSurfaceRef, plane: 0) else {
-            return nil
-        }
-        return Slot(allocation: allocation, texture: texture)
+        guard let target = targets.makeTarget(surface: surface) else { return nil }
+        return Slot(allocation: allocation, target: target)
     }
 
     var isEmpty: Bool {
@@ -107,9 +92,8 @@ final class WidgetFrameRing {
         self.pixelWidth = width
         self.pixelHeight = height
         frames.reset(count: made.count)
-        needsFull = true
         if let renderer = renderer, let first = made.first {
-            renderer.setDestination(first.texture)
+            renderer.target(first.target)
         }
         return made.enumerated().map { ($0.offset, $0.element.surface) }
     }
@@ -129,14 +113,14 @@ final class WidgetFrameRing {
         let kept = slots[shown]
         slots = [kept]
         if let placeholder = placeholder {
-            renderer?.setDestination(placeholder)
+            renderer?.target(placeholder)
         }
         return (0, kept.surface)
     }
 
     func release() {
         if let placeholder = placeholder {
-            renderer?.setDestination(placeholder)
+            renderer?.target(placeholder)
         } else {
             renderer = nil
         }
@@ -144,12 +128,9 @@ final class WidgetFrameRing {
         pixelWidth = 0
         pixelHeight = 0
         frames.reset(count: 0)
-        needsFull = true
     }
 
-    func invalidate() {
-        needsFull = true
-    }
+    func invalidate() { frames.invalidate() }
 
     func shownFrame(_ frame: Int) {
         frames.acknowledge(frame)
@@ -159,112 +140,61 @@ final class WidgetFrameRing {
         return frames.free { IOSurfaceIsInUse(slots[$0].surface) }
     }
 
-    private lazy var placeholder: MTLTexture? = {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false)
-        descriptor.usage = [.renderTarget]
-        descriptor.storageMode = .private
-        return device.makeTexture(descriptor: descriptor)
-    }()
-
-    private func makeRenderer(_ texture: MTLTexture, root: CALayer) -> CARenderer {
-        var options: [AnyHashable: Any] = [kCARendererColorSpace: CGColorSpace(name: CGColorSpace.sRGB) as Any]
-        if #available(macOS 10.14, *) {
-            options[kCARendererMetalCommandQueue] = queue
-        }
-        let renderer = CARenderer(mtlTexture: texture, options: options)
-        renderer.layer = root
-        return renderer
-    }
-
-    private func clear(_ slot: Slot) {
-        if #available(macOS 10.14, *) {
-            let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = slot.texture
-            pass.colorAttachments[0].loadAction = .clear
-            pass.colorAttachments[0].storeAction = .store
-            pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-            if let buffer = queue.makeCommandBuffer(), let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) {
-                encoder.endEncoding()
-                buffer.commit()
-                return
-            }
-        }
+    private func clear(_ slot: Slot) -> Bool {
+        if slot.target.clear() { return true }
         let surface = slot.surface
-        surface.lock(options: [], seed: nil)
+        guard surface.lock(options: [], seed: nil) == KERN_SUCCESS else { return false }
         SurfaceBytes.zero(surface)
         surface.unlock(options: [], seed: nil)
+        return true
     }
 
-    var pending: Bool {
-        return needsFull
-    }
-
-    func render(root: CALayer, beforeRender: () -> (() -> Void) = { {} }, completion: @escaping (Rendered) -> Void) -> Outcome {
+    func render(root: AnyObject, beforeRender: () -> (() -> Void) = { {} }, completion: @escaping (Rendered) -> Void) -> Outcome {
         guard !slots.isEmpty else {
             return .idle
         }
         let free = freeSlot()
-        let renderer: CARenderer
+        let renderer: PlatformLayerRenderer
         if let existing = self.renderer {
             renderer = existing
         } else {
             guard let free = free else {
                 return .blocked
             }
-            renderer = makeRenderer(placeholder ?? slots[free].texture, root: root)
+            renderer = (placeholder ?? slots[free].target).makeRenderer(root: root)
             self.renderer = renderer
         }
-        if renderer.layer !== root {
-            renderer.layer = root
-            needsFull = true
-        }
         let bounds = CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight)
-        if renderer.bounds != bounds {
-            renderer.bounds = bounds
-            needsFull = true
-        }
-        if let free = free {
-            renderer.setDestination(slots[free].texture)
-        }
+        if renderer.place(root, in: bounds) { frames.invalidate() }
+        if let free { renderer.target(slots[free].target) }
         WidgetFrameRing.beginFrameCalls += 1
-        renderer.beginFrame(atTime: CACurrentMediaTime(), timeStamp: nil)
-        let changed = !renderer.updateBounds().isEmpty || needsFull
-        guard changed else {
-            renderer.endFrame()
+        let slot: Int
+        switch frames.decide(changed: renderer.begin(), available: free) {
+        case .unchanged:
+            renderer.end(drawing: nil)
             return .unchanged
-        }
-        guard let slot = free else {
-            renderer.endFrame()
-            needsFull = true
-            skipped += 1
+        case .blocked:
+            renderer.end(drawing: nil)
             return .blocked
+        case let .draw(index):
+            slot = index
         }
         let finish = beforeRender()
         defer { finish() }
-        clear(slots[slot])
-        renderer.addUpdate(bounds)
-        renderer.render()
-        renderer.endFrame()
+        guard clear(slots[slot]) else {
+            renderer.end(drawing: nil)
+            return .blocked
+        }
+        renderer.end(drawing: bounds)
 
-        needsFull = false
-        rendered += 1
         let rendered = Rendered(number: frames.send(slot), slot: slot)
         let matrix = colorMatrix
-        let texture = slots[slot].texture
         let surface = slots[slot].surface
-        if #available(macOS 10.14, *), let fence = queue.makeCommandBuffer() {
-            if matrix != nil, texture.storageMode == .managed, let blit = fence.makeBlitCommandEncoder() {
-                blit.synchronize(resource: texture)
-                blit.endEncoding()
-            }
-            fence.addCompletedHandler { _ in
-                matrix?.apply(to: surface)
-                DispatchQueue.main.async {
-                    completion(rendered)
-                }
-            }
-            fence.commit()
-        } else {
+        let queued = slots[slot].target.enqueueCompletion(readback: matrix != nil) {
+            matrix?.apply(to: surface)
+            DispatchQueue.main.async { completion(rendered) }
+        }
+        if !queued {
             surface.lock(options: .readOnly, seed: nil)
             surface.unlock(options: .readOnly, seed: nil)
             matrix?.apply(to: surface)

@@ -13,8 +13,9 @@ import TelegramTheme
 final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     let list: ChatLoomHistoryList
     let model: ChatLoomHistoryModel
-    let stickyHeaders = ChatLoomHistoryStickyHeaders()
-    private(set) lazy var floatingAvatars = ChatHistoryFloatingAvatars(host: self)
+    private(set) lazy var headers = ChatHistoryHeaders(list: list)
+    private(set) lazy var photos = ChatHistoryPhotos(list: list)
+    private var pins: [ChatHistoryPins] { [photos, headers] }
     private var pendingDrawnResize = false
     private var drawnWidth: ChatLoomHistoryList.DrawnWidth
     private var completedDrawnMeasurement: ChatLoomHistoryList.DrawnWidth?
@@ -25,11 +26,10 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     private var quiet = 0
     private var documentFrame: NSRect = .zero
     private var lastViewportSize: NSSize
-    private var documentCalibration: CGFloat = 0
     private var appliedScrollObserver: Int?
     private let metricsDisposable = MetaDisposable()
 
-    init?(model: ChatLoomHistoryModel, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil, bubbleShape: ChatLoomBubbleShape? = nil, drawnOptions: ChatLoomDrawnRows.Options = .init(measures: true)) {
+    init?(model: ChatLoomHistoryModel, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil, bubbleShape: ChatLoomBubbleShape, drawnOptions: ChatLoomDrawnRows.Options = .init(measures: true)) {
         let frame = model.viewportFrame
         guard let list = ChatLoomHistoryList(context: context, environment: environment, frame: frame, bubbleShape: bubbleShape, drawnOptions: drawnOptions),
               let viewport = list.loomView else { return nil }
@@ -45,9 +45,6 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         list.onScroll = { [weak self] in
             self?.didScroll()
         }
-        list.loomView?.onGlidePath = { [weak self] _ in
-            self?.glidePathChanged()
-        }
         list.republishMeasured = { [weak self] in
             guard let self else { return false }
             self.republishMeasuredRows()
@@ -58,18 +55,25 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             self.model.surfaceDidApplyScroll(withinRows: self.list.loomView?.scrollAppliedWithinListWindow == true)
         }
         model.surface = self
+        headers.mount = { [weak self] view in
+            guard let self else { return }
+            self.model.addViewportAccessory(view, above: self.photos.screen?.view ?? self.list.view)
+        }
+        photos.mount = { [weak self] view in
+            guard let self else { return }
+            self.model.addViewportAccessory(view, above: self.list.view)
+        }
         metricsDisposable.set((ChatHistoryMetrics.changes |> deliverOnMainQueue).start(next: { [weak self] in
-            guard let self, self.list.drawnRows != nil else { return }
+            guard let self else { return }
             self.model.reloadData()
+            self.photos.metricsChanged()
         }))
     }
 
     deinit {
         metricsDisposable.dispose()
-        list.interaction?.native?.historyDetached()
+        list.interaction.native?.historyDetached()
         if let appliedScrollObserver { list.loomView?.removeScrollObserver(appliedScrollObserver) }
-        stickyHeaders.removeAll()
-        stickyFloatingDidChange()
         if model.surface === self {
             model.surface = nil
         }
@@ -77,6 +81,12 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     var surfaceView: LoomView { list.view }
+
+    var surfaceSyncsWidthLayout: Bool { true }
+
+    func surfaceDidEndLiveResize() {
+        scheduleDrawnRefresh()
+    }
 
     func slideContent(by offset: CGFloat, duration: Double, curve: PlatformCurve) {
         list.loomView?.slideViewport(by: offset, duration: duration, timing: .curve(curve == .spring ? .easeOut : curve))
@@ -108,11 +118,9 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     private func didScroll() {
         guard quiet == 0 else { return }
         model.surfaceDidScroll()
-        floatingAvatars.didScroll()
     }
 
     func surfacePresent(_ items: [HostedRowItem], animated _: Bool, hold: (item: HostedRowItem, rowTop: CGFloat)?, inserted: Set<AnyHashable>, morphing: Set<AnyHashable>) {
-        stickyHeaders.invalidateRows()
         let held = hold.map { hold in
             LoomView.LoomScrollPosition(key: .int(list.key(for: hold.item)), offset: hold.rowTop)
         }
@@ -134,7 +142,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         quiet -= 1
         scheduleDrawnRefresh()
         calibrateDocumentFrame()
-        floatingAvatars.itemsDidChange()
+        pins.forEach { $0.update() }
     }
 
     func surfaceShow(distance: CGFloat) {
@@ -151,7 +159,6 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         loomView.scroll(scroll, toOffset: target, animated: false)
         quiet -= 1
         surfaceDidChange()
-        floatingAvatars.didScroll()
     }
 
     func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
@@ -175,23 +182,12 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
                 quiet -= 1
             }
             surfaceDidChange()
-            let visual = loomView.visualScrollOffset(of: scroll).y
-            if duration > 0, abs(visual - scroll.scrollOffset.y) > 0.5 {
-                floatingAvatars.scrolled(from: visual, duration: duration, timing: timing)
-            } else {
-                floatingAvatars.didScroll()
-            }
             completion(true)
             return
         }
         ChatHistoryTrace.log("loom.animate target=\(target) from=\(scroll.scrollOffset.y) duration=\(duration)")
         loomView.scroll(scroll, toOffset: target, animated: true, duration: duration, timing: .curve(timing)) { [weak self] landed in
             completion(self?.scrollGeneration == generation && landed)
-        }
-        if let flight = loomView.scrollFlight(of: scroll) {
-            floatingAvatars.scrolled(from: flight.from, duration: flight.remaining, timing: timing)
-        } else {
-            floatingAvatars.didScroll()
         }
     }
 
@@ -208,13 +204,10 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         loomView.scrollByUser(scroll, by: 0)
         quiet -= 1
         surfaceDidChange()
-        floatingAvatars.didScroll()
     }
 
-    var rowMotionActive: Bool { motion.isActive }
-
     func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>) {
-        floatingAvatars.beginMotion()
+        pins.forEach { $0.hold() }
         let list = self.list
         motion.begin(view: list.loomView, removing: removing, reshaping: reshaping, targets: { view, root in
             Self.rowMotionTargets(list: list, items: items, range: range, presented: true, view: view, root: root)
@@ -227,8 +220,10 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             Self.rowMotionTargets(list: list, items: items, range: range, presented: false, view: view, root: root)
         })
         calibrateDocumentFrame()
-        layoutStickyHeaders(followsRows: motion.slides || motion.resizes)
-        floatingAvatars.endMotion(motion)
+        for pin in pins {
+            pin.layout()
+            pin.release(!motion.follows && (motion.slides || motion.resizes) ? .chatHistory : nil)
+        }
     }
 
     private static func rowMotionTargets(list: ChatLoomHistoryList, items: [HostedRowItem], range: NSRange, presented: Bool, view: LoomView, root: LoomHostLayer) -> [AnyHashable: LoomRowMotion.Target] {
@@ -238,11 +233,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         for index in window {
             let item = items[index]
             guard let key = list.drawnKey(for: item), let element = list.realizedRowElement(key: key), !isLifted(element, in: view) else { continue }
-            if let hosted = list.rowView(for: item), hosted.item === item, let target = LoomRowMotion.hostedTarget(hosted.view, root: root, presented: presented) {
-                result[item.stableId] = target
-            } else {
-                result[item.stableId] = LoomRowMotion.drawnTarget(of: element, view: view, root: root, presented: presented)
-            }
+            result[item.stableId] = LoomRowMotion.drawnTarget(of: element, view: view, root: root, presented: presented)
         }
         return result
     }
@@ -272,25 +263,21 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         var heldPosition: LoomView.LoomScrollPosition?
 
         let applyLayout = {
-            if self.list.drawnRows != nil && self.drawnWidth.points != frame.width {
+            if self.drawnWidth.points != frame.width {
                 widthChanged = true
                 self.drawnWidth = .init(points: frame.width, epoch: self.drawnWidth.epoch + 1, isSettled: false)
                 self.completedDrawnMeasurement = nil
                 self.pendingDrawnResize = true
-                self.stickyHeaders.invalidateRows()
                 let items = self.model.list
                 if !items.isEmpty || !self.list.order.isEmpty {
                     syncedRows = true
-                    prepared = self.model.prepareEngineRepublish(cause: .history)
+                    prepared = self.model.prepareEngineRepublish(cause: .width)
                     heldPosition = prepared?.hold.map { LoomView.LoomScrollPosition(key: .int(self.list.key(for: $0.item)), offset: $0.rowTop) }
                     if let heldPosition {
                         self.list.loomView?.setScrollPosition(heldPosition, updateImmediately: false)
                     }
-                    self.list.set(newestFirst: items, animated: false, drawnWidth: self.drawnWidth, measurement: false, selection: false)
+                    self.list.set(newestFirst: items, animated: false, drawnWidth: self.drawnWidth, measurement: false, selection: false, visibleRange: self.model.isLiveResizing ? self.model.visibleRows() : nil)
                 }
-            }
-            if changed {
-                self.stickyHeaders.updateWidth(frame.width)
             }
             if self.list.setInsets(top: insets.top, bottom: insets.bottom) {
                 changed = true
@@ -319,17 +306,10 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             scheduleDrawnRefresh()
         }
         if syncedRows {
-            floatingAvatars.itemsDidChange()
+            pins.forEach { $0.update() }
         }
         guard changed else { return }
         surfaceDidChange()
-        if !syncedRows {
-            floatingAvatars.invalidate(animated: false)
-        }
-    }
-
-    func surfaceRowView(for item: HostedRowItem) -> HostedRowView? {
-        list.rowView(for: item)
     }
 
     func surfaceReload(_ item: HostedRowItem) {
@@ -342,50 +322,31 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 
     func surfaceDidChange() {
         calibrateDocumentFrame()
-        layoutStickyHeaders()
+        pins.forEach { $0.layout() }
     }
 
     var surfaceAppliesScrollUpdates: Bool { list.loomView?.isApplyingScroll == true }
 
     var surfaceLayoutGeneration: Int? { list.loomView?.renderPasses }
 
-    func surfaceDidScrollWithinRows() {
-        guard stickyHeaders.isActive, !isMerging else { return }
-        if let scroll = list.scrollElement,
-           stickyHeaders.scrolledWithinLayout(scrollOffset: scroll.scrollOffset.y, maxScrollOffset: scroll.maxScrollOffset, count: model.list.count) {
-            return
-        }
-        layoutStickyHeaders()
-    }
-
     func surfaceDidMeasure(width: CGFloat) {
-        guard list.drawnRows != nil, model.frame.width == width, drawnWidth.points == width else { return }
+        guard model.frame.width == width, drawnWidth.points == width else { return }
         completedDrawnMeasurement = .init(points: width, epoch: drawnWidth.epoch, isSettled: true)
         scheduleDrawnRefresh()
     }
 
     func surfaceIsRealized(_ item: HostedRowItem) -> Bool {
-        if list.rowView(for: item) != nil {
-            return true
-        }
         guard let rows = list.loomView?.runtime.lazyForEaches.first, let lazy = rows.lazyRows,
               let index = list.orderIndex(of: item), index < lazy.count else { return false }
         return lazy[index] != nil
     }
 
     func surfacePlayFocus(_ item: HostedRowItem, innerId: AnyHashable?, text: String?, range: NSRange?) -> Bool {
-        if item is ChatHistoryContentFallbackItem, list.rowView(for: item) == nil {
-            return list.focusAnimation(item, innerId: innerId, text: text, range: range)
-        }
-        guard let view = list.rowView(for: item) else {
-            return list.focusAnimation(item, innerId: innerId, text: text, range: range)
-        }
-        view.focusAnimation(innerId, text: text, range: range)
-        return true
+        list.focusAnimation(item, innerId: innerId, text: text, range: range)
     }
 
     private func scheduleDrawnRefresh() {
-        guard !scheduledDrawnRefresh, !refreshingDrawnRows,
+        guard !scheduledDrawnRefresh, !refreshingDrawnRows, !model.isLiveResizing,
               completedDrawnMeasurement != nil || pendingDrawnResize else { return }
         scheduledDrawnRefresh = true
         DispatchQueue.main.async { [weak self] in
@@ -396,7 +357,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     private func drainDrawnRefresh() {
-        guard !refreshingDrawnRows, !isMerging else { return }
+        guard !refreshingDrawnRows, !isMerging, !model.isLiveResizing else { return }
         guard !list.publishingDrawnRows else {
             scheduleDrawnRefresh()
             return
@@ -420,13 +381,11 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     func selectionPresenceChanged() {
-        guard list.drawnRows != nil else { return }
         syncRows(animated: false, selection: true)
         model.presentClip()
     }
 
     private func syncRows(animated: Bool = true, measurement: Bool = false, selection: Bool = false) {
-        stickyHeaders.invalidateRows()
         let items = model.list
         guard !items.isEmpty || !list.order.isEmpty else { return }
         let prepared = model.prepareEngineRepublish(cause: measurement ? .width : .history)
@@ -446,7 +405,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             model.finishEngineRepublish(prepared.decision)
         }
         scheduleDrawnRefresh()
-        floatingAvatars.itemsDidChange()
+        pins.forEach { $0.update() }
     }
 
     func republishMeasuredRows() {
@@ -463,53 +422,13 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     func calibrateDocumentFrame() {
-        guard let view = list.loomView, let scroll = list.scrollElement, let document = view.mountedMediaDocument(for: scroll) else { return }
-        var top: CGFloat?
-        let rows = Dictionary(list.visibleRowViews.map { (ObjectIdentifier($0.view), $0) }, uniquingKeysWith: { first, _ in first })
-        for view in document.subviews where !view.isHidden {
-            guard let row = rows[ObjectIdentifier(view)], let item = row.item, let index = model.index(of: item), model.item(at: index) === item else { continue }
-            top = view.frame.minY + model.rectOf(index: index).maxY
-            break
-        }
-        let geometric = documentTopFromGeometry
-        if let top, let geometric {
-            documentCalibration = top - geometric
-        }
-        guard let top = top ?? geometric.map({ $0 + documentCalibration }) else { return }
+        guard mountedScrollDocument != nil, let top = documentTopFromGeometry else { return }
         let size = model.documentSize
         documentFrame = NSMakeRect(0, top - size.height, size.width, size.height)
     }
 
-    func setStickClasses(primary: AnyClass?, secondary: AnyClass?) {
-        stickyHeaders.setClasses(primary: primary, secondary: secondary)
-        layoutStickyHeaders()
-        stickyFloatingDidChange()
-    }
-
-    func stickyFloatingDidChange() {
-        stickyHeaders.syncInListRows(list)
-    }
-
     func updateStickInset(_ inset: CGFloat, animated _: Bool) {
-        guard stickyHeaders.setInset(inset) else { return }
-        layoutStickyHeaders()
-    }
-
-    private func glidePathChanged() {
-        floatingAvatars.glideChanged()
-        guard stickyHeaders.isActive else { return }
-        if list.loomView?.isUpdating == true {
-            DispatchQueue.main.async { [weak self] in self?.layoutStickyHeaders() }
-        } else {
-            layoutStickyHeaders()
-        }
-    }
-
-    private func layoutStickyHeaders(followsRows: Bool = false) {
-        guard stickyHeaders.isActive, !isMerging else { return }
-        stickyHeaders.layout(items: model.list, geometry: historyRows, list: list, followsRows: followsRows) { [model] view, anchor in
-            model.addViewportAccessory(view, above: anchor)
-        }
+        headers.setLine(inset)
     }
 
     var historyRows: ChatLoomHistoryRows? {
@@ -543,10 +462,6 @@ extension ChatLoomHistoryListHost: ChatSelectTextSource {
     func selectionStableId(at row: Int) -> AnyHashable {
         guard let item = model.optionalItem(at: row) else { return AnyHashable(0) }
         return item.stableId
-    }
-    func selectionRowView(at row: Int) -> HostedRowView? {
-        guard let item = model.optionalItem(at: row) else { return nil }
-        return list.rowView(for: item)
     }
     func selectionPrepare(for event: PlatformInputEvent) { list.prepareInteraction(for: event) }
     func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool {

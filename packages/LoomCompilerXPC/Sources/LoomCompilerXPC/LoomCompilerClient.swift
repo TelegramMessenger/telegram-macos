@@ -1,8 +1,6 @@
 import Foundation
-import IsolatedXPC
 @_exported import LoomCompilerContract
 import LoomCore
-import LoomTelegram
 import LoomUI
 import PlatformServices
 
@@ -14,11 +12,6 @@ public final class LoomCompilerClient {
 
     public init(service: @escaping () -> IsolatedService = { Platform.current.isolatedService(.loomCompile) }) {
         self.service = service
-    }
-
-    public convenience init(makeConnection: @escaping () -> NSXPCConnection) {
-        let transport = IsolatedTransport(helper: .loomCompile, backend: XPCIsolatedBackend { _ in makeConnection() })
-        self.init { transport }
     }
 
     public static var isServiceBundled: Bool {
@@ -120,11 +113,11 @@ public final class LoomCompilerClient {
         try PropertyListDecoder().decode([String: String].self, from: try editSkin(data, fields: ["export": "folder"]))
     }
 
-    public func compileSkin(_ data: Data, build: Int, platform: String = LoomSkinPlatform.current, formFactor: String? = nil) throws -> LoomSkinPackage {
+    public func compileSkin(_ data: Data, build: Int) throws -> LoomSkinPackage {
         guard data.count <= (data.starts(with: LoomSkinPackage.chainMagic) ? LoomSkinPackage.maxChainInput : LoomSkinPackage.maxInput), LoomPlatform.allows(.user) else { throw LoomCompilation.Failure(message: Self.skinUnavailable) }
-        let bytes = try edited(.loomCompileSkin, LoomSkinRequest(build: build, source: data, platform: platform, formFactor: formFactor).encode(), maximum: LoomSkinPackage.maxReply,
+        let bytes = try edited(.loomCompileSkin, LoomSkinRequest(build: build, source: data).encode(), maximum: LoomSkinPackage.maxReply,
                                unavailable: Self.skinUnavailable, timedOut: "Skin compiler timed out")
-        return try LoomSkinPackage.compiled(bytes, build: build, platform: platform)
+        return try LoomSkinPackage.compiled(bytes, build: build)
     }
 
     public func compilePlugin(_ source: String, sourceID: String, modules: @escaping LoomModuleResolver) throws -> Document {

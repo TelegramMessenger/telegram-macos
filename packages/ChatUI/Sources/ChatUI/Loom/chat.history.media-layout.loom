@@ -1,3 +1,5 @@
+import "telegram:bubble"
+
 func mediaRect(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
 
 func mediaGrid(f) {
@@ -11,7 +13,7 @@ func mediaGrid(f) {
 }
 
 func mediaWidths(f) {
-    let inner = f.m.bubblePadding * 2 + 6
+    let inner = bubbleInner(f.m.bubblePadding)
     let content = f.width - (f.list ? 0 : inner)
     let caption = content - (f.grid ? 0 : f.m.mediaCaptionGap)
     return ["caption": max(1, caption), "forward": f.width - inner,
@@ -29,6 +31,12 @@ func listContent(f) {
 func listStamp(f) = mediaRect(f.width - f.right[0] - f.trailing, f.top, f.right[0], f.right[1])
 
 func listHeight(f, bottom, extra) = max(f.right[1] + 8, bottom + f.top + extra)
+
+func captionedTracks(f) {
+    let shifted = map(f.tracks, (track, index) => [...track, "y": track.y + sum(filter(f.captions, c => c.track < index), "h") + 6 * count(filter(f.captions, c => c.track < index))])
+    return ["tracks": shifted, "height": f.height + sum(f.captions, "h") + 6 * count(f.captions),
+        "captions": map(f.captions, c => mediaRect(0, shifted[c.track].y + shifted[c.track].h + f.gap, c.w, c.h))]
+}
 
 func mediaDetails(frame, caption, reactions, gap) {
     let bottom = frame.y + frame.h
@@ -56,8 +64,8 @@ func listMediaRow(f) {
 func audioRow(f, stamps) {
     let m = f.m
     let video = f.roundVideo
-    let wide = m.historyWideWidth > 0 && f.width >= m.historyWideWidth
-    let leading = f.incoming || wide
+    let side = bubbleSide(m, f.width, f.incoming, f.avatar, f.wideAvatar)
+    let leading = side.leading
     let gap = m.mediaCaptionGap
     let top = video ? 2 : m.rowTopOffset
     let header = f.header + (f.header > 0 ? gap : 0) + (video || f.reply == nil ? 0 : f.reply + (f.header > 0 ? 0 : gap))
@@ -68,14 +76,13 @@ func audioRow(f, stamps) {
     let height = f.replyBottom == nil ? body : max(max(body, 48), f.replyBottom + top)
     let contentWidth = video ? f.size[0] : max(f.size[0], f.replyWidth ?? 0)
     let padding = video ? 0 : m.bubblePadding
-    let width = max(max(f.bubbleWidth ?? 0, f.comments[0] ?? 0), max(contentWidth, f.name) + 6 + padding * 2)
-    let x = f.centered ? round((f.width - (width + m.centeredThreadTailInset)) / 2)
-        : leading ? m.historyInset + f.avatar + (wide ? f.wideAvatar : 0) : f.width - width - m.historyInset
-    let media = mediaRect(x + padding + (leading ? 6 : 0), top + header, f.size[0], f.size[1])
+    let width = max(max(f.bubbleWidth ?? 0, f.comments[0] ?? 0), max(contentWidth, f.name) + bubbleInner(padding))
+    let x = bubbleX(m, f.width, side, width, f.centered)
+    let media = mediaRect(bubbleContentX(x, side, padding), top + header, f.size[0], f.size[1])
     let details = mediaDetails(media, f.caption, f.reactions, gap)
     let end = media.x + media.w
     let right = video ? stamps.overlay : stamps.normal
-    let stampX = !video ? x + width - right.stampWidth - padding - (leading ? 0 : 6)
+    let stampX = !video ? bubbleStampX(x, width, side, right.stampWidth, padding)
         : !leading ? end - right.stampWidth : f.transcribe ? end + m.timestampTranscriptionGap : end - m.timestampIncomingVideoTrailingInset
     let stampY = (video ? media.y + media.h : height - 2 - m.timestampBottomInset) - f.height - comments
     let outside = video && f.reactions != nil ? mediaRect(leading ? x + 6 : end - f.reactions[0],
@@ -89,8 +96,8 @@ func audioRow(f, stamps) {
 
 func mediaRow(f, stamps) {
     let m = f.m
-    let wide = m.historyWideWidth > 0 && f.width >= m.historyWideWidth
-    let leading = f.incoming || wide
+    let side = bubbleSide(m, f.width, f.incoming, f.avatar, f.wideAvatar)
+    let leading = side.leading
     let above = f.invert && f.caption != nil
     let overlay = f.caption == nil || above
     let right = overlay ? stamps.overlay : stamps.normal
@@ -110,14 +117,13 @@ func mediaRow(f, stamps) {
     let reactionH = f.reactions == nil ? 0 : m.mediaReactionGap + f.reactions[1]
     let insideH = inside ? reactionH + (f.reactions[0] > available ? stampH : 0) : 0
     let body = max(stampH + 8, f.size[1] + y + bottom + captionH + insideH) + (f.comments[1] ?? 0)
-    let width = max(f.size[0] + 6 + inset * 2, f.comments[0] ?? 0)
-    let x = f.centered ? round((f.width - (width + m.centeredThreadTailInset)) / 2)
-        : leading ? m.historyInset + f.avatar + (wide ? f.wideAvatar : 0) : f.width - width - m.historyInset
-    let mediaX = x + (leading ? 6 : 0) + inset
+    let width = max(f.size[0] + bubbleInner(inset), f.comments[0] ?? 0)
+    let x = bubbleX(m, f.width, side, width, f.centered)
+    let mediaX = bubbleContentX(x, side, inset)
     let end = mediaX + f.size[0]
     let caption = f.caption == nil ? nil : mediaRect(mediaX + m.bubblePadding, above ? y - gap - f.caption[1] : y + f.size[1] + gap, f.caption[0], f.caption[1])
     let badge = f.badge == nil ? nil : mediaRect(mediaX + m.bubblePadding, top + f.header, f.badge[0], f.badge[1])
-    let stampLeft = (f.bubble ? x + width : end) - stampW - m.bubblePadding - (leading ? 0 : 6)
+    let stampLeft = bubbleStampX(0, f.bubble ? x + width : end, side, stampW, m.bubblePadding)
     let stampTop = body - 2 - stampH - m.timestampBottomInset - (overlay && !f.bubble ? m.timestampBareOverlayInset : 0)
     let overlayX = m.mediaOverlayInset == nil ? max(m.timestampOverlayMinimumX, stampLeft + m.timestampOverlayTrailingOffset)
         : max(mediaX, end - stampW - m.mediaOverlayInset)

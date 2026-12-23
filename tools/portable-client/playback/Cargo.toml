@@ -10,6 +10,7 @@ name = "client_playback"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
+bytemuck = "1"
 client-vp9 = { path = "vp9" }
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["gif"] }

@@ -10,16 +10,9 @@ state previewAuthor = nil
 state retiringPreviewAuthors = []
 state previewAuthorRevision = 0
 state avatar = nil
-state avatarHadBinding = false
 state avatarVideo = nil
 state avatarCanPlayVideo = false
-state floatingAvatarPresentation = "none"
 state avatarRing = false
-state avatarRingPending = false
-state avatarRingCanFade = true
-state avatarVideoWide = false
-state avatarVideoAnimated = nil
-state avatarVideoNeedsPreparation = false
 state avatarLayoutAnimated = false
 state avatarRingEntering = false
 state avatarStoryLoad = nil
@@ -46,11 +39,6 @@ on deriveAvatarVideo(a) {
     avatarCanPlayVideo = canPlayAvatarVideo(a)
 }
 
-on planFloatingAvatar(a) {
-    floatingAvatarPresentation = a.hasPeer != true ? "none" :
-        canPlayAvatarVideo(a) ? "video" : a.stories == true ? "story" : "node"
-}
-
 func previewRowBinding(a) {
     let reflectPair = a.rtl && a.state != nil && a.read != nil
     let axis = reflectPair ? min(a.state[0], a.read[0]) + max(a.state[0] + a.state[2], a.read[0] + a.read[2]) : 0
@@ -58,7 +46,6 @@ func previewRowBinding(a) {
         "author": a.chrome ? (a.list ? "list" : "bubble") : nil,
         "badge": a.chrome,
         "avatar": a.chrome && (a.listHeader || a.floatingAvatar),
-        "avatarVideo": canPlayAvatarVideo(a),
         "bubble": a.chrome && a.bubbled,
         "stamp": a.chrome,
         "stampRadius": a.stampHeight / 2,
@@ -164,44 +151,15 @@ if previewBackdrop != nil {
 }
 
 func previewAvatarHasRing(peer) = peer != nil && peer.storyStats && !peer.ownPeer && peer.groupMessage
-on showAvatar(peer, stagesGeometry) {
+on showAvatar(peer) {
     let hasRing = previewAvatarHasRing(peer)
-    avatarHadBinding = avatar != nil
-    avatarRingPending = hasRing
-    if !stagesGeometry {
-        avatarLayoutAnimated = avatar != nil && avatarRing != hasRing
-        avatarRingEntering = avatarLayoutAnimated && hasRing
-        avatarRing = hasRing
-    }
+    avatarLayoutAnimated = avatar != nil && avatarRing != hasRing
+    avatarRingEntering = avatarLayoutAnimated && hasRing
+    avatarRing = hasRing
     avatar = peer
 }
 
 on showAvatarVideo(source) { avatarVideo = source }
-
-on prepareFloatingAvatarVideo(source, motion, replaced) {
-    let animated = motion ?? avatarHadBinding
-    let needsWideVideo = animated && replaced && source != nil && avatarRingPending
-    let removesRingImmediately = !animated && avatarRing && !avatarRingPending
-    avatarVideoNeedsPreparation = needsWideVideo || removesRingImmediately
-    if needsWideVideo {
-        avatarVideo = source
-        avatarVideoWide = true
-        avatarVideoAnimated = false
-    }
-    avatarRingCanFade = !removesRingImmediately
-}
-
-on layoutFloatingAvatarVideo(source, motion) {
-    let animated = motion ?? avatarHadBinding
-    avatarLayoutAnimated = animated && avatarRing != avatarRingPending
-    avatarRingEntering = avatarLayoutAnimated && avatarRingPending
-    avatarRing = avatarRingPending
-    avatarRingCanFade = true
-    avatarVideo = source
-    avatarVideoWide = false
-    avatarVideoAnimated = animated
-    avatarVideoNeedsPreparation = false
-}
 
 on beginAvatarStoryLoad(token, now, resume) {
     if !resume {
@@ -341,8 +299,6 @@ if previewDirectRow || previewAuthor != nil || count(retiringPreviewAuthors) > 0
 component PreviewAvatar(peer, video, animated, ringEntering) {
     let inset = avatarRing ? 3 : 0
     let side = 36 - inset * 2
-    let videoInset = avatarVideoWide ? 0 : inset
-    let videoSide = 36 - videoInset * 2
     ZStack(alignment: .topLeading) {
         if inset > 0 {
             ZStack(alignment: .topLeading) {
@@ -352,17 +308,16 @@ component PreviewAvatar(peer, video, animated, ringEntering) {
                           colors: mono ? ["accent", "darkGrayText"] : nil,
                           closeColors: mono ? ["darkGrayText", "accent"] : nil,
                           liveColors: mono ? ["accent", "accent"] : nil,
-                          loading: avatarStoryLoading)
+                          loading: avatarStoryLoading, size: 36)
                     .frame(width: 36, height: 36).id("preview-avatar-ring")
-            }.frame(width: 36, height: 36).transition(!avatarRingCanFade ? "none" :
-                ringEntering ? "softGrow/0.2|fade/0.2/easeOut" : "|fade/0.2/easeOut")
+            }.frame(width: 36, height: 36).transition(ringEntering ? "softGrow/0.2|fade/0.2/easeOut" : "|fade/0.2/easeOut")
                 .accessibility(role: "none").hitThrough()
         }
         Media("preview:avatar").frame(width: side, height: side).margin(leading: inset, top: inset).id("preview-avatar-image")
             .animation(duration: animated ? 0.2 : 0, curve: "easeOut").accessibility(role: "none").hitThrough()
         if video != nil {
-            RoundVideoAvatar(name: "preview:avatar-video:" + video, side: videoSide, inset: videoInset).clip().id("preview-avatar-video")
-                .animation(duration: (avatarVideoAnimated ?? animated) ? 0.2 : 0, curve: "easeOut").accessibility(role: "none").hitThrough()
+            RoundVideoAvatar(name: "preview:avatar-video:" + video, side: side, inset: inset).clip().id("preview-avatar-video")
+                .animation(duration: animated ? 0.2 : 0, curve: "easeOut").accessibility(role: "none").hitThrough()
         }
     }.fillWidth().fillHeight().id("preview-avatar").pressScale(1.03)
         .tooltip(peer.tooltip)

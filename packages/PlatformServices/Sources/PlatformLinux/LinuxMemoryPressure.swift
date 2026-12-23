@@ -11,7 +11,13 @@ public final class LinuxMemoryPressure: PlatformMemoryPressure {
     private let clock: () -> TimeInterval
     private let schedule: (@escaping () -> Void) -> PlatformObservation
 
-    public init(bus: PortalMemoryBus?, readFile: @escaping (String) -> Data? = { try? Data(contentsOf: URL(fileURLWithPath: $0)) },
+    public init(bus: PortalMemoryBus?, readFile: @escaping (String) -> Data? = {
+                    #if os(Linux)
+                    try? FileHandle(forReadingAtPath: $0)?.readToEnd()
+                    #else
+                    try? Data(contentsOf: URL(fileURLWithPath: $0))
+                    #endif
+                },
                 clock: @escaping () -> TimeInterval = { PlatformClock.now },
                 schedule: @escaping (@escaping () -> Void) -> PlatformObservation = { PlatformBlockObservation.repeating(every: 10, $0) }) {
         (self.bus, self.readFile, self.clock, self.schedule) = (bus, readFile, clock, schedule)
@@ -48,28 +54,35 @@ private struct LinuxMemoryStall {
 private struct LinuxMemoryFiles {
     let read: (String) -> Data?
 
-    var previousGroup: String?
+    var previousDirectory: String?
     var previousEvents: [Substring: UInt64] = [:]
 
     mutating func poll(_ shortages: PlatformMemoryShortages) {
-        let group = self.group
-        let system = [stall("/proc/pressure/memory"), group == "/" ? stall("/sys/fs/cgroup/memory.pressure") : nil].compactMap { $0 }
-        let directory = group.flatMap { $0 == "/" ? nil : "/sys/fs/cgroup\($0)" }
-        let app = directory.flatMap { stall($0 + "/memory.pressure") }
+        let (group, legacy) = groups
+        let mounts = lines("/proc/self/mountinfo").filter { $0.contains(" - cgroup") }
+        let unified = group.flatMap { mountDirectory(for: $0, legacy: false, mounts: mounts) }
+        let pressure = unified.flatMap { stall($0 + "/memory.pressure") }
+        let system = [stall("/proc/pressure/memory"), group == "/" ? pressure : nil].compactMap { $0 }
+        let app = group == "/" ? nil : pressure
+        let legacyDirectory = legacy.flatMap { mountDirectory(for: $0, legacy: true, mounts: mounts) }
+        let directory = legacyDirectory ?? unified
         var events: [Substring: UInt64] = [:]
         if let directory {
-            for line in lines(directory + "/memory.events.local") {
-                let pair = line.split(separator: " ")
+            if legacyDirectory != nil, let count = lines(directory + "/memory.failcnt").first {
+                events["failcnt"] = UInt64(count)
+            }
+            for line in lines(directory + (legacyDirectory == nil ? "/memory.events.local" : "/memory.oom_control")) {
+                let pair = line.split(whereSeparator: \.isWhitespace)
                 if pair.count == 2 { events[pair[0]] = UInt64(pair[1]) }
             }
         }
         func increased(_ key: Substring) -> Bool {
-            guard group == previousGroup, let old = previousEvents[key], let new = events[key] else { return false }
+            guard directory == previousDirectory, let old = previousEvents[key], let new = events[key] else { return false }
             return new > old
         }
-        let critical = increased("oom") || increased("oom_kill")
-        let warning = increased("high") || increased("max")
-        previousGroup = group
+        let critical = events["under_oom"] == 1 || increased("oom") || increased("oom_kill")
+        let warning = increased("failcnt") || increased("high") || increased("max")
+        previousDirectory = directory
         previousEvents = events
         guard app != nil || !system.isEmpty || !events.isEmpty else { return }
         let systemLevel = isMostlyAvailable ? nil : system.compactMap(\.level).max()
@@ -77,10 +90,35 @@ private struct LinuxMemoryFiles {
         shortages.report([systemLevel, app?.level, event].compactMap { $0 }.max())
     }
 
-    private var group: String? {
-        guard let line = lines("/proc/self/cgroup").first(where: { $0.hasPrefix("0::/") }) else { return nil }
-        let path = line.dropFirst(3)
-        return path.split(separator: "/").contains("..") ? nil : String(path)
+    private var groups: (unified: String?, memory: String?) {
+        var unified: String?, memory: String?
+        for line in lines("/proc/self/cgroup") {
+            let fields = line.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+            guard fields.count == 3, fields[2].hasPrefix("/"), !fields[2].split(separator: "/").contains("..") else { continue }
+            if fields[0] == "0", fields[1].isEmpty { unified = String(fields[2]) }
+            if fields[1].split(separator: ",").contains("memory"), fields[2] != "/" { memory = String(fields[2]) }
+        }
+        return (unified, memory)
+    }
+
+    private func mountDirectory(for group: String, legacy: Bool, mounts: [Substring]) -> String? {
+        func path(_ field: Substring) -> String {
+            field.replacingOccurrences(of: "\\040", with: " ").replacingOccurrences(of: "\\011", with: "\t")
+                .replacingOccurrences(of: "\\012", with: "\n").replacingOccurrences(of: "\\134", with: "\\")
+        }
+        let suffix = group == "/" ? "" : group
+        if mounts.isEmpty { return (legacy ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup") + suffix }
+        for mount in mounts {
+            let fields = mount.split(separator: " ")
+            guard fields.count >= 10, fields[fields.count - 4] == "-",
+                  fields[fields.count - 3] == (legacy ? "cgroup" : "cgroup2"),
+                  !legacy || fields.last?.split(separator: ",").contains("memory") == true else { continue }
+            let root = path(fields[3]), point = path(fields[4])
+            if root == "/" { return point + suffix }
+            if group.utf8.elementsEqual(root.utf8) { return point }
+            if group.utf8.starts(with: (root + "/").utf8) { return point + group.dropFirst(root.count) }
+        }
+        return nil
     }
 
     private var isMostlyAvailable: Bool {

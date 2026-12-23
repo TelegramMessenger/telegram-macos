@@ -132,7 +132,7 @@ extension ChatController {
         }
 
         if value.recordingState != oldValue.recordingState {
-            genericView.updateFloatingColumn(transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
+            genericView.syncScreenChrome(transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
             applyRecordingActivityChange(from: oldValue.recordingState, to: value.recordingState, threadId: value.chatLocation.threadId)
         }
 
@@ -185,7 +185,7 @@ extension ChatController {
             }
         }
         _ = window?.makeFirstResponder(value.selectionState != nil ? selectManager.focus : firstResponder())
-        genericView.loomHistoryList.floatingAvatars.invalidate(animated: false)
+        genericView.loomHistoryList.photos.update()
     }
 
     private func applySlowModeChange(_ slowMode: SlowMode?) {

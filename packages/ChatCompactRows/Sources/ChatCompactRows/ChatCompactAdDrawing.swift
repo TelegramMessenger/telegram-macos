@@ -7,41 +7,10 @@ import TelegramTheme
 import InputDataUI
 
 extension ChatCompactCardGeometry {
-    public static let adTopOffset: CGFloat = 6
+    public static func adBlockWidth(rowWidth: CGFloat, isBubbled: Bool) -> CGFloat { Row.block(rowWidth, list: !isBubbled) }
 
-    public static func ad(_ card: ChatCompactAdCard, rowWidth: CGFloat) -> Self {
-        ad(contentSize: card.contentSize, rowWidth: rowWidth)
-    }
-
-    public static func ad(contentSize content: CGSize, rowWidth: CGFloat) -> Self {
-        let height = max(8, content.height + adTopOffset + Row.topOffset) + 3
-        let layout = CGRect(x: Row.leftInset, y: 2, width: content.width + Row.innerInset, height: height - 4)
-        let bubble = ChatRowGeometry.bubbleFrame(.init(rowWidth: rowWidth, layoutFrame: layout, leftInset: 0, isIncoming: true, isCenteredThread: false))
-        let contentFrame = ChatRowGeometry.contentFrame(.init(offset: CGPoint(x: Row.leftInset, y: adTopOffset), size: content, bubbleFrame: bubble,
-                                                              isBubbled: true, isIncoming: true, bubbleInset: Row.bubbleInset, additionInset: Row.additionInset))
-        let stamp = bubbleStampFrame(rowWidth: rowWidth, size: .zero, bubble: bubble, content: contentFrame, isIncoming: true)
-        return Self(rowWidth: rowWidth, blockWidth: blockWidth(rowWidth: rowWidth), contentSize: content, rightFrames: nil, rightSize: .zero, height: height,
-                    bubbleFrame: bubble, contentFrame: contentFrame, stampFrame: stamp, drawable: true)
-    }
-}
-
-extension ChatCompactCardGeometry {
-    public static let adListTopOffset: CGFloat = 4
-
-    public static func listAd(_ card: ChatCompactAdCard, rowWidth: CGFloat, isFull: Bool) -> Self {
-        listAd(contentSize: card.contentSize, rowWidth: rowWidth, isFull: isFull)
-    }
-
-    public static func listAd(contentSize content: CGSize, rowWidth: CGFloat, isFull: Bool) -> Self {
-        let frame = CGRect(origin: CGPoint(x: Row.listLeftInset, y: adListTopOffset), size: content)
-        let height = max(Row.rightHeight + 8, content.height + adListTopOffset + Row.listTopOffset + (isFull ? 2 : 0))
-        let stamp = CGRect(x: rowWidth - Row.rightInset, y: Row.listTopOffset, width: 0, height: Row.rightHeight)
-        return Self(rowWidth: rowWidth, blockWidth: listAdBlockWidth(rowWidth: rowWidth), contentSize: content, rightFrames: nil, rightSize: .zero, height: height,
-                    bubbleFrame: .zero, contentFrame: frame, stampFrame: stamp, drawable: true)
-    }
-
-    public static func listAdBlockWidth(rowWidth: CGFloat) -> CGFloat {
-        Row.listBlockWidth(rowWidth: rowWidth, rightWidth: 0)
+    public static func ad(_ content: CGSize, rowWidth: CGFloat, isBubbled: Bool, isFull: Bool) -> Self {
+        Self(isBubbled ? "ad" : "listAd", row: rowWidth, incoming: true, size: content, details: ["full": .bool(isFull)])
     }
 }
 

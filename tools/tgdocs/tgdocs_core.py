@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 16
+INDEX_VERSION = 17
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -543,6 +543,38 @@ def modules_data(force=False):
     return data
 
 
+def disambiguate_section_ids(sections):
+    reserved = {section["id"] for section in sections}
+    if len(reserved) == len(sections):
+        return
+    groups = []
+    for section in sections:
+        if groups:
+            pages = groups[-1]
+            first = pages[0]
+            if section["path"] == first["path"] and section["id"] == "%s~%d" % (first["id"], len(pages) + 1):
+                pages.append(section)
+                continue
+        groups.append([section])
+
+    claimed = set()
+    for pages in sorted(reversed(groups), key=lambda group: group[0]["id"]):
+        ids = [page["id"] for page in pages]
+        if claimed.intersection(ids):
+            base = ids[0]
+            suffix = 1
+            while True:
+                candidate = "%s-%d" % (base, suffix)
+                ids = [candidate] + ["%s~%d" % (candidate, n) for n in range(2, len(pages) + 1)]
+                if reserved.isdisjoint(ids):
+                    break
+                suffix += 1
+            for page, page_id in zip(pages, ids):
+                page["id"] = page_id
+            reserved.update(ids)
+        claimed.update(ids)
+
+
 def build_index():
     import tgdocs_modules as tm
     sections = []
@@ -569,6 +601,7 @@ def build_index():
     for section in tm.library_sections(ROOT, libraries_path, modules):
         sections.append(section)
     files.append(libraries_path)
+    disambiguate_section_ids(sections)
     postings, lengths = build_postings(sections)
     data = {
         "version": INDEX_VERSION,

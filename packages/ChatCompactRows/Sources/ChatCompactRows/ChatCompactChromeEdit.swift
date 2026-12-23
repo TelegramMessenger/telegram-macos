@@ -12,23 +12,13 @@ import ChatModeTypes
 extension ChatCompactChrome {
     public struct Edit {
         public let label: ChatHostSelectableText?
-        public let frame: CGRect?
-        public let lead: CGFloat
         public let date: Int32
     }
 
-    public static func edit(_ message: Message, interaction: ChatInteraction, look: ChatHistoryStatus.Look, lead: CGFloat, group: [Message] = []) -> Edit?? {
-        guard let attribute = group.compactMap(\.editedAttribute).min(by: { $0.date < $1.date }) ?? message.editedAttribute else { return .some(nil) }
-        let facts = editFacts(attribute, message: message, interaction: interaction)
-        guard let title = ChatMessageFullDate.document.value("edit", [facts], slot: "text")?.asString else {
-            return Edit(label: nil, frame: nil, lead: lead, date: attribute.date)
-        }
-        let string = ChatTextSpans(title, color: look.ink, font: look.font)
-        guard let label = line(string, interactions: TextViewInteractions()),
-              let plan = ChatHistoryStatus.plan("edit", ["label": ChatHistoryStatus.size(label.layoutSize), "lead": .double(Double(lead)),
-                                                         "height": .double(Double(ChatCompactRowGeometry.rightHeight)), "m": ChatHistoryMetrics.current.status]),
-              let rect = ChatHistoryStatus.rect(plan["label"]), let next = plan["lead"]?.asFiniteDouble else { return nil }
-        return Edit(label: label, frame: rect, lead: next, date: attribute.date)
+    static func edit(_ messages: [Message], interaction: ChatInteraction, look: ChatHistoryStatus.Look) -> Edit? {
+        guard let message = messages.first, let attribute = messages.compactMap(\.editedAttribute).min(by: { $0.date < $1.date }) else { return nil }
+        let title = ChatMessageFullDate.document.value("edit", [editFacts(attribute, message: message, interaction: interaction)], slot: "text")?.asString
+        return Edit(label: title.flatMap { line(ChatTextSpans($0, color: look.ink, font: look.font), interactions: TextViewInteractions()) }, date: attribute.date)
     }
 
     private static func editFacts(_ attribute: EditedMessageAttribute, message: Message, interaction: ChatInteraction) -> Value {
@@ -51,12 +41,5 @@ extension ChatCompactChrome {
                             "period": message.scheduleRepeatPeriod.map { .int(Int($0)) } ?? .null, "bot": bot.map(Value.string) ?? .null,
                             "edit": edit.map { editFacts($0, message: message, interaction: interaction) } ?? .null]
         return ChatMessageFullDate.document.value("stamp", [facts], slot: "text")?.asString ?? clock
-    }
-
-    public static func addEdit(_ edit: Edit, stamp: CGRect) -> ChatLoomTextBubble.Text?? {
-        guard let label = edit.label, let rect = edit.frame else { return .some(nil) }
-        let origin = rect.offsetBy(dx: stamp.minX, dy: stamp.minY)
-        guard ChatLoomTextBubble.valid(origin) else { return nil }
-        return ChatLoomTextBubble.Text(label, drawingSize: label.host.size, origin: origin.origin)
     }
 }

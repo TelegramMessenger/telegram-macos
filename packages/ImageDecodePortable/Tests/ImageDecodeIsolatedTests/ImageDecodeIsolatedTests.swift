@@ -9,15 +9,20 @@ final class ImageDecodeIsolatedTests: XCTestCase {
     private let helpers = HeadlessIsolatedHelpers()
     private var requestedSeconds: [Double] = []
 
-    private func solid(_ input: Data, _ seconds: Double) -> DecodedImage? {
-        requestedSeconds.append(seconds)
+    private func solid(_ request: ImageDecodeRequest) -> DecodedImage? {
+        let input = request.input
+        if case let .index(index) = request.frame {
+            return DecodedImage(width: 2, height: 1, pixels: [UInt8(truncatingIfNeeded: index), 0, 0, 255, 0, 0, 0, 255], frameCount: 3)
+        }
+        guard case let .milliseconds(time) = request.frame else { return nil }
+        requestedSeconds.append(Double(time) / 1000)
         let words = String(decoding: input, as: UTF8.self).split(separator: "x").compactMap { Int($0) }
         guard words.count == 2 else { return nil }
         return DecodedImage(width: words[0], height: words[1], pixels: (0 ..< words[0] * words[1]).flatMap { [UInt8($0 % words[0] % 256), 20, 30, 255] })
     }
 
     private func client(_ answer: ((IsolatedHelperRequest) -> HeadlessIsolatedHelpers.Answer)? = nil) -> ImageDecodeIsolatedClient {
-        let core = ImageDecodeHelperCore(decoder: { [unowned self] in solid($0, $1) }, photo: { input, edge in
+        let core = ImageDecodeHelperCore(decoder: { [unowned self] in solid($0) }, photo: { input, edge in
             switch String(decoding: input, as: UTF8.self) {
             case "photo": return EncodedPhoto(width: edge, height: 9, jpeg: Self.jpeg).map { .success($0) } ?? .failure(.internalError)
             case "huge photo": return .failure(.resourceLimit)
@@ -60,9 +65,30 @@ final class ImageDecodeIsolatedTests: XCTestCase {
         XCTAssertEqual(Array(image.pixels.prefix(8)), [2, 20, 30, 255, 6, 20, 30, 255])
     }
 
+    func testFittingAveragesEverySourcePixelOnce() throws {
+        for (width, height, edge) in [(7, 5, 3), (9, 1, 4), (1, 64, 5), (33, 31, 32)] {
+            let source = try XCTUnwrap(DecodedImage(width: width, height: height, pixels: (0 ..< width * height * 4).map { UInt8($0 * 37 % 256) }))
+            let image = ImageDecodeHelperCore.fitted(source, maximumEdge: edge)
+            XCTAssertEqual(max(image.width, image.height), edge)
+            XCTAssertEqual(image.pixels, (0 ..< image.width * image.height * 4).map { index in
+                let x = index / 4 % image.width, y = index / 4 / image.width
+                let rows = y * height / image.height ..< (y + 1) * height / image.height, columns = x * width / image.width ..< (x + 1) * width / image.width
+                let cell = rows.flatMap { row in columns.map { Int(source.pixels[(row * width + $0) * 4 + index % 4]) } }
+                return UInt8((cell.reduce(0, +) + cell.count / 2) / cell.count)
+            })
+        }
+    }
+
     func testAveragesPremultipliedPixelsWhenFitting() {
         let source = DecodedImage(width: 2, height: 2, pixels: [255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 255])!
         XCTAssertEqual(ImageDecodeHelperCore.fitted(source, maximumEdge: 1).pixels, [128, 0, 0, 128])
+    }
+
+    func testKeepsImageWhenMaximumEdgeIsNotPositive() {
+        let source = DecodedImage(width: 2, height: 2, pixels: [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255])!
+        XCTAssertEqual(ImageDecodeHelperCore.fitted(source, maximumEdge: 0), source)
+        XCTAssertEqual(ImageDecodeHelperCore.fitted(source, maximumEdge: -1), source)
+        XCTAssertEqual(ImageDecodeHelperCore.fitted(source, maximumEdge: .min), source)
     }
 
     func testRefusesBadRequestsBeforeTheHelper() {
@@ -80,7 +106,7 @@ final class ImageDecodeIsolatedTests: XCTestCase {
     func testRefusesCompromisedReplies() {
         func reply(width: UInt32, height: UInt32, bytes: Int) -> HeadlessIsolatedHelpers.Answer {
             var body = Data()
-            for word in [width, height] { body.append(contentsOf: [UInt8(word >> 24), UInt8(word >> 16 & 0xFF), UInt8(word >> 8 & 0xFF), UInt8(word & 0xFF)]) }
+            for word in [0x494D4701, width, height, width * 4, 1, 1] { body.append(contentsOf: [UInt8(word >> 24), UInt8(word >> 16 & 0xFF), UInt8(word >> 8 & 0xFF), UInt8(word & 0xFF)]) }
             return .reply(body + Data(count: bytes))
         }
         XCTAssertNotNil(decode(client { _ in reply(width: 2, height: 2, bytes: 16) }, "2x2", edge: 8).success)
@@ -88,6 +114,56 @@ final class ImageDecodeIsolatedTests: XCTestCase {
         XCTAssertEqual(decode(client { _ in reply(width: 2, height: 2, bytes: 15) }, "2x2", edge: 8).failure, .rejected(.internalError))
         XCTAssertEqual(decode(client { _ in reply(width: 0, height: 2, bytes: 0) }, "2x2", edge: 8).failure, .rejected(.internalError))
         XCTAssertEqual(decode(client { _ in .crash }, "2x2", edge: 8).failure?.isLost, true)
+    }
+
+    func testFrameIndexAndCountSurviveFittingAndTransport() throws {
+        let client = self.client()
+        func frame(_ index: Int, format: ImageDecodeRequest.Format = .gif) -> Result<DecodedImage, IsolatedServiceError> {
+            let done = expectation(description: "frame")
+            var result: Result<DecodedImage, IsolatedServiceError>?
+            client.decode(Data("GIF89a".utf8), maximumEdge: 1, format: format, frame: .index(index)) {
+                result = $0
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 5)
+            return result ?? .failure(.cancelled)
+        }
+        let image = try frame(2).get()
+        XCTAssertEqual(image.pixels, [1, 0, 0, 255])
+        XCTAssertEqual(image.frameCount, 3)
+        XCTAssertEqual(frame(3).failure, .rejected(.unsupportedInput))
+        XCTAssertEqual(frame(0, format: .jpeg).failure, .rejected(.unsupportedInput))
+        XCTAssertEqual(frame(-1).failure, .invalidRequest)
+        XCTAssertEqual(frame(ImageDecodeRequest.maximumFrames).failure, .invalidRequest)
+    }
+
+    func testRejectsUnknownRequestFieldsAndShortHeaders() throws {
+        let request = try XCTUnwrap(ImageDecodeRequest(input: Self.jpeg, maximumEdge: 2, format: .jpeg, frame: .index(0)))
+        let bytes = request.encode()
+        XCTAssertEqual(ImageDecodeRequest(bytes), request)
+        for offset in [0, 4, 8, 12, 16] {
+            var bad = bytes
+            bad[offset] = 0xff
+            XCTAssertNil(ImageDecodeRequest(bad))
+        }
+        for end in 0 ... 20 { XCTAssertNil(ImageDecodeRequest(bytes.prefix(end))) }
+    }
+
+    func testClientRechecksLayoutAndFrameCount() throws {
+        let image = try XCTUnwrap(DecodedImage(width: 2, height: 1, pixels: Array(repeating: 0, count: 8)))
+        let bytes = ImageDecodeReply.encode(image)
+        XCTAssertEqual(try decode(client { _ in .unchecked(bytes) }, "2x1", edge: 2).get(), image)
+        let second = try XCTUnwrap(ImageDecodeRequest(input: Data("GIF89a".utf8), maximumEdge: 2, format: .gif, frame: .index(1)))
+        XCTAssertNil(ImageDecodeReply.decode(bytes, for: second))
+        var corrupted = [bytes.dropLast(), bytes + Data([0])]
+        for offset in [0, 4, 8, 12, 16, 20, 23] {
+            var bad = bytes
+            bad[offset] = offset == 23 ? 0 : 0xff
+            corrupted.append(bad)
+        }
+        for bad in corrupted {
+            XCTAssertEqual(decode(client { _ in .unchecked(bad) }, "2x1", edge: 2).failure, .invalidReply)
+        }
     }
 
     private static let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 0xFF, 0xD9])

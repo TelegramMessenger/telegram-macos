@@ -260,11 +260,6 @@ public final class ChatCompactActivityItem: HostedRowItem {
         guard let contents = chatInteraction.mode.customChatContents else { return }
         _ = contents.widgetRequest(messageId: message.id, data: data, completion: { _ in })
     }
-
-    public override func isEqual(_ object: Any?) -> Bool {
-        guard let object = object as? ChatCompactActivityItem else { return false }
-        return entry == object.entry && activity == object.activity
-    }
 }
 
 extension ChatCustomActivity.Step {

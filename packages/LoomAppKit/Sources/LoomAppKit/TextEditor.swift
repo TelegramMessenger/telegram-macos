@@ -68,7 +68,11 @@ public final class MacTextLayout: NSObject, PlatformTextLayout, NSLayoutManagerD
         get { container.lineBreakMode == .byTruncatingTail }
         set { container.lineBreakMode = newValue ? .byTruncatingTail : .byWordWrapping }
     }
-    public var linePadding: CGFloat { container.lineFragmentPadding }
+    public var linePadding: CGFloat {
+        get { container.lineFragmentPadding }
+        set { container.lineFragmentPadding = newValue }
+    }
+    public var lineFragments: [(frame: CGRect, text: String)] { container.lineFragments }
     public var usedRect: CGRect { manager.usedRect(for: container) }
     public var firstBaseline: CGPoint? {
         guard manager.numberOfGlyphs > 0 else { return nil }
@@ -295,7 +299,7 @@ public final class MacTextEditor: NSObject, PlatformTextEditor {
             menu.addItem(.separator())
             menu.addItem(translate)
         }
-        [.separator, plan.settings].map(menuItem).forEach(menu.addItem)
+        if let settings = plan.settings { [.separator, settings].map(menuItem).forEach(menu.addItem) }
         return menu
     }
 
@@ -361,6 +365,13 @@ public final class MacTextEditor: NSObject, PlatformTextEditor {
     public func caretRect(at index: Int) -> CGRect { editor.caretRect(at: index) }
     public func redraw() { view.needsDisplay = true }
     public func setAccessibilityLabel(_ label: String?) { editor.setAccessibilityLabel(label) }
+    public func keepTextAsTyped() {
+        editor.onTextCheckingSettingsChange = nil
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticDashSubstitutionEnabled = false
+        editor.isAutomaticTextReplacementEnabled = false
+        editor.alignsParagraphsByWritingDirection = false
+    }
 
     public var textInset: CGSize {
         get { editor.textInset }
@@ -408,46 +419,6 @@ public final class MacTextEditor: NSObject, PlatformTextEditor {
         guard width > 0 else { return nil }
         editor.caretWidth = 0
         return { [weak editor] in editor?.caretWidth = width }
-    }
-}
-
-public final class EditImageCanvasTextEditor: NSTextView {
-    public var onChange: ((String) -> Void)?
-    public var onCommit: (() -> Void)?
-
-    public convenience init() {
-        self.init(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
-        drawsBackground = false
-        isRichText = false
-        importsGraphics = false
-        allowsUndo = true
-        isAutomaticQuoteSubstitutionEnabled = false
-        isAutomaticDashSubstitutionEnabled = false
-        isAutomaticTextReplacementEnabled = false
-        isVerticallyResizable = false
-        isHorizontallyResizable = false
-        textContainerInset = .zero
-        textContainer?.widthTracksTextView = false
-        textContainer?.heightTracksTextView = false
-        focusRingType = .none
-    }
-
-    public override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil, let textStorage { undoManager?.removeAllActions(withTarget: textStorage) }
-        super.viewWillMove(toWindow: newWindow)
-    }
-
-    public override func keyDown(with event: NSEvent) {
-        if (event.keyCode == 36 || event.keyCode == 76) && event.modifierFlags.contains(.command) {
-            onCommit?()
-            return
-        }
-        super.keyDown(with: event)
-    }
-
-    public override func didChangeText() {
-        super.didChangeText()
-        onChange?(string)
     }
 }
 

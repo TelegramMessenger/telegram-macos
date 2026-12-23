@@ -1,5 +1,5 @@
 import SwiftSignalKit
-import AVFoundation
+import Foundation
 import LoomUI
 import VideoThumbnailTiming
 
@@ -19,138 +19,62 @@ private func videoEditorThumbnailImage(_ image: CGImage, size: CGSize, blurred: 
     return blurred ? blurredImage(thumbnail, radius: 15, iterations: 1) : thumbnail
 }
 
-private final class VideoEditorImageRequest {
-    private let queue = Queue(name: "org.telegram.video-editor-thumbnails")
-    private let cancelled = Atomic(value: false)
-    private let asset: AVAsset
-    private let composition: AVVideoComposition?
-    private let size: CGSize
-    private let requests: () -> VideoThumbnailRequests?
-    private let gradually: Bool
-    private var updated: (([CGImage?], Bool) -> Void)?
-    private var generator: AVAssetImageGenerator?
-    private var pending: VideoThumbnailRequests?
-    private var images: [CGImage?] = []
-    private var finished = false
-
-    init(asset: AVAsset, composition: AVVideoComposition?, size: CGSize, requests: @escaping () -> VideoThumbnailRequests?, gradually: Bool, updated: @escaping ([CGImage?], Bool) -> Void) {
-        self.asset = asset
-        self.composition = composition
-        self.size = size
-        self.requests = requests
-        self.gradually = gradually
-        self.updated = updated
-    }
-
-    func start() {
-        self.queue.justDispatch { [weak self] in
-            guard let self, !self.cancelled.with({ $0 }) else { return }
-            guard let requests = self.requests() else {
-                self.finish()
-                return
-            }
-            self.images = Array(repeating: nil, count: requests.count)
-            self.pending = requests
-            guard !self.cancelled.with({ $0 }) else { return }
-            let generator = AVAssetImageGenerator(asset: self.asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = self.size
-            generator.requestedTimeToleranceBefore = .zero
-            generator.requestedTimeToleranceAfter = .zero
-            generator.videoComposition = self.composition
-            self.generator = generator
-            let times = requests.ticks.map { NSValue(time: CMTime(value: $0, timescale: requests.timescale)) }
-            generator.generateCGImagesAsynchronously(forTimes: times) { [weak self] time, image, _, result, _ in
-                guard let self, time.isNumeric, !self.cancelled.with({ $0 }) else { return }
-                self.queue.justDispatch { [weak self] in
-                    self?.receive(value: time.value, timescale: time.timescale, epoch: time.epoch, image: result == .succeeded ? image : nil)
-                }
-            }
-        }
-    }
-
-    private func receive(value: Int64, timescale: Int32, epoch: Int64, image: CGImage?) {
-        guard !self.finished, !self.cancelled.with({ $0 }),
-              let slots = self.pending?.take(value: value, timescale: timescale, epoch: epoch) else { return }
-        for slot in slots {
-            self.images[slot] = image
-        }
-        if self.pending?.isComplete == true {
-            self.finish()
-        } else if self.gradually {
-            self.updated?(self.images, false)
-        }
-    }
-
-    private func finish() {
-        guard !self.finished, !self.cancelled.with({ $0 }) else { return }
-        self.finished = true
-        let updated = self.updated
-        self.updated = nil
-        self.generator = nil
-        self.pending = nil
-        updated?(self.images, true)
-        self.images.removeAll()
-    }
-
-    func cancel() {
-        guard !self.cancelled.swap(true) else { return }
-        self.queue.justDispatch {
-            self.updated = nil
-            self.generator?.cancelAllCGImageGeneration()
-            self.generator = nil
-            self.pending = nil
-            self.images.removeAll()
-        }
-    }
+public protocol VideoThumbnailSource {
+    typealias Time = (value: Int64, timescale: Int32)
+    typealias Reply = (Int64, Int32, Int64, CGImage?) -> Void
+    var duration: Time? { get }
+    func thumbnailTime(at seconds: Double) -> Time?
+    func generate(size: CGSize, ticks: [Int64], timescale: Int32, reply: @escaping Reply) -> () -> Void
 }
 
-public func generateVideoScrubberThumbs(for asset: AVAsset, composition: AVVideoComposition?, size: NSSize, count: Int, gradually: Bool, blur: Bool) -> Signal<([CGImage], Bool), NoError> {
-    return Signal { subscriber in
-        guard let size = videoEditorThumbnailSize(size), count > 0, count <= VideoThumbnailSchedule.maximumCount else {
-            subscriber.putNext(([], true))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        }
-        var placeholder: CGImage?
-        let request = VideoEditorImageRequest(asset: asset, composition: composition, size: size, requests: {
-            let duration = asset.duration
-            guard duration.isNumeric, let schedule = VideoThumbnailSchedule(durationTicks: duration.value, timescale: duration.timescale, count: count) else { return nil }
+public extension VideoThumbnailSource {
+    private func request(size: CGSize, count: Int, seconds: Double? = nil, gradually: Bool, update: @escaping ([CGImage?], Bool) -> Void) -> Disposable {
+        let request = VideoThumbnailRequest<CGImage>(gradually: gradually, requests: {
+            if let seconds {
+                guard let time = self.thumbnailTime(at: seconds) else { return nil }
+                return VideoThumbnailRequests(ticks: [time.value], timescale: time.timescale)
+            }
+            guard let duration = self.duration, let schedule = VideoThumbnailSchedule(durationTicks: duration.value, timescale: duration.timescale, count: count) else { return nil }
             return VideoThumbnailRequests(ticks: schedule.ticks, timescale: schedule.timescale)
-        }, gradually: gradually, updated: { images, complete in
-            let frames = filledVideoThumbnails(images) { first in
-                if blur, placeholder == nil { placeholder = videoEditorThumbnailImage(first, size: size, blurred: true) ?? first }
-                return placeholder
-            }
-            subscriber.putNext((frames, complete))
-            if complete { subscriber.putCompletion() }
-        })
-        request.start()
+        }, generate: { requests, reply in
+            self.generate(size: size, ticks: requests.ticks, timescale: requests.timescale, reply: reply)
+        }, update: update)
         return ActionDisposable { request.cancel() }
     }
-}
 
-public func generateVideoAvatarPreview(for asset: AVComposition, composition: AVVideoComposition?, highSize: NSSize, lowSize: NSSize, at seconds: Double) -> Signal<(CGImage?, CGImage?), NoError> {
-    return Signal { subscriber in
-        guard let highSize = videoEditorThumbnailSize(highSize), let lowSize = videoEditorThumbnailSize(lowSize), seconds.isFinite, seconds >= 0 else {
-            subscriber.putNext((nil, nil))
-            subscriber.putCompletion()
-            return EmptyDisposable
+    func scrubber(size: CGSize, count: Int, gradually: Bool, blur: Bool) -> Signal<([CGImage], Bool), NoError> {
+        return Signal { subscriber in
+            guard let size = videoEditorThumbnailSize(size), count > 0, count <= VideoThumbnailSchedule.maximumCount else {
+                subscriber.putNext(([], true))
+                subscriber.putCompletion()
+                return EmptyDisposable
+            }
+            var placeholder: CGImage?
+            return self.request(size: size, count: count, gradually: gradually) { images, complete in
+                let frames = filledVideoThumbnails(images) { first in
+                    if blur, placeholder == nil { placeholder = videoEditorThumbnailImage(first, size: size, blurred: true) ?? first }
+                    return placeholder
+                }
+                subscriber.putNext((frames, complete))
+                if complete { subscriber.putCompletion() }
+            }
         }
-        let request = VideoEditorImageRequest(asset: asset, composition: composition, size: highSize, requests: {
-            let duration = asset.duration
-            guard duration.isNumeric, duration.seconds.isFinite, duration.seconds > 0, seconds < duration.seconds else { return nil }
-            let time = CMTime(seconds: seconds, preferredTimescale: 1_000_000_000)
-            guard time.isNumeric, time >= .zero, time < duration else { return nil }
-            return VideoThumbnailRequests(ticks: [time.value], timescale: time.timescale)
-        }, gradually: false, updated: { images, _ in
-            let image = images.first ?? nil
-            let thumbnail = image.flatMap { videoEditorThumbnailImage($0, size: lowSize, blurred: false) }
-            subscriber.putNext((image, thumbnail))
-            subscriber.putCompletion()
-        })
-        request.start()
-        return ActionDisposable { request.cancel() }
+    }
+
+    func avatarPreview(highSize: CGSize, lowSize: CGSize, at seconds: Double) -> Signal<(CGImage?, CGImage?), NoError> {
+        return Signal { subscriber in
+            guard let highSize = videoEditorThumbnailSize(highSize), let lowSize = videoEditorThumbnailSize(lowSize), seconds.isFinite, seconds >= 0 else {
+                subscriber.putNext((nil, nil))
+                subscriber.putCompletion()
+                return EmptyDisposable
+            }
+            return self.request(size: highSize, count: 1, seconds: seconds, gradually: false) { images, _ in
+                let image = images.first ?? nil
+                let thumbnail = image.flatMap { videoEditorThumbnailImage($0, size: lowSize, blurred: false) }
+                subscriber.putNext((image, thumbnail))
+                subscriber.putCompletion()
+            }
+        }
     }
 }
 

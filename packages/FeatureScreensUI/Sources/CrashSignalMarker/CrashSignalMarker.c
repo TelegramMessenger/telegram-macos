@@ -1,3 +1,6 @@
+#if defined(__linux__)
+#define _GNU_SOURCE
+#endif
 #include "CrashSignalMarker.h"
 #include <dispatch/dispatch.h>
 #include <errno.h>

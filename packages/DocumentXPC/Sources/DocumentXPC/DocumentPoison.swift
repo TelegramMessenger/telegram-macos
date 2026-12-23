@@ -1,9 +1,8 @@
-import BoundedMemory
+import PlatformRasterMac
 import CommonCrypto
 import DocumentNative
 import DocumentRecords
 import Foundation
-import IOSurface
 
 struct DocumentIdentity {
     let request: Data
@@ -93,22 +92,10 @@ enum DocumentDigest {
         return result
     }
 
-    static func scratchBytes(_ image: CGImage) -> Int { IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, image.width * 4) * min(64, image.height) }
-
     static func pixels(_ image: CGImage, prefix: String) -> Data? {
-        let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, image.width * 4)
-        guard DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: row),
-              let context = [min(64, image.height), 1].lazy.compactMap({ height in
-                  CGContext(data: nil, width: image.width, height: height, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
-              }).first(where: document_bitmap_ready) else { return nil }
-        context.setBlendMode(.copy)
+        guard let layout = DocumentPixelLayout(image) else { return nil }
         return digest(prefix: prefix) { hash in
-            for top in stride(from: 0, to: image.height, by: context.height) {
-                guard document_bitmap_fill(context, 0) else { return false }
-                context.draw(image, in: CGRect(x: 0, y: context.height - image.height + top, width: image.width, height: image.height))
-                guard document_digest_bitmap(&hash, context, row * min(context.height, image.height - top)) else { return false }
-            }
-            return true
+            image.visitStrips(of: layout.stripRows, in: CGColorSpaceCreateDeviceRGB()) { document_digest_data(&hash, $0) }
         }
     }
 }

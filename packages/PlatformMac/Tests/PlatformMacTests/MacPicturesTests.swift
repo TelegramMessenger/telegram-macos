@@ -18,6 +18,16 @@ final class MacPicturesTests: XCTestCase {
         return [UInt8](try XCTUnwrap(image.pixels).premultipliedRGBA)
     }
 
+    func testICCAndPortableDisplayP3AgreeOnSRGB() throws {
+        let profile = try XCTUnwrap(PlatformColorSpace.displayP3.cgColorSpace?.copyICCData())
+        let p3 = PlatformColor(space: .displayP3, components: [0.65, 0.45, 0.25, 0.75])
+        let native = try XCTUnwrap(PlatformColor(space: .profile(profile as Data), components: p3.components).convertedToSRGBUsingColorSync())
+        let portable = try XCTUnwrap(p3.convertedToSRGB())
+        XCTAssertEqual(native.space, .sRGB)
+        XCTAssertEqual(native.alpha, p3.alpha)
+        for (a, b) in zip(native.components, portable.components) { XCTAssertEqual(a, b, accuracy: 0.0005) }
+    }
+
     func testPlainPictureKeepsItsPixels() throws {
         let result = try bytes(source, managesColor: true)
         for index in 0 ..< 32 {

@@ -1,7 +1,6 @@
-import Accelerate
-import CoreGraphics
 import Darwin
 import Foundation
+import LoomCore; import LoomUI
 
 struct AIDuckFrameRequest: Equatable {
     var pose: String
@@ -188,8 +187,6 @@ final class AIDuckRemote {
     private var stalls = 0
     private var loggedRefusal = false
     private var reported: Event?
-    private var conversion: (source: CGColorSpace, target: CGColorSpace, converter: vImageConverter?)?
-    private var conversions = 0
 
     init(slots: Int = 3, maxInFlight: Int = 2, endpoint: AIDuckRemoteEndpoint = .current, queue: DispatchQueue = DispatchQueue(label: "ai-duck-remote", qos: .userInteractive), deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.pipeline = AIDuckRemotePipeline(slots: min(slots, DuckWire.maximumSlots), maxInFlight: maxInFlight)
@@ -225,38 +222,6 @@ final class AIDuckRemote {
             return left == right
         }
         return false
-    }
-
-    static func makeConverter(from source: CGColorSpace, to target: CGColorSpace) -> vImageConverter? {
-        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        var from = vImage_CGImageFormat(bitsPerComponent: 8, bitsPerPixel: 32, colorSpace: Unmanaged.passUnretained(source), bitmapInfo: info, version: 0, decode: nil, renderingIntent: .defaultIntent)
-        var to = vImage_CGImageFormat(bitsPerComponent: 8, bitsPerPixel: 32, colorSpace: Unmanaged.passUnretained(target), bitmapInfo: info, version: 0, decode: nil, renderingIntent: .defaultIntent)
-        var error = vImage_Error(kvImageNoError)
-        let made = vImageConverter_CreateWithCGImageFormat(&from, &to, nil, vImage_Flags(kvImageNoFlags), &error)
-        guard error == kvImageNoError, let made else {
-            return nil
-        }
-        return made.takeRetainedValue()
-    }
-
-    static func convert(_ converter: vImageConverter, from source: NSMutableData, to destination: NSMutableData, width: Int, height: Int) -> Bool {
-        let rowBytes = width * 4
-        guard width > 0, height > 0, source.length >= rowBytes * height, destination.length >= rowBytes * height else {
-            return false
-        }
-        var input = vImage_Buffer(data: source.mutableBytes, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: rowBytes)
-        var output = vImage_Buffer(data: destination.mutableBytes, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: rowBytes)
-        return vImageConvert_AnyToAny(converter, &input, &output, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError
-    }
-
-    private func converter(from source: CGColorSpace, to target: CGColorSpace) -> vImageConverter? {
-        if let conversion, AIDuckRemote.sameSpace(conversion.source, source), AIDuckRemote.sameSpace(conversion.target, target) {
-            return conversion.converter
-        }
-        let made = AIDuckRemote.makeConverter(from: source, to: target)
-        conversions += 1
-        conversion = (source, target, made)
-        return made
     }
 
     static func cgSpace(_ space: DuckWire.ColorSpace) -> CGColorSpace? {
@@ -307,8 +272,8 @@ final class AIDuckRemote {
         }
     }
 
-    var state: (phase: Phase, connects: Int, inFlight: Int, pending: Bool, watching: Bool, stalls: Int, held: Bool, conversions: Int) {
-        return queue.sync { (phase, connects, pipeline.inFlight.count, pipeline.pending != nil, stopWatching != nil, stalls, now() < holdUntil, conversions) }
+    var state: (phase: Phase, connects: Int, inFlight: Int, pending: Bool, watching: Bool, stalls: Int, held: Bool) {
+        return queue.sync { (phase, connects, pipeline.inFlight.count, pipeline.pending != nil, stopWatching != nil, stalls, now() < holdUntil) }
     }
 
     private func report(_ event: Event) {
@@ -574,11 +539,8 @@ final class AIDuckRemote {
             holdUntil = 0
             let space: DuckWire.ColorSpace = reply.converted && connection.welcome.converts ? configuration?.space ?? .sRGB : .sRGB
             if let source = AIDuckRemote.cgSpace(space) {
-                var converter: vImageConverter?
-                if let target = configuration?.target, !AIDuckRemote.sameSpace(source, target) {
-                    converter = self.converter(from: source, to: target)
-                }
-                image = AIDuckRemote.copyImage(reply, connection: connection, source: source, target: converter == nil ? nil : configuration?.target, converter: converter)
+                let target = configuration?.target.flatMap { AIDuckRemote.sameSpace(source, $0) ? nil : $0 }
+                image = AIDuckRemote.copyImage(reply, connection: connection, source: source, target: target)
             }
             report(image == nil ? .unavailable : .drawing)
         case .noModel, .failed, .unknownPose, .badRequest:
@@ -631,24 +593,22 @@ final class AIDuckRemote {
         }
     }
 
-    private static func copyImage(_ reply: DuckWire.Rendered, connection: Connection, source: CGColorSpace, target: CGColorSpace?, converter: vImageConverter?) -> CGImage? {
+    private static func copyImage(_ reply: DuckWire.Rendered, connection: Connection, source: LoomColorSpace, target: LoomColorSpace?) -> LoomPixelImage? {
         let welcome = connection.welcome
         let bytes = reply.width * reply.height * 4
         guard DuckWire.validSize(reply.width, reply.height), reply.slot >= 0, reply.slot < welcome.slots, bytes <= welcome.slotBytes, (reply.slot + 1) * welcome.slotBytes <= connection.memory.length else {
             return nil
         }
         let start = reply.slot * welcome.slotBytes
-        let slot = Data(referencing: connection.memory)[start ..< start + bytes]
-        if let converter, let target, let input = NSMutableData(capacity: bytes), let output = NSMutableData(capacity: bytes) {
-            input.append(slot)
-            output.length = bytes
-            if convert(converter, from: input, to: output, width: reply.width, height: reply.height) {
-                return makeImage(output as CFData, width: reply.width, height: reply.height, space: target)
-            }
-        }
         var frame = Data(capacity: bytes)
-        frame.append(slot)
-        return makeImage(frame as CFData, width: reply.width, height: reply.height, space: source)
+        frame.append(Data(referencing: connection.memory)[start ..< start + bytes])
+        let image = makeImage(frame as CFData, width: reply.width, height: reply.height, space: source)
+        guard let image, let target else {
+            return image
+        }
+        var picture = LoomPictureDrawing(size: image.pixelSize, space: target)
+        picture.draw(image, in: picture.bounds, quality: .none, blend: .copy)
+        return picture.image() ?? image
     }
 
     private static func makeImage(_ pixels: CFData, width: Int, height: Int, space: CGColorSpace) -> CGImage? {

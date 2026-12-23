@@ -10,15 +10,7 @@ public protocol HostedRowOwner: AnyObject {
     func rowOwnerView(for item: HostedRowItem, makeIfNecessary: Bool) -> HostedRowView?
 }
 
-open class HostedRowItem: NSObject {
-
-    open override func isEqual(_ object: Any?) -> Bool {
-        if let object = object as? HostedRowItem {
-            return self.stableId == object.stableId
-        } else {
-            return false
-        }
-    }
+open class HostedRowItem {
 
     public weak var owner: HostedRowOwner? {
         didSet {
@@ -29,6 +21,8 @@ open class HostedRowItem: NSObject {
 
     open func ownerDidUpdate() {
     }
+
+    open var isSelectable: Bool { true }
 
     open var canBeAnchor: Bool {
         return true

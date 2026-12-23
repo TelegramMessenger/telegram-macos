@@ -3903,7 +3903,7 @@ Replace parallel Swift layout and visibility policy with a single chat screen st
 
 **Source files and line counts**
 
-- Under `packages/ChatUI/Sources/` — `ChatUI/ChatScreenChromeLoom.swift` (213), `ChatUI/ChatScreenHeaderLibrary.swift` (317), `ChatUI/ChatScreenLoom.swift` (214), `ChatUI/ChatScreenLoomLayout.swift` (310), `ChatUI/ChatScreenMonoforum.swift` (79), `ChatUI/ChatScreenMonoforumLoom.swift` (116), `ChatUI/ChatScreenOverlays.swift` (478), `ChatUI/ChatScreenSlots.swift` (166), `ChatUI/ChatScreenBackground.swift` (90), `ChatUI/Loom/chat.screen.loom` (619), `ChatUI/Loom/chat.screen.chrome.loom` (301), `ChatUI/Loom/chat.screen.monoforum.loom` (112), `ChatUI/Loom/chat.screen.transient-overlays.loom` (152), `ChatUI/Loom/chat.screen.mode-policy.loom` (96), `ChatUI/Loom/chat.header.part.panels.loom` (594), `ChatUI/Loom/chat.header.part.layout.loom` (232)
+- Under `packages/ChatUI/Sources/` — `ChatUI/ChatScreenHeaderLibrary.swift` (317), `ChatUI/ChatScreenLoom.swift` (214), `ChatUI/ChatScreenLoomLayout.swift` (310), `ChatUI/ChatScreenMonoforum.swift` (79), `ChatUI/ChatScreenMonoforumLoom.swift` (116), `ChatUI/ChatScreenOverlays.swift` (478), `ChatUI/ChatScreenSlots.swift` (166), `ChatUI/ChatScreenBackground.swift` (90), `ChatUI/Loom/chat.screen.loom` (619), `ChatUI/Loom/chat.screen.chrome.view.loom` (301), `ChatUI/Loom/chat.screen.monoforum.loom` (112), `ChatUI/Loom/chat.screen.transient-overlays.loom` (152), `ChatUI/Loom/chat.screen.mode-policy.loom` (96), `ChatUI/Loom/chat.header.part.panels.loom` (594), `ChatUI/Loom/chat.header.part.layout.loom` (232)
 
 **Independently mergeable PRs**
 

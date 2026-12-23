@@ -2,6 +2,8 @@ import AppKit
 import IsolatedXPC
 import LocalAuthentication
 import MapKit
+import Metal
+@_exported import PlatformColorMac
 import PlatformFormulaMac
 import PlatformMacSystem
 @_exported import PlatformServices
@@ -35,6 +37,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let verifiedSecrets: PlatformVerifiedSecrets = MacVerifiedSecrets()
     public let modelPreview: PlatformModelPreview? = MacModelPreview()
     public let processUsage: PlatformProcessUsage = MacProcessUsage()
+    public let codeSigning: PlatformCodeSigning = MacCodeSigning()
     public var application: PlatformApplication { macApplication }
     public var input: PlatformInput { macApplication }
     public let glass: PlatformGlassFactory = MacGlassFactory()
@@ -53,8 +56,17 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let compositor: PlatformCompositor = MacCompositor()
     public let pictures: PlatformPictures = MacPictures()
 
+    public func shaderLibraryContains(_ functionName: String, in bundle: Bundle) -> Bool {
+        guard let library = try? MTLCreateSystemDefaultDevice()?.makeDefaultLibrary(bundle: bundle) else { return false }
+        return library.functionNames.contains(functionName)
+    }
+
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
     public func makeMapView(accessibilityLabel: String) -> PlatformMapView? { LocationPickerMap(accessibilityLabel: accessibilityLabel) }
+    public func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? {
+        guard let content = content as? PlatformHost else { return nil }
+        return MacWidgetStage(content: content, origin: origin, canvasSize: canvasSize, scale: scale)
+    }
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
     public func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { MacVideoEncoder(configuration) }
     public func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { MacVideoFileExport(request) }
@@ -104,6 +116,18 @@ extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
     public var visibleScreenFrame: CGRect? { screen?.visibleFrame }
     public var contentHost: PlatformHost? { contentView }
     public var isExposed: Bool { isVisible && occlusionState.contains(.visible) }
+    public var hasSheet: Bool { attachedSheet != nil }
+    public var titlebarButtonFrames: [CGRect] {
+        [ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { kind in
+            guard let button = standardWindowButton(kind), !button.isHidden else { return nil }
+            return button.superview?.convert(button.frame, to: nil)
+        }
+    }
+    public func replaceEditedText(of field: AnyObject, with text: String) {
+        guard let editor = firstResponder as? NSTextView, (editor.delegate as AnyObject?) === field, editor.string != text else { return }
+        editor.string = text
+        editor.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
+    }
     public func hasFocus(in host: PlatformHost) -> Bool {
         (firstResponder as? PlatformHost)?.isWithin(host) == true
     }
@@ -171,12 +195,15 @@ extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, 
     }
 
     public var hostWindow: PlatformWindow? { window }
+    public func host(at point: CGPoint) -> PlatformHost? { hitTest(point) }
     public func deliver(_ event: PlatformInputEvent) {
         guard let event = event as? NSEvent else { return }
         switch event.type {
         case .leftMouseDown: mouseDown(with: event)
         case .leftMouseDragged: mouseDragged(with: event)
         case .leftMouseUp: mouseUp(with: event)
+        case .mouseMoved: mouseMoved(with: event)
+        case .mouseExited: mouseExited(with: event)
         case .scrollWheel: scrollWheel(with: event)
         case .pressure: pressureChange(with: event)
         case .magnify: magnify(with: event)
@@ -190,6 +217,7 @@ extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, 
     public func isWithin(_ ancestor: PlatformHost) -> Bool { nativeHost(ancestor).map(isDescendant(of:)) ?? false }
     public var parentHost: PlatformHost? { superview }
     public var subhosts: [PlatformHost] { subviews }
+    public var compositingSurface: PlatformSurface? { layer }
     public func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { convert(point, to: nativeHost(target)) }
     public func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { convert(point, from: nativeHost(source)) }
     public func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { convert(rect, to: nativeHost(target)) }

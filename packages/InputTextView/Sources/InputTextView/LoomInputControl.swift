@@ -130,23 +130,6 @@ private enum LoomInputSuffix {
               let x = components.finiteDouble(at: 0), let y = components.finiteDouble(at: 1) else { return nil }
         return CGPoint(x: x, y: y)
     }
-
-    static func draw(_ layout: LoomHostTextLayout, in context: CGContext, at origin: CGPoint, backingScale: CGFloat) {
-        context.saveGState()
-        context.translateBy(x: origin.x, y: origin.y)
-        context.setAllowsAntialiasing(true)
-        context.setShouldAntialias(true)
-        context.setAllowsFontSubpixelPositioning(true)
-        context.setShouldSubpixelPositionFonts(true)
-        context.setAllowsFontSmoothing(backingScale == 1)
-        context.setShouldSmoothFonts(backingScale == 1)
-        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-        for (line, position) in zip(layout.lines, layout.origins) {
-            context.textPosition = position
-            Platform.inputFields?.draw(line, in: context)
-        }
-        context.restoreGState()
-    }
 }
 
 final class LoomPlatformInput: LoomHostProvider {
@@ -441,7 +424,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
             if usesHostedSuffix, !style.suffix.isEmpty, let layout = LoomInputSuffix.shape(style.suffix) {
                 let text = paragraph.boundingRect.offsetBy(dx: origin.x, dy: origin.y)
                 if let at = LoomInputSuffix.previewOrigin(after: text, height: layout.size.height, scale: scale) {
-                    LoomInputSuffix.draw(layout, in: ctx, at: at, backingScale: System.backingScale)
+                    fields.drawLines(zip(layout.lines, layout.origins).map { ($0, $1) }, at: at, smoothsFonts: System.backingScale == 1, in: ctx)
                 }
             }
         } else {

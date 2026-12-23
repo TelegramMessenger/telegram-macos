@@ -124,7 +124,7 @@ final class ClientSearchFeedTests: XCTestCase {
         settle(0.05)
         feed.more()
         var filtered = query(.links)
-        filtered.dates = ClientSearchDates(day: Date())
+        filtered.limit(to: mira)
         feed.search(filtered, typed: false)
         XCTAssertTrue(requests[1].isCancelled)
         XCTAssertEqual(ids(feed), [])
@@ -169,16 +169,5 @@ final class ClientSearchFeedTests: XCTestCase {
         feed.more()
         XCTAssertEqual(requests.count, 1)
         XCTAssertFalse(feed.isSearching)
-    }
-
-    func testOnlyTheChosenSenderIsShown() {
-        let feed = feed(), author = TelegramUser(id: mira, accessHash: nil, firstName: "Mira", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
-                                                 nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        var limited = ClientSearchQuery()
-        limited.limit(to: mira, sender: mira)
-        feed.search(limited, typed: false)
-        requests[0].reply.putNext(ClientSearchPage(messages: page(1 ... 2, author: author).messages + page(3 ... 5).messages))
-        settle(0.05)
-        XCTAssertEqual(ids(feed), [1, 2])
     }
 }

@@ -1,0 +1,175 @@
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+
+loader = importlib.machinery.SourceFileLoader("lint_linux", str(TOOLS / "lint-linux"))
+spec = importlib.util.spec_from_loader("lint_linux", loader)
+lint = importlib.util.module_from_spec(spec)
+loader.exec_module(lint)
+
+COMPILER = """#!/usr/bin/env python3
+import json, sys
+with open(sys.argv[1][1:]) as handle:
+    arguments = [json.loads(line) for line in handle]
+for path in arguments:
+    if path.endswith(".swift"):
+        for number, line in enumerate(open(path), 1):
+            if "import AppKit" in line:
+                sys.exit(f"{path}:{number}:1: error: no such module 'AppKit'")
+"""
+
+
+class FakeToolchain:
+    flags, clang_flags, has_kernel_headers, version, clang = [], [], True, "fake", "false"
+
+    def __init__(self, architecture):
+        self.swiftc = FakeToolchain.compiler
+
+
+def target(name, *dependencies, kind="regular", **fields):
+    return {"name": name, "type": kind, "dependencies": list(dependencies), "settings": [], "exclude": [], "resources": [], **fields}
+
+
+def product(name, package, platforms=None):
+    return {"product": [name, package, None, {"platformNames": platforms} if platforms else None]}
+
+
+class LintLinuxTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = os.path.realpath(self.directory.name)
+        self.cache = os.path.join(self.root, "cache")
+        FakeToolchain.compiler = self.write("compiler", COMPILER)
+        os.chmod(FakeToolchain.compiler, 0o755)
+        os.mkdir(os.path.join(self.root, "tools"))
+        self.originals = lint.Toolchain, lint.dump
+        lint.Toolchain, lint.dump = FakeToolchain, self.dump
+
+    def tearDown(self):
+        lint.Toolchain, lint.dump = self.originals
+        self.directory.cleanup()
+
+    def dump(self, folder, linux, cache):
+        with open(os.path.join(folder, "manifest.json"), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def write(self, path, text):
+        full = os.path.join(self.root, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        return full
+
+    def package(self, name, targets, dependencies=(), folder="packages", sources=None):
+        links = [{"fileSystem": [{"identity": other.lower(), "nameForTargetDependencyResolutionOnly": other, "path": os.path.join(self.root, place, other)}]} for place, other in dependencies]
+        self.write(f"{folder}/{name}/Package.swift", "")
+        self.write(f"{folder}/{name}/manifest.json", json.dumps({
+            "targets": targets, "dependencies": links, "products": [{"name": item["name"], "targets": [item["name"]]} for item in targets]}))
+        for item in targets:
+            self.write(f"{folder}/{name}/{item.get('path') or 'Sources/' + item['name']}/File.swift", (sources or {}).get(item["name"], "import Foundation\n"))
+
+    def run_lint(self, *arguments):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = lint.main(["--root", self.root, "--cache", self.cache, *arguments])
+        return code, output.getvalue()
+
+    def recorded(self):
+        with open(os.path.join(self.root, lint.BASELINE), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def two_packages(self, base="import Foundation\n", feature="import Base\n"):
+        self.package("Base", [target("Base")], sources={"Base": base})
+        self.package("Feature", [target("Feature", product("Base", "Base")), target("FeatureTests", kind="test")], [("packages", "Base")], sources={"Feature": feature})
+
+    def test_the_manifest_is_read_as_linux_reads_it(self):
+        self.assertEqual(lint.linux_view("#if os(macOS)\n#elseif os(Linux)\n#endif"), "#if false\n#elseif true\n#endif")
+
+    def test_records_the_modules_that_compile_and_fails_when_one_stops(self):
+        self.two_packages()
+        code, _ = self.run_lint("--update-baseline")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.recorded(), {"total": 2, "packages": ["Base", "Feature"], "modules": {"Base": ["Base"], "Feature": ["Feature"]}})
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+        self.write("packages/Feature/Sources/Feature/File.swift", "import AppKit\n")
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("packages/Feature/Sources/Feature/File.swift:1: no such module 'AppKit'", output)
+
+    def test_an_update_never_drops_a_module_that_fails(self):
+        self.two_packages()
+        self.run_lint("--update-baseline")
+        self.write("packages/Feature/Sources/Feature/File.swift", "import AppKit\n")
+        self.assertEqual(self.run_lint("--update-baseline")[0], 1)
+        self.assertEqual(self.recorded()["modules"]["Feature"], ["Feature"])
+
+    def test_an_update_drops_a_deleted_module(self):
+        self.two_packages()
+        self.run_lint("--update-baseline")
+        self.package("Feature", [target("Renamed")])
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        self.assertEqual(self.recorded()["modules"], {"Base": ["Base"], "Feature": ["Renamed"]})
+
+    def test_names_the_module_that_blocks_the_ones_above_it(self):
+        self.two_packages(base="import AppKit\n")
+        code, output = self.run_lint("--all")
+        self.assertEqual(code, 0)
+        self.assertIn("Feature/Feature: blocked by Base", output)
+        self.assertIn("linux: 0 modules compile, 0 whole packages", output)
+
+    def test_a_dependency_for_macos_only_does_not_count(self):
+        self.package("Mac", [target("Mac")], sources={"Mac": "import AppKit\n"})
+        self.package("Feature", [target("Feature", product("Mac", "Mac", ["macos"]))], [("packages", "Mac")])
+        self.assertIn("Feature/Feature: compiles", self.run_lint("Feature")[1])
+
+    def test_a_missing_product_blocks_its_users(self):
+        self.package("Feature", [target("Feature", product("Gone", "Gone"))])
+        self.assertIn("Feature/Feature: blocked by Gone (no Linux product)", self.run_lint("Feature")[1])
+
+    def test_engine_modules_replace_the_submodules(self):
+        self.package("Core", [target("Core")], folder="submodules", sources={"Core": "import AppKit\n"})
+        self.package("Feature", [target("Feature", product("Core", "Core"))], [("submodules", "Core")])
+        self.package("tree", [target("Core")], folder="engine")
+        self.assertIn("Feature/Feature: compiles", self.run_lint("Feature", "--engine", os.path.join(self.root, "engine/tree"))[1])
+        self.assertIn("Feature/Feature: blocked by the engine tree", self.run_lint("Feature")[1])
+
+    def test_skips_recorded_modules_without_the_engine_instead_of_failing(self):
+        self.test_engine_modules_replace_the_submodules()
+        self.run_lint("--update-baseline", "--engine", os.path.join(self.root, "engine/tree"))
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 0)
+        self.assertIn("skipped 1 recorded modules", output)
+
+    def test_test_helpers_are_not_recorded(self):
+        self.package("Feature", [target("Feature"), target("Helper", path="Tests/Helper")])
+        self.run_lint("--update-baseline")
+        self.assertEqual(self.recorded()["modules"], {"Feature": ["Feature"]})
+
+    def test_refuses_an_edited_baseline(self):
+        self.two_packages()
+        self.write(lint.BASELINE, json.dumps({"total": 5, "modules": {"Base": ["Base"]}}))
+        self.assertEqual(self.run_lint("--ci")[0], 2)
+
+    def test_reuses_results_until_a_source_changes(self):
+        self.two_packages()
+        self.run_lint()
+        compiled = os.listdir(os.path.join(self.cache, "modules"))
+        self.run_lint()
+        self.assertEqual(sorted(os.listdir(os.path.join(self.cache, "modules"))), sorted(compiled))
+        self.write("packages/Base/Sources/Base/File.swift", "import Foundation\npublic let changed = 1\n")
+        self.run_lint()
+        self.assertEqual(len(os.listdir(os.path.join(self.cache, "modules"))), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -12,7 +12,8 @@ public struct DesktopClipboardContent: Equatable {
 }
 
 struct DesktopClipboardLinks: Equatable {
-    static let formats = ["text/uri-list", "x-special/gnome-copied-files"]
+    private static let mozilla = "text/x-moz-url"
+    static let formats = ["text/uri-list", "x-special/gnome-copied-files", mozilla]
 
     var files: [URL] = []
     var web: [URL] = []
@@ -22,23 +23,45 @@ struct DesktopClipboardLinks: Equatable {
         self.web = web
     }
 
-    init(_ data: Data) {
+    init(_ data: Data, format: String) {
+        if DesktopClipboardFormat.normalized(format) == Self.mozilla {
+            guard data.count.isMultiple(of: 2), let text = String(data: data, encoding: .utf16LittleEndian) else { return }
+            let lines = text.drop(while: { $0 == "\u{FEFF}" }).prefix { $0 != "\0" }
+                .split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
+            for index in stride(from: 0, to: lines.count, by: 2) {
+                if let url = URL(string: String(lines[index])), Self.isWebURL(url) { web.append(url) }
+            }
+            return
+        }
         for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
             let uri = line.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\0")))
             if let file = DesktopFileURI.fileURL(uri, isDirectory: uri.hasSuffix("/")) {
                 files.append(file)
-            } else if let url = URL(string: uri), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host?.isEmpty == false {
+            } else if let url = URL(string: uri), Self.isWebURL(url) {
                 web.append(url)
             }
         }
     }
 
     var contents: [DesktopClipboardContent] {
-        let uris = (files.isEmpty ? web : files).map(\.absoluteString)
+        let fileURIs = files.map(\.absoluteString)
+        let webURLs = files.isEmpty ? web : web.filter(Self.isWebURL)
+        let uris = fileURIs + webURLs.map(\.absoluteString)
         guard !uris.isEmpty else { return [] }
         let list = DesktopClipboardContent(format: Self.formats[0], data: Data(uris.map { $0 + "\r\n" }.joined().utf8))
-        guard !files.isEmpty else { return [list] }
-        return [list, DesktopClipboardContent(format: Self.formats[1], data: Data((["copy"] + uris).joined(separator: "\n").utf8))]
+        var result = [list]
+        if !fileURIs.isEmpty {
+            result.append(DesktopClipboardContent(format: Self.formats[1], data: Data((["copy"] + fileURIs).joined(separator: "\n").utf8)))
+        }
+        if let url = webURLs.first, Self.isWebURL(url), let data = (url.absoluteString + "\n").data(using: .utf16LittleEndian) {
+            result.append(DesktopClipboardContent(format: Self.mozilla, data: data))
+        }
+        return result
+    }
+
+    private static func isWebURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return ["http", "https"].contains(scheme) && url.host?.isEmpty == false
     }
 }
 
@@ -58,9 +81,13 @@ enum DesktopClipboardFormat {
         Entry(type: PlatformPasteboardType("com.compuserve.gif"), written: ["image/gif"]),
         Entry(type: PlatformPasteboardType("com.microsoft.bmp"), written: ["image/bmp"], alsoRead: ["image/x-bmp"]),
     ]
+    private static let charsets: [(String, String.Encoding)] = [
+        ("utf-16", .utf16), ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian), ("iso-8859-1", .isoLatin1),
+    ]
+
     private static let entries = [
-        Entry(type: .string, written: ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"], alsoRead: ["STRING"]),
-        Entry(type: .html, written: ["text/html"], alsoRead: ["text/html;charset=utf-8"]),
+        Entry(type: .string, written: ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"], alsoRead: charsets.map { "text/plain;charset=" + $0.0 } + ["STRING"]),
+        Entry(type: .html, written: ["text/html"], alsoRead: ["text/html;charset=utf-8"] + charsets.map { "text/html;charset=" + $0.0 }),
         Entry(type: .rtf, written: ["text/rtf", "application/rtf"]),
         Entry(type: .png, written: ["image/png"]),
         Entry(type: .tiff, written: ["image/tiff"]),
@@ -93,7 +120,25 @@ enum DesktopClipboardFormat {
         return formats.map { DesktopClipboardContent(format: $0, data: data) }
     }
 
+    static func charset(_ format: String) -> String.Encoding? {
+        let key = normalized(format)
+        guard key.hasPrefix("text/plain;") || key.hasPrefix("text/html;") else { return nil }
+        return charsets.first { key.hasSuffix(";charset=" + $0.0) }?.1
+    }
+
     static func text(_ data: Data, format: String) -> String? {
+        if let encoding = charset(format) {
+            if encoding == .isoLatin1 {
+                var value = ""
+                for byte in data { value.unicodeScalars.append(UnicodeScalar(byte)) }
+                while value.last == "\0" { value.removeLast() }
+                return value
+            }
+            guard data.count.isMultiple(of: 2) else { return nil }
+            var end = data.endIndex
+            while end > data.startIndex, data[end - 1] == 0, data[end - 2] == 0 { end -= 2 }
+            return String(data: data[..<end], encoding: encoding)
+        }
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
             return String(data: data, encoding: .utf16)
         }
@@ -105,7 +150,7 @@ enum DesktopClipboardFormat {
         type.rawValue.addingPercentEncoding(withAllowedCharacters: privateCharacters).map { [privatePrefix + $0] } ?? []
     }
 
-    private static func normalized(_ format: String) -> String {
+    fileprivate static func normalized(_ format: String) -> String {
         format.lowercased().filter { !$0.isWhitespace && $0 != "\"" }
     }
 }

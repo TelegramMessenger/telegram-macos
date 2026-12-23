@@ -29,6 +29,19 @@ final class PlatformPicturesTests: XCTestCase {
         XCTAssertEqual(pixels.premultipliedRGBA, Data(expected.joined()), file: file, line: line)
     }
 
+    func testStraightColorConversionKeepsTransparentP3Channels() throws {
+        let source = PlatformColor(space: .displayP3, components: [0.65, 0.45, 0.25, 0])
+        let rgb = try XCTUnwrap(source.convertedToSRGB())
+        XCTAssertEqual(rgb.space, .sRGB)
+        XCTAssertEqual(rgb.alpha, 0)
+        XCTAssertEqual(rgb.components[0], 0.685172, accuracy: 0.000001)
+        XCTAssertEqual(rgb.components[1], 0.438972, accuracy: 0.000001)
+        XCTAssertEqual(rgb.components[2], 0.205964, accuracy: 0.000001)
+        XCTAssertEqual(rgb.convertedToSRGB(), rgb)
+        XCTAssertNil(PlatformColor(space: .displayP3, components: [.nan, 0, 0, 1]).convertedToSRGB())
+        XCTAssertNil(PlatformColor(space: .profile(Data()), components: source.components).convertedToSRGB())
+    }
+
     func testHeadlessPicturesKeepGeometryAndRejectPrograms() throws {
         let picture = pictures.picture(try image(width: 4, height: 2, rgba: Array(repeating: red, count: 8)))
         XCTAssertEqual(picture.extent, CGRect(x: 0, y: 0, width: 4, height: 2))

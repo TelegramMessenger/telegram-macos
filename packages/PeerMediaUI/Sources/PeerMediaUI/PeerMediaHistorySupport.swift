@@ -322,11 +322,7 @@ final class PeerMediaChatRowsDriver {
                 guard let row = self?.row(for: message.id) else { return }
                 let args: [Value] = config.isSavedMessages ? [.int(row), .string(Self.messageKey(message.id))] : [.int(row)]
                 send(config.revealEvent, args)
-            },
-            takeReactionEntry: config.isSavedMessages ? { [weak self] id in
-                guard let self, let row = self.row(for: id) else { return nil }
-                return self.entry(in: row)
-            } : nil
+            }
         )
 
         let disposables = DisposableSet()

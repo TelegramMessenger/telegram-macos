@@ -70,6 +70,68 @@ final class LinuxRunningApplicationTests: XCTestCase {
         XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier)
     }
 
+    func testSnapApplicationsUseInstalledDesktopNames() {
+        let uuid = "4706fe54-7802-4808-aa7e-ae8b567239e0"
+        shell.messagesLocale = "fr_FR.UTF-8"
+        shell.files["/proc/42/cmdline"] = "/snap/chat-client/current/bin/chat\0"
+        shell.files["/system/applications/chat-client_chat-ui.desktop"] = "[Desktop Entry]\nName=Chat\nName[fr]=Discussion"
+        for unit in ["snap.chat-client.chat-ui-\(uuid).scope", "snap.chat-client.chat-ui.\(uuid).scope", "snap.chat-client.chat-ui.service"] {
+            shell.files["/proc/42/cgroup"] = "0::/user.slice/app.slice/\(unit)\n"
+            let app = workspace.frontmostApplication
+            XCTAssertEqual(app?.bundleIdentifier, "chat-client_chat-ui", unit)
+            XCTAssertEqual(app?.localizedName, "Discussion", unit)
+        }
+        shell.files["/proc/42/cgroup"] = "0::/snap.chat-client_test.chat-ui-\(uuid).scope"
+        XCTAssertEqual(workspace.frontmostApplication?.bundleIdentifier, "chat-client+test_chat-ui")
+        XCTAssertEqual(workspace.frontmostApplication?.localizedName, "chat")
+        for unit in ["snap.chat-client.hook.install-\(uuid).scope", "snap.chat-client.chat-ui.scope"] {
+            shell.files["/proc/42/cgroup"] = "0::/\(unit)"
+            XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier, unit)
+        }
+    }
+
+    func testServiceUnitsNameTheApplication() {
+        shell.files["/proc/42/cmdline"] = "/usr/bin/okular\0"
+        for (unit, id) in [
+            ("app-org.kde.amarok.service", "org.kde.amarok"),
+            ("app-org.kde.okular@0123456789abcdef.service", "org.kde.okular"),
+            ("app-KDE-org.kde.okular@12345.service", "org.kde.okular"),
+            ("app-org.example.My\\x2dApp@autostart.service", "org.example.My-App"),
+            ("app-flatpak-org.telegram.desktop@a-b.service", "org.telegram.desktop"),
+        ] {
+            shell.files["/proc/42/cgroup"] = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/\(unit)\n"
+            XCTAssertEqual(workspace.frontmostApplication?.bundleIdentifier, id, unit)
+        }
+        for unit in ["app-@12345.service", "app-a-b-org.kde.okular@12345.service", "app--org.kde.okular.service", "org.kde.okular.service", "app-org.kde.okular.scope"] {
+            shell.files["/proc/42/cgroup"] = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/\(unit)\n"
+            XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier, unit)
+        }
+    }
+
+    func testNameFollowsTheLocaleOfMessages() {
+        shell.files["/proc/42/cgroup"] = "0::/app-org.gnome.Nautilus-42.scope"
+        shell.files["/system/applications/org.gnome.Nautilus.desktop"] = """
+        [Desktop Entry]
+        Name[sr@latin]=Datoteke
+        Name[sr]=Датотеке
+        Name[pt_BR]=Arquivos
+        Name[pt]=Ficheiros
+        Name=Files
+        Name[ru]=Файлы
+        Name[de]=
+        [Desktop Action new-window]
+        Name[fr]=Nouvelle fenêtre
+        """
+        for (locale, name) in [
+            ("", "Files"), ("C", "Files"), ("en_US.UTF-8", "Files"), ("fr_FR.UTF-8", "Files"), ("de_DE.UTF-8", "Files"),
+            ("ru_RU.UTF-8", "Файлы"), ("ru", "Файлы"), ("pt_BR.UTF-8", "Arquivos"), ("pt_PT", "Ficheiros"),
+            ("sr_RS.UTF-8@latin", "Datoteke"), ("sr_RS", "Датотеке"),
+        ] {
+            shell.messagesLocale = locale
+            XCTAssertEqual(workspace.frontmostApplication?.localizedName, name, locale)
+        }
+    }
+
     func testShellOwnsLookupEvenWhenBaseHasAnApplication() throws {
         let other = ProcessShell()
         other.currentPID = 100
@@ -118,6 +180,7 @@ private final class ProcessShell: LinuxProcessShell, PortalWorkspaceBus {
     var currentPID: Int32 = 42
     var frontmostPID: Int32? = 42
     let applicationDirectories = ["/user/applications", "/system/applications"]
+    var messagesLocale = ""
     var files: [String: String] = [:]
     var reads: [String] = []
     var target: LinuxActivationTarget? = .x11(windowID: 77)

@@ -113,7 +113,7 @@ component ViewerAvatar(row, ring) {
     let live = count(parts) >= 7 && parts[6] == "true"
     ZStack {
         if ring {
-            StoryRing(count: total, unseen: unseen, active: unseen > 0, close: close, live: live, loading: opening == row.id)
+            StoryRing(count: total, unseen: unseen, active: unseen > 0, close: close, live: live, loading: opening == row.id, size: 36)
                 .frame(width: 36, height: 36).accessibility(role: "none")
         }
         Picture(name: row.avatar).frame(width: size, height: size)

@@ -1,7 +1,6 @@
 import XCTest
 import Foundation
 import SwiftSignalKit
-import Compression
 @testable import LottiePlayer
 
 final class LottieFrameCacheMemoryTests: XCTestCase {
@@ -35,7 +34,7 @@ final class LottieFrameCacheMemoryTests: XCTestCase {
     }
 
     func testEncoderBufferReleaseAndReadBack() {
-        let count = 40, scratch = compression_encode_scratch_buffer_size(COMPRESSION_LZFSE)
+        let count = 40, encoderTable = 32_768
         for (tag, side, includeBuffer) in [("large", CGFloat(64), true), ("small", CGFloat(20), false)] {
             let before = mallocInUse()
             let supplyments = (0 ..< count).map { i -> (LottieFileSupplyment, Int) in
@@ -45,7 +44,7 @@ final class LottieFrameCacheMemoryTests: XCTestCase {
             }
             for (s, _) in supplyments { _ = s.fps }
             let grown = mallocInUse() - before
-            let budget = count * (scratch + (includeBuffer ? supplyments[0].1 : 0)) / 4
+            let budget = count * (encoderTable + (includeBuffer ? supplyments[0].1 : 0)) / 4
             XCTAssertLessThan(grown, budget, tag)
             let (first, size) = supplyments[0]
             first.markFinished(); _ = first.fps

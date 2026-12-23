@@ -183,7 +183,7 @@ public protocol StoryChatSession: AnyObject {
     func attachFile()
     func attachPhotoOrVideo(_ type: StoryAttachMediaType?)
     func processPasteboard(_ pasteboard: PlatformPasteboard, window: Window) -> Bool
-    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool, updatedSize: @escaping (CGSize, Bool) -> Void, onDisappear: @escaping () -> Void)
+    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool)
 }
 
 private final class PlaceholderStoryDocumentPasteCoordinator: StoryDocumentPasteCoordinator {
@@ -243,7 +243,7 @@ private final class PlaceholderStoryChatSession: StoryChatSession {
     func attachFile() {}
     func attachPhotoOrVideo(_ type: StoryAttachMediaType?) {}
     func processPasteboard(_ pasteboard: PlatformPasteboard, window: Window) -> Bool { false }
-    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool, updatedSize: @escaping (CGSize, Bool) -> Void, onDisappear: @escaping () -> Void) {}
+    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool) {}
 }
 
 public extension AppAction where Input == Void, Output == Void {

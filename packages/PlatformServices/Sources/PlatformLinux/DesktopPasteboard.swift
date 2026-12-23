@@ -121,7 +121,10 @@ public final class DesktopPasteboard: PlatformPasteboard {
 
     public func data(forType type: PlatformPasteboardType) -> Data? {
         if let link = link(type) { return Data(link.absoluteString.utf8) }
-        return read(type) { data, _ in data }
+        return read(type) { data, format in
+            guard DesktopClipboardFormat.charset(format) != nil else { return data }
+            return DesktopClipboardFormat.text(data, format: format).map { Data($0.utf8) }
+        }
     }
 
     public func clearContents() -> Int { replace(Copied()) }
@@ -214,11 +217,13 @@ public final class DesktopPasteboard: PlatformPasteboard {
             return copied.links
         case var .other(offered):
             if let links = offered.links { return links }
-            var data: Data?
-            for format in DesktopClipboardFormat.links(offered.formats) where data == nil {
-                data = bus.read(format, limit: Self.linkLimit)
+            var decoded: DesktopClipboardLinks?
+            for format in DesktopClipboardFormat.links(offered.formats) where decoded == nil {
+                if let data = bus.read(format, limit: Self.linkLimit) {
+                    decoded = DesktopClipboardLinks(data, format: format)
+                }
             }
-            guard let links = data.map(DesktopClipboardLinks.init(_:)) else { return DesktopClipboardLinks() }
+            guard let links = decoded else { return DesktopClipboardLinks() }
             offered.links = links
             return lock.withLock {
                 guard count == turn else { return DesktopClipboardLinks() }

@@ -10,7 +10,7 @@ Where to look for the code behind anything. `tools/tgdocs/tgdocs where "<thing>"
 | A Loom library or function | `tgdocs where aiTools` / `tgdocs where aiTools.setEnabled` | The declaration in `TelegramLibraries.json`, the Swift implementation, the documents that call it |
 | A type, function or property | `tgdocs where ChatLoomHistoryListHost` | Its declarations (app, Loom engine, Dictator, telegram-ios when checked out), the owning module and the tests that mention it |
 | A hook set or app action | `tgdocs where BoostHooks` / `tgdocs where chatList.crashReportCard` | The declaration and where `Telegram-Mac` installs or registers it |
-| A `Media("prefix:…")` element | `tgdocs where chathistory:` | The Swift factory that draws it and the documents that use it |
+| A `Media("prefix:…")` element | `tgdocs where chatsurface:` | The Swift factory that draws it and the documents that use it |
 | A file and line from a stack | `tgdocs where packages/ChatUI/Sources/ChatUI/ChatController.swift:120` | The lines around it and the owning module |
 | A package or target name | `tgdocs module ChatUI` / `tgdocs module LoomCore` | Purpose, dependencies, dependents, screens, libraries, hooks, entry points, tests and how to run them, labs |
 | A topic | `tgdocs search "<words>"` | Ranked doc sections, module cards and recipes with paths and lines |
@@ -30,7 +30,7 @@ Where to look for the code behind anything. `tools/tgdocs/tgdocs where "<thing>"
 
 - `tools/tgdev/tgdev screens` lists the visible Loom screens; `tgdev tree` prints elements with ids, frames and text ([tools/dev-inspector.md](loom/tools/dev-inspector.md)).
 - ⌘⌥L opens the front Loom screen in the editor; Inspect (or ⌥-click) jumps from a pixel to its source ([tools/editor.md](loom/tools/editor.md)).
-- A `Media("chathistory:…")` node covering a whole row is a hosted native row; a drawn row has a Loom subtree ([START_HERE §2](START_HERE.md#2-chat-history-and-message-bubbles)).
+- Every chat row has a Loom subtree; a `Media("chatsurface:…")` node inside one is a widget or assistant card with its own document ([START_HERE §2](START_HERE.md#2-chat-history-and-message-bubbles)).
 
 ## Common destinations
 

@@ -6,7 +6,7 @@ int32_t posix_truncate(const char *path, int64_t size) {
         return -1;
     }
     int32_t result = posix_ftruncate(fd, size);
-    posix_close(fd);
+    portable_close(fd);
     return result;
 }
 

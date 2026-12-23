@@ -9,7 +9,7 @@ import TelegramCore
 import XCTest
 
 final class SampleApp {
-    private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history")]
+    private static let parts = [("reactions", "reactions"), ("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history")]
 
     let app: ClientApp
     let account: Account
@@ -87,6 +87,12 @@ final class SampleApp {
 
     func shows(_ name: String) -> Bool { find(name) != nil }
 
+    func element(_ name: String) -> Element? { find(name)?.element }
+
+    func area(_ name: String) -> CGRect? {
+        find(name).map { CGRect(x: $0.center.x - $0.element.frame.width / 2, y: $0.center.y - $0.element.frame.height / 2, width: $0.element.frame.width, height: $0.element.frame.height) }
+    }
+
     func draw(_ frames: Int) { (0 ..< frames).forEach { _ in draw() } }
 
     func texts(_ name: String) -> [String] {
@@ -104,6 +110,12 @@ final class SampleApp {
     func tap(_ name: String, button: UInt32 = 0) throws {
         try settle(name) { shows(name) }
         if let center = find(name)?.center { press(center, button) }
+    }
+
+    func scroll(_ name: String, by distance: Double) throws {
+        let center = try XCTUnwrap(find(name)?.center)
+        app.window?.scroll(center, dx: 0, dy: distance, precise: true)
+        draw()
     }
 
     func pick(_ item: String) throws {

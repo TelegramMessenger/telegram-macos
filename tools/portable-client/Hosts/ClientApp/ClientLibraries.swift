@@ -58,8 +58,14 @@ final class ClientLibraries: ScreenLibraries {
                                       single: spec["single"]?.isTruthy == true, destructive: spec["destructive"]?.isTruthy == true)
             self?.app?.ask(dialog) { call.reply(["button": .string($0), "ok": .bool($0 != "cancel")]) }
         }
-        for name in ["ui.info", "ui.alert"] {
-            result.implementAction(name) { [weak self] arguments, _ in self?.app?.ask(ClientDialog(text: text(arguments, 0), single: true)) { _ in } }
+        result.implementAction("ui.info") { [weak self] arguments, _ in
+            self?.app?.ask(ClientDialog(text: text(arguments, 0), single: true)) { _ in }
+        }
+        result.implementAction("ui.alert") { [weak self] arguments, call in
+            let event = text(arguments, 2)
+            self?.app?.ask(ClientDialog(text: text(arguments, 0), ok: text(arguments, 1), single: event.isEmpty)) { answer in
+                if !event.isEmpty, answer == "ok" { call.send(event, []) }
+            }
         }
         result.implementAction("ui.menu") { [weak self] arguments, call in
             self?.app?.choose(arguments.count > 1 ? arguments[1].asList ?? [] : []) { call.send(arguments.first?.asString ?? "", [$0]) }

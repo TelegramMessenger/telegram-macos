@@ -7,10 +7,12 @@ meta acceptsFocus = false
 
 meta structuralAnimation = 0
 
-state s = ["files": [], "bg": "clear", "infoColor": "grayText", "remove": "", "removeW": 0, "removeH": 0, "previousCount": 0]
+let stagedTile = ["bg": "secondary@0.12", "infoColor": "secondary"]
+
+state s = ["bg": "secondary@0.12", "infoColor": "secondary", "files": [], "remove": "", "removeW": 0, "removeH": 0, "previousCount": 0]
 
 on update(value) {
-    s = value
+    s = [...value, ...stagedTile]
 }
 
 ChatInputStagedPart(key: "", st: ["s": s])

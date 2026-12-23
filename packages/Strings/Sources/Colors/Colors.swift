@@ -2,6 +2,9 @@ import Foundation
 import Strings
 @_exported import struct PlatformServices.PlatformColor
 import PlatformServices
+#if os(macOS)
+@_exported import PlatformColorMac
+#endif
 
 public extension PlatformColor {
     static let clear = PlatformColor(red: 0, green: 0, blue: 0, alpha: 0)
@@ -47,12 +50,10 @@ public extension PlatformColor {
             let rgb = CalibratedRGB.decode(channels)
             return PlatformColor(red: rgb[0], green: rgb[1], blue: rgb[2], alpha: alpha)
         }
-        #if canImport(CoreGraphics)
-        if let target = PlatformColorSpace.sRGB.cgColorSpace, let converted = cgColor.converted(to: target, intent: .defaultIntent, options: nil) {
-            return PlatformColor(space: .sRGB, components: converted.components ?? components)
-        }
+        #if os(macOS)
+        if let converted = convertedToSRGBUsingColorSync() { return converted }
         #endif
-        return PlatformColor(red: channels[0], green: channels[1], blue: channels[2], alpha: alpha)
+        return convertedToSRGB() ?? PlatformColor(red: channels[0], green: channels[1], blue: channels[2], alpha: alpha)
     }
 
     private var channels: [CGFloat] { components.count == 4 ? Array(components.prefix(3)) : Array(repeating: components.first ?? 0, count: 3) }

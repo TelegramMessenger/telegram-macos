@@ -1,3 +1,4 @@
+import LoomUI
 import MetalKit
 import PlatformMac
 
@@ -198,13 +199,10 @@ public final class LoomHostedSpritePipeline {
         let pixels = CGSize(width: ceil(rect.width * scale), height: ceil(rect.height * scale))
         let limit: ClosedRange<CGFloat> = 1...8192
         guard limit.contains(pixels.width), limit.contains(pixels.height) else { return nil }
-        let width = Int(pixels.width), height = Int(pixels.height)
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let bytes = context.data,
-              let texture = queue.device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)) else { return nil }
-        context.scaleBy(x: scale, y: scale)
-        draw(context)
-        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: bytes, bytesPerRow: width * 4)
+        guard let image = LoomRaster.image(in: CGRect(origin: .zero, size: rect.size), scale: scale, flipped: false, draw: draw),
+              let bytes = image.dataProvider?.data as Data?,
+              let texture = queue.device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .bgra8Unorm, width: image.width, height: image.height, mipmapped: false)) else { return nil }
+        texture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height), mipmapLevel: 0, withBytes: [UInt8](bytes), bytesPerRow: image.bytesPerRow)
         return Mask(texture: texture, rect: rect)
     }
 
@@ -263,11 +261,11 @@ public final class LoomHostedSpritePipeline {
         command.commit()
         command.waitUntilCompleted()
         guard command.status == .completed else { return nil }
-        let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
-        guard let context = CGContext(data: nil, width: texture.width, height: texture.height, bitsPerComponent: 8, bytesPerRow: texture.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info),
-              let bytes = context.data else { return nil }
-        texture.getBytes(bytes, bytesPerRow: context.bytesPerRow, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
-        return context.makeImage()
+        let row = texture.width * 4
+        var bytes = [UInt8](repeating: 0, count: row * texture.height)
+        texture.getBytes(&bytes, bytesPerRow: row, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
+        return CGImage(width: texture.width, height: texture.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue).union(.byteOrder32Little), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 }
 

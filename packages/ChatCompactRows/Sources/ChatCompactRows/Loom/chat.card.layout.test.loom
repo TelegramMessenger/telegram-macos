@@ -50,3 +50,30 @@ test "File preview gives the date its own row only when transfer text intersects
     handle("music", args: [["size": [180, 40], "stamp": [45, 16], "below": true]])
     expect(plan.below)
 }
+
+test "A sponsored card hugs its content on the leading side" {
+    handle("ad", args: [["row": 900, "incoming": true, "m": ["historyInset": 12, "historyWideWidth": 600, "bubblePadding": 8,
+        "rowTopOffset": 6, "timestampBottomInset": 4], "avatar": 0, "wide": 0, "stamp": [0, 0], "comments": [0, 0], "bottom": 0, "size": [160, 50]]])
+    expect(plan.leading && plan.height == 65 && plan.bubble == ["x": 12, "y": 2, "w": 182, "h": 61])
+    expect(plan.content == ["x": 26, "y": 6, "w": 160, "h": 50])
+    handle("listAd", args: [["row": 400, "m": ["historyInset": 12], "size": [160, 50], "full": true]])
+    expect(plan.height == 62 && plan.content == ["x": 58, "y": 4, "w": 160, "h": 50] && plan.stamp == ["x": 388, "y": 6, "w": 0, "h": 16])
+    handle("listAd", args: [["row": 400, "m": ["historyInset": 12], "size": [160, 8], "full": false]])
+    expect(plan.height == 24)
+}
+
+test "A gift card floats in the middle of its row while its bubble keeps the side" {
+    handle("gift", args: [["row": 400, "incoming": false, "m": ["historyInset": 12, "historyWideWidth": 0, "bubblePadding": 8,
+        "rowTopOffset": 6, "timestampBottomInset": 4], "avatar": 0, "wide": 0, "stamp": [0, 0], "comments": [0, 0], "bottom": 0, "size": [201, 90]]])
+    expect(plan.height == 95 && plan.bubble == ["x": 165, "y": 2, "w": 223, "h": 91])
+    expect(plan.content == ["x": 90, "y": 3, "w": 221, "h": 90])
+}
+
+test "A card that keeps its size only moves when the row width changes" {
+    handle("move", args: [["row": 500, "incoming": false, "m": ["historyInset": 12, "historyWideWidth": 600], "avatar": 0, "wide": 40, "size": [180, 60]]])
+    expect(plan == ["leading": false, "x": 308])
+    handle("move", args: [["row": 600, "incoming": false, "m": ["historyInset": 12, "historyWideWidth": 600], "avatar": 0, "wide": 40, "size": [180, 60]]])
+    expect(plan == ["leading": true, "x": 52])
+    handle("move", args: [["row": 500, "centered": true, "m": ["historyInset": 12, "historyWideWidth": 0, "centeredThreadTailInset": 8], "avatar": 0, "wide": 0, "size": [180, 60]]])
+    expect(plan.x == 156)
+}

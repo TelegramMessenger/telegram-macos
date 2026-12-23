@@ -1008,13 +1008,16 @@ test "denied camera access asks, and only the Settings answer opens System Setti
     expectCall("peerCall.camera", count: 0)
 }
 
-test "only the library's own camera picture is mirrored, never a shared screen or the other side" {
-    set(data: ["isScreenCapture": false])
-    expect(mirrored(["fromLibrary": true, "incoming": false]))
-    expect(!mirrored(["fromLibrary": true, "incoming": true]))
-    expect(!mirrored(["fromLibrary": false, "incoming": false]))
-    set(data: ["isScreenCapture": true])
-    expect(!mirrored(["fromLibrary": true, "incoming": false]))
+test "a frame turns and mirrors its own picture and bars show only around a large picture of another shape" {
+    set(data: ["width": 720, "height": 560, "peer": ["isUser": true], "callStatus": ["phase": "active"], "callStateKnown": true, "mouseInside": true, "animated": false, "secretKey": "", "remoteVideo": "active", "videoActive": true,
+        "videos": [["id": "v1", "source": "peerCall:video:v1:1", "incoming": true, "turns": 1, "mirrored": false, "resolution": ["width": 720, "height": 1280]],
+            ["id": "v2", "source": "peerCall:video:v2:0m", "incoming": false, "turns": 0, "mirrored": true, "resolution": ["width": 1280, "height": 720]]]
+    ])
+    expect(element("video_v1").frame.width == 720 && element("video_v1").frame.height == 560)
+    expect(leavesBars(["small": false, "resolution": ["width": 720, "height": 1280]]))
+    expect(!leavesBars(["small": true, "resolution": ["width": 720, "height": 1280]]))
+    expect(!leavesBars(["small": false, "resolution": ["width": 1440, "height": 1120]]))
+    expect(!leavesBars(["small": false, "resolution": nil]))
 }
 
 test "the call duration follows the clock in whole seconds and starts from the observed time" {

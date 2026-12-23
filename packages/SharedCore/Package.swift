@@ -1,5 +1,6 @@
 // swift-tools-version:5.9
 import PackageDescription
+let mac: TargetDependencyCondition? = .when(platforms: [.macOS])
 let coreLibraries = Context.packageDirectory + "/../../core-xprojects"
 let package = Package(
     name: "SharedCore",
@@ -53,7 +54,7 @@ let package = Package(
         .package(name: "WebProxyTransport", path: "../../submodules/telegram-ios/submodules/WebProxyTransport"),
     ],
     targets: [
-        .target(name: "TGUIKit", dependencies: [.product(name: "LoomUIShared", package: "Loom", condition: .when(platforms: [.macOS]))]),
+        .target(name: "TGUIKit", dependencies: [.product(name: "LoomUIShared", package: "Loom")]),
         .target(
             name: "SharedCoreExports",
             path: "Sources/SharedCoreExports",
@@ -62,7 +63,7 @@ let package = Package(
         .target(
             name: "SharedCore",
             dependencies: [
-                .product(name: "BuildConfig", package: "BuildConfig"),
+                .product(name: "BuildConfig", package: "BuildConfig", condition: mac),
                 .product(name: "ColorPalette", package: "ColorPalette"),
                 .product(name: "Crc32", package: "Crc32"),
                 .product(name: "CryptoUtils", package: "CryptoUtils"),
@@ -73,24 +74,24 @@ let package = Package(
                 .product(name: "FlatBuffers", package: "FlatBuffers"),
                 .product(name: "FlatSerialization", package: "FlatSerialization"),
                 .product(name: "FoundationUtils", package: "FoundationUtils"),
-                .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC"),
+                .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC", condition: mac),
                 .product(name: "InAppSettings", package: "InAppSettings"),
-                .product(name: "LeanRuntime", package: "LeanRuntime"),
+                .product(name: "LeanRuntime", package: "LeanRuntime", condition: mac),
                 .product(name: "LeanSyncCoreC", package: "LeanSyncCore"),
-                .product(name: "LegacyReachability", package: "LegacyReachability"),
-                .product(name: "libphonenumber", package: "libphonenumber"),
-                .product(name: "libwebp", package: "libwebp"),
+                .product(name: "LegacyReachability", package: "LegacyReachability", condition: mac),
+                .product(name: "libphonenumber", package: "libphonenumber", condition: mac),
+                .product(name: "libwebp", package: "libwebp", condition: mac),
                 .product(name: "Localization", package: "Localization"),
                 .product(name: "ManagedFile", package: "ManagedFile"),
                 .product(name: "MediaPreuploadRegistry", package: "MediaPreuploadRegistry"),
-                .product(name: "Mozjpeg", package: "Mozjpeg"),
+                .product(name: "Mozjpeg", package: "Mozjpeg", condition: mac),
                 .product(name: "NetworkPrimitives", package: "NetworkPrimitives"),
                 .product(name: "MurMurHash32", package: "MurMurHash32"),
                 .product(name: "NetworkLogging", package: "NetworkLogging"),
                 .product(name: "NumberPluralization", package: "NumberPluralization"),
-                .product(name: "ObjcUtils", package: "FoundationUtils"),
-                .product(name: "OpenSSLEncryption", package: "OpenSSLEncryption"),
-                .product(name: "PasscodeCore", package: "PasscodeCore"),
+                .product(name: "ObjcUtils", package: "FoundationUtils", condition: mac),
+                .product(name: "OpenSSLEncryption", package: "OpenSSLEncryption", condition: mac),
+                .product(name: "PasscodeCore", package: "PasscodeCore", condition: mac),
                 .product(name: "Postbox", package: "Postbox"),
                 .product(name: "RangeSet", package: "RangeSet"),
                 .product(name: "Reachability", package: "Reachability"),
@@ -98,14 +99,14 @@ let package = Package(
                 .product(name: "SwiftSignalKit", package: "SSignalKit"),
                 .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "Colors", package: "Strings"),
                 .product(name: "StringTransliteration", package: "StringTransliteration"),
-                .product(name: "Svg", package: "Svg"),
+                .product(name: "Svg", package: "Svg", condition: mac),
                 .product(name: "TelegramApi", package: "TelegramApi"),
                 .product(name: "TelegramCore", package: "TelegramCore"),
                 .product(name: "TelegramIconsTheme", package: "TelegramIconsTheme"),
                 .product(name: "TelegramMediaResources", package: "TelegramMediaResources"),
                 .product(name: "ThemeSettings", package: "ThemeSettings"),
                 .product(name: "WebProxyTransport", package: "WebProxyTransport"),
-                "SharedCoreExports",
+                .target(name: "SharedCoreExports", condition: mac),
             ],
             path: "Sources/SharedCore",
             linkerSettings: [

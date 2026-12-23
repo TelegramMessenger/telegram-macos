@@ -1,6 +1,25 @@
 import AVFoundation
 import Foundation
 
+private var assetFileLoaderKey: UInt8 = 0
+
+public struct AssetFile: ThumbnailAsset {
+    public let urlAsset: AVURLAsset
+
+    public init(url: URL, options: [String: Any]? = nil, loader: AssetByteLoader? = nil) {
+        let asset = AVURLAsset(url: url, options: options)
+        if let loader {
+            loader.attach(to: asset)
+            objc_setAssociatedObject(asset, &assetFileLoaderKey, loader, .OBJC_ASSOCIATION_RETAIN)
+        }
+        urlAsset = asset
+    }
+
+    public func thumbnails(composition: AVVideoComposition?) -> AssetThumbnails {
+        urlAsset.thumbnails(composition: composition)
+    }
+}
+
 public final class AssetByteLoader: NSObject, AVAssetResourceLoaderDelegate {
     public struct Source {
         let size: Int64

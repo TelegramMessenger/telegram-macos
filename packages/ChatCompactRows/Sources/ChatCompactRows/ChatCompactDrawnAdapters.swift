@@ -160,10 +160,12 @@ public extension ChatLoomDrawnAudio {
         return true
     }
 
-    mutating func addMarkup(_ markup: ChatCompactChrome.Markup, origin: CGPoint, outer: CGFloat) {
+    mutating func addMarkup(_ markup: ChatCompactChrome.Markup, bubble: CGRect?, content: CGRect, above: [CGRect?], leading: Bool) {
         var extras = ChatLoomTextBubble.Extras()
         var families = self.families
-        guard ChatCompactChrome.addMarkup(markup, origin: origin, outer: outer, families: &families, extras: &extras, pressable: true) else { return }
+        let added = bubble.map { ChatCompactChrome.addMarkup(markup, bubble: $0, leading: leading, families: &families, extras: &extras, pressable: true) }
+            ?? ChatCompactChrome.addMarkup(markup, content: content, above: above, families: &families, extras: &extras, pressable: true)
+        guard added else { return }
         self.families = families
         inlineKeyboard = (buttons: extras.rich, textSuffixes: extras.parts.map(\.suffix), anchors: extras.anchors)
         entries += extras.parts.map { Entry(suffix: $0.suffix, text: $0.text, placed: false) }
@@ -173,7 +175,7 @@ public extension ChatLoomDrawnAudio {
 public extension ChatLoomDrawnChrome {
     static func compact(row: ChatHistoryMessageRow, textOffset: CGFloat, mask: (CGImage, PlatformEdgeInsets)?, geometry: ChatCompactCardGeometry,
                         date: ChatHostSelectableText?, state stateIcon: CGImage?, read readIcon: CGImage?, family: ChatLoomBubbleFamilies,
-                        share: ChatLoomDrawnRowChrome.Button?, comments: ChatLoomDrawnRowChrome.Comments?, listCommentsWidth: CGFloat,
+                        share: ChatLoomDrawnRowChrome.Button?, comments: ChatLoomDrawnRowChrome.Comments?,
                         header: ChatCompactChrome.List.Header?, avatar: ChatCompactChrome.FilledAvatar?, delivery: ChatCompactChrome.Delivery?) -> Self? {
         let interaction = row.chatInteraction
         let width = geometry.rowWidth
@@ -202,12 +204,9 @@ public extension ChatLoomDrawnChrome {
         share.map { rowChrome.addShare($0) }
         if let comments = comments {
             if mask == nil {
-                let height = ChatCompactChrome.Comments.height
-                let content = geometry.contentFrame
-                guard rowChrome.addComments(comments, frame: CGRect(x: content.minX, y: geometry.height - 2 - height,
-                                                                    width: max(content.width, listCommentsWidth + 10), height: height)) else { return nil }
+                guard rowChrome.addComments(comments, content: geometry.contentFrame, rowHeight: geometry.height) else { return nil }
             } else {
-                guard rowChrome.addComments(comments, bubble: frame, incoming: row.isIncoming) else { return nil }
+                guard rowChrome.addComments(comments, bubble: frame, leading: geometry.leading) else { return nil }
             }
         }
         if let avatar = avatar {
@@ -226,7 +225,7 @@ public extension ChatLoomDrawnChrome {
         let read = check(readIcon, at: right?.read)
         guard [state, read].compactMap({ $0 }).allSatisfy({ valid($0.frame) }) else { return nil }
         var chrome = Self(rowItem: row, rowContext: row.context, width: width, textOffset: textOffset, backdrop: backdrop, content: geometry.contentFrame, stamp: stamp,
-                          time: time, edit: nil, state: state, read: read, fillMode: outgoingFill.mode, families: families)
+                          time: time, state: state, read: read, fillMode: outgoingFill.mode, families: families)
         chrome.rowChrome = rowChrome.isEmpty ? nil : rowChrome
         chrome.extras.regions += rowChrome.regions
         return chrome

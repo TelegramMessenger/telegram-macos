@@ -1,22 +1,83 @@
 import ClientPlatform
 import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
 
-struct ClientStorageKey: Codable {
+struct ClientStorageKey: Codable, Equatable {
     let key: Data
     let salt: Data
 
-    static func load(root: String) throws -> ClientStorageKey {
+    static let service = "org.telegram.portable.storage"
+
+    private struct Kept: Codable {
+        let account: String
+    }
+
+    static func load(root: String, secrets: PlatformSecrets? = nil, warn: (String) -> Void = { _ in }) throws -> ClientStorageKey {
         let url = URL(fileURLWithPath: root).appendingPathComponent("storage.key")
-        if FileManager.default.fileExists(atPath: url.path) {
-            let stored = try opened(Data(contentsOf: url))
-            return try JSONDecoder().decode(ClientStorageKey.self, from: stored)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            let made = ClientStorageKey(key: ClientStorageKey.random(32), salt: ClientStorageKey.random(16))
+            do {
+                if let secrets {
+                    try made.keep(in: secrets, url: url)
+                    return made
+                }
+            } catch PlatformSecretsError.cancelled {
+                throw ClientSessionError("the system keyring is locked, unlock it and start again")
+            } catch {
+                warn("The system keyring can't keep the storage key (\(error)), so \(url.path) holds it unprotected")
+            }
+            try write(made, to: url)
+            return made
         }
-        let made = ClientStorageKey(key: ClientStorageKey.random(32), salt: ClientStorageKey.random(16))
-        try protected(JSONEncoder().encode(made)).write(to: url, options: .atomic)
+        let stored = try opened(Data(contentsOf: url))
+        if let kept = try? JSONDecoder().decode(Kept.self, from: stored) {
+            return try read(kept.account, from: secrets, root: root)
+        }
+        let key = try JSONDecoder().decode(ClientStorageKey.self, from: stored)
+        do {
+            if let secrets, key.parameters != nil {
+                try key.keep(in: secrets, url: url)
+            }
+        } catch {
+            warn("The storage key stays unprotected in \(url.path), the system keyring didn't take it (\(error))")
+        }
+        return key
+    }
+
+    private static func read(_ account: String, from secrets: PlatformSecrets?, root: String) throws -> ClientStorageKey {
+        let found: Data?
+        do {
+            found = try (secrets ?? UnavailableSecrets()).read(service: service, account: account)
+        } catch PlatformSecretsError.cancelled {
+            throw ClientSessionError("the system keyring is locked, unlock it and start again")
+        } catch {
+            throw ClientSessionError("the storage key of \(root) is in the system keyring, which doesn't answer")
+        }
+        guard let found else {
+            throw ClientSessionError("the system keyring no longer has the storage key of \(root)")
+        }
+        return try JSONDecoder().decode(ClientStorageKey.self, from: found)
+    }
+
+    private func keep(in secrets: PlatformSecrets, url: URL) throws {
+        let account = UUID().uuidString, secret = try JSONEncoder().encode(self)
+        try secrets.add(secret, service: Self.service, account: account)
+        do {
+            guard try secrets.read(service: Self.service, account: account) == secret else {
+                throw PlatformSecretsError.failed
+            }
+            try Self.write(Kept(account: account), to: url)
+        } catch {
+            try? secrets.remove(service: Self.service, account: account)
+            throw error
+        }
+    }
+
+    private static func write(_ value: some Encodable, to url: URL) throws {
+        try protected(JSONEncoder().encode(value)).write(to: url, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        return made
     }
 
     private static func protected(_ data: Data) throws -> Data {

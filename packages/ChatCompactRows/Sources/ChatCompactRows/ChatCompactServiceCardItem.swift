@@ -179,12 +179,4 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
         chatInteraction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
         return true
     }
-
-    public var supportsLoomFallback: Bool {
-        guard let message, !message.attributes.contains(where: { $0 is RichTextMessageAttribute }) else { return false }
-        return !message.media.contains { media in
-            guard let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content else { return false }
-            return content.instantPage != nil
-        }
-    }
 }

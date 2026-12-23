@@ -10,8 +10,8 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
         case finished
     }
 
-    public let layer: CALayer
-    weak var container: CALayer?
+    public let layer = SimpleLayer()
+    weak var container: LoomHostLayer?
     private var hasPlaybackClock = false
     weak var playerContext: VideoPlayerProxyContext<MediaPlayerSurface>? {
         didSet {
@@ -133,9 +133,7 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
         }
     }
 
-    public init() {
-        self.layer = SimpleLayer()
-    }
+    public init() {}
 
     deinit {
         assert(Queue.mainQueue().isCurrent())
@@ -145,7 +143,7 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
     }
 
     private func updateCorners() {
-        let container = self.container
+        let container = self.container?.appKitLayer
         if let corners = self.corners {
             container?.mask = nil
             container?.cornerRadius = 0.0

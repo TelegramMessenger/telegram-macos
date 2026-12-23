@@ -2,6 +2,14 @@
 
 import PackageDescription
 
+#if os(macOS)
+let nativePackages: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
+let nativeColors: [Target.Dependency] = [.product(name: "PlatformColorMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
+#else
+let nativePackages: [Package.Dependency] = []
+let nativeColors: [Target.Dependency] = []
+#endif
+
 let package = Package(
     name: "Strings",
     platforms: [.macOS(.v10_13)],
@@ -18,7 +26,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
-    ],
+    ] + nativePackages,
     targets: [
         .target(
             name: "IdentifiedEquatable",
@@ -30,7 +38,7 @@ let package = Package(
             path: "Sources/Strings"),
         .target(
             name: "Colors",
-            dependencies: ["Strings", .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: ["Strings", .product(name: "PlatformServices", package: "PlatformServices")] + nativeColors,
             path: "Sources/Colors"),
         .target(name: "ColorLiterals"),
         .testTarget(name: "ColorLiteralsTests", dependencies: ["ColorLiterals", "Colors"]),

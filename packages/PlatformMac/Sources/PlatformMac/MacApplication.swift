@@ -1,6 +1,6 @@
 import AppKit
-import ImageIO
 import PlatformMacSystem
+import PlatformRasterMac
 import PlatformServices
 import WebKit
 
@@ -161,15 +161,17 @@ final class MacApplication: PlatformApplication, PlatformInput {
     }
 
     func restrictImageFormats(to types: [String]) -> Bool {
-        guard #available(macOS 14.2, *) else { return false }
-        return CGImageSourceSetAllowableTypes(types as CFArray) == noErr
+        MacRaster.restrictImageFormats(to: types)
     }
 
-    private static let imageTypes = CGImageSourceCopyTypeIdentifiers() as? [String] ?? []
-    var readableImageTypes: [String] { MacApplication.imageTypes }
+    var readableImageTypes: [String] { MacRaster.readableImageTypes }
 
     func typeIdentifier(forFileExtension fileExtension: String) -> String? {
         UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, fileExtension as CFString, nil)?.takeRetainedValue() as String?
+    }
+
+    func preferredFilenameExtension(forTypeIdentifier type: String) -> String? {
+        UTTypeCopyPreferredTagWithClass(type as CFString, kUTTagClassFilenameExtension)?.takeRetainedValue() as String?
     }
 
     func typeIdentifier(_ type: String, conformsTo parent: String) -> Bool {
@@ -311,6 +313,14 @@ final class MacApplication: PlatformApplication, PlatformInput {
     }
 
     var signingCertificateDigest: String? { MacCodeSignature.certificateDigest(of: Bundle.main.bundleURL) }
+
+    func makeAuxiliaryWindow(_ kind: PlatformAuxiliaryWindowKind, contentRect: CGRect, title: String) -> PlatformAuxiliaryWindow? {
+        MacAuxiliaryWindow.make(kind, contentRect: contentRect, title: title)
+    }
+
+    func makeTypedField(label: String, rule: PlatformTypedTextRule, changed: @escaping (String) -> Void) -> PlatformTypedField? {
+        LoomPluginConfirmationField.make(label: label, rule: rule, changed: changed)
+    }
 
     func hasWindow(named name: String) -> Bool {
         application?.windows.contains { ($0 as? PlatformNamedWindow)?.name == name } == true

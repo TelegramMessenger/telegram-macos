@@ -75,6 +75,9 @@ final class MediaDecodeHelperTests: XCTestCase {
     }
 
     func testRealPicturesAndProbesThroughTheTransport() throws {
+        let installed = Platform.current
+        Platform.install(Platform.headless())
+        defer { Platform.install(installed) }
         let client = client()
         for name in ["h264", "hevc", "h264-rotated"] {
             let url = fixtureURL("tools/tests/video-playback/fixtures/\(name).mp4"), data = try fixture(name)

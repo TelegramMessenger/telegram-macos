@@ -1,11 +1,12 @@
 import AppKit
 import IOSurface
+import PlatformMac
 import PlatformServices
 
 final class RemoteWidgetView: NSView {
     weak var owner: RemoteWidgetRenderer?
-    let content = CALayer()
-    let surfaces = CALayer()
+    let content = MacStillLayer.make()
+    let surfaces = MacStillLayer.make()
     private var tracking: NSTrackingArea?
     private var occlusionObserver: NSObjectProtocol?
     private var scrollObservers: [NSObjectProtocol] = []
@@ -19,11 +20,9 @@ final class RemoteWidgetView: NSView {
         layer?.masksToBounds = true
         content.anchorPoint = .zero
         content.contentsGravity = .resize
-        content.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "frame": NSNull()]
         layer?.addSublayer(content)
         surfaces.anchorPoint = .zero
         surfaces.masksToBounds = true
-        surfaces.actions = ["bounds": NSNull(), "position": NSNull(), "frame": NSNull(), "sublayers": NSNull()]
         surfaces.frame = bounds
         layer?.addSublayer(surfaces)
     }

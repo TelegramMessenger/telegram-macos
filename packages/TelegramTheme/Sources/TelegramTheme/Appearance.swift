@@ -187,19 +187,19 @@ private enum IconRecipe {
         warmThemeShapeMasks(.circle(.black, inset: 2), size: TelegramThemeHooks.shared.image(image).size, scale: scale)
     }
 
-    func render(_ palette: ColorPalette, role: PaletteColor?, replacement: LoomImage? = nil) -> LoomPixelImage {
+    func render(_ palette: ColorPalette, role: PaletteColor?, scale: CGFloat, replacement: LoomImage? = nil) -> LoomPixelImage {
         let hooks = TelegramThemeHooks.shared
         switch self {
         case let .asset(image, tint, flipV, flipH, zoom):
-            return (replacement ?? hooks.image(image)).precomposed((role.map { palette[$0] } ?? tint.resolve(palette))?.cgColor, flipVertical: flipV, flipHorizontal: flipH, zoom: zoom)
+            return (replacement ?? hooks.image(image)).precomposed((role.map { palette[$0] } ?? tint.resolve(palette))?.cgColor, flipVertical: flipV, flipHorizontal: flipH, scale: scale, zoom: zoom)
         case let .settings(image):
             if let replacement {
-                return replacement.precomposed((role.map { palette[$0] } ?? palette.text).cgColor, flipVertical: true)
+                return replacement.precomposed((role.map { palette[$0] } ?? palette.text).cgColor, flipVertical: true, scale: scale)
             }
-            let icon = generateSettingsIcon(hooks.image(image).precomposed(flipVertical: true))
+            let icon = generateSettingsIcon(hooks.image(image).precomposed(flipVertical: true, scale: scale), scale: scale)
             return palette.parent.isMonochrome ? monochromeIcon(icon) : icon
         case let .settingsActive(image):
-            return generateSettingsIcon(hooks.image(image).precomposed(palette.underSelectedColor.cgColor, flipVertical: true), background: palette.accentSelect)
+            return generateSettingsIcon(hooks.image(image).precomposed(palette.underSelectedColor.cgColor, flipVertical: true, scale: scale), background: palette.accentSelect, scale: scale)
         case let .profile(image):
             let mask = hooks.image(image).precomposed(palette.accentIcon.cgColor)
             return generateShapeImage(mask.backingSize, fill: .circle(palette.accent, inset: 2, cutout: mask))
@@ -583,7 +583,11 @@ public enum ThemeIconRoles {
 #if !SHARE
 public func generateBundledIcons(from palette: ColorPalette, bubbled _: Bool) -> TelegramIconsTheme {
     let roles = ThemeIconRoles.current
-    return TelegramIconsTheme { key in displayIconImage(TelegramVectorIcons.bundled { themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue]) }) }
+    return TelegramIconsTheme(scale: System.backingScale) { key, scale in
+        displayIconImage(TelegramVectorIcons.bundled {
+            themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue], scale: scale)
+        })
+    }
 }
 #endif
 
@@ -591,14 +595,16 @@ public func generateIcons(from palette: ColorPalette, bubbled _: Bool) -> Telegr
     let roles = ThemeIconRoles.current
     #if !SHARE
     if let skin = TelegramVectorIcons.skin {
-        return TelegramIconsTheme { key in
+        return TelegramIconsTheme(scale: System.backingScale) { key, scale in
             displayIconImage(TelegramVectorIcons.drawing(with: skin) {
-                themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue], replacement: skin.image(named: ThemeIconRoles.names[key.rawValue]))
+                themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue], scale: scale, replacement: skin.image(named: ThemeIconRoles.names[key.rawValue]))
             })
         }
     }
     #endif
-    return TelegramIconsTheme { displayIconImage(themeIconRecipes[$0.rawValue].render(palette, role: roles[$0.rawValue])) }
+    return TelegramIconsTheme(scale: System.backingScale) { key, scale in
+        displayIconImage(themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue], scale: scale))
+    }
 }
 
 #if !SHARE

@@ -998,22 +998,6 @@ public class PCallSession {
         player = nil
     }
     
-    public func makeIncomingVideoView(completion: @escaping (OngoingCallContextPresentationCallVideoView?) -> Void) {
-        if let ongoingContext = self.ongoingContext {
-            ongoingContext.makeIncomingVideoView(completion: completion)
-        } else {
-            completion(nil)
-        }
-    }
-    
-    public func makeOutgoingVideoView(completion: @escaping (OngoingCallContextPresentationCallVideoView?) -> Void) {
-        if let videoCapturer = self.videoCapturer {
-            videoCapturer.makeOutgoingVideoView(completion: completion)
-        } else {
-            completion(nil)
-        }
-    }
-    
     public func makeVideo(isIncoming: Bool) -> Signal<OngoingGroupCallContext.VideoFrameData, NoError>? {
         if isIncoming {
             return self.ongoingContext?.video(isIncoming: isIncoming)

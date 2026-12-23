@@ -13,6 +13,9 @@ struct ClientRegion {
         case play(ClientItem)
         case press(ClientItem)
         case todo(Int)
+        case vote(MessageId, Data)
+        case submit(MessageId)
+        case button(MessageId, ReplyMarkupButton)
     }
 
     let frame: CGRect
@@ -55,6 +58,7 @@ struct ClientRow {
     var file: ClientItem?
     var uploads: [MessageId] = []
     var tiles: [(frame: CGRect, id: MessageId)] = []
+    var actions: [(title: String, action: ClientRegion.Action)] = []
 
     func tile(at point: CGPoint) -> MessageId? {
         if let hit = tiles.first(where: { $0.frame.contains(point) }) { return hit.id }
@@ -74,11 +78,16 @@ struct ClientBubble {
     let media: ClientMedia
     let avatars: ClientAvatars
     var hidesIncomingLinks = false
+    var votes: [MessageId: ClientVote] = [:]
 
     static func color(_ peer: Peer?) -> String {
         var index = Int(abs(peer?.id.id._internalGetInt64Value() ?? 0) % 7)
         if case let .preset(color)? = peer?.nameColor { index = abs(Int(color.rawValue)) }
         return "palette.groupPeerName" + names[index % names.count]
+    }
+
+    static func quoteColor(_ author: Peer?, incoming: Bool, side: String) -> String {
+        incoming && author != nil ? color(author) : "palette.chatReplyTitle" + side
     }
 
     private func number(_ value: CGFloat) -> Value { .double(Double(value)) }
@@ -131,8 +140,9 @@ struct ClientBubble {
     func row(_ entry: MessageHistoryEntry, previous: Message?, next: Message?, album: ClientAlbum? = nil) -> ClientRow {
         let message = entry.message, incoming = message.effectivelyIncoming(account), side = incoming ? "incoming" : "outgoing"
         let grouped = incoming && labels.isGroup(message.peers[message.id.peerId]), joined = joins(album?.last.message ?? message, next)
-        let left: CGFloat = grouped ? 48 : 10, limit = max(120, min(width - left - 90, 480))
-        var regions: [ClientRegion] = [], parts: [(run: ClientRun, y: CGFloat)] = [], top: CGFloat = 9, wide: CGFloat = 0
+        let poll = message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ClientPoll($0, vote: votes[message.id] ?? ClientVote()) }
+        let left: CGFloat = grouped ? 48 : 10, limit = max(120, min(width - left - 90, poll == nil ? 480 : 290))
+        var regions: [ClientRegion] = [], parts: [(run: ClientRun, y: CGFloat)] = [], top: CGFloat = 9, wide: CGFloat = 0, chipsTop: CGFloat = 0
 
         func headline(_ run: ClientRun) {
             parts.append((run, top))
@@ -177,12 +187,13 @@ struct ClientBubble {
         let allowsLinks = !incoming || !hidesIncomingLinks
         let todo = item == nil ? ClientTodo(message) : nil
         var paragraphs = todo?.paragraphs(labels, message: message, side: side) ?? ClientParagraph.read(message, side: side, allowsLinks: allowsLinks)
-        let label = item != nil || todo != nil || call != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
+        let label = item != nil || todo != nil || poll != nil || call != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
         if let label { paragraphs.insert(ClientParagraph.media(label, message: message, side: side, allowsLinks: allowsLinks), at: 0) }
         func task(_ index: Int) -> ClientTodo.Item? {
             guard let todo, todo.items.indices.contains(index - 2) else { return nil }
             return todo.items[index - 2]
         }
+        if let poll { paragraphs = heading(poll, side: side) + paragraphs + explanation(poll, side: side) }
         let blocks = paragraphs.enumerated().map { index, part in part.measure(screen, task(index) == nil && part.kind == .plain ? limit : limit - 24) }
 
         let stamp = ClientRun(text: labels.clock(message.timestamp), size: 11, color: "palette.grayTextBubble_" + side), clock = ceil(size(stamp).width)
@@ -191,14 +202,22 @@ struct ClientBubble {
         let failed = album?.failed ?? message.flags.contains(.Failed)
         let sending = album?.sending ?? (message.flags.contains(.Unsent) || message.flags.contains(.Sending))
         let meta = clock + editWidth + (incoming ? 0 : 20), last = call.map { $0.subtitleX + size($0.subtitle).width } ?? (paragraphs.last?.kind == .plain ? CGFloat(blocks.last?.widths.last ?? 0) : limit)
-        let dateGap = call == nil ? 12 : ClientCallCard.dateGap
-        let fits = (call != nil || !paragraphs.isEmpty) && last + dateGap + meta <= limit
+        let ballot = poll.map { self.ballot($0, side: side, limit: limit, room: meta + 12) }
+        let chips = self.chips(message, side: side, limit: isPicture ? max(wide, 120) : limit), hasTail = call != nil || !paragraphs.isEmpty || chips != nil
+        let dateGap = call != nil && chips == nil ? ClientCallCard.dateGap : 12
+        let line = chips.map(\.line) ?? ballot.map(\.line) ?? last, fits = hasTail && line + dateGap + meta <= limit
+        let keyboard = ClientKeyboard.inline(message)
+        for buttons in keyboard {
+            let widest = buttons.map { ceil(size(Self.title($0.title)).width) + 28 }.max() ?? 0
+            wide = max(wide, min(CGFloat(buttons.count) * (widest + ClientKeyboard.gap) - 20, limit))
+        }
+        wide = max(wide, ballot?.width ?? 0, chips?.size.width ?? 0)
         for (index, block) in blocks.enumerated() {
             wide = max(wide, block.size.width + (task(index) == nil && paragraphs[index].kind == .plain ? 0 : 24))
         }
         if let card, paragraphs.isEmpty { wide = max(wide, card.line + 12 + meta) }
         if let call { wide = max(wide, call.textX + size(call.title).width, last) }
-        let content = ceil(max(wide, fits ? last + dateGap + meta : meta)), origin = incoming ? left : width - content - 36, x = origin + (incoming ? 16 : 10), end = x + content
+        let content = ceil(max(wide, fits ? line + dateGap + meta : meta)), origin = incoming ? left : width - content - 36, x = origin + (incoming ? 16 : 10), end = x + content
 
         var boxes: [Value] = [], texts: [Value] = [], checks: [Value] = []
         for (index, (paragraph, block)) in zip(paragraphs, blocks).enumerated() {
@@ -216,12 +235,13 @@ struct ClientBubble {
                 }
                 regions.append(ClientRegion(frame: area, action: .todo(index - 2)))
             } else if boxed {
-                let ink: Value = .string(incoming ? "palette.linkBubble_incoming" : "palette.linkBubble_outgoing"), frame = CGRect(x: x, y: top, width: content, height: height + 6)
+                let ink: Value = .string(paragraph.kind == .quote ? Self.quoteColor(message.forwardInfo.map(\.author) ?? message.author, incoming: incoming, side: "Bubble_" + side) : "palette." + (paragraph.kind == .code ? "webPreviewActivityBubble_" : "linkBubble_") + side), frame = CGRect(x: x, y: top, width: content, height: height + 6)
                 boxes.append(placed(frame, ["r": 5, "c": .string("\(ink.asString ?? "")@0.1"), "bar": placed(CGRect(x: 0, y: 0, width: 3, height: frame.height), ["c": ink])]))
             }
             texts.append(["k": .string("p\(index)"), "s": paragraph.spans(block), "x": number(x + inset), "y": number(top + ((rowHeight - height) / 2).rounded()), "f": ["block": .string("p\(index)")]])
             top += rowHeight + (index + 1 < paragraphs.count ? 4 : 0)
         }
+        var elements: [Value] = [], actions: [(title: String, action: ClientRegion.Action)] = []
         if let call {
             for (key, run, place) in [("ct", call.title, CGPoint(x: call.textX, y: 0)), ("cs", call.subtitle, CGPoint(x: call.subtitleX, y: size(call.title).height.rounded(.up) + call.lineGap))] {
                 texts.append(["k": .string(key), "s": [run.value(run.text)], "x": number(x + place.x), "y": number(callTop + place.y), "f": ["block": .string(key)]])
@@ -229,23 +249,51 @@ struct ClientBubble {
             checks += call.marks.map { placed($0.frame.offsetBy(dx: x, dy: callTop), ["n": .string($0.name)]) }
             if call.canCall { regions.append(ClientRegion(frame: CGRect(x: x, y: callTop, width: content, height: call.height), action: .call)) }
         }
+        if let poll, let ballot {
+            top += 4
+            for (index, (option, block)) in zip(poll.options, ballot.names).enumerated() {
+                let height = max(Self.option, ceil(block.1.size.height) + 14), place = CGRect(x: x, y: top, width: content, height: height), name = top + ((height - ceil(block.1.size.height)) / 2).rounded()
+                elements.append(bar(option, index: index, poll: poll, in: place, side: side))
+                if let percent = option.percent {
+                    let run = Self.percent(percent, side: side)
+                    texts.append(["k": .string("v\(index)"), "s": [run.value(run.text)], "x": number(x + Self.lead - 6 - ceil(size(run).width)), "y": number(name + 1), "f": ["block": .string("v\(index)")]])
+                }
+                texts.append(["k": .string("o\(index)"), "s": block.0.spans(block.1), "x": number(x + Self.lead), "y": number(name), "f": ["block": .string("o\(index)")]])
+                regions.append(ClientRegion(frame: place, action: .vote(message.id, option.id)))
+                actions.append((option.text, .vote(message.id, option.id)))
+                top += height
+            }
+            let footer = ballot.footer, width = ceil(size(footer).width)
+            top += 7
+            texts.append(["k": "total", "s": [footer.value(footer.text)], "x": number(x + ((content - width) / 2).rounded()), "y": number(top), "f": ["block": "total"]])
+            if poll.needsButton {
+                regions.append(ClientRegion(frame: CGRect(x: x, y: top - 6, width: content, height: 28), action: .submit(message.id)))
+                if poll.canSend { actions.append((footer.text, .submit(message.id))) }
+            }
+            top += 16
+        }
+        if let chips {
+            if call != nil || !paragraphs.isEmpty { top += 6 }
+            chipsTop = top
+            top += chips.size.height
+        }
         func tileFrame(_ tile: ChatAlbumGrid.Cell) -> CGRect { tile.layoutFrame.offsetBy(dx: x - 6, dy: itemTop) }
         func ring(_ item: ClientItem, _ place: CGRect) -> CGRect {
             let side: CGFloat = album != nil && item.kind == .video ? min(30, place.width, place.height) : 48
             return CGRect(x: place.midX - side / 2, y: place.midY - side / 2, width: side, height: side)
         }
         let pill = CGRect(x: end - meta - 8, y: top - 28, width: meta + 12, height: 18)
-        var over = isPicture && paragraphs.isEmpty
+        var over = isPicture && !hasTail
         if over, let album, let grid {
             over = !zip(album.items, grid.cells).contains { item, tile in
                 item.kind == .video && pill.intersects(ring(item, tileFrame(tile)))
             }
         }
         let metaY: CGFloat
-        if isPicture && paragraphs.isEmpty {
+        if isPicture && !hasTail {
             metaY = over ? pill.minY + 2 : top
         } else {
-            metaY = fits ? top - 13 : call == nil && paragraphs.isEmpty ? top - (item == nil ? 2 : 14) : top + 2
+            metaY = fits ? top - (chips == nil ? 13 : 15) : !hasTail ? top - (item == nil ? 2 : 14) : top + 2
         }
         let frame = CGRect(x: origin, y: 2, width: content + 26, height: over ? top - 4 : metaY + 22)
         let fill: [String: Value] = [
@@ -255,6 +303,15 @@ struct ClientBubble {
         data["boxes"] = .list(boxes)
         if !checks.isEmpty { data["marks"] = .list(checks) }
         let sent = incoming ? [] : marks(end: over ? end - 2 : end, y: metaY + 1, failed: failed, sending: sending, read: album?.last.isRead ?? entry.isRead, ink: over ? "#ffffff" : "")
+        let panel = CGRect(x: frame.minX + (incoming ? 6 : 0), y: frame.maxY + 4, width: frame.width - 6, height: ClientKeyboard.height(keyboard.count))
+        let keys = ClientKeyboard.keys(keyboard, in: panel), buttons = keys.enumerated().map { self.button($1, index: $0, of: keys) }, titles = keys.map { key -> Value in
+            let run = caption(key)
+            return [run.value(run.text)]
+        }
+        for key in keys where ClientKeyboard.works(key.button.action) {
+            regions.append(ClientRegion(frame: key.frame, action: .button(message.id, key.button)))
+            actions.append((key.title, .button(message.id, key.button)))
+        }
         var uploads: [MessageId] = [], tiles: [(frame: CGRect, id: MessageId)] = []
         if let item {
             let base = data.filter { $0.key != "boxes" }, shift: CGFloat = over ? 2 : 0
@@ -285,7 +342,7 @@ struct ClientBubble {
                 } else {
                     cells = [picture(item, CGRect(x: x - 6, y: itemTop, width: max(item.size.width, content + 12), height: item.size.height))]
                 }
-                data.merge(["vm": true, "bd": .record(LoomRecord(base)), "cells": .list(cells), "parts": .list(texts), "plates": [], "timers": []]) { $1 }
+                data.merge(["vm": true, "bd": .record(LoomRecord(base)), "cells": .list(cells), "parts": .list(texts), "plates": [], "timers": [], "mk": .list(buttons), "mkt": .list(titles)]) { $1 }
                 if over { data["pill"] = placed(pill, ["r": 9, "blur": true]) }
             } else {
                 let place = CGRect(x: x, y: itemTop, width: card == nil ? item.size.width : content, height: 40)
@@ -294,10 +351,12 @@ struct ClientBubble {
                     texts.append(["k": "fn", "s": [card.name.value(card.name.text)], "x": number(frame.minX), "y": number(frame.minY)])
                     if !item.isUploading { regions.append(ClientRegion(frame: frame, action: .press(item))) }
                 }
-                data.merge(["bubble": .record(LoomRecord(base)), "audio": audio(item, card, place, row: Int(message.stableId), incoming: incoming), "texts": .list(texts), "media": []]) { $1 }
+                data.merge(["bubble": .record(LoomRecord(base)), "audio": audio(item, card, place, row: Int(message.stableId), incoming: incoming, keys: buttons, titles: titles), "texts": .list(texts), "media": []]) { $1 }
             }
         } else {
             data.merge(["blocks": .list(texts), "dx": number(end - meta + editWidth), "dy": number(metaY - stamp.rise(screen)), "time": [stamp.value(stamp.text)]]) { $1 }
+            elements += buttons
+            if !elements.isEmpty { data.merge(["x5": .list(elements), "x5t": .list(titles)]) { $1 } }
             if edited { data.merge(["edit": [edit.value(edit.text)], "ex": number(end - meta), "ey": number(metaY - edit.rise(screen))]) { $1 } }
             for (index, (name, frame)) in sent.enumerated() {
                 let key = index == 0 ? "state" : "read", short = index == 0 ? "s" : "r"
@@ -307,14 +366,134 @@ struct ClientBubble {
         }
         if let reply {
             let place = CGRect(x: x, y: replyTop, width: content, height: 38)
-            data["reply"] = panel(reply, place, &regions)
+            data["reply"] = self.panel(reply, place, &regions)
         }
         var chrome: [String: Value] = [:]
         if !parts.isEmpty { chrome["parts"] = .list(parts.map { ["x": number(x), "y": number($0.y), "s": [$0.run.value($0.run.text)]] }) }
         if grouped, !joined { portrait(message, bottom: frame.maxY, &chrome, &regions) }
         if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
+        if let chips { data["reactions"] = chips.placed(CGPoint(x: x, y: chipsTop)) }
         return ClientRow(key: Int(album?.first.message.stableId ?? message.stableId), data: .record(LoomRecord(data)),
-                         height: frame.maxY + (joined ? 0 : Self.gap - 2) + 1, regions: regions, todo: todo, file: card == nil ? nil : item, uploads: uploads, tiles: tiles)
+                         height: (keys.isEmpty ? frame.maxY : panel.maxY) + (joined ? 0 : Self.gap - 2) + 1, regions: regions, todo: todo, file: card == nil ? nil : item, uploads: uploads, tiles: tiles, actions: actions)
+    }
+
+    private static let option: CGFloat = 40, lead: CGFloat = 36
+
+    private struct Ballot {
+        let names: [(ClientParagraph, TextBlock)]
+        let footer: ClientRun
+        let line: CGFloat
+        let width: CGFloat
+    }
+
+    private static func percent(_ value: Int, side: String) -> ClientRun { ClientRun(text: "\(value)%", size: 12, weight: "medium", color: "palette.textBubble_" + side) }
+
+    private func heading(_ poll: ClientPoll, side: String) -> [ClientParagraph] {
+        let question = ClientParagraph.read(poll.source.text, poll.source.textEntities, side: side).map { paragraph in
+            ClientParagraph(kind: paragraph.kind, runs: paragraph.runs.map { run in
+                var run = run
+                if run.weight == "regular" { run.weight = "medium" }
+                return run
+            })
+        }
+        return question + [ClientParagraph(runs: [ClientRun(text: labels.text(poll.kindKey), size: 12, color: "palette.grayTextBubble_" + side)])]
+    }
+
+    private func explanation(_ poll: ClientPoll, side: String) -> [ClientParagraph] {
+        guard let solution = poll.solution else { return [] }
+        let title = ClientRun(text: labels.text("ChatPoll.Explanation") + "\n", weight: "medium", color: "palette.linkBubble_" + side)
+        return [ClientParagraph(kind: .quote, runs: [title] + ClientParagraph.read(solution.text, solution.entities, side: side).flatMap(\.runs))]
+    }
+
+    private func ballot(_ poll: ClientPoll, side: String, limit: CGFloat, room: CGFloat) -> Ballot {
+        let names = poll.options.map { option -> (ClientParagraph, TextBlock) in
+            let name = ClientParagraph(runs: ClientParagraph.read(option.text, option.entities, side: side).flatMap(\.runs))
+            return (name, name.measure(screen, limit - Self.lead))
+        }
+        let footer = poll.needsButton ? ClientRun(text: labels.text("Chat.Poll.SubmitVote"), weight: "medium", color: poll.canSend ? "palette.linkBubble_" + side : "palette.grayTextBubble_" + side)
+            : ClientRun(text: labels.votes(poll), size: 12, color: "palette.grayTextBubble_" + side)
+        let width = ceil(size(footer).width), whole = max(names.map { ceil($0.1.size.width) + Self.lead }.max() ?? 0, 220, min(limit, width + room * 2))
+        return Ballot(names: names, footer: footer, line: width + room * 2 <= limit ? width + room - 12 : limit, width: whole)
+    }
+
+    private func bar(_ option: ClientPoll.Option, index: Int, poll: ClientPoll, in place: CGRect, side: String) -> Value {
+        let accent = "palette.webPreviewActivityBubble_" + side, gray = "palette.grayTextBubble_" + side, showsResult = option.percent != nil, thick: CGFloat = 5
+        let ink = option.mark == .incorrect ? "palette.redBubble_" + side : option.mark == .correct ? "palette.greenBubble_" + side : accent
+        let wide = place.width - Self.lead, line = place.maxY - thick, isBusy = poll.vote.isSending && option.isPicked
+        let selection = option.isPicked || option.mark == .chosen ? "client.poll.\(poll.isMultiple ? "checked" : "chosen").\(side)" : "theme:\(poll.isMultiple ? "client.poll.unchecked:\(gray):0.35" : "Icon_SelectionUncheck:\(gray):0.3")"
+        return .record(LoomRecord([
+            "k": "pollOption", "i": .string("option\(index)"), "s": showsResult ? 1 : 0,
+            "bc": .string(gray + "@0.2"), "bw": number(wide), "bh": 1, "bx": number(place.minX + Self.lead), "by": number(place.maxY - 1),
+            "tc": .string(ink + "@0.15"), "tw": number(wide), "th": number(thick), "tx": number(place.minX + Self.lead), "ty": number(line),
+            "fc": .string(ink), "fw": number(showsResult ? max(thick, wide * min(option.share, 1)) : 0),
+            "pn": .string("client.poll.\((option.mark ?? .chosen).rawValue).\(side)"), "sc": 1, "pa": showsResult && option.mark != nil ? 1 : 0, "px": number(place.minX + Self.lead - 18), "py": number(line + thick / 2 - 6),
+            "qn": "", "qx": 0, "qy": 0, "nc": isBusy ? .string(accent) : .null, "nx": number(place.minX), "ny": number(place.midY - 9),
+            "sn": .string(selection), "sw": 18, "sh": 18, "sa": showsResult || isBusy ? 0 : 1, "sx": number(place.minX), "sy": number(place.midY - 9),
+        ]))
+    }
+
+    private struct Chips {
+        var items: [(frame: CGRect, fields: [String: Value])] = []
+        var size = CGSize.zero
+        var line: CGFloat = 0
+
+        func placed(_ origin: CGPoint) -> Value {
+            .list(items.map { frame, fields in
+                .record(LoomRecord(fields.merging(["x": .double(Double(origin.x + frame.minX)), "y": .double(Double(origin.y + frame.minY)), "w": .double(Double(frame.width)), "h": .double(Double(frame.height))]) { $1 }))
+            })
+        }
+    }
+
+    private func chips(_ message: Message, side: String, limit: CGFloat, over: Bool = false) -> Chips? {
+        guard let attribute = message.effectiveReactionsAttribute(isTags: message.areReactionsTags(accountPeerId: account)), !attribute.reactions.isEmpty else { return nil }
+        let named = attribute.canViewList && attribute.recentPeers.count <= 3 && attribute.reactions.reduce(0) { $0 + Int($1.count) } == attribute.recentPeers.count
+        var made = Chips(), x: CGFloat = 0, y: CGFloat = 0
+        for reaction in ClientReactions.ordered(attribute.reactions) {
+            let peers = attribute.recentPeers.filter { $0.value == reaction.value }.compactMap { message.peers[$0.peerId] }, faces = named && peers.count == Int(reaction.count)
+            let isStars = reaction.value == .stars, text = faces ? "" : labels.brief(Int(reaction.count)), run = ClientRun(text: text, color: ""), wide = faces ? CGFloat(peers.count * 12 + 9) : ceil(size(run).width) + 10
+            let frame = CGRect(x: 0, y: 0, width: min(limit, 31 + wide), height: 26)
+            if x > 0, x + frame.width > limit { (x, y) = (0, y + 31) }
+            let outgoing = side == "outgoing" && !over, tint = isStars ? "#ffac04" : outgoing ? "palette.grayTextBubble_outgoing" : "palette.accent"
+            var fields: [String: Value] = [
+                "id": .string(ClientReactions.id(reaction.value)), "ix": 10, "iw": 16, "inner": 5, "text": .string(text), "count": .int(Int(reaction.count)), "total": .int(Int(reaction.count)), "textHeight": number(ceil(size(run).height)),
+                "peerNames": .list(peers.map { .string(labels.person($0)) }), "selected": .bool(reaction.isSelected), "selection": .string(isStars ? "#e78a00" : tint), "bg": .string(tint + (isStars ? "33" : "@0.15")), "ov": .bool(over), "stars": .bool(isStars),
+                "fg": .string(reaction.isSelected ? isStars ? "#ffffff" : outgoing ? "palette.bubbleBackground_outgoing" : "accentText" : isStars ? "#e78a00" : tint),
+            ]
+            fields["emoji"] = .string(ClientReactions.glyph(reaction.value))
+            if case let .builtin(emoji) = reaction.value { fields["alt"] = .string(emoji) }
+            if case let .custom(id) = reaction.value {
+                media.custom(id, message)
+                fields["emoji"] = .string(String(id))
+            }
+            if faces {
+                fields["avatars"] = .list(peers.enumerated().map { ["id": .string(avatars.name($1)), "index": .int($0), "overlap": .bool($0 + 1 < peers.count)] })
+                fields["avatarSize"] = 20
+            }
+            made.items.append((frame.offsetBy(dx: x, dy: y), fields))
+            x += frame.width + 5
+            made.line = x - 5
+            made.size = CGSize(width: max(made.size.width, made.line), height: y + 26)
+        }
+        return made
+    }
+
+    private static func title(_ text: String) -> ClientRun { ClientRun(text: text, size: 12, weight: "semibold", color: "emptyChatServiceText") }
+
+    private func caption(_ key: ClientKeyboard.Key) -> ClientRun {
+        var run = shortened(Self.title(key.title), key.frame.width - 12)
+        if ClientKeyboard.fill(key.button) != nil { run.color = "#ffffff" }
+        if !ClientKeyboard.works(key.button.action) { run.color += "@0.5" }
+        return run
+    }
+
+    private func button(_ key: ClientKeyboard.Key, index: Int, of keys: [ClientKeyboard.Key]) -> Value {
+        let text = size(caption(key)), isLast = key.row == keys.last?.row, isTail = index + 1 == keys.count
+        var fields: [String: Value] = [
+            "k": "markupButton", "i": .string("key\(key.row).\(key.column)"), "c": .string(ClientKeyboard.fill(key.button).map { $0 + "@0.8" } ?? "emptyChatService"), "u": true, "tl": 4, "tr": 4, "bl": isLast && key.column == 0 ? 12 : 4, "br": isTail ? 12 : 4,
+            "textIndex": .int(index), "tx": number(((key.frame.width - text.width) / 2).rounded()), "ty": number(((key.frame.height - text.height) / 2).rounded()),
+        ]
+        if let icon = ClientKeyboard.icon(key.button.action) { fields.merge(["icon": .string("theme:\(icon):emptyChatServiceText"), "iw": 8, "ih": 8]) { $1 } }
+        return placed(key.frame, fields)
     }
 
     private func portrait(_ message: Message, bottom: CGFloat, _ chrome: inout [String: Value], _ regions: inout [ClientRegion]) {
@@ -325,7 +504,8 @@ struct ClientBubble {
     }
 
     private func marks(end: CGFloat, y: CGFloat, failed: Bool, sending: Bool, read: Bool, ink: String) -> [(String, CGRect)] {
-        func mark(_ name: String, _ x: CGFloat) -> (String, CGRect) { ("theme:\(name)" + (failed ? "" : ink.isEmpty ? ":white" : ":" + ink), CGRect(x: x, y: y, width: 12, height: 12)) }
+        let ink = ink.isEmpty ? "palette." + (sending ? "grayIconBubble_outgoing" : "accentIconBubble_outgoing") : ink
+        func mark(_ name: String, _ x: CGFloat) -> (String, CGRect) { ("theme:\(name)" + (failed ? "" : ":" + ink), CGRect(x: x, y: y, width: 12, height: 12)) }
         let state = mark(failed ? "Icon_MessageSentFailed" : sending ? "Icon_ChatStateSending" : "Icon_MessageCheckMark1", end - (failed || sending ? 13 : 16))
         return !failed && !sending && read ? [state, mark("Icon_MessageCheckmark2", end - 11)] : [state]
     }
@@ -388,11 +568,11 @@ struct ClientBubble {
         return result
     }
 
-    private func audio(_ item: ClientItem, _ card: Card?, _ place: CGRect, row: Int, incoming: Bool) -> Value {
+    private func audio(_ item: ClientItem, _ card: Card?, _ place: CGRect, row: Int, incoming: Bool, keys: [Value], titles: [Value]) -> Value {
         let accent = incoming ? "palette.fileActivityBackgroundBubble_incoming" : "palette.fileActivityBackgroundBubble_outgoing", side = incoming ? "incoming" : "outgoing", wave = place.width - 50
         let gray = "palette.grayTextBubble_" + side, id = String(row)
         var fields: [String: Value] = ["id": .string(id), "g": .string(id), "cx": number(place.minX), "cy": number(place.minY), "cw": number(place.width), "ch": 40, "bs": 40, "dx": 50, "bg": .string(screen.hex(accent)),
-                                       "fg": .string(screen.hex("palette.fileActivityForegroundBubble_" + side)), "cut": false, "l": live(item)]
+                                       "fg": .string(screen.hex("palette.fileActivityForegroundBubble_" + side)), "cut": false, "l": live(item), "mk": .list(keys), "mkt": .list(titles)]
         if item.kind == .music {
             fields.merge(["kind": "music", "ph": .string(ClientMedia.button + item.key), "mn": [ClientRun(text: item.title, weight: "medium", color: "palette.textBubble_" + side).value(item.title)], "nx": 50, "ny": 4, "dy": 22,
                           "du": [ClientRun(text: item.performer, size: 12, color: gray).value(item.performer.isEmpty ? labels.length(item.duration) : item.performer)]]) { $1 }
@@ -401,7 +581,7 @@ struct ClientBubble {
             fields.merge(["kind": "file", "thumb": false, "top": 0, "ax": 50, "ay": 20, "fd": spans(card.download), "ff": spans(card.reveal), "gc": .string(screen.hex(gray))]) { $1 }
         } else {
             let peaks = ClientItem.peaks(item.waveform)
-            fields.merge(["kind": "voice", "wx": 50, "wy": 5, "ww": number(wave), "wh": 12, "wp": peaks.isEmpty ? .null : .list(peaks.map { .int($0) }), "wm": .int(peaks.max() ?? 1), "gc": .string(screen.hex(gray)), "wfc": .string(screen.hex(accent)),
+            fields.merge(["kind": "voice", "wx": 50, "wy": 5, "ww": number(wave), "wh": 12, "wp": peaks.isEmpty ? .null : .list(peaks.map { .int($0) }), "wm": .int(peaks.max() ?? 1), "gc": .string(screen.hex(gray)), "wfc": .string(screen.hex("palette.waveformForegroundBubble_" + side)), "wbc": .string(screen.hex("palette.waveformBackgroundBubble_" + side)),
                           "du": [ClientRun(text: labels.length(item.duration), color: gray).value(labels.length(item.duration))], "dy": 21, "play": "client.play", "pause": "client.pause"]) { $1 }
         }
         return .record(LoomRecord(fields))
@@ -436,8 +616,8 @@ struct ClientBubble {
     private func floating(_ entry: MessageHistoryEntry, _ item: ClientItem, left: CGFloat, avatar: Bool, bottom: CGFloat, reply: Reply?, replyWidth: CGFloat) -> ClientRow {
         let message = entry.message, incoming = message.effectivelyIncoming(account), stamp = ClientRun(text: labels.clock(message.timestamp), size: 11, color: "#ffffff")
         let place = CGRect(x: incoming ? left + 6 : width - item.size.width - 16, y: reply == nil ? 4 : 48, width: item.size.width, height: item.size.height), clock = ceil(size(stamp).width), wide = clock + 12 + (incoming ? 0 : 20)
-        let pill = CGRect(x: incoming ? place.maxX + 4 : place.minX - wide - 4, y: place.maxY - 18, width: wide, height: 18), end = pill.maxX - 5
-        let sent = incoming ? [] : marks(end: end, y: pill.minY + 3, failed: message.flags.contains(.Failed), sending: message.flags.contains(.Unsent) || message.flags.contains(.Sending), read: entry.isRead, ink: "#ffffff")
+        let pill = CGRect(x: incoming ? place.maxX + 4 : place.minX - wide - 4, y: place.maxY - 18, width: wide, height: 18), edge = pill.maxX - 5
+        let sent = incoming ? [] : marks(end: edge, y: pill.minY + 3, failed: message.flags.contains(.Failed), sending: message.flags.contains(.Unsent) || message.flags.contains(.Sending), read: entry.isRead, ink: "#ffffff")
         var regions: [ClientRegion] = [], chrome: [String: Value] = [:], data: [String: Value]
         if avatar { portrait(message, bottom: place.maxY, &chrome, &regions) }
         if item.kind == .round {
@@ -454,11 +634,16 @@ struct ClientBubble {
         if let reply {
             let span = min(max(replyWidth, place.width), max(16, width - left - 22))
             let frame = CGRect(x: incoming ? place.minX : place.maxX - span, y: 4, width: span, height: 38)
-            let plate = screen.hex(incoming ? "palette.bubbleBackground_incoming" : "palette.bubbleBackground_outgoing")
+            let plate = screen.hex("palette.bubbleBackground_incoming")
             data["reply"] = panel(reply, frame, &regions, plate: plate)
         }
         if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
-        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: place.maxY + bottom, regions: regions)
+        var end = place.maxY
+        if let chips = chips(message, side: incoming ? "incoming" : "outgoing", limit: max(place.width, 200), over: true) {
+            data["reactions"] = chips.placed(CGPoint(x: incoming ? place.minX : place.maxX - chips.size.width, y: place.maxY + 5))
+            end += 5 + chips.size.height
+        }
+        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: end + bottom, regions: regions)
     }
 
     private struct Reply {
@@ -470,10 +655,11 @@ struct ClientBubble {
 
     private func replied(_ message: Message, incoming: Bool) -> Reply? {
         guard let reply = message.attributes.lazy.compactMap({ $0 as? ReplyMessageAttribute }).first, reply.messageId != reply.threadMessageId || message.associatedMessages[reply.messageId]?.author != nil else { return nil }
-        let source = message.associatedMessages[reply.messageId], ink = incoming ? Self.color(source?.author) : "palette.linkBubble_outgoing"
+        let side = media.item(message)?.isFloating == true ? "" : incoming ? "Bubble_incoming" : "Bubble_outgoing"
+        let source = message.associatedMessages[reply.messageId], ink = Self.quoteColor(source?.author, incoming: incoming, side: side)
         let text = reply.quote.flatMap { $0.text.isEmpty ? nil : labels.veiled($0.text, $0.entities) } ?? source.map(labels.preview) ?? labels.text("Messages.DeletedMessage")
         return Reply(id: reply.messageId, title: ClientRun(text: labels.person(source?.author), weight: "medium", color: ink),
-                     excerpt: ClientRun(text: text.replacingOccurrences(of: "\n", with: " "), color: incoming ? "palette.textBubble_incoming" : "palette.textBubble_outgoing"), ink: ink)
+                     excerpt: ClientRun(text: text.replacingOccurrences(of: "\n", with: " "), color: "palette.chatReplyTextEnabled" + side), ink: ink)
     }
 
     private func panel(_ reply: Reply, _ frame: CGRect, _ regions: inout [ClientRegion], plate: String? = nil) -> Value {

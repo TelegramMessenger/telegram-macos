@@ -43,7 +43,6 @@ final class StoryInputComposer {
         }
     }
     private var inputStateDidUpdate: ((StoryInputState) -> Void)?
-    private var inputContextSize: NSSize?
     private var sendAsHost: StorySendAs?
     private(set) var sendAsHolder: StoryHostedView<LoomView>?
 
@@ -68,6 +67,7 @@ final class StoryInputComposer {
         bar.view.addSubview(contextContainer)
         contextContainer.addSubview(contextRelative)
         contextContainer.isHidden = isLive
+        contextContainer.isEventLess = true
     }
 
     deinit {
@@ -118,13 +118,7 @@ final class StoryInputComposer {
         guard !isLive else {
             return
         }
-        chatSession.updateInputContext(in: contextContainer, relativeView: contextRelative, animated: animated, updatedSize: { [weak self] size, animated in
-            self?.inputContextSize = size
-            self?.updateInputState(animated: animated)
-        }, onDisappear: { [weak self] in
-            self?.inputContextSize = nil
-            self?.updateInputState(animated: animated)
-        })
+        chatSession.updateInputContext(in: contextContainer, relativeView: contextRelative, animated: animated)
     }
 
     private func enterPressed(_ event: PlatformInputEvent) -> Bool {
@@ -243,7 +237,7 @@ final class StoryInputComposer {
               let width = plan["fieldWidth"]?.asDouble else { return }
         configure(wide: plan["wide"]?.isTruthy == true, editable: plan["editable"]?.isTruthy == true)
         let measurement: [Value] = [facts, .double(field.measuredHeight(width: width)), .bool(field.isSingleLine),
-            .double(field.textView.min_height), .double(field.textView.max_height), inputContextSize.map { .double($0.height) } ?? .null]
+            .double(field.textView.min_height), .double(field.textView.max_height)]
         guard case let .record(layout)? = bar.composerPlan("finishField", result: "composerLayout", measurement),
               let host = StoryStagePlacement.rect(layout["host"]), let active = StoryStagePlacement.rect(layout["bar"]),
               let height = layout["textHeight"]?.asDouble, let value = layout["value"] else { return }

@@ -18,6 +18,10 @@ public struct PlatformMapSnapshotRequest: Equatable {
         self.span = span
         self.size = size
     }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.latitude == rhs.latitude && lhs.longitude == rhs.longitude && lhs.span == rhs.span && NSEqualSizes(lhs.size, rhs.size)
+    }
 }
 
 public protocol PlatformMapSnapshots: AnyObject {

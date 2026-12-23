@@ -42,13 +42,8 @@ extension ClientSample {
     }
 
     private static func matches(_ location: SearchMessagesLocation, _ message: Message) -> Bool {
-        func fits(_ tags: MessageTags?, _ first: Int32?, _ last: Int32?) -> Bool {
-            message.tags.isSuperset(of: tags ?? []) && message.timestamp >= first ?? 0 && message.timestamp <= last ?? .max
-        }
         switch location {
-        case let .peer(_, sender, tags, _, _, first, last): return (sender == nil || message.author?.id == sender) && fits(tags, first, last)
-        case let .general(_, _, tags, first, last, _, _): return fits(tags, first, last)
-        case let .sentMedia(tags): return fits(tags, nil, nil)
+        case let .peer(_, _, tags, _, _, _, _), let .general(_, _, tags, _, _, _, _), let .sentMedia(tags): return message.tags.isSuperset(of: tags ?? [])
         }
     }
 }

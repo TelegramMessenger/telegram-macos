@@ -65,7 +65,7 @@ extension ChatHistoryMediaModeTests {
     func testUnsupportedWarningUsesTheSameHitFrameAfterArtworkRefusal() throws {
         applyMacEnglishStrings()
         try cardContext { _, peer, interaction in
-            var mounted: ChatLoomHistoryServiceMount?
+            var mounted: ChatUnsupportedPreviewMount?
             let width: CGFloat = 420
             for flags: MessageFlags in [[.Incoming], []] {
                 let message = makeChatTestMessage(stableId: 81, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 81), timestamp: 1, flags: flags, author: peer, media: [TelegramMediaUnsupported()])
@@ -75,7 +75,7 @@ extension ChatHistoryMediaModeTests {
                 _ = item.makeSize(width, oldWidth: width)
                 XCTAssertTrue(measured === item.layout)
                 let frame = CGRect(x: 0, y: 0, width: width, height: item.height)
-                if let mounted { XCTAssertTrue(mounted.bind(item, in: frame, animated: false)) } else { mounted = try XCTUnwrap(ChatLoomHistoryServiceMount(item: item, frame: frame)) }
+                if let mounted { XCTAssertTrue(mounted.bind(item, in: frame, animated: false)) } else { mounted = try XCTUnwrap(ChatUnsupportedPreviewMount(item: item, frame: frame)) }
                 let view = try XCTUnwrap(mounted?.view), warning = try XCTUnwrap(view.element(id: "unsupported-warning")), update = try XCTUnwrap(view.element(id: "unsupported-update")), row = try XCTUnwrap(view.element(id: "unsupported-row"))
                 XCTAssertTrue(view.rect(of: warning) == item.cardFrame && view.rect(of: update) == item.layout.pillRect(in: item.cardFrame) && row.style.accessibilityValue == .string(item.layout.subtitle) && view.elements(where: { $0.kind == .media }).isEmpty && row.style.onTap == nil && update.style.onTap != nil)
             }

@@ -109,14 +109,7 @@ private func presentCallScreen(_ session: PCallSession, source: CallWindowSource
             session?.acceptCallSession()
         },
         video: { [weak session] isIncoming in
-            session?.makeVideo(isIncoming: isIncoming).map { MetalVideoMakeSource(videoStreamSignal: $0) }
-        },
-        nativeVideo: { [weak session] isIncoming, completion in
-            guard let session, isNativeCallVideoRenderingAvailable else { completion(nil); return }
-            let deliver: (OngoingCallContextPresentationCallVideoView?) -> Void = { video in
-                Queue.mainQueue().async { completion(video.flatMap { NativeCallVideo(video: $0) }) }
-            }
-            if isIncoming { session.makeIncomingVideoView(completion: deliver) } else { session.makeOutgoingVideoView(completion: deliver) }
+            session?.makeVideo(isIncoming: isIncoming).map(CallVideoPictures.init(frames:))
         },
         audioLevel: { [weak session] in session?.audioLevel ?? .single(0) },
         openSettings: { [weak session] window in

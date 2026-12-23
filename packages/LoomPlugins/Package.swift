@@ -22,8 +22,7 @@ let package = Package(
     targets: [
         .target(name: "LoomPlugins", dependencies: [
             .product(name: "ContentDigest", package: "BoundedInflate"),
-            .product(name: "IsolatedXPC", package: "PlatformMac"),
-            .product(name: "PlatformMac", package: "PlatformMac"),
+            .product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "Loom3D", package: "Loom"),
@@ -56,6 +55,7 @@ let package = Package(
             .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
             .product(name: "LoomCMSHelperServer", package: "LoomCompilerXPC"),
             .product(name: "LoomCMSVerifierServer", package: "Loom"),
+            .product(name: "PlatformMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomAssetServer", package: "Loom"),
             .product(name: "LoomAssetWire", package: "Loom"),

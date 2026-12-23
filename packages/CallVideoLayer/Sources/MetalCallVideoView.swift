@@ -1,4 +1,3 @@
-import QuartzCore
 import PlatformMac
 import LoomCore
 import FoundationUtils
@@ -6,7 +5,7 @@ import LoomUI
 import MetalEngine
 import SwiftSignalKit
 
-public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
+public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer, LoomLayerProvider {
     private let root = SimpleLayer()
     private let videoLayer = PrivateCallVideoLayer()
     private var layout: CallVideoRenderLayout?
@@ -17,7 +16,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
         didSet { if oldValue != isCovered { visibilityChanged() } }
     }
 
-    public var layer: CALayer { root }
+    public var nativeContent: LoomHostLayer { root }
 
     public var video: VideoSource? {
         didSet {
@@ -66,9 +65,9 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
         isCovered = element.style.value > 0
     }
 
-    public func setGravity(_ gravity: CALayerContentsGravity) {
-        videoLayer.contentsGravity = gravity
-        root.contentsGravity = gravity
+    public func setGravity(fills: Bool) {
+        videoLayer.contentsGravity = fills ? .resizeAspectFill : .resizeAspect
+        root.contentsGravity = videoLayer.contentsGravity
         updateBlurVisibility()
     }
 

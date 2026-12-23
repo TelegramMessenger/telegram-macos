@@ -46,8 +46,18 @@ public final class ProcessIsolatedBackend: IsolatedBackend {
     }
 }
 
+extension isolated_process {
+    static let transferBytes = 256 << 10
+
+    func write(_ frame: Data) -> Bool {
+        stride(from: 0, to: frame.count, by: Self.transferBytes).allSatisfy { start in
+            let part = Array(frame.dropFirst(start).prefix(Self.transferBytes))
+            return isolated_process_write(self, part, Int64(part.count)) == 0
+        }
+    }
+}
+
 private final class ProcessIsolatedLink: IsolatedConnection {
-    private static let readBytes = 64 << 10
     private let cpuSeconds: Int32
     private let writer = DispatchQueue(label: "org.telegram.IsolatedProcess.writer", qos: .userInitiated)
     private let lock = NSLock()
@@ -91,7 +101,7 @@ private final class ProcessIsolatedLink: IsolatedConnection {
     }
 
     private func relay(_ process: isolated_process) {
-        var buffer = [UInt8](repeating: 0, count: Self.readBytes), isContained = false
+        var buffer = [UInt8](repeating: 0, count: isolated_process.transferBytes), isContained = false
         while true {
             let count = Int(isolated_process_read(process, &buffer, Int64(buffer.count)))
             guard count > 0 else { return }
@@ -105,7 +115,7 @@ private final class ProcessIsolatedLink: IsolatedConnection {
         writer.async { [self] in
             guard let process = lock.withLock({ self.process }) else { return }
             cpuLimit = isolated_process_allow_cpu(process, cpuSeconds)
-            if isolated_process_write(process, Array(frame), Int64(frame.count)) != 0 { stop() }
+            if !process.write(frame) { stop() }
         }
     }
 

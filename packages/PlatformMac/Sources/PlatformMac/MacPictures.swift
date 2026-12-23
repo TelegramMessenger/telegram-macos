@@ -2,6 +2,12 @@ import AVFoundation
 import CoreImage
 import PlatformServices
 
+public extension PlatformPicture {
+    func transformed(by transform: CGAffineTransform) -> PlatformPicture {
+        transformed(by: AffineTransform(m11: transform.a, m12: transform.b, m21: transform.c, m22: transform.d, tX: transform.tx, tY: transform.ty))
+    }
+}
+
 private final class MacPicture: PlatformPicture {
     let image: CIImage
     var extent: CGRect { image.extent }

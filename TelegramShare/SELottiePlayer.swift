@@ -8,7 +8,7 @@ import Accelerate
 import LottieRenderXPC
 import AppKit
 
-protocol SE_LottieRendererBridge: NSObject {
+protocol SE_LottieRendererBridge: AnyObject {
     var hasTerminalFailure: Bool { get }
     func renderFrameIfPossible(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32) -> Bool
     func startFrame() -> Int32

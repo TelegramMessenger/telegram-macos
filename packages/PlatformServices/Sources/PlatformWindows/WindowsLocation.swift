@@ -97,94 +97,118 @@ public final class WindowsLocation: PlatformLocation {
     }
 }
 
-private final class WindowsLocationRequest {
-    typealias Completion = (Result<PlatformLocationFix, PlatformLocationError>) -> Void
-
-    private let host: WindowsLocationHost
-    private let query: WindowsLocationQuery
-    private let schedule: WindowsLocation.Schedule
+final class WindowsPendingRequest<Value>: PlatformObservation {
     private let onMain: (@escaping () -> Void) -> Void
     private let lock = NSLock()
-    private var completion: Completion?
-    private var isFinished = false
-    private var accessAnswered = false
-    private var observations: [PlatformObservation] = []
+    private var completion: ((Value) -> Void)?
+    private var observations: [PlatformObservation]? = []
 
-    init(host: WindowsLocationHost, query: WindowsLocationQuery, schedule: @escaping WindowsLocation.Schedule, onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping Completion) {
-        self.host = host
-        self.query = query
-        self.schedule = schedule
+    init(onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Value) -> Void) {
         self.onMain = onMain
         self.completion = completion
     }
 
-    func start() {
-        guard lock.withLock({ !isFinished }) else { return }
-        host.requestAccess { [weak self] in self?.answered($0) }
+    deinit {
+        cancel()
+    }
+
+    var isActive: Bool {
+        lock.withLock { observations != nil }
+    }
+
+    @discardableResult
+    func keep(_ observation: PlatformObservation) -> Bool {
+        let active: Bool = lock.withLock {
+            observations?.append(observation)
+            return observations != nil
+        }
+        if !active {
+            observation.cancel()
+        }
+        return active
     }
 
     func cancel() {
-        end()
+        _ = end()
         _ = takeCompletion()
     }
 
-    private func answered(_ status: Int32) {
-        let isFirst = lock.withLock {
-            defer { accessAnswered = true }
-            return !isFinished && !accessAnswered
-        }
-        guard isFirst else { return }
-        switch WindowsLocationAccess(rawValue: status) {
-        case .allowed:
-            keep(schedule(query.timeout) { [weak self] in self?.finish(.failure(.unavailable)) })
-            guard lock.withLock({ !isFinished }) else { return }
-            keep(host.requestReading(query) { [weak self] in self?.received($0) })
-        case .denied: finish(.failure(refusal()))
-        case .unspecified, nil: finish(.failure(.unavailable))
-        }
-    }
-
-    private func received(_ reply: WindowsLocationReply) {
-        switch reply {
-        case let .reading(reading): finish(reading.fix(receivedAt: Date()).map(Result.success) ?? .failure(.unavailable))
-        case .failed(code: WindowsLocation.accessDenied): finish(.failure(refusal()))
-        case .failed: finish(.failure(.unavailable))
-        }
-    }
-
-    private func refusal() -> PlatformLocationError {
-        host.capabilityAccess() == WindowsCapabilityAccess.deniedBySystem.rawValue ? .restricted : .denied
-    }
-
-    private func keep(_ observation: PlatformObservation) {
-        let isOpen: Bool = lock.withLock {
-            if !isFinished { observations.append(observation) }
-            return !isFinished
-        }
-        if !isOpen { observation.cancel() }
-    }
-
-    private func finish(_ result: Result<PlatformLocationFix, PlatformLocationError>) {
+    func finish(_ value: Value) {
         guard end() else { return }
-        onMain { [self] in takeCompletion()?(result) }
+        onMain { [weak self] in
+            self?.takeCompletion()?(value)
+        }
     }
 
-    private func takeCompletion() -> Completion? {
+    private func takeCompletion() -> ((Value) -> Void)? {
         lock.withLock {
             defer { completion = nil }
             return completion
         }
     }
 
-    @discardableResult
     private func end() -> Bool {
         let ended: [PlatformObservation]? = lock.withLock {
-            guard !isFinished else { return nil }
-            isFinished = true
-            defer { observations = [] }
+            defer { observations = nil }
             return observations
         }
-        ended?.forEach { $0.cancel() }
-        return ended != nil
+        guard let ended else { return false }
+        ended.forEach { $0.cancel() }
+        return true
+    }
+}
+
+private final class WindowsLocationRequest {
+    typealias Completion = (Result<PlatformLocationFix, PlatformLocationError>) -> Void
+
+    private let host: WindowsLocationHost
+    private let query: WindowsLocationQuery
+    private let schedule: WindowsLocation.Schedule
+    private let pending: WindowsPendingRequest<Result<PlatformLocationFix, PlatformLocationError>>
+    private let lock = NSLock()
+    private var accessAnswered = false
+
+    init(host: WindowsLocationHost, query: WindowsLocationQuery, schedule: @escaping WindowsLocation.Schedule, onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping Completion) {
+        self.host = host
+        self.query = query
+        self.schedule = schedule
+        self.pending = WindowsPendingRequest(onMain: onMain, completion: completion)
+    }
+
+    func start() {
+        guard pending.isActive else { return }
+        host.requestAccess { [weak self] in self?.answered($0) }
+    }
+
+    func cancel() {
+        pending.cancel()
+    }
+
+    private func answered(_ status: Int32) {
+        let isFirst: Bool = lock.withLock {
+            guard !accessAnswered else { return false }
+            accessAnswered = true
+            return true
+        }
+        guard isFirst, pending.isActive else { return }
+        switch WindowsLocationAccess(rawValue: status) {
+        case .allowed:
+            guard pending.keep(schedule(query.timeout) { [weak pending] in pending?.finish(.failure(.unavailable)) }) else { return }
+            pending.keep(host.requestReading(query) { [weak self] in self?.received($0) })
+        case .denied: pending.finish(.failure(refusal()))
+        case .unspecified, nil: pending.finish(.failure(.unavailable))
+        }
+    }
+
+    private func received(_ reply: WindowsLocationReply) {
+        switch reply {
+        case let .reading(reading): pending.finish(reading.fix(receivedAt: Date()).map(Result.success) ?? .failure(.unavailable))
+        case .failed(code: WindowsLocation.accessDenied): pending.finish(.failure(refusal()))
+        case .failed: pending.finish(.failure(.unavailable))
+        }
+    }
+
+    private func refusal() -> PlatformLocationError {
+        host.capabilityAccess() == WindowsCapabilityAccess.deniedBySystem.rawValue ? .restricted : .denied
     }
 }

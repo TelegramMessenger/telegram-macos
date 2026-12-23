@@ -804,7 +804,6 @@ public final class HTMLBubbleState {
         }
         let html = twidgetHTML(appearance: appearance)
         _ = HTMLBubbleState.widgetWarmup
-        _ = HTMLBubbleMenus.installed
         var options = twidgetOptions()
         if engine == .webKit {
             options.sharedWebKit = true

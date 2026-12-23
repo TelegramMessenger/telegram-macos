@@ -54,7 +54,7 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         var video = PeerCallVideoViewState()
         if largeVideo {
             state.externalState.remoteVideoState = .active
-            let incoming = MetalCallVideo()
+            let incoming = CallVideoPictures(frames: .never())
             incoming.videoMetrics = .init(resolution: size, rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
             video.incomingView = incoming
         }

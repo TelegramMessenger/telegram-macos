@@ -56,11 +56,11 @@ final class PeerCallScreenAccessibilityTests: PeerCallTestCase {
         var video = PeerCallVideoViewState()
         if largeVideo {
             state.externalState.remoteVideoState = .active
-            let incoming = MetalCallVideo()
+            let incoming = CallVideoPictures(frames: .never())
             incoming.videoMetrics = .init(resolution: CGSize(width: 1280, height: 720), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
             video.incomingView = incoming
             if case .active = external.videoState {
-                let outgoing = MetalCallVideo()
+                let outgoing = CallVideoPictures(frames: .never())
                 outgoing.videoMetrics = incoming.videoMetrics
                 video.outgoingView = outgoing
             }

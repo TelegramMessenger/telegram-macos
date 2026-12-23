@@ -67,11 +67,6 @@ public enum ChatCompactRowHelpers {
         return true
     }
 
-    public static func pin(_ messages: [Message], look: ChatHistoryStatus.Look) -> (icon: LoomPixelImage, frame: CGRect)? {
-        guard messages.contains(where: { $0.tags.contains(.pinned) }), let icon = look.icon("pinIcon") else { return nil }
-        return (icon, ChatCompactRowGeometry.pinFrame(icon.backingSize))
-    }
-
     public static func mediaProtected(_ message: Message, cachedData: CachedPeerData?) -> Bool {
         message.containsSecretMedia || message.isCopyProtected(cachedData: cachedData)
     }

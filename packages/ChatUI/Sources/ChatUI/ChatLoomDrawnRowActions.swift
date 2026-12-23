@@ -108,7 +108,7 @@ final class ChatLoomDrawnDateHover: LoomRuntimeDelegate {
               let textWidth = plan["width"]?.asFiniteDouble else { return nil }
         prepared = PreparedCount(item: item, key: key, width: width, layout: nil)
         let generation = requestGeneration
-        item.prepareCountText(label, glass: false, width: textWidth) { [weak self, weak item] layout in
+        item.prepareCountText(label, width: textWidth) { [weak self, weak item] layout in
             guard let self, let item, self.requestGeneration == generation, self.expanded == key,
                   self.list?.item(for: key) === item, item.messageCountLocation == location,
                   self.prepared?.item === item, self.prepared?.width == width else { return }
@@ -413,47 +413,47 @@ extension ChatLoomHistoryList {
     var drawnOwner: ChatLoomDrawnRows? { drawnRows }
 
     func drawnServiceHit(atRoot point: CGPoint) -> (key: Int, item: HostedRowItem, region: ChatLoomDrawnService.Region)? {
-        guard let owner = drawnRows, let hit = realizedRow(at: point), owner.registration(for: hit.key)?.families.contains(.service) == true,
+        guard let hit = realizedRow(at: point), drawnRows.registration(for: hit.key)?.families.contains(.service) == true,
               let item = self.item(for: hit.key) else { return nil }
         let local = drawnSpace(key: hit.key, rect: hit.rect).local(point)
         if let warning = item as? ChatCompactUnsupportedItem {
             return warning.layout.pillRect(in: warning.cardFrame).contains(local) ? (hit.key, item, .updateApp) : nil
         }
-        let regions = ChatLoomDrawnRowActionsState.state(for: owner).serviceRegions[hit.key]
+        let regions = ChatLoomDrawnRowActionsState.state(for: drawnRows).serviceRegions[hit.key]
         guard let region = regions?.first(where: { $0.frame.contains(local) })?.region else { return nil }
         return (hit.key, item, region)
     }
 
     func drawnServiceRow(atRoot point: CGPoint) -> (key: Int, item: HostedRowItem, local: CGPoint)? {
-        guard let owner = drawnRows, let hit = realizedRow(at: point), owner.registration(for: hit.key)?.families.contains(.service) == true,
+        guard let hit = realizedRow(at: point), drawnRows.registration(for: hit.key)?.families.contains(.service) == true,
               let item = self.item(for: hit.key) else { return nil }
         return (hit.key, item, CGPoint(x: point.x - hit.rect.minX, y: point.y - hit.rect.minY))
     }
 
     func drawnVisualRegion(key: Int, local: CGPoint) -> ChatLoomVisualBubble.Region? {
-        guard let owner = drawnRows, owner.registration(for: key)?.families.contains(.visual) == true else { return nil }
-        let hits = (owner.visual.regions[key] ?? []).filter { $0.frame.contains(local) }
+        guard drawnRows.registration(for: key)?.families.contains(.visual) == true else { return nil }
+        let hits = (drawnRows.visual.regions[key] ?? []).filter { $0.frame.contains(local) }
         return hits.last(where: { $0.kind != .media }) ?? hits.last
     }
 
     func drawnDateHover(_ event: PlatformInputEvent, exposed: Bool? = nil) {
-        guard let owner = drawnRows, let root = loomView else { return }
+        guard let root = loomView else { return }
         var key: Int?
         if let window = root.window, event.hostWindow === window, window.isKeyWindow,
            (exposed ?? (window.contentView?.hitTest(event.locationInWindow)?.isDescendant(of: root) == true)),
            let hit = drawnServiceHit(atRoot: root.convert(event.locationInWindow, from: nil)), hit.region == .datePill {
             key = hit.key
         }
-        let dates = ChatLoomDrawnRowActionsState.state(for: owner).dates
+        let dates = ChatLoomDrawnRowActionsState.state(for: drawnRows).dates
         guard key != nil || dates.hovered != nil else { return }
         dates.hover(key, list: self)
     }
 
     func drawnInteractionRegion(for item: HostedRowItem, innerId: AnyHashable) -> InteractionContentAnchor.Region? {
-        guard let root = loomView, let target = drawnTarget(for: item), let owner = drawnRows else { return nil }
+        guard let root = loomView, let target = drawnTarget(for: item) else { return nil }
         let visible = target.row.intersection(root.bounds)
         guard !visible.isNull, !visible.isEmpty else { return nil }
-        let media = (owner.visual.regions[target.key] ?? []).filter { $0.kind == .media }
+        let media = (drawnRows.visual.regions[target.key] ?? []).filter { $0.kind == .media }
         var frame: CGRect?
         if let id = innerId.base as? ChatHistoryEntryId {
             switch id {
@@ -472,7 +472,7 @@ extension ChatLoomHistoryList {
             frame = sticker.geometry.content
         }
         if frame == nil, target.item is ChatHistoryServiceRow {
-            frame = ChatLoomDrawnRowActionsState.state(for: owner).serviceRegions[target.key]?.first(where: { $0.region == .photo })?.frame
+            frame = ChatLoomDrawnRowActionsState.state(for: drawnRows).serviceRegions[target.key]?.first(where: { $0.region == .photo })?.frame
                 ?? target.anchors.first(where: { $0.id == ChatLoomDrawnCard.anchorPrefix + "photo" })?.frame
         }
         if frame == nil {
@@ -483,7 +483,7 @@ extension ChatLoomHistoryList {
             }
             if frame == nil { frame = anchors.first?.frame }
         }
-        if frame == nil, let thumbs = ChatLoomDrawnAudioLive.live(for: owner)?.thumbs(for: target.key), !thumbs.isEmpty {
+        if frame == nil, let thumbs = ChatLoomDrawnAudioLive.live(for: drawnRows)?.thumbs(for: target.key), !thumbs.isEmpty {
             if let id = innerId.base as? ChatHistoryEntryId, case let .message(message) = id {
                 frame = thumbs.first(where: { $0.message == message.id })?.frame
             }

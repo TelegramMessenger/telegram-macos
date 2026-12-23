@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import LoomAppsCore
 import LoomCore
@@ -43,15 +42,10 @@ public final class LoomAppHost {
     }
 
     public static func main(arguments: [String] = CommandLine.arguments) {
-        signal(SIGPIPE, SIG_IGN)
-        let output = dup(STDOUT_FILENO)
-        if let null = FileHandle(forWritingAtPath: "/dev/null") {
-            dup2(null.fileDescriptor, STDOUT_FILENO)
+        let (channel, inherited) = Platform.makeStandardIOChannel(orExitWith: 70) { input, output in
+            LoomAppChannel(duplicatingRead: input, write: output, label: "loomapps.host")
         }
         let headless = arguments.contains("--headless")
-        let inherited = LoomAppHost.closeInheritedFiles(keeping: output)
-        guard output >= 0, let channel = LoomAppChannel(duplicatingRead: STDIN_FILENO, write: output, label: "loomapps.host") else { exit(70) }
-        close(output)
         let host = LoomAppHost(channel: channel, headless: headless)
         host.inheritedFiles = inherited
         MacPlatform.install()
@@ -63,25 +57,11 @@ public final class LoomAppHost {
         }
     }
 
-    static func closeInheritedFiles(keeping kept: Int32) -> Int {
-        var closed = 0
-        for descriptor in Int32(3)..<Int32(1024) where descriptor != kept {
-            var info = stat()
-            guard fstat(descriptor, &info) == 0 else { continue }
-            let type = info.st_mode & S_IFMT
-            if type == S_IFREG || type == S_IFDIR {
-                close(descriptor)
-                closed += 1
-            }
-        }
-        return closed
-    }
-
     private func didFinishLaunching() {
         channel.onFrame = { [weak self] frame in self?.handle(frame) }
         channel.onEnd = { _ in Platform.current.application.terminate() }
         channel.start()
-        channel.send(LoomAppFrame(.ready, ["pid": .int(Int(getpid()))]))
+        channel.send(LoomAppFrame(.ready, ["pid": .int(Int(ProcessInfo.processInfo.processIdentifier))]))
     }
 
     private func willTerminate() {

@@ -1,21 +1,19 @@
-import Foundation
+#if os(macOS)
+import Foundation; import LoomCore; import LoomUI
 import SwiftSignalKit
 import libwebp
 
-private func scaledImage(_ image: CGImage, side: Int, inset: Int = 0) -> (image: CGImage, colorSpace: CGColorSpace)? {
-    let scale = CGFloat(side - inset * 2) / CGFloat(max(1, max(image.width, image.height)))
-    let width = max(1, Int((CGFloat(image.width) * scale).rounded()))
-    let height = max(1, Int((CGFloat(image.height) * scale).rounded()))
-    guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(data: nil, width: width + inset * 2, height: height + inset * 2, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-        return nil
-    }
-    context.interpolationQuality = .high
-    context.draw(image, in: CGRect(x: inset, y: inset, width: width, height: height))
-    return context.makeImage().map { ($0, colorSpace) }
+private func scaledPicture(_ image: LoomPixelImage, side: Int, inset: CGFloat = 0) -> LoomPictureDrawing {
+    let scale = (CGFloat(side) - inset * 2) / CGFloat(max(1, max(image.width, image.height)))
+    let width = max(1, (CGFloat(image.width) * scale).rounded())
+    let height = max(1, (CGFloat(image.height) * scale).rounded())
+    var picture = LoomPictureDrawing(size: CGSize(width: width + inset * 2, height: height + inset * 2), space: LoomColorSpace(name: LoomColorSpace.sRGB))
+    picture.draw(image, in: CGRect(x: inset, y: inset, width: width, height: height), quality: .high)
+    return picture
 }
 
 public func stickerWebP(from image: CGImage) -> (data: Data, size: CGSize)? {
-    guard let scaled = scaledImage(image, side: 512)?.image, let data = convertToWebP(scaled, 90) else {
+    guard let scaled = scaledPicture(image, side: 512).image(), let data = convertToWebP(scaled, 90) else {
         return nil
     }
     return (data: data, size: CGSize(width: scaled.width, height: scaled.height))
@@ -30,10 +28,8 @@ public extension TextRecognizing {
         
         public func stickerImage(outline: Bool = false) -> CGImage? {
             let inset = outline ? 10 : 0
-            guard let (scaled, colorSpace) = scaledImage(image, side: 512, inset: inset) else {
-                return nil
-            }
-            return outline ? Subject.outlined(scaled, width: CGFloat(inset), colorSpace: colorSpace) : scaled
+            let picture = scaledPicture(image, side: 512, inset: CGFloat(inset))
+            return outline ? picture.image { Subject.outline(&$0, width: $1, height: $2, bytesPerRow: $3, radius: inset) } : picture.image()
         }
 
         public func stickerData(outline: Bool = false) -> Data? {
@@ -130,64 +126,24 @@ public extension TextRecognizing {
             return dilated
         }
 
-        private static func outlined(_ image: CGImage, width: CGFloat, colorSpace: CGColorSpace) -> CGImage? {
-            let radius = Int(width.rounded())
-            guard radius > 0 else {
-                return image
-            }
-            let pixelWidth = image.width
-            let pixelHeight = image.height
-            let sourceBytesPerRow = image.bytesPerRow
-            guard pixelWidth > 0, pixelHeight > 0, image.bitsPerComponent == 8, image.bitsPerPixel == 32, sourceBytesPerRow >= pixelWidth * 4, let rawData = image.dataProvider?.data as Data?, rawData.count >= pixelHeight * sourceBytesPerRow else {
-                return nil
-            }
-            let source = [UInt8](rawData)
-            var alpha = [UInt8](repeating: 0, count: pixelWidth * pixelHeight)
-            for y in 0 ..< pixelHeight {
-                let sourceRow = y * sourceBytesPerRow
-                let alphaRow = y * pixelWidth
-                for x in 0 ..< pixelWidth {
-                    alpha[alphaRow + x] = source[sourceRow + x * 4 + 3]
+        private static func outline(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int, radius: Int) {
+            var alpha = [UInt8](repeating: 0, count: width * height)
+            for y in 0 ..< height {
+                for x in 0 ..< width {
+                    alpha[y * width + x] = pixels[y * bytesPerRow + x * 4 + 3]
                 }
             }
-            let dilated = dilateAlpha(alpha, width: pixelWidth, height: pixelHeight, radius: radius)
-            let outputBytesPerRow = pixelWidth * 4
-            var output = [UInt8](repeating: 0, count: pixelHeight * outputBytesPerRow)
-            for y in 0 ..< pixelHeight {
-                let sourceRow = y * sourceBytesPerRow
-                let alphaRow = y * pixelWidth
-                let outputRow = y * outputBytesPerRow
-                for x in 0 ..< pixelWidth {
-                    let dilatedAlpha = Int(dilated[alphaRow + x])
-                    if dilatedAlpha == 0 { continue }
-                    let sourceIndex = sourceRow + x * 4
-                    let outputIndex = outputRow + x * 4
-                    let sourceAlpha = Int(source[sourceIndex + 3])
-                    if sourceAlpha == 255 {
-                        output[outputIndex] = source[sourceIndex]
-                        output[outputIndex + 1] = source[sourceIndex + 1]
-                        output[outputIndex + 2] = source[sourceIndex + 2]
-                        output[outputIndex + 3] = 255
-                    } else if sourceAlpha == 0 {
-                        let byte = UInt8(dilatedAlpha)
-                        output[outputIndex] = byte
-                        output[outputIndex + 1] = byte
-                        output[outputIndex + 2] = byte
-                        output[outputIndex + 3] = byte
-                    } else {
-                        let border = (dilatedAlpha * (255 - sourceAlpha) + 127) / 255
-                        output[outputIndex] = UInt8(min(255, Int(source[sourceIndex]) + border))
-                        output[outputIndex + 1] = UInt8(min(255, Int(source[sourceIndex + 1]) + border))
-                        output[outputIndex + 2] = UInt8(min(255, Int(source[sourceIndex + 2]) + border))
-                        output[outputIndex + 3] = UInt8(min(255, sourceAlpha + border))
+            let dilated = dilateAlpha(alpha, width: width, height: height, radius: radius)
+            for y in 0 ..< height {
+                for x in 0 ..< width {
+                    let border = (Int(dilated[y * width + x]) * (255 - Int(alpha[y * width + x])) + 127) / 255
+                    guard border > 0 else { continue }
+                    let start = y * bytesPerRow + x * 4
+                    for index in start ..< start + 4 {
+                        pixels[index] = UInt8(min(255, Int(pixels[index]) + border))
                     }
                 }
             }
-            let outputData = Data(output)
-            guard let provider = CGDataProvider(data: outputData as CFData) else {
-                return nil
-            }
-            return CGImage(width: pixelWidth, height: pixelHeight, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: outputBytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         }
     }
 
@@ -215,6 +171,7 @@ public extension TextRecognizing {
         guard side > maxSide else {
             return image
         }
-        return scaledImage(image, side: maxSide)?.image ?? image
+        return scaledPicture(image, side: maxSide).image() ?? image
     }
 }
+#endif

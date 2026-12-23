@@ -13,7 +13,7 @@ let package = Package(
     targets: [
         .target(name: "CallVideoLayer", dependencies: [platform], path: "Sources", exclude: [
             "Loom", "CallScreenShaders.metal", "CallWindowTransition.swift",
-            "MetalCallVideoView.swift", "MetalVideoRenderView.swift", "NativeCallVideoView.swift",
+            "MetalCallVideoView.swift", "MetalVideoRenderView.swift", "CallVideoPictures.swift",
             "PrivateCallVideoLayer.swift"
         ]),
         .testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer", platform])

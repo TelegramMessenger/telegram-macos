@@ -47,7 +47,7 @@ public protocol PlatformInputFields: AnyObject {
     func makeField(isSecure: Bool, size: CGSize, maximumHeight: CGFloat?) -> PlatformInputField
     func drawSecureField(_ text: String, placeholder: NSAttributedString, style: PlatformInputFieldStyle, size: CGSize, in context: AnyObject)
     func drawPlaceholder(_ text: NSAttributedString, frame: CGRect, in context: AnyObject)
-    func draw(_ line: AnyObject, in context: AnyObject)
+    func drawLines(_ lines: [(line: AnyObject, position: CGPoint)], at origin: CGPoint, smoothsFonts: Bool, in context: AnyObject)
     func plainAdvances(of font: AnyObject) -> [CGFloat]
 }
 

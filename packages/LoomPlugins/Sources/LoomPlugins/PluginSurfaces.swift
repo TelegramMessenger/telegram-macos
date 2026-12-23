@@ -1,6 +1,11 @@
-import AppKit
 import LoomCore
 import LoomUI
+import PlatformServices
+
+extension LoomView {
+    var platformHost: PlatformHost? { self as? PlatformHost }
+    var platformWindow: PlatformWindow? { platformHost?.hostWindow }
+}
 
 extension LoomPluginInterface {
     static func overlay(theme: LoomTheme) -> LoomView {
@@ -15,7 +20,7 @@ extension LoomPluginInterface {
 public final class LoomPluginSurfaceView {
     static let sampleInterval: TimeInterval = 3
     let root: LoomView
-    let content = NSView()
+    let content = LoomLayerSlot(flipped: false, interactive: true).view
     private(set) lazy var composerHost = LoomPluginInterface.overlay(theme: pluginView.theme)
     public let pluginView: LoomView
     let session: LoomPluginSession
@@ -60,8 +65,6 @@ public final class LoomPluginSurfaceView {
         self.session = session
         self.pluginView = pluginView
         self.root = root
-        content.wantsLayer = true
-        content.layer?.masksToBounds = true
         content.addSubview(pluginView)
         root.addSubview(content)
         root.onEmit = { [weak session] action, _ in
@@ -110,14 +113,11 @@ public final class LoomPluginSurfaceView {
     }
 
     func trafficLightsEdge() -> CGFloat {
-        guard let window = root.window else { return 0 }
-        let band = root.convert(NSRect(x: content.frame.minX, y: content.frame.minY,
+        guard let window = root.platformWindow else { return 0 }
+        let band = root.convert(CGRect(x: content.frame.minX, y: content.frame.minY,
                                   width: content.frame.width, height: LoomPluginFloatingChrome.band), to: nil)
         var edge: CGFloat = 0
-        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            guard let button = window.standardWindowButton(kind), !button.isHidden, let superview = button.superview else { continue }
-            let frame = superview.convert(button.frame, to: nil)
-            guard frame.intersects(band) else { continue }
+        for frame in window.titlebarButtonFrames where frame.intersects(band) {
             edge = max(edge, root.convert(frame, from: nil).maxX - content.frame.minX)
         }
         return edge
@@ -166,7 +166,7 @@ public final class LoomPluginSurfaceView {
         var colors: LoomPluginComposerColors?
         if slot.style == .plain, problem == nil {
             let now = ProcessInfo.processInfo.systemUptime
-            let visible = root.window?.occlusionState.contains(.visible) == true
+            let visible = root.platformWindow?.isExposed == true
             if let cached = sampledSlot, cached.slot == slot, cached.frame == frame, !visible || now - cached.at < Self.sampleInterval {
                 colors = cached.colors
             } else {
@@ -195,18 +195,24 @@ public final class LoomPluginSurfaceView {
         floatingChrome?.retheme(theme)
     }
 
-    public func routeArrow(_ event: NSEvent) -> Bool {
-        guard let window = root.window, let name = LoomView.keyName(event), ["up", "down", "left", "right"].contains(name),
-              let focused = window.firstResponder as? NSView, focused.isDescendant(of: root) else { return false }
-        if let composer, focused.isDescendant(of: composer.activeView) {
+    private static let arrows: [UInt16: String] = [123: "left", 124: "right", 125: "down", 126: "up"]
+
+    public func routeArrow(_ event: PlatformInputEvent) -> Bool {
+        guard let name = event.keyPress.flatMap({ Self.arrows[$0] }), Self.hasFocus(root) else { return false }
+        if let composer, Self.hasFocus(composer.activeView) {
             return (name == "up" || name == "down") && composer.routeKey(name)
         }
-        return pluginView.handleTaking("key", [.string(name), LoomView.keyModifiers(event.eventModifiers)])
+        return pluginView.handleTaking("key", [.string(name), LoomModifierFlags(rawValue: event.modifiers.rawValue).names])
+    }
+
+    private static func hasFocus(_ view: LoomView) -> Bool {
+        guard let host = view.platformHost else { return false }
+        return host.hostWindow?.hasFocus(in: host) == true
     }
 
     public func takeTyping() -> Bool {
         guard let window = root.window else { return false }
-        if let focused = window.firstResponder as? NSView, focused.isDescendant(of: root) { return true }
+        if Self.hasFocus(root) { return true }
         if let composer, composer.focusForTyping() { return true }
         guard let responder = pluginView.firstTextInputResponder() else { return false }
         return window.makeFirstResponder(responder)
@@ -214,7 +220,7 @@ public final class LoomPluginSurfaceView {
 }
 
 public final class LoomPluginPage {
-    static let badgeSize = NSSize(width: 180, height: 50)
+    static let badgeSize = CGSize(width: 180, height: 50)
 
     public let title: String
     public let surface: LoomPluginSurfaceView
@@ -232,7 +238,7 @@ public final class LoomPluginPage {
     public var ownsHeader: Bool { surface.floatingChrome != nil }
     public func close() { surface.session.cancel() }
     public func takeTyping() -> Bool { surface.takeTyping() }
-    public func routeArrow(_ event: NSEvent) -> Bool { surface.routeArrow(event) }
+    public func routeArrow(_ event: PlatformInputEvent) -> Bool { surface.routeArrow(event) }
 
     func retheme(_ context: LoomUIContext) {
         surface.retheme(context)
@@ -245,51 +251,35 @@ public final class LoomPluginPage {
     }
 }
 
-final class LoomPluginModal: NSObject, NSWindowDelegate {
-    static let maximum = NSSize(width: 640, height: 720)
-    static let preferred = NSSize(width: 440, height: 520)
+final class LoomPluginModal {
+    static let maximum = CGSize(width: 640, height: 720)
+    static let preferred = CGSize(width: 440, height: 520)
 
-    let window: LoomPluginModalWindow
+    let window: PlatformAuxiliaryWindow
     let surface: LoomPluginSurfaceView
-    private weak var parent: NSWindow?
+    private weak var parent: PlatformWindow?
 
-    static func size(within parent: NSRect) -> NSSize {
-        NSSize(width: max(320, min(preferred.width, maximum.width, parent.width * 0.9)).rounded(),
+    static func size(within parent: CGRect) -> CGSize {
+        CGSize(width: max(320, min(preferred.width, maximum.width, parent.width * 0.9)).rounded(),
                height: max(240, min(preferred.height, maximum.height, parent.height * 0.9)).rounded())
     }
 
-    init(surface: LoomPluginSurfaceView, title: String, parent: NSWindow) {
-        self.surface = surface; self.parent = parent
-        let size = surface.root.frame.size
-        let origin = NSPoint(x: (parent.frame.midX - size.width / 2).rounded(), y: (parent.frame.midY - size.height / 2).rounded())
-        window = LoomPluginModalWindow(contentRect: NSRect(origin: origin, size: size), styleMask: [.titled, .closable],
-                                       backing: .buffered, defer: false)
-        super.init()
-        window.title = title; window.isReleasedWhenClosed = false; window.hidesOnDeactivate = false
-        window.contentMinSize = size; window.contentMaxSize = Self.maximum; window.delegate = self; window.contentView = surface.root
-        window.onEscape = { [weak surface] in surface?.session.cancel() }
-        window.setFrameOrigin(NSPoint(x: (parent.frame.midX - window.frame.width / 2).rounded(),
-                                      y: (parent.frame.midY - window.frame.height / 2).rounded()))
+    init(surface: LoomPluginSurfaceView, window: PlatformAuxiliaryWindow, parent: PlatformWindow) {
+        self.surface = surface; self.window = window; self.parent = parent
+        window.minimumContentSize = surface.root.frame.size; window.maximumContentSize = Self.maximum; window.content = surface.root.platformHost
+        let cancel: () -> Void = { [weak surface] in surface?.session.cancel() }
+        window.onEscape = cancel; window.onClose = cancel
+        window.setFrame(Self.centered(window.frame.size, in: parent.frame))
     }
 
-    func show() { parent?.addChildWindow(window, ordered: .above); window.makeKeyAndOrderFront(nil) }
+    static func centered(_ size: CGSize, in parent: CGRect) -> CGRect {
+        CGRect(origin: CGPoint(x: (parent.midX - size.width / 2).rounded(), y: (parent.midY - size.height / 2).rounded()), size: size)
+    }
+
+    func show() { window.owner = parent; window.show(makingKey: true) }
 
     func finish() {
-        window.onEscape = nil; window.delegate = nil
-        window.parent?.removeChildWindow(window); window.orderOut(nil); window.contentView = nil; window.close()
+        window.onEscape = nil; window.onClose = nil
+        window.owner = nil; window.hide(); window.content = nil; window.close()
     }
-
-    func windowShouldClose(_ sender: NSWindow) -> Bool { surface.session.cancel(); return false }
-}
-
-final class LoomPluginModalWindow: LoomPluginWindow {
-    var onEscape: (() -> Void)?
-    override var canBecomeKey: Bool { true }
-
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, event.keyCode == 53, let onEscape { onEscape(); return }
-        super.sendEvent(event)
-    }
-
-    override func cancelOperation(_ sender: Any?) { onEscape?() }
 }

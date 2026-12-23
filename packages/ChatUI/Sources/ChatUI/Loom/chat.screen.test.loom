@@ -20,22 +20,28 @@ test "a new wallpaper keeps the frame of the last layout" {
 
 test "the document places the photos, topics, theme selector and covers, and leaves the rest to their hosts" {
     handle("open", args: [600, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
-    handle("slots", args: [["history": [["id": "photos", "kind": "fill"], ["id": "date"]], "monoforum": [["id": "column", "kind": "topics", "enters": true]], "input": [["id": "field"]], "header": [], "overlay": [["id": "themes", "kind": "selector"]]]])
-    handle("place", args: [[...["w": 600, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 600, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], "vertical": true], nil, 0, "easeOut"])
+    handle("slots", args: [["history": [["id": "photos", "kind": "fill"], ["id": "date"]], "input": [["id": "field"]], "header": [], "overlay": [["id": "themes", "kind": "selector"]]]])
+    handle("topics", args: [["sidebar": false, "layout": "vertical", "animated": true]])
+    handle("place", args: [[...["w": 600, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 600, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true]], nil, 0, "easeOut"])
     expect(element("photos").frame.width == 600 && element("photos").frame.height == 700)
     expect(element("date").frame.width == 0 && element("field").frame.height == 0)
-    expect(element("column").frame.x == 12 && element("column").frame.y == 62 && element("column").frame.width == 80 && element("column").frame.height == 578)
+    expect(element("screen.topics").frame.x == 12 && element("screen.topics").frame.y == 62 && element("screen.topics").frame.width == 80 && element("screen.topics").frame.height == 578)
     expect(element("themes").frame.y == 470 && element("themes").frame.width == 600 && element("themes").frame.height == 230)
     handle("place", args: [["w": 500, "h": 640, "windowHeight": 640, "shadowX": 0, "shadowWidth": 500, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], nil, 0.2, "easeOut"])
     expect(state("motion") == ["d": 0.2, "c": "easeOut"])
     expect(element("photos").frame.width == 500 && element("themes").frame.y == 410)
-    expect(element("column").frame.x == 12 && element("column").frame.height == 578)
+    expect(element("screen.topics").frame.x == 12 && element("screen.topics").frame.height == 518)
+    handle("topics", args: [["sidebar": false, "layout": nil, "animated": true]])
+    expect(columnHeld && !column && !element("screen.topics").exists)
+    handle("topics", args: [["sidebar": false, "layout": "vertical", "animated": false]])
+    expect(column && !columnEnters)
+    handle("topics", args: [["sidebar": true, "layout": "vertical", "animated": false]])
+    expect(!columnHeld && !column)
 }
 
 test "the topics column slides past its own inset and only fades in when it enters" {
     set(topics: [12, 62, 80, 500])
-    expect(memberTransition(["kind": "topics", "enters": true]) == "slideLeftFade@92/0.2/easeOut|slideLeft@92/0.2/easeInOut")
-    expect(memberTransition(["kind": "topics", "enters": false]) == "none|slideLeft@92/0.2/easeInOut")
+    expect(topicsEntry() == "slideLeftFade@92/0.2/easeOut" && topicsSlide() == "slideLeft@92/0.2/easeInOut")
     expect(memberTransition(["kind": "selector"]) == "slideBottom/0.2/easeOut|slideBottom/0.2/easeOut")
     expect(memberTransition(["kind": "fill"]) == "none|" && memberTransition(["id": "host"]) == "none|")
 }
@@ -78,7 +84,7 @@ test "drop cards preserve file first ordering and leave a gap between targets" {
     handle("dropOptions", args: [["media", "file"]])
     expect(state("dropCards") == ["file", "media"])
     expect(element("drop.file").frame.x == 8 && element("drop.file").frame.y == 8)
-    expect(element("drop.file").frame.width == 384 && element("drop.file").frame.height == 338)
+    expect(element("drop.file").frame.width == 684 && element("drop.file").frame.height == 338)
     expect(element("drop.media").frame.y == 354)
     handle("disappear")
     expect(!element("drop.file").exists && !element("drop.media").exists)
@@ -299,4 +305,284 @@ test "VoiceOver reads the header bar from left to right, then the panels, then t
     expect(readingOrder([[false, 0, 400, 600], [true, 300, 20, 30], [true, 10, 20, 30]], nil) == [1, 2, 0])
     handle("readingOrder", args: [[[false, 0, 400, 600], [true, 300, 20, 30]], [0, 62]])
     expectEvent("screenResult", args: [["order": [1, 0]]], count: 1)
+}
+
+test "floating buttons show their badges, take taps and reset when the counters clear" {
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0, "easeOut"])
+    expect(!element("nav.scroller").exists)
+    handle("scroll", args: [200, true, false, false, false])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false, "mentions": 1901, "reactions": 2], nil, 0, "easeOut"])
+    expect(element("nav.scroller").exists && element("nav.scroller").text == "")
+    expect(element("nav.mentions").text == "1.9K" && navSpokenCount(nav[1]) == "1.9K")
+    expect(element("nav.mentions").frame.width == 64 && element("nav.mentions").frame.height == 64)
+    expect(element("nav.scroller").frame.x == 636 && element("nav.scroller").frame.y == 200 && element("nav.mentions").frame.y == 150)
+    expect(element("glass.mentions").frame.x == 648 && element("glass.mentions").frame.y == 162)
+    tap("nav.mentions")
+    expectEvent("tap", args: ["mentions"], count: 1)
+    handle("scroll", args: [0, true, false, false, false])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0, "easeOut"])
+    expect(!element("nav.scroller").exists && !element("nav.mentions").exists && !element("nav.reactions").exists)
+    expectEvent("pointerRegions", args: [[], []], count: 2)
+}
+
+test "the scroller fades in only when it returns and the other buttons shrink away" {
+    expect(navTransition(["id": "scroller", "scrollerFadesIn": false]) == "|fade/0.2/easeOut")
+    expect(navTransition(["id": "scroller", "scrollerFadesIn": true]) == "fade|fade/0.2/easeOut")
+    expect(navTransition(["id": "mentions"]) == "fade|shrink@0.01/0.2/easeOut")
+}
+
+test "history loading shows and clears its indicator in place" {
+    set(historyLoading: true)
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0, "easeOut"])
+    expect(element("progress").frame.x == 335 && element("progress").frame.y == 120 && element("progress").frame.width == 30)
+    handle("chrome", args: [["w": 620, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 620, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false, "serviceBlur": true], nil, 0, "easeOut"])
+    expect(element("progress").frame.x == 295 && element("progress").frame.y == 120)
+    set(historyLoading: false)
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0.2, "easeOut"])
+    expect(!element("progress").exists)
+}
+
+test "a toast sits under the header, follows a resize and leaves on its own deadline" {
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0, "easeOut"])
+    handle("toast", args: ["A copy was saved"])
+    expect(element("toast").frame.y == 70 && element("toast").frame.height == 36)
+    expect(element("toast.text").text == "A copy was saved")
+    expect(element("toast").frame.x == round((700 - element("toast").frame.width) / 2))
+    advance(2000)
+    handle("chrome", args: [["w": 400, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 106, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0, "easeOut"])
+    expect(element("toast").frame.y == 114 && element("toast").frame.x == round((400 - element("toast").frame.width) / 2))
+    advance(999)
+    expect(element("toast").exists)
+    advance(1)
+    expect(!element("toast").exists)
+}
+
+test "a second toast replaces the first and restarts the deadline" {
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0, "easeOut"])
+    handle("toast", args: ["One"])
+    advance(2000)
+    handle("toast", args: ["Two"])
+    advance(2999)
+    expect(element("toast.text").text == "Two")
+    advance(1)
+    expect(toast == nil)
+    handle("toast", args: ["Three"])
+    handle("hideToast")
+    expect(toast == nil)
+}
+
+test "toast text wraps inside a narrow chat" {
+    expect(toastPanel(["id": 1, "text": "A long notice from a bot that keeps going well past the width of one toast line, so it has to wrap onto a second line before it ends"], ["w": 280, "top": 62, "overflow": 0]).w <= 256)
+    expect(toastPanel(["id": 1, "text": "A long notice from a bot that keeps going well past the width of one toast line, so it has to wrap onto a second line before it ends"], ["w": 280, "top": 62, "overflow": 0]).h > 36)
+    expect(toastPanel(["id": 1, "text": "Copied"], ["w": 700, "top": 62, "overflow": 0]).h == 36)
+}
+
+test "stars add up for one message, start again for another and undo once" {
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0, "easeOut"])
+    handle("star", args: ["a", 2, "#3E88F7FF"])
+    expect(star.count == 2 && noticeMotion.d == 0 && element("star").frame.y == 72 && element("star").frame.height == 44)
+    advance(3000)
+    handle("star", args: ["a", 5, "#3E88F7FF"])
+    expect(star.count == 7 && noticeMotion.d == 0.2)
+    advance(4999)
+    expect(star != nil)
+    handle("star", args: ["b", 1, "#3E88F7FF"])
+    expect(star.count == 1)
+    tap("star")
+    expect(star == nil && !element("star").exists)
+    expectEvent("tap", args: ["undoStars"], count: 1)
+    handle("star", args: ["b", 1, "#3E88F7FF"])
+    expect(star.count == 1)
+    advance(5000)
+    expect(star == nil)
+    expectEvent("tap", args: ["undoStars"], count: 1)
+}
+
+test "a published video replaces the processing notice in place and opens from View only" {
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 12, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0, "easeOut"])
+    handle("video", args: [false, false])
+    expect(element("video").frame.y == 84 && element("video.info").exists && !element("video.action").exists)
+    expect(video.id == 1)
+    advance(3000)
+    handle("video", args: [true, false])
+    expect(video.id == 1 && noticeMotion.d == 0.2 && !element("video.info").exists)
+    tap("video.action")
+    expectEvent("tap", args: ["viewVideo"], count: 1)
+    expect(video != nil)
+    advance(4999)
+    expect(video != nil)
+    tap("video")
+    expect(video == nil && !element("video").exists)
+}
+
+test "waking the Mac clears every transient notice" {
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0, "easeOut"])
+    handle("toast", args: ["One"])
+    handle("star", args: ["a", 1, "#3E88F7FF"])
+    handle("video", args: [false, true])
+    handle("wake")
+    expect(toast == nil && star == nil && video == nil)
+    advance(60000)
+    expectEvent("tap", count: 0)
+}
+
+test "only visible buttons and notices track the pointer" {
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false, "mentions": 1], nil, 0, "easeOut"])
+    expectEvent("pointerRegions", args: [[[636, 200, 64, 64]], []])
+    handle("toast", args: ["One"])
+    handle("video", args: [true, false])
+    expect(count(hoverRegions(nav, videos())) == 2 && pressRegions(videos())[0] == region(videos()[0]) + [1.03])
+    handle("hideVideo")
+    expect(count(hoverRegions(nav, videos())) == 1)
+}
+
+test "Edge gradients match the previous sampled stops and clip to the available height" {
+    expect(screenEdgePlan(["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": -100, "w": 820, "h": 40], "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0], nil, nil, 0.3, "easeInOut").solid == "#FFFFFF99")
+    expect(count(screenEdgePlan(["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": -100, "w": 820, "h": 40], "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0], nil, nil, 0.3, "easeInOut").colors) == 33)
+    expect(screenEdgePlan(["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": -100, "w": 820, "h": 40], "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0], nil, nil, 0.3, "easeInOut").stops[32] == 1)
+    expect(screenEdgePlan(["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": -100, "w": 820, "h": 40], "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0], nil, nil, 0.3, "easeInOut").colors[16] == "#FFFFFF4D")
+    expect(screenEdgePlan(["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": -100, "w": 820, "h": 40], "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0], nil, nil, 0.3, "easeInOut").colors[32] == "#FFFFFF00")
+    expect(screenEdgePlan(["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": -100, "w": 820, "h": 40], "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0], nil, nil, 0.3, "easeInOut").fh == 40)
+    expect(screenEdgePlan(["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": -100, "w": 820, "h": 40], "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0], nil, nil, 0.3, "easeInOut").bx == 0)
+    expect(screenEdgePlan(["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": -100, "w": 820, "h": 40], "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0], nil, nil, 0.3, "easeInOut").by == 0)
+    expect(screenEdgePlan(["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": -100, "w": 820, "h": 40], "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0], nil, nil, 0.3, "easeInOut").br == 1)
+    expect(screenEdgePlan(["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": -100, "w": 820, "h": 40], "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0], nil, nil, 0.3, "easeInOut").sy == 0)
+    expect(screenEdgePlan(["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], nil, nil, 0.3, "easeInOut").sy == 1)
+    expect(count(screenEdgePlan(["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], nil, nil, 0.3, "easeInOut").hcolors) == 27)
+    expect(screenEdgePlan(["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], nil, nil, 0.3, "easeInOut").hstops[13] == 0.925)
+    expect(screenEdgePlan(["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], nil, nil, 0.3, "easeInOut").hcolors[0] == "#FFFFFF00")
+    expect(screenEdgePlan(["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], nil, nil, 0.3, "easeInOut").hcolors[12] == "#FFFFFFFF")
+    expect(screenEdgePlan(["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], nil, nil, 0.3, "easeInOut").hcolors[26] == "#FFFFFF00")
+    expect(screenEdgePlan(["id": "top", "rgb": "#FFFFFF", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": -100, "w": 820, "h": 40], "blur": ["rect": ["x": -10, "y": -100, "w": 820, "h": 216], "size": 80, "radius": 1], "horizontalFade": 0], nil, nil, 0.3, "easeInOut").d == 0)
+    expect(screenEdgePlan(["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], nil, nil, 0.3, "easeInOut").d == 0)
+    expect(screenEdgeUpdate([...["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], "frame": ["x": 0, "y": 450, "w": 800, "h": 100]], ["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], screenEdgePlan(["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], nil, nil, 0.3, "easeInOut"), 0.3, "easeInOut").d == 0.3)
+    expect(screenEdgeUpdate([...["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], "frame": ["x": 0, "y": 450, "w": 800, "h": 100]], ["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], screenEdgePlan(["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], nil, nil, 0.3, "easeInOut"), 0.3, "easeInOut").c == "easeInOut")
+    expect(screenEdgeUpdate([...["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], "frame": ["x": 0, "y": 450, "w": 800, "h": 100]], ["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], screenEdgePlan(["id": "bottom", "rgb": "#304050", "alpha": 0.6, "edgeSize": 60, "frame": ["x": -10, "y": 600, "w": 820, "h": 110], "horizontalFade": 0.075], nil, nil, 0.3, "easeInOut"), 0.3, "easeInOut").colors[32] == "#30405000")
+}
+
+test "the composer edge moves with the layout and snaps when selection starts" {
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true, "selecting": false], nil, 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 360, "windowHeight": 360, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true, "selecting": false], nil, 0.3, "easeInOut"])
+    expect(edges[1].id == "bottom" && edges[1].d == 0.3 && edges[1].c == "easeInOut")
+    handle("chrome", args: [["w": 700, "h": 400, "windowHeight": 400, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true, "selecting": true], nil, 0.3, "easeInOut"])
+    expect(edges[1].d == 0 && edges[1].c == "easeOut")
+}
+
+test "Primary chat still pins the top edge during an animated header resize" {
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "headerHeight": 30, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], nil, 0.3, "easeOut"])
+    expect(edges[0].id == "top" && edges[0].d == 0 && element("edge.top").frame.height == 216)
+}
+
+test "the processing notice keeps its details beside the icon" {
+    scenario("video-processing")
+    expect(element("video.title").text == "Improving Video..." && element("video.info").frame.x == element("video").frame.x + 50)
+}
+
+test "repeated stars count up in one notice" {
+    scenario("stars-increment")
+    expect(element("star.info").text == "You have reacted with 33 stars." && element("star.undo").text == "Undo")
+}
+
+test "all selected lays the tabs out from the measured titles" {
+    scenario("topics-all-selected")
+    expect(abs(element("mfv.icon.all").frame.x * 2 + element("mfv.icon.all").frame.width - 81) <= 1 && abs(element("mfv.title.all").frame.x * 2 + element("mfv.title.all").frame.width - 81) <= 1)
+    expect(element("mfv.title.all").frame.y >= element("mfv.icon.all").frame.y + element("mfv.icon.all").frame.height && element("mfv.title.all").text == "All")
+    expect(element("mfv.title.all").frame.y + element("mfv.title.all").frame.height <= element("mfv.all").frame.y + element("mfv.all").frame.height)
+    expect(abs(element("mfv.icon.two").frame.x * 2 + element("mfv.icon.two").frame.width - 81) <= 1 && abs(element("mfv.title.two").frame.x * 2 + element("mfv.title.two").frame.width - 81) <= 1)
+    expect(element("mfv.title.two").frame.y >= element("mfv.icon.two").frame.y + element("mfv.icon.two").frame.height && element("mfv.title.two").text == "Topic 2")
+    expect(element("mfv.title.two").frame.y + element("mfv.title.two").frame.height <= element("mfv.two").frame.y + element("mfv.two").frame.height)
+    expect(abs(element("mfv.icon.three").frame.x * 2 + element("mfv.icon.three").frame.width - 81) <= 1 && abs(element("mfv.title.three").frame.x * 2 + element("mfv.title.three").frame.width - 81) <= 1)
+    expect(element("mfv.title.three").frame.y >= element("mfv.icon.three").frame.y + element("mfv.icon.three").frame.height && element("mfv.title.three").text == "Topic 3")
+    expect(element("mfv.title.three").frame.y + element("mfv.title.three").frame.height <= element("mfv.three").frame.y + element("mfv.three").frame.height)
+    expect(abs(element("mfv.icon.four").frame.x * 2 + element("mfv.icon.four").frame.width - 81) <= 1 && abs(element("mfv.title.four").frame.x * 2 + element("mfv.title.four").frame.width - 81) <= 1)
+    expect(element("mfv.title.four").frame.y >= element("mfv.icon.four").frame.y + element("mfv.icon.four").frame.height && element("mfv.title.four").text == "Topic 4")
+    expect(element("mfv.title.four").frame.y + element("mfv.title.four").frame.height <= element("mfv.four").frame.y + element("mfv.four").frame.height)
+    expect(element("mfv.title.two").frame.width <= 70)
+    expect(element("mfv.two").frame.height == element("mfv.three").frame.height && element("mfv.three").frame.height == element("mfv.four").frame.height)
+    expect(element("mfv.three").frame.y - element("mfv.two").frame.y == element("mfv.two").frame.height)
+    expect(element("mfv.badge.two").frame.x < element("mfv.icon.two").frame.x + element("mfv.icon.two").frame.width && element("mfv.badge.two").frame.x + element("mfv.badge.two").frame.width > element("mfv.icon.two").frame.x + element("mfv.icon.two").frame.width && element("mfv.badge.two").frame.y < element("mfv.icon.two").frame.y + element("mfv.icon.two").frame.height / 2)
+    expect(element("mfv.badge.three").frame.x < element("mfv.icon.three").frame.x + element("mfv.icon.three").frame.width && element("mfv.badge.three").frame.x + element("mfv.badge.three").frame.width > element("mfv.icon.three").frame.x + element("mfv.icon.three").frame.width && element("mfv.badge.three").frame.y < element("mfv.icon.three").frame.y + element("mfv.icon.three").frame.height / 2)
+    expect(element("mfv.badge.four").frame.x < element("mfv.icon.four").frame.x + element("mfv.icon.four").frame.width && element("mfv.badge.four").frame.x + element("mfv.badge.four").frame.width > element("mfv.icon.four").frame.x + element("mfv.icon.four").frame.width && element("mfv.badge.four").frame.y < element("mfv.icon.four").frame.y + element("mfv.icon.four").frame.height / 2)
+    tap("mfv.three")
+    expectEvent("monoforumSelect", args: [2])
+}
+
+test "unread selected lays the tabs out from the measured titles" {
+    scenario("topics-unread-selected")
+    expect(abs(element("mfv.icon.all").frame.x * 2 + element("mfv.icon.all").frame.width - 77) <= 1 && abs(element("mfv.title.all").frame.x * 2 + element("mfv.title.all").frame.width - 77) <= 1)
+    expect(element("mfv.title.all").frame.y >= element("mfv.icon.all").frame.y + element("mfv.icon.all").frame.height && element("mfv.title.all").text == "All")
+    expect(element("mfv.title.all").frame.y + element("mfv.title.all").frame.height <= element("mfv.all").frame.y + element("mfv.all").frame.height)
+    expect(abs(element("mfv.icon.two").frame.x * 2 + element("mfv.icon.two").frame.width - 77) <= 1 && abs(element("mfv.title.two").frame.x * 2 + element("mfv.title.two").frame.width - 77) <= 1)
+    expect(element("mfv.title.two").frame.y >= element("mfv.icon.two").frame.y + element("mfv.icon.two").frame.height && element("mfv.title.two").text == "Topic 2")
+    expect(element("mfv.title.two").frame.y + element("mfv.title.two").frame.height <= element("mfv.two").frame.y + element("mfv.two").frame.height)
+    expect(abs(element("mfv.icon.three").frame.x * 2 + element("mfv.icon.three").frame.width - 77) <= 1 && abs(element("mfv.title.three").frame.x * 2 + element("mfv.title.three").frame.width - 77) <= 1)
+    expect(element("mfv.title.three").frame.y >= element("mfv.icon.three").frame.y + element("mfv.icon.three").frame.height && element("mfv.title.three").text == "Topic 3")
+    expect(element("mfv.title.three").frame.y + element("mfv.title.three").frame.height <= element("mfv.three").frame.y + element("mfv.three").frame.height)
+    expect(abs(element("mfv.icon.four").frame.x * 2 + element("mfv.icon.four").frame.width - 77) <= 1 && abs(element("mfv.title.four").frame.x * 2 + element("mfv.title.four").frame.width - 77) <= 1)
+    expect(element("mfv.title.four").frame.y >= element("mfv.icon.four").frame.y + element("mfv.icon.four").frame.height && element("mfv.title.four").text == "Topic 4")
+    expect(element("mfv.title.four").frame.y + element("mfv.title.four").frame.height <= element("mfv.four").frame.y + element("mfv.four").frame.height)
+    expect(element("mfv.two").frame.height == element("mfv.four").frame.height)
+    expect(element("mfv.badge.two").frame.x < element("mfv.icon.two").frame.x + element("mfv.icon.two").frame.width && element("mfv.badge.two").frame.x + element("mfv.badge.two").frame.width > element("mfv.icon.two").frame.x + element("mfv.icon.two").frame.width && element("mfv.badge.two").frame.y < element("mfv.icon.two").frame.y + element("mfv.icon.two").frame.height / 2)
+    expect(element("mfv.badge.three").frame.x < element("mfv.icon.three").frame.x + element("mfv.icon.three").frame.width && element("mfv.badge.three").frame.x + element("mfv.badge.three").frame.width > element("mfv.icon.three").frame.x + element("mfv.icon.three").frame.width && element("mfv.badge.three").frame.y < element("mfv.icon.three").frame.y + element("mfv.icon.three").frame.height / 2)
+    tap("mfv.three")
+    expectEvent("monoforumSelect", args: [2])
+}
+
+test "the host resize keeps the rows and centers them in the new width" {
+    scenario("topics-unread-selected")
+    set(topics: [0, 0, 101, 380])
+    expect(count(tabs.rows) == 4 && element("mfv.three").frame.width == 101)
+    expect(abs(element("mfv.icon.three").frame.x * 2 + element("mfv.icon.three").frame.width - 101) <= 1 && abs(element("mfv.title.three").frame.x * 2 + element("mfv.title.three").frame.width - 101) <= 1)
+}
+
+test "the badge follows pin and lock changes and a localized count takes priority" {
+    set(column: true, columnHeld: true, topics: [0, 0, 80, 320], tabs: ["scale": 1, "showToggle": false, "rows": [["key": "a", "index": 1, "media": "", "t": "A", "closed": true]]])
+    expect(element("mfv.badge.a").frame.width == 21 && element("mfv.badge.a").frame.x < element("mfv.icon.a").frame.x + element("mfv.icon.a").frame.width && element("mfv.badge.a").frame.x + element("mfv.badge.a").frame.width > element("mfv.icon.a").frame.x + element("mfv.icon.a").frame.width && element("mfv.badge.a").frame.y < element("mfv.icon.a").frame.y + element("mfv.icon.a").frame.height / 2)
+    set(column: true, columnHeld: true, topics: [0, 0, 80, 320], tabs: ["scale": 1, "showToggle": false, "rows": [["key": "a", "index": 1, "media": "", "t": "A", "closed": true, "pinnedIndex": 0]]])
+    expect(element("mfv.badge.a").frame.width == 35 && element("mfv.badge.a").frame.x < element("mfv.icon.a").frame.x + element("mfv.icon.a").frame.width && element("mfv.badge.a").frame.x + element("mfv.badge.a").frame.width > element("mfv.icon.a").frame.x + element("mfv.icon.a").frame.width && element("mfv.badge.a").frame.y < element("mfv.icon.a").frame.y + element("mfv.icon.a").frame.height / 2)
+    set(column: true, columnHeld: true, topics: [0, 0, 80, 320], tabs: ["scale": 2, "showToggle": false, "rows": [["key": "a", "index": 1, "media": "", "t": "A", "closed": true, "pinnedIndex": 0]]])
+    expect(element("mfv.badge.a").frame.height == 18 && element("mfv.badge.a").frame.x < element("mfv.icon.a").frame.x + element("mfv.icon.a").frame.width && element("mfv.badge.a").frame.x + element("mfv.badge.a").frame.width > element("mfv.icon.a").frame.x + element("mfv.icon.a").frame.width && element("mfv.badge.a").frame.y < element("mfv.icon.a").frame.y + element("mfv.icon.a").frame.height / 2)
+    set(column: true, columnHeld: true, topics: [0, 0, 80, 320], tabs: ["scale": 1, "showToggle": false, "rows": [["key": "a", "index": 1, "media": "", "t": "A", "closed": true, "pinnedIndex": 0, "unread": ["text": "1,2K", "w": 25, "h": 15, "muted": true, "monochrome": true]]]])
+    expect(element("mfv.badge.a").frame.width == 33 && element("mfv.badge.a").text == "1,2K")
+    set(column: true, columnHeld: true, topics: [0, 0, 80, 320], tabs: ["scale": 1, "showToggle": false, "rows": [["key": "a", "index": 1, "media": "", "t": "A"]]])
+    expect(!element("mfv.badge.a").exists)
+}
+
+test "the VoiceOver value lists selection, unread messages and pinning" {
+    expect(topicValue(["selected": false, "unreadCount": 0]) == "")
+    expect(topicValue(["selected": true, "unreadCount": 0]) == "Selected")
+    expect(topicValue(["selected": false, "unreadCount": 0, "pinnedIndex": 0]) == "Pinned")
+    expect(topicValue(["selected": true, "unreadCount": 1, "pinnedIndex": 1]) == "Selected, 1 unread message, Pinned")
+    expect(topicValue(["selected": false, "unreadCount": 25]) == "25 unread messages")
+    expect(topicValue(["selected": false]) == "")
+}
+
+test "Tab titles come from the document and are measured in two middle-truncated lines" {
+    expect(topicTitle(["mode": "all"]) == "All")
+    expect(topicTitle(["mode": "new", "t": nil]) == "New Chat")
+    expect(topicTitle(["t": "Topic"]) == "Topic")
+    expect(topicTitleSize(["t": "Topic"])[0] > 0 && topicTitleSize(["t": "Topic"])[2] == 1)
+    expect(topicTitleSize(["t": "A very long topic title that needs more than two lines to fit in the column"])[2] == 2)
+    expect(topicTitleSize(["t": "A very long topic title that needs more than two lines to fit in the column"])[0] <= 70)
+}
+
+test "Moving a pinned topic yields the new pinned order of thread ids" {
+    set(column: true, columnHeld: true, topics: [0, 0, 80, 320], tabs: ["peerId": "42", "scale": 1, "showToggle": true, "rows": [["key": "all", "index": 0, "mode": "all", "thread": 0], ["key": "a", "index": 1, "t": "A", "thread": 11, "pinnedIndex": 0], ["key": "b", "index": 2, "t": "B", "thread": 12, "pinnedIndex": 1], ["key": "c", "index": 3, "t": "C", "thread": 13]]])
+    expect(canMovePinned(tabs, 0, 1) && !canMovePinned(tabs, 0, 2) && !canMovePinned(tabs, -1, 0))
+    expect(movedPinned(tabs, 0, 1) == [12, 11])
+    tap("mfv.toggle")
+    expectEvent("monoforumToggle", count: 1)
+}
+
+test "The column builds its leading tab and keeps the selected thread at full precision" {
+    set(column: true, columnHeld: true, topics: [0, 0, 80, 380])
+    handle("tabs", args: [["rows": [["thread": parseInt("9007199254740993"), "key": "one", "index": 1, "icon": "", "t": "One"]], "selectedId": parseInt("9007199254740993")], false])
+    expect(tabs.rows[0].key == "-1" && !tabs.rows[0].selected && tabs.rows[1].selected && tabs.showToggle)
+    tap("mfv.-1")
+    expectEvent("monoforumSelect", args: [0])
+    handle("tabs", args: [["hasForum": true, "managed": true, "sidebar": true, "selectedId": 2147483646, "newTopicId": 2147483646, "rows": []], false])
+    expect(tabs.rows[0].key == "2147483646" && tabs.rows[0].mode == "new" && tabs.rows[0].selected && !tabs.showToggle)
+    handle("tabs", args: [["rows": []], false])
+    expect(tabs.rows[0].mode == "all" && tabs.rows[0].selected)
 }

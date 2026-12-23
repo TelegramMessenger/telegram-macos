@@ -119,22 +119,21 @@ final class ClientContactsTests: XCTestCase {
         try sample.settle("new row") { names(sample).contains("Sam Sample") }
     }
 
-    func testAnEmptyListOffersToAddAContact() throws {
+    func testAnEmptyListIsTheAppsEmptyListWithTheHeaderAddButton() throws {
         let sample = try opened()
-        XCTAssertFalse(sample.shows("contacts-empty"))
         change(sample) { $0.replaceContactPeerIds([]) }
-        try sample.settle("no contacts") { sample.shows("contacts-empty") }
-        try sample.tap("contacts-empty")
+        try sample.settle("no contacts") { names(sample).isEmpty }
+        try sample.tap("contact-add")
         try sample.settle("form") { sample.sheet == "Add Contact" }
         change(sample) { [mira] in $0.replaceContactPeerIds([mira]) }
-        try sample.settle("one contact") { names(sample) == ["Mira Lindqvist"] && !sample.shows("contacts-empty") }
+        try sample.settle("one contact") { names(sample) == ["Mira Lindqvist"] }
     }
 
     func testAnotherAccountShowsItsOwnContacts() throws {
         let sample = try SampleApp(self)
         change(sample) { $0.replaceContactPeerIds([]) }
         try sample.tap("settings-close")
-        try show(sample) { sample.shows("contacts-empty") }
+        try show(sample) { sample.app.screens["contacts"]?.value("data").fields?["ready"] == true && names(sample).isEmpty }
         XCTAssertEqual(sample.app.window?.emitted?("settings", []), true)
         try sample.tap("addAccount")
         try sample.settle("second account") { sample.app.window?.value("settings") == false && sample.app.screens["chats"] != nil }
@@ -142,7 +141,6 @@ final class ClientContactsTests: XCTestCase {
         XCTAssertEqual(sample.app.window?.value("contacts"), .null)
         try show(sample) { !names(sample).isEmpty }
         XCTAssertEqual(names(sample), sampleOrder)
-        XCTAssertFalse(sample.shows("contacts-empty"))
     }
 
     func testAMarkFollowsThePersonAndTheSelectedRow() throws {

@@ -242,6 +242,31 @@ struct EditImageCanvasSelection {
     }
 }
 
+final class EditImageCanvasTextEditor: PlatformTextEditorHost {
+    private(set) lazy var input: PlatformTextEditor = {
+        guard let editors = Platform.textEditors else { preconditionFailure("Missing platform text editor") }
+        return editors.makeEditor(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude), attributes: [:], rules: self)
+    }()
+    var responder: LoomFocusTarget? { input.surface as? LoomFocusTarget }
+    var attributesKey: EditImageCanvasEntity.Text?
+    var onChange: ((String) -> Void)?
+    var onCommit: (() -> Void)?
+
+    init() {
+        input.host = self
+        input.keepTextAsTyped()
+        input.showsFocusRing = false
+    }
+
+    func handleEditorKey(_ event: PlatformInputEvent, insertNewline: () -> Void) -> Bool {
+        guard event.isReturn(withCommand: true) else { return false }
+        onCommit?()
+        return true
+    }
+
+    func editorTextChanged() { onChange?(input.string) }
+}
+
 private enum EditImageCanvasDragMode {
     case none
     case stroke
@@ -252,7 +277,6 @@ private enum EditImageCanvasDragMode {
 final class EditImageCanvasArea {
     let drawView: EditImageCanvasMedia
     private let stage = EditImageCanvasStage(playsMedia: false)
-    private let contentLayer = CALayer()
     private let captions = LoomHostedArtwork(playsMedia: false)
     private var surface: LoomLayerHost?
     private var viewport: CanvasViewport
@@ -264,7 +288,6 @@ final class EditImageCanvasArea {
     private var publishedSize: CGSize = .zero
     private var caption: LoomLayerHost?
     private(set) var textEditor: EditImageCanvasTextEditor?
-    private var editorStyle: EditImageCanvasEntity.Text?
     private var editorScale: CGFloat = 1
     weak var session: EditImageCanvasSession?
 
@@ -278,12 +301,7 @@ final class EditImageCanvasArea {
         self.drawView = EditImageCanvasMedia(photo: image)
         stage.layer.masksToBounds = true
         surface = drawView.makeSurface(size: .zero, scale: System.backingScale, sampling: false)
-        if let surface { contentLayer.addSublayer(surface.layer) }
-        stage.layer.addSublayer(contentLayer)
-        let actions = Dictionary(uniqueKeysWithValues: ["position", "bounds", "frame", "sublayers"].map { ($0, NSNull() as CAAction) })
-        for layer in [stage.layer, contentLayer, captions.layer] {
-            layer.actions = actions
-        }
+        if let surface { stage.layer.addSublayer(surface.layer) }
         layoutContent()
         stage.resized = { [weak self] size in self?.resize(size) }
     }
@@ -342,7 +360,7 @@ final class EditImageCanvasArea {
 
     deinit {
         fillTimer?.invalidate()
-        textEditor?.removeFromSuperview()
+        textEditor?.input.surface.removeFromSuperview()
     }
 
     func toReference(_ point: CGPoint) -> CGPoint { viewport.reference(point) }
@@ -357,7 +375,7 @@ final class EditImageCanvasArea {
 
     private func layoutContent() {
         let frame = contentFrame
-        withoutLayerActions { contentLayer.frame = frame }
+        withoutLayerActions { surface?.layer.position = frame.origin }
         drawView.resize(frame.size)
     }
 
@@ -393,17 +411,18 @@ final class EditImageCanvasArea {
         editor.onCommit = { [weak self] in
             self?.session?.finishTextEditing(commit: true)
         }
-        host?.addSubview(editor)
+        host?.attachSlot(editor.input.surface, below: nil)
         textEditor = editor
 
         applyEditor(entity: entity, text: text, resetString: true)
-        host?.window?.makeFirstResponder(editor)
+        host?.window?.makeFirstResponder(editor.responder)
     }
 
     private func applyEditor(entity: EditImageCanvasEntity, text: EditImageCanvasEntity.Text, resetString: Bool) {
         guard let editor = textEditor else {
             return
         }
+        let input = editor.input, content = input.layout
         let unit = EditImageCanvasMetrics.unit(entity.referenceSize)
         let layout = drawView.cache.layout(for: entity.id, text: text, referenceSize: entity.referenceSize)
         let placement = layout.placement(in: size, scale: viewScale * entity.scale, locked: resetString ? nil : editorScale)
@@ -411,59 +430,45 @@ final class EditImageCanvasArea {
         let k = editorScale
         var key = text
         key.string = ""
-        if resetString || editorStyle != key {
-            editorStyle = key
-            let font = text.font.font(size: layout.metrics.dimension("size") * k)
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = text.alignment.nsAlignment
-            var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: layout.color.nsColor, .paragraphStyle: paragraph]
+        if resetString || editor.attributesKey != key {
+            editor.attributesKey = key
+            var paragraph = PlatformParagraph()
+            paragraph.alignment = text.alignment.platformAlignment
+            var attributes: [NSAttributedString.Key: Any] = [.font: text.font.font(size: layout.metrics.dimension("size") * k),
+                .foregroundColor: layout.color.ink, .paragraphStyle: paragraph.attribute]
             if case let .record(shade) = layout.metrics["shade"] {
-                let shadow = NSShadow()
-                shadow.shadowColor = PlatformColor.black.withAlphaComponent(shade.dimension("alpha")).nsColor
-                shadow.shadowOffset = NSMakeSize(0, -shade.dimension("y") * k)
-                shadow.shadowBlurRadius = shade.dimension("blur") * k
-                attributes[.shadow] = shadow
+                attributes[.shadow] = PlatformTextShadow(color: PlatformColor.black.withAlphaComponent(shade.dimension("alpha")),
+                    offset: CGSize(width: 0, height: -shade.dimension("y") * k), blur: shade.dimension("blur") * k).attribute
             }
-            let selection = editor.selectedRange()
+            content.linePadding = layout.metrics.dimension("padding") * k
+            input.caretColor = layout.metrics.layoutName("cursor") == "accent" ? nightAccentPalette.accent : .white
+            input.defaultAttributes = attributes
             if resetString {
-                editor.string = text.string
+                content.text.setAttributedString(NSAttributedString(string: text.string, attributes: attributes))
+                input.setSelectedRange(NSRange(location: content.text.length, length: 0))
+            } else {
+                content.text.setAttributes(attributes, range: NSRange(location: 0, length: content.text.length))
             }
-            if let storage = editor.textStorage, storage.length > 0 {
-                storage.setAttributes(attributes, range: NSMakeRange(0, storage.length))
-            }
-            editor.typingAttributes = attributes
-            editor.alignment = text.alignment.nsAlignment
-            editor.insertionPointColor = layout.metrics.layoutName("cursor") == "accent" ? nightAccentPalette.accent.nsColor : .white
-            editor.textContainer?.lineFragmentPadding = layout.metrics.dimension("padding") * k
-            if !resetString {
-                let length = (editor.string as NSString).length
-                let location = min(selection.location, length)
-                editor.setSelectedRange(NSMakeRange(location, min(selection.length, length - location)))
-            }
+            input.typingAttributes = attributes
         }
 
         let rect = placement.frame("frame")
-        let size = rect.size
-        editor.textContainer?.size = NSMakeSize(size.width, CGFloat.greatestFiniteMagnitude)
-        editor.frame = hostRect(rect)
+        content.size = CGSize(width: rect.width, height: CGFloat.greatestFiniteMagnitude)
+        input.surface.frame = hostRect(rect)
         caption?.layer.removeFromSuperlayer()
-        if let container = editor.textContainer {
-            let lines = EditImageCanvasTextLayout.lineFragments(container.lineFragments)
-            caption = EditImageCanvasTextLayout.caption(text, fragments: lines, size: size, unit: unit * k, scale: System.backingScale)
-            if let layer = caption?.layer {
-                let origin = editor.textContainerOrigin
-                layer.position = CGPoint(x: rect.minX + origin.x, y: rect.minY + origin.y)
-                captions.layer.addSublayer(layer)
-            }
+        caption = EditImageCanvasTextLayout.caption(text, fragments: EditImageCanvasTextLayout.lineFragments(content.lineFragments), size: rect.size, unit: unit * k, scale: System.backingScale)
+        if let layer = caption?.layer {
+            layer.position = rect.origin
+            captions.layer.addSublayer(layer)
         }
-        editor.needsDisplay = true
+        input.redraw()
     }
 
     private func stopEditor() {
-        if let editor = textEditor, host?.window?.firstResponder === editor {
-            host?.window?.makeFirstResponder(nil)
+        if let editor = textEditor, let window = host?.window, window.focusTarget === editor.responder {
+            window.makeFirstResponder(nil)
         }
-        textEditor?.removeFromSuperview()
+        textEditor?.input.surface.removeFromSuperview()
         textEditor = nil
         caption?.layer.removeFromSuperlayer()
         caption = nil

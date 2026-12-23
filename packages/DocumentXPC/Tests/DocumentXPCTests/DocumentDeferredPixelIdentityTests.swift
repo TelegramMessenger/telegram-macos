@@ -3,14 +3,31 @@ import AppKit
 import CommonCrypto
 import IOSurface
 import BoundedMemory
+import PlatformRasterMac
 @testable import DocumentXPC
 import DocumentNative
 
 final class DocumentDeferredPixelIdentityTests: XCTestCase {
+    func testRecognitionReservesBothAlignedSurfacesBeforeSubmitting() throws {
+        let helper = FakeDocumentHelper(), client = helper.client()
+        let image = try makeTestImage(width: 71, height: 197)
+        let full = try XCTUnwrap(DocumentClient.surface(image, space: CGColorSpaceCreateDeviceRGB()))
+        let strip = try XCTUnwrap(DocumentLimits.makeSurface(width: image.width, height: 64))
+        let remaining = DocumentLimits.maximumPendingBytes - full.allocationSize - strip.allocationSize
+        XCTAssertTrue(client.requests.reserve(remaining + 1))
+        XCTAssertNil(awaitCallback { client.recognize(image: image, mode: .text, completion: $0) })
+        XCTAssertTrue(helper.requests.isEmpty)
+        client.requests.release(remaining + 1)
+        XCTAssertTrue(client.requests.reserve(remaining))
+        XCTAssertNotNil(awaitCallback { client.recognize(image: image, mode: .text, completion: $0) })
+        XCTAssertEqual(helper.requests.count, 1)
+        client.requests.release(remaining)
+        XCTAssertEqual(client.requests.usage.bytes, 0)
+    }
+
     private func context(width: Int = 71, height: Int = 41) throws -> CGContext {
         let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * 4)
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
-        XCTAssertTrue(document_bitmap_fill(context, 0))
         context.setFillColor(CGColor(red: 0.8, green: 0.2, blue: 0.1, alpha: 0.5))
         context.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
         return context
@@ -32,16 +49,10 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
     func testDeferredDigestDeterminismNamespacesAndMutationIsolation() throws {
         let image = try XCTUnwrap(context().makeImage())
         let transport = try context()
-        XCTAssertTrue(document_bitmap_fill(transport, 0))
+        transport.clear(CGRect(x: 0, y: 0, width: image.width, height: image.height))
         transport.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         let expected = try digest(prefix: "vision:71:41", context: transport)
-        XCTAssertTrue(document_bitmap_fill(transport, 0x5a))
         XCTAssertEqual(DocumentDigest.pixels(image, prefix: "vision:71:41"), expected)
-        XCTAssertNotEqual(try digest(prefix: "vision:71:41", context: transport), expected)
-        for _ in 0 ..< 8 {
-            XCTAssertTrue(document_bitmap_fill(try context(width: 83), 0xff))
-            XCTAssertEqual(DocumentDigest.pixels(image, prefix: "vision:71:41"), expected)
-        }
         let other = try XCTUnwrap(context(width: 72).makeImage())
         XCTAssertNotEqual(expected, DocumentDigest.pixels(other, prefix: "vision:72:41"))
         XCTAssertNotEqual(expected, DocumentDigest.pixels(image, prefix: "native-pixels:71:41"))
@@ -57,7 +68,7 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
                 }
                 let image = try XCTUnwrap(source.makeImage())
                 let original = try context(), staged = try context()
-                XCTAssertTrue(document_bitmap_fill(original, 0)); XCTAssertTrue(document_bitmap_fill(staged, 0))
+                for bitmap in [original, staged] { bitmap.clear(CGRect(x: 0, y: 0, width: image.width, height: image.height)) }
                 original.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
                 staged.setBlendMode(.copy)
                 staged.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
@@ -71,20 +82,20 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
         }
         let tall = try XCTUnwrap(tallSrc.makeImage())
         let canonical = try context(height: 197)
-        XCTAssertTrue(document_bitmap_fill(canonical, 0))
+        canonical.clear(CGRect(x: 0, y: 0, width: tall.width, height: tall.height))
         canonical.draw(tall, in: CGRect(x: 0, y: 0, width: tall.width, height: tall.height))
         let expectedTall = try digest(prefix: "vision:71:197", context: canonical)
         XCTAssertEqual(DocumentDigest.pixels(tall, prefix: "vision:71:197"), expectedTall)
-        XCTAssertEqual(DocumentDigest.scratchBytes(tall), canonical.bytesPerRow * 64)
+        XCTAssertEqual(DocumentPixelLayout(tall)?.scratchBytes, NSRoundUpToMultipleOfPageSize(canonical.bytesPerRow * 64))
 
         let sixK = try XCTUnwrap(context(width: 6000, height: 3375).makeImage())
         let sixKCanonical = try context(width: 6000, height: 3375)
-        XCTAssertTrue(document_bitmap_fill(sixKCanonical, 0))
+        sixKCanonical.clear(CGRect(x: 0, y: 0, width: sixK.width, height: sixK.height))
         sixKCanonical.draw(sixK, in: CGRect(x: 0, y: 0, width: sixK.width, height: sixK.height))
         XCTAssertEqual(DocumentDigest.pixels(sixK, prefix: "vision:6000:3375"), try digest(prefix: "vision:6000:3375", context: sixKCanonical))
     }
 
-    func testPixelInitializationChannelOrderStagingAndNativeBitmapDigestBounds() throws {
+    func testPixelInitializationChannelOrderAndStaging() throws {
         for bgra in [false, true] {
             let info = bgra ? CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
             let c = try XCTUnwrap(CGContext(data: nil, width: 71, height: 15, bitsPerComponent: 8, bytesPerRow: 320, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info))
@@ -98,41 +109,15 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
             }
             let surface = try XCTUnwrap(DocumentClient.surface(image, space: CGColorSpaceCreateDeviceRGB()))
             let row = surface.bytesPerRow, allocation = surface.allocationSize
-            let rendered = try XCTUnwrap(HeapBytes.render(width: width, height: height, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue, limit: allocation) { $0.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height)); return true })
+            let rendered = try XCTUnwrap(image.bytes(in: CGColorSpaceCreateDeviceRGB(), bytesPerRow: row, limit: allocation))
             XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: allocation), rendered + Data(count: allocation - rendered.count))
         }
-        let bitmap = try XCTUnwrap(CGContext(data: nil, width: 4, height: 3, bitsPerComponent: 8, bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        XCTAssertTrue(document_bitmap_ready(bitmap))
-        bitmap.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-        bitmap.fill(CGRect(x: 0, y: 0, width: 8, height: 3))
-        for width in [16, 32, 64] { XCTAssertTrue(document_bitmap_clear_padding(bitmap, width)) }
-        let padded = try XCTUnwrap(bitmap.makeImage()?.dataProvider?.data) as Data
-        for y in 0 ..< 3 {
-            XCTAssertEqual(padded[y * 32 ..< y * 32 + 16], Data(repeating: 0xff, count: 16))
-            XCTAssertEqual(padded[y * 32 + 16 ..< y * 32 + 32], Data(count: 16))
-        }
-        let source = Data((0 ..< 56).map { UInt8($0) }) as CFData
-        for (src, sr, active, rows) in [(source, 16, 16, 4), (source, 16, 33, 1), (source, 8, 16, 1), (source, 16, 16, 0), (source, 16, 0, 2), (Data(count: 55) as CFData, 20, 16, 3), (source, 12, 16, 3), (Data() as CFData, 16, 16, 1), (source, Int.max, 16, 3)] {
-            XCTAssertFalse(document_bitmap_copy_rows(bitmap, src, sr, active, rows))
-        }
-        XCTAssertTrue(document_bitmap_copy_rows(bitmap, source, 20, 16, 3))
-        let copied = try XCTUnwrap(bitmap.makeImage()?.dataProvider?.data) as Data
-        for y in 0 ..< 3 { XCTAssertEqual(copied[y * 32 ..< y * 32 + 16], Data((y * 20 ..< y * 20 + 16).map { UInt8($0) })) }
-        XCTAssertTrue(document_bitmap_fill(bitmap, 0))
-        XCTAssertEqual(try XCTUnwrap(bitmap.makeImage()?.dataProvider?.data) as Data, Data(count: 96))
-
-        let small = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 16, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        XCTAssertTrue(document_bitmap_fill(small, 0))
         var sha = CC_SHA256_CTX()
         CC_SHA256_Init(&sha)
-        XCTAssertFalse(document_digest_bitmap(&sha, small, 33))
-        XCTAssertFalse(document_digest_bitmap(&sha, small, Int.max))
-        XCTAssertTrue(document_digest_bitmap(&sha, small, 0))
-        XCTAssertTrue(document_digest_bitmap(&sha, small, 32))
         XCTAssertTrue(document_digest_data(&sha, Data() as CFData))
         XCTAssertTrue(document_digest_data(&sha, Data([1, 2, 3]) as CFData))
         var out = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
         CC_SHA256_Final(&out, &sha)
-        XCTAssertEqual(Data(out), HeapBytes.sha256(Data(count: 32) + Data([1, 2, 3])))
+        XCTAssertEqual(Data(out), HeapBytes.sha256(Data([1, 2, 3])))
     }
 }

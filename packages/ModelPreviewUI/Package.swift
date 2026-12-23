@@ -47,6 +47,8 @@ let package = Package(
             dependencies: [
                 "ModelPreviewCore",
                 .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "PlatformModelMac", package: "PlatformMac"),
+                .product(name: "PlatformRasterMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomGLTF", package: "Loom"),
                 .product(name: "LoomWireBytes", package: "Loom"),

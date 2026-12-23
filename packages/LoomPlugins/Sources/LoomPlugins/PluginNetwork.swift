@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import PlatformServices
 
 enum LoomPluginNetwork {
     static func validatedURL(_ text: String, scheme: String, maxBytes: Int = 2048) -> URL? {
@@ -55,7 +56,7 @@ enum LoomPluginNetwork {
         return { [weak transfer] in transfer?.cancel() }
     }
 
-    private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private final class Transfer: @unchecked Sendable {
         private var session: URLSession?
         private var body = Data()
         private let limit: Int
@@ -95,7 +96,15 @@ enum LoomPluginNetwork {
             config.connectionProxyDictionary = [:]
             config.timeoutIntervalForRequest = timeout ?? 8
             config.timeoutIntervalForResource = timeout ?? 12
-            let session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+            var handlers = PlatformSessionHandlers()
+            handlers.redirect = { self.redirect($0) }
+            handlers.respond = { self.accepts($0) }
+            handlers.receive = { self.receive($0) }
+            handlers.complete = { self.finish($0) }
+            guard let session = Platform.current.network.session(config, handlers: handlers) else {
+                DispatchQueue.main.async { self.finish(LoomPluginError.unavailable("Networking is unavailable")) }
+                return
+            }
             self.session = session
             session.dataTask(with: request).resume()
         }
@@ -106,45 +115,41 @@ enum LoomPluginNetwork {
             }
         }
 
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            guard let follows, let next = request.url, redirects < 5, follows(next) else {
-                completionHandler(nil)
-                return
-            }
+        private func redirect(_ request: URLRequest) -> URLRequest? {
+            guard let follows, let next = request.url, redirects < 5, follows(next) else { return nil }
             redirects += 1
             var followed = URLRequest(url: next, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: request.timeoutInterval)
             followed.httpShouldHandleCookies = false
-            completionHandler(followed)
+            return followed
         }
 
-        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        private func accepts(_ response: URLResponse) -> Bool {
             guard let response = response as? HTTPURLResponse,
                   (200...299).contains(response.statusCode) || (statusComplete != nil && (400...599).contains(response.statusCode)),
                   response.expectedContentLength <= limit else {
                 refusal = .unavailable("Remote response was refused")
-                completionHandler(.cancel)
-                return
+                return false
             }
             status = response.statusCode
-            completionHandler(.allow)
+            return true
         }
 
-        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        private func receive(_ data: Data) -> Bool {
             guard data.count <= limit - body.count else {
                 refusal = .budget("Remote response exceeds its byte limit")
-                dataTask.cancel()
-                return
+                return false
             }
             body.append(data)
+            return true
         }
 
-        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        private func finish(_ error: Error?) {
             let done = complete
             let doneWithStatus = statusComplete
             complete = nil
             statusComplete = nil
-            self.session = nil
-            session.finishTasksAndInvalidate()
+            session?.finishTasksAndInvalidate()
+            session = nil
             if let doneWithStatus {
                 if let error = refusal ?? error { doneWithStatus(.failure(error)) }
                 else { doneWithStatus(.success((status, body))) }

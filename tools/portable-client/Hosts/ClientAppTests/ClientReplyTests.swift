@@ -14,6 +14,25 @@ final class ClientReplyTests: XCTestCase {
         try checkReply(accessibility: true)
     }
 
+    func testAClearedHistoryIsReadThoughItHasNoRow() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        for (number, lines) in [(Int64(43), 0), (44, 1)] {
+            let peer = ClientSample.user(number, "Robin \(number)").peer, place = PeerAndThreadId(peerId: peer.id, threadId: nil)
+            func unread() -> Int32? { first(sample.account.postbox.transaction { $0.getCombinedPeerReadState(peer.id)?.count }) ?? nil }
+            let _ = first(sample.account.postbox.transaction { transaction in
+                transaction.updatePeersInternal([peer]) { $1 }
+                let messages = (0 ... lines).map { index in
+                    StoreMessage(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_700_000_000 + Int32(index), flags: [.Incoming],
+                                 tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peer.id, text: index < lines ? "Line" : "", attributes: [], media: index < lines ? [] : [TelegramMediaAction(action: .historyCleared)])
+                }
+                ClientSample.keep(messages, in: peer.id, last: Int32(lines + 1), unread: Int32(lines + 1), transaction)
+            })
+            XCTAssertEqual(unread(), Int32(lines + 1))
+            sample.app.main?.open(place)
+            try sample.settle("read chat \(number)") { sample.history?.place == place && unread() == 0 }
+        }
+    }
+
     private func checkReply(accessibility: Bool) throws {
         let sample = try SampleApp(self), peer = ClientSample.user(42, "Robin Fisher").peer
         let ids = (1 ... 100).map { MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32($0)) }

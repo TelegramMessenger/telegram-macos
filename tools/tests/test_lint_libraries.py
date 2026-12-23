@@ -1,0 +1,155 @@
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+
+loader = importlib.machinery.SourceFileLoader("lint_libraries", str(TOOLS / "lint-libraries"))
+spec = importlib.util.spec_from_loader("lint_libraries", loader)
+lint = importlib.util.module_from_spec(spec)
+loader.exec_module(lint)
+
+LIBRARY = "packages/ToyUI/Sources/ToyUI/ToyLoomLibrary.swift"
+CI_KEYS = ("CI_MERGE_REQUEST_DIFF_BASE_SHA", "CI_COMMIT_BEFORE_SHA", "CI_DEFAULT_BRANCH",
+           "GITHUB_BASE_REF", "GITHUB_EVENT_PATH")
+
+
+class Repo:
+    def __init__(self, test):
+        temporary = tempfile.TemporaryDirectory()
+        test.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.git("init", "-q")
+        (self.root / "tools").mkdir()
+
+    def write(self, relative, text):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text if isinstance(text, str) else json.dumps(text), encoding="utf-8")
+
+    def library(self, lines):
+        self.write(LIBRARY, "".join(f"let value{index} = {index}\n" for index in range(lines)))
+
+    def baseline(self, lines):
+        self.write(lint.BASELINE, {"files": {LIBRARY: {"lines": lines}}})
+
+    def git(self, *arguments):
+        return subprocess.check_output(["git", "-c", "user.name=tmacos", "-c", "user.email=", *arguments],
+                                       cwd=self.root, text=True, env=dict(os.environ, TZ="Asia/Dubai"))
+
+    def commit(self, message="fixture"):
+        self.git("add", ".")
+        self.git("commit", "-qm", message)
+        return self.git("rev-parse", "HEAD").strip()
+
+    def event(self, payload):
+        path = self.root / "event.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return str(path)
+
+    def run(self, *arguments, environment=None):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.dict(os.environ, {**dict.fromkeys(CI_KEYS, ""), **(environment or {})}):
+            code = lint.main(["--root", str(self.root), *arguments])
+        return code, out.getvalue()
+
+
+def environment(**values):
+    return patch.dict(os.environ, {**dict.fromkeys(CI_KEYS, ""), **values})
+
+
+class BaseRevisionTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo(self)
+        self.repo.baseline(1)
+        self.repo.library(1)
+        self.first = self.repo.commit("first")
+        self.repo.library(2)
+        self.second = self.repo.commit("second")
+
+    def test_an_explicit_base_wins_and_must_exist(self):
+        with environment(CI_COMMIT_BEFORE_SHA=self.first, GITHUB_BASE_REF="loom"):
+            self.assertEqual(lint.base_revision(self.repo.root, self.second), self.second)
+            with self.assertRaises(RuntimeError):
+                lint.base_revision(self.repo.root, "missing-revision")
+
+    def test_gitlab_bases_are_used_only_when_they_exist(self):
+        with environment(CI_MERGE_REQUEST_DIFF_BASE_SHA=self.first, CI_COMMIT_BEFORE_SHA=self.second):
+            self.assertEqual(lint.base_revision(self.repo.root, None), self.first)
+        with environment(CI_MERGE_REQUEST_DIFF_BASE_SHA="f" * 40):
+            self.assertEqual(lint.base_revision(self.repo.root, None), "HEAD")
+        self.repo.git("update-ref", "refs/remotes/origin/main", self.first)
+        with environment(CI_COMMIT_BEFORE_SHA="0" * 40):
+            self.assertEqual(lint.base_revision(self.repo.root, None), self.first)
+
+    def test_github_events_supply_the_push_and_pull_request_base(self):
+        with environment(GITHUB_EVENT_PATH=self.repo.event({"before": self.first, "after": self.second})):
+            self.assertEqual(lint.base_revision(self.repo.root, None), self.first)
+        with environment(GITHUB_EVENT_PATH=self.repo.event({"pull_request": {"base": {"sha": self.first, "ref": "loom"}}})):
+            self.assertEqual(lint.base_revision(self.repo.root, None), self.first)
+        with environment(GITHUB_EVENT_PATH=self.repo.event({"before": "0" * 40})):
+            self.assertEqual(lint.base_revision(self.repo.root, None), "HEAD")
+
+    def test_an_unreadable_or_foreign_event_file_is_ignored(self):
+        path = self.repo.root / "event.json"
+        for text in ("not json", json.dumps([])):
+            path.write_text(text, encoding="utf-8")
+            with environment(GITHUB_EVENT_PATH=str(path)):
+                self.assertEqual(lint.base_revision(self.repo.root, None), "HEAD")
+        with environment(GITHUB_EVENT_PATH=str(self.repo.root / "missing.json")):
+            self.assertEqual(lint.base_revision(self.repo.root, None), "HEAD")
+
+    def test_github_base_ref_uses_the_remote_branch(self):
+        self.repo.git("update-ref", "refs/remotes/origin/loom", self.first)
+        with environment(GITHUB_BASE_REF="loom"):
+            self.assertEqual(lint.base_revision(self.repo.root, None), self.first)
+
+    def test_origin_loom_is_the_fallback_and_head_the_last_resort(self):
+        self.repo.git("update-ref", "refs/remotes/origin/loom", self.first)
+        with environment():
+            self.assertEqual(lint.base_revision(self.repo.root, None), self.first)
+        self.repo.git("update-ref", "-d", "refs/remotes/origin/loom")
+        with environment():
+            self.assertEqual(lint.base_revision(self.repo.root, None), "HEAD")
+
+
+class BaselineComparisonTests(unittest.TestCase):
+    def grown_repo(self):
+        repo = Repo(self)
+        repo.baseline(1)
+        repo.library(1)
+        first = repo.commit("first")
+        repo.library(2)
+        repo.baseline(2)
+        repo.commit("second")
+        return repo, first
+
+    def test_ci_compares_with_the_github_pull_request_base_instead_of_itself(self):
+        repo, first = self.grown_repo()
+        event = repo.event({"pull_request": {"base": {"sha": first, "ref": "loom"}}})
+        code, output = repo.run("--ci", environment={"GITHUB_EVENT_PATH": event})
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"{LIBRARY}: 2 lines, ceiling 1", output)
+
+    def test_ci_compares_with_origin_loom_when_no_ci_variables_exist(self):
+        repo, first = self.grown_repo()
+        repo.git("update-ref", "refs/remotes/origin/loom", first)
+        code, output = repo.run("--ci")
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"{LIBRARY}: 2 lines, ceiling 1", output)
+        code, output = repo.run("--ci", "--base", "HEAD")
+        self.assertEqual(code, 0, output)
+
+
+if __name__ == "__main__":
+    unittest.main()

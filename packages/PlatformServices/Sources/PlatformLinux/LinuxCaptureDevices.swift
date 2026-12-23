@@ -66,7 +66,35 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
         return watch
     }
 
-    public func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+    public func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation {
+        let files = outputs.flatMap { output -> [URL] in
+            let pcm = root.appendingPathComponent("proc/asound/card\(output.id >> 8)/pcm\(output.id & 255)p")
+            let entries = (try? FileManager.default.contentsOfDirectory(atPath: pcm.path)) ?? []
+            return entries.filter { $0.hasPrefix("sub") }.map { pcm.appendingPathComponent("\($0)/hw_params") }
+        }
+        guard !files.isEmpty else { return PlatformBlockObservation {} }
+        var rates = files.map(sampleRate)
+        let watch = PlatformWatch<[UInt32?]>(queue: .main) { readings in
+            var changed = false
+            for (index, rate) in readings.enumerated() {
+                guard let rate else { continue }
+                if let previous = rates[index], previous != rate { changed = true }
+                rates[index] = rate
+            }
+            if changed { handler() }
+        }
+        watch.follow(PlatformBlockObservation.repeating(every: interval) { [weak watch, self] in
+            watch?.refresh { $0(files.map(sampleRate)) }
+        })
+        return watch
+    }
+
+    private func sampleRate(_ file: URL) -> UInt32? {
+        guard let line = text(file)?.split(separator: "\n").first(where: { $0.hasPrefix("rate: ") }),
+              let value = line.dropFirst(6).split(separator: " ").first else { return nil }
+        return UInt32(value)
+    }
+
     public func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
     public func afterCameraPreviewChanges(_ action: @escaping () -> Void) { DispatchQueue.main.async(execute: action) }
 
@@ -77,10 +105,16 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
     private func text(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) } }
     private func line(_ url: URL) -> String? { text(url)?.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private var listedCameras: [LinuxDevice] {
+    private var listedCameras: [LinuxDevice] { cameraNodes.map(\.device) }
+
+    func videoNode(uniqueID: String) -> UInt32? {
+        cameraNodes.first { $0.device.id == uniqueID }?.number
+    }
+
+    private var cameraNodes: [(device: LinuxDevice, number: UInt32)] {
         let folder = root.appendingPathComponent("sys/class/video4linux")
         let nodes = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).compactMap { name in
-            name.hasPrefix("video") ? Int(name.dropFirst(5)) : nil
+            name.hasPrefix("video") ? UInt32(name.dropFirst(5)) : nil
         }
         var known: Set<String> = []
         return nodes.sorted().compactMap { number in
@@ -92,7 +126,7 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
             guard known.insert(id).inserted else { return nil }
             let parts = written.components(separatedBy: ": ")
             let name = parts.count == 2 && parts[0].hasPrefix(parts[1]) ? parts[0] : written
-            return LinuxDevice(id: id, name: name.isEmpty ? "video\(number)" : name)
+            return (LinuxDevice(id: id, name: name.isEmpty ? "video\(number)" : name), number)
         }
     }
 

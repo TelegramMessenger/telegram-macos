@@ -55,7 +55,7 @@ EVALS = [
     ("where", "settings.general", ["packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom"]),
     ("where", "aiTools.setEnabled", ["TelegramLibraries.json", "LoomUIInstall.swift"]),
     ("where", "BoostHooks", ["packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/BoostHooks.swift"]),
-    ("where", "chathistory:", ["ChatHistoryListBindings.swift"]),
+    ("where", "chatsurface:", ["ChatSurfaceRow.swift"]),
     ("module", "ChatUI", ["packages/ChatUI/Tests/run-tests.sh"]),
     ("module", "WalletEngine", ["packages/WalletEngine"]),
     ("how", "add a screen", ["how/add-a-screen-modal-or-panel"]),
@@ -515,6 +515,15 @@ class TgdocsPageTests(unittest.TestCase):
                     result = emit.call_args.args[0]
                     self.assertEqual((result["id"], result["next"]), (expected, following))
 
+    def test_renamed_heading_pages_do_not_shadow_literal_document_ids(self):
+        sections = tgdocs_core.markdown_sections("## Windows\n" + "x" * tgdocs_core.PAGE_BYTES,
+                                                 "setup", "docs/setup.md", "guide", 1)
+        for name in ("setup/windows", "setup/windows-1~2"):
+            sections.extend(tgdocs_core.markdown_sections("Intro", name, "docs/" + name + ".md", "guide", 1))
+        tgdocs_core.disambiguate_section_ids(sections)
+        self.assertEqual([s["id"] for s in sections],
+                         ["setup/windows-2", "setup/windows-2~2", "setup/windows", "setup/windows-1~2"])
+
     def test_page_start_lines_remember_consumed_positions(self):
         prefix = "a" * 80
         body = "## Demo\n" + prefix + "X" * 4000 + "\n" + prefix + "Y" * 4000
@@ -526,6 +535,58 @@ class TgdocsPageTests(unittest.TestCase):
 
 
 class TgdocsNestedDocsCacheTests(unittest.TestCase):
+    def setup_docs(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        for folder in ("packages", "tools", "Telegram-Mac/packages-integration/hooks", "docs/setup"):
+            (root / folder).mkdir(parents=True)
+        (root / "AGENTS.md").touch()
+
+        def run(*args):
+            return json.loads(subprocess.check_output([sys.executable, "-B", str(TGDOCS), *args, "--json"], cwd=root))
+
+        return root, run
+
+    def test_literal_page_filename_keeps_existing_page_links(self):
+        root, run = self.setup_docs()
+        guide = "docs/setup.md"
+        nested = "docs/setup/windows~2.md"
+        body = "## Windows\n" + "x" * (tgdocs_core.PAGE_BYTES * 2)
+        (root / guide).write_text(body, encoding="utf-8")
+        ids = ["setup/windows", "setup/windows~2", "setup/windows~3"]
+        before = [run("show", key) for key in ids]
+        self.assertEqual([page["next"] for page in before], ids[1:] + [None])
+        (root / nested).write_text("# Literal\ncactusprobe", encoding="utf-8")
+        hit = run("search", "cactusprobe")["hits"][0]
+        self.assertEqual(hit["path"], nested)
+        self.assertNotIn(hit["id"], ids)
+        self.assertEqual(run("show", hit["id"])["path"], nested)
+        self.assertEqual(run("show", nested)["id"], hit["id"])
+        self.assertEqual([run("show", key) for key in ids], before)
+        self.assertEqual(run("show", ids[0], "2"), before[1])
+
+    def test_heading_and_nested_document_keep_distinct_page_ids(self):
+        root, run = self.setup_docs()
+        guide = "docs/setup.md"
+        nested = "docs/setup/windows.md"
+        filler = "\n\n" + "x" * (tgdocs_core.PAGE_BYTES - 10)
+        (root / guide).write_text("# Setup\n## Windows\norchidprobe" + filler + "\n## Windows-1\nReserved", encoding="utf-8")
+        (root / nested).write_text("# Windows\ncactusprobe" + filler, encoding="utf-8")
+        for query, path in (("orchidprobe", guide), ("cactusprobe", nested)):
+            with self.subTest(path=path):
+                hit = run("search", query)["hits"][0]
+                self.assertEqual(hit["path"], path)
+                first = run("show", hit["id"])
+                self.assertEqual(first["path"], path)
+                self.assertIn(query, first["text"])
+                self.assertEqual(run("show", f"{path}:{hit['line']}"), first)
+                second = run("show", hit["id"], "2")
+                self.assertEqual(second["path"], path)
+                self.assertEqual(run("show", first["next"]), second)
+                self.assertIsNone(second["next"])
+        self.assertIn("Reserved", run("show", "setup/windows-1")["text"])
+
     def test_new_nested_documents_invalidate_cached_index(self):
         import shutil
 

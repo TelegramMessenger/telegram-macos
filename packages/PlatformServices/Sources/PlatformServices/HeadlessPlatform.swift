@@ -13,7 +13,8 @@ final class HeadlessPlatform: PlatformServicing {
     let filePanels: PlatformFilePanels
     let sharing: PlatformSharing = HeadlessFilePanels()
     let mediaControls: PlatformMediaControls = MemoryMediaControls()
-    let capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions()
+    let capturePermissions: PlatformCapturePermissions
+    private let cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)?
     let location: PlatformLocation = HeadlessLocation()
     let userVerification: PlatformUserVerification = HeadlessUserVerification()
     let application: PlatformApplication
@@ -29,19 +30,24 @@ final class HeadlessPlatform: PlatformServicing {
 
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
-         notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil) {
+         notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
+         capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
         self.notifications = notifications ?? HeadlessNotifications()
         self.filePanels = filePanels ?? HeadlessFilePanels()
         self.isolatedHelpers = isolatedHelpers
+        self.capturePermissions = capturePermissions
+        self.cameraSession = cameraSession
         self.speech = speech
         self.webViews = webViews
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
         self.input = input ?? application
     }
+
+    func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
 
     func image(_ nativeImage: AnyObject) -> PlatformImage? { PlatformImage(memory: nativeImage) }
 
@@ -330,11 +336,13 @@ public final class HeadlessWindows {
 
     fileprivate func hit(at point: CGPoint) -> PlatformWindowHit? {
         surfaces.removeAll { $0.window == nil && !$0.isForeign }
-        for surface in surfaces where surface.frame.contains(point) {
+        for surface in surfaces {
+            let frame = surface.frame.normalized
+            guard NSPointInRect(point, frame) else { continue }
             guard let window = surface.window else { return nil }
             let state = state(of: window)
             guard state.isOrderedIn, !state.isMinimized else { continue }
-            return PlatformWindowHit(window: window, point: CGPoint(x: point.x - surface.frame.minX, y: point.y - surface.frame.minY))
+            return PlatformWindowHit(window: window, point: CGPoint(x: point.x - frame.origin.x, y: point.y - frame.origin.y))
         }
         return nil
     }
@@ -405,7 +413,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func postEvent(_ event: PlatformInputEvent, atStart: Bool) {}
     func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? { nil }
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? { nil }
-    var mouseLocation: CGPoint { return .zero }
+    var mouseLocation: CGPoint { CGPoint() }
     var pressedMouseButtons: Int { return 0 }
 }
 

@@ -20,7 +20,7 @@ final class EditVideoToolsSession {
         let side = CGFloat(max(image.width, image.height))
         guard side > maxSide else { return image }
         let scale = maxSide / side
-        let scaled = EditVideoRenderer.picture(image).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let scaled = EditVideoRenderer.picture(image).transformed(by: AffineTransform(scale: scale))
         return EditVideoRenderer.renderer.image(scaled, in: scaled.extent)?.cgImage ?? image
     }
 

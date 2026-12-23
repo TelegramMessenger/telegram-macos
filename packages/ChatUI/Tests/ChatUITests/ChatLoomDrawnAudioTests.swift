@@ -67,7 +67,7 @@ final class ChatLoomDrawnAudioTests: XCTestCase {
 
         let footer = CGRect(x: 31, y: 67, width: 200, height: 42), reactions = CGRect(x: 41, y: 45, width: 140, height: 22)
         var chrome = ChatLoomDrawnRowChrome()
-        XCTAssertTrue(chrome.addComments((widths: [], titleSize: CGSize(width: 100, height: 16), peers: [], hasUnread: false, isLoading: false, drawBorder: true, bubbleMode: true, text: "15 Comments"), frame: footer))
+        XCTAssertTrue(chrome.addComments((widths: [], titleSize: CGSize(width: 100, height: 16), peers: [], hasUnread: false, isLoading: false, drawBorder: true, bubbleMode: true, text: "15 Comments", width: 100), content: footer, rowHeight: footer.maxY + 2))
         var music = drawn(kind: .music)
         music.chrome = chrome
         music.regions = [(.reactions, reactions)]

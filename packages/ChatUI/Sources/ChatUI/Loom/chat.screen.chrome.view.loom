@@ -1,0 +1,228 @@
+import text
+
+let navSize = 64
+let panelPressScale = 1.03
+let settle = 0.2
+let toastTimeout = 3
+let noticeTimeout = 5
+
+func region(r) = [r.x, r.y, r.w, r.h]
+
+func hoverRegions(nav, notices) = map(nav, b => [b.x, b.y, navSize, navSize]) + map(notices, p => region(p))
+func pressRegions(notices) = map(notices, p => region(p) + [panelPressScale])
+
+func overlayText(value, size, weight, color, lines, width) {
+    let measured = text.measure(value, ["size": size, "weight": weight], width, lines)
+    return ["t": value, "s": size, "w": weight, "c": color, "tw": measured[0], "th": measured[1], "n": lines, "center": false]
+}
+
+func placed(panel, w, h, area, gap) =
+    [...panel, "x": round((area.w - w) / 2), "y": area.overflow + area.top + gap, "w": w, "h": h]
+
+func toastPanel(t, area) {
+    let width = max(80, area.w - 24)
+    let copy = [...overlayText(t.text, 13, "regular", "toastText", 3, max(40, width - 36)), "center": true]
+    return placed(["id": t.id, "text": copy], min(width, copy.tw + 36), max(36, copy.th + 16), area, 8)
+}
+
+func starPanel(s, area) {
+    let title = overlayText(l10n("ChatReaction.Undo.StarsSent"), 13, "medium", "#FFFFFFFF", 1, 100000)
+    let info = overlayText(l10nPlural("ChatReaction.Undo.Reacted", s.count), 13, "regular", "#FFFFFFB3", 1, 100000)
+    let undo = overlayText(l10n("ChatReaction.Undo"), 14, "medium", s.accent, 1, 100000)
+    return placed(["title": title, "info": info, "undo": undo, "countdown": s.id, "accent": s.accent], 105 + max(title.tw, info.tw) + undo.tw, 44, area, 10)
+}
+
+func videoPanel(v, area) {
+    let title = overlayText(v.published ? l10n("Chat.VideoProccessing.Published") : l10n("Chat.VideoProccessing.Improving"), 13, "medium", "#FFFFFFFF", 1, 300)
+    let info = v.published ? nil : overlayText(v.forwarded ? l10n("Chat.VideoProccessing.Improving.Info.Forward") : l10n("Chat.VideoProccessing.Improving.Info"), 13, "regular", "#FFFFFFD9", 0, 300)
+    let action = v.published ? overlayText(l10n("Chat.VideoProccessing.Published.View"), 14, "medium", "accent", 1, 100000) : nil
+    let textWidth = max(title.tw, info.tw ?? 0)
+    let textHeight = title.th + (info == nil ? 0 : info.th + 3)
+    return placed(["id": v.id, "published": v.published, "title": title, "info": info, "action": action],
+        max(300, 60 + textWidth + (action == nil ? 0 : action.tw + 10)), max(44, 14 + textHeight), area, 10)
+}
+
+func screenEase(t) = t * t * t * (t * (t * 6 - 15) + 10)
+
+func screenEdgeAlpha(rgb, alpha) =
+    rgb == nil ? "#00000000" : join(map(split(rgb, "|"), c => c + upper(padStart(hex(round(clamp(alpha, 0, 1) * 255)), 2, "0"))), "|")
+
+func screenEdgeStops(steps) = map(range(steps + 1), i => i / steps)
+
+func screenEdgeMask(fraction) {
+    let ratios = screenEdgeStops(12)
+    let left = map(ratios, t => screenEdgeAlpha("#FFFFFF", screenEase(t)))
+    let right = map(ratios, t => screenEdgeAlpha("#FFFFFF", 1 - screenEase(t)))
+    return [
+        "colors": left + ["#FFFFFFFF"] + right,
+        "stops": map(ratios, t => fraction * t) + [1 - fraction] + map(ratios, t => 1 - fraction + fraction * t)
+    ]
+}
+
+func screenEdgePlan(f, previous, painted, duration, curve) {
+    let frame = f.frame
+    let blur = f.blur
+    let blurFrame = blur.rect
+    let down = f.id == "top"
+    let fraction = clamp(f.horizontalFade, 0, 0.5)
+    let oldFraction = clamp(previous.horizontalFade ?? 0, 0, 0.5)
+    let sameFill = painted != nil && previous.rgb == f.rgb && previous.alpha == f.alpha
+    let ratios = painted.stops ?? screenEdgeStops(32)
+    let colors = sameFill ? painted.colors : map(ratios, t => screenEdgeAlpha(f.rgb, f.alpha * (1 - screenEase(t))))
+    let mask = fraction <= 0 ? nil : (fraction == oldFraction && painted != nil ? ["colors": painted.hcolors, "stops": painted.hstops] : screenEdgeMask(fraction))
+    let staticFrame = previous == nil || down || (previous.blur == nil) != (blur == nil)
+    return [
+        "id": f.id, "x": frame.x, "y": frame.y, "w": max(0, frame.w), "h": max(0, frame.h),
+        "solid": sameFill ? painted.solid : screenEdgeAlpha(f.rgb, f.alpha),
+        "fh": (1 - clamp(1 - f.edgeSize / max(1, frame.h), 0, 1)) * max(0, frame.h),
+        "colors": colors, "stops": ratios, "sy": down ? 0 : 1, "ey": down ? 1 : 0,
+        "blur": blur != nil, "bx": blur == nil ? 0 : blurFrame.x - frame.x, "by": blur == nil ? 0 : blurFrame.y - frame.y,
+        "bw": max(0, blurFrame.w ?? 0), "bh": max(0, blurFrame.h ?? 0), "be": blur.size ?? 0, "br": blur.radius ?? 0,
+        "fade": down ? "bottom" : "top", "hfade": mask != nil, "hcolors": mask.colors ?? [], "hstops": mask.stops ?? [],
+        "d": staticFrame ? 0 : duration, "c": staticFrame ? "easeOut" : curve
+    ]
+}
+
+func screenEdgeUpdate(f, previous, painted, duration, curve) = f == previous && painted != nil ? painted : screenEdgePlan(f, previous, painted, duration, curve)
+
+func centeredOffset(outer, inner) = round((outer - inner) / 2)
+
+component EdgeEffect(e) {
+    ZStack(alignment: .topLeading) {
+        if e.blur {
+            ChatEdgeBlur(e: e)
+        }
+        if e.hfade {
+            ChatEdgeFadeFill(e: e)
+        } else {
+            ChatEdgeFill(e: e)
+        }
+    }
+        .frame(width: e.w, height: e.h)
+        .margin(leading: e.x, top: e.y)
+        .animation(duration: e.d, curve: e.c)
+        .accessibility(role: "none")
+        .hitThrough()
+        .id("edge." + e.id)
+}
+
+func navLabel(id) = id == "scroller" ? l10n("VoiceOver.Common.ScrollToBottom") :
+    id == "mentions" ? l10n("VoiceOver.Common.Mentions") :
+    id == "reactions" ? l10n("VoiceOver.Common.UnreadReactions") :
+    l10n("VoiceOver.Chat.PollVotes")
+
+func navSpokenCount(button) = button.count <= 0 ? "" :
+    button.id != "scroller" ? formatCompactNumber(button.count) :
+    button.count == 1 ? l10n("VoiceOver.Chat.UnreadMessages_one", button.count) :
+    l10nPlural("VoiceOver.Chat.UnreadMessages", button.count)
+
+func navTransition(b) =
+    (b.id != "scroller" || b.scrollerFadesIn ? "fade" : "") + (b.id == "scroller" ? "|fade/0.2/easeOut" : "|shrink@0.01/0.2/easeOut")
+
+component NavButton(b) {
+    ChatNavigationTarget {
+        ScrollToBottom(kind: b.id, count: b.count ?? 0)
+            .margin(leading: 12, top: 12)
+            .id("glass." + b.id)
+    }
+        .frame(width: navSize, height: navSize)
+        .onTap { emit("tap", b.id) }
+        .onLongPress {
+            if b.id == "mentions" { emit("tap", "clearMentions") }
+            if b.id == "reactions" || b.id == "pollVotes" { emit("tap", "clearReactions") }
+        }
+        .accessibility(navLabel(b.id), role: "button", value: navSpokenCount(b))
+        .margin(leading: b.x, top: b.y)
+        .animation(duration: b.d, curve: b.c)
+        .transition(navTransition(b))
+        .id("nav." + b.id)
+}
+
+component ScreenToast(t, motion) {
+    ScreenToastFrame(width: t.w, height: t.h) {
+        ScreenText(r: t.text, x: centeredOffset(t.w, t.text.tw), y: centeredOffset(t.h, t.text.th), id: "toast.text")
+    }
+        .margin(leading: t.x, top: t.y)
+        .animation(duration: motion.d, curve: motion.c)
+        .transition("bounce@0.5/0.25/easeOut+y-12|fade/0.2/easeOut+y-12")
+        .hitThrough()
+        .id("toast")
+}
+
+component StarNotice(s, motion) {
+    ScreenOverlayPanel(width: s.w, height: s.h) {
+        Media("lottie:star_currency_new").frame(width: 30, height: 30).margin(leading: 10, top: 7)
+        ScreenText(r: s.title, x: 50, y: 5, id: "star.title")
+        ScreenText(r: s.info, x: 50, y: s.h - s.info.th - 5, id: "star.info")
+        ScreenText(r: s.undo, x: s.w - 45 - s.undo.tw, y: centeredOffset(s.h, s.undo.th), id: "star.undo")
+        for c in [s.countdown] key c {
+            TintedMedia(name: "lottie:countdown5s:once", ink: s.accent).frame(width: 30, height: 30).margin(leading: s.w - 40, top: 7)
+        }
+    }
+        .pressScale(panelPressScale)
+        .onTap {
+            emit("hideStar")
+            emit("tap", "undoStars")
+        }
+        .margin(leading: s.x, top: s.y)
+        .animation(duration: motion.d, curve: motion.c)
+        .transition("springGrow@0.1/0.2|fade/0.2")
+        .id("star")
+}
+
+component VideoNotice(v, motion) {
+    ScreenOverlayPanel(width: v.w, height: v.h) {
+        if v.published {
+            RoundedPicture(name: "media:videoThumb", radius: 4).frame(width: 30, height: 30).margin(leading: 10, top: round((v.h - 30) / 2))
+        } else {
+            TintedMedia(name: "lottie:improving_video:tint", ink: "#FFFFFFFF").frame(width: 30, height: 30).margin(leading: 10, top: round((v.h - 30) / 2))
+        }
+        ScreenText(r: v.title, x: 50, y: v.info == nil ? centeredOffset(v.h, v.title.th) : 7, id: "video.title")
+        if v.info != nil {
+            ScreenText(r: v.info, x: 50, y: v.h - v.info.th - 7, id: "video.info")
+        }
+        if v.action != nil {
+            ZStack(alignment: .topLeading) {
+                ScreenText(r: v.action, x: 0, y: 0, id: "video.action.text")
+            }
+                .frame(width: v.action.tw, height: v.action.th)
+                .pressScale(panelPressScale)
+                .onTap { emit("tap", "viewVideo") }
+                .margin(leading: v.w - 10 - v.action.tw, top: centeredOffset(v.h, v.action.th))
+                .id("video.action")
+        }
+    }
+        .pressScale(panelPressScale)
+        .onTap { emit("hideVideo") }
+        .margin(leading: v.x, top: v.y)
+        .animation(duration: motion.d, curve: motion.c)
+        .transition("springGrow@0.1/0.2|fade/0.2")
+        .id("video")
+}
+
+component ScreenChrome(nav, spinner, edges, toasts, stars, videos, motion) {
+    ZStack(alignment: .topLeading) {
+        for e in slice(edges, 0, 2) key e.id {
+            EdgeEffect(e: e)
+        }
+        for b in slice(nav, 0, 4) key b.id {
+            NavButton(b: b)
+        }
+        if spinner != nil {
+            ZStack(alignment: .topLeading) {
+                ScreenProgress(blur: spinner.blur)
+            }
+                .frame(width: 30, height: 30)
+                .margin(leading: spinner.x, top: spinner.y)
+                .transition("|fade/0.2/easeOut")
+                .accessibility(role: "none")
+                .hitThrough()
+                .id("progress")
+        }
+        for t in slice(toasts, 0, 1) key t.id { ScreenToast(t: t, motion: motion) }
+        for s in slice(stars, 0, 1) key "star" { StarNotice(s: s, motion: motion) }
+        for v in slice(videos, 0, 1) key v.id { VideoNotice(v: v, motion: motion) }
+    }
+        .fillWidth()
+        .fillHeight()
+}

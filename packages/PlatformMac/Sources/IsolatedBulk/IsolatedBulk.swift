@@ -20,6 +20,19 @@ public final class XPCFrameSurface: IsolatedFrameSurface {
     public var allocationSize: Int { surface.allocationSize }
     public var attachment: AnyObject { surface }
 
+    public static func withWritableAttachment(_ attachment: AnyObject, minimumBytes: Int, maximumBytes: Int, draw: (IOSurfaceRef) -> Bool) -> Bool {
+        guard let surface = attachment as? IOSurface, surface.allocationSize >= minimumBytes, surface.allocationSize <= maximumBytes,
+              surface.lock(options: [], seed: nil) == kIOReturnSuccess else { return false }
+        defer { surface.unlock(options: [], seed: nil) }
+        return draw(surface as IOSurfaceRef)
+    }
+
+    public static func warmUpWrites() {
+        if let surface = IOSurface(properties: [.width: 16, .height: 1, .bytesPerElement: 4]) {
+            _ = withWritableAttachment(surface, minimumBytes: 0, maximumBytes: Int.max) { _ in true }
+        }
+    }
+
     public func copy(offset: Int, count: Int, into pixels: inout [UInt8]) -> Bool {
         guard surface.planeCount == 0, count > 0, count <= pixels.count,
               SurfaceBytes.contains(surface, offset: offset, count: count),

@@ -202,7 +202,8 @@ enum WindowsFilePath {
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: true),
               parts.user == nil, parts.password == nil, parts.port == nil,
               !parts.percentEncodedPath.lowercased().contains("%2f"),
-              !parts.percentEncodedPath.lowercased().contains("%5c") else { return nil }
+              !parts.percentEncodedPath.lowercased().contains("%5c"),
+              !parts.percentEncodedPath.contains("%00") else { return nil }
         var path = parts.path.replacingOccurrences(of: "/", with: "\\", options: .literal)
         if let host = parts.host, !host.isEmpty,
            !(host.lowercased() == "localhost" && hasDriveRoot(path.dropFirst())) {

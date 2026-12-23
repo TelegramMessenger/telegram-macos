@@ -1,3 +1,4 @@
+#if os(macOS)
 import DocumentXPC; import LoomGeometry
 import SwiftSignalKit
 import Foundation
@@ -296,5 +297,4 @@ internal extension TextRecognizing {
     }
 
 }
-
-
+#endif

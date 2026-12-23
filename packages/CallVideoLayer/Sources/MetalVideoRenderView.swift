@@ -98,60 +98,103 @@ private func makeTextures(frame: CallVideoFrame, pixelBuffer: CVPixelBuffer, col
     }
 }
 
-private final class AdaptedCallVideoSource: VideoSource {
-    final class PixelBufferPool {
-        let width: Int
-        let height: Int
-        let pool: CVPixelBufferPool
-        
-        init?(width: Int, height: Int) {
-            self.width = width
-            self.height = height
-            
-            let bufferOptions = [kCVPixelBufferPoolMinimumBufferCountKey as String: 4 as NSNumber]
-            let pixelBufferOptions: [String: Any] = [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange as NSNumber,
-                kCVPixelBufferWidthKey as String: width as NSNumber,
-                kCVPixelBufferHeightKey as String: height as NSNumber,
-                kCVPixelBufferIOSurfacePropertiesKey as String: [:] as NSDictionary
-            ]
-            
-            var pool: CVPixelBufferPool?
-            CVPixelBufferPoolCreate(nil, bufferOptions as CFDictionary, pixelBufferOptions as CFDictionary, &pool)
-            guard let pool else { return nil }
-            self.pool = pool
-        }
-    }
+private final class PixelBufferPool {
+    let width: Int
+    let height: Int
+    let pool: CVPixelBufferPool
     
-    final class PixelBufferPoolState {
-        var pool: PixelBufferPool?
+    init?(width: Int, height: Int) {
+        self.width = width
+        self.height = height
         
-        enum Conversion {
-            case converted(CVPixelBuffer)
-            case software
-            case drop
-        }
+        let bufferOptions = [kCVPixelBufferPoolMinimumBufferCountKey as String: 4 as NSNumber]
+        let pixelBufferOptions: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange as NSNumber,
+            kCVPixelBufferWidthKey as String: width as NSNumber,
+            kCVPixelBufferHeightKey as String: height as NSNumber,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [:] as NSDictionary
+        ]
+        
+        var pool: CVPixelBufferPool?
+        CVPixelBufferPoolCreate(nil, bufferOptions as CFDictionary, pixelBufferOptions as CFDictionary, &pool)
+        guard let pool else { return nil }
+        self.pool = pool
+    }
+}
 
-        func copy(of buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer, layout: CallVideoFrame.I420Layout) -> Conversion {
-            if self.pool?.width != buffer.width || self.pool?.height != buffer.height {
-                self.pool = PixelBufferPool(width: buffer.width, height: buffer.height)
-            }
-            guard let pool = self.pool else { return .software }
-            let auxAttributes: [String: Any] = [kCVPixelBufferPoolAllocationThresholdKey as String: 5 as NSNumber]
-            var pixelBuffer: CVPixelBuffer?
-            let result = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool.pool, auxAttributes as CFDictionary, &pixelBuffer)
-            guard result == kCVReturnSuccess, let pixelBuffer else { return .drop }
-            guard copyI420BufferToNV12Buffer(buffer: buffer, layout: layout, pixelBuffer: pixelBuffer) else { return .software }
-            return .converted(pixelBuffer)
-        }
-    }
+final class CallVideoPixelPool {
+    private var pool: PixelBufferPool?
     
+    private enum Conversion {
+        case converted(CVPixelBuffer)
+        case software
+        case drop
+    }
+
+    private func copy(of buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer, layout: CallVideoFrame.I420Layout) -> Conversion {
+        if self.pool?.width != buffer.width || self.pool?.height != buffer.height {
+            self.pool = PixelBufferPool(width: buffer.width, height: buffer.height)
+        }
+        guard let pool = self.pool else { return .software }
+        let auxAttributes: [String: Any] = [kCVPixelBufferPoolAllocationThresholdKey as String: 5 as NSNumber]
+        var pixelBuffer: CVPixelBuffer?
+        let result = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool.pool, auxAttributes as CFDictionary, &pixelBuffer)
+        guard result == kCVReturnSuccess, let pixelBuffer else { return .drop }
+        guard copyI420BufferToNV12Buffer(buffer: buffer, layout: layout, pixelBuffer: pixelBuffer) else { return .software }
+        return .converted(pixelBuffer)
+    }
+
+    func pixels(of data: OngoingGroupCallContext.VideoFrameData, copies: Bool = true) -> CallVideoPixels? {
+        let buffer: CVPixelBuffer?
+        let layout: CallVideoFrame.PixelLayout
+        var colorFormat = MTLPixelFormat.bgra8Unorm
+        switch data.buffer {
+        case let .argb(native), let .bgra(native):
+            buffer = native.pixelBuffer
+            layout = .bgra(.init(width: CVPixelBufferGetWidth(native.pixelBuffer), height: CVPixelBufferGetHeight(native.pixelBuffer)))
+            if case .argb = data.buffer { colorFormat = .rgba8Unorm }
+        case let .native(native):
+            guard let planes = biPlanarLayout(native.pixelBuffer) else { return nil }
+            (buffer, layout) = (native.pixelBuffer, planes)
+        case let .i420(source):
+            guard let planes = CallVideoFrame.I420Layout(width: source.width, height: source.height),
+                  planes.acceptsI420(y: (source.y.count, source.strideY), u: (source.u.count, source.strideU), v: (source.v.count, source.strideV)) else { return nil }
+            switch copies ? copy(of: source, layout: planes) : .software {
+            case let .converted(copy):
+                guard let planes = biPlanarLayout(copy) else { return nil }
+                (buffer, layout) = (copy, planes)
+            case .software: (buffer, layout) = (nil, .biPlanar(y: planes.luma, uv: planes.chroma))
+            case .drop: return nil
+            }
+        default: return nil
+        }
+        return CallVideoFrame(pixelLayout: layout, orientation: data.orientation, deviceRelativeOrientation: data.deviceRelativeOrientation,
+                              mirrorHorizontally: data.mirrorHorizontally, mirrorVertically: data.mirrorVertically)
+            .map { CallVideoPixels(frame: $0, buffer: buffer, colorFormat: colorFormat, source: data) }
+    }
+
+    func clear() { pool = nil }
+}
+
+struct CallVideoPixels {
+    let frame: CallVideoFrame
+    let buffer: CVPixelBuffer?
+    let colorFormat: MTLPixelFormat
+    let source: OngoingGroupCallContext.VideoFrameData
+
+    var software: CallVideoFrame.Pixels? {
+        guard case let .i420(buffer) = source.buffer else { return nil }
+        return .i420(y: Array(buffer.y), strideY: buffer.strideY, u: Array(buffer.u), strideU: buffer.strideU, v: Array(buffer.v), strideV: buffer.strideV)
+    }
+}
+
+private final class AdaptedCallVideoSource: VideoSource {
     private let queue: Queue
     private var onUpdatedListeners = Bag<() -> Void>()
     private(set) var currentOutput: Output?
     
     private var textureCache: CVMetalTextureCache?
-    private var pixelBufferPoolState: QueueLocalObject<PixelBufferPoolState>
+    private var pixelBufferPoolState: QueueLocalObject<CallVideoPixelPool>
     
     private var videoFrameDisposable: Disposable?
     private let listenerCount = Atomic<Int>(value: 0)
@@ -159,7 +202,7 @@ private final class AdaptedCallVideoSource: VideoSource {
     init(videoStreamSignal: Signal<OngoingGroupCallContext.VideoFrameData, NoError>) {
         let queue = Queue(name: "AdaptedCallVideoSource")
         self.queue = queue
-        let pixelBufferPoolState = QueueLocalObject(queue: queue, generate: { PixelBufferPoolState() })
+        let pixelBufferPoolState = QueueLocalObject(queue: queue, generate: { CallVideoPixelPool() })
         self.pixelBufferPoolState = pixelBufferPoolState
         
         CVMetalTextureCacheCreate(nil, nil, MetalEngine.shared.device, nil, &self.textureCache)
@@ -171,53 +214,17 @@ private final class AdaptedCallVideoSource: VideoSource {
             
             queue.async { [weak self] in
                 if CallVideoTuning.isOptimized, let self, self.listenerCount.with({ $0 }) == 0 { return }
-                let pixelBuffer: CVPixelBuffer?
-                let pixelLayout: CallVideoFrame.PixelLayout
-                var colorFormat = MTLPixelFormat.bgra8Unorm
-                switch videoFrameData.buffer {
-                case let .argb(nativeBuffer):
-                    pixelBuffer = nativeBuffer.pixelBuffer
-                    pixelLayout = .bgra(.init(width: CVPixelBufferGetWidth(nativeBuffer.pixelBuffer), height: CVPixelBufferGetHeight(nativeBuffer.pixelBuffer)))
-                    colorFormat = .rgba8Unorm
-                case let .bgra(nativeBuffer):
-                    pixelBuffer = nativeBuffer.pixelBuffer
-                    pixelLayout = .bgra(.init(width: CVPixelBufferGetWidth(nativeBuffer.pixelBuffer), height: CVPixelBufferGetHeight(nativeBuffer.pixelBuffer)))
-                case let .native(nativeBuffer):
-                    guard let layout = biPlanarLayout(nativeBuffer.pixelBuffer) else { return }
-                    pixelBuffer = nativeBuffer.pixelBuffer
-                    pixelLayout = layout
-                case let .i420(i420Buffer):
-                    guard let layout = CallVideoFrame.I420Layout(width: i420Buffer.width, height: i420Buffer.height),
-                          layout.acceptsI420(y: (i420Buffer.y.count, i420Buffer.strideY), u: (i420Buffer.u.count, i420Buffer.strideU),
-                                             v: (i420Buffer.v.count, i420Buffer.strideV)) else { return }
-                    let conversion = textureCache == nil ? .software : pixelBufferPoolState.unsafeGet()?.copy(of: i420Buffer, layout: layout) ?? .drop
-                    switch conversion {
-                    case let .converted(copy):
-                        guard let planes = biPlanarLayout(copy) else { return }
-                        pixelBuffer = copy
-                        pixelLayout = planes
-                    case .software:
-                        pixelBuffer = nil
-                        pixelLayout = .biPlanar(y: layout.luma, uv: layout.chroma)
-                    case .drop: return
-                    }
-                default:
-                    return
-                }
-                guard let frame = CallVideoFrame(pixelLayout: pixelLayout, orientation: videoFrameData.orientation, deviceRelativeOrientation: videoFrameData.deviceRelativeOrientation, mirrorHorizontally: videoFrameData.mirrorHorizontally, mirrorVertically: videoFrameData.mirrorVertically) else { return }
-                guard let result = VideoSourceOutput.presentation(for: frame, hardware: {
-                    guard let textureCache, let pixelBuffer else { return nil }
-                    return makeTextures(frame: frame, pixelBuffer: pixelBuffer, colorFormat: colorFormat, textureCache: textureCache)
-                }, pixels: {
-                    guard case let .i420(buffer) = videoFrameData.buffer else { return nil }
-                    return .i420(y: Array(buffer.y), strideY: buffer.strideY, u: Array(buffer.u), strideU: buffer.strideU, v: Array(buffer.v), strideV: buffer.strideV)
-                }) else { return }
+                guard let pixels = pixelBufferPoolState.unsafeGet()?.pixels(of: videoFrameData, copies: textureCache != nil),
+                      let result = VideoSourceOutput.presentation(for: pixels.frame, hardware: {
+                    guard let textureCache, let buffer = pixels.buffer else { return nil }
+                    return makeTextures(frame: pixels.frame, pixelBuffer: buffer, colorFormat: pixels.colorFormat, textureCache: textureCache)
+                }, pixels: { pixels.software }) else { return }
                 let output: VideoSourceOutput
                 if case .software = result.layout {
-                    output = VideoSourceOutput(frame: frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.DataBuffer())
+                    output = VideoSourceOutput(frame: pixels.frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.DataBuffer())
                 } else {
-                    guard let pixelBuffer else { return }
-                    output = VideoSourceOutput(frame: frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.NativeDataBuffer(pixelBuffer: pixelBuffer), textureReferences: result.references, textureCache: textureCache)
+                    guard let pixelBuffer = pixels.buffer else { return }
+                    output = VideoSourceOutput(frame: pixels.frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.NativeDataBuffer(pixelBuffer: pixelBuffer), textureReferences: result.references, textureCache: textureCache)
                 }
                 
                 DispatchQueue.main.async {
@@ -253,7 +260,7 @@ private final class AdaptedCallVideoSource: VideoSource {
         let pixelBufferPoolState = self.pixelBufferPoolState
         let textureCache = self.textureCache
         self.queue.async {
-            pixelBufferPoolState.unsafeGet()?.pool = nil
+            pixelBufferPoolState.unsafeGet()?.clear()
             if let textureCache {
                 CVMetalTextureCacheFlush(textureCache, 0)
             }
@@ -268,14 +275,6 @@ private final class AdaptedCallVideoSource: VideoSource {
 public func MetalVideoMakeSource(videoStreamSignal: Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> VideoSource {
     return AdaptedCallVideoSource(videoStreamSignal: videoStreamSignal)
 }
-
-#if arch(arm64)
-public let isMetalVideoRenderingAvailable = MTLCreateSystemDefaultDevice() != nil
-public let isNativeCallVideoRenderingAvailable = false
-#else
-public let isMetalVideoRenderingAvailable = false
-public let isNativeCallVideoRenderingAvailable = MTLCreateSystemDefaultDevice() != nil
-#endif
 
 private let callVideoDocument: Document = {
     guard let document = try? LoomScreenSource.bundled(id: "call.video", bundle: .module).bundledDocument() else {

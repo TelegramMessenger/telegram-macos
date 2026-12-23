@@ -9,14 +9,14 @@ let package = Package(
         .library(name: "AppAnalytics", targets: ["AppAnalytics"]),
     ],
     dependencies: [
-        .package(name: "SharedCore", path: "../SharedCore"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "Loom", path: "../Loom"),
+        .package(name: "SharedCore", path: "../SharedCore"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(
             name: "AppAnalytics",
             dependencies: [
-                .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "LoomAppKit", package: "LoomAppKit", condition: .when(platforms: [.macOS])),
             ],
             path: "Sources/AppAnalytics"),
         .testTarget(

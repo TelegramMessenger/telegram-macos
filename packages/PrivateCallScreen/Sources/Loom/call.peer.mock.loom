@@ -72,8 +72,8 @@ scenario "video-small" {
         "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
         "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 167, "emoji": "😀🐶🚗🍎", "reception": 4], "supportsConferenceCalls": true,
         "camera": "active", "cameraPermitted": true, "remoteVideo": "active", "videos": [
-            ["id": "remote", "incoming": true, "resolution": ["width": 720, "height": 1280]],
-            ["id": "local", "incoming": false, "fromLibrary": true, "resolution": ["width": 1280, "height": 720]]
+            ["id": "remote", "source": "peerCall:video:remote:1", "incoming": true, "turns": 1, "mirrored": false, "resolution": ["width": 720, "height": 1280]],
+            ["id": "local", "source": "peerCall:video:local:0m", "incoming": false, "turns": 0, "mirrored": true, "resolution": ["width": 1280, "height": 720]]
         ]
     ]]]]])
     library("time.now", 978307367)
@@ -87,8 +87,8 @@ scenario "paused" {
         "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
         "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 171, "emoji": "😀🐶🚗🍎", "reception": 4], "supportsConferenceCalls": true,
         "camera": "paused", "cameraPermitted": true, "remoteVideo": "paused", "videos": [
-            ["id": "remote", "incoming": true, "resolution": ["width": 720, "height": 1280]],
-            ["id": "local", "incoming": false, "fromLibrary": true, "resolution": ["width": 1280, "height": 720]]
+            ["id": "remote", "source": "peerCall:video:remote:1", "incoming": true, "turns": 1, "mirrored": false, "resolution": ["width": 720, "height": 1280]],
+            ["id": "local", "source": "peerCall:video:local:0m", "incoming": false, "turns": 0, "mirrored": true, "resolution": ["width": 1280, "height": 720]]
         ]
     ]]]]])
     library("time.now", 978307371)
@@ -102,8 +102,8 @@ scenario "camera-off" {
         "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
         "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 173, "emoji": "😀🐶🚗🍎", "reception": 4], "supportsConferenceCalls": true,
         "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": [
-            ["id": "remote", "incoming": true, "resolution": ["width": 720, "height": 1280]],
-            ["id": "local", "incoming": false, "fromLibrary": true, "resolution": ["width": 1280, "height": 720]]
+            ["id": "remote", "source": "peerCall:video:remote:1", "incoming": true, "turns": 1, "mirrored": false, "resolution": ["width": 720, "height": 1280]],
+            ["id": "local", "source": "peerCall:video:local:0m", "incoming": false, "turns": 0, "mirrored": true, "resolution": ["width": 1280, "height": 720]]
         ]
     ]]]]])
     library("time.now", 978307373)
@@ -129,8 +129,8 @@ scenario "ended-resized" {
         "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
         "callStatus": ["phase": "terminated", "ended": "hungUp"], "supportsConferenceCalls": true,
         "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": [
-            ["id": "remote", "incoming": true, "resolution": ["width": 720, "height": 1280]],
-            ["id": "local", "incoming": false, "fromLibrary": true, "resolution": ["width": 1280, "height": 720]]
+            ["id": "remote", "source": "peerCall:video:remote:1", "incoming": true, "turns": 1, "mirrored": false, "resolution": ["width": 720, "height": 1280]],
+            ["id": "local", "source": "peerCall:video:local:0m", "incoming": false, "turns": 0, "mirrored": true, "resolution": ["width": 1280, "height": 720]]
         ]
     ]]]]])
 }

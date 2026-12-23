@@ -38,7 +38,6 @@ class ChatHistoryTestSurface: ChatLoomHistorySurface {
     func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>) { self.removing.append(removing) }
     func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange) { motions.append(motion) }
     func surfaceLayout(frame: NSRect, insets: PlatformEdgeInsets) {}
-    func surfaceRowView(for item: HostedRowItem) -> HostedRowView? { nil }
     func surfaceReload(_ item: HostedRowItem) {}
     func surfaceDidChange() {}
     func surfaceDidMeasure(width: CGFloat) {}

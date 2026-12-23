@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+import argparse
+import concurrent.futures
+import glob
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+
+TOOL = "tools/lint-linux"
+BASELINE = "tools/lint-linux.baseline.json"
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+with open(os.path.realpath(__file__), "rb") as handle:
+    CACHE_FORMAT = hashlib.sha256(handle.read()).hexdigest()
+POLICY = ("Owner rule (2026-12-21): Swift packages compile for any platform. Every module in "
+          f"{BASELINE} compiles for Linux and keeps compiling; --update-baseline only adds modules that pass and drops deleted ones.")
+HINT = ("Keep AppKit and other Apple code in PlatformMac, PlatformIOS or LoomAppKit, reach it through Platform.current or a Loom protocol, "
+        "and use only Foundation API that exists on Linux. Where the C library differs, import Glibc or Musl with #if canImport.")
+MISSING = ("no Linux toolchain. Install Swift 6.2.3 and its static Linux SDK from swift.org into ~/Library/Developer/Toolchains and "
+           "~/Library/org.swift.swiftpm/swift-sdks, or set LINUX_SWIFT_TOOLCHAIN and LINUX_SWIFT_SDK to their folders")
+CACHE_DAYS = 7
+CHECKED = ("regular", "executable")
+HOST_VIEW = {"packages/Loom"}
+RESOURCE_PLUGINS = {"LoomPlans", "LoomScreensPlugin"}
+CLANG_SOURCES = (".c", ".cpp", ".cc", ".cxx", ".m", ".mm", ".S")
+RESOURCES = "import Foundation\nextension Bundle { static let module = Bundle.main }\n"
+
+
+class Module:
+    def __init__(self, package, folder, record, manifest):
+        self.package = package
+        self.folder = folder
+        self.record = record
+        self.view = manifest.get("toolsVersion", {}).get("_version", "5.5")
+        self.standards = {"c": manifest.get("cLanguageStandard"), "cxx": manifest.get("cxxLanguageStandard")}
+        self.name = record["name"]
+        self.kind = record["type"]
+        self.identifier = re.sub(r"\W", "_", self.name)
+        self.needs = []
+        self.unknown = []
+        self.path = os.path.normpath(os.path.join(folder, record.get("path") or self.default_path()))
+
+    def default_path(self):
+        for parent in ("Sources", "Source", "src", "srcs"):
+            if os.path.isdir(os.path.join(self.folder, parent, self.name)):
+                return os.path.join(parent, self.name)
+        return os.path.join("Sources", self.name)
+
+    def files(self):
+        excluded = [os.path.normpath(os.path.join(self.path, name)) for name in self.record.get("exclude") or []]
+        starts = [os.path.normpath(os.path.join(self.path, name)) for name in self.record.get("sources") or ["."]]
+        found = set()
+        for start in starts:
+            if os.path.isfile(start):
+                found.add(start)
+            for folder, folders, names in os.walk(start, followlinks=True):
+                folders[:] = sorted(name for name in folders if not name.startswith(".") and os.path.join(folder, name) not in excluded)
+                found.update(os.path.join(folder, name) for name in names if not name.startswith("."))
+        found.discard(os.path.join(self.folder, "Package.swift"))
+        return sorted(path for path in found if not any(path == skip or path.startswith(skip + os.sep) for skip in excluded))
+
+    def settings(self, *tools):
+        flags = []
+        for setting in self.record.get("settings") or []:
+            if setting["tool"] not in tools or not applies(setting.get("condition")):
+                continue
+            kind, value = next(iter(setting["kind"].items()))
+            value = value.get("_0") if isinstance(value, dict) else value
+            if kind == "define":
+                flags.append("-D" + value)
+            elif kind == "headerSearchPath":
+                flags.append("-I" + os.path.normpath(os.path.join(self.path, value)))
+            elif kind == "unsafeFlags":
+                flags += value
+            elif kind == "swiftLanguageMode":
+                flags += ["-swift-version", value]
+            elif kind == "enableUpcomingFeature":
+                flags += ["-enable-upcoming-feature", value]
+            elif kind == "enableExperimentalFeature":
+                flags += ["-enable-experimental-feature", value]
+        return flags
+
+
+def applies(condition):
+    names = (condition or {}).get("platformNames") or []
+    return (not names or "linux" in names) and (condition or {}).get("config") != "release"
+
+
+def linux_view(source):
+    return re.sub(r"\bos\((\w+)\)", lambda match: "true" if match.group(1) == "Linux" else "false", source)
+
+
+def dump(folder, linux, cache):
+    with open(os.path.join(folder, "Package.swift"), encoding="utf-8") as handle:
+        source = handle.read()
+    if linux:
+        source = linux_view(source)
+    key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform]).encode()).hexdigest()
+    stored = os.path.join(cache, "manifests", key + ".json")
+    if os.path.isfile(stored):
+        with open(stored, encoding="utf-8") as handle:
+            return json.load(handle)
+    with tempfile.TemporaryDirectory() as scratch:
+        place = os.path.join(scratch, os.path.basename(folder))
+        os.mkdir(place)
+        with open(os.path.join(place, "Package.swift"), "w", encoding="utf-8") as handle:
+            handle.write(source)
+        done = subprocess.run(["swift", "package", "--package-path", place, "dump-package"], capture_output=True, text=True)
+        if done.returncode:
+            raise RuntimeError(f"cannot read {os.path.join(folder, 'Package.swift')}: {done.stderr.strip()[-600:]}")
+        manifest = json.loads(done.stdout.replace(json.dumps(os.path.realpath(scratch))[1:-1], json.dumps(os.path.dirname(folder))[1:-1]))
+    os.makedirs(os.path.dirname(stored), exist_ok=True)
+    with open(stored, "w", encoding="utf-8") as handle:
+        json.dump(manifest, handle)
+    return manifest
+
+
+def dependency_folder(folder, dependency):
+    kind, value = next(iter(dependency.items()))
+    record = value[0]
+    if kind != "fileSystem":
+        return record["identity"].lower(), None
+    name = record.get("nameForTargetDependencyResolutionOnly") or os.path.basename(record["path"])
+    path = record["path"]
+    source = os.path.join(folder, "Package.swift")
+    with open(source, encoding="utf-8") as handle:
+        for relative in re.findall(r'"(\.\.?/[^"\n]*)"', handle.read()):
+            if os.path.basename(relative) == os.path.basename(path):
+                path = os.path.join(folder, relative)
+    return name.lower(), os.path.normpath(path)
+
+
+class Graph:
+    def __init__(self, root, cache, engine=None):
+        self.root = root
+        self.modules = {}
+        self.products = {}
+        self.engine = {}
+        folders = sorted(os.path.dirname(path) for path in glob.glob(os.path.join(glob.escape(root), "packages", "*", "Package.swift")))
+        loaded, manifests, packages = set(), {}, []
+        with concurrent.futures.ThreadPoolExecutor(8) as pool:
+            while folders:
+                batch = [folder for folder in folders if folder not in loaded]
+                loaded.update(batch)
+                folders = []
+                for folder, manifest in zip(batch, pool.map(lambda folder: self.read(folder, cache), batch)):
+                    if manifest is None:
+                        continue
+                    manifests[folder] = manifest
+                    packages.append(folder)
+                    links = [dependency_folder(folder, dependency) for dependency in manifest["dependencies"]]
+                    manifest["links"] = {name: path for name, path in links}
+                    folders += [path for _, path in links if path and path not in loaded and os.path.isfile(os.path.join(path, "Package.swift"))]
+        if engine:
+            manifests[engine] = {**dump(engine, True, cache), "links": {}}
+            packages.append(engine)
+        for folder in packages:
+            self.add(folder, manifests[folder])
+        if engine:
+            self.engine = {name: (folder, name) for folder, name in self.modules if folder == engine}
+        for folder in packages:
+            self.connect(folder, manifests[folder])
+
+    def ours(self, folder):
+        return folder.startswith(os.path.join(self.root, "packages") + os.sep)
+
+    def read(self, folder, cache):
+        return dump(folder, os.path.relpath(folder, self.root) in HOST_VIEW, cache)
+
+    def label(self, folder):
+        relative = os.path.relpath(folder, self.root)
+        return relative[len("packages/"):] if relative.startswith("packages" + os.sep) else relative
+
+    def recordable(self, module):
+        return self.ours(module.folder) and module.kind in CHECKED and "Tests" not in os.path.relpath(module.path, module.folder).split(os.sep)
+
+    def add(self, folder, manifest):
+        for record in manifest["targets"]:
+            if record["type"] in (*CHECKED, "system", "binary"):
+                module = Module(self.label(folder), folder, record, manifest)
+                self.modules[folder, module.name] = module
+        for product in manifest["products"]:
+            self.products[folder, product["name"]] = [(folder, name) for name in product["targets"]]
+
+    def connect(self, folder, manifest):
+        links = manifest["links"]
+        for record in manifest["targets"]:
+            module = self.modules.get((folder, record["name"]))
+            if module is None:
+                continue
+            for dependency in record["dependencies"]:
+                kind, value = next(iter(dependency.items()))
+                if not applies(value[-1] if isinstance(value[-1], dict) else None):
+                    continue
+                name = value[0]
+                if kind != "product" and (folder, name) in self.modules:
+                    module.needs.append((folder, name))
+                    continue
+                owner = links.get((value[1] if kind == "product" else name or "").lower())
+                targets = self.products.get((owner, name)) if owner else None
+                if targets is None and owner and not self.ours(owner) and name in self.engine:
+                    targets = [self.engine[name]]
+                if targets is None:
+                    module.unknown.append(name)
+                else:
+                    module.needs += [target if self.ours(target[0]) else self.engine.get(target[1], target) for target in targets if target in self.modules]
+
+
+class Toolchain:
+    def __init__(self, architecture):
+        self.flags, self.clang_flags = [], []
+        if sys.platform.startswith("linux"):
+            self.swiftc = os.path.join(os.environ["LINUX_SWIFT_TOOLCHAIN"], "usr/bin/swiftc") if os.environ.get("LINUX_SWIFT_TOOLCHAIN") else shutil.which("swiftc")
+            if not self.swiftc:
+                raise RuntimeError(MISSING)
+            self.clang = os.path.join(os.path.dirname(os.path.realpath(self.swiftc)), "clang")
+            self.clang_flags = ["-isystem", os.path.join(os.path.dirname(os.path.dirname(self.clang)), "lib/swift")]
+        else:
+            home = os.path.expanduser("~/Library")
+            bundle = self.newest(os.environ.get("LINUX_SWIFT_SDK"), os.path.join(home, "org.swift.swiftpm/swift-sdks/swift-*-RELEASE_static-linux-*.artifactbundle"))
+            release = re.search(r"swift-([\d.]+)-RELEASE", os.path.basename(bundle)).group(1)
+            toolchain = self.newest(os.environ.get("LINUX_SWIFT_TOOLCHAIN"), os.path.join(home, f"Developer/Toolchains/swift-{release}-RELEASE.xctoolchain"))
+            self.swiftc, self.clang = (os.path.join(toolchain, "usr/bin", name) for name in ("swiftc", "clang"))
+            triple = f"{architecture}-swift-linux-musl"
+            described = self.newest(None, os.path.join(glob.escape(bundle), "*", "*", "swift-sdk.json"))
+            with open(described, encoding="utf-8") as handle:
+                record = json.load(handle)["targetTriples"][triple]
+            sdk, resources = (os.path.join(os.path.dirname(described), record[key]) for key in ("sdkRootPath", "swiftStaticResourcesPath"))
+            self.flags = ["-target", triple, "-sdk", sdk, "-resource-dir", resources, "-static-stdlib"]
+            self.clang_flags = ["-target", triple, f"--sysroot={sdk}", "-resource-dir", os.path.join(resources, "clang"), "-isystem", resources]
+        self.has_kernel_headers = not self.flags or os.path.isfile(os.path.join(sdk, "usr/include/linux/seccomp.h"))
+        self.version = subprocess.run([self.swiftc, "--version"], capture_output=True, text=True, check=True).stdout.splitlines()[0]
+
+    @staticmethod
+    def newest(chosen, pattern):
+        found = [chosen] if chosen else sorted(glob.glob(pattern))
+        if not found or not os.path.exists(found[-1]):
+            raise RuntimeError(MISSING)
+        return os.path.realpath(found[-1])
+
+
+class Checker:
+    def __init__(self, graph, toolchain, cache):
+        self.graph = graph
+        self.toolchain = toolchain
+        self.cache = os.path.join(cache, "modules")
+        self.results = {}
+
+    def closure(self, key):
+        found, pending = [], list(self.graph.modules[key].needs)
+        while pending:
+            need = pending.pop()
+            if need not in found:
+                found.append(need)
+                pending += self.graph.modules[need].needs
+        return found
+
+    def check(self, key):
+        module = self.graph.modules[key]
+        started = time.time()
+        if module.kind == "binary":
+            return {"state": "failed", "errors": ["binary target: there is no Linux library"]}
+        if module.unknown:
+            return {"state": "blocked", "by": [f"{name} (no Linux product)" for name in sorted(set(module.unknown))]}
+        if not self.graph.engine and any(not self.graph.ours(need[0]) for need in module.needs + self.closure(key)):
+            return {"state": "skipped", "by": ["the engine tree (--engine)"]}
+        blockers = {}
+        for need in module.needs:
+            result = self.results[need]
+            if result["state"] == "failed":
+                blockers[self.graph.modules[need].name] = True
+            elif result["state"] != "passed":
+                blockers.update({name: True for name in result["by"]})
+        if blockers:
+            return {"state": "blocked", "by": sorted(blockers)}
+        files = module.files() if os.path.isdir(module.path) else []
+        absent = [path for path in files if not os.path.exists(path)]
+        if absent:
+            return {"state": "blocked", "by": [f"{os.path.relpath(os.path.realpath(absent[0]), self.graph.root)} (not checked out)"]}
+        swift = [path for path in files if path.endswith(".swift")]
+        clang = [path for path in files if path.endswith(CLANG_SOURCES)]
+        digest = hashlib.sha256(json.dumps([CACHE_FORMAT, self.toolchain.version, self.toolchain.flags[:2], module.name, module.record, module.view, module.standards]).encode())
+        for path in files:
+            if path.endswith((".swift", ".h", ".hpp", ".modulemap", ".inc", *CLANG_SOURCES)):
+                digest.update(os.path.relpath(path, module.path).encode())
+                with open(path, "rb") as handle:
+                    digest.update(handle.read())
+        needs = sorted(self.closure(key))
+        for need in needs:
+            digest.update(self.results[need]["key"].encode())
+        name = digest.hexdigest()
+        output = os.path.join(self.cache, f"{module.identifier}-{name[:20]}")
+        stored = os.path.join(output, "result.json")
+        if os.path.isfile(stored):
+            os.utime(output)
+            with open(stored, encoding="utf-8") as handle:
+                return json.load(handle)
+        shutil.rmtree(output, ignore_errors=True)
+        os.makedirs(output)
+        includes = [flag for need in needs for flag in self.results[need].get("flags", [])]
+        if swift:
+            result = self.compile_swift(module, swift, includes, output)
+        elif clang or module.kind == "system":
+            result = self.compile_clang(module, clang, includes, output)
+        else:
+            result = {"state": "failed", "errors": ["no sources"]}
+        result["key"], result["seconds"] = name, round(time.time() - started, 1)
+        with open(stored, "w", encoding="utf-8") as handle:
+            json.dump(result, handle)
+        return result
+
+    def compile_swift(self, module, files, includes, output):
+        plugins = {usage["plugin"][0] for usage in module.record.get("pluginUsages") or []}
+        if module.record.get("resources") or plugins & RESOURCE_PLUGINS:
+            accessor = os.path.join(output, "resource_bundle_accessor.swift")
+            with open(accessor, "w", encoding="utf-8") as handle:
+                handle.write(RESOURCES)
+            files = [*files, accessor]
+        generated = self.app_data(output) if "AppDataPlugin" in plugins else []
+        if isinstance(generated, str):
+            return {"state": "failed", "errors": [generated]}
+        product = os.path.join(output, module.identifier + ".swiftmodule")
+        mode = [] if "-swift-version" in module.settings("swift") else ["-swift-version", "6" if module.view.startswith("6") else "5"]
+        entry = [] if module.kind == "executable" and any(os.path.basename(path) == "main.swift" for path in files) else ["-parse-as-library"]
+        command = [self.toolchain.swiftc, *self.toolchain.flags, *mode, "-module-name", module.identifier, "-wmo", "-Onone", "-enable-testing", *entry,
+                   "-suppress-warnings", "-no-color-diagnostics", "-package-name", re.sub(r"\W", "_", module.package).lower(), "-DSWIFT_PACKAGE", "-DDEBUG",
+                   *module.settings("swift"), *includes, "-emit-module", "-emit-module-path", product, *files, *generated]
+        arguments = os.path.join(output, "arguments")
+        with open(arguments, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(json.dumps(argument) for argument in command[1:]))
+        done = subprocess.run([command[0], "@" + arguments], capture_output=True, text=True, errors="replace")
+        if done.returncode:
+            return {"state": "failed", "errors": self.errors(done.stderr + done.stdout, module)}
+        return {"state": "passed", "flags": ["-I" + output]}
+
+    def app_data(self, output):
+        target = os.path.join(output, "AppData.swift")
+        catalog = os.path.join(self.graph.root, "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json")
+        done = subprocess.run([sys.executable, "-X", "utf8", "-B", os.path.join(self.graph.root, "tools/loom-bindings"), "--app-data", catalog, target], capture_output=True, text=True)
+        return [target] if not done.returncode else "loom-bindings: " + done.stderr.strip()[-300:]
+
+    def compile_clang(self, module, files, includes, output):
+        folder = module.path if module.kind == "system" else os.path.join(module.path, module.record.get("publicHeadersPath") or "include")
+        modulemap = os.path.join(folder, "module.modulemap")
+        if not os.path.isfile(modulemap):
+            headers = [name for name in (f"{module.identifier}.h", f"{module.identifier}/{module.identifier}.h") if os.path.isfile(os.path.join(folder, name))]
+            umbrella = f'umbrella header "{os.path.join(folder, headers[0])}"' if headers else f'umbrella "{folder}"'
+            modulemap = os.path.join(output, "module.modulemap")
+            with open(modulemap, "w", encoding="utf-8") as handle:
+                handle.write(f"module {module.identifier} {{\n    {umbrella}\n    export *\n}}\n")
+        search = [flag for flag in includes if flag.startswith("-I")]
+        failures = []
+        for path in files:
+            if not self.toolchain.has_kernel_headers and uses_kernel_headers(path):
+                continue
+            language = "cxx" if path.endswith((".cpp", ".cc", ".cxx", ".mm")) else "c"
+            own = module.settings(language) + (["-std=" + module.standards[language]] if module.standards[language] else [])
+            done = subprocess.run([self.toolchain.clang, *self.toolchain.clang_flags, "-fsyntax-only", "-w", "-fblocks", "-DSWIFT_PACKAGE=1", "-I" + folder, *own, *search, path],
+                                  capture_output=True, text=True, errors="replace")
+            if done.returncode:
+                failures += self.errors(done.stderr, module)
+        if failures:
+            return {"state": "failed", "errors": failures}
+        return {"state": "passed", "flags": ["-Xcc", "-fmodule-map-file=" + modulemap, "-I" + folder]}
+
+    def errors(self, text, module):
+        found = []
+        for line in text.splitlines():
+            match = re.match(r"(?:(.*?):(\d+):(?:\d+:)? )?(?:fatal )?error: (.*)", line)
+            if match:
+                place = f"{os.path.relpath(match.group(1), self.graph.root)}:{match.group(2)}: " if match.group(1) else ""
+                found.append(place + match.group(3))
+        return list(dict.fromkeys(found)) or [text.strip()[-400:] or "the compiler stopped without a message"]
+
+    def run(self, wanted, jobs, progress):
+        order, pending = {}, list(wanted)
+        while pending:
+            key = pending.pop()
+            if key not in order:
+                order[key] = set(self.graph.modules[key].needs)
+                pending += self.graph.modules[key].needs
+        waiting = {key: set(needs) for key, needs in order.items()}
+        with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+            running = {}
+            while waiting or running:
+                for key in [key for key, needs in waiting.items() if not needs]:
+                    del waiting[key]
+                    running[pool.submit(self.check, key)] = key
+                if not running:
+                    raise RuntimeError("packages form a cycle: " + ", ".join(sorted(name for _, name in waiting)))
+                for done in concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED).done:
+                    key = running.pop(done)
+                    self.results[key] = done.result()
+                    if progress and self.results[key].get("seconds", 0) > 5:
+                        print(f"  {self.graph.modules[key].name}: {self.results[key]['state']} in {self.results[key]['seconds']} s", file=sys.stderr, flush=True)
+                    for needs in waiting.values():
+                        needs.discard(key)
+
+
+def uses_kernel_headers(path):
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        return re.search(r"^\s*#\s*include\s*<linux/", handle.read(), re.M) is not None
+
+
+def load_baseline(root):
+    try:
+        with open(os.path.join(root, BASELINE), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        return {}
+    modules = data.get("modules")
+    if not isinstance(modules, dict) or data.get("total") != sum(len(names) for names in modules.values()):
+        raise ValueError(f"{BASELINE}: \"total\" doesn't match \"modules\"; change it only with --update-baseline")
+    return modules
+
+
+def write_baseline(root, modules, packages):
+    rows = ",\n".join(f"    {json.dumps(package)}: {json.dumps(sorted(names))}" for package, names in sorted(modules.items()) if names)
+    with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
+        handle.write(f"{{\n  \"total\": {sum(len(names) for names in modules.values())},\n  \"packages\": {json.dumps(sorted(packages), indent=4).replace(chr(10) + ']', chr(10) + '  ]')},\n"
+                     f"  \"modules\": {{\n{rows}\n  }}\n}}\n")
+
+
+def prune(folder):
+    limit = time.time() - CACHE_DAYS * 86400
+    for entry in os.scandir(folder) if os.path.isdir(folder) else []:
+        if entry.stat().st_mtime < limit:
+            shutil.rmtree(entry.path, ignore_errors=True)
+
+
+def summarize(graph, results, wanted):
+    rows = {}
+    for key, module in graph.modules.items():
+        if key in results and key in wanted:
+            rows.setdefault(module.package, {})[module.name] = results[key]
+    return rows
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog=TOOL, description="Compile the packages for Linux. " + POLICY)
+    parser.add_argument("names", nargs="*", metavar="NAME", help="only these packages or modules")
+    parser.add_argument("--root", default=ROOT, help="repository root (default: this checkout)")
+    parser.add_argument("--ci", action="store_true", help="check only the recorded modules; exit 1 when one doesn't compile")
+    parser.add_argument("--all", action="store_true", help="also list what blocks every other module")
+    parser.add_argument("--json", action="store_true", help="machine-readable results")
+    parser.add_argument("--errors", type=int, default=5, help="errors to print per module (default 5, 0 for all)")
+    parser.add_argument("--update-baseline", action="store_true", help="record the modules that pass now; never drops one that fails")
+    parser.add_argument("--engine", default=os.environ.get("LINUX_ENGINE_TREE"),
+                        help="tree staged by tools/portable-client/stage.py; its TelegramCore, Postbox and other engine modules stand in for the submodules (or LINUX_ENGINE_TREE)")
+    parser.add_argument("--arch", default="x86_64" if platform.machine() == "x86_64" else "aarch64", choices=["x86_64", "aarch64"], help="Linux processor (default: this machine's)")
+    parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 3), help="modules compiled at once")
+    parser.add_argument("--cache", default=os.path.expanduser("~/Library/Caches/telegram-lint-linux" if sys.platform == "darwin" else "~/.cache/telegram-lint-linux"))
+    args = parser.parse_args(argv)
+    root = os.path.realpath(args.root)
+    started = time.time()
+    try:
+        recorded = load_baseline(root)
+        toolchain = Toolchain(args.arch)
+        graph = Graph(root, args.cache, os.path.realpath(args.engine) if args.engine else None)
+    except (RuntimeError, ValueError, OSError) as error:
+        print(f"error: {error}")
+        return 2
+    known = {(module.package, module.name): key for key, module in graph.modules.items() if graph.recordable(module)}
+    kept = [(package, name) for package, names in recorded.items() for name in names if (package, name) in known]
+    if args.names:
+        wanted = [key for (package, name), key in known.items() if package in args.names or name in args.names]
+        unknown = set(args.names) - {name for pair in known for name in pair}
+        if unknown:
+            parser.error(f"unknown package or module: {', '.join(sorted(unknown))}")
+    else:
+        wanted = [known[pair] for pair in kept] if args.ci else list(known.values())
+    prune(os.path.join(args.cache, "modules"))
+    checker = Checker(graph, toolchain, args.cache)
+    checker.run(wanted, args.jobs, not args.json)
+    rows = summarize(graph, checker.results, set(wanted))
+    states = {pair: checker.results[known[pair]]["state"] for pair in kept if known[pair] in wanted}
+    failed, skipped = ([pair for pair, state in states.items() if state in group] for group in (("failed", "blocked"), ("skipped",)))
+    passed = {package: {name for name, result in names.items() if result["state"] == "passed"} for package, names in rows.items()}
+    totals = {}
+    for package, name in known:
+        totals.setdefault(package, set()).add(name)
+    if args.update_baseline:
+        modules = {}
+        for package, name in kept:
+            modules.setdefault(package, set()).add(name)
+        for package, names in passed.items():
+            modules.setdefault(package, set()).update(names)
+        write_baseline(root, modules, [package for package, names in totals.items() if modules.get(package) == names])
+        kept = [(package, name) for package, names in modules.items() for name in names]
+    if args.json:
+        outside = {graph.modules[key].name: result["errors"] for key, result in checker.results.items() if result["state"] == "failed" and not graph.ours(key[0])}
+        json.dump({"toolchain": toolchain.version, "recorded": len(kept), "failed": sorted(name for _, name in failed), "outside": outside,
+                   "packages": {package: {name: {field: value for field, value in result.items() if field in ("state", "by", "errors", "seconds")} for name, result in sorted(names.items())}
+                                for package, names in sorted(rows.items())}, "policy": POLICY, "hint": HINT, "seconds": round(time.time() - started, 1)}, sys.stdout, indent=2)
+        print()
+        return 1 if failed else 0
+    if args.all or args.names:
+        for package, names in sorted(rows.items()):
+            for name, result in sorted(names.items()):
+                if result["state"] in ("blocked", "skipped"):
+                    print(f"  {package}/{name}: blocked by {', '.join(result['by'])}")
+                elif result["state"] == "failed":
+                    print(f"  {package}/{name}: {len(result['errors'])} errors")
+                    for line in result["errors"][:args.errors or None]:
+                        print(f"      {line}")
+                elif args.names:
+                    print(f"  {package}/{name}: compiles")
+    whole = [package for package, names in totals.items() if passed.get(package) == names]
+    count = sum(len(names) for names in passed.values())
+    print(f"linux: {count} modules compile, {len(whole)} whole packages ({len(kept)} recorded), in {time.time() - started:.0f} s")
+    if skipped:
+        print(f"skipped {len(skipped)} recorded modules that need TelegramCore or Postbox: pass --engine <tree> (python3 tools/portable-client/stage.py <folder> makes <folder>/tree)")
+    if failed:
+        print(f"\nModules in {BASELINE} that no longer compile for Linux:")
+        for package, name in sorted(failed):
+            result = checker.results[known[package, name]]
+            for line in result.get("errors", ["blocked by " + ", ".join(result.get("by", []))])[:args.errors or None]:
+                print(f"  {package}/{name}: {line}")
+        print(HINT)
+        print(POLICY)
+        return 1
+    if not args.update_baseline and count > len(kept) and not args.names:
+        print(f"more modules compile than recorded; run python3 -B {TOOL} --update-baseline")
+    print("linux ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
