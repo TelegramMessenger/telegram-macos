@@ -52,6 +52,28 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertNil(image(.fileExtension("png")))
     }
 
+    func testTypesWithoutTheirOwnIconUseTheGenericIconOfTheMIMEDatabase() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        for (name, icons) in [("own", "application/pdf:x-office-drawing\n"),
+                              ("system", "application/pdf:x-office-document\nApplication/Zip:package-x-generic\napplication/x-bad:../icon\nbroken\n")] {
+            try FileManager.default.createDirectory(atPath: "\(root)/\(name)/mime", withIntermediateDirectories: true)
+            try Data(icons.utf8).write(to: URL(fileURLWithPath: "\(root)/\(name)/mime/generic-icons"))
+        }
+        let generic = LinuxFileIcons.genericIcons(["XDG_DATA_HOME": root + "/own", "XDG_DATA_DIRS": "relative:\(root)/missing:\(root)/system"], home: "/none")
+        XCTAssertEqual(generic, ["application/pdf": "x-office-drawing", "application/zip": "package-x-generic"])
+        for name in ["package-x-generic", "x-office-drawing", "application-x-generic"] { theme.entries[name] = [LinuxThemeIcon(identifier: name, pixels: 32...32)] }
+        theme.mime = "application/zip"
+        XCTAssertEqual(image(.fileExtension("zip"), generic: generic), "package-x-generic")
+        XCTAssertEqual(theme.lookups, ["application-zip", "package-x-generic"])
+        theme.mime = "application/pdf"
+        XCTAssertEqual(image(.path("/missing/a.pdf"), generic: generic), "x-office-drawing")
+        theme.entries["application-pdf"] = [LinuxThemeIcon(identifier: "pdf", pixels: 32...32)]
+        XCTAssertEqual(image(.path("/missing/a.pdf"), generic: generic), "pdf")
+        theme.mime = "application/x-other"
+        XCTAssertEqual(image(.fileExtension("other"), generic: generic), "application-x-generic")
+    }
+
     func testMalformedMIMECannotSupplyAnIconPath() {
         for mime in [nil, "../bad/path", "text/", "image/../../x", "image/png\0"] {
             theme.mime = mime
@@ -70,8 +92,8 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertTrue(theme.files.isEmpty && theme.lookups.isEmpty)
     }
 
-    private func image(_ input: LinuxFileIcons.Input, _ requested: CGSize? = nil) -> String? {
-        LinuxFileIcons.image(for: input, size: requested ?? size, theme: theme) { icon, pixels in
+    private func image(_ input: LinuxFileIcons.Input, _ requested: CGSize? = nil, generic: [String: String] = [:]) -> String? {
+        LinuxFileIcons.image(for: input, size: requested ?? size, theme: theme, genericIcons: generic) { icon, pixels in
             self.theme.loads.append("\(icon.identifier):\(pixels)")
             return self.theme.unavailable.contains(icon.identifier) ? nil : icon.identifier
         }
