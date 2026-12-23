@@ -63,11 +63,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@markovvii](https://github.com/markovvii) | 678 | Legend | 24 | 3 | 121 |
 | 27 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 28 | [@Sspozi](https://github.com/Sspozi) | 634 | Legend | 19 | 6 | – |
-| 29 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 30 | [@ludislav](https://github.com/ludislav) | 576 | Core | 22 | 3 | 30 |
-| 31 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
-| 32 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
-| 33 | [@savvax](https://github.com/savvax) | 550 | Core | 19 | 3 | 93 |
+| 29 | [@savvax](https://github.com/savvax) | 625 | Legend | 20 | 4 | 93 |
+| 30 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
+| 31 | [@ludislav](https://github.com/ludislav) | 576 | Core | 22 | 3 | 30 |
+| 32 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
+| 33 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 34 | [@TheStalin1](https://github.com/TheStalin1) | 536 | Core | 59 | 2 | 48 |
 | 35 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
 | 36 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
