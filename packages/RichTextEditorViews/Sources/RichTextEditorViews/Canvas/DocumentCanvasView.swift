@@ -641,16 +641,16 @@ final class DocumentCanvasSession {
     }
 
     private func refreshCaretPresentation(blink: String? = nil) {
-        guard let caretPresentation, let layer = view.layer else { return }
+        guard let caretPresentation else { return }
         let focused = window?.firstResponder === view
         var color = NSColor.clear.cgColor
         view.effectiveAppearance.performAsCurrentDrawingAppearance { color = editorAppearance.caretColor.cgColor }
-        caretPresentation.update(in: layer, bounds: bounds, rect: caretRect(forGlobal: head), color: color,
+        caretPresentation.update(in: view, bounds: bounds, rect: caretRect(forGlobal: head), color: color,
                                  focused: focused, collapsed: selFrom == selTo, tableSelected: tableSelection != nil, blink: blink)
     }
 
     func startCaretBlink() {
-        if caretPresentation == nil { caretPresentation = DocumentCaretPresentation(window: window) }
+        if caretPresentation == nil { caretPresentation = DocumentCaretPresentation(canvas: view) }
         caretTimer?.invalidate()
         caretTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.refreshCaretPresentation(blink: "tick")
