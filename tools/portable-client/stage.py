@@ -73,7 +73,6 @@ APP = {
 APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|InAppSettings|InputDataUI|Localization|TelegramHelpers|ThemeSettings)\n", re.M)
 
 AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
-LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 DOCUMENTS = {
     "client.window": "tools/portable-client/Loom",
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search")},
@@ -139,8 +138,12 @@ def run_script(script, *arguments):
     run(sys.executable, "-B", script, *arguments, env=os.environ | {"PYTHONUTF8": "1"}, stdout=subprocess.DEVNULL)
 
 
-def copy(source, target):
-    files.copy(source, target, EXCLUDED.get(source.name, ()), LINKED)
+class SourceCopier:
+    def __init__(self, linked):
+        self._linked = frozenset(linked)
+
+    def copy(self, source, target):
+        files.copy(source, target, EXCLUDED.get(source.name, ()), self._linked)
 
 
 def reduced_lean_io(source):
@@ -189,7 +192,7 @@ def generated_api(cache):
     return output, tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
 
 
-def copy_generated(base, cache):
+def copy_generated(base, cache, copy):
     prepared = {
         "Sources/FlatSerialization": (SUB / "TelegramCore/FlatSerialization/Sources", "FlatSerialization"),
         "Sources/LeanSyncCoreC": (SUB / "TelegramCore/SyncCore/SwiftPMGenerated", "SyncCore"),
@@ -218,7 +221,7 @@ def credentials(text, environment):
     return values
 
 
-def build_base(base, cache):
+def build_base(base, cache, copy):
     for name in ("Package.swift", "package.py"):
         copy(HERE / name, base / name)
     for name in ("native", "playback"):
@@ -229,7 +232,7 @@ def build_base(base, cache):
         copy(source, base / name)
     for name, source in FILES.items():
         copy(source, base / name)
-    copy_generated(base, cache)
+    copy_generated(base, cache, copy)
     api = base / "Sources/TelegramApi"
     api.mkdir(parents=True, exist_ok=True)
     generated, functions = generated_api(cache)
@@ -247,7 +250,7 @@ def build_base(base, cache):
             copy(shim, base / "Sources" / shim.name)
     for host in sorted((HERE / "Hosts").glob("*")):
         copy(host, base / "Sources" / host.name)
-    build_app(base, cache)
+    build_app(base, cache, copy)
     configuration = next(text for text in map(read, (REPO / "packages/ApiCredentials/Sources/ApiCredentials").glob("*.swift")) if "apiHash" in text)
     identifier, secret = credentials(configuration, os.environ)
     write(base / "Sources/ClientSession/ClientCredentials.swift", f'enum ClientCredentials {{\n    static let id: Int32 = {identifier}\n    static let hash = "{secret}"\n}}\n')
@@ -275,7 +278,7 @@ def loom_source(cache):
     return source
 
 
-def build_app(base, cache):
+def build_app(base, cache, copy):
     loom = loom_source(cache)
     desktop = loom / "Devkit/desktop"
     for name in LOOM_TARGETS:
@@ -386,11 +389,14 @@ def main():
         if shutil.which(tool) is None:
             sys.exit(f"{tool} is not on PATH: {hint} and open a new terminal")
     check_paths(REPO, output, tempfile.gettempdir())
+    if not (IOS / ".git").exists():
+        sys.exit("submodules/telegram-ios is not checked out: follow the source setup in tools/portable-client/README.md")
+    linked = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else ()
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=extended(output), ignore_cleanup_errors=True) as scratch:
         base = Path(scratch) / "a"
         base.mkdir()
-        build_base(base, cache)
+        build_base(base, cache, SourceCopier(linked).copy)
         files.mirror(base, pristine)
         patch(base)
         files.mirror(base, tree, kept=files.BUILT)

@@ -75,8 +75,8 @@ class CopyTests(FolderTests):
         link = self.put("part/a.h", b"../shared/a.h")
         for name in ("shared/a.h", "part/b.h", "part/left out"):
             self.put(name, name.encode())
-        with patch.object(stage, "LINKED", {link}), patch.dict(stage.EXCLUDED, {"part": ("left out",)}):
-            stage.copy(self.root / "part", self.root / "to")
+        with patch.dict(stage.EXCLUDED, {"part": ("left out",)}):
+            stage.SourceCopier({link}).copy(self.root / "part", self.root / "to")
         self.assertEqual({name: (self.root / "to" / name).read_bytes() for name in files.listed(self.root / "to")}, {"a.h": b"shared/a.h", "b.h": b"part/b.h"})
 
     def test_links_come_from_the_index(self):
@@ -288,6 +288,48 @@ class SchemeTests(FolderTests):
 
 
 class ToolTests(FolderTests):
+    def test_help_and_save_do_not_need_source_checkouts(self):
+        for name in ("stage.py", "files.py", "generated.py", "package.py"):
+            self.put(f"tools/portable-client/{name}", (stage.HERE / name).read_bytes())
+        script = self.root / "tools/portable-client/stage.py"
+        help_result = subprocess.run([sys.executable, "-B", script, "--help"], capture_output=True)
+        self.assertEqual(help_result.returncode, 0, help_result.stderr)
+        self.assertIn(b"Stage the portable Telegram client sources", help_result.stdout)
+        save_result = subprocess.run([sys.executable, "-B", script, self.root / "out", "--save"], capture_output=True)
+        self.assertEqual(save_result.returncode, 1, save_result.stderr)
+        self.assertIn(b"has no staged tree", save_result.stderr)
+        self.assertNotIn(b"Traceback", save_result.stderr)
+        self.assertFalse((self.root / "out").exists())
+
+    def test_missing_ios_checkout_is_reported_before_staging(self):
+        output = self.root / "out"
+        with patch.object(sys, "argv", ["stage.py", str(output)]), patch("shutil.which", return_value="found"), patch.object(stage, "IOS", self.root / "submodules/telegram-ios"), self.assertRaises(SystemExit) as refused:
+            stage.main()
+        self.assertIn("submodules/telegram-ios", str(refused.exception))
+        self.assertIn("tools/portable-client/README.md", str(refused.exception))
+        self.assertFalse(output.exists())
+
+    @unittest.skipUnless(sys.platform == "win32", "Git symlinks can be checked out as text on Windows")
+    def test_staging_uses_link_indexes_from_both_checkouts(self):
+        ios = self.root / "submodules/telegram-ios"
+        ios.mkdir(parents=True)
+        output = self.root / "out"
+        for repo, content in ((self.root, b"macOS source"), (ios, b"iOS source")):
+            self.put((repo / "source").relative_to(self.root), content)
+            link = self.put((repo / "link").relative_to(self.root), b"source")
+            self.git("-C", str(repo), "init", "-q")
+            blob = self.git("-C", str(repo), "hash-object", "-w", str(link))
+            self.git("-C", str(repo), "update-index", "--add", "--cacheinfo", f"120000,{blob},link")
+
+        def build(base, cache, copy):
+            copy(self.root / "link", base / "mac-source")
+            copy(ios / "link", base / "ios-source")
+
+        with patch.object(sys, "argv", ["stage.py", str(output)]), patch("shutil.which", return_value="found"), patch.object(stage, "REPO", self.root), patch.object(stage, "IOS", ios), patch.object(stage, "build_base", build), patch.object(stage, "PATCH", self.root / "unused.patch"), contextlib.redirect_stdout(io.StringIO()):
+            stage.main()
+        self.assertEqual((output / "tree/mac-source").read_bytes(), b"macOS source")
+        self.assertEqual((output / "tree/ios-source").read_bytes(), b"iOS source")
+
     def test_missing_tool_is_named_before_any_work(self):
         with patch.object(sys, "argv", ["stage.py", str(self.root / "out")]), patch("shutil.which", side_effect=lambda name: name if name == "git" else None), self.assertRaises(SystemExit) as refused:
             stage.main()
