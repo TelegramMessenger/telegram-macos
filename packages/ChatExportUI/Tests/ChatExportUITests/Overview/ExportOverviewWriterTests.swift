@@ -38,6 +38,16 @@ final class ExportOverviewWriterTests: XCTestCase {
         XCTAssertTrue(script.contains("a.photo_wrap, a.sticker_wrap, a.video_file_wrap, a.animated_wrap"))
     }
 
+    func testMonospacedTextKeepsItsLineBreaksAndIndentation() throws {
+        let directory = try makeDirectory()
+        try ExportHTMLAssets.write(to: directory, colors: nil)
+        let css = try String(contentsOf: directory.appendingPathComponent("css/style.css"), encoding: .utf8)
+        for selector in [".text pre", ".text code"] {
+            let rule = try XCTUnwrap(css.components(separatedBy: "\n\(selector) {").dropFirst().first?.components(separatedBy: "}").first, selector)
+            XCTAssertTrue(rule.contains("white-space: pre-wrap;"), selector)
+        }
+    }
+
     func testOverviewEncodesLocalFilenames() throws {
         let directory = try makeDirectory()
         let overview = ExportOverviewWriter(baseURL: directory)

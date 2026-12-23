@@ -82,6 +82,7 @@ body {
     background: rgba(127, 127, 127, 0.12);
     padding: 1px 4px;
     border-radius: 3px;
+    white-space: pre-wrap;
 }
 .text blockquote {
     border-left: 3px solid #3892db;
