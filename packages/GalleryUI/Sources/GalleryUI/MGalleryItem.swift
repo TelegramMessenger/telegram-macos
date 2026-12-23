@@ -211,6 +211,7 @@ public func <(lhs: MGalleryItem, rhs: MGalleryItem) -> Bool { lhs.entry < rhs.en
 
 public class MGalleryItem: NSObject, Comparable {
     public let image = Promise<GPreviewValue>()
+    weak var magnifyPage: GMagnifyView?
     private weak var displayedView: NSView?
     public let view = Promise<NSView>()
     public let size = Promise<NSSize>()
@@ -267,7 +268,7 @@ public class MGalleryItem: NSObject, Comparable {
     public var disableAnimations = false
     public var modifiedSize: NSSize? = nil
     public var stableId: AnyHashable { entry.stableId }
-    public var identifier: NSPageController.ObjectIdentifier { entry.identifier + className }
+    public var identifier: String { entry.identifier + className }
     public var sizeValue: NSSize { pagerSize }
     public var minMagnify: CGFloat { 0.25 }
     public var maxMagnify: CGFloat { 8.0 }
@@ -341,7 +342,7 @@ public class MGalleryItem: NSObject, Comparable {
             if !first && !self.disableAnimations { view.layer?.animateContents() }
             self.disableAnimations = false
             view.layer?.backgroundColor = self.backgroundColor
-            if let magnify = (view.superview?.nextResponder as? NSViewController)?.representedObject as? GMagnifyView {
+            if let magnify = self.magnifyPage, view.superview === magnify.view {
                 if self is MGalleryPhotoItem {
                     if value.hasValue {
                         let size = self.rotatedContentSize(for: value.rotation)
@@ -367,7 +368,7 @@ public class MGalleryItem: NSObject, Comparable {
     final func applyMediaRotation(_ orientation: CGImagePropertyOrientation?, to container: NSView, setRotation: (CGImagePropertyOrientation?) -> Void) {
         if orientation != nil { container.layer?.contents = nil }
         setRotation(orientation)
-        if let magnify = (container.superview?.nextResponder as? NSViewController)?.representedObject as? GMagnifyView {
+        if let magnify = magnifyPage, container.superview === magnify.view {
             magnify.contentSize = rotatedContentSize(for: orientation)
         }
     }

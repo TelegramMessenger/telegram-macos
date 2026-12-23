@@ -186,6 +186,11 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertLessThan(mediaDateId(for: jan20), mediaDateId(for: feb10))
     }
 
+    func testAudioWithoutMetadataFallsBackToFileName() {
+        let attributes = Sender.fileAttributes(for: "audio/mpeg", path: "/tmp/Track-Artist", metadata: nil, pending: nil, isMedia: true)
+        guard case .Audio(false, 0, "Track", "Artist", nil)? = attributes.first else { return XCTFail("Missing fallback audio tags") }
+    }
+
     func testCacheVoiceTranscriptRemovalsAlbumsAndSpoiler() {
         let theme = CodeSyntaxThemeKey(dark: false, textColor: .black, textFont: .systemFont(ofSize: 13), italicFont: .systemFont(ofSize: 13), mediumFont: .systemFont(ofSize: 13))
         var cache = CodeSyntaxCache(maximumCount: 2, maximumBytes: 10_000)

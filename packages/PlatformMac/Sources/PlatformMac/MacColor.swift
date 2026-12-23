@@ -3,17 +3,17 @@ import PlatformServices
 
 public enum PlatformTextAttributes {
     public static var link: NSAttributedString.Key { .link }
-
     public static func foreground(in text: NSAttributedString, at index: Int) -> PlatformColor? {
-        guard index >= 0, index < text.length,
-              let color = text.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor else { return nil }
-        return PlatformColor(color)
+        guard index >= 0, index < text.length else { return nil }
+        return (text.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor).map(PlatformColor.init)
     }
 }
 
-public extension PlatformColor {
-    init(_ color: NSColor) { self.init((color.usingColorSpace(.sRGB) ?? color).cgColor) }
-    var nsColor: NSColor { NSColor(cgColor: cgColor) ?? .clear }
+public protocol PlatformColorProviding { var cgColor: CGColor { get } }
+extension NSColor: PlatformColorProviding {}
+extension PlatformColor: PlatformColorProviding {
+    public init(_ color: NSColor) { self.init((color.usingColorSpace(.sRGB) ?? color).cgColor) }
+    public var nsColor: NSColor { NSColor(cgColor: cgColor) ?? .clear }
 }
 
 public extension PlatformAppearance {

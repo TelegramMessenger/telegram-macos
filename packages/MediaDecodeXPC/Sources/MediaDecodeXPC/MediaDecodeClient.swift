@@ -1154,12 +1154,8 @@ public final class MediaDecodeClient {
                     guard self.finish(token, operation) != nil else { return }
                     defer { self.remove(token) }
                     guard success, let wire = MediaDecodeLimits.readMetadata(board: board, slot: entry.slot, count: 9) else { completion(.failure(.rejected)); return }
-                    if let artwork {
-                        guard artwork.width <= 320, artwork.height <= 320, artwork.pixelFormat == kCVPixelFormatType_32BGRA,
-                              MediaDecodeLimits.pixelBuffer(artwork) != nil else { completion(.failure(.invalidReply)); return }
-                    }
-                    guard let metadata = MediaDecodeMetadata(wire: wire, title: title, performer: performer) else { completion(.failure(.invalidReply)); return }
-                    if let cacheKey { self.metadataCache.store(metadata, key: cacheKey) }
+                    guard let metadata = MediaDecodeMetadata(wire: wire, title: title, performer: performer, artwork: artwork) else { completion(.failure(.invalidReply)); return }
+                    if let cacheKey, artwork == nil { self.metadataCache.store(metadata, key: cacheKey) }
                     completion(.success(metadata))
                 }
             }

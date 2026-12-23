@@ -1,7 +1,50 @@
 import PlatformServices
 import AppKit
+import LoomUI
 
 public final class MenuPanelWindow: Window {
+}
+
+public final class FloatingMediaPanel: NSPanel {
+    public let eventWindow: Window
+    public var onDismiss: (() -> Void)?
+    private let saver: WindowSaver
+
+    public init(frame: CGRect, name: String, content: LoomHostView) {
+        eventWindow = Window(contentRect: frame, styleMask: [.resizable], backing: .buffered, defer: true)
+        eventWindow.name = name
+        saver = .find(for: eventWindow)
+        eventWindow.setFrame(CGRect(origin: CGPoint(x: 3000, y: 3000), size: saver.rect.size), display: true)
+        super.init(contentRect: frame, styleMask: [.resizable, .nonactivatingPanel], backing: .buffered, defer: true)
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        level = .modalPanel
+        isMovableByWindowBackground = true
+        backgroundColor = .clear
+        let slot = LoomLayerSlot(interactive: true)
+        let host = slot.view
+        host.frame = CGRect(origin: .zero, size: frame.size)
+        host.layer?.cornerRadius = 4
+        if #available(macOS 10.15, *) { host.layer?.cornerCurve = .continuous }
+        contentView = host
+        content.frame = host.bounds
+        host.addSubview(content)
+        slot.onResize = { [weak host, weak content] _ in
+            if let host, let content, content.superview === host { content.frame = host.bounds }
+        }
+    }
+
+    public override func animationResizeTime(_ frame: CGRect) -> TimeInterval { 0.2 }
+    public override var isResizable: Bool { true }
+    public override func setFrame(_ frame: CGRect, display: Bool, animate: Bool) {
+        super.setFrame(frame, display: display, animate: animate)
+        saver.rect = frame
+        saver.save()
+    }
+
+    public override func orderOut(_ sender: Any?) {
+        super.orderOut(sender)
+        onDismiss?()
+    }
 }
 
 public final class CompanionWindow: Window {

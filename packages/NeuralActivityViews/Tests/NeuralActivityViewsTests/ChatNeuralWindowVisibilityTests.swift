@@ -91,3 +91,26 @@ final class ChatNeuralWindowVisibilityTests: XCTestCase {
         XCTAssertEqual(windows.observationCount, 0)
     }
 }
+
+final class ChatNeuralRenderingTests: XCTestCase {
+    func testWideGamutTintKeepsDisplayAndFlareColorsSeparate() throws {
+        let space = try XCTUnwrap(PlatformColorSpace.displayP3.cgColorSpace)
+        let color = PlatformColor(space: .displayP3, components: [0.5, 0.25, 0.125, 0.5])
+        let tint = ChatNeuralTint(color.cgColor, space: space)
+        XCTAssertEqual(tint.space, space)
+        XCTAssertEqual(tint.components, SIMD4(0.5, 0.25, 0.125, 0.5))
+        XCTAssertNotEqual(tint.components, tint.srgb)
+        XCTAssertEqual(tint.srgb.w, 0.5)
+    }
+
+    func testMaskUsesScaledGlyphBoundsAndAlpha() throws {
+        let space = try XCTUnwrap(PlatformColorSpace.sRGB.cgColorSpace)
+        let image = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([0, 0, 0, 128]))))
+        let pixels = try XCTUnwrap(ChatNeuralBitmap.pixels(of: image, space: space))
+        let mark = try XCTUnwrap(ChatNeuralBitmap.image(pixels, space: space))
+        let mask = try XCTUnwrap(ChatNeuralBitmap.mask(mark, rect: CGRect(x: 1, y: 0, width: 1, height: 1), pixelSize: CGSize(width: 6, height: 6), scale: 2))
+        XCTAssertEqual(mask.sample(2.5, 0.5), 128 / 255)
+        XCTAssertEqual(mask.sample(0.5, 0.5), 0)
+        XCTAssertEqual(mask.sample(2.5, 4.5), 0)
+    }
+}
