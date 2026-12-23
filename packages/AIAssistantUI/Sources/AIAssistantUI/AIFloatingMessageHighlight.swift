@@ -7,6 +7,7 @@ import Postbox
 import LocalAgent
 import InputDataUI
 import LoomCore
+import LoomTelegram
 
 public struct AIFloatingMessageTarget {
     public let message: Message
@@ -44,66 +45,74 @@ struct AIFloatingPeerTarget {
     let rect: NSRect
     let view: PlatformHost
     let cornerRadius: CGFloat
-
-    init(peer: Peer, rect: NSRect, view: PlatformHost, cornerRadius: CGFloat) {
-        self.peer = peer
-        self.rect = rect
-        self.view = view
-        self.cornerRadius = cornerRadius
-    }
 }
 
 final class AIFloatingMessageHighlight {
+    struct Place {
+        let rect: NSRect
+        let view: PlatformHost
+        let cornerRadius: CGFloat
+        var bubble: Value?
+        var bottom = false
+    }
+
+    private struct Facts: LoomEncodableRecord, Equatable {
+        let width, height, radius: Double
+    }
+
     private static let glowInset: CGFloat = 18
     private static let raisedZ: CGFloat = 1000
 
     private let screen: LoomEmbeddedScreen
+    private var shown: (facts: Facts, bubble: Value)
+    var view: LoomView { screen.view }
 
-    convenience init?(target: AIFloatingMessageTarget, context: any AccountContextProtocol) {
-        self.init(rect: target.rect, view: target.overlay ?? target.view, cornerRadius: target.cornerRadius, bubble: target.bubble, context: context)
+    convenience init?(_ place: Place, context: any AccountContextProtocol) {
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
+        self.init(place, environment: environment, account: context as AnyObject)
     }
 
-    convenience init?(target: AIFloatingPeerTarget, context: any AccountContextProtocol) {
-        self.init(rect: target.rect, view: target.view.hostWindow?.contentHost ?? target.view, cornerRadius: target.cornerRadius, context: context)
-    }
-
-    convenience init?(target: AIFloatingWindowTarget, context: any AccountContextProtocol) {
-        self.init(rect: target.rect, view: target.view.hostWindow?.contentHost ?? target.view, cornerRadius: target.cornerRadius, context: context)
-    }
-
-    init?(rect: NSRect, view: PlatformHost, cornerRadius: CGFloat, bubble: Value? = nil, bottom: Bool = false, context: any AccountContextProtocol) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
-            return nil
-        }
-        let local = view.rect(rect, fromHost: nil)
-        let inset = AIFloatingMessageHighlight.glowInset
-        let state: [String: Value] = [
-            "width": .double(Double(local.width)),
-            "height": .double(Double(local.height)),
-            "radius": .double(Double(cornerRadius)),
-            "bubble": bubble ?? .null,
-        ]
+    init?(_ place: Place, environment: LoomUIEnvironment, account: AnyObject?) {
+        let facts = Self.facts(place), bubble = place.bubble ?? .null
         guard let screen = LoomEmbeddedScreen(
             .bundled(id: "ai.floating.highlight", bundle: .module),
             environment: environment,
-            account: context as AnyObject,
-            frame: local.insetBy(dx: -inset, dy: -inset),
-            state: state,
+            account: account,
+            frame: Self.frame(place),
+            state: ["width": .double(facts.width), "height": .double(facts.height), "radius": .double(facts.radius), "bubble": bubble],
             prefetchImages: false
         ) else {
             return nil
         }
         self.screen = screen
+        shown = (facts, bubble)
         screen.view.passesThroughNonInteractive = true
         screen.view.setAccessibilityElement(false)
         screen.view.setAccessibilityHidden(true)
-        let host = (view as? LoomHost)?.appKitView
-        if bottom {
-            host?.addSubview(screen.view, positioned: .below, relativeTo: nil)
+        if place.bottom {
+            place.view.attachSlot(screen.view, below: (place.view as? LoomHost)?.childHosts.first as? PlatformHost)
         } else {
-            host?.addSubview(screen.view)
+            place.view.attachSlot(screen.view, below: nil)
             screen.view.layer?.zPosition = AIFloatingMessageHighlight.raisedZ
         }
+    }
+
+    private static func frame(_ place: Place) -> NSRect {
+        return place.view.rect(place.rect, fromHost: nil).insetBy(dx: -glowInset, dy: -glowInset)
+    }
+
+    private static func facts(_ place: Place) -> Facts {
+        let size = place.view.rect(place.rect, fromHost: nil).size
+        return Facts(width: Double(size.width), height: Double(size.height), radius: Double(place.cornerRadius))
+    }
+
+    func follow(_ place: Place) {
+        guard place.view === screen.view.superview else { return }
+        let frame = Self.frame(place), facts = Self.facts(place), bubble = place.bubble ?? .null
+        if screen.view.frame != frame { screen.view.frame = frame }
+        guard facts != shown.facts || bubble != shown.bubble else { return }
+        shown = (facts, bubble)
+        screen.handle("follow", [facts.loomValue, bubble])
     }
 
     func arm() {
@@ -112,9 +121,25 @@ final class AIFloatingMessageHighlight {
 
     func hide() {
         let screen = self.screen
-        screen.handle("hide")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        screen.onEvent = { name, _ in
+            guard name == "hidden" else { return }
+            screen.onEvent = nil
             screen.view.removeFromSuperview()
         }
+        if !screen.handle("hide") { screen.view.removeFromSuperview() }
+    }
+}
+
+extension AIFloatingMessageHighlight.Place {
+    init(_ target: AIFloatingMessageTarget) {
+        self.init(rect: target.rect, view: target.overlay ?? target.view, cornerRadius: target.cornerRadius, bubble: target.bubble)
+    }
+
+    init(_ target: AIFloatingPeerTarget) {
+        self.init(rect: target.rect, view: target.view.hostWindow?.contentHost ?? target.view, cornerRadius: target.cornerRadius)
+    }
+
+    init(_ target: AIFloatingWindowTarget) {
+        self.init(rect: target.rect, view: target.view.hostWindow?.contentHost ?? target.view, cornerRadius: target.cornerRadius)
     }
 }

@@ -1,4 +1,4 @@
-import Cocoa; import PlatformServices
+import Foundation; import PlatformServices
 import LoomAppKit; import FoundationUtils
 import TelegramContext
 import TelegramTheme
@@ -99,7 +99,8 @@ final class AIFloatingBubbleView {
             .concatenating(CGAffineTransform(scaleX: shape.along, y: shape.across))
             .concatenating(CGAffineTransform(rotationAngle: shape.angle))
             .concatenating(CGAffineTransform(translationX: pivot.x, y: pivot.y))
-        content?.layer?.sublayerTransform = CATransform3DMakeAffineTransform(transform)
+        content?.layer?.sublayerTransform = CATransform3D(m11: transform.a, m12: transform.b, m13: 0, m14: 0, m21: transform.c, m22: transform.d, m23: 0, m24: 0,
+                                                         m31: 0, m32: 0, m33: 1, m34: 0, m41: transform.tx, m42: transform.ty, m43: 0, m44: 1)
     }
 
     func install(context: any AccountContextProtocol) {
@@ -121,7 +122,7 @@ final class AIFloatingBubbleView {
             account: account,
             frame: frame,
             state: ["bubble": source.encoded],
-            images: AIDuckFrostImages(frost: frost, fallback: images),
+            images: AIDuckImages(prefix: AIDuckFrost.imagePrefix, image: { [weak frost] in frost?.image(named: $0) }, fallback: images),
             layers: { [weak self] element in
                 self?.hostedLayer(named: element.style.image)
             },
@@ -508,18 +509,17 @@ final class AIFloatingAvatarHost: LoomHostedLayer {
     }
 }
 
-final class AIFloatingDuckHost: LoomHostedLayer {
-    let layer: CALayer
+final class AIFloatingDuckHost: LoomLayerProvider {
+    var nativeContent: LoomHostLayer { duck.layer }
     private let duck: AIDuckRig
-    private weak var view: NSView?
+    private weak var view: LoomView?
 
     init(duck: AIDuckRig) {
         self.duck = duck
-        self.layer = duck.layer
     }
 
-    func hosted(in view: NSView?) {
-        self.view = view
+    func attached(to host: LoomHost?) {
+        view = host as? LoomView
         refresh()
     }
 
