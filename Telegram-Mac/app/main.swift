@@ -19,8 +19,10 @@ import SettingsUI
 import AccountResetSupport
 #endif
 import PlatformMac
+import Mozjpeg
 
 MacPlatform.install()
+MacPlatform.compressJPEG = compressJPEGData
 
 #if !APP_STORE
 LoomDeveloperMCPLaunch.runIfRequested()

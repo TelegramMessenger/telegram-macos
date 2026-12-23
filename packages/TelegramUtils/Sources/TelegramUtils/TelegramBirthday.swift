@@ -1,11 +1,12 @@
-import ObjcUtils
 import Foundation
 import TelegramCore
 
 public extension TelegramBirthday {
+    internal static let yearForNoYear = 4
+
     var dateForPicker: Date? {
         let calendar = Calendar(identifier: .gregorian)
-        let year = self.year.map(Int.init) ?? CalendarUtils.yearForNoYear
+        let year = self.year.map(Int.init) ?? TelegramBirthday.yearForNoYear
         guard let date = calendar.date(from: DateComponents(year: year, month: Int(month), day: Int(day))) else { return nil }
         let components = calendar.dateComponents([.year, .month, .day], from: date)
         return components.year == year && components.month == Int(month) && components.day == Int(day) ? date : nil
