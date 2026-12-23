@@ -32,6 +32,10 @@ final class LoomStorageUsageStore {
     static func stats<T>(changes: ValuePipe<Void>, collect: @escaping () -> Signal<T, NoError>) -> Signal<T, NoError> {
         Signal<Void, NoError>.single(()) |> then(changes.signal()) |> mapToSignal { _ in collect() }
     }
+
+    static func messages(states: Signal<LoomStorageUsageSession.Snapshot, NoError>, load: @escaping (StorageUsageStats) -> Signal<[EngineMessage.Id: EngineMessage], NoError>) -> Signal<[EngineMessage.Id: EngineMessage], NoError> {
+        states |> map(\.stats) |> distinctUntilChanged(isEqual: { $0 === $1 }) |> mapToSignal { $0.map(load) ?? .single([:]) }
+    }
 }
 
 final class LoomStorageUsageSession {
@@ -178,10 +182,9 @@ final class LoomStorageUsageSession {
                 }
             }
         }))
-        disposables.add((statePromise.get() |> mapToSignal { [engine] s -> Signal<[EngineMessage.Id: EngineMessage], NoError> in
-            guard let stats = s.stats else { return .single([:]) }
-            return engine.resources.renderStorageUsageStatsMessages(stats: stats, categories: stats.categories.map(\.key), existingMessages: s.messages)
-        }).start(next: { [weak self] messages in self?.update { $0.rawMessages = messages } }))
+        disposables.add(LoomStorageUsageStore.messages(states: statePromise.get()) { [engine, stateValue] stats in
+            engine.resources.renderStorageUsageStatsMessages(stats: stats, categories: stats.categories.map(\.key), existingMessages: stateValue.with { $0 }.messages)
+        }.start(next: { [weak self] messages in self?.update { $0.rawMessages = messages } }))
     }
     deinit { disposables.dispose() }
 
