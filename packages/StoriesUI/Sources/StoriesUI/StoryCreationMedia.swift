@@ -1,5 +1,5 @@
 import Foundation
-import AVFoundation
+import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -36,7 +36,7 @@ struct StoryCreationMedia {
         case video(StoryDraftFile, duration: Double, coverTime: Double?)
     }
 
-    let preview: CGImage
+    let preview: LoomPixelImage
     let dimensions: PixelDimensions
     let content: Content
     var stickers: [TelegramMediaFile] = []

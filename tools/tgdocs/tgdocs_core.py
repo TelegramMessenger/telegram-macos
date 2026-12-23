@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 15
+INDEX_VERSION = 16
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -315,7 +315,7 @@ def markdown_sections(text, base_id, path, kind, prior, topic=None):
         body = "\n".join(block["lines"]).strip("\n")
         if not body.strip():
             continue
-        if block["heading"] and len(body.strip()) <= len(block["heading"]) + 6:
+        if block["heading"] and not any(line.strip() for line in block["lines"][1:]):
             continue
         if block["heading"]:
             base_slug = slug = github_slug(block["heading"]) or "section"

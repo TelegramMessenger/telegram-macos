@@ -399,6 +399,19 @@ class TgdocsMcpServerTests(unittest.TestCase):
 
 
 class TgdocsPageTests(unittest.TestCase):
+    def test_short_section_bodies_are_indexed_without_a_blank_line(self):
+        for heading, value in [("## Status", "OK"), ("## Status", "Да"), ("### Status", "1")]:
+            for gap in ("\n", "\n\n"):
+                with self.subTest(heading=heading, value=value, gap=gap):
+                    body = heading + gap + value
+                    sections = tgdocs_core.markdown_sections(body, "doc", "test.md", "guide", 1)
+                    self.assertEqual([(s["id"], s["text"]) for s in sections], [("doc/status", body)])
+
+    def test_empty_sections_do_not_consume_a_heading_id(self):
+        body = "## Status ########\n \t\n## Status\nReady"
+        sections = tgdocs_core.markdown_sections(body, "doc", "test.md", "guide", 1)
+        self.assertEqual([(s["id"], s["line"]) for s in sections], [("doc/status", 3)])
+
     def test_example_fences_do_not_create_sections_or_hide_the_next_heading(self):
         for opening, example, closing in [("````md", "```", "````"), ("~~~", "```", "~~~~"), ("```", "```swift", "```")]:
             with self.subTest(example=example):
