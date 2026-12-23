@@ -97,7 +97,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 60 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 61 | [@Zeosp](https://github.com/Zeosp) | 62 | Contributor | 5 | 1 | – |
 | 62 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
-| 63 | [@markovvii](https://github.com/markovvii) | 53 | Contributor | 2 | 0 | 25 |
+| 63 | [@markovvii](https://github.com/markovvii) | 56 | Contributor | 3 | 0 | 25 |
 | 64 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 53 | Contributor | 2 | 0 | 3 |
 | 65 | [@savvax](https://github.com/savvax) | 52 | Contributor | 2 | 0 | 39 |
 | 66 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
