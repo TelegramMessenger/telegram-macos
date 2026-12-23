@@ -4,7 +4,6 @@ import InputTextView
 import LoomCore
 import LoomUI
 import Foundation
-import CoreLocation
 import MapKit
 import PlatformServices
 import AppAnalytics

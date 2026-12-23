@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import SceneKit
 import ModelIO
 import ImageIO

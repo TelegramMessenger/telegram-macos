@@ -12,8 +12,6 @@ import FoundationUtils
 import TelegramMediaResources
 import TelegramUtils
 import TelegramTheme
-import ImageIO
-import CoreMedia
 import AVFoundation
 
 internal func renderLottieFrameImage(renderer: MediaLottieRenderer, frame: Int32, size: NSSize, scale: CGFloat) -> CGImage? {

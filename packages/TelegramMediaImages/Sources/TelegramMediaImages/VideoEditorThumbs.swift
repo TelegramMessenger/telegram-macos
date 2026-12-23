@@ -1,6 +1,5 @@
 import SwiftSignalKit
 import Accelerate
-import CoreMedia
 import AVFoundation
 import VideoThumbnailTiming
 
