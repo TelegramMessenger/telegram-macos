@@ -15,12 +15,16 @@ final class RichTextPasteTests: XCTestCase {
     func testDistinctUnicodeLinksSurvivePasteAndSendPreparation() {
         let first = "https://example.org/café", second = "https://example.org/cafe\u{301}"
         let paste = RichTextPaste(runs: [.init(text: "😀", link: first), .init(text: "b", link: second)]).state
-        let sent = paste.textInputState().subInputState(from: NSRange(location: 0, length: paste.length))
+        let storage = paste.storageText(fontSize: 13, textColor: .black, accentTextColor: .accent, spoilersRevealed: false)
+        let restored = Updated_ChatTextInputState(storage: storage)
+        let sent = restored.textInputState().subInputState(from: NSRange(location: 0, length: restored.length))
         let overlap = Updated_ChatTextInputState(string: "😀b", attributes: [.url(0 ..< 3, first), .url(2 ..< 3, second)])
-        for attributes in [paste.attributes, sent.attributes, overlap.attributes] {
-            XCTAssertEqual(attributes, [.url(0 ..< 2, first), .url(2 ..< 3, second)])
-            guard case let .url(_, target)? = attributes.last else { return XCTFail() }
-            XCTAssertEqual(Array(target.utf8), Array(second.utf8))
+        for attributes in [paste.attributes, restored.attributes, sent.attributes, overlap.attributes] {
+            XCTAssertEqual(attributes.map(\.range), [0 ..< 2, 2 ..< 3])
+            for (attribute, expected) in zip(attributes, [first, second]) {
+                guard case let .url(_, target) = attribute else { return XCTFail("Expected a link") }
+                XCTAssertEqual(Array(target.utf8), Array(expected.utf8))
+            }
         }
         XCTAssertNotEqual(TextInputTextUrlAttribute(url: first), TextInputTextUrlAttribute(url: second))
         XCTAssertEqual(TextInputTextUrlAttribute(url: first), TextInputTextUrlAttribute(url: first))
