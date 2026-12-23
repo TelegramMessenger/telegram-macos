@@ -1,6 +1,26 @@
+import Accelerate
 import AppKit
 import ImageIO
 import PlatformServices
+
+extension MacPlatform: PlatformBoxBlurring {
+    public func boxBlurredImage<Image: AnyObject>(_ nativeImage: Image, boxSize: UInt32, iterations: Int) -> Image? {
+        guard #available(macOS 10.15, *), boxSize % 2 == 1, iterations > 0,
+              CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
+        let image = nativeImage as! CGImage
+        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, let colorSpace = image.colorSpace,
+              let format = vImage_CGImageFormat(bitsPerComponent: image.bitsPerComponent, bitsPerPixel: 32, colorSpace: colorSpace, bitmapInfo: image.bitmapInfo, renderingIntent: image.renderingIntent),
+              var source = try? vImage_Buffer(cgImage: image, format: format) else { return nil }
+        defer { source.free() }
+        guard var target = try? vImage_Buffer(width: Int(source.width), height: Int(source.height), bitsPerPixel: format.bitsPerPixel) else { return nil }
+        defer { target.free() }
+        for _ in 0 ..< iterations {
+            guard vImageBoxConvolve_ARGB8888(&source, &target, nil, 0, 0, boxSize, boxSize, nil, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else { return nil }
+            swap(&source, &target)
+        }
+        return (try? source.createCGImage(format: format)) as? Image
+    }
+}
 
 private final class MacImage: PlatformImageStorage {
     let image: CGImage

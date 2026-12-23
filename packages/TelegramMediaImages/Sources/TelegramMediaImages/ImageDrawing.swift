@@ -4,7 +4,6 @@ import Foundation; import LoomCore; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import LoomUI
-import Accelerate
 import RangeSet
 import FoundationUtils
 import TelegramUtils
@@ -30,65 +29,24 @@ public func mapResourceToAvatarSizes(engine: TelegramEngine, resource: EngineMed
 }
 
 public func blurredImage(_ image: CGImage, radius: CGFloat, iterations: Int = 3) -> CGImage? {
-    guard image.dataProvider?.data != nil else {
-        return nil
-    }
-    
-    if image.width <= 0 || image.height <= 0 || radius <= 0 {
-        return image
-    }
-    
-    var boxSize = UInt32(radius)
-    if boxSize % 2 == 0 {
-        boxSize += 1
-    }
-    
-    guard image.bitsPerPixel == 32, let colorSpace = image.colorSpace else {
-        return nil
-    }
-    if #available(macOS 10.15, *) {
-        return acceleratedBoxBlurredImage(image, colorSpace: colorSpace, boxSize: boxSize, iterations: iterations)
-    } else {
-        return portableBoxBlurredImage(image, colorSpace: colorSpace, boxSize: Int(boxSize), iterations: iterations)
-    }
+    blurredImage(image, radius: radius, iterations: iterations, accelerator: Platform.current as? PlatformBoxBlurring)
 }
 
-@available(macOS 10.15, *)
-private func acceleratedBoxBlurredImage(_ image: CGImage, colorSpace: CGColorSpace, boxSize: UInt32, iterations: Int) -> CGImage? {
-    guard let format = vImage_CGImageFormat(bitsPerComponent: image.bitsPerComponent, bitsPerPixel: 32, colorSpace: colorSpace, bitmapInfo: image.bitmapInfo, renderingIntent: image.renderingIntent),
-          var source = try? vImage_Buffer(cgImage: image, format: format) else {
-        return nil
-    }
-    guard var target = try? vImage_Buffer(width: Int(source.width), height: Int(source.height), bitsPerPixel: format.bitsPerPixel) else {
-        source.free()
-        return nil
-    }
-    defer {
-        source.free()
-        target.free()
-    }
-    for _ in 0 ..< iterations {
-        guard vImageBoxConvolve_ARGB8888(&source, &target, nil, 0, 0, boxSize, boxSize, nil, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else {
-            return nil
-        }
-        swap(&source, &target)
-    }
-    return try? source.createCGImage(format: format)
-}
-
-func portableBoxBlurredImage(_ image: CGImage, colorSpace: CGColorSpace, boxSize: Int, iterations: Int) -> CGImage? {
+func blurredImage(_ image: CGImage, radius: CGFloat, iterations: Int, accelerator: PlatformBoxBlurring?) -> CGImage? {
+    guard let plan = BoxBlurPlan(radius: Double(radius), iterations: iterations), image.dataProvider != nil else { return nil }
     let width = image.width
     let height = image.height
+    if width <= 0 || height <= 0 || radius <= 0 { return image }
+    guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, let colorSpace = image.colorSpace else { return nil }
+    if plan.isIdentity { return image }
+    if let result = accelerator?.boxBlurredImage(image, boxSize: UInt32(plan.boxSize), iterations: plan.iterations) {
+        return result
+    }
     let rowBytes = image.bytesPerRow
-    guard width > 0, height > 0, image.bitsPerPixel == 32, rowBytes >= width * 4, rowBytes <= Int.max / height, let data = image.dataProvider?.data as Data?, data.count >= rowBytes * height else {
-        return nil
-    }
-    var pixels = [UInt8](data.prefix(rowBytes * height))
-    for _ in 0 ..< iterations {
-        guard let next = boxBlurPass(pixels, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize) else { return nil }
-        pixels = next
-    }
-    guard let provider = CGDataProvider(data: Data(pixels) as CFData) else {
+    guard width <= rowBytes / 4,
+          let data = image.dataProvider?.data as Data?, height <= data.count / rowBytes,
+          let pixels = plan.apply(to: Array(data.prefix(rowBytes * height)), width: width, height: height, rowBytes: rowBytes),
+          let provider = CGDataProvider(data: Data(pixels) as CFData) else {
         return nil
     }
     return CGImage(width: width, height: height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: 32, bytesPerRow: rowBytes, space: colorSpace, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent)
