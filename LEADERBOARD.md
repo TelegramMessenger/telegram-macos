@@ -191,3 +191,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 154 | [@AlDtoll](https://github.com/AlDtoll) | 3 | Newcomer | 1 | 0 | – |
 | 155 | [@Kapuletti27](https://github.com/Kapuletti27) | 3 | Newcomer | 1 | 0 | – |
 | 156 | [@muurakami](https://github.com/muurakami) | 3 | Newcomer | 1 | 0 | – |
+| 157 | [@HsEarth](https://github.com/HsEarth) | 3 | Newcomer | 1 | 0 | – |
