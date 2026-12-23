@@ -1,6 +1,6 @@
 import XCTest
+import PlatformServices
 import Postbox
-import StoreKit
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -31,111 +31,72 @@ private final class Locked<Value> {
     }
 }
 
-private final class FakeTransaction: SKPaymentTransaction, @unchecked Sendable {
-    private let identifier: String?
-    private let state: SKPaymentTransactionState
-    private let fakePayment: SKPayment
+private final class FakeTransaction: PlatformPurchase {
+    let transactionIdentifier: String?
+    let originalTransactionIdentifier: String? = nil
+    let productIdentifier: String
+    let applicationUsername: String?
+    let state: PlatformPurchaseState?
+    weak var queue: FakePaymentQueue?
 
-    init(_ identifier: String?, _ state: SKPaymentTransactionState, product: String, user: String? = accountPeerId) {
-        self.identifier = identifier
+    init(_ identifier: String?, _ state: PlatformPurchaseState?, product: String, user: String? = accountPeerId) {
+        self.transactionIdentifier = identifier
         self.state = state
-        let payment = SKMutablePayment()
-        payment.productIdentifier = product
-        payment.applicationUsername = user
-        self.fakePayment = payment
-        super.init()
+        self.productIdentifier = product
+        self.applicationUsername = user
     }
 
-    override var transactionIdentifier: String? {
-        return self.identifier
-    }
-
-    override var transactionState: SKPaymentTransactionState {
-        return self.state
-    }
-
-    override var payment: SKPayment {
-        return self.fakePayment
-    }
-
-    override var original: SKPaymentTransaction? {
-        return nil
-    }
-
-    override var error: Error? {
-        return nil
+    func finish() {
+        self.queue?.finished.with { $0.append(self.transactionIdentifier ?? "") }
     }
 }
 
-private final class FakePaymentQueue: SKPaymentQueue, @unchecked Sendable {
+private final class FakePaymentQueue: PlatformStore {
+    let canMakePayments: Bool
     let finished = Locked<[String]>([])
     let addedPayments = Locked<[String]>([])
     let restoreRequests = Locked<Int>(0)
-    let queuedTransactions = Locked<[SKPaymentTransaction]>([])
+    let queuedTransactions = Locked<[FakeTransaction]>([])
+    let productRequests = Locked<[(Result<[PlatformStoreProduct], Error>) -> Void]>([])
+    let handler = Locked<((PlatformStoreEvent) -> Void)?>(nil)
 
-    override func add(_ observer: SKPaymentTransactionObserver) {
+    init(canMakePayments: Bool = true) {
+        self.canMakePayments = canMakePayments
     }
 
-    override func remove(_ observer: SKPaymentTransactionObserver) {
+    var purchases: [PlatformPurchase] {
+        return self.queued(self.queuedTransactions.current)
     }
 
-    override func add(_ payment: SKPayment) {
-        self.addedPayments.with { $0.append(payment.productIdentifier) }
+    func receipt() -> Data? {
+        return Data("receipt".utf8)
     }
 
-    override func restoreCompletedTransactions() {
+    func products(_ identifiers: Set<String>, completion: @escaping (Result<[PlatformStoreProduct], Error>) -> Void) {
+        self.productRequests.with { $0.append(completion) }
+    }
+
+    func buy(_ product: PlatformStoreProduct, quantity: Int, username: String) {
+        self.addedPayments.with { $0.append("\(quantity) \(product.identifier) \(username)") }
+    }
+
+    func restorePurchases() {
         self.restoreRequests.with { $0 += 1 }
     }
 
-    override var transactions: [SKPaymentTransaction] {
-        return self.queuedTransactions.current
+    func observe(_ handler: @escaping (PlatformStoreEvent) -> Void) -> PlatformObservation {
+        self.handler.with { $0 = handler }
+        return PlatformBlockObservation { self.handler.with { $0 = nil } }
     }
 
-    override func finishTransaction(_ transaction: SKPaymentTransaction) {
-        self.finished.with { $0.append(transaction.transactionIdentifier ?? "") }
-    }
-}
-
-private final class FakeProduct: SKProduct, @unchecked Sendable {
-    private let identifier: String
-
-    init(_ identifier: String) {
-        self.identifier = identifier
-        super.init()
-    }
-
-    override var productIdentifier: String {
-        return self.identifier
-    }
-
-    override var price: NSDecimalNumber {
-        return NSDecimalNumber(string: "9.99")
-    }
-
-    override var priceLocale: Locale {
-        return Locale(identifier: "en_US")
+    func queued(_ transactions: [FakeTransaction]) -> [PlatformPurchase] {
+        transactions.forEach { $0.queue = self }
+        return transactions
     }
 }
 
-private final class FakeProductsResponse: SKProductsResponse, @unchecked Sendable {
-    private let fakeProducts: [SKProduct]
-
-    init(_ products: [SKProduct]) {
-        self.fakeProducts = products
-        super.init()
-    }
-
-    override var products: [SKProduct] {
-        return self.fakeProducts
-    }
-}
-
-private final class FakeProductsRequest: SKProductsRequest {
-    override func start() {
-    }
-
-    override func cancel() {
-    }
+private func storeProduct(_ identifier: String, isSubscription: Bool? = nil) -> PlatformStoreProduct {
+    return PlatformStoreProduct(identifier: identifier, isSubscription: isSubscription, price: NSDecimalNumber(string: "9.99"), priceLocale: Locale(identifier: "en_US"))
 }
 
 private final class FakeServer {
@@ -228,31 +189,20 @@ private final class Harness {
     let queue: FakePaymentQueue
     let server: FakeServer
     let pending: FakePendingStore
-    let productRequests: Locked<[SKProductsRequest]>
     let manager: InAppPurchaseManager
 
-    init(canMakePayments: Bool = true, pending: FakePendingStore = FakePendingStore()) {
-        let queue = FakePaymentQueue()
+    var productRequests: Locked<[(Result<[PlatformStoreProduct], Error>) -> Void]> {
+        return self.queue.productRequests
+    }
+
+    init(queue: FakePaymentQueue = FakePaymentQueue(), pending: FakePendingStore = FakePendingStore()) {
         let server = FakeServer()
-        let productRequests = Locked<[SKProductsRequest]>([])
         self.queue = queue
         self.server = server
         self.pending = pending
-        self.productRequests = productRequests
         self.manager = InAppPurchaseManager(environment: InAppPurchaseEnvironment(
             accountPeerId: accountPeerId,
-            paymentQueue: queue,
-            canMakePayments: {
-                return canMakePayments
-            },
-            makeProductsRequest: { productIdentifiers in
-                let request = FakeProductsRequest(productIdentifiers: productIdentifiers)
-                productRequests.with { $0.append(request) }
-                return request
-            },
-            receiptData: {
-                return Data("receipt".utf8)
-            },
+            store: queue,
             saveDebugReceipt: { _ in
             },
             sendReceipt: { receipt, purpose in
@@ -281,7 +231,7 @@ private final class Harness {
             XCTFail("No products request")
             return
         }
-        self.manager.productsRequest(request, didReceive: FakeProductsResponse(productIds.map { FakeProduct($0) }))
+        request(.success(productIds.map { storeProduct($0) }))
         self.settle()
     }
 
@@ -289,8 +239,8 @@ private final class Harness {
         self.pending.set(productId, PendingInAppPurchaseState(productId: productId, purpose: purpose))
     }
 
-    func deliver(_ transactions: [SKPaymentTransaction]) {
-        self.manager.paymentQueue(self.queue, updatedTransactions: transactions)
+    func deliver(_ transactions: [FakeTransaction]) {
+        self.queue.handler.current?(.updated(self.queue.queued(transactions)))
         self.settle()
     }
 }
@@ -332,7 +282,7 @@ final class InAppPurchaseManagerTests: XCTestCase {
         XCTAssertEqual(harness.server.requests.count, 1)
 
         for _ in 0 ..< 500 {
-            harness.manager.paymentQueue(harness.queue, updatedTransactions: [transaction])
+            harness.queue.handler.current?(.updated([transaction]))
         }
         harness.settle()
 
@@ -455,7 +405,7 @@ final class InAppPurchaseManagerTests: XCTestCase {
         harness.settle()
         XCTAssertEqual(harness.productRequests.current.count, 1)
 
-        harness.manager.request(harness.productRequests.current[0], didFailWithError: NSError(domain: "test", code: 1))
+        harness.productRequests.current[0](.failure(NSError(domain: "test", code: 1)))
         harness.settle()
         let _ = harness.manager.availableProducts
         harness.settle()
@@ -469,7 +419,7 @@ final class InAppPurchaseManagerTests: XCTestCase {
         var purchasedIds: [String] = []
         var errors: [InAppPurchaseError] = []
 
-        let disposable = harness.manager.buyProduct(InAppPurchaseProduct(skProduct: FakeProduct(annual)), quantity: 1, purpose: .subscription).start(next: { state in
+        let disposable = harness.manager.buyProduct(InAppPurchaseProduct(storeProduct(annual)), quantity: 3, purpose: .subscription).start(next: { state in
             if case let .purchased(transactionId) = state {
                 purchasedIds.append(transactionId)
             }
@@ -477,7 +427,7 @@ final class InAppPurchaseManagerTests: XCTestCase {
             errors.append(error)
         })
         harness.settle()
-        XCTAssertEqual(harness.queue.addedPayments.current, [annual])
+        XCTAssertEqual(harness.queue.addedPayments.current, ["3 \(annual) \(accountPeerId)"])
 
         harness.deliver([FakeTransaction(nil, .purchasing, product: annual)])
         guard let pendingPurchase = harness.pending.state(annual), case .subscription = pendingPurchase.purpose else {
@@ -514,7 +464,7 @@ final class InAppPurchaseManagerTests: XCTestCase {
             }
 
             var purchasedIds: [String] = []
-            let product = InAppPurchaseProduct(skProduct: FakeProduct(annual))
+            let product = InAppPurchaseProduct(storeProduct(annual))
             let disposable = harness.manager.buyProduct(product, purpose: .subscription).start(next: { state in
                 if case let .purchased(transactionId) = state {
                     purchasedIds.append(transactionId)
@@ -543,7 +493,7 @@ final class InAppPurchaseManagerTests: XCTestCase {
         XCTAssertEqual(harness.server.requests.count, 1)
 
         var errors: [InAppPurchaseError] = []
-        let disposable = harness.manager.buyProduct(InAppPurchaseProduct(skProduct: FakeProduct(annual)), quantity: 1, purpose: .subscription).start(error: { error in
+        let disposable = harness.manager.buyProduct(InAppPurchaseProduct(storeProduct(annual)), quantity: 1, purpose: .subscription).start(error: { error in
             errors.append(error)
         })
         harness.settle()
@@ -575,7 +525,7 @@ final class InAppPurchaseManagerTests: XCTestCase {
         })
         XCTAssertEqual(harness.queue.restoreRequests.current, 1)
 
-        harness.manager.paymentQueueRestoreCompletedTransactionsFinished(harness.queue)
+        harness.queue.handler.current?(.restored)
         harness.settle()
         XCTAssertEqual(harness.server.requests.count, 1)
         XCTAssertTrue(isRestore(harness.server.requests[0].purpose))
@@ -593,7 +543,7 @@ final class InAppPurchaseManagerTests: XCTestCase {
     func testAGiveawayPaidBeforeARelaunchIsStillAssigned() {
         let first = Harness()
         first.loadProducts([giveaway])
-        let disposable = first.manager.buyProduct(InAppPurchaseProduct(skProduct: FakeProduct(giveaway)), purpose: .giveaway(boostPeer: channel, additionalPeerIds: otherChannels, countries: ["DE"], onlyNewSubscribers: true, showWinners: false, prizeDescription: "Prize", randomId: 77, untilDate: 1_800_000_000, currency: "USD", amount: 999)).start()
+        let disposable = first.manager.buyProduct(InAppPurchaseProduct(storeProduct(giveaway)), purpose: .giveaway(boostPeer: channel, additionalPeerIds: otherChannels, countries: ["DE"], onlyNewSubscribers: true, showWinners: false, prizeDescription: "Prize", randomId: 77, untilDate: 1_800_000_000, currency: "USD", amount: 999)).start()
         first.settle()
         first.deliver([FakeTransaction(nil, .purchasing, product: giveaway)])
         disposable.dispose()
@@ -646,10 +596,10 @@ final class InAppPurchaseManagerTests: XCTestCase {
     }
 
     func testBuyingFailsWhenPaymentsAreNotAllowed() {
-        let harness = Harness(canMakePayments: false)
+        let harness = Harness(queue: FakePaymentQueue(canMakePayments: false))
         var errors: [InAppPurchaseError] = []
 
-        let _ = harness.manager.buyProduct(InAppPurchaseProduct(skProduct: FakeProduct(annual)), quantity: 1, purpose: .subscription).start(error: { error in
+        let _ = harness.manager.buyProduct(InAppPurchaseProduct(storeProduct(annual)), quantity: 1, purpose: .subscription).start(error: { error in
             errors.append(error)
         })
         harness.settle()
@@ -658,12 +608,67 @@ final class InAppPurchaseManagerTests: XCTestCase {
         XCTAssertEqual(harness.queue.addedPayments.current, [])
     }
 
+    func testAFailedPaymentTellsTheBuyerWhyAndIsFinished() {
+        let reasons: [(PlatformStoreError.Reason?, InAppPurchaseError)] = [(.cancelled, .cancelled), (.network, .network), (.notAllowed, .notAllowed), (.other, .generic), (nil, .generic)]
+        for (reason, expected) in reasons {
+            let harness = Harness()
+            harness.loadProducts([annual])
+            var errors: [InAppPurchaseError] = []
+            let disposable = harness.manager.buyProduct(InAppPurchaseProduct(storeProduct(annual)), purpose: .subscription).start(error: { error in
+                errors.append(error)
+            })
+            harness.settle()
+            harness.deliver([FakeTransaction("T1", .deferred, product: annual), FakeTransaction("T1", nil, product: annual)])
+            XCTAssertEqual(errors, [])
+
+            harness.deliver([FakeTransaction("T1", .failed(reason.map { PlatformStoreError($0, message: "") }), product: annual)])
+            XCTAssertEqual(errors, [expected])
+            XCTAssertEqual(harness.queue.finished.current, ["T1"])
+            disposable.dispose()
+        }
+    }
+
+    func testAFailedRestoreIsReportedOnce() {
+        let harness = Harness()
+        var results: [InAppPurchaseRestoreState] = []
+        harness.manager.restorePurchases(completion: { result in
+            results.append(result)
+        })
+        harness.queue.handler.current?(.restoreFailed(PlatformStoreError(.network, message: "Offline")))
+        harness.queue.handler.current?(.restored)
+        harness.settle()
+
+        guard results.count == 1, case .failed = results[0] else {
+            XCTFail("Unexpected restore results \(results)")
+            return
+        }
+        XCTAssertEqual(harness.server.requests.count, 0)
+    }
+
+    func testSubscriptionsAreRecognizedWithoutHelpFromTheStore() {
+        XCTAssertTrue(InAppPurchaseProduct(storeProduct(starsTopup, isSubscription: true)).isSubscription)
+        XCTAssertFalse(InAppPurchaseProduct(storeProduct(annual, isSubscription: false)).isSubscription)
+        for (name, expected) in [("annual", true), ("semiannual", true), ("monthly", true), ("sixMonths", false), ("threeMonths.code_x1", false)] {
+            XCTAssertEqual(InAppPurchaseProduct(storeProduct("org.telegram.telegramPremium." + name)).isSubscription, expected, name)
+        }
+    }
+
+    func testTheStoreIsObservedAsLongAsTheManagerLives() {
+        let queue = FakePaymentQueue()
+        autoreleasepool {
+            let harness = Harness(queue: queue)
+            harness.settle()
+            XCTAssertNotNil(queue.handler.current)
+        }
+        XCTAssertNil(queue.handler.current)
+    }
+
     func testFinishAllTransactionsFinishesEveryQueuedTransaction() {
         let harness = Harness()
         harness.queue.queuedTransactions.with {
             $0 = [
                 FakeTransaction("T1", .purchased, product: annual),
-                FakeTransaction("T2", .failed, product: starsTopup)
+                FakeTransaction("T2", .failed(nil), product: starsTopup)
             ]
         }
 
