@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 @_silgen_name("OPENSSL_init_crypto")
@@ -11,3 +12,4 @@ public enum SharedCore {
         _ = OPENSSL_init_crypto(OPENSSL_INIT_NO_ATEXIT | OPENSSL_INIT_NO_LOAD_CONFIG, nil)
     }
 }
+#endif
