@@ -44,7 +44,8 @@ let package = Package(
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "CodeHighlightXPC", package: "TelegramXPC"),
-                .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
+                .product(name: "SharedCore", package: "SharedCore"),
             ]),
     ]
 )
