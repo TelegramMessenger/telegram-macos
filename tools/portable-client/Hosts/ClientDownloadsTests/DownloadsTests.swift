@@ -143,6 +143,17 @@ final class DownloadsTests: XCTestCase {
         XCTAssertTrue(notices.isEmpty)
     }
 
+    func testAFileThatAppearsWhileSavingIsNotOverwritten() throws {
+        let target = root.appendingPathComponent("chosen.pdf")
+        desktop.answer = .chosen(target)
+        saver.saveAs(source)
+        wait("the server is asked") { server.active == 1 }
+        try Data("other".utf8).write(to: target)
+        server.send(content, at: 0, end: true)
+        wait("the failure is reported") { notices.count == 1 }
+        XCTAssertEqual(bytes(target), Data("other".utf8))
+    }
+
     func testClosingTheSavePanelDoesNothing() {
         saver.saveAs(source)
         settle()

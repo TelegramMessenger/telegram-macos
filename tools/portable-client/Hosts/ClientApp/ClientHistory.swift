@@ -99,6 +99,8 @@ final class ClientHistory {
             self?.header.writable = peerViewMainPeer(view).map { canSendMessagesToPeer(EnginePeer($0)) } ?? false
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
             self?.present()
+            let flags = (view.cachedData as? CachedUserData)?.flags ?? []
+            self?.protect(flags.contains(.copyProtectionEnabled) || flags.contains(.myCopyProtectionEnabled))
         }))
         let postbox = account.postbox
         disposables.add((account.peerInputActivities(peerId: PeerActivitySpace(peerId: peerId, category: .global))
@@ -121,6 +123,13 @@ final class ClientHistory {
     func message(_ id: MessageId) -> Message? { entries.first { $0.message.id == id }?.message }
 
     private func message(_ key: Int) -> Message? { messages[key].flatMap(message) }
+
+    private func protect(_ active: Bool) {
+        guard media.protected.contains(peerId) != active else { return }
+        if active { media.protected.insert(peerId) } else { media.protected.remove(peerId) }
+        layout()
+        advance()
+    }
 
     private func present() { delegate?.history(self, header: header) }
 
