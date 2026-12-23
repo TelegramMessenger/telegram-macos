@@ -44,6 +44,12 @@ public enum DeveloperEndpoint {
             } else {
                 support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share", isDirectory: true)
             }
+            #elseif os(Windows)
+            if let appData = ProcessInfo.processInfo.environment["LOCALAPPDATA"] ?? ProcessInfo.processInfo.environment["APPDATA"], !appData.isEmpty {
+                support = URL(fileURLWithPath: appData, isDirectory: true)
+            } else {
+                throw DeveloperBridgeError("unavailable", "The app support folder is unavailable.")
+            }
             #else
             throw DeveloperBridgeError("unavailable", "The app support folder is unavailable.")
             #endif
@@ -106,9 +112,14 @@ public final class DeveloperInput {
     public init(_ handle: FileHandle) { self.handle = handle }
 
     public func next() -> Data? {
+        #if os(Windows)
+        let data = handle.availableData
+        return data.isEmpty ? nil : data
+        #else
         var count = 0
         guard loom_developer_read(handle.fileDescriptor, &buffer, buffer.count, &count, .infinity) == LoomTransferDone else { return nil }
         return Data(buffer.prefix(count))
+        #endif
     }
 }
 
@@ -150,7 +161,12 @@ public final class DeveloperListener {
     private let folder: DeveloperDirectory
     private var socket: DeveloperSocket?
     private let lock: Int32
+    #if os(Windows)
+    private var stopEvent: Int64 = 0
+    private let acceptGroup = DispatchGroup()
+    #else
     private var source: DispatchSourceRead?
+    #endif
     private var peers = Set<Int32>()
     private var active = false
     private let url: URL
@@ -175,6 +191,45 @@ public final class DeveloperListener {
               loom_file_info_at(-1, url.path, &info), info.kind == LoomFileSocket else { loom_file_close(lock); throw DeveloperIO.unavailable }
         identity = Self.identity(info)
         socket = server
+        #if os(Windows)
+        let event = loom_developer_event_create()
+        guard event != 0 else {
+            server.invalidate()
+            _ = Self.unlinkSocket(url, identity: identity)
+            loom_file_close(lock)
+            throw DeveloperIO.unavailable
+        }
+        stopEvent = event
+        do {
+            try folder.write(".socket-id", bytes: Data(identity.utf8), preservePermissions: false)
+            try DeveloperIO.configure(server.descriptor)
+            guard loom_file_set_permissions_at(url.path, 0o600), server.listen() else { throw DeveloperIO.unavailable }
+        } catch {
+            loom_developer_event_close(event)
+            stopEvent = 0
+            server.invalidate()
+            _ = Self.unlinkSocket(url, identity: identity)
+            loom_file_close(lock)
+            throw error
+        }
+        active = true
+        let serverDescriptor = server.descriptor
+        acceptGroup.enter()
+        DispatchQueue.global(qos: .utility).async { [weak self, acceptGroup] in
+            defer { acceptGroup.leave() }
+            while true {
+                let fd = loom_developer_socket_accept_wait(serverDescriptor, event)
+                guard fd >= 0 else { return }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else {
+                        loom_file_close(fd)
+                        return
+                    }
+                    self.handlePeer(fd)
+                }
+            }
+        }
+        #else
         let monitor: Int32
         do {
             try folder.write(".socket-id", bytes: Data(identity.utf8), preservePermissions: false)
@@ -194,6 +249,7 @@ public final class DeveloperListener {
         self.source = source
         source.setEventHandler { [weak self] in self?.acceptPeer() }
         source.resume()
+        #endif
     }
 
     private static func identity(_ info: LoomFileInfo) -> String {
@@ -208,14 +264,28 @@ public final class DeveloperListener {
 
     private static let busy = Array((try? DeveloperWire.encode(DeveloperWire.failure(id: nil, DeveloperBridgeError("busy", "The bridge is busy.")))) ?? Data())
 
+    #if !os(Windows)
     private func acceptPeer() {
         guard active, let server = socket else { return }
         let fd = loom_developer_socket_accept(server.descriptor)
         guard fd >= 0 else { return }
+        handlePeer(fd)
+    }
+    #endif
+
+    private func handlePeer(_ fd: Int32) {
+        guard active else { loom_file_close(fd); return }
         guard DeveloperIO.sameUser(fd), (try? DeveloperIO.configure(fd)) != nil else { loom_file_close(fd); return }
         guard peers.count < 4 else {
+            #if os(Windows)
+            DispatchQueue.global(qos: .utility).async {
+                _ = loom_developer_write(fd, Self.busy, Self.busy.count, true, 0.01)
+                loom_developer_socket_close_after_send(fd)
+            }
+            #else
             _ = loom_developer_write(fd, Self.busy, Self.busy.count, true, 0.01)
             loom_file_close(fd)
+            #endif
             return
         }
         peers.insert(fd)
@@ -253,8 +323,17 @@ public final class DeveloperListener {
         guard active else { return }
         active = false
         peers.forEach(loom_developer_socket_shutdown)
+        #if os(Windows)
+        if stopEvent != 0 {
+            loom_developer_event_signal(stopEvent)
+            acceptGroup.wait()
+            loom_developer_event_close(stopEvent)
+            stopEvent = 0
+        }
+        #else
         source?.cancel()
         source = nil
+        #endif
         socket?.invalidate()
         _ = Self.unlinkSocket(url, identity: identity)
         try? folder.remove(".socket-id")

@@ -227,16 +227,36 @@ final class MCPTests: XCTestCase {
         input.fileHandleForWriting.write(Data(requests.utf8)); input.fileHandleForWriting.closeFile()
         wait(for: [done, replies], timeout: 5)
         XCTAssertEqual(h.calls, ["pair", "list_projects"]); XCTAssertEqual(h.pairs.tools.first?.name, "Test MCP")
+        #if os(Windows)
+        var tokenInfo = LoomFileInfo()
+        XCTAssertTrue(loom_file_info_at(-1, h.cli.appendingPathComponent("token").path, &tokenInfo))
+        XCTAssertEqual(tokenInfo.permissions, 0o600)
+        #else
         let token = try FileManager.default.attributesOfItem(atPath: h.cli.appendingPathComponent("token").path)
         XCTAssertEqual(token[.posixPermissions] as? Int, 0o600)
+        #endif
     }
 
     func testNonblockingInputSurvivesAGapBetweenRequests() throws {
         let h = try BridgeHarness(clientName: nil), output = Pipe(), done = expectation(description: "stdio")
+        let replies = output.fileHandleForReading
+        #if os(Windows)
+        let input = Pipe(), reading = input.fileHandleForReading, writing = input.fileHandleForWriting
+        DispatchQueue.global().async { h.mcp.serve(input: reading, output: output.fileHandleForWriting); output.fileHandleForWriting.closeFile(); done.fulfill() }
+        for id in 1...3 {
+            writing.write(Data("{\"jsonrpc\":\"2.0\",\"id\":\(id),\"meth".utf8))
+            Thread.sleep(forTimeInterval: 0.05)
+            writing.write(Data("od\":\"ping\"}\n".utf8))
+            let reply = try JSONSerialization.jsonObject(with: replies.availableData) as? [String: Any]
+            XCTAssertEqual(reply?["id"] as? Int, id)
+        }
+        writing.closeFile()
+        wait(for: [done], timeout: 5)
+        #else
         let path = h.root.appendingPathComponent("stdio").path, server = try XCTUnwrap(DeveloperSocket(path: path, listening: true))
         XCTAssertTrue(server.listen())
         let client = try XCTUnwrap(DeveloperSocket(path: path, listening: false)), reading = FileHandle(fileDescriptor: client.descriptor)
-        let writing = FileHandle(fileDescriptor: loom_developer_socket_accept(server.descriptor), closeOnDealloc: true), replies = output.fileHandleForReading
+        let writing = FileHandle(fileDescriptor: loom_developer_socket_accept(server.descriptor), closeOnDealloc: true)
         DispatchQueue.global().async { h.mcp.serve(input: reading, output: output.fileHandleForWriting); output.fileHandleForWriting.closeFile(); done.fulfill() }
         for id in 1...3 {
             writing.write(Data("{\"jsonrpc\":\"2.0\",\"id\":\(id),\"meth".utf8))
@@ -247,5 +267,6 @@ final class MCPTests: XCTestCase {
         }
         writing.closeFile()
         withExtendedLifetime(client) { wait(for: [done], timeout: 5) }
+        #endif
     }
 }

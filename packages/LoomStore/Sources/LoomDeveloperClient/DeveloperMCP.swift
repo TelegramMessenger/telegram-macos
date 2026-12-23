@@ -96,7 +96,7 @@ public final class DeveloperMCP {
     }
 
     private static func isJSONBool(_ value: Any) -> Bool {
-        #if canImport(CoreFoundation) && !os(Linux)
+        #if canImport(Darwin)
         if let number = value as? NSNumber {
             return CFGetTypeID(number) == CFBooleanGetTypeID()
         }

@@ -15,6 +15,13 @@ public final class DeveloperDirectory {
     }
 
     public convenience init(_ url: URL) throws {
+        #if os(Windows)
+        let path = url.path
+        guard !path.isEmpty, !path.utf8.contains(0) else { throw Self.denied }
+        let opened = loom_folder_open(-1, path, false)
+        guard opened >= 0 else { throw Self.denied }
+        self.init(fd: opened, url: url)
+        #else
         #if os(macOS)
         let path = ["/var", "/tmp"].contains(where: { url.path == $0 || url.path.hasPrefix($0 + "/") }) ? "/private" + url.path : url.path
         #else
@@ -36,10 +43,15 @@ public final class DeveloperDirectory {
             follow = false
         }
         self.init(fd: parent, url: url)
+        #endif
     }
 
     public static func privateFolder(_ url: URL) throws -> DeveloperDirectory {
+        #if os(Windows)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        #else
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        #endif
         let folder = try DeveloperDirectory(url)
         var info = LoomFileInfo()
         guard loom_file_info(folder.fd, &info), info.owned, loom_file_set_permissions(folder.fd, 0o700) else { throw denied }
@@ -49,7 +61,11 @@ public final class DeveloperDirectory {
     deinit { loom_file_close(fd) }
 
     private static func component(_ name: String) -> Bool {
-        !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.utf8.contains(0)
+        #if os(Windows)
+        return !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\\") && !name.contains(":") && !name.utf8.contains(0)
+        #else
+        return !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.utf8.contains(0)
+        #endif
     }
 
     private func parent(_ path: String, create: Bool = false) throws -> (DeveloperDirectory, String) {

@@ -67,4 +67,12 @@ bool loom_directory_list_names(int descriptor, size_t limit, LoomDirectoryEntryL
 const char *loom_directory_entry_at(const LoomDirectoryEntryList *list, size_t index);
 void loom_directory_free_names(LoomDirectoryEntryList *list);
 
+#ifdef _WIN32
+void loom_developer_socket_close_after_send(int descriptor);
+int64_t loom_developer_event_create(void);
+void loom_developer_event_signal(int64_t event_handle);
+void loom_developer_event_close(int64_t event_handle);
+int loom_developer_socket_accept_wait(int descriptor, int64_t stop_event);
+#endif
+
 #endif

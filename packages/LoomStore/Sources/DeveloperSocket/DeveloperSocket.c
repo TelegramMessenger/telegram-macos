@@ -1,3 +1,4 @@
+#ifndef _WIN32
 #ifdef __linux__
 #define _GNU_SOURCE
 #endif
@@ -393,3 +394,4 @@ void loom_directory_free_names(LoomDirectoryEntryList *list) {
     list->items = NULL;
     list->count = 0;
 }
+#endif
