@@ -1,25 +1,23 @@
 import Foundation
-import AVFoundation
 import LoomCore
 import SwiftSignalKit
 import PlatformServices
 
 public final class VideoTrimTimeline {
     public static let handleWidth = VideoTrimModel.handleWidth
-    static let maximumThumbnails: CGFloat = 64
 
     private struct Run {
         let start: Double
         let end: Double
         let id: Int
-        let startedAt: CFTimeInterval
+        let startedAt: TimeInterval
         let hold: Double
     }
 
     private struct Observer {
         let generation: Int
         let index: Int
-        let update: (CGImage?) -> Void
+        let update: (PlatformImage?) -> Void
     }
 
     public let id: String
@@ -27,7 +25,7 @@ public final class VideoTrimTimeline {
     private let statePromise = ValuePromise<Value>(.null, ignoreRepeated: true)
     private var run: Run?
     private var runCounter = 0
-    private var thumbnails: [CGImage] = []
+    private var thumbnails: [PlatformImage] = []
     private var waveform: [Double] = []
     private var thumbnailWidth: CGFloat?
     private var thumbnailGeneration = 0
@@ -41,7 +39,7 @@ public final class VideoTrimTimeline {
     private var crossingTimers: [Foundation.Timer] = []
     private var crossingRun = 0
     private var crossingFrame: CGRect?
-    var clock: () -> CFTimeInterval = { ProcessInfo.processInfo.systemUptime }
+    var clock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
 
     public var onBeginTrimming: (() -> Void)?
     public var onTrim: ((Double, Double, Bool) -> Void)?
@@ -197,39 +195,29 @@ public final class VideoTrimTimeline {
         publish()
     }
 
-    public func setThumbnails(_ images: [CGImage], width: CGFloat? = nil) {
-        applyThumbnails(images, width: width, replacing: true)
-    }
-
     public func setWaveform(_ levels: [Double]) {
         guard levels != waveform else { return }
         waveform = levels
         publish()
     }
 
-    public func requestThumbnails(asset: AVAsset, composition: AVVideoComposition? = nil, displaySize: CGSize, generateThumbnails: @escaping (AVAsset, AVVideoComposition?, CGSize, Int) -> Signal<([CGImage], Bool), NoError>) {
-        let width = model.stripWidth
-        guard width.isFinite, width > 1, displaySize.width.isFinite, displaySize.height.isFinite, displaySize.width > 0, displaySize.height > 0 else { return }
-        let aspect = max(0.5, displaySize.width / displaySize.height)
-        var thumbWidth = ceil(VideoTrimModel.stripHeight * aspect)
-        if ceil(width / thumbWidth) > VideoTrimTimeline.maximumThumbnails {
-            thumbWidth = ceil(width / VideoTrimTimeline.maximumThumbnails)
-        }
-        let thumbnailSize = NSMakeSize(thumbWidth, VideoTrimModel.stripHeight)
-        let pixelSize = thumbnailSize.multipliedByScreenScale()
-        guard pixelSize.width.isFinite, pixelSize.height.isFinite, pixelSize.width > 0, pixelSize.height > 0, pixelSize.width <= 4096, pixelSize.height <= 4096, let count = Int(exactly: ceil(width / thumbWidth)), count > 0, count <= Int(VideoTrimTimeline.maximumThumbnails) else { return }
-        if let requested = requestedThumbnails, requested.count == count, requested.size == pixelSize {
-            return
-        }
-        requestedThumbnails = (count, pixelSize)
+    public func requestThumbnails(displaySize: CGSize, scale: CGFloat, generateThumbnails: (CGSize, Int) -> Signal<[PlatformImage], NoError>) {
+        guard let plan = model.thumbnailRequest(displaySize: displaySize, scale: scale) else { return }
+        if let requested = requestedThumbnails, requested.count == plan.count, requested.size == plan.pixels { return }
+        requestedThumbnails = (plan.count, plan.pixels)
         thumbnailRequest += 1
         let request = thumbnailRequest
-        let signal = generateThumbnails(asset, composition, thumbnailSize, count) |> deliverOnMainQueue
-        thumbnailsDisposable.set(signal.start(next: { [weak self] images, _ in
+        let subscription = MetaDisposable()
+        thumbnailsDisposable.set(subscription)
+        let signal = generateThumbnails(plan.size, plan.count) |> deliverOnMainQueue
+        subscription.set(signal.start(next: { [weak self] images in
             guard let self, self.thumbnailRequest == request, !images.isEmpty else { return }
             let isFirst = self.appliedThumbnailRequest != request
             self.appliedThumbnailRequest = request
-            self.applyThumbnails(images, width: thumbWidth, replacing: isFirst)
+            self.applyThumbnails(images, width: plan.size.width, replacing: isFirst)
+        }, completed: { [weak self] in
+            guard let self, self.thumbnailRequest == request, self.appliedThumbnailRequest != request else { return }
+            self.requestedThumbnails = nil
         }))
     }
 
@@ -259,7 +247,7 @@ public final class VideoTrimTimeline {
         perform(model.activation())
     }
 
-    func observeThumbnail(generation: Int, index: Int, update: @escaping (CGImage?) -> Void) -> () -> Void {
+    func observeThumbnail(generation: Int, index: Int, update: @escaping (PlatformImage?) -> Void) -> () -> Void {
         if generation == thumbnailGeneration, thumbnails.indices.contains(index) {
             update(thumbnails[index])
         }
@@ -271,7 +259,7 @@ public final class VideoTrimTimeline {
         }
     }
 
-    private func applyThumbnails(_ images: [CGImage], width: CGFloat?, replacing: Bool) {
+    func applyThumbnails(_ images: [PlatformImage], width: CGFloat?, replacing: Bool) {
         if replacing || images.count != thumbnails.count {
             thumbnailGeneration += 1
             thumbnails = images
@@ -279,7 +267,7 @@ public final class VideoTrimTimeline {
             publish()
             return
         }
-        for (index, image) in images.enumerated() where thumbnails[index] !== image {
+        for (index, image) in images.enumerated() where thumbnails[index] != image {
             thumbnails[index] = image
             for observer in observers.values where observer.generation == thumbnailGeneration && observer.index == index {
                 observer.update(image)
