@@ -1,25 +1,8 @@
-import AppKit
+import BoundedMemory
 import DocumentRecords
+import Foundation
 
-public struct DocumentFormulaRaster: Codable {
-    public let image: DocumentImagePreview
-    public let fontSize: Double
-    public let ascent: Double
-    public let descent: Double
-
-    public init(image: DocumentImagePreview, fontSize: Double, ascent: Double, descent: Double) {
-        self.image = image
-        self.fontSize = fontSize
-        self.ascent = ascent
-        self.descent = descent
-    }
-
-    public var isValid: Bool {
-        return image.isValid && fontSize.isFinite && (1...256).contains(fontSize)
-            && ascent.isFinite && descent.isFinite && ascent >= 0 && descent >= 0
-            && ascent + descent <= Double(image.size.height) + 1
-    }
-
+extension DocumentFormulaRaster {
     public struct Presentation {
         public let image: CGImage
         public let size: CGSize
@@ -28,14 +11,37 @@ public struct DocumentFormulaRaster: Codable {
     }
 
     public func presentation(fontSize: CGFloat, color: CGColor) -> Presentation? {
-        guard isValid, fontSize.isFinite, (1...256).contains(fontSize), let mask = image.makeImage(),
-              let canvas = CGContext(data: nil, width: mask.width, height: mask.height, bitsPerComponent: 8, bytesPerRow: mask.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        let rect = CGRect(x: 0, y: 0, width: mask.width, height: mask.height)
-        canvas.clip(to: rect, mask: mask)
-        canvas.setFillColor(color)
-        canvas.fill(rect)
-        guard let pixels = canvas.makeImage() else { return nil }
-        let scale = fontSize * 1.12 / CGFloat(self.fontSize)
-        return Presentation(image: pixels, size: CGSize(width: image.size.width * scale, height: image.size.height * scale), ascent: CGFloat(ascent) * scale, descent: CGFloat(descent) * scale)
+        let resolved = color.converted(to: CGColorSpaceCreateDeviceRGB(), intent: .defaultIntent, options: nil) ?? color
+        guard let components = resolved.components, !components.isEmpty else { return nil }
+        let red: Double
+        let green: Double
+        let blue: Double
+        let alpha: Double
+        if components.count >= 4 {
+            red = Double(components[0])
+            green = Double(components[1])
+            blue = Double(components[2])
+            alpha = Double(components[3])
+        } else if components.count == 3 {
+            red = Double(components[0])
+            green = Double(components[1])
+            blue = Double(components[2])
+            alpha = Double(resolved.alpha)
+        } else if components.count == 2 {
+            let gray = Double(components[0])
+            red = gray
+            green = gray
+            blue = gray
+            alpha = Double(components[1])
+        } else {
+            let gray = Double(components[0])
+            red = gray
+            green = gray
+            blue = gray
+            alpha = Double(resolved.alpha)
+        }
+        guard let tinted = tintedPresentation(fontSize: Double(fontSize), red: red, green: green, blue: blue, alpha: alpha),
+              let pixels = tinted.image.makeImage() else { return nil }
+        return Presentation(image: pixels, size: tinted.size, ascent: CGFloat(tinted.ascent), descent: CGFloat(tinted.descent))
     }
 }
