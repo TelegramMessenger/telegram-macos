@@ -109,31 +109,42 @@ public struct DesktopNotificationStore {
     public mutating func acknowledge(ticket: UInt64, id: UInt32) -> Update {
         guard id != 0 else { return fail(ticket: ticket) }
         guard let key = tickets.removeValue(forKey: ticket) else { return Update() }
-        deferredCloses[ticket] = nil
+        let current = pendingRecords[key]
+        let removed = deferredCloses.removeValue(forKey: ticket)
+            ?? (current?.ticket == ticket && deliveredRecords[key] == nil ? current?.liveReplacement : nil)
+        var commands: [Command] = []
+        if let removed, removed != 0, removed != id, !closedEarly.contains(removed),
+           self.key(for: removed) == nil,
+           !pendingRecords.values.contains(where: { $0.ticket != ticket && $0.liveReplacement == removed }) {
+            commands.append(.close(removed))
+        }
         let wasClosed = closedEarly.remove(id) != nil
         defer { discardObsoleteSignals() }
         let early = earlyResponses.filter { $0.id == id && ticket <= $0.throughTicket }
         earlyResponses.removeAll { $0.id == id }
-        if var pending = pendingRecords[key] {
+        if var pending = current {
             guard pending.ticket == ticket else {
                 let isCurrent = pending.id == id || deliveredRecords[key]?.id == id
-                return Update(commands: isCurrent || wasClosed ? [] : [.close(id)])
+                if !isCurrent && !wasClosed { commands.append(.close(id)) }
+                return Update(commands: commands)
             }
             pendingRecords[key] = nil
             let closed = wasClosed || (pending.replacementClosed && pending.id == id)
             if let match = early.first(where: { pending.call.offers($0.action) }) {
                 deliveredRecords[key] = nil
-                return Update(commands: closed ? [] : [.close(id)], events: [.delivered(pending.notification), .response(pending.notification, match.response)])
+                if !closed { commands.append(.close(id)) }
+                return Update(commands: commands, events: [.delivered(pending.notification), .response(pending.notification, match.response)])
             }
             pending.id = id
             deliveredRecords[key] = closed ? nil : pending
-            return Update(events: [.delivered(pending.notification)])
+            return Update(commands: commands, events: [.delivered(pending.notification)])
         }
         if let delivered = deliveredRecords[key], delivered.id == id {
-            guard delivered.ticket < ticket else { return Update() }
+            guard delivered.ticket < ticket else { return Update(commands: commands) }
             deliveredRecords[key] = nil
         }
-        return Update(commands: wasClosed ? [] : [.close(id)])
+        if !wasClosed { commands.append(.close(id)) }
+        return Update(commands: commands)
     }
 
     public mutating func fail(ticket: UInt64) -> Update {

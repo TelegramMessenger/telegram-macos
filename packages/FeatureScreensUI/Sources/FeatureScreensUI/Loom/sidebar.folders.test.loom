@@ -90,15 +90,26 @@ test "selection and unread counts reach VoiceOver" {
 }
 
 test "All Chats is selected from the shared selected id" {
-    expect(m.selectedId == "-1")
+    handle("appear")
+    expect(m.selectedId == "-1" && selectedElementId == "folder.-1")
     expect(selectedFolderRowId() == "-1" && selectedFolderElementId() == "folder.-1")
     expect(folderSelected("-1") && !folderSelected("2") && !folderSelected("3"))
     expect(dropFolderSelected("folder.-1") && !dropFolderSelected("folder.2"))
     expect(element("folder.-1").exists && element("folder.icon.-1").exists && element("folder.title.-1").exists)
+    handle("previewFolder", args: ["folder.-1"])
+    expect(element("drop.selected").exists && element("folder.icon.accent").exists)
+    handle("previewFolder", args: ["folder.2"])
+    expect(element("drop.idle").exists && !element("drop.selected").exists)
 }
 
 test "reordering a selected folder keeps its row id, focus and drop target" {
-    handle("update", args: [[...m, "selectedId": "2", "premium": true, "rows": [m.rows[0], m.rows[2], m.rows[1]]]])
+    handle("update", args: [[...m, "selectedId": "2", "premium": true]])
+    expect(selectedElementId == "folder.2")
+    handle("previewFolder", args: ["folder.2"])
+    expect(element("drop.selected").exists)
+    set(preview: nil)
+    focus("folder.2")
+    handle("update", args: [[...m, "rows": [m.rows[0], m.rows[2], m.rows[1]]]])
     expect(m.rows[2].id == "2" && selectedFolderRowId() == "2")
     expect(folderSelected("2") && !folderSelected("-1") && !folderSelected("3"))
     expect(selectedFolderElementId() == "folder.2" && dropFolderSelected("folder.2"))
@@ -107,14 +118,28 @@ test "reordering a selected folder keeps its row id, focus and drop target" {
     focus("folder.2")
     tap("folder.2")
     expectCall("foldersSidebar.select", args: ["2"], count: 1)
+    expect(selectedElementId == "folder.2")
+    handle("previewFolder", args: ["folder.2"])
+    expect(element("drop.selected").exists && element("folder.icon.accent").exists)
+    handle("previewFolder", args: ["folder.-1"])
+    expect(element("drop.idle").exists && !element("drop.selected").exists)
 }
 
 test "a removed selection leaves every remaining folder unselected" {
-    handle("update", args: [[...m, "selectedId": "9", "rows": [m.rows[0], m.rows[2]]]])
+    handle("update", args: [[...m, "selectedId": "2"]])
+    expect(selectedElementId == "folder.2")
+    handle("update", args: [[...m, "rows": [m.rows[0], m.rows[2]]]])
     expect(selectedFolderRowId() == "" && selectedFolderElementId() == "")
     expect(!folderSelected("-1") && !folderSelected("3") && !dropFolderSelected("folder.-1") && !dropFolderSelected("folder.3"))
     expect(element("folder.-1").exists && element("folder.3").exists && !element("folder.2").exists)
     expect(element("folder.icon.-1").exists && element("folder.title.3").exists)
+    expect(selectedElementId == "")
+    handle("previewFolder", args: ["folder.-1"])
+    expect(element("drop.idle").exists)
+    handle("previewFolder", args: ["folder.3"])
+    expect(element("drop.idle").exists)
+    handle("previewFolder", args: ["folder.2"])
+    expect(preview == nil && !element("drop.selected").exists)
 }
 
 test "a shared folder uses the same selected id for styling and drops" {
@@ -127,6 +152,11 @@ test "a shared folder uses the same selected id for styling and drops" {
     focus("folder.3")
     tap("folder.3")
     expectCall("foldersSidebar.select", args: ["3"], count: 1)
+    expect(selectedElementId == "folder.3")
+    handle("previewFolder", args: ["folder.3"])
+    expect(element("drop.selected").exists && element("folder.icon.accent").exists)
+    handle("previewFolder", args: ["folder.-1"])
+    expect(element("drop.idle").exists && !element("drop.selected").exists)
 }
 
 test "tapping a folder selects it" {
