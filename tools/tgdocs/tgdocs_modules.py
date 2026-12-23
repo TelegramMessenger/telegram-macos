@@ -406,7 +406,7 @@ def scan_all(root):
     watch_files.append(LIBRARIES_PATH)
     watch_files.append("AGENTS.md")
     for tool_file in ("tgdocs_core.py", "tgdocs_modules.py"):
-        watch_files.append(os.path.relpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), tool_file), root))
+        watch_files.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), tool_file))
     hooks_dir = os.path.join(root, "Telegram-Mac/packages-integration/hooks")
     for name in sorted(os.listdir(hooks_dir)):
         watch_files.append(os.path.relpath(os.path.join(hooks_dir, name), root))
