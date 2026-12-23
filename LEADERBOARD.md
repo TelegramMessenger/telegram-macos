@@ -100,9 +100,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 63 | [@markovvii](https://github.com/markovvii) | 53 | Contributor | 2 | 0 | 25 |
 | 64 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 65 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 66 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 67 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
-| 68 | [@savvax](https://github.com/savvax) | 43 | Newcomer | 1 | 0 | 33 |
+| 66 | [@savvax](https://github.com/savvax) | 46 | Newcomer | 2 | 0 | 33 |
+| 67 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
+| 68 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
 | 69 | [@ludislav](https://github.com/ludislav) | 40 | Newcomer | 6 | 0 | – |
 | 70 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
 | 71 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
