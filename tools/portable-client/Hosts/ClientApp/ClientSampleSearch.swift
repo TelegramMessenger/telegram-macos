@@ -47,3 +47,9 @@ extension ClientSample {
         }
     }
 }
+
+extension ClientSample {
+    private static let words: [(word: String, emoji: [String])] = [("smile", ["😀", "😄", "😊", "🙂"]), ("fire", ["🔥", "🚒"]), ("duck", ["🦆"]), ("thumbs", ["👍", "👎"])]
+
+    static func emoji(_ query: String) -> [String] { words.filter { $0.word.hasPrefix(query.lowercased()) }.flatMap(\.emoji) }
+}

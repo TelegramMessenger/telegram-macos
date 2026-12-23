@@ -230,6 +230,8 @@ final class ClientHistory {
         disposables.dispose()
     }
 
+    var authors: [PeerId] { entries.reversed().compactMap { $0.message.media.contains { $0 is TelegramMediaAction } ? nil : $0.message.author?.id } }
+
     func message(_ id: MessageId) -> Message? { entries.first { $0.message.id == id }?.message }
 
     private func album(_ id: MessageId) -> [MessageId] {

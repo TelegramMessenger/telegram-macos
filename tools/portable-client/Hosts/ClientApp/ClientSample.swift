@@ -109,6 +109,13 @@ enum ClientSample {
         let info = StickerPackCollectionInfo(id: pack, flags: [], accessHash: 0, title: "Emoji", shortName: "emoji", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 1, count: 1)
         let item = StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: thumbsUp), file: sticker(thumbsUp, Namespaces.Media.CloudFile, .Sticker(displayText: "👍", packReference: nil, maskData: nil)), indexKeys: [MemoryBuffer(data: Data("👍".utf8))])
         transaction.replaceItemCollections(namespace: pack.namespace, itemCollections: [(pack, info, [item])])
+        let stickers = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudStickerPacks, id: 21)
+        let files = [("👍", thumbsUp), ("🦆", emoji + 1), ("👍", emoji), ("👍", emoji + 1), ("👍", thumbsUp), ("👍", emoji), ("👍", thumbsUp), ("👍", emoji + 1)].enumerated().map { index, look in
+            StickerPackItem(index: ItemCollectionItemIndex(index: Int32(index), id: Int64(21_000 + index)), file: file(Int64(21_000 + index), "application/x-tgsticker", space: Namespaces.Media.CloudFile, resource: look.1, [.FileName(fileName: "sticker.tgs"),
+                .Sticker(displayText: look.0, packReference: .id(id: 21, accessHash: 0), maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))]), indexKeys: [MemoryBuffer(data: Data(look.0.utf8))])
+        }
+        let summary = StickerPackCollectionInfo(id: stickers, flags: [], accessHash: 0, title: "Good Job", shortName: "goodjob", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 1, count: Int32(files.count))
+        transaction.replaceItemCollections(namespace: stickers.namespace, itemCollections: [(stickers, summary, files)])
     }
 
     static func user(_ id: Int64, _ name: String, phone: String? = nil, username: String? = nil, online: Bool = false, photo: Int64? = nil, isBot: Bool = false) -> (peer: TelegramUser, online: Bool) {

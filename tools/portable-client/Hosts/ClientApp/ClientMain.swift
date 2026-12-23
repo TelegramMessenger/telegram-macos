@@ -70,6 +70,7 @@ final class ClientMain {
     private var available: AvailableReactions?
     private var isPremium = false
     var keyboard: ClientReplyKeyboard?
+    private(set) var suggestions: ClientSuggestions?
     private lazy var saver = FileSaver(media.downloads) { [weak self] in self?.saved($0) }
 
     init(_ app: ClientApp, account: Account) throws {
@@ -109,6 +110,12 @@ final class ClientMain {
             |> deliverOnMainQueue).start(next: { if !$0.isEmpty { ClientPhone.countries = $0 } }))
         app.art = { [weak self] in self?.thumbnail($0, $1, $2) ?? false }
         app.window?.editors[ClientComposer.field] = composer
+        let suggestions = try ClientSuggestions(app, account: account, engine: engine, media: media, avatars: avatars, preferences: pages.account.preferences, actions: ClientSuggestions.Actions(
+            authors: { [weak self] in self?.history?.authors ?? [] }, replace: { [weak self] in self?.composer.replace($0) }, command: { [weak self] in self?.post($0) }, sticker: { [weak self] in self?.post($0, silent: $1) }))
+        self.suggestions = suggestions
+        app.place(suggestions.screen, ClientSuggestions.name)
+        composer.edited = { [weak self] in self?.suggest() }
+        composer.taken = { [weak self] in self?.suggestions?.key($0) == true }
         offering.set((engine.stickers.availableReactions() |> deliverOnMainQueue).start(next: { [weak self] in self?.available = $0 }))
         app.place(chats.screen, "chats")
         app.show(["stage": "main"])
@@ -366,6 +373,33 @@ final class ClientMain {
         }
         composer.show(draft.input)
         app.show(["draft": .string(draft.input.string), "quote": accessory])
+        suggest()
+    }
+
+    private func suggest() {
+        let isOpen = header.writable && !header.isClosed, area = history?.screen.size ?? .zero
+        suggestions?.show(composer.input, in: isOpen ? place : nil, isEditing: place.flatMap { drafts[$0]?.edit } != nil, area: area)
+    }
+
+    func suggests(_ key: String) -> Bool {
+        guard key == "tab" || key == "escape", app.window?.editing == true, ["menu", "dialog", "modal"].allSatisfy({ app.window?.value($0) == .null }) else { return false }
+        return suggestions?.key(key) == true
+    }
+
+    private func post(_ command: String) {
+        guard let place else { return }
+        history?.send(command, reply: drafts[place]?.reply?.id)
+        drafts[place] = nil
+        showDraft()
+    }
+
+    private func post(_ file: TelegramMediaFile, silent: Bool) {
+        guard let place, let history else { return }
+        let subject = drafts[place]?.reply.map { EngineMessageReplySubject(messageId: $0.id, quote: nil, innerSubject: nil) }
+        history.send([.message(text: "", attributes: silent ? [NotificationInfoMessageAttribute(flags: .muted)] : [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: place.threadId,
+                               replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+        drafts[place] = nil
+        showDraft()
     }
 
     private func keepDraft() {

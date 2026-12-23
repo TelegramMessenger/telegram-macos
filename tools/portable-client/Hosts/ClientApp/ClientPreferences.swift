@@ -14,6 +14,7 @@ final class ClientPreferences {
         var translateChats = false
         var rightToLeftInterface = true
         var ignoredCodes: [String] = []
+        var suggestsEmoji: Bool?
     }
 
     struct Pack: Equatable {
@@ -72,6 +73,7 @@ final class ClientPreferences {
     }
 
     var snapshot: Stored { current }
+    var suggestsEmoji: Signal<Bool, NoError> { stored.get() |> map { $0.suggestsEmoji ?? true } |> distinctUntilChanged }
 
     private var appliedLanguage: Signal<AppliedLanguage, NoError> {
         let fallbackCode = ClientLanguage.system.code
@@ -108,6 +110,10 @@ final class ClientPreferences {
 
     func setting(_ key: String) -> LoomAppSetting? {
         switch key {
+        case "emoji.suggest":
+            return makeSetting(key, .bool, read: { .bool($0.suggestsEmoji ?? true) }) { state, value in
+                if case let .bool(on) = value { state.suggestsEmoji = on }
+            }
         case "power.saving":
             return makeSetting(key, .bool, read: { .bool($0.powerSaving) }) { state, value in
                 if case let .bool(on) = value { state.powerSaving = on }

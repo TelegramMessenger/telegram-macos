@@ -14,6 +14,8 @@ final class ClientComposer: FieldEditing {
     private let editor = DesktopTextEditor()
     private let write: (FieldText) -> Void
     private let changed: () -> Void
+    var edited: (() -> Void)?
+    var taken: ((String) -> Bool)?
 
     init(write: @escaping (FieldText) -> Void, changed: @escaping () -> Void = {}) {
         (self.write, self.changed) = (write, changed)
@@ -35,16 +37,20 @@ final class ClientComposer: FieldEditing {
     private func push() {
         write(kept)
         changed()
+        edited?()
     }
 
     var canUndo: Bool { editor.canUndo }
     var canRedo: Bool { editor.canRedo }
 
     func take(_ edit: LoomTextEdit) -> FieldText? {
-        editor.take(DesktopTextState(text: edit.text, selection: NSRange(edit.selection), marked: edit.marked.map { NSRange($0) })) ? nil : kept
+        let isTaken = editor.take(DesktopTextState(text: edit.text, selection: NSRange(edit.selection), marked: edit.marked.map { NSRange($0) }))
+        edited?()
+        return isTaken ? nil : kept
     }
 
     func key(_ name: String, modifiers: UInt32) -> Bool {
+        if modifiers & 31 == 0, taken?(name) == true { return true }
         let shift = modifiers & 1 != 0, command = modifiers & 16 != 0
         switch (name, shift) {
         case ("z", false): editor.undo()
@@ -60,6 +66,8 @@ final class ClientComposer: FieldEditing {
         }
         return true
     }
+
+    func replace(_ wanted: Updated_ChatTextInputState) { apply(wanted) }
 
     func toggle(_ style: ChatTextInputStyle) {
         guard !editor.hasMarkedText() else { return }

@@ -61,7 +61,7 @@ final class ClientApp {
         }
         self.window = window
         Desktop.back = { [weak self] in self?.escape() ?? false }
-        Desktop.taken = { [weak self] in self?.scroll($0) ?? false }
+        Desktop.taken = { [weak self] in self?.main?.suggests($0) == true || self?.scroll($0) == true }
     }
 
     private func placeFocus() {
@@ -89,6 +89,7 @@ final class ClientApp {
             settings.key("escape", modifiers: 0)
             return true
         }
+        if main?.suggests("escape") == true { return true }
         escaped = true
         return window?.send("escape") == true && escaped
     }

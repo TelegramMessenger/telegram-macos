@@ -28,6 +28,7 @@ state modal = nil
 state reactions = []
 state keyboard = nil
 state toast = ""
+state suggestions = 0
 state viewport = ["width": 900, "height": 640]
 
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
@@ -270,6 +271,9 @@ ZStack(alignment: .topLeading) {
                                 ScrollToBottom(kind: "scroller", count: newest).margin(leading: 12, top: 12)
                             }.frame(width: 64, height: 64).takesFocus(false).accessibility(l10n("VoiceOver.Common.ScrollToBottom"), role: "button", value: unreadLabel(newest))
                                 .transition("|fade/0.2/easeOut").id("newest").onTap { emit("newest") }
+                        }
+                        if suggestions > 0 {
+                            Media("screen:suggestions").fillWidth().frame(height: suggestions).margin(h: 12).id("suggestions")
                         }
                     }.fillWidth().fillHeight()
                     Divider().fillWidth()
