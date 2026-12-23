@@ -67,9 +67,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@v0id-core](https://github.com/v0id-core) | 303 | Core | 19 | 0 | 13 |
 | 31 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 296 | Regular | 8 | 1 | 71 |
 | 32 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
-| 33 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
-| 34 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 35 | [@Sspozi](https://github.com/Sspozi) | 206 | Regular | 9 | 1 | – |
+| 33 | [@Sspozi](https://github.com/Sspozi) | 231 | Regular | 10 | 1 | – |
+| 34 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
+| 35 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 36 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
 | 37 | [@waitmyhomie](https://github.com/waitmyhomie) | 191 | Regular | 6 | 1 | 31 |
 | 38 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
@@ -79,7 +79,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@Zeosp](https://github.com/Zeosp) | 168 | Regular | 8 | 2 | 50 |
 | 43 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 44 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 45 | [@LDY55](https://github.com/LDY55) | 159 | Regular | 11 | 0 | 75 |
+| 45 | [@LDY55](https://github.com/LDY55) | 162 | Regular | 11 | 0 | 78 |
 | 46 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
 | 47 | [@ludislav](https://github.com/ludislav) | 155 | Regular | 10 | 0 | 15 |
 | 48 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
