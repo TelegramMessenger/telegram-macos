@@ -39,7 +39,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 9628 | Legend | 262 | 64 | 1285 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 8876 | Legend | 637 | 45 | 61 |
 | 4 | [@idkemty](https://github.com/idkemty) | 8467 | Legend | 378 | 25 | 289 |
-| 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 4489 | Legend | 75 | 27 | 2130 |
+| 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 4492 | Legend | 75 | 27 | 2133 |
 | 6 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 4156 | Legend | 117 | 36 | 452 |
 | 7 | [@Zhelobov](https://github.com/Zhelobov) | 3265 | Legend | 66 | 42 | 9 |
 | 8 | [@vedma1337](https://github.com/vedma1337) | 2346 | Legend | 73 | 8 | 621 |
@@ -49,7 +49,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 13 | [@set-night](https://github.com/set-night) | 1359 | Legend | 41 | 6 | 334 |
 | 14 | [@yakushevhk](https://github.com/yakushevhk) | 1180 | Legend | 65 | 5 | 243 |
-| 15 | [@Alkury](https://github.com/Alkury) | 916 | Legend | 37 | 3 | 108 |
+| 15 | [@Alkury](https://github.com/Alkury) | 954 | Legend | 38 | 3 | 108 |
 | 16 | [@Asofwar](https://github.com/Asofwar) | 914 | Legend | 24 | 4 | 227 |
 | 17 | [@scarexx](https://github.com/scarexx) | 821 | Legend | 17 | 9 | 136 |
 | 18 | [@Devilumen](https://github.com/Devilumen) | 812 | Legend | 18 | 8 | 3 |
