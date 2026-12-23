@@ -1,5 +1,5 @@
 import XCTest
-import IOSurface
+import Foundation
 import SQLite3
 import BoundedMemory
 import DocumentNative
