@@ -8,19 +8,6 @@ final class PortalWorkspaceTests: XCTestCase {
     private lazy var workspace = PortalWorkspace(bus: bus, base: Platform.current.workspace)
     private let file = FileManager.default.temporaryDirectory.appendingPathComponent("Отчёт #1% \(UUID()).txt")
 
-    func testExportUsesHTTPSHandlerInsteadOfFileAssociation() throws {
-        let page = file.appendingPathExtension("html")
-        try Data().write(to: page)
-        defer { try? FileManager.default.removeItem(at: page) }
-        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
-        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
-        workspace.open([page, probe], withApplicationAt: browser)
-        XCTAssertEqual(bus.types, Array(repeating: "x-scheme-handler/https", count: 2))
-        XCTAssertEqual(bus.browsers, ["org.example.Browser.desktop"])
-        XCTAssertEqual(bus.batches, [[page.absoluteString, probe.absoluteString]])
-        XCTAssertTrue(bus.links.isEmpty && bus.files.isEmpty)
-    }
-
     func testChangedDefaultAndForgedBrowserNeverLaunch() throws {
         let link = try XCTUnwrap(URL(string: "http://example.org"))
         let old = try XCTUnwrap(workspace.urlForApplication(toOpen: link))
@@ -52,6 +39,19 @@ final class PortalWorkspaceTests: XCTestCase {
     }
 
     #if !os(Windows)
+    func testExportUsesHTTPSHandlerInsteadOfFileAssociation() throws {
+        let page = file.appendingPathExtension("html")
+        try Data().write(to: page)
+        defer { try? FileManager.default.removeItem(at: page) }
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
+        workspace.open([page, probe], withApplicationAt: browser)
+        XCTAssertEqual(bus.types, Array(repeating: "x-scheme-handler/https", count: 2))
+        XCTAssertEqual(bus.browsers, ["org.example.Browser.desktop"])
+        XCTAssertEqual(bus.batches, [[page.absoluteString, probe.absoluteString]])
+        XCTAssertTrue(bus.links.isEmpty && bus.files.isEmpty)
+    }
+
     func testOpenRoutesLinksAndFilesAndReportsFailure() throws {
         let link = try XCTUnwrap(URL(string: "https://example.org/a%20b?q=1#c"))
         try Data().write(to: file)
