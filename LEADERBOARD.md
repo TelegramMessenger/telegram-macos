@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 393 | Core | 25 | 1 | 25 |
-| 16 | [@TheStalin1](https://github.com/TheStalin1) | 347 | Core | 50 | 1 | 21 |
+| 16 | [@TheStalin1](https://github.com/TheStalin1) | 350 | Core | 51 | 1 | 21 |
 | 17 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@atvrd](https://github.com/atvrd) | 263 | Regular | 21 | 0 | 6 |
@@ -73,8 +73,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@zetgame123](https://github.com/zetgame123) | 150 | Regular | 18 | 0 | 25 |
 | 37 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 38 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 39 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
-| 40 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 134 | Contributor | 5 | 2 | 3 |
+| 39 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 140 | Contributor | 5 | 2 | 9 |
+| 40 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 41 | [@starsinc1708](https://github.com/starsinc1708) | 133 | Contributor | 42 | 0 | – |
 | 42 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 43 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
