@@ -652,8 +652,8 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
 
     public var isSelectable: Bool {
-        get { inputView.isSelectable }
-        set { inputView.isSelectable = newValue }
+        get { inputView.allowsSelection }
+        set { inputView.allowsSelection = newValue }
     }
 
     public var hasMarkedText: Bool { inputView.hasMarkedText() }

@@ -12,7 +12,7 @@ final class ComposerLoomEditor: NSObject, ComposerEditor {
     private var hasBegunEditing = false
     private var hiddenCaretWidth: CGFloat?
 
-    var isSelectable = true
+    var allowsSelection = true
 
     init(textContainer: NSTextContainer, attributes: [NSAttributedString.Key: Any]) {
         editor = LoomTextKitEditor(attributes: attributes, textContainer: textContainer)
