@@ -656,10 +656,34 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertNil(invalidSettings.rotation)
     }
 
+    func testACommentLinkToAPrivateChannelOpensTheComment() {
+        for url in ["https://t.me/c/123/42?comment=7", "tg://privatepost?channel=123&post=42&comment=7"] {
+            guard case let .comments(link, username, thread, comment) = parse(url) else {
+                XCTFail("Expected a comment for \(url)")
+                continue
+            }
+            XCTAssertEqual(link, url)
+            XCTAssertEqual(username, "_private_123")
+            XCTAssertEqual(thread, 42)
+            XCTAssertEqual(comment, 7)
+        }
+        assertPeer("https://t.me/c/123?comment=7", username: "_private_123")
+    }
+
+    func testEveryWallpaperRotationTheAppSharesIsRead() {
+        for rotation in stride(from: Int32(45), to: 360, by: 45) {
+            guard case let .wallpaper(_, .gradient(_, _, settings)) = parse("https://t.me/bg/123456-abcdef?rotation=\(rotation)") else {
+                XCTFail("Expected a gradient for \(rotation)")
+                continue
+            }
+            XCTAssertEqual(settings.rotation, rotation)
+        }
+    }
+
     func testWallpaperGradientColorsAndSettings() {
         let cases: [(String, Int64?, [UInt32], [UInt32], Int32?, Int32?, Bool)] = [
-            ("https://t.me/bg/12345678~fEdCbA~invalid?rotation=310&mode=blur", nil, [0x78123456, 0xfffedcba], [0x78123456, 0xfffedcba], 310, 80, true),
-            ("t.me/bg/abcdef0-123456?rotation=315&intensity=invalid", nil, [0xffabcdef, 0xff123456], [0xffabcdef, 0xff123456], nil, nil, false),
+            ("https://t.me/bg/12345678~fEdCbA~invalid?rotation=315&mode=blur", nil, [0x78123456, 0xfffedcba], [0x78123456, 0xfffedcba], 315, 80, true),
+            ("t.me/bg/abcdef0-123456?rotation=310&intensity=invalid", nil, [0xffabcdef, 0xff123456], [0xffabcdef, 0xff123456], nil, nil, false),
             ("tg://bg?bg_color=12345678~fEdCbA&rotation=45&mode=blur&intensity=20", 0, [0x78123456, 0xfffedcba], [], 45, nil, false),
             ("tg://bg?bg_color=123456", 0, [0xff123456], [], nil, nil, false),
             ("tg://bg?color=abcdef&bg_color=fedcba", 0, [0xffabcdef], [], nil, nil, false),

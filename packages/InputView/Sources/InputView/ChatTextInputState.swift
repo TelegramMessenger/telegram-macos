@@ -1,6 +1,7 @@
 import Foundation
-import LoomCore; import Strings
-import FoundationUtils
+import Localization
+import LoomCore
+import Strings
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -306,7 +307,9 @@ public func chatTextAttributes(from attributedText: NSAttributedString) -> [Chat
     var hasQuote = false
     attributedText.enumerateAttributes(in: NSRange(location: 0, length: attributedText.length), options: [], using: { attributes, range, _ in
         for (key, value) in attributes {
+            #if canImport(ObjectiveC)
             if key == .font || key == .foregroundColor { continue }
+            #endif
             let range = range.location ..< (range.location + range.length)
             if key == chatInputAnalyticsExcludedAttribute {
                 parsedAttributes.append(.analyticsExcluded(range))
@@ -541,7 +544,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                 if !isPremium && file?.isPremiumEmoji == true {
                     return nil
                 }
-                return .animated(range, "\(arc4random64())", fileId, file, info)
+                return .animated(range, "\(Int64.random(in: .min ... .max))", fileId, file, info)
             default:
                 return attr
             }
@@ -876,7 +879,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         let dateDetectionKey = "AutomaticDateDetectionEnabled1TGGrowingTextView"
         let dateDetectionEnabled = UserDefaults.standard.bool(forKey: dateDetectionKey)
         if extractDate && dateDetectionEnabled {
-            let extractedDates = extractDates(from: inputText)
+            let extractedDates = extractDates(from: inputText, words: appDateLexicon())
             for extracted in extractedDates {
                 let overlaps = entities.contains { entity in
                     switch entity.type {

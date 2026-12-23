@@ -1,21 +1,6 @@
-import Metal
+import Foundation
 import SwiftSignalKit
 import TelegramVoip
-
-#if arch(arm64)
-public let isNativeCallVideoRenderingAvailable: Bool = false
-#else
-public let isNativeCallVideoRenderingAvailable: Bool = MTLCreateSystemDefaultDevice() != nil
-#endif
-
-func callVideoMetrics(displayAspect aspect: CGFloat) -> CallVideo.VideoMetrics? {
-    guard aspect.isFinite, aspect > 0 else { return nil }
-    return CallVideo.VideoMetrics(resolution: CGSize(width: aspect * 1000, height: 1000), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
-}
-
-func nativeCallVideoDisplayAspect(reported: CGFloat, fallback: CGFloat) -> CGFloat {
-    reported.isFinite && reported > 0 ? reported : fallback
-}
 
 public final class NativeCallVideo: CallVideo {
     public let video: OngoingCallContextPresentationCallVideoView
@@ -39,8 +24,7 @@ public final class NativeCallVideo: CallVideo {
                 guard let self else { return }
                 self.hasFirstFrame = true
                 self.refreshMetrics(fallbackAspect: CGFloat(aspect))
-                self.firstFrameRendered?()
-                self.firstFrameRendered = nil
+                self.notifyFirstFrameIfReady(requiresMetrics: false)
                 self.updateAspectPolling()
             }
         }

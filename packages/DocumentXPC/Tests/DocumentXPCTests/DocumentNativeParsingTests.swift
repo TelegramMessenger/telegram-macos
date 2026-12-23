@@ -29,20 +29,8 @@ final class DocumentNativeParsingTests: XCTestCase {
         XCTAssertEqual(value.fields[2].value, "1 Main St\nLondon\nUK")
     }
 
-    func testPassportKeepsExistingMRZInterpretation() throws {
-        let value = try XCTUnwrap(DocumentNativeParser.parsePassportText("P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408122F1204159ZE184226B<<<<<10"))
-        XCTAssertTrue(value.isValid)
-        XCTAssertEqual(value.documentType, "P")
-        XCTAssertEqual(value.firstName, "ANNA MARIA")
-        XCTAssertEqual(value.lastName, "ERIKSSON")
-        XCTAssertEqual(value.documentNumber, "L898902C3")
-        XCTAssertEqual(value.gender, "F")
-    }
-
-    func testInvalidVCardAndMRZFailWithoutFrameworkObjects() {
+    func testInvalidVCardFailsWithoutFrameworkObjects() {
         XCTAssertNil(DocumentNativeParser.parseContact(Data([255, 0, 255])))
-        XCTAssertNil(DocumentNativeParser.parsePassportText("invalid"))
-        XCTAssertNil(DocumentNativeParser.parsePassportText(String(repeating: "A", count: 1025)))
     }
 
     func testPhoneFormattingMatchesUnchangedParser() throws {

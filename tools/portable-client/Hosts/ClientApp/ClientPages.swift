@@ -6,14 +6,14 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientPages {
-    private static let known: Set<String> = ["settings.general", "settings.litemode", "settings.shortcuts", "settings.data_storage", "settings.appearance", "settings.language", "stickers.installed", "settings.folders", "settings.privacy", "settings.privacy.selective", "settings.privacy.exceptions", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
+    private static let known: Set<String> = ["settings.privacy", "settings.privacy.selective", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
                                              "settings.notificationsound"]
     private static let sheets = ["sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
     private static let offered: [String: Set<String>] = [
         "settings.root": ["addAccount", "headerLogout"],
         "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
     ]
-    private static let sections = ["general": "settings.general", "notifications": "settings.notifications", "privacy": "settings.privacy", "data": "settings.data_storage", "sessions": "settings.sessions", "appearance": "settings.appearance", "language": "settings.language", "stickers": "stickers.installed", "filters": "settings.folders", "power": "settings.litemode", "shortcuts": "settings.shortcuts"]
+    private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications"]
 
     let destination = Promise<Value>(.null)
     private unowned let app: ClientApp
@@ -44,14 +44,14 @@ final class ClientPages {
     func showSettings() {
         guard let root = make("settings.root") else { return }
         app.place(root, "settings")
-        app.show(["settings": true, "activeTab": "settings", "tabPreview": ""])
+        app.show(["settings": true])
     }
 
     func leaveSettings() {
         clear()
         avatars.setAccounts([])
         app.place(nil, "settings")
-        app.show(["settings": false, "activeTab": "chats", "tabPreview": ""])
+        app.show(["settings": false])
     }
 
     func section(_ id: String) {
@@ -244,24 +244,7 @@ final class ClientPages {
         func text(_ arguments: [Value], _ index: Int = 0) -> String { arguments.indices.contains(index) ? arguments[index].asString ?? "" : "" }
         func state(_ arguments: [Value]) -> [String: Value] { arguments.count > 1 ? arguments[1].fields?.reduce(into: [:]) { $0[$1.key] = $1.value } ?? [:] : [:] }
         libraries.implementAction("ui.open") { [weak self] arguments, _ in
-            let screenId = text(arguments)
-            if screenId == "proxy.list" {
-                self?.app.proxies?.show()
-            } else if text(arguments, 2) == "modal" {
-                self?.show(screenId, state(arguments))
-            } else {
-                self?.open(screenId, state(arguments))
-            }
-        }
-        libraries.implementSource("account.isPremium") { [weak self] _, _, emit in
-            guard let account = self?.account else {
-                emit(.bool(false))
-                return {}
-            }
-            let disposable = (account.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.account.peerId)) |> deliverOnMainQueue).start(next: { peer in
-                emit(.bool(peer?.isPremium == true))
-            })
-            return { disposable.dispose() }
+            if text(arguments, 2) == "modal" { self?.show(text(arguments), state(arguments)) } else { self?.open(text(arguments), state(arguments)) }
         }
         libraries.implementAction("ui.done") { [weak self] arguments, _ in self?.finish(arguments.first ?? .null) }
         libraries.implementAction("ui.pickPeer") { [weak self] arguments, call in

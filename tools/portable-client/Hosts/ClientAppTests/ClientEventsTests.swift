@@ -1,5 +1,6 @@
 @testable import ClientApp
 import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
 import XCTest
@@ -38,7 +39,7 @@ final class ClientEventsTests: XCTestCase {
             (.setSameChatWallpaper(wallpaper: wallpaper), "Ada set the same wallpaper for this chat"),
             (.suggestedProfilePhoto(image: nil), "Ada suggests this photo for your Telegram profile"),
             (.suggestedBirthday(TelegramBirthday(day: 1, month: 2, year: nil)), "Ada suggested you add your birthday"),
-            (.geoProximityReached(from: bob.id, to: own.id, distance: 120), "Bob is now within 120 m from you"),
+            (.geoProximityReached(from: bob.id, to: own.id, distance: 120), "Bob is now within \(Platform.current.distanceString(meters: 120)) from you"),
             (.copyProtectionToggle(previousValue: false, newValue: true), "Ada disabled sharing in this chat"),
             (.copyProtectionRequest(hasExpired: true, previousValue: false, newValue: true), "Sharing request has expired"),
             (.phoneNumberRequest, "phone number request"),

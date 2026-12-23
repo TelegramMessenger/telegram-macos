@@ -8,12 +8,13 @@ import TelegramCore
 import XCTest
 
 final class AttachmentsTests: XCTestCase {
-    private let chat = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(5)), other = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(6))
+    private static let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(5))
+    private let chat = PeerAndThreadId(peerId: peer, threadId: nil), other = PeerAndThreadId(peerId: peer, threadId: 3)
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     private let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 0xFF, 0xD9]), helpers = HeadlessIsolatedHelpers(), panels = FakePanels()
     private lazy var box = MediaBox(basePath: root.appendingPathComponent("media").path, isMainProcess: false)
     private lazy var attachments = make()
-    private var refusals: [Attachments.Refusal] = [], refusedChats = Set<PeerId>()
+    private var refusals: [Attachments.Refusal] = [], refusedChats = Set<PeerAndThreadId>()
     private var answer: ((PhotoRequest) -> HeadlessIsolatedHelpers.Answer)?
 
     override func setUpWithError() throws {
@@ -32,9 +33,9 @@ final class AttachmentsTests: XCTestCase {
     private func make() -> Attachments {
         let service = Platform.headless(isolatedHelpers: helpers).isolatedService(.imageDecode)
         let made = Attachments(box, photos: ImageDecodeIsolatedClient(service: { service }), panels: self.panels)
-        made.refused = { [weak self] reason, peer in
+        made.refused = { [weak self] reason, place in
             self?.refusals.append(reason)
-            self?.refusedChats.insert(peer)
+            self?.refusedChats.insert(place)
         }
         return made
     }
@@ -216,17 +217,19 @@ final class AttachmentsTests: XCTestCase {
     func testTheMessagesCarryTheCaptionAndReplyOnce() throws {
         attachments.add([try file("lake.jpg", "picture"), try file("Отчёт.PDF", "pdf"), try file("data", "?")], to: chat, asPhotos: true)
         settled(3)
-        let reply = MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: 12)
-        let messages = Attachments.messages(try XCTUnwrap(attachments.take(chat)), caption: "Look", reply: reply)
-        var texts: [String] = [], replies: [MessageId?] = [], media: [Media] = []
-        for case let .message(text, _, _, reference, _, subject, _, group, _, _) in messages {
+        let reply = MessageId(peerId: Self.peer, namespace: Namespaces.Message.Cloud, id: 12)
+        let messages = Attachments.messages(try XCTUnwrap(attachments.take(chat)), caption: "Look", threadId: 3, reply: reply)
+        var texts: [String] = [], replies: [MessageId?] = [], media: [Media] = [], threads: [Int64?] = []
+        for case let .message(text, _, _, reference, thread, subject, _, group, _, _) in messages {
             texts.append(text)
+            threads.append(thread)
             replies.append(subject?.messageId)
             media += (reference?.media).map { [$0] } ?? []
             XCTAssertNil(group)
         }
         XCTAssertEqual(texts, ["Look", "", ""])
         XCTAssertEqual(replies, [reply, nil, nil])
+        XCTAssertEqual(threads, [3, 3, 3])
         let photo = try XCTUnwrap(media[0] as? TelegramMediaImage), files = media.dropFirst().compactMap { $0 as? TelegramMediaFile }
         XCTAssertEqual(photo.representations.map(\.dimensions), [PixelDimensions(width: 1280, height: 720)])
         XCTAssertEqual(files.map(\.fileName), ["Отчёт.PDF", "data"])
@@ -240,10 +243,10 @@ final class AttachmentsTests: XCTestCase {
         attachments.add([photo], to: chat, asPhotos: false)
         attachments.add([photo, photo], to: chat, asPhotos: true)
         settled(5)
-        let files = try XCTUnwrap(attachments.take(chat)), reply = MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: 12)
+        let files = try XCTUnwrap(attachments.take(chat)), reply = MessageId(peerId: Self.peer, namespace: Namespaces.Message.Cloud, id: 12)
         XCTAssertTrue(Attachments.exceedsSlowMode(files, forwards: 0))
         let bold = MessageTextEntity(range: 0 ..< 4, type: .Bold)
-        let messages = Attachments.messages(files, caption: "Lake", entities: [bold], reply: reply)
+        let messages = Attachments.messages(files, caption: "Lake", entities: [bold], threadId: nil, reply: reply)
         XCTAssertEqual(messages.count, files.count)
         var groups: [Int64?] = []
         for (index, (message, file)) in zip(messages, files).enumerated() {
@@ -268,13 +271,26 @@ final class AttachmentsTests: XCTestCase {
         XCTAssertTrue(Attachments.exceedsSlowMode(album, forwards: 1))
         XCTAssertTrue(Attachments.exceedsSlowMode(files, forwards: 0))
         var groups: [Int64?] = []
-        for case let .message(_, _, _, _, _, _, _, group, _, _) in Attachments.messages(files, caption: "", reply: nil) { groups.append(group) }
+        for case let .message(_, _, _, _, _, _, _, group, _, _) in Attachments.messages(files, caption: "", threadId: nil, reply: nil) { groups.append(group) }
         let first = try XCTUnwrap(groups.first ?? nil)
         XCTAssertEqual(groups, Array<Int64?>(repeating: first, count: 10) + [nil])
     }
 
+    func testEveryTopicHoldsItsOwnFilesUntilTheChatIsLeft() throws {
+        attachments.add([try file("a.txt", "a")], to: chat, asPhotos: false)
+        attachments.add([try file("b.txt", "b")], to: other, asPhotos: false)
+        wait("both are ready") { [chat, other].allSatisfy { attachments.items($0).first?.ready != nil } }
+        XCTAssertEqual(attachments.items(other).map(\.name), ["b.txt"])
+        attachments.clear(other)
+        XCTAssertEqual(attachments.items(chat).map(\.name), ["a.txt"])
+        attachments.add([try file("c.txt", "c")], to: other, asPhotos: false)
+        attachments.clear(Self.peer)
+        XCTAssertTrue([chat, other].allSatisfy { attachments.items($0).isEmpty })
+        wait("no copies are left") { waiting.isEmpty }
+    }
+
     func testUploadSharesStayFullUntilTheMessageIsSent() {
-        let active = ValuePromise<[MessageId: Float]>([:]), uploads = Uploads(active.get()), id = MessageId(peerId: chat, namespace: Namespaces.Message.Local, id: 1)
+        let active = ValuePromise<[MessageId: Float]>([:]), uploads = Uploads(active.get()), id = MessageId(peerId: Self.peer, namespace: Namespaces.Message.Local, id: 1)
         var settled: [Bool] = []
         uploads.changed = { settled.append($0) }
         XCTAssertEqual(uploads.share(id), 0)

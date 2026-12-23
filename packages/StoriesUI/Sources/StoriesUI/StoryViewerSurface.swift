@@ -502,7 +502,7 @@ enum StoryViewerLoomLibrary {
         private var arguments: StoryArguments?
         private weak var hostModal: LoomScreenModal?
         private weak var hostScreen: LoomScreenController?
-        private weak var poppedReaction: CALayer?
+        private weak var poppedReaction: LoomKeyframeTarget?
         private weak var attachedWindow: Window?
         private var windowResizeObserver: NSObjectProtocol?
 
@@ -1026,7 +1026,7 @@ enum StoryViewerLoomLibrary {
             makeParabollic = true
         }
 
-        private func playReactionPop(on layer: CALayer) {
+        private func playReactionPop(on layer: LoomKeyframeTarget) {
             guard let view = hostScreen?.loomView else { return }
             if let poppedReaction { view.stopMirroringKeyframes(onto: poppedReaction) }
             if view.handle("reactionPop"), view.mirrorKeyframes(of: "reaction.pop", onto: layer) {

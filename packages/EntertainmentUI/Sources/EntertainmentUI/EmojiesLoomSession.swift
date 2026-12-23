@@ -586,7 +586,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
                   case let .item(item, _)? = mediaSpec(for: media.style.image)?.kind,
                   let (source, start) = sources[item.fileId],
                   viewport.contains(view.rect(of: media)),
-                  let slot = media.renderObject as? CALayer,
+                  let slot = media.appKitLayer,
                   let hosted = hostedPool[hostedKey(for: media)], hosted.layer.superlayer === slot,
                   let carry = hosted.carry(source, from: slot.convert(start, from: root), into: slot) else { return }
             sources[item.fileId] = nil
@@ -622,7 +622,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         hostedCreates &+= 1
         #endif
         let layer = EmojiesHostedLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, resolver: fileResolver, spec: spec, playback: playback)
-        if let slot = element.renderObject as? CALayer, let view {
+        if let slot = element.appKitLayer, let view {
             layer.update(element, size: slot.bounds.size, theme: view.theme)
         }
         if hostedPool.updateValue(layer, forKey: key) == nil {
@@ -1048,10 +1048,10 @@ private struct EmojiesPlayback {
 }
 
 private final class EmojiesHostedLayer: LoomLayerProvider {
-    private var rootLayer: CALayer?
+    private var rootLayer: SimpleLayer?
     var nativeContent: LoomHostLayer {
         if let rootLayer { return rootLayer }
-        let container = CALayer()
+        let container = SimpleLayer()
         rootLayer = container
         return container
     }
@@ -1069,7 +1069,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
     private let fetchDisposable = MetaDisposable()
     private let carriedPlayback = MetaDisposable()
     private var carriedPlayer: (any LottieFramePlayback)?
-    private var carriedLayer: CALayer?
+    private var carriedLayer: SimpleLayer?
     private var carriedInlineSticker = false
 
     var playsMedia: Bool { true }
@@ -1102,8 +1102,8 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
         sticker?.superview = view
     }
 
-    func carry(_ source: StickerFrame, from start: CGRect, into slot: CALayer) -> ReactionCarry? {
-        guard let sticker, stars == nil, source.playback != nil || source.layer is InlineStickerItemLayer,
+    func carry(_ source: StickerFrame, from start: CGRect, into slot: LoomHostLayer) -> ReactionCarry? {
+        guard let sticker, stars == nil, let slot = slot.appKitLayer, source.playback != nil || source.layer is InlineStickerItemLayer,
               source.layer.superlayer != nil,
               !source.layer.bounds.isEmpty, !slot.bounds.isEmpty else { return nil }
         let carried = source.layer.mountFilling(slot)

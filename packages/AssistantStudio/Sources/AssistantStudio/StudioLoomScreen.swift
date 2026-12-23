@@ -68,7 +68,6 @@ final class StudioLoomScreen {
     let view: LoomView
     var onRefresh: (() -> Void)?
     private let localize: (String) -> String
-    private var appearanceObservation: NSKeyValueObservation?
     private var refreshScheduled = false
 
     init(document id: String, localize: @escaping (String) -> String, images: LoomImageSource? = nil, frame: CGRect) {
@@ -76,9 +75,7 @@ final class StudioLoomScreen {
         let document = try! StudioPanelDocuments.document(id)
         let theme = StudioTelegramTheme.theme(dark: Platform.current.application.effectiveAppearance == .dark)
         view = LoomView(document: document, context: LoomUIContext(theme: theme, localize: localize), initialState: [:], frame: frame, images: images, trust: .app)
-        appearanceObservation = view.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-            self?.applyAppearance()
-        }
+        view.onHostAppearanceChange = { [weak self] in self?.applyAppearance() }
     }
 
     func setTheme(dark: Bool) {

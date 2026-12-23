@@ -51,11 +51,11 @@ final class AIDuckChatBubbleRenderer {
         let from: CGRect
         let target: () -> CGRect?
         var last: CGRect
-        let start: CFTimeInterval
+        let start: TimeInterval
         let duration: Double
         let holds: Bool
         var steady: Int
-        var landed: CFTimeInterval?
+        var landed: TimeInterval?
         var completion: (() -> Void)?
     }
 
@@ -67,7 +67,7 @@ final class AIDuckChatBubbleRenderer {
         var lastCapsule: CGRect
         var carried: CGRect?
         var center: CGPoint?
-        let start: CFTimeInterval
+        let start: TimeInterval
         let duration: Double
         var popped = false
     }
@@ -200,7 +200,7 @@ final class AIDuckChatBubbleRenderer {
 
     private func number(_ value: CGFloat) -> Value { .double(Double(value)) }
 
-    func fly(_ id: Int64, from: CGRect, to target: @escaping () -> CGRect?, fallback: CGRect, duration: Double, delay: Double, holds: Bool, now: CFTimeInterval, completion: (() -> Void)?) {
+    func fly(_ id: Int64, from: CGRect, to target: @escaping () -> CGRect?, fallback: CGRect, duration: Double, delay: Double, holds: Bool, now: TimeInterval, completion: (() -> Void)?) {
         guard poses[id] != nil else {
             completion?()
             return
@@ -271,7 +271,7 @@ final class AIDuckChatBubbleRenderer {
         return CGPoint(x: center.x + low * dx, y: center.y + low * dy)
     }
 
-    func morphMembrane(opening: Bool, capsule: @escaping () -> CGRect?, fallback: CGRect, duration: Double, now: CFTimeInterval) {
+    func morphMembrane(opening: Bool, capsule: @escaping () -> CGRect?, fallback: CGRect, duration: Double, now: TimeInterval) {
         guard physics != nil else {
             return
         }
@@ -304,7 +304,7 @@ final class AIDuckChatBubbleRenderer {
         }
     }
 
-    private func advanceMorph(_ now: CFTimeInterval) {
+    private func advanceMorph(_ now: TimeInterval) {
         guard var state = morph, let physics else {
             return
         }
@@ -333,9 +333,9 @@ final class AIDuckChatBubbleRenderer {
         let center = CGPoint(x: bubbleCenter.x + (capsuleCenter.x - bubbleCenter.x) * toCapsule, y: bubbleCenter.y + (capsuleCenter.y - bubbleCenter.y) * toCapsule)
         let previous = state.center ?? center
         state.center = center
-        let velocity = CGVector(dx: center.x - previous.x, dy: center.y - previous.y)
+        let velocity = AIFloatingPhysics.Vector(dx: center.x - previous.x, dy: center.y - previous.y)
         let speed = hypot(velocity.dx, velocity.dy)
-        let heading = speed > 0.01 ? CGVector(dx: velocity.dx / speed, dy: velocity.dy / speed) : CGVector(dx: 1, dy: 0)
+        let heading = speed > 0.01 ? AIFloatingPhysics.Vector(dx: velocity.dx / speed, dy: velocity.dy / speed) : AIFloatingPhysics.Vector(dx: 1, dy: 0)
         let stretch = 0.16 * CGFloat(sin(Double.pi * Double(e))) * min(1, speed / 4)
         let count = 48
         var points: [CGPoint] = []
@@ -382,7 +382,7 @@ final class AIDuckChatBubbleRenderer {
         publish()
     }
 
-    func advanceFlights(_ now: CFTimeInterval) {
+    func advanceFlights(_ now: TimeInterval) {
         defer {
             advanceMorph(now)
             publish()

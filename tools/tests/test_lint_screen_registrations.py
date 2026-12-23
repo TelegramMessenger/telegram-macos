@@ -59,8 +59,24 @@ class ScreenRegistryLintTests(unittest.TestCase):
         for source in ("private final class ToySession: LoomBoundLibrary {\n}\n", "enum Toy {\n    final class ToySession: LoomBoundLibrary {\n    }\n}\n"):
             self.write(SESSION, source)
             self.assertEqual(self.run_lint("--ci")[0], 1)
-        self.write(SESSION, "@available(macOS 10.15, *)\npublic final class ToySession: LoomBoundLibrary {\n}\n")
-        self.assertEqual(self.run_lint("--ci")[0], 0)
+        for source in ("@available(macOS 10.15, *)\npublic final class ToySession: LoomBoundLibrary {\n}\n", "package final class ToySession: LoomBoundLibrary {\n}\n",
+                       "internal final class ToySession: LoomBoundLibrary {\n}\n", "final class ToySession: NSObject,\n    LoomBoundLibrary {\n}\n",
+                       "final class ToySession: NSObject, // base\n    LoomBoundLibrary {\n}\n", "final class ToySession<Item: Hashable>: Base<(Item) -> Void>, LoomBoundLibrary {\n}\n",
+                       "final class ToySession: Base<((Int) -> Void) -> Void>, LoomBoundLibrary {\n}\n"):
+            with self.subTest(source=source):
+                self.write(SESSION, source)
+                self.assertEqual(self.run_lint("--ci")[0], 0)
+
+    def test_a_class_match_stays_inside_its_inheritance_list(self):
+        for source in ('let sample = """\nclass Example: Base\n"""\n', "/*\nclass Example: Base\n*/\n", "protocol Maker {\nfunc make(\nextension name: String\n)\n}\n"):
+            with self.subTest(source=source):
+                self.write(SESSION, source + "final class ToySession: LoomBoundLibrary {\n}\n")
+                self.assertEqual(self.run_lint("--ci")[0], 0)
+        for source in ("final class ToySession<Item>: Base\n    where Item: LoomBoundLibrary {\n}\n", "final class ToySession<Item: LoomBoundLibrary>: Base {\n}\n", "final class ToySession: Base, // LoomBoundLibrary\n    Other {\n}\n",
+                       "final class ToySession: Base<\n    any LoomBoundLibrary\n> {\n}\n", "extension ToySession.Inner:\n    LoomBoundLibrary {\n}\n"):
+            with self.subTest(source=source):
+                self.write(SESSION, source)
+                self.assertEqual(self.run_lint("--ci")[0], 1)
 
     def test_a_binding_must_name_a_bound_library_class(self):
         self.catalog([{"name": "toy", "binding": "ToyUI.Missing"}])

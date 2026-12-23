@@ -86,22 +86,6 @@ final class DocumentClientTests: XCTestCase {
         }
     }
 
-    func testAPassportCrashIsKeyedByItsPixelsAndModel() throws {
-        let file = try makeTempPoisonFile(prefix: "passport-poison")
-        let helper = FakeDocumentHelper.first(.blamedCrash)
-        let image = try makeTestImage(width: 71, height: 41), other = try makeTestImage(width: 72, height: 41)
-        func parse(_ client: DocumentClient, _ model: String, _ image: CGImage) -> Data? {
-            awaitCallback { client.parseNative(data: Data(model.utf8), kind: .passport, image: image, decode: { $0 }, completion: $0) }
-        }
-        XCTAssertNil(parse(helper.client(poisonFile: file), "model", image))
-        let restarted = helper.client(poisonFile: file)
-        XCTAssertNil(parse(restarted, "model", image))
-        XCTAssertEqual(helper.calls, 1)
-        XCTAssertNotNil(parse(restarted, "updated model", image))
-        XCTAssertNotNil(parse(restarted, "model", other))
-        XCTAssertEqual(helper.calls, 3)
-    }
-
     func testARejectionPoisonsOnlyThatRequest() {
         for answer in [HeadlessIsolatedHelpers.Answer.failure(.malformedInput), FakeDocumentHelper.bulk(Data([1, 2, 3]))] {
             let helper = FakeDocumentHelper.first(answer), client = helper.client()

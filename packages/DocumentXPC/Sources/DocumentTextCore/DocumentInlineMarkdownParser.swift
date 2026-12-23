@@ -74,6 +74,9 @@ public enum DocumentInlineMarkdownParser {
                     var end = close
                     while end > start && chars[end - 1] == newline {
                         end -= 1
+                        if end > start && chars[end - 1] == carriageReturn {
+                            end -= 1
+                        }
                     }
                     let begin = out.count
                     out.append(contentsOf: chars[start ..< end])
@@ -131,7 +134,7 @@ public enum DocumentInlineMarkdownParser {
                 atLineStart = false
                 continue
             }
-            if chars[i] == openBracket, let middle = source.find(linkMiddle, slot: linkMiddleSlot, from: i + 1, stopAtNewline: true), middle > i + 1, let close = source.linkEnd(open: middle + 1) {
+            if chars[i] == openBracket, let middle = source.find(linkMiddle, slot: linkMiddleSlot, from: i + 1, stopAtNewline: true), middle > i + 1, source.labelStart(end: middle, from: i) == i, let close = source.linkEnd(open: middle + 1) {
                 let written = source.linkDestination(middle + 2 ..< close)
                 let begin = out.count
                 out.append(contentsOf: chars[i + 1 ..< middle])
@@ -204,6 +207,7 @@ public enum DocumentInlineMarkdownParser {
         private var scanResult: [Int]
         private var linkScanEnd = 0
         private var linkEnds: [Int: Int] = [:]
+        private var label: (end: Int, start: Int?)?
 
         init(_ input: String, holdsBackOpeningMarks: Bool) {
             var units = Array(input.utf16)
@@ -267,6 +271,32 @@ public enum DocumentInlineMarkdownParser {
             scanUntil[slot] = Int.max
             scanResult[slot] = -1
             return nil
+        }
+
+        mutating func labelStart(end: Int, from lowerBound: Int) -> Int? {
+            if let label, label.end == end { return label.start }
+            var openings: [Int] = []
+            var hasCode = true
+            var j = lowerBound
+            while j < end {
+                let unit = chars[j]
+                if unit == backslash {
+                    j += 1
+                } else if unit == backtick, hasCode {
+                    if let close = chars[j + 1 ..< end].firstIndex(of: backtick) {
+                        if close > j + 1 { j = close }
+                    } else {
+                        hasCode = false
+                    }
+                } else if unit == openBracket {
+                    openings.append(j)
+                } else if unit == closeBracket {
+                    _ = openings.popLast()
+                }
+                j += 1
+            }
+            label = (end, openings.last)
+            return openings.last
         }
 
         mutating func linkEnd(open: Int) -> Int? {
@@ -479,6 +509,7 @@ public enum DocumentInlineMarkdownParser {
     }
 
     private static let newline: UInt16 = 10
+    private static let carriageReturn: UInt16 = 13
     private static let tab: UInt16 = 9
     private static let space: UInt16 = 32
     private static let hash: UInt16 = 35

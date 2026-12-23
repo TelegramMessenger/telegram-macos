@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
 import TelegramTheme
-import LoomUI
+import LoomCore; import LoomUI
 
 public func chatMessageStickerResource(file: TelegramMediaFile, small: Bool) -> MediaResource {
     small ? (file.previewRepresentations.first?.resource ?? file.resource) : file.resource
@@ -141,68 +141,50 @@ public func chatMessageAnimatedSticker(postbox: Postbox, file: FileMediaReferenc
     return renderSticker(animatedData, scale: scale, animated: true)
 }
 
-@inline(__always)
+public func blurredStickerThumbnail(_ thumbnail: LoomPixelImage, mirrored: Bool = false) -> LoomPixelImage? {
+    let size = thumbnail.size.aspectFitted(CGSize(width: 150, height: 150))
+    var drawing = LoomPictureDrawing(size: CGSize(width: size.width + stickerThumbnailInset * 2, height: size.height + stickerThumbnailInset * 2))
+    if mirrored { drawing.mirror(horizontally: true) }
+    drawing.draw(thumbnail, in: CGRect(x: stickerThumbnailInset, y: stickerThumbnailInset, width: size.width, height: size.height), quality: .medium)
+    return drawing.image { pixels, width, height, bytesPerRow in stickerThumbnailAlphaBlur(Int32(width), Int32(height), Int32(bytesPerRow), &pixels) }
+}
+
+private let stickerThumbnailInset: CGFloat = 10
+
+public func stickerThumbnailRect(_ image: LoomPixelImage, in rect: CGRect) -> CGRect {
+    let inset = stickerThumbnailInset * (rect.width / image.size.width)
+    return rect.insetBy(dx: -inset, dy: -inset)
+}
+
 private func renderSticker(_ signal: Signal<ImageRenderData, NoError>, scale: CGFloat, animated: Bool) -> Signal<ImageDataTransformation, NoError> {
     decodedStickerImages(signal) |> map { data, fullSizeImage, thumbnailImage in
         let decoded = DecodedStickerImagesBox(fullSize: fullSizeImage, thumbnail: thumbnailImage)
         return ImageDataTransformation(data: data, execute: { arguments, data in
-            guard let (fullSizeImage, thumbnailImage) = decoded.take(data) else { return nil }
-            let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: arguments.emptyColor == nil)
-            let drawingRect = arguments.drawingRect
-            let fittedSize = arguments.imageSize
-            func fittedOffset(_ delta: CGFloat) -> CGFloat {
-                let offset = floorToScreenPixels(scale, delta / 2)
-                return animated ? floorToScreenPixels(scale, offset) : offset
-            }
-            let fittedRect = CGRect(
-                origin: CGPoint(x: drawingRect.origin.x + fittedOffset(drawingRect.size.width - fittedSize.width), y: drawingRect.origin.y + fittedOffset(drawingRect.size.height - fittedSize.height)),
-                size: fittedSize
-            )
-
-            let thumbnailInset: CGFloat = 10.0
-            let blurredThumbnailImage: CGImage? = thumbnailImage.flatMap { thumbnailImage in
-                let drawingSize = thumbnailImage.size.aspectFitted(CGSize(width: 150.0, height: 150.0))
-                let contextSize = CGSize(width: drawingSize.width + thumbnailInset * 2.0, height: drawingSize.height + thumbnailInset * 2.0)
-                let thumbnailContext = CGContext.bitmap(size: contextSize, scale: 1.0, clear: true)
-                thumbnailContext.withFlippedContext(isHighQuality: false, horizontal: arguments.mirror) { c in
-                    c.setBlendMode(.normal)
-                    c.interpolationQuality = .medium
-                    c.draw(thumbnailImage, in: CGRect(origin: CGPoint(x: thumbnailInset, y: thumbnailInset), size: drawingSize))
-                }
-                stickerThumbnailAlphaBlur(Int32(contextSize.width), Int32(contextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
-                return thumbnailContext.makeImage()
-            }
-
-            context.withFlippedContext(isHighQuality: data.fullSizeData != nil, horizontal: arguments.mirror) { c in
-                if let color = arguments.emptyColor {
-                    c.clear(drawingRect)
-                    c.setBlendMode(.normal)
-                    if case let .color(color) = color {
-                        c.setFillColor(color)
-                        c.fill(drawingRect)
-                    }
-                } else {
-                    c.setBlendMode(.copy)
-                }
-                guard let image = fullSizeImage ?? blurredThumbnailImage else { return }
-                var rect = fittedRect
-                if fullSizeImage == nil {
-                    c.interpolationQuality = .low
-                    let scaledInset = thumbnailInset * (fittedRect.width / image.size.width)
-                    rect = fittedRect.insetBy(dx: -scaledInset, dy: -scaledInset)
-                } else if animated {
-                    c.setBlendMode(.normal)
-                    c.interpolationQuality = .medium
-                }
-                if fullSizeImage != nil || animated, case let .fill(color) = arguments.emptyColor {
-                    c.clip(to: rect, mask: image)
-                    c.setFillColor(color)
-                    c.fill(rect)
-                } else {
-                    c.draw(image, in: rect)
-                }
-            }
-            return context
+            decoded.take(data).flatMap { drawSticker($0.fullSize, thumbnail: $0.thumbnail, arguments: arguments, isHighQuality: data.fullSizeData != nil, scale: scale, animated: animated) }
         })
     }
+}
+
+func drawSticker(_ fullSize: LoomPixelImage?, thumbnail: LoomPixelImage?, arguments: TransformImageArguments, isHighQuality: Bool, scale: CGFloat, animated: Bool) -> LoomPicture? {
+    let bounds = arguments.drawingRect
+    func centered(_ delta: CGFloat) -> CGFloat {
+        let offset = floorToScreenPixels(scale, delta / 2)
+        return animated ? floorToScreenPixels(scale, offset) : offset
+    }
+    var rect = CGRect(origin: CGPoint(x: centered(bounds.width - arguments.imageSize.width), y: centered(bounds.height - arguments.imageSize.height)), size: arguments.imageSize)
+    var drawing = LoomPictureDrawing(size: arguments.drawingSize, scale: scale.isZero ? System.backingScale : scale)
+    drawing.isHighQuality = isHighQuality
+    if arguments.mirror { drawing.mirror(horizontally: true) }
+    if case let .color(color)? = arguments.emptyColor { drawing.fill(bounds, color) }
+    if let image = fullSize ?? thumbnail.flatMap({ blurredStickerThumbnail($0, mirrored: arguments.mirror) }) {
+        let quality: LoomPictureDrawing.Quality = fullSize == nil ? .low : animated ? .medium : .automatic
+        if fullSize == nil { rect = stickerThumbnailRect(image, in: rect) }
+        if fullSize != nil || animated, case let .fill(color)? = arguments.emptyColor {
+            drawing.clip(to: rect, mask: image, quality: quality)
+            drawing.fill(rect, color)
+        } else {
+            drawing.draw(image, in: rect, quality: quality, blend: arguments.emptyColor == nil && !(animated && fullSize != nil) ? .copy : .normal)
+        }
+    }
+    return drawing.render()
 }

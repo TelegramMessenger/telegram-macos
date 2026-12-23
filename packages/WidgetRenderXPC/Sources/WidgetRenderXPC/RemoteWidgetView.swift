@@ -1,5 +1,6 @@
 import AppKit
 import IOSurface
+import PlatformServices
 
 final class RemoteWidgetView: NSView {
     weak var owner: RemoteWidgetRenderer?
@@ -47,12 +48,11 @@ final class RemoteWidgetView: NSView {
     }
 
     func show(_ surface: IOSurface, size: CGSize, top: CGFloat, scale: CGFloat) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        content.contents = surface
-        content.contentsScale = scale
-        content.frame = CGRect(origin: CGPoint(x: 0, y: top), size: size)
-        CATransaction.commit()
+        Platform.current.compositor.batch(animated: false) {
+            content.contents = surface
+            content.contentsScale = scale
+            content.frame = CGRect(origin: CGPoint(x: 0, y: top), size: size)
+        }
     }
 
     var viewportArea: CGRect? {
@@ -90,10 +90,7 @@ final class RemoteWidgetView: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        surfaces.frame = bounds
-        CATransaction.commit()
+        Platform.current.compositor.batch(animated: false) { surfaces.frame = bounds }
         watchScrolling()
         owner?.geometryChanged()
     }

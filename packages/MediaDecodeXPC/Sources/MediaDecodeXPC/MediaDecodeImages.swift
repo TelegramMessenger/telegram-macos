@@ -1,7 +1,7 @@
 import Foundation
-import CoreImage
 import VideoToolbox
 import MediaDecodeTransport
+import PlatformServices
 
 public enum MediaDecodeVideoColor {
     static let matrices: [CFString] = [kCVImageBufferYCbCrMatrix_ITU_R_601_4, kCVImageBufferYCbCrMatrix_ITU_R_709_2, kCVImageBufferYCbCrMatrix_ITU_R_2020]
@@ -53,7 +53,7 @@ public enum MediaDecodeVideoColor {
 }
 
 public enum MediaDecodeImages {
-    private static let context = CIContext(options: [.cacheIntermediates: false])
+    private static let renderer = Platform.current.pictures.renderer(managesColor: true, keepsIntermediates: false)
 
     private static let thumbnailColorSpaces: [CFString] = [CGColorSpace.sRGB, CGColorSpace.displayP3, CGColorSpace.itur_709, CGColorSpace.extendedSRGB, CGColorSpace.extendedLinearSRGB, CGColorSpace.linearSRGB, CGColorSpace.itur_2020, CGColorSpace.genericRGBLinear]
 
@@ -222,27 +222,28 @@ public enum MediaDecodeImages {
         return output
     }
 
-    public static func preparedImage(_ source: CIImage, transform: CGAffineTransform, aspect: Double, maximumSize: CGSize, allowUpscaling: Bool = false) -> CIImage? {
-        var image = source.transformed(by: CGAffineTransform(scaleX: aspect, y: 1)).transformed(by: transform)
+    public static func preparedImage(_ source: PlatformPicture, transform: AffineTransform, aspect: Double, maximumSize: CGSize, allowUpscaling: Bool = false) -> PlatformPicture? {
+        var image = source.transformed(by: AffineTransform(scaleByX: CGFloat(aspect), byY: 1)).transformed(by: transform)
         let extent = image.extent
         guard !extent.isInfinite, !extent.isNull, extent.width > 0, extent.height > 0 else { return nil }
-        image = image.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+        image = image.transformed(by: AffineTransform(translationByX: -extent.minX, byY: -extent.minY))
         let scale = min(allowUpscaling ? CGFloat.greatestFiniteMagnitude : 1, maximumSize.width / extent.width, maximumSize.height / extent.height)
         guard scale.isFinite, scale > 0 else { return nil }
-        return image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        return image.transformed(by: AffineTransform(scale: scale))
     }
 
-    public static func preparedImage(_ source: CIImage, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> CIImage? {
-        preparedImage(source, transform: info.displayTransform, aspect: info.sampleAspectRatio, maximumSize: maximumSize, allowUpscaling: allowUpscaling)
+    public static func preparedImage(_ source: PlatformPicture, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> PlatformPicture? {
+        let shown = info.displayTransform
+        return preparedImage(source, transform: AffineTransform(m11: shown.a, m12: shown.b, m21: shown.c, m22: shown.d, tX: shown.tx, tY: shown.ty), aspect: info.sampleAspectRatio, maximumSize: maximumSize, allowUpscaling: allowUpscaling)
     }
 
-    public static func image(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> CGImage? {
+    public static func image(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> PlatformImage? {
         guard let source = sourceImage(frame.pixelBuffer), let image = preparedImage(source, info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling) else { return nil }
-        return context.createCGImage(image, from: image.extent)
+        return renderer.image(image, in: image.extent)
     }
 
-    private static func sourceImage(_ buffer: CVPixelBuffer) -> CIImage? {
-        guard CVPixelBufferGetPixelFormatType(buffer) == MediaDecodePixels.alphaPlanarFormat else { return CIImage(cvPixelBuffer: buffer) }
+    private static func sourceImage(_ buffer: CVPixelBuffer) -> PlatformPicture? {
+        guard CVPixelBufferGetPixelFormatType(buffer) == MediaDecodePixels.alphaPlanarFormat else { return Platform.current.pictures.picture(ofNative: buffer) }
         let width = CVPixelBufferGetWidth(buffer)
         let height = CVPixelBufferGetHeight(buffer)
         let bytesPerRow = width * 4
@@ -252,6 +253,6 @@ public enum MediaDecodeImages {
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytesPerRow, space: colorSpace,
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
-        return CIImage(cgImage: image)
+        return Platform.current.pictures.picture(ofNative: image)
     }
 }

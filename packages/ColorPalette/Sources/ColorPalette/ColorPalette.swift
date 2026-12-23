@@ -320,16 +320,15 @@ public class ColorPalette : ValueEquatable {
         }
         let outgoing = outgoing.map { $0.withAlphaComponent(1.0) }
         let blendedOutgoing = outgoing.reduce(outgoing.first!) { $0.blended(withFraction: 0.5, of: $1) }
-        func keepReadable(_ keys: [PaletteColor], on background: PlatformColor, replacement: PlatformColor) {
+        func keepReadable(_ keys: [PaletteColor], on background: PlatformColor) {
             for key in keys where colors[key.rawValue].isTooCloseHSV(to: background) {
-                colors[key.rawValue] = replacement.brightnessAdjustedColor
+                colors[key.rawValue] = background.brightnessAdjustedColor
             }
         }
-        let background = colors[PaletteColor.background.rawValue]
-        keepReadable([.link, .text, .accent, .accentIcon, .grayIcon, .grayText, .accentSelect], on: background, replacement: background)
-        keepReadable([.textBubble_incoming], on: colors[PaletteColor.bubbleBackground_incoming.rawValue], replacement: blendedOutgoing)
-        keepReadable([.textBubble_outgoing, .grayTextBubble_incoming, .grayTextBubble_outgoing, .grayIconBubble_incoming, .grayIconBubble_outgoing,
-                      .accentIconBubble_incoming, .accentIconBubble_outgoing], on: blendedOutgoing, replacement: blendedOutgoing)
+        keepReadable([.link, .text, .accent, .accentIcon, .grayIcon, .grayText, .accentSelect], on: colors[PaletteColor.background.rawValue])
+        keepReadable([.textBubble_incoming, .grayTextBubble_incoming, .grayIconBubble_incoming, .accentIconBubble_incoming],
+                     on: colors[PaletteColor.bubbleBackground_incoming.rawValue])
+        keepReadable([.textBubble_outgoing, .grayTextBubble_outgoing, .grayIconBubble_outgoing, .accentIconBubble_outgoing], on: blendedOutgoing)
         for key in PaletteColor.all where !key.keepsAlpha {
             let color = colors[key.rawValue]
             colors[key.rawValue] = color.withAlphaComponent(max(0.6, color.alphaComponent))

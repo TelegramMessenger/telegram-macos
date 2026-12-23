@@ -53,6 +53,37 @@ final class MacColorMatrixTests: XCTestCase {
         XCTAssertFalse(MacPlatform().multiplyColors(of: NSObject(), by: monochrome))
     }
 
+    func testChromaMappingPreservesLumaAndRowPadding() throws {
+        func frame(_ width: Int, alignment: Int) throws -> CVPixelBuffer {
+            var result: CVPixelBuffer?
+            let attributes = [kCVPixelBufferBytesPerRowAlignmentKey as String: alignment] as CFDictionary
+            XCTAssertEqual(CVPixelBufferCreate(nil, width, 8, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, attributes, &result), kCVReturnSuccess)
+            return try XCTUnwrap(result)
+        }
+        func plane(_ frame: CVPixelBuffer, _ index: Int) throws -> Data {
+            guard CVPixelBufferLockBaseAddress(frame, .readOnly) == kCVReturnSuccess else { throw CocoaError(.fileReadUnknown) }
+            defer { CVPixelBufferUnlockBaseAddress(frame, .readOnly) }
+            let count = CVPixelBufferGetBytesPerRowOfPlane(frame, index) * CVPixelBufferGetHeightOfPlane(frame, index)
+            return Data(bytes: try XCTUnwrap(CVPixelBufferGetBaseAddressOfPlane(frame, index)), count: count)
+        }
+        let platform = MacPlatform()
+        let source = try frame(18, alignment: 32), target = try frame(18, alignment: 128)
+        let luma = try plane(target, 0), before = try plane(target, 1)
+        let table = [UInt8](repeating: 77, count: 256)
+        XCTAssertFalse(platform.mapChroma8(from: source, to: source, table: table))
+        XCTAssertFalse(platform.mapChroma8(from: source, to: target, table: []))
+        XCTAssertFalse(platform.mapChroma8(from: source, to: try frame(20, alignment: 32), table: table))
+        XCTAssertTrue(platform.mapChroma8(from: source, to: target, table: table))
+        XCTAssertEqual(try plane(target, 0), luma)
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(target, 1)
+        let after = try plane(target, 1)
+        XCTAssertEqual(after.count, stride * 4)
+        XCTAssertEqual(after.count, before.count)
+        for index in before.indices.prefix(after.count) {
+            XCTAssertEqual(after[index], index % stride < 18 ? 77 : before[index])
+        }
+    }
+
     func testPixelBuffersAreFilteredOnlyInBGRA() throws {
         for (format, handled) in [(kCVPixelFormatType_32BGRA, true), (kCVPixelFormatType_32ARGB, false)] {
             var buffer: CVPixelBuffer?

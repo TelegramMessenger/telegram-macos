@@ -7,7 +7,7 @@ out.mkdir(parents=True, exist_ok=True)
 maps=Path(sys.argv[1]).resolve()
 base=['xcrun','swiftc','-target','x86_64-apple-macos10.13','-swift-version','5','-module-cache-path',str(out/'cache')]
 clang=['-Xcc','-I'+str(root/'packages/Svg/PublicHeaders/SvgCore'),'-Xcc','-I'+str(root/'submodules/telegram-ios/submodules/libphonenumber/PublicHeaders')]
-for name in ['DocumentNative','Svg','SvgCore','OCR','TGPassportMRZ','libphonenumber']:
+for name in ['DocumentNative','Svg','SvgCore','libphonenumber']:
     clang+=['-Xcc','-fmodule-map-file='+str(maps/(name+'.modulemap'))]
 for module in ['DocumentXPC','DocumentServer']:
     files=sorted((root/'packages/DocumentXPC/Sources'/module).glob('*.swift'))

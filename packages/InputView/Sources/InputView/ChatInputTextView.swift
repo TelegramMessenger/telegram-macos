@@ -471,11 +471,11 @@ struct EditableQuoteGeometry {
 private extension NSAttributedString {
     func quoteRelation(at index: Int, neighborOffset: Int) -> EditableQuoteGeometry.Relation {
         guard index >= 0, index < length,
-              let quote = attribute(TextInputAttributes.quote, at: index, effectiveRange: nil) as? NSObject else { return .plain }
+              let quote = attribute(TextInputAttributes.quote, at: index, effectiveRange: nil) as? TextInputTextQuoteAttribute else { return .plain }
         let neighbor = index + neighborOffset
         if neighbor >= 0, neighbor < length,
-           let other = attribute(TextInputAttributes.quote, at: neighbor, effectiveRange: nil) as? NSObject,
-           quote.isEqual(other) {
+           let other = attribute(TextInputAttributes.quote, at: neighbor, effectiveRange: nil) as? TextInputTextQuoteAttribute,
+           quote === other {
             return .continuing
         }
         return .boundary
@@ -612,14 +612,11 @@ extension ChatInputTextView {
             self.initialTypingForegroundColor = self.textView.typingAttributes[.foregroundColor]
             self.capturedInitialTypingForegroundColor = true
         }
-        let sameThemeColor = (self.initialTypingForegroundColor as? NSObject)?.isEqual(self.theme.textColor.ink) == true
+        let sameThemeColor = PlatformColor.attribute(self.initialTypingForegroundColor) == PlatformColor.attribute(self.theme.textColor.ink)
         let choice = typingColorPolicy?.choose(in: textStorage, sameThemeColor: sameThemeColor) ?? .theme
         let color: Any? = choice == .initial ? self.initialTypingForegroundColor : self.theme.textColor.ink
         let current = self.textView.typingAttributes[.foregroundColor]
-        if let current = current as? NSObject, let color = color as? NSObject, current.isEqual(color) {
-            return
-        }
-        if current == nil && color == nil {
+        if PlatformColor.attribute(current) == PlatformColor.attribute(color) {
             return
         }
         var typingAttributes = self.textView.typingAttributes

@@ -4,14 +4,13 @@ import LoomAppKit; import Colors
 
 final class LoomHostState {
     static let longestOpening: CFTimeInterval = 1
-    var responder: NSKeyValueObservation?
+    var focus: PlatformObservation?
     weak var pressWindow: Window?
-    let pressOwner = NSObject()
     var openingObserver: CFRunLoopObserver?
     var opening: (started: CFTimeInterval, ends: CFTimeInterval)?
 
     deinit {
-        pressWindow?.removeAllHandlers(for: pressOwner)
+        pressWindow?.removeAllHandlers(for: self)
         if let openingObserver { CFRunLoopRemoveObserver(CFRunLoopGetMain(), openingObserver, .commonModes) }
     }
 }
@@ -85,16 +84,16 @@ extension LoomScreenController {
     func followFocus() {
         guard focusSlot != nil || pressFocusSlot != nil, let window = view.window as? Window else { return }
         if focusSlot != nil {
-            hostState.responder = window.observe(\.firstResponder, options: [.new]) { [weak self] _, _ in
+            hostState.focus = window.observeFocus { [weak self] in
                 DispatchQueue.main.async { self?.syncFocusState() }
             }
             syncFocusState()
         }
         guard pressFocusSlot != nil else { return }
-        hostState.pressWindow?.removeAllHandlers(for: hostState.pressOwner)
+        hostState.pressWindow?.removeAllHandlers(for: hostState)
         hostState.pressWindow = window
-        window.set(mouseHandler: { [weak self] event in self?.pressFocus(in: event.hostWindow); return .rejected }, with: hostState.pressOwner, for: .mouseDown, priority: .supreme)
-        window.set(mouseHandler: { [weak self] _ in self?.releaseFocus(); return .rejected }, with: hostState.pressOwner, for: .mouseUp, priority: .supreme)
+        window.set(mouseHandler: { [weak self] event in self?.pressFocus(in: event.hostWindow); return .rejected }, with: hostState, for: .mouseDown, priority: .supreme)
+        window.set(mouseHandler: { [weak self] _ in self?.releaseFocus(); return .rejected }, with: hostState, for: .mouseUp, priority: .supreme)
     }
 
     func pressFocus(in window: PlatformWindow?) {
@@ -109,14 +108,14 @@ extension LoomScreenController {
 
     func stopFollowingFocus() {
         guard focusSlot != nil || pressFocusSlot != nil else { return }
-        hostState.responder = nil
-        hostState.pressWindow?.removeAllHandlers(for: hostState.pressOwner)
+        hostState.focus = nil
+        hostState.pressWindow?.removeAllHandlers(for: hostState)
         hostState.pressWindow = nil
         if let slot = focusSlot { writeHostState(slot, .string("")) }
         if let slot = pressFocusSlot { writeHostState(slot, .string("")) }
     }
 
     private func syncFocusState() {
-        if let slot = focusSlot, hostState.responder != nil, let loomView { writeHostState(slot, .string(loomView.focusedFieldId ?? "")) }
+        if let slot = focusSlot, hostState.focus != nil, let loomView { writeHostState(slot, .string(loomView.focusedFieldId ?? "")) }
     }
 }

@@ -93,8 +93,8 @@ public extension CALayer {
         return window.convertToScreen(host.rect(LoomLayerSnapshot.frame(of: self, relativeTo: root), toHost: nil))
     }
 
-    func mountFilling(_ slot: CALayer) -> CALayer {
-        let container = CALayer()
+    func mountFilling(_ slot: CALayer) -> SimpleLayer {
+        let container = SimpleLayer()
         container.frame = slot.bounds
         slot.addSublayer(container)
         container.addSublayer(self)

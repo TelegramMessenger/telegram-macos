@@ -55,12 +55,7 @@ extension DocumentRequest.Kind {
             return DocumentIdentity(request: DocumentDigest.bytes(data, prefix: "text:\(format.rawValue)"), source: DocumentDigest.bytes(data, prefix: "text"))
         case let .native(kind):
             let content = kind.content(of: data), digest = DocumentDigest.bytes(content, prefix: "native:\(kind.rawValue)")
-            guard let image else {
-                return DocumentIdentity(request: digest, source: Self.sharedSourceKinds.contains(kind) ? DocumentDigest.bytes(content, prefix: "pdf") : nil)
-            }
-            return DocumentDigest.pixels(image, prefix: "native-pixels:\(image.width):\(image.height)").map {
-                DocumentIdentity(request: DocumentDigest.bytes($0 + digest, prefix: "native:\(kind.rawValue)"))
-            }
+            return DocumentIdentity(request: digest, source: Self.sharedSourceKinds.contains(kind) ? DocumentDigest.bytes(content, prefix: "pdf") : nil)
         case .recognize: return image.flatMap { DocumentDigest.pixels($0, prefix: "vision:\($0.width):\($0.height)") }.map { DocumentIdentity(request: $0) }
         case .liftSubject: return image.flatMap { DocumentDigest.pixels($0, prefix: "subject:\($0.width):\($0.height)") }.map { DocumentIdentity(request: $0) }
         }
@@ -76,7 +71,7 @@ extension DocumentNativeKind {
         case .wallpaper:
             guard let input = DocumentWire.decode(DocumentWallpaperInput.self, data: data), input.isValid else { return data }
             return input.data
-        case .contact, .passport, .phone: return data
+        case .contact, .phone: return data
         }
     }
 }

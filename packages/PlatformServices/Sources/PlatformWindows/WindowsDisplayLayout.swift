@@ -16,7 +16,8 @@ public struct WindowsDisplayLayout: Equatable {
             let monitor = monitors[index]
             func frame(_ rect: WindowsRect) -> CGRect { Self.frame(rect, on: monitor, origin: origins[index], topY: height) }
             return PlatformScreen(displayID: ids[index], frame: frame(monitor.bounds), visibleFrame: frame(monitor.workArea),
-                                  backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond)
+                                  backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond,
+                                  maximumPotentialExtendedDynamicRangeColorComponentValue: monitor.color.headroom, colorSpace: monitor.color.space)
         }
     }
 

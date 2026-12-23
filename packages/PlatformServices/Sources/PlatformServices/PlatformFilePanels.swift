@@ -76,7 +76,7 @@ public extension PlatformSavePanelRequest {
             let split: String.Index
             if let matched {
                 split = matched
-            } else if let dot = name.lastIndex(of: "."), dot != name.startIndex, name.index(after: dot) != name.endIndex {
+            } else if let dot = name.unicodeScalars.lastIndex(of: "."), dot != name.startIndex, name.unicodeScalars.index(after: dot) != name.endIndex {
                 split = dot
             } else {
                 split = name.endIndex

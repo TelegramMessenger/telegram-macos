@@ -8,7 +8,7 @@ public enum ImageDecodeRedraw {
         let image: AnyObject
     }
 
-    private final class Scope: NSObject {
+    private final class Scope {
         var drawn: [ObjectIdentifier: Drawn] = [:]
 
         func include(_ scope: Scope) {

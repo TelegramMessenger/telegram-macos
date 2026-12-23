@@ -1,4 +1,3 @@
-import AppKit
 import AVFoundation
 import ColorPalette
 import FeatureNavigation
@@ -168,8 +167,8 @@ private func makeStoryAudioMix(tracks: [AVAssetTrack], volume: Float) -> AVMutab
     return mix
 }
 
-private final class StoryCollageLayerNode: CALayer {
-    let poster = CALayer()
+private final class StoryCollageLayerNode: SimpleLayer {
+    let poster = SimpleLayer()
     var mediaSize = CGSize.zero
     var framing = StoryCollageFraming()
 }
@@ -195,21 +194,20 @@ final class StoryDualInsetLayer: LoomHostedArtwork {
     }
 }
 
-private final class StoryCreationStageLayer: LoomHostedLayer {
-    let layer = CALayer()
+private final class StoryCreationStageLayer: LoomHostedArtwork {
     let dualInset = StoryDualInsetLayer()
     let overlay = LoomHostedArtwork(playsMedia: false)
-    private let previewLayer = CALayer()
+    private let previewLayer = SimpleLayer()
     let playerLayer = AVPlayerLayer()
-    private let animatedPhotoLayer = CALayer()
+    private let animatedPhotoLayer = SimpleLayer()
     private var dualPreviewFrameValue = CGRect.zero
     private var dualPublished: Value = .null
     private var dualMotionSerial = 0
     private var dualPreviewLayer: AVCaptureVideoPreviewLayer?
-    private var dualSwap: (surface: CALayer, outgoing: AVCaptureVideoPreviewLayer)?
+    private var dualSwap: (surface: SimpleLayer, outgoing: AVCaptureVideoPreviewLayer)?
     private(set) var dualCorner = StoryDualCameraCorner.topRight
     var dualDrag: CGPoint?
-    private let collageOverlay = CALayer()
+    private let collageOverlay = SimpleLayer()
     private var collageLayers: [StoryCollageLayerNode] = []
     private var collagePlaybackLayers: [Int: AVPlayerLayer] = [:]
     private var collageLoopers: [AVPlayerLooper] = []
@@ -223,7 +221,7 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
     private var publishedCollageGuides: Value?
     private var collage: StoryPhotoCollage?
     private var collageCount = 0
-    private let notePreview = CALayer()
+    private let notePreview = SimpleLayer()
     private var noteCameraLayer: AVCaptureVideoPreviewLayer?
     private let notePlacement = StoryCreationVideoNote.Placement()
     private var insetSelection: StoryCreationVideoNote.Placement?
@@ -246,6 +244,7 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
     }
 
     init() {
+        super.init(playsMedia: false)
         layer.isGeometryFlipped = true
         layer.masksToBounds = true
 
@@ -271,14 +270,14 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
 
     deinit { resetCollagePlayback() }
 
-    func hosted(in view: NSView?) {
-        if let loom = view as? LoomView {
+    override func hostChanged() {
+        if let loom = attachedHost as? LoomView {
             publishedCollageGuides = nil
             session?.attachHostView(loom)
         }
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if stageSize != size {
             stageSize = size
             layoutSublayers()
@@ -391,7 +390,7 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
     }
 
     private func expandDualCamera(_ incoming: AVCaptureVideoPreviewLayer, over outgoing: AVCaptureVideoPreviewLayer, motion: Value) {
-        let surface = CALayer()
+        let surface = SimpleLayer()
         let viewfinder = bounds
         let radius = layer.cornerRadius
         Platform.current.compositor.begin(animated: false)

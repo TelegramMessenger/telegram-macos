@@ -36,6 +36,14 @@ final class MacPasskeys: NSObject, PlatformPasskeys, ASAuthorizationControllerDe
         controller.performRequests()
     }
 
+    func register(_ request: PlatformPasskeyRegistrationRequest, anchor: PlatformWindow, completion: @escaping (Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void) -> PlatformObservation {
+        guard #available(macOS 12.0, *), let window = anchor as? NSWindow else {
+            completion(.failure(.failed))
+            return PlatformBlockObservation {}
+        }
+        return MacPasskeyRegistration(request, in: window, completion: completion)
+    }
+
     private func finish(_ assertion: PlatformPasskeyAssertion?) {
         let completion = pending?.completion
         pending = nil
@@ -56,5 +64,48 @@ final class MacPasskeys: NSObject, PlatformPasskeys, ASAuthorizationControllerDe
     @available(macOS 12.0, *)
     func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
         pending!.anchor
+    }
+}
+
+@available(macOS 12.0, *)
+private final class MacPasskeyRegistration: NSObject, PlatformObservation, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private let window: NSWindow
+    private var controller: ASAuthorizationController?
+    private var completion: ((Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void)?
+
+    init(_ request: PlatformPasskeyRegistrationRequest, in window: NSWindow, completion: @escaping (Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void) {
+        (self.window, self.completion) = (window, completion)
+        super.init()
+        let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: request.relyingParty)
+        let controller = ASAuthorizationController(authorizationRequests: [provider.createCredentialRegistrationRequest(challenge: request.challenge, name: request.userName, userID: request.userID)])
+        self.controller = controller
+        controller.delegate = self
+        controller.presentationContextProvider = self
+        controller.performRequests()
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor { window }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        guard controller === self.controller else { return }
+        guard let credential = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialRegistration, let attestation = credential.rawAttestationObject else { return finish(.failure(.failed)) }
+        finish(.success(PlatformPasskeyRegistration(credentialID: credential.credentialID, clientDataJSON: credential.rawClientDataJSON, attestation: attestation)))
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        guard controller === self.controller else { return }
+        finish(.failure((error as? ASAuthorizationError)?.code == .canceled ? .cancelled : .failed))
+    }
+
+    private func finish(_ result: Result<PlatformPasskeyRegistration, PlatformPasskeyError>) {
+        let callback = completion
+        (controller, completion) = (nil, nil)
+        callback?(result)
+    }
+
+    func cancel() {
+        let active = controller
+        (controller, completion) = (nil, nil)
+        if #available(macOS 13.0, *) { active?.cancel() }
     }
 }

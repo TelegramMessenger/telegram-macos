@@ -20,6 +20,23 @@ final class WindowsFileIconsTests: XCTestCase {
         XCTAssertTrue(base.iconRequests.isEmpty)
     }
 
+    func testCombiningMarksBelongToTheFileName() {
+        let path = "C:\\\u{301}NUL.txt"
+        XCTAssertNotNil(workspace.iconImage(forFile: path, pixelSize: size))
+        XCTAssertNil(workspace.iconImage(forFile: "C:\\bad.\\\u{301}photo.jpg", pixelSize: size))
+        XCTAssertEqual(shell.paths, [path])
+    }
+
+    func testOnlyReservedDeviceSuffixesBlockIconLookup() {
+        for name in ["COM四.txt", "LPT④.txt", "COM١.txt"] {
+            XCTAssertNotNil(workspace.iconImage(forFile: "C:\\\(name)", pixelSize: size), name)
+        }
+        for name in ["com9.txt", "LPT².txt", "CONIN$", "conout$.txt"] {
+            XCTAssertNil(workspace.iconImage(forFile: "C:\\\(name)", pixelSize: size), name)
+        }
+        XCTAssertEqual(shell.paths, ["C:\\COM四.txt", "C:\\LPT④.txt", "C:\\COM١.txt"])
+    }
+
     func testExtensionLookupAndCache() {
         shell.value = "\"%ProgramFiles%\\A,B\\icons.dll\", -42"
         for ext in [".PdF", "PDF"] {
@@ -44,6 +61,23 @@ final class WindowsFileIconsTests: XCTestCase {
         XCTAssertNil(workspace.iconImage(forFileExtension: "txt", pixelSize: size))
     }
 
+    func testOptionalDotBeforeCombiningMark() {
+        for ext in ["\u{301}PDF", ".\u{301}PDF"] {
+            XCTAssertNotNil(workspace.iconImage(forFileExtension: ext, pixelSize: size))
+        }
+        XCTAssertEqual(shell.extensions, [".\u{301}pdf", ".\u{301}pdf"])
+    }
+
+    func testIconCacheDistinguishesResourcePathSpellings() throws {
+        shell.value = "C:\\icons\\\u{e9}.dll,3"
+        let first = try XCTUnwrap(workspace.iconImage(forFileExtension: "pdf", pixelSize: size))
+        shell.value = "C:\\icons\\e\u{301}.dll,3"
+        let second = try XCTUnwrap(workspace.iconImage(forFileExtension: "pdf", pixelSize: size))
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(workspace.iconImage(forFileExtension: "pdf", pixelSize: size), second)
+        XCTAssertEqual(shell.sources.count, 2)
+    }
+
     func testInvalidInputsNeverReachShell() {
         for ext in ["", ".", "..txt", "a/b", "a\\b", "a:b", "a\0", "a b", String(repeating: "z", count: 256)] {
             XCTAssertNil(workspace.iconImage(forFileExtension: ext, pixelSize: size))
@@ -63,8 +97,47 @@ final class WindowsFileIconsTests: XCTestCase {
         XCTAssertEqual(shell.lists, [.small, .large, .extraLarge, .jumbo])
     }
 
+    #if os(Windows)
+    func testNativeMissingDLLReturnsNoRasters() throws {
+        let transport = try XCTUnwrap(WindowsWorkspace.systemFileIcons())
+        let path = try XCTUnwrap(transport.expandEnvironmentStrings("%SystemRoot%\\System32\\\(UUID().uuidString).dll"))
+        XCTAssertTrue(transport.rasters(for: .resource(path: path, index: 0), list: .large).isEmpty)
+    }
+
+    func testNativeShellIcons() throws {
+        let native = WindowsWorkspace(shell: FakeShellBus(), base: base)
+        let folder = FileManager.default.temporaryDirectory
+        let file = folder.appendingPathComponent(UUID().uuidString + ".txt")
+        try Data().write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        for edge in [16, 32, 48, 256] {
+            let size = CGSize(width: edge, height: edge)
+            for result in [native.iconImage(forFile: file.path, pixelSize: size),
+                           native.iconImage(forFile: folder.path, pixelSize: size),
+                           native.iconImage(forFileExtension: "png", pixelSize: size),
+                           native.iconImage(forFileExtension: "unknownloomtype", pixelSize: size)] {
+                let image = try XCTUnwrap(result)
+                XCTAssertEqual(image.width, edge)
+                let bytes = try XCTUnwrap(image.pixels?.premultipliedRGBA)
+                let alpha = stride(from: 3, to: bytes.count, by: 4).map { bytes[$0] }
+                XCTAssertTrue(alpha.contains(255))
+                XCTAssertTrue(alpha.contains(0))
+            }
+        }
+        XCTAssertTrue(base.iconRequests.isEmpty)
+    }
+    #endif
+
+    func testMissingResourceUsesSystemIcon() {
+        shell.value = "C:\\missing.dll,3"
+        shell.missingResource = true
+        XCTAssertNotNil(workspace.iconImage(forFileExtension: "PDF", pixelSize: size))
+        XCTAssertEqual(shell.items, [.useFileAttributes(".pdf")])
+        XCTAssertEqual(shell.sources, [.resource(path: "C:\\missing.dll", index: 3), .systemIndex(7)])
+    }
+
     func testNoIconTransportDelegatesBothRequests() {
-        let plain = WindowsWorkspace(shell: FakeShellBus(), base: base)
+        let plain = WindowsWorkspace(shell: FakeShellBus(), base: base, fileIcons: nil)
         _ = plain.iconImage(forFile: "file", pixelSize: size)
         _ = plain.iconImage(forFileExtension: ".TXT", pixelSize: size)
         XCTAssertEqual(base.iconRequests, ["file", ".TXT"])
@@ -74,6 +147,7 @@ final class WindowsFileIconsTests: XCTestCase {
 private final class IconShell: WindowsFileIconShell {
     var registration: WindowsIconAssociation? = .registered(progID: "Reader")
     var value: String?
+    var missingResource = false
     var paths: [String] = []
     var items: [WindowsIconItem] = []
     var extensions: [String] = []
@@ -109,6 +183,7 @@ private final class IconShell: WindowsFileIconShell {
     func rasters(for source: WindowsIconSource, list: WindowsIconList) -> [PlatformImage] {
         sources.append(source)
         lists.append(list)
+        if missingResource, case .resource = source { return [] }
         return [16, 32, 48, 256].compactMap { edge in
             let pixels = PlatformPixels(premultipliedRGBA: Data(count: edge * edge * 4))
             return PlatformImage(width: edge, height: edge, pixels: pixels)

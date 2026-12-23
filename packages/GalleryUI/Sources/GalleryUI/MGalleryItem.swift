@@ -207,9 +207,7 @@ public enum GalleryEntry: Comparable {
     }
 }
 
-public func <(lhs: MGalleryItem, rhs: MGalleryItem) -> Bool { lhs.entry < rhs.entry }
-
-public class MGalleryItem: NSObject, Comparable {
+public class MGalleryItem {
     public let image = Promise<GPreviewValue>()
     weak var magnifyPage: GMagnifyView?
     private weak var displayedView: LoomHost?
@@ -268,7 +266,7 @@ public class MGalleryItem: NSObject, Comparable {
     public var disableAnimations = false
     public var modifiedSize: NSSize? = nil
     public var stableId: AnyHashable { entry.stableId }
-    public var identifier: String { entry.identifier + className }
+    public var identifier: String { entry.identifier + "\(type(of: self))" }
     public var sizeValue: NSSize { pagerSize }
     public var minMagnify: CGFloat { 0.25 }
     public var maxMagnify: CGFloat { 8.0 }
@@ -330,7 +328,6 @@ public class MGalleryItem: NSObject, Comparable {
                 self.photoCaption = nil
             }
         }
-        super.init()
 
         var first = true
         let image = combineLatest(self.image.get(), view.get()) |> map { [weak self] value, view in

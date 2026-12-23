@@ -38,7 +38,7 @@ final class AIAgentAvatarStickerLayer: LoomLayerProvider {
         playIfNeeded()
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, self.size != size else { return }
         self.size = size
         layer.cornerRadius = min(size.width, size.height) / 2

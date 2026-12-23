@@ -42,11 +42,6 @@ final class MacImageEncodingTests: XCTestCase {
         let decoded = try XCTUnwrap(NSBitmapImageRep(data: encoded))
         XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [8, 4])
         XCTAssertNil(services.jpegData(NSObject(), quality: 1))
-        let preview = try XCTUnwrap(services.jpegThumbnail(image, maximumPixelSize: 4, quality: 0.75))
-        let small = try XCTUnwrap(NSBitmapImageRep(data: preview))
-        XCTAssertEqual([small.pixelsWide, small.pixelsHigh], [4, 2])
-        XCTAssertNil(services.jpegThumbnail(image, maximumPixelSize: 0, quality: 0.1))
-        XCTAssertNil(services.jpegThumbnail(NSObject(), maximumPixelSize: 4, quality: 0.1))
         XCTAssertEqual(asked, [75, 20])
     }
 

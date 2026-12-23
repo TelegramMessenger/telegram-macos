@@ -1,7 +1,7 @@
 import Foundation
 
 public enum ImageDecodeCacheLookup {
-    private final class Attempt: NSObject {
+    private final class Attempt {
         var missed = false
     }
 

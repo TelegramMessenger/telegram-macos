@@ -50,6 +50,26 @@ final class DesktopInputTests: XCTestCase {
         XCTAssertEqual(combined.platformFlags, [.shift, .option])
     }
 
+    func testGlobalShortcutsNeedAMonitor() {
+        final class Monitor: DesktopShortcutMonitor {
+            var handlers: [(PlatformShortcutEvent) -> Void] = []
+            func monitorShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation? {
+                handlers.append(handler)
+                return PlatformBlockObservation {}
+            }
+        }
+        let plain: PlatformInput = DesktopInput(host: FakeHost())
+        XCTAssertFalse(plain.hasMonitoringPermission)
+        XCTAssertNil(plain.monitorGlobalShortcuts { _ in })
+        let monitor = Monitor()
+        let input: PlatformInput = DesktopInput(host: FakeHost(), shortcuts: monitor)
+        XCTAssertTrue(input.hasMonitoringPermission)
+        var events: [PlatformShortcutEvent] = []
+        XCTAssertNotNil(input.monitorGlobalShortcuts { events.append($0) })
+        monitor.handlers.first?(.interrupted)
+        XCTAssertEqual(events, [.interrupted])
+    }
+
     func testEventNormalizesCoordinatesAndButtonCount() {
         let event = DesktopInputEvent(typeMask: keyDown, location: CGPoint(x: Double.nan, y: -Double.infinity), buttonCount: -3)
         XCTAssertEqual(event.locationInWindow, .zero)
@@ -123,6 +143,21 @@ final class DesktopInputTests: XCTestCase {
         XCTAssertEqual(DesktopInputEvent.mask(for: .otherMouseDragged), 1 << 27)
         XCTAssertEqual(DesktopInputEvent.mask(for: .pressure), 1 << 34)
         XCTAssertEqual(DesktopInputEvent.mask(for: .other), 0)
+    }
+
+    func testMonitorsOfSeveralKindsSeeOnlyThoseKinds() {
+        let input = DesktopInput(host: FakeHost())
+        var local: [PlatformEventKind] = [], global: [PlatformEventKind] = []
+        let monitors = [input.monitorLocal([.keyDown, .scroll]) { local.append($0.kind); return $0 }, input.monitorGlobal([.mouseDown]) { global.append($0.kind) }]
+        for kind in [PlatformEventKind.keyDown, .mouseDown, .scroll, .keyUp] {
+            let event = DesktopInputEvent(typeMask: kind.mask, kind: kind, location: .zero)
+            _ = input.dispatchLocal(event)
+            input.dispatchGlobal(event)
+        }
+        XCTAssertEqual(local, [.keyDown, .scroll])
+        XCTAssertEqual(global, [.mouseDown])
+        XCTAssertNil(input.monitorLocal([]) { $0 })
+        withExtendedLifetime(monitors) {}
     }
 
     func testKeyboardAndIdlePropertiesForwardToHost() {
@@ -300,5 +335,57 @@ final class DesktopInputTests: XCTestCase {
         XCTAssertEqual(input.localMonitorCount, 0)
         XCTAssertEqual(input.globalMonitorCount, 1)
         withExtendedLifetime(global) {}
+    }
+
+    private func event(_ kind: PlatformEventKind, secondsAgo: TimeInterval = 0) -> DesktopInputEvent {
+        DesktopInputEvent(typeMask: DesktopInputEvent.mask(for: kind), kind: kind, timestamp: PlatformClock.now - secondsAgo, location: .zero)
+    }
+
+    func testClicksAndKeysFromHardwareResetTheirIdleTime() {
+        for kind: PlatformEventKind in [.mouseUp, .rightMouseUp, .otherMouseUp, .keyDown] {
+            let input = DesktopInput(host: FakeHost())
+            XCTAssertEqual(input.hardwareClickOrKeyIdleTime, .infinity)
+            _ = input.dispatchLocal(event(kind, secondsAgo: 40), isHardware: true)
+            XCTAssertEqual(input.hardwareClickOrKeyIdleTime, 40, accuracy: 10)
+            _ = input.dispatchLocal(event(kind), isHardware: true)
+            XCTAssertEqual(input.hardwareClickOrKeyIdleTime, 0, accuracy: 10)
+        }
+    }
+
+    func testEventsMadeBySoftwareAreNotHardwareInput() {
+        let input = DesktopInput(host: FakeHost())
+        _ = input.dispatchLocal(event(.mouseUp))
+        _ = input.dispatchLocal(event(.keyDown))
+        input.postEvent(event(.mouseUp), atStart: false)
+        input.dispatchGlobal(event(.mouseUp))
+        XCTAssertEqual(input.hardwareClickOrKeyIdleTime, .infinity)
+    }
+
+    func testMovingAndScrollingAreNotClicks() {
+        let input = DesktopInput(host: FakeHost())
+        for kind: PlatformEventKind in [.mouseMoved, .mouseDown, .mouseDragged, .scroll, .keyUp, .modifiersChanged, .other] {
+            _ = input.dispatchLocal(event(kind), isHardware: true)
+        }
+        XCTAssertEqual(input.hardwareClickOrKeyIdleTime, .infinity)
+    }
+
+    func testOldAndFutureTimestampsDoNotMoveTheClickTime() {
+        let input = DesktopInput(host: FakeHost())
+        _ = input.dispatchLocal(event(.mouseUp, secondsAgo: -1000), isHardware: true)
+        XCTAssertEqual(input.hardwareClickOrKeyIdleTime, 0, accuracy: 10)
+        _ = input.dispatchLocal(event(.mouseUp, secondsAgo: 90), isHardware: true)
+        XCTAssertEqual(input.hardwareClickOrKeyIdleTime, 0, accuracy: 10)
+    }
+
+    func testAMonitorThatConsumesTheClickDoesNotHideIt() {
+        let input = DesktopInput(host: FakeHost())
+        var idle = TimeInterval.infinity
+        let observation = input.monitorLocal(mask: DesktopInputEvent.mask(for: .mouseUp)) { _ in
+            idle = input.hardwareClickOrKeyIdleTime
+            return nil
+        }
+        XCTAssertNil(input.dispatchLocal(event(.mouseUp), isHardware: true))
+        XCTAssertEqual(idle, 0, accuracy: 10)
+        withExtendedLifetime(observation) {}
     }
 }

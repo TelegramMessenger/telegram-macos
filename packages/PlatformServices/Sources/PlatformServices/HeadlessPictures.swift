@@ -274,6 +274,8 @@ final class HeadlessPictures: PlatformPictures {
         }
     }
 
+    func picture(ofNative source: AnyObject) -> PlatformPicture? { nil }
+
     func color(_ color: PlatformColor) -> PlatformPicture {
         Picture(.infinite) { space in
             guard let ink = space.color(color) else { return nil }
@@ -320,7 +322,7 @@ final class HeadlessPictures: PlatformPictures {
 
     func program(_ source: String) -> PlatformPictureProgram? { nil }
 
-    func renderer(managesColor: Bool) -> PlatformPictureRenderer {
+    func renderer(managesColor: Bool, keepsIntermediates: Bool) -> PlatformPictureRenderer {
         PictureRenderer(output: .sRGB, linear: managesColor)
     }
 

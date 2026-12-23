@@ -3,11 +3,17 @@ import argparse
 import filecmp
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+
+from checkout_links import checkout_links, source_paths
+
 MAIN_CATALOG = os.path.join(ROOT, 'Telegram-Mac/Assets.xcassets')
 SHARE_CATALOG = os.path.join(ROOT, 'TelegramShare/Assets.xcassets')
 SHARE_THEME_FILE = os.path.join(ROOT, 'TelegramShare/ShareThemeImages.swift')
@@ -74,8 +80,8 @@ def package_sources():
             for dirpath, dirnames, filenames in os.walk(root):
                 for filename in filenames:
                     if filename.endswith('.swift') and filename not in SKIP_FILES:
-                        result.append(os.path.join(dirpath, filename))
-    return sorted(result)
+                        result.append(Path(dirpath, filename))
+    return sorted(source_paths(result, checkout_links(ROOT, include_submodules=True)))
 
 
 def read(path):
@@ -358,4 +364,7 @@ sub = parser.add_subparsers(dest='command', required=True)
 sub.add_parser('sync').set_defaults(func=sync)
 sub.add_parser('check').set_defaults(func=check)
 arguments = parser.parse_args()
-arguments.func(arguments)
+try:
+    arguments.func(arguments)
+except ValueError as error:
+    sys.exit(str(error))

@@ -33,15 +33,12 @@ public func settingsBuiltinWallpaperImage(account _: Account, scale: CGFloat = S
     }
 }
 
-func drawSettingsBuiltinWallpaperImage(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
-    arguments.bitmap(scale: scale) { context in
+func drawSettingsBuiltinWallpaperImage(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
+    arguments.picture(scale: scale) { drawing in
         guard let image = data.fullSizeData.flatMap({ isolatedDrawSvgImageNano($0, arguments.drawingSize) }) else { return }
         let rect = arguments.centered(snappedToBoundingSize(image.size.aspectFilled(arguments.boundingSize), arguments), scale: scale)
-        context.draw(patternGradient([0xdbddbb, 0x6ba587, 0xd5d88d, 0x88b884].map { PlatformColor(argb: $0) }, arguments), in: rect)
-        context.interpolationQuality = .medium
-        context.setBlendMode(.softLight)
-        context.setAlpha(0.25)
-        context.draw(image, in: rect)
+        drawing.draw(patternGradient([0xdbddbb, 0x6ba587, 0xd5d88d, 0x88b884].map { PlatformColor(argb: $0) }, arguments), in: rect)
+        drawing.draw(image, in: rect, quality: .medium, blend: .softLight, opacity: 0.25)
     }
 }
 
@@ -156,7 +153,7 @@ public func crossplatformPreview(accountContext: any AccountContextProtocol, pal
     return signal |> map { wallpaper in
         return ImageDataTransformation(data: ImageRenderData(nil, nil, false), execute: { arguments, data in
             let preview = MediaRenderHooks.shared.themePreview(palette, wallpaper, generateBackgroundMode(wallpaper, palette: palette, maxSize: WallpaperDimensions.aspectFilled(NSMakeSize(600, 600)), emoticonThemes: accountEmoticonThemes(for: accountContext)))
-            return arguments.bitmap(scale: scale) { $0.draw(preview, in: arguments.drawingRect) }
+            return arguments.picture(scale: scale) { $0.draw(preview, in: arguments.drawingRect) }
         })
     }
 }
@@ -167,10 +164,11 @@ public func wallpaperPreview(accountContext: any AccountContextProtocol, palette
     return signal |> map { wallpaper in
         return ImageDataTransformation(data: ImageRenderData(nil, nil, false), execute: { arguments, data in
             let preview = generateBackgroundMode(wallpaper, palette: palette, maxSize: WallpaperDimensions.aspectFilled(arguments.boundingSize), emoticonThemes: accountEmoticonThemes(for: accountContext))
-            return arguments.bitmap(scale: scale) { context in
-                context.translateBy(x: 0, y: arguments.drawingSize.height)
-                context.scaleBy(x: 1, y: -1)
-                MediaRenderHooks.shared.drawBackground(preview, palette, true, arguments.drawingRect, context)
+            let image = themeBackgroundImage(arguments.drawingSize, scale: scale, palette: palette, bubbled: true, background: preview)
+            return arguments.picture(scale: scale) { drawing in
+                guard let image else { return }
+                drawing.mirror(vertically: true)
+                drawing.draw(image, in: arguments.drawingRect, quality: .none)
             }
         })
     }
@@ -354,41 +352,29 @@ func chatWallpaperInternal(_ signal: Signal<ImageRenderData, NoError>, prominent
                 fatalError()
             }
             let bounds = arguments.drawingRect
-            return arguments.bitmap(scale: scale) { context in
+            return arguments.picture(scale: scale) { drawing in
                 if !drawPatternOnly {
                     if palette.isDark, let image {
                         let rect = bounds.focus(image.size.aspectFilled(bounds.size))
-                        context.setFillColor(PlatformColor.black.cgColor)
-                        context.fill(rect)
-                        context.clip(to: rect, mask: image)
-                        context.clear(rect)
-                        context.setFillColor(PlatformColor.black.withAlphaComponent(0.7).cgColor)
-                        context.fill(rect)
+                        drawing.fill(rect)
+                        drawing.clip(to: rect, mask: image)
+                        drawing.clear(rect)
+                        drawing.fill(rect, PlatformColor.black.withAlphaComponent(0.7).cgColor)
                     }
                     if colors.count > 2 {
-                        context.saveGState()
-                        context.translateBy(x: 0, y: bounds.height)
-                        context.scaleBy(x: 1, y: -1)
-                        context.draw(patternGradient(colors, arguments), in: bounds)
-                        context.restoreGState()
-                    } else if colors.count == 2, let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors.map(\.cgColor) as CFArray, locations: nil) {
-                        context.saveGState()
-                        context.translateBy(x: bounds.midX, y: bounds.midY)
-                        context.rotate(by: CGFloat(rotation ?? 0) * CGFloat.pi / -180)
-                        context.translateBy(x: -bounds.midX, y: -bounds.midY)
-                        context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: bounds.height), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-                        context.restoreGState()
+                        drawing.isolated {
+                            $0.mirror(vertically: true, about: CGPoint(x: bounds.midX, y: bounds.midY))
+                            $0.draw(patternGradient(colors, arguments), in: bounds)
+                        }
+                    } else if colors.count == 2 {
+                        drawing.fillGradient(colors.map(\.cgColor), in: bounds, degrees: CGFloat(rotation ?? 0))
                     } else if let color = colors.first {
-                        context.setFillColor(color.cgColor)
-                        context.fill(bounds)
+                        drawing.fill(bounds, color.cgColor)
                     }
                 }
                 if let image, !palette.isDark {
-                    if !drawPatternOnly {
-                        context.setBlendMode(.softLight)
-                        context.setAlpha(intensity)
-                    }
-                    context.draw(image, in: arguments.centered(snappedToBoundingSize(arguments.imageSize, arguments), scale: scale))
+                    let rect = arguments.centered(snappedToBoundingSize(arguments.imageSize, arguments), scale: scale)
+                    if drawPatternOnly { drawing.draw(image, in: rect) } else { drawing.draw(image, in: rect, blend: .softLight, opacity: intensity) }
                 }
             }
         })

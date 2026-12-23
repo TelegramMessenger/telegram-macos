@@ -6,7 +6,7 @@ import XCTest
 
 final class ClientFormattingTests: XCTestCase {
     func testParsesInlineAndFencedMarkdownAndLeavesPlainSyntaxAlone() {
-        let parsed = ClientFormatting.parse("**Sunday** at __eight__ ~~never~~ ||secret|| `code`")
+        let parsed = Updated_ChatTextInputState(string: "**Sunday** at __eight__ ~~never~~ ||secret|| `code`").formatted
         XCTAssertEqual(parsed.text, "Sunday at eight never secret code")
         XCTAssertEqual(parsed.entities, [
             MessageTextEntity(range: 0 ..< 6, type: .Bold),
@@ -16,26 +16,26 @@ final class ClientFormattingTests: XCTestCase {
             MessageTextEntity(range: 29 ..< 33, type: .Code),
         ])
 
-        let fenced = ClientFormatting.parse("```swift\nlet x = 1\n```")
-        XCTAssertEqual(fenced.text, "let x = 1\n")
-        XCTAssertEqual(fenced.entities, [MessageTextEntity(range: 0 ..< 10, type: .Pre(language: "swift"))])
+        let fenced = Updated_ChatTextInputState(string: "```swift\nlet x = 1\n```").formatted
+        XCTAssertEqual(fenced.text, "let x = 1")
+        XCTAssertEqual(fenced.entities, [MessageTextEntity(range: 0 ..< 9, type: .Pre(language: "swift"))])
 
-        let untouched = ClientFormatting.parse("snake__case__name and 2 ** 3")
+        let untouched = Updated_ChatTextInputState(string: "snake__case__name and 2 ** 3").formatted
         XCTAssertEqual(untouched.text, "snake__case__name and 2 ** 3")
         XCTAssertEqual(untouched.entities, [])
     }
 
-    func testPreservesAndShiftsCarriedEntitiesWhenEditingWithMarkdown() {
-        let original = "Hello world!"
-        let existing = [MessageTextEntity(range: 6 ..< 11, type: .Underline)]
-        let edited = "**Hello** world!"
-        let carried = ClientMain.carried(existing, from: original, to: edited)
-        let formatted = ClientFormatting.parse(edited, existing: carried)
-        XCTAssertEqual(formatted.text, "Hello world!")
-        XCTAssertEqual(formatted.entities, [
+    func testMarkdownKeepsTheFormattingAroundIt() {
+        let input = Updated_ChatTextInputState(string: "**Hello** world!", attributes: [.underline(10 ..< 15)])
+        XCTAssertEqual(input.formatted, ClientFormattedText(text: "Hello world!", entities: [
             MessageTextEntity(range: 0 ..< 5, type: .Bold),
             MessageTextEntity(range: 6 ..< 11, type: .Underline),
-        ])
+        ]))
+    }
+
+    func testSpacesAroundTheMessageMoveItsFormatting() {
+        let input = Updated_ChatTextInputState(string: " \n bold\n", attributes: [.bold(3 ..< 7)])
+        XCTAssertEqual(input.formatted, ClientFormattedText(text: "bold", entities: [MessageTextEntity(range: 0 ..< 4, type: .Bold)]))
     }
 
     func testSplitsLongMessageAtParagraphLineSpaceAndNeverInsideEmoji() {

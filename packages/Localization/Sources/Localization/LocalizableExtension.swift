@@ -429,14 +429,7 @@ private func resolveFormat(
         return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
     }
 
-    var resolvedCount: Int?
-    for arg in args {
-        if let count = arg as? Int {
-            resolvedCount = count
-            break
-        }
-    }
-    guard let count = resolvedCount else {
+    guard let count = args.lazy.compactMap({ $0 as? Int }).first else {
         return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
     }
 
@@ -447,7 +440,8 @@ private func resolveFormat(
     let isTranslated = primary.table[languageKey, languageHash]?.isEmpty == false || secondary?.table[languageKey, languageHash]?.isEmpty == false
     let pluralizationHash = isTranslated ? pluralizationHash : englishPluralizationHash
     let pluralForm = presentationStringsPluralizationForm(pluralizationHash, count32)
-    if pluralForm == .other {
+    let hasEmptySingular = !isTranslated && languageForm == .one && (primary.table[languageKey, languageHash] ?? secondary?.table[languageKey, languageHash]) != nil && [primary, secondary].contains { $0?.table[key, asciiHash]?.isEmpty == false }
+    if pluralForm == .other || (pluralForm == .one && hasEmptySingular) {
         return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
     }
     if count32 == 0, let value = _LocalizedStringFor(

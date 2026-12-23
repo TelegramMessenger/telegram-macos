@@ -8,121 +8,6 @@ import ColorPalette
 private let alphanumericCharacters = CharacterSet.alphanumerics
 
 
-public final class TextInputTextUrlAttribute: NSObject {
-    public let url: String
-    
-    public init(url: String) {
-        self.url = url
-        
-        super.init()
-    }
-    
-    override public var hash: Int { url.hashValue }
-
-    override public func isEqual(_ object: Any?) -> Bool {
-        guard let other = object as? TextInputTextUrlAttribute else { return false }
-        return url.utf8.elementsEqual(other.url.utf8)
-    }
-}
-
-final class TextInputTextDateAttribute: NSObject {
-    let date: Int32
-    init(date: Int32) {
-        self.date = date
-        super.init()
-    }
-    override func isEqual(_ object: Any?) -> Bool {
-        if let other = object as? TextInputTextDateAttribute {
-            return self.date == other.date
-        }
-        return false
-    }
-}
-
-public final class TextInputTextQuoteAttribute: NSObject {
-    public let collapsed: Bool
-    public let pasted: Bool
-    public init(collapsed: Bool, pasted: Bool = false) {
-        self.collapsed = collapsed
-        self.pasted = pasted
-        super.init()
-    }
-    
-    override public func isEqual(_ object: Any?) -> Bool {
-        if let other = object as? TextInputTextQuoteAttribute {
-            return self === other
-        } else {
-            return false
-        }
-    }
-}
-
-public final class TextInputTextCustomEmojiAttribute: NSObject, Codable {
-    private enum CodingKeys: String, CodingKey {
-        case collectionId
-        case fileId
-        case file
-        case emoji
-    }
-    
-    public let collectionId: ItemCollectionId?
-    public let fileId: Int64
-    public let file: TelegramMediaFile?
-    public let emoji: String
-    public let color: PlatformColor?
-    
-    public init(collectionId: ItemCollectionId? = nil, fileId: Int64, file: TelegramMediaFile?, emoji: String, color: PlatformColor? = nil) {
-        self.collectionId = collectionId
-        self.fileId = fileId
-        self.file = file
-        self.emoji = emoji
-        self.color = color
-        
-        super.init()
-    }
-    
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.collectionId = try container.decodeIfPresent(ItemCollectionId.self, forKey: .collectionId)
-        self.fileId = try container.decode(Int64.self, forKey: .fileId)
-        self.file = try container.decodeIfPresent(TelegramMediaFile.self, forKey: .file)
-        self.emoji = try container.decode(String.self, forKey: .emoji)
-        self.color = nil
-    }
-    
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(self.collectionId, forKey: .collectionId)
-        try container.encode(self.fileId, forKey: .fileId)
-        try container.encodeIfPresent(self.file, forKey: .file)
-        try container.encodeIfPresent(self.emoji, forKey: .emoji)
-
-    }
-    
-    public func hasSameRendering(as other: TextInputTextCustomEmojiAttribute) -> Bool {
-        fileId == other.fileId && file == other.file && emoji == other.emoji && color == other.color
-    }
-
-    override public func isEqual(_ object: Any?) -> Bool {
-        if let other = object as? TextInputTextCustomEmojiAttribute {
-            return self === other
-        } else {
-            return false
-        }
-    }
-    public override func isEqual(to object: Any?) -> Bool {
-        if let other = object as? TextInputTextCustomEmojiAttribute {
-            return self.fileId == other.fileId && self.file?.fileId == other.file?.fileId
-        } else {
-            return false
-        }
-    }
-}
-
-public protocol EmbeddedCustomEmojiAttributeValue {
-    var customEmojiAttribute: TextInputTextCustomEmojiAttribute? { get }
-}
-
 extension Updated_ChatTextInputState {
     public init(storage: NSAttributedString, selectionRange: Range<Int>? = nil) {
         self.init(string: storage.string, attributes: chatTextAttributes(from: storage), selectionRange: selectionRange)
@@ -229,25 +114,6 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
     return result
 }
 
-public final class ChatTextInputTextMentionAttribute: NSObject {
-    public let peerId: PeerId
-    
-    public init(peerId: PeerId) {
-        self.peerId = peerId
-        
-        super.init()
-    }
-    
-    override public func isEqual(_ object: Any?) -> Bool {
-        if let other = object as? ChatTextInputTextMentionAttribute {
-            return self.peerId == other.peerId
-        } else {
-            return false
-        }
-    }
-}
-
-
 private func textMentionRangesEqual(_ lhs: [(NSRange, ChatTextInputTextMentionAttribute)], _ rhs: [(NSRange, ChatTextInputTextMentionAttribute)]) -> Bool {
     if lhs.count != rhs.count {
         return false
@@ -262,13 +128,17 @@ private func textMentionRangesEqual(_ lhs: [(NSRange, ChatTextInputTextMentionAt
 
 private func refreshTextMentions(text: NSString, attributedText: NSMutableAttributedString, fullRange: NSRange) {
     var textMentionRanges: [(NSRange, ChatTextInputTextMentionAttribute)] = []
+    var initialTextMentionRanges = textMentionRanges
     attributedText.enumerateAttribute(TextInputAttributes.textMention, in: fullRange, options: [], using: { value, range, _ in
-        if let value = value as? ChatTextInputTextMentionAttribute {
+        guard let value = value as? ChatTextInputTextMentionAttribute else { return }
+        initialTextMentionRanges.append((range, value))
+        if let last = textMentionRanges.last, last.1.peerId == value.peerId, last.0.upperBound == range.lowerBound {
+            textMentionRanges[textMentionRanges.count - 1].0.length += range.length
+        } else {
             textMentionRanges.append((range, value))
         }
     })
     guard !textMentionRanges.isEmpty else { return }
-    let initialTextMentionRanges = textMentionRanges
     
     for i in 0 ..< textMentionRanges.count {
         let range = textMentionRanges[i].0

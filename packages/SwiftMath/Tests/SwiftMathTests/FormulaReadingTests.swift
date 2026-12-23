@@ -97,6 +97,11 @@ final class FormulaReadingTests: XCTestCase {
     }
 
     func testCommonNamesAreDrawn() throws {
+        XCTAssertEqual(try line("a\\&b"), "𝑎&𝑏")
+        XCTAssertEqual(try line("\\text{R\\&D}"), "R&D")
+        XCTAssertEqual(try line("\\begin{matrix}\\&&2\\end{matrix}"), "&2")
+        XCTAssertEqual(try line("\\therefore 1\\because 2"), "∴1∵2")
+        try check("a\\:b", drawnAs: "a\\>b")
         try check("1,\\dots,2", drawnAs: "1,\\ldots,2")
         try check("1+\\dotsb+2", drawnAs: "1+\\cdots+2")
         XCTAssertEqual(try line("\\lvert 1\\rvert"), "|1|")

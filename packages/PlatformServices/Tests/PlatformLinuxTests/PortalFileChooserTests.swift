@@ -4,10 +4,11 @@ import PlatformServices
 import XCTest
 
 final class PortalFileChooserTests: XCTestCase {
+    private func suggestion(_ name: String, _ types: [String]? = nil) -> PortalOption? {
+        save(PlatformSavePanelRequest(nameFieldStringValue: name, allowedFileExtensions: types), "t").options["current_name"]
+    }
+
     func testSaveNameMatchesFilterAndFitsLinuxFileComponent() throws {
-        func suggestion(_ name: String, _ types: [String]? = nil) -> PortalOption? {
-            save(PlatformSavePanelRequest(nameFieldStringValue: name, allowedFileExtensions: types), "t").options["current_name"]
-        }
         XCTAssertEqual(suggestion("report.É", ["é"]), .string("report.É.é"))
         guard case let .string(decomposed) = suggestion("report.e\u{301}", ["é"]) else { return XCTFail() }
         XCTAssertEqual(Array(decomposed.utf8), Array("report.e\u{301}.é".utf8))
@@ -17,13 +18,17 @@ final class PortalFileChooserTests: XCTestCase {
         let archive = String(repeating: "a", count: 248)
         XCTAssertEqual(suggestion(archive + "long.Tar.GZ", ["gz", "tar.gz"]), .string(archive + ".Tar.GZ"))
         XCTAssertNil(suggestion("a." + String(repeating: "x", count: 254)))
+        XCTAssertEqual(suggestion("report/\u{301}01.txt"), .string("report_\u{301}01.txt"))
         #if os(Linux)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
-        guard case let .string(name) = suggestion(stem + "猫猫.png") else { return XCTFail() }
-        try Data([1]).write(to: directory.appendingPathComponent(name))
-        XCTAssertEqual(name, stem + ".png")
+        for (option, expected) in [(suggestion(stem + "猫猫.png"), stem + ".png"),
+                                   (suggestion("report/\u{301}01.txt", ["txt"]), "report_\u{301}01.txt")] {
+            guard case let .string(name) = option else { return XCTFail() }
+            XCTAssertEqual(Array(name.utf8), Array(expected.utf8))
+            try Data([1]).write(to: directory.appendingPathComponent(name))
+        }
         #endif
     }
 
@@ -149,8 +154,7 @@ final class PortalFileChooserTests: XCTestCase {
         let request = open(PlatformOpenPanelRequest(message: "Pick\0file", prompt: "Use\0_it"), "open")
         XCTAssertEqual(request.title, "")
         XCTAssertNil(request.options["accept_label"])
-        let suggested = save(PlatformSavePanelRequest(nameFieldStringValue: "été\0a/b.TXT", allowedFileExtensions: ["txt"]), "save")
-        XCTAssertEqual(suggested.options["current_name"], .string("été_a_b.TXT"))
+        XCTAssertEqual(suggestion("été\0a/b.TXT", ["txt"]), .string("été_a_b.TXT"))
     }
 
     func testLabelsAndSuggestedNames() {
@@ -160,40 +164,34 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertNil(labelled.options["current_folder"])
         let names = ["theme": "theme.tgskin", "theme.TGSKIN": "theme.TGSKIN", "a/b": "a_b.tgskin"]
         for (suggested, expected) in names {
-            let request = save(PlatformSavePanelRequest(nameFieldStringValue: suggested, allowedFileExtensions: ["tgskin"]), "t")
-            XCTAssertEqual(request.options["current_name"], .string(expected))
+            XCTAssertEqual(suggestion(suggested, ["tgskin"]), .string(expected))
         }
-        XCTAssertNil(save(PlatformSavePanelRequest(allowedFileExtensions: ["tgskin"]), "t").options["current_name"])
+        XCTAssertNil(suggestion("", ["tgskin"]))
+        XCTAssertNil(suggestion("."))
+        XCTAssertNil(suggestion(".."))
+        XCTAssertEqual(suggestion(".profile"), .string(".profile"))
     }
 
     func testADisguisedNameShowsItsRealExtension() {
-        for (received, extensions, expected) in [("photo_\u{202E}gnp.js", nil, "photo__gnp.js"), ("photo\u{202E}gnp", ["sh"], "photo_gnp.sh")] as [(String, [String]?, String)] {
-            let request = save(PlatformSavePanelRequest(nameFieldStringValue: received, allowedFileExtensions: extensions), "t")
-            XCTAssertEqual(request.options["current_name"], .string(expected))
-        }
+        XCTAssertEqual(suggestion("photo_\u{202E}gnp.js"), .string("photo__gnp.js"))
+        XCTAssertEqual(suggestion("photo\u{202E}gnp", ["sh"]), .string("photo_gnp.sh"))
     }
 
     func testSaveNameReplacesBidiControlsAndPreservesRtlText() {
-        let disguised = save(PlatformSavePanelRequest(nameFieldStringValue: "photo_\u{202E}gnp.js"), "t")
-        XCTAssertEqual(disguised.options["current_name"], .string("photo__gnp.js"))
-
         let bidiScalars: [Unicode.Scalar] = [
             "\u{061C}", "\u{200E}", "\u{200F}",
             "\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}",
             "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
         ]
         for scalar in bidiScalars {
-            let request = save(PlatformSavePanelRequest(nameFieldStringValue: "photo_\(scalar)gnp.js"), "t")
-            XCTAssertEqual(request.options["current_name"], .string("photo__gnp.js"))
+            XCTAssertEqual(suggestion("photo_\(scalar)gnp.js"), .string("photo__gnp.js"))
         }
 
         for unchanged in ["تقرير.pdf", "מסמך.pdf", "می\u{200C}خواهم.txt", "👨‍👩‍👧‍👦.png"] {
-            let request = save(PlatformSavePanelRequest(nameFieldStringValue: unchanged), "t")
-            XCTAssertEqual(request.options["current_name"], .string(unchanged))
+            XCTAssertEqual(suggestion(unchanged), .string(unchanged))
         }
 
-        let withExtension = save(PlatformSavePanelRequest(nameFieldStringValue: "photo.png\u{202E}", allowedFileExtensions: ["png"]), "t")
-        XCTAssertEqual(withExtension.options["current_name"], .string("photo.png_.png"))
+        XCTAssertEqual(suggestion("photo.png\u{202E}", ["png"]), .string("photo.png_.png"))
 
         let badExtension = save(PlatformSavePanelRequest(nameFieldStringValue: "photo", allowedFileExtensions: ["\u{202E}gnp"]), "t")
         XCTAssertEqual(badExtension.options["current_name"], .string("photo"))

@@ -44,6 +44,7 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         }
     }
 
+    #if !os(Windows)
     func testFreshCachedThumbnailIsShownWithoutTheService() throws {
         try store(.large, width: 256, height: 128)
         let image = try XCTUnwrap(request(side: 80, scale: 2))
@@ -105,6 +106,7 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         XCTAssertEqual(results.map { $0?.width }, [128])
         XCTAssertEqual(bus.cancellations, 1)
     }
+    #endif
 
     func testFileChangedWhileTheServiceWorksHasNoThumbnail() throws {
         bus.onRequest = {

@@ -71,3 +71,16 @@ public enum ImageDecodeLimits {
         return !overflow && byteCount <= maximumOutputBytes && byteCount == expected
     }
 }
+
+extension ImageDecodeLimits {
+    public static func validReplyPayload(byteCount: Int, hasSurface: Bool) -> Bool {
+        (0 ... maximumOutputBytes).contains(byteCount) && (!hasSurface || byteCount == 0)
+    }
+
+    public static func validSurface(width: Int, height: Int, pixelFormat: UInt32, bytesPerElement: Int,
+                                    planeCount: Int, rowBytes: Int, allocationSize: Int) -> Bool {
+        guard validOutput(width: width, height: height), pixelFormat == 0x42475241, bytesPerElement == 4, planeCount == 0,
+              rowBytes >= width * 4, rowBytes <= width * 4 + 4096, rowBytes % 4 == 0 else { return false }
+        return allocationSize >= rowBytes * height && allocationSize <= maximumOutputBytes
+    }
+}

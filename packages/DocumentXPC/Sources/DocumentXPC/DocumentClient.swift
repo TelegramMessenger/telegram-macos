@@ -191,8 +191,8 @@ public final class DocumentClient {
     }
 
     @discardableResult
-    func parseNative<Value>(data: Data, kind: DocumentNativeKind, image: CGImage? = nil, decode: @escaping (Data) -> Value?, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
-        submit(.native(kind), data: data, image: image, to: document, decode: { reply in
+    func parseNative<Value>(data: Data, kind: DocumentNativeKind, decode: @escaping (Data) -> Value?, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
+        submit(.native(kind), data: data, to: document, decode: { reply in
             reply.copyBulk().flatMap(decode).map(Reply.value) ?? .malformed
         }, completion: completion)
     }

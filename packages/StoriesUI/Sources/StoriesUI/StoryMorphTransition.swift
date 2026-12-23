@@ -175,7 +175,7 @@ final class StoryMorphTransition {
     private(set) var phase: Phase
     let host: LoomPresentationHost
     let bubble: View
-    let snapshotLayer: CALayer
+    let snapshotLayer = SimpleLayer()
     let snapshotHost: LoomPresentationHost
     let content: NSView
     private let contentSize: CGSize
@@ -207,11 +207,9 @@ final class StoryMorphTransition {
         self.snapshotHost = LoomPresentationHost(frame: .zero)
         self.snapshotHost.autoresizesSubviews = false
         self.snapshotHost.layer?.masksToBounds = false
-        self.snapshotLayer = CALayer()
         self.snapshotLayer.anchorPoint = .zero
         self.snapshotLayer.contentsGravity = .resize
         self.snapshotLayer.masksToBounds = true
-        self.snapshotLayer.disableActions()
         self.fades = .opening(hasSnapshot: false)
     }
 
@@ -453,8 +451,8 @@ final class StoryMorphTransition {
 
     private func startAnimations(timeline: StoryMorphTimeline, generation: Int) {
         let duration = timeline.plan.duration
-        func anchor(_ layer: CALayer?) -> Value {
-            let p = layer?.anchorPoint ?? .zero
+        func anchor(_ layer: LoomHostLayer?) -> Value {
+            let p = layer?.appKitLayer?.anchorPoint ?? .zero
             return [.double(p.x), .double(p.y)]
         }
         self.startTime = ProcessInfo.processInfo.systemUptime
@@ -463,8 +461,8 @@ final class StoryMorphTransition {
             .double(self.fadedView.map { StoryMorphHold.originalAlpha(of: $0) } ?? 1))
 
         withoutLayerActions {
-            func play(_ name: String, on layer: CALayer?, completion: (() -> Void)? = nil) {
-                guard let layer, let track = motion[name] else { return }
+            func play(_ name: String, on layer: LoomHostLayer?, completion: (() -> Void)? = nil) {
+                guard let layer = layer?.appKitLayer, let track = motion[name] else { return }
                 LoomHostedKeyframes.run(track, on: layer, key: "storyMorph", completion: completion)
             }
             play("bubble", on: self.bubble.layer) { [weak self] in self?.complete(generation: generation) }
@@ -487,17 +485,17 @@ final class StoryMorphTransition {
         })
     }
 
-    private var animatedChrome: [Weak<CALayer>] = []
+    private var animatedChrome: [Weak<AnyObject>] = []
 
     func syncChrome(_ views: [NSView]) {
         self.syncChrome(layers: views.filter(self.chrome).compactMap { $0.layer })
     }
 
-    func syncChrome(layers: [CALayer]) {
+    func syncChrome(layers: [LoomHostLayer]) {
         guard self.pendingStart == nil, self.phase == .opening || self.phase == .closing, let timeline = self.timeline, timeline.plan.duration > 0, timeline.samples.count > 1 else {
             return
         }
-        let fresh = layers.filter { layer in
+        let fresh = layers.compactMap(\.appKitLayer).filter { layer in
             !self.animatedChrome.contains { $0.value === layer }
         }
         for layer in fresh {
@@ -508,10 +506,10 @@ final class StoryMorphTransition {
     }
 
     private func removeAnimations() {
-        let layers: [CALayer?] = [self.bubble.layer, self.content.layer, self.snapshotLayer, self.fadedView?.layer] + self.animatedChrome.map { $0.value }
+        let layers: [LoomHostLayer?] = [self.bubble.layer, self.content.layer, self.snapshotLayer, self.fadedView?.layer] + self.animatedChrome.map { $0.value as? LoomHostLayer }
         for layer in layers {
             for key in StoryMorphTransition.animationKeys {
-                layer?.removeAnimation(forKey: key)
+                layer?.appKitLayer?.removeAnimation(forKey: key)
             }
         }
     }

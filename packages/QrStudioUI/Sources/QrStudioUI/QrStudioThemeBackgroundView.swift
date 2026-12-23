@@ -198,31 +198,21 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         let size = self.size
         guard size.width > 0.0, size.height > 0.0, scale > 0.0 else { return nil }
         let width = max(1, Int(ceil(size.width * scale))), height = max(1, Int(ceil(size.height * scale)))
-        return qrStudioBitmapImage(width: width, height: height, opaque: true) { context in
-            context.scaleBy(x: CGFloat(width) / size.width, y: CGFloat(height) / size.height)
-            context.interpolationQuality = .high
-            let bounds = CGRect(origin: .zero, size: size)
-            context.setFillColor(self.contentLayer.backgroundColor ?? self.baseColor.cgColor)
-            context.fill(bounds)
-            if self.gradientColors.count > 2 {
-                context.draw(self.gradientPreview(side: 64.0), in: bounds)
-            } else if !self.gradientColors.isEmpty, let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: self.gradientEndpoints as CFArray, locations: nil) {
-                context.saveGState()
-                context.clip(to: bounds)
-                context.translateBy(x: size.width / 2.0, y: size.height / 2.0)
-                context.rotate(by: CGFloat(self.gradientRotation ?? 0) * CGFloat.pi / -180.0)
-                context.translateBy(x: -size.width / 2.0, y: -size.height / 2.0)
-                context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0.0, y: size.height), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-                context.restoreGState()
-            }
-            if case let .background(image, intensity, _, _) = self.mode, let pattern = image.cgImage {
-                context.clip(to: bounds)
-                context.setBlendMode(self.shouldTile ? .softLight : .normal)
-                context.setAlpha(self.shouldTile ? CGFloat(abs(intensity ?? 50)) / 100.0 : 1.0)
-                for rect in self.patternRects(imageSize: image.size) {
-                    context.draw(pattern, in: CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height))
-                }
+        var drawing = qrStudioDrawing(width: width, height: height, isOpaque: true)
+        drawing.transform = CGAffineTransform(scaleX: CGFloat(width) / size.width, y: CGFloat(height) / size.height)
+        let bounds = CGRect(origin: .zero, size: size)
+        drawing.fill(bounds, self.contentLayer.backgroundColor ?? self.baseColor.cgColor)
+        if self.gradientColors.count > 2 {
+            drawing.draw(self.gradientPreview(side: 64.0), in: bounds, quality: .high)
+        } else if !self.gradientColors.isEmpty {
+            drawing.fillGradient(self.gradientEndpoints, in: bounds, degrees: CGFloat(self.gradientRotation ?? 0))
+        }
+        if case let .background(image, intensity, _, _) = self.mode, let pattern = image.cgImage {
+            for rect in self.patternRects(imageSize: image.size) {
+                drawing.draw(pattern, in: CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height), quality: .high,
+                             blend: self.shouldTile ? .softLight : .normal, opacity: self.shouldTile ? CGFloat(abs(intensity ?? 50)) / 100.0 : 1.0)
             }
         }
+        return drawing.image()
     }
 }

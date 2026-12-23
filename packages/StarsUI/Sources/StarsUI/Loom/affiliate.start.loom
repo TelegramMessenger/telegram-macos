@@ -89,7 +89,7 @@ FormPage(ready: data.ready, sections: [
     slot section(s) {
         if s.id == "intro" {
             VStack(spacing: 10) {
-                Media("affiliate:coin").frame(height: 90).fillWidth().accessibility(role: "none")
+                ZStack { Media("scene:affiliateCoin").value(1).playback(["interactive": true, "replay": 5, "canvasScale": 2]).frame(height: 150).fillWidth().margin(v: -30) }.frame(height: 90).fillWidth().accessibility(role: "none")
                 VStack(spacing: 10) {
                     Label(text: l10n("AffiliateSetup.TitleNew"), role: .heading).textAlign(.center)
                     Label(text: l10n("AffiliateSetup.Header.Info")).textAlign(.center)

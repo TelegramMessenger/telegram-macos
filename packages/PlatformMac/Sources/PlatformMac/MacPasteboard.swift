@@ -94,17 +94,6 @@ extension PlatformPasteboardItem {
     }
 }
 
-public extension PlatformPasteboard {
-    @discardableResult func write(fileURL: URL, image: NSImage) -> Bool {
-        if let board = (self as? MacPasteboard)?.pasteboard {
-            board.clearContents()
-            return board.writeObjects([fileURL as NSURL, image])
-        }
-        let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        return write(fileURLs: [fileURL], images: bitmap.map { [PlatformImage($0)] } ?? [])
-    }
-}
-
 public extension NSPasteboard {
     var platformPasteboard: PlatformPasteboard { MacPasteboard(self) }
 }

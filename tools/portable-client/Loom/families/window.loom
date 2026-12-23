@@ -24,18 +24,6 @@ component SettingsSectionRowFrame(selected = false) {
         .hoverColor(selected ? "accent" : "track").pressColor(selected ? "accent" : "highlight")
 }
 
-component SettingsRootList() {
-    VStack(spacing: 0) { slot rows(true, false) {} }.padding(h: 12).padding(bottom: 72).fillWidth()
-}
-
-component SettingsGiftGlyph(mask, market = false, sendGiftColor = nil, giftMarketColors = nil) {
-    let tint = market ? (giftMarketColors != nil ? giftMarketColors[0] : "#01B9C3") : (sendGiftColor ?? "#FE5D0A")
-    ZStack {
-        Rect().fill(.white).frame(width: 18, height: 18)
-        Icon(name: mask).tint(tint).frame(width: 24, height: 24)
-    }.frame(width: 24, height: 24)
-}
-
 component ListRowFrame(id, height = listRowHeight, enabled = true) {
     HStack(spacing: 0) { content }.padding(h: rowInset).frame(minHeight: height).fillWidth()
         .hoverColor(enabled ? "track@0.5" : "").pressColor(.highlight).mask("row").disabled(!enabled)

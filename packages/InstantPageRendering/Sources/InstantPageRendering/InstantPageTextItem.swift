@@ -224,7 +224,7 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
             dimensions = dimensions.fittedToWidthOrSmaller(boundingWidth)
         }
         var span = InstantPageSpan(face: .init(" ", font: nil))
-        span.reserve(.init(width: dimensions.width, ascent: 0, descent: 0))
+        span.face.spacer = .init(width: dimensions.width, ascent: 0.0, descent: 0.0)
         span.image = (id.id, dimensions)
         return InstantPageText(span)
     case let .anchor(text, name):
@@ -267,7 +267,8 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
     case let .textCustomEmoji(fileId, alt):
         var span = styleStack.span(" ", url: url)
         let font = span.font ?? LoomFont.systemFont(ofSize: 17.0)
-        span.reserve(.emoji(ascender: font.ascender, descender: font.descender, pointSize: font.pointSize, context: .body))
+        let itemSize = font.ascender - font.descender + 4.0 * font.pointSize / 17.0
+        span.face.spacer = .init(width: itemSize, ascent: font.ascender, descent: font.descender)
         span.emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: alt)
         return InstantPageText(span)
     case .textDate(text: let text, date: _, format: _):
@@ -300,7 +301,7 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
             isEnabled: styleStack.buttonsEnabled
         )
         var span = styleStack.span(" ", url: url)
-        span.reserve(.init(width: attachment.size.width, ascent: attachment.ascent, descent: attachment.descent))
+        span.face.spacer = .init(width: attachment.size.width, ascent: attachment.ascent, descent: attachment.descent)
         span.button = attachment
         return InstantPageText(span)
     }
@@ -361,7 +362,7 @@ struct InstantPageTextLineMetrics {
     }
 }
 
-private func instantPageLineBreakBeforeHangingEmoji(_ string: InstantPageText, typesetter: TextTypesetter, start: Int, count: Int, maxWidth: CGFloat) -> Int {
+private func instantPageLineBreakBeforeHangingEmoji(_ string: InstantPageText, typesetter: TextTypesetter, start: CFIndex, count: CFIndex, maxWidth: CGFloat) -> CFIndex {
     if count <= 1 {
         return count
     }
@@ -432,7 +433,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     let lineBoxTopInset = trueLineBox ? max(0.0, fontAscent - fontLineHeight) + scriptMetrics.extraAscent : 0.0
     let baselineToNextTopSlack = trueLineBox ? max(0.0, fontLineSpacing - 4.0) : 0.0
 
-    var lastIndex = 0
+    var lastIndex: CFIndex = 0
     var currentLineOrigin = CGPoint(x: 0.0, y: lineBoxTopInset)
     
     var hasAnchors = false
@@ -440,12 +441,12 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     var maxImageHeight: CGFloat = 0.0
     var extraDescent: CGFloat = 0.0
     let text = string.string as NSString
-    var indexOffset: Int?
+    var indexOffset: CFIndex?
     while true {
         var workingLineOrigin = currentLineOrigin
         
         let currentMaxWidth = boundingWidth - workingLineOrigin.x
-        var lineCharacterCount: Int
+        var lineCharacterCount: CFIndex
         var hadIndexOffset = false
         if minimizeWidth {
             var end = lastIndex
@@ -521,7 +522,9 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             }
 
             for run in glyphRuns {
-                string.forEachSpan(in: run.stringRange) { span, range in
+                let cfRunRange = run.stringRange
+                let runRange = NSMakeRange(cfRunRange.location == kCFNotFound ? NSNotFound : cfRunRange.location, cfRunRange.length)
+                string.forEachSpan(in: runRange) { span, range in
                     func inlineFrame(size: CGSize, ascent: CGFloat) -> CGRect {
                         let xOffset = line.offset(at: range.location)
                         let baselineOffset = CGFloat(span.face.baseline ?? 0)
@@ -762,15 +765,9 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     return (textItem, inlineImageHeights, size)
 }
 
-extension InstantPageSpan {
-    mutating func reserve(_ space: InstantPageInlineSpace) {
-        face.metrics = space.metrics(using: Platform.current.textStyles.spacer(width:ascent:descent:))
-    }
-}
-
 private func formulaText(_ attachment: InstantPageMathAttachment, styleStack: InstantPageTextStyleStack, url: InstantPageUrlItem?) -> InstantPageText {
     var span = styleStack.span(" ", url: url)
-    span.reserve(.init(width: attachment.rendered.size.width, ascent: attachment.rendered.ascent, descent: attachment.rendered.descent))
+    span.face.spacer = .init(width: attachment.rendered.size.width, ascent: attachment.rendered.ascent, descent: attachment.rendered.descent)
     span.formula = attachment
     return InstantPageText(span)
 }

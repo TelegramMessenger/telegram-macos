@@ -25,7 +25,6 @@ final class ClientAccount: LoomAppDataBackend {
     private let content = Promise<ContentSettingsConfiguration?>(nil)
     private let rules: ClientPrivacyRules
     private let passwords: any LoomPasswordRequests
-    private lazy var settings = ClientSettings(account, engine: engine, sample: sample, proxy: proxy, content: content.get())
     private var known: AccountPrivacySettings?
     private var listed: [RecentAccountSession] = []
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
@@ -52,7 +51,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     deinit { watching.dispose() }
 
-    func setting(_ key: String) -> LoomAppSetting? { settings.setting(key) }
+    func setting(_ key: String) -> LoomAppSetting? { nil }
 
     func present(_ native: Any, for call: LoomCall) {}
 
@@ -90,17 +89,16 @@ final class ClientAccount: LoomAppDataBackend {
         case .blockedPeers: return blockedPeers()
         case .notificationPreferences: return notifications()
         case let .config(key): return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?[key] as? Bool).map { .bool($0) } ?? .null }
-        case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": true, "arch": ""])
-        default: return settings.read(fields) ?? categories.read(fields)
+        case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
+        default: return categories.read(fields)
         }
     }
 
     private var sessionCount: Signal<Int, NoError> { sample ? .single(ClientSample.sessions.fields?["sessions"]?.asList?.count ?? 0) : sessions.state |> map { $0.sessions.count } |> distinctUntilChanged }
 
     private func sidebar() -> Signal<Value, NoError> {
-        let avatars = avatars, id = account.id, sample = sample
-        let appConfig = sample ? Signal<AppConfiguration, NoError>.single(.defaultValue) : engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())
-        return combineLatest(queue: .mainQueue(), accounts, sessionCount, proxy, appConfig) |> map { [weak self] accounts, count, proxy, appConfig in
+        let avatars = avatars, id = account.id
+        return combineLatest(queue: .mainQueue(), accounts, sessionCount, proxy) |> map { accounts, count, proxy in
             guard let user = accounts.first(where: { $0.account.id == id })?.user else { return ["ready": false] }
             func text(_ value: String?) -> Value { value.map { .string($0) } ?? .null }
             avatars.setAccounts(accounts)
@@ -111,13 +109,11 @@ final class ClientAccount: LoomAppDataBackend {
                         "testing": .bool(info.account.testingEnvironment), "premium": .bool(peer?.isPremium == true), "verified": .bool(peer?.isVerified == true), "unread": .int(info.unread), "markWidth": 0]
             }
             let premium = accounts.contains { $0.user?.isPremium == true }
-            let premiumBlocked = (appConfig.data?["premium_purchase_blocked"] as? Bool) ?? false
-            let starsBlocked = (appConfig.data?["stars_purchase_blocked"] as? Bool) ?? true
             return [
-                "ready": true, "g": 1, "premiumBlocked": .bool(premiumBlocked), "starsBlocked": .bool(starsBlocked), "isPremium": .bool(user.isPremium), "accounts": .list(rows),
+                "ready": true, "g": 1, "premiumBlocked": true, "starsBlocked": true, "isPremium": .bool(user.isPremium), "accounts": .list(rows),
                 "accountPicker": ["currentId": .string(String(id.int64)), "normalLimit": .int(ClientSession.normalAccountLimit), "premiumBlocked": .bool(!premium)],
-                "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": true, "language": .string(self?.settings.languageName ?? "English"), "proxy": proxy,
-                "skin": [:],
+                "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": false, "language": "", "proxy": proxy,
+                "skin": ["order": ["notifications", "privacy", "sessions"]],
                 "header": ["user": ["firstName": text(user.firstName), "lastName": text(user.lastName), "phone": text(user.phone)], "username": text(user.addressName), "avatar": .string(avatars.name(user)), "video": "", "markWidth": 0,
                            "verified": .bool(user.isVerified), "premium": .bool(user.isPremium)],
             ]
@@ -223,7 +219,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .resetNotifications:
             categories.reset()
             run(resetPeerNotificationSettings(network: account.network))
-        default: if !settings.perform(request.fields) && !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
+        default: if !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
         }
     }
 
@@ -237,7 +233,6 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
             return
         }
-        if settings.write(request.fields, call) { return }
         switch request.fields {
         case let .openSettingsHelp(kind, _):
             pages?.help(kind)

@@ -45,7 +45,7 @@ public final class InstantPageTextStyleStack {
     
     func span(_ text: String, url: InstantPageUrlItem? = nil) -> InstantPageSpan {
         let style = styles.resolve()
-        var span = InstantPageSpan(face: .init(text, font: style.font.nativeFont, color: style.color?.cgColor ?? .black, underline: style.underline))
+        var span = InstantPageSpan(face: .init(text, font: style.font.nativeFont, color: (style.color ?? .black).cgColor, underline: style.underline))
         span.face.baseline = style.baseline.map { Double($0) }
         span.strike = style.strikethrough
         span.url = url

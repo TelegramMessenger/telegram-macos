@@ -23,14 +23,14 @@ public func chatThemeThumbnailBackground(palette: ColorPalette, bubbled: Bool, b
 
 private func thumbnailBackground(_ size: CGSize, palette: ColorPalette, bubbled: Bool, background: @escaping () -> TableBackgroundMode) -> Signal<LoomPixelImage, NoError> {
     Signal { subscriber in
-        if let image = backgroundImage(size, palette: palette, bubbled: bubbled, background: background()) { subscriber.putNext(image) }
+        if let image = themeBackgroundImage(size, palette: palette, bubbled: bubbled, background: background()) { subscriber.putNext(image) }
         subscriber.putCompletion()
         return EmptyDisposable
     }
 }
 
-private func backgroundImage(_ size: CGSize, palette: ColorPalette, bubbled: Bool, background: TableBackgroundMode) -> LoomPixelImage? {
-    LoomRaster.image(in: size.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace) { drawBg(background, isDark: palette.isDark, bubbled: bubbled, rect: size.bounds, in: $0) }
+public func themeBackgroundImage(_ size: CGSize, scale: CGFloat = System.backingScale, palette: ColorPalette, bubbled: Bool, background: TableBackgroundMode) -> LoomPixelImage? {
+    LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace) { drawBg(background, isDark: palette.isDark, bubbled: bubbled, rect: size.bounds, in: $0) }
 }
 
 public func renderThemePreview(for palette: ColorPalette, wallpaper: Wallpaper, backgroundMode: TableBackgroundMode, artwork: (TelegramThemeImage) -> LoomImage) -> LoomPixelImage {
@@ -53,7 +53,7 @@ public func renderThemePreview(for palette: ColorPalette, wallpaper: Wallpaper, 
         images[name] = image
         icons[name] = .record(["width": .double(image.backingSize.width), "height": .double(image.backingSize.height)])
     }
-    images["wallpaper"] = usesWallpaper ? backgroundImage(CGSize(width: 320, height: 320), palette: palette, bubbled: true, background: backgroundMode) : nil
+    images["wallpaper"] = usesWallpaper ? themeBackgroundImage(CGSize(width: 320, height: 320), palette: palette, bubbled: true, background: backgroundMode) : nil
     let shape = MessageBubbleShape.current
     return ThemeInk.chatPreview.renderIfPossible(state: [
         "wallpaper": .bool(images["wallpaper"] != nil), "icons": .record(icons), "line": .double(Double(CGFloat.borderSize)),

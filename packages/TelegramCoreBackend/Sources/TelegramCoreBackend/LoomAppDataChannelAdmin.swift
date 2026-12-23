@@ -53,25 +53,6 @@ final class LoomAppDataChannelAdminStore {
     }
 }
 
-struct RecentActionsFilter {
-    private static let flags: [String: AdminLogEventsFlags] = [
-        "newMembers": [.join, .invite, .unban], "newAdmins": [.promote, .demote, .ranks], "leavingMembers": [.leave, .kick],
-        "restrictions": [.unban, .ban, .unkick], "groupInfo": [.info, .settings, .forums], "pinnedMessages": .pinnedMessages,
-        "editedMessages": .editMessages, "deletedMessages": .deleteMessages, "voiceChats": .calls, "invites": .invites,
-    ]
-    let selectedFlags: AdminLogEventsFlags, selectedAdmins: [PeerId]?
-    init(_ selection: Value) {
-        guard case let .record(record) = selection else {
-            selectedFlags = .flags
-            selectedAdmins = nil
-            return
-        }
-        let events = record["full"]?.isTruthy == true ? nil : record["selectedEvents"]?.asList
-        selectedFlags = events?.reduce(AdminLogEventsFlags()) { $0.union(Self.flags[$1.text] ?? []) } ?? .flags
-        selectedAdmins = record["selectedAdmins"]?.asList?.compactMap { Int64($0.text).map(PeerId.init) }
-    }
-}
-
 extension LoomAppDataAccountBackend {
     static let channelAdminRightOrder: [(String, TelegramChatAdminRightsFlags)] = [
         ("changeInfo", .canChangeInfo), ("postMessages", .canPostMessages), ("editMessages", .canEditMessages),

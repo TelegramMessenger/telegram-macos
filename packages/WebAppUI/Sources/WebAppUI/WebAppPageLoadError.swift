@@ -1,15 +1,6 @@
-import Foundation
+import PlatformServices
 import TelegramCore
 
-private let webKitErrorDomain = "WebKitErrorDomain"
-private let webKitFrameLoadInterruptedByPolicyChange = 102
-
-func webAppPageLoadError(_ error: NSError) -> RequestWebViewError? {
-    if error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled {
-        return nil
-    }
-    if error.domain == webKitErrorDomain && error.code == webKitFrameLoadInterruptedByPolicyChange {
-        return nil
-    }
-    return .generic
+func webAppPageLoadError(_ error: PlatformWebLoadError) -> RequestWebViewError? {
+    error == .cancelled || error == .interrupted ? nil : .generic
 }

@@ -11,8 +11,6 @@ public final class CallWindowSource {
         case point(NSPoint)
     }
 
-    private static let maxControlSize = NSMakeSize(200, 120)
-
     private weak var sourceView: NSView?
     private let anchor: Anchor
 
@@ -25,7 +23,8 @@ public final class CallWindowSource {
         guard Platform.current.application.isActive else {
             return nil
         }
-        guard let hit = Platform.current.application.windowHit(at: Platform.current.input.mouseLocation), let window = hit.window as? NSWindow, window.isVisible else {
+        guard let hit = Platform.current.application.windowHit(at: Platform.current.input.mouseLocation),
+              let window = hit.window as? NSWindow, Platform.current.application.windowState(window).isOrderedIn else {
             return nil
         }
         return at(hit.point, in: window)
@@ -39,7 +38,7 @@ public final class CallWindowSource {
             if let source = (view as? LoomView).flatMap({ element(in: $0, at: point) }) {
                 return source
             }
-            if view is LoomAttributedText || view is NSControl, fits(view.bounds.size) {
+            if view is LoomAttributedText || view is NSControl, CallWindowGeometry.fits(view.bounds.size) {
                 return CallWindowSource(view, .control)
             }
         }
@@ -47,14 +46,10 @@ public final class CallWindowSource {
     }
 
     private static func element(in view: LoomView, at point: NSPoint) -> CallWindowSource? {
-        guard let element = view.interactiveElement(at: view.convert(point, from: nil)), !element.style.id.isEmpty, fits(view.rect(of: element).size) else {
+        guard let element = view.interactiveElement(at: view.convert(point, from: nil)), !element.style.id.isEmpty, CallWindowGeometry.fits(view.rect(of: element).size) else {
             return nil
         }
         return CallWindowSource(view, .element(element.style.id))
-    }
-
-    private static func fits(_ size: NSSize) -> Bool {
-        return size.width <= maxControlSize.width && size.height <= maxControlSize.height
     }
 
     private var element: (view: LoomView, element: Element)? {
@@ -76,15 +71,11 @@ public final class CallWindowSource {
     }
 
     public var screenRect: NSRect? {
-        guard let view = sourceView, let window = view.window, let rect else {
-            return nil
-        }
-        guard window.isVisible, !window.isMiniaturized, window.isOnActiveSpace, !window.styleMask.contains(.fullScreen), window.occlusionState.contains(.visible) else {
-            return nil
-        }
-        guard !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else {
-            return nil
-        }
+        guard let view = sourceView, let window = view.window, let rect else { return nil }
+        let state = Platform.current.application.windowState(window)
+        guard state.showsCallVideo, state.isOrderedIn, window.isOnActiveSpace,
+              !window.styleMask.contains(.fullScreen),
+              !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else { return nil }
         return window.convertToScreen(view.convert(rect, to: nil))
     }
 
@@ -115,7 +106,7 @@ public final class CallWindowSource {
     }
 }
 
-public final class CallWindowTransition {
+extension CallWindowTransition {
     private static let snapshotMaxSide: CGFloat = 72
     private static let document = try? LoomScreenSource.bundled(id: "call.window.transition", bundle: .module).bundledDocument()
 
@@ -127,20 +118,13 @@ public final class CallWindowTransition {
         }
     }
 
-    private let overlay: LoomOverlayWindow
-    private weak var content: NSView?
-
-    private init(overlay: LoomOverlayWindow) {
-        self.overlay = overlay
-    }
-
-    private static func make(window: NSWindow, source: CallWindowSource?, rect: NSRect?, opening: Bool, cornerRadius: CGFloat) -> CallWindowTransition? {
+    private static func make(window: NSWindow, source: CallWindowSource?, rect: NSRect?, opening: Bool, cornerRadius: CGFloat) -> LoomOverlayWindow? {
         let frame = window.frame
         guard !LoomOverlayWindow.reducesMotion(), let document, let screenFrame = LoomOverlayWindow.screenFrame(spanning: [rect ?? frame, frame], margin: 100) else {
             return nil
         }
         func local(_ rect: NSRect) -> Value {
-            return .list([.double(Double(rect.minX - screenFrame.minX)), .double(Double(screenFrame.maxY - rect.maxY)), .double(Double(rect.width)), .double(Double(rect.height))])
+            .list(CallWindowGeometry.local(rect, in: screenFrame).map { .double($0) })
         }
         let images = LoomSnapshotImages()
         let snapshot = opening ? source?.snapshot(maximumPointSize: snapshotMaxSide) : nil
@@ -156,7 +140,7 @@ public final class CallWindowTransition {
         ]
         let overlay = LoomOverlayWindow(document: document, screenFrame: screenFrame, level: window.level, initialState: state, images: images)
         overlay.window.appearance = window.appearance
-        return CallWindowTransition(overlay: overlay)
+        return overlay
     }
 
     private static func hex(_ color: PlatformColor) -> String {
@@ -179,18 +163,21 @@ public final class CallWindowTransition {
         }
         let sourceRect = source?.screenRect
         let source = sourceRect != nil ? source : nil
-        guard let transition = make(window: window, source: source, rect: sourceRect, opening: true, cornerRadius: cornerRadius) else {
+        guard let overlay = make(window: window, source: source, rect: sourceRect, opening: true, cornerRadius: cornerRadius) else {
             content.removeFromSuperview()
             attach()
             LoomWindowPop.show(window, content: content)
             completion?()
             return nil
         }
-        let overlay = transition.overlay
-        transition.content = content
         source?.window?.disableScreenUpdatesUntilFlush()
         overlay.show(above: nil, takesKey: true)
-        overlay.borrow(content, into: "content") {
+        let transition = begin(animate: { done in
+            overlay.borrow(content, into: "content", completion: done)
+        }, cancel: {
+            overlay.release(content)
+            overlay.close()
+        }) {
             window.disableScreenUpdatesUntilFlush()
             overlay.release(content)
             attach()
@@ -203,7 +190,7 @@ public final class CallWindowTransition {
             overlay.finish()
             completion?()
         }
-        source?.follow("sourceControl", of: overlay)
+        if transition != nil { source?.follow("sourceControl", of: overlay) }
         return transition
     }
 
@@ -219,26 +206,22 @@ public final class CallWindowTransition {
             completion?()
             return
         }
-        guard let source, let rect = source.screenRect, let transition = make(window: window, source: source, rect: rect, opening: false, cornerRadius: cornerRadius) else {
+        guard let source, let rect = source.screenRect, let overlay = make(window: window, source: source, rect: rect, opening: false, cornerRadius: cornerRadius) else {
             LoomWindowPop.hide(window, content: content, completion: completion)
             return
         }
-        let overlay = transition.overlay
         overlay.show(above: window)
-        overlay.borrow(content, into: "content") {
+        dismiss(animate: { done in
+            overlay.borrow(content, into: "content", completion: done)
+        }, follow: {
+            source.follow("sourceControl", of: overlay)
+        }, hide: {
+            window.orderOut(nil)
+        }) {
             overlay.release(content)
             overlay.finish()
             completion?()
         }
-        source.follow("sourceControl", of: overlay)
-        window.orderOut(nil)
     }
 
-    public func cancel() {
-        if let content = self.content {
-            self.overlay.release(content)
-        }
-        self.content = nil
-        self.overlay.close()
-    }
 }

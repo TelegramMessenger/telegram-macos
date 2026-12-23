@@ -3,6 +3,23 @@
 
 import PackageDescription
 
+let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
+
+#if !os(macOS)
+let package = Package(
+    name: "CallVideoLayer",
+    products: [.library(name: "CallVideoLayer", targets: ["CallVideoLayer"])],
+    dependencies: [.package(path: "../PlatformServices")],
+    targets: [
+        .target(name: "CallVideoLayer", dependencies: [platform], path: "Sources", exclude: [
+            "Loom", "CallScreenShaders.metal", "CallWindowTransition.swift",
+            "MetalCallVideoView.swift", "MetalVideoRenderView.swift", "NativeCallVideoView.swift",
+            "PrivateCallVideoLayer.swift"
+        ]),
+        .testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer", platform])
+    ]
+)
+#else
 let package = Package(
     name: "CallVideoLayer",
     platforms: [.macOS(.v10_13)],
@@ -15,6 +32,8 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
+        .package(path: "../PlatformServices"),
+        .package(path: "../PlatformMac"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
@@ -29,7 +48,8 @@ let package = Package(
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "CallVideoLayer",
-            dependencies: [.product(name: "LoomCore", package: "Loom"),
+            dependencies: [platform, .product(name: "PlatformMac", package: "PlatformMac"),
+                           .product(name: "LoomCore", package: "Loom"),
                            .product(name: "LoomUI", package: "Loom"),
                            .product(name: "InputDataUI", package: "InputDataUI"),
                            .product(name: "SharedCore", package: "SharedCore"),
@@ -40,6 +60,8 @@ let package = Package(
             path: "Sources/",
             exclude: ["Loom"],
             resources: [.copy("CallScreenShaders.metal")],
-            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
+            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer", platform])
     ]
 )
+#endif

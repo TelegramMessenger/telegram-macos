@@ -5,6 +5,7 @@ import LoomAppKit
 import LoomCore
 import LoomUI
 import PeerInfoLayout
+import PlatformServices
 
 final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     struct Parameters: Equatable {
@@ -131,7 +132,7 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         update(frame: frame, parameters: parameters, stars: lights)
     }
 
-    func updateClub(in profile: LoomView, extendingTo backdrop: LoomView, mirror: CALayer, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: PlatformColor, lights: [Float]) {
+    func updateClub(in profile: LoomView, extendingTo backdrop: LoomView, mirror: LoomHostLayer, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: PlatformColor, lights: [Float]) {
         let bounds = profile.bounds
         guard let window = profile.window, backdrop.window === window,
               backdrop.bounds.width > bounds.width, !backdrop.bounds.isEmpty else {
@@ -234,58 +235,23 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
 }
 
 private final class ProfileGiftLens {
-    let layer = SimpleLayer()
-    private let capture = SimpleLayer()
-    private let backdrop: CALayer
+    let layer: LoomHostLayer
+    private let lens: PlatformGlassLens
     private let map = ProfileGiftDropLayer(pass: .lensMap)
     private let mask = ProfileGiftDropLayer(pass: .lensMask)
-    private let displacement: NSObject
     private var amount: CGFloat = 0
 
-    init?(scale: CGFloat) {
-        guard let displacement = LoomVariableBlur.filter("displacementMap"),
-              let backdrop = LoomVariableBlur.backdropClass?.init() else { return nil }
-        self.displacement = displacement
-        self.backdrop = backdrop
-        backdrop.setValue(scale as NSNumber, forKey: "scale")
-        backdrop.rasterizationScale = scale
-        if let blur = LoomVariableBlur.filter("gaussianBlur") {
-            blur.setValue(0.5 as NSNumber, forKey: "inputRadius")
-            backdrop.filters = [blur]
-        }
-        capture.addSublayer(backdrop)
-        let mapName = "profileGiftLensMap"
-        map.name = mapName
-        map.zPosition = -1
+    init?() {
+        guard let lens = Platform.current.glass.makeLens(map: map, mask: mask, blur: 0.5), let layer = lens.layer as? LoomHostLayer else { return nil }
+        (self.lens, self.layer) = (lens, layer)
         map.contentsScale = 1
-        map.magnificationFilter = .linear
-        capture.addSublayer(map)
-        displacement.setValue(mapName, forKey: "inputSourceSublayerName")
-        displacement.setValue(NSValue(point: CGPoint(x: 0.5, y: 0.5)), forKey: "inputOffset")
-        layer.mask = mask
-        layer.addSublayer(capture)
     }
 
     func update(center: CGPoint, bodyFrame: CGRect, parameters: ProfileGiftDropLayer.Parameters) {
-        let radius = CGFloat(parameters.geometry.z)
-        let needed = radius * 1.49 * 1.1
-        if amount < needed || amount > needed * 1.3 {
-            amount = (needed * 1.15 / 2).rounded(.up) * 2
-            displacement.setValue(-amount as NSNumber, forKey: "inputAmount")
-            capture.filters = [displacement]
-        }
-        let side = max(32, (((radius + amount + 2) * 2) / 32).rounded(.up) * 32)
-        let frame = CGRect(x: (center.x - side / 2).rounded(), y: (center.y - side / 2).rounded(), width: side, height: side)
-        layer.frame = frame
-        capture.frame = layer.bounds
-        let scale = CGFloat(parameters.geometry.w)
-        withoutLayerActions {
-            backdrop.frame = capture.bounds
-            if backdrop.rasterizationScale != scale {
-                backdrop.setValue(scale as NSNumber, forKey: "scale")
-                backdrop.rasterizationScale = scale
-            }
-        }
+        let radius = CGFloat(parameters.geometry.z), scale = CGFloat(parameters.geometry.w)
+        amount = ProfileGiftOrbitGeometry.lensAmount(radius: radius, current: amount)
+        let frame = ProfileGiftOrbitGeometry.lensFrame(center: center, radius: radius, amount: amount)
+        lens.update(frame: frame, amount: amount, scale: scale)
         var mapParameters = parameters
         mapParameters.geometry.x = Float(center.x - frame.minX)
         mapParameters.geometry.y = Float(center.y - frame.minY)
@@ -293,7 +259,7 @@ private final class ProfileGiftLens {
         mapParameters.tint.w = 0.7
         mapParameters.extra.z = Float(amount)
         mapParameters.extra.w = 1.47
-        map.update(frame: capture.bounds, parameters: mapParameters)
+        map.update(frame: CGRect(origin: .zero, size: frame.size), parameters: mapParameters)
         mask.contentsScale = scale
         mask.update(frame: bodyFrame.offsetBy(dx: -frame.minX, dy: -frame.minY), parameters: parameters)
     }
@@ -368,8 +334,8 @@ final class ProfileGiftGlass {
 
         if showsLens != hasLens {
             hasLens = showsLens
-            lens = showsLens ? ProfileGiftLens(scale: scale) : nil
-            if let lens { host.insertSublayer(lens.layer, at: 0) }
+            lens = showsLens ? ProfileGiftLens() : nil
+            if let layer = lens?.layer.appKitLayer { host.insertSublayer(layer, at: 0) }
         }
         lens?.update(center: center, bodyFrame: frame, parameters: parameters)
     }

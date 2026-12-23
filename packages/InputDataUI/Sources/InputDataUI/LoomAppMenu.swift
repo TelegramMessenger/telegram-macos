@@ -450,24 +450,23 @@ extension LoomMenuPresenter {
     func routeKeyboardThroughParent(_ parent: PlatformWindow?) {
         guard !blocksParentInput, let window = parent as? Window else { return }
         usesWindowKeyboardRouting = true
-        let owner = NSObject()
         let onShow = self.onShow
         self.onShow = { [weak self, weak window] in
-            if let window {
+            if let self, let window {
                 let handle: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
                     guard let self, !self.isClosed else { return .rejected }
                     self.handleKeyDown(event)
                     return .invoked
                 }
-                window.set(handler: handle, with: owner, for: .All, priority: .modal)
-                window.set(handler: handle, with: owner, for: .Escape, priority: .supreme)
-                window.set(copyHandler: { [weak self] in self?.invokeKeyEquivalent("⌘C") }, with: owner)
+                window.set(handler: handle, with: self, for: .All, priority: .modal)
+                window.set(handler: handle, with: self, for: .Escape, priority: .supreme)
+                window.set(copyHandler: { [weak self] in self?.invokeKeyEquivalent("⌘C") }, with: self)
             }
             onShow?()
         }
         let onClose = self.onClose
-        self.onClose = { [weak window] in
-            window?.removeAllHandlers(for: owner)
+        self.onClose = { [weak self, weak window] in
+            if let self { window?.removeAllHandlers(for: self) }
             onClose?()
         }
     }

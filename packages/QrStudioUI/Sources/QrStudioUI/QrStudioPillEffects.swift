@@ -149,8 +149,7 @@ final class QrStudioPillEffects {
                 self.lastShapeTick = shapeTick
                 let front = QrStudioBurn.front(self.state, width: size.width, at: shapeTick)
                 let outline = QrStudioBurn.cutOutline(front: front, rect: CGRect(origin: .zero, size: size), time: shapeTick, liquid: QrStudioBurn.liquid(self.state, at: shapeTick))
-                let path = qrStudioClosedPath(outline)
-                self.cutMask.path = path
+                self.cutMask.path = LoomEffects.polygonPath(outline)
                 self.burn.isHidden = outline.isEmpty
             }
             self.flashLayer.opacity = Float(0.7 * QrStudioBurn.flash(self.state, at: time))
@@ -172,24 +171,24 @@ final class QrStudioPillEffects {
         self.particlesLayer.isHidden = particles.isEmpty
         guard !particles.isEmpty else { return }
         let margin = Self.particleMargin, heatLevels = Self.heatLevels, alphaLevels = Self.alphaLevels
-        let halo = CGMutablePath()
-        let cores = (0 ..< heatLevels * alphaLevels).map { _ in CGMutablePath() }
+        var halo: [CGRect] = []
+        var cores = [[CGRect]](repeating: [], count: heatLevels * alphaLevels)
         var haloAlpha = 0.0
         for p in particles {
             let rect = CGRect(x: p.x + margin.width - p.radius, y: p.y + margin.height - p.radius, width: p.radius * 2.0, height: p.radius * 2.0)
             if p.halo {
-                halo.addEllipse(in: rect)
+                halo.append(rect)
                 haloAlpha = max(haloAlpha, p.alpha)
             } else {
                 let hi = max(0, min(heatLevels - 1, Int(p.heat * Double(heatLevels))))
                 let ai = max(0, min(alphaLevels - 1, Int(p.alpha * Double(alphaLevels))))
-                cores[hi * alphaLevels + ai].addEllipse(in: rect)
+                cores[hi * alphaLevels + ai].append(rect)
             }
         }
         let hot = self.isLight ? self.ink.pastel : QrStudioColor(1.0, 1.0, 1.0)
         let ash = self.isLight ? self.ink : QrStudioColor(1.0, 1.0, 1.0)
         self.haloLayer.frame = self.particlesLayer.bounds
-        self.haloLayer.path = halo
+        self.haloLayer.path = LoomEffects.ellipsesPath(halo)
         self.haloLayer.fillColor = hot.cgColor
         self.haloLayer.opacity = Float(min(1.0, haloAlpha * 2.0))
         self.haloLayer.compositingFilter = self.isLight ? nil : "plusL"
@@ -199,7 +198,7 @@ final class QrStudioPillEffects {
                 let idx = hi * alphaLevels + ai
                 let core = self.coreLayers[idx]
                 core.frame = self.particlesLayer.bounds
-                core.path = cores[idx]
+                core.path = LoomEffects.ellipsesPath(cores[idx])
                 core.fillColor = tone
                 core.opacity = Float((Double(ai) + 0.5) / Double(alphaLevels))
             }

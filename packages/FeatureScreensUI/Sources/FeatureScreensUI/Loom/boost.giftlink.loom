@@ -1,5 +1,4 @@
 requires account
-meta host = "FeatureScreensUI.GiftLinkPage"
 title "GiftLink.Title"
 meta presentation = "modal"
 meta widthState = "viewportWidth"
@@ -135,7 +134,7 @@ component PlainValue(text, titleHeight, width, column) {
 Screen {
     if data.ready {
         ZStack {
-            Media("giftLink:scene").frame(width: 340, height: 180).margin(h: -170, v: -40)
+            Media("scene:premiumStar").value(1).playback(["canvasScale": 2]).frame(width: 340, height: 180).margin(h: -170, v: -40)
                 .id("star.scene").accessibility(role: "none")
         }.frame(height: 100).fillWidth().layoutDirection(.leftToRight)
             .pixelCenter(viewportWidth < 340 ? "floor" : "round").id("star").accessibility(role: "none")

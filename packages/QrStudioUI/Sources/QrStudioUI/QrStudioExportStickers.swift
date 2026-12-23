@@ -60,13 +60,12 @@ func qrStudioDecodeExportPlaneSignal(pixelSide: Int) -> Signal<LoomPixelImage?, 
 private func qrStudioExportFrame(_ image: LoomPixelImage, side: Int, tint: PlatformColor?) -> LoomPixelImage? {
     var result = image
     if image.width != side || image.height != side {
-        guard image.width > 0, image.height > 0, let squared = qrStudioBitmapImage(width: side, height: side, { context in
-            let scale = min(CGFloat(side) / CGFloat(image.width), CGFloat(side) / CGFloat(image.height))
-            let width = CGFloat(image.width) * scale, height = CGFloat(image.height) * scale
-            context.interpolationQuality = .high
-            context.clear(CGRect(x: 0, y: 0, width: side, height: side))
-            context.draw(image, in: CGRect(x: (CGFloat(side) - width) * 0.5, y: (CGFloat(side) - height) * 0.5, width: width, height: height))
-        }) else { return nil }
+        guard image.width > 0, image.height > 0 else { return nil }
+        var drawing = qrStudioDrawing(width: side, height: side)
+        let scale = min(CGFloat(side) / CGFloat(image.width), CGFloat(side) / CGFloat(image.height))
+        let width = CGFloat(image.width) * scale, height = CGFloat(image.height) * scale
+        drawing.draw(image, in: CGRect(x: (CGFloat(side) - width) * 0.5, y: (CGFloat(side) - height) * 0.5, width: width, height: height), quality: .high)
+        guard let squared = drawing.image() else { return nil }
         result = squared
     }
     return tint.map { qrStudioTinted(result, color: $0) } ?? result

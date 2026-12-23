@@ -90,7 +90,7 @@ public struct PaletteFile {
         for (key, value) in hexColors {
             let digits = value.dropFirst()
             let text: String
-            if digits.count == 8, let alpha = UInt8(digits.suffix(2), radix: 16) {
+            if value.hasPrefix("#"), digits.count == 8, digits.suffix(2).allSatisfy(\.isHexDigit), let alpha = UInt8(digits.suffix(2), radix: 16) {
                 text = "#" + digits.prefix(6) + ":" + String(Double(alpha) / 255)
             } else {
                 text = value
@@ -135,9 +135,9 @@ public struct PaletteFile {
         guard text.hasPrefix("darker("), text.hasSuffix(")") else {
             return nil
         }
-        let arguments = text.dropFirst("darker(".count).dropLast().split(separator: ",")
+        let arguments = text.dropFirst("darker(".count).dropLast().split(separator: ",", omittingEmptySubsequences: false)
         guard arguments.count == 2, let base = color(arguments[0].trimmingCharacters(in: .whitespaces)),
-              let amount = Double(arguments[1].trimmingCharacters(in: .whitespaces)) else {
+              let amount = Double(arguments[1].trimmingCharacters(in: .whitespaces)), amount.isFinite else {
             return nil
         }
         return base.darker(amount: CGFloat(amount))

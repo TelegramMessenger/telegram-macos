@@ -356,6 +356,9 @@
 		27ABFD242858C221006C3301 /* random.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 27ABFD222858C220006C3301 /* random.jpg */; };
 		27ABFD252858C221006C3301 /* chars.png in Resources */ = {isa = PBXBuildFile; fileRef = 27ABFD232858C221006C3301 /* chars.png */; };
 		27ABFD2A2858C6F5006C3301 /* lightstreak.png in Resources */ = {isa = PBXBuildFile; fileRef = 27ABFD282858C6F5006C3301 /* lightstreak.png */; };
+		27F0A1012F20000000A10001 /* premium_star.glb in Resources */ = {isa = PBXBuildFile; fileRef = 27F0A1022F20000000A10001 /* premium_star.glb */; };
+		27F0A1012F20000000A10002 /* premium_coin.glb in Resources */ = {isa = PBXBuildFile; fileRef = 27F0A1022F20000000A10002 /* premium_coin.glb */; };
+		27F0A1012F20000000A10003 /* premium_gold.png in Resources */ = {isa = PBXBuildFile; fileRef = 27F0A1022F20000000A10003 /* premium_gold.png */; };
 		27ABFD312858C838006C3301 /* badgestar.png in Resources */ = {isa = PBXBuildFile; fileRef = 27ABFD2F2858C838006C3301 /* badgestar.png */; };
 		27B6AFB42B557BEE001D0983 /* CallVideoLayer in Frameworks */ = {isa = PBXBuildFile; productRef = 27B6AFB32B557BEE001D0983 /* CallVideoLayer */; };
 		27B6D05527393A3D00C785C7 /* GraphCore in Frameworks */ = {isa = PBXBuildFile; productRef = 27B6D05427393A3D00C785C7 /* GraphCore */; };
@@ -1311,7 +1314,6 @@
 		27672EAB26F8D5B200297DB4 /* 109.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = 109.m4a; sourceTree = "<group>"; };
 		27672EAC26F8D5B200297DB4 /* 111.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = 111.m4a; sourceTree = "<group>"; };
 		27672EAD26F8D5B200297DB4 /* 4.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = 4.m4a; sourceTree = "<group>"; };
-		276976902C0635310016BACB /* star2.scn */ = {isa = PBXFileReference; lastKnownFileType = file.bplist; path = star2.scn; sourceTree = "<group>"; };
 		276AEAA42D36502B00AF9290 /* particle.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = particle.png; sourceTree = "<group>"; };
 		276D8DFD2DB101F5005D04F7 /* menu_calendar_up.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_calendar_up.tgs; sourceTree = "<group>"; };
 		276D8DFE2DB101F5005D04F7 /* menu_cash_up.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_cash_up.tgs; sourceTree = "<group>"; };
@@ -1425,12 +1427,12 @@
 		27A7D37B2600F58900A67737 /* voip_group_unmuted.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = voip_group_unmuted.mp3; sourceTree = "<group>"; };
 		27A7D37C2600F58A00A67737 /* voip_group_recording_started.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = voip_group_recording_started.mp3; sourceTree = "<group>"; };
 		27A7FBDB2CF73E7A00AE9432 /* libdav1d.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libdav1d.a; path = "core-xprojects/dav1d/build/dav1d/lib/libdav1d.a"; sourceTree = "<group>"; };
-		27ABFD1D2858BAE9006C3301 /* swirl.scn */ = {isa = PBXFileReference; lastKnownFileType = file.bplist; path = swirl.scn; sourceTree = "<group>"; };
 		27ABFD222858C220006C3301 /* random.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = random.jpg; sourceTree = "<group>"; };
 		27ABFD232858C221006C3301 /* chars.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = chars.png; sourceTree = "<group>"; };
 		27ABFD282858C6F5006C3301 /* lightstreak.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = lightstreak.png; sourceTree = "<group>"; };
-		27ABFD292858C6F5006C3301 /* lightspeed.scn */ = {isa = PBXFileReference; lastKnownFileType = file.bplist; path = lightspeed.scn; sourceTree = "<group>"; };
-		27ABFD2E2858C838006C3301 /* badge.scn */ = {isa = PBXFileReference; lastKnownFileType = file.bplist; path = badge.scn; sourceTree = "<group>"; };
+		27F0A1022F20000000A10001 /* premium_star.glb */ = {isa = PBXFileReference; lastKnownFileType = file; path = premium_star.glb; sourceTree = "<group>"; };
+		27F0A1022F20000000A10002 /* premium_coin.glb */ = {isa = PBXFileReference; lastKnownFileType = file; path = premium_coin.glb; sourceTree = "<group>"; };
+		27F0A1022F20000000A10003 /* premium_gold.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = premium_gold.png; sourceTree = "<group>"; };
 		27ABFD2F2858C838006C3301 /* badgestar.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = badgestar.png; sourceTree = "<group>"; };
 		27B10ED42FDA93A500788352 /* RichTextEditor */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = RichTextEditor; path = "submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"; sourceTree = "<group>"; };
 		27B29E462CB51432007FDA6B /* menu_edited.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_edited.tgs; sourceTree = "<group>"; };
@@ -1482,7 +1484,6 @@
 		27CB176F27638F4000DD25E0 /* menu_replace.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = menu_replace.tgs; sourceTree = "<group>"; };
 		27CB1771276392EB00DD25E0 /* menu_folder.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = menu_folder.tgs; sourceTree = "<group>"; };
 		27CB177327648DAF00DD25E0 /* menu_calendar.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = menu_calendar.tgs; sourceTree = "<group>"; };
-		27CCE82D2B839B6E00F7C687 /* coin.scn */ = {isa = PBXFileReference; lastKnownFileType = file.bplist; path = coin.scn; sourceTree = "<group>"; };
 		27CCE82E2B839B6F00F7C687 /* coin.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = coin.png; sourceTree = "<group>"; };
 		27CCE82F2B839B7000F7C687 /* coin_anim.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = coin_anim.png; sourceTree = "<group>"; };
 		27CCE8352B839BFF00F7C687 /* diagonal_shine.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = diagonal_shine.png; sourceTree = "<group>"; };
@@ -1630,7 +1631,6 @@
 		9F3D5F6000000000000A0002 /* ChannelUpdateDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelUpdateDriver.swift; sourceTree = "<group>"; };
 		9F3D5F6000000000000A0003 /* UpdateSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateSelection.swift; sourceTree = "<group>"; };
 		9F3D5F6000000000000A0004 /* UpdateVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateVerification.swift; sourceTree = "<group>"; };
-		9F3EAB3F20A5ED2F003FE7E3 /* ocr_nn.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = ocr_nn.bin; sourceTree = "<group>"; };
 		9F4EEF8321D4F59C002C3B33 /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
 		9F52E74E2074C12B0048791C /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
 		9F6FF3212248E298004364FE /* UserNotifications.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UserNotifications.framework; path = System/Library/Frameworks/UserNotifications.framework; sourceTree = SDKROOT; };
@@ -2366,9 +2366,9 @@
 			isa = PBXGroup;
 			children = (
 				27ABFD212858C219006C3301 /* matrix */,
-				27ABFD1D2858BAE9006C3301 /* swirl.scn */,
-				27ABFD292858C6F5006C3301 /* lightspeed.scn */,
-				27ABFD2E2858C838006C3301 /* badge.scn */,
+				27F0A1022F20000000A10001 /* premium_star.glb */,
+				27F0A1022F20000000A10002 /* premium_coin.glb */,
+				27F0A1022F20000000A10003 /* premium_gold.png */,
 				27ABFD2F2858C838006C3301 /* badgestar.png */,
 				27ABFD282858C6F5006C3301 /* lightstreak.png */,
 				27D9131A283BC0E7007CF40F /* flecks.jpg */,
@@ -2387,8 +2387,6 @@
 				27CCE8352B839BFF00F7C687 /* diagonal_shine.png */,
 				27CCE8392B839C1200F7C687 /* lighterTexture.jpg */,
 				277840AF2BB6F8660026CC3A /* business.png */,
-				276976902C0635310016BACB /* star2.scn */,
-				27CCE82D2B839B6E00F7C687 /* coin.scn */,
 				27D9131B283BC0E8007CF40F /* texture.jpg */,
 			);
 			path = premium;
@@ -3038,7 +3036,6 @@
 				9FC8ADA7206A77E00094F7B4 /* countries */,
 				271F78CD280AD9520040EE8F /* durgerking.placeholder */,
 				C250B0361DB7BB09004E9FBE /* mime-types.txt */,
-				9F3EAB3F20A5ED2F003FE7E3 /* ocr_nn.bin */,
 			);
 			path = data;
 			sourceTree = "<group>";
@@ -4712,6 +4709,9 @@
 				9F03681522771A9700456348 /* anim_hide.json in Resources */,
 				27CCE8372B839C0000F7C687 /* diagonal_shine.png in Resources */,
 				27F2BBC927BE79ED00A37463 /* email_recovery.tgs in Resources */,
+				27F0A1012F20000000A10001 /* premium_star.glb in Resources */,
+				27F0A1012F20000000A10002 /* premium_coin.glb in Resources */,
+				27F0A1012F20000000A10003 /* premium_gold.png in Resources */,
 				27ABFD312858C838006C3301 /* badgestar.png in Resources */,
 				C21A48B41F7D0D6B0095ADB1 /* VideoMessage.vsh in Resources */,
 				27A7D37E2600F58A00A67737 /* voip_group_recording_started.mp3 in Resources */,

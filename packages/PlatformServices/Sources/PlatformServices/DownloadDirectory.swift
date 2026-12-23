@@ -8,9 +8,15 @@ public extension PlatformWorkspace {
 enum DownloadDirectory {
     #if os(Linux)
     static let current = resolve(home: FileManager.default.homeDirectoryForCurrentUser.path, environment: ProcessInfo.processInfo.environment)
+    #elseif os(Windows)
+    static let current = resolve(downloads: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first)
     #else
-    static let current = ("~/Downloads/" as NSString).expandingTildeInPath
+    static let current = resolve(downloads: nil)
     #endif
+
+    static func resolve(downloads: URL?) -> String {
+        downloads?.path ?? ("~/Downloads/" as NSString).expandingTildeInPath
+    }
 
     static func resolve(home defaultHome: String, environment: [String: String] = [:]) -> String {
         func absolute(_ key: String) -> String? { environment[key].flatMap { $0.unicodeScalars.first == "/" ? $0 : nil } }

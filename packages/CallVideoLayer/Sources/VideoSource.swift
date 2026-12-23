@@ -1,73 +1,106 @@
 import Foundation
-import MetalKit
-import CoreVideo
-import SwiftSignalKit
+import PlatformServices
 
-
-public final class VideoSourceOutput {
+public class CallVideoOutput<Texture, Reference> {
     open class DataBuffer {
-        public init() {
-        }
+        public init() {}
     }
-    
+
     public final class BiPlanarTextureLayout {
-        public let y: MTLTexture
-        public let uv: MTLTexture
-        
-        public init(y: MTLTexture, uv: MTLTexture) {
+        public let y: Texture
+        public let uv: Texture
+
+        public init(y: Texture, uv: Texture) {
             self.y = y
             self.uv = uv
         }
     }
-    
+
     public final class BGRATextureLayout {
-        public let bgra: MTLTexture
-        
-        public init(bgra: MTLTexture) {
-            self.bgra = bgra
-        }
+        public let bgra: Texture
+
+        public init(bgra: Texture) { self.bgra = bgra }
     }
-    
+
     public enum TextureLayout {
         case bgra(BGRATextureLayout)
         case biPlanar(BiPlanarTextureLayout)
+        case software(PlatformImage)
     }
-    
-    public final class NativeDataBuffer: DataBuffer {
-        private let pixelBufferValue: CVPixelBuffer
-        
-        public init(pixelBuffer: CVPixelBuffer) {
-            self.pixelBufferValue = pixelBuffer
+
+    enum Channel { case color, luma, chroma }
+
+    static func presentation(for frame: CallVideoFrame, hardware: () -> (layout: TextureLayout, references: [Reference])?,
+                             pixels: () -> CallVideoFrame.Pixels?) -> (layout: TextureLayout, references: [Reference])? {
+        if let textures = hardware() { return textures }
+        guard frame.fitsSoftwareRenderer, let pixels = pixels(), let image = frame.render(pixels) else { return nil }
+        return (.software(image), [])
+    }
+
+    static func textures(for frame: CallVideoFrame, make: (CallVideoFrame.Plane, Channel, Int) -> (reference: Reference, texture: Texture)?) -> (layout: TextureLayout, references: [Reference])? {
+        switch frame.pixelLayout {
+        case let .bgra(plane):
+            guard let color = make(plane, .color, 0) else { return nil }
+            return (.bgra(.init(bgra: color.texture)), [color.reference])
+        case let .biPlanar(y, uv):
+            guard let luma = make(y, .luma, 0), let chroma = make(uv, .chroma, 1) else { return nil }
+            return (.biPlanar(.init(y: luma.texture, uv: chroma.texture)), [luma.reference, chroma.reference])
         }
     }
-    
+
     public let frame: CallVideoFrame
     public let textureLayout: TextureLayout
     public let dataBuffer: DataBuffer
-    public private(set) var textureReferences: [CVMetalTexture]
-    private let textureCache: CVMetalTextureCache?
-    
-    public init(frame: CallVideoFrame, textureLayout: TextureLayout, dataBuffer: DataBuffer, textureReferences: [CVMetalTexture] = [], textureCache: CVMetalTextureCache? = nil) {
+    public private(set) var textureReferences: [Reference]
+
+    public init(frame: CallVideoFrame, textureLayout: TextureLayout, dataBuffer: DataBuffer, textureReferences: [Reference]) {
         self.frame = frame
         self.textureLayout = textureLayout
         self.dataBuffer = dataBuffer
         self.textureReferences = textureReferences
-        self.textureCache = textureCache
     }
-    
-    deinit {
-        self.textureReferences.removeAll()
-    }
-}
 
-public protocol VideoSource: AnyObject {
-    typealias Output = VideoSourceOutput
-    
-    var currentOutput: Output? { get }
-    
-    func addOnUpdated(_ f: @escaping () -> Void) -> Disposable
+    deinit {
+        textureReferences.removeAll()
+    }
 }
 
 public enum CallVideoTuning {
     public static let isOptimized: Bool = !ProcessInfo.processInfo.arguments.contains("-CallVideoLegacy")
+}
+
+final class CallVideoSubscription {
+    private final class Token {
+        var cancel: (() -> Void)?
+        var delivered = false
+    }
+
+    private var active: Token?
+
+    deinit { stop() }
+
+    func stop() {
+        let previous = active
+        active = nil
+        previous?.cancel?()
+    }
+
+    @discardableResult
+    func start<Frame>(_ subscribe: (@escaping (Frame) -> Void) -> () -> Void,
+                      receive: @escaping (Frame) -> Void) -> Bool {
+        guard active == nil else { return false }
+        let token = Token()
+        active = token
+        let cancel = subscribe { [weak self, weak token] frame in
+            guard let token, self?.active === token else { return }
+            token.delivered = true
+            receive(frame)
+        }
+        guard active === token else {
+            cancel()
+            return false
+        }
+        token.cancel = cancel
+        return !token.delivered
+    }
 }

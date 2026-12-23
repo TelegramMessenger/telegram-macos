@@ -206,7 +206,6 @@ public func fetchCachedSharedResourceRepresentation(accountManager: AccountManag
 }
 
 
-// The SVG mask generator writes the PNG directly to its temporary URL.
 func imageWithEightBitChannels(_ image: CGImage) -> CGImage? {
     guard let bitmap = Platform.current.image(image)?.storage.eightBitChannels()?.storage.identity,
           CFGetTypeID(bitmap) == CGImage.typeID else { return nil }

@@ -44,6 +44,7 @@ let package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
             ],
             path: "Sources",
             exclude: excluded,
@@ -57,8 +58,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ],
-            path: "Tests/SceneEffectsTests",
-            exclude: ["Fixtures"]),
+            path: "Tests/SceneEffectsTests"),
     ]
 )
 #else
@@ -69,7 +69,7 @@ let package = Package(
     targets: simulations + [
         .target(name: "SceneEffects", dependencies: models, path: "Sources", exclude: excluded + [
             "Confetti.swift", "CustomReactionEffect.swift", "EmojiAnimationEffect.swift",
-            "PremiumDecorationViews.swift", "PremiumStarSceneView.swift", "RadialDustExports.swift", "SceneEffectsHooks.swift",
+            "PremiumScene.swift", "RadialDustExports.swift", "SceneEffectsHooks.swift",
             "DustLayer/DustLayer.swift", "DustLayer/ThemeDissolve.swift", "DustLayer/DustEffectShaders.metal",
             "DustLayer/ThemeDissolveShaders.metal", "DustLayer/loki.metal",
             "InteractiveDiamond/DiamondRenderer.swift",
@@ -77,7 +77,7 @@ let package = Package(
             "InteractiveDiamond/InteractiveDiamondLayer.swift", "InteractiveDiamond/InteractiveDiamondView.swift",
         ]),
         .testTarget(name: "SceneEffectsTests", dependencies: tests, path: "Tests/SceneEffectsTests", exclude: [
-            "Fixtures", "BundledSceneLoadingTests.swift", "CustomReactionEffectTests.swift", "DustEffectsTests.swift", "SceneEffectsShaderLibraryTests.swift",
+            "CustomReactionEffectTests.swift", "DustEffectsTests.swift", "PremiumSceneTests.swift", "SceneEffectsShaderLibraryTests.swift",
             "ThemeDissolveCoverTests.swift", "ThemeDissolveTests.swift",
         ]),
     ]

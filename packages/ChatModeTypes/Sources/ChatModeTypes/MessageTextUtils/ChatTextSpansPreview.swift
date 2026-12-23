@@ -45,32 +45,31 @@ extension ChatTextSpans {
         var emojis: [Emoji] = []
         var inks: [String: PlatformColor] = [:]
         for mark in preview.marks {
-            let lower = min(max(0, mark.location), length)
-            let upper = min(max(lower, mark.location + mark.length), length)
-            guard lower < upper else { continue }
-            let range = NSRange(location: lower, length: upper - lower)
+            let offsets = PreviewDeletion.offsets(location: mark.location, length: mark.length).clamped(to: 0..<length)
+            guard !offsets.isEmpty else { continue }
+            let range = NSRange(offsets)
             switch mark.style {
             case .peer where color == nil:
                 inks["peer"] = theme.chatList.peerTextColor
-                styled.append((lower ..< upper, { $0.ink = "peer" }))
+                styled.append((offsets, { $0.ink = "peer" }))
             case .draft where color == nil:
                 inks["draft"] = theme.colors.redUI
-                styled.append((lower ..< upper, { $0.ink = "draft" }))
+                styled.append((offsets, { $0.ink = "draft" }))
             case .italic where keepsFaces:
-                styled.append((lower ..< upper, { $0.face = .italic }))
+                styled.append((offsets, { $0.face = .italic }))
             case .mono where keepsFaces:
-                styled.append((lower ..< upper, { $0.face = .mono }))
+                styled.append((offsets, { $0.face = .mono }))
             case .strike:
-                styled.append((lower ..< upper, { $0.strike = true }))
+                styled.append((offsets, { $0.strike = true }))
             case let .emoji(fileId, original, file):
                 let index = emojis.count
                 emojis.append(Emoji(range: range, fileId: fileId, file: file, text: original))
-                styled.append((lower ..< upper, { $0.emoji = index }))
+                styled.append((offsets, { $0.emoji = index }))
             case let .icon(name):
                 let icon = ChatListPreviewText.iconEmoji(name)
                 let index = emojis.count
                 emojis.append(Emoji(range: range, fileId: icon.fileId, file: icon.file, text: source.substring(with: range)))
-                icons.append((lower ..< upper, { $0 = Style(); $0.emoji = index }))
+                icons.append((offsets, { $0 = Style(); $0.emoji = index }))
             case .service, .date, .peer, .draft, .italic, .mono:
                 continue
             }
@@ -123,9 +122,12 @@ extension ChatTextSpans {
     }
 
     public func deleting(_ removed: NSRange) -> ChatTextSpans {
+        func offsets(_ range: NSRange) -> Range<Int> {
+            PreviewDeletion.offsets(location: range.location, length: range.length)
+        }
         var text = string
-        guard let range = Range(removed), let deletion = PreviewDeletion.remove(range, from: &text) else { return self }
-        return remapped(to: text) { Range($0).flatMap(deletion.remap).map(NSRange.init) }
+        guard let deletion = PreviewDeletion.remove(offsets(removed), from: &text) else { return self }
+        return remapped(to: text) { deletion.remap(offsets($0)).map(NSRange.init) }
     }
 
     public func overlaying(links detected: [(range: NSRange, value: Any)], color linkColor: PlatformColor) -> ChatTextSpans? {

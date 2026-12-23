@@ -46,11 +46,16 @@ public protocol PlatformPictureRenderer: AnyObject {
 
 public protocol PlatformPictures: AnyObject {
     func picture(_ image: PlatformImage) -> PlatformPicture
+    func picture(ofNative source: AnyObject) -> PlatformPicture?
     func color(_ color: PlatformColor) -> PlatformPicture
     func linearGradient(_ colors: (PlatformColor, PlatformColor), from start: CGPoint, to end: CGPoint) -> PlatformPicture
     func radialGradient(_ colors: (PlatformColor, PlatformColor), center: CGPoint, radii: (CGFloat, CGFloat)) -> PlatformPicture
     func roundedRect(_ rect: CGRect, radius: CGFloat, color: PlatformColor) -> PlatformPicture
     func program(_ source: String) -> PlatformPictureProgram?
-    func renderer(managesColor: Bool) -> PlatformPictureRenderer
+    func renderer(managesColor: Bool, keepsIntermediates: Bool) -> PlatformPictureRenderer
     func renderer(matching image: PlatformImage, blendsInLinearLight: Bool) -> PlatformPictureRenderer
+}
+
+public extension PlatformPictures {
+    func renderer(managesColor: Bool) -> PlatformPictureRenderer { renderer(managesColor: managesColor, keepsIntermediates: true) }
 }

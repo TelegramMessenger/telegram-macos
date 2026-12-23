@@ -159,6 +159,32 @@ public enum PlatformScrollPhase: Equatable, Sendable {
 public enum PlatformEventKind: Hashable {
     case mouseDown, mouseDragged, mouseUp, rightMouseDown, rightMouseDragged, rightMouseUp, otherMouseDown, otherMouseDragged, otherMouseUp
     case mouseMoved, mouseEntered, mouseExited, pressure, scroll, swipe, magnify, rotate, keyDown, keyUp, modifiersChanged, other
+
+    public var mask: UInt64 {
+        switch self {
+        case .mouseDown: return 1 << 1
+        case .mouseUp: return 1 << 2
+        case .rightMouseDown: return 1 << 3
+        case .rightMouseUp: return 1 << 4
+        case .mouseMoved: return 1 << 5
+        case .mouseDragged: return 1 << 6
+        case .rightMouseDragged: return 1 << 7
+        case .mouseEntered: return 1 << 8
+        case .mouseExited: return 1 << 9
+        case .keyDown: return 1 << 10
+        case .keyUp: return 1 << 11
+        case .modifiersChanged: return 1 << 12
+        case .rotate: return 1 << 18
+        case .scroll: return 1 << 22
+        case .otherMouseDown: return 1 << 25
+        case .otherMouseUp: return 1 << 26
+        case .otherMouseDragged: return 1 << 27
+        case .magnify: return 1 << 30
+        case .swipe: return 1 << 31
+        case .pressure: return 1 << 34
+        case .other: return 0
+        }
+    }
 }
 
 public protocol PlatformWidgetSurface: PlatformHost {
@@ -186,6 +212,9 @@ public protocol PlatformInputEvent: AnyObject {
     var keyPress: UInt16? { get }
     var modifiers: PlatformModifierFlags { get }
     var locationInWindow: CGPoint { get }
+    var displayLocation: CGPoint? { get }
+    func moved(to point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent?
+    func replayed(as kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent?
     var scrollPhase: PlatformScrollPhase { get }
     var momentumScrollPhase: PlatformScrollPhase { get }
     var deltaX: CGFloat { get }
@@ -200,6 +229,10 @@ public extension PlatformInputEvent {
         guard keyPress == 0x24 || keyPress == 0x4C else { return false }
         return withCommand ? modifiers.contains(.command) : [0, 1 << 16, 1 << 21].contains(modifiers.rawValue)
     }
+
+    var displayLocation: CGPoint? { nil }
+    func moved(to point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? { nil }
+    func replayed(as kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? { nil }
 }
 
 public protocol PlatformInput: AnyObject {
@@ -240,6 +273,14 @@ public extension PlatformInput {
 }
 
 public extension PlatformInput {
+    func monitorLocal(_ kinds: Set<PlatformEventKind>, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? {
+        monitorLocal(mask: kinds.reduce(0) { $0 | $1.mask }, handler: handler)
+    }
+
+    func monitorGlobal(_ kinds: Set<PlatformEventKind>, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? {
+        monitorGlobal(mask: kinds.reduce(0) { $0 | $1.mask }, handler: handler)
+    }
+
     func pressEvent(in window: PlatformWindow, at location: @autoclosure () -> CGPoint) -> PlatformInputEvent? {
         if let current = currentEvent, current.hostWindow === window, [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp].contains(current.kind) { return current }
         return pointerEvent(.mouseDown, at: location(), in: window)

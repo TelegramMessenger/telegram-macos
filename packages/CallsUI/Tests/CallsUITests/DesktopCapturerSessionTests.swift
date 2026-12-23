@@ -1,6 +1,5 @@
-import AVFoundation
 import LoomCore
-import ObjectiveC
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
@@ -8,15 +7,23 @@ import TelegramCore
 import XCTest
 @testable import CallsUI
 
-private final class TestCamera: AVCaptureDevice {
-    static let shared = class_createInstance(TestCamera.self, 0) as! TestCamera
-    override var uniqueID: String { "test-camera" }
-    override var localizedName: String { "Test Camera" }
+private final class TestCamera: PlatformCaptureInput {
+    let uniqueID = "test-camera", localizedName = "Test Camera"
+    let isConnected = true, isSuspended = false, capturesVideo = true, capturesMuxedMedia = false
 }
 
 final class DesktopCapturerSessionTests: XCTestCase {
     func testSettingsPreviewNeedsAKnownCamera() {
         XCTAssertNil(DesktopCaptureCameraLayer(settingsDeviceID: "missing-\(UUID().uuidString)"))
+    }
+
+    func testTheMicrophoneSourceNamesItsStickerAndPlayback() {
+        XCTAssertEqual(DesktopCapturerMicrophoneLayer.request("desktopCapturer:microphone:voice_chat_mute:play")?.sticker, "voice_chat_mute")
+        XCTAssertEqual(DesktopCapturerMicrophoneLayer.request("desktopCapturer:microphone:voice_chat_mute:play")?.policy, .toEnd(from: 0))
+        XCTAssertEqual(DesktopCapturerMicrophoneLayer.request("desktopCapturer:microphone:voice_chat_unmute:still")?.policy, .toEnd(from: .max))
+        for source in ["desktopCapturer:microphone:star:play", "desktopCapturer:microphone:voice_chat_mute", "desktopCapturer:preview:voice_chat_mute:play"] {
+            XCTAssertNil(DesktopCapturerMicrophoneLayer.request(source))
+        }
     }
 
     func testTheCallCameraWaitsUntilThePickerPreviewHasStopped() {
@@ -33,30 +40,19 @@ final class DesktopCapturerSessionTests: XCTestCase {
         }
         wait(for: [opened], timeout: 20)
         let session = DesktopCaptureSession(devices: DevicesContext(accounts), mode: .video)
-        session.cameras = [CameraCaptureDevice(TestCamera.shared)]
+        session.cameras = [CameraCaptureDevice(TestCamera())]
 
-        let queueBlocked = DispatchSemaphore(value: 0)
-        let releaseQueue = DispatchSemaphore(value: 0)
-        let preview = DesktopCaptureCameraPreview(input: nil, isMirrored: false, gravity: .resizeAspect)
-        preview.setRunning(true)
-        DesktopCaptureCameraPreview.queue.async {
-            queueBlocked.signal()
-            releaseQueue.wait()
-        }
-        XCTAssertEqual(queueBlocked.wait(timeout: .now() + 5), .success)
-        preview.setRunning(false)
-        let previewStopped = Atomic(value: false)
-        DesktopCaptureCameraPreview.queue.async { _ = previewStopped.swap(true) }
+        var previewStopped = false
+        Platform.current.captureDevices.afterCameraPreviewChanges { previewStopped = true }
 
         let delivered = expectation(description: "camera delivered")
         var selection: (camera: String, microphone: Bool, previewStopped: Bool)?
         session.complete(.record(["id": .string("camera:test-camera"), "microphone": .bool(true)])) { source, microphone in
-            selection = (source.uniqueKey(), microphone, previewStopped.with { $0 })
+            selection = (source.uniqueKey(), microphone, previewStopped)
             delivered.fulfill()
         }
         XCTAssertNil(selection, "The call camera started while the preview was still stopping")
 
-        releaseQueue.signal()
         wait(for: [delivered], timeout: 5)
         XCTAssertEqual(selection?.camera, "test-camera")
         XCTAssertEqual(selection?.microphone, true)

@@ -3,7 +3,7 @@ import XCTest
 
 final class QrStudioExportMotionTests: XCTestCase {
     private func sticker(count: Int, period: Double) throws -> QrStudioExportSticker {
-        QrStudioExportSticker(frames: try (0 ..< count).map { try XCTUnwrap(qrStudioBitmapImage(width: $0 + 1, height: 1) { _ in }) }, period: period)
+        QrStudioExportSticker(frames: try (0 ..< count).map { try XCTUnwrap(qrStudioDrawing(width: $0 + 1, height: 1).image()) }, period: period)
     }
 
     func testExportFramesFollowTheMotionDocumentClock() throws {

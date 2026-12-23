@@ -35,6 +35,14 @@ final class MacCaptureDevices: PlatformCaptureDevices {
         (AVCaptureDevice.devices(for: .video) + (includingMuxed ? AVCaptureDevice.devices(for: .muxed) : [])).filter { $0.isConnected && !$0.isSuspended }
     }
 
+    func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? {
+        AVCaptureDevice(uniqueID: uniqueID).map {
+            MacCameraPreview(input: try? AVCaptureDeviceInput(device: $0), mirrored: mirrored ?? MacCameraPreview.isNaturallyMirrored($0), fills: fills)
+        }
+    }
+
+    func afterCameraPreviewChanges(_ action: @escaping () -> Void) { MacCameraPreview.afterQueuedChanges(action) }
+
     var microphones: [PlatformCaptureInput] { AVCaptureDevice.devices(for: .audio) }
     var defaultCamera: PlatformCaptureInput? { AVCaptureDevice.default(for: .video) }
 

@@ -6,6 +6,17 @@ import XCTest
 final class WindowsWorkspaceTests: XCTestCase {
     private let shell = FakeShellBus()
 
+    func testRevealKeepsDistinctUnicodeSpellingsOfFilesAndFolders() throws {
+        let paths = ["C:\\docs\\\u{e9}.txt", "C:\\docs\\e\u{301}.txt",
+                     "C:\\\u{e9}\\a.txt", "C:\\e\u{301}\\b.txt"]
+        let request = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)
+        let urls = try XCTUnwrap(WindowsFileDialogResponse.chosen(paths).files(for: request).value)
+        workspace.activateFileViewerSelecting(urls)
+        XCTAssertEqual(shell.revealed.map { Array($0.folder.utf16) },
+                       ["C:\\docs", "C:\\\u{e9}", "C:\\e\u{301}"].map { Array($0.utf16) })
+        XCTAssertEqual(shell.revealed.flatMap(\.paths).map { Array($0.utf16) }, paths.map { Array($0.utf16) })
+    }
+
     func testSelectedFilesOpenAndRevealInTheirExactParentFolders() throws {
         let paths = ["C:\\\u{301}a.txt", "D:\\album\\\u{308}b.txt", "\\\\server\\\u{301}share\\\u{FE0F}c.txt"]
         let request = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)
@@ -20,6 +31,14 @@ final class WindowsWorkspaceTests: XCTestCase {
     private let base = FakeBaseWorkspace()
     private lazy var events = WindowsSessionEvents(bus: sessionBus, deliver: { $0() })
     private lazy var workspace = WindowsWorkspace(shell: shell, events: events, base: base, deliver: { $0() })
+
+    func testViewerKeepsCombiningMarksAfterDriveRoot() throws {
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
+        let page = try XCTUnwrap(URL(string: "file:///C:/%CC%81AUX.html"))
+        workspace.open([page], withApplicationAt: browser)
+        XCTAssertEqual(shell.items, [page.absoluteString])
+    }
 
     func testViewerUsesRegisteredHTTPSHandlerWithEscapedLocalURI() throws {
         let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
@@ -174,6 +193,38 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertEqual(shell.openedFolders, ["C:\\Users\\Alice", "D:\\Media"])
     }
 
+    func testRecycleDistinguishesCombiningMarksFromRoots() throws {
+        let root = try XCTUnwrap(URL(string: "file://server/%CC%81share/"))
+        workspace.recycle([root]) { _, error in
+            XCTAssertEqual(error as? WindowsWorkspaceError, .invalidPath)
+        }
+        XCTAssertTrue(shell.recycled.isEmpty)
+
+        let local = try XCTUnwrap(URL(string: "file:///C:/%CC%81"))
+        let remote = try XCTUnwrap(URL(string: "file://server/%CC%81share/%CC%81file"))
+        workspace.recycle([local, remote]) { _, error in
+            XCTAssertNil(error)
+        }
+        XCTAssertEqual(shell.recycled, [["C:\\\u{301}", "\\\\server\\\u{301}share\\\u{301}file"]])
+    }
+
+    func testRecyclePreservesLeadingCombiningMarksInDestinationURLs() throws {
+        let file = try XCTUnwrap(URL(string: "file:///C:/docs/a.txt"))
+        let cases = [
+            ("C:\\bin\\\u{301}a.txt", "file:///C:/bin/%CC%81a.txt"),
+            ("\\\\server\\\u{301}share\\a.txt", "file://server/%CC%81share/a.txt")
+        ]
+        for (destination, expected) in cases {
+            shell.recycleResult = .success(["C:\\docs\\a.txt": destination])
+            var result: URL?
+            workspace.recycle([file]) { moved, error in
+                XCTAssertNil(error)
+                result = moved[file]
+            }
+            XCTAssertEqual(result?.absoluteString, expected)
+        }
+    }
+
     func testRecycleValidatesInputsMapsResultsAndPropagatesErrors() throws {
         let file = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/doc.txt"))
         let driveRoot = try XCTUnwrap(URL(string: "file:///C:/"))
@@ -296,6 +347,8 @@ class FakeBaseWorkspace: PlatformWorkspace {
     var iconRequests: [String] = []
     func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(path); return nil }
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(fileExtension); return nil }
+    var thumbnailRequests: [URL] = []
+    func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) { thumbnailRequests.append(url); completion(nil) }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], nil) }
     func markDownloaded(_ file: URL) { downloaded.append(file) }
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}

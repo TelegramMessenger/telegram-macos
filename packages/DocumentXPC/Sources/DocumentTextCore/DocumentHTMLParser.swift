@@ -61,14 +61,15 @@ public enum DocumentHTMLParser {
         var utf16 = 0
         var runs: [DocumentTextRun] = []
         var runStart = 0
-        var space = false
+        var space: Style?
         var wrote = false
         var closer = true
 
-        func emit() -> Bool {
+        func emit(_ runStyle: Style? = nil) -> Bool {
             let length = utf16 - runStart
             guard length > 0 else { return true }
             guard runs.count < runLimit else { return false }
+            let style = runStyle ?? style
             runs.append(DocumentTextRun(location: runStart, length: length, bold: style.bold, italic: style.italic, underline: style.underline, strikethrough: style.strikethrough, link: style.link))
             runStart = utf16
             return true
@@ -78,16 +79,17 @@ public enum DocumentHTMLParser {
             if style.pre {
                 text.append(scalar)
                 utf16 += scalar.value > 0xffff ? 2 : 1
-                space = false
+                space = nil
                 wrote = true
             } else if whitespace.contains(scalar) {
-                space = wrote && text.last != "\n" && text.last != "\t"
+                space = wrote && text.last != "\n" && text.last != "\t" ? space ?? style : nil
             } else {
-                if space {
+                if let spaced = space {
                     text.append(" ")
                     utf16 += 1
+                    space = nil
+                    guard spaced == style || emit(spaced) else { return false }
                 }
-                space = false
                 text.append(scalar)
                 utf16 += scalar.value > 0xffff ? 2 : 1
                 wrote = true
@@ -96,7 +98,7 @@ public enum DocumentHTMLParser {
         }
 
         func newline(always: Bool = false) -> Bool {
-            space = false
+            space = nil
             guard wrote else { return true }
             if always || text.last != "\n" {
                 text.append("\n")
@@ -409,7 +411,7 @@ public enum DocumentHTMLParser {
             case "td", "th":
                 guard closeOpen(["td", "th"]) else { return false }
                 guard let row = stack.lastIndex(where: { $0.name == "tr" || $0.name == "table" }) else { return true }
-                space = false
+                space = nil
                 if stack[row].hasCell {
                     text.append("\t")
                     utf16 += 1

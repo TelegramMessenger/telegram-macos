@@ -37,6 +37,7 @@ let package = Package(
             dependencies: [],
             path: "Sources/ObjcUtils",
             publicHeadersPath: ".",
+            cSettings: [.unsafeFlags(["-O2"], .when(configuration: .release))],
             linkerSettings: [.linkedLibrary("z")]),
         .testTarget(
             name: "FoundationUtilsTests",

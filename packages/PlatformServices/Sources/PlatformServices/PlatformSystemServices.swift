@@ -43,8 +43,33 @@ public struct PlatformPasskeyAssertion: Equatable {
     }
 }
 
+public struct PlatformPasskeyRegistrationRequest: Equatable {
+    public let relyingParty, userName: String
+    public let challenge, userID: Data
+    public init(relyingParty: String, challenge: Data, userName: String, userID: Data) {
+        (self.relyingParty, self.challenge, self.userName, self.userID) = (relyingParty, challenge, userName, userID)
+    }
+}
+
+public struct PlatformPasskeyRegistration: Equatable {
+    public let credentialID, clientDataJSON, attestation: Data
+    public init(credentialID: Data, clientDataJSON: Data, attestation: Data) {
+        (self.credentialID, self.clientDataJSON, self.attestation) = (credentialID, clientDataJSON, attestation)
+    }
+}
+
+public enum PlatformPasskeyError: Error { case cancelled, failed }
+
 public protocol PlatformPasskeys: AnyObject {
     func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void)
+    func register(_ request: PlatformPasskeyRegistrationRequest, anchor: PlatformWindow, completion: @escaping (Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void) -> PlatformObservation
+}
+
+public extension PlatformPasskeys {
+    func register(_ request: PlatformPasskeyRegistrationRequest, anchor: PlatformWindow, completion: @escaping (Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void) -> PlatformObservation {
+        completion(.failure(.failed))
+        return PlatformBlockObservation {}
+    }
 }
 
 final class UnavailablePasskeys: PlatformPasskeys {

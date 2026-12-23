@@ -257,10 +257,3 @@ final class QrStudioCodeView {
         self.planeLayer.update(pointSize: CGSize(width: planeSide, height: planeSide))
     }
 }
-
-func qrStudioClosedPath(_ points: [CGPoint]) -> CGPath {
-    let path = CGMutablePath()
-    path.addLines(between: points)
-    path.closeSubpath()
-    return path
-}

@@ -96,6 +96,13 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertNil(image.pixels(width: 1, height: 1, colorSpace: .displayP3))
     }
 
+    func testHeadlessApplicationListsNoWindows() {
+        let application = HeadlessPlatform().application
+        XCTAssertNil(application.window(number: 1))
+        XCTAssertEqual(application.windowNumber(at: .zero, below: 0), 0)
+        XCTAssertTrue(application.openWindows.isEmpty && !application.hasModalWindow)
+    }
+
     func testHeadlessInputKnowsNoLayoutAndMayNotMonitor() {
         let input = HeadlessPlatform().input
         XCTAssertNil(input.latinCharacter(forKeyCode: 0))

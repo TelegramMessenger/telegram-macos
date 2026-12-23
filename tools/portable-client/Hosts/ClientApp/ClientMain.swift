@@ -9,15 +9,15 @@ import TelegramCore
 
 final class ClientMain {
     struct Draft {
-        private var composed = ""
+        private var composed = Updated_ChatTextInputState()
         var reply: (id: MessageId, author: String, preview: String)?
         var forward: [MessageId] = []
-        var edit: (id: MessageId, preview: String, text: String)?
+        var edit: (id: MessageId, preview: String, input: Updated_ChatTextInputState)?
 
-        var text: String {
-            get { edit?.text ?? composed }
+        var input: Updated_ChatTextInputState {
+            get { edit?.input ?? composed }
             set {
-                if edit != nil { edit?.text = newValue } else { composed = newValue }
+                if edit != nil { edit?.input = newValue } else { composed = newValue }
             }
         }
 
@@ -40,7 +40,7 @@ final class ClientMain {
     private var search: ClientSearch?
     private(set) var history: ClientHistory?
     private var header = ClientChatHeader()
-    private var drafts: [PeerId: Draft] = [:]
+    private var drafts: [PeerAndThreadId: Draft] = [:]
     private var forwarding: [MessageId] = []
     private var pendingTasks: ClientTodo.Pending = .init()
     private var limits = EngineConfiguration.UserLimits.defaultValue
@@ -48,10 +48,11 @@ final class ClientMain {
     private var staged: [Int64] = []
     private let resolving = MetaDisposable()
     private let exporting = MetaDisposable()
+    private let routing = MetaDisposable()
     private let facts = MetaDisposable()
     private let limiting = MetaDisposable()
     private let countries = MetaDisposable()
-    private let selfPeer = MetaDisposable()
+    private(set) lazy var composer = ClientComposer(write: { [weak self] in self?.app.window?.write($0, to: ClientComposer.field) }, changed: { [weak self] in self?.keepDraft() })
     private lazy var saver = FileSaver(media.downloads) { [weak self] in self?.saved($0) }
 
     init(_ app: ClientApp, account: Account) throws {
@@ -66,14 +67,11 @@ final class ClientMain {
         attachments = Attachments(account.postbox.mediaBox)
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null)), labels: labels, avatars: avatars)
         pages.chat = { [weak self] in self?.open($0) }
-        pages.reveal = { [weak self] in self?.open($0.peerId, message: $0) }
+        pages.reveal = { [weak self] in self?.reveal($0) }
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
-        let chats = try ClientChats(app, account: account, avatars: avatars, open: { [weak self] in self?.open($0) }, menu: { [weak self] id in self?.rowMenu(id) })
-        chats.onUnread = { [weak app] count in
-            app?.show(["tabBadge": .string(count > 0 ? (count > 99 ? "99+" : String(count)) : "")])
-        }
+        let chats = try ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) })
         self.chats = chats
-        attachments.changed = { [weak self] in if $0 == self?.peerId { self?.showFiles() } }
+        attachments.changed = { [weak self] in if $0 == self?.place { self?.showFiles() } }
         attachments.refused = { [weak self] in self?.refused($0, $1) }
         let data = engine.data
         limiting.set((data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
@@ -84,17 +82,11 @@ final class ClientMain {
             }))
         countries.set((engine.localization.getCountriesList(accountManager: app.session.manager, langCode: ClientLanguage.system.code)
             |> deliverOnMainQueue).start(next: { if !$0.isEmpty { ClientPhone.countries = $0 } }))
-        selfPeer.set((data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
-            |> deliverOnMainQueue).start(next: { [weak self] peer in
-                guard let self, let peer = peer?._asPeer() else { return }
-                self.app.show(["selfAvatar": .string(self.avatars.name(peer))])
-            }))
-        app.art = { [weak self] name, canvas, rect in
-            guard let self else { return false }
-            return self.thumbnail(name, canvas, rect) || self.avatars.draw(name, canvas, rect, on: self.app.window)
-        }
+        app.art = { [weak self] in self?.thumbnail($0, $1, $2) ?? false }
+        app.window?.editors[ClientComposer.field] = composer
         app.place(chats.screen, "chats")
-        app.show(["stage": "main", "activeTab": "chats"])
+        app.show(["stage": "main"])
+        if app.sample { ClientSample.arrange(engine) }
     }
 
     deinit {
@@ -102,13 +94,14 @@ final class ClientMain {
         media.stop()
         resolving.dispose()
         exporting.dispose()
+        routing.dispose()
         facts.dispose()
         limiting.dispose()
         countries.dispose()
-        selfPeer.dispose()
     }
 
-    private var peerId: PeerId? { history?.peerId }
+    private var place: PeerAndThreadId? { history?.place }
+    private var peerId: PeerId? { place?.peerId }
 
     func follow(_ target: ClientRoute.Target, message: Int32?) {
         let found: Signal<EnginePeer?, NoError>, missing: String
@@ -124,7 +117,8 @@ final class ClientMain {
         }
         resolving.set((found |> deliverOnMainQueue).start(next: { [weak self] peer in
             guard let peer else { return self?.notice(missing) ?? () }
-            self?.open(peer.id, message: message.map { MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: $0) })
+            guard let message else { return self?.open(peer.id) ?? () }
+            self?.reveal(MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: message))
         }))
     }
 
@@ -151,28 +145,50 @@ final class ClientMain {
     private static let refusals: [JoinLinkError: String] = [.requestSent: "RequestJoin.Sent", .tooMuchJoined: "Join.ChannelsTooMuch", .flood: "JoinLink.FloodError"]
 
     private func draft(_ change: (inout Draft) -> Void) {
-        guard let peerId else { return }
-        change(&drafts[peerId, default: Draft()])
+        guard let place else { return }
+        change(&drafts[place, default: Draft()])
         showDraft()
     }
 
-    func open(_ peerId: PeerId, message: MessageId? = nil) {
+    func open(_ peerId: PeerId, message: Message? = nil) {
+        guard let chats else { return }
+        routing.set((chats.topics.route(peerId, message) |> deliverOnMainQueue).start(next: { [weak self] route in
+            guard let self else { return }
+            switch route {
+            case let .chat(place): self.open(place, message: message?.id)
+            case .topics:
+                self.leaveSearch()
+                self.pages.leaveSettings()
+                self.chats?.enter(.forum(peerId))
+            }
+        }))
+    }
+
+    private func reveal(_ id: MessageId) {
+        routing.set((account.postbox.transaction { $0.getMessage(id) } |> deliverOnMainQueue).start(next: { [weak self] message in
+            guard let message else { self?.open(PeerAndThreadId(peerId: id.peerId, threadId: nil), message: id); return }
+            self?.open(id.peerId, message: message)
+        }))
+    }
+
+    func open(_ place: PeerAndThreadId, message: MessageId? = nil) {
+        routing.set(nil)
         if !forwarding.isEmpty {
-            drafts[peerId, default: Draft()].forward = forwarding
-            drafts[peerId]?.edit = nil
+            drafts[place, default: Draft()].forward = forwarding
+            drafts[place]?.edit = nil
             forwarding = []
             app.show(["forwarding": ""])
         }
         pages.clear()
-        if history?.peerId != peerId {
+        if self.place != place {
             history?.type(false)
             media.stop()
             do {
                 header = ClientChatHeader()
-                let made = try ClientHistory(app, account: account, peerId: peerId, media: media, avatars: avatars, delegate: self)
+                let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
                 history = made
                 app.place(made.screen, "history")
-                chats?.select(peerId)
+                chats?.select(place)
                 showFiles()
             } catch {
                 Log.warn("\(error)")
@@ -185,7 +201,7 @@ final class ClientMain {
     }
 
     private func showDraft() {
-        let draft = peerId.flatMap { drafts[$0] } ?? Draft()
+        let draft = place.flatMap { drafts[$0] } ?? Draft()
         func quote(_ title: String, _ text: String, _ icon: String) -> Value {
             ["title": .string(title), "text": .string(text.replacingOccurrences(of: "\n", with: " ")), "icon": .string(icon), "forward": .bool(draft.forwarding), "edit": .bool(draft.edit != nil)]
         }
@@ -199,11 +215,16 @@ final class ClientMain {
         } else {
             accessory = .null
         }
-        app.show(["draft": .string(draft.text), "quote": accessory])
+        composer.show(draft.input)
+        app.show(["draft": .string(draft.input.string), "quote": accessory])
+    }
+
+    private func keepDraft() {
+        if let place { drafts[place, default: Draft()].input = composer.input }
     }
 
     private func showFiles() {
-        let files = peerId.map(attachments.items) ?? [], ids = files.map(\.id)
+        let files = place.map(attachments.items) ?? [], ids = files.map(\.id)
         if let last = ids.last, !staged.contains(last) { app.show(["attachedLast": .string(String(last))]) } else if ids.count < staged.count { app.show(["attachedLast": ""]) }
         staged = ids
         app.show(["attached": .list(files.map { item in
@@ -212,7 +233,7 @@ final class ClientMain {
     }
 
     private func thumbnail(_ name: String, _ canvas: Canvas, _ rect: CGRect) -> Bool {
-        guard name.hasPrefix(Self.thumbnail), let peerId, let made = attachments.items(peerId).first(where: { String($0.id) == name.dropFirst(Self.thumbnail.count) })?.ready, let size = made.photo else { return false }
+        guard name.hasPrefix(Self.thumbnail), let place, let made = attachments.items(place).first(where: { String($0.id) == name.dropFirst(Self.thumbnail.count) })?.ready, let size = made.photo else { return false }
         let scale = max(rect.width / CGFloat(size.width), rect.height / CGFloat(size.height)), whole = CGSize(width: CGFloat(size.width) * scale, height: CGFloat(size.height) * scale)
         let picture = CGRect(x: rect.midX - whole.width / 2, y: rect.midY - whole.height / 2, width: whole.width, height: whole.height)
         media.picture(attachments.file(made))?.draw(canvas, rect, picture: picture)
@@ -222,30 +243,30 @@ final class ClientMain {
     private static let thumbnail = "client-attached:"
 
     private func attach(_ files: [URL]? = nil) {
-        guard let peerId, header.writable, header.attachable else { return }
-        guard drafts[peerId]?.edit == nil else { return notice("Chat.Edit.Attach.Error") }
-        if let files { return attachments.add(files, to: peerId, asPhotos: true) }
+        guard let place, header.writable, header.attachable, !header.isClosed else { return }
+        guard drafts[place]?.edit == nil else { return notice("Chat.Edit.Attach.Error") }
+        if let files { return attachments.add(files, to: place, asPhotos: true) }
         let choices: [Value] = [["title": .string(labels.text("InputAttach.Popover.Photo")), "icon": "menu_shared_media", "id": "photo"], ["title": .string(labels.text("InputAttach.Popover.File")), "icon": "menu_file", "id": "file"]]
-        app.choose(choices) { [weak self] in self?.attachments.choose(for: peerId, asPhotos: $0.asString == "photo") }
+        app.choose(choices) { [weak self] in self?.attachments.choose(for: place, asPhotos: $0.asString == "photo") }
     }
 
-    private func refused(_ reason: Attachments.Refusal, _ peerId: PeerId) {
+    private func refused(_ reason: Attachments.Refusal, _ place: PeerAndThreadId) {
         switch reason {
         case .noPicker: notice("Chat.DropTitle")
         case let .unreadable(name): notice("AIAssistant.ChatContents.CouldNotReadFile", name)
         case let .notAPhoto(file):
             app.ask(ClientDialog(title: file.lastPathComponent, text: labels.text("PreviewSender.SendAsFile"), ok: labels.text("PreviewSender.Dialog.File"))) { [weak self] in
-                if $0 == "ok" { self?.attachments.add([file], to: peerId, asPhotos: false) }
+                if $0 == "ok" { self?.attachments.add([file], to: place, asPhotos: false) }
             }
         case let .tooLarge(limit): notice("App.MaxFileSizeNew", labels.bytes(limit))
         case let .failed(error): notice("ReadingActions.SaveFailed", error)
         }
     }
 
-    private func obstacle(_ caption: String, _ peerId: PeerId) -> String? {
-        let files = attachments.items(peerId).compactMap(\.ready)
+    private func obstacle(_ caption: String, _ place: PeerAndThreadId) -> String? {
+        let files = attachments.items(place).compactMap(\.ready)
         if files.isEmpty { return nil }
-        if header.isSlow, Attachments.exceedsSlowMode(files, forwards: drafts[peerId]?.forward.count ?? 0) { return labels.text("SlowMode.Multiple.Error") }
+        if header.isSlow, Attachments.exceedsSlowMode(files, forwards: drafts[place]?.forward.count ?? 0) { return labels.text("SlowMode.Multiple.Error") }
         if caption.utf16.count > Int(limits.maxCaptionLength) { return labels.text("Premium.Limit.Locked.Caption.Info", String(limits.maxCaptionLength)).replacingOccurrences(of: "**", with: "") }
         if header.photosBanned, files.contains(where: { $0.photo != nil }) { return labels.text("Channel.Persmission.Denied.SendPhoto.DefaultRestrictedText") }
         if header.filesBanned, files.contains(where: { $0.photo == nil }) { return labels.text("Channel.Persmission.Denied.SendFile.DefaultRestrictedText") }
@@ -255,14 +276,14 @@ final class ClientMain {
     func handle(_ name: String, _ arguments: [Value]) -> Bool {
         let value = arguments.first?.asString ?? ""
         switch name {
-        case "send": submit(value)
+        case "send": submit()
         case "search": find(value)
         case "searchClosed": search = nil
         case "attach": attach()
         case "dropped": attach((arguments.first?.asList ?? []).compactMap { $0.asString.map { URL(fileURLWithPath: $0) } })
-        case "fileRemoved": if let peerId, let id = Int64(value) { attachments.remove(id, from: peerId) }
+        case "fileRemoved": if let place, let id = Int64(value) { attachments.remove(id, from: place) }
         case "typing":
-            if let peerId { drafts[peerId, default: Draft()].text = value }
+            keepDraft()
             history?.type(!value.isEmpty)
         case "quoteClosed":
             draft { $0.closeQuote() }
@@ -271,14 +292,9 @@ final class ClientMain {
             app.show(["forwarding": ""])
         case "chatInfo": if let peerId { pages.profile(peerId) }
         case "chatMenu": chatMenu()
-        case "chatMute": if let peerId { let _ = engine.peers.togglePeerMuted(peerId: peerId, threadId: nil).start() }
-        case "tab":
-            if value == "settings" {
-                pages.showSettings()
-            } else {
-                if app.screens["settings"] != nil { pages.leaveSettings() }
-                app.show(["activeTab": .string(value), "tabPreview": ""])
-            }
+        case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
+        case "chatTopics": if let peerId { chats?.enter(.forum(peerId)) }
+        case "placeBack": chats?.back()
         default: return pages.handle(name)
         }
         return true
@@ -305,25 +321,22 @@ final class ClientMain {
         app.show(["searching": false, "search": ""])
     }
 
-    private func submit(_ text: String) {
-        guard let history, let peerId else { return }
-        let draft = drafts[peerId] ?? Draft()
+    private func submit() {
+        guard let history, let place else { return }
+        let draft = drafts[place] ?? Draft(), formatted = draft.input.formatted
         if let id = draft.edit?.id {
-            guard !text.isEmpty, let message = history.message(id) else { return showDraft() }
-            let carried = Self.carried(message.textEntitiesAttribute?.entities ?? [], from: message.text, to: text)
-            let formatted = ClientFormatting.parse(text, existing: carried)
+            guard !formatted.text.isEmpty, history.message(id) != nil else { return showDraft() }
             let _ = (engine.messages.requestEditMessage(messageId: id, text: formatted.text, media: .keep, entities: formatted.entities.isEmpty ? nil : TextEntitiesMessageAttribute(entities: formatted.entities), richText: nil, inlineStickers: [:])
                 |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
-            drafts[peerId]?.edit = nil
+            drafts[place]?.edit = nil
         } else {
-            let formatted = ClientFormatting.parse(text)
-            if let obstacle = obstacle(formatted.text, peerId) {
+            if let obstacle = obstacle(formatted.text, place) {
                 showDraft()
                 return app.ask(ClientDialog(text: obstacle, single: true)) { _ in }
             }
-            guard let files = attachments.take(peerId) else { return showDraft() }
+            guard let files = attachments.take(place) else { return showDraft() }
             if !files.isEmpty {
-                history.send(Attachments.messages(files, caption: formatted.text, entities: formatted.entities, reply: draft.reply?.id))
+                history.send(Attachments.messages(files, caption: formatted.text, entities: formatted.entities, threadId: place.threadId, reply: draft.reply?.id))
             } else if !formatted.text.isEmpty {
                 let parts = ClientFormatting.split(formatted)
                 if header.isSlow, parts.count + draft.forward.count > 1 {
@@ -333,23 +346,10 @@ final class ClientMain {
                 history.send(parts, reply: draft.reply?.id)
             }
             if !draft.forward.isEmpty { history.forward(draft.forward) { [weak self] in self?.failed() } }
-            drafts[peerId] = nil
+            drafts[place] = nil
         }
         history.type(false)
         showDraft()
-    }
-
-    static func carried(_ entities: [MessageTextEntity], from old: String, to new: String) -> [MessageTextEntity] {
-        let before = Array(old.utf16), after = Array(new.utf16), shorter = min(before.count, after.count)
-        let head = zip(before, after).prefix { $0 == $1 }.count
-        let tail = min(shorter - head, zip(before.reversed(), after.reversed()).prefix { $0 == $1 }.count)
-        let shift = after.count - before.count
-        return entities.compactMap { entity in
-            if entity.range.upperBound <= head { return entity }
-            if entity.range.lowerBound >= before.count - tail { return MessageTextEntity(range: entity.range.lowerBound + shift ..< entity.range.upperBound + shift, type: entity.type) }
-            guard entity.range.lowerBound <= head, entity.range.upperBound >= before.count - tail, entity.range.upperBound + shift > entity.range.lowerBound else { return nil }
-            return MessageTextEntity(range: entity.range.lowerBound ..< entity.range.upperBound + shift, type: entity.type)
-        }
     }
 
     private func saved(_ notice: FileSaver.Notice) {
@@ -369,12 +369,19 @@ extension ClientMain: ClientHistoryDelegate {
     func history(_ history: ClientHistory, header: ClientChatHeader) {
         guard self.history == nil || self.history === history else { return }
         self.header = header
-        app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "typing": .string(header.typing), "writable": .bool(header.writable), "attachable": .bool(header.attachable), "muted": .bool(header.muted)]])
+        app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "typing": .string(header.typing), "writable": .bool(header.writable), "attachable": .bool(header.attachable), "muted": .bool(header.muted),
+                           "closed": .bool(header.isClosed), "forum": .string(history.place.threadId == nil ? "" : String(history.peerId.toInt64()))]])
     }
 
     func history(_ history: ClientHistory, open peerId: PeerId) { open(peerId) }
 
     func history(_ history: ClientHistory, command text: String) { history.send(text, reply: nil) }
+
+    func historyRemoved(_ history: ClientHistory) {
+        drafts[history.place] = nil
+        attachments.clear(history.place)
+        if self.history === history { close() }
+    }
 
     func history(_ history: ClientHistory, visit link: String) {
         if link.hasPrefix(ClientLink.masked) {
@@ -461,7 +468,7 @@ extension ClientMain: ClientHistoryDelegate {
             && (own || (post && channel?.hasPermission(.editAllMessages) == true)) && (post || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800)
         let pins = channel.map { $0.hasPermission(.pinMessages) } ?? (peer as? TelegramGroup).map { $0.role != .member || $0.defaultBannedRights?.flags.contains(.banPinMessages) != true } ?? true
         return [
-            "canReply": .bool(cloud && !service && peer.map { canSendMessagesToPeer(EnginePeer($0)) } == true), "action": .bool(service), "incoming": .bool(!own),
+            "canReply": .bool(cloud && !service && !header.isClosed && peer.map { canSendMessagesToPeer(EnginePeer($0)) } == true), "action": .bool(service), "incoming": .bool(!own),
             "linkKind": cloud && channel != nil ? "channel" : .null, "protected": .bool(guarded), "textLayout": .bool(!message.text.isEmpty), "textCopyAllowed": true, "knownPlainPeer": true,
             "canEdit": .bool(editable), "peerAlive": true, "sameChat": true, "mode": "history", "chatMode": "history", "pinned": .bool(message.tags.contains(.pinned)),
             "pinRule": .string(!cloud || !pins ? "" : channel != nil ? "channel" : peer is TelegramGroup ? "group" : peer?.id == account.peerId ? "self" : "user"),
@@ -502,7 +509,7 @@ extension ClientMain: ClientHistoryDelegate {
                 if let link { _ = Screen.copy(link) } else { self.failed() }
             }))
         case "edit":
-            draft { $0.edit = (id, labels.preview(message), message.text) }
+            draft { $0.edit = (id, labels.preview(message), Updated_ChatTextInputState(message)) }
             app.focus("draft")
         case "pin":
             let update: PinnedMessageUpdate = message.tags.contains(.pinned) ? .clear(id: id) : .pin(id: id, silent: true, forThisPeerOnlyIfPossible: false)
@@ -527,6 +534,7 @@ extension ClientMain {
         let muted: Bool
         let pinned: Bool
         let unread: Bool
+        let forum: Bool
         let archived: Bool
         let timer: Int32?
     }
@@ -541,18 +549,25 @@ extension ClientMain {
             let timeout = (cached as? CachedUserData)?.autoremoveTimeout ?? (cached as? CachedGroupData)?.autoremoveTimeout ?? (cached as? CachedChannelData)?.autoremoveTimeout
             var timer: Int32?
             if case let .known(value)? = timeout { timer = value?.effectiveValue ?? 0 }
-            return ChatFacts(peer: peer, muted: settings?.isMuted ?? false, pinned: pinned, unread: state?.isUnread ?? false, archived: archived, timer: timer)
+            let isForum = ClientTopics.isListed(peer, cached)
+            let unread = isForum ? transaction.getMessageHistoryThreadIndex(peerId: id, limit: 20).contains { $0.info.summary.totalUnreadCount > 0 } : state?.isUnread == true
+            return ChatFacts(peer: peer, muted: settings?.isMuted ?? false, pinned: pinned, unread: unread, forum: isForum, archived: archived, timer: timer)
         }
         facts.set((read |> deliverOnMainQueue).start(next: done))
     }
 
-    func rowMenu(_ id: PeerId) {
+    private func rowMenu(_ place: PeerAndThreadId) {
+        let id = place.peerId
+        guard place.threadId == nil else {
+            chats?.topics.menu(place) { [weak self] in self?.chats?.menu($0, $1, $2) }
+            return
+        }
         chat(id) { [weak self] chat in
             guard let self else { return }
             let own = id == self.account.peerId, kind = self.labels.kind(chat.peer), kinds = ["supergroup": "megagroup", "channel": "broadcast"]
             let facts: [String: Value] = [
-                "kind": "chat", "root": true, "peer": true, "resolved": true, "resolvedSelf": .bool(own), "saved": false, "peerId": .string(String(id.toInt64())), "pinned": .bool(chat.pinned), "muted": .bool(chat.muted),
-                "unread": .bool(chat.unread), "markAsUnread": .bool(!chat.unread), "secret": .bool(id.namespace == Namespaces.Peer.SecretChat), "user": .bool(kind == "user"), "peerKind": .string(kinds[kind] ?? kind),
+                "kind": "chat", "root": true, "peer": true, "resolved": true, "resolvedSelf": .bool(own), "saved": false, "peerId": .string(String(id.toInt64())), "pinned": .bool(self.chats?.folder?.data?.includePeers.pinnedPeers.contains(id) ?? chat.pinned), "muted": .bool(chat.muted),
+                "unread": .bool(chat.unread), "markAsUnread": .bool(!chat.unread && !chat.forum), "secret": .bool(id.namespace == Namespaces.Peer.SecretChat), "user": .bool(kind == "user"), "peerKind": .string(kinds[kind] ?? kind),
                 "canArchive": .bool(!own), "associatedRoot": true, "archived": .bool(chat.archived), "folders": [], "cloudSounds": [], "sound": "default", "publicName": .bool(chat.peer?.addressName != nil),
             ]
             let supported: Set<String> = ["pin", "mute", "muteFor", "read", "unread", "archive", "clearHistory", "delete"]
@@ -566,7 +581,8 @@ extension ClientMain {
     }
 
     private func chatMenu() {
-        guard let peerId else { return }
+        guard let place, let peerId else { return }
+        guard place.threadId == nil else { return rowMenu(place) }
         chat(peerId) { [weak self] chat in
             guard let self else { return }
             let own = peerId == self.account.peerId, kind = self.labels.kind(chat.peer), user = chat.peer as? TelegramUser
@@ -583,7 +599,7 @@ extension ClientMain {
         let amount = Int32(clamping: pick.asList?.dropFirst().first?.asInt ?? 0)
         switch ClientMenus.name(pick) {
         case "pin":
-            let _ = (engine.peers.toggleItemPinned(location: .group(chat.archived ? Namespaces.PeerGroup.archive : .root), itemId: .peer(id)) |> deliverOnMainQueue).start(next: { [weak self] result in
+            let _ = (engine.peers.toggleItemPinned(location: (chats?.folder?.id).map { .filter($0) } ?? .group(chat.archived ? Namespaces.PeerGroup.archive : .root), itemId: .peer(id)) |> deliverOnMainQueue).start(next: { [weak self] result in
                 if case let .limitExceeded(_, limit) = result, let self { self.app.ask(ClientDialog(text: self.labels.text("Premium.Limit.Pin.Info", String(limit), String(limit * 2)).replacingOccurrences(of: "**", with: ""), single: true)) { _ in } }
             })
         case "mute", "notifications": let _ = engine.peers.togglePeerMuted(peerId: id, threadId: nil).start()
@@ -604,6 +620,7 @@ extension ClientMain {
                 let _ = self.engine.peers.removePeerChat(peerId: id, reportChatSpam: false).start()
                 self.attachments.clear(id)
                 self.pages.clear()
+                self.chats?.leave(id)
                 if self.peerId == id { self.close() }
             }
         default: break
@@ -613,6 +630,7 @@ extension ClientMain {
     private func close() {
         history?.type(false)
         history = nil
+        chats?.select(nil)
         app.show(["chat": .null])
     }
 }

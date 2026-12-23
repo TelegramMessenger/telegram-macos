@@ -4,9 +4,16 @@ import CoreImage
 import CoreMedia
 import CoreVideo
 import MediaDecodeFFmpeg
+import PlatformMac
+import PlatformServices
 @testable import MediaDecodeXPC
 
 final class MediaDecodeVideoColorTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        MacPlatform.install()
+    }
+
     private let grays: [CGFloat] = [0, 0.099, 0.25, 0.5, 0.75, 1]
     private let colors: [(CGFloat, CGFloat, CGFloat)] = [(0.75, 0, 0), (0, 0.75, 0), (0, 0, 0.75), (0.8, 0.6, 0.5), (0, 0.75, 0.75), (0.1, 0.05, 0.2)]
     private let patch = 16
@@ -99,7 +106,7 @@ final class MediaDecodeVideoColorTests: XCTestCase {
             let played = renderPixels(CIImage(cvPixelBuffer: buffer))
             assertGrays(played, label + " playback")
             if primariesWire == 1 { assertColors(played, tolerance: 3, label + " playback") }
-            let scrub = try XCTUnwrap(MediaDecodeImages.image(MediaDecodeVideoFrame(pixelBuffer: buffer, pts: .zero, duration: CMTime(value: 1, timescale: 30)), info: info, maximumSize: CGSize(width: width, height: height)))
+            let scrub = try XCTUnwrap(MediaDecodeImages.image(MediaDecodeVideoFrame(pixelBuffer: buffer, pts: .zero, duration: CMTime(value: 1, timescale: 30)), info: info, maximumSize: CGSize(width: width, height: height))?.cgImage)
             let scrubbed = renderPixels(CIImage(cgImage: scrub))
             assertGrays(scrubbed, label + " scrub")
             if primariesWire == 1 { assertColors(scrubbed, tolerance: 3, label + " scrub") }
@@ -275,7 +282,8 @@ final class MediaDecodeVideoColorTests: XCTestCase {
     }
 
     func testGeometryTransformsAlphaPlanarAndInvalidTransforms() throws {
-        let rect20x10 = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 20, height: 10))
+        let pictures = Platform.current.pictures, red = pictures.color(PlatformColor(red: 1, green: 0, blue: 0, alpha: 1)), blue = pictures.color(PlatformColor(red: 0, green: 0, blue: 1, alpha: 1))
+        let rect20x10 = red.cropped(to: CGRect(x: 0, y: 0, width: 20, height: 10))
         let reflected = try XCTUnwrap(transformInfo([-1, 0, 0, 1, 20, 0]))
         XCTAssertEqual(reflected.displayTransform.a, -1); XCTAssertEqual(reflected.displayTransform.d, 1)
         XCTAssertEqual(MediaDecodeImages.preparedImage(rect20x10, info: reflected, maximumSize: CGSize(width: 100, height: 100))?.extent, CGRect(x: 0, y: 0, width: 20, height: 10))
@@ -284,14 +292,15 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         XCTAssertEqual(rotated.displayTransform.b, -1); XCTAssertEqual(rotated.displayTransform.c, -1)
         XCTAssertEqual(MediaDecodeImages.preparedImage(rect20x10, info: rotated, maximumSize: CGSize(width: 100, height: 100))?.extent, CGRect(x: 0, y: 0, width: 10, height: 20))
 
-        let pair = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1)).composited(over: CIImage(color: .blue).cropped(to: CGRect(x: 1, y: 0, width: 1, height: 1)))
+        let pair = red.cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1)).composited(over: blue.cropped(to: CGRect(x: 1, y: 0, width: 1, height: 1)))
         let flipped = try XCTUnwrap(MediaDecodeImages.preparedImage(pair, info: try XCTUnwrap(transformInfo([-1, 0, 0, 1, 2, 0])), maximumSize: CGSize(width: 2, height: 1)))
-        if renderPixels(pair, width: 2, height: 1) == [255, 0, 0, 255, 0, 0, 255, 255] {
-            XCTAssertEqual(renderPixels(flipped, width: 2, height: 1), [0, 0, 255, 255, 255, 0, 0, 255])
+        func pixels(_ picture: PlatformPicture) throws -> [UInt8] { renderPixels(CIImage(cgImage: try XCTUnwrap(pictures.renderer(managesColor: true).image(picture, in: picture.extent)?.cgImage)), width: 2, height: 1) }
+        if try pixels(pair) == [255, 0, 0, 255, 0, 0, 255, 255] {
+            XCTAssertEqual(try pixels(flipped), [0, 0, 255, 255, 255, 0, 0, 255])
         }
 
         let alphaBuf = try makePixelBuffer(width: 100, height: 100, format: MediaDecodePixels.alphaPlanarFormat)
-        let alphaImg = try XCTUnwrap(MediaDecodeImages.image(MediaDecodeVideoFrame(pixelBuffer: alphaBuf, pts: .zero, duration: .zero), info: try XCTUnwrap(transformInfo([1, 0, 0, 1, 0, 0])), maximumSize: CGSize(width: 40, height: 40)))
+        let alphaImg = try XCTUnwrap(MediaDecodeImages.image(MediaDecodeVideoFrame(pixelBuffer: alphaBuf, pts: .zero, duration: .zero), info: try XCTUnwrap(transformInfo([1, 0, 0, 1, 0, 0])), maximumSize: CGSize(width: 40, height: 40))?.cgImage)
         XCTAssertEqual(alphaImg.width, 40); XCTAssertEqual(alphaImg.height, 40)
         XCTAssertFalse([CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(alphaImg.alphaInfo))
         let alphaPixels = renderPixels(CIImage(cgImage: alphaImg), width: 40, height: 40)

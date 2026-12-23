@@ -486,7 +486,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         guard state.wallpaper != nil else { return inherited?() ?? (nil, 0) }
         let presentation = sizedPreviewTheme()
         if let cached = wallpaperModeCache, cached.theme === presentation { return (cached.mode, 0) }
-        let mode = settingsWallpaperMode(presentation.backgroundMode, plain: presentation.colors.background.cgColor)
+        let mode = LoomWallpaperMode(presentation.backgroundMode, plain: presentation.colors.background.cgColor)
         wallpaperModeCache = (presentation, mode)
         return (mode, 0)
     }

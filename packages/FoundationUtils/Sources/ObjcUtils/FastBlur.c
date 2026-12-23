@@ -3,235 +3,111 @@
 #include <stdlib.h>
 #include <string.h>
 
-static inline uint64_t get_colors (const uint8_t *p) {
-    return p[0] + (p[1] << 16) + ((uint64_t)p[2] << 32);
+static inline __attribute__((always_inline)) uint32_t load(const uint8_t *p) {
+    uint32_t pixel;
+    memcpy(&pixel, p, sizeof(pixel));
+    return pixel;
 }
 
-void telegramFastBlur(int imageWidth, int imageHeight, int imageStride, void *pixels)
-{
-    uint8_t *pix = (uint8_t *)pixels;
-    const int w = imageWidth;
-    const int h = imageHeight;
-    const int stride = imageStride;
-    const int radius = 3;
+static inline __attribute__((always_inline)) void tent_blur(const int w, const int h, const int stride, uint8_t *pix, const int radius, const int shift) {
     const int r1 = radius + 1;
-    const int div = radius * 2 + 1;
-    
-    if (radius > 15 || div >= w || div >= h)
-    {
+    if (radius * 2 + 1 >= w || radius * 2 + 1 >= h) {
         return;
     }
-    
-    uint64_t *rgb = malloc(imageStride * imageHeight * sizeof(uint64_t));
-    
-    int x, y, i;
-    
-    int yw = 0;
-    const int we = w - r1;
-    for (y = 0; y < h; y++) {
-        uint64_t cur = get_colors (&pix[yw]);
-        uint64_t rgballsum = -radius * cur;
-        uint64_t rgbsum = cur * ((r1 * (r1 + 1)) >> 1);
-        
-        for (i = 1; i <= radius; i++) {
-            uint64_t cur = get_colors (&pix[yw + i * 4]);
-            rgbsum += cur * (r1 - i);
-            rgballsum += cur;
-        }
-        
-        x = 0;
-        
-#define update(start, middle, end)                         \
-rgb[y * w + x] = (rgbsum >> 4) & 0x00FF00FF00FF00FF; \
-\
-rgballsum += get_colors (&pix[yw + (start) * 4]) -   \
-2 * get_colors (&pix[yw + (middle) * 4]) +  \
-get_colors (&pix[yw + (end) * 4]);      \
-rgbsum += rgballsum;                                 \
-x++;                                                 \
+    uint64_t *rgb = malloc(((size_t)w * h + w + r1 * 2) * sizeof(uint64_t));
+    if (!rgb) {
+        return;
+    }
+    uint64_t *line = rgb + (size_t)w * h + r1;
 
-        while (x < r1) {
-            update (0, x, x + r1);
+    for (int y = 0; y < h; y++) {
+        const uint8_t *row = pix + (size_t)y * stride;
+        uint64_t *out = rgb + (size_t)y * w;
+        for (int x = 0; x < w; x++) {
+            uint32_t pixel = load(row + x * 4);
+            line[x] = (pixel & 0xFF) | (pixel & 0xFF00) << 8 | (uint64_t)(pixel & 0xFF0000) << 16;
         }
-        while (x < we) {
-            update (x - r1, x, x + r1);
+        for (int i = 1; i <= r1; i++) {
+            line[-i] = line[0];
+            line[w - 1 + i] = line[w - 1];
         }
-        while (x < w) {
-            update (x - r1, x, w - 1);
+        uint64_t step = -(uint64_t)radius * line[0], sum = line[0] * ((r1 * (r1 + 1)) >> 1);
+        for (int i = 1; i <= radius; i++) {
+            sum += line[i] * (r1 - i);
+            step += line[i];
         }
-#undef update
-        
-        yw += stride;
+        for (int x = 0; x < w; x++) {
+            out[x] = (sum >> shift) & 0x00FF00FF00FF00FF;
+            step += line[x - r1] - 2 * line[x] + line[x + r1];
+            sum += step;
+        }
     }
-    
-    const int he = h - r1;
-    for (x = 0; x < w; x++) {
-        uint64_t rgballsum = -radius * rgb[x];
-        uint64_t rgbsum = rgb[x] * ((r1 * (r1 + 1)) >> 1);
-        for (i = 1; i <= radius; i++) {
-            rgbsum += rgb[i * w + x] * (r1 - i);
-            rgballsum += rgb[i * w + x];
+
+    for (int x = 0; x < w; x++) {
+        const uint64_t *column = rgb + x;
+        uint64_t step = -(uint64_t)radius * column[0], sum = column[0] * ((r1 * (r1 + 1)) >> 1);
+        for (int i = 1; i <= radius; i++) {
+            sum += column[(size_t)i * w] * (r1 - i);
+            step += column[(size_t)i * w];
         }
-        
-        y = 0;
-        int yi = x * 4;
-        
-#define update(start, middle, end)         \
-int64_t res = rgbsum >> 4;           \
-pix[yi] = (uint8_t)res;                       \
-pix[yi + 1] = (uint8_t)(res >> 16);             \
-pix[yi + 2] = (uint8_t)(res >> 32);             \
-\
-rgballsum += rgb[x + (start) * w] -  \
-2 * rgb[x + (middle) * w] + \
-rgb[x + (end) * w];     \
-rgbsum += rgballsum;                 \
-y++;                                 \
-yi += stride;
-        
-        while (y < r1) {
-            update (0, y, y + r1);
+        uint8_t *out = pix + x * 4;
+        for (int y = 0; y < h; y++, out += stride) {
+            uint64_t color = sum >> shift;
+            out[0] = (uint8_t)color;
+            out[1] = (uint8_t)(color >> 16);
+            out[2] = (uint8_t)(color >> 32);
+            step += column[(size_t)(y < r1 ? 0 : y - r1) * w] - 2 * column[(size_t)y * w] + column[(size_t)(y < h - r1 ? y + r1 : h - 1) * w];
+            sum += step;
         }
-        while (y < he) {
-            update (y - r1, y, y + r1);
-        }
-        while (y < h) {
-            update (y - r1, y, h - 1);
-        }
-#undef update
     }
-    
     free(rgb);
 }
 
-
-
-
-
-void telegramFastBlurMore(int imageWidth, int imageHeight, int imageStride, void *pixels)
-{
-    uint8_t *pix = (uint8_t *)pixels;
-    const int w = imageWidth;
-    const int h = imageHeight;
-    const int stride = imageStride;
-    const int radius = 7;
-    const int r1 = radius + 1;
-    const int div = radius * 2 + 1;
-    
-    if (radius > 15 || div >= w || div >= h)
-    {
-        return;
-    }
-    
-    uint64_t *rgb = malloc(imageStride * imageHeight * sizeof(uint64_t));
-    
-    int x, y, i;
-    
-    int yw = 0;
-    const int we = w - r1;
-    for (y = 0; y < h; y++) {
-        uint64_t cur = get_colors (&pix[yw]);
-        uint64_t rgballsum = -radius * cur;
-        uint64_t rgbsum = cur * ((r1 * (r1 + 1)) >> 1);
-        
-        for (i = 1; i <= radius; i++) {
-            uint64_t cur = get_colors (&pix[yw + i * 4]);
-            rgbsum += cur * (r1 - i);
-            rgballsum += cur;
-        }
-        
-        x = 0;
-        
-#define update(start, middle, end)                         \
-rgb[y * w + x] = (rgbsum >> 6) & 0x00FF00FF00FF00FF; \
-\
-rgballsum += get_colors (&pix[yw + (start) * 4]) -   \
-2 * get_colors (&pix[yw + (middle) * 4]) +  \
-get_colors (&pix[yw + (end) * 4]);      \
-rgbsum += rgballsum;                                 \
-x++;                                                 \
-
-        while (x < r1) {
-            update (0, x, x + r1);
-        }
-        while (x < we) {
-            update (x - r1, x, x + r1);
-        }
-        while (x < w) {
-            update (x - r1, x, w - 1);
-        }
-#undef update
-        
-        yw += stride;
-    }
-    
-    const int he = h - r1;
-    for (x = 0; x < w; x++) {
-        uint64_t rgballsum = -radius * rgb[x];
-        uint64_t rgbsum = rgb[x] * ((r1 * (r1 + 1)) >> 1);
-        for (i = 1; i <= radius; i++) {
-            rgbsum += rgb[i * w + x] * (r1 - i);
-            rgballsum += rgb[i * w + x];
-        }
-        
-        y = 0;
-        int yi = x * 4;
-        
-#define update(start, middle, end)         \
-int64_t res = rgbsum >> 6;           \
-pix[yi] = (uint8_t)res;                       \
-pix[yi + 1] = (uint8_t)(res >> 16);             \
-pix[yi + 2] = (uint8_t)(res >> 32);             \
-\
-rgballsum += rgb[x + (start) * w] -  \
-2 * rgb[x + (middle) * w] + \
-rgb[x + (end) * w];     \
-rgbsum += rgballsum;                 \
-y++;                                 \
-yi += stride;
-        
-        while (y < r1) {
-            update (0, y, y + r1);
-        }
-        while (y < he) {
-            update (y - r1, y, y + r1);
-        }
-        while (y < h) {
-            update (y - r1, y, h - 1);
-        }
-#undef update
-    }
-    
-    free(rgb);
+void telegramFastBlur(int imageWidth, int imageHeight, int imageStride, void *pixels) {
+    tent_blur(imageWidth, imageHeight, imageStride, pixels, 3, 4);
 }
 
-void stickerThumbnailAlphaBlur(int imageWidth, int imageHeight, int imageStride, void *pixels)
-{
+void telegramFastBlurMore(int imageWidth, int imageHeight, int imageStride, void *pixels) {
+    tent_blur(imageWidth, imageHeight, imageStride, pixels, 7, 6);
+}
+
+static inline __attribute__((always_inline)) uint64_t channels(const uint8_t *p) {
+    uint32_t pixel = load(p);
+    return (pixel & 0x00FF00FF) | (uint64_t)(pixel & 0xFF00FF00) << 24;
+}
+
+void stickerThumbnailAlphaBlur(int imageWidth, int imageHeight, int imageStride, void *pixels) {
     if (!pixels || imageWidth <= 0 || imageHeight <= 0 || imageStride / 4 < imageWidth ||
         (size_t)imageHeight > SIZE_MAX / (size_t)imageStride) {
         return;
     }
-
-    const size_t rowBytes = (size_t)imageWidth * 4;
-    uint8_t *above = malloc(rowBytes);
+    const uint64_t pair = 0x0000FFFF0000FFFF, bytes = 0x000000FF000000FF;
+    uint64_t *above = malloc((size_t)imageWidth * sizeof(uint64_t));
     if (!above) {
         return;
     }
-    memcpy(above, pixels, rowBytes);
-
+    for (int x = 0; x < imageWidth; x++) {
+        above[x] = channels((const uint8_t *)pixels + (size_t)x * 4);
+    }
     for (int y = 0; y < imageHeight; y++) {
         uint8_t *row = (uint8_t *)pixels + (size_t)y * imageStride;
         const uint8_t *below = y + 1 < imageHeight ? row + imageStride : row;
-        for (size_t channel = 0; channel < 4; channel++) {
-            int center = above[channel] + row[channel] + below[channel];
-            int left = center;
-            for (size_t i = channel; i < rowBytes; i += 4) {
-                int right = i + 4 < rowBytes ? above[i + 4] + row[i + 4] + below[i + 4] : center;
-                above[i] = row[i];
-                row[i] = (uint8_t)((left + center + right + 4) / 9);
-                left = center;
-                center = right;
+        uint64_t current = channels(row), center = above[0] + current + channels(below), left = center;
+        for (int x = 0; x < imageWidth; x++) {
+            uint64_t next = 0, right = center;
+            if (x + 1 < imageWidth) {
+                size_t offset = ((size_t)x + 1) * 4;
+                next = channels(row + offset);
+                right = above[x + 1] + next + channels(below + offset);
             }
+            uint64_t sum = left + center + right + 0x0004000400040004;
+            uint64_t ninth = (((sum & pair) * 7282 >> 16) & bytes) | (((sum >> 16 & pair) * 7282 >> 16) & bytes) << 16;
+            uint32_t pixel = (uint32_t)ninth | (uint32_t)(ninth >> 24);
+            memcpy(row + (size_t)x * 4, &pixel, sizeof(pixel));
+            above[x] = current;
+            current = next;
+            left = center;
+            center = right;
         }
     }
     free(above);

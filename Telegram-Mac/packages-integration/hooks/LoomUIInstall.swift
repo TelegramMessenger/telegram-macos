@@ -1184,6 +1184,7 @@ private enum LoomImageTint {
 
 private let loomThemeImagePrefix = "theme:"
 private let loomGrayImagePrefix = "gray:"
+private let loomResourceImagePrefix = "resource:"
 
 private func loomTintedThemeImage(_ name: String, colors: ColorPalette) -> CGImage? {
     let parts = name.dropFirst(loomThemeImagePrefix.count).split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
@@ -1544,6 +1545,8 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: 
             }
         } else if name.hasPrefix(loomThemeImagePrefix) {
             resolved = loomTintedThemeImage(name, colors: colors)
+        } else if name.hasPrefix(loomResourceImagePrefix) {
+            resolved = LoomImage(named: String(name.dropFirst(loomResourceImagePrefix.count)))?.nsImage._cgImage
         } else if name.hasPrefix(loomGrayImagePrefix) {
             resolved = resolve(String(name.dropFirst(loomGrayImagePrefix.count))).map(monochromeIcon)
         } else if let custom = renderLoomCustomImage(name, presentation: presentation) {
@@ -1578,7 +1581,7 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: 
     loomTheme.colors["emptyChatServiceText"] = presentation.chatServiceItemTextColor.cgColor
     LoomSkinThemeKeys.cascade(&loomTheme.colors)
     loomTheme.prefetchImages = images.prefetch
-    loomTheme.wallpaperProvider = { (loomWallpaperMode(presentation.backgroundMode), 0) }
+    loomTheme.wallpaperProvider = { (LoomWallpaperMode(presentation.backgroundMode), 0) }
     return loomTheme
 }
 
@@ -1645,16 +1648,6 @@ func installModalChrome() {
     }
 }
 func installLoomSandboxNatives() { LoomSandboxNatives.installed = LoomSandboxNatives(makeGlass: { Platform.current.glass.loomSurface($0, palette: { presentation.colors }) }, makeGlassGroup: { Platform.current.glass.loomGroup(spacing: $0) }) }
-func loomWallpaperMode(_ mode: TableBackgroundMode) -> LoomWallpaperMode? {
-    switch mode {
-    case let .color(color): return .color(color)
-    case let .gradient(colors, rotation): return .gradient(colors, rotation: CGFloat(rotation ?? 0))
-    case let .background(image, intensity, colors, rotation):
-        guard let cg = image.cgImage else { return nil }
-        return .pattern(cg, size: image.size, colors: colors ?? [], intensity: CGFloat(intensity ?? 50), rotation: CGFloat(rotation ?? 0))
-    case .plain, .tiled: return nil
-    }
-}
 
 func loomRowsFlipped(_ image: CGImage) -> CGImage? {
     guard let data = image.dataProvider?.data as Data?, let space = image.colorSpace else { return nil }
@@ -1730,7 +1723,7 @@ final class LoomMediaControl: LoomMediaPlaybackControl, LoomNativePlaybackContro
         let kind = source[..<colon]
         let value = String(source[source.index(after: colon)...])
         switch kind {
-        case "premiumVideo", "premiumScene": return PremiumDemoPhone.giftMedia(source, context: context)
+        case "premiumVideo": return PremiumDemoPhone.giftMedia(source, context: context)
         case "lottie":
             let parts = value.split(separator: ":")
             let media = LoomMediaSource(source).flatMap { $0.isData ? $0 : nil }

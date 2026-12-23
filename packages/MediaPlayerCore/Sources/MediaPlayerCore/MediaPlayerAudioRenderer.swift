@@ -838,6 +838,7 @@ public struct AudioListener {
 
 public final class MediaPlayerAudioRenderer {
     private var context: AudioPlayerRendererContext?
+    private var outputObservers: [NSObjectProtocol] = []
     
     let audioTimebase: CMTimebase
     
@@ -884,21 +885,16 @@ public final class MediaPlayerAudioRenderer {
         }
         
         AudioListener.retainOutputListener()
-        
-        
-        NotificationCenter.default.addObserver(self, selector: #selector(handleNotification(_:)), name: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil)
-        
 
-        NotificationCenter.default.addObserver(self, selector: #selector(handleNotification(_:)), name: AudioNotification.mixStereo.notificationName, object: nil)
-
-    }
-    
-    @objc private func handleNotification(_: Notification) {
-        self.withContext { $0.outputChanged() }
+        outputObservers = [AudioNotification.audioOutputDeviceDidChange, .mixStereo].map { change in
+            NotificationCenter.default.addObserver(forName: change.notificationName, object: nil, queue: nil) { [weak self] _ in
+                self?.withContext { $0.outputChanged() }
+            }
+        }
     }
 
     deinit {
-        NotificationCenter.default.removeObserver(self)
+        outputObservers.forEach(NotificationCenter.default.removeObserver)
         AudioListener.releaseOutputListener()
         let handoff = QueueHandoff(self.context)
         self.context = nil

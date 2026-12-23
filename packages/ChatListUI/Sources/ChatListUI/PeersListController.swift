@@ -30,7 +30,7 @@ extension StoryRevealModel {
     }
 }
 
-public class PeerListSession<Context: AccountContextProtocol>: NSObject {
+public class PeerListSession<Context: AccountContextProtocol> {
     public let context: Context
     public let pane = PeerListPane()
     public private(set) weak var page: LoomScreenController?
@@ -197,7 +197,6 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
             self.storyList = nil
         }
         self.context = context
-        super.init()
 
         if case let .forum(peerId, _, _) = mode, mode.isFullForum {
             forumPeerData.set(context.engine.chatListForum(peerId))
@@ -1148,11 +1147,11 @@ public class PeerListSession<Context: AccountContextProtocol>: NSObject {
 }
 
 func chatListBinding(_ controller: LoomScreenHost?) -> ChatListControllerKind? {
-    let binding: NSObject? = (controller as? LoomScreenController)?.hostObject("chatlist.pane")
+    let binding: AnyObject? = (controller as? LoomScreenController)?.hostObject("chatlist.pane")
     return binding as? ChatListControllerKind
 }
 
 func chatListProfile(_ controller: LoomScreenHost) -> ChatListPeerInfoController? {
-    let binding: NSObject? = (controller as? LoomScreenController)?.hostObject("peerinfo.root")
+    let binding: AnyObject? = (controller as? LoomScreenController)?.hostObject("peerinfo.root")
     return binding as? ChatListPeerInfoController
 }

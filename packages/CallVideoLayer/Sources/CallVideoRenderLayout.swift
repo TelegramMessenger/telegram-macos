@@ -23,7 +23,22 @@ struct CallVideoRenderLayout {
         self.resolution == resolution && self.bounds == bounds && self.scale == scale
     }
 
-    var coversBounds: Bool {
+    static func textureInset(width: Int, height: Int, inset: Int) -> SIMD2<Float> {
+        func fraction(_ length: Int) -> Float { Float(inset) / Float(max(1, length + inset * 2)) }
+        return SIMD2(fraction(width), fraction(height))
+    }
+
+    var coversBounds: Bool { Self.covers(bounds, fitted: fitted) }
+
+    static func covers(_ bounds: CGSize, fitted: CGSize) -> Bool {
         bounds.width > 0 && bounds.height > 0 && bounds.width - fitted.width < 1 && bounds.height - fitted.height < 1
+    }
+}
+
+enum CallWindowGeometry {
+    static func fits(_ size: CGSize) -> Bool { size.width <= 200 && size.height <= 120 }
+
+    static func local(_ rect: CGRect, in screen: CGRect) -> [Double] {
+        [Double(rect.minX - screen.minX), Double(screen.maxY - rect.maxY), Double(rect.width), Double(rect.height)]
     }
 }

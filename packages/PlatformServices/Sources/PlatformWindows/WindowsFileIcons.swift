@@ -18,6 +18,13 @@ public enum WindowsIconSource: Equatable {
     case systemIndex(Int32)
     case resource(path: String, index: Int32)
     case genericDocument
+
+    fileprivate func matchesCacheEntry(_ other: Self) -> Bool {
+        if case let .resource(path, index) = self, case let .resource(otherPath, otherIndex) = other {
+            return index == otherIndex && path.utf16.elementsEqual(otherPath.utf16)
+        }
+        return self == other
+    }
 }
 
 public enum WindowsIconAssociation {
@@ -50,7 +57,7 @@ final class WindowsFileIcons {
     }
 
     func image(fileExtension raw: String, size: CGSize) -> PlatformImage? {
-        let name = raw.hasPrefix(".") ? String(raw.dropFirst()) : raw
+        let name = raw.unicodeScalars.first == "." ? String(raw.unicodeScalars.dropFirst()) : raw
         let ext = "." + name.lowercased()
         guard let edge = Self.edge(size), !name.isEmpty, ext.utf16.count <= 255,
               !name.contains(where: \.isWhitespace),
@@ -60,8 +67,9 @@ final class WindowsFileIcons {
         case .unregistered:
             return image(.genericDocument, edge: edge)
         case let .registered(id):
-            if let id, let value = shell.defaultIcon(forProgID: id), let source = resource(value) {
-                return image(source, edge: edge)
+            if let id, let value = shell.defaultIcon(forProgID: id), let source = resource(value),
+               let icon = image(source, edge: edge) {
+                return icon
             }
             guard let index = shell.systemIconIndex(for: .useFileAttributes(ext)) else { return nil }
             return image(.systemIndex(index), edge: edge)
@@ -102,7 +110,7 @@ final class WindowsFileIcons {
         let cached = last
         lock.unlock()
         let images: [PlatformImage]
-        if let cached, cached.source == source, cached.list == list {
+        if let cached, cached.list == list, cached.source.matchesCacheEntry(source) {
             images = cached.images
         } else {
             images = shell.rasters(for: source, list: list)

@@ -307,7 +307,7 @@ extension AppearanceThemeDraft {
         screen.environment = LoomUIEnvironment(overrides: resolver.directory, signer: resolver.signer, requireSignatures: resolver.requireSignatures, overrideTrust: resolver.overrideTrust) { [weak self] in
             var ui = environment.refresh()
             ui.theme.wallpaperProvider = { [weak self] in
-                let mode = self?.prepared.map { settingsWallpaperMode($0.controllerBackgroundMode, plain: $0.colors.background.cgColor) ?? .color($0.colors.background.cgColor) }
+                let mode = self?.prepared.map { LoomWallpaperMode($0.controllerBackgroundMode, plain: $0.colors.background.cgColor) ?? .color($0.colors.background.cgColor) }
                 return (mode, 0)
             }
             return ui
@@ -366,22 +366,6 @@ extension AppearanceThemeDraft {
                 return settings.selectingCloudTheme(updated, palette: value.colors, wallpaper: associated, isDark: original.colors.isDark)
             }
         })
-    }
-}
-
-func settingsWallpaperMode(_ mode: TableBackgroundMode, plain: LoomColor) -> LoomWallpaperMode? {
-    switch mode {
-    case let .color(color):
-        return .color(color)
-    case let .gradient(colors, rotation):
-        return .gradient(colors, rotation: CGFloat(rotation ?? 0))
-    case let .background(image, intensity, colors, rotation):
-        guard let cgImage = image.cgImage else { return nil }
-        return .pattern(cgImage, size: image.size, colors: colors ?? [], intensity: CGFloat(intensity ?? 50), rotation: CGFloat(rotation ?? 0))
-    case .plain:
-        return .color(plain)
-    case .tiled:
-        return nil
     }
 }
 

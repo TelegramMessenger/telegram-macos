@@ -351,7 +351,7 @@ func openIsolatedMedia(input: IsolatedMediaFileInput, audio: Bool, hardware: Boo
 }
 
 public func isolatedMediaImage(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> LoomPixelImage? {
-    MediaDecodeImages.image(frame, info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling)
+    MediaDecodeImages.image(frame, info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling)?.cgImage
 }
 
 private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<LoomPixelImage?, NoError> {

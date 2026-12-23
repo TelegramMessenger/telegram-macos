@@ -25,6 +25,10 @@ fn ask(data: &[u8], id: u64, body: Vec<u8>) -> Option<Vec<u8>> {
     None
 }
 
+fn look(id: u64) -> u64 {
+    word(&answer(&request(3, id, &[])).unwrap(), 5)
+}
+
 fn open(data: &[u8], id: u64, edge: u32) -> Option<[u64; 4]> {
     let info = ask(data, id, request(1, id, &[&(data.len() as u64).to_le_bytes(), &edge.to_le_bytes(), &30u32.to_le_bytes()]))?;
     Some([word(&info, 0), word(&info, 1), word(&info, 2), word(&info, 3)])
@@ -64,7 +68,7 @@ fn plays_a_video_in_order_and_loops() {
     let (mut starts, mut from) = (Vec::<u64>::new(), 0);
     loop {
         let (ended, found, pixels) = frames(data, 1, from, 8).unwrap();
-        assert_eq!(pixels.len(), found.len() * 160 * 90 * 4);
+        assert_eq!(pixels.len(), found.len() * 160 * 90 * 3 / 2);
         starts.extend(&found);
         if ended {
             break;
@@ -78,7 +82,41 @@ fn plays_a_video_in_order_and_loops() {
     let middle = frames(data, 1, 2_510_000, 2).unwrap();
     assert_eq!(middle.1, [2_500_000, 2_533_333]);
     assert_ne!(first.2, middle.2[..first.2.len()]);
-    assert!(first.2.chunks_exact(4).all(|pixel| pixel[3] == 255));
+    assert_eq!(look(1), 1);
+}
+
+#[test]
+fn a_video_says_which_way_it_was_filmed() {
+    let upright = include_bytes!("media/tone.mp4");
+    let identity = [0x10000i32, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000].map(i32::to_be_bytes).concat();
+    let headers: Vec<usize> = upright.windows(identity.len()).enumerate().filter(|(_, bytes)| *bytes == identity).map(|(at, _)| at).collect();
+    assert!(!headers.is_empty());
+    for (id, turn, [a, b, c, d]) in [(41, 1, [0, 1, -1, 0]), (42, 2, [-1, 0, 0, -1]), (43, 3, [0, -1, 1, 0]), (44, 0, [1, 0, 0, 1])] {
+        let mut data = upright.to_vec();
+        for &at in &headers {
+            for (place, value) in [(0, a), (1, b), (3, c), (4, d)] {
+                data[at + place * 4..at + place * 4 + 4].copy_from_slice(&(value * 0x10000i32).to_be_bytes());
+            }
+        }
+        assert_eq!(open(&data, id, 160).map(|info| info[..2].to_vec()), Some(vec![160, 90]));
+        assert_eq!(look(id), 1 | turn << 3);
+    }
+}
+
+#[test]
+fn planes_keep_the_color_of_a_scaled_video() {
+    let data = include_bytes!("media/tone.mp4");
+    let mean = |plane: &[u8]| plane.iter().map(|value| f64::from(*value)).sum::<f64>() / plane.len() as f64;
+    let mut means = vec![];
+    for (id, edge) in [(45, 1280), (46, 97)] {
+        let [width, height, ..] = open(data, id, edge).unwrap().map(|side| side as usize);
+        let pixels = frames(data, id, 0, 1).unwrap().2;
+        let (luma, chroma) = pixels.split_at(width * height);
+        let (u, v) = chroma.split_at(width.div_ceil(2) * height.div_ceil(2));
+        assert_eq!(u.len(), v.len());
+        means.push([mean(luma), mean(u), mean(v)]);
+    }
+    assert!(means[0].iter().zip(means[1]).all(|(a, b)| (a - b).abs() < 1.5), "{means:?}");
 }
 
 #[test]
@@ -205,10 +243,21 @@ fn plays_a_flagged_sticker_without_alpha_as_opaque() {
     assert!(pixels.chunks_exact(4).all(|pixel| pixel[3] == 255));
 }
 
+fn first_picture() -> &'static [u8] {
+    let data = include_bytes!("media/sticker.webm");
+    &data[places(data, &[0x49, 0x83, 0x42])[0] - 1..places(data, &[0x75, 0xa1])[0]]
+}
+
+#[test]
+fn decodes_one_frame_of_a_packet_without_an_index() {
+    let packed = webm(101, &[(0, 0, &[first_picture(), &[0x86, 0, 0, 2]].concat())]);
+    assert!(open(&packed, 97, 101).is_some());
+    assert_eq!(frames(&packed, 97, 0, 4).unwrap().1, [0]);
+}
+
 #[test]
 fn fails_at_a_damaged_frame_and_without_a_picture() {
-    let data = include_bytes!("media/sticker.webm");
-    let picture = &data[places(data, &[0x49, 0x83, 0x42])[0] - 1..places(data, &[0x75, 0xa1])[0]];
+    let picture = first_picture();
     let damaged = webm(101, &[(0, 0, picture), (33, 0, &[0x86, 0, 0, 2])]);
     assert_eq!(open(&damaged, 93, 101), Some([101, 64, 66_000, 0]));
     assert_eq!(frames(&damaged, 93, 0, 1).unwrap().1, [0]);

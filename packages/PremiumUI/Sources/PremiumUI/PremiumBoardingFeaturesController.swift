@@ -44,10 +44,8 @@ public final class PremiumFeaturePages: LoomBoundLibrary {
         }
         screen.media = { [context, configuration] element, changed in
             let name = element.style.image
-            if name == "premiumScene:dataRain" { return nil }
-            guard name.hasPrefix("premiumVideo:") else { return PremiumFeatureSlideView.decoration(name) }
-            guard case let .record(options) = element.style.playback else { return nil }
-            let control = PremiumFeatureSlideView().video(timestamp: options["clock"]?.isTruthy == true ? changed : nil)
+            guard name.hasPrefix("premiumVideo:"), case let .record(options) = element.style.playback else { return nil }
+            let control = PremiumFeatureNativeControl(timestamp: options["clock"]?.isTruthy == true ? changed : nil)
             control.play(context: context, file: configuration.videos[String(name.dropFirst("premiumVideo:".count))])
             return control
         }

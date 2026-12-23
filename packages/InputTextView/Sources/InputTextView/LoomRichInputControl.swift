@@ -61,7 +61,7 @@ private final class LoomRichInputCounter {
     }
 }
 
-public final class LoomRichInputControl: NSObject, LoomSecretInput, LoomHostProvider, LoomFocusProvider {
+public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, LoomFocusProvider {
     private static let presentationDocument = try? LoomScreenSource.bundled(id: "input.rich.presentation", bundle: .module).bundledDocument()
     private static let presentationRuntime = presentationDocument.map { LoomRuntime(document: $0, trust: .app) }
     private static let presentationLock = NSLock()
@@ -195,7 +195,6 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput, LoomHostProv
     public init(_ _: Element, changed: @escaping (Value) -> Void) {
         self.changed = changed
         textView = InputEditingSession(size: NSMakeSize(100, 20))
-        super.init()
         textView.richInputControl = self
         textView.scrollView.applyExternalScroll = { [weak self] event in
             guard let self, self.measurementWidth == nil else { return false }

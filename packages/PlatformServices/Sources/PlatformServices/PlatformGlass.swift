@@ -34,14 +34,24 @@ public protocol PlatformGlassGroup: AnyObject {
     var mergesGhosts: Bool { get }
 }
 
+public protocol PlatformGlassLens: AnyObject {
+    var layer: AnyObject { get }
+    func update(frame: CGRect, amount: CGFloat, scale: CGFloat)
+}
+
 public protocol PlatformGlassFactory: AnyObject {
     var available: Bool { get }
     var enabled: Bool { get set }
     var blurEnabled: Bool { get set }
     func makeSurface(_ style: PlatformGlassStyle) -> PlatformGlassSurface?
     func makeGroup(flipped: Bool, spacing: CGFloat) -> PlatformGlassGroup?
+    func makeLens(map: AnyObject, mask: AnyObject, blur: CGFloat) -> PlatformGlassLens?
     func beginRecording()
     func endRecording()
+}
+
+public extension PlatformGlassFactory {
+    func makeLens(map: AnyObject, mask: AnyObject, blur: CGFloat) -> PlatformGlassLens? { nil }
 }
 
 public let systemLiquidGlassDidChange = Notification.Name("TGUIKitLiquidGlassDidChange")

@@ -1,0 +1,111 @@
+import Foundation
+import PlatformServices
+
+public struct DesktopClipboardContent: Equatable {
+    public let format: String
+    public let data: Data
+
+    public init(format: String, data: Data) {
+        self.format = format
+        self.data = data
+    }
+}
+
+struct DesktopClipboardLinks: Equatable {
+    static let formats = ["text/uri-list", "x-special/gnome-copied-files"]
+
+    var files: [URL] = []
+    var web: [URL] = []
+
+    init(files: [URL] = [], web: [URL] = []) {
+        self.files = files
+        self.web = web
+    }
+
+    init(_ data: Data) {
+        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+            let uri = line.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\0")))
+            if let file = DesktopFileURI.fileURL(uri, isDirectory: uri.hasSuffix("/")) {
+                files.append(file)
+            } else if let url = URL(string: uri), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host?.isEmpty == false {
+                web.append(url)
+            }
+        }
+    }
+
+    var contents: [DesktopClipboardContent] {
+        let uris = (files.isEmpty ? web : files).map(\.absoluteString)
+        guard !uris.isEmpty else { return [] }
+        let list = DesktopClipboardContent(format: Self.formats[0], data: Data(uris.map { $0 + "\r\n" }.joined().utf8))
+        guard !files.isEmpty else { return [list] }
+        return [list, DesktopClipboardContent(format: Self.formats[1], data: Data((["copy"] + uris).joined(separator: "\n").utf8))]
+    }
+}
+
+enum DesktopClipboardFormat {
+    private struct Entry {
+        let type: PlatformPasteboardType
+        let written: [String]
+        var alsoRead: [String] = []
+    }
+
+    static let images: [PlatformPasteboardType] = [.png, .tiff, .pdf] + otherImages.map(\.type)
+
+    private static let otherImages = [
+        Entry(type: PlatformPasteboardType("public.jpeg"), written: ["image/jpeg"], alsoRead: ["image/jpg"]),
+        Entry(type: PlatformPasteboardType("public.heic"), written: ["image/heic"]),
+        Entry(type: PlatformPasteboardType("org.webmproject.webp"), written: ["image/webp"]),
+        Entry(type: PlatformPasteboardType("com.compuserve.gif"), written: ["image/gif"]),
+        Entry(type: PlatformPasteboardType("com.microsoft.bmp"), written: ["image/bmp"], alsoRead: ["image/x-bmp"]),
+    ]
+    private static let entries = [
+        Entry(type: .string, written: ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"], alsoRead: ["STRING"]),
+        Entry(type: .html, written: ["text/html"], alsoRead: ["text/html;charset=utf-8"]),
+        Entry(type: .rtf, written: ["text/rtf", "application/rtf"]),
+        Entry(type: .png, written: ["image/png"]),
+        Entry(type: .tiff, written: ["image/tiff"]),
+        Entry(type: .pdf, written: ["application/pdf"]),
+        Entry(type: .concealed, written: ["x-kde-passwordManagerHint"]),
+    ] + otherImages
+    private static let privatePrefix = "application/x-telegram-pasteboard."
+    private static let privateCharacters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._")
+
+    static func pasteboardType(_ format: String) -> PlatformPasteboardType? {
+        if format.hasPrefix(privatePrefix) {
+            return format.dropFirst(privatePrefix.count).removingPercentEncoding.map { PlatformPasteboardType($0) }
+        }
+        let key = normalized(format)
+        return entries.first { ($0.written + $0.alsoRead).contains { normalized($0) == key } }?.type
+    }
+
+    static func offered(_ formats: [String], for type: PlatformPasteboardType) -> [String] {
+        let accepted = entries.first { $0.type == type }.map { $0.written + $0.alsoRead } ?? privateFormat(type)
+        return accepted.compactMap { wanted in formats.first { normalized($0) == normalized(wanted) } }
+    }
+
+    static func links(_ formats: [String]) -> [String] {
+        DesktopClipboardLinks.formats.compactMap { wanted in formats.first { normalized($0) == wanted } }
+    }
+
+    static func contents(_ data: Data, for type: PlatformPasteboardType) -> [DesktopClipboardContent] {
+        let data = type == .concealed ? Data("secret".utf8) : data
+        let formats = entries.first { $0.type == type }?.written ?? privateFormat(type)
+        return formats.map { DesktopClipboardContent(format: $0, data: data) }
+    }
+
+    static func text(_ data: Data, format: String) -> String? {
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
+            return String(data: data, encoding: .utf16)
+        }
+        let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
+        return String(data: data[..<end], encoding: format == "STRING" ? .isoLatin1 : .utf8)
+    }
+
+    private static func privateFormat(_ type: PlatformPasteboardType) -> [String] {
+        type.rawValue.addingPercentEncoding(withAllowedCharacters: privateCharacters).map { [privatePrefix + $0] } ?? []
+    }
+
+    private static func normalized(_ format: String) -> String {
+        format.lowercased().filter { !$0.isWhitespace && $0 != "\"" }
+    }
+}

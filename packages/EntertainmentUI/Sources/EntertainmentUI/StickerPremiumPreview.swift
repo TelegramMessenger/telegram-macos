@@ -99,7 +99,7 @@ final class StickerPackPreviewMedia: LoomHostedArtwork {
         sticker.contentDidUpdate = nil
         guard revision > 0 else { return }
         let send: (CGImage) -> Bool = { [weak self, weak sticker] image in
-            guard let sample = stickerEditBadgeSample(image) else { return false }
+            guard let sample = stickerEditBadgeSample(PlatformImage(image)) else { return false }
             DispatchQueue.main.async { [weak self, weak sticker] in
                 guard let self, let sticker, self.sticker === sticker, self.badgeSampleRevision == revision,
                       let view = self.host as? LoomView else { return }
@@ -115,9 +115,9 @@ final class StickerPackPreviewMedia: LoomHostedArtwork {
     }
 }
 
-func stickerEditBadgeSample(_ image: CGImage) -> Value? {
+func stickerEditBadgeSample(_ image: PlatformImage) -> Value? {
     let side = 16, inset = 5
-    guard let bytes = PlatformImage(image).pixels(width: 29, height: 29, colorSpace: .sRGB).map({ [UInt8]($0.premultipliedRGBA) }) else { return nil }
+    guard let bytes = image.pixels(width: 29, height: 29, colorSpace: .sRGB).map({ [UInt8]($0.premultipliedRGBA) }) else { return nil }
     var sums = [0, 0, 0]
     for y in inset ..< inset + side {
         for x in side / 2 ..< side / 2 + side {

@@ -23,12 +23,16 @@ public struct HeaderStackFacts: Equatable, Sendable {
     public let slots: [HeaderStackSlot], bounds: HeaderStackBounds?
     public let motion: HeaderStackMotion, animated: Bool
     public init(slots: [HeaderStackSlot] = [], bounds: HeaderStackBounds? = nil, motion: HeaderStackMotion = .none, animated: Bool = false) {
-        self.slots = slots; self.bounds = bounds; self.motion = motion; self.animated = animated
+        let visible = !slots.isEmpty && (bounds?.height ?? 0) > 0
+        self.slots = visible ? slots : []
+        self.bounds = visible ? bounds : nil
+        self.motion = visible ? motion : .none
+        self.animated = animated
     }
-    public var isVisible: Bool { !slots.isEmpty && (bounds?.height ?? 0) > 0 }
-    public var visibleSlots: [HeaderStackSlot] { isVisible ? slots : [] }
-    public var visibleBounds: HeaderStackBounds? { isVisible ? bounds : nil }
-    public var visibleMotion: HeaderStackMotion { isVisible ? motion : .none }
+    public var isVisible: Bool { bounds != nil }
+    public var visibleSlots: [HeaderStackSlot] { slots }
+    public var visibleBounds: HeaderStackBounds? { bounds }
+    public var visibleMotion: HeaderStackMotion { motion }
 }
 
 public enum HeaderPendingRequests {

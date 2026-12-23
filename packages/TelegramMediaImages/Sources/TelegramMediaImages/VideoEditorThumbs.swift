@@ -1,5 +1,6 @@
 import SwiftSignalKit
 import AVFoundation
+import LoomUI
 import VideoThumbnailTiming
 
 private func videoEditorThumbnailSize(_ size: CGSize) -> CGSize? {
@@ -12,11 +13,9 @@ private func videoEditorThumbnailImage(_ image: CGImage, size: CGSize, blurred: 
     let scale = min(size.width / CGFloat(image.width), size.height / CGFloat(image.height))
     let width = max(1, Int(floor(CGFloat(image.width) * scale)))
     let height = max(1, Int(floor(CGFloat(image.height) * scale)))
-    let bytesPerRow = width * 4
-    guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-    context.interpolationQuality = .high
-    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-    guard let thumbnail = context.makeImage() else { return nil }
+    var drawing = LoomPictureDrawing(size: CGSize(width: width, height: height), space: CGColorSpaceCreateDeviceRGB())
+    drawing.draw(image, in: drawing.bounds, quality: .high)
+    guard let thumbnail = drawing.image() else { return nil }
     return blurred ? blurredImage(thumbnail, radius: 15, iterations: 1) : thumbnail
 }
 

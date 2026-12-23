@@ -187,7 +187,6 @@ on requestClose() {
 
 on notice(kind) {
     if kind == "qrUnsupported" { ui.info(l10n("WebApp.QrIsNotSupported")) }
-    else if kind == "unknownErrorAlert" { ui.info(l10n("UnknownError")) }
     else if kind == "unknownError" { ui.toast(l10n("UnknownError")) }
     else if kind == "blockedMiniApps" { ui.toast(l10n("Lockdown.Blocked.MiniApps")) }
     else if kind == "blockedDownloads" { ui.toast(l10n("Lockdown.Blocked.FileDownloads")) }

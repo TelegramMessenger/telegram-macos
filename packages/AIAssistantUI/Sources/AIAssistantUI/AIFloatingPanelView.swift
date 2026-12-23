@@ -9,7 +9,7 @@ final class AIFloatingPanelView {
     let sheets = View(frame: .zero)
     let clip = SimpleLayer()
     private var screen: LoomEmbeddedScreen!
-    private var avatar: (name: String, image: CGImage?) = ("", nil)
+    private var avatar: (name: String, image: LoomPixelImage?) = ("", nil)
     private var avatarRevision = 0
     private var filled = NSSize.zero
 
@@ -83,13 +83,13 @@ final class AIFloatingPanelView {
         view.onHostLayout = { [weak self] in
             self?.layoutChat()
         }
-        clip.backgroundColor = CGColor(gray: 0, alpha: 1)
+        clip.backgroundColor = .black
         if #available(macOS 10.15, *) {
             clip.cornerCurve = .continuous
         }
     }
 
-    func setAvatar(_ image: CGImage?) {
+    func setAvatar(_ image: LoomPixelImage?) {
         guard image !== avatar.image else { return }
         avatarRevision += 1
         avatar = (image == nil ? "" : "panel-avatar:\(avatarRevision)", image)

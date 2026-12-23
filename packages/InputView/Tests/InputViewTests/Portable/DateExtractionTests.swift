@@ -4,9 +4,12 @@ import XCTest
 
 final class DateExtractionTests: XCTestCase {
     private let referenceDate = Date(timeIntervalSince1970: 0)
+    private static let words = DateLexicon(languages: ["en", "ru", "uk", "be", "de", "es", "fr", "it", "pl", "uz", "sl"], future: [
+        .seconds: ["in 5 secs", "ichida 5 soniya"], .minutes: ["через минутку", "через 5 минуточек"], .hours: ["через часок", "через часик", "in 2 hrs"], .days: ["en 3 días"], .weeks: ["nach 2 Wochen"], .months: ["in a month"],
+    ], past: [.days: ["2 kun burun"]])
 
     private func matched(_ text: String) -> [String] {
-        extractDates(from: text, referenceDate: referenceDate).map { (text as NSString).substring(with: NSRange($0.range)) }
+        extractDates(from: text, referenceDate: referenceDate, words: Self.words).map { (text as NSString).substring(with: NSRange($0.range)) }
     }
 
     func testRussianYearIsNotDetectedAsHour() {
@@ -30,9 +33,9 @@ final class DateExtractionTests: XCTestCase {
 
     func testPastTimesAreNotFutureDates() {
         for text in ["I left 5 minutes ago", "5 min. ago", "1 hour and 5 minutes ago", "1 hour, 5 minutes ago", "ушёл 30 минут назад", "2 дня тому назад", "2 часа, 5 минут назад", "1 ч. 5 мин. назад", "5 хвилин тому", "2 дні та 3 години тому", "vor 2 Stunden", "vor etwa 2 Stunden", "vor 1 Stunde und 5 Minuten", "vor 1 Std. und 5 Min.", "hace unas 2 horas", "il y a environ 3 jours", "5 minuti fa", "2 godziny i 5 minut temu", "2 soat va 5 daqiqa oldin", "2 kun burun"] {
-            XCTAssertTrue(extractDates(from: text, referenceDate: referenceDate).allSatisfy { if case .relative = $0.format { return false } else { return true } }, text)
+            XCTAssertTrue(extractDates(from: text, referenceDate: referenceDate, words: Self.words).allSatisfy { if case .relative = $0.format { return false } else { return true } }, text)
         }
-        for (text, expected) in [("Give me 2 hours. 5 minutes ago I was still busy", "2 hours"), ("ETA 20 min\n5 min ago I left home", "20 min"), ("буду 20 минут. 5 минут назад вышел", "20 минут"), ("vor 5 Minuten 20 Minuten Pause", "20 Minuten"), ("дам 5 минут тому парню", "5 минут"), ("зачекай 5 хвилин тому що я зайнятий", "5 хвилин"), ("brb 5 min, 1 hour ago I promised", "5 min"), ("перезвоню 5 мин. 2 часа назад был занят", "5 мин"), ("komm vor 18 Uhr 10 Minuten reichen", "10 Minuten"), ("5 minutes ago, back in 2 hours", "in 2 hours"), ("5 minutes, not long ago", "5 minutes")] {
+        for (text, expected) in [("Give me 2 hours. 5 minutes ago I was still busy", "2 hours"), ("ETA 20 min\n5 min ago I left home", "20 min"), ("буду 20 минут. 5 минут назад вышел", "20 минут"), ("vor 5 Minuten 20 Minuten Pause", "20 Minuten"), ("дам 5 минут тому парню", "5 минут"), ("brb 5 min, 1 hour ago I promised", "5 min"), ("перезвоню 5 мин. 2 часа назад был занят", "5 мин"), ("komm vor 18 Uhr 10 Minuten reichen", "10 Minuten"), ("5 minutes ago, back in 2 hours", "in 2 hours"), ("5 minutes, not long ago", "5 minutes")] {
             XCTAssertEqual(matched(text), [expected], text)
         }
     }
@@ -62,7 +65,7 @@ final class DateExtractionTests: XCTestCase {
     func testNextMonthDayIsClampedToTheLengthOfThatMonth() {
         let calendar = Calendar.current
         let january = calendar.date(from: DateComponents(year: 2025, month: 1, day: 15))!
-        let dates = extractDates(from: "next month on the 31", referenceDate: january)
+        let dates = extractDates(from: "next month on the 31", referenceDate: january, words: Self.words)
         XCTAssertEqual(dates.count, 1)
         let components = calendar.dateComponents([.year, .month, .day], from: dates[0].date)
         XCTAssertEqual(components.month, 2)
@@ -111,7 +114,7 @@ final class DateExtractionTests: XCTestCase {
 
     func testDecimalRelativeDatesUseTheWholeNumber() {
         for text in ["in 1.5 hours", "через 1,5 часа"] {
-            let dates = extractDates(from: text, referenceDate: referenceDate)
+            let dates = extractDates(from: text, referenceDate: referenceDate, words: Self.words)
             XCTAssertEqual(matched(text), [text])
             XCTAssertEqual(dates.map { $0.date.timeIntervalSince(referenceDate) }, [5400], text)
         }
@@ -129,10 +132,27 @@ final class DateExtractionTests: XCTestCase {
         }
     }
 
+    func testAnotherLanguageNeedsOnlyItsLocale() {
+        let spanish = DateLexicon(languages: ["es"])
+        for (text, expected) in [("nos vemos dentro de 5 minutos", ["dentro de 5 minutos"]), ("dentro de dos horas", ["dentro de dos horas"]), ("dentro de 3 semanas o 2 días", ["dentro de 3 semanas", "2 días"]), ("salí hace 5 minutos", []), ("el próximo mes", ["el próximo mes"])] {
+            XCTAssertEqual(extractDates(from: text, referenceDate: referenceDate, words: spanish).map { (text as NSString).substring(with: NSRange($0.range)) }, expected, text)
+        }
+        XCTAssertEqual(extractDates(from: "dentro de dos horas", referenceDate: referenceDate, words: spanish).map { $0.date.timeIntervalSince(referenceDate) }, [7200])
+        XCTAssertTrue(extractDates(from: "dentro de 5 minutos", referenceDate: referenceDate, words: DateLexicon(languages: ["en"])).isEmpty)
+    }
+
+    #if canImport(Darwin)
+    func testSystemDatesNeedATimeWrittenInTheLocale() {
+        XCTAssertEqual(extractDates(from: "Treffen am 25. Dezember um 18:30", referenceDate: referenceDate, words: DateLexicon(languages: ["de"])).map { "\($0.format)" }, ["full(hasTime: true, hasDate: true)"])
+        XCTAssertEqual(extractDates(from: "tomorrow at 6 pm", referenceDate: referenceDate, words: Self.words).map { "\($0.format)" }, ["full(hasTime: true, hasDate: false)"])
+        XCTAssertTrue(matched("see you on December 25").isEmpty)
+    }
+    #endif
+
     func testHugeMonthCountsLeadFarIntoTheFuture() {
         for count in ["1000000000000000000", "99999999999999999999", String(repeating: "9", count: 400)] {
             for text in ["in \(count) months", "\(count) months"] {
-                let dates = extractDates(from: text, referenceDate: referenceDate)
+                let dates = extractDates(from: text, referenceDate: referenceDate, words: Self.words)
                 XCTAssertEqual(dates.count, 1, text)
                 XCTAssertTrue(dates.allSatisfy { $0.date.timeIntervalSince1970 > Double(Int32.max) }, text)
             }

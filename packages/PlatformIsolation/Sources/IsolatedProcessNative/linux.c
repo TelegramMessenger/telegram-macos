@@ -77,24 +77,26 @@ isolated_process isolated_process_launch(const char *program, int32_t cpu_second
     return process;
 }
 
-static int status_value(const char *path, const char *name) {
-    char text[4096];
-    int file = open(path, O_RDONLY | O_CLOEXEC);
-    if (file < 0) return -1;
-    ssize_t count = read(file, text, sizeof(text) - 1);
-    close(file);
-    if (count <= 0) return -1;
-    text[count] = 0;
-    char *line = strstr(text, name);
-    return line ? atoi(line + strlen(name)) : -1;
+int32_t isolated_process_status_value(const char *path, const char *name) {
+    FILE *file = fopen(path, "re");
+    if (!file) return -1;
+    char *line = NULL;
+    size_t capacity = 0, length = strlen(name);
+    int32_t value = -1;
+    while (value < 0 && getline(&line, &capacity, file) > 0) {
+        if (!strncmp(line, name, length)) value = atoi(line + length);
+    }
+    free(line);
+    fclose(file);
+    return value;
 }
 
 int32_t isolated_process_is_contained(isolated_process process) {
     char path[64];
     snprintf(path, sizeof(path), "/proc/%d/status", (int)process.process);
-    int inherited = status_value("/proc/thread-self/status", "\nSeccomp_filters:");
-    return inherited >= 0 && status_value(path, "\nSeccomp_filters:") > inherited && status_value(path, "\nSeccomp:") == SECCOMP_MODE_FILTER
-        && status_value(path, "\nNoNewPrivs:") == 1;
+    int inherited = isolated_process_status_value("/proc/thread-self/status", "Seccomp_filters:");
+    return inherited >= 0 && isolated_process_status_value(path, "Seccomp_filters:") > inherited && isolated_process_status_value(path, "Seccomp:") == SECCOMP_MODE_FILTER
+        && isolated_process_status_value(path, "NoNewPrivs:") == 1;
 }
 
 static int64_t cpu_seconds_used(isolated_process process) {
@@ -214,7 +216,7 @@ isolated_process isolated_process_enter(void) {
     int type = 0;
     socklen_t size = sizeof(type);
     if (getsockopt(channel_descriptor, SOL_SOCKET, SO_TYPE, &type, &size) || type != SOCK_STREAM) return process;
-    if (status_value("/proc/self/status", "\nThreads:") != 1 || mallopt(M_ARENA_MAX, 1) != 1) return process;
+    if (isolated_process_status_value("/proc/self/status", "Threads:") != 1 || mallopt(M_ARENA_MAX, 1) != 1) return process;
     if (syscall(SYS_close_range, channel_descriptor + 1, ~0U, 0) || prctl(PR_SET_DUMPABLE, 0) || prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) return process;
     if (deny_files_and_network() || deny_system_calls() || still_reaches_out()) return process;
     process.failure = 0;

@@ -13,19 +13,6 @@ final class PortalWorkspaceTests: XCTestCase {
         workspace.fileViewer.sync {}
     }
 
-    func testExportUsesHTTPSHandlerInsteadOfFileAssociation() throws {
-        let page = file.appendingPathExtension("html")
-        try Data().write(to: page)
-        defer { try? FileManager.default.removeItem(at: page) }
-        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
-        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
-        workspace.open([page, probe], withApplicationAt: browser)
-        XCTAssertEqual(bus.types, Array(repeating: "x-scheme-handler/https", count: 2))
-        XCTAssertEqual(bus.browsers, ["org.example.Browser.desktop"])
-        XCTAssertEqual(bus.batches, [[page.absoluteString, probe.absoluteString]])
-        XCTAssertTrue(bus.links.isEmpty && bus.files.isEmpty)
-    }
-
     func testChangedDefaultAndForgedBrowserNeverLaunch() throws {
         let link = try XCTUnwrap(URL(string: "http://example.org"))
         let old = try XCTUnwrap(workspace.urlForApplication(toOpen: link))
@@ -57,6 +44,19 @@ final class PortalWorkspaceTests: XCTestCase {
     }
 
     #if !os(Windows)
+    func testExportUsesHTTPSHandlerInsteadOfFileAssociation() throws {
+        let page = file.appendingPathExtension("html")
+        try Data().write(to: page)
+        defer { try? FileManager.default.removeItem(at: page) }
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
+        workspace.open([page, probe], withApplicationAt: browser)
+        XCTAssertEqual(bus.types, Array(repeating: "x-scheme-handler/https", count: 2))
+        XCTAssertEqual(bus.browsers, ["org.example.Browser.desktop"])
+        XCTAssertEqual(bus.batches, [[page.absoluteString, probe.absoluteString]])
+        XCTAssertTrue(bus.links.isEmpty && bus.files.isEmpty)
+    }
+
     func testOpenRoutesLinksAndFilesAndReportsFailure() throws {
         let link = try XCTUnwrap(URL(string: "https://example.org/a%20b?q=1#c"))
         try Data().write(to: file)
@@ -80,6 +80,52 @@ final class PortalWorkspaceTests: XCTestCase {
         reveal(invalid + [file])
         XCTAssertEqual(bus.links + bus.files + bus.selection + bus.fallback, [])
     }
+
+    #if os(Linux)
+    func testRecycleCompletesAnEmptyBatchOnMain() {
+        let workspace: PlatformWorkspace = PortalWorkspace(bus: bus, base: Platform.headless().workspace)
+        let finished = expectation(description: "recycle completed")
+        var returned = false
+        workspace.recycle([]) { moved, error in
+            XCTAssertTrue(Thread.isMainThread)
+            XCTAssertTrue(returned)
+            XCTAssertNil(error)
+            XCTAssertTrue(moved.isEmpty)
+            finished.fulfill()
+        }
+        returned = true
+        wait(for: [finished], timeout: 5)
+    }
+
+    func testRecycleQueuesMovesWithoutCompletionAndReportsPartialFailure() throws {
+        let root = file.resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = root.appendingPathComponent("first")
+        let second = root.appendingPathComponent("second")
+        try Data("one".utf8).write(to: first)
+        try Data("two".utf8).write(to: second)
+        let queue = DispatchQueue(label: "test.trash")
+        let workspace: PlatformWorkspace = PortalWorkspace(bus: bus, base: Platform.headless().workspace, thumbnails: nil,
+                                                         dataDirectory: root.path, trashQueue: queue)
+        let finished = expectation(description: "second batch completed")
+        queue.suspend()
+        workspace.recycle([first], completion: nil)
+        workspace.recycle([root.appendingPathComponent("missing"), second]) { moved, error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileNoSuchFile)
+            XCTAssertEqual(moved, [second: root.appendingPathComponent("Trash/files/second")])
+            finished.fulfill()
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+        queue.resume()
+        wait(for: [finished], timeout: 5)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: second.path))
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("Trash/files/first")), Data("one".utf8))
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("Trash/files/second")), Data("two".utf8))
+    }
+    #endif
 
     func testSupportedSchemesPreserveTheirPayload() throws {
         let links = ["http://example.org", "mailto:me@example.org?subject=A%20B", "tel:+123"]

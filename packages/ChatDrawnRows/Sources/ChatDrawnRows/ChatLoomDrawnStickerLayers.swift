@@ -60,6 +60,8 @@ final class ChatLoomDrawnLocalStickerLayer: LoomHostedArtwork {
     private let sticker: LocalAnimatedSticker
     private let data: () -> Data?
     private let policy: LottiePlayPolicy
+    private let colors: [LottieColor]
+    private let onFinish: (() -> Void)?
     private var size: CGSize = .zero
     private var playing = false
     private var finished = false
@@ -69,12 +71,13 @@ final class ChatLoomDrawnLocalStickerLayer: LoomHostedArtwork {
         self.init(sticker: sticker, policy: policy, data: { sticker.data })
     }
 
-    init(sticker: LocalAnimatedSticker, policy: LottiePlayPolicy, data: @escaping () -> Data?) {
-        (self.sticker, self.data, self.policy, player) = (sticker, data, policy, LottieLayerPlayer(frame: .zero))
+    init(sticker: LocalAnimatedSticker, policy: LottiePlayPolicy, data: @escaping () -> Data?, colors: [LottieColor] = [], onFinish: (() -> Void)? = nil) {
+        (self.sticker, self.data, self.policy, self.colors, self.onFinish, player) = (sticker, data, policy, colors, onFinish, LottieLayerPlayer(frame: .zero))
         super.init(player.layer)
         states.set(player.state.start(next: { [weak self] state in
             guard let self, state == .finished, self.player.animation?.playPolicy == self.policy else { return }
             self.finished = true
+            self.onFinish?()
         }))
     }
 
@@ -107,7 +110,7 @@ final class ChatLoomDrawnLocalStickerLayer: LoomHostedArtwork {
         guard let data = data() else { return }
         player.layer.bounds = CGRect(origin: .zero, size: size)
         player.set(LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle(sticker.rawValue), size: size),
-                                   cachePurpose: .temporaryLZ4(.thumb), playPolicy: policy, maximumFps: 60), reset: true)
+                                   cachePurpose: .temporaryLZ4(.thumb), playPolicy: policy, maximumFps: 60, colors: colors), reset: true)
     }
 }
 

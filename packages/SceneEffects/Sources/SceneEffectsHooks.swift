@@ -41,11 +41,6 @@ public struct SceneEffectsHooks {
             effect.triggerOnFinish = { [weak effect] in effect?.view.removeFromSuperview(); finish() }
             return LoomViewSlot(effect.view, owner: effect)
         }
-        LoomNativeSlots.register("scene.premium.star") { (frame: CGRect) in
-            let scene = PremiumStarSceneView(frame: frame)
-            scene.updateLayout(size: frame.size, transition: .immediate)
-            return LoomViewSlot(scene.sceneView, owner: scene)
-        }
     }
 
     public static let placeholder = SceneEffectsHooks()

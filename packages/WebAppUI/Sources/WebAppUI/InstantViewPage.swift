@@ -1,15 +1,15 @@
-import WebKit
 import InputDataUI
 import Foundation
 import LoomCore
 import LoomAppKit
+import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import Strings
 import Postbox
 
-final class InstantViewPage: NSObject, BrowserPage {
+final class InstantViewPage: BrowserPage {
     private let session: any BrowserInstantViewSession
     private let browser: BrowserLinkManager
     let screen: LoomScreenController
@@ -22,7 +22,6 @@ final class InstantViewPage: NSObject, BrowserPage {
         self.session = session
         self.browser = browser
         self.screen = screen
-        super.init()
         screen.loadViewIfNeeded()
         screen.view.wantsLayer = true
         screen.view.layer?.masksToBounds = true
@@ -80,7 +79,7 @@ final class InstantViewPage: NSObject, BrowserPage {
         ]
         for (key, modifiers, priority, name) in keys {
             window?.set(handler: { [weak self] event in
-                if key == .Escape, (self?.window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .invokeNext }
+                if key == .Escape, self?.window?.isComposingText == true { return .invokeNext }
                 return self?.screen.loomView?.handleTaking("key", [.string(name(event))]) == true ? .invoked : .rejected
             }, with: self, for: key, priority: priority, modifierFlags: modifiers)
         }
@@ -88,7 +87,7 @@ final class InstantViewPage: NSObject, BrowserPage {
 }
 
 extension InstantViewPage: MiniAppAgentPage {
-    var agentWebView: WKWebView? { nil }
+    var agentWebView: PlatformWebView? { nil }
     var agentScreen: LoomScreenController? { screen }
     private var agentPage: BrowserInstantViewArticle? { session.currentArticle }
 
@@ -102,7 +101,7 @@ extension InstantViewPage: MiniAppAgentPage {
 
     func agentInfo(id: Int) -> MiniAppAgentInfo {
         let title = articleTitle ?? agentPage?.defaultBarTitle ?? ""
-        return MiniAppAgentInfo(id: id, kind: "instant_view", title: title.isEmpty ? screen.defaultBarTitle : title, url: agentPage?.url ?? "", bot: nil, mainButton: nil, secondaryButton: nil, hasBackButton: session.canGoBack, hasSettings: false, isFront: MiniAppAgentBridge.isFront(agentView))
+        return MiniAppAgentInfo(id: id, kind: "instant_view", title: title.isEmpty ? screen.defaultBarTitle : title, url: agentPage?.url ?? "", bot: nil, mainButton: nil, secondaryButton: nil, hasBackButton: session.canGoBack, hasSettings: false, isFront: MiniAppAgentBridge.isFront(agentHost))
     }
 
     func agentPress(_ control: MiniAppAgentControl) -> Bool {

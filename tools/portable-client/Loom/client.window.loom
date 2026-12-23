@@ -15,18 +15,14 @@ state attached = []
 state attachedLast = ""
 state forwarding = ""
 state searching = false
+state folders = false
+state place = nil
 state search = ""
 state finding = false
 state settings = false
-state activeTab = "chats"
-state tabPreview = ""
-state selfAvatar = ""
-state tabBadge = ""
 state page = nil
 state modal = nil
 state viewport = ["width": 900, "height": 640]
-
-func shownTab() = tabPreview != "" ? tabPreview : (settings ? "settings" : activeTab)
 
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
 func menuHeight() = min(reduce(menu, 12, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16)
@@ -73,9 +69,32 @@ on escape() {
         emit("escapeUnused")
     } else if settings {
         emit("settingsClosed")
+    } else if place != nil {
+        emit("placeBack")
     } else {
         emit("escapeUnused")
     }
+}
+
+func topicsHidden() = (chat.forum ?? "") != "" && (searching || settings || place == nil || place.forum != chat.forum)
+
+func showTopics() {
+    if searching { leaveSearch() }
+    if settings { emit("settingsClosed") }
+    emit("chatTopics")
+}
+
+component TitleBar(title, action = nil) {
+    HStack(spacing: 8, alignment: .center) {
+        content
+        Label(text: title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
+        ZStack(alignment: .trailing) {
+            if action != nil {
+                TextButton(title: action.title, weight: "medium", hover: "track", radius: 10, padH: 10, padV: 14, enabled: action.enabled, loading: action.loading).accessibility(action.title, role: "button").id("page-action")
+                    .onTap { emit("pageAction") }
+            }
+        }.frame(minWidth: 32, height: 32)
+    }.padding(h: 10).frame(height: 50).fillWidth()
 }
 
 component QuoteLine(title, text, icon) {
@@ -124,56 +143,11 @@ component DialogButton(title, primary = false, destructive = false) {
         .accessibility(title, role: "button")
 }
 
-component TabPlaceholder(icon, title) {
-    ZStack {
-        VStack(spacing: 12, alignment: .center) {
-            Icon(name: icon).frame(width: 48, height: 32)
-            Label(text: title, role: "headline", tone: "secondary").textAlign(.center)
-        }
-    }.fillWidth().fillHeight().padding(bottom: 70)
-}
-
-component LiquidGlassTabBar() {
-    let tab = shownTab()
-    ZStack(alignment: .topLeading) {
-        HStack(spacing: 0, alignment: .center) {
-            ZStack {
-                Icon(name: tab == "contacts" ? "theme:Icon_TabContacts:accent" : "theme:Icon_TabContacts:text").frame(width: 48, height: 32)
-            }.frame(width: 52, height: 40).id("tab-contacts").onTap { emit("tab", "contacts") }
-            ZStack {
-                Icon(name: tab == "calls" ? "theme:Icon_TabCalls:accent" : "theme:Icon_TabCalls:text").frame(width: 48, height: 32)
-            }.frame(width: 52, height: 40).id("tab-calls").onTap { emit("tab", "calls") }
-            ZStack {
-                Icon(name: tab == "chats" ? "theme:Icon_TabChatList:accent" : "theme:Icon_TabChatList:text").frame(width: 48, height: 32)
-            }.frame(width: 52, height: 40).id("tab-chats").onTap { emit("tab", "chats") }
-            ZStack {
-                Icon(name: tab == "news" ? "theme:Icon_TabNews:accent" : "theme:Icon_TabNews:text").frame(width: 48, height: 32)
-            }.frame(width: 52, height: 40).id("tab-news").onTap { emit("tab", "news") }
-            ZStack(alignment: .topLeading) {
-                ZStack {
-                    if selfAvatar != "" {
-                        Image(selfAvatar).frame(width: 28, height: 28).cornerRadius(14).clip()
-                    } else {
-                        Icon(name: tab == "settings" ? "theme:Icon_TabSettings:accent" : "theme:Icon_TabSettings:text").frame(width: 28, height: 28)
-                    }
-                }.frame(width: 52, height: 40)
-                if tabBadge != "" {
-                    HStack(spacing: 0) {
-                        Text(tabBadge).font(size: 10, weight: .bold).color("#FFFFFF").lineLimit(1)
-                    }.pixelCenter().padding(h: 4).frame(minWidth: 18, height: 18).cornerRadius(9).background("red")
-                        .margin(leading: 26, top: 2)
-                }
-            }.frame(width: 52, height: 40).accessibility(l10n("VoiceOver.Common.Settings"), role: "button").id("settings-open").onTap { emit("tab", "settings") }
-        }.padding(h: 4, v: 4)
-    }.frame(width: 268, height: 48).cornerRadius(24).glass(radius: 24, tintAlpha: 0.15).id("liquid-tabbar")
-}
-
 ZStack(alignment: .topLeading) {
     if stage == "auth" {
         Media("screen:auth").fillWidth().fillHeight().id("auth")
     } else if stage == "main" {
         HStack(spacing: 0) {
-            ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
                 if forwarding != "" {
                     QuoteLine(title: l10n("Message.Context.Forward"), text: forwarding, icon: "theme:Icon_MessageActionPanelForward:accent") {
@@ -188,12 +162,13 @@ ZStack(alignment: .topLeading) {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: 10, top: 9).accessibility(l10n("Navigation.back"), role: "button").id("settings-close")
                             .onTap { emit("settingsClosed") }
                     }.fillWidth().fillHeight()
-                } else if activeTab == "contacts" {
-                    TabPlaceholder(icon: "theme:Icon_TabContacts:grayIcon", title: l10n("Contacts.Title"))
-                } else if activeTab == "calls" {
-                    TabPlaceholder(icon: "theme:Icon_TabCalls:grayIcon", title: l10n("RecentCalls.Title"))
-                } else if activeTab == "news" {
-                    TabPlaceholder(icon: "theme:Icon_TabNews:grayIcon", title: "News")
+                } else {
+                if place != nil && !searching {
+                    TitleBar(title: place.title) {
+                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("place-back")
+                            .onTap { emit("placeBack") }
+                    }.id("place-top")
+                    Divider().fillWidth()
                 } else {
                 HStack(spacing: 8, alignment: .center) {
                     if searching {
@@ -209,7 +184,15 @@ ZStack(alignment: .topLeading) {
                             }
                         }
                         .onChange { emit("search", search) }
+                    if !searching {
+                        ZStack {
+                            Icon(name: "theme:Icon_TabSettings:grayIcon").frame(width: 32, height: 32)
+                        }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("VoiceOver.Common.Settings"), role: "button").id("settings-open")
+                            .onTap { emit("settings") }
+                    }
                 }.padding(h: 10).frame(height: 50).fillWidth().id("top")
+                if folders && !searching { Media("screen:folders").frame(height: 40).fillWidth().id("folders") }
+                }
                 if searching {
                     Media("screen:search").fillWidth().fillHeight().id("found")
                 } else {
@@ -217,24 +200,13 @@ ZStack(alignment: .topLeading) {
                 }
                 }
             }.frame(width: 300).fillHeight()
-            if !searching {
-                LiquidGlassTabBar().margin(bottom: 14)
-            }
-            }.frame(width: 300).fillHeight()
             Divider().frame(width: 1).fillHeight()
             if page != nil {
                 VStack(spacing: 0) {
-                    HStack(spacing: 8, alignment: .center) {
+                    TitleBar(title: page.title, action: page.action) {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("page-close")
                             .onTap { emit("pageClosed") }
-                        Label(text: page.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
-                        ZStack(alignment: .trailing) {
-                            if page.action != nil {
-                                TextButton(title: page.action.title, weight: "medium", hover: "track", radius: 10, padH: 10, padV: 14, enabled: page.action.enabled, loading: page.action.loading).accessibility(page.action.title, role: "button").id("page-action")
-                                    .onTap { emit("pageAction") }
-                            }
-                        }.frame(minWidth: 32, height: 32)
-                    }.padding(h: 10).frame(height: 50).fillWidth().id("page-top")
+                    }.id("page-top")
                     Divider().fillWidth()
                     Media("screen:page").fillWidth().fillHeight().id("page")
                 }.fillWidth().fillHeight().background("listBackground")
@@ -245,6 +217,10 @@ ZStack(alignment: .topLeading) {
             } else {
                 VStack(spacing: 0) {
                     HStack(spacing: 8, alignment: .center) {
+                        if topicsHidden() {
+                            IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: -10).accessibility(l10n("Navigation.back"), role: "button").id("chat-topics")
+                                .onTap { showTopics() }
+                        }
                         VStack(spacing: 2, alignment: .leading) {
                             Label(text: chat.title, role: "headline").lineLimit(1)
                             if chat.typing != "" {
@@ -265,7 +241,11 @@ ZStack(alignment: .topLeading) {
                                 .onTap { emit("quoteClosed") }
                         }.id("quote")
                     }
-                    if chat.writable == false {
+                    if chat.closed == true {
+                        ZStack {
+                            Label(text: l10n("Chat.Input.TopicClosed"), tone: "secondary")
+                        }.frame(height: 52).fillWidth().id("chat-closed")
+                    } else if chat.writable == false {
                         ZStack {
                             TintedLabel(text: muteTitle(), font: 13, ink: "accent", weight: "medium")
                         }.frame(height: 52).fillWidth().accessibility(muteTitle(), role: "button").id("chat-mute").onTap { emit("chatMute") }
@@ -303,12 +283,10 @@ ZStack(alignment: .topLeading) {
         ZStack {
             Rect().fill("#00000055").fillWidth().fillHeight().id("modal-outside").onTap { emit("modalClosed") }
             VStack(spacing: 0) {
-                HStack(spacing: 8, alignment: .center) {
+                TitleBar(title: modal.title) {
                     IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
                         .onTap { emit("modalClosed") }
-                    Label(text: modal.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
-                    Rect().fill(.clear).frame(width: 32, height: 32)
-                }.padding(h: 10).frame(height: 50).fillWidth()
+                }
                 if (modal.notice ?? "") != "" {
                     Label(text: modal.notice, tone: "destructive").textAlign(.center).padding(leading: 20, trailing: 20, bottom: 12).fillWidth().id("modal-notice")
                 }

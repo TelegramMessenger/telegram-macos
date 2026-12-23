@@ -129,11 +129,5 @@ final class DocumentAttachmentPreviewTests: XCTestCase {
             XCTAssertNil(invalid.makeImage())
             XCTAssertFalse(DocumentTextAttachment(data: svg, filename: "diagram.svg", preview: invalid).isValid)
         }
-
-        let tall = DocumentImagePreview(data: Data(repeating: 255, count: 400 * 600 * 4), width: 400, height: 600, size: CGSize(width: 400, height: 600))
-        XCTAssertEqual(tall.makeImage(maximumDimension: 320)?.width, 213)
-        XCTAssertEqual(tall.makeImage(maximumDimension: 320)?.height, 320)
-        XCTAssertEqual(tall.makeImage(maximumDimension: 1280)?.width, 400)
-        XCTAssertNil(tall.makeImage(maximumDimension: 0))
     }
 }

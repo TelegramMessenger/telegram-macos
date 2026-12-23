@@ -16,7 +16,7 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 use store::{Missing, Reader, Store};
-use video::{Frame, Video};
+use video::{Frame, Video, halves};
 use webm::Webm;
 
 const MAX_PLAYERS: usize = 64;
@@ -120,17 +120,21 @@ impl Opened {
         put(&mut out, size.1.into());
         put(&mut out, if length > 0 { length } else { self.audio.as_ref().map_or(0, |audio| audio.duration) });
         put(&mut out, self.audio.is_some().into());
+        put(&mut out, match &self.picture {
+            Some(Picture::Video(video)) => 1 | u64::from(video.is_hd) << 1 | u64::from(video.turn) << 3,
+            _ => 0,
+        });
         out
     }
 
     fn frames(&mut self, store: &Store, from: u64, count: u32) -> Option<Reply> {
-        let size = match self.picture.as_ref()? {
-            Picture::Sticker(sticker) => sticker.size,
-            Picture::Gif(gif) => gif.size,
-            Picture::Video(video) => video.size,
-            Picture::Webm(webm) => webm.size,
+        let area = |size: (u32, u32)| size.0 as usize * size.1 as usize;
+        let bytes = match self.picture.as_ref()? {
+            Picture::Sticker(sticker) => area(sticker.size) * 4,
+            Picture::Gif(gif) => area(gif.size) * 4,
+            Picture::Video(video) => area(video.size) + area(halves(video.size)) * 2,
+            Picture::Webm(webm) => area(webm.size) * 4,
         };
-        let bytes = size.0 as usize * size.1 as usize * 4;
         let count = (count.clamp(1, MAX_FRAMES) as usize).min(MAX_BATCH / bytes.max(1)).max(1);
         let (frames, ended) = match self.picture.as_mut()? {
             Picture::Sticker(sticker) => sticker.frames(from, count)?,

@@ -115,39 +115,34 @@ public extension MacPlatform {
 
     static var compressJPEG: ((CGImage, Int32) -> Data?)?
 
+    func tiffData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, typeIdentifier: "public.tiff") }
+    func pngData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, typeIdentifier: "public.png") }
+
     func image(_ nativeImage: AnyObject) -> PlatformImage? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
         return PlatformImage(nativeImage as! CGImage)
     }
 
-    private func imageData(_ nativeImage: AnyObject, type: String, options: CFDictionary? = nil) -> Data? {
+    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { imageData(nativeImage, typeIdentifier: typeIdentifier, options: nil) }
+
+    private func imageData(_ nativeImage: AnyObject, typeIdentifier: String, options: CFDictionary?) -> Data? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, type as CFString, 1, nil) else { return nil }
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, typeIdentifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, nativeImage as! CGImage, options)
         guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
         return data as Data
     }
 
-    func tiffData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, type: "public.tiff") }
-    func pngData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, type: "public.png") }
-    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { imageData(nativeImage, type: typeIdentifier) }
-
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
         if let result = MacPlatform.compressJPEG?(nativeImage as! CGImage, Int32(quality * 100.0)) { return result }
-        return imageData(nativeImage, type: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
+        return imageData(nativeImage, typeIdentifier: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
     }
 
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
         guard preservingColorProfile else { return jpegData(nativeImage, quality: quality) }
-        return imageData(nativeImage, type: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
-    }
-
-    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data? {
-        guard maximumPixelSize > 0, (0...1).contains(quality) else { return nil }
-        let options: [CFString: NSNumber] = [kCGImageDestinationImageMaxPixelSize: maximumPixelSize as NSNumber, kCGImageDestinationLossyCompressionQuality: quality as NSNumber]
-        return imageData(nativeImage, type: "public.jpeg", options: options as CFDictionary)
+        return imageData(nativeImage, typeIdentifier: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
     }
 }
 

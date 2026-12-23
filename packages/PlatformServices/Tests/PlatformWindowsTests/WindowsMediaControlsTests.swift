@@ -154,6 +154,19 @@ final class WindowsMediaControlsTests: XCTestCase {
         XCTAssertTrue(timers.isEmpty)
     }
 
+    func testReplayingAShortTrackRestartsTimelineUpdates() {
+        publish(duration: 0.4, elapsed: 0.4)
+        XCTAssertTrue(timers.isEmpty)
+        _ = host.takeCalls()
+        publish(duration: 0.4, elapsed: 0)
+        XCTAssertEqual(host.takeCalls(), ["timeline"])
+        XCTAssertEqual(host.state?.timeline.position, 0)
+        XCTAssertEqual(timers.count, 1)
+        wait(5)
+        XCTAssertEqual(host.state?.timeline.position, 4_000_000)
+        XCTAssertTrue(timers.isEmpty)
+    }
+
     func testOnlyJumpsMoveTheTimeline() {
         publish()
         _ = host.takeCalls()

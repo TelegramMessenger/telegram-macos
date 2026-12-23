@@ -16,7 +16,7 @@ public final class LocationPinAnnotationView: MKAnnotationView {
     private var avatarLayer: CALayer?
     private let avatarDisposable = MetaDisposable()
     private var activate: (() -> Void)?
-    private var onActivate: (() -> Void)? { (annotation as? LiveLocationPin)?.recenter ?? activate }
+    private var onActivate: (() -> Void)? { LiveLocationPin(annotation)?.recenter ?? activate }
     public override var annotation: MKAnnotation? { didSet { updateAvatar() } }
     private var pressed = false
     public override var isFlipped: Bool { false }
@@ -60,7 +60,7 @@ public final class LocationPinAnnotationView: MKAnnotationView {
     public required convenience init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     private func updateAvatar() {
-        guard let avatarLayer, let pin = annotation as? LiveLocationPin, let peer = pin.peer else { return }
+        guard let avatarLayer, let pin = LiveLocationPin(annotation), let peer = pin.peer else { return }
         let scale = window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2
         avatarLayer.contentsScale = scale
         let photo = PeerPhoto.peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
@@ -128,8 +128,8 @@ extension CLLocationCoordinate2D: @retroactive Equatable {
     }
 }
 
-class LocationMapView: NSObject, LoomNativeControl, MKMapViewDelegate {
-    let map = MKMapView()
+class LocationMapView: LoomNativeControl {
+    let map = MKMapView(), events = MacMapEvents()
     var view: NSView { map }
     private var changed: ((Value) -> Void)?
     private var request = "", frameObserver: NSObjectProtocol?
@@ -143,9 +143,13 @@ class LocationMapView: NSObject, LoomNativeControl, MKMapViewDelegate {
         map.addAnnotation(annotation)
     }
 
-    override init() {
-        super.init()
-        map.delegate = self
+    init() {
+        map.delegate = events
+        events.annotationView = { [weak self] in self?.annotationView(for: $1, in: $0) }
+        events.userMoved = { [weak self] in
+            guard CLLocationCoordinate2DIsValid($0.coordinate) else { return }
+            self?.changed?($0.coordinate.loomValue)
+        }
         map.showsZoomControls = true
         (map.showsUserLocation, map.showsBuildings) = (true, true)
         map.postsFrameChangedNotifications = true
@@ -164,13 +168,9 @@ class LocationMapView: NSObject, LoomNativeControl, MKMapViewDelegate {
         pending = nil
         map.focus(center, delta: delta, animated: animated)
     }
-    func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+    func annotationView(for annotation: MKAnnotation, in map: MKMapView) -> MKAnnotationView? {
         guard annotation is MKPointAnnotation else { return nil }
         return LocationPinAnnotationView(annotation: annotation) { [weak self] in self?.changed?("pin") }
-    }
-    func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
-        guard let coordinate = userLocation.location?.coordinate, CLLocationCoordinate2DIsValid(coordinate) else { return }
-        changed?(coordinate.loomValue)
     }
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         map.applyLoomAppearance(isDark: theme.isDark)
@@ -192,13 +192,14 @@ final class LiveLocationMap: LocationMapView {
     private let mask = CAShapeLayer()
     private var radius: CGFloat = 0
     private let account: Account, initialPeer: Peer?, recenter: () -> Void
-    private var resolvedAuthor: (id: PeerId, peer: Peer?)?, pin: LiveLocationPin?
+    private var resolvedAuthor: (id: PeerId, peer: Peer?)?, pin: MacMapPin?
     private let authorDisposable = MetaDisposable()
     private var recenterRequest = 0, followsPin = true, isSettingRegion = false, hasFocused = false
 
     init(account: Account, peer: Peer?, recenter: @escaping () -> Void) {
         (self.account, self.initialPeer, self.recenter) = (account, peer, recenter)
         super.init()
+        events.regionWillChange = { [weak self] in self?.stopFollowingIfDragged() }
         map.wantsLayer = true
         map.layer?.mask = mask
         map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: LocationPinAnnotationView.liveIdentifier)
@@ -229,7 +230,7 @@ final class LiveLocationMap: LocationMapView {
             authorDisposable.set(nil)
         }
         let peer = resolvedAuthor?.peer ?? initialPeer, moved = pin?.coordinate != coordinate
-        if moved || !arePeersEqual(pin?.peer, peer) { applyPin(coordinate: coordinate, peer: peer) }
+        if moved || !arePeersEqual(LiveLocationPin(pin)?.peer, peer) { applyPin(coordinate: coordinate, peer: peer) }
         if recenterRequest != request {
             recenterRequest = request
             followsPin = true
@@ -239,7 +240,7 @@ final class LiveLocationMap: LocationMapView {
 
     private func applyPin(coordinate: CLLocationCoordinate2D, peer: Peer?) {
         if let pin { map.removeAnnotation(pin) }
-        let pin = LiveLocationPin(coordinate: coordinate, account: account, peer: peer, recenter: recenter)
+        let pin = MacMapPin(coordinate, content: LiveLocationPin(account: account, peer: peer, recenter: recenter))
         self.pin = pin
         map.addAnnotation(pin)
     }
@@ -265,13 +266,13 @@ final class LiveLocationMap: LocationMapView {
         hasFocused = true
     }
 
-    override func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-        annotation is LiveLocationPin ? mapView.dequeueReusableAnnotationView(withIdentifier: LocationPinAnnotationView.liveIdentifier, for: annotation) : nil
+    override func annotationView(for annotation: MKAnnotation, in map: MKMapView) -> MKAnnotationView? {
+        annotation is MacMapPin ? map.dequeueReusableAnnotationView(withIdentifier: LocationPinAnnotationView.liveIdentifier, for: annotation) : nil
     }
 
-    func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+    private func stopFollowingIfDragged() {
         guard hasFocused, !isSettingRegion, let event = Platform.current.input.nativeEvent,
-              event.window === mapView.window, mapView.bounds.contains(mapView.convert(event.locationInWindow, from: nil)) else { return }
+              event.window === map.window, map.bounds.contains(map.convert(event.locationInWindow, from: nil)) else { return }
         switch event.type {
         case .leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDragged, .scrollWheel, .magnify, .rotate, .gesture, .swipe: followsPin = false
         default: break
@@ -279,9 +280,13 @@ final class LiveLocationMap: LocationMapView {
     }
 }
 
-final class LiveLocationPin: NSObject, MKAnnotation {
-    let coordinate: CLLocationCoordinate2D, account: Account, peer: Peer?, recenter: () -> Void
-    init(coordinate: CLLocationCoordinate2D, account: Account, peer: Peer?, recenter: @escaping () -> Void) {
-        (self.coordinate, self.account, self.peer, self.recenter) = (coordinate, account, peer, recenter)
+struct LiveLocationPin {
+    let account: Account, peer: Peer?, recenter: () -> Void
+}
+
+extension LiveLocationPin {
+    init?(_ annotation: MKAnnotation?) {
+        guard let pin = (annotation as? MacMapPin)?.content as? LiveLocationPin else { return nil }
+        self = pin
     }
 }

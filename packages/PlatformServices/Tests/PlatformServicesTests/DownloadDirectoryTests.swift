@@ -71,6 +71,19 @@ final class DownloadDirectoryTests: XCTestCase {
     }
     #endif
 
+    func testRedirectedAndMissingDownloadsFolder() {
+        let redirected = home.appendingPathComponent("Téléchargements 1", isDirectory: true)
+        XCTAssertEqual(DownloadDirectory.resolve(downloads: redirected), redirected.path)
+        XCTAssertEqual(DownloadDirectory.resolve(downloads: nil), ("~/Downloads/" as NSString).expandingTildeInPath)
+    }
+
+    #if os(Windows)
+    func testDefaultUsesWindowsDownloadsFolder() {
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        XCTAssertEqual(Platform.current.workspace.defaultDownloadDirectory, downloads?.path ?? ("~/Downloads/" as NSString).expandingTildeInPath)
+    }
+    #endif
+
     #if os(macOS)
     func testExistingDefault() {
         XCTAssertEqual(Platform.current.workspace.defaultDownloadDirectory, ("~/Downloads/" as NSString).expandingTildeInPath)

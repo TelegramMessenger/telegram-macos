@@ -16,6 +16,21 @@ final class MediaBoxAssetTests: XCTestCase {
         XCTAssertNil(mediaBoxFirstFrame(path: fixtures.appendingPathComponent("missing.mov").path, maximumSize: size))
     }
 
+    func testFilesWithoutAnExtensionAreReadThroughTheByteLoader() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<6 { root.deleteLastPathComponent() }
+        let cached = FileManager.default.temporaryDirectory.appendingPathComponent("media-box-" + UUID().uuidString)
+        try FileManager.default.copyItem(at: root.appendingPathComponent("tools/tests/video-playback/fixtures/h264.mp4"), to: cached)
+        defer { try? FileManager.default.removeItem(at: cached) }
+        let asset = mediaBoxAsset(path: cached.path, pathExtension: "mp4", mimeType: "video/mp4")
+        XCTAssertEqual(asset.url.scheme, "tgmediabox")
+        XCTAssertGreaterThan(asset.duration.seconds, 0)
+        let frame = try XCTUnwrap(mediaBoxFirstFrame(path: cached.path, maximumSize: CGSize(width: 64, height: 64)))
+        XCTAssertEqual(frame.width, 64)
+        try FileManager.default.removeItem(at: cached)
+        XCTAssertNil(mediaBoxFirstFrame(path: cached.path, maximumSize: CGSize(width: 64, height: 64)))
+    }
+
     func testContentTypeUsesMimeThenExtensionThenMP4() {
         XCTAssertEqual(mediaBoxAssetContentType(pathExtension: "mov"), "com.apple.quicktime-movie")
         XCTAssertEqual(mediaBoxAssetContentType(pathExtension: "mp4"), "public.mpeg-4")

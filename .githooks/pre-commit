@@ -8,6 +8,7 @@ paths=(
     ':(glob)TelegramShare/*.lproj/Localizable.strings'
     'Telegram.xcodeproj/project.pbxproj'
     ':(glob)tools/l10n*'
+    'tools/checkout_links.py'
     'tools/swiftgen.sh'
     '.githooks/pre-commit'
 )
@@ -25,7 +26,7 @@ trap 'rm -rf -- "$snapshot"' EXIT
 git ls-files -z -- "${paths[@]}" |
     git checkout-index --ignore-skip-worktree-bits --prefix="$snapshot/" -z --stdin
 
-if ! python3 -B "$snapshot/tools/l10n" gen --check --check-translations; then
+if ! TG_L10N_INDEX_ROOT="$(git rev-parse --show-toplevel)" python3 -B "$snapshot/tools/l10n" gen --check --check-translations; then
     printf '%s\n' 'Fix the reported localization errors and stage the corrected inputs and accessors.' >&2
     exit 1
 fi

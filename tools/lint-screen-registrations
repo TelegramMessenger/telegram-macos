@@ -12,7 +12,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 CATALOG = "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
 CALL = re.compile(r"\bLoomScreenRegistry\s*\.\s*register(?:Screen)?\b")
 HOST = re.compile(r'^meta host = "([^"]+)"', re.M)
-CLASS = re.compile(r"^(?:(?:public|open|final|@\w+(?:\([^)]*\))?)\s+)*(?:class|extension)\s+(\w+)[^{\n]*:\s*[^{\n]*\bLoomBoundLibrary\b", re.M)
+CLASS = re.compile(r"^(?:(?:public|package|internal|open|final|@\w+)\s+)*(?:class|extension)\s+(\w+)\s*:(?:(?!\bwhere\b)[^{}\x22/])*?\bLoomBoundLibrary\b", re.M)
+NESTED = re.compile(r"<[^<>{}]*>|\([^(){}]*\)")
 POLICY = ("A Loom screen is known from its document (issue #939): `requires account, slot` in the header, its `state` slots as "
           "parameters, and libraries named by `binding` in TelegramLibraries.json. Nothing registers a screen in Swift.")
 
@@ -21,6 +22,13 @@ def tracked(root, *patterns):
     out = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns],
                          check=True, capture_output=True).stdout.decode()
     return [path for path in out.split("\0") if path and os.path.isfile(os.path.join(root, path))]
+
+
+def bound_classes(source):
+    source, count = re.sub(r"//[^\n]*|->", " ", source), 1
+    while count:
+        source, count = NESTED.subn("", source)
+    return CLASS.findall(source)
 
 
 def scan(root):
@@ -32,7 +40,7 @@ def scan(root):
             calls[path] = count
         if "LoomBoundLibrary" in source and "/Sources/" in path:
             module = path.split("/Sources/", 1)[1].split("/", 1)[0]
-            classes.update("%s.%s" % (module, name) for name in CLASS.findall(source))
+            classes.update("%s.%s" % (module, name) for name in bound_classes(source))
     return calls, classes
 
 

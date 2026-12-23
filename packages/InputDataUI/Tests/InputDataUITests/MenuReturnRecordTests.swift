@@ -11,7 +11,7 @@ final class MenuReturnRecordTests: XCTestCase {
         return records
     }
 
-    private func returnItem(_ title: String, key: String = "\r", modifiers: NSEvent.ModifierFlags = [.command, .shift], handler: @escaping () -> Void = {}) -> ContextMenuItem {
+    private func returnItem(_ title: String, key: String = "\r", modifiers: LoomModifierFlags = [.command, .shift], handler: @escaping () -> Void = {}) -> ContextMenuItem {
         let item = ContextMenuItem(title, handler: handler)
         (item.keyEquivalent, item.keyEquivalentModifierMask) = (key, modifiers)
         return item

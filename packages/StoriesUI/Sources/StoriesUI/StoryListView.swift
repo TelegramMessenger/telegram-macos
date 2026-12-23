@@ -739,7 +739,7 @@ final class StoryListView {
     }
 }
 
-private func playStoryReaction(_ reaction: MessageReaction.Reaction, context: any AccountContextProtocol, in container: NSView, below anchor: LoomView, rect areaRect: CGRect, joined: @escaping (CALayer) -> Void) {
+private func playStoryReaction(_ reaction: MessageReaction.Reaction, context: any AccountContextProtocol, in container: NSView, below anchor: LoomView, rect areaRect: CGRect, joined: @escaping (LoomHostLayer) -> Void) {
     let size = NSMakeSize(areaRect.width * 3.0, areaRect.height * 3.0)
     var effectFileId: Int64?
     var effectFile: TelegramMediaFile?

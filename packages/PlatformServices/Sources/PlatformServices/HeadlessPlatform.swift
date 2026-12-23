@@ -21,12 +21,13 @@ final class HeadlessPlatform: PlatformServicing {
     let glass: PlatformGlassFactory = HeadlessGlass()
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
+    let webViews: PlatformWebViews?
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
     private let isolatedHelpers: IsolatedBackend
     private var isolatedServices: [String: IsolatedService] = [:]
 
-    init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(),
+    init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
          notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
@@ -36,6 +37,7 @@ final class HeadlessPlatform: PlatformServicing {
         self.filePanels = filePanels ?? HeadlessFilePanels()
         self.isolatedHelpers = isolatedHelpers
         self.speech = speech
+        self.webViews = webViews
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
         self.input = application
@@ -316,7 +318,8 @@ public final class HeadlessWindows {
         surfaces.removeAll { $0.window == nil && !$0.isForeign }
         for surface in surfaces where surface.frame.contains(point) {
             guard let window = surface.window else { return nil }
-            guard state(of: window).isOrderedIn else { continue }
+            let state = state(of: window)
+            guard state.isOrderedIn, !state.isMinimized else { continue }
             return PlatformWindowHit(window: window, point: CGPoint(x: point.x - surface.frame.minX, y: point.y - surface.frame.minY))
         }
         return nil

@@ -19,12 +19,7 @@ final class GiveawayPage: LoomBoundLibrary {
         guard let peerId = arguments.native("peerId", as: PeerId.self) else { return nil }
         (self.peerId, prepaid, isGroup) = (peerId, arguments.native("prepaid"), arguments.native("isGroup") ?? false)
     }
-    func bind(_ screen: inout LoomScreenConfiguration) { screen.media = BoostPremiumScene.media("giveaway:scene", zPosition: -1) }
-}
-
-final class GiftLinkPage: LoomBoundLibrary {
-    init?(_ arguments: LoomScreenArguments) {}
-    func bind(_ screen: inout LoomScreenConfiguration) { screen.media = BoostPremiumScene.media("giftLink:scene", masksToBounds: false) }
+    func bind(_ screen: inout LoomScreenConfiguration) {}
 }
 
 final class BoostsOverview: LoomBoundLibrary {
@@ -121,19 +116,6 @@ public enum BoostLoomScreens {
 extension LoomCall {
     func window(in context: any AccountContextProtocol) -> Window {
         (origin as? PlatformHost)?.hostWindow as? Window ?? context.window
-    }
-}
-
-enum BoostPremiumScene {
-    static func media(_ image: String, zPosition: CGFloat? = nil, masksToBounds: Bool? = nil) -> LoomNativeControlFactory {
-        { element, _ in
-            guard element.kind == .media, element.style.image == image,
-                  let slot = FeatureSceneEffectsHooks.premiumStarSlot(frame: element.frame.size.bounds) else { return nil }
-            slot.hitPolicy = .none
-            if let zPosition { slot.view.layer?.zPosition = zPosition }
-            if let masksToBounds { slot.view.layer?.masksToBounds = masksToBounds }
-            return slot
-        }
     }
 }
 

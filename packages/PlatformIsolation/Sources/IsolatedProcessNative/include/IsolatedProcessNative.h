@@ -18,6 +18,10 @@ void isolated_process_kill(isolated_process process);
 void isolated_process_wait(isolated_process process);
 void isolated_process_close(isolated_process process);
 
+#if defined(__linux__) && !defined(__ANDROID__)
+int32_t isolated_process_status_value(const char *path, const char *name);
+#endif
+
 isolated_process isolated_process_enter(void);
 int64_t isolated_process_read(isolated_process process, uint8_t *bytes, int64_t count);
 int32_t isolated_process_write(isolated_process process, const uint8_t *bytes, int64_t count);

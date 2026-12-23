@@ -1,4 +1,4 @@
-import WebKit; import PlatformServices
+import Foundation; import PlatformServices
 import BrowserFind
 import LockdownDialogs
 import InAppSettings
@@ -12,12 +12,12 @@ import TelegramCore
 import TelegramTheme
 import LoomAppKit
 
-func WebsitePage(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager, environment: LoomUIEnvironment? = nil) -> WebpageModalPage? {
-    guard let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let page = WebsiteSession(context: context, url: url, browser: browser)
+func WebsitePage(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager, environment: LoomUIEnvironment? = nil, store: @escaping () -> PlatformWebStore) -> WebpageModalPage? {
+    guard let webViews = Platform.current.webViews, let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
+    let page = WebsiteSession(context: context, url: url, browser: browser, webViews: webViews, store: store)
     guard let login = BrowserHooks.shared.linkAuthorization?(context, { [weak page] token in page?.consumeLogin(token) }) else { return nil }
     page.login = login
-    let media: LoomNativeControlFactory = { [weak page] element, _ in element.style.image == "website:page" ? page?.control : nil }
+    let media: LoomNativeControlFactory = { [weak page] element, _ in element.style.image == "website:page" ? page?.slot : nil }
     guard let controller = LoomScreens.controller("webapp.website", environment: environment, account: context,
         state: ["source": .string(login.key), "address": .string(url)], native: ["media": media],
         onResult: { _ in browser.close(confirm: false) }) as? LoomScreenController else { return nil }
@@ -25,30 +25,12 @@ func WebsitePage(context: any AccountContextProtocol, url: String, browser: Brow
     return WebpageModalPage(controller: controller, page: page)
 }
 
-private final class WebsiteWebView: WKWebView {
-    var onWindowChange: ((Window?) -> Void)?
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        onWindowChange?(window as? Window)
-    }
-}
-
-private final class WebsiteControl: LoomNativeControl {
-    let webView: WebsiteWebView
-    var view: NSView { webView }
-    init(webView: WebsiteWebView) { self.webView = webView }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        if let color = theme.colors["background"] {
-            webView.setUnderPageBackground(color)
-        }
-    }
-}
-
-private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate, WKUIDelegate, MiniAppAgentPage {
+final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     private let context: any AccountContextProtocol
     private let url: String
     private let browser: BrowserLinkManager
+    private let webViews: PlatformWebViews
+    private let store: () -> PlatformWebStore
     private weak var screen: LoomScreenController?
 
     private var currentState: WebpageModalState {
@@ -60,13 +42,12 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
         }
     }
     private let state: ValuePromise<WebpageModalState>
-    private var backList: [WKBackForwardListItem] = []
-    private var forwardList: [WKBackForwardListItem] = []
+    private var backList: [PlatformWebHistoryItem] = []
+    private var forwardList: [PlatformWebHistoryItem] = []
 
     private let faviconDisposable = MetaDisposable()
     var login: (key: String, cancel: () -> Void, close: () -> Void)?
     private var pendingLogin: (token: String, url: String, origin: String?)?
-    private var observations: [NSKeyValueObservation] = []
     private var fullScreenObserver: NSObjectProtocol?
     private var enteredFullScreen = false
     private var didLoad = false
@@ -75,25 +56,27 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
     private weak var escapeWindow: Window?
 
     private lazy var webView = makeWebView()
-    fileprivate lazy var control = WebsiteControl(webView: webView)
-    private lazy var findTargetStorage = WebKitPageFindTarget { [weak self] in self?.webView }
+    fileprivate lazy var slot = WebPageSlot(webView) { [weak self] _, theme, _ in
+        if let color = theme.colors["background"] { self?.webView.setBackground(PlatformColor(color)) }
+    }
+    private lazy var findTargetStorage = WebPageFindTarget { [weak self] in self?.webView }
     var findTarget: (any BrowserPageFindTarget)? { findTargetStorage }
     var window: Window? { screen?.window }
 
-    init(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager) {
+    init(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager, webViews: PlatformWebViews, store: @escaping () -> PlatformWebStore) {
         self.context = context
         self.url = url
         self.browser = browser
+        self.webViews = webViews
+        self.store = store
         let initialState = WebpageModalState(backgroundColor: "#00000000", favicon: browser.getExternal()?.favicon, isSite: true, title: URL(string: url)?.host ?? "", url: url)
         self.currentState = initialState
         self.state = ValuePromise(initialState)
-        super.init()
     }
 
     deinit {
         escapeWindow?.removeAllHandlers(for: self)
         removeFullScreenObserver()
-        observations.forEach { $0.invalidate() }
         faviconDisposable.dispose()
         login?.close()
     }
@@ -150,11 +133,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
         publishLocation()
         MiniAppAgentBridge.register(self)
         guard let url = URL(string: url) else { return }
-        if url.isFileURL {
-            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-        } else {
-            webView.load(URLRequest(url: url))
-        }
+        if url.isFileURL { webView.loadFile(url) } else { webView.load(PlatformWebRequest(url)) }
     }
 
     private func windowChanged(_ window: Window?) {
@@ -168,40 +147,30 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
         }, with: self, priority: .modal)
     }
 
-    private func makeWebView() -> WebsiteWebView {
-        let configuration = WKWebViewConfiguration.sharingAppLifetimeProcessPool()
-        let proxyServerHost = context.appConfiguration.getStringValue("ton_proxy_address", orElse: "magic.org")
-        configuration.setURLSchemeHandler(TonSchemeHandler(proxyServerHost: proxyServerHost), forURLScheme: "tonsite")
-        let userContent = configuration.userContentController
-        userContent.addUserScript(WKUserScript(source: videoSource, injectionTime: .atDocumentStart, forMainFrameOnly: false))
-        userContent.addUserScript(WKUserScript(source: WebAppBridgeSecurity.loginProxySource, injectionTime: .atDocumentStart, forMainFrameOnly: false))
-        userContent.add(WeakScriptMessageHandler { [weak self] message in
-            guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any],
-                  body["eventName"] as? String == "oauth_request" else { return }
-            self?.receiveLogin(body["url"] as? String)
-        }, name: "performAction")
-
-        let accountId = context.account.id.int64
-        if #available(macOS 14.0, *), !FastSettings.isDefaultAccount(accountId), let uuid = FastSettings.getUUID(accountId) {
-            configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: uuid)
-        }
-        LockdownMode.applyWebLockdown(to: configuration)
-        if FastSettings.debugWebApp {
-            configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
-        }
-
-        let view = WebsiteWebView(frame: .zero, configuration: configuration)
-        view.onWindowChange = { [weak self] in self?.windowChanged($0) }
-        view.allowsLinkPreview = true
-        if #available(macOS 12.0, *) { view.underPageBackgroundColor = theme.colors.listBackground.nsColor }
-        view.navigationDelegate = self
-        view.uiDelegate = self
-        observations = [
-            view.observe(\.title) { [weak self] v, _ in self?.currentState.title = v.title ?? "" },
-            view.observe(\.url) { [weak self] v, _ in if let url = v.url { self?.currentState.url = url.absoluteString } },
-            view.observe(\.canGoBack) { [weak self] v, _ in self?.currentState.isBackButton = v.canGoBack },
-        ]
+    private func makeWebView() -> PlatformWebView {
+        let setup = PlatformWebViewSetup.telegramPage([PlatformWebScript(videoSource), PlatformWebScript(WebAppBridgeSecurity.loginProxySource)], store: store())
+        setup.loaders["tonsite"] = tonSiteLoader(proxyServerHost: context.appConfiguration.getStringValue("ton_proxy_address", orElse: "magic.org"))
+        let view = webViews.makeView(setup) { [weak self] in self?.receive($0) }
+        view.setBackground(theme.colors.listBackground)
         return view
+    }
+
+    private func receive(_ event: PlatformWebEvent) {
+        switch event {
+        case let .decide(request, reply): decide(request, reply)
+        case .committed: pageChanged()
+        case .finished: pageLoaded()
+        case let .failed(error, isCommitted): if !isCommitted { currentState.error = [.hostNotFound, .fileNotFound, .interrupted].contains(error) ? .generic : nil }
+        case let .message(message):
+            if message.isMainFrame, message.fields["eventName"] == "oauth_request" { receiveLogin(message.fields["url"]) }
+        case let .title(title): currentState.title = title
+        case let .address(url): currentState.url = url.absoluteString
+        case let .canGoBack(isPossible): currentState.isBackButton = isPossible
+        case let .window(window): windowChanged(window as? Window)
+        case let .newWindow(url): send("popup", [.string(url.absoluteString)])
+        case .closed: send("webClosed")
+        default: break
+        }
     }
 
     func navigate(_ command: String, target: Value) {
@@ -218,31 +187,16 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
         case "address":
             guard let address = target.asString, let url = URL(string: BrowserHooks.shared.explicitUrl(address)) else { return }
             confirmLockdownCategory(for: window ?? context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
-                if confirmed { self?.webView.load(URLRequest(url: url)) }
+                if confirmed { self?.webView.load(PlatformWebRequest(url)) }
             }
         default: break
         }
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard LockdownMode.effectiveRule(for: .links, scope: .baseline) != .allow,
-              navigationAction.navigationType == .linkActivated, navigationAction.targetFrame != nil,
-              let url = navigationAction.request.url else {
-            decisionHandler(.allow)
-            return
-        }
-        guard let window else {
-            decisionHandler(.cancel)
-            return
-        }
-        confirmLink(url.absoluteString, in: window) { decisionHandler($0 ? .allow : .cancel) }
-    }
-
-    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if navigationAction.targetFrame == nil, let url = navigationAction.request.url {
-            send("popup", [.string(url.absoluteString)])
-        }
-        return nil
+    private func decide(_ request: PlatformWebNavigationRequest, _ reply: PlatformReply<Bool>) {
+        guard LockdownMode.effectiveRule(for: .links, scope: .baseline) != .allow, request.isLink, request.target != .newWindow, let url = request.url else { return reply(true) }
+        guard let window else { return reply(false) }
+        confirmLink(url.absoluteString, in: window) { reply($0) }
     }
 
     func openPopup(_ url: String) {
@@ -264,9 +218,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
         confirmLockdownCategory(for: window, category: .links, title: L.website.controllerOpenLinkTitle, information: url, action: L.website.controllerOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true, completion: completion)
     }
 
-    func webViewDidClose(_ webView: WKWebView) { send("webClosed") }
-
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    private func pageChanged() {
         documentID = UUID()
         oauthRequestID = nil
         pendingLogin = nil
@@ -275,16 +227,10 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
         currentState.error = nil
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    private func pageLoaded() {
         if webView.url?.isFileURL == true { send("fileLoaded") }
-        backList = webView.backForwardList.backList
-        forwardList = webView.backForwardList.forwardList
+        (backList, forwardList) = webView.history
         loadFavicon()
-    }
-
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        let generic = [-1003, -1100, 102].contains((error as NSError).code)
-        currentState.error = generic ? .generic : nil
     }
 
     func enterFullscreen() {
@@ -364,7 +310,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
             .flatMap { String(data: $0, encoding: .utf8) } ?? "null"
         let name = WebAppBridgeSecurity.javaScriptString(event)
         let script = "window.TelegramGameProxy && window.TelegramGameProxy.receiveEvent && window.TelegramGameProxy.receiveEvent(\(name), \(data))"
-        webView.evaluateJavaScript(script, completionHandler: nil)
+        webView.run(script, completion: nil)
     }
 
     private func loadFavicon() {
@@ -374,7 +320,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
             link.rel === 'icon' || link.rel === 'shortcut icon' || link.rel.startsWith('apple-touch-icon')
         ).map(link => ({url: link.getAttribute('href'), sizes: link.getAttribute('sizes')}))
         """
-        webView.evaluateJavaScript(script) { [weak self] result, _ in
+        webView.run(script) { [weak self] result in
             guard let self, self.documentID == document, let links = result as? [[String: Any]] else { return }
             let candidates = links.compactMap { link -> (url: URL, width: Int32)? in
                 guard let href = link["url"] as? String,
@@ -394,11 +340,11 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
         }
     }
 
-    var agentWebView: WKWebView? { didLoad ? webView : nil }
+    var agentWebView: PlatformWebView? { didLoad ? webView : nil }
 
     func agentInfo(id: Int) -> MiniAppAgentInfo {
         let title = currentState.title ?? ""
-        return MiniAppAgentInfo(id: id, kind: "website", title: title.isEmpty ? localizedString("WebAppUI.WebsiteController") : title, url: currentState.url ?? url, bot: nil, mainButton: nil, secondaryButton: nil, hasBackButton: currentState.isBackButton, hasSettings: false, isFront: MiniAppAgentBridge.isFront(agentWebView))
+        return MiniAppAgentInfo(id: id, kind: "website", title: title.isEmpty ? localizedString("WebAppUI.WebsiteController") : title, url: currentState.url ?? url, bot: nil, mainButton: nil, secondaryButton: nil, hasBackButton: currentState.isBackButton, hasSettings: false, isFront: MiniAppAgentBridge.isFront(agentHost))
     }
 
     func agentPress(_ control: MiniAppAgentControl) -> Bool {

@@ -1,56 +1,17 @@
 import QuartzCore
+import PlatformMac
 import LoomCore
 import FoundationUtils
 import LoomUI
 import MetalEngine
 import SwiftSignalKit
 
-open class CallVideo {
-    public struct VideoMetrics: Equatable {
-        public var resolution: CGSize
-        public var rotationAngle: Float
-        public var followsDeviceOrientation: Bool
-        public var sourceId: Int
-
-        public init(resolution: CGSize, rotationAngle: Float, followsDeviceOrientation: Bool, sourceId: Int) {
-            self.resolution = resolution
-            self.rotationAngle = rotationAngle
-            self.followsDeviceOrientation = followsDeviceOrientation
-            self.sourceId = sourceId
-        }
-
-        public var displayResolution: CGSize {
-            if self.rotationAngle == Float.pi * 0.5 || self.rotationAngle == Float.pi * 3.0 / 2.0 {
-                return CGSize(width: self.resolution.height, height: self.resolution.width)
-            }
-            return self.resolution
-        }
-    }
-
-    public var videoMetricsDidUpdate: ((VideoMetrics?) -> Void)?
-    public var firstFrameRendered: (() -> Void)?
-    open var isPaused = false
-
-    public internal(set) var videoMetrics: VideoMetrics? {
-        didSet { if oldValue != videoMetrics { videoMetricsDidUpdate?(videoMetrics) } }
-    }
-
-    public init() {}
-}
-
-extension CallVideoFrame {
-    var metrics: CallVideo.VideoMetrics {
-        CallVideo.VideoMetrics(resolution: resolution, rotationAngle: rotationAngle, followsDeviceOrientation: followsDeviceOrientation, sourceId: sourceId)
-    }
-}
-
 public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     private let root = SimpleLayer()
     private let videoLayer = PrivateCallVideoLayer()
     private var layout: CallVideoRenderLayout?
-    private var listener: Disposable?
-    private var hasReceivedFrame = false
-    private var hasRenderedFrame = false
+    private let subscription = CallVideoSubscription()
+    private var playback = CallVideoPlayback()
     private var isShown = false
     var isCovered = false {
         didSet { if oldValue != isCovered { visibilityChanged() } }
@@ -61,13 +22,12 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     public var video: VideoSource? {
         didSet {
             if oldValue !== video {
-                listener?.dispose()
-                listener = nil
-                hasReceivedFrame = false
-                hasRenderedFrame = false
+                subscription.stop()
+                playback = CallVideoPlayback()
+                clearVideo()
+                videoMetrics = nil
             }
-            if video == nil { clearVideo() }
-            updateSubscription()
+            updateSubscription(redraw: false)
         }
     }
 
@@ -80,18 +40,17 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
         videoLayer.blurredLayer.opacity = 0.2
         videoLayer.isDoubleSided = false
         videoLayer.contentsGravity = .resizeAspect
+        root.contentsGravity = .resizeAspect
         videoLayer.blurredLayer.contentsGravity = .resizeAspectFill
         root.masksToBounds = true
         root.addSublayer(videoLayer.blurredLayer)
         root.addSublayer(videoLayer)
     }
 
-    deinit { listener?.dispose() }
-
     public func resize(to size: CGSize, curve: LoomCurve?) {
         let frame = CGRect(origin: .zero, size: size)
         for layer in [root, videoLayer.blurredLayer, videoLayer] { LoomCurve.place(layer, in: frame, curve: curve) }
-        if let videoMetrics, videoLayer.video != nil {
+        if let videoMetrics, videoLayer.video != nil, !videoLayer.isHidden {
             updateRenderSpecs(resolution: videoMetrics.displayResolution)
             renderIfVisible()
         }
@@ -109,54 +68,68 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
 
     public func setGravity(_ gravity: CALayerContentsGravity) {
         videoLayer.contentsGravity = gravity
+        root.contentsGravity = gravity
         updateBlurVisibility()
     }
 
     private var isPlaying: Bool { !isPaused && !isCovered }
-    private var awaitsFirstFrame: Bool { !hasReceivedFrame }
-    private var wantsFrames: Bool { !CallVideoTuning.isOptimized || awaitsFirstFrame || (isShown && isPlaying) }
+    private var wantsFrames: Bool { playback.wantsFrames(shown: isShown, playing: isPlaying, optimized: CallVideoTuning.isOptimized) }
 
     private func visibilityChanged() {
-        updateSubscription()
-        renderIfVisible()
+        updateSubscription(redraw: true)
     }
 
-    private func updateSubscription() {
-        guard let video, wantsFrames else {
-            listener?.dispose()
-            listener = nil
-            return
+    private func updateSubscription(redraw: Bool) {
+        if let video, wantsFrames {
+            let needsInitial = subscription.start({ (update: @escaping (VideoSourceOutput?) -> Void) in
+                let listener = video.addOnUpdated { [weak video] in update(video?.currentOutput) }
+                return { listener.dispose() }
+            }, receive: { [weak self] output in self?.apply(output) })
+            if needsInitial, let output = video.currentOutput {
+                apply(output)
+                return
+            }
+        } else {
+            subscription.stop()
         }
-        guard listener == nil else { return }
-        listener = video.addOnUpdated { [weak self] in self?.applyCurrentOutput() }
-        if video.currentOutput != nil { applyCurrentOutput() }
+        if redraw { renderIfVisible() }
     }
 
     private func clearVideo() {
+        root.contents = nil
+        videoLayer.isHidden = true
+        videoLayer.blurredLayer.isHidden = true
         layout = nil
         videoLayer.renderSpec = nil
         videoLayer.blurredRenderSpec = nil
         videoLayer.video = nil
     }
 
-    private func applyCurrentOutput() {
-        if let output = video?.currentOutput {
-            updateRenderSpecs(resolution: output.frame.metrics.displayResolution)
+    private func apply(_ output: VideoSourceOutput?) {
+        if let output {
+            if case let .software(image) = output.textureLayout {
+                guard let contents = image.cgImage else { return }
+                videoLayer.isHidden = true
+                root.contents = contents
+            } else {
+                if videoLayer.isHidden {
+                    root.contents = nil
+                    videoLayer.isHidden = false
+                }
+                updateRenderSpecs(resolution: output.frame.metrics.displayResolution)
+            }
             videoLayer.video = output
+            playback.received = true
             videoMetrics = output.frame.metrics
-            hasReceivedFrame = true
         } else {
             clearVideo()
             videoMetrics = nil
         }
+        guard videoLayer.video === output else { return }
         updateBlurVisibility()
-        firstFrameRendered?()
-        firstFrameRendered = nil
+        notifyFirstFrameIfReady()
         renderIfVisible()
-        if !wantsFrames {
-            listener?.dispose()
-            listener = nil
-        }
+        if !wantsFrames { subscription.stop() }
     }
 
     private func updateRenderSpecs(resolution: CGSize) {
@@ -173,12 +146,15 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
     }
 
     private func renderIfVisible() {
-        guard !CallVideoTuning.isOptimized || (isShown && (isPlaying || (!hasRenderedFrame && videoLayer.video != nil))) else { return }
-        if videoLayer.video != nil { hasRenderedFrame = true }
-        videoLayer.setNeedsUpdate()
+        guard playback.shouldRender(shown: isShown, playing: isPlaying, hasOutput: videoLayer.video != nil, optimized: CallVideoTuning.isOptimized) else { return }
+        if !videoLayer.isHidden { videoLayer.setNeedsUpdate() }
     }
 
     private func updateBlurVisibility() {
+        guard !videoLayer.isHidden else {
+            videoLayer.blurredLayer.isHidden = true
+            return
+        }
         var isCovered = CallVideoTuning.isOptimized && videoLayer.contentsGravity == .resizeAspectFill
         let size = root.bounds.size
         if CallVideoTuning.isOptimized, !isCovered, let output = video?.currentOutput, size.width > 0, size.height > 0 {
@@ -186,8 +162,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
             if let layout, layout.matches(resolution: resolution, bounds: size, scale: System.backingScale) {
                 isCovered = layout.coversBounds
             } else {
-                let fitted = resolution.aspectFitted(size)
-                isCovered = size.width - fitted.width < 1 && size.height - fitted.height < 1
+                isCovered = CallVideoRenderLayout.covers(size, fitted: resolution.aspectFitted(size))
             }
         }
         if videoLayer.blurredLayer.isHidden != isCovered { videoLayer.blurredLayer.isHidden = isCovered }

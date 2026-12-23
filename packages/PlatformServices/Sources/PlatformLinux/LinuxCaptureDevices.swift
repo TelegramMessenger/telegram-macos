@@ -67,6 +67,8 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
     }
 
     public func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+    public func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
+    public func afterCameraPreviewChanges(_ action: @escaping () -> Void) { DispatchQueue.main.async(execute: action) }
 
     private var devices: LinuxDevices {
         LinuxDevices(cameras: listedCameras, microphones: sound("capture").map(\.device), outputs: audioOutputs)

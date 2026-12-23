@@ -1,7 +1,7 @@
 import ImageDecodeXPC; import LoomCore
 import Foundation
-import WebKit
 import LoomUI
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import Strings
@@ -48,65 +48,18 @@ private func mapTonUrl(_ url: String, proxyServerHost: String, context: any Acco
     return mapped.absoluteString
 }
 
-final class TonSchemeHandler: NSObject, WKURLSchemeHandler {
-    private final class PendingTask {
-        public let sourceTask: any WKURLSchemeTask
-        public var urlSessionTask: URLSessionTask?
-        public let isCompleted = Atomic<Bool>(value: false)
-
-        public init(proxyServerHost: String, sourceTask: any WKURLSchemeTask) {
-            self.sourceTask = sourceTask
-            let requestUrl = sourceTask.request.url
-            guard let mappedUrl = requestUrl.flatMap({ tonProxyUrl($0, proxyServerHost: proxyServerHost) }) else {
-                _ = self.isCompleted.swap(true)
-                sourceTask.didFailWithError(URLError(.badURL))
-                return
-            }
-            let isCompleted = self.isCompleted
-            self.urlSessionTask = URLSession.shared.dataTask(with: URLRequest(url: mappedUrl)) { data, response, error in
-                if isCompleted.swap(true) { return }
-                if let error {
-                    sourceTask.didFailWithError(error)
-                } else {
-                    if let response {
-                        let delivered = (response as? HTTPURLResponse).flatMap { http in
-                            requestUrl.flatMap {
-                                HTTPURLResponse(url: $0, statusCode: http.statusCode, httpVersion: "HTTP/1.1", headerFields: http.allHeaderFields as? [String: String] ?? [:])
-                            }
-                        } ?? response
-                        sourceTask.didReceive(delivered)
-                    }
-                    if let data { sourceTask.didReceive(data) }
-                    sourceTask.didFinish()
-                }
-            }
-            self.urlSessionTask?.resume()
+func tonSiteLoader(proxyServerHost: String) -> PlatformWebViewSetup.Loader {
+    { url, reply in
+        guard let mapped = tonProxyUrl(url, proxyServerHost: proxyServerHost) else {
+            reply(.failure(URLError(.badURL)))
+            return nil
         }
-
-        public func cancel() {
-            guard let urlSessionTask = self.urlSessionTask else { return }
-            self.urlSessionTask = nil
-            if !self.isCompleted.swap(true), urlSessionTask.state == .running || urlSessionTask.state == .suspended {
-                urlSessionTask.cancel()
-            }
+        let task = URLSession.shared.dataTask(with: URLRequest(url: mapped)) { data, response, error in
+            guard error == nil, let response = response as? HTTPURLResponse else { return reply(.failure(error ?? URLError(.badServerResponse))) }
+            reply(.success(PlatformWebResponse(status: response.statusCode, headers: response.allHeaderFields as? [String: String] ?? [:], body: data ?? Data())))
         }
-    }
-
-    private let proxyServerHost: String
-    private var pendingTasks: [PendingTask] = []
-
-    init(proxyServerHost: String) {
-        self.proxyServerHost = proxyServerHost
-    }
-
-    func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
-        pendingTasks.append(PendingTask(proxyServerHost: proxyServerHost, sourceTask: urlSchemeTask))
-    }
-
-    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {
-        if let index = pendingTasks.firstIndex(where: { $0.sourceTask === urlSchemeTask }) {
-            pendingTasks.remove(at: index).cancel()
-        }
+        task.resume()
+        return PlatformBlockObservation(task.cancel)
     }
 }
 

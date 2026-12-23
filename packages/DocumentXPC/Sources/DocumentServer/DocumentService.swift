@@ -39,7 +39,7 @@ final class DocumentHelperCore {
             case let .text(format, lockdown):
                 guard format.sourceFormat == .html, !Thread.isMainThread else { return bulk(importText(data, format, lockdown)) }
                 return bulk(DispatchQueue.main.sync { autoreleasepool { importText(data, format, lockdown) } })
-            case let .native(kind): return bulk(DocumentNativeParser.parse(data: data, kind: kind, surface: document.surface))
+            case let .native(kind): return bulk(DocumentNativeParser.parse(data: data, kind: kind))
             case let .recognize(mode, reportsProgress):
                 guard #available(macOS 10.15, *), let surface = document.surface else { return .failure(.internalError) }
                 return recognize(surface, mode, progress: reportsProgress ? request.control.report : nil, isCancelled: isCancelled, register: register)

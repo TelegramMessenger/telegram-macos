@@ -20,7 +20,8 @@ final class ImageDecodePDFImageHeaderTests: XCTestCase {
     }
 
     private func frame(_ marker: UInt8 = 0xc0, width: Int = 640, height: Int = 480, depth: Int = 8, components: Int = 3, length: Int? = nil) -> [UInt8] {
-        let body = word(depth, 1) + word(height, 2) + word(width, 2) + word(components, 1) + (0 ..< components).flatMap { _ in [0xff, 0xd9, 0] as [UInt8] }
+        var body = word(depth, 1) + word(height, 2) + word(width, 2) + word(components, 1)
+        body += (0 ..< components).flatMap { _ in [0xff, 0xd9, 0] as [UInt8] }
         return segment(marker, body, length: length)
     }
 
@@ -38,7 +39,11 @@ final class ImageDecodePDFImageHeaderTests: XCTestCase {
 
     private func codestream(left: Int = 0, top: Int = 0, right: Int = 640, bottom: Int = 480, depths: [UInt8] = [7, 7, 7], length: Int? = nil) -> [UInt8] {
         let area = [right, bottom, left, top].flatMap { word($0, 4) }
-        return [0xff, 0x4f, 0xff, 0x51] + word(length ?? 38 + depths.count * 3, 2) + word(0, 2) + area + word(0, 16) + word(depths.count, 2) + depths.flatMap { [$0, 1, 1] }
+        var bytes: [UInt8] = [0xff, 0x4f, 0xff, 0x51]
+        bytes += word(length ?? 38 + depths.count * 3, 2) + word(0, 2) + area
+        bytes += word(0, 16) + word(depths.count, 2)
+        bytes += depths.flatMap { [$0, 1, 1] as [UInt8] }
+        return bytes
     }
 
     private func container(_ boxes: [UInt8]...) -> Data {

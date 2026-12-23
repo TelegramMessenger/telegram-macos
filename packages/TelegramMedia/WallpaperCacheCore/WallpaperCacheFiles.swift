@@ -1,7 +1,6 @@
 import Foundation
 
 public enum WallpaperCacheFiles {
-    /// Normalize the light file on every visit, but only read it back for decoding when dark is missing.
     public static func prepare(light: String, dark: String, exists: (String) -> Bool, source: () -> Data?,
                                read: (String) -> Data?, write: (Data, String) -> Void,
                                normalize: (String) -> Void, makeDark: (Data) -> Data?) {

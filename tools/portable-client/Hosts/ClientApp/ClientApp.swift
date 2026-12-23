@@ -22,7 +22,7 @@ final class ClientApp {
     private(set) var screens: [String: Screen] = [:]
     private var auth: ClientAuth?
     private var wanted: String?
-    private var main: ClientMain?
+    private(set) var main: ClientMain?
     private var walk: ClientWalk?
     private(set) var proxies: ClientProxies?
     var art: ((String, Canvas, CGRect) -> Bool)?
@@ -147,7 +147,7 @@ final class ClientApp {
         picked = nil
         levels.removeAll()
         window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "",
-                      "attached": [], "attachedLast": "", "activeTab": "chats", "tabPreview": "", "selfAvatar": "", "tabBadge": "",
+                      "attached": [], "attachedLast": "", "folders": false, "place": .null,
                       "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null])
     }
 

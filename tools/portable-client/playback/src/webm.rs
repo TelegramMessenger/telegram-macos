@@ -287,7 +287,7 @@ impl Webm {
 }
 
 fn decode(decoder: &mut Decoder, frames: &[Vec<u8>]) -> Option<Option<Picture>> {
-    frames.iter().try_fold(None, |last, frame| Some(decoder.decode(frame).ok()?.or(last)))
+    frames.iter().try_fold(None, |last, frame| Some(decoder.decode_frame(frame).ok()?.or(last)))
 }
 
 fn paint(colour: &Picture, alpha: Option<&Picture>, size: (u32, u32)) -> Option<Vec<u8>> {

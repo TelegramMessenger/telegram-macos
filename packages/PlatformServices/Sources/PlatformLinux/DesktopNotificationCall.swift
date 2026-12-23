@@ -32,7 +32,7 @@ public struct DesktopNotificationCall: Equatable {
 
     public init(_ request: PlatformNotificationRequest, reply: PlatformNotificationReplyAction?, capabilities: DesktopNotificationCapabilities) {
         func busText(_ value: String) -> String {
-            value.replacingOccurrences(of: "\0", with: "\u{FFFD}")
+            String(String.UnicodeScalarView(value.unicodeScalars.map { $0.value == 0 ? "\u{FFFD}" : $0 }))
         }
         var actions: [String] = []
         var hints: [String: Hint] = ["category": .string("im.received")]
@@ -49,7 +49,7 @@ public struct DesktopNotificationCall: Equatable {
         }
         if capabilities.sound {
             if let sound = request.soundName {
-                let isFile = sound.hasPrefix("/") && !sound.contains("\0")
+                let isFile = sound.unicodeScalars.first == "/" && !sound.utf8.contains(0)
                 hints[isFile ? "sound-file" : "sound-name"] = .string(isFile ? sound : "message-new-instant")
             } else {
                 hints["suppress-sound"] = .flag(true)
@@ -67,6 +67,16 @@ public struct DesktopNotificationCall: Equatable {
     }
 
     private static func escaped(_ text: String) -> String {
-        text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        var result = ""
+        result.reserveCapacity(text.utf8.count)
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "&": result.append("&amp;")
+            case "<": result.append("&lt;")
+            case ">": result.append("&gt;")
+            default: result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
     }
 }

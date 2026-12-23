@@ -65,6 +65,35 @@ final class DocumentTextCoreTests: XCTestCase {
         }
     }
 
+    func testBracketsBeforeAnInlineLinkStayOutOfItsText() throws {
+        let link = "[web](https://example.org)"
+        let cases = [
+            ("See [1] and \(link)", "See [1] and web", "web"),
+            ("[ ] \(link)", "[ ] web", "web"),
+            ("[[a](https://example.org)]", "[a]", "a"),
+            ("[a [b] c](https://example.org)", "a [b] c", "a [b] c"),
+            ("[`[[`](https://example.org)", "`[[`", "`[[`"),
+            ("[``a[``](https://example.org)", "``a[``", "``a[``"),
+            ("[a ` [b](https://example.org)", "[a ` b", "b"),
+            (#"[a \] b](https://example.org)"#, #"a \] b"#, #"a \] b"#),
+            (#"[\[0, 1)](https://example.org)"#, #"\[0, 1)"#, #"\[0, 1)"#),
+        ]
+        for (source, text, label) in cases {
+            let parsed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(source.utf8), arriving: false, display: false), source)
+            XCTAssertEqual(parsed.text, text)
+            let range = try XCTUnwrap(parsed.entities.first).range
+            XCTAssertEqual(String(decoding: Array(parsed.text.utf16)[range], as: UTF16.self), label)
+            XCTAssertEqual(parsed.entities.count, 1)
+        }
+    }
+
+    func testManyBracketsBeforeAnInlineLinkAreReadOnce() throws {
+        let brackets = String(repeating: "[", count: 200_000)
+        let parsed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data((brackets + "web](https://example.org)").utf8), arriving: false, display: false))
+        XCTAssertEqual(parsed.text.utf16.count, 200_002)
+        XCTAssertEqual(parsed.entities.count, 1)
+    }
+
     func testRepresentativeMarkdownKeepsInlineMarkup() throws {
         let parsed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data("**bold** [web](https://example.org)".utf8), arriving: false, display: false))
         XCTAssertEqual(parsed.text, "bold web")
@@ -129,6 +158,17 @@ final class DocumentTextCoreTests: XCTestCase {
             let value = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(adjacent.utf8), arriving: false))
             XCTAssertEqual(value.text, "\(incomplete)\(separator)B C) tail")
             XCTAssertEqual(value.entities.suffix(2).map(\.type), [.TextUrl(url: base + "B_(two)"), .TextUrl(url: base + "C")])
+        }
+    }
+
+    func testFencedCodeTrimsCompleteLineEndings() throws {
+        for separator in ["\n", "\r\n"] {
+            let code = "one" + separator + "😀"
+            let input = ["```swift", code, "", "```"].joined(separator: separator)
+            let parsed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(input.utf8), arriving: false))
+            XCTAssertEqual(parsed.text, code)
+            XCTAssertEqual(parsed.entities.map(\.type), [.Pre(language: "swift")])
+            XCTAssertEqual(parsed.entities.first?.range, 0 ..< code.utf16.count)
         }
     }
 

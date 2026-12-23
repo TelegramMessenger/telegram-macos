@@ -39,6 +39,25 @@ struct PreviewRangesTests {
         #expect(edit.remap(link) == prefix.utf16.count..<text.utf16.count)
     }
 
+    @Test func overflowingLengthsAreClippedBeforeEditing() throws {
+        var text = "AB😀"
+        let tail = PreviewDeletion.offsets(location: 2, length: .max)
+        let edit = try #require(PreviewDeletion.remove(tail, from: &text))
+        #expect(text == "AB")
+        #expect(edit.removed == 2..<4)
+        #expect(edit.remap(PreviewDeletion.offsets(location: 1, length: .max)) == 1..<2)
+        #expect(edit.remap(PreviewDeletion.offsets(location: -1, length: 2)) == 0..<1)
+    }
+
+    @Test func invalidLengthsAndMissingLocationsLeaveTextUnchanged() {
+        var text = "AB"
+        for (location, length) in [(1, Int.min), (1, 0), (Int.max, 1)] {
+            let range = PreviewDeletion.offsets(location: location, length: length)
+            #expect(PreviewDeletion.remove(range, from: &text) == nil)
+            #expect(text == "AB")
+        }
+    }
+
     @Test func previewDeletionRejectsSplitSurrogates() {
         var text = "A😀B"
         for range in [1..<2, 2..<3] {

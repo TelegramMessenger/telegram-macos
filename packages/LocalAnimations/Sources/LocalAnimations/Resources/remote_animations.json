@@ -2275,54 +2275,6 @@
    "remote": true,
    "sha256": "063c1140a0733ab5743116e87712460e5295d66981ae92c52c1d148dce176782",
    "size": 13095
-  },
-  {
-   "ext": "scn",
-   "messageId": 332,
-   "name": "badge",
-   "remote": true,
-   "sha256": "86c0402872fcc741b494d1ebf308281e569168d68ee5a49ad2aaf63ad372cadb",
-   "size": 27949
-  },
-  {
-   "ext": "scn",
-   "messageId": 333,
-   "name": "coin",
-   "remote": true,
-   "sha256": "9f320223de2824a7f4c1aa0df368d73b7f95c78d56e6f3fe9f6804e1d25718c6",
-   "size": 538322
-  },
-  {
-   "ext": "scn",
-   "messageId": 334,
-   "name": "lightspeed",
-   "remote": true,
-   "sha256": "96e885b7942d1826e80e90f7393483ace1d3f85da46519da2ba47560b047d092",
-   "size": 14629
-  },
-  {
-   "ext": "bin",
-   "messageId": 335,
-   "name": "ocr_nn",
-   "remote": true,
-   "sha256": "068ff713ea9ada7dcca202106d90022de4fbbb762a2a004c39642e802b2063fe",
-   "size": 135656
-  },
-  {
-   "ext": "scn",
-   "messageId": 336,
-   "name": "star2",
-   "remote": true,
-   "sha256": "8e8979042e8af8fcc191eaba625cef730145b559c256bfc7a06f686a09f1b37c",
-   "size": 145346
-  },
-  {
-   "ext": "scn",
-   "messageId": 337,
-   "name": "swirl",
-   "remote": true,
-   "sha256": "e8d7ca1471291e4ce3dccc866fba1be1a675296057817ccf5695b9899ffc82ba",
-   "size": 17417
   }
  ],
  "username": "macostgs",

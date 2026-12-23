@@ -1,5 +1,5 @@
+import LoomAppKit
 import CanvasMetrics
-import Cocoa
 import Colors; import FoundationUtils
 import LoomCore
 import LoomUI
@@ -8,8 +8,8 @@ import SwiftSignalKit
 import TelegramTheme
 
 extension EditImageCanvasEntity.TextAlignment {
-    private static let nativeAlignments: [NSTextAlignment] = [.left, .center, .right]
-    var nsAlignment: NSTextAlignment { Self.nativeAlignments[rawValue] }
+    private static let nativeAlignments: [LoomAppKit.TextAlignment] = [.left, .center, .right]
+    var nsAlignment: LoomAppKit.TextAlignment { Self.nativeAlignments[rawValue] }
 }
 
 func editImageCanvasBlurredImage(_ image: LoomPixelImage) -> LoomPixelImage? {
@@ -185,7 +185,7 @@ final class EditImageCanvasTextLayout {
         native.container.size.width = boxWidth
         let boxHeight = planner.evaluate("fit", [.double(native.size.height), .double(font.ascender), .double(font.descender)]).dimension("height")
         self.boxSize = NSMakeSize(boxWidth, boxHeight)
-        self.fragments = Self.lineFragments(native.container)
+        self.fragments = Self.lineFragments(native.container.lineFragments)
         if let layout = native.layout(size: boxSize) {
             let generation = registry.register("caption", layout)
             spans = LoomHostText.spans(id: "caption", generation: generation, text: text.string)
@@ -197,17 +197,11 @@ final class EditImageCanvasTextLayout {
             .double(boxSize.height), .double(scale), locked.map { .double($0) } ?? .null])
     }
 
-    static func lineFragments(_ container: NSTextContainer) -> [Value] {
-        guard let manager = container.layoutManager, let storage = manager.textStorage else { return [] }
-        let string = storage.string as NSString
-        var lines: [Value] = []
-        manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, used, _, glyphs, _ in
-            let range = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-            let part = string.substring(with: range)
-            lines.append(["x": .double(used.minX), "y": .double(used.minY), "w": .double(used.width), "h": .double(used.height),
-                "blank": .bool(part.trimmingCharacters(in: .newlines).isEmpty), "space": .bool(part.hasSuffix(" "))])
+    static func lineFragments(_ lines: [(frame: CGRect, text: String)]) -> [Value] {
+        lines.map { line in
+            ["x": .double(line.frame.minX), "y": .double(line.frame.minY), "w": .double(line.frame.width), "h": .double(line.frame.height),
+             "blank": .bool(line.text.trimmingCharacters(in: .newlines).isEmpty), "space": .bool(line.text.hasSuffix(" "))]
         }
-        return lines
     }
 
     static func caption(_ text: EditImageCanvasEntity.Text, fragments: [Value], size: CGSize, unit: CGFloat, scale: CGFloat, pad: CGFloat = 0, spans: Value = .null, registry: LoomHostText? = nil) -> LoomLayerHost? {
