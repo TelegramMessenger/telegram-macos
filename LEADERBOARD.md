@@ -41,10 +41,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 1626 | Legend | 19 | 0 | 1372 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1443 | Legend | 19 | 7 | 942 |
+| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1453 | Legend | 20 | 7 | 942 |
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 10 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 585 | Core | 11 | 3 | 295 |
+| 10 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 588 | Core | 11 | 3 | 298 |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 553 | Core | 42 | 1 | 171 |
 | 12 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
