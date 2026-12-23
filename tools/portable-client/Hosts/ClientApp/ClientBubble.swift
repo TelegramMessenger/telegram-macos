@@ -81,6 +81,10 @@ struct ClientBubble {
         return "palette.groupPeerName" + names[index % names.count]
     }
 
+    static func quoteColor(_ author: Peer?, incoming: Bool, side: String) -> String {
+        incoming && author != nil ? color(author) : "palette.chatReplyTitle" + side
+    }
+
     private func number(_ value: CGFloat) -> Value { .double(Double(value)) }
 
     private func placed(_ frame: CGRect, _ fields: [String: Value]) -> Value {
@@ -216,7 +220,7 @@ struct ClientBubble {
                 }
                 regions.append(ClientRegion(frame: area, action: .todo(index - 2)))
             } else if boxed {
-                let ink: Value = .string(incoming ? "palette.linkBubble_incoming" : "palette.linkBubble_outgoing"), frame = CGRect(x: x, y: top, width: content, height: height + 6)
+                let ink: Value = .string(paragraph.kind == .quote ? Self.quoteColor(message.forwardInfo.map(\.author) ?? message.author, incoming: incoming, side: "Bubble_" + side) : "palette." + (paragraph.kind == .code ? "webPreviewActivityBubble_" : "linkBubble_") + side), frame = CGRect(x: x, y: top, width: content, height: height + 6)
                 boxes.append(placed(frame, ["r": 5, "c": .string("\(ink.asString ?? "")@0.1"), "bar": placed(CGRect(x: 0, y: 0, width: 3, height: frame.height), ["c": ink])]))
             }
             texts.append(["k": .string("p\(index)"), "s": paragraph.spans(block), "x": number(x + inset), "y": number(top + ((rowHeight - height) / 2).rounded()), "f": ["block": .string("p\(index)")]])
@@ -325,7 +329,8 @@ struct ClientBubble {
     }
 
     private func marks(end: CGFloat, y: CGFloat, failed: Bool, sending: Bool, read: Bool, ink: String) -> [(String, CGRect)] {
-        func mark(_ name: String, _ x: CGFloat) -> (String, CGRect) { ("theme:\(name)" + (failed ? "" : ink.isEmpty ? ":white" : ":" + ink), CGRect(x: x, y: y, width: 12, height: 12)) }
+        let ink = ink.isEmpty ? "palette." + (sending ? "grayIconBubble_outgoing" : "accentIconBubble_outgoing") : ink
+        func mark(_ name: String, _ x: CGFloat) -> (String, CGRect) { ("theme:\(name)" + (failed ? "" : ":" + ink), CGRect(x: x, y: y, width: 12, height: 12)) }
         let state = mark(failed ? "Icon_MessageSentFailed" : sending ? "Icon_ChatStateSending" : "Icon_MessageCheckMark1", end - (failed || sending ? 13 : 16))
         return !failed && !sending && read ? [state, mark("Icon_MessageCheckmark2", end - 11)] : [state]
     }
@@ -401,7 +406,7 @@ struct ClientBubble {
             fields.merge(["kind": "file", "thumb": false, "top": 0, "ax": 50, "ay": 20, "fd": spans(card.download), "ff": spans(card.reveal), "gc": .string(screen.hex(gray))]) { $1 }
         } else {
             let peaks = ClientItem.peaks(item.waveform)
-            fields.merge(["kind": "voice", "wx": 50, "wy": 5, "ww": number(wave), "wh": 12, "wp": peaks.isEmpty ? .null : .list(peaks.map { .int($0) }), "wm": .int(peaks.max() ?? 1), "gc": .string(screen.hex(gray)), "wfc": .string(screen.hex(accent)),
+            fields.merge(["kind": "voice", "wx": 50, "wy": 5, "ww": number(wave), "wh": 12, "wp": peaks.isEmpty ? .null : .list(peaks.map { .int($0) }), "wm": .int(peaks.max() ?? 1), "gc": .string(screen.hex(gray)), "wfc": .string(screen.hex("palette.waveformForegroundBubble_" + side)), "wbc": .string(screen.hex("palette.waveformBackgroundBubble_" + side)),
                           "du": [ClientRun(text: labels.length(item.duration), color: gray).value(labels.length(item.duration))], "dy": 21, "play": "client.play", "pause": "client.pause"]) { $1 }
         }
         return .record(LoomRecord(fields))
@@ -454,7 +459,7 @@ struct ClientBubble {
         if let reply {
             let span = min(max(replyWidth, place.width), max(16, width - left - 22))
             let frame = CGRect(x: incoming ? place.minX : place.maxX - span, y: 4, width: span, height: 38)
-            let plate = screen.hex(incoming ? "palette.bubbleBackground_incoming" : "palette.bubbleBackground_outgoing")
+            let plate = screen.hex("palette.bubbleBackground_incoming")
             data["reply"] = panel(reply, frame, &regions, plate: plate)
         }
         if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
@@ -470,10 +475,11 @@ struct ClientBubble {
 
     private func replied(_ message: Message, incoming: Bool) -> Reply? {
         guard let reply = message.attributes.lazy.compactMap({ $0 as? ReplyMessageAttribute }).first, reply.messageId != reply.threadMessageId || message.associatedMessages[reply.messageId]?.author != nil else { return nil }
-        let source = message.associatedMessages[reply.messageId], ink = incoming ? Self.color(source?.author) : "palette.linkBubble_outgoing"
+        let side = media.item(message)?.isFloating == true ? "" : incoming ? "Bubble_incoming" : "Bubble_outgoing"
+        let source = message.associatedMessages[reply.messageId], ink = Self.quoteColor(source?.author, incoming: incoming, side: side)
         let text = reply.quote.flatMap { $0.text.isEmpty ? nil : labels.veiled($0.text, $0.entities) } ?? source.map(labels.preview) ?? labels.text("Messages.DeletedMessage")
         return Reply(id: reply.messageId, title: ClientRun(text: labels.person(source?.author), weight: "medium", color: ink),
-                     excerpt: ClientRun(text: text.replacingOccurrences(of: "\n", with: " "), color: incoming ? "palette.textBubble_incoming" : "palette.textBubble_outgoing"), ink: ink)
+                     excerpt: ClientRun(text: text.replacingOccurrences(of: "\n", with: " "), color: "palette.chatReplyTextEnabled" + side), ink: ink)
     }
 
     private func panel(_ reply: Reply, _ frame: CGRect, _ regions: inout [ClientRegion], plate: String? = nil) -> Value {
