@@ -52,7 +52,7 @@ public final class PlatformNetworkWatch: PlatformObservation {
             return lastRequest
         }
         read { [weak self, queue] path in
-            queue.async { self?.deliver(path, for: request) }
+            queue.async { [weak self] in self?.deliver(path, for: request) }
         }
     }
 
