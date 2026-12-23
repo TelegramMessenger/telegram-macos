@@ -7,6 +7,12 @@ import PlatformServices
 extension NSEvent: PlatformInputEvent {
     public var kind: PlatformEventKind { eventKinds[type] ?? .other }
     public var hostWindow: PlatformWindow? { window }
+    public func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent? {
+        guard !modifiers.isDisjoint(with: removed) else { return self }
+        guard [.mouseDown, .mouseDragged, .mouseUp, .rightMouseDown, .rightMouseDragged, .rightMouseUp].contains(kind) else { return nil }
+        return NSEvent.mouseEvent(with: type, location: locationInWindow, modifierFlags: modifierFlags.subtracting(ModifierFlags(rawValue: removed.rawValue)),
+                                  timestamp: timestamp, windowNumber: windowNumber, context: nil, eventNumber: eventNumber, clickCount: clickCount, pressure: pressure)
+    }
     public var keyPress: UInt16? { type == .keyDown || type == .keyUp ? keyCode : nil }
     public var modifiers: PlatformModifierFlags {
         PlatformModifierFlags(rawValue: modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue)

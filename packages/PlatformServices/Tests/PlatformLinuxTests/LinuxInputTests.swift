@@ -70,6 +70,22 @@ final class LinuxInputTests: XCTestCase {
         XCTAssertEqual(copy.buttonCount, 1)
     }
 
+    func testRemovingModifiersKeepsTheRestOfThePress() throws {
+        let window = FakeWindow()
+        let press = LinuxInputEvent(typeMask: mouseDown, kind: .mouseDown, timestamp: 4, hostWindow: window, clickCount: 2,
+                                    modifiers: [.control, .shift, .mod5], location: CGPoint(x: 3, y: 5), buttonCount: 1)
+        let plain = try XCTUnwrap(press.removingModifiers(.control) as? LinuxInputEvent)
+        XCTAssertEqual(plain.xkbModifiers, [.shift, .mod5])
+        XCTAssertEqual(plain.typeMask, mouseDown)
+        XCTAssertEqual(plain.kind, .mouseDown)
+        XCTAssertEqual(plain.timestamp, 4)
+        XCTAssertTrue(plain.hostWindow === window)
+        XCTAssertEqual(plain.clickCount, 2)
+        XCTAssertEqual(plain.locationInWindow, CGPoint(x: 3, y: 5))
+        XCTAssertEqual(press.removingModifiers([.control, .shift, .option, .command])?.modifiers, [])
+        XCTAssertEqual(press.removingModifiers(.option)?.modifiers, [.control, .shift])
+    }
+
     func testEventCarriesPlatformMetadata() {
         let window = FakeWindow()
         let event = LinuxInputEvent(typeMask: keyDown, kind: .keyDown, timestamp: 12.5, hostWindow: window, clickCount: -1, stage: -2, isARepeat: true, characters: "\r", charactersIgnoringModifiers: "\r", scrollingDeltaX: .nan, scrollingDeltaY: 2.5, hasPreciseScrollingDeltas: true, keyCode: 28, keyPress: 0x24, modifiers: .control, location: CGPoint(x: 3, y: 4), buttonCount: 1, scrollPhase: .began, momentumScrollPhase: .ended, deltaX: .infinity, deltaY: -4)

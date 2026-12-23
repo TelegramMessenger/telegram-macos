@@ -152,6 +152,20 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         let nativeTypes: [NSPasteboard.PasteboardType] = [.string, .rtf, .html, .png, .tiff, .pdf, .fileURL, .URL, .rtfd]
         XCTAssertEqual(types.map(\.rawValue), nativeTypes.map(\.rawValue))
     }
+    func testRemovingModifiersKeepsTheRestOfThePress() throws {
+        let press = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: CGPoint(x: 3, y: 5), modifierFlags: [.control, .shift], timestamp: 4,
+                                                     windowNumber: 0, context: nil, eventNumber: 7, clickCount: 2, pressure: 1))
+        let plain = try XCTUnwrap(press.removingModifiers(.control)?.nativeEvent)
+        XCTAssertEqual(plain.modifiers, .shift)
+        XCTAssertEqual(plain.type, .leftMouseDown)
+        XCTAssertEqual(plain.locationInWindow, press.locationInWindow)
+        XCTAssertEqual([plain.clickCount, plain.eventNumber], [2, 7])
+        XCTAssertTrue(press.removingModifiers(.option) === press)
+        let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0, windowNumber: 0,
+                                                 context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+        XCTAssertNil(key.removingModifiers(.control))
+    }
+
     func testNotificationsKeepTheStringKeyedUserInfoAndConvertPhotos() {
         let delivered = MacNotifications.described("reply-1", ["accountId": Int64(7), "timestamp": Int32(9), 1: "dropped"])
         XCTAssertEqual([delivered.identifier, MacNotifications.described(nil, nil).identifier], ["reply-1", ""]); XCTAssertTrue(delivered.userInfo["accountId"] as? Int64 == 7 && delivered.userInfo["timestamp"] as? Int32 == 9 && delivered.userInfo.count == 2)

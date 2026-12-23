@@ -14,8 +14,7 @@ extension TelegramMediaFile {
     }
 }
 
-public class ChatLayoutUtils: NSObject {
-
+public enum ChatLayoutUtils {
     public static func contentSize(for media: Media, with width: CGFloat, hasText: Bool = false, webpIsFile: Bool = false, groupedLayout: GroupedLayout? = nil, spacing: CGFloat = 4.0, bubble: Bool = false, captionWidth: CGFloat? = nil) -> NSSize {
         let metrics = ChatHistoryMetrics.current
         let side = min(width, metrics.mediaMaxSize)

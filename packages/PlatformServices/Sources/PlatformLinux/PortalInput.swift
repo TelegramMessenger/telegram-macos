@@ -75,6 +75,11 @@ public final class LinuxInputEvent: PlatformInputEvent {
         xkbModifiers.platformFlags
     }
 
+    public func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent? {
+        let keys = [LinuxKeyModifiers.shift, .control, .alt, .super].filter { !$0.platformFlags.isDisjoint(with: removed) }
+        return copy(modifiers: xkbModifiers.subtracting(LinuxKeyModifiers(keys)))
+    }
+
     public var locationInWindow: CGPoint {
         location
     }

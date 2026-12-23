@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InlineStickerLayer
 import InputDataUI
 import InputTextView
@@ -46,7 +46,7 @@ private final class ArticleFormulaImages: LoomImageSource {
 
     func handles(_ name: String) -> Bool { name.hasPrefix("articleFormula:") }
 
-    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         update(images[name]?.cgImage, false)
         return nil
     }
@@ -56,7 +56,7 @@ final class ArticleAttachment<Content>: LoomHostedControl {
     let content: Content
     private let clean: (Content) -> Void
 
-    init(_ view: NSView, _ content: Content, followsAncestorMotion: Bool = false, apply: @escaping (Content, Element) -> Void = { _, _ in }, clean: @escaping (Content) -> Void = { _ in }) {
+    init(_ view: LoomHost, _ content: Content, followsAncestorMotion: Bool = false, apply: @escaping (Content, Element) -> Void = { _, _ in }, clean: @escaping (Content) -> Void = { _ in }) {
         self.content = content
         self.clean = clean
         super.init(view, motion: followsAncestorMotion) { apply(content, $0) }
@@ -65,19 +65,19 @@ final class ArticleAttachment<Content>: LoomHostedControl {
     deinit { clean(content) }
 }
 
-private final class ArticleDust: LoomHostedLayer {
+private final class ArticleDust: LoomLayerProvider {
     private let particles = SpoilerDust.make()
-    private let color: CGColor
+    private let color: LoomColor
 
-    init(color: CGColor) {
+    init(color: LoomColor) {
         self.color = color
         setPlayable(false)
     }
 
-    var layer: CALayer { particles }
+    var nativeContent: LoomHostLayer { particles }
     var playsMedia: Bool { true }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         SpoilerDust.update(particles, rect: CGRect(origin: .zero, size: size), color: color)
     }
 
@@ -119,7 +119,7 @@ public final class ArticlePreview {
     private var buttons: [String: InstantPageInlineButtonAttachment] = [:]
     private var paragraphs: [String: (selection: [CGRect], concealed: Bool, value: Value)] = [:]
     private(set) var bodies: [Int: ArticlePreview] = [:]
-    private var pressEvent: NSEvent?
+    private var pressEvent: PlatformInputEvent?
     private var forwards = false
     private var isSection = false
     private var replaysPress = false
@@ -194,7 +194,7 @@ public final class ArticlePreview {
     private func set(_ name: String, _ value: Value) { view.runtime.set(name, value) }
     private func isTrue(_ name: String) -> Bool { view.runtime.value(of: name)?.isTruthy == true }
     private var concealsSpoilers: Bool { !isTrue("revealed") }
-    private var selectionInk: CGColor { theme.colors.selectText.cgColor }
+    private var selectionInk: LoomColor { theme.colors.selectText.cgColor }
 
     private func publishScale(_ window: PlatformWindow?) {
         set("scale", .double(Double(window?.backingScaleFactor ?? System.backingScale)))
@@ -248,9 +248,9 @@ private extension ArticlePreview {
         }
     }
 
-    func route(_ event: NSEvent, at point: CGPoint) -> Bool {
-        switch event.type {
-        case .leftMouseDown:
+    func route(_ event: PlatformInputEvent, at point: CGPoint) -> Bool {
+        switch event.kind {
+        case .mouseDown:
             if !replaysPress { pressEvent = event }
             forwards = false
             set("clicks", .int(event.clickCount))
@@ -263,10 +263,10 @@ private extension ArticlePreview {
             view.runtime.handle("pressOutside")
             forwardPress()
             return true
-        case .leftMouseDragged:
-            if forwards { view.nextResponder?.mouseDragged(with: event) }
-        case .leftMouseUp:
-            if forwards { view.nextResponder?.mouseUp(with: event) }
+        case .mouseDragged:
+            if forwards { view.parentHost?.deliver(event) }
+        case .mouseUp:
+            if forwards { view.parentHost?.deliver(event) }
             forwards = false
         default:
             break
@@ -274,14 +274,12 @@ private extension ArticlePreview {
         return false
     }
 
-    func replay(_ event: NSEvent, on target: Element) -> Bool {
-        guard event.modifierFlags.contains(.control), ["iBeam", "pointingHand", "arrow"].contains(target.style.cursor),
-              let press = NSEvent.mouseEvent(with: .leftMouseDown, location: event.locationInWindow, modifierFlags: event.modifierFlags.subtracting(.control),
-                                             timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil, eventNumber: event.eventNumber,
-                                             clickCount: event.clickCount, pressure: event.pressure) else { return false }
+    func replay(_ event: PlatformInputEvent, on target: Element) -> Bool {
+        guard event.modifiers.contains(.control), ["iBeam", "pointingHand", "arrow"].contains(target.style.cursor),
+              let press = event.removingModifiers(.control) else { return false }
         replaysPress = true
         defer { replaysPress = false }
-        view.mouseDown(with: press)
+        view.deliver(press)
         return true
     }
 
@@ -290,10 +288,10 @@ private extension ArticlePreview {
         ChatMessageContentHooks.shared.clearChatTextSelection()
         guard !isSection else { return }
         forwards = true
-        view.nextResponder?.mouseDown(with: pressEvent)
+        view.parentHost?.deliver(pressEvent)
     }
 
-    func scroll(_ event: NSEvent) -> Bool {
+    func scroll(_ event: PlatformInputEvent) -> Bool {
         let point = view.convert(event.locationInWindow, from: nil)
         view.runtime.handle("wheel", [.double(point.x), .double(point.y), .double(event.scrollingDeltaX), .double(event.scrollingDeltaY)])
         guard isTrue("wheelTaken") else { return false }
@@ -490,7 +488,7 @@ private extension ArticlePreview {
         let frames = item.lines.map(item.alignedLineFrame)
         var lines: [Value] = [], marks: [Value] = [], images: [Value] = [], pills: [Value] = []
         var spoilers: [(range: NSRange, rect: CGRect)] = []
-        var strikes: [[(rect: CGRect, color: CGColor)]] = []
+        var strikes: [[(rect: CGRect, color: LoomColor)]] = []
         for (index, (line, frame)) in zip(item.lines, frames).enumerated() {
             let runs = line.links(in: item.text).enumerated().map { position, link -> Value in
                 let key = "\(id)/link.\(index).\(position)"

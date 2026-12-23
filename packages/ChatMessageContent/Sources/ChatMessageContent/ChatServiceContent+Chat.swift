@@ -1,6 +1,6 @@
 import ChatCore
-import Cocoa
-import LoomUI; import PlatformServices
+import Foundation
+import LoomUI
 import TelegramCore
 import Postbox
 import LoomCore
@@ -41,20 +41,12 @@ extension ChatServiceContent {
             if let text = ChatServicePresentation.text("title", ["title": .string(title), "author": author, "channel": channel]) {
                 appendLinkingAuthor(text, color: grayTextColor, font: font)
             }
-        case let .customText(text, _, additionalAttributes):
+        case let .customText(text, _, _):
             if ChatServicePresentation.resolve("customText", ["text": .string(text)])?.isTruthy == true {
                 let monoforum = (peer as? TelegramChannel)?.linkedMonoforumId.flatMap { message.peers[$0] }
                 suggestPostHeader = SuggestpostHeader(text: text, peer: monoforum ?? peer, isIncoming: isIncoming)
             } else {
                 composer.append(string: text, color: grayTextColor, font: font)
-                for (range, key, value) in additionalAttributes?.attributes ?? [] {
-                    switch (key, value) {
-                    case (.link, _): composer.add(link: value, for: range, color: nil)
-                    case let (.font, font as NSFont): composer.setFont(font, range: range)
-                    case let (.foregroundColor, color as NSColor): composer.setColor(PlatformColor(color), range: range)
-                    default: break
-                    }
-                }
             }
         case .pinnedMessageUpdated:
             let reply = message.attributes.reversed().lazy.compactMap { [message] attribute -> (id: MessageId, message: Message)? in
