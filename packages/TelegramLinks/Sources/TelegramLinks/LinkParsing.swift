@@ -111,7 +111,8 @@ private func parseWallpaperSettings(_ vars: [String: String], colorSource: Strin
 
 private func parsePollOption(_ raw: String?) -> Data? {
     guard let raw else { return nil }
-    return Data(base64Encoded: raw.padding(toLength: ((raw.count + 3) / 4) * 4, withPad: "=", startingAt: 0))
+    let value = raw.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    return Data(base64Encoded: value.padding(toLength: ((value.count + 3) / 4) * 4, withPad: "=", startingAt: 0))
 }
 
 private func parseShareUrl(link: String, vars: [String: String], options: InAppLinkParsingOptions) -> ParsedInAppLink? {
@@ -229,6 +230,16 @@ public func normalizeURLScheme(_ url: NSString) -> NSString {
     return lowered == scheme ? url : (lowered + string[colon...]) as NSString
 }
 
+private func completeTelegramScheme(_ url: NSString) -> NSString {
+    guard let path = dropPrefix(url as String, "tg:"), !path.hasPrefix("/") else { return url }
+    return (telegram_scheme + path) as NSString
+}
+
+private func addressWithoutFragment(_ address: String) -> String {
+    let query = address.firstIndex(of: "?") ?? address.startIndex
+    return address[query...].firstIndex(of: "#").map { String(address[..<$0]) } ?? address
+}
+
 private func lowercaseTelegramHost(_ url: NSString) -> NSString {
     let string = url as String
     var start = string.startIndex
@@ -244,6 +255,15 @@ private func lowercaseTelegramHost(_ url: NSString) -> NSString {
     return string.replacingCharacters(in: domain.startIndex..<domain.endIndex, with: domain.lowercased()) as NSString
 }
 
+private let reservedSubdomains: Set<String> = [
+    "addemoji", "addlist", "addstickers", "addstyle", "addtheme", "auction", "auth", "boost", "call", "confirmphone", "contact", "giftcode",
+    "invoice", "joinchat", "login", "m", "nft", "proxy", "setlanguage", "share", "socks", "web", "a", "k", "z"
+]
+
+private func isSubdomainUsername(_ name: String) -> Bool {
+    name.utf8.count > 1 && !reservedSubdomains.contains(name.lowercased())
+}
+
 private func rewriteTelegramSubdomain(_ url: NSString, normalized: NSString) -> NSString {
     guard url.range(of: ".t.me").location != NSNotFound, var subdomain = URL(string: normalized as String), subdomain.scheme != "tonsite" else {
         return normalized
@@ -254,7 +274,9 @@ private func rewriteTelegramSubdomain(_ url: NSString, normalized: NSString) -> 
     guard let host = subdomain.host else { return normalized }
     let parts = host.components(separatedBy: ".")
     guard parts.count == 3, parts[1] == "t", parts[2] == "me" else { return normalized }
-    var rewritten = "https://t.me/\(parts[0])"
+    let isMainSite = parts[0].lowercased() == "www"
+    guard isMainSite || isSubdomainUsername(parts[0]) else { return normalized }
+    var rewritten = isMainSite ? "https://t.me" : "https://t.me/\(parts[0])"
     for (needle, prefix) in [(host + "/?", "?"), (host + "/", "/"), (host + "?", "?")] {
         let range = url.range(of: needle)
         if range.location != NSNotFound {
@@ -616,8 +638,7 @@ private struct SchemeLink {
         if let slug = vars["slug"] {
             return .wallpaper(link: url, preview: .slug(slug, parseWallpaperSettings(vars, colorSource: vars["bg_color"] ?? "")))
         }
-        if let color = vars["color"] { return .wallpaper(link: url, preview: .slug(color, WallpaperSettings())) }
-        let colors = wallpaperLinkColors(vars["bg_color"] ?? "")
+        let colors = wallpaperLinkColors(vars["gradient"] ?? vars["color"] ?? vars["bg_color"] ?? "")
         guard !colors.isEmpty else { return nil }
         return .wallpaper(link: url, preview: .gradient(0, colors, WallpaperSettings(rotation: parseWallpaperRotation(vars["rotation"]))))
     }
@@ -633,7 +654,7 @@ private struct SchemeLink {
 }
 
 public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = InAppLinkParsingOptions()) -> ParsedInAppLink {
-    let url = lowercaseTelegramHost(normalizeURLScheme(url))
+    let url = lowercaseTelegramHost(completeTelegramScheme(normalizeURLScheme(url)))
     let value = rewriteTelegramSubdomain(url, normalized: url)
     let urlString = value as String
 
@@ -681,8 +702,11 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
     if value.hasPrefix("/"), options.hasCommand { return .botCommand(urlString) }
     if (value.hasPrefix("#") || value.hasPrefix("$")), options.hasHashtag { return .hashtag(urlString) }
     if value.hasPrefix(telegram_scheme) {
-        let action = value.substring(from: telegram_scheme.length)
-        let (vars, flags) = urlVars(with: urlString, formEncoded: action.hasPrefix("msg_url"))
+        let address = value.substring(from: telegram_scheme.length)
+        let isShare = address.hasPrefix("msg_url")
+        let keepsFragment = isShare || address.hasPrefix("passport")
+        let action = keepsFragment ? address : addressWithoutFragment(address)
+        let (vars, flags) = urlVars(with: telegram_scheme + action, formEncoded: isShare)
         let link = SchemeLink(action: action, url: urlString, options: options, vars: vars, flags: flags)
         if let route = link.parse() { return route }
     }

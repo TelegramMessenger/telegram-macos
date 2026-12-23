@@ -1,6 +1,7 @@
 import XCTest
 import Postbox
 import ColorPalette
+import TelegramCore
 @testable import ThemeSettings
 
 final class ThemeSettingsCodingTests: XCTestCase {
@@ -24,6 +25,24 @@ final class ThemeSettingsCodingTests: XCTestCase {
         XCTAssertEqual(try decode().bubbleBackground_outgoing.map(\.hexString), ["#445566", "#778899"])
         legacy["accentIcon"] = nil
         XCTAssertThrowsError(try decode())
+    }
+
+    func testAThemeKeepsItsColorAndGradientBackground() {
+        func exported(_ wallpaper: Wallpaper) -> PaletteWallpaper {
+            ThemeWallpaper(wallpaper: wallpaper, associated: nil).paletteWallpaper
+        }
+        XCTAssertEqual(exported(.color(0x0a1b2c)).toString, "#0A1B2C")
+        XCTAssertEqual(exported(.gradient(nil, [0xff0a1b2c], nil)).toString, "#0A1B2C")
+        XCTAssertEqual(exported(.gradient(nil, [0xff0a1b2c, 0x00112233], 45)), .url("https://t.me/bg/0a1b2c-112233?rotation=45"))
+        XCTAssertEqual(exported(.gradient(nil, [1, 2, 3, 4], nil)), .url("https://t.me/bg/000001~000002~000003~000004"))
+        XCTAssertEqual(exported(.gradient(nil, [], nil)), .none)
+    }
+
+    func testAThemeKeepsEveryColorOfItsPattern() {
+        let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png", size: nil, attributes: [], alternativeRepresentations: [])
+        let settings = WallpaperSettings(blur: true, colors: [0x0a1b2c, 0x112233], intensity: 40, rotation: 90)
+        let wallpaper = Wallpaper.file(slug: "pattern", file: file, settings: settings, isPattern: true, gift: nil)
+        XCTAssertEqual(ThemeWallpaper(wallpaper: wallpaper, associated: nil).paletteWallpaper, .url("https://t.me/bg/pattern?mode=blur&bg_color=0a1b2c-112233&intensity=40&rotation=90"))
     }
 
     private func roundTrip(_ settings: ThemePaletteSettings) -> ThemePaletteSettings? {

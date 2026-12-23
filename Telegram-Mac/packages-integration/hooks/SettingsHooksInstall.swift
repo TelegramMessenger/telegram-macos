@@ -51,8 +51,11 @@ extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
 extension ChatController: @retroactive SettingsChatController {}
 
 func mapAppearanceInAppLink(_ link: inAppLink) -> AppearanceInAppLink {
-    if case let .wallpaper(_, _, .slug(slug, settings)) = link { return .wallpaperSlug(slug, settings) }
-    return .other
+    guard case let .wallpaper(_, _, preview) = link else { return .other }
+    switch preview {
+    case let .slug(slug, settings): return .wallpaperSlug(slug, settings)
+    case let .gradient(_, colors, settings): return .wallpaperGradient(colors, rotation: settings.rotation)
+    }
 }
 
 final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPicker {

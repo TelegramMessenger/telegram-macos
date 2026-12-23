@@ -454,6 +454,10 @@ public struct AssociatedWallpaper : Codable, ValueEquatable {
     }
 }
 
+private func wallpaperLinkColors(_ colors: [UInt32]) -> String {
+    colors.map { String(format: "%06x", $0 & 0xffffff) }.joined(separator: colors.count > 2 ? "~" : "-")
+}
+
 public struct ThemeWallpaper : Codable, Equatable {
     public let wallpaper: Wallpaper
     public let associated: AssociatedWallpaper?
@@ -499,13 +503,14 @@ public struct ThemeWallpaper : Codable, Equatable {
                 options.append("mode=blur")
             }
             if isPattern {
-                if let pattern = settings.colors.first {
-                    var color = PlatformColor(argb: pattern).hexString.lowercased()
-                    color = String(color[color.index(after: color.startIndex) ..< color.endIndex])
-                    options.append("bg_color=\(color)")
+                if !settings.colors.isEmpty {
+                    options.append("bg_color=\(wallpaperLinkColors(settings.colors))")
                 }
                 if let intensity = settings.intensity {
                     options.append("intensity=\(intensity)")
+                }
+                if let rotation = settings.rotation {
+                    options.append("rotation=\(rotation)")
                 }
             }
             var optionsString = ""
@@ -515,6 +520,14 @@ public struct ThemeWallpaper : Codable, Equatable {
             return .url("https://t.me/bg/\(slug)\(optionsString)")
         case .builtin:
             return .builtin
+        case let .color(color):
+            return .color(PlatformColor(argb: color | 0xff000000))
+        case let .gradient(_, colors, rotation):
+            guard colors.count > 1 else {
+                return colors.first.map { .color(PlatformColor(argb: $0 | 0xff000000)) } ?? .none
+            }
+            let options = rotation.map { "?rotation=\($0)" } ?? ""
+            return .url("https://t.me/bg/\(wallpaperLinkColors(colors))\(options)")
         default:
             return .none
         }
