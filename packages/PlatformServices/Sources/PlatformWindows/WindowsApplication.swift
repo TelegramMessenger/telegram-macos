@@ -12,6 +12,9 @@ public protocol WindowsApplicationHost: AnyObject {
     func run(_ application: WindowsApplication)
     func quit()
     func dispatchModalEvent(for window: AnyObject) -> Bool
+    @discardableResult func setEnabled(_ enabled: Bool, for window: AnyObject) -> Bool
+    func focus(_ window: AnyObject)
+    func lastUsed(of windows: [AnyObject]) -> AnyObject?
     func sendAction(named name: String, from sender: AnyObject?) -> Bool
     func activate(force: Bool) -> Bool
     func flashTaskbar(_ flash: WindowsTaskbarFlash)
@@ -116,11 +119,35 @@ public final class WindowsApplication: PlatformApplication {
         guard isRunning, !terminating, host.windows.contains(where: { $0 === window }) else { return -1 }
         let index = modalResults.count
         modalResults.append(nil)
-        defer { modalResults.removeLast() }
-        while !terminating, modalResults[index] == nil {
-            guard host.dispatchModalEvent(for: window), host.windows.contains(where: { $0 === window }) else { break }
+        let wasDisabled = host.setEnabled(true, for: window)
+        host.focus(window)
+        var disabled: [AnyObject] = []
+        var wasInFront = host.windowState(window).isKey
+        let observation = host.observeWindow(window, events: [.focus]) { [host] _ in
+            let state = host.windowState(window)
+            if state.isOrderedIn { wasInFront = state.isKey }
         }
-        return modalResults[index] ?? -1001
+        while !terminating, modalResults[index] == nil, host.windows.contains(where: { $0 === window }) {
+            disabled += host.windows.filter { $0 !== window && host.setEnabled(false, for: $0) }
+            if let key = keyWindow, key !== window { host.focus(window) }
+            guard host.dispatchModalEvent(for: window) else { break }
+        }
+        observation.cancel()
+        let result = modalResults.removeLast() ?? -1001
+        disabled.forEach { host.setEnabled(true, for: $0) }
+        if wasDisabled { host.setEnabled(false, for: window) }
+        let state = host.windowState(window)
+        let lostFocus = wasInFront && !state.isOrderedIn && keyWindow == nil
+        if !terminating, state.isKey || lostFocus { returnFocus(to: disabled) }
+        return result
+    }
+
+    private func returnFocus(to windows: [AnyObject]) {
+        let visible = windows.filter {
+            let state = host.windowState($0)
+            return state.isOrderedIn && !state.isMinimized
+        }
+        if let window = host.lastUsed(of: visible) { host.focus(window) }
     }
 
     public func stopModal(code: Int?) {

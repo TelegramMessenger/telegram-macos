@@ -124,6 +124,31 @@ final class WindowsWindowWatchTests: XCTestCase {
                                            nil, nil, nil, nil))
     }
 
+    func testNativeWindowReportsOnlyChangesOfItsEnabledState() throws {
+        let window = try makeWindow()
+        defer { if IsWindow(window) { DestroyWindow(window) } }
+        let watch = try XCTUnwrap(WindowsWindowWatch(window: window))
+        XCTAssertFalse(watch.setEnabled(true))
+        XCTAssertTrue(watch.setEnabled(false))
+        XCTAssertFalse(IsWindowEnabled(window))
+        XCTAssertFalse(watch.setEnabled(false))
+        XCTAssertTrue(watch.setEnabled(true))
+        XCTAssertTrue(IsWindowEnabled(window))
+        DestroyWindow(window)
+        XCTAssertFalse(watch.setEnabled(false))
+    }
+
+    func testNativeFrameActivationResamplesTheWindow() throws {
+        let window = try makeWindow()
+        defer { DestroyWindow(window) }
+        let watch = try XCTUnwrap(WindowsWindowWatch(window: window))
+        SetWindowLongPtrW(window, GWL_STYLE, GetWindowLongPtrW(window, GWL_STYLE) | LONG_PTR(WS_VISIBLE))
+        XCTAssertFalse(watch.state.isOrderedIn)
+        SendMessageW(window, UINT(WM_NCACTIVATE), 1, 0)
+        XCTAssertTrue(watch.state.isOrderedIn)
+        XCTAssertFalse(watch.state.isKey)
+    }
+
     func testNativeWindowMinimizesRestoresAndClosesWithoutActivation() throws {
         let window = try makeWindow()
         defer { if IsWindow(window) { DestroyWindow(window) } }
