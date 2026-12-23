@@ -209,7 +209,7 @@ public final class ReactionsWindowController : NSObject {
             LoomMenuPresenter.closeAll()
             withoutLayerActions {
                 let sources = collect().compactMap { source in
-                    ReactionPickerReveal.screenFrame(of: source.layer, in: initialView).map { (source, $0) }
+                    source.layer.frameOnScreen(in: initialView).map { (source, $0) }
                 }
                 reveal()
                 if raiseBy != 0 {

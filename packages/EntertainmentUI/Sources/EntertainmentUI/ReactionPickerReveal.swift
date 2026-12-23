@@ -1,6 +1,5 @@
-import AppKit
-import QuartzCore
 import InputDataUI
+import LoomAppKit
 import LoomCore
 import LoomUI
 import TelegramContext
@@ -44,23 +43,6 @@ struct ReactionPickerReveal {
         return LoomEmbeddedScreen(.bundled(id: "entertainment.reactions.popup", bundle: .module), environment: environment, account: nil,
                                   frame: CGRect(x: 0, y: 0, width: 1, height: 1), automaticallyUpdatesAppearance: false,
                                   prefetchImages: false, rendersInitially: false)
-    }
-
-    static func screenFrame(of sticker: CALayer, in view: NSView) -> CGRect? {
-        guard let window = view.window, let root = view.layer else { return nil }
-        let rect = LoomLayerSnapshot.frame(of: sticker, relativeTo: root)
-        return window.convertToScreen(view.convert(rect, to: nil))
-    }
-
-    static func place(_ sticker: CALayer, into slot: CALayer, from start: CGRect) -> ReactionCarry {
-        let container = CALayer()
-        container.frame = slot.bounds
-        slot.addSublayer(container)
-        container.addSublayer(sticker)
-        let end = container.bounds
-        sticker.position = CGPoint(x: end.minX + end.width * sticker.anchorPoint.x, y: end.minY + end.height * sticker.anchorPoint.y)
-        sticker.transform = CATransform3DMakeScale(end.width / sticker.bounds.width, end.height / sticker.bounds.height, 1)
-        return ReactionCarry(layer: container, start: start, end: container.frame)
     }
 }
 

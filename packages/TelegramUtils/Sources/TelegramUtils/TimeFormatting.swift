@@ -5,6 +5,7 @@ public func autoremoveLocalized(_ ttl: Int, roundToCeil: Bool = false) -> String
     if ttl < 86400 { return L.timer.hours(ttl / 3600) }
     if ttl < 604800 { return L.timer.days(roundToCeil ? 1 + (ttl - 1) / 86400 : ttl / 86400) }
     if roundToCeil { return L.timer.weeks(1 + (ttl - 1) / 604800) }
+    if ttl >= 365 * 86400 { return L.timer.years(ttl / (365 * 86400)) }
     let weeks = ttl / 604800
     return weeks >= 4 ? L.timer.months(weeks / 4) : L.timer.weeks(weeks)
 }
