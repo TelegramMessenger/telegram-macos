@@ -8,14 +8,14 @@ final class PullTextMusicTests: XCTestCase {
         XCTAssertEqual(preview(title: "Yesterday", performer: "The Beatles"), "🎵 Yesterday - The Beatles")
     }
 
-    func testUntaggedTrackShowsTheFileNameWithoutASeparator() {
-        XCTAssertEqual(preview(title: nil, performer: nil), "🎵 track01.mp3")
-        XCTAssertEqual(preview(title: "", performer: ""), "🎵 track01.mp3")
-    }
-
-    func testOneTagShowsOnlyThatTag() {
-        XCTAssertEqual(preview(title: "Yesterday", performer: ""), "🎵 Yesterday")
-        XCTAssertEqual(preview(title: "", performer: "The Beatles"), "🎵 The Beatles")
+    func testMissingTagsLeaveTheOtherTagOrTheFileName() {
+        for missing: String? in [nil, "", " \t", "\n", "\u{00A0}"] {
+            XCTAssertEqual(preview(title: missing, performer: missing), "🎵 track01.mp3")
+            XCTAssertEqual(preview(title: "Yesterday", performer: missing), "🎵 Yesterday")
+            XCTAssertEqual(preview(title: missing, performer: "The Beatles"), "🎵 The Beatles")
+        }
+        XCTAssertEqual(preview(title: " \t", performer: "\u{00A0}"), "🎵 track01.mp3")
+        XCTAssertEqual(preview(title: "🎼  No. 5", performer: nil), "🎵 🎼  No. 5")
     }
 
     private func preview(title: String?, performer: String?) -> String {
