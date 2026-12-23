@@ -1,0 +1,3 @@
+component QrStudioRevealMask(side) {
+    Rect().frame(width: side, height: side).gradient(type: "radial", colors: ["#ffffffff", "#ffffffff", "#ffffff00"], stops: [0, 0.72, 1], start: [0.5, 0.5], end: [1, 1])
+}
