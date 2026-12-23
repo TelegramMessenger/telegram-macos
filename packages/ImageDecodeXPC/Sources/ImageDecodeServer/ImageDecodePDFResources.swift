@@ -84,8 +84,11 @@ final class ImageDecodePDFResources {
     private func encodedStreams(_ page: CGPDFPage) -> [UInt: CFData]? {
         guard let provider = CGDataProvider(data: scan.hidden as CFData),
               let document = CGPDFDocument(provider), !document.isEncrypted, page.document?.isEncrypted == false,
-              let dictionary = page.dictionary, let otherDictionary = document.page(at: page.pageNumber)?.dictionary else { return nil }
-        return ImageDecodePDFPageMatch(reader: ImageDecodePDFPageReader(), inputBytes: inputBytes).streams(page: dictionary, other: otherDictionary)
+              let other = document.page(at: page.pageNumber),
+              let dictionary = page.dictionary, let otherDictionary = other.dictionary else { return nil }
+        return withExtendedLifetime((document, other)) {
+            ImageDecodePDFPageMatch(reader: ImageDecodePDFPageReader(), inputBytes: inputBytes).streams(page: dictionary, other: otherDictionary)
+        }
     }
 
     private func reserve(_ structure: ImageDecodePDFStreamScan.Structure, of data: CFData) throws {
