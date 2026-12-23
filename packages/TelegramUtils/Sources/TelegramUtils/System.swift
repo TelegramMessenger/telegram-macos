@@ -35,10 +35,6 @@ public func entryChanges<T, R: Comparable, ID: Hashable>(_ left: [R]?, right: [R
 import AVFoundation
 import CoreAudio
 import CoreMediaIO
-public func DALDevices() -> [AVCaptureDevice] {
-    (AVCaptureDevice.devices(for: .video) + AVCaptureDevice.devices(for: .muxed)).filter { $0.isConnected && !$0.isSuspended }
-}
-
 public func defaultAudioCaptureDevice() -> AVCaptureDevice? {
     preferredAudioCaptureDevice(AVCaptureDevice.devices(for: .audio), defaultInputID: defaultAudioInputUniqueID())
 }

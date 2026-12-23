@@ -59,7 +59,7 @@ public final class GalleryRecognition {
         let fullImageLoaded = item.path.get() |> take(1) |> map { _ in Void() }
         let image: Signal<TextRecognizing.Result?, TextRecognizing.Error> = combineLatest(item.image.get(), item.magnify.get(), item.appearValue, fullImageLoaded) |> castError(TextRecognizing.Error.self) |> mapToSignal { image, magnify, visible, _ in
             guard magnify == 1, visible, let renderedImage = image.image else { return .single(nil) }
-            return TextRecognizing.recognize(renderedImage._cgImage!, postbox: postbox, stableId: image.recognitionCacheId(for: mediaId)) |> map(Optional.init)
+            return TextRecognizing.recognize(renderedImage.nsImage._cgImage!, postbox: postbox, stableId: image.recognitionCacheId(for: mediaId)) |> map(Optional.init)
         } |> deliverOnMainQueue
         
         disposable.set(image.start(next: { [weak self] result in
@@ -161,7 +161,7 @@ public final class GalleryRecognition {
         let signal = item.image.get()
         |> take(1)
         |> mapToSignal { value -> Signal<TextRecognizing.Subject?, NoError> in
-            guard let image = value.image?._cgImage else { return .single(nil) }
+            guard let image = value.image?.nsImage._cgImage else { return .single(nil) }
             return TextRecognizing.liftSubject(image, at: point)
         }
         |> deliverOnMainQueue

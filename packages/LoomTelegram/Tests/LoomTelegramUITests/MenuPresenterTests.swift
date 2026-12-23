@@ -455,7 +455,7 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertNil(menu.handle(key(51, "\u{7f}", window: window)))
         XCTAssertNotNil(menu.handle(key(48, "\t", window: otherWindow)))
         let reactionWindow = try XCTUnwrap(menu.topPanelWindow)
-        let strip = try XCTUnwrap(menu.topPanel?.view)
+        let strip = try XCTUnwrap(menu.topPanel?.view.appKitView)
         let point = strip.convert(NSPoint(x: strip.bounds.midX, y: strip.bounds.midY), to: nil)
         XCTAssertNotNil(menu.handle(click(reactionWindow, .leftMouseDown, at: point)))
         LoomMenuPresenter.keepOpenOnNextMouseUp()
@@ -887,8 +887,8 @@ final class MenuPresenterTests: XCTestCase {
         let plain = presenter([entry("Reply")])
         plain.topPanel = LoomMenuPresenter.TopPanel(view: NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 60)))
         plain.show(event: click(window), from: view)
-        XCTAssertNotNil(plain.topPanel?.view.superview?.layer?.animation(forKey: "transform"))
-        XCTAssertNotNil(plain.topPanel?.view.superview?.layer?.animation(forKey: "opacity"))
+        XCTAssertNotNil(plain.topPanel?.view.appKitView?.superview?.layer?.animation(forKey: "transform"))
+        XCTAssertNotNil(plain.topPanel?.view.appKitView?.superview?.layer?.animation(forKey: "opacity"))
         plain.close()
     }
 
@@ -956,7 +956,7 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertGreaterThan(after.width, before.width)
         XCTAssertLessThanOrEqual(after.maxX, visible.maxX)
         XCTAssertGreaterThanOrEqual(after.minX, visible.minX)
-        let strip = try screenFrame(XCTUnwrap(menu.topPanel?.view.superview))
+        let strip = try screenFrame(XCTUnwrap(menu.topPanel?.view.appKitView?.superview))
         XCTAssertLessThanOrEqual(strip.maxX, visible.maxX)
         let margin = LoomMenuShadowLayer.inset
         XCTAssertEqual(root.window.frame, after.union(strip).insetBy(dx: -margin, dy: -margin).integral)

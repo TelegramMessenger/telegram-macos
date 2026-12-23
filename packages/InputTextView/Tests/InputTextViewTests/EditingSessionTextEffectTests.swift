@@ -1,3 +1,4 @@
+import PlatformServices
 import Colors
 import AppKit
 import InputView
@@ -17,7 +18,7 @@ final class EditingSessionTextEffectTests: XCTestCase {
         window.isReleasedWhenClosed = false
         let surface = try XCTUnwrap(session.makeLoomSurface())
         window.contentView?.addSubview(surface)
-        session.inputView.string = text
+        session.typeText(text)
         session.ensureTextLayout()
         return (session, window)
     }
@@ -38,7 +39,7 @@ final class EditingSessionTextEffectTests: XCTestCase {
 
         let lines = session.lineTextRects(forCharacterRange: NSRange(location: 0, length: 5))
         XCTAssertEqual(lines.count, 1)
-        XCTAssertEqual(lines.first?.characterRange, NSRange(location: 0, length: 5))
+        XCTAssertEqual(lines.first?.range, NSRange(location: 0, length: 5))
         XCTAssertEqual(lines.first?.rect, word)
     }
 
@@ -52,9 +53,9 @@ final class EditingSessionTextEffectTests: XCTestCase {
         var location = 0
         var previousMaxY = -CGFloat.greatestFiniteMagnitude
         for line in lines {
-            XCTAssertEqual(line.characterRange.location, location)
+            XCTAssertEqual(line.range.location, location)
             XCTAssertGreaterThanOrEqual(line.rect.minY, previousMaxY - 0.5)
-            location = NSMaxRange(line.characterRange)
+            location = NSMaxRange(line.range)
             previousMaxY = line.rect.maxY
         }
         XCTAssertEqual(location, range.length)
@@ -97,9 +98,9 @@ final class EditingSessionTextEffectTests: XCTestCase {
         session.hideCaretIndicators(into: hidden)
         hidden.restore()
 
-        XCTAssertEqual(session.view.editorMount.view.isFlipped, session.inputView.isFlipped)
+        XCTAssertEqual(session.view.editorMount.view.isFlipped, session.inputView.native.view.isFlipped)
         XCTAssertEqual(session.textFont(at: 0), session.inputView.font)
-        session.textStorage?.addAttribute(.foregroundColor, value: NSColor.red, range: range)
+        session.textStorage.addAttribute(.foregroundColor, value: NSColor.red, range: range)
         XCTAssertEqual(session.textColor(at: 1), PlatformColor(NSColor.red))
     }
 
@@ -131,9 +132,9 @@ final class EditingSessionTextEffectTests: XCTestCase {
         var changes = 0
         let token = session.observeTextChanges { changes += 1 }
         defer { NotificationCenter.default.removeObserver(token) }
-        NotificationCenter.default.post(name: NSText.didChangeNotification, object: session.inputView)
+        NotificationCenter.default.post(name: Platform.textDidChange, object: session.inputView)
         XCTAssertEqual(changes, 1)
-        NotificationCenter.default.post(name: NSText.didChangeNotification, object: nil)
+        NotificationCenter.default.post(name: Platform.textDidChange, object: nil)
         XCTAssertEqual(changes, 1)
     }
 }

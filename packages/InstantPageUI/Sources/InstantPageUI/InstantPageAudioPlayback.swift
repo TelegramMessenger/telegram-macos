@@ -9,7 +9,7 @@ import TelegramContext
 import TelegramCore
 import InstantPageRendering
 
-final class InstantPageAudioPlayback: NSObject, APDelegate {
+final class InstantPageAudioPlayback: APDelegate {
     private let context: any AccountContextProtocol
     private var publish: ((Value) -> Void)?
     private var ownedController: APController?
@@ -24,7 +24,6 @@ final class InstantPageAudioPlayback: NSObject, APDelegate {
 
     init(context: any AccountContextProtocol) {
         self.context = context
-        super.init()
     }
 
     deinit {

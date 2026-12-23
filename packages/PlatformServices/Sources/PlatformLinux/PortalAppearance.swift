@@ -35,7 +35,7 @@ public protocol PortalAppearanceBus: AnyObject {
     func observe(_ handler: @escaping (PortalAppearanceSignal) -> Void) -> PlatformObservation
 }
 
-public final class PortalAppearance {
+public final class PortalAppearance: PlatformAppearanceSource {
     private struct Observer {
         let handler: () -> Void
     }
@@ -95,16 +95,14 @@ public final class PortalAppearance {
     }
 
     private func addObserver(_ handler: @escaping () -> Void, to keyPath: ReferenceWritableKeyPath<PortalAppearance, [UInt64: Observer]>) -> PlatformObservation {
-        lock.lock()
-        lastObserverID += 1
-        let id = lastObserverID
-        self[keyPath: keyPath][id] = Observer(handler: handler)
-        lock.unlock()
+        let id = lock.withLock {
+            lastObserverID += 1
+            self[keyPath: keyPath][lastObserverID] = Observer(handler: handler)
+            return lastObserverID
+        }
         return PlatformBlockObservation { [weak self] in
             guard let self = self else { return }
-            self.lock.lock()
-            let removed = self[keyPath: keyPath].removeValue(forKey: id)
-            self.lock.unlock()
+            let removed = self.lock.withLock { self[keyPath: keyPath].removeValue(forKey: id) }
             withExtendedLifetime(removed) {}
         }
     }

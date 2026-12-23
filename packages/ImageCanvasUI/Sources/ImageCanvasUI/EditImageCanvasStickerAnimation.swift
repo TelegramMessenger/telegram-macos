@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import LoomAppKit
 import SwiftSignalKit
 import LottiePlayer
 import TelegramMedia
@@ -173,22 +174,11 @@ private final class EditImageCanvasWebmReader {
             position += 1
             reachedEnd = loop
             if position == target || loop {
-                current = CMSampleBufferGetImageBuffer(frame.sampleBuffer).flatMap(editImageCanvasPixelBufferImage)
+                current = CMSampleBufferGetImageBuffer(frame.sampleBuffer).flatMap { PlatformImage(videoFrame: $0)?.cgImage }
             }
         }
         return current
     }
-}
-
-private func withCanvasPixelBufferContext<Result>(_ buffer: CVPixelBuffer, flags: CVPixelBufferLockFlags, _ body: (CGContext?) -> Result) -> Result {
-    CVPixelBufferLockBaseAddress(buffer, flags)
-    defer { CVPixelBufferUnlockBaseAddress(buffer, flags) }
-    let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer), bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-    return body(context)
-}
-
-private func editImageCanvasPixelBufferImage(_ buffer: CVImageBuffer) -> CGImage? {
-    withCanvasPixelBufferContext(buffer, flags: .readOnly) { $0?.makeImage() }
 }
 
 private func editImageCanvasVideoAsset(path: String) -> AVURLAsset {
@@ -253,7 +243,7 @@ private final class EditImageCanvasVideoReader {
             }
             position += 1
             if position == target, let buffer = CMSampleBufferGetImageBuffer(sample) {
-                current = editImageCanvasPixelBufferImage(buffer)
+                current = PlatformImage(videoFrame: buffer)?.cgImage
             }
         }
         return current
@@ -409,7 +399,7 @@ func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled
         }
         let range = batchStart ..< min(frameCount, batchStart + batchSize)
         let frames = prepare(range)
-        var images = [CGImage?](repeating: nil, count: range.count)
+        var images: [CGImage?] = Array(repeating: nil, count: range.count)
         let lock = NSLock()
         DispatchQueue.concurrentPerform(iterations: range.count) { offset in
             let image = autoreleasepool {
@@ -429,13 +419,7 @@ func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled
                 guard let buffer = pixelBuffer else {
                     return false
                 }
-                withCanvasPixelBufferContext(buffer, flags: []) { context in
-                    let rect = CGRect(x: 0, y: 0, width: width, height: height)
-                    context?.setFillColor(CGColor(gray: 0, alpha: 1))
-                    context?.fill(rect)
-                    context?.interpolationQuality = .high
-                    context?.draw(image, in: rect)
-                }
+                guard PlatformImage(image).fill(videoFrame: buffer) else { return false }
                 while !input.isReadyForMoreMediaData, writer.status == .writing {
                     Thread.sleep(forTimeInterval: 0.005)
                 }

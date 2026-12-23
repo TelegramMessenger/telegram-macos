@@ -224,7 +224,7 @@ class MTRadicalDisplay : MTDisplay {
         self.range = range
     }
 
-    func setDegree(_ degree:MTMathListDisplay?, fontMetrics:MTFontMathTable?) {
+    func setDegree(_ degree:MTMathListDisplay, fontMetrics:MTFontMathTable?) {
         // sets up the degree of the radical
         var kernBefore = fontMetrics!.radicalKernBeforeDegree;
         let kernAfter = fontMetrics!.radicalKernAfterDegree;
@@ -235,7 +235,7 @@ class MTRadicalDisplay : MTDisplay {
         self.degree = degree;
 
         // the radical is now shifted by kernBefore + degree.width + kernAfter
-        _radicalShift = kernBefore + degree!.width + kernAfter;
+        _radicalShift = kernBefore + degree.width + kernAfter;
         if _radicalShift < 0 {
             // we can't have the radical shift backwards, so instead we increase the kernBefore such
             // that _radicalShift will be 0.
@@ -244,7 +244,7 @@ class MTRadicalDisplay : MTDisplay {
         }
         
         // Note: position of degree is relative to parent.
-        self.degree!.position = CGPoint(x: self.position.x + kernBefore, y: self.position.y + raise);
+        degree.position = CGPoint(x: self.position.x + kernBefore, y: self.position.y + raise);
         // Update the width by the _radicalShift
         self.width = _radicalShift + _radicalGlyph!.width + self.radicand!.width;
         // update the position of the radicand

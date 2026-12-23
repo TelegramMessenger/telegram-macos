@@ -225,6 +225,26 @@ final class PrehashedLocalizationTests: XCTestCase {
         }
     }
 
+    func testCheckoutPluralUsesTheExplicitZeroBeforeTheFallback() {
+        for base in ["CheckoutPreview.Item", "🗓️.Events_"] {
+            let other = base + "_other"
+            let zero = base + "_zero"
+            let wrong = base + "__zero"
+            var visited: [String] = []
+            let text = formatLoomCheckoutString(other, [0]) { key in
+                visited.append(key)
+                switch key {
+                case zero: return "explicit zero"
+                case wrong: return "another key"
+                case other: return "fallback %d"
+                default: return nil
+                }
+            }
+            XCTAssertEqual(text, "explicit zero")
+            XCTAssertEqual(visited, [base + "_ZeroValueHolder", zero])
+        }
+    }
+
     func testCheckoutPluralUsesTheSameZeroOverrideKey() {
         let text = formatLoomCheckoutString("🗓️.Events__other", [0]) { key in
             key == "🗓️.Events__ZeroValueHolder" ? "empty" : nil

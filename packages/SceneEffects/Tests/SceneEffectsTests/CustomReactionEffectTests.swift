@@ -26,6 +26,17 @@ final class CustomReactionEffectTests: XCTestCase {
         XCTAssertTrue(inline.layer.sublayers?.isEmpty ?? true)
     }
 
+    func testSpritesFollowEveryOpacityChange() throws {
+        let host = LoomParticleHost()
+        host.add(size: CGSize(width: 8, height: 8), position: .zero)
+        let sprite = try XCTUnwrap(host.layer.sublayers?.first)
+        for opacity in [1, 0.4, 0.4, 0, 1] as [Float] {
+            host.updateSprite(0, position: CGPoint(x: 3, y: 4), rotation: 0, scale: 1, opacity: opacity)
+            XCTAssertEqual(sprite.opacity, opacity)
+            XCTAssertEqual(sprite.position, CGPoint(x: 3, y: 4))
+        }
+    }
+
     func testBurstKeyframesMatchTheFormerCoreAnimationPattern() throws {
         for mirrored in [false, true] {
             let frame = NSRect(x: 0, y: 0, width: 160, height: 160)

@@ -7,10 +7,7 @@ import SwiftSignalKit
 import Postbox
 import LoomAppKit; import Colors; import FoundationUtils
 import TelegramCore
-import Accelerate
-import TelegramMediaPlayer
 import MediaDecodeXPC
-import CoreMedia
 
 public protocol LottieRendererBridge: NSObject {
     var hasTerminalFailure: Bool { get }
@@ -107,9 +104,7 @@ final class RenderedWebpFrame : RenderedFrame, ValueEquatable {
         self.key = key
         self.frame = frame
         self.webpData = webpData
-        let image = webpData.image
-        let filter = ContentFilter.current
-        _image = filter.isIdentity ? image : image.map(filter.apply(to:))
+        _image = webpData.image.map(filterFrameIfNeeded)
     }
     
     func releaseData() {
@@ -201,10 +196,14 @@ private func frameLayoutFits(_ count: Int, width: Int, height: Int, bytesPerRow:
     return !overflow && count >= length
 }
 
-private func filterFrameIfNeeded(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
-    let filter = ContentFilter.current
-    guard !filter.isIdentity, frameLayoutFits(pixels.count, width: width, height: height, bytesPerRow: bytesPerRow) else { return }
-    filter.apply(&pixels, width: width, height: height, bytesPerRow: bytesPerRow, bitsPerPixel: 32, bitsPerComponent: 8, bitmapInfo: CGBitmapInfo(rawValue: LoomBitmap.bgra))
+private func filterFrameIfNeeded(_ image: CGImage) -> CGImage {
+    let filter = ContentFilter.current, bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    guard !filter.isIdentity else { return image }
+    let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? LoomRasterSpace.sRGB
+    return LoomRaster.image(in: bounds, scale: 1, flipped: false, space: space) { context in
+        context.draw(image, in: bounds)
+        filter.apply(toNative: context)
+    } ?? image
 }
 
 func mirrorFrameRows(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
@@ -232,17 +231,14 @@ func makeDirectFrameImage(source: [UInt8], width: Int, height: Int, bytesPerRow:
     let bufferSize = height * bytesPerRow
     let pool = LottieFrameBufferPool.shared
     if var destination = pool.take(bufferSize), let displayColorSpace = convertPixelsToDisplayColorSpace(source: source, destination: &destination, width: width, height: height, bytesPerRow: bytesPerRow) {
-        filterFrameIfNeeded(&destination, width: width, height: height, bytesPerRow: bytesPerRow)
-        let image = LoomBitmap.image(destination, width: width, height: height, bytesPerRow: bytesPerRow, space: displayColorSpace)
+        let image = LoomBitmap.image(destination, width: width, height: height, bytesPerRow: bytesPerRow, space: displayColorSpace).map(filterFrameIfNeeded)
         pool.give(destination, size: bufferSize)
         return image
     }
-    var pixels = source
-    filterFrameIfNeeded(&pixels, width: width, height: height, bytesPerRow: bytesPerRow)
-    return LoomBitmap.image(pixels, width: width, height: height, bytesPerRow: bytesPerRow, space: deviceColorSpace)
+    return LoomBitmap.image(source, width: width, height: height, bytesPerRow: bytesPerRow, space: deviceColorSpace).map(filterFrameIfNeeded)
 }
 
-private func makeContextFrameImage(_ pixels: [UInt8], size: NSSize, backingScale: Int, width: Int, height: Int, bufferSize: Int) -> CGImage? {
+private func makeContextFrameImage(_ pixels: [UInt8], size: NSSize, backingScale: Int, bufferSize: Int) -> CGImage? {
     let scale = CGFloat(backingScale)
     let contextWidth = Int(max(size.width, 1) * scale)
     let contextHeight = Int(max(size.height, 1) * scale)
@@ -256,15 +252,14 @@ private func makeContextFrameImage(_ pixels: [UInt8], size: NSSize, backingScale
     }
     var canvas = [UInt8](repeating: 0, count: length)
     canvas.replaceSubrange(0 ..< bufferSize, with: pixels[0 ..< bufferSize])
-    filterFrameIfNeeded(&canvas, width: width, height: height, bytesPerRow: contextBytesPerRow)
-    return LoomBitmap.image(canvas, width: contextWidth, height: contextHeight, bytesPerRow: contextBytesPerRow, space: deviceColorSpace)
+    return LoomBitmap.image(canvas, width: contextWidth, height: contextHeight, bytesPerRow: contextBytesPerRow, space: deviceColorSpace).map(filterFrameIfNeeded)
 }
 
 func makeFrameImage(_ pixels: [UInt8], size: NSSize, backingScale: Int, width: Int, height: Int, bytesPerRow: Int) -> CGImage? {
     if canMakeDirectFrameImage(size: size, backingScale: backingScale, width: width, height: height) {
         return makeDirectFrameImage(source: pixels, width: width, height: height, bytesPerRow: bytesPerRow)
     }
-    return makeContextFrameImage(pixels, size: size, backingScale: backingScale, width: width, height: height, bufferSize: height * bytesPerRow)
+    return makeContextFrameImage(pixels, size: size, backingScale: backingScale, bufferSize: height * bytesPerRow)
 }
 
 private func returnFramePixels(_ pixels: [UInt8]?, bufferSize: Int) {
@@ -1478,122 +1473,51 @@ private final class WebmEndFrame {
     }
 }
 
-private final class WebmExportRenderer : RenderContainer {
+private let webmUnpremultiplyAlpha = (LoomBitmap.bgra & CGImageAlphaInfo.premultipliedFirst.rawValue) == 0
 
+private final class WebmExportRenderer: RenderContainer {
     private let animation: LottieAnimation
-    private var decoder: SoftwareVideoSource?
-    private let framerate: Int
-
-
-    private var index: Int32 = 1
-
+    private var reader: WebmExportReader
     private let fileSupplyment: LottieFileSupplyment?
     private let end: WebmEndFrame
 
-    init(animation: LottieAnimation, decoder: SoftwareVideoSource, fileSupplyment: LottieFileSupplyment?) {
+    init(animation: LottieAnimation, reader: WebmExportReader, fileSupplyment: LottieFileSupplyment?) {
         self.animation = animation
-        self.decoder = decoder
-        self.framerate = decoder.getFramerate()
+        self.reader = reader
         self.fileSupplyment = fileSupplyment
         self.end = WebmEndFrame(fileSupplyment)
     }
 
     func render(at frameIndex: Int32, frames: [RenderedFrame], previousFrame: RenderedFrame?) -> RenderedFrame? {
-
-        let s:(w: Int, h: Int) = (w: Int(animation.size.width) * animation.backingScale, h: Int(animation.size.height) * animation.backingScale)
-
-        if let fileSupplyment = fileSupplyment {
-            let previous = frameIndex == startFrame ? nil : frames.last ?? previousFrame
-            if let pixels = fileSupplyment.readFrame(frame: Int(frameIndex)) {
-                return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: pixels, backingScale: animation.backingScale, fromCache: true)
-            }
-            if fileSupplyment.isFinished {
-                self.end.reached(at: frameIndex, fps: self.fps)
-                return nil
-            }
-        }
-
-        guard let decoder = self.decoder else {
+        let cached = fileSupplyment?.readFrame(frame: Int(frameIndex))
+        switch reader.frame(cached: cached, finished: fileSupplyment?.isFinished == true) {
+        case let .pixels(pixels, fromCache):
+            return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: fps, size: animation.size, pixels: pixels, backingScale: animation.backingScale, fromCache: fromCache)
+        case .end:
+            end.reached(at: frameIndex, fps: fps)
             return nil
-        }
-        let frameAndLoop = decoder.readFrame(maxPts: nil)
-        if frameAndLoop.0 == nil {
-            self.end.reached(at: frameIndex, fps: self.fps)
-            return nil
-        }
-
-        guard let frame = frameAndLoop.0 else {
-            return nil
-        }
-
-        self.index += 1
-
-        func processFrame(frame: MediaTrackFrame, s: (w: Int, h: Int)) -> [UInt8]? {
-            let destBytesPerRow = LoomBitmap.rowBytes(s.w)
-            let bufferSize = s.h * destBytesPerRow
-
-            var destData = Data(count: bufferSize)
-
-            let result = destData.withUnsafeMutableBytes { (destBytes: UnsafeMutableRawBufferPointer) -> Bool in
-                guard let destBaseAddress = destBytes.baseAddress else { return false }
-                let destBufferPointer = destBaseAddress.assumingMemoryBound(to: UInt8.self)
-
-                guard let imageBuffer = CMSampleBufferGetImageBuffer(frame.sampleBuffer) else { return false }
-                CVPixelBufferLockBaseAddress(imageBuffer, CVPixelBufferLockFlags(rawValue: 0))
-
-                let sourceBytesPerRow = CVPixelBufferGetBytesPerRow(imageBuffer)
-                let width = CVPixelBufferGetWidth(imageBuffer)
-                let height = CVPixelBufferGetHeight(imageBuffer)
-                guard let srcData = CVPixelBufferGetBaseAddress(imageBuffer) else {
-                    CVPixelBufferUnlockBaseAddress(imageBuffer, CVPixelBufferLockFlags(rawValue: 0))
-                    return false
-                }
-
-                var sourceBuffer = vImage_Buffer(data: srcData, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: sourceBytesPerRow)
-                var destBuffer = vImage_Buffer(data: destBufferPointer, height: vImagePixelCount(s.h), width: vImagePixelCount(s.w), rowBytes: destBytesPerRow)
-
-                let error = vImageScale_ARGB8888(&sourceBuffer, &destBuffer, nil, vImage_Flags(kvImageDoNotTile))
-
-                CVPixelBufferUnlockBaseAddress(imageBuffer, CVPixelBufferLockFlags(rawValue: 0))
-
-                return error == kvImageNoError
-            }
-
-            return result ? [UInt8](destData) : nil
-        }
-
-        if let pixels = processFrame(frame: frame, s: s) {
-            return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: pixels, backingScale: animation.backingScale)
-        } else {
+        case .unavailable:
             return nil
         }
     }
+
     func cacheFrame(_ current: RenderedFrame) {
-        if let fileSupplyment = fileSupplyment, (current as? RenderedWebmFrame)?.fromCache != true {
+        if let fileSupplyment, (current as? RenderedWebmFrame)?.fromCache != true {
             fileSupplyment.addFrame(pixels: current.pixels!, frame: current.frame)
         }
     }
-    func markFinished() {
-        if let fileSupplyment = fileSupplyment {
-            fileSupplyment.markFinished()
-            self.decoder = nil
-        }
-    }
-    func setColor(_ color: PlatformColor, keyPath: String) {
 
+    func markFinished() {
+        guard let fileSupplyment else { return }
+        fileSupplyment.markFinished()
+        reader.releaseDecoder()
     }
-    var endFrame: Int32 {
-        return self.end.detected.with { $0 } ?? Int32(180)
-    }
-    var startFrame: Int32 {
-        return 0
-    }
-    var fps: Int {
-        return min(30, framerate)
-    }
-    var mainFps: Int {
-        return 1
-    }
+
+    func setColor(_ color: PlatformColor, keyPath: String) {}
+    var endFrame: Int32 { end.detected.with { $0 } ?? 180 }
+    var startFrame: Int32 { 0 }
+    var fps: Int { reader.fps }
+    var mainFps: Int { 1 }
 }
 
 
@@ -1681,8 +1605,7 @@ final class WebmRenderer : RenderContainer {
             return fail()
         }
         let bytesPerRow = LoomBitmap.rowBytes(s.w)
-        let unpremultiply = (LoomBitmap.bgra & CGImageAlphaInfo.premultipliedFirst.rawValue) == 0
-        guard let data = MediaDecodePixels.webm(decoded.pixelBuffer, width: s.w, height: s.h, bytesPerRow: bytesPerRow, unpremultiply: unpremultiply) else { return fail() }
+        guard let data = MediaDecodePixels.webm(decoded.pixelBuffer, width: s.w, height: s.h, bytesPerRow: bytesPerRow, unpremultiply: webmUnpremultiplyAlpha) else { return fail() }
         self.index += 1
         return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: [UInt8](data), backingScale: animation.backingScale))
     }
@@ -2059,18 +1982,19 @@ public final class LottieAnimation : ValueEquatable {
                 }
             }
         case .webm:
-            let path = String(data: self.compressed, encoding: .utf8)
-            if let path = path {
-                let premultiply = (LoomBitmap.bgra & CGImageAlphaInfo.premultipliedFirst.rawValue) == 0
+            if let path = String(data: self.compressed, encoding: .utf8),
+               let layout = WebmFrameLayout(size: size, backingScale: backingScale, bytesPerRow: { width, height in
+                   MediaDecodeLimits.validDimensions(width: width, height: height) ? LoomBitmap.rowBytes(width) : nil
+               }) {
                 let fileSupplyment: LottieFileSupplyment?
                 switch self.cache {
                 case .temporaryLZ4:
-                    fileSupplyment = LottieFileSupplyment(self, bufferSize: bufferSize, queue: Queue(), comparesFrames: false)
+                    fileSupplyment = LottieFileSupplyment(self, bufferSize: layout.byteCount, queue: Queue(), comparesFrames: false)
                 case .none:
                     fileSupplyment = nil
                 }
-                let decoder = SoftwareVideoSource(path: path, hintVP9: true, unpremultiplyAlpha: premultiply, reusePixelBuffers: fileSupplyment == nil)
-                return .ready(WebmExportRenderer(animation: self, decoder: decoder, fileSupplyment: fileSupplyment))
+                let reader = WebmExportReader(path: path, layout: layout, unpremultiply: webmUnpremultiplyAlpha, reusePixelBuffers: fileSupplyment == nil)
+                return .ready(WebmExportRenderer(animation: self, reader: reader, fileSupplyment: fileSupplyment))
             }
         }
         return .ready(nil)

@@ -1,9 +1,9 @@
 import format
 
 func trackTitle(track) {
-    let title = track.title
-    let performer = track.performer
-    return title != nil && performer != nil && (title != "" || performer != "") ? title : (track.fileName ?? "")
+    let title = trim(track.title ?? "")
+    let fileName = trim(track.fileName ?? "")
+    return title != "" ? title : fileName != "" ? fileName : l10n("Audio.UntitledSong")
 }
 
 func durationUnits(value, unit) {
@@ -30,7 +30,7 @@ func sizeText(value, unit) {
 }
 
 func trackSubtitle(track) {
-    let performer = track.title == nil ? "" : (track.performer ?? "")
+    let performer = trim(track.performer ?? "")
     return performer != ""
         ? (track.duration == nil ? performer : durationText(track.duration) + " • " + performer)
         : (track.size == nil ? nil : sizeText(track.size, 0))

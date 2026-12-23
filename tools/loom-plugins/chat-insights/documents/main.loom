@@ -81,9 +81,11 @@ ScrollView {
                                 .background(active ? .accent : .surface)
                                 .cornerRadius(12)
                                 .onTap {
-                                    selectedPeer = chat.peerId
-                                    rangePage = "__loading__"
-                                    mediaCounts = "__loading__"
+                                    if selectedPeer != chat.peerId {
+                                        selectedPeer = chat.peerId
+                                        rangePage = "__loading__"
+                                        mediaCounts = "__loading__"
+                                    }
                                 }.id("peer-\(chat.peerId)")
                         }
                     }
@@ -100,9 +102,9 @@ ScrollView {
                         .color(active ? .accentText : .text)
                         .cornerRadius(8)
                         .onTap {
+                            if windowMode != w.id { rangePage = "__loading__" }
                             windowMode = w.id
                             dayRange = [0.0, 1.0]
-                            rangePage = "__loading__"
                         }.id("range-" + w.id)
                 }
                 Spacer()

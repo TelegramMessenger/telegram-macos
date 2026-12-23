@@ -1,246 +1,135 @@
-import XCTest
-import IOSurface
 import CoreMedia
 import CoreVideo
-import MediaDecodeTransport
+import IOSurface
+import XCTest
 @testable import MediaDecodeXPC
+@testable import PlatformServices
 
 final class MediaDecodeClientTests: XCTestCase {
-    func testConcurrentMetadataCallsCoalesceToOneXPCRoundTrip() throws {
-        try withFileHostClient(data: Data([1, 2, 3, 4]), ext: "mp4") { url, host, client in
-            let lock = NSLock(), ready = (0 ..< 4).map { _ in expectation(description: "metadata") }
-            let pixel = try makePixelBuffer(width: 8, height: 6)
-            var rpcCount = 0
-            host.metadataReply = { _, board, slot, _, reply in
-                lock.lock(); rpcCount += 1; lock.unlock()
-                DispatchQueue.global().asyncAfter(deadline: .now() + 0.08) {
-                    MediaDecodeLimits.writeMetadata(([2.0, 2, 0, 640, 360, 30, 0] as [Double]).map { Int64(bitPattern: $0.bitPattern) } + [1, 1], board: board, slot: slot)
-                    reply(true, "Song", "Artist", CVPixelBufferGetIOSurface(pixel)?.takeUnretainedValue())
-                }
-            }
-            for done in ready {
-                client.metadata(path: url.path) { result in
-                    let value = try? result.get()
-                    XCTAssertEqual(value?.duration, 2); XCTAssertEqual(value?.hasAudio, true)
-                    XCTAssertEqual(value?.videoSize, CGSize(width: 640, height: 360))
-                    XCTAssertEqual(value?.title, "Song"); XCTAssertEqual(value?.performer, "Artist")
-                    XCTAssertEqual(value?.artwork?.width, 8); XCTAssertEqual(value?.artwork?.height, 6)
-                    done.fulfill()
-                }
-            }
-            wait(for: ready, timeout: 5)
-            XCTAssertEqual(rpcCount, 1)
+    private let half = CMTime(value: 1, timescale: 2)
+
+    private func opened(_ reply: MediaDecodeReply, _ surface: IOSurface? = nil) -> FakeMediaHelper {
+        FakeMediaHelper { command, _, answer in
+            guard case .open = command else { return false }
+            answer(FakeMediaHelper.message(reply, surface))
+            return true
         }
     }
 
-    func testMetadataWaitersCompleteWithClosedOnClientDeinit() throws {
-        let host = MediaDecodeTestHost()
-        defer { host.stop() }
-        host.pingReply = { _ in }
-        try withTempFile(data: Data(repeating: 0, count: 64), ext: "mp4") { url in
-            let completed = expectation(description: "metadata waiter failed on deinit")
-            var observedError: MediaDecodeError?
-            do {
-                let client = MediaDecodeClient(makeConnection: host.makeConnection)
-                client.metadata(path: url.path) { if case let .failure(error) = $0 { observedError = error }; completed.fulfill() }
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-            }
-            wait(for: [completed], timeout: 2)
-            XCTAssertEqual(observedError, .closed)
+    private func reading(_ reply: MediaDecodeReply, _ surface: IOSurface? = nil) -> FakeMediaHelper {
+        FakeMediaHelper { command, _, answer in
+            guard case .read = command else { return false }
+            answer(FakeMediaHelper.message(reply, surface))
+            return true
         }
     }
 
-    func testPlaybackRepliesKeepDisplayPriorityWithoutAService() throws {
-        let stream = MediaDecodeStream(client: MediaDecodeClient(makeConnection: { nil }), token: UUID(), info: try XCTUnwrap(MediaDecodeInfo(wire: videoInfoWire())))
-        let replied = expectation(description: "playback reply")
-        stream.read { _ in XCTAssertEqual(qos_class_self(), QOS_CLASS_USER_INTERACTIVE); replied.fulfill() }
-        wait(for: [replied], timeout: 1)
+    private func firstFrame(_ client: MediaDecodeClient, _ input: MediaDecodeInputSource = MediaInput(), size: Int64 = 1, identity: String = "picture", resource: String? = nil) throws -> Result<CVPixelBuffer, MediaDecodeError> {
+        try awaitValue { client.firstFrame(input: input, size: size, identity: identity, resourceIdentity: resource, maximumSize: CGSize(width: 800, height: 800), completion: $0) }
+    }
+
+    func testStreamDurationAsMediaTime() {
+        let maxValue = Int64(Int32.max) * 1000
+        XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode([1920, 1080, 0, 0, maxValue, 1000, 0, 1]))?.duration, CMTime(value: maxValue, timescale: 1000))
+        XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode([1920, 1080, 0, 0, 9009, 30000, 0, 1]))?.duration, CMTime(value: 9009, timescale: 30000))
     }
 
     func testFirstVideoAndAudioArriveWithOpenAndSeekDiscardsThem() throws {
-        try withFileHostClient { url, host, client in
-            let pixel = try makePixelBuffer(width: 2, height: 2)
-            let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(pixel)?.takeUnretainedValue())
-            host.openFrame = (surface, MediaDecodeWire.encode([0, 1, 30, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]))
-            host.shouldReplyToOpen = { _, board, slot in MediaDecodeLimits.writeMetadata(videoInfoValues(frameRate: 30), board: board, slot: slot) }
-            for seekFirst in [false, true] {
-                let stream = try openStream(client, path: url.path)
-                defer { stream.close() }
-                XCTAssertEqual(stream.info.frameRate, 30)
-                if seekFirst { XCTAssertTrue(seekStream(stream, to: CMTime(value: 1, timescale: 2))) }
-                let result = try readStream(stream)
-                if seekFirst { if case .success(nil) = result {} else { XCTFail("seek replayed bootstrap video") } }
-                else {
-                    guard case let .success(.video(frame)) = result else { return XCTFail("initial video missing") }
-                    XCTAssertEqual(frame.pts, .zero); XCTAssertEqual(frame.duration, CMTime(value: 1, timescale: 30)); XCTAssertEqual(host.readCount, 0)
-                }
+        let record = packet(7, samples: 10)
+        let video = opened(MediaDecodeReply(.opened, info: infoWords(frameRate: 30), values: frameWords()), try surface())
+        let audio = opened(try audioReply([record], info: infoWords(audio: true)))
+        for seekFirst in [false, true] {
+            let picture = try openStream(video.client(), hardware: false, ignoreEditList: true)
+            XCTAssertEqual(picture.info.frameRate, 30)
+            guard case let .open(_, size, isAudio, hardware, ignoreEditList)? = video.commands.last(where: { $0.kind == .open }) else { return XCTFail("open missing") }
+            XCTAssertEqual(size, 1); XCTAssertFalse(isAudio); XCTAssertFalse(hardware); XCTAssertTrue(ignoreEditList)
+            let sound = try openStream(audio.client(), size: 1 << 20, audio: true)
+            if seekFirst {
+                XCTAssertTrue(try seekStream(picture, to: half)); XCTAssertTrue(try seekStream(sound, to: half))
+                XCTAssertNil(try readVideo(picture)); XCTAssertNil(try readAudio(sound))
+            } else {
+                let frame = try XCTUnwrap(readVideo(picture)), pcm = try XCTUnwrap(readAudio(sound))
+                XCTAssertEqual(frame.pts, .zero); XCTAssertEqual(frame.duration, CMTime(value: 1, timescale: 30))
+                XCTAssertEqual(pcm.data, record.data); XCTAssertEqual(pcm.pts, record.pts); XCTAssertEqual(audio.count(.read), 0)
             }
-            XCTAssertEqual(host.readCount, 1)
-        }
-        try withFileHostClient { url, host, client in
-            let packet = MediaDecodeAudioRecord(data: Data(repeating: 7, count: 40), pts: .zero, sampleCount: 10)
-            let bytes = try XCTUnwrap(MediaDecodeAudioBatch.encode([packet], channels: 2))
-            host.didOpenRing = { ring in XCTAssertEqual(MDRingWrite(try! XCTUnwrap(ring), MediaDecodeLimits.audioCapacity, bytes as CFData, 0, bytes.count), bytes.count) }
-            host.shouldReplyToOpen = { _, board, slot in MediaDecodeLimits.writeMetadata(audioInfoValues(bootstrapBytes: Int64(bytes.count)), board: board, slot: slot) }
-            for seekFirst in [false, true] {
-                let stream = try openStream(client, path: url.path, audio: true)
-                defer { stream.close() }
-                if seekFirst { XCTAssertTrue(seekStream(stream, to: CMTime(value: 1, timescale: 2))) }
-                let result = try readStream(stream)
-                if seekFirst { if case .success(nil) = result {} else { XCTFail("seek replayed bootstrap packet") } }
-                else {
-                    guard case let .success(.audio(frame)) = result else { return XCTFail("initial PCM missing") }
-                    XCTAssertEqual(frame.data, packet.data); XCTAssertEqual(frame.pts, packet.pts); XCTAssertEqual(host.readCount, 0)
-                }
-            }
-            XCTAssertEqual(host.readCount, 1)
+            picture.close(); sound.close()
         }
     }
 
     func testServiceColorMetadataOnTheSurfaceIsNeverRead() throws {
-        try withFileHostClient { url, host, client in
-            let pixel = try makePixelBuffer(width: 2, height: 2)
-            let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(pixel)?.takeUnretainedValue())
-            let hostile = Data(repeating: 0x41, count: 4096) as CFData
-            IOSurfaceSetValue(surface, kIOSurfaceICCProfile, hostile)
-            IOSurfaceSetValue(surface, kIOSurfaceColorSpace, hostile)
-            IOSurfaceSetValue(surface, "IOSurfaceTransferFunction" as CFString, kCVImageBufferTransferFunction_ITU_R_709_2)
-            IOSurfaceSetValue(surface, "IOSurfaceYCbCrMatrix" as CFString, kCVImageBufferYCbCrMatrix_ITU_R_601_4)
-            IOSurfaceSetValue(surface, "IOSurfaceColorPrimaries" as CFString, kCVImageBufferColorPrimaries_P3_D65)
-            IOSurfaceSetValue(surface, "IOSurfaceGammaLevel" as CFString, 4.0 as CFNumber)
-            host.openFrame = (surface, MediaDecodeWire.encode([0, 1, 30, 0, 0, 1, 2, 1, 1, 0, 1, 0, 0, 0]))
-            host.shouldReplyToOpen = { _, board, slot in MediaDecodeLimits.writeMetadata(videoInfoValues(frameRate: 30), board: board, slot: slot) }
-            let stream = try openStream(client, path: url.path)
-            defer { stream.close() }
-            guard case let .success(.video(frame)) = try readStream(stream) else { return XCTFail("missing video") }
-            XCTAssertNil(IOSurfaceCopyValue(surface, kIOSurfaceICCProfile))
-            XCTAssertNil(IOSurfaceCopyValue(surface, "IOSurfaceGammaLevel" as CFString))
-            XCTAssertFalse((IOSurfaceCopyValue(surface, kIOSurfaceColorSpace) as? Data) == (hostile as Data))
-            XCTAssertEqual(IOSurfaceCopyValue(surface, "IOSurfaceYCbCrMatrix" as CFString) as? String, kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String)
-            XCTAssertEqual(IOSurfaceCopyValue(surface, "IOSurfaceColorPrimaries" as CFString) as? String, kCVImageBufferColorPrimaries_ITU_R_709_2 as String)
-            let attachments = try XCTUnwrap(CVBufferGetAttachments(frame.pixelBuffer, .shouldPropagate) as? [String: Any])
-            XCTAssertNil(attachments[kCVImageBufferICCProfileKey as String])
-            XCTAssertNil(attachments[kCVImageBufferGammaLevelKey as String])
-            XCTAssertEqual(attachments[kCVImageBufferTransferFunctionKey as String] as? String, kCVImageBufferTransferFunction_sRGB as String)
-            XCTAssertEqual(attachments[kCVImageBufferYCbCrMatrixKey as String] as? String, kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String)
-            XCTAssertEqual(attachments[kCVImageBufferColorPrimariesKey as String] as? String, kCVImageBufferColorPrimaries_ITU_R_709_2 as String)
-            XCTAssertEqual(attachments[kCVImageBufferChromaLocationTopFieldKey as String] as? String, kCVImageBufferChromaLocation_Left as String)
-            XCTAssertEqual(MediaDecodeImages.videoColorSpaceIndex(attachments[kCVImageBufferCGColorSpaceKey as String] as! CGColorSpace)?.transfer, 1)
-            if #available(macOS 10.15, *) {
-                XCTAssertEqual(attachments[kCVImageBufferAlphaChannelModeKey as String] as? String, kCVImageBufferAlphaChannelMode_StraightAlpha as String)
-            }
+        let surface = try surface(), hostile = Data(repeating: 0x41, count: 4096) as CFData
+        for (key, value) in [(kIOSurfaceICCProfile, hostile as CFTypeRef), (kIOSurfaceColorSpace, hostile), ("IOSurfaceTransferFunction" as CFString, kCVImageBufferTransferFunction_ITU_R_709_2),
+                             ("IOSurfaceYCbCrMatrix" as CFString, kCVImageBufferYCbCrMatrix_ITU_R_601_4), ("IOSurfaceColorPrimaries" as CFString, kCVImageBufferColorPrimaries_P3_D65), ("IOSurfaceGammaLevel" as CFString, 4.0 as CFNumber)] {
+            IOSurfaceSetValue(surface, key, value)
+        }
+        let stream = try openStream(opened(MediaDecodeReply(.opened, info: infoWords(frameRate: 30), values: [0, 1, 30, 1, 2, 1, 1, 0, 1]), surface).client())
+        defer { stream.close() }
+        let frame = try XCTUnwrap(readVideo(stream))
+        XCTAssertNil(IOSurfaceCopyValue(surface, kIOSurfaceICCProfile))
+        XCTAssertNil(IOSurfaceCopyValue(surface, "IOSurfaceGammaLevel" as CFString))
+        XCTAssertFalse((IOSurfaceCopyValue(surface, kIOSurfaceColorSpace) as? Data) == (hostile as Data))
+        XCTAssertEqual(IOSurfaceCopyValue(surface, "IOSurfaceYCbCrMatrix" as CFString) as? String, kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String)
+        XCTAssertEqual(IOSurfaceCopyValue(surface, "IOSurfaceColorPrimaries" as CFString) as? String, kCVImageBufferColorPrimaries_ITU_R_709_2 as String)
+        let attachments = try XCTUnwrap(CVBufferGetAttachments(frame.pixelBuffer, .shouldPropagate) as? [String: Any])
+        XCTAssertNil(attachments[kCVImageBufferICCProfileKey as String])
+        XCTAssertNil(attachments[kCVImageBufferGammaLevelKey as String])
+        XCTAssertEqual(attachments[kCVImageBufferTransferFunctionKey as String] as? String, kCVImageBufferTransferFunction_sRGB as String)
+        XCTAssertEqual(attachments[kCVImageBufferYCbCrMatrixKey as String] as? String, kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String)
+        XCTAssertEqual(attachments[kCVImageBufferColorPrimariesKey as String] as? String, kCVImageBufferColorPrimaries_ITU_R_709_2 as String)
+        XCTAssertEqual(attachments[kCVImageBufferChromaLocationTopFieldKey as String] as? String, kCVImageBufferChromaLocation_Left as String)
+        XCTAssertEqual(MediaDecodeImages.videoColorSpaceIndex(attachments[kCVImageBufferCGColorSpaceKey as String] as! CGColorSpace)?.transfer, 1)
+        if #available(macOS 10.15, *) {
+            XCTAssertEqual(attachments[kCVImageBufferAlphaChannelModeKey as String] as? String, kCVImageBufferAlphaChannelMode_StraightAlpha as String)
         }
     }
 
-    func testVideoBootstrapAndExplicitAssetDurationValidation() {
-        let values: [Int64] = [0, 1, 30, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0]
-        XCTAssertEqual(MediaDecodeOpenReply.video(MediaDecodeWire.encode(values)), values)
-        for index in [2, 3, 4, 5, 6, 7, 8, 9, 10, 13] {
-            var invalid = values; invalid[index] = Int64.max
-            XCTAssertNil(MediaDecodeOpenReply.video(MediaDecodeWire.encode(invalid)))
-        }
-        XCTAssertNil(MediaDecodeOpenReply.video(Data()))
-        XCTAssertNil(MediaDecodeOpenReply.video(MediaDecodeWire.encode(values + [1])))
-
-        var timing: [Int64] = [1, 2, 30, 0, 0, 1, 0, 0, 0, 0, 0, 60, 1, 1]
-        XCTAssertEqual(MediaDecodeFrameTiming.duration(timing, asset: true), CMTime(value: 2, timescale: 60))
-        timing[1] = 0; timing[11] = 0; timing[12] = 0
-        XCTAssertEqual(MediaDecodeFrameTiming.duration(timing, asset: true), .invalid)
-        XCTAssertNil(MediaDecodeFrameTiming.duration(timing, asset: false))
-        timing[11] = Int64.max; timing[12] = 1
-        XCTAssertNil(MediaDecodeFrameTiming.duration(timing, asset: true))
-        timing[11] = 30; timing[12] = 4
-        XCTAssertNil(MediaDecodeFrameTiming.duration(timing, asset: true))
-    }
-
-    func testMissingTrackAndExtremeDurationRepliesAreRejectedWithExpectedErrors() throws {
-        try withFileHostClient { url, host, client in
-            for (id, expected) in [(MediaDecodeLimits.missingTrack, MediaDecodeError.missingTrack), (0, .rejected)] {
-                host.openResult = id
-                expectOpenFailure(client, path: url.path, expected: expected)
+    func testHostileFramesFailTheStreamAndCloseTheirDecoder() throws {
+        let picture = try surface()
+        var hostile: [(MediaDecodeReply, IOSurface?)] = (0 ..< MediaDecodeReply.frameWords).flatMap { index in
+            [Int64.max, .min].map { value in
+                var words = frameWords()
+                words[index] = value
+                return (MediaDecodeReply(.frame, values: words), picture)
             }
-            host.openResult = nil
-            host.shouldReplyToOpen = { _, board, slot in MediaDecodeLimits.writeMetadata(videoInfoValues(durationValue: Int64.max), board: board, slot: slot) }
-            expectOpenFailure(client, path: url.path)
+        }
+        let padded = try XCTUnwrap(IOSurface(properties: [.width: 1920, .height: 1080, .bytesPerElement: 4, .bytesPerRow: 7680, .pixelFormat: kCVPixelFormatType_422YpCbCr8]))
+        let sound = try audioReply([packet()])
+        hostile += [(MediaDecodeReply(.frame, values: frameWords(frame: 0)), picture), (MediaDecodeReply(.frame, values: frameWords(duration: -1)), picture), (MediaDecodeReply(.frame, values: frameWords()), padded),
+                    (MediaDecodeReply(.frame, values: frameWords()), nil), (MediaDecodeReply(.ended), picture), (sound, nil), (MediaDecodeReply(.sought), nil), (MediaDecodeReply(.done), nil)]
+        for (reply, surface) in hostile {
+            let helper = reading(reply, surface), stream = try openStream(helper.client())
+            try expectReadFailure(stream, .invalidReply)
+            try expectReadFailure(stream, .invalidReply)
+            stream.close()
+        }
+        for values: [Int64] in [[2, 0], [0, 0], [65, 0], [1, 2], [-1, 0]] {
+            let helper = reading(MediaDecodeReply(.audio, values: values, bytes: sound.bytes)), stream = try openStream(helper.client(), size: 1 << 20, audio: true)
+            try expectReadFailure(stream, .invalidReply)
+            awaitTrue("the decoder is closed") { helper.closed == helper.opened }
+            stream.close()
         }
     }
 
-    func testAudioRingIsReusedOnlyAfterRemoteCloseAcknowledgement() throws {
-        try withFileHostClient { url, host, client in
-            var rings: [IOSurface] = []
-            var closeReplies: [() -> Void] = []
-            host.didOpenRing = { if let ring = $0 { rings.append(ring) } }
-            host.closeReply = { closeReplies.append($0) }
-            var first: MediaDecodeStream? = try openStream(client, path: url.path, audio: true)
-            first?.close(); first?.close(); first = nil
-            let second = try openStream(client, path: url.path, audio: true)
-            XCTAssertEqual(rings.count, 2); XCTAssertNotEqual(IOSurfaceGetID(rings[0]), IOSurfaceGetID(rings[1]))
-            waitBriefly(0.02)
-            XCTAssertEqual(closeReplies.count, 1)
-            var state = IOSurfacePurgeabilityState()
-            XCTAssertEqual(rings[0].setPurgeable(.purgeableKeepCurrent, oldState: &state), KERN_SUCCESS)
-            XCTAssertEqual(state, [])
-            closeReplies.removeFirst()()
-            let deadline = Date(timeIntervalSinceNow: 2)
-            while state.isEmpty && Date() < deadline {
-                XCTAssertEqual(rings[0].setPurgeable(.purgeableKeepCurrent, oldState: &state), KERN_SUCCESS)
-                if state.isEmpty { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
-            }
-            XCTAssertEqual(rings[0].setPurgeable(.purgeableEmpty, oldState: &state), KERN_SUCCESS)
-            XCTAssertTrue(state == .purgeableVolatile || state == .purgeableEmpty)
-            let third = try openStream(client, path: url.path, audio: true)
-            XCTAssertEqual(rings.count, 3)
-            XCTAssertEqual(rings[2].setPurgeable(.purgeableKeepCurrent, oldState: &state), KERN_SUCCESS)
-            XCTAssertEqual(state, []); XCTAssertEqual(IOSurfaceGetID(rings[0]), IOSurfaceGetID(rings[2]))
-            second.close(); third.close()
+    func testHostileOpenRepliesAreRefused() throws {
+        let picture = try surface()
+        let cases: [(MediaDecodeReply, IOSurface?, MediaDecodeError)] = [
+            (MediaDecodeReply(.missingTrack), nil, .missingTrack), (MediaDecodeReply(.rejected), nil, .rejected), (MediaDecodeReply(.busy), nil, .busy),
+            (MediaDecodeReply(.opened, info: infoWords(duration: .max)), nil, .rejected), (MediaDecodeReply(.opened, info: infoWords(width: 16385)), nil, .rejected),
+            (MediaDecodeReply(.opened, info: infoWords(audio: true)), nil, .rejected), (MediaDecodeReply(.opened, info: [1, 2]), nil, .invalidReply),
+            (MediaDecodeReply(.opened, info: infoWords(), values: frameWords(timescale: 0)), picture, .invalidReply), (MediaDecodeReply(.opened, info: infoWords(), values: frameWords()), nil, .invalidReply),
+            (MediaDecodeReply(.frame, values: frameWords()), picture, .invalidReply), (MediaDecodeReply(.unknownStream), nil, .invalidReply),
+        ]
+        for (reply, surface, expected) in cases { try expectOpenFailure(opened(reply, surface).client(), expected) }
+        let garbage = FakeMediaHelper { command, _, answer in
+            if case .open = command { answer(.unchecked(Data([1, 2, 3]))); return true } else { return false }
         }
+        try expectOpenFailure(garbage.client(), .invalidReply)
     }
 
-    func testNativeFaultDuringDuplicateClosePoisonsOnlyTheClosingPayload() throws {
-        try withTempDirectory { directory in
-            let culprit = directory.appendingPathComponent("culprit.webm"), healthy = directory.appendingPathComponent("healthy.webm")
-            try Data([1]).write(to: culprit); try Data([2]).write(to: healthy)
-            let disconnected = expectation(description: "fault attributed while closing")
-            var observedDisconnect = false
-            try withHostClient(onDisconnect: { _, _ in if !observedDisconnect { observedDisconnect = true; disconnected.fulfill() } }) { host, client in
-                var board: IOSurface?, slots: [Int32] = [], closeRequests = 0
-                host.shouldReplyToOpen = { _, value, slot in board = value; slots.append(slot); return true }
-                let closeArrived = expectation(description: "first close pending teardown")
-                host.closeReply = { closeRequests += 1; if closeRequests == 1 { closeArrived.fulfill() } else { $0() } }
-                var first: MediaDecodeStream? = try openStream(client, path: culprit.path)
-                first?.close(); first?.close(); first = nil
-                wait(for: [closeArrived], timeout: 2)
-                let second = try openStream(client, path: healthy.path)
-                XCTAssertEqual(closeRequests, 1); XCTAssertEqual(slots.count, 2); XCTAssertNotEqual(slots[0], slots[1])
-                MediaDecodeLimits.marker(try XCTUnwrap(board), slot: slots[0])?.state = 2
-                host.disconnect()
-                wait(for: [disconnected], timeout: 2)
-                expectOpenFailure(client, path: culprit.path, expected: .poisoned)
-                let replacement = try openStream(client, path: healthy.path)
-                second.close(); replacement.close()
-            }
-        }
-    }
-
-    func testDisconnectLogCarriesBoardMarkersAndPoisonCount() throws {
-        try withFileHostClient(ext: "webm") { culprit, host, client in
-            let lock = NSLock()
-            var messages: [String] = []
-            let logged = expectation(description: "poison logged")
-            MediaDecodeClient.log = { text in
-                lock.lock(); messages.append(text); let done = text.contains("poisoned=1"); lock.unlock()
-                if done { logged.fulfill() }
-            }
-            defer { MediaDecodeClient.log = nil }
-            let stream = try openStream(client, path: culprit.path)
-            defer { stream.close() }
-            let slot = host.lastSlot
-            MediaDecodeLimits.marker(try XCTUnwrap(host.lastBoard), slot: slot)?.state = 2
-            host.disconnect()
-            wait(for: [logged], timeout: 2)
-            lock.lock(); let all = messages; lock.unlock()
-            XCTAssertTrue(all.contains { $0.contains("MediaDecodeService disconnected error=interrupted") && $0.contains("phase=ready") && $0.contains("markers=[\(slot):2]") }, "\(all)")
-        }
+    func testAStaleStreamHandleInterruptsTheStream() throws {
+        let stream = try openStream(reading(MediaDecodeReply(.unknownStream)).client())
+        try expectReadFailure(stream, .interrupted)
+        stream.close()
     }
 
     func testRecoveryBudgetBoundsDeadlineReplayAndRenewal() {
@@ -259,398 +148,423 @@ final class MediaDecodeClientTests: XCTestCase {
         XCTAssertFalse(renewed.expired(at: 100)); XCTAssertTrue(renewed.interrupted(at: 100)); XCTAssertTrue(renewed.expired(at: 115))
     }
 
-    func testRepeatedFailureStopsRestartingAndWatchdogQuarantines() throws {
-        for (markerValue, expectedError, expectedOpens) in [(UInt32(1), MediaDecodeError.unavailable, 4), (UInt32(3), .poisoned, 1)] {
+    func testRepeatedCrashesStopRestartingAndAnAttributedOneIsQuarantined() throws {
+        for (crash, expected, opens) in [(FakeMediaHelper.Answer.crash, MediaDecodeError.unavailable, 4), (.blamedCrash, .poisoned, 1)] {
             try withTempFile(data: Data()) { journal in
-                try withFileHostClient(poisonFile: journal) { url, host, client in
-                    var opens = 0, marker: MediaDecodeLimits.Marker?
-                    host.shouldReplyToOpen = { count, board, slot in opens = count; marker = MediaDecodeLimits.marker(board, slot: slot); return true }
-                    host.shouldReplyToRead = { _ in marker?.state = markerValue; host.disconnect(); return false }
-                    let stream = try openStream(client, path: url.path)
-                    defer { stream.close() }
-                    if case let .failure(error) = try readStream(stream, timeout: 3) { XCTAssertEqual(error, expectedError) } else { XCTFail("Expected terminal item failure") }
-                    XCTAssertEqual(opens, expectedOpens)
-                    if expectedError == .poisoned {
-                        for owner in [client, MediaDecodeClient(poisonFile: journal, makeConnection: host.makeConnection)] {
-                            expectOpenFailure(owner, path: url.path, expected: .poisoned)
-                        }
-                        XCTAssertEqual(opens, 1)
-                    }
+                let helper = FakeMediaHelper { command, _, answer in
+                    if case .read = command { answer(crash); return true } else { return false }
                 }
-            }
-        }
-    }
-
-    func testThumbnailWatchdogIsTerminalAcrossResourcesGrowthAndRestart() throws {
-        try withTempFile(data: Data()) { journal in
-            try withHostClient(poisonFile: journal) { host, first in
-                let identity = UUID().uuidString
-                var calls = 0
-                host.firstFrameReply = { board, slot, reply in
-                    calls += 1
-                    if calls == 1 { MediaDecodeLimits.marker(board, slot: slot)?.state = 3; host.disconnect() } else { reply(-1, nil) }
-                }
-                let requests = [(identity, "original"), (identity, "redownload"), (identity + "-growth", "original"), (identity, "restart"), (identity + "-more", "redownload"), (UUID().uuidString, "healthy")]
-                for (index, request) in requests.enumerated() {
-                    let owner = index == 3 ? MediaDecodeClient(poisonFile: journal, makeConnection: host.makeConnection) : first
-                    let done = expectation(description: "terminal thumbnail callback")
-                    owner.firstFrame(input: StubMediaInput(), size: Int64(index + 1), identity: request.0, resourceIdentity: request.1, maximumSize: CGSize(width: 800, height: 800)) { result in
-                        XCTAssertFalse(Thread.isMainThread)
-                        if case let .failure(error) = result { XCTAssertEqual(error, index == 5 ? .rejected : .poisoned) } else { XCTFail("Unexpected pixels") }
-                        done.fulfill()
-                    }
-                    wait(for: [done], timeout: 3)
-                }
-                XCTAssertEqual(calls, 2)
-            }
-        }
-    }
-
-    func testLargeInputContactsServiceWithoutReadingWholeFile() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let descriptor = Darwin.open(url.path, O_RDWR | O_CREAT | O_EXCL, 0o600)
-        XCTAssertGreaterThanOrEqual(descriptor, 0)
-        defer { Darwin.close(descriptor); unlink(url.path) }
-        XCTAssertEqual(ftruncate(descriptor, 1_073_741_824), 0)
-        let contacted = expectation(description: "bounded startup")
-        MediaDecodeClient(makeConnection: { contacted.fulfill(); return nil }).open(path: url.path, audio: false) { _ in }
-        wait(for: [contacted], timeout: 0.3)
-    }
-
-    func testSlowReadGetsItsOwnDeadlineAfterAFastOpen() throws {
-        let timedOut = expectation(description: "unanswered read timed out")
-        try withFileHostClient(onDisconnect: { _, _ in timedOut.fulfill() }) { url, host, client in
-            client.timeout = 0.4
-            let stream = try openStream(client, path: url.path)
-            defer { stream.close() }
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
-            host.readDelay = 0.25
-            if case .failure = try readStream(stream) { XCTFail("Read timed out before its own deadline") }
-            host.shouldReplyToRead = { _ in false }
-            let started = ProcessInfo.processInfo.systemUptime
-            stream.read { _ in }
-            wait(for: [timedOut], timeout: 2)
-            XCTAssertGreaterThanOrEqual(ProcessInfo.processInfo.systemUptime - started, 0.39)
-        }
-    }
-
-    func testHealthyIdleStreamReopensAfterHelperInterruption() throws {
-        try withFileHostClient { url, host, client in
-            func openInputDescriptors() throws -> Int {
-                var input = stat()
-                XCTAssertEqual(stat(url.path, &input), 0)
-                return try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").compactMap(Int32.init).filter {
-                    var candidate = stat()
-                    return fstat($0, &candidate) == 0 && candidate.st_dev == input.st_dev && candidate.st_ino == input.st_ino
-                }.count
-            }
-            let baseline = try openInputDescriptors()
-            let recovered = expectation(description: "reopened"), recoveryStarted = expectation(description: "idle recovery"), recoveryReady = expectation(description: "idle ready"), resumedPosition = expectation(description: "restored seek")
-            host.shouldReplyToOpen = { _, board, slot in MediaDecodeLimits.writeMetadata(videoInfoValues(frameRate: 29.97), board: board, slot: slot) }
-            host.didSeek = { if $0 == 2 { XCTAssertEqual($1, CMTime(value: 15015, timescale: 30000)); resumedPosition.fulfill() } }
-            host.didOpen = { XCTAssertFalse(host.lastHardwarePreference); XCTAssertTrue(host.lastIgnoreEditList); if $0 == 2 { recovered.fulfill() } }
-            var stream: MediaDecodeStream? = try openStream(client, path: url.path, hardware: false, ignoreEditList: true)
-            XCTAssertEqual(stream?.info.frameRate, 29.97)
-            var readyNotifications = 0
-            stream?.setStateHandler {
-                switch $0 {
-                case .ready: readyNotifications += 1; if readyNotifications == 2 { recoveryReady.fulfill() }
-                case .recovering: recoveryStarted.fulfill()
-                case let .failed(error): XCTFail("healthy stream failed: \(error)")
-                }
-            }
-            XCTAssertTrue(seekStream(try XCTUnwrap(stream), to: CMTime(value: 15015, timescale: 30000)))
-            host.disconnect()
-            wait(for: [recovered, recoveryStarted, recoveryReady, resumedPosition], timeout: 2)
-            if case .failure = try readStream(try XCTUnwrap(stream)) { XCTFail("healthy stream must survive interruption") }
-            let recoveredDescriptors = try openInputDescriptors()
-            stream?.close(); stream = nil
-            XCTAssertGreaterThan(recoveredDescriptors, baseline)
-            let deadline = Date(timeIntervalSinceNow: 2)
-            while try openInputDescriptors() > baseline && Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
-            XCTAssertEqual(try openInputDescriptors(), baseline)
-        }
-    }
-
-    func testPrewarmedStandbyRecoversHealthyStreamsBeforeColdRelaunchCompletes() throws {
-        _ = try requireBoard()
-        let primary = MediaDecodeTestHost(), standby = MediaDecodeTestHost()
-        defer { primary.stop(); standby.stop() }
-        try withTempDirectory { directory in
-            let healthy = directory.appendingPathComponent("healthy.webm"), culprit = directory.appendingPathComponent("culprit.webm")
-            try Data([1]).write(to: healthy); try Data([2]).write(to: culprit)
-            var previousBoard: IOSurface?, culpritSlot: Int32 = -1
-            primary.shouldReplyToOpen = { _, board, slot in previousBoard = board; culpritSlot = slot; return true }
-            let client = MediaDecodeClient(makeRecoveryConnection: standby.makeConnection, makeConnection: primary.makeConnection)
-            let warmed = expectation(description: "prewarmed")
-            client.prewarm { XCTAssertTrue($0); XCTAssertFalse(Thread.isMainThread); warmed.fulfill() }
-            wait(for: [warmed], timeout: 2)
-            let streams = try [openStream(client, path: healthy.path), openStream(client, path: healthy.path)]
-            let bad = try openStream(client, path: culprit.path)
-            defer { streams.forEach { $0.close() }; bad.close() }
-            let recovering = expectation(description: "recovered"), registered = expectation(description: "registered")
-            recovering.expectedFulfillmentCount = 2; registered.expectedFulfillmentCount = 2
-            for stream in streams {
-                var interrupted = false
-                stream.setStateHandler {
-                    switch $0 {
-                    case .recovering: interrupted = true
-                    case .ready: if interrupted { recovering.fulfill() } else { registered.fulfill() }
-                    case let .failed(error): XCTFail("Healthy stream failed: \(error)")
-                    }
-                }
-            }
-            for stream in streams { XCTAssertTrue(seekStream(stream, to: CMTime(value: 1, timescale: 2))) }
-            wait(for: [registered], timeout: 2)
-            let sought = expectation(description: "standby restores exact position")
-            sought.expectedFulfillmentCount = 2
-            standby.didSeek = { XCTAssertEqual($1, CMTime(value: 1, timescale: 2)); sought.fulfill() }
-            standby.shouldReplyToOpen = { _, board, _ in XCTAssertNotEqual(IOSurfaceGetID(board), IOSurfaceGetID(previousBoard!)); return true }
-            primary.pingReply = { _ in }
-            MediaDecodeLimits.marker(try XCTUnwrap(previousBoard), slot: culpritSlot)?.state = 2
-            primary.disconnect()
-            wait(for: [recovering, sought], timeout: 0.25)
-            expectOpenFailure(client, path: culprit.path, expected: .poisoned)
-        }
-    }
-
-    func testAttributedRecoveryCrashesRemainTerminal() throws {
-        for (duringSeek, prefetchVideo) in [(false, false), (true, false), (false, true), (true, true)] {
-            try withFileHostClient { url, host, client in
-                let poisoned = expectation(description: "poisoned during recovery"), noRetry = expectation(description: "no retry")
-                noRetry.isInverted = true
-                var recoveryBoard: IOSurface?, recoverySlot: Int32 = 0
-                host.shouldReplyToOpen = { count, board, slot in
-                    if count >= 3 { noRetry.fulfill() }
-                    if count == 2 {
-                        recoveryBoard = board; recoverySlot = slot
-                        if !duringSeek { MediaDecodeLimits.marker(board, slot: slot)?.state = 2; host.disconnect(); return false }
-                    }
-                    return true
-                }
-                host.shouldReplyToSeek = { count in
-                    if count == 2 { MediaDecodeLimits.marker(recoveryBoard!, slot: recoverySlot)?.state = 2; host.disconnect(); return false }
-                    return true
-                }
-                let stream = try openStream(client, path: url.path, prefetchVideo: prefetchVideo)
+                let client = helper.client(poisonFile: journal), stream = try openStream(client)
                 defer { stream.close() }
-                var failures = 0
-                stream.setStateHandler { if case let .failed(error) = $0 { XCTAssertEqual(error, .poisoned); failures += 1; if failures == 1 { poisoned.fulfill() } } }
-                if duringSeek { XCTAssertTrue(seekStream(stream, to: CMTime(value: 1, timescale: 2))) }
-                host.disconnect()
-                wait(for: [poisoned], timeout: 2); wait(for: [noRetry], timeout: 0.3)
-                XCTAssertEqual(failures, 1)
-                if case let .failure(error) = try readStream(stream) { XCTAssertEqual(error, .poisoned) } else { XCTFail("poison read succeeded") }
+                try expectReadFailure(stream, expected)
+                XCTAssertEqual(helper.count(.open), opens)
+                guard expected == .poisoned else { return }
+                for owner in [client, helper.client(poisonFile: journal)] { try expectOpenFailure(owner, .poisoned) }
+                XCTAssertEqual(helper.count(.open), 1)
             }
         }
     }
 
-    func testCancelledRecoveryRetainsNativeFaultAttribution() throws {
-        for duringSeek in [false, true] {
-            try withTempDirectory { directory in
-                let culprit = directory.appendingPathComponent("culprit.webm"), healthy = directory.appendingPathComponent("healthy.webm")
-                try Data([1]).write(to: culprit); try Data([2]).write(to: healthy)
-                let recovering = expectation(description: "native recovery pending"), faulted = expectation(description: "fault observed")
-                var recoveryBoard: IOSurface?, recoverySlot: Int32 = 0, otherSlot: Int32 = 0, disconnectCount = 0
-                try withHostClient(onDisconnect: { _, markers in
-                    disconnectCount += 1; if disconnectCount == 2 { XCTAssertEqual(markers[recoverySlot], 2); faulted.fulfill() }
-                }) { host, client in
-                    host.shouldReplyToOpen = { count, board, slot in
-                        if count == 2 { recoveryBoard = board; recoverySlot = slot; if !duringSeek { recovering.fulfill(); return false } }
-                        else if count == 3 { otherSlot = slot }
-                        return true
-                    }
-                    host.shouldReplyToSeek = { if $0 == 2 { recovering.fulfill(); return false }; return true }
-                    host.closeReply = { _ in }
-                    var stream: MediaDecodeStream? = try openStream(client, path: culprit.path)
-                    if duringSeek { XCTAssertTrue(seekStream(try XCTUnwrap(stream), to: CMTime(value: 1, timescale: 2))) }
-                    host.disconnect()
-                    wait(for: [recovering], timeout: 2)
-                    stream?.close(); stream?.close(); stream = nil
-                    let other = try openStream(client, path: healthy.path)
-                    XCTAssertNotEqual(recoverySlot, otherSlot)
-                    MediaDecodeLimits.marker(try XCTUnwrap(recoveryBoard), slot: recoverySlot)?.state = 2
-                    host.disconnect()
-                    wait(for: [faulted], timeout: 2)
-                    expectOpenFailure(client, path: culprit.path, expected: .poisoned)
-                    let replacement = try openStream(client, path: healthy.path)
-                    other.close(); replacement.close()
-                }
+    func testAnAttributedThumbnailCrashIsTerminalAcrossResourcesAndRestarts() throws {
+        try withTempFile(data: Data()) { journal in
+            let helper = FakeMediaHelper { command, call, answer in
+                if case .firstFrame = command, call == 1 { answer(.blamedCrash); return true } else { return false }
             }
+            let first = helper.client(poisonFile: journal)
+            let requests = [("a", "original"), ("a", "redownload"), ("a-growth", "original"), ("a", "restart"), ("a-more", "redownload"), ("b", "healthy")]
+            for (index, request) in requests.enumerated() {
+                let owner = index == 3 ? helper.client(poisonFile: journal) : first
+                guard case let .failure(error) = try firstFrame(owner, size: Int64(index + 1), identity: request.0, resource: request.1) else { return XCTFail("unexpected pixels") }
+                XCTAssertEqual(error, index == 5 ? .rejected : .poisoned)
+            }
+            XCTAssertEqual(helper.count(.firstFrame), 2)
         }
     }
 
-    func testAttributedInputAlsoTerminatesPendingDuplicateRecovery() throws {
-        try withFileHostClient { url, host, client in
-            let noReopen = expectation(description: "no reopen")
-            noReopen.isInverted = true
-            var firstBoard: IOSurface?, firstSlot: Int32 = 0
-            host.shouldReplyToOpen = { count, board, slot in
-                if count == 1 { firstBoard = board; firstSlot = slot }
-                if count > 2 { noReopen.fulfill() }
+    func testAKilledHelperFailsOnlyThePictureInFlightAndTheNextSucceeds() throws {
+        let picture = try surface()
+        let helper = FakeMediaHelper { command, call, answer in
+            guard case .firstFrame = command else { return false }
+            answer(call == 1 ? .crash : FakeMediaHelper.message(MediaDecodeReply(.picture, values: [0, MediaDecodeWire.word(4), MediaDecodeWire.word(4)]), picture))
+            return true
+        }
+        let client = helper.client()
+        guard case .failure(.interrupted) = try firstFrame(client) else { return XCTFail("the lost request must fail") }
+        XCTAssertEqual(CVPixelBufferGetWidth(try firstFrame(client).get()), 2)
+        XCTAssertEqual(helper.launches, 2)
+    }
+
+    func testHostilePicturesAreRefused() throws {
+        let size = MediaDecodeWire.word(4), planar = try surface(width: 4, height: 4, format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+        for (values, surface) in [([99, size, size], try surface()), ([0, MediaDecodeWire.word(.nan), size], try surface()), ([0, size, MediaDecodeWire.word(-1)], try surface()),
+                                  ([0, size, size], try surface(width: 801)), ([0, size, size], planar)] {
+            let helper = FakeMediaHelper { command, _, answer in
+                if case .firstFrame = command { answer(FakeMediaHelper.message(MediaDecodeReply(.picture, values: values), surface)); return true } else { return false }
+            }
+            guard case .failure(.invalidReply) = try firstFrame(helper.client()) else { return XCTFail("\(values) accepted") }
+        }
+    }
+
+    func testAnIdleStreamReopensAtItsPositionAfterAnInterruption() throws {
+        let helper = FakeMediaHelper(), input = MediaInput()
+        let stream = try openStream(helper.client(), input, hardware: false, ignoreEditList: true)
+        defer { stream.close() }
+        let states = Locked<[String]>([])
+        stream.setStateHandler { state in states.withLock { $0.append("\(state)") } }
+        XCTAssertTrue(try seekStream(stream, to: CMTime(value: 15015, timescale: 30000)))
+        helper.crash()
+        awaitTrue("recovered") { states.current == ["ready", "recovering", "ready"] }
+        XCTAssertEqual(helper.sought, [CMTime(value: 15015, timescale: 30000), CMTime(value: 15015, timescale: 30000)])
+        guard case let .open(_, _, _, hardware, ignoreEditList)? = helper.commands.last(where: { $0.kind == .open }) else { return XCTFail("open missing") }
+        XCTAssertFalse(hardware); XCTAssertTrue(ignoreEditList)
+        XCTAssertEqual(Set(helper.opened).count, 2); XCTAssertEqual(input.cancels, 1)
+        XCTAssertNil(try readVideo(stream))
+    }
+
+    func testAChangedFileIsNotResumedAfterAnInterruption() throws {
+        let helper = FakeMediaHelper { command, call, answer in
+            guard case .open = command else { return false }
+            answer(FakeMediaHelper.message(MediaDecodeReply(.opened, info: infoWords(width: call == 1 ? 2 : 4))))
+            return true
+        }
+        let stream = try openStream(helper.client())
+        defer { stream.close() }
+        helper.crash()
+        awaitTrue("reopened") { helper.count(.open) == 2 }
+        try expectReadFailure(stream, .rejected)
+    }
+
+    func testTheStandbyTakesOverHealthyStreamsAndTheCulpritStaysPoisoned() throws {
+        let primary = FakeMediaHelper(), standby = FakeMediaHelper(.mediaDecodeStandby)
+        let client = primary.client(standby: standby)
+        XCTAssertTrue(try awaitValue { client.prewarm(completion: $0) })
+        let streams = try [openStream(client, identity: "healthy"), openStream(client, identity: "healthy")], culprit = try openStream(client, identity: "culprit")
+        defer { (streams + [culprit]).forEach { $0.close() } }
+        for stream in streams { XCTAssertTrue(try seekStream(stream, to: half)) }
+        primary.answer { command, _, answer in
+            if case .seek = command { answer(.blamedCrash); return true } else { return false }
+        }
+        XCTAssertFalse(try seekStream(culprit, to: half))
+        awaitTrue("standby restores the position") { standby.sought == [self.half, self.half] }
+        for stream in streams { XCTAssertNil(try readVideo(stream)) }
+        try expectReadFailure(culprit, .poisoned)
+        try expectOpenFailure(client, identity: "culprit", .poisoned)
+        XCTAssertEqual(standby.count(.open), 2)
+    }
+
+    func testAnUnavailableHelperFailsRequestsAndTheStandbyServesTheNextOnes() throws {
+        let primary = FakeMediaHelper()
+        primary.disappear()
+        try expectOpenFailure(primary.client(), .unavailable)
+        XCTAssertFalse(try awaitValue { primary.client().prewarm(completion: $0) })
+        guard case .failure(.unavailable) = try firstFrame(primary.client()) else { return XCTFail("a dead helper answered") }
+        let first = FakeMediaHelper(), second = FakeMediaHelper(.mediaDecodeStandby), client = first.client(standby: second)
+        XCTAssertTrue(try awaitValue { client.prewarm(completion: $0) })
+        first.disappear()
+        awaitTrue("the standby serves") { (try? self.openResult(client).get()) != nil }
+    }
+
+    func testAttributedCrashesDuringRecoveryAreTerminal() throws {
+        for (duringSeek, prefetchVideo) in [(false, false), (true, false), (false, true), (true, true)] {
+            let helper = FakeMediaHelper { command, call, answer in
+                guard call == 2, command.kind == (duringSeek ? .seek : .open) else { return false }
+                answer(.blamedCrash)
                 return true
             }
-            let streams = try [openStream(client, path: url.path), openStream(client, path: url.path)]
-            defer { streams.forEach { $0.close() } }
-            let failed = expectation(description: "both fail poisoned")
-            failed.expectedFulfillmentCount = 2
-            streams.forEach { $0.setStateHandler { if case let .failed(error) = $0 { XCTAssertEqual(error, .poisoned); failed.fulfill() } } }
-            let reading = expectation(description: "read in flight"), readFailed = expectation(description: "read fails")
-            host.readDelay = 0.2
-            host.readOutput = { _ in reading.fulfill(); return (0, nil) }
-            streams[1].read { result in
-                if case let .failure(error) = result { XCTAssertEqual(error, .poisoned) } else { XCTFail("attributed duplicate read succeeded") }
-                readFailed.fulfill()
-            }
-            wait(for: [reading], timeout: 2)
-            MediaDecodeLimits.marker(firstBoard!, slot: firstSlot)?.state = 2
-            host.disconnect()
-            wait(for: [failed, readFailed], timeout: 2); wait(for: [noReopen], timeout: 0.3)
+            let stream = try openStream(helper.client(), prefetchVideo: prefetchVideo), failures = Locked<[MediaDecodeError]>([])
+            defer { stream.close() }
+            stream.setStateHandler { state in if case let .failed(error) = state { failures.withLock { $0.append(error) } } }
+            if duringSeek { XCTAssertTrue(try seekStream(stream, to: half)) }
+            helper.crash()
+            awaitTrue("poisoned") { !failures.current.isEmpty }
+            try expectReadFailure(stream, .poisoned)
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            XCTAssertEqual(failures.current, [.poisoned]); XCTAssertEqual(helper.count(.open), 2)
         }
+    }
+
+    func testAnAttributedInputAlsoStopsItsDuplicateFromRecovering() throws {
+        let helper = FakeMediaHelper(), client = helper.client()
+        let streams = try [openStream(client), openStream(client)], reading = Locked<FakeMediaHelper.Reply?>(nil)
+        defer { streams.forEach { $0.close() } }
+        helper.answer { command, _, answer in
+            guard case .seek = command else { return false }
+            reading.withLock { $0 = answer }
+            return true
+        }
+        let failed = Locked(0)
+        streams.forEach { $0.setStateHandler { if case .failed(.poisoned) = $0 { failed.withLock { $0 += 1 } } } }
+        streams[1].seek(to: half) { XCTAssertFalse($0) }
+        awaitTrue("in flight") { reading.current != nil }
+        reading.current?(.blamedCrash)
+        awaitTrue("both fail") { failed.current == 2 }
+        XCTAssertEqual(helper.count(.open), 2)
     }
 
     func testResolutionChangesPreserveFramesAndTiming() throws {
+        let sizes = [(2, 2), (4, 6), (2, 2)], surfaces = try sizes.map { try surface(width: $0.0, height: $0.1) }
         for prefetchVideo in [false, true] {
-            let sizes = [(2, 2), (4, 6), (2, 2)]
-            let surfaces = try sizes.map { try XCTUnwrap(IOSurface(properties: [.width: $0.0, .height: $0.1, .bytesPerElement: 4, .bytesPerRow: IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, $0.0 * 4), .pixelFormat: kCVPixelFormatType_32BGRA])) }
-            try withFileHostClient { url, host, client in
-                var outputIndex = 0
-                host.readOutput = { _ in
-                    guard outputIndex < surfaces.count else { return (0, nil) }
-                    let index = outputIndex; outputIndex += 1
-                    XCTAssertTrue(MediaDecodeLimits.writeMetadata([Int64(index), 1, 30, 0, 0, Int64(index + 1), 0, 0, 0, 0], board: host.lastBoard!, slot: host.lastSlot))
-                    return (1, surfaces[index])
-                }
-                let stream = try openStream(client, path: url.path, prefetchVideo: prefetchVideo)
-                defer { stream.close() }
-                for (index, size) in sizes.enumerated() {
-                    guard case let .success(.video(frame)) = try readStream(stream) else { return XCTFail("resolution change rejected") }
-                    XCTAssertEqual(CVPixelBufferGetWidth(frame.pixelBuffer), size.0); XCTAssertEqual(CVPixelBufferGetHeight(frame.pixelBuffer), size.1)
-                    XCTAssertEqual(frame.pts, CMTime(value: Int64(index), timescale: 30)); XCTAssertEqual(frame.duration, CMTime(value: 1, timescale: 30))
-                }
-                if case .success(nil) = try readStream(stream) {} else { XCTFail("expected end of stream") }
+            let helper = FakeMediaHelper { command, call, answer in
+                guard case .read = command, call <= surfaces.count else { return false }
+                answer(FakeMediaHelper.message(MediaDecodeReply(.frame, values: frameWords(pts: Int64(call - 1), frame: Int64(call))), surfaces[call - 1]))
+                return true
             }
-        }
-    }
-
-    func testRemoteOpenReadAndRecoveryWaitForDownloadedData() throws {
-        try withHostClient { host, client in
-            host.openDelay = 0.15; host.readDelay = 0.15; client.timeout = 0.04
-            let stream = try openStream(client, input: StubMediaInput())
+            let stream = try openStream(helper.client(), prefetchVideo: prefetchVideo)
             defer { stream.close() }
-            if case .success(nil) = try readStream(stream) {} else { XCTFail("data wait failed") }
-        }
-        try withHostClient { host, client in
-            client.timeout = 0.04
-            let stream = try openStream(client, input: StubMediaInput())
-            defer { stream.close() }
-            let ready = expectation(description: "recovered"), noRetry = expectation(description: "no retry")
-            noRetry.isInverted = true
-            var recovering = false
-            stream.setStateHandler {
-                switch $0 {
-                case .recovering: recovering = true
-                case .ready: if recovering { ready.fulfill() }
-                case let .failed(error): XCTFail("data wait failed: \(error)")
-                }
+            for (index, size) in sizes.enumerated() {
+                let frame = try XCTUnwrap(readVideo(stream))
+                XCTAssertEqual(CVPixelBufferGetWidth(frame.pixelBuffer), size.0); XCTAssertEqual(CVPixelBufferGetHeight(frame.pixelBuffer), size.1)
+                XCTAssertEqual(frame.pts, CMTime(value: Int64(index), timescale: 30)); XCTAssertEqual(frame.duration, CMTime(value: 1, timescale: 30))
             }
-            host.openDelay = 0.15
-            host.didOpen = { if $0 > 2 { noRetry.fulfill() } }
-            host.disconnect()
-            wait(for: [ready], timeout: 2); wait(for: [noRetry], timeout: 0.15)
+            XCTAssertNil(try readVideo(stream))
         }
     }
 
-    func testOperationLifecycleRecoveryPoisonCloseAndBusy() {
-        let recovering = MediaDecodeOperation()
-        var failed = 0
-        let first = recovering.begin { _ in failed += 1 }
-        recovering.restart()
-        let recovered = recovering.current
-        XCTAssertNotEqual(first, recovered); XCTAssertFalse(recovering.isClosed)
-        XCTAssertFalse(recovering.finish(first!)); XCTAssertTrue(recovering.finish(recovered!)); XCTAssertEqual(failed, 0)
-        XCTAssertNotNil(recovering.begin { _ in failed += 1 }); recovering.close(.closed); XCTAssertEqual(failed, 1)
-
-        let poisoned = MediaDecodeOperation()
-        _ = poisoned.begin { XCTAssertEqual($0, .poisoned) }
-        poisoned.close(.poisoned); poisoned.restart()
-        XCTAssertNil(poisoned.current); XCTAssertNil(poisoned.begin { XCTAssertEqual($0, .poisoned) })
-
-        let closing = MediaDecodeOperation()
-        var closeCount = 0
-        let cFirst = closing.begin { XCTAssertEqual($0, .closed); closeCount += 1 }
-        closing.restart()
-        let resumed = closing.current
-        XCTAssertTrue(closing.close(.closed)); XCTAssertFalse(closing.finish(cFirst!)); XCTAssertFalse(closing.finish(resumed!))
-        XCTAssertFalse(closing.close(.interrupted)); XCTAssertEqual(closeCount, 1)
-
-        let rejecting = MediaDecodeOperation()
-        var completed = 0
-        let orig = rejecting.begin { if case .closed = $0 {} else { XCTFail() }; completed += 1 }
-        XCTAssertNotNil(orig); XCTAssertTrue(rejecting.close(.closed)); XCTAssertEqual(completed, 1)
-        XCTAssertNil(rejecting.begin { if case .closed = $0 {} else { XCTFail() }; completed += 1 })
-        XCTAssertEqual(completed, 2); XCTAssertFalse(rejecting.finish(orig!)); XCTAssertFalse(rejecting.close(.closed)); XCTAssertEqual(completed, 2)
-
-        let busy = MediaDecodeOperation()
-        var rejected = 0, originalCompleted = 0
-        let bOrig = busy.begin { _ in originalCompleted += 1 }
-        XCTAssertNil(busy.begin { if case .busy = $0 {} else { XCTFail() }; rejected += 1 })
-        XCTAssertEqual(rejected, 1); XCTAssertTrue(busy.finish(bOrig!)); XCTAssertFalse(busy.finish(bOrig!))
-        busy.close(.closed); XCTAssertEqual(originalCompleted, 0)
+    private func waitingForInput() -> FakeMediaHelper {
+        FakeMediaHelper { command, _, answer in
+            switch command {
+            case .open, .firstFrame: answer(FakeMediaHelper.message(MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: 1, count: 2))))
+            case let .supply(_, offset, bytes): answer(FakeMediaHelper.message(offset == 1 && bytes == Data([2, 3]) ? MediaDecodeReply(.opened, info: infoWords()) : MediaDecodeReply(.rejected)))
+            default: return false
+            }
+            return true
+        }
     }
 
-    func testInputValidationQueueOffMainRejectionAndDecoderRelease() throws {
-        for (size, ok) in [(-1, false), (0, false), (1, true), (68_719_476_736, true), (68_719_476_737, false), (Int64.max, false)] {
-            XCTAssertEqual(MediaDecodeInput.accepts(size: size), ok)
-        }
-        var closed: [Int64] = []
-        XCTAssertNil(MediaDecodeOpenReply.validate(id: 17, wire: Data(), audio: false, close: { closed.append($0) }))
-        XCTAssertNil(MediaDecodeOpenReply.validate(id: 0, wire: nil, audio: false, close: { closed.append($0) }))
-        let audioWire = audioInfoWire(sampleRate: 48000)
-        XCTAssertNil(MediaDecodeOpenReply.validate(id: 18, wire: audioWire, audio: false, close: { closed.append($0) }))
-        XCTAssertNotNil(MediaDecodeOpenReply.validate(id: 19, wire: audioWire, audio: true, close: { closed.append($0) }))
-        XCTAssertEqual(closed, [17, 18])
+    func testInputIsSuppliedOnDemandAndRemoteDownloadsHaveNoDeadline() throws {
+        let helper = waitingForInput(), client = helper.client(), input = MediaInput(Data([1, 2, 3, 4]), isHeld: true)
+        client.localInputTimeout = 0.03
+        let result = Locked<Result<MediaDecodeStream, MediaDecodeError>?>(nil)
+        client.open(input: input, size: 4, identity: "remote", audio: false) { value in result.withLock { $0 = value } }
+        awaitTrue("asked for bytes") { input.reads == [1] }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.08))
+        XCTAssertNil(result.current)
+        input.releaseReads()
+        awaitTrue("opened") { result.current != nil }
+        try XCTUnwrap(result.current).get().close()
+    }
 
-        let queue = DispatchQueue(label: "media.client.test-replies"), key = DispatchSpecificKey<Bool>()
+    func testLocalInputsAndPicturesHaveABoundedWaitForBytes() throws {
+        let helper = waitingForInput(), client = helper.client()
+        client.localInputTimeout = 0.03
+        client.pictureInputTimeout = 0.03
+        let result: Result<MediaDecodeStream, MediaDecodeError> = try awaitValue {
+            client.openCancellableLocalInput(MediaInput(Data([1, 2, 3]), isHeld: true), size: 3, identity: "stuck", audio: false, cancellation: MediaDecodeOpenCancellation(), completion: $0)
+        }
+        guard case .failure(.interrupted) = result else { return XCTFail("\(result)") }
+        awaitTrue("the decoder is closed") { helper.closed == helper.opened }
+        guard case .failure(.rejected) = try firstFrame(client, MediaInput(isHeld: true), size: 3) else { return XCTFail("a stuck picture must fail") }
+        XCTAssertEqual(helper.commands.last { $0.kind == .supply }?.data.last, 0)
+    }
+
+    func testAnInputThatAnswersTooMuchIsTreatedAsAFailedRead() throws {
+        final class Oversized: MediaDecodeInputSource {
+            func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void) { reply(Data(count: Int(count) + 1)) }
+        }
+        let helper = waitingForInput()
+        guard case .failure(.rejected) = try openResult(helper.client(), Oversized(), size: 4) else { return XCTFail("opened") }
+        guard case let .supply(_, _, bytes)? = helper.commands.first(where: { $0.kind == .supply }) else { return XCTFail("nothing supplied") }
+        XCTAssertNil(bytes)
+    }
+
+    func testAPartialAudioBatchIsDeliveredWhileItsInputDownloads() throws {
+        let need = MediaDecodeNeed(offset: 0, count: 4), input = MediaInput(Data([1, 2, 3, 4]), isHeld: true)
+        let partial = try audioReply([packet()], need: need), rest = try audioReply([packet(2, pts: 480)], ended: true)
+        let helper = FakeMediaHelper { command, _, answer in
+            guard command.kind == .read || command.kind == .supply else { return false }
+            answer(FakeMediaHelper.message(command.kind == .read ? partial : rest))
+            return true
+        }
+        let stream = try openStream(helper.client(), input, size: 1 << 20, audio: true)
+        defer { stream.close() }
+        XCTAssertEqual(try readAudio(stream)?.data, packet().data)
+        let second = Locked<Data?>(nil)
+        stream.read { result in if case let .success(.audio(frame)?) = result { second.withLock { $0 = frame.data } } }
+        awaitTrue("waits for the download") { input.reads == [0] }
+        XCTAssertNil(second.current)
+        input.releaseReads()
+        awaitTrue("continues") { second.current == packet(2).data }
+        XCTAssertNil(try readAudio(stream)); XCTAssertEqual(helper.count(.read), 1)
+    }
+
+    func testOnlyOneOperationRunsPerStreamAndAClosedStreamRefuses() throws {
+        let held = Locked<FakeMediaHelper.Reply?>(nil)
+        let helper = FakeMediaHelper { command, _, answer in
+            guard case .read = command else { return false }
+            held.withLock { $0 = answer }
+            return true
+        }
+        let stream = try openStream(helper.client()), first = Locked<MediaDecodeError?>(nil)
+        stream.read { if case let .failure(error) = $0 { first.withLock { $0 = error } } }
+        try expectReadFailure(stream, .busy)
+        stream.close(); stream.close()
+        awaitTrue("the pending read is closed") { first.current == .closed }
+        try expectReadFailure(stream, .closed)
+        XCTAssertFalse(try seekStream(stream, to: .zero)); XCTAssertEqual(helper.closed, [])
+        held.current?(FakeMediaHelper.message(MediaDecodeReply(.ended)))
+        awaitTrue("the decoder closes after its last answer") { helper.closed == helper.opened }
+        XCTAssertFalse(try seekStream(stream, to: .invalid))
+    }
+
+    func testBusyDecodersAreRetriedByTheReader() throws {
+        let picture = try surface()
+        let helper = FakeMediaHelper { command, call, answer in
+            guard case .read = command, call < 6 else { return false }
+            answer(call < 5 ? FakeMediaHelper.message(MediaDecodeReply(.busy)) : FakeMediaHelper.message(MediaDecodeReply(.frame, values: frameWords()), picture))
+            return true
+        }
+        let stream = try openStream(helper.client(), prefetchVideo: true)
+        defer { stream.close() }
+        XCTAssertNotNil(try readVideo(stream)); XCTAssertNil(try readVideo(stream))
+    }
+
+    func testInvalidRequestsNeverStartTheHelperAndReplyOffTheMainThread() throws {
+        for (size, accepted) in [(-1, false), (0, false), (1, true), (68_719_476_736, true), (68_719_476_737, false), (Int64.max, false)] {
+            XCTAssertEqual(MediaDecodeInput.accepts(size: size), accepted)
+        }
+        let helper = FakeMediaHelper(), client = helper.client(), queue = DispatchQueue(label: "media.client.test-replies"), key = DispatchSpecificKey<Bool>()
         queue.setSpecific(key: key, value: true)
-        let nilClient = MediaDecodeClient(makeConnection: { nil })
-        let noConnectClient = MediaDecodeClient(makeConnection: { XCTFail("invalid input must not launch helper"); return nil })
-        let eQueue = expectation(description: "q"), eSoftFile = expectation(description: "sf"), eSoftInput = expectation(description: "si"), ePrewarm = expectation(description: "p"), eMissing = expectation(description: "m"), eFifo = expectation(description: "f")
-        nilClient.open(path: "/does-not-exist", audio: false, replyQueue: queue) { XCTAssertEqual(DispatchQueue.getSpecific(key: key), true); if case .success = $0 { XCTFail() }; eQueue.fulfill() }
-        nilClient.open(path: "/does-not-exist", audio: false, hardware: false) { if case .success = $0 { XCTFail() }; eSoftFile.fulfill() }
-        nilClient.open(input: StubMediaInput(), size: 1, identity: "fixture", audio: false, hardware: false) { if case .success = $0 { XCTFail() }; eSoftInput.fulfill() }
-        nilClient.prewarm { XCTAssertFalse(Thread.isMainThread); XCTAssertFalse($0); ePrewarm.fulfill() }
-        noConnectClient.open(path: "/does-not-exist", audio: false) { XCTAssertFalse(Thread.isMainThread); if case .success = $0 { XCTFail() }; eMissing.fulfill() }
-        let fifo = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
-        defer { unlink(fifo.path) }
-        noConnectClient.open(path: fifo.path, audio: true) { if case .success = $0 { XCTFail() }; eFifo.fulfill() }
-        wait(for: [eQueue, eSoftFile, eSoftInput, ePrewarm, eMissing, eFifo], timeout: 2)
+        let onQueue: Bool = try awaitValue { done in client.open(input: MediaInput(), size: 0, identity: "media", audio: false, replyQueue: queue) { _ in done(DispatchQueue.getSpecific(key: key) == true) } }
+        XCTAssertTrue(onQueue)
+        let onMain: Bool = try awaitValue { done in client.open(input: MediaInput(), size: 1, identity: "", audio: false) { _ in done(Thread.isMainThread) } }
+        XCTAssertFalse(onMain)
+        guard case .failure(.rejected) = try firstFrame(client, size: 0) else { return XCTFail("empty picture accepted") }
+        let fifo = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        XCTAssertEqual(mkfifo(fifo, 0o600), 0)
+        defer { unlink(fifo) }
+        for path in [fifo, "/does-not-exist"] {
+            let timing: Result<MediaDecodeTiming, MediaDecodeError> = try awaitValue { client.timing(path: path, completion: $0) }
+            guard case .failure(.rejected) = timing else { return XCTFail("\(path) accepted") }
+        }
+        XCTAssertEqual(helper.launches, 0)
     }
 
-    func testPiggybacksFrameReleasesOntoNextReadAndFlushesWhenIdle() throws {
-        try withHostClient { host, client in
-            let surface = try XCTUnwrap(IOSurface(properties: [.width: 4, .height: 4, .bytesPerElement: 4, .bytesPerRow: 16, .pixelFormat: kCVPixelFormatType_32BGRA]))
-            let stateLock = NSLock()
-            var standaloneReleases: [Int64] = [], nextFrame: Int64 = 1
-            host.readOutput = { _ in
-                stateLock.lock(); let id = nextFrame; nextFrame += 1; stateLock.unlock()
-                if let board = host.lastBoard { _ = MediaDecodeLimits.writeMetadata([id * 1000, 1000, 30000, 0, 0, id, 0, 0, 0, 0, 0, 30000, 1, 1], board: board, slot: host.lastSlot) }
-                return (1, surface)
-            }
-            let idleFlushed = expectation(description: "final frame flushed when idle")
-            host.didRelease = { _, frame in
-                stateLock.lock(); standaloneReleases.append(frame); stateLock.unlock()
-                if frame == 20 { idleFlushed.fulfill() }
-            }
-            let stream = try openStream(client, input: StubMediaInput(), size: 1024, identity: "piggy", hardware: false)
-            defer { stream.close() }
-            for _ in 0 ..< 20 {
-                autoreleasepool { if case let .success(.video(frame)) = try? readStream(stream) { _ = frame.pixelBuffer } }
-            }
-            stateLock.lock(); let beforeIdle = standaloneReleases; stateLock.unlock()
-            XCTAssertTrue(beforeIdle.isEmpty)
-            wait(for: [idleFlushed], timeout: 2)
+    func testFrameReleasesTravelWithTheNextReadAndFlushWhenIdle() throws {
+        let picture = try surface()
+        let helper = FakeMediaHelper { command, call, answer in
+            guard case .read = command else { return false }
+            answer(FakeMediaHelper.message(MediaDecodeReply(.frame, values: frameWords(pts: Int64(call), frame: Int64(call))), picture))
+            return true
         }
+        let client = helper.client()
+        client.releaseDelay = 0.2
+        let stream = try openStream(client)
+        defer { stream.close() }
+        for _ in 0 ..< 20 { autoreleasepool { XCTAssertNotNil(try? readVideo(stream)) } }
+        XCTAssertEqual(helper.count(.release), 0)
+        awaitTrue("the last frame is released when idle") { helper.released.last == 20 }
+        let released = helper.commands.flatMap { command -> [Int64] in
+            switch command {
+            case let .read(_, frames), let .release(_, frames): return frames
+            default: return []
+            }
+        }
+        XCTAssertEqual(released, Array(1 ... 20))
+    }
+
+    func testStreamSlotsReturnOnlyWhenTheHelperClosesThem() throws {
+        let closing = Locked<[FakeMediaHelper.Reply]>([])
+        let helper = FakeMediaHelper { command, _, answer in
+            guard case .close = command else { return false }
+            closing.withLock { $0.append(answer) }
+            return true
+        }
+        let client = helper.client()
+        var streams = try (0 ..< MediaDecodeLimits.maximumStreams - MediaDecodeLimits.audioReservedStreams).map { _ in try openStream(client) }
+        try expectOpenFailure(client, .busy)
+        streams.append(try openStream(client, audio: true))
+        streams[0].close()
+        awaitTrue("closing") { closing.current.count == 1 }
+        try expectOpenFailure(client, .busy)
+        closing.current[0](FakeMediaHelper.message(MediaDecodeReply(.done)))
+        awaitTrue("the slot is free") {
+            if streams.count == 61, let stream = try? self.openResult(client).get() { streams.append(stream) }
+            return streams.count == 62
+        }
+        streams.forEach { $0.close() }
+    }
+
+    func testMetadataCallsCoalesceAndAreCachedAndPoisonTheirFile() throws {
+        try withTempFile(data: Data([1, 2, 3, 4]), ext: "mp4") { url in
+            let facts = ([2, 2, 0, 640, 360, 30, 0] as [Double]).map(MediaDecodeWire.word) + [1, 1], held = Locked<FakeMediaHelper.Reply?>(nil)
+            let helper = FakeMediaHelper { command, _, answer in
+                switch command {
+                case .metadata("mp4"): held.withLock { $0 = answer }
+                case .timing: answer(.blamedCrash)
+                default: return false
+                }
+                return true
+            }
+            let client = helper.client(), durations = Locked<[Double]>([])
+            for _ in 0 ..< 4 { client.metadata(path: url.path) { result in if case let .success(value) = result { durations.withLock { $0.append(value.duration) } } } }
+            awaitTrue("asked") { held.current != nil }
+            held.current?(FakeMediaHelper.message(MediaDecodeReply(.facts, values: facts)))
+            awaitTrue("all answered") { durations.current == [2, 2, 2, 2] }
+            let cached: Result<MediaDecodeMetadata, MediaDecodeError> = try awaitValue { client.metadata(path: url.path, completion: $0) }
+            XCTAssertTrue(try cached.get().hasVideo); XCTAssertEqual(helper.count(.metadata), 1)
+            for _ in 0 ..< 2 {
+                let timing: Result<MediaDecodeTiming, MediaDecodeError> = try awaitValue { client.timing(path: url.path, completion: $0) }
+                guard case .failure(.poisoned) = timing else { return XCTFail("\(timing)") }
+            }
+            XCTAssertEqual(helper.count(.timing), 1)
+            let copy = url.appendingPathExtension("copy")
+            try Data([1, 2, 3, 4]).write(to: copy)
+            defer { try? FileManager.default.removeItem(at: copy) }
+            awaitTrue("the same bytes under another name stay poisoned") {
+                let timing: Result<MediaDecodeTiming, MediaDecodeError>? = try? self.awaitValue { client.timing(path: copy.path, completion: $0) }
+                if case .failure(.poisoned)? = timing { return true } else { return false }
+            }
+            XCTAssertEqual(helper.count(.timing), 1)
+        }
+    }
+
+    func testCancelledPicturesReportNothingAndReleaseTheirPlaces() throws {
+        let held = Locked<[FakeMediaHelper.Reply]>([]), helper = FakeMediaHelper { command, _, answer in
+            guard case .firstFrame = command else { return false }
+            held.withLock { $0.append(answer) }
+            return true
+        }
+        let client = helper.client()
+        let requests = (0 ..< 10).map { index in
+            client.firstFrame(input: MediaInput(), size: 1, identity: "\(index)", maximumSize: CGSize(width: 64, height: 64)) { _ in XCTFail("a cancelled picture answered") }
+        }
+        awaitTrue("eight run") { held.current.count == 8 }
+        requests.forEach { $0.cancel() }
+        held.current.forEach { $0(FakeMediaHelper.message(MediaDecodeReply(.rejected))) }
+        awaitTrue("their decoders close") { helper.closed.count == 8 }
+        helper.answer(nil)
+        guard case .failure(.rejected) = try firstFrame(client) else { return XCTFail("no place was released") }
+        XCTAssertEqual(helper.count(.firstFrame), 9)
+    }
+
+    func testCancellingALocalOpenBeforeDuringAndAfterIt() throws {
+        let held = Locked<FakeMediaHelper.Reply?>(nil), helper = FakeMediaHelper(), client = helper.client()
+        func open(_ cancellation: MediaDecodeOpenCancellation, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+            client.openCancellableLocalInput(MediaInput(), size: 1, identity: "local", audio: true, cancellation: cancellation, completion: completion)
+        }
+        let early = MediaDecodeOpenCancellation()
+        early.cancel()
+        guard case .failure(.closed) = try awaitValue({ open(early, completion: $0) }) else { return XCTFail("a cancelled open ran") }
+        XCTAssertEqual(helper.launches, 0)
+
+        helper.answer { command, _, answer in
+            guard case .open = command else { return false }
+            held.withLock { $0 = answer }
+            return true
+        }
+        let during = MediaDecodeOpenCancellation(), result = Locked<Result<MediaDecodeStream, MediaDecodeError>?>(nil)
+        open(during) { value in result.withLock { $0 = value } }
+        awaitTrue("opening") { held.current != nil }
+        during.cancel()
+        awaitTrue("cancelled") { if case .failure(.closed)? = result.current { return true } else { return false } }
+        XCTAssertEqual(helper.closed, [])
+        held.current?(FakeMediaHelper.message(MediaDecodeReply(.opened, info: infoWords(audio: true))))
+        awaitTrue("the late stream is closed") { helper.closed == helper.opened }
+
+        helper.answer(nil)
+        let after = MediaDecodeOpenCancellation(), stream: Result<MediaDecodeStream, MediaDecodeError> = try awaitValue { open(after, completion: $0) }
+        after.cancel()
+        awaitTrue("the open stream is closed") { helper.closed.count == 2 }
+        try expectReadFailure(stream.get(), .closed)
     }
 }

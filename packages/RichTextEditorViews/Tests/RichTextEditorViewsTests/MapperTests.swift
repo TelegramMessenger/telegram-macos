@@ -1,3 +1,4 @@
+import Colors
 import XCTest
 import AppKit
 @testable import RichTextEditorViews
@@ -45,12 +46,12 @@ final class MapperTests: XCTestCase {
     }
 
     func test_linkStylingSuppressionAndURLNormalization() {
-        let customMapper = AttributedStringMapper(styleSheet: .default, appearance: EditorAppearance(linkColor: .red))
-        XCTAssertEqual(customMapper.attributes(for: CharacterAttributes(link: "https://example.com"), style: .body)[.foregroundColor] as? NSColor, .red)
+        let customMapper = AttributedStringMapper(styleSheet: .default, appearance: EditorAppearance { $0.linkColor = .red })
+        XCTAssertEqual(PlatformColor.attribute(customMapper.attributes(for: CharacterAttributes(link: "https://example.com"), style: .body)[.foregroundColor]), .red)
 
         let linkDict = mapper.attributes(for: CharacterAttributes(link: "https://x.com"), style: .body)
         XCTAssertEqual(linkDict[.link] as? String, "https://x.com")
-        XCTAssertEqual(linkDict[.foregroundColor] as? NSColor, NSColor.linkColor)
+        XCTAssertEqual(PlatformColor.attribute(linkDict[.foregroundColor]), PlatformColor(.linkColor))
         XCTAssertNil(linkDict[.underlineStyle])
 
         for linkVal: Any in ["https://x.com", URL(string: "https://x.com")!] {

@@ -189,7 +189,7 @@ func installLoomScreens() {
             aiWidgetHooks.renderHTMLWidgetSnapshot = HTMLWidgetSnapshot.render
             AIAssistantWidgetHooks.install(aiWidgetHooks)
         },
-        StoriesLoomScreens.register, WebAppLoomScreens.register, LoomAlertsBackend.install, ModelPreviewLoomScreens.register, WalletLoomScreens.register,
+        InstantPageInlineViews.install, StoriesLoomScreens.register, WebAppLoomScreens.register, LoomAlertsBackend.install, ModelPreviewLoomScreens.register, WalletLoomScreens.register,
     ]
     screens.forEach { $0() }
 }

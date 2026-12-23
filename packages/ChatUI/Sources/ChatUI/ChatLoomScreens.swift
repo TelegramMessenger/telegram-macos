@@ -8,7 +8,7 @@ import HiddenChats
 import HostedRows
 import FeatureNavigation
 import InputDataUI
-import InputTextView
+import Foundation; import InputTextView
 import LockdownDialogs
 import LoomCore
 import LoomUI

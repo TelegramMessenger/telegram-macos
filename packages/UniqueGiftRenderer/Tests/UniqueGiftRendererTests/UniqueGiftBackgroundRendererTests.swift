@@ -1,6 +1,4 @@
 import XCTest
-import QuartzCore
-import Metal
 @testable import UniqueGiftRenderer
 
 struct Bitmap {
@@ -8,23 +6,16 @@ struct Bitmap {
     let height: Int
     let bytes: [UInt8]
 
-    init(image: CGImage) {
-        self.width = image.width
-        self.height = image.height
-        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        if let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: UniqueGiftBackgroundRenderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            if let data = context.makeImage()?.dataProvider?.data as Data?, data.count == bytes.count {
-                bytes = [UInt8](data)
-            }
+    init(_ pixels: UniqueGiftPixels) {
+        (width, height) = (pixels.width, pixels.height)
+        bytes = (0 ..< pixels.width * pixels.height).flatMap { index -> [UInt8] in
+            let offset = index / pixels.width * pixels.bytesPerRow + index % pixels.width * 4
+            return [pixels.bgra[offset + 2], pixels.bgra[offset + 1], pixels.bgra[offset], pixels.bgra[offset + 3]]
         }
-        self.bytes = bytes
     }
 
     init(width: Int, height: Int, bytes: [UInt8]) {
-        self.width = width
-        self.height = height
-        self.bytes = bytes
+        (self.width, self.height, self.bytes) = (width, height, bytes)
     }
 
     func pixel(_ x: Int, _ y: Int) -> (r: Int, g: Int, b: Int, a: Int) {
@@ -33,16 +24,13 @@ struct Bitmap {
     }
 }
 
-func makeCircleGlyph(asymmetric: Bool = false) -> CGImage {
-    let size = UniqueGiftBackgroundRenderer.glyphPixelSize
-    let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: UniqueGiftBackgroundRenderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-    context.setFillColor(UniqueGiftBackgroundRenderer.color(0x204080))
-    if asymmetric {
-        context.fill(CGRect(x: 0, y: size / 2, width: size, height: size / 2))
-    } else {
-        context.fillEllipse(in: CGRect(x: 8, y: 8, width: size - 16, height: size - 16))
-    }
-    return UniqueGiftBackgroundRenderer.makeGlyphTemplate(from: context.makeImage()!)!
+func makeCircleGlyph(asymmetric: Bool = false) -> UniqueGiftGlyphMask {
+    let size = UniqueGiftBackgroundRenderer.glyphPixelSize, middle = Double(size) / 2
+    return UniqueGiftGlyphMask(width: size, height: size, alpha: (0 ..< size * size).map { index in
+        let x = Double(index % size) + 0.5, y = Double(index / size) + 0.5
+        if asymmetric { return y < middle ? 255 : 0 }
+        return UInt8(255 * max(0, min(1, middle - 8 - hypot(x - middle, y - middle) + 0.5)))
+    })!
 }
 
 private func channels(_ rgb: UInt32) -> (Int, Int, Int) {
@@ -61,7 +49,7 @@ final class UniqueGiftBackgroundRendererTests: XCTestCase {
 
     func testGradientRunsFromCenterToEdgeColor() {
         let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 110.0, height: 154.0), giftCenterY: 60.0, cornerRadius: 0.0)
-        let bitmap = Bitmap(image: UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: nil, scale: 2.0)!)
+        let bitmap = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: nil, scale: 2.0)!)
         XCTAssertEqual(bitmap.width, 220)
         XCTAssertEqual(bitmap.height, 308)
         assertColor(bitmap.pixel(110, 120), channels(colors.center), tolerance: 2)
@@ -78,8 +66,8 @@ final class UniqueGiftBackgroundRendererTests: XCTestCase {
     func testPatternRepeatsWithTheTintFormulaAtEveryScale() {
         for (size, scale) in [(CGSize(width: 114.0, height: 114.0), 2.0), (CGSize(width: 90.0, height: 140.0), 1.0), (CGSize(width: 90.0, height: 140.0), 2.0), (CGSize(width: 600.0, height: 240.0), 1.0), (CGSize(width: 600.0, height: 240.0), 2.0)] as [(CGSize, CGFloat)] {
             let center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
-            func render(glyph: CGImage? = makeCircleGlyph(), patternOnly: Bool = false) -> Bitmap {
-                return Bitmap(image: UniqueGiftBackgroundRenderer.makeImage(geometry: .item(size: size, giftCenterY: center.y, cornerRadius: 16.0, patternOnly: patternOnly), colors: colors, glyph: glyph, scale: scale)!)
+            func render(glyph: UniqueGiftGlyphMask? = makeCircleGlyph(), patternOnly: Bool = false) -> Bitmap {
+                return Bitmap(UniqueGiftBackgroundRenderer.render(geometry: .item(size: size, giftCenterY: center.y, cornerRadius: 16.0, patternOnly: patternOnly), colors: colors, glyph: glyph, scale: scale)!)
             }
             let plain = render(glyph: nil)
             let patterned = render()
@@ -106,8 +94,8 @@ final class UniqueGiftBackgroundRendererTests: XCTestCase {
 
     func testGlyphsAreDrawnUpright() {
         let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 200.0, height: 200.0), giftCenterY: 100.0, cornerRadius: 0.0)
-        let plain = Bitmap(image: UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: nil, scale: 1.0)!)
-        let patterned = Bitmap(image: UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: makeCircleGlyph(asymmetric: true), scale: 1.0)!)
+        let plain = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: nil, scale: 1.0)!)
+        let patterned = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: makeCircleGlyph(asymmetric: true), scale: 1.0)!)
         let item = geometry.patternItems()[0].frame
         let top = (Int(item.midX), Int(item.minY + item.height * 0.25))
         let bottom = (Int(item.midX), Int(item.minY + item.height * 0.75))
@@ -115,268 +103,78 @@ final class UniqueGiftBackgroundRendererTests: XCTestCase {
         XCTAssertEqual(patterned.pixel(bottom.0, bottom.1).r, plain.pixel(bottom.0, bottom.1).r)
     }
 
-    func testCacheEvictsTheLeastRecentlyUsed() {
-        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 100.0, height: 100.0), giftCenterY: 50.0, cornerRadius: 0.0)
-        let sample = UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: nil, scale: 1.0)!
-        let limit = sample.bytesPerRow * sample.height * 3
-        let cache = UniqueGiftBackgroundCache(byteLimit: limit)
-        func key(_ edge: UInt32) -> UniqueGiftBackgroundKey {
-            return UniqueGiftBackgroundKey(geometry: geometry, colors: UniqueGiftColors(centerRGB: 0x808080, edgeRGB: edge, patternRGB: 0), glyphId: nil, scale: 1.0)
+    func testGlyphsAccumulateLikeSourceOverAndStopAtTheGlyphEdge() {
+        let size = CGSize(width: 200.0, height: 200.0)
+        var geometry = UniqueGiftBackgroundGeometry.item(size: size, giftCenterY: 100.0, cornerRadius: 0.0, patternOnly: true)
+        geometry.patternIconScale = 2.0
+        let solid = UniqueGiftGlyphMask(width: 96, height: 96, alpha: [UInt8](repeating: 255, count: 96 * 96))!
+        let bitmap = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: solid, scale: 1.0)!)
+        let items = geometry.patternItems()
+        var overlaps = 0
+        for index in stride(from: 0, to: 200 * 200, by: 7) {
+            let (x, y) = (index % 200, index / 200)
+            let point = CGPoint(x: Double(x) + 0.5, y: Double(y) + 0.5)
+            let covering = items.filter { $0.frame.insetBy(dx: 1.0, dy: 1.0).contains(point) }
+            guard covering.count == items.filter({ $0.frame.insetBy(dx: -1.0, dy: -1.0).contains(point) }).count else { continue }
+            let mask = 1.0 - covering.reduce(1.0) { $0 * (1.0 - $1.alpha) }
+            let tint = 0.6 * max(0.0, 1.0 - hypot((point.x - 100.0) / 190.0, (point.y - 100.0) / 100.0))
+            XCTAssertLessThanOrEqual(abs(bitmap.pixel(x, y).a - Int((255.0 * mask * tint).rounded())), 2, "\(x) \(y)")
+            overlaps += covering.count > 1 ? 1 : 0
         }
-        XCTAssertNotNil(cache.image(for: key(1), glyph: nil))
-        XCTAssertNotNil(cache.image(for: key(2), glyph: nil))
-        XCTAssertNotNil(cache.image(for: key(3), glyph: nil))
-        XCTAssertNotNil(cache.cachedImage(for: key(1)))
-        XCTAssertNotNil(cache.image(for: key(4), glyph: nil))
-        XCTAssertNotNil(cache.cachedImage(for: key(1)))
-        XCTAssertNil(cache.cachedImage(for: key(2)))
-        XCTAssertNotNil(cache.cachedImage(for: key(3)))
-        XCTAssertLessThanOrEqual(cache.byteCount, limit)
+        XCTAssertGreaterThan(overlaps, 0)
     }
 
-    func testCacheDropsIdleEntries() {
-        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 40.0, height: 40.0), giftCenterY: 20.0, cornerRadius: 0.0)
-        let cache = UniqueGiftBackgroundCache(byteLimit: 1024 * 1024, idleTimeout: 60.0)
-        let old = UniqueGiftBackgroundKey(geometry: geometry, colors: UniqueGiftColors(centerRGB: 0x808080, edgeRGB: 1, patternRGB: 0), glyphId: nil, scale: 1.0)
-        let fresh = UniqueGiftBackgroundKey(geometry: geometry, colors: UniqueGiftColors(centerRGB: 0x808080, edgeRGB: 2, patternRGB: 0), glyphId: nil, scale: 1.0)
-        XCTAssertNotNil(cache.image(for: old, glyph: nil))
-        XCTAssertNotNil(cache.image(for: fresh, glyph: nil))
-        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 30.0)
-        XCTAssertNotNil(cache.cachedImage(for: old))
-        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 61.0)
-        XCTAssertNil(cache.cachedImage(for: old))
-        XCTAssertNil(cache.cachedImage(for: fresh))
-        XCTAssertEqual(cache.byteCount, 0)
-    }
-
-    func testCacheDropsUnusedEntriesEarlyButKeepsDisplayedOnes() {
-        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 40.0, height: 40.0), giftCenterY: 20.0, cornerRadius: 0.0)
-        let cache = UniqueGiftBackgroundCache(byteLimit: 1024 * 1024, idleTimeout: 300.0, unusedIdleTimeout: 60.0)
-        let shown = UniqueGiftBackgroundKey(geometry: geometry, colors: UniqueGiftColors(centerRGB: 0x808080, edgeRGB: 1, patternRGB: 0), glyphId: nil, scale: 1.0)
-        let hidden = UniqueGiftBackgroundKey(geometry: geometry, colors: UniqueGiftColors(centerRGB: 0x808080, edgeRGB: 2, patternRGB: 0), glyphId: nil, scale: 1.0)
-        func cached(_ key: UniqueGiftBackgroundKey) -> Bool {
-            return autoreleasepool { cache.cachedImage(for: key) != nil }
+    func testRoundedCornersCoverTheirArea() {
+        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 40.0, height: 40.0), giftCenterY: 20.0, cornerRadius: 20.0)
+        let bitmap = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: nil, scale: 2.0, placeholder: true)!)
+        let covered = (0 ..< 80 * 80).reduce(0) { $0 + bitmap.pixel($1 % 80, $1 / 80).a }
+        XCTAssertEqual(Double(covered) / 255.0, .pi * 1600.0, accuracy: 6.0)
+        for index in 0 ..< 80 * 80 {
+            let (x, y) = (index % 80, index / 80)
+            XCTAssertEqual(bitmap.pixel(x, y).a, bitmap.pixel(79 - x, 79 - y).a)
         }
-        final class Holder {
-            var image: CGImage?
-        }
-        let holder = Holder()
-        autoreleasepool {
-            holder.image = cache.image(for: shown, glyph: nil)
-            _ = cache.image(for: hidden, glyph: nil)
-        }
-        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 59.0)
-        XCTAssertTrue(cached(hidden))
-        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 61.0)
-        XCTAssertFalse(cached(hidden))
-        XCTAssertTrue(cached(shown))
-        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 299.0)
-        XCTAssertTrue(cached(shown))
-        holder.image = nil
-        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 61.0)
-        XCTAssertFalse(cached(shown))
-        XCTAssertEqual(cache.byteCount, 0)
     }
 
-    func testCacheKeepsAnEntryALocalVariableHolds() {
-        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 40.0, height: 40.0), giftCenterY: 20.0, cornerRadius: 0.0)
-        let cache = UniqueGiftBackgroundCache(byteLimit: 1024 * 1024, idleTimeout: 300.0, unusedIdleTimeout: 60.0)
-        let key = UniqueGiftBackgroundKey(geometry: geometry, colors: colors, glyphId: nil, scale: 1.0)
-        let held = autoreleasepool { cache.image(for: key, glyph: nil) }
-        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 61.0)
-        XCTAssertTrue(autoreleasepool { cache.cachedImage(for: key) != nil })
-        withExtendedLifetime(held) {}
-        cache.sweepIdleEntries(now: CFAbsoluteTimeGetCurrent() + 301.0)
-        XCTAssertTrue(autoreleasepool { cache.cachedImage(for: key) == nil })
-    }
-
-    func testSoleOwnerProbeMatchesACacheOnlyEntry() {
-        XCTAssertGreaterThan(UniqueGiftBackgroundCache.soleOwnerRetainCount, 0)
-        XCTAssertLessThan(UniqueGiftBackgroundCache.soleOwnerRetainCount, 4)
-    }
-
-    func testPatternedImageReplacesItsGlyphlessPlaceholder() {
-        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 60.0, height: 60.0), giftCenterY: 30.0, cornerRadius: 0.0)
-        let cache = UniqueGiftBackgroundCache(byteLimit: 1024 * 1024)
-        let placeholder = UniqueGiftBackgroundKey(geometry: geometry, colors: colors, glyphId: nil, scale: 1.0)
-        let full = UniqueGiftBackgroundKey(geometry: geometry, colors: colors, glyphId: 7, scale: 1.0)
-        let other = UniqueGiftBackgroundKey(geometry: geometry, colors: UniqueGiftColors(centerRGB: 0x808080, edgeRGB: 3, patternRGB: 0), glyphId: nil, scale: 1.0)
-        let placeholderImage = cache.image(for: placeholder, glyph: nil)!
-        XCTAssertNotNil(cache.image(for: other, glyph: nil))
-        let bytes = placeholderImage.bytesPerRow * placeholderImage.height
-        XCTAssertEqual(cache.byteCount, bytes * 2)
-        XCTAssertNotNil(cache.image(for: full, glyph: makeCircleGlyph()))
-        XCTAssertNil(cache.cachedImage(for: placeholder))
-        XCTAssertNotNil(cache.cachedImage(for: full))
-        XCTAssertNotNil(cache.cachedImage(for: other))
-        XCTAssertEqual(cache.byteCount, bytes * 2)
-    }
-
-    func testGrayGlyphMaskRendersTheSameAsTheTemplate() {
-        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 112.0, height: 133.0), giftCenterY: 44.0, cornerRadius: 10.0)
-        let template = makeCircleGlyph()
-        let glyph = UniqueGiftGlyph(image: template)!
-        XCTAssertEqual(glyph.mask.colorSpace?.model, .monochrome)
-        XCTAssertEqual(glyph.mask.alphaInfo, .none)
-        let fromTemplate = Bitmap(image: UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: template, scale: 2.0)!)
-        let fromMask = Bitmap(image: UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: glyph.mask, scale: 2.0)!)
-        XCTAssertEqual(fromTemplate.bytes, fromMask.bytes)
-    }
-
-    func testOverlappingGlyphsAccumulateLikeSourceOver() {
-        let template = makeCircleGlyph()
-        let mask = UniqueGiftBackgroundRenderer.makeGlyphMask(from: template)!
-        let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
-        context.setBlendMode(.screen)
-        for _ in 0 ..< 2 {
-            context.saveGState()
-            context.setAlpha(0.5)
-            context.draw(mask, in: CGRect(x: -48.0, y: -48.0, width: 96.0, height: 96.0))
-            context.restoreGState()
-        }
-        let value = context.data!.load(as: UInt8.self)
-        XCTAssertLessThanOrEqual(abs(Int(value) - 191), 1)
-    }
-
-    func testRendersIntoTheTargetColorSpace() {
-        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 60.0, height: 60.0), giftCenterY: 30.0, cornerRadius: 0.0)
-        let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
-        let image = UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: nil, scale: 1.0, colorSpace: displayP3)!
-        XCTAssertEqual(image.colorSpace?.name, CGColorSpace.displayP3)
-        let converted = Bitmap(image: image)
-        let reference = Bitmap(image: UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: nil, scale: 1.0)!)
-        for (x, y) in [(30, 30), (0, 0), (59, 59), (10, 45)] {
-            let a = converted.pixel(x, y)
-            assertColor(a, (reference.pixel(x, y).r, reference.pixel(x, y).g, reference.pixel(x, y).b), tolerance: 2)
-        }
-        let gray = CGColorSpaceCreateDeviceGray()
-        XCTAssertEqual(UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: nil, scale: 1.0, colorSpace: gray)!.colorSpace?.name, CGColorSpace.sRGB)
-    }
-
-    func testCacheKeysDifferByColorSpace() {
-        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 60.0, height: 60.0), giftCenterY: 30.0, cornerRadius: 0.0)
-        let srgb = UniqueGiftBackgroundKey(geometry: geometry, colors: colors, glyphId: 1, scale: 2.0)
-        let p3 = UniqueGiftBackgroundKey(geometry: geometry, colors: colors, glyphId: 1, scale: 2.0, colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!)
-        XCTAssertNotEqual(srgb, p3)
-        XCTAssertEqual(srgb, UniqueGiftBackgroundKey(geometry: geometry, colors: colors, glyphId: 1, scale: 2.0, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!))
-        XCTAssertEqual(srgb, UniqueGiftBackgroundKey(geometry: geometry, colors: colors, glyphId: 1, scale: 2.0, colorSpace: CGColorSpaceCreateDeviceGray()))
-    }
-}
-
-final class UniqueGiftCoreAnimationReferenceTests: XCTestCase {
-    let colors = UniqueGiftColors(centerRGB: 0x7cc06e, edgeRGB: 0x3f8a52, patternRGB: 0x1d4a26)
-
-    private func makeIOSLayerTree(geometry: UniqueGiftBackgroundGeometry, glyph: CGImage) -> CALayer {
-        let root = CALayer()
-        root.isGeometryFlipped = true
-        root.frame = CGRect(origin: .zero, size: geometry.size)
-        root.masksToBounds = true
-        root.backgroundColor = UniqueGiftBackgroundRenderer.color(colors.edge)
-
-        let gradient = CAGradientLayer()
-        gradient.type = .radial
-        let gradientFrame = geometry.gradientFrame
-        gradient.frame = gradientFrame
-        gradient.startPoint = CGPoint(x: 0.5, y: geometry.patternCenter.y / gradientFrame.height)
-        gradient.endPoint = CGPoint(x: 1.0, y: 1.0)
-        gradient.colors = [UniqueGiftBackgroundRenderer.color(colors.center), UniqueGiftBackgroundRenderer.color(colors.edge)]
-        root.addSublayer(gradient)
-
-        let tint = CAGradientLayer()
-        tint.type = .radial
-        tint.startPoint = CGPoint(x: 0.5, y: 0.5)
-        tint.endPoint = CGPoint(x: 1.0, y: 1.0)
-        tint.frame = geometry.patternTintFrame
-        tint.colors = [UniqueGiftBackgroundRenderer.color(colors.pattern, alpha: 0.6), UniqueGiftBackgroundRenderer.color(colors.pattern, alpha: 0.0)]
-        let mask = CALayer()
-        mask.frame = tint.bounds
-        for item in geometry.patternItems() {
-            let itemLayer = CALayer()
-            itemLayer.contents = glyph
-            itemLayer.frame = item.frame.offsetBy(dx: -tint.frame.minX, dy: -tint.frame.minY)
-            itemLayer.setValue(CGColor(gray: 0.0, alpha: 0.8), forKey: "contentsMultiplyColor")
-            mask.addSublayer(itemLayer)
-        }
-        tint.mask = mask
-        root.addSublayer(tint)
-        return root
-    }
-
-    private func renderWithCoreAnimation(_ layer: CALayer, size: CGSize, scale: CGFloat) throws -> Bitmap {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
-            throw XCTSkip("no Metal device")
-        }
-        let width = Int(size.width * scale)
-        let height = Int(size.height * scale)
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
-        descriptor.usage = [.renderTarget, .shaderRead]
-        descriptor.storageMode = .private
-        let texture = device.makeTexture(descriptor: descriptor)!
-        let top = CALayer()
-        top.frame = CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height))
-        top.isGeometryFlipped = true
-        layer.anchorPoint = .zero
-        layer.position = .zero
-        layer.transform = CATransform3DMakeScale(scale, scale, 1.0)
-        top.addSublayer(layer)
-        let renderer = CARenderer(mtlTexture: texture, options: [kCARendererMetalCommandQueue as String: queue, kCARendererColorSpace as String: UniqueGiftBackgroundRenderer.colorSpace])
-        renderer.layer = top
-        renderer.bounds = top.bounds
-        CATransaction.flush()
-        renderer.beginFrame(atTime: CACurrentMediaTime(), timeStamp: nil)
-        renderer.addUpdate(renderer.bounds)
-        renderer.render()
-        renderer.endFrame()
-        let bytesPerRow = width * 4
-        let stagingDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
-        stagingDescriptor.storageMode = .managed
-        let staging = device.makeTexture(descriptor: stagingDescriptor)!
-        let commandBuffer = queue.makeCommandBuffer()!
-        let blit = commandBuffer.makeBlitCommandEncoder()!
-        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0), sourceSize: MTLSize(width: width, height: height, depth: 1), to: staging, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
-        blit.synchronize(resource: staging)
-        blit.endEncoding()
-        commandBuffer.commit()
-        commandBuffer.waitUntilCompleted()
-        renderer.layer = nil
-        var bgra = [UInt8](repeating: 0, count: bytesPerRow * height)
-        staging.getBytes(&bgra, bytesPerRow: bytesPerRow, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
-        var rgba = [UInt8](repeating: 0, count: bgra.count)
-        for index in stride(from: 0, to: bgra.count, by: 4) {
-            rgba[index] = bgra[index + 2]
-            rgba[index + 1] = bgra[index + 1]
-            rgba[index + 2] = bgra[index]
-            rgba[index + 3] = bgra[index + 3]
-        }
-        return Bitmap(width: width, height: height, bytes: rgba)
-    }
-
-    private func compare(geometry: UniqueGiftBackgroundGeometry, scale: CGFloat, name: String) throws {
-        let glyph = makeCircleGlyph()
-        let reference = try renderWithCoreAnimation(makeIOSLayerTree(geometry: geometry, glyph: glyph), size: geometry.size, scale: scale)
-        let ours = Bitmap(image: UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: glyph, scale: scale)!)
-        XCTAssertEqual(ours.width, reference.width)
-        XCTAssertEqual(ours.height, reference.height)
-        var total = 0
-        var over4 = 0
-        for index in 0 ..< min(ours.bytes.count, reference.bytes.count) where index % 4 != 3 {
-            let difference = abs(Int(ours.bytes[index]) - Int(reference.bytes[index]))
-            total += difference
-            if difference > 4 {
-                over4 += 1
+    func testFractionalSizesKeepFaintEdgesInsideTheImage() {
+        for scale in [1.0, 1.5, 2.0] as [CGFloat] {
+            let size = CGSize(width: 100.3, height: 77.7)
+            let pixels = UniqueGiftBackgroundRenderer.render(geometry: .item(size: size, giftCenterY: 40.0, cornerRadius: 9.4), colors: colors, glyph: makeCircleGlyph(), scale: scale)!
+            XCTAssertEqual([pixels.width, pixels.height], [Int((size.width * scale).rounded(.up)), Int((size.height * scale).rounded(.up))])
+            XCTAssertEqual(pixels.bytesPerRow % 64, 0)
+            let bitmap = Bitmap(pixels)
+            XCTAssertEqual(bitmap.pixel(bitmap.width / 2, 0).a, 255)
+            XCTAssertLessThan(bitmap.pixel(bitmap.width / 2, bitmap.height - 1).a, 255)
+            for index in stride(from: 0, to: bitmap.bytes.count, by: 4) {
+                XCTAssertLessThanOrEqual(bitmap.bytes[index ..< index + 3].max()!, bitmap.bytes[index + 3])
             }
         }
-        let mean = Double(total) / Double(ours.bytes.count / 4 * 3)
-        XCTAssertLessThanOrEqual(mean, 1.0, name)
-        XCTAssertLessThanOrEqual(Double(over4) / Double(ours.bytes.count / 4 * 3), 0.02 / Double(scale), name)
     }
 
-    func testRendererMatchesTheIOSLayerTree() throws {
-        for scale in [1.0, 2.0] as [CGFloat] {
-            try compare(geometry: .item(size: CGSize(width: 110.0, height: 154.0), giftCenterY: 60.0, cornerRadius: 0.0), scale: scale, name: "option cell 110x154")
-            try compare(geometry: .item(size: CGSize(width: 114.0, height: 114.0), giftCenterY: 57.0, cornerRadius: 0.0), scale: scale, name: "profile cell 114x114")
-            try compare(geometry: .header(size: CGSize(width: 390.0, height: 240.0)), scale: scale, name: "header 390x240")
-            try compare(geometry: .item(size: CGSize(width: 60.0, height: 60.0), giftCenterY: 30.0, cornerRadius: 0.0), scale: scale, name: "tile 60x60")
+    func testDegenerateInputs() {
+        XCTAssertNil(UniqueGiftBackgroundRenderer.render(geometry: .item(size: .zero, giftCenterY: 0.0, cornerRadius: 0.0), colors: colors, glyph: nil, scale: 2.0))
+        let sliver = UniqueGiftBackgroundRenderer.render(geometry: .item(size: CGSize(width: 0.4, height: 0.4), giftCenterY: 0.2, cornerRadius: 8.0), colors: colors, glyph: makeCircleGlyph(), scale: 1.0)
+        XCTAssertEqual(sliver?.width, 1)
+        let tiny = UniqueGiftGlyphMask(width: 1, height: 1, alpha: [255])
+        XCTAssertNotNil(UniqueGiftBackgroundRenderer.render(geometry: .profile(size: CGSize(width: 300.0, height: 40.0), avatarCenter: CGPoint(x: 150.0, y: -30.0), avatarSize: 90.0, defaultHeight: 260.0, gradientCenter: CGPoint(x: 0.5, y: 0.5)), colors: colors, glyph: tiny, scale: 2.0))
+    }
+
+    func testColorsAreConvertedBeforeBlending() {
+        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 60.0, height: 60.0), giftCenterY: 30.0, cornerRadius: 0.0)
+        let plain = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: nil, scale: 1.0)!)
+        let swapped = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: nil, scale: 1.0, convert: { SIMD3($0.z, $0.x, $0.y) })!)
+        for (x, y) in [(30, 30), (0, 0), (59, 59), (10, 45)] {
+            let (a, b) = (plain.pixel(x, y), swapped.pixel(x, y))
+            XCTAssertTrue(b == (a.b, a.r, a.g, a.a))
         }
+    }
+
+    func testGlyphMaskReadsAlphaAndMakesAWhiteImage() {
+        XCTAssertNil(UniqueGiftGlyphMask(width: 2, height: 2, alpha: [1, 2, 3]))
+        XCTAssertNil(UniqueGiftGlyphMask(width: 0, height: 0, alpha: []))
+        XCTAssertNil(UniqueGiftGlyphMask(width: 2, height: 1, premultipliedRGBA: Data([1, 2, 3, 4])))
+        let bytes = Data([9, 9, 1, 2, 3, 4, 5, 6, 7, 200]).dropFirst(2)
+        let mask = UniqueGiftGlyphMask(width: 1, height: 2, premultipliedRGBA: bytes)!
+        XCTAssertEqual(mask.alpha, [4, 200])
+        XCTAssertEqual(Bitmap(mask.whitePixels).bytes, [4, 4, 4, 4, 200, 200, 200, 200])
     }
 }

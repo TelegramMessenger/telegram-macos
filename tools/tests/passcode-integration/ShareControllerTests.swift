@@ -77,7 +77,7 @@ private enum System {
     static func updateScaleFactor(_ value: CGFloat) {}
 }
 private enum NSScreen { static let main: NSScreen? = nil; var backingScaleFactor: CGFloat { 1 } }
-private enum ImageDecodeClient { static func install(bundle: Bundle) {} }
+private enum ImageDecodeClient { static let shared = Self.self; static func prewarm() {} }
 private struct LottieRenderPool {
     static let shared: LottieRenderPool? = nil
     static func install(log: @escaping (String) -> Void) -> LottieRenderPool { LottieRenderPool() }

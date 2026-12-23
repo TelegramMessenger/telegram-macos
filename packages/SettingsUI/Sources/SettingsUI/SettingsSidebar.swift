@@ -38,7 +38,7 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
     let root = screen.hostObject("settings.sidebar") { SettingsRootLoom(context: context, data: data) }
     root.attach(screen)
     screen.barHeight = 0
-    screen.insets = NSEdgeInsets()
+    screen.insets = .init()
     screen.hostedEscape = { context.layout == .minimisize ? .invoked : root.handleEscape() }
     screen.onEvent = { [weak screen] event, args in
         guard let screen else { return }
@@ -63,7 +63,7 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
             screen.window?.removeAllHandlers(for: screen)
             root.viewWillDisappear()
         case "focus": _ = root.focusSearch(animated: true, text: args.first?.asString)
-        case "scroll": screen.handle("scrollUp", [.int(Platform.current.input.nativeEvent?.clickCount ?? 0), .bool(context.isSupport)], directInput: true)
+        case "scroll": screen.handle("scrollUp", [.int(Platform.current.input.currentEvent?.clickCount ?? 0), .bool(context.isSupport)], directInput: true)
         default: break
         }
     }
@@ -80,7 +80,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private let searchKeyboard = SettingsSearchKeyboard()
     private let sidebarDisposable = MetaDisposable()
     private var folders: Value = .null
-    private var backingObservation: PlatformObservation?
+    private lazy var backing = PlatformWindowWatch([.scale]) { [weak self] _ in self?.updateBackingScale() }
     private var headerVideo: TelegramMediaImage.VideoRepresentation?
     private var statusEffectSeq = 0
     private var statusEffectUpdate: ((Value) -> Void)?
@@ -145,7 +145,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
     }
     func attach(_ screen: LoomScreenController) {
-        screen.images = images
+        screen.images = images.source
         screen.layers = { [weak self] element in
             self?.videoLayer(element) ?? self?.statusLayer(element)
         }
@@ -242,7 +242,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     func viewDidAppear() {
         updateBackingScale()
-        observeBackingProperties()
+        backing.watch(loomView?.hostWindow)
     }
 
     func viewWillDisappear() {
@@ -261,7 +261,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     func updateSearchKeyboard() {
-        guard let window = loomView?.window as? Window, let field = searchField, field.isResponder else {
+        guard let window = loomView?.hostWindow as? Window, let field = searchField, field.isResponder else {
             searchKeyboard.deactivate()
             return
         }
@@ -275,15 +275,9 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         screen?.set("backingScale", .double(Double(loomView?.backingScaleFactor ?? System.backingScale)))
     }
 
-    private func observeBackingProperties() {
-        backingObservation?.cancel()
-        backingObservation = loomView?.window.map { Platform.current.application.observeWindow($0, [.scale]) { [weak self] _ in self?.updateBackingScale() } }
-    }
-
     deinit {
         sidebarDisposable.dispose()
         peerPhotosDisposable.dispose()
-        backingObservation?.cancel()
         if isSearching {
             Analytics.shared.screens.hideStandalone(owner: self)
         }
@@ -348,14 +342,13 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
         record["nanotons"] = source.ton.map { .int(Int($0.value)) }
         record["hasTonTransactions"] = .bool(source.hasTonTransactions)
-        var botIcons: [String: CGImage] = [:]
+        var botIcons: [String: LoomPixelImage] = [:]
         var liveAccounts: Set<Int64> = []
         record["accounts"] = .list((picker.support ? [] : picker.accounts).map { info in
             let id = info.account.id
-            let premium = Value.bool(info.peer.isPremium)
-            guard picker.canManage(id) else { return ["id": .string(String(id.int64)), "premium": premium] }
+            guard picker.canManage(id) else { return ["id": .string(String(id.int64)), "premium": .bool(info.peer.isPremium)] }
             liveAccounts.insert(id.int64)
-            return accountRecord(info, premium: premium)
+            return accountRecord(info)
         })
         let bots = source.attachedBots.map { attach in
             let bot = attach.bot
@@ -418,51 +411,51 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
     }
 
-    private func headerRecord(_ peer: TelegramUser) -> Value {
-        let account = context.account.id.int64
-        images.avatars(for: context.account).update([peer])
-        return .record([
-            "user": .record(LoomPeerRecord.user(peer)),
-            "emojiStatus": .bool(peer.emojiStatus != nil),
-            "avatar": .string(SettingsRootImages.avatarName(account: account, peerId: peer.id)),
-            "video": .string(headerVideo?.resource.id.stringRepresentation ?? ""),
-            "premium": .bool(peer.isPremium), "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
-            "emojiStatusId": peer.emojiStatus.map { .string(String($0.fileId)) } ?? .null, "emojiStatusExpiry": peer.emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null,
-            "statusKey": .string("\(account):\(peer.id.toInt64())"),
-            "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, true, left: false)?.width ?? 0)),
-            "story": storyRecord(),
-            "username": peer.username.map(Value.string) ?? .null,
-        ])
-    }
-
-    private func accountRecord(_ info: AccountWithInfo, premium: Value) -> Value {
-        let id = info.account.id.int64
-        let peer = info.peer
-        images.avatars(for: info.account).update([peer])
-        if unreadDisposables[id] == nil {
-            unreadDisposables[id] = (AppActions.perform(.settingsAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
-                self?.setUnreadCount(count, account: id)
-            })
-        }
+    private func peerFields(_ peer: Peer, account: Account, big: Bool) -> [String: Value] {
+        let id = account.id.int64
+        images.avatars(for: account).update([peer])
+        let status = peer.emojiStatus
         var fields: [String: Value] = [
-            "id": .string(String(id)),
-            "premium": premium,
             "avatar": .string(SettingsRootImages.avatarName(account: id, peerId: peer.id)),
-            "testing": .bool(info.account.testingEnvironment),
-            "scam": .bool(peer.isScam),
-            "fake": .bool(peer.isFake),
-            "verified": .bool(peer.isVerified),
-            "verificationIcon": .bool(peer.verificationIconFileId != nil),
-            "emojiStatusId": peer.emojiStatus.map { .string(String($0.fileId)) } ?? .null, "emojiStatusExpiry": peer.emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null,
+            "premium": .bool(peer.isPremium), "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
+            "emojiStatusId": status.map { .string(String($0.fileId)) } ?? .null,
+            "emojiStatusExpiry": status?.expirationDate.map { .int(Int($0)) } ?? .null,
             "statusKey": .string("\(id):\(peer.id.toInt64())"),
-            "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 0)),
-            "unread": .int(Int(unreadCounts[id] ?? 0)),
+            "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, big, left: false)?.width ?? 0)),
         ]
+        if case let .starGift(giftId, _, _, _, _, innerColor, _, _, _)? = status?.content {
+            fields["emojiStatusGiftId"] = .string(String(giftId))
+            fields["emojiStatusGiftColor"] = .int(Int(innerColor))
+        }
         if let user = peer as? TelegramUser {
             fields["user"] = .record(LoomPeerRecord.user(user))
         } else {
             fields["title"] = .string(peer.compactDisplayTitle)
         }
+        return fields
+    }
+
+    private func headerRecord(_ peer: TelegramUser) -> Value {
+        var fields = peerFields(peer, account: context.account, big: true)
+        fields["emojiStatus"] = .bool(peer.emojiStatus != nil)
+        fields["video"] = .string(headerVideo?.resource.id.stringRepresentation ?? "")
+        fields["story"] = storyRecord()
+        fields["username"] = peer.username.map(Value.string) ?? .null
+        return .record(fields)
+    }
+
+    private func accountRecord(_ info: AccountWithInfo) -> Value {
+        let id = info.account.id.int64
+        var fields = peerFields(info.peer, account: info.account, big: false)
+        if unreadDisposables[id] == nil {
+            unreadDisposables[id] = (AppActions.perform(.settingsAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
+                self?.setUnreadCount(count, account: id)
+            })
+        }
+        fields["id"] = .string(String(id))
+        fields["testing"] = .bool(info.account.testingEnvironment)
+        fields["verificationIcon"] = .bool(info.peer.verificationIconFileId != nil)
+        fields["unread"] = .int(Int(unreadCounts[id] ?? 0))
         return .record(fields)
     }
 
@@ -528,11 +521,11 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {}
 
     private func playStatusEffect() {
-        guard let view = loomView, view.window != nil, let header = view.element(id: "info"),
+        guard let view = loomView, view.hostWindow != nil, let header = view.element(id: "info"),
               view.rect(of: header).intersects(view.bounds),
               let status = context.reactions.interactiveStatus, let fileId = status.fileId else { return }
         statusEffectSeq += 1
-        let rect = status.rect.map { view.convert($0, from: nil) }
+        let rect = status.rect.map { view.rect($0, fromHost: nil) }
         statusEffectUpdate?(.record([
             "seq": .int(statusEffectSeq),
             "fileId": .string(String(fileId)),
@@ -581,21 +574,19 @@ private enum SettingsStatusFlight {
         guard let list = value.asList, list.count == 4 else { return .null }
         let numbers = list.compactMap { $0.asDouble }
         guard numbers.count == 4 else { return .null }
-        let rect = overlay.convert(CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), from: source)
+        let rect = overlay.rect(CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), fromHost: source)
         return .list([.double(Double(rect.minX)), .double(Double(rect.minY)), .double(Double(rect.width)), .double(Double(rect.height))])
     }
 }
 
-final class SettingsRootImages: LoomImageSource {
+final class SettingsRootImages {
     private static let prefix = "settingsRoot:"
     private static let avatarPrefix = "settingsRoot:avatar:"
     private let fallback: LoomImageSource?
-    private var botIcons: [String: CGImage] = [:]
+    private var botIcons: [String: LoomPixelImage] = [:]
     private var avatars: [Int64: any LoomPeerAvatarSource] = [:]
 
-    init(fallback: LoomImageSource?) {
-        self.fallback = fallback
-    }
+    init(fallback: LoomImageSource?) { self.fallback = fallback }
 
     static func avatarName(account: Int64, peerId: PeerId) -> String {
         avatarPrefix + "\(account):" + LoomPeerAvatars.name(peerId)
@@ -609,36 +600,15 @@ final class SettingsRootImages: LoomImageSource {
         return created
     }
 
-    func setBotIcons(_ icons: [String: CGImage]) {
-        botIcons = icons
+    func setBotIcons(_ icons: [String: LoomPixelImage]) { botIcons = icons }
+
+    lazy var source = LoomChainedImageSource(.prefix(Self.prefix), fallback: fallback, localSize: { [weak self] name, scale in
+        name.hasPrefix(Self.avatarPrefix) ? nil : self?.hosted(name)?.pointSize(scale: max(1, scale))
+    }) { [weak self] name, size, scale, _, update in
+        self?.loadImage(name, size: size, scale: scale, update: update)
     }
 
-    func handles(_ name: String) -> Bool {
-        name.hasPrefix(SettingsRootImages.prefix) || fallback?.handles(name) == true
-    }
-
-    func appliesTransforms(_ name: String) -> Bool {
-        !name.hasPrefix(SettingsRootImages.prefix) && fallback?.appliesTransforms(name) == true
-    }
-
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
-        fallback?.inlineMedia(id, size: size, tint: tint)
-    }
-
-    func imageSize(_ name: String, scale: CGFloat) -> CGSize? {
-        if name.hasPrefix(SettingsRootImages.avatarPrefix) { return nil }
-        guard name.hasPrefix(SettingsRootImages.prefix) else { return fallback?.imageSize(name, scale: scale) }
-        guard let image = hosted(name) else { return nil }
-        let factor = max(1, scale)
-        return CGSize(width: CGFloat(image.width) / factor, height: CGFloat(image.height) / factor)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard !name.hasPrefix(SettingsRootImages.prefix), let fallback else { return loadImage(name, size: size, scale: scale, update: update) }
-        return fallback.appliesTransforms(name) ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update) : fallback.loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(SettingsRootImages.avatarPrefix) {
             let rest = name.dropFirst(SettingsRootImages.avatarPrefix.count)
             guard let colon = rest.firstIndex(of: ":"), let account = Int64(rest[rest.startIndex..<colon]), let avatars = avatars[account] else {
@@ -647,13 +617,13 @@ final class SettingsRootImages: LoomImageSource {
             }
             return avatars.loadImage(String(rest[rest.index(after: colon)...]), size: size, scale: scale, update: update)
         }
-        guard name.hasPrefix(SettingsRootImages.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
         update(hosted(name), false)
         return nil
     }
 
-    private func hosted(_ name: String) -> CGImage? {
-        let parts = name.split(separator: ":", maxSplits: 2).map(String.init)
-        return parts.count == 3 ? botIcons[parts[2]] : nil
+    private func hosted(_ name: String) -> LoomPixelImage? {
+        guard name.hasPrefix(Self.prefix) else { return nil }
+        let parts = name.split(separator: ":", maxSplits: 2)
+        return parts.count == 3 ? botIcons[String(parts[2])] : nil
     }
 }

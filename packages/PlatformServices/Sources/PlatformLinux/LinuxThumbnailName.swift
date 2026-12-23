@@ -14,7 +14,7 @@ enum LinuxThumbnailName {
         var state: [UInt32] = [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476]
         for start in stride(from: 0, to: message.count, by: 64) {
             let words = (0..<16).map { word in
-                (0..<4).reduce(UInt32(0)) { $0 | UInt32(message[start + word * 4 + $1]) << UInt32($1 * 8) }
+                message[(start + word * 4)..<(start + word * 4 + 4)].reversed().reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
             }
             var (a, b, c, d) = (state[0], state[1], state[2], state[3])
             for step in 0..<64 {

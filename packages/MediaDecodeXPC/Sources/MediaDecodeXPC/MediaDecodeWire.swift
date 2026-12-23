@@ -2,6 +2,9 @@ import Foundation
 import MediaDecodeValidation
 
 public enum MediaDecodeWire {
+    public static func word(_ value: Double) -> Int64 { Int64(bitPattern: value.bitPattern) }
+    static func double(_ word: Int64) -> Double { Double(bitPattern: UInt64(bitPattern: word)) }
+
     public static func encode(_ values: [Int64]) -> Data {
         var bytes = [UInt8](repeating: 0, count: values.count * 8)
         for (index, value) in values.enumerated() {

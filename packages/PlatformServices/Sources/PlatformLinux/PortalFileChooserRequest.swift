@@ -51,15 +51,14 @@ public struct PortalFileChooserRequest: Equatable {
     }
 
     public init(save request: PlatformSavePanelRequest, host: PlatformPanelHost, token: String) {
+        let request = request.withoutBidiControls
         var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt)
         let extensions = Self.literalExtensions(request.allowedFileExtensions)
         if let candidate = Self.fileName(request.nameFieldStringValue, extensions: extensions),
            let name = PlatformSavePanelRequest.ComponentLimit.linux.suggestion(candidate, extensions: extensions?.map(\.suffix) ?? []) {
             options["current_name"] = .string(name)
         }
-        if let filter = Self.filter(extensions: extensions, contentTypes: nil) {
-            options["filters"] = .filters([filter])
-        }
+        options["filters"] = Self.filter(extensions: extensions, contentTypes: nil).map { .filters([$0]) }
         self.init(method: .save, host: host, title: request.message, options: options)
     }
 
@@ -136,14 +135,12 @@ public struct PortalFileChooserRequest: Equatable {
 
     private static func fileName(_ name: String, extensions: [LiteralExtension]?) -> String? {
         guard !name.isEmpty else { return nil }
-        var cleaned = ""
-        cleaned.unicodeScalars.reserveCapacity(name.unicodeScalars.count)
-        for scalar in name.unicodeScalars {
-            cleaned.unicodeScalars.append(scalar == "/" || scalar.value == 0 || PlatformDownloadName.isBidiControl(scalar) ? "_" : scalar)
+        let name = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "\0", with: "_")
+        guard let extensions = extensions, let first = extensions.first?.suffix else { return name }
+        let matches = extensions.contains { item in
+            let ending = name.unicodeScalars.suffix(item.suffix.unicodeScalars.count + 1)
+            return ("*" + anyCase(String(ending))).utf8.elementsEqual(item.glob.utf8)
         }
-        guard let extensions = extensions, let first = extensions.first?.suffix else { return cleaned }
-        let lowercasedName = cleaned.lowercased()
-        let matches = extensions.contains { lowercasedName.hasSuffix("." + $0.suffix.lowercased()) }
-        return matches ? cleaned : cleaned + "." + first
+        return matches ? name : name + "." + first
     }
 }

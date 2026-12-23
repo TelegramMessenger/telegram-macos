@@ -112,44 +112,6 @@ struct MTMathListBuilder {
         }
     }
 
-    // Peek at next command without consuming it (for \not lookahead)
-    mutating func peekNextCommand() -> String {
-        let savedIndex = currentCharIndex
-        skipSpaces()
-
-        guard hasCharacters else {
-            currentCharIndex = savedIndex
-            return ""
-        }
-
-        let char = getNextCharacter()
-        let command: String
-
-        if char == "\\" {
-            command = readCommand()
-        } else {
-            command = ""
-        }
-
-        // Restore position
-        currentCharIndex = savedIndex
-        return command
-    }
-
-    // Consume the next command (after peeking)
-    mutating func consumeNextCommand() {
-        skipSpaces()
-
-        guard hasCharacters else { return }
-
-        let char = getNextCharacter()
-        if char == "\\" {
-            _ = readCommand()
-        }
-    }
-
-
-    
     mutating func expectCharacter(_ ch: Character) -> Bool {
         MTAssertNotSpace(ch)
         self.skipSpaces()
@@ -173,16 +135,11 @@ struct MTMathListBuilder {
         "equiv": "\u{2262}",    // ≢ Not equivalent
         "subset": "\u{2284}",   // ⊄ Not subset
         "in": "\u{2209}",       // ∉ Not element of
-
-        // Additional standard negations
-        "sim": "\u{2241}",      // ≁ Not similar
         "approx": "\u{2249}",   // ≉ Not approximately equal
-        "cong": "\u{2247}",     // ≇ Not congruent
-        "parallel": "\u{2226}", // ∦ Not parallel
-        "subseteq": "\u{2288}", // ⊈ Not subset or equal
         "supset": "\u{2285}",   // ⊅ Not superset
-        "supseteq": "\u{2289}", // ⊉ Not superset or equal
         "=": "\u{2260}",        // ≠ Not equal (alternative to \neq)
+        "<": "\u{226E}",
+        ">": "\u{226F}",
     ]
 
     /// Delimiter sizing commands with their size multipliers (relative to font size).
@@ -401,7 +358,6 @@ struct MTMathListBuilder {
             } else if char == "}" {
                 // \ means a command
                 assert(!oneCharOnly, "This should have been handled before")
-                assert(stop == nil, "This should have been handled before")
                 // Special case: } terminates implicit table (envName == nil) created by \\
                 // This happens when \\ is used inside braces: \substack{a \\ b}
                 if self.currentEnv != nil && self.currentEnv!.envName == nil {
@@ -415,6 +371,9 @@ struct MTMathListBuilder {
                 return nil
             } else if char == "\\" {
                 let command = readCommand()
+                if command == "\\" {
+                    _ = self.readOption("[-+]?[0-9.]+ *[a-z]{2}")
+                }
                 let done = stopCommand(command, list:list, stopChar:stop)
                 if done != nil {
                     return done
@@ -425,10 +384,15 @@ struct MTMathListBuilder {
                     continue
                 }
                 
-                if let fontStyle = MTMathAtomFactory.fontStyleWithName(command) {
+                let isColor = command == "color" || command == "textcolor" || command == "colorbox"
+                if isColor && self.readColor() == nil {
+                    return nil
+                }
+                if let fontStyle = isColor ? currentFontStyle : MTMathAtomFactory.fontStyleWithName(command) {
+                    self.skipWhitespace()
                     let oldSpacesAllowed = spacesAllowed
                     // Text has special consideration where it allows spaces without escaping.
-                    spacesAllowed = command == "text"
+                    spacesAllowed = isColor ? spacesAllowed : command.hasPrefix("text")
                     let oldFontStyle = currentFontStyle
                     currentFontStyle = fontStyle
                     if let sublist = self.buildInternal(true) {
@@ -466,16 +430,16 @@ struct MTMathListBuilder {
                         return nil
                     }
                 }
-            } else if spacesAllowed && char == " " {
+            } else if char == "~" || (spacesAllowed && char.isWhitespace) {
                 // If spaces are allowed then spaces do not need escaping with a \ before being used.
                 atom = MTMathAtomFactory.atom(forLatexSymbol: " ")
             } else {
-                atom = MTMathAtomFactory.atom(forCharacter: char)
+                let isTextMark = spacesAllowed && char.isASCII && (char.isPunctuation || char.isSymbol)
+                atom = isTextMark ? nil : MTMathAtomFactory.atom(forCharacter: char)
                 if atom == nil {
                     // Not a recognized character in standard math mode
-                    // In text mode (spacesAllowed && roman style), accept any Unicode character for fallback font support
                     // This enables Chinese, Japanese, Korean, emoji, etc. in \text{} commands
-                    if spacesAllowed && currentFontStyle == .roman {
+                    if spacesAllowed {
                         atom = MTMathAtom(type: .ordinary, value: String(char))
                     } else {
                         // In math mode or non-text commands, skip unrecognized characters
@@ -646,7 +610,7 @@ struct MTMathListBuilder {
             var operatorName = ""
             if let atoms = content?.atoms {
                 for atom in atoms {
-                    operatorName += atom.nucleus
+                    operatorName += (atom as? MTMathSpace).map { $0.space > 0 ? " " : "" } ?? atom.nucleus
                 }
             }
 
@@ -660,19 +624,13 @@ struct MTMathListBuilder {
         } else if command == "sqrt" {
             // A sqrt command with one argument
             let rad = MTRadical()
-            guard self.hasCharacters else {
-                rad.radicand = self.buildInternal(true)
-                return rad
-            }
-            let ch = self.getNextCharacter()
-            if (ch == "[") {
+            self.skipWhitespace()
+            if self.hasCharacters && string[currentCharIndex] == "[" {
                 // special handling for sqrt[degree]{radicand}
+                _ = self.getNextCharacter()
                 rad.degree = self.buildInternal(false, stopChar:"]")
-                rad.radicand = self.buildInternal(true)
-            } else {
-                self.unlookCharacter()
-                rad.radicand = self.buildInternal(true)
             }
+            rad.radicand = self.buildInternal(true)
             return rad;
         } else if command == "left" {
             // Save the current inner while a new one gets built.
@@ -710,42 +668,12 @@ struct MTMathListBuilder {
             }
             return self.buildTable(env: nil, firstList: nil, isRow: false)
         } else if command == "begin" {
-            let env = self.readEnvironment()
-            if env == nil {
-                return nil;
+            guard let env = self.readEnvironment() else {
+                return nil
             }
-            let table = self.buildTable(env: env, firstList:nil, isRow:false)
-            return table
-        } else if command == "color" {
-            // A color command has 2 arguments
-            let mathColor = MTMathColor()
-            let color = self.readColor()
-            if color == nil {
-                return nil;
-            }
-            mathColor.colorString = color!
-            mathColor.innerList = self.buildInternal(true)
-            return mathColor
-        } else if command == "textcolor" {
-            // A textcolor command has 2 arguments
-            let mathColor = MTMathTextColor()
-            let color = self.readColor()
-            if color == nil {
-                return nil;
-            }
-            mathColor.colorString = color!
-            mathColor.innerList = self.buildInternal(true)
-            return mathColor
-        } else if command == "colorbox" {
-            // A color command has 2 arguments
-            let mathColorbox = MTMathColorbox()
-            let color = self.readColor()
-            if color == nil {
-                return nil;
-            }
-            mathColorbox.colorString = color!
-            mathColorbox.innerList = self.buildInternal(true)
-            return mathColorbox
+            let column = env.hasSuffix("matrix*") ? self.readOption("[lcr]") : nil
+            let alignments: [String: MTColumnAlignment] = ["l": .left, "c": .center, "r": .right]
+            return self.buildTable(env: env, alignment: column.flatMap { alignments[$0] }, firstList: nil, isRow: false)
         } else if command == "pmod" {
             // A pmod command has 1 argument - creates (mod n)
             let inner = MTInner()
@@ -771,17 +699,20 @@ struct MTMathListBuilder {
             inner.innerList = innerList
             return inner
         } else if command == "not" {
-            // Handle \not command with lookahead for comprehensive negation support
-            let nextCommand = self.peekNextCommand()
-
-            if let negatedUnicode = Self.notCombinations[nextCommand] {
-                self.consumeNextCommand() // Remove base symbol from stream
-                return MTMathAtom(type: .relation, value: negatedUnicode)
-            } else {
-                let errorMessage = "Unsupported \\not\\\(nextCommand) combination"
-                self.setError(.invalidCommand, message: errorMessage)
-                return nil
+            self.skipSpaces()
+            var relation = self.hasCharacters ? String(self.getNextCharacter()) : ""
+            if relation == "\\" {
+                relation = self.readCommand()
             }
+            if let negatedUnicode = Self.notCombinations[relation] {
+                return MTMathAtom(type: .relation, value: negatedUnicode)
+            }
+            if MTMathAtomFactory.atom(forLatexSymbol: relation) != nil,
+               let negated = MTMathAtomFactory.atom(forLatexSymbol: "n" + (MTMathAtomFactory.aliases[relation] ?? relation)) {
+                return negated
+            }
+            self.setError(.invalidCommand, message: "Unsupported \\not combination: \(relation)")
+            return nil
         } else if let sizeMultiplier = Self.delimiterSizeCommands[command] {
             // Handle \big, \Big, \bigg, \Bigg and their variants
             let delim = self.readDelimiter()
@@ -873,6 +804,21 @@ struct MTMathListBuilder {
         }
     }
     
+    mutating func skipWhitespace() {
+        while self.hasCharacters && string[currentCharIndex].isWhitespace {
+            currentCharIndex = string.index(after: currentCharIndex)
+        }
+    }
+
+    mutating func readOption(_ pattern: String) -> String? {
+        guard string[currentCharIndex...].hasPrefix("["),
+              let range = string.range(of: "\\[ *" + pattern + " *\\]", options: [.regularExpression, .anchored],
+                                       range: currentCharIndex..<string.endIndex),
+              range.lowerBound == currentCharIndex, !range.isEmpty else { return nil }
+        currentCharIndex = range.upperBound
+        return string[range].trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
+    }
+
     static var fractionCommands: [String:[Character]] {
         [
             "over": [],
@@ -987,7 +933,7 @@ struct MTMathListBuilder {
         }
 
         self.skipSpaces()
-        let env = self.readString()
+        let env = self.readString() + (self.readStar() ? "*" : "")
 
         if !self.expectCharacter("}") {
             // We didn"t find an closing brace, so invalid format.
@@ -1179,21 +1125,19 @@ struct MTMathListBuilder {
                 self.unlookCharacter()
             }
         }
-        return self.readString()
+        let name = self.readString()
+        return name == "operatorname" && self.readStar() ? "operatorname*" : name
     }
-    
+
+    mutating func readStar() -> Bool {
+        guard self.hasCharacters && string[currentCharIndex] == "*" else { return false }
+        currentCharIndex = string.index(after: currentCharIndex)
+        return true
+    }
+
     mutating func readString() -> String {
-        // a string of all upper and lower case characters (and asterisks for starred environments)
-        var output = ""
-        while self.hasCharacters {
-            let char = self.getNextCharacter()
-            if char.isLowercase || char.isUppercase || char == "*" {
-                output.append(char)
-            } else {
-                self.unlookCharacter()
-                break
-            }
-        }
-        return output
+        let name = string[currentCharIndex...].prefix { $0.isASCII && $0.isLetter }
+        currentCharIndex = name.endIndex
+        return String(name)
     }
 }

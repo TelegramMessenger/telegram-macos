@@ -10,8 +10,7 @@ import TelegramUtils
 import LoomCore
 import LoomUI
 
-final class StoryInputReactionLayer: LoomHostedLayer {
-    let layer = CALayer()
+final class StoryInputReactionLayer: LoomHostedArtwork {
     let reaction: MessageReaction.Reaction
     let serial: Int
     let appear: Bool
@@ -23,6 +22,7 @@ final class StoryInputReactionLayer: LoomHostedLayer {
         self.serial = serial
         self.appear = appear
         self.sticker = sticker
+        super.init(playsMedia: false)
         layer.masksToBounds = false
         layer.addSublayer(sticker)
         sticker.isPlayable = appear
@@ -34,7 +34,7 @@ final class StoryInputReactionLayer: LoomHostedLayer {
         .record(["key": .string("\(serial)"), "media": .string(media), "appear": .bool(appear)])
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let side = sticker.frame.size
         sticker.frame = CGRect(x: round((size.width - side.width) / 2), y: round((size.height - side.height) / 2), width: side.width, height: side.height)
     }

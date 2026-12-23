@@ -1,6 +1,5 @@
 import XCTest
 import AppKit
-import IOSurface
 @testable import DocumentXPC
 @testable import DocumentServer
 
@@ -34,7 +33,7 @@ final class DocumentValidationTests: XCTestCase {
     }
 
     func testMalformedPDFAndRTFAreRejected() {
-        XCTAssertNil(DocumentParser.renderPDF(data: Data("not a PDF".utf8), page: 0, width: 16, height: 16, surface: nil))
+        XCTAssertNil(DocumentParser.renderPDFNaturalImage(data: Data("not a PDF".utf8), page: 0))
         XCTAssertNil(DocumentParser.importText(data: Data([0xff, 0x00, 0xff]), format: .rtf))
     }
 

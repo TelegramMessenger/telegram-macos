@@ -2,7 +2,6 @@ import LoomAppKit
 import Foundation
 import Metal
 import MetalEngine
-import simd
 
 private var gramDiamondMetalLibraryValue: MTLLibrary?
 
@@ -21,16 +20,16 @@ func gramDiamondMetalLibrary(device: MTLDevice) -> MTLLibrary? {
 
 final class DiamondRenderer: ComputeState {
     struct StarUniforms {
-        var projection: simd_float4x4
+        var projection: DiamondMatrix
         var animation: SIMD4<Float>
         var layout: SIMD4<Float>
         var appearance: SIMD4<Float>
         var tint: SIMD4<Float>
     }
     struct Uniforms {
-        var model: simd_float4x4
-        var projection: simd_float4x4
-        var inverseModel: simd_float4x4
+        var model: DiamondMatrix
+        var projection: DiamondMatrix
+        var inverseModel: DiamondMatrix
         var parameters: SIMD4<Float>
         var viewport: SIMD4<Float>
         var sparkleShape: SIMD4<Float>
@@ -221,55 +220,18 @@ final class DiamondRenderer: ComputeState {
 
     private func lens(source: LoomTextureRegion?, strength: Float, yaw: Float, pipeline: MTLRenderPipelineState?,
                       uniforms: Uniforms, pixelsPerPoint: Float, lightBackground: Bool) -> Lens? {
-        guard let source, let pipeline else { return nil }
-        let vertices = self.lensVertices
-        guard strength > 0.001, !source.rect.isEmpty, pixelsPerPoint > 0 else { return nil }
+        guard let source, let pipeline, strength > 0.001, !source.rect.isEmpty, pixelsPerPoint > 0 else { return nil }
         let halfSize = SIMD2(uniforms.viewport.x, uniforms.viewport.y) / (2 * pixelsPerPoint)
-        let transform = uniforms.projection * uniforms.model
-        func project(_ vertex: SIMD4<Float>) -> SIMD2<Float> {
-            let p = transform * vertex
-            return SIMD2(p.x, -p.y) / p.w * halfSize
-        }
-        let center = project(SIMD4(0, 0, 0, 1))
-        var points = vertices.map { center + (project($0) - center) * 0.96 }
-        let radius = points.reduce(Float(0)) { max($0, simd_length($1 - center)) }
-        points.sort { $0.x != $1.x ? $0.x < $1.x : $0.y < $1.y }
-        func cross(_ origin: SIMD2<Float>, _ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float {
-            return (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x)
-        }
-        var lower: [SIMD2<Float>] = []
-        var upper: [SIMD2<Float>] = []
-        for point in points {
-            while lower.count >= 2 && cross(lower[lower.count - 2], lower[lower.count - 1], point) <= 0 { lower.removeLast() }
-            lower.append(point)
-        }
-        for point in points.reversed() {
-            while upper.count >= 2 && cross(upper[upper.count - 2], upper[upper.count - 1], point) <= 0 { upper.removeLast() }
-            upper.append(point)
-        }
-        var hull = Array(lower.dropLast())
-        hull.append(contentsOf: upper.dropLast())
-        guard hull.count >= 3 else { return nil }
-        if hull.count > 128 {
-            hull = (0 ..< 128).map { hull[$0 * hull.count / 128] }
-        }
-        var edges: [SIMD4<Float>] = []
-        edges.reserveCapacity(hull.count)
-        for i in hull.indices {
-            let a = hull[i], b = hull[(i + 1) % hull.count]
-            let d = b - a
-            let normal = SIMD2(-d.y, d.x) / max(simd_length(d), 0.0001)
-            edges.append(SIMD4(normal.x, normal.y, -simd_dot(normal, a), 0))
-        }
+        guard let hull = DiamondLensHull(vertices: lensVertices, transform: uniforms.projection * uniforms.model, halfSize: halfSize) else { return nil }
         let rect = source.rect
         return Lens(pipeline: pipeline, texture: source.texture,
             uniforms: LensUniforms(
                 rect: SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height)),
                 uv: source.uv,
-                viewport: SIMD4(uniforms.viewport.x * 0.5, uniforms.viewport.y * 0.5, pixelsPerPoint, Float(edges.count)),
-                parameters: SIMD4(min(1, strength), yaw, radius, lightBackground ? 1 : 0),
-                center: SIMD4(center.x, center.y, source.preservesColors ? 1 : 0, 0)),
-            edges: edges)
+                viewport: SIMD4(uniforms.viewport.x * 0.5, uniforms.viewport.y * 0.5, pixelsPerPoint, Float(hull.edges.count)),
+                parameters: SIMD4(min(1, strength), yaw, hull.radius, lightBackground ? 1 : 0),
+                center: SIMD4(hull.center.x, hull.center.y, source.preservesColors ? 1 : 0, 0)),
+            edges: hull.edges)
     }
 
     private func uniforms(size: CGSize, time: Float, motion: DiamondMotion, style: DiamondStyle,
@@ -315,7 +277,7 @@ final class DiamondRenderer: ComputeState {
             nextMotion.step(dt: lookAhead, speed: style.rotationSpeed,
                             reduceMotion: reduceMotion, mode: style.animationMode, time: time + lookAhead, appearance: style.appearance)
             let yawDelta = atan2(sin(nextMotion.yaw - motion.yaw), cos(nextMotion.yaw - motion.yaw))
-            let angularSpeed = simd_length(SIMD2(yawDelta, nextMotion.pitch - motion.pitch)) / lookAhead
+            let angularSpeed = SIMD2(yawDelta, nextMotion.pitch - motion.pitch).diamondLength / lookAhead
             mainSparkle = DiamondSparkleAnimation.mainPlacement(xAxis: model.columns.0, zAxis: model.columns.2, angularSpeed: angularSpeed)
         }
         let light = DiamondLightAnimation.state(time: animationTime)

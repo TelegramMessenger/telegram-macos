@@ -7,9 +7,9 @@ extension ChatInputTextView {
         let input = inputView
         let caretColor = input.caretColor
         input.caretColor = .clear
-        let restorers = input.hideInsertionIndicators()
+        let restore = input.hideCaret()
         defer {
-            restorers.values.forEach { $0() }
+            restore?()
             input.caretColor = caretColor
         }
         scrollView.layoutSubtreeIfNeeded()

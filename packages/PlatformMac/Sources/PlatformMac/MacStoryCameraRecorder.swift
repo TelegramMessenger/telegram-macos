@@ -24,6 +24,7 @@ final class MacStoryCameraRecorder: NSObject, PlatformCameraVideoRecorder, AVCap
         var audio: AVAssetWriterInput?
         var phase = Phase.starting
         var lastVideoTime: CMTime?
+        var lastVideoEndTime: CMTime?
         var nextAudioTime: CMTime?
         var delivered = false
 
@@ -51,7 +52,7 @@ final class MacStoryCameraRecorder: NSObject, PlatformCameraVideoRecorder, AVCap
     private let videoOutput = AVCaptureVideoDataOutput()
     private let audioOutput = AVCaptureAudioDataOutput()
     var onStarted: (() -> Void)?
-    var onFinished: ((URL?) -> Void)?
+    var onFinished: ((URL?, Double) -> Void)?
     private let queue: DispatchQueue
     private var take: Take?
 
@@ -79,7 +80,7 @@ final class MacStoryCameraRecorder: NSObject, PlatformCameraVideoRecorder, AVCap
     func record(maximumDuration: Double) {
         guard take == nil else { return }
         guard videoOutput.connection(with: .video)?.isActive == true else {
-            onFinished?(nil)
+            onFinished?(nil, 0)
             return
         }
         var audioSettings: [String: Any]?
@@ -105,7 +106,7 @@ final class MacStoryCameraRecorder: NSObject, PlatformCameraVideoRecorder, AVCap
     func begin(audioSettings: [String: Any]?, maximumDuration: Double) {
         guard take == nil else { return }
         guard let take = try? Take(maximumDuration: maximumDuration) else {
-            onFinished?(nil)
+            onFinished?(nil, 0)
             return
         }
         if let audioSettings, take.writer.canApply(outputSettings: audioSettings, forMediaType: .audio) {
@@ -148,6 +149,8 @@ final class MacStoryCameraRecorder: NSObject, PlatformCameraVideoRecorder, AVCap
             return
         }
         take.lastVideoTime = time
+        let sampleDuration = CMSampleBufferGetDuration(sampleBuffer)
+        take.lastVideoEndTime = sampleDuration.isNumeric && sampleDuration > .zero ? time + sampleDuration : time
         if take.phase.startedAt == nil {
             if case .stopping = take.phase { take.phase = .stopping(time) }
             else { take.phase = .recording(time) }
@@ -197,9 +200,12 @@ final class MacStoryCameraRecorder: NSObject, PlatformCameraVideoRecorder, AVCap
         guard take.writer.status == .writing, take.phase.startedAt != nil else {
             if take.writer.status == .writing { take.writer.cancelWriting() }
             take.remove()
-            onFinished?(nil)
+            onFinished?(nil, 0)
             return
         }
+        let start = take.phase.startedAt ?? .zero
+        let end = endTime ?? take.lastVideoEndTime ?? take.lastVideoTime ?? start
+        let seconds = (end - start).seconds
         if let endTime { take.writer.endSession(atSourceTime: endTime) }
         take.video?.markAsFinished()
         take.audio?.markAsFinished()
@@ -208,10 +214,10 @@ final class MacStoryCameraRecorder: NSObject, PlatformCameraVideoRecorder, AVCap
                 guard let self else { return }
                 if take.writer.status == .completed, let onFinished = self.onFinished {
                     take.delivered = true
-                    onFinished(take.url)
+                    onFinished(take.url, seconds.isFinite && seconds > 0 ? seconds : 0)
                 } else {
                     take.remove()
-                    self.onFinished?(nil)
+                    self.onFinished?(nil, 0)
                 }
             }
         }

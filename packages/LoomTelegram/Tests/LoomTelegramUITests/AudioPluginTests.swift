@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import AVFoundation
 import simd
 @testable import LoomAudio
 import LoomAudioPayload
@@ -333,12 +334,12 @@ final class AudioPluginTests: XCTestCase {
         p.tick()
         let voice = try XCTUnwrap(p.session.voices.first { $0.active })
         XCTAssertTrue(voice.is3D)
-        XCTAssertEqual(voice.player.renderingAlgorithm, .HRTFHQ)
+        XCTAssertEqual((voice.player as? LoomAudioNodePlayer)?.node.renderingAlgorithm, .HRTFHQ)
         XCTAssertEqual(voice.player.position.x, 4, accuracy: 0.01)
         let listener = try XCTUnwrap(scene.spatialListener())
         XCTAssertEqual(listener.position.z, 10, accuracy: 0.01)
         XCTAssertEqual(listener.forward.z, -1, accuracy: 0.01)
-        XCTAssertEqual(p.session.environment?.listenerPosition.z ?? 0, 10, accuracy: 0.01)
+        XCTAssertEqual((p.session.graph as? LoomAudioNodeGraph)?.environment?.listenerPosition.z ?? 0, 10, accuracy: 0.01)
         XCTAssertEqual(p.session.settings.range, 40)
     }
 

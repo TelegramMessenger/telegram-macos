@@ -5,16 +5,16 @@ import MediaDecodeXPC
 import MediaDecodeTransport
 
 public enum MediaDecodeTimingProbe {
-    public static func read(file: FileHandle, fragment: Bool) -> Data? {
+    public static func read(file: FileHandle, fragment: Bool) -> [Int64]? {
         if fragment, let data = fragmentBytes(file.fileDescriptor), let timing = HLSFragmentTiming.parse(data) {
-            return wire(audio: timing.audio.map { ($0.start, $0.duration) }, video: timing.video.map { ($0.start, $0.duration) }, codec: timing.videoCodecName.flatMap { MediaDecodeTiming.codecNames.firstIndex(of: $0) } ?? 0)
+            return values(audio: timing.audio.map { ($0.start, $0.duration) }, video: timing.video.map { ($0.start, $0.duration) }, codec: timing.videoCodecName.flatMap { MediaDecodeTiming.codecNames.firstIndex(of: $0) } ?? 0)
         }
         var timing = MDMediaTiming()
         guard MDProbeTiming(file.fileDescriptor, &timing) else { return nil }
-        return wire(audio: timing.hasAudio ? (timing.audioStart, timing.audioDuration) : nil, video: timing.hasVideo ? (timing.videoStart, timing.videoDuration) : nil, codec: Int(timing.videoCodec))
+        return values(audio: timing.hasAudio ? (timing.audioStart, timing.audioDuration) : nil, video: timing.hasVideo ? (timing.videoStart, timing.videoDuration) : nil, codec: Int(timing.videoCodec))
     }
 
-    private static func wire(audio: (Double, Double)?, video: (Double, Double)?, codec: Int) -> Data? {
+    private static func values(audio: (Double, Double)?, video: (Double, Double)?, codec: Int) -> [Int64]? {
         let audioStart = audio?.0 ?? 0
         let audioDuration = audio?.1 ?? 0
         let videoStart = video?.0 ?? 0
@@ -22,7 +22,7 @@ public enum MediaDecodeTimingProbe {
         guard audio != nil || video != nil, (0 ..< MediaDecodeTiming.codecNames.count).contains(codec),
               audioStart.isFinite, audioDuration.isFinite, videoStart.isFinite, videoDuration.isFinite,
               audioDuration >= 0, videoDuration >= 0 else { return nil }
-        return MediaDecodeWire.encode([audio == nil ? 0 : 1, Int64(bitPattern: audioStart.bitPattern), Int64(bitPattern: audioDuration.bitPattern), video == nil ? 0 : 1, Int64(bitPattern: videoStart.bitPattern), Int64(bitPattern: videoDuration.bitPattern), Int64(codec)])
+        return [audio == nil ? 0 : 1, MediaDecodeWire.word(audioStart), MediaDecodeWire.word(audioDuration), video == nil ? 0 : 1, MediaDecodeWire.word(videoStart), MediaDecodeWire.word(videoDuration), Int64(codec)]
     }
 
     private static func fragmentBytes(_ descriptor: Int32) -> Data? {

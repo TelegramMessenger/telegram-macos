@@ -13,13 +13,16 @@ public protocol LinuxFileIconBus: PortalWorkspaceBus, LinuxIconTheme {
 }
 
 public final class PortalWorkspace: PlatformWorkspace {
+    public var linkHandler: DesktopLinkHandler?
+    let fileViewer = DispatchQueue(label: "org.telegram.file-viewer", qos: .userInitiated)
     private let bus: PortalWorkspaceBus
     private let base: PlatformWorkspace
     private let processShell: LinuxProcessShell?
     private let thumbnails: LinuxFileThumbnails?
 
-    public convenience init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil) {
-        self.init(bus: bus, base: base, processShell: processShell, thumbnails: (bus as? LinuxThumbnailBus).map { LinuxFileThumbnails(bus: $0) })
+    public convenience init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil,
+                            deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+        self.init(bus: bus, base: base, processShell: processShell, thumbnails: (bus as? LinuxThumbnailBus).map { LinuxFileThumbnails(bus: $0, deliver: deliver) })
     }
 
     init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell?, thumbnails: LinuxFileThumbnails?) {
@@ -31,7 +34,7 @@ public final class PortalWorkspace: PlatformWorkspace {
 
     @discardableResult public func open(_ url: URL) -> Bool {
         if url.isFileURL {
-            guard let path = localPath(url) else { return false }
+            guard let path = Self.localPath(url) else { return false }
             return bus.openFile(path)
         }
         switch url.scheme?.lowercased() {
@@ -48,7 +51,7 @@ public final class PortalWorkspace: PlatformWorkspace {
                   let target = LinuxBrowser.resolve(application, on: browser) else { return }
             let uris = urls.compactMap { url -> String? in
                 if LinuxBrowser.webScheme(url) != nil { return url.absoluteString }
-                guard let path = localPath(url, allowDirectory: false),
+                guard let path = Self.localPath(url, allowDirectory: false),
                       !url.absoluteString.lowercased().contains("%2f") else { return nil }
                 return URL(fileURLWithPath: path).absoluteString
             }
@@ -64,15 +67,18 @@ public final class PortalWorkspace: PlatformWorkspace {
     }
 
     public func activateFileViewerSelecting(_ urls: [URL]) {
-        let files = urls.compactMap { localPath($0) }.map { URL(fileURLWithPath: $0) }
-        guard !files.isEmpty, !bus.showItems(files.map(\.absoluteString)) else { return }
-        var folders = Set<URL>()
-        for file in files where folders.insert(file.deletingLastPathComponent()).inserted {
-            bus.openDirectory(containing: file.path)
+        let files = urls.compactMap { Self.localPath($0) }.map { URL(fileURLWithPath: $0) }
+        guard !files.isEmpty else { return }
+        fileViewer.async { [bus] in
+            guard !bus.showItems(files.map(\.absoluteString)) else { return }
+            var folders = Set<URL>()
+            for file in files where folders.insert(file.deletingLastPathComponent()).inserted {
+                bus.openDirectory(containing: file.path)
+            }
         }
     }
 
-    private func localPath(_ url: URL, allowDirectory: Bool = true) -> String? {
+    static func localPath(_ url: URL, allowDirectory: Bool = true) -> String? {
         guard url.isFileURL, ["", "localhost"].contains(url.host?.lowercased() ?? ""),
               url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil,
               url.path.hasPrefix("/"), !url.absoluteString.contains("%00"),
@@ -109,11 +115,16 @@ public final class PortalWorkspace: PlatformWorkspace {
     }
     public func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
         guard let thumbnails else { return base.thumbnail(for: url, size: size, scale: scale, completion: completion) }
-        thumbnails.thumbnail(forPath: localPath(url, allowDirectory: false), size: size, scale: scale, completion: completion)
+        thumbnails.thumbnail(forPath: Self.localPath(url, allowDirectory: false), size: size, scale: scale, completion: completion)
     }
     public func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { base.recycle(urls, completion: completion) }
+    public func markDownloaded(_ file: URL) { base.markDownloaded(file) }
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
+    }
+    public func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
+        guard let linkHandler = linkHandler else { return base.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
+        linkHandler.register(scheme: scheme)
     }
     public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation { base.observe(event, handler) }
 }

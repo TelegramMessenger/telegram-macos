@@ -3,6 +3,7 @@ import ClientSession
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -29,12 +30,21 @@ final class ClientApp {
     private var picked: ((Value) -> Void)?
     private var escaped = false
     private let state = MetaDisposable()
+    private let adopting = MetaDisposable()
+    private var theme: ClientTheme?
+    private var waiting: [ClientRoute] = []
 
     init(_ options: ClientOptions) throws {
         self.options = options
         folder = try options.documents ?? Self.find()
         strings = try Environment(folder.deletingLastPathComponent().appendingPathComponent("assets/Localizable.strings"))
         session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample)
+        let theme = ClientTheme(explicit: options.rest.contains("--theme") ? try settings("client.window").resolvedTheme(mockTheme: nil) : nil, application: Platform.current.application) {
+            Screen.theme = $0
+            loom_host_redraw()
+        }
+        Screen.theme = theme.name
+        self.theme = theme
         let window = try screen("client.window", libraries: { _ in })
         window.embedded = { [weak self] in $0.hasPrefix("screen:") ? self?.screens[String($0.dropFirst(7))] : nil }
         window.emitted = { [weak self] name, arguments in self?.handle(name, arguments) ?? false }
@@ -77,6 +87,11 @@ final class ClientApp {
         return window?.send("escape") == true && escaped
     }
 
+    deinit {
+        state.dispose()
+        adopting.dispose()
+    }
+
     private static func find() throws -> URL {
         var base = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent() ?? URL(fileURLWithPath: ".")
         while base.pathComponents.count > 1 {
@@ -88,7 +103,7 @@ final class ClientApp {
     }
 
     func settings(_ id: String) throws -> Options {
-        var made = try Options([folder.appendingPathComponent(id + ".loom").path] + options.rest)
+        var made = try Options([ClientScreens.file(id, in: folder).path] + options.rest)
         made.mock = nil
         if made.size == nil { made.size = CGSize(width: 900, height: 640) }
         return made
@@ -101,13 +116,14 @@ final class ClientApp {
         let library = ClientLibraries(self, backend: backend, extend: libraries)
         let made = try Screen(settings, state: state, host: library)
         library.screen = made
-        made.opened = { if $0.hasPrefix("https://") { loom_host_open_url($0) } }
+        made.opened = { [weak self] in self?.visit($0) }
         return made
     }
 
     func start() {
         state.set((session.state.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.apply($0) }))
         session.start()
+        options.links.forEach(visit)
     }
 
     func run() throws -> Bool {
@@ -115,29 +131,44 @@ final class ClientApp {
         return try Desktop.run(window, settings("client.window"))
     }
 
+    private func reset() {
+        adopting.set(nil)
+        proxies?.close()
+        proxies = nil
+        screens = [:]
+        auth = nil
+        walk = nil
+        main = nil
+        art = nil
+        wanted = nil
+        dialogs.removeAll()
+        picked = nil
+        levels.removeAll()
+        window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "",
+                      "attached": [], "attachedLast": "", "activeTab": "chats", "tabPreview": "", "selfAvatar": "", "tabBadge": "",
+                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null])
+    }
+
     private func apply(_ state: ClientSession.State) {
         do {
             switch state {
             case .loading:
-                window?.show(["stage": "loading"])
+                reset()
             case let .signIn(account) where options.sample:
-                window?.show(["stage": "loading"])
-                let _ = ClientSample.adopt(account, session, samples: folder.deletingLastPathComponent().appendingPathComponent("assets/sample")).start()
+                reset()
+                let samples = folder.deletingLastPathComponent().appendingPathComponent("assets/sample")
+                adopting.set(ClientSample.adopt(account, session, samples: samples).start())
             case let .signIn(account):
-                main = nil
-                if auth?.account.id != account.id {
-                    proxies?.close()
-                    proxies = ClientProxies(self, network: account.network)
-                    let made = try ClientAuth(self, account: account)
-                    auth = made
-                    screens = ["auth": made.root]
-                }
-                window?.show(["stage": "auth", "chat": .null])
+                guard auth?.account.id != account.id else { return }
+                reset()
+                proxies = ClientProxies(self, network: account.network)
+                let made = try ClientAuth(self, account: account)
+                auth = made
+                screens["auth"] = made.root
+                window?.show(["stage": "auth"])
             case let .ready(account):
-                auth = nil
                 guard main?.account.id != account.id else { return }
-                proxies?.close()
-                screens = [:]
+                reset()
                 proxies = ClientProxies(self, network: account.network)
                 if options.sample { ClientSample.serve(account) }
                 let made = try ClientMain(self, account: account)
@@ -148,15 +179,28 @@ final class ClientApp {
             Log.warn("\(error)")
             window?.show(["stage": "loading", "notice": .string("\(error)")])
         }
+        let routes = waiting
+        waiting = []
+        routes.forEach(follow)
         loom_host_redraw()
     }
 
-    func visit(_ url: String) { loom_host_open_url(url) }
+    func visit(_ link: String) { follow(ClientRoute(link)) }
 
-    func logout() {
-        guard let main else { return }
-        let _ = logoutFromAccount(id: main.account.id, accountManager: session.manager, alreadyLoggedOutRemotely: false).start()
+    private func follow(_ route: ClientRoute) {
+        switch route {
+        case let .web(url): if !Platform.current.workspace.open(url) { loom_host_open_url(url.absoluteString) }
+        case _ where proxies == nil: waiting.append(route)
+        case let .proxy(server): proxies?.offer(server)
+        case let .chat(target, message) where main != nil: main?.follow(target, message: message)
+        case let .invite(hash) where main != nil: main?.join(hash)
+        case .chat, .invite: waiting.append(route)
+        case .unsupported: refuse()
+        case .rejected: ask(ClientDialog(text: strings.localized("InAppLinks.InvalidWalletLink"), single: true)) { _ in }
+        }
     }
+
+    func refuse() { ask(ClientDialog(title: strings.localized("Chat.Message.OpenLink"), text: strings.localized("MediaCell.Unsupported"), single: true)) { _ in } }
 
     func place(_ screen: Screen?, _ name: String) {
         screens[name] = screen

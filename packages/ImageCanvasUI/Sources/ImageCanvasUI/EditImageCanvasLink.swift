@@ -77,6 +77,6 @@ public struct EditImageCanvasLink: Equatable, Codable, EditImageCanvasBadgeAppea
         var card = self
         card.style = dark ? .black : .white
         let layout = card.layout(referenceSize: CGSize(width: width * 1080 / 620, height: width * 1920 / 620))
-        return layout.image(card, icon: icon, size: CGSize(width: ceil(layout.size.width * 2), height: ceil(layout.size.height * 2)), scale: 2, colorSpace: space)
+        return layout.image(card, icon: icon, scale: 2, colorSpace: space)
     }
 }

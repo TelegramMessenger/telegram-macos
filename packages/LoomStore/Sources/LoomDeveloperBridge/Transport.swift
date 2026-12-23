@@ -40,7 +40,7 @@ public enum DeveloperEndpoint {
         return "LoomDev-" + profile.utf8.prefix(32).map { (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) ? String(UnicodeScalar($0)) : "_" }.joined()
     }
 
-    public static func server() throws -> URL {
+    public static func supportFolder() throws -> URL {
         let support: URL
         if let found = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
             support = found
@@ -55,7 +55,11 @@ public enum DeveloperEndpoint {
             throw DeveloperBridgeError("unavailable", "The app support folder is unavailable.")
             #endif
         }
-        return support.resolvingSymlinksInPath().appendingPathComponent("Telegram").appendingPathComponent(name).appendingPathComponent("s")
+        return support.resolvingSymlinksInPath()
+    }
+
+    public static func server() throws -> URL {
+        try supportFolder().appendingPathComponent("Telegram").appendingPathComponent(name).appendingPathComponent("s")
     }
 
     public static func candidates() -> [URL] {

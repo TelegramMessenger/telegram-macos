@@ -56,7 +56,7 @@ private let installChatCoreHooksOnce: Void = {
             ChatHistoryRowActions.makeReactionMenu(for: message, entry: entry, interaction: interaction)
         },
         makeShortcutsPanel: { chips, context in
-            ChatHistoryRowActions.makeShortcutsPanel(chips, context: context)
+            ChatActionChipsLoom.popup(chips: chips, context: context)
         },
         onMonoforumThreadRemoved: { context, peerId, threadId in
             if let threadId = threadId, peerId == context.peerId {

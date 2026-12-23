@@ -68,7 +68,7 @@ final class CanvasFormulaTests: AppKitTestCase {
         let mapper = AttributedStringMapper()
         let p = ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "\u{FFFC}", attributes: CharacterAttributes(formula: "a_b"))])
         let attr = mapper.attributedString(for: p)
-        XCTAssertTrue(attr.attribute(.attachment, at: 0, effectiveRange: nil) is FormulaTextAttachment)
+        XCTAssertNotNil(FormulaTextAttachment.attribute(attr.attribute(.attachment, at: 0, effectiveRange: nil)))
         XCTAssertEqual(mapper.runs(from: attr).first?.attributes.formula, "a_b")
     }
 }

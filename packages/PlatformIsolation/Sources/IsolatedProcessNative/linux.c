@@ -92,7 +92,9 @@ static int status_value(const char *path, const char *name) {
 int32_t isolated_process_is_contained(isolated_process process) {
     char path[64];
     snprintf(path, sizeof(path), "/proc/%d/status", (int)process.process);
-    return status_value(path, "\nSeccomp:") == SECCOMP_MODE_FILTER && status_value(path, "\nNoNewPrivs:") == 1;
+    int inherited = status_value("/proc/thread-self/status", "\nSeccomp_filters:");
+    return inherited >= 0 && status_value(path, "\nSeccomp_filters:") > inherited && status_value(path, "\nSeccomp:") == SECCOMP_MODE_FILTER
+        && status_value(path, "\nNoNewPrivs:") == 1;
 }
 
 static int64_t cpu_seconds_used(isolated_process process) {

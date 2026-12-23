@@ -1,12 +1,17 @@
 import Foundation
-import PlatformLinux
 import PlatformServices
 import XCTest
+@testable import PlatformLinux
 
 final class PortalWorkspaceTests: XCTestCase {
     private let bus = WorkspaceBus()
     private lazy var workspace = PortalWorkspace(bus: bus, base: Platform.current.workspace)
     private let file = FileManager.default.temporaryDirectory.appendingPathComponent("Отчёт #1% \(UUID()).txt")
+
+    private func reveal(_ urls: [URL]) {
+        workspace.activateFileViewerSelecting(urls)
+        workspace.fileViewer.sync {}
+    }
 
     func testExportUsesHTTPSHandlerInsteadOfFileAssociation() throws {
         let page = file.appendingPathExtension("html")
@@ -72,7 +77,7 @@ final class PortalWorkspaceTests: XCTestCase {
         XCTAssertFalse(workspace.openFile(file.path))
         let invalid = try ["relative", "javascript:alert(1)", "https:/missing", "file://remote/etc", "file:///etc%00x"].map { try XCTUnwrap(URL(string: $0)) }
         for url in invalid { XCTAssertFalse(workspace.open(url)) }
-        workspace.activateFileViewerSelecting(invalid + [file])
+        reveal(invalid + [file])
         XCTAssertEqual(bus.links + bus.files + bus.selection + bus.fallback, [])
     }
 
@@ -89,12 +94,27 @@ final class PortalWorkspaceTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         try Data().write(to: other)
         defer { try? FileManager.default.removeItem(at: other) }
-        workspace.activateFileViewerSelecting([file, other])
+        reveal([file, other])
         XCTAssertEqual(bus.selection, [file.absoluteString, other.absoluteString])
         XCTAssertEqual(bus.fallback, [])
         bus.accept = false
-        workspace.activateFileViewerSelecting([file, other])
+        reveal([file, other])
         XCTAssertEqual(bus.fallback, [file.path])
+    }
+
+    func testRevealReturnsBeforeTheFileManagerAnswers() throws {
+        try Data().write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let answer = DispatchSemaphore(value: 0), asked = expectation(description: "asked")
+        var returnedFirst = false
+        bus.onShow = {
+            returnedFirst = answer.wait(timeout: .now() + 1) == .success
+            asked.fulfill()
+        }
+        workspace.activateFileViewerSelecting([file])
+        answer.signal()
+        wait(for: [asked], timeout: 3)
+        XCTAssertTrue(returnedFirst)
     }
     #endif
 }
@@ -123,6 +143,11 @@ private final class WorkspaceBus: LinuxBrowserBus {
 
     func openURI(_ uri: String) -> Bool { links.append(uri); return accept }
     func openFile(_ path: String) -> Bool { files.append(path); return accept }
-    func showItems(_ uris: [String]) -> Bool { selection = uris; return accept }
+    var onShow: () -> Void = {}
+    func showItems(_ uris: [String]) -> Bool {
+        selection = uris
+        onShow()
+        return accept
+    }
     func openDirectory(containing path: String) { fallback.append(path) }
 }

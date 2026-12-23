@@ -1,3 +1,4 @@
+import ClientSession
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -10,6 +11,7 @@ final class ClientAccount: LoomAppDataBackend {
     let engine: TelegramEngine
     weak var pages: ClientPages?
     let account: Account
+    private let accounts: Signal<[ClientSession.AccountInfo], NoError>
     private let labels: ClientLabels
     private let avatars: ClientAvatars
     private let sample: Bool
@@ -25,13 +27,14 @@ final class ClientAccount: LoomAppDataBackend {
     private let passwords: any LoomPasswordRequests
     private var known: AccountPrivacySettings?
     private var listed: [RecentAccountSession] = []
-    private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: "en")
+    private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
     private let watching = DisposableSet()
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
-    init(_ account: Account, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>) {
+    init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>) {
         (self.account, self.labels, self.avatars, self.sample, self.proxy) = (account, labels, avatars, sample, proxy)
+        self.accounts = accounts
         engine = TelegramEngine(account: account)
         sessions = engine.privacy.activeSessions()
         web = engine.privacy.webSessions()
@@ -94,13 +97,22 @@ final class ClientAccount: LoomAppDataBackend {
     private var sessionCount: Signal<Int, NoError> { sample ? .single(ClientSample.sessions.fields?["sessions"]?.asList?.count ?? 0) : sessions.state |> map { $0.sessions.count } |> distinctUntilChanged }
 
     private func sidebar() -> Signal<Value, NoError> {
-        let labels = labels, avatars = avatars
-        let own = account.postbox.peerView(id: account.peerId) |> map { peerViewMainPeer($0) as? TelegramUser } |> deliverOnMainQueue
-        return combineLatest(own, sessionCount, proxy) |> map { user, count, proxy in
-            guard let user else { return ["ready": false] }
+        let avatars = avatars, id = account.id
+        return combineLatest(queue: .mainQueue(), accounts, sessionCount, proxy) |> map { accounts, count, proxy in
+            guard let user = accounts.first(where: { $0.account.id == id })?.user else { return ["ready": false] }
             func text(_ value: String?) -> Value { value.map { .string($0) } ?? .null }
+            avatars.setAccounts(accounts)
+            let rows = accounts.map { info -> Value in
+                let peer = info.user
+                return ["id": .string(String(info.account.id.int64)), "avatar": .string(ClientAvatars.accountName(info.account.id)),
+                        "user": ["firstName": text(peer?.firstName), "lastName": text(peer?.lastName), "phone": text(peer?.phone)],
+                        "testing": .bool(info.account.testingEnvironment), "premium": .bool(peer?.isPremium == true), "verified": .bool(peer?.isVerified == true), "unread": .int(info.unread), "markWidth": 0]
+            }
+            let premium = accounts.contains { $0.user?.isPremium == true }
             return [
-                "ready": true, "g": 1, "premiumBlocked": true, "starsBlocked": true, "isPremium": false, "accounts": [], "addAccountCount": .null, "sessions": .int(count), "filters": false, "language": "", "proxy": proxy,
+                "ready": true, "g": 1, "premiumBlocked": true, "starsBlocked": true, "isPremium": .bool(user.isPremium), "accounts": .list(rows),
+                "accountPicker": ["currentId": .string(String(id.int64)), "normalLimit": .int(ClientSession.normalAccountLimit), "premiumBlocked": .bool(!premium)],
+                "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": false, "language": "", "proxy": proxy,
                 "skin": ["order": ["notifications", "privacy", "sessions"]],
                 "header": ["user": ["firstName": text(user.firstName), "lastName": text(user.lastName), "phone": text(user.phone)], "username": text(user.addressName), "avatar": .string(avatars.name(user)), "video": "", "markWidth": 0,
                            "verified": .bool(user.isVerified), "premium": .bool(user.isPremium)],
@@ -118,7 +130,7 @@ final class ClientAccount: LoomAppDataBackend {
             if case .disabled = recent { suggestions = false }
             return [
                 "loaded": .bool(privacy != nil), "twoStepSet": twoStep.map { .bool($0) } ?? .null, "appStore": false, "passkeyOptions": [:], "passcode": false, "blocked": blocked.map { .int($0) } ?? .null, "security": ["sessions": .int(sessions)],
-                "debug": false, "languageCode": "en", "privacy": privacy.map(Self.record) ?? .null, "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
+                "debug": false, "languageCode": .string(ClientLanguage.system.identifier), "privacy": privacy.map(Self.record) ?? .null, "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
                 "sensitiveContentEnabled": content.map { .bool($0.sensitiveContentEnabled) } ?? .null, "suggestions": .bool(suggestions), "webSessions": .bool(web > 0), "webSessionCount": .int(web),
             ]
         }

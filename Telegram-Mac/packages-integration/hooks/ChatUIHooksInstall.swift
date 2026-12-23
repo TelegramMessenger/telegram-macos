@@ -3,7 +3,7 @@ import AppAnalytics
 import TelegramContext
 import Cocoa
 import WalletUI
-import CoreLocation
+import PlatformServices
 import LoomAppKit; import FoundationUtils
 import Postbox
 import TelegramCore
@@ -581,7 +581,7 @@ extension ChatInteraction: @retroactive LocationChatInteraction {
     public var locationPeerId: PeerId {
         return self.peerId
     }
-    public func sendPickedLocation(_ coordinate: CLLocationCoordinate2D, _ venue: MapVenue?) {
+    public func sendPickedLocation(_ coordinate: PlatformCoordinate, _ venue: MapVenue?) {
         self.sendLocation(coordinate, venue)
     }
 }

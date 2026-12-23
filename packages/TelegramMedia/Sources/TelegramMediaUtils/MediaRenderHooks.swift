@@ -34,7 +34,7 @@ public struct MediaRenderHooks {
     public let cancelInteractiveFetches: (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Void
     public let toggleInteractiveFetchPaused: (any AccountContextProtocol, String, Bool) -> Void
     public let fetchStatus: (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError>
-    public let presentStickerPreview: (QuickPreviewSource, Window, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool
+    public let presentStickerPreview: (QuickPreviewSource, PlatformWindow, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool
     public let wallpaperSVGImage: (Data, CGSize, (CGImage, CGSize)?, CGFloat, @escaping (CGImage?) -> Void) -> Disposable
     public let requiresPDFService: (Data, Bool) -> Bool
     public let renderReceivedPDFPreview: (Data, @escaping (LoomImage?) -> Void) -> Disposable
@@ -53,7 +53,7 @@ public struct MediaRenderHooks {
                 cancelInteractiveFetches: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Void = { _, _, _, _ in },
                 toggleInteractiveFetchPaused: @escaping (any AccountContextProtocol, String, Bool) -> Void = { _, _, _ in },
                 fetchStatus: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError> = { _, _, _, _ in .single(.Local) },
-                presentStickerPreview: @escaping (QuickPreviewSource, Window, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool = { _, _, _, _, _ in false },
+                presentStickerPreview: @escaping (QuickPreviewSource, PlatformWindow, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool = { _, _, _, _, _ in false },
                 wallpaperSVGImage: @escaping (Data, CGSize, (CGImage, CGSize)?, CGFloat, @escaping (CGImage?) -> Void) -> Disposable = { _, _, _, _, completion in completion(nil); return EmptyDisposable },
                 requiresPDFService: @escaping (Data, Bool) -> Bool = { _, _ in false },
                 renderReceivedPDFPreview: @escaping (Data, @escaping (LoomImage?) -> Void) -> Disposable = { _, completion in completion(nil); return EmptyDisposable },

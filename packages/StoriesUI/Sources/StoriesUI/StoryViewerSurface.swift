@@ -115,6 +115,10 @@ final class StoryInteraction {
         var mediaCall: StreamCall?
         var myStars: StarsAmount? = nil
 
+        func stealthSeconds(now: Int32) -> Int? {
+            stealthMode.activeUntilTimestamp.flatMap { $0 > now ? Int($0 - now) : nil }
+        }
+
         var inputLimits: (length: Int, emojis: Int) {
             guard mediaCall != nil else { return (100000, 100000) }
             guard let messageStarPrice else { return (30, 0) }
@@ -269,14 +273,7 @@ func storyReactionsWindow(context: any AccountContextProtocol, peerId: PeerId, r
     storyReactionsValues(context: context, peerId: peerId, react: react, onClose: onClose, name: "reactions", selectedItems: selectedItems) |> map { value in
         guard let (panel, host) = value else { return nil }
         let view = host.view
-        panel._canBecomeMain = false
-        panel._canBecomeKey = false
-        panel.level = .popUpMenu
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
         panel.contentView?.addSubview(view)
-        panel.contentView?.wantsLayer = true
         view.setFrameOrigin(.zero)
         view.autoresizingMask = [.width, .height]
         return panel
@@ -483,8 +480,6 @@ enum StoryViewerLoomLibrary {
         return story.media._asMedia() as? TelegramMediaFile
     }
 
-    private final class KeyHandlerOwner: NSObject {}
-
     final class Session: LoomScreenLibrary {
         let context: any AccountContextProtocol
         let stories: StoryContentContext
@@ -510,7 +505,6 @@ enum StoryViewerLoomLibrary {
         private weak var poppedReaction: CALayer?
         private weak var attachedWindow: Window?
         private var windowResizeObserver: NSObjectProtocol?
-        private let keyHandlerOwner = KeyHandlerOwner()
 
         private var statePublish: ((Value) -> Void)?
         private var viewportSize: NSSize
@@ -816,13 +810,13 @@ enum StoryViewerLoomLibrary {
                 guard let self, !self.closed, !self.isNotMainScreen else { return .rejected }
                 _ = self.hostScreen?.handle("escape")
                 return .invoked
-            }, with: keyHandlerOwner, priority: .modal)
+            }, with: self, priority: .modal)
 
             window.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
                 guard let self, !self.isNotMainScreen else { return .rejected }
                 _ = self.dispatchKey("spaceUp")
                 return .invokeNext
-            }, with: keyHandlerOwner, for: .keyUp, priority: .modal)
+            }, with: self, for: .keyUp, priority: .modal)
 
             for binding in StoryViewerLoomLibrary.keyBindings {
                 window.set(handler: { [weak self] _ -> KeyHandlerResult in
@@ -831,7 +825,7 @@ enum StoryViewerLoomLibrary {
                         return .rejected
                     }
                     return self.dispatchKey(binding.name, defaultPass: binding.defaultPass)
-                }, with: keyHandlerOwner, for: binding.key, priority: .modal, modifierFlags: binding.modifiers)
+                }, with: self, for: binding.key, priority: .modal, modifierFlags: binding.modifiers)
             }
         }
 
@@ -852,7 +846,7 @@ enum StoryViewerLoomLibrary {
                 NotificationCenter.default.removeObserver(observer)
                 windowResizeObserver = nil
             }
-            attachedWindow?.removeAllHandlers(for: keyHandlerOwner)
+            attachedWindow?.removeAllHandlers(for: self)
             attachedWindow = nil
         }
 
@@ -2159,8 +2153,8 @@ enum StoryViewerLoomLibrary {
                     else { self?.showTooltip(.notice("saveToGalleryPremium")) }
                 case "pin": self?.togglePinned(story)
                 case "stealth":
-                    if let timestamp = self?.interactions.presentation.stealthMode.activeUntilTimestamp, timestamp > context.timestamp {
-                        self?.showTooltip(.countdown("stealthModeActive", Int(timestamp - context.timestamp)))
+                    if let seconds = self?.interactions.presentation.stealthSeconds(now: context.timestamp) {
+                        self?.showTooltip(.countdown("stealthModeActive", seconds))
                     } else if let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance) {
                         LoomScreens.present("stories.stealthmode", environment: environment, account: context, for: context.window, onResult: { result in
                             guard result == .bool(true) else { return }

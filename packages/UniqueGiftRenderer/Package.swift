@@ -13,10 +13,3 @@ let package = Package(
         .testTarget(name: "UniqueGiftRendererTests", dependencies: ["UniqueGiftRenderer"]),
     ]
 )
-
-#if !os(macOS)
-package.targets.first { $0.name == "UniqueGiftRenderer" }?.exclude = ["UniqueGiftBackgroundRenderer.swift"]
-package.targets.first { $0.name == "UniqueGiftRendererTests" }?.exclude = [
-    "UniqueGiftBackgroundRendererTests.swift", "UniqueGiftGlyphTests.swift",
-]
-#endif

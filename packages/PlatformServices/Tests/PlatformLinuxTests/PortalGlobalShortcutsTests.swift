@@ -2,7 +2,7 @@ import PlatformLinux
 import PlatformServices
 import XCTest
 
-final class PortalGlobalShortcutsTests: XCTestCase {
+final class PortalGlobalShortcutsTests: XCTestCase, PortalParentWindow {
     private final class Bus: PortalGlobalShortcutsBus {
         let uniqueName = ":1.42"
         var tokens: [String] = []
@@ -50,23 +50,10 @@ final class PortalGlobalShortcutsTests: XCTestCase {
         func respond(_ response: PortalShortcutResponse) { responses[request]?(response) }
     }
 
-    private final class SessionBus: DesktopSessionBus {
-        var send: (DesktopSessionSignal, @escaping () -> Void) -> Void = { _, _ in }
-
-        func observe(_ handler: @escaping (DesktopSessionSignal, @escaping () -> Void) -> Void) -> PlatformObservation {
-            send = handler
-            return PlatformBlockObservation {}
-        }
-    }
-
-    private final class Window: PortalParentWindow {
-        let portalIdentifier = "wayland:call"
-        func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-    }
-
+    let portalIdentifier = "wayland:call"
+    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
     private let bus = Bus()
-    private let sessionBus = SessionBus()
-    private let window = Window()
+    private let sessionBus = FakeSessionBus()
     private var timers: [Int: (delay: TimeInterval, action: () -> Void)] = [:]
     private var lastTimer = 0
     private var received: [PortalShortcutEvent] = []
@@ -81,7 +68,7 @@ final class PortalGlobalShortcutsTests: XCTestCase {
     private let talk = PortalShortcut(id: "talk", description: "Push to talk", preferredTrigger: "CTRL+space")!
 
     private func begin() {
-        binding = shortcuts.bind(talk, parent: window) { [unowned self] in self.received.append($0) }
+        binding = shortcuts.bind(talk, parent: self) { [unowned self] in self.received.append($0) }
     }
 
     private func create() {
@@ -114,7 +101,7 @@ final class PortalGlobalShortcutsTests: XCTestCase {
         XCTAssertEqual(bus.closed.last, bus.session, file: file, line: line)
     }
 
-    func testAPressAndItsReleaseAreReportedOnce() {
+    func testAPressAndItsReleaseAreReportedOnce() throws {
         begin()
         bus.press()
         XCTAssertEqual(timers.values.map(\.delay), [PortalGlobalShortcuts.timeout])
@@ -122,8 +109,11 @@ final class PortalGlobalShortcutsTests: XCTestCase {
         bus.press()
         XCTAssertEqual(bus.bound.map(\.shortcut), [talk])
         XCTAssertEqual(bus.bound.map(\.parent), ["wayland:call"])
+        let bindTimeout = try XCTUnwrap(timers.values.first?.action)
         bus.reply()
         XCTAssertTrue(timers.isEmpty)
+        bindTimeout()
+        XCTAssertTrue(received.isEmpty)
         bus.respond(.init(code: 0, shortcuts: [.init(id: "other", triggerDescription: "F1"), .init(id: "talk", triggerDescription: " Ctrl+\nSpace ")]))
         for _ in 0 ..< 2 { bus.press() }
         for _ in 0 ..< 2 { bus.release() }
@@ -204,7 +194,7 @@ final class PortalGlobalShortcutsTests: XCTestCase {
         }
     }
 
-    func testMissingRepliesTimeOutButTheDialogMayStayOpen() {
+    func testMissingRepliesTimeOut() {
         begin()
         fire()
         assertEnded([.failed(.unavailable)])
@@ -217,14 +207,6 @@ final class PortalGlobalShortcutsTests: XCTestCase {
         create()
         fire()
         assertEnded([.failed(.unavailable)])
-        bus.replies = []
-
-        received = []
-        begin()
-        create()
-        bus.reply()
-        XCTAssertTrue(timers.isEmpty)
-        XCTAssertEqual(received, [])
     }
 
     func testCancellationIsSilentAndClosesWhatWasOpened() {
@@ -306,37 +288,37 @@ final class PortalGlobalShortcutsTests: XCTestCase {
         XCTAssertEqual(received, [.pressed, .released(isCancelled: true), .bound(trigger: "F9")])
     }
 
-    func testSleepAndLockEndTheHoldAndTheNextPressWorks() {
-        beginAndBind()
-        for (starts, ends) in [(.sleeping(true), .sleeping(false)), (.displaysAsleep(true), .displaysAsleep(false)), (.locked(true), .locked(false))] as [(DesktopSessionSignal, DesktopSessionSignal)] {
-            received = []
-            bus.press()
-            sessionBus.send(starts) {}
-            sessionBus.send(ends) {}
-            bus.release()
-            XCTAssertEqual(received, [.pressed, .released(isCancelled: true)])
+    func testSleepAndLockInterruptOnlyTheOldPressAfterDroppingTheProvider() {
+        enum Delivery: CaseIterable { case immediate, lateInterruption, earlyRelease, allQueued }
+        var delivery = Delivery.immediate
+        var queued: [() -> Void] = []
+        weak var kept: DesktopSessionEvents?
+        do {
+            let events = DesktopSessionEvents(bus: sessionBus, deliver: { delivery == .immediate ? $0() : queued.append($0) })
+            let provider = PortalGlobalShortcuts(bus: bus, sessionEvents: events, deliver: { delivery == .allQueued ? queued.append($0) : $0() })
+            kept = events
+            binding = provider.bind(talk) { [unowned self] in self.received.append($0) }
         }
-        received = []
-        bus.press()
-        XCTAssertEqual(received, [.pressed])
-    }
-
-    func testALockEndsTheHoldAfterTheCallerDropsTheProvider() {
-        var events: DesktopSessionEvents? = DesktopSessionEvents(bus: sessionBus, deliver: { $0() })
-        var provider: PortalGlobalShortcuts? = PortalGlobalShortcuts(bus: bus, sessionEvents: events!, schedule: { _, _ in PlatformBlockObservation {} }, deliver: { $0() })
-        binding = provider?.bind(talk) { [unowned self] in self.received.append($0) }
-        weak var kept = events
-        (events, provider) = (nil, nil)
         XCTAssertNotNil(kept)
         bind()
-        received = []
-        bus.press()
-        sessionBus.send(.locked(true)) {}
-        bus.press()
-        XCTAssertEqual(received, [.pressed, .released(isCancelled: true)])
-        sessionBus.send(.locked(false)) {}
-        bus.press()
-        XCTAssertEqual(received.last, .pressed)
+        for (starts, ends) in [(.sleeping(true), .sleeping(false)), (.displaysAsleep(true), .displaysAsleep(false)), (.locked(true), .locked(false))] as [(DesktopSessionSignal, DesktopSessionSignal)] {
+            for timing in Delivery.allCases {
+                delivery = timing
+                received = []
+                bus.press()
+                sessionBus.emit(starts)
+                bus.press()
+                if timing == .immediate { XCTAssertEqual(received, [.pressed, .released(isCancelled: true)]) }
+                if timing == .earlyRelease { bus.release() }
+                sessionBus.emit(ends)
+                bus.press()
+                while !queued.isEmpty { queued.removeFirst()() }
+                delivery = .immediate
+                bus.release()
+                let first: [PortalShortcutEvent] = timing == .allQueued ? [] : [.pressed, .released(isCancelled: true)]
+                XCTAssertEqual(received, first + [.pressed, .released(isCancelled: false)], "\(starts) \(timing)")
+            }
+        }
         binding = nil
         XCTAssertNil(kept)
     }

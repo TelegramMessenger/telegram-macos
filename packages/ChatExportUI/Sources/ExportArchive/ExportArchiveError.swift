@@ -23,7 +23,7 @@ public enum ExportArchiveError: Error, Equatable {
 
     public var isDiskFull: Bool {
         if case let .io(_, _, code) = self {
-            return code == ENOSPC || code == EDQUOT
+            return ExportFiles.diskFullCodes.contains(code)
         }
         return false
     }

@@ -4,7 +4,7 @@ import Postbox
 import SwiftSignalKit
 import MediaDecodeXPC
 
-final class IsolatedChunkMediaInput: NSObject, MediaDecodeInputXPC, MediaDecodeInputLifecycle {
+final class IsolatedChunkMediaInput: MediaDecodeInputSource, MediaDecodeInputLifecycle {
     private let queue = Queue(name: "org.telegram.media.chunk-input")
     private let mediaBox: MediaBox
     private let resource: MediaResource
@@ -19,7 +19,6 @@ final class IsolatedChunkMediaInput: NSObject, MediaDecodeInputXPC, MediaDecodeI
         self.resource = resource
         self.size = size
         self.identity = "resource:\(resource.id.stringRepresentation):\(size)"
-        super.init()
         keep.set(mediaBox.keepResource(id: resource.id).start())
     }
 

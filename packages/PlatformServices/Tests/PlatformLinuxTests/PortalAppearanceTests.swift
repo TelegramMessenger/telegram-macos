@@ -50,6 +50,7 @@ final class PortalAppearanceTests: XCTestCase {
         var notifications = 0
         let appearanceToken = appearance.observeAppearance { notifications += 1 }
         let displayToken = appearance.observeDisplayOptions { notifications += 1 }
+        defer { appearanceToken.cancel(); displayToken.cancel() }
         bus.reply(nil)
         XCTAssertEqual(notifications, 0)
         XCTAssertEqual(appearance.effectiveAppearance, .light)
@@ -70,6 +71,7 @@ final class PortalAppearanceTests: XCTestCase {
         var appearanceChanges = 0, displayChanges = 0
         let appearanceToken = appearance.observeAppearance { appearanceChanges += 1 }
         let displayToken = appearance.observeDisplayOptions { displayChanges += 1 }
+        defer { appearanceToken.cancel(); displayToken.cancel() }
 
         change(bus, PortalAppearanceSnapshot(colorScheme: 1, accentColor: accent, enableAnimations: false))
         XCTAssertEqual(appearance.effectiveAppearance, .dark)
@@ -137,6 +139,7 @@ final class PortalAppearanceTests: XCTestCase {
         var first = 0, second = 0, display = 0
         let token = appearance.observeAppearance { first += 1 }
         let secondToken = appearance.observeAppearance { second += 1 }
+        defer { secondToken.cancel() }
         let displayToken = appearance.observeDisplayOptions { display += 1 }
 
         change(bus, PortalAppearanceSnapshot(colorScheme: 1, accentColor: accent, enableAnimations: false))
@@ -153,6 +156,24 @@ final class PortalAppearanceTests: XCTestCase {
         XCTAssertEqual([first, second, display], [2, 3, 1])
     }
 
+    func testCancellingAnAppearanceCallbackReleasesItsDisplayObservation() {
+        let bus = Bus()
+        let appearance = make(bus)
+        let token = appearance.observeAppearance { [display = appearance.observeDisplayOptions({ XCTFail("Cancelled display callback") })] in
+            display.cancel()
+            XCTFail("Cancelled appearance callback")
+        }
+        let cancelled = expectation(description: "Both tokens cancelled")
+        DispatchQueue.global().async {
+            token.cancel()
+            cancelled.fulfill()
+        }
+        guard XCTWaiter.wait(for: [cancelled], timeout: 2) == .completed else { return XCTFail("Cancellation stalled") }
+        withExtendedLifetime(appearance) {
+            bus.reply(PortalAppearanceSnapshot(colorScheme: 1, enableAnimations: false))
+        }
+    }
+
     func testCancellationBeforeQueuedDeliverySkipsTheHandler() {
         let bus = Bus()
         var queued: [() -> Void] = []
@@ -161,6 +182,7 @@ final class PortalAppearanceTests: XCTestCase {
         var first = 0, second = 0
         let token = appearance.observeAppearance { first += 1 }
         let secondToken = appearance.observeAppearance { second += 1 }
+        defer { secondToken.cancel() }
         change(bus, PortalAppearanceSnapshot(colorScheme: 1))
         XCTAssertEqual(queued.count, 1)
         token.cancel()
@@ -174,6 +196,7 @@ final class PortalAppearanceTests: XCTestCase {
         bus.reply(nil)
         var changes = 0
         let changesToken = appearance.observeAppearance { changes += 1 }
+        defer { changesToken.cancel() }
 
         bus.send(.invalidated)
         bus.send(.changed)

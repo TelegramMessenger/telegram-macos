@@ -19,10 +19,6 @@ public struct ChatInterfaceSelectionState: Equatable {
     public func withUpdatedSelectedIds(_ ids: Set<MessageId>) -> ChatInterfaceSelectionState {
         ChatInterfaceSelectionState(selectedIds: ids, lastSelectedId: lastSelectedId)
     }
-
-    public func withUpdatedLastSelected(_ lastSelectedId: MessageId?) -> ChatInterfaceSelectionState {
-        ChatInterfaceSelectionState(selectedIds: selectedIds, lastSelectedId: lastSelectedId)
-    }
 }
 
 public struct ChatInterfaceMessageEffect: Equatable, Codable {

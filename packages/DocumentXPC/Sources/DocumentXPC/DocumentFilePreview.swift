@@ -1,7 +1,8 @@
+import BoundedMemory
 import Darwin
 import DocumentRecords
 import Foundation
-import ImageIO
+import PlatformServices
 
 public enum DocumentFilePreview {
     public static let maximumImageSide: CGFloat = CGFloat(DocumentFilePreviewPolicy.maximumImageSide)
@@ -82,10 +83,7 @@ public enum DocumentFilePreview {
     }
 
     private static func pngData(_ image: CGImage) -> Data? {
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.png" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, nil)
-        return CGImageDestinationFinalize(destination) ? data as Data : nil
+        Platform.current.pngData(image)
     }
 
     private static func importContent(at url: URL, formatHint: String?, imageBounds: CGSize, client: DocumentClient, completion: @escaping (Content?) -> Void) -> DocumentCancellation {
@@ -127,7 +125,7 @@ extension DocumentClient {
         let valid: (DocumentPDFPage) -> Bool = { page in
             page.pageCount >= 1 && CGFloat(page.image.width) <= bounds.width && CGFloat(page.image.height) <= bounds.height
         }
-        return parseNativeValue(data: bytes, kind: .boundedImage, decode: { reply in
+        return parseNative(data: bytes, kind: .boundedImage, decode: { reply in
             DocumentNaturalWire.decode(reply).flatMap { valid($0) ? $0 : nil }
         }, completion: completion)
     }

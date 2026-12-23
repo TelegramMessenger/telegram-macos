@@ -919,3 +919,13 @@ public final class GalleryPageController: PageStripSource {
         livePhotoHoldTimer?.invalidate()
     }
 }
+
+extension MGalleryItem {
+    func applyMediaRotation(_ orientation: CGImagePropertyOrientation?, to container: NSView, setRotation: (CGImagePropertyOrientation?) -> Void) {
+        if orientation != nil { container.layer?.contents = nil }
+        setRotation(orientation)
+        if let magnify = magnifyPage, container.superview === magnify.view {
+            magnify.contentSize = rotatedContentSize(for: orientation)
+        }
+    }
+}

@@ -1,8 +1,13 @@
 import Foundation
 import HTMLBubblePolicy
 import HostedRows
+import InputDataUI
+import LoomAppKit
+import LoomCore
+import LoomUI
 import PlatformServices
 import SwiftSignalKit
+import WidgetRenderXPC
 import WidgetSandbox
 
 public protocol HTMLTwidgetRow: AnyObject {
@@ -83,9 +88,18 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
         let space = HTMLTwidgetTableSpace(table, engine: engine)
         spaces[key] = space
         space.feed.policy.pauseVelocity = UserDefaults.standard.bool(forKey: pauseWhileScrollingKey) ? 900 : 0
-        space.feed.watchMemoryPressure()
+        watchMemoryPressure(for: engine)
         space.feed.attach(space)
         return space
+    }
+
+    private static var pressure: [Bool: PlatformObservation] = [:]
+
+    private static func watchMemoryPressure(for engine: HTMLRenderEngine) {
+        guard pressure[engine == .webKit] == nil else { return }
+        pressure[engine == .webKit] = Platform.current.memoryPressure.observe(on: .main) { [feed = feed(for: engine)] in
+            feed.memoryPressure(critical: $0 == .critical)
+        }
     }
 
     private init(_ table: HTMLTwidgetHistory, engine: HTMLRenderEngine) {
@@ -144,5 +158,108 @@ typealias HTMLTwidgetSnapshot = PlatformBitmapSnapshot
 extension HTMLTwidgetSnapshot {
     static func capture(_ source: PlatformBitmapSnapshotSource) -> (snapshot: AnyObject, bytes: Int)? {
         source.frozenBitmap.map { ($0, $0.byteCount) }
+    }
+}
+
+final class TwidgetUnavailableRenderer: NSObject, Renderer, ParsedMessageRenderer, TwidgetRendering {
+    static let height = HTMLBubbleView.placeholderHeight
+
+    var onMessage: ((String) -> Void)?
+    var onParsedMessage: ((_ message: [String: Any], _ encoded: [String: String]) -> Void)?
+    var onDiag: ((String, String) -> Void)?
+    var preparesOffscreen = false
+    var keepsTilesWhileHidden = false
+    var colorMatrix: [Double]?
+    var resizeAnchor: WidgetResizeAnchor?
+    var selectedText: String? { return nil }
+    var onTextSelectionChange: ((Bool) -> Void)?
+    var textSelectionColor: NSColor = .clear
+    var stats: (frames: Int, update: Double, draw: Double, composited: Int) { return (0, 0, 0, 0) }
+
+    private let screen: LoomEmbeddedScreen?
+    let view: NSView
+    private var destroyed = false
+
+    init(width: CGFloat) {
+        let frame = NSRect(x: 0, y: 0, width: max(width, 1), height: Self.height)
+        let screen = HTMLBubbleView.makeScreen(frame: frame, placeholder: true)
+        self.screen = screen
+        self.view = screen?.view ?? NSView(frame: frame)
+        super.init()
+    }
+
+    func load() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, !self.destroyed else {
+                return
+            }
+            self.deliver(["type": "ready"])
+            self.deliver(["type": "size", "height": Int(TwidgetUnavailableRenderer.height), "painted": true])
+        }
+    }
+
+    func send(_ json: String) {
+        let maximumBytes = 64 * 1024
+        guard !destroyed, json.utf8.count <= maximumBytes,
+              case let .record(message)? = LoomJSON.decodeUTF8(Data(json.utf8), maxBytes: maximumBytes, maxNodes: 8_192),
+              message["type"]?.asString == "query", case let .int(id)? = message["qid"] else {
+            return
+        }
+        deliver(["type": "result", "qid": id, "result": NSNull()], encoded: ["result": "null"])
+    }
+
+    private func deliver(_ message: [String: Any], encoded: [String: String] = [:]) {
+        onParsedMessage?(message, encoded)
+    }
+
+    func setTheme(_ theme: String) {}
+
+    func evaluate(_ script: String, completion: @escaping (String?) -> Void) {
+        completion(nil)
+    }
+
+    func destroy() {
+        destroyed = true
+        onMessage = nil
+        onParsedMessage = nil
+        onDiag = nil
+    }
+
+    func setVisible(_ visible: Bool) {}
+
+    func clearTextSelection() {}
+
+    func containsHorizontalScrollRegion(at point: CGPoint) -> Bool {
+        return false
+    }
+
+    func captureSnapshot() -> (snapshot: AnyObject, bytes: Int)? {
+        return nil
+    }
+}
+
+protocol TwidgetRendering: AnyObject {
+    var view: NSView { get }
+    var preparesOffscreen: Bool { get set }
+    var keepsTilesWhileHidden: Bool { get set }
+    var resizeAnchor: WidgetResizeAnchor? { get set }
+    var selectedText: String? { get }
+    var onTextSelectionChange: ((Bool) -> Void)? { get set }
+    var textSelectionColor: NSColor { get set }
+    var colorMatrix: [Double]? { get set }
+    var stats: (frames: Int, update: Double, draw: Double, composited: Int) { get }
+    func setVisible(_ visible: Bool)
+    func clearTextSelection()
+    func containsHorizontalScrollRegion(at point: CGPoint) -> Bool
+    func captureSnapshot() -> (snapshot: AnyObject, bytes: Int)?
+}
+
+extension RemoteWidgetRenderer: TwidgetRendering {
+    var stats: (frames: Int, update: Double, draw: Double, composited: Int) {
+        return (framesShown, 0, 0, 0)
+    }
+
+    func captureSnapshot() -> (snapshot: AnyObject, bytes: Int)? {
+        return snapshot().flatMap { HTMLTwidgetSnapshot.capture($0) }
     }
 }

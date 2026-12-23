@@ -52,16 +52,11 @@ final class DocumentSVGBoundsTests: XCTestCase {
     }
 
     func testQuickLookAndThumbnailPreviewsUseBoundedRoute() throws {
-        #if DEBUG
         let poison = try makeTempPoisonFile(prefix: "svg-bounds")
         let url = poison.deletingLastPathComponent().appendingPathComponent("large.svg")
         try svg(width: 4096, height: 4096).write(to: url)
-        let session = DocumentSession(sandboxed: true)
-        let marker = DocumentMarker(DocumentLimits.makeBoard()!)!
-        marker.value = 0
-        session.testMarker = marker
-        let client = DocumentClient(poisonFile: poison) { FakeXPCConnection(session) }
-        client.requiresBoard = false
+        let service = DocumentService.headless()
+        let client = DocumentClient(poisonFile: poison) { service }
         let doc = awaitCallback("Quick Look document", timeout: 10) { done in
             DocumentFilePreview.prepareDocument(at: url, formatHint: "svg", client: client, pdf: { _ in XCTFail(); return nil }, completion: done)
         }
@@ -78,12 +73,11 @@ final class DocumentSVGBoundsTests: XCTestCase {
             DocumentFilePreview.prepare(at: url, formatHint: "svg", size: CGSize(width: 4096, height: 4096), client: client, raster: { _, _ in XCTFail(); return nil }, completion: done)
         }
         XCTAssertNil(rejected)
-        #endif
     }
 
     func testBoundedRouteSharesTerminalPoisonWithNaturalRendering() {
         let bytes = svg(width: 64, height: 64)
         let input = DocumentFaviconInput(data: bytes, size: CGSize(width: 2048, height: 2048), scale: 2, allowSVG: false)
-        XCTAssertEqual(DocumentClient.nativeIdentityData(DocumentWire.encode(input)!, kind: DocumentNativeKind.boundedImage.rawValue), bytes)
+        XCTAssertEqual(DocumentNativeKind.boundedImage.content(of: DocumentWire.encode(input)!), bytes)
     }
 }

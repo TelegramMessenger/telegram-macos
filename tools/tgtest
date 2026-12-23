@@ -77,7 +77,12 @@ def cases(xunit_path, executed_only=False):
     if not os.path.isfile(xunit_path):
         return []
     result = []
-    for case in ElementTree.parse(xunit_path).getroot().iter("testcase"):
+    try:
+        report = ElementTree.parse(xunit_path)
+    except (ElementTree.ParseError, OSError, LookupError, ValueError) as error:
+        print("cannot read test report %s: %s" % (xunit_path, error))
+        return None
+    for case in report.iter("testcase"):
         if executed_only and case.find("skipped") is not None:
             continue
         failed = case.find("failure") is not None or case.find("error") is not None
@@ -113,7 +118,7 @@ def passes_alone(package, case_class, case_name, swift, retry_path):
     except FileNotFoundError:
         pass
     code, _ = run_swift_test(package, arguments, retry_path + ".log")
-    return code == 0 and (case_class, case_name, False) in cases(report, executed_only=True)
+    return code == 0 and (case_class, case_name, False) in (cases(report, executed_only=True) or [])
 
 
 def run_package(package, classes, workers, serial, retry, scratch):
@@ -149,6 +154,9 @@ def run_package(package, classes, workers, serial, retry, scratch):
     code, seconds = run_swift_test(package, ["--skip-build", "--parallel", "--num-workers", str(workers), "--xunit-output", xunit_path] + filter_arguments, log_path)
     xctest = cases(xunit_path)
     testing = cases(os.path.join(scratch, tag + "-swift-testing.xml"))
+    if xctest is None or testing is None:
+        print("%s: invalid test report, see %s" % (name, log_path))
+        return False
     failed = [(c, n, False) for c, n, f in xctest if f]
     failed.extend((c, n, True) for c, n, f in testing if f)
     print("%s: %d tests in %.0f s on %d workers; log %s" % (name, len(xctest) + len(testing), seconds, workers, log_path), flush=True)

@@ -300,11 +300,27 @@ final class ClientAppTests: XCTestCase {
         XCTAssertFalse([IsolatedServiceError.unavailable, .invalidRequest, .invalidReply].contains(where: \.mayPass))
     }
 
+    func testMixedGroupActivitiesShowBothShortNamesInOrder() throws {
+        let labels = try labels()
+        let alice = SamplePeers.user(2).withUpdatedNames(firstName: "Alice", lastName: "Smith")
+        let bob = SamplePeers.user(3).withUpdatedNames(firstName: nil, lastName: "Bob")
+        XCTAssertEqual(labels.activity([(alice, .typingText), (bob, .choosingSticker)], group: true), "Alice, Bob")
+        XCTAssertEqual(labels.activity([(bob, .choosingSticker), (alice, .typingText)], group: true), "Bob, Alice")
+        XCTAssertEqual(labels.activity([(alice, .typingText), (bob, .typingText)], group: true), labels.text("Peer.Activity.Chat.Multi.TypingText1", "Alice Smith", "1"))
+        XCTAssertEqual(labels.activity([(alice, .typingText)], group: true), "Alice Smith is typing")
+        XCTAssertEqual(labels.activity([(alice, .typingText), (bob, .choosingSticker)], group: false), "typing")
+    }
+
     func testLengthTakesAnyNumber() throws {
         let labels = try labels()
         XCTAssertEqual(labels.length(65.4), "1:05")
         XCTAssertEqual([Double.nan, -.infinity, -5].map { labels.length($0) }, ["0:00", "0:00", "0:00"])
-        XCTAssertEqual([Double.infinity, 1e300].map { labels.length($0) }, ["5999:59", "5999:59"])
+        XCTAssertEqual([Double.infinity, 1e300].map { labels.length($0) }, ["99:59:59", "99:59:59"])
+        XCTAssertEqual(labels.length(3599.0), "59:59")
+        XCTAssertEqual(labels.length(3600.0), "1:00:00")
+        XCTAssertEqual(labels.length(4503.0), "1:15:03")
+        XCTAssertEqual(labels.length(36000.0), "10:00:00")
+        XCTAssertEqual(labels.length(359_999.0), "99:59:59")
     }
 
     func testEntitiesOutsideTheTextAreCut() {

@@ -119,11 +119,9 @@ final class UniqueGiftCacheTests: XCTestCase {
     }
 
     func testUnusedImagesExpireEarlyAndDisplayedImagesRespectTheFullTimeout() {
-        let displayed = Glyph()
-        let cache = UniqueGiftImageCache<Int, Glyph>(costLimit: 10, idleTimeout: 300, unusedIdleTimeout: 60, sweepInterval: 30, queue: .main, clock: { 0 }, isSolelyOwned: { entries, key in
-            return entries[key]?.image !== displayed
-        })
-        cache.store(displayed, for: 1, cost: 3)
+        var displayed: Glyph? = Glyph()
+        let cache = UniqueGiftImageCache<Int, Glyph>(costLimit: 10, idleTimeout: 300, unusedIdleTimeout: 60, sweepInterval: 30, clock: { 0 })
+        cache.store(displayed!, for: 1, cost: 3)
         cache.store(Glyph(), for: 2, cost: 4)
         cache.sweepIdleEntries(now: 59)
         XCTAssertEqual(cache.totalCost, 7)
@@ -131,8 +129,16 @@ final class UniqueGiftCacheTests: XCTestCase {
         XCTAssertEqual(cache.totalCost, 3)
         XCTAssertNil(cache.cachedImage(for: 2))
         cache.sweepIdleEntries(now: 299)
-        XCTAssertEqual(cache.totalCost, 3)
+        XCTAssertTrue(cache.cachedImage(for: 1) === displayed)
+        cache.store(Glyph(), for: 3, cost: 4)
+        withExtendedLifetime(displayed) {}
+        displayed = nil
+        cache.sweepIdleEntries(now: 60)
+        XCTAssertEqual(cache.totalCost, 0)
+        let held = Glyph()
+        cache.store(held, for: 4, cost: 3)
         cache.sweepIdleEntries(now: 300)
+        withExtendedLifetime(held) {}
         XCTAssertEqual(cache.totalCost, 0)
         XCTAssertFalse(cache.isSweeping)
     }

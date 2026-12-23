@@ -15,11 +15,14 @@ public enum DocumentHTMLParser {
         "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
     ]
     private static let headTags: Set<String> = ["base", "basefont", "bgsound", "head", "link", "meta", "noscript", "script", "style", "template", "title"]
-    private static let named: [String: Unicode.Scalar] = [
-        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{a0}",
-    ]
     private static let whitespace: Set<Unicode.Scalar> = [" ", "\t", "\n", "\r", "\u{0C}"]
     private static let weights = ["normal": 400, "lighter": 400, "bold": 700, "bolder": 700]
+    private static let commentStart: [Unicode.Scalar] = Array("<!--".unicodeScalars)
+    private static let doubleDash: [Unicode.Scalar] = Array("--".unicodeScalars)
+    private static let dashClose: [Unicode.Scalar] = Array("->".unicodeScalars)
+    private static let bangClose: [Unicode.Scalar] = Array("!>".unicodeScalars)
+    private static let hrefScalars: [Unicode.Scalar] = Array("href".unicodeScalars)
+    private static let styleScalars: [Unicode.Scalar] = Array("style".unicodeScalars)
 
     public static func importText(data: Data, sanitized: Bool) -> DocumentAttributedText? {
         guard !data.isEmpty, data.count <= (sanitized ? DocumentTextPolicy.maximumInputBytes : DocumentLimits.maximumRichTextBytes) else { return nil }
@@ -60,7 +63,6 @@ public enum DocumentHTMLParser {
         var runStart = 0
         var space = false
         var wrote = false
-        var boundary = true
         var closer = true
 
         func emit() -> Bool {
@@ -78,9 +80,8 @@ public enum DocumentHTMLParser {
                 utf16 += scalar.value > 0xffff ? 2 : 1
                 space = false
                 wrote = true
-                boundary = false
             } else if whitespace.contains(scalar) {
-                space = wrote && !boundary
+                space = wrote && text.last != "\n" && text.last != "\t"
             } else {
                 if space {
                     text.append(" ")
@@ -90,16 +91,14 @@ public enum DocumentHTMLParser {
                 text.append(scalar)
                 utf16 += scalar.value > 0xffff ? 2 : 1
                 wrote = true
-                boundary = false
             }
             return utf16 <= textLimit
         }
 
-        func newline() -> Bool {
+        func newline(always: Bool = false) -> Bool {
             space = false
-            boundary = true
             guard wrote else { return true }
-            if text.last != "\n" {
+            if always || text.last != "\n" {
                 text.append("\n")
                 utf16 += 1
                 wrote = true
@@ -107,22 +106,56 @@ public enum DocumentHTMLParser {
             return utf16 <= textLimit
         }
 
-        func starts(_ prefix: String, at position: Int) -> Bool {
-            var cursor = position
-            for expected in prefix.unicodeScalars {
-                guard cursor < scalars.count, scalars[cursor] == expected else { return false }
-                cursor += 1
+        func starts(_ prefix: [Unicode.Scalar], at position: Int) -> Bool {
+            guard position + prefix.count <= scalars.count else { return false }
+            for offset in 0 ..< prefix.count {
+                if scalars[position + offset] != prefix[offset] { return false }
             }
             return true
         }
 
-        func find(_ needle: String, from position: Int) -> Int? {
+        func find(_ needle: [Unicode.Scalar], from position: Int) -> Int? {
+            let limit = scalars.count - needle.count
+            guard position <= limit else { return nil }
+            let first = needle[0]
             var cursor = position
-            while cursor < scalars.count {
-                if starts(needle, at: cursor) { return cursor }
+            while cursor <= limit {
+                if scalars[cursor] == first, starts(needle, at: cursor) { return cursor }
                 cursor += 1
             }
             return nil
+        }
+
+        func findScalar(_ needle: Unicode.Scalar, from position: Int) -> Int? {
+            var cursor = position
+            while cursor < scalars.count {
+                if scalars[cursor] == needle { return cursor }
+                cursor += 1
+            }
+            return nil
+        }
+
+        func lower(_ scalar: Unicode.Scalar) -> Unicode.Scalar {
+            ("A" ... "Z").contains(scalar) ? (Unicode.Scalar(scalar.value + 32) ?? scalar) : scalar
+        }
+
+        func markupEnd(at position: Int) -> Int? {
+            guard position + 1 < scalars.count else { return nil }
+            if starts(commentStart, at: position) {
+                let body = position + 4
+                if body < scalars.count, scalars[body] == ">" { return body + 1 }
+                if starts(dashClose, at: body) { return body + 2 }
+                var cursor = body
+                while let dashes = find(doubleDash, from: cursor) {
+                    if dashes + 2 < scalars.count, scalars[dashes + 2] == ">" { return dashes + 3 }
+                    if starts(bangClose, at: dashes + 2) { return dashes + 4 }
+                    cursor = dashes + 1
+                }
+                return scalars.count
+            }
+            let closesNothing = scalars[position + 1] == "/" && position + 2 < scalars.count && !isLetter(scalars[position + 2])
+            guard scalars[position + 1] == "!" || scalars[position + 1] == "?" || closesNothing else { return nil }
+            return findScalar(">", from: position + 2).map { $0 + 1 } ?? scalars.count
         }
 
         func isLetter(_ scalar: Unicode.Scalar) -> Bool {
@@ -137,24 +170,24 @@ public enum DocumentHTMLParser {
             guard position < scalars.count, isLetter(scalars[position]) else { return nil }
             var cursor = position
             var value = String.UnicodeScalarView()
+            var valueCount = 0
             while cursor < scalars.count, isName(scalars[cursor]) {
-                guard value.count < 64 else { return nil }
-                value.append(scalars[cursor])
+                guard valueCount < 64 else { return nil }
+                value.append(lower(scalars[cursor]))
+                valueCount += 1
                 cursor += 1
             }
-            return (String(value).lowercased(), cursor)
-        }
-
-        func entity(at position: Int) -> (value: Unicode.Scalar, end: Int)? {
-            decodeEntity(scalars, at: position)
+            return (String(value), cursor)
         }
 
         func decode(_ raw: String) -> String {
+            guard raw.unicodeScalars.contains("&") else { return raw }
             let source = Array(raw.unicodeScalars)
             var result = String.UnicodeScalarView()
+            result.reserveCapacity(raw.utf8.count)
             var cursor = 0
             while cursor < source.count {
-                if source[cursor] == "&", let value = decodeEntity(source, at: cursor) {
+                if source[cursor] == "&", let value = DocumentHTMLReference.decode(source, at: cursor, inAttribute: true) {
                     result.append(value.value)
                     cursor = value.end
                     continue
@@ -165,23 +198,38 @@ public enum DocumentHTMLParser {
             return String(result)
         }
 
-        func attribute(_ wanted: String, in body: ArraySlice<Unicode.Scalar>) -> String? {
+        func attributes(in body: ArraySlice<Unicode.Scalar>, wantHref: Bool) -> (href: String?, css: String?) {
+            var href: String?
+            var css: String?
             var cursor = body.startIndex
             while cursor < body.endIndex {
                 while cursor < body.endIndex, whitespace.contains(body[cursor]) { cursor += 1 }
                 guard cursor < body.endIndex else { break }
-                var key = String.UnicodeScalarView()
+                var keyCount = 0
+                var isHref = wantHref && href == nil
+                var isStyle = css == nil
                 while cursor < body.endIndex, isName(body[cursor]) {
-                    guard key.count < 64 else { return nil }
-                    key.append(body[cursor])
+                    guard keyCount < 64 else { return (href, css) }
+                    let folded = lower(body[cursor])
+                    if isHref, keyCount >= 4 || folded != hrefScalars[keyCount] {
+                        isHref = false
+                    }
+                    if isStyle, keyCount >= 5 || folded != styleScalars[keyCount] {
+                        isStyle = false
+                    }
+                    keyCount += 1
                     cursor += 1
                 }
-                if key.isEmpty {
+                if keyCount == 0 {
                     cursor += 1
                     continue
                 }
+                isHref = isHref && keyCount == 4
+                isStyle = isStyle && keyCount == 5
+                let capture = isHref || isStyle
                 while cursor < body.endIndex, whitespace.contains(body[cursor]) { cursor += 1 }
                 var value = String.UnicodeScalarView()
+                var valueCount = 0
                 if cursor < body.endIndex, body[cursor] == "=" {
                     cursor += 1
                     while cursor < body.endIndex, whitespace.contains(body[cursor]) { cursor += 1 }
@@ -189,22 +237,30 @@ public enum DocumentHTMLParser {
                         let quote = body[cursor]
                         cursor += 1
                         while cursor < body.endIndex, body[cursor] != quote {
-                            guard value.count < 8192 else { return nil }
-                            value.append(body[cursor])
+                            guard valueCount < 8192 else { return (href, css) }
+                            if capture { value.append(body[cursor]) }
+                            valueCount += 1
                             cursor += 1
                         }
                         if cursor < body.endIndex { cursor += 1 }
                     } else {
                         while cursor < body.endIndex, !whitespace.contains(body[cursor]) {
-                            guard value.count < 8192 else { return nil }
-                            value.append(body[cursor])
+                            guard valueCount < 8192 else { return (href, css) }
+                            if capture { value.append(body[cursor]) }
+                            valueCount += 1
                             cursor += 1
                         }
                     }
                 }
-                if String(key).lowercased() == wanted { return decode(String(value)) }
+                if isHref {
+                    href = decode(String(value))
+                    if css != nil { return (href, css) }
+                } else if isStyle {
+                    css = decode(String(value))
+                    if !wantHref || href != nil { return (href, css) }
+                }
             }
-            return nil
+            return (href, css)
         }
 
         func tag(at position: Int) -> (name: String, closing: Bool, selfClosing: Bool, href: String?, css: String?, end: Int)? {
@@ -226,10 +282,13 @@ public enum DocumentHTMLParser {
                     continue
                 }
                 if scalar == ">" {
+                    if closing {
+                        return (parsed.name, true, false, nil, nil, cursor + 1)
+                    }
                     let inner = scalars[parsed.end ..< cursor]
-                    let selfClosing = !closing && voidTags.contains(parsed.name)
-                    let href = parsed.name == "a" && !closing ? attribute("href", in: inner) : nil
-                    return (parsed.name, closing, selfClosing, href, attribute("style", in: inner), cursor + 1)
+                    let selfClosing = voidTags.contains(parsed.name)
+                    let parsedAttrs = attributes(in: inner, wantHref: parsed.name == "a")
+                    return (parsed.name, false, selfClosing, parsedAttrs.href, parsedAttrs.css, cursor + 1)
                 }
                 cursor += 1
             }
@@ -239,20 +298,22 @@ public enum DocumentHTMLParser {
 
         func closing(_ name: String, from position: Int) -> Int {
             var cursor = position
-            let needle = Array(("</" + name).unicodeScalars)
-            while cursor < scalars.count {
-                if cursor + needle.count <= scalars.count {
+            let closeLength = 2 + name.utf8.count
+            while cursor + closeLength < scalars.count {
+                if scalars[cursor] == "<", scalars[cursor + 1] == "/" {
+                    var matchCursor = cursor + 2
                     var matched = true
-                    for offset in 0 ..< needle.count {
-                        let left = scalars[cursor + offset]
-                        let right = needle[offset]
-                        let folded = ("A" ... "Z").contains(left) ? Unicode.Scalar(left.value + 32)! : left
-                        if folded != right { matched = false; break }
+                    for expected in name.unicodeScalars {
+                        if lower(scalars[matchCursor]) != expected {
+                            matched = false
+                            break
+                        }
+                        matchCursor += 1
                     }
-                    if matched, cursor + needle.count < scalars.count {
-                        let next = scalars[cursor + needle.count]
+                    if matched {
+                        let next = scalars[cursor + closeLength]
                         if next == ">" || whitespace.contains(next) || next == "/" {
-                            return find(">", from: cursor).map { $0 + 1 } ?? scalars.count
+                            return findScalar(">", from: cursor + closeLength).map { $0 + 1 } ?? scalars.count
                         }
                     }
                 }
@@ -266,8 +327,8 @@ public enum DocumentHTMLParser {
             var cursor = position
             while cursor < scalars.count {
                 if closer, scalars[cursor] == "<" {
-                    if starts("<!--", at: cursor) {
-                        cursor = find("-->", from: cursor + 4).map { $0 + 3 } ?? scalars.count
+                    if let end = markupEnd(at: cursor) {
+                        cursor = end
                         continue
                     }
                     if let parsed = tag(at: cursor) {
@@ -349,7 +410,6 @@ public enum DocumentHTMLParser {
                 guard closeOpen(["td", "th"]) else { return false }
                 guard let row = stack.lastIndex(where: { $0.name == "tr" || $0.name == "table" }) else { return true }
                 space = false
-                boundary = true
                 if stack[row].hasCell {
                     text.append("\t")
                     utf16 += 1
@@ -373,25 +433,8 @@ public enum DocumentHTMLParser {
             }
             let scalar = scalars[index]
             if closer, scalar == "<" {
-                if starts("<!--", at: index) {
-                    index = find("-->", from: index + 4).map { $0 + 3 } ?? scalars.count
-                    continue
-                }
-                if starts("<?", at: index) {
-                    index = find("?>", from: index + 2).map { $0 + 2 } ?? scalars.count
-                    continue
-                }
-                if starts("<![CDATA[", at: index) {
-                    index = find("]]>", from: index + 9).map { $0 + 3 } ?? scalars.count
-                    continue
-                }
-                if starts("<!", at: index), index + 2 < scalars.count, isLetter(scalars[index + 2]) {
-                    if let end = find(">", from: index + 2) {
-                        index = end + 1
-                    } else {
-                        closer = false
-                        index = scalars.count
-                    }
+                if let end = markupEnd(at: index) {
+                    index = end
                     continue
                 }
                 if let parsed = tag(at: index) {
@@ -404,7 +447,7 @@ public enum DocumentHTMLParser {
                     }
                     if dropped.contains(parsed.name) { continue }
                     if parsed.name == "br" {
-                        guard newline() else { return nil }
+                        guard newline(always: true) else { return nil }
                         continue
                     }
                     if parsed.closing {
@@ -427,7 +470,7 @@ public enum DocumentHTMLParser {
                     continue
                 }
             }
-            if scalar == "&", let value = entity(at: index) {
+            if scalar == "&", let value = DocumentHTMLReference.decode(scalars, at: index, inAttribute: false) {
                 guard append(value.value) else { return nil }
                 index = value.end
                 continue
@@ -442,26 +485,5 @@ public enum DocumentHTMLParser {
         }
         let result = DocumentAttributedText(text: output, runs: runs)
         return result.isValid && (!sanitized || result.isSanitized) && (runs.last.map { $0.location + $0.length } ?? 0) == output.utf16.count ? result : nil
-    }
-
-    private static func decodeEntity(_ scalars: [Unicode.Scalar], at position: Int) -> (value: Unicode.Scalar, end: Int)? {
-        var cursor = position + 1
-        var body = String.UnicodeScalarView()
-        while cursor < scalars.count, scalars[cursor] != ";", body.count < 32 {
-            body.append(scalars[cursor])
-            cursor += 1
-        }
-        guard cursor < scalars.count, scalars[cursor] == ";", !body.isEmpty else { return nil }
-        let token = String(body)
-        let value: Unicode.Scalar?
-        if token.hasPrefix("#x") || token.hasPrefix("#X") {
-            value = UInt32(token.dropFirst(2), radix: 16).flatMap { Unicode.Scalar($0) }
-        } else if token.hasPrefix("#") {
-            value = UInt32(token.dropFirst(), radix: 10).flatMap { Unicode.Scalar($0) }
-        } else {
-            value = named[token]
-        }
-        guard let value, value != "\u{0}" else { return nil }
-        return (value, cursor + 1)
     }
 }

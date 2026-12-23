@@ -101,7 +101,7 @@ public protocol WindowsSettingsSource: AnyObject {
     func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation
 }
 
-public final class WindowsAppearanceCenter {
+public final class WindowsAppearanceCenter: PlatformAppearanceSource {
     private enum Channel {
         case appearance
         case displayOptions

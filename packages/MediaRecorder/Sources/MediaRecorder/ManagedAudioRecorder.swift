@@ -402,6 +402,7 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         }
         self.dataItem = dataItem
         self.oggWriter = oggWriter
+        self.pendingEncoderPacket.removeAll()
         self.encoderState = nil
         self.liveUploading = nil
         return true
@@ -417,16 +418,14 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
     }
     
     func processAndDisposeAudioBuffer(_ buffer: AudioBuffer) {
+        processCapturedPCM(copy: { recorderPCMBytes(in: buffer) }, dispose: { free(buffer.mData) })
+    }
+
+    func processCapturedPCM(copy: () -> [UInt8], dispose: () -> Void) {
         assert(self.queue.isCurrent())
-
-        if self.paused {
-            free(buffer.mData)
-            return
-        }
-
-        let received = recorderPCMBytes(in: buffer)
-        free(buffer.mData)
-
+        let received = self.paused ? nil : copy()
+        dispose()
+        guard let received else { return }
         let pcm: [UInt8]
         if var resampler = self.resampler {
             pcm = resampler.resample(pcm16Bytes: received)
@@ -437,7 +436,7 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         self.consumePCM(pcm)
     }
 
-    private func consumePCM(_ pcm: [UInt8]) {
+    func consumePCM(_ pcm: [UInt8]) {
         guard !pcm.isEmpty else { return }
         var packet = self.pendingEncoderPacket
         self.pendingEncoderPacket = []
@@ -449,18 +448,20 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         self.pendingEncoderPacket = packet
     }
 
-    private func encodePacket(_ packet: inout [UInt8]) {
+    @discardableResult
+    private func encodePacket(_ packet: inout [UInt8]) -> Bool {
+        guard self.oggWriter.writeFrame(&packet, frameByteCount: UInt(packet.count)) else { return false }
         let micLevel = self.micLevel
         self.waveformMeter.consume(packet, reportMicLevel: { micLevel.set($0) })
-        self.oggWriter.writeFrame(&packet, frameByteCount: UInt(packet.count))
         self.pcmTap?.consume(Data(packet))
         liveUploading?.fileDidChangedSize(false)
-        guard !self.paused else { return }
+        guard !self.paused else { return true }
         let timestamp = ProcessInfo.processInfo.systemUptime
         if self.recordingStateUpdateTimestamp == nil || self.recordingStateUpdateTimestamp! + 0.1 < timestamp {
             self.recordingStateUpdateTimestamp = timestamp
             self.recordingState.set(.recording(duration: oggWriter.encodedDuration(), durationMediaTimestamp: timestamp))
         }
+        return true
     }
     
     private func makeWaveformBitstream() -> Data? {
@@ -506,7 +507,10 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
     func takeData() -> RecordedAudioData? {
         self.stop()
         self.finishPCM()
-        guard self.oggWriter.writeFrame(nil, frameByteCount: 0) else {
+        var tail = self.pendingEncoderPacket
+        self.pendingEncoderPacket = []
+        guard recorderFinishEncoderPacket(&tail, write: self.encodePacket, end: { self.oggWriter.writeFrame(nil, frameByteCount: 0) }) else {
+            self.pendingEncoderPacket = tail
             return nil
         }
         let waveform = self.makeWaveformBitstream()

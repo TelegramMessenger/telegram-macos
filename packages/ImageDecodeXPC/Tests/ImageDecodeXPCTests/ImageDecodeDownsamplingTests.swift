@@ -42,9 +42,9 @@ final class ImageDecodeDownsamplingTests: XCTestCase {
             data.count = 1024 * 1024
             let pressure = ImageDecodeWorkingSet()
             try pressure.reserve(ImageDecodeWorkingSet.maximumBytes - 2 * 1024 * 1024)
-            let output = try XCTUnwrap(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(probeOnly: true)))
-            XCTAssertEqual(output.2["type"] as? String, type)
-            XCTAssertEqual(output.2["width"] as? Int, 64)
+            let output = try XCTUnwrap(ImageDecodeEngine.reply(data, options: ImageDecodeOptions(probeOnly: true)))
+            XCTAssertEqual(output.type, type)
+            XCTAssertEqual(output.width, 64)
             withExtendedLifetime(pressure) {}
         }
 
@@ -59,7 +59,7 @@ final class ImageDecodeDownsamplingTests: XCTestCase {
         XCTAssertEqual(CGImageSourceGetType(try XCTUnwrap(CGImageSourceCreateWithData(raw as CFData, nil))) as String?, "com.adobe.raw-image")
         let pressure = ImageDecodeWorkingSet()
         try pressure.reserve(ImageDecodeWorkingSet.maximumBytes - 2 * 1024 * 1024)
-        XCTAssertEqual(ImageDecodeEngine.decode(raw, options: ImageDecodeOptions(probeOnly: true))?.2["status"] as? String, "busy")
+        XCTAssertTrue(ImageDecodeEngine.isBusy(raw, options: ImageDecodeOptions(probeOnly: true)))
         withExtendedLifetime(pressure) {}
     }
 
@@ -75,7 +75,7 @@ final class ImageDecodeDownsamplingTests: XCTestCase {
         XCTAssertEqual(props[kCGImagePropertyPixelWidth as String] as? Int, side)
         XCTAssertEqual(props[kCGImagePropertyPixelHeight as String] as? Int, side)
         XCTAssertLessThan(gif.length, 100000)
-        XCTAssertNil(ImageDecodeEngine.decode(gif as Data, options: ImageDecodeOptions(maxPixelSize: 64)))
+        XCTAssertNil(ImageDecodeEngine.reply(gif as Data, options: ImageDecodeOptions(maxPixelSize: 64)))
 
         XCTAssertEqual(ImageDecodeWorkingSet.imageIOBytes(width: side, height: side, maximum: 64, thumbnail: true, bitsPerComponent: 8), 800000000)
         for type in ["com.compuserve.gif", "public.png", "public.tiff", "com.microsoft.bmp", "public.avif", "unknown"] {
@@ -87,8 +87,8 @@ final class ImageDecodeDownsamplingTests: XCTestCase {
 
         for (type, frames) in [("com.compuserve.gif", 1), ("public.png", 1), ("public.png", 2), ("public.tiff", 1), ("com.microsoft.bmp", 1)] {
             let data = try makeEncodedImage(type, width: 128, height: 96, red: 0.2, green: 0.6, blue: 0.4, frames: frames, frameProperties: [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGDelayTime: 0.1]] as CFDictionary)
-            let output = try XCTUnwrap(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64)))
-            let result = try XCTUnwrap(ImageDecodeResult(surface: output.0, pixels: output.1, metadata: output.2))
+            let output = try XCTUnwrap(ImageDecodeEngine.reply(data, options: ImageDecodeOptions(maxPixelSize: 64)))
+            let result = try XCTUnwrap(ImageDecodeResult(output))
             XCTAssertEqual(result.image?.width, 64)
             XCTAssertEqual(result.image?.height, 48)
             XCTAssertEqual(result.frameCount, frames)
@@ -122,10 +122,10 @@ final class ImageDecodeDownsamplingTests: XCTestCase {
         let preview = try jpeg(width: 6144, height: 4608)
         var pressure: ImageDecodeWorkingSet? = ImageDecodeWorkingSet()
         try pressure?.reserve(200 * 1024 * 1024)
-        XCTAssertEqual(ImageDecodeEngine.decode(preview, options: ImageDecodeOptions(maxPixelSize: 4096))?.2["status"] as? String, "busy")
+        XCTAssertTrue(ImageDecodeEngine.isBusy(preview, options: ImageDecodeOptions(maxPixelSize: 4096)))
         pressure = nil
-        let previewOut = try XCTUnwrap(ImageDecodeEngine.decode(preview, options: ImageDecodeOptions(maxPixelSize: 4096)))
-        let previewImg = try XCTUnwrap(ImageDecodeResult(surface: previewOut.0, pixels: previewOut.1, metadata: previewOut.2)?.image)
+        let previewOut = try XCTUnwrap(ImageDecodeEngine.reply(preview, options: ImageDecodeOptions(maxPixelSize: 4096)))
+        let previewImg = try XCTUnwrap(ImageDecodeResult(previewOut)?.image)
         XCTAssertEqual(previewImg.width, 4096); XCTAssertEqual(previewImg.height, 3072)
 
         for depth in [8, 10] {
@@ -140,9 +140,8 @@ final class ImageDecodeDownsamplingTests: XCTestCase {
                         let admitted = maximum == 4096 ? 4032 : maximum
                         let reservation = data.count * 9 + 65536 + ImageDecodeWorkingSet.imageIOBytes(width: width, height: height, maximum: admitted, thumbnail: true, bitsPerComponent: depth, type: "public.jpeg") + admitted * admitted * 8
                         XCTAssertLessThan(reservation, ImageDecodeWorkingSet.maximumBytes)
-                        let output = try XCTUnwrap(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: maximum)))
-                        XCTAssertNil(output.2["status"])
-                        let result = try XCTUnwrap(ImageDecodeResult(surface: output.0, pixels: output.1, metadata: output.2))
+                        let output = try XCTUnwrap(ImageDecodeEngine.reply(data, options: ImageDecodeOptions(maxPixelSize: maximum)))
+                        let result = try XCTUnwrap(ImageDecodeResult(output))
                         let image = try XCTUnwrap(result.image)
                         XCTAssertEqual(result.originalSize, CGSize(width: width, height: height))
                         XCTAssertEqual(image.width, admitted); XCTAssertEqual(image.height, admitted * 3 / 4)

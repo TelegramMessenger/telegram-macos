@@ -71,10 +71,7 @@ class SharedAccountContext: NSObject {
         didSet { syncLiquidGlassWithLite() }
     }
 
-    private lazy var batteryLevelTimer = SwiftSignalKit.Timer(timeout: 60, repeat: true, completion: { [weak self] in
-        guard let level = internalBatteryLevel() else { return }
-        DispatchQueue.main.async { [weak self] in self?.batteryLevel = level }
-    }, queue: .concurrentDefaultQueue())
+    private var batteryObservation: PlatformObservation?
 
     private func syncLiquidGlassWithLite() {
         LoomSkinHost.applyWindowEffects(allowGlass: !isLite(.liquidGlass), allowBlur: !isLite(.blur))
@@ -207,7 +204,9 @@ class SharedAccountContext: NSObject {
             forceUpdateStatusBarIconByDockTile(sharedContext: self)
             self.syncLiquidGlassWithLite()
         })
-        batteryLevelTimer.start()
+        batteryObservation = Platform.current.power.observeBattery(on: .main) { [weak self] battery in
+            self?.batteryLevel = Double(battery.percent ?? 100)
+        }
         let supplementary = false
         #else
         let supplementary = true
@@ -426,7 +425,7 @@ class SharedAccountContext: NSObject {
                 spotlights.removeValue(forKey: accountId)
             }
             for info in accounts where spotlights[info.account.id]?.engine.account !== info.account {
-                spotlights[info.account.id] = SpotlightContext(engine: TelegramEngine(account: info.account))
+                spotlights[info.account.id] = SpotlightContext(engine: TelegramEngine(account: info.account), thumbnail: PlatformImage(theme.icons[.appUpdate]))
             }
         })
         #endif
@@ -601,10 +600,6 @@ class SharedAccountContext: NSObject {
     
     func getAudioPlayer() -> APController? {
         return getCrossInlinePlayer()?.controller
-    }
-    
-    deinit {
-        batteryLevelTimer.invalidate()
     }
     #endif
 }

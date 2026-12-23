@@ -34,9 +34,10 @@ final class MacStoryCameraRecorderTests: XCTestCase {
         let recorder = MacStoryCameraRecorder(queue: .main)
         var started = false
         var finishedURL: URL?
+        var finishedDuration = 0.0
         let finished = expectation(description: "stop")
         recorder.onStarted = { started = true }
-        recorder.onFinished = { value in finishedURL = value; finished.fulfill() }
+        recorder.onFinished = { value, duration in finishedURL = value; finishedDuration = duration; finished.fulfill() }
         recorder.begin(audioSettings: nil, maximumDuration: 2)
         recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1.0, preferredTimescale: 600))
         recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1.25, preferredTimescale: 600))
@@ -49,15 +50,18 @@ final class MacStoryCameraRecorderTests: XCTestCase {
         let asset = AVURLAsset(url: output)
         XCTAssertGreaterThan(asset.tracks(withMediaType: .video).count, 0)
         XCTAssertGreaterThan(asset.duration.seconds, 0)
+        let trackDuration = try XCTUnwrap(asset.tracks(withMediaType: .video).first?.timeRange.duration.seconds)
+        XCTAssertEqual(finishedDuration, trackDuration, accuracy: 0.05)
     }
 
     func testDurationLimitFinalizesRecordingAutomatically() throws {
         let recorder = MacStoryCameraRecorder(queue: .main)
         var startedCount = 0
         var finishedURL: URL?
+        var finishedDuration = 0.0
         let finished = expectation(description: "limit")
         recorder.onStarted = { startedCount += 1 }
-        recorder.onFinished = { value in finishedURL = value; finished.fulfill() }
+        recorder.onFinished = { value, duration in finishedURL = value; finishedDuration = duration; finished.fulfill() }
         recorder.begin(audioSettings: nil, maximumDuration: 0.25)
         recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1.0, preferredTimescale: 600))
         recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1.1, preferredTimescale: 600))
@@ -70,12 +74,32 @@ final class MacStoryCameraRecorderTests: XCTestCase {
         let asset = AVURLAsset(url: output)
         XCTAssertGreaterThan(asset.tracks(withMediaType: .video).count, 0)
         XCTAssertGreaterThan(asset.duration.seconds, 0)
+        let trackDuration = try XCTUnwrap(asset.tracks(withMediaType: .video).first?.timeRange.duration.seconds)
+        XCTAssertEqual(finishedDuration, trackDuration, accuracy: 0.05)
+    }
+
+    func testSingleVideoFrameDurationMatchesMovie() throws {
+        let recorder = MacStoryCameraRecorder(queue: .main)
+        var finishedURL: URL?
+        var finishedDuration = 0.0
+        let finished = expectation(description: "single-frame")
+        recorder.onFinished = { value, duration in finishedURL = value; finishedDuration = duration; finished.fulfill() }
+        recorder.begin(audioSettings: nil, maximumDuration: 1)
+        recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1, preferredTimescale: 600))
+        recorder.stop()
+        wait(for: [finished], timeout: 5)
+        let output = try XCTUnwrap(finishedURL)
+        defer { try? FileManager.default.removeItem(at: output) }
+        let asset = AVURLAsset(url: output)
+        let trackDuration = try XCTUnwrap(asset.tracks(withMediaType: .video).first?.timeRange.duration.seconds)
+        XCTAssertGreaterThan(finishedDuration, 0)
+        XCTAssertEqual(finishedDuration, trackDuration, accuracy: 0.05)
     }
 
     func testCancelRemovesUnfinishedFileWithoutCallingOnFinished() throws {
         let recorder = MacStoryCameraRecorder(queue: .main)
         var finishedCount = 0
-        recorder.onFinished = { _ in finishedCount += 1 }
+        recorder.onFinished = { _, _ in finishedCount += 1 }
         recorder.begin(audioSettings: nil, maximumDuration: 1)
         let url = try XCTUnwrap(recorder.activeOutputURL)
         defer { try? FileManager.default.removeItem(at: url) }
@@ -92,7 +116,7 @@ final class MacStoryCameraRecorderTests: XCTestCase {
         let recorder = MacStoryCameraRecorder(queue: .main)
         var finishedCount = 0
         var finishedURL: URL? = URL(fileURLWithPath: "/nonexistent")
-        recorder.onFinished = { value in finishedCount += 1; finishedURL = value }
+        recorder.onFinished = { value, _ in finishedCount += 1; finishedURL = value }
         recorder.begin(audioSettings: nil, maximumDuration: 1)
         let url = try XCTUnwrap(recorder.activeOutputURL)
         defer { try? FileManager.default.removeItem(at: url) }

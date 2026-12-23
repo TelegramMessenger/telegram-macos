@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -11,17 +10,7 @@ final class RevealTests: WindowTestCase {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 400, height: height))
         view.hostedViewsFollowScroll = native
-        mount(view)
-        return view
-    }
-
-    private func mount(_ view: LoomView) {
-        let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -12000, y: -12000), size: view.bounds.size), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        window.orderFrontRegardless()
-        windows.append(window)
-        view.updateNow()
+        return mountTestView(view, windows: &windows, offscreen: .orderedFront)
     }
 
     private func cards(_ count: Int = 40) -> String {
@@ -43,7 +32,7 @@ final class RevealTests: WindowTestCase {
 
     private func flashLayers(_ view: LoomView) throws -> [CALayer] {
         func collect(_ l: CALayer) -> [CALayer] {
-            (l.name == LoomView.revealFlashName ? [l] : []) + (l.sublayers ?? []).flatMap(collect)
+            (l.name == LoomRevealMotion.flashName ? [l] : []) + (l.sublayers ?? []).flatMap(collect)
         }
         return collect(try scrollLayer(view))
     }
@@ -69,11 +58,11 @@ final class RevealTests: WindowTestCase {
     }
 
     func testFarCurveMatchesTheClipViewTiming() {
-        let curve = LoomRevealCurve.far
+        let curve = LoomRevealCurveMath.far
         XCTAssertEqual(curve.progress(0), 0)
         XCTAssertEqual(curve.progress(1), 1)
         var point = [Float](repeating: 0, count: 2)
-        curve.timingFunction.getControlPoint(at: 1, values: &point)
+        LoomRevealMotion.far.function.getControlPoint(at: 1, values: &point)
         XCTAssertEqual(point[0], 0.5)
         XCTAssertEqual(CGFloat(point[1]), 1.0 + 0.4 / 3.0, accuracy: 0.0001)
         XCTAssertEqual(curve.progress(0.5), 0.781, accuracy: 0.001)
@@ -90,7 +79,7 @@ final class RevealTests: WindowTestCase {
         let view = try makeView(cards())
         XCTAssertTrue(view.reveal(id: "r20", animated: false, flash: false))
         let scroll = try XCTUnwrap(view.firstScroll())
-        let frame = view.revealRowFrame(try XCTUnwrap(view.element(id: "r20")))
+        let frame = LoomRevealFlashGeometry.revealRowFrame(try XCTUnwrap(view.element(id: "r20")), absoluteFrame: view.absoluteFrame)
         XCTAssertEqual(frame.height, 41, "the row and the divider under it, as TableView's row rect")
         XCTAssertEqual(frame.minY, (300 - 41) / 2, accuracy: 1)
         XCTAssertGreaterThan(scroll.scrollOffset.y, 0)
@@ -98,7 +87,7 @@ final class RevealTests: WindowTestCase {
     }
 
     private func revealAnimations(_ layer: ScrollLayer) -> [CAAnimation] {
-        (layer.content.animationKeys() ?? []).filter { $0.hasPrefix(LoomView.revealKey) }.compactMap { layer.content.animation(forKey: $0) }
+        (layer.content.animationKeys() ?? []).filter { $0.hasPrefix(LoomRevealMotion.key) }.compactMap { layer.content.animation(forKey: $0) }
     }
 
     func testNearRevealSpringsFromTheCurrentOffset() throws {
@@ -149,7 +138,7 @@ final class RevealTests: WindowTestCase {
         let layer = try XCTUnwrap(view.element(id: "focus")?.renderObject as? CALayer)
         let start = CACurrentMediaTime()
         view.pulseFocus(id: "focus", since: start)
-        let pulse = try XCTUnwrap(layer.animation(forKey: LoomView.revealFlashName) as? CASpringAnimation)
+        let pulse = try XCTUnwrap(layer.animation(forKey: LoomRevealMotion.flashName) as? CASpringAnimation)
         XCTAssertEqual(pulse.keyPath, "opacity")
         XCTAssertEqual(pulse.beginTime, layer.convertTime(start, from: nil), accuracy: 0.0001)
         XCTAssertEqual(pulse.toValue as? Double, 0.5)
@@ -319,8 +308,7 @@ final class RevealTests: WindowTestCase {
         let view = LoomView(document: doc, context: context, initialState: ["items": lazyRows(count, overriding: heights)], frame: NSRect(x: 0, y: 0, width: 400, height: 300), trust: .user)
         view.setScrollInsets(top: topInset, bottom: bottomInset)
         view.hostedViewsFollowScroll = native
-        mount(view)
-        return view
+        return mountTestView(view, windows: &windows, offscreen: .orderedFront)
     }
 
     private func legacyMinimalOffset(rowMinY: CGFloat, rowHeight: CGFloat, edge: String, in scroll: Element, previousHeight: CGFloat = 0, tableBottomInset: CGFloat = 0, currentOffset: CGFloat? = nil) -> CGFloat {
@@ -876,11 +864,7 @@ final class RevealTests: WindowTestCase {
         context.libraries = libraries
         let view = LoomView(document: doc, context: context, initialState: ["focus": .string("late")], frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         view.trust = .app
-        let window = NSWindow(contentRect: NSRect(x: -12000, y: -12000, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
+        _ = mountTestView(view, windows: &windows, offscreen: .hidden)
         XCTAssertTrue(view.handle("appear"))
         XCTAssertEqual(view.pendingReveal?.id, "late")
         view.runtime.set("late", .bool(true))

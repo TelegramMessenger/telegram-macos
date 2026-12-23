@@ -1,5 +1,4 @@
-import AVFoundation
-import CoreGraphics
+import Foundation
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -7,6 +6,7 @@ import XCTest
 @testable import TelegramMedia
 
 final class VideoTrimTimelineTests: XCTestCase {
+    private final class TestPlayer {}
     private final class Box<T> {
         var value: T
         init(_ value: T) {
@@ -23,35 +23,27 @@ final class VideoTrimTimelineTests: XCTestCase {
 
     private func latest(_ timeline: VideoTrimTimeline) -> (record: LoomRecord, disposable: Disposable, box: Box<Value>) {
         let box = Box<Value>(.null)
-        let disposable = timeline.state.start(next: { value in
-            box.value = value
-        })
-        guard case let .record(record) = box.value else {
-            XCTFail("the timeline publishes a record")
-            return (LoomRecord(), disposable, box)
-        }
-        return (record, disposable, box)
+        let disposable = timeline.state.start(next: { box.value = $0 })
+        return (record(box), disposable, box)
     }
 
     private func record(_ box: Box<Value>) -> LoomRecord {
-        guard case let .record(record) = box.value else {
-            XCTFail("the timeline publishes a record")
-            return LoomRecord()
-        }
+        guard case let .record(record) = box.value else { XCTFail("the timeline publishes a record"); return LoomRecord() }
         return record
     }
 
-    private func playhead(_ record: LoomRecord) -> LoomRecord {
-        guard case let .record(head)? = record["playhead"] else {
-            XCTFail("the record carries the playhead")
-            return LoomRecord()
-        }
-        return head
+    private func playhead(_ record: LoomRecord) -> LoomRecord { record.nested("playhead") }
+
+    private func generation(_ timeline: VideoTrimTimeline) -> Int {
+        let state = latest(timeline)
+        defer { state.disposable.dispose() }
+        return Int(state.record.nested("thumbs").value("generation") ?? 0)
     }
 
-    private func image(_ side: Int = 2, height: Int? = nil) -> CGImage {
-        let context = CGContext(data: nil, width: side, height: height ?? side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        return context.makeImage()!
+    private func image(_ side: Int = 2, height: Int? = nil) -> LoomPixelImage {
+        let rows = height ?? side
+        let pixels = [UInt8](repeating: 0, count: side * rows * 4)
+        return LoomBitmap.image(pixels, width: side, height: rows, bytesPerRow: side * 4, space: LoomRasterSpace.sRGB)!
     }
 
     func testInitialRecordDescribesTheStripGeometry() {
@@ -132,6 +124,37 @@ final class VideoTrimTimelineTests: XCTestCase {
         XCTAssertEqual(head.value("x"), 199)
     }
 
+    func testStepUsesThePlayingPositionAfterTheHold() {
+        let timeline = makeTimeline(trimStart: 2, trimEnd: 8)
+        let now = clocked(timeline)
+        var seeks: [Double] = []
+        timeline.onSeek = { seeks.append($0) }
+        for forward in [true, false] {
+            timeline.play(from: 2, after: 1)
+            now.value += 4
+            XCTAssertEqual(timeline.position, 5)
+            timeline.step(forward: forward)
+            XCTAssertFalse(timeline.isRunning)
+        }
+        XCTAssertEqual(seeks, [5.25, 4.75])
+    }
+
+    func testDraggingTheMovingStoryPlayheadSeeksInsteadOfTrimming() {
+        let timeline = makeTimeline(trimStart: 2, trimEnd: 8)
+        let now = clocked(timeline)
+        timeline.usesStoryTrimming = true
+        var seeks: [Double] = []
+        timeline.onSeek = { seeks.append($0) }
+        timeline.onBeginTrimming = { XCTFail("Dragging the playhead should not move the trim range") }
+        timeline.play(from: 2)
+        now.value += 3
+        timeline.press(x: 200)
+        timeline.move(dx: 37.6)
+        timeline.release(x: 237.6)
+        XCTAssertEqual(seeks, [5, 6])
+        XCTAssertFalse(timeline.isInteracting)
+    }
+
     func testTrimDragHidesThePlayheadAndColoursTheFrame() {
         let timeline = makeTimeline()
         let state = latest(timeline)
@@ -139,7 +162,7 @@ final class VideoTrimTimelineTests: XCTestCase {
         var trims: [String] = []
         timeline.onTrim = { start, end, isRight in trims.append("\(Int(start * 100)) \(Int(end * 100)) \(isRight)") }
         timeline.press(x: 6)
-        XCTAssertEqual(state.box.value.recordValue("color"), "#f8d74a")
+        XCTAssertEqual(record(state.box)["color"]?.asString, "#f8d74a")
         XCTAssertEqual(playhead(record(state.box)).value("hidden"), 1)
         timeline.move(dx: 100)
         XCTAssertEqual(trims.count, 1)
@@ -203,7 +226,7 @@ final class VideoTrimTimelineTests: XCTestCase {
         request(scale: 1)
         request(scale: 1)
         XCTAssertEqual(calls, 2)
-        XCTAssertEqual(state.box.value.recordRecord("thumbs").value("count"), 1)
+        XCTAssertEqual(record(state.box).nested("thumbs").value("count"), 1)
         request(scale: 2)
         XCTAssertEqual(calls, 3)
         timeline.cancelThumbnails()
@@ -234,26 +257,53 @@ final class VideoTrimTimelineTests: XCTestCase {
         let state = latest(timeline)
         defer { state.disposable.dispose() }
         timeline.setThumbnails([image(), image(), image()], width: 71)
-        var thumbs = state.box.value.recordRecord("thumbs")
+        var thumbs = record(state.box).nested("thumbs")
         XCTAssertEqual(thumbs.value("count"), 3)
         XCTAssertEqual(thumbs.value("width"), 71)
         let first = thumbs.value("generation") ?? 0
         timeline.setThumbnails([image(), image()])
-        thumbs = state.box.value.recordRecord("thumbs")
+        thumbs = record(state.box).nested("thumbs")
         XCTAssertEqual(thumbs.value("count"), 2)
         XCTAssertEqual(thumbs.value("width"), 200)
         XCTAssertGreaterThan(thumbs.value("generation") ?? 0, first)
     }
 
+    func testInitialThumbnailDeliveryCanRefreshTheSameSlot() {
+        let timeline = makeTimeline()
+        timeline.setThumbnails([image()])
+        var widths: [Int] = []
+        let cancel = timeline.observeThumbnail(generation: generation(timeline), index: 0) { image in
+            widths.append(image?.width ?? 0)
+            if widths.count == 1 { timeline.applyThumbnails([.empty], width: nil, replacing: false) }
+        }
+        cancel()
+        XCTAssertEqual(widths, [2, 1])
+    }
+
+    func testReplacingTheStripDuringDeliveryKeepsEveryNewThumbnail() {
+        let timeline = makeTimeline()
+        timeline.setThumbnails([image(), image(3)])
+        let first = generation(timeline)
+        var widths: [Int] = []
+        let cancelSecond = timeline.observeThumbnail(generation: first, index: 1) { widths.append($0?.width ?? 0) }
+        let cancel = timeline.observeThumbnail(generation: first, index: 0) { frame in
+            if frame == .empty { timeline.setThumbnails([self.image(5), self.image(7)]) }
+        }
+        timeline.applyThumbnails([.empty, .empty], width: nil, replacing: false)
+        cancel()
+        cancelSecond()
+        let stop = timeline.observeThumbnail(generation: generation(timeline), index: 1) { widths.append($0?.width ?? 0) }
+        stop()
+        XCTAssertEqual(widths, [3, 7])
+    }
+
     func testBindingDeliversThumbnailsByKeyAndIgnoresStaleGenerations() {
         let timeline = makeTimeline()
         let binding = VideoTrimLoomBinding(timelines: [timeline])
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
         let first = image(2)
         timeline.setThumbnails([first, image(3)], width: 71)
-        let generation = Int(state.box.value.recordRecord("thumbs").value("generation") ?? 0)
-        var delivered: [CGImage?] = []
+        let generation = generation(timeline)
+        var delivered: [LoomPixelImage?] = []
         let request = binding.loadImage("videoTrim:scrubber:\(generation):0", size: CGSize(width: 40, height: 40), scale: 2) { image, _ in
             delivered.append(image)
         }
@@ -272,11 +322,9 @@ final class VideoTrimTimelineTests: XCTestCase {
     func testBindingCropsEachImageToTheRequestedAspect() throws {
         let timeline = makeTimeline()
         let binding = VideoTrimLoomBinding(timelines: [timeline])
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
         timeline.setThumbnails([image(8, height: 4)], width: 71)
-        let generation = Int(state.box.value.recordRecord("thumbs").value("generation") ?? 0)
-        var delivered: [CGImage?] = []
+        let generation = generation(timeline)
+        var delivered: [LoomPixelImage?] = []
         let request = binding.loadImage("videoTrim:scrubber:\(generation):0", size: CGSize(width: 10, height: 10), scale: 2) { image, _ in
             delivered.append(image)
         }
@@ -292,7 +340,7 @@ final class VideoTrimTimelineTests: XCTestCase {
         let state = latest(timeline)
         defer { state.disposable.dispose() }
         var time = 3.0
-        let sync = VideoTrimPlaybackSync(player: AVPlayer(), timeline: timeline, time: { time }, isActive: { true })
+        let sync = VideoTrimPlaybackSync(player: TestPlayer(), timeline: timeline, time: { time }, isActive: { true })
         sync.handle(.playing)
         var head = playhead(record(state.box))
         XCTAssertEqual(head.value("moving"), 1)
@@ -312,7 +360,7 @@ final class VideoTrimTimelineTests: XCTestCase {
         let state = latest(timeline)
         defer { state.disposable.dispose() }
         var active = true
-        let sync = VideoTrimPlaybackSync(player: AVPlayer(), timeline: timeline, time: { 4 }, isActive: { active })
+        let sync = VideoTrimPlaybackSync(player: TestPlayer(), timeline: timeline, time: { 4 }, isActive: { active })
         timeline.press(x: 200)
         sync.handle(.playing)
         XCTAssertEqual(playhead(record(state.box)).value("moving"), 0)
@@ -472,7 +520,7 @@ final class VideoTrimTimelineTests: XCTestCase {
         let binding = VideoTrimLoomBinding(timelines: [makeTimeline()])
         XCTAssertTrue(binding.handles("videoTrim:scrubber:1:0"))
         XCTAssertFalse(binding.handles("canvas:close"))
-        var delivered: [CGImage?] = []
+        var delivered: [LoomPixelImage?] = []
         XCTAssertNil(binding.loadImage("videoTrim:unknown:1:0", size: .zero, scale: 1) { image, _ in delivered.append(image) })
         XCTAssertEqual(delivered.count, 1)
         XCTAssertNil(delivered[0])
@@ -480,23 +528,10 @@ final class VideoTrimTimelineTests: XCTestCase {
 }
 
 private extension LoomRecord {
-    func value(_ key: String) -> Double? {
-        return self[key]?.asDouble
-    }
-}
+    func value(_ key: String) -> Double? { self[key]?.asDouble }
 
-private extension Value {
-    func recordValue(_ key: String) -> String? {
-        guard case let .record(record) = self else {
-            return nil
-        }
-        return record[key]?.asString
-    }
-
-    func recordRecord(_ key: String) -> LoomRecord {
-        guard case let .record(record) = self, case let .record(inner)? = record[key] else {
-            return LoomRecord()
-        }
+    func nested(_ key: String) -> LoomRecord {
+        guard case let .record(inner)? = self[key] else { XCTFail("Missing record \(key)"); return LoomRecord() }
         return inner
     }
 }

@@ -1,15 +1,6 @@
-import SwiftSignalKit
 import Foundation
-import CoreGraphics
 
-private final class IconSlotCache {
-    var items: [CGImage?]
-    init(count: Int) {
-        self.items = Array(repeating: nil, count: count)
-    }
-}
-
-public final class TelegramIconsTheme {
+public final class ThemeIconStore<Image> {
     public enum Key: Int, CaseIterable {
         case dialogMuteImage, dialogMuteImageSelected, outgoingMessageImage, readMessageImage, outgoingMessageImageSelected, readMessageImageSelected
         case sendingImage, sendingImageSelected, secretImage, secretImageSelected, pinnedImage, pinnedImageSelected
@@ -112,32 +103,30 @@ public final class TelegramIconsTheme {
         case galleryLivePhotoPlaying, chat_unsupported_papercut
     }
 
-    private let cached: Atomic<IconSlotCache>
+    private let lock = NSLock()
+    private var cached = [Image?](repeating: nil, count: Key.allCases.count)
     private let scale: CGFloat
-    private let resolve: (Key, CGFloat) -> CGImage
+    private let resolve: (Key, CGFloat) -> Image
 
-    public init(scale: CGFloat, resolve: @escaping (Key, CGFloat) -> CGImage) {
+    public init(scale: CGFloat, resolve: @escaping (Key, CGFloat) -> Image) {
         self.scale = scale
-        self.cached = Atomic(value: IconSlotCache(count: Key.allCases.count))
         self.resolve = resolve
     }
 
-    public func atScale(_ scale: CGFloat) -> TelegramIconsTheme {
-        scale == self.scale ? self : TelegramIconsTheme(scale: scale, resolve: resolve)
+    public func atScale(_ scale: CGFloat) -> ThemeIconStore<Image> {
+        scale == self.scale ? self : ThemeIconStore(scale: scale, resolve: resolve)
     }
 
-    public subscript(_ key: Key) -> CGImage {
-        let index = key.rawValue
-        if let image = cached.with({ $0.items[index] }) {
-            return image
-        }
-        let image = TelegramIconsDisplay.prepare(resolve(key, scale))
-        return cached.with { store in
-            if let existing = store.items[index] {
-                return existing
-            }
-            store.items[index] = image
-            return image
-        }
+    public subscript(_ key: Key) -> Image {
+        if let image = stored(key, nil) { return image }
+        let image = resolve(key, scale)
+        return stored(key, image) ?? image
+    }
+
+    private func stored(_ key: Key, _ image: Image?) -> Image? {
+        lock.lock()
+        defer { lock.unlock() }
+        if cached[key.rawValue] == nil { cached[key.rawValue] = image }
+        return cached[key.rawValue]
     }
 }

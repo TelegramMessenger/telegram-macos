@@ -50,7 +50,6 @@ public final class ImageCutout: LoomScreenLibrary {
     private weak var screen: LoomScreenController?
     private weak var window: Window?
     private weak var keyWindow: Window?
-    private let keyOwner = NSObject()
 
     public init(_ photo: CGImage, window: Window, completion: @escaping (URL, CGSize) -> Void) {
         (self.photo, self.window, self.completion) = (photo, window, completion)
@@ -58,7 +57,7 @@ public final class ImageCutout: LoomScreenLibrary {
 
     deinit {
         recognition.dispose()
-        keyWindow?.removeAllHandlers(for: keyOwner)
+        keyWindow?.removeAllHandlers(for: self)
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
@@ -115,13 +114,13 @@ public final class ImageCutout: LoomScreenLibrary {
         window.set(handler: { [weak self] _ -> KeyHandlerResult in
             _ = self?.screen?.handle("undo")
             return .invoked
-        }, with: keyOwner, for: .Z, priority: .modal, modifierFlags: [.command])
+        }, with: self, for: .Z, priority: .modal, modifierFlags: [.command])
     }
 
     private func stop() {
         recognition.set(nil)
         export = nil
-        keyWindow?.removeAllHandlers(for: keyOwner)
+        keyWindow?.removeAllHandlers(for: self)
         keyWindow = nil
     }
 

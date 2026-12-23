@@ -8,8 +8,13 @@ public enum DocumentLimits {
     public static let maximumPixelBytes = 256 * 1024 * 1024
     public static let maximumObservations = 4096
     public static let maximumSubjectSide = 4096
+    public static let maximumColorSpaceBytes = 1024 * 1024
+
+    public static func validDimensions(width: Int, height: Int, maximumSide: Int = 8192) -> Bool {
+        width > 0 && height > 0 && width <= maximumSide && height <= maximumSide
+    }
 
     public static func validPixels(width: Int, height: Int, bytesPerRow: Int) -> Bool {
-        width > 0 && height > 0 && width <= 8192 && height <= 8192 && bytesPerRow >= width * 4 && bytesPerRow <= maximumPixelBytes / height
+        validDimensions(width: width, height: height) && bytesPerRow >= width * 4 && bytesPerRow <= maximumPixelBytes / height
     }
 }

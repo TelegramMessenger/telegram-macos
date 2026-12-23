@@ -1,5 +1,6 @@
 import Foundation
 import InputDataUI
+import InstantPageState
 import LoomAppKit
 import LoomCore
 import LoomUI
@@ -27,18 +28,15 @@ final class InstantPageStack {
     var pageSizeProvider: (() -> CGSize)?
     weak var window: Window?
     private weak var screen: LoomScreenController?
-    private var pages: [String: Page] = [:]
-    private var order: [String]
-    private var nextKey = 0
-    private var waiting: String?
+    private var history = InstantPageHistory<Page>()
     private var hostDidAppear = false
     private var awaitsInitialAppearance = false
     private var initialAppearanceAnimated = false
     private let readiness = MetaDisposable()
 
     init(root: Page) {
-        order = []
-        order = [register(root)]
+        register(root)
+        history.show([root.key])
     }
 
     deinit {
@@ -46,7 +44,7 @@ final class InstantPageStack {
     }
 
     var stack: [Page] {
-        order.compactMap { pages[$0] }
+        history.stack
     }
 
     var current: Page? {
@@ -57,7 +55,7 @@ final class InstantPageStack {
         { [weak self] element, _ in
             let prefix = "instantView:page:"
             let name = element.style.image
-            guard name.hasPrefix(prefix), let self, let page = self.pages[String(name.dropFirst(prefix.count))] else { return nil }
+            guard name.hasPrefix(prefix), let self, let page = self.history[String(name.dropFirst(prefix.count))] else { return nil }
             self.prepare(page)
             return InstantPageStackPageControl(controller: page.controller)
         }
@@ -76,12 +74,12 @@ final class InstantPageStack {
     }
 
     func push(_ page: Page) {
-        if let waiting, waiting != page.key, !order.contains(waiting) { pages[waiting] = nil }
-        waiting = page.key.isEmpty ? register(page) : page.key
+        if page.key.isEmpty { register(page) }
+        history.wait(for: page.key)
         prepare(page)
         readiness.set((page.controller.ready.get() |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in
             self?.readiness.set(nil)
-            self?.waiting = nil
+            self?.history.stopWaiting()
             self?.offer(page)
         }))
     }
@@ -121,13 +119,10 @@ final class InstantPageStack {
         find.close()
     }
 
-    private func register(_ page: Page) -> String {
-        nextKey += 1
-        page.key = "p\(nextKey)"
-        pages[page.key] = page
+    private func register(_ page: Page) {
+        page.key = history.add(page)
         page.article?.onProgress = { [weak self, key = page.key] in self?.send("pageProgress", .string(key), $0) }
         page.controller.onScroll = { [weak self, key = page.key] y, _ in self?.send("pageScrolled", .string(key), .double(Double(y))) }
-        return page.key
     }
 
     private func offer(_ page: Page) {
@@ -151,11 +146,11 @@ final class InstantPageStack {
     private func perform(_ value: Value) {
         guard let command = value.asList, let name = command.first?.asString else { return }
         let argument = command.dropFirst().first ?? .null
-        let moving = command.dropFirst().compactMap { $0.asString.flatMap { pages[$0]?.controller } }
+        let moving = command.dropFirst().compactMap { $0.asString.flatMap { history[$0]?.controller } }
         switch name {
         case "stack":
             guard command.count == 5, let keys = argument.asList else { return }
-            order = keys.compactMap(\.asString)
+            history.show(keys.compactMap(\.asString))
             window?.title = command[4].text
             window?.setAccessibilityTitle(command[4].text)
             onStackChanged?(command[2].isTruthy, command[3].text)
@@ -168,7 +163,7 @@ final class InstantPageStack {
             moving.last?.viewDidAppear(true)
             _ = moving.last?.becomeFirstResponder()
         case "removed": moving.first?.didRemovedFromStack()
-        case "release": pages[argument.text] = nil
+        case "release": history.release(argument.text)
         case "scroll": _ = current?.controller.handle("scrollPage", [argument])
         case "find": find.find(argument.text, in: current?.controller.loomView)
         case "findSelect": if let index = argument.asInt { find.select(index) }

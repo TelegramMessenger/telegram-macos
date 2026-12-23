@@ -18,6 +18,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
@@ -48,7 +49,8 @@ let package = Package(
             swiftSettings: [.define("SHARE")]),
         .testTarget(
             name: "TelegramUtilsTests",
-            dependencies: ["TelegramUtils", "LocalizedDateFormatting", "PeerPresenceRefresh", .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomAppKit", package: "LoomAppKit")],
+            dependencies: ["TelegramUtils", "LocalizedDateFormatting", "PeerPresenceRefresh", .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                           .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Tests/TelegramUtilsTests"),
     ]
 )

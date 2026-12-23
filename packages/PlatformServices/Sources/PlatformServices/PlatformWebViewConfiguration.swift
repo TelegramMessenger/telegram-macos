@@ -34,3 +34,27 @@ public protocol PlatformPaymentPage: AnyObject {
 public extension PlatformApplication {
     func restrictImageFormats(to types: [String]) -> Bool { false }
 }
+
+public struct PlatformWebNavigation {
+    public let url: URL?
+    public let isLink: Bool
+    public let window: PlatformWindow?
+
+    public init(url: URL?, isLink: Bool, window: PlatformWindow?) {
+        (self.url, self.isLink, self.window) = (url, isLink, window)
+    }
+}
+
+public struct PlatformWebEmbed {
+    public let url: String?
+    public let html: String?
+    public let scrolls: Bool
+    public let restrict: (PlatformWebViewConfiguration) -> Void
+    public let decide: (PlatformWebNavigation, @escaping (Bool) -> Void) -> Void
+    public let receive: (_ event: String, _ data: String) -> Void
+
+    public init(url: String?, html: String?, scrolls: Bool, restrict: @escaping (PlatformWebViewConfiguration) -> Void,
+                decide: @escaping (PlatformWebNavigation, @escaping (Bool) -> Void) -> Void, receive: @escaping (String, String) -> Void) {
+        (self.url, self.html, self.scrolls, self.restrict, self.decide, self.receive) = (url, html, scrolls, restrict, decide, receive)
+    }
+}

@@ -30,7 +30,12 @@ struct ClientItem {
     var isConsumed = true
     var isUploading = false
 
-    var name: String { ClientMedia.prefix + key }
+    var name: String {
+        let name = ClientMedia.prefix + key
+        guard kind == .video, let message else { return name }
+        return "\(name):\(message.peerId.toInt64()):\(message.namespace):\(message.id)"
+    }
+
     var isFloating: Bool { kind == .sticker || kind == .round }
     var isAudio: Bool { kind == .voice || kind == .music }
     var isCard: Bool { isAudio || kind == .file }
@@ -86,16 +91,27 @@ final class ClientMedia {
     deinit { disposables.dispose() }
 
     func item(_ message: Message) -> ClientItem? {
+        guard let item = describe(message) else { return nil }
+        items[item.key] = item
+        return item
+    }
+
+    func describe(_ message: Message) -> ClientItem? {
         guard var item = message.media.lazy.compactMap({ self.item($0, message) }).first ?? lone(message) else { return nil }
         (item.message, item.row) = (message.id, String(message.stableId))
         item.isUploading = item.original?.resource is LocalFileMediaResource && message.flags.contains(.Unsent) && !message.flags.contains(.Failed)
         item.isGuarded = isProtected(message) || message.containsSecretMedia
         item.isConsumed = message.attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first?.consumed ?? true
-        items[item.key] = item
         return item
     }
 
-    func isProtected(_ message: Message) -> Bool { message.isCopyProtected() || protected.contains(message.id.peerId) }
+    func isProtected(_ message: Message) -> Bool {
+        protected.contains(message.id.peerId) || Self.restricted(message)
+    }
+
+    static func restricted(_ message: Message) -> Bool {
+        message.isCopyProtected() || message.attributes.contains { ($0 as? EphemeralMessageAttribute)?.isForwardingDisabled == true }
+    }
 
     func source(_ item: ClientItem) -> DownloadSource? {
         item.isGuarded ? nil : item.original.map { DownloadSource($0.resource, name: item.fileName, fetch: $0.fetch(account.postbox.mediaBox)) }
@@ -228,14 +244,17 @@ final class ClientMedia {
             return true
         }
         guard name.hasPrefix(Self.prefix) else { return false }
-        if let item = items[String(name.dropFirst(Self.prefix.count))], !draw(item, canvas, rect), item.kind != .sticker { canvas.fill(rect, Ink(0.5, 0.5, 0.5, 0.25)) }
+        let key = name.dropFirst(Self.prefix.count).prefix { $0 != ":" }
+        if let item = items[String(key)], !draw(item, canvas, rect, player: player?.name == name ? player : nil), item.kind != .sticker {
+            canvas.fill(rect, Ink(0.5, 0.5, 0.5, 0.25))
+        }
         return true
     }
 
     @discardableResult
-    private func draw(_ item: ClientItem, _ canvas: Canvas, _ rect: CGRect) -> Bool {
+    private func draw(_ item: ClientItem, _ canvas: Canvas, _ rect: CGRect, player: ClientPlayer? = nil) -> Bool {
         let radii = item.kind == .round ? Radii(Double(rect.width) / 2) : Radii(), edge = Double(max(rect.width, rect.height)) * Screen.scale
-        if let player, player.key == item.key, player.film.draw(canvas, rect, radii, at: Int64(player.position * 1_000_000)) { return true }
+        if let player, player.film.draw(canvas, rect, radii, at: Int64(player.position * 1_000_000)) { return true }
         if item.isLooping, item.bytes <= Self.loopLimit, let motion = item.motion,
            films.draw("\(item.key) \(Int(edge))", canvas, rect, radii, open: { pictures.file(motion).flatMap { Self.session($0, edge: edge) } }) { return true }
         guard let image = item.still.flatMap({ pictures.image($0, edge: edge) }) ?? item.tiny.flatMap(pictures.tiny) else { return false }
@@ -254,7 +273,7 @@ final class ClientMedia {
         let edge = Double(max(item.size.width, item.size.height)) * Screen.scale, path = account.postbox.mediaBox.completedResourcePath(motion.resource)
         guard let session = path.map({ Self.session($0, edge: edge) }) ?? stream(motion, item.bytes, edge: edge) else { return }
         player = nil
-        player = ClientPlayer(session, key: item.key, message: message, duration: item.duration, changed: { [weak self] in self?.advanced?() }, ended: { [weak self] in self?.stop() })
+        player = ClientPlayer(session, item: item, message: message, changed: { [weak self] in self?.advanced?() }, ended: { [weak self] in self?.stop() })
         if item.kind == .voice || item.kind == .round { let _ = engine.messages.markMessageContentAsConsumedInteractively(messageId: message).start() }
         changed?()
     }

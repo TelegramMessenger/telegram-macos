@@ -1,4 +1,5 @@
-#import <Cocoa/Cocoa.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <Foundation/Foundation.h>
 
 #ifdef __cplusplus
 extern "C" {

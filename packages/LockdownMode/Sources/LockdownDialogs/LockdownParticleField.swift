@@ -1,6 +1,6 @@
 import Colors
 import Metal
-import Cocoa
+import Foundation
 import LoomUI
 import TelegramTheme
 

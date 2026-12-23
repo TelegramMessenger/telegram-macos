@@ -1,5 +1,4 @@
 import InputDataUI
-import LoomAppKit
 import Foundation
 import TelegramMedia
 import ChatCore
@@ -31,12 +30,8 @@ private let installChatDrawnRowsHooksOnce: Void = {
     hooks.makeAvatarControl = ChatLoomInlineAvatarControl.init(item:owner:key:size:)
     hooks.localStickerPolicy = { $0.parameters.playPolicy ?? .loop }
     hooks.makeStickerPlayer = { owner, key in ChatLoomDrawnStickerPlayer(owner: owner, key: key) }
-    hooks.isLocationRow = { row in
-        row is ChatCompactLocationItem
-    }
-    hooks.isInteractiveVideoContent = { file in
-        ChatLayoutUtils.contentKind(for: file) == .interactive
-    }
+    hooks.isLocationRow = { $0 is ChatCompactLocationItem }
+    hooks.isInteractiveVideoContent = { ChatLayoutUtils.contentKind(for: $0) == .interactive }
     hooks.makeVideoAutoplayPlayer = { config, surface in
         if config.mode == .autoplay, shouldUseChunkedVideoPlayer(file: config.reference.media) {
             return ChatVideoChunkedAutoplayPlayer(postbox: config.postbox, fileReference: config.reference, volume: 0.0, surface: surface)
@@ -55,9 +50,7 @@ private let installChatDrawnRowsHooksOnce: Void = {
     hooks.webpageMediaControl = ChatLoomDrawnWebpage.mediaControl(argument:host:size:)
     hooks.webpageStickerFile = ChatLoomDrawnWebpage.stickerFile(argument:host:)
     hooks.richTextMediaControl = ChatLoomDrawnRichText.mediaControl(argument:item:size:)
-    hooks.isStaticStickerRow = { row in
-        row is ChatCompactStickerItem
-    }
+    hooks.isStaticStickerRow = { $0 is ChatCompactStickerItem }
     hooks.webpageLiveVideo = { layout, kind, index in
         switch kind {
         case "live":
@@ -87,65 +80,36 @@ private let installChatDrawnRowsHooksOnce: Void = {
         }
     }
     hooks.cardMediaControl = ChatLoomDrawnActivityMedia.control(token:item:size:)
-    hooks.cardMediaLayer = { token, item in
-        ChatLoomDrawnActivityMedia.layer(token: token, item: item) ?? ChatLoomDrawnActionMedia.layer(token: token, item: item)
-    }
-    hooks.republishCardKeys = { listStorage, keys in
-        (listStorage as? ChatLoomHistoryList)?.republishDrawn(keys: keys)
-    }
+    hooks.cardMediaLayer = { ChatLoomDrawnActivityMedia.layer(token: $0, item: $1) ?? ChatLoomDrawnActionMedia.layer(token: $0, item: $1) }
+    hooks.republishCardKeys = { ($0 as? ChatLoomHistoryList)?.republishDrawn(keys: $1) }
     hooks.richDocumentMediaConfig = ChatLoomDrawnRichText.mediaConfig
-    hooks.isSelectableServiceItem = { item in
-        item is ChatHistoryServiceRow || item is ChatCompactServiceCardItem
-    }
+    hooks.isSelectableServiceItem = { $0 is ChatHistoryServiceRow || $0 is ChatCompactServiceCardItem }
     hooks.isStickerLocationRow = { item in
         guard let sticker = item as? ChatCompactStickerLocationRow else { return nil }
         return (sticker.stamp.maxX, sticker.contentTop)
     }
-    hooks.modalBlocksContent = { window in (window as? Window).map(LoomModals.blocksContent) ?? false }
-    hooks.beginFileDrag = { owner, path, root, event, frame, image, ended in
-        let session = DragSession(owner: owner, leavesApp: true) { _, _ in ended() }
-        session.begin(.file(path), from: root, event: event, frame: frame, image: image, size: frame.size)
-        return session
-    }
-    hooks.pointerPlugin = ChatPointerPlugin.init(handler:)
-    hooks.makeTooltip = HoverTooltip.init(_:in:text:)
-    hooks.attachMenuWindows = { menu, top, side in
-        menu.options.topWindow = top as? Window
-        menu.options.sideWindow = side as? Window
-    }
-    hooks.nativeSlot = { LoomNativeSlots.slot($0, ()) }
     hooks.selectManagerIsEmpty = { selectManager.isEmpty }
     hooks.selectManagerRemoveAll = { selectManager.removeAll() }
-    hooks.isSelectManagerFirstResponder = { root in
-        root.window?.firstResponder === selectManager
-    }
-    hooks.selectManagerNotificationName = {
-        SelectManager.didChangeNotification
-    }
+    hooks.isSelectManagerFirstResponder = { $0.handlerWindow?.focusTarget === selectManager.focus }
+    hooks.selectManagerNotificationName = { SelectManager.didChangeNotification }
     hooks.selectManagerClearAndSelect = { range, layout, stableId, index, root in
         selectManager.removeAll()
         layout.selectedRange.range = range
         selectManager.add(range: range, layout: layout, header: nil, stableId: stableId, index: index)
-        if let window = root?.window, window.firstResponder !== selectManager {
-            _ = window.makeFirstResponder(selectManager)
+        if let window = root?.handlerWindow, window.focusTarget !== selectManager.focus {
+            window.makeFirstResponder(selectManager.focus)
         }
     }
-    hooks.selectManagerMatchesRange = { stableId, range in
-        selectManager.findAll(stableId).contains { $0.0 == range }
-    }
+    hooks.selectManagerMatchesRange = { stableId, range in selectManager.findAll(stableId).contains { $0.0 == range } }
     hooks.textSelectionDidDrag = chatTextSelectionDidDrag(from:to:)
     hooks.draggableVisual = ChatLoomDrawnRowActions.draggableVisual
     hooks.fragmentAdMenuItem = ChatLoomDrawnRegionActions.fragmentAdMenuItem
     hooks.scrubAnchor = ChatLoomDrawnRegionActions.scrubAnchor
-    hooks.cancelRowActionDates = { owner in
-        ChatLoomDrawnRowActionsState.state(for: owner).dates.cancel()
-    }
+    hooks.cancelRowActionDates = { ChatLoomDrawnRowActionsState.state(for: $0).dates.cancel() }
     hooks.performServiceRegion = ChatLoomDrawnService.perform(_:item:local:)
     hooks.activateRegionAnchor = ChatLoomDrawnRegionActions.activateAnchor
     hooks.performRegion = ChatLoomDrawnRegionActions.perform
-    hooks.performVisual = { visual, item, owner in
-        ChatLoomDrawnRowActions.visual(visual, item: item, owner: owner)
-    }
+    hooks.performVisual = { ChatLoomDrawnRowActions.visual($0, item: $1, owner: $2) }
     hooks.showRegionMenu = ChatLoomDrawnRegionActions.showMenu
     hooks.showReactionMenu = { item, frame, local, event, root in
         guard let reaction = ChatLoomDrawnReactions.reaction(in: item, frame: frame, at: local) else { return false }
@@ -155,9 +119,7 @@ private let installChatDrawnRowsHooksOnce: Void = {
         guard let service = item as? ChatLoomHistoryServiceItem else { return nil }
         return (service.chatInteraction.presentation.state == .selecting, service.isSelectable, service.message, service.chatInteraction, { service.toggleSelect() })
     }
-    hooks.pressRichButton = { item, index in
-        (item as? ChatCompactTextItem)?.pressRichButton(index)
-    }
+    hooks.pressRichButton = { ($0 as? ChatCompactTextItem)?.pressRichButton($1) }
     hooks.quoteLookupLayout = { item, messageId in
         if let media = item as? ChatCompactMediaItem { return media.captionQuoteLayout(for: messageId) }
         if let grouped = item as? ChatCompactGroupedAudioItem { return grouped.captionQuoteLayout(for: messageId) }
@@ -170,9 +132,7 @@ private let installChatDrawnRowsHooksOnce: Void = {
         }
         return text.body.map { .init($0) }
     }
-    hooks.isServiceCardRow = { item in
-        item is ChatCompactServiceCardItem
-    }
+    hooks.isServiceCardRow = { $0 is ChatCompactServiceCardItem }
     hooks.unsupportedWarningAccessibility = { item in
         guard let warning = item as? ChatCompactUnsupportedItem else { return nil }
         return (warning.layout.title, warning.layout.subtitle, warning.layout.action, { [weak warning] in warning?.updateApp() })
@@ -194,28 +154,11 @@ private let installChatDrawnRowsHooksOnce: Void = {
         guard let service = item as? ChatLoomHistoryServiceItem else { return nil }
         return service.message.map { service.chatInteraction.presentation.isSelectedMessageId($0.id) } ?? false
     }
-    hooks.setServiceRegions = { owner, key, regions in
-        ChatLoomDrawnRowActionsState.state(for: owner).serviceRegions[key] = regions
-    }
+    hooks.setServiceRegions = { ChatLoomDrawnRowActionsState.state(for: $0).serviceRegions[$1] = $2 }
     hooks.performCardRegion = ChatLoomDrawnCard.perform(_:item:)
-    hooks.resourceIsLocal = { owner, id in
-        owner.actionsState.resourceIsLocal(id)
-    }
+    hooks.resourceIsLocal = { $0.actionsState.resourceIsLocal($1) }
     ChatDrawnRowsHooks.shared = hooks
 }()
-
-private final class ChatPointerPlugin: PointerPlugin {
-    private let handler: ChatPointerHandler
-
-    init(handler: ChatPointerHandler) { self.handler = handler }
-
-    override func didRender(_ view: LoomView) { handler.didRender(view) }
-    override func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool { handler.pressed(view, at: point, event: event) }
-    override func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool { handler.mouseDragged(view, at: point) }
-    override func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool { handler.mouseUp(view, at: point) }
-    override func windowChanged(_ view: LoomView) { handler.windowChanged(view) }
-    override func detach(_ view: LoomView) { handler.detach(view) }
-}
 
 func installChatDrawnRowsHooksIfNeeded() {
     _ = installChatDrawnRowsHooksOnce
@@ -340,10 +283,8 @@ final class ChatLoomDrawnSelectRow: ChatSelectTextRow {
         return target.allowsDoubleAction(at: point, host: host)
     }
 
-    func selectTextRestoreFocus(in window: Window) {
-        if !selectManager.isEmpty {
-            _ = window.makeFirstResponder(selectManager)
-        }
+    func selectTextRestoreFocus(in window: HandlerWindow) {
+        if !selectManager.isEmpty { window.makeFirstResponder(selectManager.focus) }
     }
 
     func canDropSelection() -> Bool {
@@ -390,12 +331,5 @@ extension ChatLoomHistoryList {
             ChatSelectionCopyHeader($0, timeDifference: target.item.context.timeDifference, threadId: target.item.chatInteraction.chatLocation.threadId)
         }
         return (.mixed(texts.map { .drawn($0) }), header)
-    }
-}
-
-extension LoomView {
-    func showRowMenu(_ items: [ContextMenuItem], event: PlatformInputEvent, appearance: ColorPalette?,
-                     top: PlatformWindow?, side: PlatformWindow?, onClose: (() -> Void)? = nil) {
-        showMenu(items, event: event, appearance: appearance, topWindow: top as? Window, sideWindow: side as? Window, onClose: onClose)
     }
 }

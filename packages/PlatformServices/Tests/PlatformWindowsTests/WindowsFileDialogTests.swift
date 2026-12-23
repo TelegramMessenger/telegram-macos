@@ -164,6 +164,13 @@ final class WindowsFileDialogTests: XCTestCase {
         }
     }
 
+    func testADisguisedNameShowsItsRealExtension() {
+        for (received, extensions, expected) in [("photo_\u{202E}gnp.js", nil, "photo__gnp.js"), ("\u{2066}invoice\u{2069}\u{202E}fdp.exe. ", nil, "_invoice__fdp.exe"), ("photo\u{202E}gnp", ["js"], "photo_gnp.js")] as [(String, [String]?, String)] {
+            let request = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: received, allowedFileExtensions: extensions), host: .modal)
+            XCTAssertEqual(request.fileName, expected)
+        }
+    }
+
     func testSaveFileNameReplacesBidiControlsAndPreservesRtlText() {
         let disguised = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: "photo_\u{202E}gnp.js"), host: .modal)
         XCTAssertEqual(disguised.fileName, "photo__gnp.js")

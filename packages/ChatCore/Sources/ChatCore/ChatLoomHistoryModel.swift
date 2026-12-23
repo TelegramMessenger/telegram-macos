@@ -176,7 +176,7 @@ final class ChatLoomHistoryRowNode: PlatformAccessibilityNode {
     }
 }
 
-public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionContentViewProtocol, QuickPreviewSource {
+public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewProtocol, QuickPreviewSource {
     public static let duration: Double = 0.2
     static let bottomPinTolerance: CGFloat = 0.01
 
@@ -187,7 +187,6 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     private let initialViewportFrame: NSRect
     public var onFrameSize: ((NSSize) -> Void)?
     public var onWindowChange: ((PlatformWindow?) -> Void)?
-    public var projectedViewportFrame: NSRect?
     public var mountViewportAccessory: ((LoomSplitSlot, ObjectIdentifier) -> Void)?
     private let viewportAccessories = NSHashTable<AnyObject>.weakObjects()
     private var liveResizeWidth: CGFloat = 0
@@ -384,13 +383,12 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         ContainedViewLayoutTransition.immediate.updateFrame(view: view.view, frame: CGRect(origin: view.view.frame.origin, size: size))
     }
 
-    public override convenience init() {
+    public convenience init() {
         self.init(frame: Self.defaultViewportFrame)
     }
 
     public init(frame: NSRect) {
         initialViewportFrame = frame
-        super.init()
         _ = ChatLoomHistoryModel.installTwidgetResolver
     }
 
@@ -399,10 +397,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     }
 
     public var view: LoomView { container }
-    public var frame: NSRect {
-        guard let viewport = projectedViewportFrame else { return viewportFrame }
-        return viewportFrame.offsetBy(dx: -viewport.minX, dy: -viewport.minY)
-    }
+    public var frame: NSRect { viewportFrame }
     public var documentCoordinates: ChatHistoryDocumentCoordinates? { surface?.surfaceDocumentCoordinates }
     private var observedViewport: CGRect?
     private lazy var viewportUpdates = ValuePipe<Void>()
@@ -1158,7 +1153,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         guard let emptyPresentation else { return }
         let view = emptyPresentation.screen.view
         var frame = container.bounds
-        if let viewportHeight = projectedViewportFrame?.height ?? container.superview?.frame.height {
+        if let viewportHeight = container.superview?.frame.height {
             frame.origin.y = viewportHeight - frame.height
         }
         if hasDirectSurface, let parent = container.superview {

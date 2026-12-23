@@ -41,10 +41,7 @@ let package = Package(
                 .product(name: "IsolatedXPC", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Sources/ModelPreviewCore",
-            linkerSettings: [
-                .linkedFramework("SceneKit"),
-            ]),
+            path: "Sources/ModelPreviewCore"),
         .target(
             name: "ModelPreviewImport",
             dependencies: [
@@ -63,6 +60,7 @@ let package = Package(
             name: "ModelPreviewUI",
             dependencies: [
                 "ModelPreviewCore",
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },

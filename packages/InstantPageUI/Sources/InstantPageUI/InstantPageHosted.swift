@@ -1,4 +1,7 @@
 import Foundation
+import LockdownDialogs
+import LockdownMode
+import LoomAppKit
 import LoomCore
 import LoomUI
 
@@ -6,22 +9,25 @@ struct InstantPageHostedEmbed {
     let url: String?
     let html: String?
     let enableScrolling: Bool
-}
 
-final class InstantPageHostedControl: LoomHostProvider {
-    private let embed: InstantPageWebEmbed
-
-    var nativeHost: LoomHost { embed.webView }
-
-    init(embed: InstantPageHostedEmbed, changed: @escaping (Value) -> Void) {
-        self.embed = InstantPageWebEmbed(
-            frame: .zero,
-            url: embed.url,
-            html: embed.html,
-            enableScrolling: embed.enableScrolling,
-            updateWebEmbedHeight: { changed(.double(Double($0))) }
-        )
+    func control(_ changed: @escaping (Value) -> Void) -> LoomNativeControl? {
+        (Platform.current.webHost(request(changed)) as? LoomHost).map { LoomHostedControl($0) }
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+    func request(_ changed: @escaping (Value) -> Void) -> PlatformWebEmbed {
+        PlatformWebEmbed(url: url, html: html, scrolls: enableScrolling, restrict: { LockdownMode.applyWebLockdown(to: $0) }, decide: Self.decide) { event, data in
+            guard event == "resize_frame", let fields = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any],
+                  let height = fields["height"] as? Int else { return }
+            changed(.double(Double(height)))
+        }
+    }
+
+    private static func decide(_ navigation: PlatformWebNavigation, _ answer: @escaping (Bool) -> Void) {
+        guard LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) != .never else { return answer(false) }
+        guard LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow, navigation.isLink, let url = navigation.url else { return answer(true) }
+        guard let window = navigation.window as? Window else { return answer(false) }
+        confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
+            answer(confirmed && LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) != .never)
+        }
+    }
 }

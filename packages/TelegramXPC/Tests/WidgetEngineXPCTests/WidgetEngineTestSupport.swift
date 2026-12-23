@@ -1,6 +1,10 @@
 import XCTest
+import PlatformServices
+import WidgetEngineContract
+import WidgetRenderContract
 import WidgetSandbox
 import WidgetSandboxProtocol
+@testable import WidgetEngineServer
 @testable import WidgetEngineXPC
 
 func pumpMain(_ seconds: TimeInterval = 5, until condition: () -> Bool) {
@@ -26,38 +30,59 @@ final class TestRendererProbe: Renderer {
     func destroy() {}
 }
 
-class StubWidgetEngineService: NSObject, NSXPCListenerDelegate, WidgetEngineServiceXPC {
+final class WidgetEngineRig {
+    let helpers = HeadlessIsolatedHelpers()
+    let channels: IsolatedChannels
+    var holdsPriority: Bool { helpers.holdsPriority(WidgetServiceHelper.name) }
+    var launches: Int { helpers.launchCount(of: WidgetServiceHelper.name) }
+
+    init(_ accept: @escaping (WidgetServiceRole, IsolatedChannel) -> IsolatedChannel.Handlers?) {
+        let service = IsolatedTransport(helper: WidgetServiceHelper.helper, backend: helpers)
+        channels = WidgetServiceHelper.channels { service }
+        helpers.handleChannels(WidgetServiceHelper.name) { WidgetServiceHelper.host(accept: accept) }
+    }
+
+    convenience init(_ service: WidgetEngineService) {
+        self.init { $0 == .engine ? service.engine(on: $1) : service.validator(on: $1) }
+    }
+
+    func crash() { helpers.crash(WidgetServiceHelper.name) }
+}
+
+final class StubWidgetEngine {
+    private(set) lazy var rig = WidgetEngineRig { [weak self] _, channel in self?.accept(channel) }
     private let lock = NSLock()
-    private var accepted: [NSXPCConnection] = [], ended: Set<ObjectIdentifier> = [], heldPings: [(Int32) -> Void] = []
-    var answersPings = false, answersOperations = true, answeredProcessIdentifier = ProcessInfo.processInfo.processIdentifier
-    var count: Int { lock.lock(); defer { lock.unlock() }; return accepted.count }
-    func isEnded(_ index: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return ended.contains(ObjectIdentifier(accepted[index])) }
-    private func connection(_ index: Int) -> NSXPCConnection { lock.lock(); defer { lock.unlock() }; return accepted[index] }
-    func client(_ index: Int) -> WidgetEngineClientXPC? { connection(index).remoteObjectProxy as? WidgetEngineClientXPC }
-    func crash(_ index: Int) { connection(index).invalidate() }
+    private var received: [WidgetEngineInput] = []
+    var inputs: [WidgetEngineInput] { lock.withLock { received } }
+    private var accepted: [IsolatedChannel] = [], ended: Set<UInt64> = [], heldPings: [(Data) -> Void] = []
+    var answersPings = false, answersOperations = true
+    var count: Int { lock.withLock { accepted.count } }
 
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        connection.exportedInterface = WidgetEngineXPCInterface.service()
-        connection.remoteObjectInterface = WidgetEngineXPCInterface.client()
-        connection.exportedObject = self
-        let key = ObjectIdentifier(connection)
-        connection.invalidationHandler = { [weak self] in guard let self else { return }; self.lock.lock(); self.ended.insert(key); self.lock.unlock() }
-        lock.lock(); accepted.append(connection); lock.unlock()
-        connection.resume()
-        return true
+    func isEnded(_ index: Int) -> Bool { lock.withLock { index < accepted.count && ended.contains(accepted[index].id) } }
+    func send(_ event: WidgetEngineEvent, to index: Int) {
+        let encoded = event.encoded
+        lock.withLock { accepted[index] }.send(encoded.kind, encoded.body)
     }
 
-    func ping(_ reply: @escaping (Int32) -> Void) {
-        lock.lock(); let a = answersPings, pid = answeredProcessIdentifier; if !a { heldPings.append(reply) }; lock.unlock()
-        if a { reply(pid) }
+    private func accept(_ channel: IsolatedChannel) -> IsolatedChannel.Handlers {
+        lock.withLock { accepted.append(channel) }
+        return IsolatedChannel.Handlers(onMessage: { [weak self] in self?.receive($0) }, onEnd: { [weak self] in
+            guard let self else { return }
+            self.lock.withLock { _ = self.ended.insert(channel.id) }
+        })
     }
-    func open(features: String, backend: String, reply: @escaping (String?) -> Void) { reply(nil) }
-    func prewarm() {}; func start(html: String, config: SandboxConfigWire) {}; func event(_ json: String) {}
-    func activationEvent(_ json: String, gesture: Int) {}; func frame(_ time: Double) {}; func viewport(width: Double, height: Double, dpr: Double) {}
-    func resize(_ json: String) {}; func theme(_ theme: String, params: NSDictionary) {}; func contentSafeArea(_ area: Data) {}
-    func setData(chatData: String?, publicData: String?) {}; func setVisible(_ visible: Bool) {}; func press(began: Bool) {}
-    func stop(_ reason: String) {}; func answer(request id: Int, answered: Bool, result: String?, failure: String?) {}
-    func morph(_ html: String, reply: @escaping (Bool) -> Void) { if answersOperations { reply(false) } }
-    func evaluate(_ code: String, reply: @escaping (String?) -> Void) { if answersOperations { reply(nil) } }
-    func collectGarbage() {}; func holdPriority(_ reply: @escaping () -> Void) { reply() }; func releasePriority() {}
+
+    private func receive(_ message: IsolatedChannel.Message) {
+        WidgetEngineWire.input(message.body).map { input in lock.withLock { received.append(input) } }
+        guard let reply = message.reply else { return }
+        if message.kind == WidgetEngineWire.ping {
+            return answersPings ? reply(Data()) : lock.withLock { heldPings.append(reply) }
+        }
+        switch WidgetEngineWire.input(message.body) {
+        case .open: reply(WidgetEngineWire.encode(text: nil))
+        case .call(_, .morph): if answersOperations { reply(WidgetEngineWire.encode(flag: false)) }
+        case .call(_, .evaluate): if answersOperations { reply(WidgetEngineWire.encode(text: nil)) }
+        default: break
+        }
+    }
 }

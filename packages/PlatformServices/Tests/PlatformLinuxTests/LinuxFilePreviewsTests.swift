@@ -1,0 +1,90 @@
+import Foundation
+@testable import PlatformLinux
+import PlatformServices
+import XCTest
+
+final class LinuxFilePreviewsTests: XCTestCase {
+    private let bus = PreviewerBus()
+    private var files: [URL] = []
+    private var closed: [String] = []
+    private lazy var workspace = PortalWorkspace(bus: bus, base: Platform.current.workspace)
+    private lazy var previews = LinuxFilePreviews(bus: bus, workspace: workspace, deliver: { $0() })
+
+    override func setUpWithError() throws {
+        files = ["a #1.pdf", "b.txt"].map { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + $0) }
+        for file in files { try Data("text".utf8).write(to: file) }
+    }
+
+    override func tearDownWithError() throws {
+        for file in files { try FileManager.default.removeItem(at: file) }
+    }
+
+    private func show(_ file: URL, _ title: String) {
+        previews.show { PlatformFilePreview(file: file, title: title, closed: { self.closed.append(title) }) }
+    }
+
+    func testClosingThePreviewerEndsThePreviewOnce() {
+        show(files[0], "a")
+        XCTAssertEqual(bus.uris, [LinuxFileThumbnails.uri(forPath: files[0].path)])
+        XCTAssertTrue(bus.uris[0].hasSuffix("a%20%231.pdf"))
+        bus.changeVisibility(false)
+        XCTAssertEqual(closed, [])
+        bus.changeVisibility(true)
+        bus.changeVisibility(false)
+        bus.changeVisibility(false)
+        XCTAssertEqual(closed, ["a"])
+    }
+
+    func testAnotherFileReplacesThePreviewInTheOpenWindow() {
+        show(files[0], "a")
+        bus.changeVisibility(true)
+        show(files[1], "b")
+        XCTAssertEqual(closed, ["a"])
+        bus.replies[0](false)
+        XCTAssertEqual(bus.revealed, [])
+        bus.changeVisibility(false)
+        XCTAssertEqual(closed, ["a", "b"])
+    }
+
+    func testWithoutAPreviewerTheFileIsShownInItsFolder() {
+        show(files[1], "b")
+        bus.replies[0](false)
+        bus.replies[0](false)
+        workspace.fileViewer.sync {}
+        XCTAssertEqual(bus.revealed, [[files[1].absoluteString]])
+        XCTAssertEqual(closed, [])
+    }
+
+    func testWithdrawnRemoteAndMissingFilesAreNotSent() {
+        previews.show { nil }
+        for file in [URL(string: "https://telegram.org/a.pdf")!, files[0].appendingPathExtension("missing"), files[0].deletingLastPathComponent()] { show(file, "x") }
+        XCTAssertEqual(bus.uris, [])
+        XCTAssertEqual(closed, ["x", "x", "x"])
+    }
+}
+
+private final class PreviewerBus: LinuxPreviewerBus, PortalWorkspaceBus {
+    var uris: [String] = []
+    var replies: [(Bool) -> Void] = []
+    var revealed: [[String]] = []
+    var changeVisibility: (Bool) -> Void = { _ in }
+
+    func showPreview(uri: String, reply: @escaping (Bool) -> Void) {
+        uris.append(uri)
+        replies.append(reply)
+    }
+
+    func observePreviewer(_ isVisible: @escaping (Bool) -> Void) -> PlatformObservation {
+        changeVisibility = isVisible
+        return PlatformBlockObservation {}
+    }
+
+    func showItems(_ uris: [String]) -> Bool {
+        revealed.append(uris)
+        return true
+    }
+
+    func openURI(_ uri: String) -> Bool { false }
+    func openFile(_ path: String) -> Bool { false }
+    func openDirectory(containing path: String) {}
+}

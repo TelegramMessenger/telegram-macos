@@ -85,7 +85,7 @@ final class StoryInputComposer {
     }
 
     var isFirstResponder: Bool {
-        bar.window?.firstResponder == field.textView.responder
+        bar.window?.firstResponder === field.textView.responder
     }
 
     func install(_ f: ((StoryInputState) -> Void)?) {
@@ -157,14 +157,14 @@ final class StoryInputComposer {
                 let live = isLive
                 richTextImportDisposable.paste(imported, chatSession: chatSession) { [weak self, weak chatSession] paste, insert in
                     guard let self, let chatSession else { return }
-                    let attachments = paste.attachments.compactMap(\.fileWrapper)
+                    let attachments = paste.attachments
                     if live {
                         insert(paste.state)
                         return
                     }
                     let attachmentAction = chatSession.captureDeferredSendAction()
                     if !attachments.isEmpty {
-                        self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments) |> deliverOnMainQueue).start(next: { [weak chatSession] urls in
+                        self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.compactMap(\.fileWrapper)) |> deliverOnMainQueue).start(next: { [weak chatSession] urls in
                             if !urls.isEmpty, attachmentAction.takeIfCurrent() {
                                 chatSession?.showPreviewSender(urls, asMedia: true, caption: paste.state, analyticsContext: nil, journey: nil)
                             }
@@ -261,12 +261,10 @@ final class StoryInputComposer {
     private func configure(wide: Bool, editable: Bool) {
         let editor = field.textView
         if wide {
-            editor.maximumNumberOfLines = 0
-            editor.lineBreakMode = .byWordWrapping
+            (editor.layout.lineLimit, editor.layout.truncatesTail) = (0, false)
             editor.isSelectable = true
         } else {
-            editor.maximumNumberOfLines = 1
-            editor.lineBreakMode = .byTruncatingTail
+            (editor.layout.lineLimit, editor.layout.truncatesTail) = (1, true)
             editor.isSelectable = false
         }
         editor.isEditable = editable

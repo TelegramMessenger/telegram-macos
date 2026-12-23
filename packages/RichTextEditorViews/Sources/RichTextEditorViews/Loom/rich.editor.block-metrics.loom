@@ -1,0 +1,28 @@
+state metrics = nil
+
+let framedMargin = 8
+
+func framed(kind) = kind == "framed" || kind == "buttons"
+
+func framedGap(block, neighbor, base) =
+    !framed(neighbor) ? 0 : block == "buttons" && neighbor == "buttons" ? base : base + framedMargin
+
+func textInset(block, neighbor, base) =
+    framed(neighbor) ? base + framedMargin :
+    block == "list" && neighbor == "list" ? 0 :
+    block == "text" && neighbor == "text" ? base / 2 : base
+
+func spacing(block, neighbor, base) =
+    block == "media" || block == "edge" ? 0 : framed(block) ? framedGap(block, neighbor, base) : textInset(block, neighbor, base)
+
+on measure(kinds) {
+    metrics = [
+        "root": map(kinds, block => map(kinds, neighbor => spacing(block, neighbor, 8))),
+        "nested": map(kinds, block => map(kinds, neighbor => spacing(block, neighbor, 0))),
+        "quoteLeading": 16, "quoteTrailing": 8, "quoteLines": 3,
+        "codeLeading": 16, "codeTrailing": 8, "codeLanguage": 4,
+        "pullQuoteSide": 12, "pullQuoteEdge": 8, "pullQuoteAuthor": 2
+    ]
+}
+
+Spacer().hidden()

@@ -3825,6 +3825,7 @@ extension LoomAppDataAccountBackend {
         }
         return .record(record)
     }
+    public static func acceptsProxy(_ server: ProxyServerSettings) -> Bool { LoomAppData.proxyServer(proxyServerRecord(server)) != nil }
     static func proxyServer(_ value: Value) -> ProxyServerSettings? {
         guard case let .record(fields) = value, let host = fields["host"]?.asString, let port = fields["port"]?.asInt else { return nil }
         switch fields["kind"]?.asString {

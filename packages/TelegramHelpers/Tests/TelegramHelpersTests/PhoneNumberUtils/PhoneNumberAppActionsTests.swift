@@ -27,4 +27,8 @@ final class PhoneNumberAppActionsTests: XCTestCase {
             XCTAssertEqual(formatPhoneNumber(countries: configuration, number: number), formatPhoneNumber(number), number)
         }
     }
+
+    func testCountryFlags() {
+        XCTAssertEqual(["TG", "GB", "XG", "XV", "FT", "GBR"].map(emojiFlagForISOCountryCode), ["🇹🇬", "🇬🇧", "🛰️", "🌍", "💎", ""])
+    }
 }

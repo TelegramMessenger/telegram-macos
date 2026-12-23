@@ -1,5 +1,4 @@
 import Foundation; import ChatWalletTransferMotion
-import LoomAppKit
 import ChatCore
 import PlatformServices; import FoundationUtils
 import LoomUI
@@ -292,7 +291,7 @@ public final class ChatWalletTransferAnimation {
     }
 
     private func register(_ flight: Flight, snapshot: ChatWalletTransferSnapshot, source: ChatWalletTransferFlightSource?) {
-        withoutLayerActions {
+        Platform.current.compositor.batch(animated: false) {
             if let source {
                 flight.launch(source: source)
             }
@@ -356,7 +355,7 @@ public final class ChatWalletTransferAnimation {
         }
         let now = ProcessInfo.processInfo.systemUptime
         let views = self.transferViews(visibleOnly: true)
-        withoutLayerActions {
+        Platform.current.compositor.batch(animated: false) {
             self.updateArrivals(at: now, views: views)
             let snapshot = self.snapshot
             for id in Array(self.flights.keys) {

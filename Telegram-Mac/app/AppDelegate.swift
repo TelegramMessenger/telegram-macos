@@ -10,14 +10,12 @@ import HiddenChats
 import TelegramCore
 import ObjcUtils
 import LoomAppKit
-import TelegramIconsTheme
 import AppAnalytics
 import Quartz
 import NetworkPrimitives
 import MTProtoRustEngine
 import CoreServices
 import OpenSSLEncryption
-import CoreSpotlight
 import BuildConfig
 import Localization
 import ApiCredentials
@@ -47,7 +45,7 @@ import TelegramCallsCore
 import TelegramLinks
 import TelegramTheme
 import TelegramUtils
-import WebAppUI
+import WebAppUI; import TGModernGrowingTextView
 import SettingsUI
 import TelegramContext
 
@@ -174,6 +172,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         #endif
         Platform.accessibilityTreeEnabled = FastSettings.accessibilityTreeEffective
+        Platform.current.searchIndex.onRequest = { [weak self] request in
+            if case let .open(id, _) = request, let identifier = parseSpotlightIdentifier(id) { self?.processSpotlightAction(identifier) }
+        }
         Analytics.shared.isEnabled = false
         analyticsLaunchStart = Analytics.shared.now
         AnalyticsLifecycle.install()
@@ -271,10 +272,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         FFMpegGlobals.initializeGlobals()
         mw = window
         telegramUIDeclareEncodables()
-        let bundleId = Bundle.main.bundleIdentifier
-        if let bundleId = bundleId {
-            LSSetDefaultHandlerForURLScheme("tg" as CFString, bundleId as CFString)
-        }
+        Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
         #if DEBUG
         LaunchTimeline.mark("app.launchInterface")
         #endif
@@ -1370,7 +1368,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         let windowColorSpace = WindowColorSpace.usesSRGB ? WindowColorSpace.sRGB : screenColorSpace
         setDisplayColorSpace(windowColorSpace)
         setDisplayColorSpace(screenColorSpace, target: .viewer)
-        TelegramIconsDisplay.setColorSpace(windowColorSpace)
+        setIconColorSpace(windowColorSpace)
     }
 
     private func updateRenderingVisibility() {
@@ -1555,11 +1553,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func application(_ application: NSApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([NSUserActivityRestoring]) -> Void) -> Bool {
-        if userActivity.activityType == CSSearchableItemActionType,
-           let key = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
-           let identifier = parseSpotlightIdentifier(key) {
-            processSpotlightAction(identifier)
-        }
+        Platform.current.searchIndex.open(userActivity)
         return true
     }
 

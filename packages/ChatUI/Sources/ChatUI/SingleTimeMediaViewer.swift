@@ -1,4 +1,3 @@
-import LoomAppKit
 import ChatCompactRows
 import ChatDrawnRows
 import InlineStickerLayer
@@ -32,7 +31,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
     let file = message.anyMedia as? TelegramMediaFile
     let present = {
         let resources = Promise<URL?>()
-        var video: (layer: LoomHostedLayer, surface: CALayer, stop: () -> Void)?
+        var video: (layer: LoomHostedLayer, surface: LoomHostLayer, stop: () -> Void)?
         let allowed = { file.map { lockdownFileRule($0, scope: .extended) != .never } ?? true }
         let player = LoomResourcePlayback(allowed: allowed, start: { resource, publish in
             guard let file else { return {} }
@@ -60,12 +59,12 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
                   let media = view.element(withId: id) else { return }
             let rect = view.rect(of: media).intersection(view.bounds)
             guard !rect.isEmpty else { return }
-            let button = view.element(withId: excluded)?.renderObject as? CALayer
+            let button = view.element(withId: excluded)?.renderObject as? LoomHostLayer
             let hidden = button?.isHidden ?? false
             let image = Platform.current.compositor.batch(animated: false) {
                 button?.isHidden = true
                 video?.surface.removeFromSuperlayer()
-                defer { button?.isHidden = hidden; video.map { $0.layer.layer.addSublayer($0.surface) } }
+                defer { button?.isHidden = hidden; video.flatMap { $0.surface.appKitLayer.map($0.layer.layer.addSublayer) } }
                 return view.snapshotBitmap(in: rect)?.cgImage
             }
             if let image { _ = ApplyDustAnimation(in: window, frame: view.convert(rect, to: nil), image: image) }

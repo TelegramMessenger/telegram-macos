@@ -1,16 +1,15 @@
 import Foundation
 import InputDataUI
 import AppAnalytics
-import LoomAppKit
 import SwiftSignalKit
 import InputView
-import InputTextView
+import Foundation; import InputTextView
 import TelegramCallsCore
 import OnDeviceSpeech
 import MediaRecorder
 import TelegramCore
 import TelegramContext
-import LoomCore
+import LoomCore; import LoomUI; import PlatformServices
 import Localization
 
 private func logComposer(_ text: @autoclosure () -> String) {
@@ -114,7 +113,7 @@ public final class ChatVoiceTranscription {
         host?.animateTranscriptionButton(from: origin)
     }
 
-    private var window: Window? { chatInteraction?.context.window }
+    private var window: HandlerWindow? { chatInteraction?.context.window }
 
     func transcribeToComposer(recorder: ChatRecordingAudioState, analyticsContext: AnalyticsContext, journey: AnalyticsRecordingJourney?, closeRecorder: @escaping () -> Bool) {
         let isSecretChat = chatInteraction?.isSecretChat ?? true

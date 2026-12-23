@@ -1,0 +1,3 @@
+component CanvasFill(ink, width, height) {
+    Rect().frame(width: width, height: height).background(ink)
+}

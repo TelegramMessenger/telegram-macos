@@ -115,7 +115,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
                 guard let fileId = Int64(id) else { return nil }
                 let emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: "")
                 let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size)
-                return EditorEmojiLayer(layer, hosted: { layer.superview = $0 }, setPlayable: { layer.isPlayable = $0 })
+                return EditorEmojiLayer(layer, hosted: { layer.superview = $0 as? PlatformHost }, setPlayable: { layer.isPlayable = $0 })
             }
         }
         RichTextEditorCoordinator.installSyntaxHighlighter(on: editor, theme: { [weak self] in
@@ -126,7 +126,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
             RichTextEditorCoordinator.installMediaTiles(on: editor, context: context, allowsBlank: false, media: { [weak self] in
                 self?.mediaCache[$0]
             })
-            editor.registerMediaGroupSliderProvider { [weak self] mediaIDs, width in
+            editor.registerMediaGroupSliderProvider { [weak self] mediaIDs, _, width, _ in
                 RichTextEditorCoordinator.makeSliderView(mediaIDs: mediaIDs, width: width, media: { self?.mediaCache[$0] }, context: context)
             }
         }

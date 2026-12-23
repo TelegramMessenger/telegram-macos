@@ -1,5 +1,5 @@
 import InputView
-import InputTextView
+import Foundation; import InputTextView
 import InputDataUI
 import LoomCore
 import Strings
@@ -141,7 +141,7 @@ extension ChatController {
             guard let self else { return .rejected }
             let modal = LoomModals.has()
             let inputView = modal ? nil : self.genericView.inputView.textView.responder
-            let focused = inputView.map { self.context.window.firstResponder == $0 } ?? false
+            let focused = inputView.map { self.context.window.firstResponder === $0 } ?? false
             let choice = ChatWindowInputPresentation.choose(.tabFocus, modal, focused)
             if choice == .invoke, let inputView { _ = self.context.window.makeFirstResponder(inputView) }
             return choice.keyResult
@@ -207,7 +207,7 @@ extension ChatController {
 
         genericView.history.view.onHorizontalSwipe(in: context.window) { [weak self] state, _ in
             guard let self else { return false }
-            let window = self.window
+            let window = self.page?.window
             let allowed = window != nil && self.chatInteraction.presentation.canReplyInRestrictedMode
             guard ChatWindowInputPresentation.choose(.swipeWindow, window != nil, allowed, state.direction == .forward) == .invoke,
                   let window, state.direction == .forward else { return false }

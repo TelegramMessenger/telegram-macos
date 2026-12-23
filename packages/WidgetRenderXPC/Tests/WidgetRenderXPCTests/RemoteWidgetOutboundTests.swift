@@ -42,8 +42,7 @@ final class RemoteWidgetOutboundTests: XCTestCase {
         SandboxEngine.remoteChannelFactory = { _, _ in channel }
         defer { SandboxEngine.remoteChannelFactory = nil }
         let service = StubRenderService()
-        defer { service.listener.invalidate() }
-        let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: service.listener.endpoint), theme: "light", width: 320, selectsTextByDefault: false)
+        let renderer = RemoteWidgetRenderer(channels: service.rig.channels, theme: "light", width: 320, selectsTextByDefault: false)
         var options = WidgetHost.Options()
         options.asyncValidation = asyncValidation
         let host = try WidgetHost(html: "<p>x</p>", options: options, rendererFactory: { _, _, _ in renderer })

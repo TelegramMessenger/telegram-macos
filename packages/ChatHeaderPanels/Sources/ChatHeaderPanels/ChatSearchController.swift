@@ -4,7 +4,6 @@ import InlineStickerLayer
 import LoomUI
 import LoomCore
 import TelegramCore
-import LoomAppKit
 import SwiftSignalKit
 import Postbox
 import ChatHistoryModel
@@ -286,7 +285,7 @@ final class ChatSearchController {
         cancel.image = theme.icons[.chat_search_cancel]
         from.image = theme.icons[.chat_search_from]
         let transparent = theme.colors.grayBackground.withAlphaComponent(0.5)
-        searchView.searchTheme = SearchTheme(transparent, theme.search.searchImage, theme.search.clearImage, theme.search.placeholder, theme.search.textColor, theme.search.placeholderColor)
+        searchView.searchTheme = SearchTheme(transparent, theme.search.iconColor, theme.search.placeholder, theme.search.textColor, theme.search.placeholderColor)
         rowLoom?.updateLocalizationAndTheme(theme: theme)
         updateSearchState(refreshCounter: true)
     }
@@ -310,7 +309,7 @@ final class ChatSearchController {
         let field = searchView.presentationView
         transition.updateFrame(view: field, frame: NSRect(origin: field.frame.origin, size: fieldSize))
         pushRow(layout: plan)
-        inputContextHelper.updateLayout(animated: transition.isAnimated)
+        inputContextHelper.updateLayout(transition)
     }
 
     func remove() {
@@ -329,8 +328,8 @@ final class ChatSearchController {
     func applySearchResponder(_ animated: Bool = false) {
         guard !isRemoved else { return }
         searchView.presentationView.layoutSubtreeIfNeeded()
-        if searchView.state == .Focus, let window = searchView.field.window, window.firstResponder != searchView.field.textInput {
-            _ = window.makeFirstResponder(searchView.field.textInput)
+        if searchView.state == .Focus, let window = searchView.field.window as? HandlerWindow, window.focusTarget !== searchView.field.textInput {
+            window.makeFirstResponder(searchView.field.textInput)
         }
         searchView.change(state: .Focus, animated)
     }
@@ -341,7 +340,7 @@ final class ChatSearchController {
     }
 
     private func closeCalendarPopover() {
-        if !calendar.hidden, let window = searchView.field.window as? Window {
+        if !calendar.hidden, let window = searchView.field.window {
             LoomPopovers.closeAll(in: window)
         }
     }

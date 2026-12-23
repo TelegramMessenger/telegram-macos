@@ -1,0 +1,9 @@
+test "neighbours decide the space around a block" {
+    handle("measure", args: [["edge", "text", "list", "paragraph", "framed", "buttons", "media"]])
+    expect(metrics.root[1] == [8, 4, 8, 8, 16, 16, 8])
+    expect(metrics.root[2] == [8, 8, 0, 8, 16, 16, 8])
+    expect(metrics.root[4] == [0, 0, 0, 0, 16, 16, 0] && metrics.root[5] == [0, 0, 0, 0, 16, 8, 0])
+    expect(metrics.root[6] == [0, 0, 0, 0, 0, 0, 0])
+    expect(metrics.nested[1] == [0, 0, 0, 0, 8, 8, 0] && metrics.nested[5] == [0, 0, 0, 0, 8, 0, 0])
+    expect(metrics.quoteLeading == 16 && metrics.pullQuoteSide == 12)
+}

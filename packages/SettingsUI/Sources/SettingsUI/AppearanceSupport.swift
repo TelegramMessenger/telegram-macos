@@ -341,8 +341,8 @@ extension AppearanceThemeDraft {
                 apply(updated.withUpdatedWallpaper(ThemeWallpaper(wallpaper: wallpaper, associated: AssociatedWallpaper(cloud: nil, wallpaper: wallpaper))))
                 return call.reply()
             }
-            guard case let .wallpaperSlug(slug, settings) = AppActions.perform(.settingsInAppLink, draft.context, url as NSString) ?? .other else { return call.fail("failed") }
-            let load = fetchCloudWallpaper(context: draft.context, slug: slug, settings: settings)
+            guard let source = themeWallpaper(context: draft.context, link: url) else { return call.fail("failed") }
+            let load = source
             |> map { ThemeWallpaper(wallpaper: $0.0, associated: AssociatedWallpaper(cloud: $0.1, wallpaper: $0.0)) }
             |> `catch` { _ -> Signal<ThemeWallpaper, NoError> in .single(ThemeWallpaper(wallpaper: .none, associated: AssociatedWallpaper(cloud: nil, wallpaper: .none))) }
             call.complete(load |> take(1), value: { wallpaper in

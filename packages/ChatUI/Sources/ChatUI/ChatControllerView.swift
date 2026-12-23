@@ -1,4 +1,3 @@
-import LoomAppKit
 import PlatformServices
 import InputDataUI
 import LoomCore
@@ -42,7 +41,15 @@ extension ChatControllerView {
         updateFloatingColumn(transition: duration > 0 ? .animated(duration: duration, curve: .easeOut) : .immediate)
     }
 
-    func screenPlan(vertical: Bool? = nil) -> LoomRecord? {
+    func panelTransition(animated: Bool) -> ContainedViewLayoutTransition {
+        animated && window != nil ? .animated(duration: panelDuration, curve: .easeOut) : .immediate
+    }
+
+    func screenPlan() -> LoomRecord? {
+        screenLayout?.request("resolve", screenFacts)
+    }
+
+    private var screenFacts: [Value] {
         let width = frame.width, state = header.state, presentation = chatInteraction.presentation
         var search = false
         if case .search = state.main { search = true }
@@ -50,20 +57,20 @@ extension ChatControllerView {
         let facts = ChatScreenFacts(
             w: width, h: frame.height, windowHeight: (window?.frame.size ?? frame.size).height,
             shadowX: -frame.minX, shadowWidth: view.superview?.frame.width ?? width,
-            tolerance: state.toleranceHeight, overflow: navigationOverflow, barHeight: ChatHeaderBubblesView.totalHeight,
+            overflow: navigationOverflow, barHeight: ChatHeaderBubblesView.totalHeight,
             headerHeight: state.height, inset: currentHeaderInset, pinHeight: state.inlinePinnedHeight,
             minimumSearch: ChatHeaderInlineLayout.minimumSearchAccessoryWidth,
-            inputHeight: inputView.height(for: width), chipsHeight: actionChipsHeight, selectorHeight: themeSelectorSlot?.view.frame.height ?? 0,
+            inputHeight: inputView.height(for: width), chipsHeight: actionChipsHeight,
             inline: state.canDisplayInline ? fields(bubblesView.inlineHeaderFrame(for: width)) : nil,
             pinned: fields(bubblesView.inlinePinnedMessageFrame(for: width)),
             themeSelector: themeSelectorSlot != nil, hasHistory: (presentation.historyCount ?? 0) > 0,
-            vertical: vertical ?? (monoforumColumn != nil), pinInline: state.canDisplayPinnedInline, search: search,
+            vertical: monoforumColumn != nil, pinInline: state.canDisplayPinnedInline, search: search,
             composer: showsInput, selecting: presentation.state == .selecting,
             assistant: chatInteraction.assistantLayout && presentation.selectionState != nil, recording: presentation.recordingState != nil,
             blur: System.blurEnabled, serviceBlur: (chatTheme ?? theme).shouldBlurService && !TelegramUtilsHooks.shared.isLite(.blur),
             scrollerBadge: unread.messages, mentions: unread.mentions, reactions: unread.reactions, pollVotes: unread.pollVotes
         )
-        return screenLayout?.request("resolve", [facts.loomValue, LoomSkinHost.chatMetrics(for: "chat.screen")])
+        return [facts.loomValue, LoomSkinHost.chatMetrics(for: "chat.screen")]
     }
 }
 
@@ -71,7 +78,7 @@ public final class ChatControllerView: ChatInputDelegate {
 
     public let view: LoomView
     public var frame: NSRect { view.frame }
-    var window: Window? { view.window as? Window }
+    var window: HandlerWindow? { view.handlerWindow }
     var backingScaleFactor: CGFloat { view.backingScaleFactor }
 
     let history: ChatHistoryViewport
@@ -87,37 +94,20 @@ public final class ChatControllerView: ChatInputDelegate {
     }
 
     private func accessibilityChildren(fallback: () -> [Any]?) -> [Any]? {
-        if let alert = screenHost.security?.view, !alert.isHidden { return Platform.current.accessibility.exposed([alert]) }
-        let subviews = self.accessibleSubviews
-        let headerView = bubblesView.view
-        guard Platform.accessibilityTreeEnabled, let index = subviews.firstIndex(where: { $0 === headerView }) else {
-            if Platform.accessibilityTreeEnabled {
-                return Platform.current.accessibility.exposed(subviews)
-            }
-            return fallback()
+        let access = Platform.current.accessibility, header = bubblesView.view, views = accessibleSubviews
+        if let alert = screenHost.security?.view, !alert.isHidden { return access.exposed([alert]) }
+        guard Platform.accessibilityTreeEnabled else { return fallback() }
+        let first = views.firstIndex { $0 === header } ?? views.count
+        let elements = views.enumerated().flatMap { index, view in
+            let above = index >= first && (view === header || view.frame.midY < frame.height / 2)
+            return access.exposed([view]).map { (element: $0, above: above) }
         }
-        let header = subviews[index...].filter { view in
-            let midY = screenHost.slots.headerContentFrame(of: ObjectIdentifier(view))?.midY ?? view.frame.midY
-            return view === headerView || midY < frame.height / 2
-        }
-        let rest = subviews.filter { view in !header.contains { $0 === view } }
-        let headerElements = Platform.current.accessibility.exposed(Array(header))
-        guard let window = headerView.window, !headerView.isHidden else {
-            return headerElements + Platform.current.accessibility.exposed(rest)
-        }
-        let row = window.convertToScreen(headerView.convert(bubblesView.barBounds, to: nil))
-        let frameOf = Platform.current.accessibility.screenFrame
-        let inRow = headerElements.filter { element in
-            let frame = frameOf(element)
-            return frame.height > 0 && frame.midY >= row.minY && frame.midY <= row.maxY
-        }
-        let sortedRow = inRow.enumerated().sorted { lhs, rhs in
-            let left = frameOf(lhs.element).minX
-            let right = frameOf(rhs.element).minX
-            return left == right ? lhs.offset < rhs.offset : left < right
-        }.map(\.element)
-        let below = headerElements.filter { element in !inRow.contains { $0 as AnyObject === element as AnyObject } }
-        return sortedRow + below + Platform.current.accessibility.exposed(rest)
+        let row = header.isHidden ? nil : header.window?.convertToScreen(header.convert(bubblesView.barBounds, to: nil))
+        let order = screenLayout?.request("readingOrder", [.list(elements.map {
+            let rect = access.screenFrame(of: $0.element)
+            return .list([.bool($0.above)] + [rect.minX, rect.midY, rect.height].map { .double(Double($0)) })
+        }), row.map { .list([.double(Double($0.minY)), .double(Double($0.maxY))]) } ?? .null])?["order"]?.asList
+        return order?.compactMap { $0.asInt.map { elements[$0].element } } ?? elements.map(\.element)
     }
 
     var textInputSuggestionsView: InputSwapSuggestionsPanel?
@@ -163,7 +153,7 @@ public final class ChatControllerView: ChatInputDelegate {
     }
     private var appliedChatTheme = theme
 
-    var themeSelectorSlot: LoomSplitSlot?
+    var themeSelectorSlot: LoomViewSlot?
 
     let floatingPhotosView: FlippableView = FlippableView()
     var isCopyProtectionEnabled = false
@@ -222,12 +212,12 @@ public final class ChatControllerView: ChatInputDelegate {
             guard let window = self?.window else { return }
             LoomAppUI.ask(text, title: title, ok: button, destructive: true, for: window) { answer in if answer.ok { confirmed() } }
         })
-        screenHost.slots.mount(.init(history.view), slot: .history)
-        screenHost.slots.mount(.init(floatingPhotosView), slot: .history)
+        screenHost.slots.mount(LoomSplitSlot(history.view), slot: .history)
+        screenHost.slots.mount(LoomViewSlot(floatingPhotosView), slot: .history, placement: .fill)
         history.mountViewportAccessory = { [weak self] control, anchor in
             guard let self else { return }
             self.screenHost.slots.mountHistoryAccessory(control, above: anchor)
-            CaptureProtectedMask.update(on: control.view, enabled: self.isCopyProtectionEnabled)
+            control.view.protectFromCapture(self.isCopyProtectionEnabled)
         }
 
         floatingPhotosView.flip = true
@@ -235,14 +225,13 @@ public final class ChatControllerView: ChatInputDelegate {
         loomHistoryList.floatingAvatars.pinnedContainer = floatingPhotosView
 
         inputView.hostHitViewport = { [weak slots = screenHost.slots] in slots?.viewportFrame }
-        screenHost.slots.mount(.init(inputView.view), slot: .input)
+        screenHost.slots.mount(LoomSplitSlot(inputView.view), slot: .input)
         bubblesView.popupPlacement = screenHost.headerPopupPlacement
-        screenHost.slots.mount(.init(bubblesView.view), slot: .header)
+        screenHost.slots.mount(LoomSplitSlot(bubblesView.view), slot: .header)
         inputView.isHidden = !showsInput
         header.glassStack = bubblesView.hasGlassStack ? bubblesView : nil
         bubblesView.updateHeaderLayout = { [weak self] transition in
-            guard let self else { return }
-            self.updateFrame(self.frame, inset: self.currentHeaderInset, transition: transition)
+            self?.updateLayout(transition: transition)
         }
         inputView.delegate = self
         history.view.autoresizingMask = []
@@ -261,8 +250,7 @@ public final class ChatControllerView: ChatInputDelegate {
         searchInteractions = ChatScreenHeaderLibrary.search(chatInteraction)
 
         view.onHostLayout = { [weak self] in
-            guard let self else { return }
-            self.updateFrame(self.frame, inset: self.currentHeaderInset, transition: .immediate)
+            self?.updateLayout(transition: .immediate)
         }
 
         loomHistoryList.setStickClasses(primary: ChatLoomHistoryDateItem.self, secondary: ChatLoomHistoryTopicItem.self)
@@ -280,59 +268,47 @@ public final class ChatControllerView: ChatInputDelegate {
 
     var navigationOverflow: CGFloat = 0
     private var hasLayout = false, holdsLayout = false
-    private var appliedHeight: CGFloat?
 
     func updateNavigationOverflow(_ overflow: CGFloat, transition: ContainedViewLayoutTransition) {
         guard navigationOverflow != overflow else {
             return
         }
         navigationOverflow = overflow
-        updateFrame(frame, inset: currentHeaderInset, transition: transition)
-    }
-
-    func updateFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
-        updateFrame(frame, inset: currentHeaderInset, transition: transition)
+        updateLayout(transition: transition)
     }
 
     func layoutOnce(_ changes: () -> Void) {
         holdsLayout = true
         changes()
         holdsLayout = false
-        updateFrame(frame, transition: .immediate)
+        updateLayout(transition: .immediate)
     }
 
-    func updateFrame(_ frame: NSRect, inset: CGFloat, transition: ContainedViewLayoutTransition) {
+    func updateLayout(transition: ContainedViewLayoutTransition) {
         guard !holdsLayout else { return }
         bubblesView.batchHeaderDocument {
-            applyFrame(frame, inset: inset, transition: transition)
+            applyLayout(hasLayout ? transition : .immediate)
         }
     }
 
-    func applyFrame(_ frame: NSRect, inset: CGFloat, transition: ContainedViewLayoutTransition) {
-        let transition: ContainedViewLayoutTransition = hasLayout ? transition : .immediate
-        let previousHeight = appliedHeight
-        appliedHeight = frame.height
+    private func applyLayout(_ transition: ContainedViewLayoutTransition) {
         hasLayout = true
-        currentHeaderInset = inset
-
         bubblesView.hasInlinePinnedMessage = header.state.canDisplayPinnedInline
-        guard let screen = screenPlan() else { return }
+        guard let screen = screenLayout?.request("place", screenFacts + [.double(transition.duration), .string(transition.timingFunction.loomMotionCurve)]) else { return }
+        screenHost.flush()
         let headerHeight = screen.number("panelsH")
         bubblesView.displaysInlineHeader = screen.flag("inline")
         bubblesView.extendedContentHeight = headerHeight
         bubblesView.compactTitle = headerHeight == 0
-        screenHost.update(screen: frame.size.bounds, wallpaper: screen.rect("wallpaper") ?? frame.size.bounds, transition: transition)
         mountHeader(screen, transition: transition)
-        mountHistory(screen, previousHeight: previousHeight, height: frame.height, transition: transition)
+        mountHistory(screen, transition: transition)
         mountComposer(screen, transition: transition)
-        mountHistoryAccessories(transition: transition)
-        mountOverlays(screen, transition: transition)
-        mountTopics(screen, transition: transition)
+        if isCopyProtectionEnabled { protectHistory() }
         updateFloatingColumn(screen, transition: transition)
         self.textInputSuggestionsView?.updateRect(transition: transition)
     }
 
-    public var responder: PlatformResponder? {
+    public var responder: LoomFocusTarget? {
         return inputView.responder
     }
 

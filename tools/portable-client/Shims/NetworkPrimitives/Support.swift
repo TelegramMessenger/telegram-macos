@@ -2,8 +2,6 @@ import ClientNative
 import Dispatch
 import Foundation
 
-public let MTGzipDefaultMaxDecompressedLength: UInt = 32 * 1024 * 1024
-
 public final class MTGzip {
     private static func take(_ bytes: OpaquePointer?) -> Data? {
         guard let bytes = bytes else {
@@ -15,11 +13,7 @@ public final class MTGzip {
     }
 
     public static func decompress(_ data: Data) -> Data? {
-        return self.decompress(data, maxOutputLength: MTGzipDefaultMaxDecompressedLength)
-    }
-
-    public static func decompress(_ data: Data, maxOutputLength: UInt) -> Data? {
-        return data.isEmpty ? nil : self.take(pc_gzip_decompress([UInt8](data), data.count, Int(maxOutputLength)))
+        return data.isEmpty ? nil : self.take(pc_gzip_decompress([UInt8](data), data.count, 32 * 1024 * 1024))
     }
 
     public static func compress(_ data: Data) -> Data? {
@@ -78,7 +72,6 @@ private final class LogState {
     private let lock = NSLock()
     private var enabled = false
     private var function: ((String) -> Void)?
-    private var shortFunction: ((String) -> Void)?
 
     func with<T>(_ body: (LogState) -> T) -> T {
         self.lock.lock()
@@ -97,11 +90,6 @@ private final class LogState {
         get { return self.with { $0.function } }
         set { self.with { $0.function = newValue } }
     }
-
-    var shortLog: ((String) -> Void)? {
-        get { return self.with { $0.shortFunction } }
-        set { self.with { $0.shortFunction = newValue } }
-    }
 }
 
 public func MTLogEnabled() -> Bool {
@@ -114,16 +102,8 @@ public func MTLog(_ text: @autoclosure () -> String) {
     }
 }
 
-public func MTShortLog(_ text: @autoclosure () -> String) {
-    LogState.shared.shortLog?(text())
-}
-
 public func MTLogSetLoggingFunction(_ function: @escaping (String) -> Void) {
     LogState.shared.log = function
-}
-
-public func MTLogSetShortLoggingFunction(_ function: @escaping (String) -> Void) {
-    LogState.shared.shortLog = function
 }
 
 public func MTLogSetEnabled(_ value: Bool) {
@@ -222,11 +202,7 @@ public final class MTQueue: NSObject {
         return self.isMain ? Thread.isMainThread : DispatchQueue.getSpecific(key: MTQueue.key) == ObjectIdentifier(self)
     }
 
-    public func dispatch(onQueue block: @escaping () -> Void) {
-        self.dispatch(onQueue: block, synchronous: false)
-    }
-
-    public func dispatch(onQueue block: @escaping () -> Void, synchronous: Bool) {
+    public func dispatch(onQueue block: @escaping () -> Void, synchronous: Bool = false) {
         if self.isCurrentQueue() {
             block()
         } else if synchronous {
@@ -238,7 +214,6 @@ public final class MTQueue: NSObject {
 }
 
 public typealias MTExportAuthorizationResponseParser = (Data?) -> MTExportedAuthorizationData?
-public typealias MTDatacenterVerificationDataParser = (Data?) -> MTDatacenterVerificationData?
 public typealias MTRequestDatacenterAddressListParser = (Data?) -> MTDatacenterAddressListData?
 public typealias MTRequestNoopParser = (Data?) -> Any?
 

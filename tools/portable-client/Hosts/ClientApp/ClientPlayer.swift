@@ -10,6 +10,7 @@ final class ClientPlayer {
     private static let ahead = 1.5
 
     let key: String
+    let name: String
     let message: MessageId
     let film: ClientFilm
     private(set) var state = State.fetching
@@ -26,8 +27,8 @@ final class ClientPlayer {
     private var hasStarted = false
     private var generation = 0
 
-    init(_ session: PlaybackSession, key: String, message: MessageId, duration: Double, changed: @escaping () -> Void, ended: @escaping () -> Void) {
-        (self.key, self.message, self.duration, self.changed, self.ended) = (key, message, duration, changed, ended)
+    init(_ session: PlaybackSession, item: ClientItem, message: MessageId, changed: @escaping () -> Void, ended: @escaping () -> Void) {
+        (key, name, self.message, duration, self.changed, self.ended) = (item.key, item.name, message, item.duration, changed, ended)
         film = ClientFilm(session, loops: false)
         session.open { [weak self] info in
             guard let self else { return }

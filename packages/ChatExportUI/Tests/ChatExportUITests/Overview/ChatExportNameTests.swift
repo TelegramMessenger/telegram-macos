@@ -5,7 +5,6 @@ import XCTest
 final class ChatExportNameTests: XCTestCase {
     func testLongNamesFitTheFileSystemAndKeepTheirExtension() throws {
         let root = try makeDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
         let lengthUnit = ChatExportName.LengthUnit.forVolume(containing: root)
 
         for character in ["a", "ж", "й", "😀", "👨‍👩‍👧"] {
@@ -22,7 +21,6 @@ final class ChatExportNameTests: XCTestCase {
 
     func testUsesActualSpaceForFilePrefixAndExtension() throws {
         let root = try makeDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
 
         let prefix = "1_"
         let extensionPart = ".presentationformat"
@@ -31,12 +29,13 @@ final class ChatExportNameTests: XCTestCase {
         XCTAssertEqual(ChatExportName(stem + extensionPart, prefix: prefix, defaultExtension: "pdf").component(lengthUnit: .utf8), fitting)
         XCTAssertEqual(ChatExportName(stem + "x", prefix: prefix, defaultExtension: "presentationformat").component(lengthUnit: .utf8), fitting)
         try Data().write(to: root.appendingPathComponent(fitting))
-        XCTAssertEqual(ChatExportName("a/b: c.txt").component(lengthUnit: .utf8), "a_b_ c.txt")
+        let attachment = ChatExportName("a/b: c/\u{301}d", prefix: prefix, defaultExtension: "txt").availableURL(in: root)
+        XCTAssertEqual(attachment.lastPathComponent, "1_a_b_ c_\u{301}d.txt")
+        try Data().write(to: attachment)
     }
 
     func testByteLimitedVolumeCountsMultibyteCharactersAndCollisionSuffixes() throws {
         let root = try makeDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
 
         let prefix = "ChatExport_"
         let stem = String(repeating: "a", count: 240)
@@ -58,16 +57,15 @@ final class ChatExportNameTests: XCTestCase {
         XCTAssertEqual(name.component(lengthUnit: .decomposedUTF16), prefix + cyrillic)
         #if os(macOS)
         let root = try makeDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
         let notYetCreated = root.appendingPathComponent("future", isDirectory: true)
         XCTAssertEqual(name.availableURL(in: notYetCreated).lastPathComponent, prefix + cyrillic)
+        XCTAssertEqual(name.availableURL(in: root).lastPathComponent, prefix + cyrillic)
         try Data().write(to: root.appendingPathComponent(prefix + cyrillic))
         #endif
     }
 
     func testFourDigitFolderCollisionUsesValidComponent() throws {
         let root = try makeDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
 
         let prefix = "ChatExport_"
         let title = String(repeating: "a", count: 255) + ".chat"
@@ -86,7 +84,6 @@ final class ChatExportNameTests: XCTestCase {
 
     func testOversizedFirstGraphemeKeepsBothFilesWithAnExtension() throws {
         let root = try makeDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
 
         let grapheme = "a" + String(repeating: "\u{301}", count: 300)
         let first = ChatExportName(grapheme + "first.pdf", prefix: "1_").availableURL(in: root)
@@ -99,9 +96,29 @@ final class ChatExportNameTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: second), Data([2]))
     }
 
+    func testSuffixGrowthRefitsWholeCharactersAndKeepsOriginalBytes() throws {
+        let root = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cases: [(ChatExportName.LengthUnit, String, String, Int)] = [(.utf8, "export_", "👩‍💻", 11), (.decomposedUTF16, "x_", "é", 2)]
+        for (unit, prefix, glyph, width) in cases {
+            let name = ChatExportName(String(repeating: glyph, count: 150) + ".pdf", prefix: prefix)
+            for index in 1...100 {
+                let suffix = index == 1 ? "" : "_\(index)"
+                let count = (255 - prefix.count - suffix.count - 4) / width
+                let expected = prefix + String(repeating: glyph, count: count) + suffix + ".pdf"
+                if [1, 2, 9, 10, 11, 99, 100].contains(index) {
+                    XCTAssertEqual(name.availableURL(in: root, lengthUnit: unit).lastPathComponent, expected)
+                    XCTAssertTrue(name.component(lengthUnit: unit, suffix: suffix).utf8.elementsEqual(expected.utf8))
+                }
+                try Data().write(to: root.appendingPathComponent(expected))
+            }
+        }
+    }
+
     private func makeDirectory() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        addTeardownBlock { try FileManager.default.removeItem(at: root) }
         return root
     }
 }

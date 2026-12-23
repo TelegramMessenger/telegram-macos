@@ -1,4 +1,4 @@
-import Foundation; import LoomAppKit
+import Foundation
 import TelegramTheme
 import ChatModeTypes
 import InputDataUI

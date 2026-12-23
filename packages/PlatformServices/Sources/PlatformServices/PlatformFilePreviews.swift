@@ -16,4 +16,5 @@ public struct PlatformFilePreview {
 
 public protocol PlatformFilePreviews: AnyObject {
     func show(_ preview: @escaping () -> PlatformFilePreview?)
+    func hide()
 }

@@ -132,9 +132,10 @@ class LocationMapView: NSObject, LoomNativeControl, MKMapViewDelegate {
     let map = MKMapView()
     var view: NSView { map }
     private var changed: ((Value) -> Void)?
-    private var request = ""
+    private var request = "", frameObserver: NSObjectProtocol?
     private var pending: (CLLocationCoordinate2D, Double, Bool)?
-    convenience init(pin: CLLocationCoordinate2D, changed: @escaping (Value) -> Void) {
+    convenience init?(venue: Value, changed: @escaping (Value) -> Void) {
+        guard let pin = CLLocationCoordinate2D(loomValue: venue) else { return nil }
         self.init()
         self.changed = changed
         let annotation = MKPointAnnotation()
@@ -148,17 +149,16 @@ class LocationMapView: NSObject, LoomNativeControl, MKMapViewDelegate {
         map.showsZoomControls = true
         (map.showsUserLocation, map.showsBuildings) = (true, true)
         map.postsFrameChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(mapFrameChanged(_:)), name: MKMapView.frameDidChangeNotification, object: map)
+        frameObserver = NotificationCenter.default.addObserver(forName: MKMapView.frameDidChangeNotification, object: map, queue: nil) { [weak self] _ in
+            guard let self, !self.map.bounds.isEmpty else { return }
+            self.layoutMap()
+        }
     }
     deinit {
-        NotificationCenter.default.removeObserver(self, name: MKMapView.frameDidChangeNotification, object: map)
+        frameObserver.map(NotificationCenter.default.removeObserver)
         map.delegate = nil
     }
 
-    @objc private func mapFrameChanged(_: Notification) {
-        guard !map.bounds.isEmpty else { return }
-        layoutMap()
-    }
     func layoutMap() {
         guard let (center, delta, animated) = pending, !map.bounds.isEmpty else { return }
         pending = nil

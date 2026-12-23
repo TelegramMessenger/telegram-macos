@@ -49,11 +49,14 @@ final class VideoCaptionsChunksTests: XCTestCase {
     }
 
     func testAWordAtACutIsKeptOnce() {
-        let word = CaptionWord(text: "word", start: 29.8, end: 30.3)
-        let cut = 30.0
-        let before = VideoCaptionsChunks.kept([word], lowerCut: nil, upperCut: cut)
-        let after = VideoCaptionsChunks.kept([word], lowerCut: cut, upperCut: nil)
-        XCTAssertEqual(before.count + after.count, 1)
-        XCTAssertEqual(after.count, 1)
+        let samples = [Float](repeating: 0, count: 48_000)
+        let next = VideoCaptionsChunks.recognized(samples: samples, start: 26.5, lowerCut: 30.26, upperCut: nil)
+        for (cut, start, end) in [(29.8, 29.7, 29.9), (30.26, next.start + 1.34, next.start + 1.66)] {
+            let words = [-2.0, -1, 0, 1, 2].map { offset in
+                CaptionWord(text: "word", start: start + offset / Double(VideoCaptionAudioWindow.timescale), end: end)
+            }
+            XCTAssertEqual(VideoCaptionsChunks.kept(words, lowerCut: nil, upperCut: cut), Array(words.prefix(2)))
+            XCTAssertEqual(VideoCaptionsChunks.kept(words, lowerCut: cut, upperCut: nil), Array(words.dropFirst(2)))
+        }
     }
 }

@@ -12,25 +12,13 @@ import TelegramContext
 import TelegramMedia
 import FeatureNavigation
 import LoomCore
+import SettingsState
 
-struct SettingsRootAccountPicker {
-    let accounts: [AccountWithInfo]
-    let current: AccountRecordId
-    let support: Bool
-    let hiddenChatsPrivate: Bool
-    let premiumBlocked: Bool
+typealias SettingsRootAccountPicker = SettingsAccounts<AccountWithInfo, AccountRecordId>
 
-    var canAdd: Bool {
-        !support && accounts.count < normalAccountsLimit + (premiumBlocked ? 0 : 1)
-    }
-
-    var requiresPremium: Bool {
-        accounts.count == normalAccountsLimit && !accounts.contains(where: { $0.peer.isPremium })
-    }
-
-    func canManage(_ id: AccountRecordId) -> Bool {
-        !support && (id != current || hiddenChatsPrivate)
-    }
+extension SettingsRootAccountPicker {
+    var canAdd: Bool { canAdd(limit: normalAccountsLimit) }
+    var requiresPremium: Bool { requiresPremium(limit: normalAccountsLimit) { $0.peer.isPremium } }
 
     func account(id: Int64) -> AccountWithInfo? {
         accounts.first(where: { $0.account.id.int64 == id && canManage($0.account.id) })

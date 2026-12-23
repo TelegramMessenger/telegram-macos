@@ -3,7 +3,6 @@ import Postbox
 import TelegramCore
 import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
-import MapKit
 import InputView
 import CurrencyFormat
 import TelegramTheme
@@ -58,7 +57,7 @@ public struct ChatPresentationUpdate: Equatable {
     }
 }
 
-public final class ChatInteraction: NSObject {
+public final class ChatInteraction {
 
     public var hidesCustomHeaderActions = false
     public var assistantLayout = false
@@ -408,7 +407,6 @@ public final class ChatInteraction: NSObject {
         }
         self._presentation = Atomic(value: initial)
         self.publisher = ChatPresentationPublisher(initial: initial)
-        super.init()
         
         if let composer {
             composerUpdates.set(composer.composerInputUpdates.start(next: { [weak self] input in
@@ -688,7 +686,7 @@ public final class ChatInteraction: NSObject {
         onRecordingStart(locked, dictate, via)
     }
     public var openProxySettings: ()->Void = {}
-    public var sendLocation: (CLLocationCoordinate2D, MapVenue?) -> Void = {_, _ in}
+    public var sendLocation: (PlatformCoordinate, MapVenue?) -> Void = {_, _ in}
     public var clearMentions:()->Void = {}
     public var reactionPressed:()->Void = {}
     public var pollVotePressed:()->Void = {}

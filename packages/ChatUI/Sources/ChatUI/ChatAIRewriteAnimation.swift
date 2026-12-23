@@ -81,15 +81,15 @@ final class ChatAIRewriteAnimation {
         guard let editor else { return }
         editor.ensureTextLayout()
         let visible = editor.visibleEditorRect
-        guard let visibleText = editor.characterRange(intersecting: visible) else { return }
+        let visibleText = editor.characterRange(intersecting: visible)
         for wordRange in ChatAIRewriteMotion.wordRanges(in: editor.editorString, within: visibleText, limit: 160) {
             for line in editor.lineTextRects(forCharacterRange: wordRange) {
                 let rect = line.rect.insetBy(dx: -4, dy: -3).integral
-                guard rect.intersects(visible), let ghost = editor.ghost(of: line.characterRange, in: rect, tint: wordTint, blurs: true) else { continue }
+                guard rect.intersects(visible), let ghost = editor.ghost(of: line.range, in: rect, tint: wordTint, blurs: true) else { continue }
                 ghost.opacity = 0
                 ghost.blurRadius = 5
                 editor.attach(ghost, below: dissolvedText)
-                words.append(Word(range: line.characterRange, ghost: ghost))
+                words.append(Word(range: line.range, ghost: ghost))
             }
         }
         for word in words {

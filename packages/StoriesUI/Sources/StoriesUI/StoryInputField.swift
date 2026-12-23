@@ -10,7 +10,7 @@ final class StoryInputField: LoomNativeMotionControl, LoomHostProvider {
 
     init() {
         textView = InputEditingSession(size: CGSize(width: 100, height: 34), interactions: textInteractions)
-        textView.editorAppearance = darkAppearance.colors.appearance.nsAppearance
+        textView.inputView.appearance = darkAppearance.colors.appearance
         textView.interactions.max_height = 200
         textView.interactions.min_height = 34
     }
@@ -24,7 +24,7 @@ final class StoryInputField: LoomNativeMotionControl, LoomHostProvider {
     }
 
     var isSingleLine: Bool {
-        textView.maximumNumberOfLines == 1
+        textView.layout.lineLimit == 1
     }
 
     func measuredHeight(width: CGFloat) -> CGFloat {

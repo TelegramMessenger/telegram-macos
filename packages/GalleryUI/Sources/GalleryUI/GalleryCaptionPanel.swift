@@ -1,6 +1,6 @@
 import InlineStickerLayer
 import InputDataUI
-import InputTextView
+import Foundation; import InputTextView
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -54,7 +54,7 @@ final class GalleryCaptionPanel {
     private var pendingCopy: (() -> Void)?
     var revealBlockAtIndex: ((Int) -> Void)?
 
-    var view: NSView { screen.view }
+    var view: LoomView { screen.view }
 
     init?(context: any AccountContextProtocol) {
         let registry = LoomHostText(limit: 520, keepsTextForRegistration: true)
@@ -283,7 +283,7 @@ final class GalleryCaptionPanel {
         for (index, section) in message.sections.prefix(512).enumerated() {
             let serial = serials[index]
             let original = section.content.original
-            let foreground = original.length > 0 ? original.attribute(.foregroundColor, at: original.length - 1, effectiveRange: nil) as? NSColor : nil
+            let foreground = original.length > 0 ? PlatformColor.attribute(original.attribute(.foregroundColor, at: original.length - 1, effectiveRange: nil)) : nil
             let layout = GalleryCaptionSectionLayout(section, serial: serial, tint: foreground?.cgColor ?? theme.colors.text.cgColor,
                                                      spoilerColor: PlatformColor.white.cgColor, emojis: &emojis) { [weak section] in
                 section?.presentation.spoilersVisible = true

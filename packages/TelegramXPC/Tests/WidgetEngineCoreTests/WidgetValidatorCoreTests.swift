@@ -58,10 +58,18 @@ final class WidgetValidatorCoreTests: XCTestCase {
 
     func testMalformedRequestsNeverReachTheValidator() throws {
         XCTAssertNil(core.open { validator })
-        let request = Wire.encode(WidgetValidatorRequest(call: .ops, text: "[]", words: Data([1, 2, 3, 4])))
-        let unknown = try PropertyListSerialization.data(fromPropertyList: ["call": "evaluate"], format: .binary, options: 0)
-        let wrongType = try PropertyListSerialization.data(fromPropertyList: ["call": "ops", "text": 1] as [String: Any], format: .binary, options: 0)
-        for bytes in (0 ..< request.count).map({ request.prefix($0) }) + [unknown, wrongType, Data(count: Wire.maxRequestBytes + 1)] {
+        let full = WidgetValidatorRequest(call: .ops, text: "[]", texts: ["a", ""], flag: true, words: Data([1, 2, 3, 4]), strings: Data(), canvas: Data([5]))
+        let request = Wire.encode(full)
+        let golden: [UInt8] = [
+            0, 0, 0, 3, 0x6f, 0x70, 0x73, 1, 0, 0, 0, 2, 0x5b, 0x5d, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0x61, 0, 0, 0, 0, 1, 1,
+            1, 0, 0, 0, 4, 1, 2, 3, 4, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 5,
+        ]
+        XCTAssertEqual([UInt8](request), golden)
+        XCTAssertEqual(Wire.decode(WidgetValidatorRequest.self, from: (Data([9]) + request).dropFirst(), max: request.count), full)
+        let unknown = Data([0, 0, 0, 3]) + Data("opt".utf8) + request.dropFirst(7)
+        let excess = WidgetValidatorRequest(call: .warm, texts: Array(repeating: "", count: Wire.maxListEntries + 1))
+        let malformed = [request + Data([0]), unknown, Wire.encode(excess), Data(count: Wire.maxRequestBytes + 1)]
+        for bytes in (0 ..< request.count).map({ request.prefix($0) }) + malformed {
             core.send(bytes)
             XCTAssertEqual(try call(bytes), WidgetValidatorReply(stopped: "unreadable widget validator request"))
         }

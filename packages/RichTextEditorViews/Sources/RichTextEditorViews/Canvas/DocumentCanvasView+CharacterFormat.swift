@@ -1,4 +1,4 @@
-import Foundation
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -19,8 +19,7 @@ extension DocumentCanvasSession {
     func characterFormatTargets() -> [CharacterFormatTarget] {
         var targets: [CharacterFormatTarget] = []
         func append(_ region: LeafTextRegion, _ range: Range<Int>) {
-            guard let storage = region.layout.editableText else { return }
-            targets.append((storage, NSRange(range), region.ref))
+            targets.append((region.layout.flow.text, NSRange(range), region.ref))
         }
         if let regions = tableStructuralSelectionRegions() {
             for region in regions where region.length > 0 { append(region, 0..<region.length) }

@@ -1,5 +1,87 @@
 import Foundation
-import simd
+
+private extension SIMD3 where Scalar: BinaryFloatingPoint {
+    var lengthSquared: Scalar { dot(self) }
+    var normalized: Self { self * (1 / lengthSquared.squareRoot()) }
+
+    func dot(_ other: Self) -> Scalar {
+        x * other.x + y * other.y + z * other.z
+    }
+
+    func cross(_ other: Self) -> Self {
+        Self(y * other.z - z * other.y, z * other.x - x * other.z, x * other.y - y * other.x)
+    }
+}
+
+private extension SIMD4 where Scalar == Float {
+    func dot(_ other: Self) -> Float {
+        (x * other.x + z * other.z) + (y * other.y + w * other.w)
+    }
+}
+
+struct DiamondMatrix {
+    var columns: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
+
+    var transpose: DiamondMatrix {
+        let (a, b, c, d) = columns
+        return DiamondMatrix(columns: (SIMD4(a.x, b.x, c.x, d.x), SIMD4(a.y, b.y, c.y, d.y),
+                                       SIMD4(a.z, b.z, c.z, d.z), SIMD4(a.w, b.w, c.w, d.w)))
+    }
+
+    static func * (lhs: DiamondMatrix, rhs: DiamondMatrix) -> DiamondMatrix {
+        let (a, b, c, d) = rhs.columns
+        return DiamondMatrix(columns: (lhs * a, lhs * b, lhs * c, lhs * d))
+    }
+
+    static func * (matrix: DiamondMatrix, vector: SIMD4<Float>) -> SIMD4<Float> {
+        let start = matrix.columns.0 * vector.x + matrix.columns.1 * vector.y
+        return start + matrix.columns.2 * vector.z + matrix.columns.3 * vector.w
+    }
+}
+
+extension SIMD2 where Scalar == Float {
+    var diamondLength: Float { (self * self).sum().squareRoot() }
+}
+
+struct DiamondLensHull {
+    let center: SIMD2<Float>, radius: Float, edges: [SIMD4<Float>]
+
+    init?(vertices: [SIMD4<Float>], transform: DiamondMatrix, halfSize: SIMD2<Float>) {
+        func project(_ vertex: SIMD4<Float>) -> SIMD2<Float> {
+            let p = transform * vertex
+            return SIMD2(p.x, -p.y) / p.w * halfSize
+        }
+        let center = project(SIMD4(0, 0, 0, 1))
+        var points = vertices.map { center + (project($0) - center) * 0.96 }
+        let radius = points.reduce(Float(0)) { max($0, ($1 - center).diamondLength) }
+        points.sort { $0.x != $1.x ? $0.x < $1.x : $0.y < $1.y }
+        func cross(_ origin: SIMD2<Float>, _ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float {
+            return (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x)
+        }
+        func half<S: Sequence>(_ ordered: S) -> [SIMD2<Float>] where S.Element == SIMD2<Float> {
+            var chain: [SIMD2<Float>] = []
+            for point in ordered {
+                while chain.count >= 2 && cross(chain[chain.count - 2], chain[chain.count - 1], point) <= 0 { chain.removeLast() }
+                chain.append(point)
+            }
+            return Array(chain.dropLast())
+        }
+        var hull = half(points) + half(points.reversed())
+        guard hull.count >= 3 else { return nil }
+        if hull.count > 128 {
+            hull = (0 ..< 128).map { hull[$0 * hull.count / 128] }
+        }
+        var edges: [SIMD4<Float>] = []
+        edges.reserveCapacity(hull.count)
+        for i in hull.indices {
+            let a = hull[i], b = hull[(i + 1) % hull.count]
+            let d = b - a
+            let normal = SIMD2(-d.y, d.x) / max(d.diamondLength, 0.0001)
+            edges.append(SIMD4(normal.x, normal.y, -(normal * a).sum(), 0))
+        }
+        (self.center, self.radius, self.edges) = (center, radius, edges)
+    }
+}
 
 struct DiamondGeometry {
     static let roundingRadius: Float = 0.055
@@ -33,13 +115,13 @@ struct DiamondGeometry {
 
         func appendPlane(_ points: [SIMD3<Float>]) {
             var p = points
-            var n = simd_normalize(simd_cross(p[1] - p[0], p[2] - p[0]))
+            var n = (p[1] - p[0]).cross(p[2] - p[0]).normalized
             let center = p.reduce(.zero, +) / Float(p.count)
-            if simd_dot(n, center - SIMD3(0, -0.12, 0)) < 0 {
+            if n.dot(center - SIMD3(0, -0.12, 0)) < 0 {
                 p.reverse()
                 n = -n
             }
-            planes.append(SIMD4(n, -simd_dot(n, p[0])))
+            planes.append(SIMD4(n, -n.dot(p[0])))
         }
 
         func appendBand(_ upper: [SIMD3<Float>], _ lower: [SIMD3<Float>]) {
@@ -87,14 +169,14 @@ enum DiamondRounding {
             for b in (a + 1)..<(planes.count - 1) {
                 for c in (b + 1)..<planes.count {
                     let na = doubleNormals[a], nb = doubleNormals[b], nc = doubleNormals[c]
-                    let determinant = simd_dot(na, simd_cross(nb, nc))
+                    let determinant = na.dot(nb.cross(nc))
                     if abs(determinant) < 1e-8 { continue }
-                    let point = (-offsets[a] * simd_cross(nb, nc)
-                                 - offsets[b] * simd_cross(nc, na)
-                                 - offsets[c] * simd_cross(na, nb)) / determinant
-                    guard planes.indices.allSatisfy({ simd_dot(doubleNormals[$0], point) + offsets[$0] < 2e-7 })
+                    let point = (-offsets[a] * nb.cross(nc)
+                                 - offsets[b] * nc.cross(na)
+                                 - offsets[c] * na.cross(nb)) / determinant
+                    guard planes.indices.allSatisfy({ doubleNormals[$0].dot(point) + offsets[$0] < 2e-7 })
                     else { continue }
-                    if !corners.contains(where: { simd_distance_squared($0, point) < 1e-10 }) {
+                    if !corners.contains(where: { ($0 - point).lengthSquared < 1e-10 }) {
                         corners.append(point)
                     }
                 }
@@ -103,15 +185,15 @@ enum DiamondRounding {
         var sharpPoints: [SIMD3<Float>] = []
         var insetDirections: [SIMD3<Float>] = []
         for corner in corners {
-            let incident = planes.indices.filter { abs(simd_dot(doubleNormals[$0], corner) + offsets[$0]) < incidenceTolerance }
+            let incident = planes.indices.filter { abs(doubleNormals[$0].dot(corner) + offsets[$0]) < incidenceTolerance }
             var inset = SIMD3<Double>.zero
             outer: for a in 0..<(incident.count - 2) {
                 for b in (a + 1)..<(incident.count - 1) {
                     for c in (b + 1)..<incident.count {
                         let na = doubleNormals[incident[a]], nb = doubleNormals[incident[b]], nc = doubleNormals[incident[c]]
-                        let determinant = simd_dot(na, simd_cross(nb, nc))
+                        let determinant = na.dot(nb.cross(nc))
                         if abs(determinant) < 1e-8 { continue }
-                        inset = (simd_cross(nb, nc) + simd_cross(nc, na) + simd_cross(na, nb)) / determinant
+                        inset = (nb.cross(nc) + nc.cross(na) + na.cross(nb)) / determinant
                         break outer
                     }
                 }
@@ -131,10 +213,10 @@ enum DiamondRounding {
         func cyclicOrder(_ indices: [Int], values: [SIMD3<Float>], normal: SIMD3<Float>) -> [Int] {
             let center = indices.reduce(SIMD3<Float>.zero) { $0 + values[$1] } / Float(indices.count)
             let axis = abs(normal.y) < 0.9 ? SIMD3<Float>(0, 1, 0) : SIMD3<Float>(1, 0, 0)
-            let u = simd_normalize(simd_cross(axis, normal)), v = simd_cross(normal, u)
+            let u = axis.cross(normal).normalized, v = normal.cross(u)
             return indices.sorted {
                 let a = values[$0] - center, b = values[$1] - center
-                return atan2(simd_dot(a, v), simd_dot(a, u)) < atan2(simd_dot(b, v), simd_dot(b, u))
+                return atan2(a.dot(v), a.dot(u)) < atan2(b.dot(v), b.dot(u))
             }
         }
 
@@ -142,7 +224,7 @@ enum DiamondRounding {
         var incidentFaces = [[Int]](repeating: [], count: corners.count)
         var edgeFaces: [Edge: [Int]] = [:]
         for face in planes.indices {
-            let indices = corners.indices.filter { abs(simd_dot(doubleNormals[face], corners[$0]) + offsets[face]) < incidenceTolerance }
+            let indices = corners.indices.filter { abs(doubleNormals[face].dot(corners[$0]) + offsets[face]) < incidenceTolerance }
             guard indices.count >= 3 else { continue }
             faces[face] = cyclicOrder(Array(indices), values: referencePoints, normal: normals[face])
             for i in faces[face].indices {
@@ -157,7 +239,7 @@ enum DiamondRounding {
             if step == 0 { return a }
             if step == count { return b }
             let t = Float(step) / Float(count)
-            return simd_normalize(a * (1 - t) + b * t)
+            return (a * (1 - t) + b * t).normalized
         }
 
         func blend(_ a: Sample, _ b: Sample, step: Int, count: Int) -> Sample {
@@ -188,9 +270,9 @@ enum DiamondRounding {
             let pa = SIMD3(a.position.x, a.position.y, a.position.z)
             let pb = SIMD3(b.position.x, b.position.y, b.position.z)
             let pc = SIMD3(c.position.x, c.position.y, c.position.z)
-            let cross = simd_cross(pb-pa, pc-pa)
+            let cross = (pb-pa).cross(pc-pa)
             let outward = (pa + pb + pc) / 3 - SIMD3<Float>(0, -0.12, 0)
-            if simd_dot(cross, outward) > 0 { result.append(contentsOf: [a, b, c]) }
+            if cross.dot(outward) > 0 { result.append(contentsOf: [a, b, c]) }
             else { result.append(contentsOf: [a, c, b]) }
         }
         func quad(_ a: DiamondGeometry.Vertex, _ b: DiamondGeometry.Vertex,
@@ -203,7 +285,7 @@ enum DiamondRounding {
         for edge in edgeFaces.keys.sorted(by: { $0.a == $1.a ? $0.b < $1.b : $0.a < $1.a }) {
             let adjacent = edgeFaces[edge]!
             let arc = arcs[Edge(adjacent[0], adjacent[1])]!
-            let steps = max(1, Int(ceil(simd_distance(sharpPoints[edge.a], sharpPoints[edge.b]) / Self.edgeStep)))
+            let steps = max(1, Int(ceil((sharpPoints[edge.a] - sharpPoints[edge.b]).lengthSquared.squareRoot() / Self.edgeStep)))
             var rows: [[DiamondGeometry.Vertex]] = []
             for row in 0...steps {
                 if row == 0 { rows.append(arc.map { roundedVertex(edge.a, $0) }); continue }
@@ -212,16 +294,16 @@ enum DiamondRounding {
                 let smooth = t * t * (3 - 2 * t)
                 let r = radii[edge.a] + (radii[edge.b] - radii[edge.a]) * smooth
                 let dr = (radii[edge.b] - radii[edge.a]) * 6 * t * (1 - t)
-                let inset = simd_mix(insetDirections[edge.a], insetDirections[edge.b], SIMD3(repeating: t))
-                let center = simd_mix(sharpPoints[edge.a], sharpPoints[edge.b], SIMD3(repeating: t)) - r * inset
+                let inset = insetDirections[edge.a] + t * (insetDirections[edge.b] - insetDirections[edge.a])
+                let center = sharpPoints[edge.a] + t * (sharpPoints[edge.b] - sharpPoints[edge.a]) - r * inset
                 let tangent = sharpPoints[edge.b] - sharpPoints[edge.a]
                     - r * (insetDirections[edge.b] - insetDirections[edge.a]) - dr * inset
-                let axis = simd_normalize(simd_cross(arc.first!.normal, arc.last!.normal))
+                let axis = arc.first!.normal.cross(arc.last!.normal).normalized
                 rows.append(arc.enumerated().map { index, sample in
                     let along = tangent + dr * sample.normal
-                    let across = simd_cross(axis, sample.normal)
-                    var normal = simd_normalize(simd_cross(along, across))
-                    if simd_dot(normal, sample.normal) < 0 { normal = -normal }
+                    let across = axis.cross(sample.normal)
+                    var normal = along.cross(across).normalized
+                    if normal.dot(sample.normal) < 0 { normal = -normal }
                     if index == 0 || index == segments { normal = sample.normal }
                     var v = vertex(center + r * sample.normal, normal, kind: 3)
                     v.surface.x = sample.material.x
@@ -262,7 +344,7 @@ enum DiamondRounding {
         for corner in points.indices {
             let incident = incidentFaces[corner]
             guard incident.count >= 3 else { continue }
-            let centerNormal = simd_normalize(incident.reduce(SIMD3<Float>.zero) { $0 + normals[$1] })
+            let centerNormal = incident.reduce(SIMD3<Float>.zero) { $0 + normals[$1] }.normalized
             let centerMaterial = incident.reduce(SIMD3<Float>.zero) { $0 + materials[$1] } / Float(incident.count)
             let centerSample = Sample(normal: centerNormal, material: centerMaterial)
             let ordered = cyclicOrder(incident, values: normals, normal: centerNormal)
@@ -289,8 +371,8 @@ enum DiamondRounding {
             v.position.x = x * a
             v.position.z = z * b
             let determinant = a * b - c * c
-            let n = simd_normalize(SIMD3((b * v.normal.x - c * v.normal.z) / determinant,
-                                        v.normal.y, (a * v.normal.z - c * v.normal.x) / determinant))
+            let n = SIMD3((b * v.normal.x - c * v.normal.z) / determinant,
+                          v.normal.y, (a * v.normal.z - c * v.normal.x) / determinant).normalized
             v.normal = SIMD4(n, 0)
             return v
         }
@@ -338,17 +420,17 @@ struct DiamondSparkleGeometry {
             let a = geometry.vertices[i], b = geometry.vertices[i+1], c = geometry.vertices[i+2]
             func xyz(_ p: SIMD4<Float>) -> SIMD3<Float> { SIMD3(p.x, p.y, p.z) }
             let edge1 = xyz(b.position-a.position), edge2 = xyz(c.position-a.position)
-            let cross = simd_cross(direction, edge2)
-            let determinant = simd_dot(edge1, cross)
+            let cross = direction.cross(edge2)
+            let determinant = edge1.dot(cross)
             if abs(determinant) < 1e-10 { continue }
             let offset = origin - xyz(a.position)
-            let u = simd_dot(offset, cross) / determinant
-            let q = simd_cross(offset, edge1)
-            let v = simd_dot(direction, q) / determinant
-            let distance = simd_dot(edge2, q) / determinant
+            let u = offset.dot(cross) / determinant
+            let q = offset.cross(edge1)
+            let v = direction.dot(q) / determinant
+            let distance = edge2.dot(q) / determinant
             guard u >= -1e-5, v >= -1e-5, u+v <= 1.00001, distance > 0, distance < nearest else { continue }
             nearest = distance
-            let normal = simd_normalize(xyz(a.normal)*(1-u-v) + xyz(b.normal)*u + xyz(c.normal)*v)
+            let normal = (xyz(a.normal)*(1-u-v) + xyz(b.normal)*u + xyz(c.normal)*v).normalized
             result = Anchor(position: SIMD4(origin + direction*distance, 1), normal: SIMD4(normal, 0))
         }
         return result
@@ -423,8 +505,8 @@ struct DiamondSparkleGeometry {
                 var near: Float = 0, far: Float = 12
                 for plane in planes {
                     let n = SIMD4(plane.x, plane.y, plane.z, 0)
-                    let distance = simd_dot(n, origin) + plane.w
-                    let denominator = simd_dot(n, direction)
+                    let distance = n.dot(origin) + plane.w
+                    let denominator = n.dot(direction)
                     if abs(denominator) < 0.000001 {
                         if distance > 0 { far = -1 }
                     } else if denominator < 0 { near = max(near, -distance / denominator) }
@@ -715,27 +797,29 @@ enum DiamondMath {
 
     static func cameraRay(at point: SIMD2<Float>) -> (origin: SIMD4<Float>, direction: SIMD4<Float>) {
         (SIMD4(0, 0, cameraDistance, 1),
-         SIMD4(simd_normalize(SIMD3(point.x / cameraScale, point.y / cameraScale, -cameraDistance)), 0))
+         SIMD4(SIMD3(point.x / cameraScale, point.y / cameraScale, -cameraDistance).normalized, 0))
     }
 
-    static func rotation(x: Float, y: Float) -> simd_float4x4 {
-        let pitch = simd_quatf(angle: x, axis: SIMD3(1, 0, 0))
-        let yaw = simd_quatf(angle: y, axis: SIMD3(0, 1, 0))
-        return simd_float4x4(pitch * yaw)
+    static func rotation(x: Float, y: Float) -> DiamondMatrix {
+        let (sinX, cosX, sinY, cosY) = (sin(x), cos(x), sin(y), cos(y))
+        return DiamondMatrix(columns: (
+            SIMD4(cosY, sinX * sinY, -cosX * sinY, 0), SIMD4(0, cosX, sinX, 0),
+            SIMD4(sinY, -sinX * cosY, cosX * cosY, 0), SIMD4(0, 0, 0, 1)
+        ))
     }
 
-    static func projection(aspect: Float, zoom: Float, perspective: Bool = true) -> simd_float4x4 {
+    static func projection(aspect: Float, zoom: Float, perspective: Bool = true) -> DiamondMatrix {
         let halfHeight = Float(1.52) / zoom * max(1, 1 / max(aspect, 0.01))
         let halfWidth = halfHeight * aspect
         if perspective {
             let w0 = 1 / cameraScale, wz = -w0 / cameraDistance
             let framing = 0.12 / halfHeight
-            return simd_float4x4(columns: (
+            return DiamondMatrix(columns: (
                 SIMD4(1 / halfWidth, 0, 0, 0), SIMD4(0, 1 / halfHeight, 0, 0),
                 SIMD4(0, framing*wz, -w0/6, wz), SIMD4(0, framing*w0, 0.5*w0, w0)
             ))
         }
-        return simd_float4x4(columns: (
+        return DiamondMatrix(columns: (
             SIMD4(1 / halfWidth, 0, 0, 0), SIMD4(0, 1 / halfHeight, 0, 0),
             SIMD4(0, 0, -1 / 12, 0), SIMD4(0, 0.12 / halfHeight, 0.5, 1)
         ))

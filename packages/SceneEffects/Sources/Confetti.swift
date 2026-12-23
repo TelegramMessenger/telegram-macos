@@ -6,10 +6,10 @@ import TelegramCore
 import TelegramContext
 import TelegramTheme
 
-public func PlayConfetti(for window: Window, playEffect _: Bool = false, stars: Bool = false) {
+public func PlayConfetti(for window: PlatformWindow, playEffect _: Bool = false, stars: Bool = false) {
     guard !Platform.current.accessibility.reduceMotion else { return }
     let host = LoomParticleHost()
-    guard let size = host.overlay(in: window) else { return }
+    guard let window = window as? Window, let size = host.overlay(in: window) else { return }
     let palette: [UInt32] = [0x56CE6B, 0xCD89D0, 0x1E9AFF, 0xFF8724]
     let colors = palette.map { presentation.contentFilter.apply(PlatformColor($0)).cgColor }
     let star = stars ? TelegramThemeHooks.shared.image(.iconPeerPremium).cgImage : nil

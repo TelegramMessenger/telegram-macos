@@ -1,7 +1,4 @@
 import Foundation
-#if os(macOS)
-import Darwin
-#endif
 
 struct ChatExportName {
     enum LengthUnit {
@@ -10,6 +7,11 @@ struct ChatExportName {
 
         static func forVolume(containing directory: URL) -> Self {
             #if os(macOS)
+            if #available(macOS 13.3, *),
+               let volume = try? directory.resourceValues(forKeys: [.volumeIsLocalKey, .volumeTypeNameKey, .isSymbolicLinkKey]),
+               volume.isSymbolicLink == false, let local = volume.volumeIsLocal, let type = volume.volumeTypeName {
+                return local && (type == "apfs" || type == "hfs") ? .decomposedUTF16 : .utf8
+            }
             var fileSystem = statfs()
             var path = directory
             while statfs(path.path, &fileSystem) != 0 {
@@ -18,16 +20,14 @@ struct ChatExportName {
                 guard parent.path != path.path else { return .utf8 }
                 path = parent
             }
-            if fileSystem.f_flags & UInt32(MNT_LOCAL) != 0 {
-                let type = fileSystem.f_fstypename
-                let bytes = [type.0, type.1, type.2, type.3, type.4].prefix { $0 != 0 }
-                let name = String(decoding: bytes.map(UInt8.init(bitPattern:)), as: UTF8.self)
-                if name == "apfs" || name == "hfs" {
-                    return .decomposedUTF16
-                }
-            }
-            #endif
+            guard fileSystem.f_flags & UInt32(MNT_LOCAL) != 0 else { return .utf8 }
+            let type = fileSystem.f_fstypename
+            let bytes = [type.0, type.1, type.2, type.3, type.4].prefix { $0 != 0 }
+            let name = String(decoding: bytes.map(UInt8.init(bitPattern:)), as: UTF8.self)
+            return name == "apfs" || name == "hfs" ? .decomposedUTF16 : .utf8
+            #else
             return .utf8
+            #endif
         }
 
         fileprivate func length(_ value: some StringProtocol) -> Int {
@@ -64,7 +64,7 @@ struct ChatExportName {
     private static func clean(_ name: String) -> String {
         var result = name
         for character in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\n", "\r", "\t"] {
-            result = result.replacingOccurrences(of: character, with: "_")
+            result = result.replacingOccurrences(of: character, with: "_", options: .literal)
         }
         result = result.trimmingCharacters(in: .whitespaces)
         return result.isEmpty ? "chat" : result
@@ -76,8 +76,10 @@ struct ChatExportName {
 
     private func componentBuilder(lengthUnit: LengthUnit) -> (String) -> String {
         let availableWithPrefix = 255 - lengthUnit.length(prefix)
-        let stemLength = lengthUnit.length(stem)
+        let measuredStem = lengthUnit == .utf8 ? stem : Substring(stem.decomposedStringWithCanonicalMapping)
+        let stemLength = lengthUnit == .utf8 ? measuredStem.utf8.count : measuredStem.utf16.count
         let extensionLength = lengthUnit.length(fileExtension)
+        var lastFit: (limit: Int, head: String)?
         return { suffix in
             let available = availableWithPrefix - lengthUnit.length(suffix)
             let keepsExtension = extensionLength < available
@@ -87,18 +89,35 @@ struct ChatExportName {
                 return prefix + stem + suffix + extensionPart
             }
 
+            if let lastFit, lastFit.limit == stemLimit {
+                return lastFit.head + suffix + extensionPart
+            }
             var remaining = stemLimit
-            let shortened = stem.prefix { character in
-                remaining -= lengthUnit.length(String(character))
+            let fitting = measuredStem.prefix { character in
+                remaining -= lengthUnit == .utf8 ? character.utf8.count : character.utf16.count
                 return remaining >= 0
-            }.trimmingCharacters(in: .whitespaces)
+            }
+            let shortened = (lengthUnit == .utf8 ? fitting : stem.prefix(fitting.count)).trimmingCharacters(in: .whitespaces)
             let fallback = stemLimit >= "chat".count ? "chat" : "_"
-            return prefix + (shortened.isEmpty ? fallback : shortened) + suffix + extensionPart
+            let head = prefix + (shortened.isEmpty ? fallback : shortened)
+            lastFit = (stemLimit, head)
+            return head + suffix + extensionPart
         }
     }
 
+    private func lengthUnitForCollisions(in directory: URL) -> LengthUnit {
+        #if os(macOS)
+        let limit = 255 - "_\(Int.max)".utf8.count
+        if prefix.utf8.count + stem.utf8.count + fileExtension.utf8.count > limit
+            || (prefix + stem + fileExtension).decomposedStringWithCanonicalMapping.utf16.count > limit {
+            return .forVolume(containing: directory)
+        }
+        #endif
+        return .utf8
+    }
+
     func availableURL(in directory: URL, lengthUnit: LengthUnit? = nil) -> URL {
-        let component = componentBuilder(lengthUnit: lengthUnit ?? .forVolume(containing: directory))
+        let component = componentBuilder(lengthUnit: lengthUnit ?? lengthUnitForCollisions(in: directory))
         var attempt = 1
         while true {
             let suffix = attempt == 1 ? "" : "_\(attempt)"

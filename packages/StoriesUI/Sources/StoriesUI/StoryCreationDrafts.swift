@@ -1,10 +1,11 @@
 import Foundation
+import InputView
 import LoomCore
 
 struct StoryCreationDrafts {
     struct Adjustments: Codable {
         private enum CodingKeys: String, CodingKey {
-            case zoom, offset, enhance, coverTime, trimStart, trimEnd, muted, colors, link, caption, sourceLocation
+            case zoom, offset, enhance, coverTime, trimStart, trimEnd, muted, colors, link, caption, captionAttributes, sourceLocation
             case framing = "rotation"
         }
 
@@ -19,7 +20,19 @@ struct StoryCreationDrafts {
         var colors: StoryCreationColorSettings?
         var link: StoryCreationLink?
         var caption: String?
+        var captionAttributes: [ChatTextInputAttribute]?
         var sourceLocation: StoryCreationSourceLocation?
+
+        var captionState: Updated_ChatTextInputState {
+            get { Updated_ChatTextInputState(string: caption ?? "", attributes: captionAttributes ?? []) }
+            set {
+                caption = newValue.string
+                captionAttributes = newValue.attributes.map { attribute -> ChatTextInputAttribute in
+                    guard case let .animated(range, id, fileId, _, info) = attribute else { return attribute }
+                    return .animated(range, id, fileId, nil, info)
+                }
+            }
+        }
 
         func presentationFacts(hasNote: Bool, hasCanvas: Bool, hasSoundtrack: Bool) -> Value {
             let tints = [colors?.shadowsTint, colors?.highlightsTint].map { tint -> Value in

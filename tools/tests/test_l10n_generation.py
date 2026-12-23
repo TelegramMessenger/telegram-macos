@@ -130,6 +130,29 @@ class LocalizationGeneratorTests(unittest.TestCase):
             with self.subTest(length=length):
                 self.assertEqual(localization_hash(key), reference(key))
 
+    def test_comments_between_catalog_entry_tokens(self):
+        self.catalog(
+            '// l10n-params: sender\n'
+            '"Chat.Title" /* explains the key */ = // ignored "other";\n'
+            '  "From %@ // chat /* literal */" /* after value\n'
+            '  l10n-params: wrong */;\n'
+            '"Chat.Next" = "Next";\n'
+        )
+        self.run_tool("gen", "--check")
+        entries = Catalog.load(self.catalog_path).entries
+        self.assertEqual(entries["Chat.Title"].raw.value, "From %@ // chat /* literal */")
+        self.assertEqual(entries["Chat.Title"].params[0].label, "sender")
+        self.assertEqual(entries["Chat.Next"].raw.line, 5)
+        for malformed in (
+            '"Chat.Title" // = "Not an entry";',
+            '"Chat.Title" = "Title" /* missing semicolon */',
+            '"Chat.Title" /* closed */ bad /* not part of comment */ = "Title";',
+        ):
+            with self.subTest(malformed=malformed):
+                self.catalog(malformed)
+                self.assertIn("expected a quoted localization key and value",
+                              self.run_tool("gen", "--check", expected=1).stderr)
+
     def test_surrogate_escapes_in_catalog_entries(self):
         self.catalog(r'"Chat.Title" = "\UD83D\UDE00";')
         self.assertEqual(Catalog.load(self.catalog_path).entries["Chat.Title"].raw.value, "\U0001f600")
@@ -146,6 +169,27 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertEqual(parameter_types("100% complete and %2$d for %1$@"), (("String", "Int"), []))
         self.assertEqual(parameter_types("%2$@", compatibility_key="Premium.Boarding.FileSize.Info"), (("String",), []))
         self.assertTrue(parameter_types("%2$d", compatibility_key="Premium.Boarding.FileSize.Info")[1])
+
+    def test_renaming_switch_binding_preserves_accessors_in_later_cases(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n')
+        target = self.target("Demo")
+        source = """func label(_ value: String?) -> String {
+    switch value {
+    case .some(let item): return item
+    case .none: return L.common.cancel
+    }
+}
+"""
+        path = target / "Demo.swift"
+        path.write_text(source)
+        self.run_tool("gen")
+        generated = target / "Strings+Demo.swift"
+        original = generated.read_text()
+        self.assertIn('key: "Common.Cancel"', original)
+        path.write_text(source.replace("item", "L"))
+        self.run_tool("gen", "--check")
+        self.run_tool("gen")
+        self.assertEqual(generated.read_text(), original)
 
     def test_selective_generation_and_orphan_detection(self):
         self.catalog('"Alpha.Count_other" = "%d items";\n"Beta.Title" = "Beta";\n')
@@ -189,6 +233,81 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.run_tool("gen", "--check")
         self.run_tool("gen")
         self.assertTrue(output.is_file())
+
+    def test_swift_for_loop_keeps_the_sequence_accessor(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
+        source = self.target("Fixture")
+        (source / "Fixture.swift").write_text(
+            "func render() {\n"
+            "    for L in [L.common.cancel] { print(L) }\n"
+            "    print(L.common.ok)\n"
+            "}\n"
+        )
+        self.run_tool("gen")
+        self.run_tool("gen", "--check")
+        output = (source / "Strings+Fixture.swift").read_text()
+        self.assertIn('translate(key: "Common.Cancel"', output)
+        self.assertIn('translate(key: "Common.OK"', output)
+
+    def test_swift_for_loop_keeps_local_alias_accessor(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
+        source = self.target("Fixture")
+        for value in ("L10n.self", "Localization.strings()"):
+            with self.subTest(value=value):
+                (source / "Fixture.swift").write_text(
+                    "func render(_ models: [Model]) {\n"
+                    "    for L in models.map({ item in\n"
+                    f"        let L = {value}\n"
+                    "        return L.commonCancel\n"
+                    "    }) { print(L) }\n"
+                    "    print(L.common.ok)\n"
+                    "}\n"
+                )
+                self.run_tool("gen")
+                self.run_tool("gen", "--check")
+                output = (source / "Strings+Fixture.swift").read_text()
+                self.assertIn('translate(key: "Common.Cancel"', output)
+                self.assertIn('translate(key: "Common.OK"', output)
+
+    def test_swift_for_loop_keeps_capture_initializer_accessor(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
+        source = self.target("Fixture")
+        for parameter in ("L", "(L: Model)", "(L: Model) -> String"):
+            with self.subTest(parameter=parameter):
+                (source / "Fixture.swift").write_text(
+                    "struct Model { let label: String }\n"
+                    "func render(_ models: [Model]) {\n"
+                    "    for L in models.filter({ !$0.label.isEmpty }).map({\n"
+                    f"        [labels = models.map {{ {parameter} in L.common.cancel }}]\n"
+                    "        item in labels + [item.label]\n"
+                    "    }) { print(L) }\n"
+                    "    print(L.common.ok)\n"
+                    "}\n"
+                )
+                self.run_tool("gen")
+                self.run_tool("gen", "--check")
+                output = (source / "Strings+Fixture.swift").read_text()
+                self.assertIn('translate(key: "Common.Cancel"', output)
+                self.assertIn('translate(key: "Common.OK"', output)
+
+    def test_swift_for_loop_keeps_accessors_in_following_closure_and_if(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
+        source = self.target("Fixture")
+        for call in ("()", ".self()", "\n        .self()"):
+            with self.subTest(call=call):
+                (source / "Fixture.swift").write_text(
+                    "struct Model { let label: String }\n"
+                    "func render(_ models: [Model]) {\n"
+                    "    for L in models where L.label.count > 0 { print(L.label.count) }\n"
+                    "    { print(L.common.cancel) }" + call + "\n"
+                    "    if true { print(L.common.ok) }\n"
+                    "}\n"
+                )
+                self.run_tool("gen")
+                self.run_tool("gen", "--check")
+                output = (source / "Strings+Fixture.swift").read_text()
+                self.assertIn('translate(key: "Common.Cancel"', output)
+                self.assertIn('translate(key: "Common.OK"', output)
 
     def test_mixed_target_generates_only_typed_accessors(self):
         self.catalog(

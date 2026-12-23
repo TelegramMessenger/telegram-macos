@@ -3,28 +3,32 @@ import Cocoa
 import LoomUI; import WidgetSandbox
 import TwidgetRenderer
 import TelegramCore
+import PlatformServices
+import WidgetRenderContract
 @testable import WidgetRenderXPC
 @testable import WidgetRenderServer
 @testable import HTMLBubbles
 
 final class RemoteDocumentTests: NovaTestCase {
-    private var listener: NSXPCListener!
-    private var service: WidgetRenderService!
+    private let helpers = HeadlessIsolatedHelpers()
 
     override func setUpWithError() throws {
-        service = WidgetRenderService()
+        let service = WidgetRenderService()
         service.requiresSandbox = false
-        listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        RemoteWidgetRenderer.endpoint = listener.endpoint
+        RemoteWidgetRenderer.channels = channels(helpers) { service.renderer(on: $0) }
         TwidgetRemoteRendering.inProcessFactory = nil
     }
 
     override func tearDownWithError() throws {
         InProcessRendering.install()
-        listener.invalidate()
-        RemoteWidgetRenderer.endpoint = nil
+        RemoteWidgetRenderer.channels = nil
+        helpers.crash(WidgetServiceHelper.name)
+    }
+
+    private func channels(_ helpers: HeadlessIsolatedHelpers, _ accept: @escaping (IsolatedChannel) -> IsolatedChannel.Handlers?) -> IsolatedChannels {
+        let service = IsolatedTransport(helper: WidgetServiceHelper.helper, backend: helpers)
+        helpers.handleChannels(WidgetServiceHelper.name) { WidgetServiceHelper.host { accept($1) } }
+        return WidgetServiceHelper.channels { service }
     }
 
     private func show(_ state: HTMLBubbleState, height: CGFloat) throws -> WidgetFeedFixture {
@@ -59,14 +63,9 @@ final class RemoteDocumentTests: NovaTestCase {
     }
 
     func testWithoutTheServiceTheBubbleShowsANativePlaceholderAndNeverRendersInTheApp() throws {
-        let endpoint = RemoteWidgetRenderer.endpoint
-        let serviceName = RemoteWidgetRenderer.serviceName
-        RemoteWidgetRenderer.endpoint = nil
-        RemoteWidgetRenderer.serviceName = nil
-        defer {
-            RemoteWidgetRenderer.endpoint = endpoint
-            RemoteWidgetRenderer.serviceName = serviceName
-        }
+        let working = RemoteWidgetRenderer.channels
+        RemoteWidgetRenderer.channels = nil
+        defer { RemoteWidgetRenderer.channels = working }
         XCTAssertFalse(TwidgetRemoteRendering.isAvailable)
         XCTAssertNil(TwidgetRemoteRendering.make(theme: "light", width: 300))
         let html = "<!DOCTYPE html><html><body><p>Hello</p></body></html>"
@@ -82,25 +81,14 @@ final class RemoteDocumentTests: NovaTestCase {
         XCTAssertNotNil(((renderer as? TwidgetUnavailableRenderer)?.view as? LoomView)?.element(id: "unavailable"))
     }
 
-    final class Refuser: NSObject, NSXPCListenerDelegate {
-        func listener(_ listener: NSXPCListener, shouldAcceptNewConnection newConnection: NSXPCConnection) -> Bool {
-            return false
-        }
-    }
-
     func testAServiceThatKeepsDyingEndsInThePlaceholderAndIsRetried() throws {
-        let refuser = Refuser()
-        let refusing = NSXPCListener.anonymous()
-        refusing.delegate = refuser
-        refusing.resume()
-        defer { refusing.invalidate() }
-        let working = RemoteWidgetRenderer.endpoint
-        RemoteWidgetRenderer.endpoint = refusing.endpoint
+        let working = RemoteWidgetRenderer.channels
+        RemoteWidgetRenderer.channels = channels(HeadlessIsolatedHelpers()) { _ in nil }
         let savedBackoff = HTMLBubbleState.serviceBackoffStart
         HTMLBubbleState.serviceBackoffStart = 1
         defer {
             HTMLBubbleState.serviceBackoffStart = savedBackoff
-            RemoteWidgetRenderer.endpoint = working
+            RemoteWidgetRenderer.channels = working
         }
         let html = "<!DOCTYPE html><html><body><p>Hello</p></body></html>"
         let state = HTMLBubbleState(html: html, outgoing: false, engine: .twidget, selfContained: true)
@@ -109,7 +97,7 @@ final class RemoteDocumentTests: NovaTestCase {
         shown.pump(15, until: { state.twidgetHost?.rendererObject is TwidgetUnavailableRenderer })
         XCTAssertTrue(state.isRenderServiceSuspended, "the bubble kept restarting a service that never answers")
         XCTAssertTrue(state.twidgetHost?.rendererObject is TwidgetUnavailableRenderer, "\(String(describing: state.twidgetHost?.rendererObject))")
-        RemoteWidgetRenderer.endpoint = working
+        RemoteWidgetRenderer.channels = working
         shown.pump(10, until: { (state.twidgetHost?.rendererObject as? RemoteWidgetRenderer)?.framesShown ?? 0 > 0 })
         XCTAssertFalse(state.isRenderServiceSuspended)
         XCTAssertGreaterThan((state.twidgetHost?.rendererObject as? RemoteWidgetRenderer)?.framesShown ?? 0, 0, "the retry never came back to the service")

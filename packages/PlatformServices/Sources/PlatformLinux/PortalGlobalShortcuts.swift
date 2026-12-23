@@ -101,7 +101,9 @@ public final class PortalGlobalShortcuts {
 
 private final class PortalShortcutBinding {
     private enum Phase {
-        case creating, binding, bound
+        case creating, binding, awaitingConsent, bound
+
+        var requestPhase: Phase { self == .awaitingConsent ? .binding : self }
     }
 
     private struct Attempt {
@@ -120,10 +122,12 @@ private final class PortalShortcutBinding {
     private let parent: String
     private let lock = NSLock()
     private var handler: ((PortalShortcutEvent) -> Void)?
-    private var events: [PortalShortcutEvent] = []
+    private var events: [(PortalShortcutEvent, UInt64?)] = []
+    private var inputAtPressDelivery: UInt64?
     private var attempt: Attempt?
     private var isFinished = false
-    private var isHeld = false
+    private var heldInputSession: UInt64?
+    private var interrupted: Bool { heldInputSession != sessionEvents.activeInputSession }
     private var remainingRestarts = PortalGlobalShortcuts.restarts
     private var restart: PlatformObservation?
     private var interruptions: [PlatformObservation] = []
@@ -140,7 +144,9 @@ private final class PortalShortcutBinding {
 
     func start() {
         interruptions = [.willSleep, .screensDidSleep, .sessionDidResignActive].map {
-            sessionEvents.observe($0) { [weak self] in self?.emit { $0.release(isCancelled: true) } }
+            sessionEvents.observe($0) { [weak self] in
+                self?.emit { if $0.interrupted { $0.release(isCancelled: true) } }
+            }
         }
         open()
     }
@@ -172,7 +178,7 @@ private final class PortalShortcutBinding {
     private func call(_ phase: Phase, session: String, request: String, _ send: (@escaping (String?) -> Void) -> Void) {
         keep(bus.onResponse(handle: request) { [weak self] in self?.answered($0, session: session, phase: phase) }, session: session)
         let timer = schedule(PortalGlobalShortcuts.timeout) { [weak self] in
-            self?.fail(.unavailable, session: session, phase: phase)
+            self?.finish(.unavailable) { $0.attempt?.session == session && $0.attempt?.phase == phase }
         }
         let isOpen: Bool = lock.withLock {
             guard attempt?.session == session, attempt?.phase == phase else { return false }
@@ -191,7 +197,7 @@ private final class PortalShortcutBinding {
             guard handle == request else {
                 return self.fail(handle == nil && phase == .creating ? .unsupported : .unavailable, session: session, phase: phase)
             }
-            if phase == .binding { self.stopTimer(session: session, phase: phase) }
+            if phase == .binding { self.advance(from: .binding, to: .awaitingConsent, session: session, request: request) }
         }
     }
 
@@ -202,7 +208,7 @@ private final class PortalShortcutBinding {
         switch phase {
         case .creating: created(response, session: session)
         case .binding: bound(response, session: session)
-        case .bound: break
+        case .awaitingConsent, .bound: break
         }
     }
 
@@ -228,13 +234,13 @@ private final class PortalShortcutBinding {
         var timer: PlatformObservation?
         var isCurrent = false
         emit {
-            guard $0.attempt?.session == session, $0.attempt?.phase == phase else { return }
+            guard $0.attempt?.session == session, $0.attempt?.phase.requestPhase == phase else { return }
             isCurrent = true
             timer = $0.attempt?.timer
             $0.attempt?.timer = nil
             $0.attempt?.phase = next
             $0.attempt?.request = request
-            if let event = event { $0.events.append(event) }
+            if let event = event { $0.events.append((event, nil)) }
         }
         timer?.cancel()
         return isCurrent
@@ -243,21 +249,21 @@ private final class PortalShortcutBinding {
     private func receive(_ signal: PortalShortcutSignal, session: String) {
         switch signal {
         case .activated(session, shortcut.id):
-            guard sessionEvents.isSessionAvailable else { return }
             emit {
-                guard $0.isBound(session), !$0.isHeld else { return }
-                $0.isHeld = true
-                $0.events.append(.pressed)
+                guard $0.isBound(session), let input = $0.sessionEvents.activeInputSession, $0.heldInputSession != input else { return }
+                $0.release(isCancelled: true)
+                $0.heldInputSession = input
+                $0.events.append((.pressed, input))
             }
         case .deactivated(session, shortcut.id):
-            emit { if $0.isBound(session) { $0.release(isCancelled: false) } }
+            emit { if $0.isBound(session) { $0.release(isCancelled: $0.interrupted) } }
         case let .changed(session: changed, shortcuts) where changed == session:
             let own = shortcuts.filter { $0.id == shortcut.id }
             guard own.count == 1 else { return }
             emit {
                 guard $0.isBound(session) else { return }
                 $0.release(isCancelled: true)
-                $0.events.append(.bound(trigger: own[0].trigger))
+                $0.events.append((.bound(trigger: own[0].trigger), nil))
             }
         case .closed(session): fail(.unavailable, session: session)
         case .serviceLost: lose(session: session)
@@ -285,7 +291,7 @@ private final class PortalShortcutBinding {
     }
 
     private func fail(_ error: PortalShortcutError, session: String, phase: Phase? = nil) {
-        finish(error) { $0.attempt?.session == session && (phase == nil || $0.attempt?.phase == phase) }
+        finish(error) { $0.attempt?.session == session && (phase == nil || $0.attempt?.phase.requestPhase == phase) }
     }
 
     private func finish(_ error: PortalShortcutError?, when isCurrent: (PortalShortcutBinding) -> Bool = { _ in true }) {
@@ -295,7 +301,7 @@ private final class PortalShortcutBinding {
             guard !$0.isFinished, isCurrent($0) else { return }
             $0.isFinished = true
             $0.release(isCancelled: true)
-            if let error = error { $0.events.append(.failed(error)) }
+            if let error = error { $0.events.append((.failed(error), nil)) }
             ended = $0.attempt
             observations = $0.interruptions + [$0.restart, ended?.timer].compactMap { $0 } + (ended?.observations ?? [])
             ($0.attempt, $0.restart, $0.interruptions) = (nil, nil, [])
@@ -307,9 +313,9 @@ private final class PortalShortcutBinding {
     }
 
     private func release(isCancelled: Bool) {
-        guard isHeld else { return }
-        isHeld = false
-        events.append(.released(isCancelled: isCancelled))
+        guard let input = heldInputSession else { return }
+        heldInputSession = nil
+        events.append((.released(isCancelled: isCancelled), input))
     }
 
     private func isBound(_ session: String) -> Bool {
@@ -322,15 +328,6 @@ private final class PortalShortcutBinding {
 
     private func isWaiting(session: String, phase: Phase) -> Bool {
         lock.withLock { attempt?.session == session && attempt?.phase == phase }
-    }
-
-    private func stopTimer(session: String, phase: Phase) {
-        let timer: PlatformObservation? = lock.withLock {
-            guard attempt?.session == session, attempt?.phase == phase else { return nil }
-            defer { attempt?.timer = nil }
-            return attempt?.timer
-        }
-        timer?.cancel()
     }
 
     private func keep(_ observation: PlatformObservation, session: String) {
@@ -356,7 +353,10 @@ private final class PortalShortcutBinding {
         let next: (handler: ((PortalShortcutEvent) -> Void)?, event: PortalShortcutEvent)? = lock.withLock {
             guard !events.isEmpty else { return nil }
             defer { if isFinished && events.isEmpty { handler = nil } }
-            return (handler, events.removeFirst())
+            let (event, input) = events.removeFirst()
+            if event == .pressed { inputAtPressDelivery = sessionEvents.activeInputSession }
+            guard input == nil || input == inputAtPressDelivery else { return nil }
+            return (handler, event)
         }
         if let next = next { next.handler?(next.event) }
     }

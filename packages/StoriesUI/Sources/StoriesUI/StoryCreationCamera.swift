@@ -1,8 +1,9 @@
 import Foundation
-import AVFoundation
 import PlatformServices
 import SwiftSignalKit
 import TelegramUtils
+
+private final class StoryCameraPlaceholder {}
 
 enum StoryCameraCapture {
     case photo(StoryDraftFile)
@@ -60,8 +61,8 @@ struct StoryCameraRecording {
     }
 }
 
-final class StoryCreationCamera: NSObject {
-    let previewLayer: AVCaptureVideoPreviewLayer
+final class StoryCreationCamera {
+    let previewLayer: AnyObject
     struct Capabilities {
         var canSwitch = false
         var alternateDeviceID: String?
@@ -71,96 +72,54 @@ final class StoryCreationCamera: NSObject {
     var onCapture: ((StoryCameraCapture?) -> Void)?
     var onRecordingStarted: ((TimeInterval, Double) -> Void)?
     var onSwitchCompleted: (() -> Void)?
-    private let session: AVCaptureSession
+    private let platformCamera: PlatformStoryCamera?
     private let queue: Queue
     private let videoRecorder: StoryCameraVideoRecorder
     private let recordsVideoNote: Bool
-    private let photos: AVCaptureOutput
-    private var videoInput: AVCaptureDeviceInput?
-    private var devices: [AVCaptureDevice] = []
     private var recording: StoryCameraRecording?
     private var closed = false
     private let preferredDeviceID: String?
     private let allowsAudio: Bool
-    private var runtimeObserver: NSObjectProtocol?
 
-    init(preferredDeviceID: String? = nil, allowsAudio: Bool = true, recordsVideoNote: Bool = false) {
-        let session = AVCaptureSession()
+    convenience init(preferredDeviceID: String? = nil, allowsAudio: Bool = true, recordsVideoNote: Bool = false) {
         let queue = Queue(name: "StoryCreationCamera")
-        self.session = session
+        self.init(platformCamera: Platform.current.makeStoryCamera(), videoRecorder: Platform.current.cameraVideoRecorder(queue: queue.queue), queue: queue, preferredDeviceID: preferredDeviceID, allowsAudio: allowsAudio, recordsVideoNote: recordsVideoNote)
+    }
+
+    init(platformCamera: PlatformStoryCamera?, videoRecorder: PlatformCameraVideoRecorder?, queue: Queue = Queue(name: "StoryCreationCamera"), preferredDeviceID: String? = nil, allowsAudio: Bool = true, recordsVideoNote: Bool = false) {
+        self.platformCamera = platformCamera
         self.queue = queue
-        self.videoRecorder = StoryCameraVideoRecorder(queue: queue.queue)
-        if #available(macOS 10.15, *) {
-            self.photos = AVCapturePhotoOutput()
-        } else {
-            let photos = AVCaptureStillImageOutput()
-            photos.outputSettings = [AVVideoCodecKey: AVVideoCodecType.jpeg]
-            self.photos = photos
-        }
+        self.videoRecorder = StoryCameraVideoRecorder(queue: queue.queue, recorder: videoRecorder)
         self.recordsVideoNote = recordsVideoNote
         self.preferredDeviceID = preferredDeviceID
         self.allowsAudio = allowsAudio
-        self.previewLayer = AVCaptureVideoPreviewLayer(session: session)
-        super.init()
-        self.previewLayer.videoGravity = .resizeAspectFill
-        videoRecorder.onStarted = { [weak self] in self?.recordingDidStart() }
-        videoRecorder.onFinished = { [weak self] file in self?.recordingDidFinish(file) }
-    }
-
-    deinit {
-        if let runtimeObserver { NotificationCenter.default.removeObserver(runtimeObserver) }
+        self.previewLayer = platformCamera?.previewLayer ?? StoryCameraPlaceholder()
+        self.videoRecorder.onStarted = { [weak self] in self?.recordingDidStart() }
+        self.videoRecorder.onFinished = { [weak self] file, duration in self?.recordingDidFinish(file, duration: duration) }
+        platformCamera?.onRuntimeError = { [weak self] in
+            self?.queue.async { [weak self] in
+                guard let self, !self.closed, self.platformCamera?.isRunning != true else { return }
+                self.reportCapabilities(ready: false)
+            }
+        }
     }
 
     func start() {
         queue.async {
-            self.devices = AVCaptureDevice.devices(for: .video).filter { device in
-                if #available(macOS 13.0, *) {
-                    return !device.isContinuityCamera && device.deviceType != .deskViewCamera
-                }
-                return true
+            guard let camera = self.platformCamera else { self.reportCapabilities(ready: false); return }
+            camera.configure(preferredDeviceID: self.preferredDeviceID, allowsAudio: self.allowsAudio, recordsVideoNote: self.recordsVideoNote) {
+                self.videoRecorder.install(in: camera.captureSession, allowsAudio: self.allowsAudio)
             }
-            self.session.beginConfiguration()
-            self.session.sessionPreset = .high
-            let device: AVCaptureDevice?
-            if let id = self.preferredDeviceID {
-                device = self.devices.first { $0.uniqueID == id }
-            } else {
-                let defaultDeviceID = AVCaptureDevice.default(for: .video)?.uniqueID
-                device = self.devices.first { $0.uniqueID == defaultDeviceID } ?? self.devices.first
-            }
-            if let device {
-                self.install(device)
-            }
-            if !self.recordsVideoNote, self.session.canAddOutput(self.photos) {
-                self.session.addOutput(self.photos)
-            }
-            if self.recordsVideoNote, let input = self.makeAudioInput(), self.session.canAddInput(input) {
-                self.session.addInput(input)
-            }
-            self.videoRecorder.install(in: self.session, allowsAudio: self.allowsAudio)
-            self.session.commitConfiguration()
-            let ready = self.videoInput != nil && self.videoRecorder.hasVideoConnection
-            if ready {
-                self.runtimeObserver = NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: self.session, queue: nil) { [weak self] _ in
-                    self?.queue.async { [weak self] in
-                        guard let self, !self.closed, !self.session.isRunning else { return }
-                        self.reportCapabilities(ready: false)
-                    }
-                }
-                self.session.startRunning()
-            }
-            self.reportCapabilities(ready: ready && self.session.isRunning)
+            let ready = camera.hasVideoInput && self.videoRecorder.hasVideoConnection && camera.startRunning()
+            self.reportCapabilities(ready: ready)
         }
     }
 
     func setPreviewPaused(_ paused: Bool) {
         queue.async {
-            guard !self.closed, self.videoInput != nil, self.recording == nil else { return }
-            if paused, self.session.isRunning {
-                self.session.stopRunning()
-            } else if !paused, !self.session.isRunning {
-                self.session.startRunning()
-            }
+            guard let camera = self.platformCamera, !self.closed, camera.hasVideoInput, self.recording == nil else { return }
+            if paused, camera.isRunning { camera.stopRunning() }
+            else if !paused, !camera.isRunning { _ = camera.startRunning() }
         }
     }
 
@@ -169,117 +128,50 @@ final class StoryCreationCamera: NSObject {
             self.closed = true
             self.recording = nil
             self.videoRecorder.cancel()
-            if self.session.isRunning {
-                self.session.stopRunning()
-            }
+            self.platformCamera?.stopRunning()
         }
     }
 
     func switchDevice() {
         queue.async {
-            guard !self.closed, self.devices.count > 1, self.videoInput != nil else {
-                self.completeSwitch()
-                return
-            }
+            guard let camera = self.platformCamera, !self.closed, camera.canSwitch, camera.hasVideoInput else { self.completeSwitch(); return }
             if var recording = self.recording {
-                guard recording.requestSwitch() else {
-                    self.completeSwitch()
-                    return
-                }
+                guard recording.requestSwitch() else { self.completeSwitch(); return }
                 self.recording = recording
                 self.videoRecorder.stop()
             } else {
-                self.switchInput()
-                self.reportCapabilities(ready: self.photos.connection(with: .video) != nil)
+                camera.switchInput()
+                self.reportCapabilities(ready: camera.hasPhotoVideoConnection)
                 self.completeSwitch()
             }
         }
     }
 
-    private func switchInput() {
-        guard let current = videoInput else { return }
-        let index = devices.firstIndex(of: current.device) ?? 0
-        session.beginConfiguration()
-        install(devices[(index + 1) % devices.count])
-        session.commitConfiguration()
-    }
-
-    private func completeSwitch() {
-        Queue.mainQueue().async { self.onSwitchCompleted?() }
-    }
+    private func completeSwitch() { Queue.mainQueue().async { self.onSwitchCompleted?() } }
 
     private func reportCapabilities(ready: Bool) {
-        let capabilities = Capabilities(canSwitch: devices.count > 1,
-                                        alternateDeviceID: devices.first { $0.uniqueID != videoInput?.device.uniqueID }?.uniqueID)
-        Queue.mainQueue().async {
-            self.onReady?(ready, capabilities)
-        }
-    }
-
-    private func install(_ device: AVCaptureDevice) {
-        guard let input = try? AVCaptureDeviceInput(device: device) else { return }
-        let old = videoInput
-        if let old {
-            session.removeInput(old)
-        }
-        if session.canAddInput(input) {
-            session.addInput(input)
-            videoInput = input
-        } else if let old, session.canAddInput(old) {
-            session.addInput(old)
-        } else {
-            videoInput = nil
-        }
+        let capabilities = Capabilities(canSwitch: platformCamera?.canSwitch == true, alternateDeviceID: platformCamera?.alternateDeviceID)
+        Queue.mainQueue().async { self.onReady?(ready, capabilities) }
     }
 
     func photo() {
-        queue.async {
-            guard self.session.isRunning, let connection = self.photos.connection(with: .video), connection.isActive else {
-                self.emit(nil)
-                return
-            }
-            if #available(macOS 10.15, *), let photos = self.photos as? AVCapturePhotoOutput {
-                photos.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
-            } else if let photos = self.photos as? AVCaptureStillImageOutput {
-                photos.captureStillImageAsynchronously(from: connection) { [weak self] buffer, error in
-                    let data = error == nil ? buffer.flatMap(AVCaptureStillImageOutput.jpegStillImageNSDataRepresentation) : nil
-                    self?.finishPhoto(data)
-                }
-            } else {
-                self.emit(nil)
-            }
+        queue.async { [weak self] in
+            guard let self, let camera = self.platformCamera, camera.isRunning, camera.hasActivePhotoConnection else { self?.emit(nil); return }
+            camera.capturePhoto { [weak self] data in self?.queue.async { [weak self] in self?.finishPhoto(data) } }
         }
-    }
-
-    private func makeAudioInput() -> AVCaptureDeviceInput? {
-        guard allowsAudio, Platform.current.capturePermissions.status(of: .audio) == .granted,
-              !session.inputs.contains(where: { $0.ports.contains(where: { $0.mediaType == .audio }) }),
-              let device = defaultAudioCaptureDevice() else { return nil }
-        return try? AVCaptureDeviceInput(device: device)
     }
 
     func record(zoom: CGFloat = 1, maximumDuration: Double = StoryCreationRendering.maximumVideoDuration) {
         let time = ProcessInfo.processInfo.systemUptime
         queue.async {
-            guard !self.closed, self.recording == nil, self.session.isRunning else {
-                self.emit(nil)
-                return
-            }
-            if let input = self.makeAudioInput() {
-                self.session.beginConfiguration()
-                if self.session.canAddInput(input) {
-                    self.session.addInput(input)
-                }
-                self.session.commitConfiguration()
-            }
-            if !self.startSegment(StoryCameraRecording(zoomFactor: zoom, maximumDuration: maximumDuration), at: time) {
-                self.emit(nil)
-            }
+            guard let camera = self.platformCamera, !self.closed, self.recording == nil, camera.isRunning else { self.emit(nil); return }
+            camera.ensureAudioInput(allowsAudio: self.allowsAudio)
+            if !self.startSegment(StoryCameraRecording(zoomFactor: zoom, maximumDuration: maximumDuration), at: time) { self.emit(nil) }
         }
     }
 
     private func startSegment(_ previous: StoryCameraRecording, at time: TimeInterval) -> Bool {
-        guard !closed, session.isRunning, previous.remaining > 0 else { return false }
+        guard let camera = platformCamera, !closed, camera.isRunning, previous.remaining > 0 else { return false }
         var recording = previous
         recording.phase = .capturing
         recording.startedAt = nil
@@ -293,9 +185,7 @@ final class StoryCreationCamera: NSObject {
         queue.async {
             guard var recording = self.recording, recording.phase != .stopping else { return }
             recording.zoomFactor = zoom
-            if recording.phase == .capturing {
-                recording.zoom.record(zoom, at: time)
-            }
+            if recording.phase == .capturing { recording.zoom.record(zoom, at: time) }
             self.recording = recording
         }
     }
@@ -309,17 +199,10 @@ final class StoryCreationCamera: NSObject {
     }
 
     private func finishPhoto(_ data: Data?) {
-        guard let data else {
-            emit(nil)
-            return
-        }
+        guard let data else { emit(nil); return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("jpg")
-        do {
-            try data.write(to: url, options: .atomic)
-            emit(.photo(StoryDraftFile(url, owned: true)))
-        } catch {
-            emit(nil)
-        }
+        do { try data.write(to: url, options: .atomic); emit(.photo(StoryDraftFile(url, owned: true))) }
+        catch { emit(nil) }
     }
 
     private func recordingDidStart() {
@@ -327,42 +210,23 @@ final class StoryCreationCamera: NSObject {
         let startedAt = ProcessInfo.processInfo.systemUptime
         recording.startedAt = startedAt
         self.recording = recording
-        let elapsed = recording.elapsed
-        Queue.mainQueue().async {
-            self.onRecordingStarted?(startedAt, elapsed)
-        }
+        Queue.mainQueue().async { self.onRecordingStarted?(startedAt, recording.elapsed) }
     }
 
-    private func recordingDidFinish(_ file: StoryDraftFile?) {
+    private func recordingDidFinish(_ file: StoryDraftFile?, duration: Double) {
         guard var recording else { return }
-        if let file,
-           let duration = AVURLAsset(url: file.url).tracks(withMediaType: .video).first?.timeRange.duration.seconds,
-           duration.isFinite, duration > 0 {
+        if let file, duration.isFinite, duration > 0 {
             let zoom = recording.zoom.starting(at: recording.startedAt ?? ProcessInfo.processInfo.systemUptime)
             recording.segments.append(StoryRecordedSegment(file: file, zoom: zoom))
             recording.elapsed += duration
         }
         if recording.phase == .switching, recording.remaining > 0.15 {
-            switchInput()
-            if startSegment(recording, at: ProcessInfo.processInfo.systemUptime) {
-                reportCapabilities(ready: true)
-                return
-            }
+            platformCamera?.switchInput()
+            if startSegment(recording, at: ProcessInfo.processInfo.systemUptime) { reportCapabilities(ready: true); return }
         }
         self.recording = nil
         emit(recording.segments.isEmpty ? nil : .video(recording.segments))
     }
 
-    private func emit(_ result: StoryCameraCapture?) {
-        Queue.mainQueue().async {
-            self.onCapture?(result)
-        }
-    }
-}
-
-@available(macOS 10.15, *)
-extension StoryCreationCamera: AVCapturePhotoCaptureDelegate {
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        finishPhoto(error == nil ? photo.fileDataRepresentation() : nil)
-    }
+    private func emit(_ result: StoryCameraCapture?) { Queue.mainQueue().async { self.onCapture?(result) } }
 }

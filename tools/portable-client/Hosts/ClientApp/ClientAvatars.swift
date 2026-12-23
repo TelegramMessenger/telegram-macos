@@ -1,3 +1,4 @@
+import ClientSession
 import Foundation
 import LoomCore
 import Postbox
@@ -9,6 +10,7 @@ final class ClientAvatars {
     private let labels: ClientLabels
     let pictures: ClientPictures
     private var peers: [String: Peer] = [:]
+    private var accounts: [String: (peer: Peer, pictures: ClientPictures)] = [:]
 
     init(_ labels: ClientLabels, pictures: ClientPictures) { (self.labels, self.pictures) = (labels, pictures) }
 
@@ -16,6 +18,19 @@ final class ClientAvatars {
         let name = "peer:\(peer.id.toInt64())"
         peers[name] = peer
         return name
+    }
+
+    static func accountName(_ id: AccountRecordId) -> String { "account-avatar:\(id.int64)" }
+
+    func setAccounts(_ entries: [ClientSession.AccountInfo]) {
+        var updated: [String: (peer: Peer, pictures: ClientPictures)] = [:]
+        for entry in entries {
+            guard let user = entry.user else { continue }
+            let key = Self.accountName(entry.account.id)
+            let source = entry.account === pictures.account ? pictures : accounts[key]?.pictures ?? ClientPictures(entry.account)
+            updated[key] = (user, source)
+        }
+        accounts = updated
     }
 
     func attach(_ screen: Screen) {
@@ -27,8 +42,9 @@ final class ClientAvatars {
             screen?.symbol("theme:Icon_SearchSaved", canvas, rect)
             return true
         }
-        guard let peer = peers[name.components(separatedBy: ":letters:")[0]] else { return false }
-        if let photo = photo(peer, edge: Double(rect.width) * Screen.scale) {
+        let key = name.components(separatedBy: ":letters:")[0]
+        guard let peer = accounts[key]?.peer ?? peers[key] else { return false }
+        if let photo = photo(peer, pictures: accounts[key]?.pictures ?? pictures, edge: Double(rect.width) * Screen.scale) {
             photo.draw(canvas, rect, Radii(Double(rect.width) / 2))
         } else {
             screen?.portrait(labels.person(peer), canvas, rect)
@@ -36,7 +52,7 @@ final class ClientAvatars {
         return true
     }
 
-    private func photo(_ peer: Peer, edge: Double) -> ClientImage? {
+    private func photo(_ peer: Peer, pictures: ClientPictures, edge: Double) -> ClientImage? {
         guard let resource = (edge > 160 ? peer.largeProfileImage : peer.smallProfileImage)?.resource, let reference = PeerReference(peer) else { return nil }
         return pictures.image(ClientResource(resource: resource, reference: .avatar(peer: reference, resource: resource), type: .avatar, peerId: nil), edge: edge)
     }

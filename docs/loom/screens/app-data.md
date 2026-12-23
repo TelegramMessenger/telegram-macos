@@ -245,7 +245,7 @@ Copy, share, a write behind the progress overlay and the Premium page are app fu
 |---|---|
 | `ui.copy(text, toast?)` | Copies `text`; a non-empty `toast` shows over the calling screen's window. Empty text copies nothing |
 | `ui.share(url)` | The share picker over the calling screen's window |
-| `ui.recordKeys(on)` | Source: while `on` is true, captures every key press in the app before any window or menu sees it, as `{key, press}` (`key` is `opt+cmd+J`, or "" for a key that can't be bound; `press` grows with each press). Restarts when `on` changes and stops with the screen; handle it in `on change(name)` (`settings.shortcuts`) |
+| `ui.recordKeys(on)` | Source: while `on` is true, captures every key press in the screen's window, while no modal covers the screen, before the focused view or a menu sees it, as `{key, press}` (`key` is `opt+cmd+J`, or "" for a key that can't be bound; `press` grows with each press). Restarts when `on` changes and stops with the screen; handle it in `on change(name)` (`settings.shortcuts`) |
 | `navigate.buyStars(amount?)` | The Stars purchase sheet over the calling screen's window; a positive `amount` is the number of Stars needed. Declared `sensitive: money`, so a document calling it keeps the skin rules of a money screen |
 | `navigate.giftStore(giftId)` | The resale store of a gift from the catalog over the calling screen's window. Declared `sensitive: money` |
 | `navigate.giftAuction(giftId, peerId)` | Loads the auction of a gift and opens its bid sheet for `peerId` (the account when nil); async, resolves once the sheet is shown, fails with `notExists`. Declared `sensitive: money` |

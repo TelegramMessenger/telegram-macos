@@ -1,4 +1,3 @@
-import LoomAppKit
 import Foundation
 import HostedRows
 import PlatformServices; import FoundationUtils
@@ -232,7 +231,8 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         floatingAvatars.endMotion(motion)
     }
 
-    private static func rowMotionTargets(list: ChatLoomHistoryList, items: [HostedRowItem], range: NSRange, presented: Bool, view: LoomView, root: CALayer) -> [AnyHashable: LoomRowMotion.Target] {
+    private static func rowMotionTargets(list: ChatLoomHistoryList, items: [HostedRowItem], range: NSRange, presented: Bool, view: LoomView, root: LoomHostLayer) -> [AnyHashable: LoomRowMotion.Target] {
+        guard let root = root.appKitLayer else { return [:] }
         let window = range.location ..< min(items.count, range.location + range.length)
         var result: [AnyHashable: LoomRowMotion.Target] = [:]
         for index in window {

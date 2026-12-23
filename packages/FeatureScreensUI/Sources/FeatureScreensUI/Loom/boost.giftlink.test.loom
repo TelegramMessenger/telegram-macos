@@ -147,6 +147,22 @@ test "a gift code the server refuses reports why and does not celebrate" {
     expectCall("ui.done", count: 1)
 }
 
+test "the button loads and the window stays open until the server answers" {
+    scenario("slow")
+    set(data: ["ready": true, "linkBase": "t.me/giftcode/", "slug": "abc123", "fromPeerId": "1", "toPeerId": "2", "accountPeerId": "2", "months": 12, "date": 1700000000, "usedDate": nil])
+    expect(closable)
+    handle("primary")
+    expect(state("button").loading == true && !closable)
+    handle("openPeer", args: ["1"])
+    expectCall("navigate.peer", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    advance(100)
+    expect(closable)
+    expectCall("ui.toast", args: ["You are already Telegram Premium subscriber."], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
 test "used gift and no-recipient states update header, footer, and button" {
     set(viewportWidth: 280, data: [
         "ready": true,

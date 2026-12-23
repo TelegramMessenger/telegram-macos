@@ -8,7 +8,7 @@ private final class DummySession {}
 private final class FakeCameraVideoRecorder: PlatformCameraVideoRecorder {
     var hasVideoConnection: Bool
     var onStarted: (() -> Void)?
-    var onFinished: ((URL?) -> Void)?
+    var onFinished: ((URL?, Double) -> Void)?
     var installed = false
     var recorded = false
     var stopped = false
@@ -26,11 +26,13 @@ final class StoryCameraVideoRecorderTests: XCTestCase {
         let recorder = StoryCameraVideoRecorder(queue: .main, recorder: nil)
         var finishedCount = 0
         var result: StoryDraftFile? = StoryDraftFile.temporary("mov")
-        recorder.onFinished = { finishedCount += 1; result = $0 }
+        var finishedDuration = 0.0
+        recorder.onFinished = { file, duration in finishedCount += 1; result = file; finishedDuration = duration }
         XCTAssertFalse(recorder.hasVideoConnection)
         recorder.record(maximumDuration: 1)
         XCTAssertEqual(finishedCount, 1)
         XCTAssertNil(result)
+        XCTAssertEqual(finishedDuration, 0)
         recorder.install(in: DummySession(), allowsAudio: true)
         recorder.stop()
         recorder.cancel()
@@ -43,12 +45,13 @@ final class StoryCameraVideoRecorderTests: XCTestCase {
         var finishedCount = 0
         var finishedFile: StoryDraftFile? = StoryDraftFile.temporary("mov")
         recorder.onStarted = { started = true }
-        recorder.onFinished = { file in finishedCount += 1; finishedFile = file }
+        var finishedDuration = 0.0
+        recorder.onFinished = { file, duration in finishedCount += 1; finishedFile = file; finishedDuration = duration }
         XCTAssertTrue(recorder.hasVideoConnection)
         recorder.install(in: DummySession(), allowsAudio: true)
         recorder.record(maximumDuration: 1)
         fake.onStarted?()
-        fake.onFinished?(nil)
+        fake.onFinished?(nil, 1.25)
         recorder.stop()
         recorder.cancel()
         XCTAssertTrue(fake.installed)
@@ -58,6 +61,7 @@ final class StoryCameraVideoRecorderTests: XCTestCase {
         XCTAssertTrue(started)
         XCTAssertEqual(finishedCount, 1)
         XCTAssertNil(finishedFile)
+        XCTAssertEqual(finishedDuration, 1.25)
     }
 
     func testRecorderOwnsFinishedFile() throws {
@@ -69,9 +73,11 @@ final class StoryCameraVideoRecorderTests: XCTestCase {
         weak var weakFile: StoryDraftFile?
         do {
             var file: StoryDraftFile?
-            recorder.onFinished = { file = $0; weakFile = file }
-            fake.onFinished?(url)
+            var duration = 0.0
+            recorder.onFinished = { value, result in file = value; duration = result; weakFile = file }
+            fake.onFinished?(url, 1)
             XCTAssertEqual(file?.url, url)
+            XCTAssertEqual(duration, 1)
             XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
             file = nil
         }

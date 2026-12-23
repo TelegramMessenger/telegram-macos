@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import Strings
 import TelegramUtils
 import TelegramTheme
@@ -91,7 +91,7 @@ public final class InstantPageTextLine {
 
     public let characterRects: [CGRect]?
 
-    public var selectRect: NSRect = NSZeroRect
+    public var selectRect: CGRect = .zero
 
     public init(line: TextLine, range: NSRange, frame: CGRect, strikethroughItems: [InstantPageTextStrikethroughItem], markedItems: [InstantPageTextMarkedItem], imageItems: [InstantPageTextImageItem], formulaItems: [InstantPageTextFormulaItem] = [], buttonItems: [InstantPageTextButtonItem] = [], anchorItems: [InstantPageTextAnchorItem], spoilerItems: [InstantPageTextSpoilerItem] = [], emojiItems: [InstantPageTextEmojiItem] = [], isRTL: Bool, characterRects: [CGRect]? = nil) {
         self.line = line
@@ -223,9 +223,8 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
         if let boundingWidth = boundingWidth {
             dimensions = dimensions.fittedToWidthOrSmaller(boundingWidth)
         }
-        let delegate = instantPageRunDelegate(ascent: 0.0, descent: 0.0, width: dimensions.width)
         var span = InstantPageSpan(face: .init(" ", font: nil))
-        span.face.metrics = delegate
+        span.reserve(.init(width: dimensions.width, ascent: 0, descent: 0))
         span.image = (id.id, dimensions)
         return InstantPageText(span)
     case let .anchor(text, name):
@@ -268,9 +267,7 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
     case let .textCustomEmoji(fileId, alt):
         var span = styleStack.span(" ", url: url)
         let font = span.font ?? LoomFont.systemFont(ofSize: 17.0)
-        let itemSize = font.ascender - font.descender + 4.0 * font.pointSize / 17.0
-        let delegate = instantPageRunDelegate(ascent: font.ascender, descent: font.descender, width: itemSize)
-        span.face.metrics = delegate
+        span.reserve(.emoji(ascender: font.ascender, descender: font.descender, pointSize: font.pointSize, context: .body))
         span.emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: alt)
         return InstantPageText(span)
     case .textDate(text: let text, date: _, format: _):
@@ -302,9 +299,8 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
             allowBareEmoji: isInsideTableCell,
             isEnabled: styleStack.buttonsEnabled
         )
-        let delegate = instantPageRunDelegate(ascent: attachment.ascent, descent: attachment.descent, width: attachment.size.width)
         var span = styleStack.span(" ", url: url)
-        span.face.metrics = delegate
+        span.reserve(.init(width: attachment.size.width, ascent: attachment.ascent, descent: attachment.descent))
         span.button = attachment
         return InstantPageText(span)
     }
@@ -365,7 +361,7 @@ struct InstantPageTextLineMetrics {
     }
 }
 
-private func instantPageLineBreakBeforeHangingEmoji(_ string: InstantPageText, typesetter: TextTypesetter, start: CFIndex, count: CFIndex, maxWidth: CGFloat) -> CFIndex {
+private func instantPageLineBreakBeforeHangingEmoji(_ string: InstantPageText, typesetter: TextTypesetter, start: Int, count: Int, maxWidth: CGFloat) -> Int {
     if count <= 1 {
         return count
     }
@@ -436,7 +432,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     let lineBoxTopInset = trueLineBox ? max(0.0, fontAscent - fontLineHeight) + scriptMetrics.extraAscent : 0.0
     let baselineToNextTopSlack = trueLineBox ? max(0.0, fontLineSpacing - 4.0) : 0.0
 
-    var lastIndex: CFIndex = 0
+    var lastIndex = 0
     var currentLineOrigin = CGPoint(x: 0.0, y: lineBoxTopInset)
     
     var hasAnchors = false
@@ -444,12 +440,12 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     var maxImageHeight: CGFloat = 0.0
     var extraDescent: CGFloat = 0.0
     let text = string.string as NSString
-    var indexOffset: CFIndex?
+    var indexOffset: Int?
     while true {
         var workingLineOrigin = currentLineOrigin
         
         let currentMaxWidth = boundingWidth - workingLineOrigin.x
-        var lineCharacterCount: CFIndex
+        var lineCharacterCount: Int
         var hadIndexOffset = false
         if minimizeWidth {
             var end = lastIndex
@@ -525,9 +521,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             }
 
             for run in glyphRuns {
-                let cfRunRange = run.stringRange
-                let runRange = NSMakeRange(cfRunRange.location == kCFNotFound ? NSNotFound : cfRunRange.location, cfRunRange.length)
-                string.forEachSpan(in: runRange) { span, range in
+                string.forEachSpan(in: run.stringRange) { span, range in
                     func inlineFrame(size: CGSize, ascent: CGFloat) -> CGRect {
                         let xOffset = line.offset(at: range.location)
                         let baselineOffset = CGFloat(span.face.baseline ?? 0)
@@ -768,30 +762,15 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     return (textItem, inlineImageHeights, size)
 }
 
-func instantPageRunDelegate(ascent: CGFloat, descent: CGFloat, width: CGFloat) -> CTRunDelegate? {
-    struct Extent {
-        let ascent: CGFloat
-        let descent: CGFloat
-        let width: CGFloat
+extension InstantPageSpan {
+    mutating func reserve(_ space: InstantPageInlineSpace) {
+        face.metrics = space.metrics(using: Platform.current.textStyles.spacer(width:ascent:descent:))
     }
-    let extent = UnsafeMutablePointer<Extent>.allocate(capacity: 1)
-    extent.initialize(to: Extent(ascent: ascent, descent: descent, width: width))
-    var callbacks = CTRunDelegateCallbacks(version: kCTRunDelegateVersion1, dealloc: { pointer in
-        pointer.assumingMemoryBound(to: Extent.self).deallocate()
-    }, getAscent: { pointer -> CGFloat in
-        return pointer.assumingMemoryBound(to: Extent.self).pointee.ascent
-    }, getDescent: { pointer -> CGFloat in
-        return pointer.assumingMemoryBound(to: Extent.self).pointee.descent
-    }, getWidth: { pointer -> CGFloat in
-        return pointer.assumingMemoryBound(to: Extent.self).pointee.width
-    })
-    return CTRunDelegateCreate(&callbacks, extent)
 }
 
 private func formulaText(_ attachment: InstantPageMathAttachment, styleStack: InstantPageTextStyleStack, url: InstantPageUrlItem?) -> InstantPageText {
-    let delegate = instantPageRunDelegate(ascent: attachment.rendered.ascent, descent: attachment.rendered.descent, width: attachment.rendered.size.width)
     var span = styleStack.span(" ", url: url)
-    span.face.metrics = delegate
+    span.reserve(.init(width: attachment.rendered.size.width, ascent: attachment.rendered.ascent, descent: attachment.rendered.descent))
     span.formula = attachment
     return InstantPageText(span)
 }

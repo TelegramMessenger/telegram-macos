@@ -205,6 +205,59 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertTrue(value.runs.contains { $0.bold && $0.link == "https://example.org" })
     }
 
+    private func text(_ html: String) throws -> String {
+        try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true), html).text
+    }
+
+    func testCharacterReferencesFollowTheHTMLStandard() throws {
+        for (html, expected) in [
+            ("&laquo;Привет&raquo;&nbsp;&mdash; caf&eacute;&hellip; 5&nbsp;&euro; &rarr; &hearts;", "«Привет»\u{a0}— café… 5\u{a0}€ → ♥"),
+            ("&#8212;&#x2014;&#X1f600;", "——😀"),
+            ("&#147;Word&#148; &#150; it&#146;s&#133; &#x80;", "“Word” – it’s… €"),
+            ("&#0; &#xD800; &#1114112; &#99999999999999999999;", "\u{fffd} \u{fffd} \u{fffd} \u{fffd}"),
+            ("&copy 2026, Q&ampA, &#8364 5, &lt;b&gt;", "© 2026, Q&A, € 5, <b>"),
+            ("R&D &unknown; &ltimes; &mdash &Mdash; &#; &#x; &#xyz; &", "R&D &unknown; &ltimes; &mdash &Mdash; &#; &#x; &#xyz; &"),
+        ] {
+            XCTAssertEqual(try text("<p>\(html)</p>"), expected + "\n")
+        }
+        let link = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<a href=\"https://example.org/?a=1&amp;b=2&copy=3&reg4&lt;\">x</a>".utf8), sanitized: false))
+        XCTAssertEqual(link.runs.compactMap(\.link), ["https://example.org/?a=1&b=2&copy=3&reg4<"])
+    }
+
+    func testWordMarkupDoesNotLeakOrSwallowText() throws {
+        XCTAssertEqual(try text("<html xmlns:o=\"urn:schemas-microsoft-com:office:office\"><head><!--[if gte mso 9]><xml></xml><![endif]--></head><body><!--StartFragment--><p class=MsoListParagraph><![if !supportLists]><span>1.</span><![endif]>First<o:p></o:p></p><p>Second</p><!--EndFragment--></body></html>"), "1.First\nSecond\n")
+        XCTAssertEqual(try text("<?xml:namespace prefix = o ns = \"urn:schemas-microsoft-com:office:office\" /><p>Kept</p>"), "Kept\n")
+        for comment in ["<!-->", "<!--->", "<!---->", "<!-- a > b -->", "<!-- a --!>", "<!-- a ---->", "<!>", "</>", "</ p>", "<!DOCTYPE html>", "<![CDATA[a]]>"] {
+            XCTAssertEqual(try text("one\(comment)two"), "onetwo", comment)
+            XCTAssertEqual(try text("<head>\(comment)<title>T</title></head>two"), "two", comment)
+        }
+        XCTAssertEqual(try text("one<!-- open <p>two"), "one")
+        XCTAssertEqual(try text("1 <2 <- <3 </"), "1 <2 <- <3 </")
+    }
+
+    func testBlankLinesFromLineBreaksAreKept() throws {
+        XCTAssertEqual(try text("one<br>two<br><br/>three"), "one\ntwo\n\nthree")
+        XCTAssertEqual(try text("<div>one</div><div><br></div><div>two</div>"), "one\n\ntwo\n")
+        XCTAssertEqual(try text("<br><p>one<br></p>\n<p>two</p>"), "one\ntwo\n")
+        let bold = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("a<br><br><b>b</b>".utf8), sanitized: true)?.runs.first(where: \.bold))
+        XCTAssertEqual(bold.location, 3)
+    }
+
+    func testIndentedMarkupDoesNotIndentTheText() throws {
+        for (html, expected) in [
+            ("<div>\n  one\n</div>\n<div>\n  two\n</div>\n", "one\ntwo\n"),
+            ("one<br>\ntwo<br />\r\n\tthree", "one\ntwo\nthree"),
+            ("<ul>\n  <li>\n    <b> one</b>\n  </li>\n  <li> two </li>\n</ul>", "one\ntwo\n"),
+            ("<table>\n <tr>\n  <td> a </td>\n  <td> b </td>\n </tr>\n</table>", "a\tb\n"),
+            ("<p>one <b> two </b> three</p>", "one two three\n"),
+            ("<p>one</p><p>&nbsp;two</p>", "one\n\u{a0}two\n"),
+            ("<pre>  one\n  two</pre> three", "  one\n  two\nthree"),
+        ] {
+            let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true))
+            XCTAssertEqual(value.text, expected, html)
+        }
+    }
+
     func testOptionalListItemEndTagsStayWithinNestingLimit() throws {
         let html = (1 ... 65).map { "<li>item\($0)" }.joined()
         let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true))
@@ -233,25 +286,6 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertFalse(value.text.contains("T"))
     }
 
-    func testIndentedHTMLDropsLeadingLineAndCellWhitespace() throws {
-        let blocks = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<div>\n  one\n</div>\n<div>\n  two\n</div>".utf8), sanitized: true))
-        XCTAssertEqual(blocks.text, "one\ntwo\n")
-        let lineBreak = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<p>one<br>\n  two</p>".utf8), sanitized: true))
-        XCTAssertEqual(lineBreak.text, "one\ntwo\n")
-        let inlineAfterBreak = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<div>\n  one\n</div>\n<div>\n  <span>  two</span>\n</div>".utf8), sanitized: true))
-        XCTAssertEqual(inlineAfterBreak.text, "one\ntwo\n")
-        let table = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<table>\n  <tr>\n    <td>\n      one\n    </td>\n    <td>\n      two\n    </td>\n  </tr>\n</table>".utf8), sanitized: true))
-        XCTAssertEqual(table.text, "one\ttwo\n")
-        let inlineCell = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<tr><td>one</td><td>  two</td></tr>".utf8), sanitized: true))
-        XCTAssertEqual(inlineCell.text, "one\ttwo\n")
-        let pre = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<pre>  one\n  two</pre>\n<div>\n  three</div>".utf8), sanitized: true))
-        XCTAssertEqual(pre.text, "  one\n  two\nthree\n")
-        let nbsp = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<div>\n  &nbsp;one\n</div>\n<div>\n  &nbsp; two\n</div>".utf8), sanitized: true))
-        XCTAssertEqual(nbsp.text, "\u{a0}one\n\u{a0} two\n")
-        let inlineSpace = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<p><b>one</b> <i>two</i></p>".utf8), sanitized: true))
-        XCTAssertEqual(inlineSpace.text, "one two\n")
-    }
-
     func testHostValidationRejectsAttachmentsAndUnsafeSchemes() {
         for link in ["file:///tmp/a", "javascript:alert(1)", "data:text/plain,a", "mailto:a@b", "relative", " https://example.org", "https://", "https://example.org/\n"] {
             let value = DocumentAttributedText(text: "x", runs: [.init(location: 0, length: 1, link: link)])
@@ -262,5 +296,128 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertTrue(DocumentAttributedText(text: "hello", runs: []).isSanitized)
         XCTAssertNil(DocumentTextPolicy.safeLink("javascript:alert(1)"))
         XCTAssertEqual(DocumentTextPolicy.safeLink("https://example.org"), "https://example.org")
+    }
+
+    func testHTMLSkippedAttributesAndSinglePassAnchorParsing() throws {
+        let skippedA = String(repeating: "a", count: 8191)
+        let skippedB = String(repeating: "b", count: 8191)
+        let html = Data("<p><a data-a=\"\(skippedA)\" data-b=\"\(skippedB)\" href=\"https://example.org/p?x=1&amp;y=2\" style=\"font-weight:bold;font-style:italic\">ok</a></p>".utf8)
+        let parsed = try XCTUnwrap(DocumentHTMLParser.importText(data: html, sanitized: true))
+        XCTAssertTrue(parsed.text.contains("ok"))
+        let run = try XCTUnwrap(parsed.runs.first { $0.link != nil })
+        XCTAssertEqual(run.link, "https://example.org/p?x=1&y=2")
+        XCTAssertTrue(run.bold)
+        XCTAssertTrue(run.italic)
+
+        let styleFirst = Data("<p><a style=\"text-decoration:underline\" href=\"https://example.org/s\">link</a></p>".utf8)
+        let styleFirstParsed = try XCTUnwrap(DocumentHTMLParser.importText(data: styleFirst, sanitized: true))
+        let styleFirstRun = try XCTUnwrap(styleFirstParsed.runs.first { $0.link != nil })
+        XCTAssertEqual(styleFirstRun.link, "https://example.org/s")
+        XCTAssertEqual(styleFirstRun.underline, 1)
+
+        let tooLong = String(repeating: "z", count: 8193)
+        let rejectedBefore = Data("<p><a data-huge=\"\(tooLong)\" href=\"https://example.org\" style=\"font-weight:bold\">no</a></p>".utf8)
+        let rejectedBeforeParsed = try XCTUnwrap(DocumentHTMLParser.importText(data: rejectedBefore, sanitized: true))
+        XCTAssertTrue(rejectedBeforeParsed.runs.allSatisfy { $0.link == nil && !$0.bold })
+
+        let rejectedAfterHref = Data("<p><a href=\"https://example.org\" data-huge=\"\(tooLong)\" style=\"font-weight:bold\">half</a></p>".utf8)
+        let rejectedAfterHrefParsed = try XCTUnwrap(DocumentHTMLParser.importText(data: rejectedAfterHref, sanitized: true))
+        XCTAssertEqual(rejectedAfterHrefParsed.runs.compactMap(\.link), ["https://example.org"])
+        XCTAssertTrue(rejectedAfterHrefParsed.runs.allSatisfy { !$0.bold })
+
+        let rejectedDuplicateHref = Data("<p><a href=\"https://example.org\" href=\"\(tooLong)\" style=\"font-weight:bold\">dup</a></p>".utf8)
+        let rejectedDuplicateHrefParsed = try XCTUnwrap(DocumentHTMLParser.importText(data: rejectedDuplicateHref, sanitized: true))
+        XCTAssertEqual(rejectedDuplicateHrefParsed.runs.compactMap(\.link), ["https://example.org"])
+        XCTAssertTrue(rejectedDuplicateHrefParsed.runs.allSatisfy { !$0.bold })
+
+        let unquotedTooLong = Data("<p><a data-huge=\(tooLong) href=\"https://example.org\">unq</a></p>".utf8)
+        let unquotedTooLongParsed = try XCTUnwrap(DocumentHTMLParser.importText(data: unquotedTooLong, sanitized: true))
+        XCTAssertTrue(unquotedTooLongParsed.runs.allSatisfy { $0.link == nil })
+
+        let longKey = String(repeating: "k", count: 65)
+        let longKeyParsed = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<p><a \(longKey)=\"x\" href=\"https://example.org\">k</a></p>".utf8), sanitized: true))
+        XCTAssertTrue(longKeyParsed.runs.allSatisfy { $0.link == nil })
+    }
+
+    func testHTMLClosingTagAttributesHiddenCaseAndEntityFastPath() throws {
+        let strayClosing = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<b>one</span style=\"font-weight:normal\">two</b>".utf8), sanitized: true))
+        XCTAssertEqual(strayClosing.text, "onetwo")
+        XCTAssertTrue(strayClosing.runs.allSatisfy(\.bold))
+
+        let closing = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<b>one</b style=\"font-weight:normal\">two</b>".utf8), sanitized: true))
+        XCTAssertEqual(closing.text, "onetwo")
+        let closingUnits = Array(closing.text.utf16)
+        XCTAssertEqual(closing.runs.map { String(decoding: closingUnits[$0.location ..< $0.location + $0.length], as: UTF16.self) + ($0.bold ? ":b" : ":") }, ["one:b", "two:"])
+
+        let closingBold = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<b>one</b></b style=\"font-weight:bold\">two".utf8), sanitized: true))
+        XCTAssertEqual(closingBold.text, "onetwo")
+        let closingBoldUnits = Array(closingBold.text.utf16)
+        XCTAssertEqual(closingBold.runs.map { String(decoding: closingBoldUnits[$0.location ..< $0.location + $0.length], as: UTF16.self) + ($0.bold ? ":b" : ":") }, ["one:b", "two:"])
+
+        let hidden = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<p>a</p><SCRIPT>secret</scriptx>still</ScRiPt ><STYLE>body{}</STYLE/><p>b</p>".utf8), sanitized: true))
+        XCTAssertTrue(hidden.text.contains("a"))
+        XCTAssertTrue(hidden.text.contains("b"))
+        XCTAssertFalse(hidden.text.contains("secret"))
+        XCTAssertFalse(hidden.text.contains("still"))
+        XCTAssertFalse(hidden.text.contains("body"))
+
+        let entities = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<a href=\"https://plain.example.org/path\">p</a> <a href=\"https://enc.example.org/?a=1&amp;b=&#x32;\">e</a>".utf8), sanitized: true))
+        XCTAssertEqual(entities.runs.compactMap(\.link), ["https://plain.example.org/path", "https://enc.example.org/?a=1&b=2"])
+    }
+
+    func testLockdownUnescapeAndMaximumRunsBoundary() throws {
+        let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt} (image from {host})", image: "(image from {host})")
+        for (source, expected) in [
+            ("[Plain](https://example.org/path)", "Plain (example.org)"),
+            (#"[A](https://example.org/a\(b\)c\\d\ae\))"#, "A (example.org)"),
+            (#"[B](https://example.org/a\\\b)"#, "B (example.org)"),
+            (#"[C](https://a\(b\).example.org/)"#, "C (a(b).example.org)"),
+            (#"[D](https://example.org/trailing\)"#, "D (example.org)"),
+            (#"[E](https://example.org/\\(x\\))"#, "E (example.org)"),
+        ] {
+            XCTAssertEqual(DocumentLockdownMarkdown.sanitize(source, labels: labels), expected, source)
+        }
+
+        let unit = "<img src='x'>"
+        let atLimit = String(repeating: unit, count: DocumentTextPolicy.maximumRuns)
+        XCTAssertEqual(DocumentLockdownMarkdown.sanitize(atLimit, labels: labels), "")
+        XCTAssertNil(DocumentLockdownMarkdown.sanitize(atLimit + unit, labels: labels))
+        let inCode = "`" + unit + "`"
+        XCTAssertEqual(DocumentLockdownMarkdown.sanitize(atLimit + inCode, labels: labels), inCode)
+    }
+
+    func testInlineMarkdownWantsPageAndFormulaFastPaths() {
+        let largePlain = String(repeating: "plain text line without markdown triggers\n", count: 500)
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage(largePlain))
+
+        XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("# Heading"))
+        XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("###### Heading"))
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("#nospace"))
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("#\tTab"))
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("#  TwoSpaces"))
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("# "))
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("####### TooDeep"))
+
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("- only one"))
+        XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("- first\n* second"))
+        XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("  + first\n12) second"))
+        XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("1. first\n2. second"))
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("1.nospace\n-  double"))
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("- outside\n```\n- inside\n- inside2\n```"))
+
+        XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("$$\nx^2\n$$"))
+        XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("  \\[x + 1\\]"))
+        XCTAssertTrue(DocumentInlineMarkdownParser.hasInlineFormula("Value $x^2$ here"))
+        XCTAssertTrue(DocumentInlineMarkdownParser.hasInlineFormula("Value \\(x + 1\\) here"))
+        XCTAssertFalse(DocumentInlineMarkdownParser.hasInlineFormula("Code `$x^2$` and `\\(x + 1\\)` here"))
+        XCTAssertFalse(DocumentInlineMarkdownParser.hasInlineFormula("Price is $10 and $20"))
+        XCTAssertTrue(DocumentInlineMarkdownParser.hasInlineFormula("Split \\`code`(x\\) here"))
+
+        XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("a | b\n--- | ---"))
+        XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("| a | b |\n| :--- | ---: |"))
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("no pipe\n--- | ---"))
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("a | b\n-- | --"))
+        XCTAssertFalse(DocumentInlineMarkdownParser.wantsPage("```\na | b\n```\n--- | ---"))
+        XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("a | b\n```\nc\n```\n--- | ---"))
     }
 }

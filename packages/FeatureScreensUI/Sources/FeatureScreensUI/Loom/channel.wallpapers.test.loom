@@ -16,3 +16,24 @@ test "a group reads its own custom wallpaper level" {
     set(isGroup: true)
     expectCall("account.config", args: ["group_custom_wallpaper_level_min"])
 }
+
+test "Apply waits for the wallpapers so it cannot clear the current one" {
+    set(data: ["ready": true, "loaded": false, "tiles": [], "custom": nil, "installedTheme": ""])
+    handle("appear")
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expect(!canApply)
+    set(data: ["ready": true, "loaded": true, "tiles": [["id": "theme-B", "emoji": "B"]], "custom": nil, "installedTheme": "theme-B"])
+    handle("change", args: ["data"])
+    expect(canApply)
+    handle("primary")
+    expectCall("ui.done", args: ["theme-B"], count: 1)
+}
+
+test "a picture chosen before the wallpapers arrive can be applied" {
+    set(data: ["ready": true, "loaded": false, "tiles": [], "custom": nil, "installedTheme": ""])
+    handle("imported", args: ["applied", ["id": "imported"]])
+    expect(canApply)
+    handle("primary")
+    expectCall("ui.done", args: ["imported"], count: 1)
+}

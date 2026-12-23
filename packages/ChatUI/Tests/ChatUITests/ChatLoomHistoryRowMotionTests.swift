@@ -127,7 +127,7 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
             XCTAssertEqual(scroll.scrollOffset.y, b, accuracy: 0.5)
             var change = ChatLoomHistoryMotion(slides: true, fadeIn: [31]); change.follows = true; change.anchor = held.key.asInt.map { AnyHashable($0) }
             motion.end(change, view: followView, targets: { v, r in v.element(id: "m31").flatMap { LoomRowMotion.drawnTarget(of: $0, view: v, root: r, presented: false) }.map { [AnyHashable(31): $0] } ?? [:] })
-            followView.scroll(scroll, toOffset: scroll.maxScrollOffset, animated: true, duration: LoomRowMotion.Policy.chatHistory.duration, timingFunction: CAMediaTimingFunction(name: .easeOut))
+            followView.scroll(scroll, toOffset: scroll.maxScrollOffset, animated: true, duration: LoomRowMotion.Policy.chatHistory.duration, timing: .curve(.easeOut))
             CATransaction.commit()
             XCTAssertTrue(abs(scroll.scrollOffset.y - (b + 40)) <= 0.5 && abs((slide() ?? 0) - 40) <= 0.5)
             followView.updateNow()

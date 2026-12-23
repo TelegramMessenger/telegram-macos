@@ -40,7 +40,7 @@ final class DesktopSessionEventsTests: XCTestCase {
     }
 }
 
-private final class FakeSessionBus: DesktopSessionBus {
+final class FakeSessionBus: DesktopSessionBus {
     private var handlers: [Int: (DesktopSessionSignal, @escaping () -> Void) -> Void] = [:]
     private var lastID = 0
 

@@ -427,7 +427,7 @@ public final class ChatLiveTranslateContext {
                 let to = Translate.normalizeLanguageCode(state?.toLang ?? appearance.languageCode)
                 let toUpdated = current.to != to
                 current.tone = state?.tone ?? .neutral
-                if let state, state.fromLang != to, !state.fromLang.isEmpty {
+                if let state, !Translate.isLanguage(state.fromLang, in: [to]), !state.fromLang.isEmpty {
                     current.from = state.fromLang
                     current.to = to
                     current.canTranslate = true
@@ -676,7 +676,7 @@ func chatTranslationState(context: any AccountContextProtocol, peerId: EnginePee
     withTranslationPolicy(context: context) { baseLang, dontTranslate in
         cachedChatTranslationState(engine: context.engine, peerId: peerId) |> mapToSignal { cached in
             if let cached, cached.baseLang == baseLang {
-                return .single(dontTranslate.contains(cached.fromLang) ? nil : cached)
+                return .single(Translate.isLanguage(cached.fromLang, in: dontTranslate) ? nil : cached)
             }
             return .single(nil) |> then(
                 context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 32, fixedCombinedReadStates: nil)
@@ -686,7 +686,7 @@ func chatTranslationState(context: any AccountContextProtocol, peerId: EnginePee
                     guard let fromLang = mostFrequentLanguage(in: messageHistoryView.entries.map(\.message), minimumCount: 5) else { return nil }
                     let state = ChatTranslationState(baseLang: baseLang, fromLang: fromLang, toLang: nil, isEnabled: nil, paywall: false)
                     _ = updateChatTranslationState(engine: context.engine, peerId: peerId, state: state).start()
-                    return dontTranslate.contains(fromLang) ? nil : state
+                    return Translate.isLanguage(fromLang, in: dontTranslate) ? nil : state
                 }
             )
         }
@@ -702,7 +702,7 @@ private func visibleChatTranslationState(context: any AccountContextProtocol, me
             |> deliverOn(prepareQueue)
             |> map { messages -> ChatTranslationState? in
                 let latest = Array(messages.sorted { $0.index < $1.index }.suffix(32))
-                guard let fromLang = mostFrequentLanguage(in: latest, minimumCount: 5), !dontTranslate.contains(fromLang) else { return nil }
+                guard let fromLang = mostFrequentLanguage(in: latest, minimumCount: 5), !Translate.isLanguage(fromLang, in: dontTranslate) else { return nil }
                 return ChatTranslationState(baseLang: baseLang, fromLang: fromLang, toLang: nil, isEnabled: nil, paywall: false)
             }
         )

@@ -43,21 +43,6 @@
         "banUsers",
         "manageWelcomeMessages"
       ],
-      "baseMask": [
-        "changeInfo",
-        "postMessages",
-        "editMessages",
-        "deleteMessages",
-        "manageCalls",
-        "inviteUsers",
-        "addAdmins",
-        "postStories",
-        "editStories",
-        "deleteStories",
-        "manageDirect",
-        "banUsers",
-        "manageWelcomeMessages"
-      ],
       "groupMask": [],
       "inviteRestricted": false,
       "title": "Lab News",
@@ -102,17 +87,6 @@
           "canAddAdmins": true,
           "mine": null,
           "mask": [
-            "changeInfo",
-            "deleteMessages",
-            "banUsers",
-            "inviteUsers",
-            "pinMessages",
-            "manageCalls",
-            "anonymous",
-            "addAdmins",
-            "manageWelcomeMessages"
-          ],
-          "baseMask": [
             "changeInfo",
             "deleteMessages",
             "banUsers",
@@ -180,17 +154,6 @@
           "canAddAdmins": true,
           "mine": null,
           "mask": [
-            "changeInfo",
-            "deleteMessages",
-            "banUsers",
-            "inviteUsers",
-            "pinMessages",
-            "manageCalls",
-            "anonymous",
-            "addAdmins",
-            "manageWelcomeMessages"
-          ],
-          "baseMask": [
             "changeInfo",
             "deleteMessages",
             "banUsers",

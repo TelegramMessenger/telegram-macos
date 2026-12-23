@@ -31,7 +31,7 @@ let package = Package(
             ]),
         .testTarget(
             name: "ThemeSettingsTests",
-            dependencies: ["ThemeSettings", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Colors", package: "Strings")],
+            dependencies: ["ThemeSettings", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Colors", package: "Strings"), .product(name: "TelegramCore", package: "TelegramCore")],
             path: "Tests/ThemeSettingsTests",
             exclude: ["palette-coding-golden.json"]),
     ]

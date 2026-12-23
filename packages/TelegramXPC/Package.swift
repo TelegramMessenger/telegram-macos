@@ -166,12 +166,11 @@ let package = Package(
             ]),
         .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore", .product(name: "PlatformServices", package: "PlatformServices")]),
-        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(
             name: "LottieRenderXPC",
             dependencies: [
                 "LottieRenderCore",
-                .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LottieRenderXPC"),
@@ -199,6 +198,7 @@ let package = Package(
                 "LottieRenderCore",
                 "TLottie",
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "IsolatedBulk", package: "PlatformMac"),
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
             ],
             path: "Tests/LottieRenderXPCTests",
@@ -209,15 +209,15 @@ let package = Package(
 
         .target(
             name: "WidgetEngineContract",
-            dependencies: [.product(name: "LoomWireBytes", package: "Loom")],
+            dependencies: [.product(name: "LoomWireBytes", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/WidgetEngineContract"),
         .target(
             name: "WidgetEngineCore",
-            dependencies: ["WidgetEngineContract"],
+            dependencies: ["WidgetEngineContract", .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/WidgetEngineCore"),
         .testTarget(
             name: "WidgetEngineCoreTests",
-            dependencies: ["WidgetEngineContract", "WidgetEngineCore"],
+            dependencies: ["WidgetEngineContract", "WidgetEngineCore", .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Tests/WidgetEngineCoreTests"),
         .target(
             name: "WidgetEngineXPC",
@@ -227,6 +227,8 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomWireBytes", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
             ],
@@ -234,10 +236,12 @@ let package = Package(
         .target(
             name: "WidgetEngineServer",
             dependencies: [
+                "WidgetEngineContract",
                 "WidgetEngineCore",
-                "WidgetEngineXPC",
                 .product(name: "LoomAssetServer", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxNova", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
@@ -248,8 +252,12 @@ let package = Package(
         .testTarget(
             name: "WidgetEngineXPCTests",
             dependencies: [
+                "WidgetEngineContract",
+                "WidgetEngineCore",
                 "WidgetEngineXPC",
                 "WidgetEngineServer",
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxNova", package: "WidgetSandbox"),
             ],
@@ -258,22 +266,23 @@ let package = Package(
         .target(
             name: "WidgetServiceServer",
             dependencies: [
-                "WidgetEngineCore",
-                "WidgetEngineXPC",
                 "WidgetEngineServer",
+                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),
                 .product(name: "WidgetRenderCore", package: "WidgetRenderXPC"),
-                .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC"),
                 .product(name: "WidgetRenderServer", package: "WidgetRenderXPC"),
-                .product(name: "WidgetSandbox", package: "WidgetSandbox"),
-                .product(name: "ServiceSandbox", package: "PlatformMac"),
             ],
             path: "Sources/WidgetServiceServer"),
         .testTarget(
             name: "WidgetServiceTests",
             dependencies: [
                 "WidgetServiceServer",
+                "WidgetEngineContract",
                 "WidgetEngineXPC",
                 "WidgetEngineServer",
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),
                 .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC"),
                 .product(name: "WidgetRenderServer", package: "WidgetRenderXPC"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),

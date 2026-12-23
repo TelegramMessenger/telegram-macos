@@ -3,7 +3,7 @@ import PlatformServices
 
 final class StoryCameraVideoRecorder {
     var onStarted: (() -> Void)?
-    var onFinished: ((StoryDraftFile?) -> Void)?
+    var onFinished: ((StoryDraftFile?, Double) -> Void)?
     private let recorder: PlatformCameraVideoRecorder?
 
     convenience init(queue: DispatchQueue) {
@@ -13,9 +13,9 @@ final class StoryCameraVideoRecorder {
     init(queue: DispatchQueue, recorder: PlatformCameraVideoRecorder?) {
         self.recorder = recorder
         self.recorder?.onStarted = { [weak self] in self?.onStarted?() }
-        self.recorder?.onFinished = { [weak self] url in
+        self.recorder?.onFinished = { [weak self] url, duration in
             let file = url.map { StoryDraftFile($0, owned: true) }
-            self?.onFinished?(file)
+            self?.onFinished?(file, duration)
         }
     }
 
@@ -26,7 +26,7 @@ final class StoryCameraVideoRecorder {
     }
 
     func record(maximumDuration: Double) {
-        guard let recorder else { onFinished?(nil); return }
+        guard let recorder else { onFinished?(nil, 0); return }
         recorder.record(maximumDuration: maximumDuration)
     }
 

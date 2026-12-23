@@ -19,7 +19,6 @@ typedef struct {
     CVPixelBufferRef pixelBuffer;
     const uint8_t *audioBytes;
     int32_t audioByteCount;
-    int32_t audioFormat;
     int32_t sampleCount;
     int32_t sampleRate;
     int32_t channels;
@@ -31,9 +30,6 @@ typedef struct {
     int32_t transferFunction;
     bool fullRange;
     bool hardwareAccelerated;
-    int32_t durationTimescale;
-    uint32_t durationFlags;
-    bool explicitDuration;
     void *budgetContext;
     uint32_t budgetSurface;
     MDOutputRelease releaseOutput;
@@ -56,11 +52,8 @@ MDMediaInfo MDDecoderGetInfo(const MDDecoder *decoder);
 int32_t MDDecoderRead(MDDecoder *decoder, MDDecodedFrame *frame);
 bool MDDecoderSeek(MDDecoder *decoder, int64_t value, int32_t timescale);
 void MDDecodedFrameRelease(MDDecodedFrame *frame);
-void MDDecodedFrameSetPixelBuffer(MDDecodedFrame *frame, CVPixelBufferRef buffer);
-bool MDDecodedFrameSetAudio(MDDecodedFrame *frame, CMBlockBufferRef block, CFMutableDataRef storage, size_t count);
 bool MDDecodedFrameHasAudio(const MDDecodedFrame *frame);
 CFDataRef MDDecodedFrameCopyAudio(const MDDecodedFrame *frame) CF_RETURNS_RETAINED;
-size_t MDDecodedFrameWriteAudio(const MDDecodedFrame *frame, IOSurfaceRef ring, size_t capacity);
 void MDDecoderClose(MDDecoder *decoder);
 
 #ifdef __cplusplus

@@ -192,8 +192,8 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         for size in [original.count, 240 * 1024, 256 * 1024, 4 * 1024 * 1024] {
             var data = original
             if size > original.count { data.append(Data(repeating: 32, count: size - original.count)) }
-            let output = try XCTUnwrap(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64)), "PDF size: \(size)")
-            let image = try XCTUnwrap(ImageDecodeResult(surface: output.0, pixels: output.1, metadata: output.2)?.image)
+            let output = try XCTUnwrap(ImageDecodeEngine.reply(data, options: ImageDecodeOptions(maxPixelSize: 64)), "PDF size: \(size)")
+            let image = try XCTUnwrap(ImageDecodeResult(output)?.image)
             XCTAssertEqual(image.width, 64); XCTAssertEqual(image.height, 64)
             XCTAssertEqual(Array((try XCTUnwrap(image.dataProvider?.data) as Data).prefix(4)), [0, 0, 0, 255])
         }
@@ -201,8 +201,8 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         let stored = stream(Data(repeating: 32, count: 256 * 1024))
         let flateImg = stream(try compressedPixels(count: 256 * 256 * 3), dictionary: "/Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode")
         let withStored = pagePDF(resources: "<< /Stored 5 0 R /XObject << /Im 6 0 R >> >>", content: Data("q 64 0 0 64 0 0 cm /Im Do Q".utf8), extra: [stored, flateImg])
-        let storedOut = try XCTUnwrap(ImageDecodeEngine.decode(withStored, options: ImageDecodeOptions(maxPixelSize: 64)))
-        XCTAssertEqual(Array((try XCTUnwrap(ImageDecodeResult(surface: storedOut.0, pixels: storedOut.1, metadata: storedOut.2)?.image?.dataProvider?.data) as Data).prefix(4)), [0, 0, 0, 255])
+        let storedOut = try XCTUnwrap(ImageDecodeEngine.reply(withStored, options: ImageDecodeOptions(maxPixelSize: 64)))
+        XCTAssertEqual(Array((try XCTUnwrap(ImageDecodeResult(storedOut)?.image?.dataProvider?.data) as Data).prefix(4)), [0, 0, 0, 255])
 
         let encodedJPEG = try makeEncodedImage("public.jpeg", width: 256, height: 256, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue, red: 0.8, green: 0.2, blue: 0.1)
         for dimension in [16, 256] {
@@ -211,7 +211,7 @@ final class ImageDecodePDFResourceTests: XCTestCase {
             let ws = ImageDecodeWorkingSet()
             try reserve(data, workingSet: ws)
             XCTAssertGreaterThanOrEqual(ws.bytes, 256 * 256 * 8)
-            XCTAssertNotNil(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64)))
+            XCTAssertNotNil(ImageDecodeEngine.reply(data, options: ImageDecodeOptions(maxPixelSize: 64)))
         }
 
         let vector = NSMutableData()
@@ -221,8 +221,8 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         context.textPosition = CGPoint(x: 4, y: 16)
         CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: "PDF text", attributes: [NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName("Helvetica" as CFString, 18, nil)])), context)
         context.endPDFPage(); context.closePDF()
-        let vecOut = try XCTUnwrap(ImageDecodeEngine.decode(vector as Data, options: ImageDecodeOptions(maxPixelSize: 128)))
-        let vecImg = try XCTUnwrap(ImageDecodeResult(surface: vecOut.0, pixels: vecOut.1, metadata: vecOut.2)?.image)
+        let vecOut = try XCTUnwrap(ImageDecodeEngine.reply(vector as Data, options: ImageDecodeOptions(maxPixelSize: 128)))
+        let vecImg = try XCTUnwrap(ImageDecodeResult(vecOut)?.image)
         let vecPixels = try XCTUnwrap(vecImg.dataProvider?.data) as Data
         XCTAssertEqual(vecImg.width, 120)
         XCTAssertTrue(stride(from: 3, to: vecPixels.count, by: 4).contains { vecPixels[$0] != 0 })
@@ -231,7 +231,7 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         XCTAssertLessThan(bomb.count, 256 * 1024)
         let bombDoc = try XCTUnwrap(CGPDFDocument(try XCTUnwrap(CGDataProvider(data: bomb as CFData))))
         XCTAssertEqual(bombDoc.page(at: 1)?.getBoxRect(.mediaBox), CGRect(x: 0, y: 0, width: 64, height: 64))
-        XCTAssertNil(ImageDecodeEngine.decode(bomb, options: ImageDecodeOptions(maxPixelSize: 64)))
+        XCTAssertNil(ImageDecodeEngine.reply(bomb, options: ImageDecodeOptions(maxPixelSize: 64)))
     }
 
     private func noise(_ count: Int, seed: UInt32) -> Data {
@@ -296,22 +296,22 @@ final class ImageDecodePDFResourceTests: XCTestCase {
             let data = storedStreams(filler + [marked])
             XCTAssertGreaterThan(data.count, 254 * 1024)
             XCTAssertNoThrow(try reserve(data), token)
-            XCTAssertNotNil(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64)), token)
+            XCTAssertNotNil(ImageDecodeEngine.reply(data, options: ImageDecodeOptions(maxPixelSize: 64)), token)
         }
         let packed = objectStreamPDF(pageStreams: filler)
         XCTAssertGreaterThan(packed.count, 254 * 1024)
         XCTAssertNoThrow(try reserve(packed))
-        XCTAssertNotNil(ImageDecodeEngine.decode(packed, options: ImageDecodeOptions(maxPixelSize: 64)))
+        XCTAssertNotNil(ImageDecodeEngine.reply(packed, options: ImageDecodeOptions(maxPixelSize: 64)))
         XCTAssertNoThrow(try reserve(storedStreams((0 ..< 6).map { stream(noise(60_000, seed: $0)) })))
     }
 
     func testObjectStreamBombsAreRejectedBeforeCoreGraphicsExpandsThem() throws {
         let page = Data("3 0 << /Type /Page /Parent 2 0 R /MediaBox [0 0 64 64] /Resources << >> >>".utf8)
         let small = objectStreamPDF(pageStreams: [], objectStream: prefixed(page, try compressedPixels(count: 1024)))
-        XCTAssertNotNil(ImageDecodeEngine.decode(small, options: ImageDecodeOptions(maxPixelSize: 64)))
+        XCTAssertNotNil(ImageDecodeEngine.reply(small, options: ImageDecodeOptions(maxPixelSize: 64)))
         var disguised = small
         disguised.replaceSubrange(try XCTUnwrap(small.range(of: Data("\nstream\n".utf8))), with: Data("stream(\n".utf8))
-        XCTAssertNil(ImageDecodeEngine.decode(disguised, options: ImageDecodeOptions(maxPixelSize: 64)))
+        XCTAssertNil(ImageDecodeEngine.reply(disguised, options: ImageDecodeOptions(maxPixelSize: 64)))
         let bomb = prefixed(page, try compressedPixels(count: 300 * 1024 * 1024))
         let documents = [
             objectStreamPDF(pageStreams: [], objectStream: bomb),
@@ -321,7 +321,7 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         ]
         for (index, data) in documents.enumerated() {
             let start = Date()
-            XCTAssertNil(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64)), "\(index)")
+            XCTAssertNil(ImageDecodeEngine.reply(data, options: ImageDecodeOptions(maxPixelSize: 64)), "\(index)")
             XCTAssertLessThan(Date().timeIntervalSince(start), 5, "\(index)")
         }
     }
@@ -334,9 +334,9 @@ final class ImageDecodePDFResourceTests: XCTestCase {
             objectStreamPDF(pageStreams: [], dictionary: "/Filter /FlateDecode /DP << /Predictor 1 /Colu#6dns 2000000000 >>")
         ]
         for (index, data) in documents.enumerated() {
-            XCTAssertNil(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64)), "\(index)")
+            XCTAssertNil(ImageDecodeEngine.reply(data, options: ImageDecodeOptions(maxPixelSize: 64)), "\(index)")
         }
-        XCTAssertNotNil(ImageDecodeEngine.decode(objectStreamPDF(pageStreams: [], dictionary: "/Filter /FlateDecode /DecodeParms << /Predictor 1 /Columns 5 >>"), options: ImageDecodeOptions(maxPixelSize: 64)))
+        XCTAssertNotNil(ImageDecodeEngine.reply(objectStreamPDF(pageStreams: [], dictionary: "/Filter /FlateDecode /DecodeParms << /Predictor 1 /Columns 5 >>"), options: ImageDecodeOptions(maxPixelSize: 64)))
     }
 
     func testNestedObjectStreamsCannotInflateTheSameTailRepeatedly() throws {
@@ -346,7 +346,7 @@ final class ImageDecodePDFResourceTests: XCTestCase {
             nested = Data(" endstream \(index) 0 obj<</W 1/Length 1/Filter/Fl>>stream\n".utf8) + Data([0x78, 0x01, 0, UInt8(nested.count & 255), UInt8(nested.count >> 8), UInt8(~nested.count & 255), UInt8((~nested.count >> 8) & 255)]) + nested
         }
         let start = Date()
-        XCTAssertNil(ImageDecodeEngine.decode(pagePDF(resources: "<< >>", content: nested + tail), options: ImageDecodeOptions(maxPixelSize: 64)))
+        XCTAssertNil(ImageDecodeEngine.reply(pagePDF(resources: "<< >>", content: nested + tail), options: ImageDecodeOptions(maxPixelSize: 64)))
         XCTAssertLessThan(Date().timeIntervalSince(start), 3)
     }
 
@@ -380,7 +380,7 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         for (label, data) in documents {
             let start = Date()
             XCTAssertThrowsError(try reserve(data), label)
-            XCTAssertNil(ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64)), label)
+            XCTAssertNil(ImageDecodeEngine.reply(data, options: ImageDecodeOptions(maxPixelSize: 64)), label)
             XCTAssertLessThan(Date().timeIntervalSince(start), 5, label)
         }
     }
@@ -395,8 +395,8 @@ final class ImageDecodePDFResourceTests: XCTestCase {
                 for byte in noise(3, seed: UInt32(seed)).enumerated() {
                     data[(Int(byte.element) * 977 + seed * 131 + byte.offset * 53) % data.count] ^= UInt8(truncatingIfNeeded: seed + 1)
                 }
-                _ = ImageDecodeEngine.decode(data, options: ImageDecodeOptions(maxPixelSize: 64))
-                _ = ImageDecodeEngine.decode(original.prefix(original.count * seed / 200), options: ImageDecodeOptions(maxPixelSize: 64))
+                _ = ImageDecodeEngine.reply(data, options: ImageDecodeOptions(maxPixelSize: 64))
+                _ = ImageDecodeEngine.reply(original.prefix(original.count * seed / 200), options: ImageDecodeOptions(maxPixelSize: 64))
             }
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 30)
@@ -404,7 +404,7 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         for unit in ["#41", " stream ", "\nstream ", "1 0 obj<</Filter/A>>stream\n", "1 0 obj<</W 1/Filter/Fl>>stream\n", "(", "["] {
             let repeated = String(repeating: unit, count: 3 * 1024 * 1024 / unit.utf8.count)
             let started = Date()
-            _ = ImageDecodeEngine.decode(pagePDF(resources: "<< >>", content: Data("1 0 obj<</A\(repeated)>>stream\n".utf8)), options: ImageDecodeOptions(maxPixelSize: 64))
+            _ = ImageDecodeEngine.reply(pagePDF(resources: "<< >>", content: Data("1 0 obj<</A\(repeated)>>stream\n".utf8)), options: ImageDecodeOptions(maxPixelSize: 64))
             XCTAssertLessThan(Date().timeIntervalSince(started), 5, unit)
         }
     }

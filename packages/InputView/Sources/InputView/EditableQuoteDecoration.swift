@@ -3,7 +3,7 @@ import PlatformServices
 import ColorPalette
 import Localization
 import LoomCore
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import LoomUI
 
 final class EditableQuoteDecoration {
@@ -22,7 +22,7 @@ final class EditableQuoteDecoration {
         view = Self.makeView(document: document, controls: false)
     }
 
-    func update(_ quotes: [Value], frame: CGRect, editor: PlatformHost, theme: InputViewTheme.Quote) {
+    func update(_ quotes: [Value], frame: CGRect, editor: LoomView, theme: InputViewTheme.Quote) {
         let scale = System.backingScale
         let themeChanged = currentTheme != theme || self.scale != scale
         view.performPresentationUpdate {
@@ -57,7 +57,7 @@ final class EditableQuoteDecoration {
                 if name == "toggleQuote", let id = values.first?.asInt { self?.toggle?(id) }
             }
             controls = overlay
-            editor.attachSlot(overlay, below: nil)
+            editor.addSubview(overlay)
         }
         overlay.performPresentationUpdate {
             if overlay.frame != editor.bounds { overlay.frame = editor.bounds }
@@ -85,7 +85,9 @@ final class EditableQuoteDecoration {
     private func appearance(_ theme: InputViewTheme.Quote, scale: CGFloat) -> LoomTheme {
         let foreground = theme.foreground
         let icons = ["quote": theme.icon, "expand": theme.expand, "collapse": theme.collapse]
-        let images = icons.mapValues { LoomImage($0.nsImage).precomposed(foreground.main.cgColor, scale: scale) }
+        let images = icons.compactMapValues { icon in
+            Platform.current.textStyles.native(icon).map { LoomImage($0 as! CGImage, size: icon.size).precomposed(foreground.main.cgColor, scale: scale) }
+        }
         iconSizes = .record(LoomRecord(images.mapValues { image in
             let size = image.backingSize
             return .record(["w": .double(Double(size.width)), "h": .double(Double(size.height))])

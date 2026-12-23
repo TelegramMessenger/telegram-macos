@@ -1,3 +1,4 @@
+import Colors
 import AppKit
 import XCTest
 @testable import RichTextEditorViews
@@ -45,7 +46,7 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         let capAttrs = captioned.caption.attributedString.attributes(at: 0, effectiveRange: nil)
         XCTAssertEqual((capAttrs[.paragraphStyle] as? NSParagraphStyle)?.alignment, .left)
         XCTAssertEqual((capAttrs[.font] as? NSFont)?.pointSize ?? 0, 12, accuracy: 0.5)
-        XCTAssertEqual(capAttrs[.foregroundColor] as? NSColor, EditorAppearance.default.secondaryForeground)
+        XCTAssertEqual(PlatformColor.attribute(capAttrs[.foregroundColor]), EditorAppearance.default.secondaryForeground)
 
         let emptyBox = MediaBlockBox(media: MediaBlock(id: BlockID("m"), kind: .file, mediaID: "x"), mapper: AttributedStringMapper(), width: 300)
         XCTAssertEqual(emptyBox.nodeSize, 5)

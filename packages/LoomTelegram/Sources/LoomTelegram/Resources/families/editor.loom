@@ -107,3 +107,33 @@ component CanvasInk(path, ink, width, height, stroke = 0, heads = "", cap = "rou
         }
     }.frame(width: width, height: height)
 }
+component CanvasEraser(width, height, path = "", stroke = 0, ink = "") {
+    if path == "" {
+        Rect().frame(width: width, height: height).background("#000000").blend("destinationOut")
+    } else {
+        Path(path).contentMode("original").border(ink == "" ? "#000000" : ink, width: stroke).lineCap("round").lineJoin("round").frame(width: width, height: height).blend(ink == "" ? "destinationOut" : "copy")
+    }
+}
+component CanvasFill(ink, width, height) {
+    Rect().frame(width: width, height: height).background(ink)
+}
+component CanvasNeon(path, look, stroke, width, height) {
+    Image(look.image).contentMode("stretch").frame(width: width, height: height)
+    CanvasInk(path: path, ink: mix(look.core, look.glow, 0.25), width: width, height: height, stroke: stroke + look.rim)
+    CanvasInk(path: path, ink: look.core, width: width, height: height, stroke: stroke)
+}
+component CanvasGlow(path, look, stroke, width, height) {
+    Path(path).contentMode("original").border(look.core, width: stroke * 2 + look.rim / 2).lineCap("round").lineJoin("round").frame(width: width, height: height).offset(x: -look.away)
+        .shadow(color: look.glow, radius: look.radius, x: look.away, y: 0, opacity: 0.87)
+}
+component CanvasBrush(image, side, x, y) {
+    Image(image).contentMode("stretch").frame(width: side, height: side).scale(x: 1, y: -1).rotation(-31.512678732195277)
+        .offset(x: x - side / 2, y: y - side / 2)
+}
+component CanvasReveal(image, width, height, path = "", stroke = 0) {
+    if path == "" {
+        Image(image).contentMode("stretch").frame(width: width, height: height)
+    } else {
+        Image(image).contentMode("stretch").frame(width: width, height: height).mask(path: path, stroke: stroke, cap: "round", join: "round")
+    }
+}

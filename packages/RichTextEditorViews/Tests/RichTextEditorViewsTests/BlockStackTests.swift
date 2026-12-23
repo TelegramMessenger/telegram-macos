@@ -1,5 +1,5 @@
+import Foundation
 import XCTest
-import AppKit
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -55,15 +55,10 @@ final class BlockStackTests: AppKitTestCase {
     }
 
     func test_fullBleedMarginsContentHeightAndPlaceholders() throws {
-        let v = DocumentCanvasSession()
-        v.setModelBlocks([
-            .core(para("a", "Hi")),
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")])),
-            .core(.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 100), ColumnSpec(width: 100)],
-                rows: [Row(id: BlockID("r0"), isHeader: true, cells: [cell("a", "Name"), cell("b", "Role")]),
-                       Row(id: BlockID("r1"), cells: [cell("c", "Ada"), cell("d", "Eng")])]))),
-        ], width: 390)
-        v.frame = CGRect(x: 0, y: 0, width: 390, height: 600); v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([
+            .core(para("a", "Hi")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")])),
+            .core(.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 100), ColumnSpec(width: 100)], rows: [Row(id: BlockID("r0"), isHeader: true, cells: [cell("a", "Name"), cell("b", "Role")]), Row(id: BlockID("r1"), cells: [cell("c", "Ada"), cell("d", "Eng")])])))
+        ], width: 390, height: 600)
         XCTAssertEqual((v.boxes[0] as! BlockBox).textOrigin.x, CanvasMetrics.pageMargin, accuracy: 0.5)
         let img = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
         XCTAssertTrue(img.mediaBleeds)
@@ -79,7 +74,7 @@ final class BlockStackTests: AppKitTestCase {
         var reported: CGFloat = -1
         vh.onContentSizeChange = { reported = vh.documentHeight }
         vh.setCaret(global: vh.boxes[0].textStart + 5)
-        pressReturn(vh, shift: false, in: try XCTUnwrap(vh.window))
+        pressReturn(vh, shift: false, in: try XCTUnwrap(vh.view.window))
         vh.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(reported, 0)
         XCTAssertEqual(reported, vh.documentHeight, accuracy: 0.5)
@@ -96,14 +91,10 @@ final class BlockStackTests: AppKitTestCase {
         XCTAssertGreaterThan(laidOut, vGap.boxes.reduce(0) { $0 + $1.height })
         XCTAssertEqual(vGap.documentHeight, laidOut, accuracy: 0.5)
 
-        let vPh = DocumentCanvasSession()
-        vPh.setModelBlocks([
-            .media(MediaBlock(id: BlockID("image"), kind: .image, mediaID: "fixture")),
-            .core(para("h", "", style: .heading1)),
-            .core(para("blank", "")),
-            .core(para("tail", "Mock text")),
-        ], width: 390)
-        vPh.frame = CGRect(x: 0, y: 0, width: 390, height: 600); vPh.layoutSubtreeIfNeeded()
+        let vPh = makeCanvas([
+            .media(MediaBlock(id: BlockID("image"), kind: .image, mediaID: "fixture")), .core(para("h", "", style: .heading1)), .core(para("blank", "")),
+            .core(para("tail", "Mock text"))
+        ], width: 390, height: 600)
         vPh.setCaret(global: vPh.boxes[1].textStart)
         XCTAssertEqual(vPh.placeholderDraws().map(\.text), ["Add caption…"])
         vPh.setCaret(global: vPh.boxes[2].textStart)
@@ -130,11 +121,11 @@ final class BlockStackTests: AppKitTestCase {
             default: return para("p\(i)", "Paragraph \(i) quick brown fox jumps over the lazy dog.")
             }
         }
-        let editor = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 320, height: 240))
+        let viewport = CGRect(x: 0, y: 0, width: 320, height: 240)
+        let editor = RichTextEditorView(frame: viewport)
         editor.document = Document(blocks: blocks)
         editor.layoutSubtreeIfNeeded()
         let canvas = editor.canvas
-        let viewport = NSRect(x: 0, y: 0, width: 320, height: 240)
         let visible = canvas.root.visibleRange(in: viewport)
         XCTAssertTrue(visible.count > 0 && visible.count < canvas.boxes.count)
         for i in canvas.boxes.indices {

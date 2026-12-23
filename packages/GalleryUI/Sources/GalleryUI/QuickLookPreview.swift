@@ -42,7 +42,7 @@ public final class QuickLookPreview {
             } else {
                 QuickLookPreview.refuseInLockdown(context: context, file: file)
             }
-        } else if let file = media as? TelegramMediaFile, needsPreviewWarning(file), GalleryHooks.shared.documentPreviewFormat(((file.fileName ?? "") as NSString).pathExtension, file.mimeType) == nil {
+        } else if let file = media as? TelegramMediaFile, needsPreviewWarning(file), GalleryHooks.shared.documentPreviewFormat((file.fileName ?? "").pathWithSingleSlashes.pathExtension, file.mimeType) == nil {
             LoomAppUI.ask(L.chat.fileQuickLookMalf, for: context.window) { [weak self] answer in
                 guard answer.ok else { return }
                 self?.present(context: context, with: media, stableId: stableId, delegate)
@@ -195,6 +195,11 @@ public final class QuickLookPreview {
         if let generatedPreview { try? FileManager.default.removeItem(at: generatedPreview) }
         disposable.dispose()
         previewLease.swap(nil)?.release()
+    }
+
+    public func hide() {
+        close()
+        Platform.current.filePreviews?.hide()
     }
 
     private func close() {

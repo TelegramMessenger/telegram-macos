@@ -51,8 +51,11 @@ extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
 extension ChatController: @retroactive SettingsChatController {}
 
 func mapAppearanceInAppLink(_ link: inAppLink) -> AppearanceInAppLink {
-    if case let .wallpaper(_, _, .slug(slug, settings)) = link { return .wallpaperSlug(slug, settings) }
-    return .other
+    guard case let .wallpaper(_, _, preview) = link else { return .other }
+    switch preview {
+    case let .slug(slug, settings): return .wallpaperSlug(slug, settings)
+    case let .gradient(_, colors, settings): return .wallpaperGradient(colors, rotation: settings.rotation)
+    }
 }
 
 final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPicker {
@@ -114,6 +117,14 @@ func installSettingsUIHooks() {
     hooks.makeThemeChatPreview = { context, editing in
         let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, isLogInteraction: false, disableSelectAbility: true)
         return ChatLoomAppearancePreview(interaction: interaction, layout: editing ? .editor : .theme)
+    }
+    hooks.makeRevealEffect = { host, point, cellSize in
+        guard let view = (host as? LoomHost)?.appKitView else { return nil }
+        let effect = RadialDustView(panel: view, host: view, originView: view, origin: point, cellSize: cellSize)
+        return (effect.snapshot, { [weak view] cover in
+            cover.autoresizingMask = [.width, .height]
+            view?.addSubview(cover)
+        }, { effect.start(backdrop: $0, firstFrame: $1, completion: $2) }, effect.cancel)
     }
     hooks.makeStatusOverlayEffect = { context, name, width, height in
         let parts = name.split(separator: ":"), size = NSSize(width: width, height: height)

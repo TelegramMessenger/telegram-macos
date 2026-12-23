@@ -193,12 +193,15 @@ test "inline thumbnail viewport anchors match the artwork and preserve row actio
 }
 
 test "Composer suggestions fit above the field and emoji stops at 120 points" {
-    handle("update", args: [[], "mentions", -1, false])
-    handle("fitPopup", args: [225, 225, 175, 215, 80, nil, false, true, 300, 120])
-    expect(popupHeight == 95 && popupY == 70 && popupResizeDuration == 0.5)
-    handle("update", args: [[], "emoji", -1, false])
-    handle("fitPopup", args: [600, 600, 460, 500, 40, nil, false, true, 300, 95])
-    expect(popupHeight == 120 && popupY == 330 && popupResizeDuration == 0)
+    set(width: 300)
+    handle("place", args: [[0, 0, 400, 225], [50, 175, 300, 80], nil, nil, true, 0, "spring"])
+    expect(stage == [50, 0, 300, 225] && !element("suggestions-surface").exists)
+    handle("update", args: [[["id": "p0", "kind": "peer", "title": "Friend", "hashtag": "tag"], ["id": "p1", "kind": "peer", "title": "Friend", "hashtag": "tag"], ["id": "p2", "kind": "peer", "title": "Friend", "hashtag": "tag"]], "mentions", -1, false])
+    expectEvent("resized", args: [300, 95])
+    expect(element("suggestions-surface").frame.height == 95 && element("suggestions-surface").frame.y == 70 && element("suggestions-surface").frame.width == 300)
+    handle("place", args: [[0, 0, 400, 600], [50, 460, 300, 40], nil, nil, true, 0.4, "spring"])
+    handle("update", args: [[["id": "h0", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h1", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h2", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h3", "kind": "hashtag", "title": "Friend", "hashtag": "tag"]], "emoji", -1, false])
+    expect(element("suggestions-surface").frame.height == 120 && element("suggestions-surface").frame.y == 330)
 }
 
 test "Search suggestions fit below the search bar and use the same viewport" {
@@ -207,8 +210,9 @@ test "Search suggestions fit below the search bar and use the same viewport" {
         ["id": "first", "kind": "message", "height": 42, "title": "First match", "detail": "Line one\nline two"],
         ["id": "second", "kind": "message", "height": 42, "title": "Second match", "detail": "Plain"]
     ], "searchMessages", -1, false])
-    handle("fitPopup", args: [180, 180, 84, 114, 30, nil, true, false, 84, 84])
-    expect(popupHeight == 56 && popupY == 124 && popupResizeDuration == 0)
+    handle("place", args: [[80, 20, 424, 180], [92, 104, 300, 30], nil, 12, false, 0, "spring"])
+    expect(stage == [92, 20, 400, 180])
+    expect(element("suggestions-surface").frame.height == 56 && element("suggestions-surface").frame.y == 124)
     expect(element("suggestions-surface").frame == element("suggestions-scroll").frame)
     expect(rows[0].detail == "Line one line two" && rows[0].selectedDetail == "Line one\nline two" && rows[1].detail == "Plain")
     handle("navKey", args: ["down"])
@@ -258,11 +262,26 @@ test "A longer replacement search still reveals the same first match" {
 }
 
 test "An explicit height preserves the Stories popup cap" {
-    handle("update", args: [[], "mentions", -1, false])
-    handle("fitPopup", args: [520, 520, 410, 450, 40, 150, false, true, 200, 0])
-    expect(popupHeight == 150 && popupY == 250)
-    handle("fitPopup", args: [520, 520, 410, 450, 40, 150, false, true, 46, 150])
-    expect(popupHeight == 46 && popupY == 354)
+    handle("place", args: [[0, 0, 400, 520], [0, 410, 400, 40], 150, nil, true, 0, "spring"])
+    handle("update", args: [[["id": "h0", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h1", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h2", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h3", "kind": "hashtag", "title": "Friend", "hashtag": "tag"]], "hashtags", -1, false])
+    expect(element("suggestions-surface").frame.height == 150 && element("suggestions-surface").frame.y == 250)
+    handle("update", args: [[["id": "t0", "kind": "hashtag", "hashtag": "tag"]], "hashtags", -1, false])
+    expect(element("suggestions-surface").frame.height == 40 && element("suggestions-surface").frame.y == 360)
+}
+
+test "A dismissed popup reports once it has left, unless new suggestions arrive first" {
+    handle("place", args: [[0, 0, 400, 520], [0, 410, 400, 40], nil, nil, true, 0.4, "spring"])
+    handle("update", args: [[["id": "t", "kind": "hashtag", "hashtag": "tag"]], "hashtags", -1, false])
+    handle("leave")
+    expect(!element("suggestions-surface").exists)
+    advance(200)
+    handle("update", args: [[["id": "t", "kind": "hashtag", "hashtag": "tag"]], "hashtags", -1, false])
+    advance(1000)
+    expect(element("suggestions-surface").exists)
+    expectEvent("left", count: 0)
+    handle("leave")
+    advance(500)
+    expectEvent("left", count: 1)
 }
 
 test "Inline audio stays distinct from sending the suggestion" {

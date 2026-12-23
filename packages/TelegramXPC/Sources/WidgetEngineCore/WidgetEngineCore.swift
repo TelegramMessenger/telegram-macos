@@ -17,7 +17,6 @@ package final class WidgetEngineCore<Engine: WidgetEngineRunner> {
     private let requiredBackend: String?
     private let lock = NSLock()
     private var running: (engine: Engine, backend: String)?
-    private var priorityHold: (() -> Void)?
     private var closed = false
 
     package init(sandboxed: Bool, requiredBackend: String?) {
@@ -29,12 +28,6 @@ package final class WidgetEngineCore<Engine: WidgetEngineRunner> {
         lock.lock()
         defer { lock.unlock() }
         return running?.engine
-    }
-
-    package var holdsPriority: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return priorityHold != nil
     }
 
     package func open<Backend: RawRepresentable>(features: String, backend: String, make: (Set<String>, Backend) -> Engine) -> String? where Backend.RawValue == String {
@@ -62,22 +55,6 @@ package final class WidgetEngineCore<Engine: WidgetEngineRunner> {
         return call.isAdmitted ? current : nil
     }
 
-    package func holdPriority(_ release: @escaping () -> Void) {
-        lock.lock()
-        let previous = closed ? release : priorityHold
-        if !closed { priorityHold = release }
-        lock.unlock()
-        previous?()
-    }
-
-    package func releasePriority() {
-        lock.lock()
-        let hold = priorityHold
-        priorityHold = nil
-        lock.unlock()
-        hold?()
-    }
-
     package func close() {
         lock.lock()
         closed = true
@@ -85,6 +62,5 @@ package final class WidgetEngineCore<Engine: WidgetEngineRunner> {
         running = nil
         lock.unlock()
         engine?.close()
-        releasePriority()
     }
 }

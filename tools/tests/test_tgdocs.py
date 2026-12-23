@@ -361,7 +361,7 @@ class TgdocsMcpServerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             for name, script in (("python3", "exit 49"), ("python", 'exec "%s" "$@"' % Path(sys.executable).as_posix())):
                 launcher = Path(folder, name)
-                launcher.write_text("#!/bin/sh\n" + script + "\n", encoding="utf-8", newline="\n")
+                launcher.write_bytes(("#!/bin/sh\n" + script + "\n").encode("utf-8"))
                 launcher.chmod(0o755)
             env = dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"])
             replies = self.session({"jsonrpc": "2.0", "id": 1, "method": "ping"}, env=env)
@@ -490,6 +490,30 @@ class TgdocsPageTests(unittest.TestCase):
                 body = "a" * (tgdocs_core.PAGE_BYTES - 2) + "\n" * (blanks + 1) + "next"
                 pages = tgdocs_core.markdown_sections(body, "doc", "test.md", "guide", 1)
                 self.assertEqual([(p["line"], p["text"]) for p in pages[1:]], [(blanks + 2, "next")])
+
+    def test_show_preserves_tildes_in_document_names(self):
+        from unittest.mock import patch
+
+        sections = tgdocs_core.markdown_sections("# Setup\n\n## Install\n\nExample", "setup~windows",
+                                                 "docs/setup~windows.md", "guide", 1)
+        for name in ("notes", "notes~2"):
+            body = "x" * (tgdocs_core.PAGE_BYTES + 1) if name == "notes~2" else "short"
+            sections.extend(tgdocs_core.markdown_sections(body, name, name + ".md", "guide", 1))
+        postings, lengths = tgdocs_core.build_postings(sections)
+        index = tgdocs_core.Index({"sections": [tgdocs_core.pack_section(s) for s in sections],
+                                   "postings": postings, "lengths": lengths})
+        with patch.object(tgdocs_core, "load_index", return_value=index), patch.object(tgdocs_core, "emit_json") as emit:
+            for args, expected, following in [
+                (["docs/setup~windows.md:3"], "setup~windows/install", None),
+                (["notes"], "notes", None),
+                (["notes~2"], "notes~2", "notes~2~2"),
+                (["notes~2", "2"], "notes~2~2", None),
+                (["notes~2~2"], "notes~2~2", None),
+            ]:
+                with self.subTest(args=args):
+                    self.assertEqual(tgdocs_core.command_show(args, True), 0)
+                    result = emit.call_args.args[0]
+                    self.assertEqual((result["id"], result["next"]), (expected, following))
 
     def test_page_start_lines_remember_consumed_positions(self):
         prefix = "a" * 80

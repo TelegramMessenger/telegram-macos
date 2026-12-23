@@ -76,11 +76,11 @@ public protocol QuickPreviewSource {
     func previewTarget(atWindowPoint point: NSPoint) -> QuickPreviewTarget?
 }
 
-public func startModalPreviewHandle(_ global: QuickPreviewSource, window: Window, context: any AccountContextProtocol) {
+public func startModalPreviewHandle(_ global: QuickPreviewSource, window: PlatformWindow, context: any AccountContextProtocol) {
     _ = StickerPreviewHooks.shared.presentStickerPreview(global, window, context, nil, true)
 }
 
 @discardableResult
-public func startModalPreviewHandle(_ source: QuickPreviewSource, window: Window, context: any AccountContextProtocol, initial: QuickPreviewMedia, anchor: QuickPreviewAnchor?, tracksPress: Bool = true) -> Bool {
+public func startModalPreviewHandle(_ source: QuickPreviewSource, window: PlatformWindow, context: any AccountContextProtocol, initial: QuickPreviewMedia, anchor: QuickPreviewAnchor?, tracksPress: Bool = true) -> Bool {
     StickerPreviewHooks.shared.presentStickerPreview(source, window, context, (initial, anchor), tracksPress)
 }

@@ -1,8 +1,30 @@
 import AppKit
+import PlatformServices
 import XCTest
 @testable import PlatformMac
 
 final class MacImageEncodingTests: XCTestCase {
+    func testBoxBlurExtendsTheEdgesAndPreservesAlpha() throws {
+        guard #available(macOS 10.15, *) else { return }
+        let bytes = Data([0, 0, 0, 255, 30, 30, 30, 255, 90, 90, 90, 255])
+        let provider = try XCTUnwrap(CGDataProvider(data: bytes as CFData))
+        let backend = MacPlatform()
+        let cases: [(UInt32, Int, [UInt8])] = [(3, 1, [10, 40, 70]), (3, 3, [27, 40, 53]), (9, 3, [43, 43, 43]),
+                                               (15, 1, [38, 44, 50]), (71, 3, [45, 45, 45])]
+        for info in [CGImageAlphaInfo.premultipliedLast.rawValue, CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue] {
+            let image = try XCTUnwrap(CGImage(width: 3, height: 1, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 12,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: info),
+                                              provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+            for (size, iterations, expected) in cases {
+                let blurred = try XCTUnwrap(backend.boxBlurredImage(image, boxSize: size, iterations: iterations))
+                let pixels = try XCTUnwrap(blurred.dataProvider?.data as Data?)
+                XCTAssertEqual(Array(pixels.prefix(12)), expected.flatMap { [$0, $0, $0, 255] })
+            }
+            XCTAssertNil(backend.boxBlurredImage(image, boxSize: 2, iterations: 1))
+            XCTAssertNil(backend.boxBlurredImage(image, boxSize: 3, iterations: -1))
+        }
+    }
+
     func testTheInstalledCompressorIsAskedFirstAndImageIOEncodesTheRest() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
@@ -20,7 +42,37 @@ final class MacImageEncodingTests: XCTestCase {
         let decoded = try XCTUnwrap(NSBitmapImageRep(data: encoded))
         XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [8, 4])
         XCTAssertNil(services.jpegData(NSObject(), quality: 1))
+        let preview = try XCTUnwrap(services.jpegThumbnail(image, maximumPixelSize: 4, quality: 0.75))
+        let small = try XCTUnwrap(NSBitmapImageRep(data: preview))
+        XCTAssertEqual([small.pixelsWide, small.pixelsHigh], [4, 2])
+        XCTAssertNil(services.jpegThumbnail(image, maximumPixelSize: 0, quality: 0.1))
+        XCTAssertNil(services.jpegThumbnail(NSObject(), maximumPixelSize: 4, quality: 0.1))
         XCTAssertEqual(asked, [75, 20])
+    }
+
+    func testPngDataEncodesCGImageAndRejectsOtherObjects() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
+        let encoded = try XCTUnwrap(services.pngData(image))
+        XCTAssertEqual(Array(encoded.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+        let decoded = try XCTUnwrap(NSBitmapImageRep(data: encoded))
+        XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [8, 4])
+        XCTAssertNil(services.pngData(NSObject()))
+        XCTAssertNil(Platform.headless().pngData(image))
+    }
+
+    func testImageDataEncodesRequestedTypesAndRejectsOtherObjects() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
+        let png = try XCTUnwrap(services.imageData(image, typeIdentifier: "public.png"))
+        XCTAssertEqual(Array(png.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+        let pngRep = try XCTUnwrap(NSBitmapImageRep(data: png))
+        XCTAssertEqual([pngRep.pixelsWide, pngRep.pixelsHigh], [8, 4])
+        let tiff = try XCTUnwrap(services.imageData(image, typeIdentifier: "public.tiff"))
+        let tiffRep = try XCTUnwrap(NSBitmapImageRep(data: tiff))
+        XCTAssertEqual([tiffRep.pixelsWide, tiffRep.pixelsHigh], [8, 4])
+        XCTAssertNil(services.imageData(NSObject(), typeIdentifier: "public.png"))
+        XCTAssertNil(Platform.headless().imageData(image, typeIdentifier: "public.png"))
     }
 
     @MainActor
@@ -52,4 +104,22 @@ final class MacImageEncodingTests: XCTestCase {
         XCTAssertNil(tile.superlayer)
         XCTAssertEqual(target.sublayers?.count, 1)
     }
+    func testWallpaperJPEGKeepsItsDisplayP3ProfileWithoutUsingTheFastCompressor() throws {
+        let p3 = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+                                               space: p3, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 1, green: 0.1, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 4))
+        let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
+        let oldCompressor = MacPlatform.compressJPEG
+        defer { MacPlatform.compressJPEG = oldCompressor }
+        MacPlatform.compressJPEG = { _, _ in XCTFail("Wallpaper was sent through the profile-discarding compressor"); return nil }
+        let bitmap = try XCTUnwrap(services.image(image))
+        let data = try XCTUnwrap(services.jpegData(bitmap.storage.identity, quality: 0.7, preservingColorProfile: true))
+        let decoded = try XCTUnwrap(NSBitmapImageRep(data: data)?.cgImage)
+        XCTAssertEqual([decoded.width, decoded.height], [8, 4])
+        XCTAssertNotNil(data.range(of: Data("ICC_PROFILE\0".utf8)))
+        XCTAssertEqual(decoded.colorSpace?.name, p3.name)
+    }
+
 }

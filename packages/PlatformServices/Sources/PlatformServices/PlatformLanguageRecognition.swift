@@ -11,13 +11,5 @@ public protocol PlatformLanguageRecognition: AnyObject {
 }
 
 public extension PlatformServicing {
-    var languageRecognition: PlatformLanguageRecognition { HeadlessLanguageRecognition.shared }
-}
-
-private final class HeadlessLanguageRecognition: PlatformLanguageRecognition {
-    static let shared = HeadlessLanguageRecognition()
-    let languages: [PlatformLanguage] = []
-
-    func sentences(in text: String) -> [String] { [text] }
-    func hypotheses(for text: String, maximum: Int) -> [PlatformLanguage: Double] { [:] }
+    var languageRecognition: PlatformLanguageRecognition { PortableLanguageRecognition.shared }
 }

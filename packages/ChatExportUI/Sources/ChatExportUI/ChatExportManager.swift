@@ -1005,48 +1005,43 @@ final class ChatExportRun {
         func prefixed(_ src: String?) -> String? {
             return src.map { prefix + $0 }
         }
+        func path(_ src: String?) -> String {
+            return prefixed(src) ?? "(File not included. Change data exporting settings to download.)"
+        }
         switch render {
         case let .photo(src, width, height):
-            guard let path = prefixed(src) else { return [:] }
-            var d: [String: Any] = ["photo": path]
+            var d: [String: Any] = ["photo": path(src)]
             if let width = width { d["width"] = width }
             if let height = height { d["height"] = height }
             return d
         case let .video(thumb, src, duration, width, height):
-            guard let path = prefixed(src) else { return [:] }
-            var d: [String: Any] = ["file": path, "media_type": "video_file"]
+            var d: [String: Any] = ["file": path(src), "media_type": "video_file"]
             if let t = prefixed(thumb) { d["thumbnail"] = t }
             if let duration = duration { d["duration"] = duration }
             if let width = width { d["width"] = width }
             if let height = height { d["height"] = height }
             return d
         case let .gif(thumb, src):
-            guard let path = prefixed(src) else { return [:] }
-            var d: [String: Any] = ["file": path, "media_type": "animation"]
+            var d: [String: Any] = ["file": path(src), "media_type": "animation"]
             if let t = prefixed(thumb) { d["thumbnail"] = t }
             return d
         case let .roundVideo(thumb, src, duration):
-            guard let path = prefixed(src) else { return [:] }
-            var d: [String: Any] = ["file": path, "media_type": "video_message"]
+            var d: [String: Any] = ["file": path(src), "media_type": "video_message"]
             if let t = prefixed(thumb) { d["thumbnail"] = t }
             if let duration = duration { d["duration"] = duration }
             return d
         case let .sticker(src, _, width, height, emoji):
-            guard let path = prefixed(src) else { return [:] }
-            var d: [String: Any] = ["file": path, "media_type": "sticker"]
+            var d: [String: Any] = ["file": path(src), "media_type": "sticker"]
             if let emoji = emoji { d["sticker_emoji"] = emoji }
             if let width = width { d["width"] = width }
             if let height = height { d["height"] = height }
             return d
         case let .voice(src, status):
-            guard let path = prefixed(src) else { return [:] }
-            return ["file": path, "media_type": "voice_message", "status": status]
+            return ["file": path(src), "media_type": "voice_message", "status": status]
         case let .audio(src, title, status):
-            guard let path = prefixed(src) else { return [:] }
-            return ["file": path, "media_type": "audio_file", "title": title, "status": status]
+            return ["file": path(src), "media_type": "audio_file", "title": title, "status": status]
         case let .file(src, thumb, title, status):
-            guard let path = prefixed(src) else { return [:] }
-            var d: [String: Any] = ["file": path, "file_name": title, "status": status]
+            var d: [String: Any] = ["file": path(src), "file_name": title, "status": status]
             if let t = prefixed(thumb) { d["thumbnail"] = t }
             return d
         case let .contact(name, phone):

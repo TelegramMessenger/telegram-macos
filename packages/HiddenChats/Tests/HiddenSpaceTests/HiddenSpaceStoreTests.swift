@@ -1,3 +1,6 @@
+#if os(Windows)
+import WinSDK
+#endif
 import XCTest
 @testable import HiddenSpace
 
@@ -41,8 +44,10 @@ final class HiddenSpaceStoreTests: XCTestCase {
         XCTAssertEqual(try entries().count, HiddenSpaceHeader.slotCount + 2)
         try store.prepare()
         XCTAssertEqual(try headerBytes(), header)
+        #if !os(Windows)
         let permissions = try FileManager.default.attributesOfItem(atPath: self.root.appendingPathComponent("header").path)[.posixPermissions] as? NSNumber
         XCTAssertEqual(permissions?.intValue, 0o600)
+        #endif
         #if canImport(Darwin)
         let excluded = try self.root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
         XCTAssertEqual(excluded, true)
@@ -53,13 +58,19 @@ final class HiddenSpaceStoreTests: XCTestCase {
         _ = try makeStore()
         let headerPath = self.root.appendingPathComponent("header").path
         let original = try headerBytes()
+        let store = HiddenSpaceStore(directory: self.root, parameters: fastParameters)
+        #if os(Windows)
+        let holder = try self.hold(headerPath, sharing: 0)
+        XCTAssertThrowsError(try store.prepare())
+        CloseHandle(holder)
+        #else
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: headerPath)
         defer {
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: headerPath)
         }
-        let store = HiddenSpaceStore(directory: self.root, parameters: fastParameters)
         XCTAssertThrowsError(try store.prepare())
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: headerPath)
+        #endif
         XCTAssertEqual(try headerBytes(), original)
     }
 
@@ -198,6 +209,66 @@ final class HiddenSpaceStoreTests: XCTestCase {
         XCTAssertEqual(indices.count, phrases.count)
         XCTAssertEqual(Set(indices).count, phrases.count)
     }
+
+    func testAPhraseAlwaysOpensWhileTheHeaderIsRewritten() throws {
+        let store = try makeStore()
+        let index = try store.create(phrase: "blue cat jumps", avoiding: []).slot.index
+        try store.adoptUniformSlots()
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var finished = false
+        var failures: [Error] = []
+        for _ in 0 ..< 2 {
+            DispatchQueue.global().async(group: group) {
+                let writer = HiddenSpaceStore(directory: self.root, parameters: fastParameters)
+                while !lock.withLock({ finished }) {
+                    do {
+                        try writer.refreshSlotFiles()
+                    } catch {
+                        lock.withLock { failures.append(error) }
+                    }
+                }
+            }
+        }
+        let opened = (0 ..< 300).map { _ in store.unlock(phrase: "blue cat jumps")?.index }
+        lock.withLock { finished = true }
+        group.wait()
+        XCTAssertEqual(opened.filter { $0 != index }.count, 0)
+        XCTAssertTrue(failures.isEmpty, "\(failures)")
+        XCTAssertFalse(try entries().contains { $0.hasPrefix(".") })
+    }
+
+    #if os(Windows)
+    private func hold(_ path: String, sharing: Int32) throws -> HANDLE {
+        let handle = CreateFileW(Array(path.utf16) + [0], GENERIC_READ, DWORD(sharing), nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        return try XCTUnwrap(handle == INVALID_HANDLE_VALUE ? nil : handle)
+    }
+
+    func testWritingWaitsForAnotherReaderOfTheHeader() throws {
+        let store = try makeStore()
+        let holder = try self.hold(self.root.appendingPathComponent("header").path, sharing: FILE_SHARE_READ)
+        let released = DispatchSemaphore(value: 0)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+            released.signal()
+            CloseHandle(holder)
+        }
+        let slot = try store.create(phrase: "blue cat jumps", avoiding: []).slot
+        XCTAssertEqual(released.wait(timeout: .now()), .success)
+        XCTAssertEqual(store.unlock(phrase: "blue cat jumps")?.index, slot.index)
+    }
+
+    func testAFileThatStaysLockedIsLeftAsItWas() throws {
+        let store = try makeStore()
+        let original = try headerBytes()
+        let holder = try self.hold(self.root.appendingPathComponent("header").path, sharing: FILE_SHARE_READ)
+        XCTAssertThrowsError(try store.create(phrase: "blue cat jumps", avoiding: [])) { error in
+            XCTAssertEqual(error as? HiddenSpaceError, .headerUnavailable)
+        }
+        CloseHandle(holder)
+        XCTAssertEqual(try headerBytes(), original)
+        XCTAssertFalse(try entries().contains { $0.hasPrefix(".") })
+    }
+    #endif
 
     func testRemoveShredsTheSlotAndKeepsTheOthers() throws {
         let store = try makeStore()

@@ -100,7 +100,7 @@ public final class ChatLoomAppearancePreview {
         private let preview: ChatLoomAppearancePreview
         private let owner: ChatLoomDrawnRows
         private let loom: LoomView
-        private var leases: [NSObject] = []
+        private var leases: [DrawnRowLease] = []
         private var rows: [HostedRowItem] = []
         private var renderedRevision: Int?
         private var renderedSize: CGSize?
@@ -221,7 +221,7 @@ public final class ChatLoomAppearancePreview {
             let values = prepared.enumerated().map { index, row -> Value in
                 let item = self.rows[index]
                 defer { rowY += item.height }
-                let lease = NSObject()
+                let lease = DrawnRowLease()
                 leases.append(lease)
                 if let notice = item as? ChatLoomHistoryServiceItem,
                    let service = ChatLoomDrawnService.service(notice, width: size.width) {
@@ -320,7 +320,7 @@ public final class ChatLoomAppearancePreview {
             sampleMenu.set(sources.start(next: { [weak self, weak window] items, topWindow, sideWindow in
                 guard let self, let window, self.loom.window === window else { return }
                 LoomMenuHost.present(items, event: event, for: self.loom, presentation: actions.menuPresentation) { menu in
-                    ChatDrawnRowsHooks.shared.attachMenuWindows(menu, topWindow, sideWindow)
+                    (menu.options.topWindow, menu.options.sideWindow) = (topWindow, sideWindow)
                     menu.options.onShow = { [weak self, weak menu] in
                         guard let self, let menu, self.preview.revision == revision else { return }
                         self.shownSampleMenu = menu

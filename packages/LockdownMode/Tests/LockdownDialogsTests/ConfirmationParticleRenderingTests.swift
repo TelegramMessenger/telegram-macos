@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import Colors
 import ImageIO
 import Metal

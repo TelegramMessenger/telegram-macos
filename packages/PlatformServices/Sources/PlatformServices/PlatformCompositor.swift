@@ -6,6 +6,7 @@ public protocol PlatformCompositor: AnyObject {
     func commit()
     func flush()
     func openImplicit()
+    func beforeCommit(_ body: @escaping () -> Void)
 }
 
 public extension PlatformCompositor {

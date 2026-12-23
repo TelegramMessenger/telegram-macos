@@ -1,5 +1,8 @@
 import Foundation
 import LoomCore
+import PlatformServices
+import WidgetEngineContract
+import WidgetRenderContract
 import WidgetSandbox
 import WidgetSandboxProtocol
 
@@ -9,7 +12,7 @@ final class RemoteWidgetValidator: WidgetValidator {
     let recyclable: Bool
     private let queue: DispatchQueue
     private let queueKey = DispatchSpecificKey<Void>()
-    private let connection: NSXPCConnection
+    private var channel: IsolatedChannel!
     private let timeout: TimeInterval
     private let lock = NSLock()
     private var deathReason: String?
@@ -21,41 +24,25 @@ final class RemoteWidgetValidator: WidgetValidator {
     private(set) var roundTrips = 0
     private(set) var roundTripSeconds: Double = 0
 
-    convenience init(serviceName: String, theme: String, shared: Bool, timeout: TimeInterval = WidgetValidatorXPCInterface.callTimeout, onDiag: @escaping (String, String) -> Void) {
-        self.init(connection: NSXPCConnection(serviceName: serviceName), theme: theme, shared: shared, timeout: timeout, onDiag: onDiag)
-    }
-
-    convenience init(endpoint: NSXPCListenerEndpoint, theme: String, shared: Bool, timeout: TimeInterval = WidgetValidatorXPCInterface.callTimeout, onDiag: @escaping (String, String) -> Void) {
-        self.init(connection: NSXPCConnection(listenerEndpoint: endpoint), theme: theme, shared: shared, timeout: timeout, onDiag: onDiag)
-    }
-
-    private init(connection: NSXPCConnection, theme: String, shared: Bool, timeout: TimeInterval, onDiag: @escaping (String, String) -> Void) {
+    init(channels: IsolatedChannels, theme: String, shared: Bool, timeout: TimeInterval = WidgetValidatorXPCInterface.callTimeout, onDiag: @escaping (String, String) -> Void) {
         self.onDiag = onDiag
         self.recyclable = shared
         self.timeout = timeout
-        self.connection = connection
         self.queue = DispatchQueue(label: "widget.validator.remote", qos: .userInitiated)
         queue.setSpecific(key: queueKey, value: ())
-        connection.remoteObjectInterface = WidgetValidatorXPCInterface.service()
-        connection.interruptionHandler = { [weak self] in
-            self?.die(RemoteWidgetValidator.serviceEnded)
+        lock.withLock {
+            channel = channels.open(.validator, onMessage: { [weak self] _ in self?.die("the widget validator sent an unexpected message") },
+                                    onEnd: { [weak self] in self?.die(RemoteWidgetValidator.serviceEnded) })
         }
-        connection.invalidationHandler = { [weak self] in
-            self?.die(RemoteWidgetValidator.serviceEnded)
-        }
-        connection.resume()
-        let proxy = connection.remoteObjectProxyWithErrorHandler { [weak self] error in
-            self?.die("the widget validator did not open: \(error.localizedDescription)")
-        } as? WidgetValidatorServiceXPC
-        proxy?.validatorOpen(theme: theme, shared: shared, icons: false) { [weak self] error in
-            if let error {
-                self?.die(String(error.prefix(WidgetValidatorXPCInterface.maxDiagnosticBytes)))
-            }
+        channel.call(WidgetValidatorCall.open.rawValue, WidgetValidatorCall.encodeOpen(theme: theme, shared: shared, icons: false)) { [weak self] answer in
+            guard let answer else { return }
+            guard let error = WidgetEngineWire.text(answer) ?? "the widget validator did not open" else { return }
+            self?.die(String(error.prefix(WidgetValidatorXPCInterface.maxDiagnosticBytes)))
         }
     }
 
     deinit {
-        connection.invalidate()
+        channel.close()
     }
 
     var isAlive: Bool {
@@ -65,15 +52,12 @@ final class RemoteWidgetValidator: WidgetValidator {
     }
 
     private func die(_ reason: String) {
-        lock.lock()
-        let first = deathReason == nil
-        if first {
+        let ending = lock.withLock { () -> IsolatedChannel? in
+            guard deathReason == nil else { return nil }
             deathReason = reason
+            return channel
         }
-        lock.unlock()
-        if first {
-            connection.invalidate()
-        }
+        ending?.close()
     }
 
     private var dead: String? {
@@ -90,44 +74,7 @@ final class RemoteWidgetValidator: WidgetValidator {
         guard dead == nil else {
             return
         }
-        let proxy = connection.remoteObjectProxyWithErrorHandler { [weak self] error in
-            self?.die("the widget validator failed: \(error.localizedDescription)")
-        } as? WidgetValidatorServiceXPC
-        proxy?.validatorSend(WidgetValidatorXPCInterface.encode(request))
-    }
-
-    final class Answer {
-        private let lock = NSLock()
-        private var settled = false
-        private var data: Data?
-        private var failure: String?
-        private var lost = false
-
-        func resolve(data: Data) -> Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            guard !settled else { return false }
-            settled = true
-            self.data = data
-            return true
-        }
-
-        func fail(error: Error) -> Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            guard !settled else { return false }
-            settled = true
-            let code = (error as NSError).code
-            self.lost = code == NSXPCConnectionInterrupted || code == NSXPCConnectionInvalid
-            self.failure = error.localizedDescription
-            return true
-        }
-
-        func result() -> (data: Data?, failure: String?, lost: Bool) {
-            lock.lock()
-            defer { lock.unlock() }
-            return (data, failure, lost)
-        }
+        channel.send(WidgetValidatorCall.send.rawValue, WidgetValidatorXPCInterface.encode(request))
     }
 
     private func call(_ request: WidgetValidatorRequest) -> WidgetValidatorReply? {
@@ -138,25 +85,10 @@ final class RemoteWidgetValidator: WidgetValidator {
             die("the widget validator was called on the main thread")
             return nil
         }
-        let answer = Answer()
-        let done = DispatchSemaphore(value: 0)
-        let proxy = connection.remoteObjectProxyWithErrorHandler { error in
-            if answer.fail(error: error) {
-                done.signal()
-            }
-        } as? WidgetValidatorServiceXPC
-        guard let proxy else {
-            die("the widget validator has no proxy")
-            return nil
-        }
         let started = ProcessInfo.processInfo.systemUptime
-        proxy.validatorCall(WidgetValidatorXPCInterface.encode(request)) { data in
-            if answer.resolve(data: data) {
-                done.signal()
-            }
-        }
-        if done.wait(timeout: .now() + timeout) == .timedOut {
-            die("the widget validator did not answer in \(Int(timeout)) s")
+        let answer = channel.callAndWait(WidgetValidatorCall.call.rawValue, WidgetValidatorXPCInterface.encode(request), timeout: timeout)
+        guard let answer else {
+            die(channel.isOpen ? "the widget validator did not answer in \(Int(timeout)) s" : Self.serviceEnded)
             return nil
         }
         let elapsedMs = (ProcessInfo.processInfo.systemUptime - started) * 1000
@@ -164,12 +96,7 @@ final class RemoteWidgetValidator: WidgetValidator {
         roundTrips += 1
         roundTripSeconds += elapsedMs / 1000
         lock.unlock()
-        let outcome = answer.result()
-        if let failure = outcome.failure {
-            die(outcome.lost ? Self.serviceEnded : "the widget validator failed: \(failure)")
-            return nil
-        }
-        guard let data = outcome.data, let reply = WidgetValidatorXPCInterface.decode(WidgetValidatorReply.self, from: data, max: WidgetValidatorXPCInterface.maxReplyBytes) else {
+        guard let reply = WidgetValidatorXPCInterface.decode(WidgetValidatorReply.self, from: answer, max: WidgetValidatorXPCInterface.maxReplyBytes) else {
             die("the widget validator sent an unreadable answer")
             return nil
         }

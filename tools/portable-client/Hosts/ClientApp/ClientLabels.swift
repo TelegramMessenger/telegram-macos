@@ -12,14 +12,21 @@ final class ClientLabels {
     private let short = DateFormatter()
     private let day = DateFormatter()
     private let year = DateFormatter()
+    private let grouped = NumberFormatter()
 
-    init(_ strings: Environment, account: PeerId) {
+    init(_ strings: Environment, account: PeerId, locale: Locale = ClientLanguage.system.locale) {
         self.strings = strings
         self.account = account
-        for (formatter, format) in [(time, "HH:mm"), (weekday, "EEE"), (short, "dd.MM.yy"), (day, "MMMM d"), (year, "MMMM d, yyyy")] {
-            formatter.locale = Locale(identifier: "en_US_POSIX")
+        for (formatter, format) in [(time, "HH:mm"), (weekday, "EEE"), (short, "dd.MM.yy")] {
+            formatter.locale = locale
             formatter.dateFormat = format
         }
+        for (formatter, template) in [(day, "MMMMd"), (year, "yMMMMd")] {
+            formatter.locale = locale
+            formatter.setLocalizedDateFormatFromTemplate(template)
+        }
+        grouped.locale = locale
+        grouped.numberStyle = .decimal
     }
 
     static func useSystemTimeZone() {
@@ -36,14 +43,24 @@ final class ClientLabels {
         arguments.isEmpty ? strings.localized(key) : strings.formatted(key, arguments.map { .string($0) }) ?? strings.localized(key)
     }
 
-    func photoCount(_ count: Int) -> String { strings.formatted("PeerInfo.MediaList.Photos", [.int(count)]) ?? text("Chat.List.Photo") }
+    func album(photos: Int, videos: Int) -> String {
+        var parts: [String] = []
+        if photos > 0 { parts.append(strings.formatted("PeerInfo.MediaList.Photos", [.int(photos)]) ?? text("Chat.List.Photo")) }
+        if videos > 0 { parts.append(strings.formatted("PeerInfo.MediaList.Videos", [.int(videos)]) ?? text("Chat.List.Video")) }
+        return parts.joined(separator: ", ")
+    }
+
+    private func counted(_ key: String, _ count: Int) -> String {
+        (strings.formatted(key, [.int(count)]) ?? "").replacingOccurrences(of: String(count), with: grouped.string(from: NSNumber(value: count)) ?? String(count))
+    }
 
     func clock(_ timestamp: Int32) -> String { time.string(from: date(timestamp)) }
 
     func brief(_ timestamp: Int32) -> String {
-        let at = date(timestamp)
-        if Calendar.current.isDateInToday(at) { return time.string(from: at) }
-        return (Date().timeIntervalSince(at) < 6 * 86400 ? weekday : short).string(from: at)
+        let at = date(timestamp), calendar = Calendar.current
+        if calendar.isDateInToday(at) { return time.string(from: at) }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: at), to: calendar.startOfDay(for: Date())).day ?? 0
+        return (days < 7 ? weekday : short).string(from: at)
     }
 
     func heading(_ timestamp: Int32) -> String {
@@ -66,6 +83,8 @@ final class ClientLabels {
 
     func person(_ peer: Peer?) -> String { peer.map { EnginePeer($0).displayTitle(strings: strings) }.flatMap { $0.isEmpty ? nil : $0 } ?? text("Peer.DeletedUser") }
 
+    func sender(_ peer: Peer) -> String { peer.id == account ? text("ChatList.You") : person(peer) }
+
     private func actor(_ peer: Peer?) -> String { peer?.id == account ? text("Chat.Service.You") : person(peer) }
 
     func span(_ seconds: Int32) -> String {
@@ -85,7 +104,10 @@ final class ClientLabels {
         return String(format: value == value.rounded() ? "%.0f " : "%.1f ", value) + (units.first ?? "")
     }
 
-    func length(_ seconds: Int32) -> String { "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + String(seconds % 60) }
+    func length(_ seconds: Int32) -> String {
+        let hours = seconds / 3600, minutes = seconds / 60 % 60, remainder = seconds % 60
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, remainder) : "\(minutes):" + (remainder < 10 ? "0" : "") + String(remainder)
+    }
 
     func length(_ seconds: Double) -> String { length(Int32(min(max(0, seconds.rounded()), 359_999))) }
 
@@ -95,7 +117,7 @@ final class ClientLabels {
         let group = isGroup(message.peers[message.id.peerId]), channel = !group && message.peers[message.id.peerId] is TelegramChannel
         func names(_ ids: [PeerId]) -> String { ids.map { actor(message.peers[$0]) }.joined(separator: ", ") }
         switch action.action {
-        case let .groupCreated(title): return text("Chat.Service.Group.Created1", author, title)
+        case let .groupCreated(title): return channel ? text("ChatService.ChannelCreated") : text("Chat.Service.Group.Created1", author, title)
         case let .addedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.AddedSelf", author) : text("Chat.Service.Group.AddedMembers1", author, names(ids))
         case let .removedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.RemovedSelf", author) : text("Chat.Service.Group.RemovedMembers1", author, names(ids))
         case let .photoUpdated(image):
@@ -176,10 +198,10 @@ final class ClientLabels {
 
     func status(_ view: PeerView) -> String {
         guard let peer = peerViewMainPeer(view), peer.id != account else { return "" }
-        if let group = peer as? TelegramGroup { return strings.formatted("Peer.Status.Member", [.int(group.participantCount)]) ?? "" }
+        if let group = peer as? TelegramGroup { return counted("Peer.Status.Member", group.participantCount) }
         if let channel = peer as? TelegramChannel {
             guard let count = (view.cachedData as? CachedChannelData)?.participantsSummary.memberCount else { return text(isGroup(channel) ? "Peer.Status.group" : "Peer.Status.channel") }
-            return strings.formatted(isGroup(channel) ? "Peer.Status.Member" : "Peer.Status.Subscribers", [.int(Int(count))]) ?? ""
+            return counted(isGroup(channel) ? "Peer.Status.Member" : "Peer.Status.Subscribers", Int(count))
         }
         if (peer as? TelegramUser)?.botInfo != nil { return text("Presence.bot") }
         return presence(view.peerPresences[peer.id] as? TelegramUserPresence)
@@ -204,6 +226,12 @@ final class ClientLabels {
     func activity(_ active: [(Peer?, PeerInputActivity)], group: Bool) -> String {
         guard let (peer, first) = active.first(where: { Self.verb($0.1) != nil }), let verb = Self.verb(first) else { return "" }
         guard group else { return text("Peer.Activity.User." + verb) }
+        if active.count == 2, let other = Self.verb(active[1].1), other != verb {
+            return active.map { peer, _ in
+                if let name = (peer as? TelegramUser)?.firstName, !name.isEmpty { return name }
+                return person(peer)
+            }.joined(separator: ", ")
+        }
         let others = active.count - 1
         return others > 0 ? text("Peer.Activity.Chat.Multi.\(verb)1", person(peer), String(others)) : text("Peer.Activity.Chat." + verb, person(peer))
     }

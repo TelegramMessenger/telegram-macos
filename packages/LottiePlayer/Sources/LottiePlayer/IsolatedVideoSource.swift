@@ -1,8 +1,20 @@
 import Foundation
 import CoreMedia
+import LottieFrameStorage
 import MediaDecodeXPC
 import TelegramMediaPlayer
 import ColorPalette
+
+extension WebmExportReader {
+    init(path: String, layout: WebmFrameLayout, unpremultiply: Bool, reusePixelBuffers: Bool) {
+        let decoder = SoftwareVideoSource(path: path, hintVP9: true, unpremultiplyAlpha: unpremultiply, reusePixelBuffers: reusePixelBuffers)
+        self.init(layout: layout, fps: decoder.getFramerate(), read: { decoder.readFrame(maxPts: nil).0 }) { frame, width, height, stride in
+            guard let buffer = CMSampleBufferGetImageBuffer(frame.sampleBuffer) else { return nil }
+            return MediaDecodePixels.webm(buffer, width: width, height: height, bytesPerRow: stride, unpremultiply: unpremultiply, softwareVP9: true)
+        }
+    }
+}
+
 private final class IsolatedVideoAvailability {
     private let lock = NSLock()
     private var callback: (() -> Void)?

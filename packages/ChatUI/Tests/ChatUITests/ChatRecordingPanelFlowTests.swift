@@ -213,10 +213,10 @@ extension ChatHistoryMediaModeTests {
         content.wantsLayer = true
         editor.scrollView.frame = content.bounds
         content.addSubview(editor.scrollView)
-        let text = editor.inputView, effect = ChatDictationTextEffect(editor: editor, animationsEnabled: true)
+        let text = editor.inputView as! MacTextEditor, effect = ChatDictationTextEffect(editor: editor, animationsEnabled: true)
         try XCTSkipUnless(effect.canAnimate)
-        text.string = "ab"
-        func alpha(_ index: Int) -> CGFloat? { (text.layoutManager?.temporaryAttribute(.foregroundColor, atCharacterIndex: index, effectiveRange: nil) as? NSColor)?.alphaComponent }
+        text.insertText("ab", replacementRange: NSRange(location: 0, length: 0))
+        func alpha(_ index: Int) -> CGFloat? { (text.textLayout.manager.temporaryAttribute(.foregroundColor, atCharacterIndex: index, effectiveRange: nil) as? NSColor)?.alphaComponent }
         func symbols(_ layer: CALayer?) -> Int { (layer?.name == "dictationScramble" ? 1 : 0) + (layer?.sublayers ?? []).reduce(0) { $0 + symbols($1) } }
         effect.revealChange(from: "", to: "ab")
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))

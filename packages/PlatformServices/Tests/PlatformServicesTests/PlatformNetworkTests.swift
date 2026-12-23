@@ -7,8 +7,8 @@ final class PlatformNetworkTests: XCTestCase {
     private let home = PlatformNetworkPath(isConnected: true, isMetered: false)
     private let phone = PlatformNetworkPath(isConnected: true, isMetered: true)
 
-    private func makeWatch() -> PlatformNetworkWatch {
-        PlatformNetworkWatch(queue: queue) { [unowned self] in
+    private func makeWatch() -> PlatformWatch<PlatformNetworkPath> {
+        PlatformWatch(queue: queue) { [unowned self] in
             dispatchPrecondition(condition: .onQueue(self.queue))
             self.paths.append($0)
         }
@@ -61,7 +61,7 @@ final class PlatformNetworkTests: XCTestCase {
             func cancel() { isCancelled = true }
         }
         let changes = Changes()
-        var watch: PlatformNetworkWatch? = makeWatch()
+        var watch: PlatformWatch<PlatformNetworkPath>? = makeWatch()
         watch?.follow(changes)
         XCTAssertFalse(changes.isCancelled)
         watch = nil

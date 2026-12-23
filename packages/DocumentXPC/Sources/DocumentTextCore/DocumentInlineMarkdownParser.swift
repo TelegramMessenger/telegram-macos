@@ -1,5 +1,6 @@
 import Foundation
 import DocumentRecords
+import TextDetection
 
 public enum DocumentInlineMarkdownParser {
     private typealias Entity = DocumentInlineMarkdown.Entity
@@ -147,21 +148,17 @@ public enum DocumentInlineMarkdownParser {
         }
 
         let text = String(utf16CodeUnits: out, count: out.count)
-        #if canImport(Darwin)
-        if let detector = linkDetector {
-            let taken = entities.map(\.range)
-            for match in detector.matches(in: text, options: [], range: NSRange(location: 0, length: out.count)) {
-                let range = match.range.location..<(match.range.location + match.range.length)
-                guard !overlaps(taken, range), let url = match.url?.absoluteString, let safe = translatedLink(url) else { continue }
-                if arriving, safe.lowercased().hasPrefix("tg:"), range.upperBound == out.count { continue }
-                if arriving, url.lowercased().hasPrefix("tg:"), range.lowerBound >= 2,
-                   out[range.lowerBound - 2] == 93, out[range.lowerBound - 1] == 40,
-                   !out[range.upperBound...].contains(41) { continue }
-                entities.append(Entity(range: range, type: .TextUrl(url: safe)))
-                guard entities.count <= DocumentTextPolicy.maximumRuns else { return nil }
-            }
+        let takenCount = entities.count
+        for match in TextDetector.matches(in: text, links: true, phoneNumbers: false) {
+            let range = match.range
+            guard !overlaps(entities, count: takenCount, range), let url = match.url, let safe = translatedLink(url) else { continue }
+            if arriving, safe.lowercased().hasPrefix("tg:"), range.upperBound == out.count { continue }
+            if arriving, url.lowercased().hasPrefix("tg:"), range.lowerBound >= 2,
+               out[range.lowerBound - 2] == 93, out[range.lowerBound - 1] == 40,
+               !out[range.upperBound...].contains(41) { continue }
+            entities.append(Entity(range: range, type: .TextUrl(url: safe)))
+            guard entities.count <= DocumentTextPolicy.maximumRuns else { return nil }
         }
-        #endif
         if lockdown != nil {
             entities.removeAll { if case .TextUrl = $0.type { return true }; return false }
         }
@@ -330,45 +327,137 @@ public enum DocumentInlineMarkdownParser {
         }
     }
 
-    private static func overlaps(_ taken: [Range<Int>], _ range: Range<Int>) -> Bool {
+    private static func overlaps(_ entities: [Entity], count: Int, _ range: Range<Int>) -> Bool {
         var low = 0
-        var high = taken.count
+        var high = count
         while low < high {
             let middle = (low + high) / 2
-            if taken[middle].upperBound > range.lowerBound {
+            if entities[middle].range.upperBound > range.lowerBound {
                 high = middle
             } else {
                 low = middle + 1
             }
         }
-        return low < taken.count && taken[low].overlaps(range)
+        return low < count && entities[low].range.overlaps(range)
+    }
+
+    private static let tableSeparator = try! NSRegularExpression(pattern: "^\\s*\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*$")
+
+    private static func isSpaceOnly(_ scalar: Unicode.Scalar) -> Bool {
+        scalar == " " || scalar == "\t" || (scalar.value >= 128 && CharacterSet.whitespaces.contains(scalar))
+    }
+
+    private static func isRegexWhitespace(_ scalar: Unicode.Scalar) -> Bool {
+        scalar == " " || scalar == "\t" || scalar == "\r" || scalar == "\n" || scalar == "\u{0B}" || scalar == "\u{0C}" || (scalar.value >= 128 && CharacterSet.whitespacesAndNewlines.contains(scalar))
+    }
+
+    private static func isRegexDigit(_ scalar: Unicode.Scalar) -> Bool {
+        ("0" ... "9").contains(scalar) || (scalar.value >= 128 && scalar.properties.generalCategory == .decimalNumber)
+    }
+
+    private static func isFenceLine(_ line: Substring) -> Bool {
+        let scalars = line.unicodeScalars
+        var index = scalars.startIndex
+        while index < scalars.endIndex, isSpaceOnly(scalars[index]) {
+            index = scalars.index(after: index)
+        }
+        guard index < scalars.endIndex, scalars[index] == "`" else { return false }
+        index = scalars.index(after: index)
+        guard index < scalars.endIndex, scalars[index] == "`" else { return false }
+        index = scalars.index(after: index)
+        return index < scalars.endIndex && scalars[index] == "`"
+    }
+
+    private static func isHeading(_ line: Substring) -> Bool {
+        let scalars = line.unicodeScalars
+        var index = scalars.startIndex
+        var hashes = 0
+        while index < scalars.endIndex, scalars[index] == "#" {
+            hashes += 1
+            if hashes > 6 { return false }
+            index = scalars.index(after: index)
+        }
+        guard hashes >= 1, index < scalars.endIndex, scalars[index] == " " else { return false }
+        index = scalars.index(after: index)
+        guard index < scalars.endIndex else { return false }
+        return !isRegexWhitespace(scalars[index])
+    }
+
+    private static func hasDisplayMath(_ line: Substring) -> Bool {
+        if line.contains("$$") { return true }
+        let scalars = line.unicodeScalars
+        var index = scalars.startIndex
+        while index < scalars.endIndex, isSpaceOnly(scalars[index]) {
+            index = scalars.index(after: index)
+        }
+        guard index < scalars.endIndex, scalars[index] == "\\" else { return false }
+        index = scalars.index(after: index)
+        return index < scalars.endIndex && scalars[index] == "["
+    }
+
+    private static func isListItem(_ line: Substring) -> Bool {
+        let scalars = line.unicodeScalars
+        var index = scalars.startIndex
+        while index < scalars.endIndex, isRegexWhitespace(scalars[index]) {
+            index = scalars.index(after: index)
+        }
+        guard index < scalars.endIndex else { return false }
+        let first = scalars[index]
+        if first == "-" || first == "*" || first == "+" {
+            index = scalars.index(after: index)
+        } else if isRegexDigit(first) {
+            repeat {
+                index = scalars.index(after: index)
+            } while index < scalars.endIndex && isRegexDigit(scalars[index])
+            guard index < scalars.endIndex, scalars[index] == "." || scalars[index] == ")" else { return false }
+            index = scalars.index(after: index)
+        } else {
+            return false
+        }
+        guard index < scalars.endIndex, scalars[index] == " " else { return false }
+        index = scalars.index(after: index)
+        guard index < scalars.endIndex else { return false }
+        return !isRegexWhitespace(scalars[index])
+    }
+
+    private static func isTableSeparator(_ line: Substring) -> Bool {
+        guard line.contains("|"), line.contains("---") else { return false }
+        let text = String(line)
+        return tableSeparator.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    private static func containsEscapedParen(_ line: Substring) -> Bool {
+        var sawBackslash = false
+        for byte in line.utf8 {
+            if sawBackslash && byte == 40 { return true }
+            sawBackslash = byte == 92
+        }
+        return false
     }
 
     public static func wantsPage(_ input: String) -> Bool {
-        var lines: [Substring] = []
         var inFence = false
+        var listItems = 0
+        var previousHadPipe = false
         for line in input.split(separator: "\n", omittingEmptySubsequences: false) {
-            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+            if isFenceLine(line) {
                 inFence.toggle()
-            } else if !inFence {
-                lines.append(line)
+                continue
             }
+            if inFence { continue }
+            if isHeading(line) || hasDisplayMath(line) || hasInlineFormula(line) {
+                return true
+            }
+            if isListItem(line) {
+                listItems += 1
+                if listItems >= 2 { return true }
+            }
+            if previousHadPipe && isTableSeparator(line) {
+                return true
+            }
+            previousHadPipe = line.contains("|")
         }
-        if lines.contains(where: { $0.range(of: "^#{1,6} \\S", options: .regularExpression) != nil }) {
-            return true
-        }
-        if lines.contains(where: { $0.contains("$$") || $0.trimmingCharacters(in: .whitespaces).hasPrefix("\\[") }) {
-            return true
-        }
-        if lines.contains(where: hasInlineFormula) {
-            return true
-        }
-        if lines.filter({ $0.range(of: "^\\s*([-*+]|\\d+[.)]) \\S", options: .regularExpression) != nil }).count >= 2 {
-            return true
-        }
-        return zip(lines, lines.dropFirst()).contains { header, separator in
-            header.contains("|") && separator.range(of: "^\\s*\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*$", options: .regularExpression) != nil
-        }
+        return false
     }
 
     private static let inlineCode = try! NSRegularExpression(pattern: "`+[^`]*`+")
@@ -376,8 +465,11 @@ public enum DocumentInlineMarkdownParser {
     private static let dollarFormula = try! NSRegularExpression(pattern: "(?<![\\\\$])\\$(?=\\S)[^$]*?(?:\\\\[A-Za-z]+|[\\^_{}])[^$]*?(?<=\\S)\\$(?!\\$)")
 
     public static func hasInlineFormula(_ line: Substring) -> Bool {
+        let hasDollar = line.utf8.contains(36)
+        let hasBacktick = line.utf8.contains(96)
+        guard hasDollar || containsEscapedParen(line) || (hasBacktick && line.utf8.contains(92) && line.utf8.contains(40)) else { return false }
         let text = String(line)
-        let stripped = inlineCode.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
+        let stripped = hasBacktick ? inlineCode.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "") : text
         let range = NSRange(stripped.startIndex..., in: stripped)
         return parenFormula.firstMatch(in: stripped, range: range) != nil || dollarFormula.firstMatch(in: stripped, range: range) != nil
     }
@@ -385,10 +477,6 @@ public enum DocumentInlineMarkdownParser {
     private static func isBareUrl(_ text: String) -> Bool {
         return (text.hasPrefix("http://") || text.hasPrefix("https://")) && text.count > 8 && !text.contains(where: { $0.isWhitespace })
     }
-
-    #if canImport(Darwin)
-    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-    #endif
 
     private static let newline: UInt16 = 10
     private static let tab: UInt16 = 9

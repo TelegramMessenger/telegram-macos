@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import LoomCore
 import LoomStore
@@ -7,11 +6,118 @@ import LoomTelegramAPI
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
 
+private final class ChatPageBackend: TelegramReadBackend {
+    private let mock = TelegramReadMockBackend(mode: .populated)
+
+    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
+               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+        mock.start(source, arguments: arguments, emit: { value in
+            guard source == .chatsList || source == .chatsFolderChats,
+                  case let .record(page) = value, case let .list(fields)? = page.values.first else { return emit(value) }
+            emit(LoomShape.builder(["hasEarlier", "hasLater", "isLoading", "items", "nextCursor"]).make(fields))
+        }, complete: complete)
+    }
+}
+
 final class SamplePluginTests: PluginArchiveTestCase {
     private let slugs = [
         "inbox-zero", "chat-insights", "smart-search", "translate-summarize", "quick-replies",
         "focus-mode", "reminders", "link-collector", "gift-stars-tracker", "read-later"
     ]
+
+    func testSamplesKeepLoadedDataWhenTappingTheSelectedItem() throws {
+        let cases: [(slug: String, tab: String?, id: String, slot: String)] = [
+            ("smart-search", nil, "filter-files", "searchPage"),
+            ("inbox-zero", nil, "folder-2", "folderChats"),
+            ("inbox-zero", nil, "chat-peer:2:42", "mentions"),
+            ("chat-insights", nil, "peer-peer:2:42", "rangePage"),
+            ("chat-insights", nil, "range-week", "rangePage"),
+            ("gift-stars-tracker", nil, "gfilter-all", "peerGifts"),
+            ("gift-stars-tracker", "ledger", "txdir-all", "transactions"),
+            ("link-collector", "chats", "chat-peer:2:42", "linkPage")
+        ]
+        for (slug, tab, id, slot) in cases {
+            let folder = pluginSamplesDirectory().appendingPathComponent(slug, isDirectory: true)
+            let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+            let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+            try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+            let backend = ChatPageBackend()
+            let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+            let peer = LoomPluginPeer(namespace: 2, id: 42)
+            let panel = try XCTUnwrap(package.manifest.extensions.first { $0.id == "panel" })
+            let context: LoomPluginContext = panel.point == .floatingPanel ? .floatingPanel(peer) : .sidePanel(peer, message: nil)
+            let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
+            let session = try runtime.open(item, context: context)
+            defer { session.cancel() }
+            let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 2000)))
+            if let tab { view.publish("tab", .string(tab)) }
+
+            XCTAssertTrue(waitFor {
+                view.updateNow()
+                return view.element(id: id) != nil && view.runtime.value(of: slot) != .string("__loading__")
+            }, id)
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: id), id)), id)
+            XCTAssertNotEqual(view.runtime.value(of: slot), .string("__loading__"), id)
+        }
+    }
+
+    func testSmartSearchKeepsDeletedSavedSearchesDeleted() throws {
+        let folder = pluginSamplesDirectory().appendingPathComponent("smart-search", isDirectory: true)
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        let backend = TelegramReadMockBackend(mode: .populated)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        runtime.confirmAction = { _, _, _, _, _, done in done(true) }
+        runtime.confirmLocalWrite = { _, _, done in done(true) }
+        let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
+        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
+        let session = try runtime.open(item, context: context)
+        defer { session.cancel() }
+        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
+        view.publish("tab", "saved")
+        func element(_ id: String) -> Element? {
+            view.updateNow()
+            return view.element(id: id)
+        }
+
+        for id in ["preset-specs", "preset-links", "preset-release"] {
+            XCTAssertTrue(waitFor { element("del-" + id) != nil }, id)
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(element("del-" + id), id)), id)
+            XCTAssertTrue(waitFor {
+                guard case let .list(items)? = view.runtime.value(of: "storedSaved") else { return false }
+                return !items.contains { item in
+                    guard case let .record(fields) = item else { return false }
+                    return fields["id"] == .string(id)
+                }
+            }, id)
+        }
+        XCTAssertEqual(view.runtime.value(of: "storedSaved"), .list([]))
+        for id in ["preset-specs", "preset-links", "preset-release"] {
+            XCTAssertNil(element("saved-" + id), id)
+        }
+    }
+
+    func testRemindersFillsTheNoteFromTheNewlyChosenMessage() throws {
+        let folder = pluginSamplesDirectory().appendingPathComponent("reminders", isDirectory: true)
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        let backend = MessageTextBackend()
+        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        let peer = LoomPluginPeer(namespace: 2, id: 42)
+        func context(_ id: Int32) -> LoomPluginContext {
+            .floatingPanel(peer, message: LoomPluginMessage(peer: peer, namespace: 0, id: id))
+        }
+        let item = try XCTUnwrap(runtime.contributions(context(1)).first { $0.entryID == "panel" })
+        let session = try runtime.open(item, context: context(1))
+        defer { session.cancel() }
+        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
+
+        XCTAssertTrue(waitFor { view.runtime.value(of: "noteDraft") == .string("message:2:42:0:1") })
+        session.reinvoke(context(2))
+        XCTAssertTrue(waitFor { view.runtime.value(of: "noteDraft") == .string("message:2:42:0:2") })
+    }
 
     func testSamplePluginsValidatePackWithinBudgetsAndRespectDeniedGrants() throws {
         let root = pluginSamplesDirectory()
@@ -371,6 +477,21 @@ private final class HeldCountBackend: TelegramReadBackend {
             return mock.start(source, arguments: arguments, emit: emit, complete: complete)
         }
         held.append { [mock] in _ = mock.start(source, arguments: arguments, emit: emit, complete: complete) }
+        return {}
+    }
+}
+
+private final class MessageTextBackend: TelegramReadBackend {
+    private let mock = TelegramReadMockBackend(mode: .populated)
+
+    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
+               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+        guard source == .messagesGet, let id = arguments.string(0) else {
+            return mock.start(source, arguments: arguments, emit: emit, complete: complete)
+        }
+        emit(TelegramReadRecords.message(id: .string(id), peerId: .string("peer:2:42"),
+                                         text: id, timestamp: 1795342800, isIncoming: true))
+        complete()
         return {}
     }
 }

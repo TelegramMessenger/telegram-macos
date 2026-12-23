@@ -3,7 +3,7 @@ import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
 import InlineStickerLayer
-import InputTextView
+import Foundation; import InputTextView
 import ChatModeTypes
 import Postbox
 import SwiftSignalKit

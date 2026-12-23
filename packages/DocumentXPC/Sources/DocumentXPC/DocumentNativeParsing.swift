@@ -1,12 +1,5 @@
 import Foundation
-import CoreGraphics
 import DocumentRecords
-
-public enum DocumentNativeKind: Int32 {
-    case contact = 1, passport, phone, favicon, wallpaper, sizedImage, receivedPDFPreview
-    case preparedSVG
-    case boundedImage
-}
 
 public struct DocumentPassport: Codable {
     public let documentType: String
@@ -85,19 +78,8 @@ public struct DocumentPhone: Codable {
 
 public extension DocumentClient {
     @discardableResult
-    internal func parseNativeValue<Value>(data: Data, kind: DocumentNativeKind, image: CGImage? = nil, decode: @escaping (Data) -> Value?, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
-        var value: Value?
-        return parseNative(data: data, kind: kind.rawValue, image: image, validate: { data in
-            value = decode(data)
-            return value != nil
-        }) { data in
-            completion(data == nil ? nil : value)
-        }
-    }
-
-    @discardableResult
     func parseContact(data: Data, completion: @escaping (DocumentContact?) -> Void) -> DocumentCancellation {
-        return parseNativeValue(data: data, kind: .contact, decode: { data -> DocumentContact? in
+        return parseNative(data: data, kind: .contact, decode: { data -> DocumentContact? in
             guard let result = DocumentWire.decode(DocumentContact.self, data: data), result.isValid else { return nil }
             return result
         }, completion: completion)
@@ -111,18 +93,16 @@ public extension DocumentClient {
     @discardableResult
     func parseContact(vCard: String, completion: @escaping (DocumentContact?) -> Void) -> DocumentCancellation {
         guard vCard.utf8.prefix(DocumentLimits.maximumContactBytes + 1).count <= DocumentLimits.maximumContactBytes else {
-            let cancellation = DocumentCancellation()
-            DispatchQueue.global(qos: .userInitiated).async { if !cancellation.isCancelled { completion(nil) } }
-            return cancellation
+            return deliver(nil, to: completion)
         }
         let data = Data(vCard.utf8)
-        if let value = contactCache.value(for: data) { return deliverContact(value, completion: completion) }
+        if let value = contactCache.value(for: data) { return deliver(value, to: completion) }
         return contactRequests.parse(data, start: { reply in
-            if let value = contactCache.value(for: data) { return deliverContact(value, completion: reply) }
+            if let value = contactCache.value(for: data) { return deliver(value, to: reply) }
             return parseContact(data: data) { [weak self] value in
                 self?.contactCache.store(value, for: data)
                 reply(value)
             }
-        }, rejected: rejectContact, completion: completion)
+        }, rejected: { [callbacks] in callbacks.async(execute: $0) }, completion: completion)
     }
 }

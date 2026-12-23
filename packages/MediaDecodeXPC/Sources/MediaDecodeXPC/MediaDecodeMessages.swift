@@ -1,0 +1,216 @@
+import Foundation
+import MediaDecodeValidation
+import PlatformServices
+
+public struct MediaDecodeNeed: Equatable {
+    public static let maximumBytes = 512 * 1024
+    public let offset: Int64
+    public let count: Int
+
+    public init(offset: Int64, count: Int) { (self.offset, self.count) = (offset, count) }
+}
+
+public enum MediaDecodeCommand: Equatable {
+    public enum Kind: UInt32, CaseIterable {
+        case warmUp = 1, open, read, supply, seek, release, close, firstFrame, timing, metadata
+
+        public var id: IsolatedOperationID { IsolatedOperationID(rawValue: rawValue) }
+        public init?(_ id: IsolatedOperationID) { self.init(rawValue: id.rawValue) }
+
+        var takesFile: Bool { self == .timing || self == .metadata }
+    }
+
+    public static let maximumReleasedFrames = 16
+    static let maximumBytes = MediaDecodeNeed.maximumBytes + 32
+
+    case warmUp
+    case open(stream: Int64, size: Int64, audio: Bool, hardware: Bool, ignoreEditList: Bool)
+    case read(stream: Int64, released: [Int64])
+    case supply(stream: Int64, offset: Int64, bytes: Data?)
+    case seek(stream: Int64, value: Int64, timescale: Int32, released: [Int64])
+    case release(stream: Int64, frames: [Int64])
+    case close(stream: Int64)
+    case firstFrame(stream: Int64, size: Int64, width: Int32, height: Int32)
+    case timing(fragment: Bool)
+    case metadata(fileExtension: String)
+
+    public var kind: Kind {
+        switch self {
+        case .warmUp: return .warmUp
+        case .open: return .open
+        case .read: return .read
+        case .supply: return .supply
+        case .seek: return .seek
+        case .release: return .release
+        case .close: return .close
+        case .firstFrame: return .firstFrame
+        case .timing: return .timing
+        case .metadata: return .metadata
+        }
+    }
+
+    public var data: Data {
+        var writer = IsolatedWriter()
+        switch self {
+        case .warmUp: break
+        case let .open(stream, size, audio, hardware, ignoreEditList):
+            writer.put(stream)
+            writer.put(size)
+            for flag in [audio, hardware, ignoreEditList] { writer.put(flag) }
+        case let .read(stream, frames), let .release(stream, frames):
+            writer.put(stream)
+            writer.put(frames) { $0.put($1) }
+        case let .supply(stream, offset, bytes):
+            writer = IsolatedWriter(capacity: (bytes?.count ?? 0) + 32)
+            writer.put(stream)
+            writer.put(offset)
+            writer.put(bytes) { $0.put($1) }
+        case let .seek(stream, value, timescale, frames):
+            writer.put(stream)
+            writer.put(value)
+            writer.put(timescale)
+            writer.put(frames) { $0.put($1) }
+        case let .close(stream): writer.put(stream)
+        case let .firstFrame(stream, size, width, height):
+            writer.put(stream)
+            writer.put(size)
+            writer.put(width)
+            writer.put(height)
+        case let .timing(fragment): writer.put(fragment)
+        case let .metadata(fileExtension): writer.put(fileExtension)
+        }
+        return writer.data
+    }
+
+    public init?(_ kind: Kind, _ data: Data) {
+        guard let command = IsolatedReader.read(data, { try Self.read(kind, &$0) }) else { return nil }
+        self = command
+    }
+
+    private static func read(_ kind: Kind, _ reader: inout IsolatedReader) throws -> MediaDecodeCommand {
+        func stream(_ reader: inout IsolatedReader) throws -> Int64 { try reader.integer(in: 1 ... Int64.max) }
+        func size(_ reader: inout IsolatedReader) throws -> Int64 { try reader.integer(in: 1 ... MediaDecodeLimits.maximumInputBytes) }
+        func frames(_ reader: inout IsolatedReader) throws -> [Int64] {
+            try reader.array(maximum: maximumReleasedFrames) { try $0.integer(in: 1 ... Int64.max) }
+        }
+        switch kind {
+        case .warmUp: return .warmUp
+        case .open: return try .open(stream: stream(&reader), size: size(&reader), audio: reader.bool(), hardware: reader.bool(), ignoreEditList: reader.bool())
+        case .read: return try .read(stream: stream(&reader), released: frames(&reader))
+        case .supply:
+            return try .supply(stream: stream(&reader), offset: reader.integer(in: 0 ... MediaDecodeLimits.maximumInputBytes),
+                               bytes: reader.optional { try $0.slice(maximum: MediaDecodeNeed.maximumBytes) })
+        case .seek:
+            return try .seek(stream: stream(&reader), value: reader.integer(in: 0 ... Int64.max), timescale: reader.integer(in: 1 ... Int32.max), released: frames(&reader))
+        case .release: return try .release(stream: stream(&reader), frames: frames(&reader))
+        case .close: return try .close(stream: stream(&reader))
+        case .firstFrame:
+            return try .firstFrame(stream: stream(&reader), size: size(&reader), width: reader.integer(in: 1 ... MediaDecodeLimits.maximumPictureSide),
+                                   height: reader.integer(in: 1 ... MediaDecodeLimits.maximumPictureSide))
+        case .timing: return try .timing(fragment: reader.bool())
+        case .metadata: return try .metadata(fileExtension: reader.string(maximum: 16))
+        }
+    }
+}
+
+public struct MediaDecodeReply {
+    public enum Status: UInt8 {
+        case done = 0, waiting, opened, frame, audio, ended, sought, picture, facts, rejected, busy, missingTrack, unknownStream
+    }
+
+    public static let infoWords = 16
+    public static let frameWords = 9
+    static let maximumBytes = MediaDecodeLimits.audioCapacity + 512
+
+    public var status: Status
+    public var need: MediaDecodeNeed?
+    public var info: [Int64]
+    public var values: [Int64]
+    public var bytes: Data
+
+    public init(_ status: Status, need: MediaDecodeNeed? = nil, info: [Int64] = [], values: [Int64] = [], bytes: Data = Data()) {
+        (self.status, self.need, self.info, self.values, self.bytes) = (status, need, info, values, bytes)
+    }
+
+    public init?(_ data: Data) {
+        guard let reply = IsolatedReader.read(data, { reader -> MediaDecodeReply in
+            guard let status = Status(rawValue: try reader.integer()) else { throw IsolatedFailureCode.malformedInput }
+            let need = try reader.optional { reader in
+                try MediaDecodeNeed(offset: reader.integer(in: 0 ... MediaDecodeLimits.maximumInputBytes), count: Int(reader.integer(in: 1 ... Int32(MediaDecodeNeed.maximumBytes))))
+            }
+            return try MediaDecodeReply(status, need: need, info: reader.array(maximum: Self.infoWords) { try $0.integer() },
+                                        values: reader.array(maximum: Self.infoWords) { try $0.integer() }, bytes: reader.slice(maximum: MediaDecodeLimits.audioCapacity))
+        }) else { return nil }
+        self = reply
+    }
+
+    public var data: Data {
+        var writer = IsolatedWriter(capacity: bytes.count + 320)
+        writer.put(status.rawValue)
+        writer.put(need) { writer, need in
+            writer.put(need.offset)
+            writer.put(Int32(need.count))
+        }
+        writer.put(info) { $0.put($1) }
+        writer.put(values) { $0.put($1) }
+        writer.put(bytes)
+        return writer.data
+    }
+
+    public var carriesSurface: Bool { status == .frame || status == .picture || (status == .opened && values.count == Self.frameWords) }
+
+    private var isWellFormed: Bool {
+        guard need == nil || status == .waiting || status == .audio else { return false }
+        switch status {
+        case .waiting: return need != nil && info.isEmpty && values.isEmpty && bytes.isEmpty
+        case .opened:
+            guard info.count == Self.infoWords else { return false }
+            switch values.count {
+            case 0, Self.frameWords: return bytes.isEmpty
+            case 2: return !bytes.isEmpty
+            default: return false
+            }
+        case .frame: return info.isEmpty && values.count == Self.frameWords && bytes.isEmpty
+        case .audio: return info.isEmpty && values.count == 2 && !bytes.isEmpty
+        case .picture: return info.isEmpty && values.count == 3 && bytes.isEmpty
+        case .facts: return info.isEmpty && !values.isEmpty && bytes.isEmpty
+        default: return info.isEmpty && values.isEmpty && bytes.isEmpty
+        }
+    }
+
+    func answers(_ kind: MediaDecodeCommand.Kind, surfaces: Int) -> Bool {
+        guard isWellFormed, surfaces == (carriesSurface ? 1 : 0) else { return false }
+        switch kind {
+        case .warmUp, .release, .close: return status == .done
+        case .open: return [.waiting, .opened, .rejected, .busy, .missingTrack].contains(status)
+        case .read: return [.waiting, .frame, .audio, .ended, .rejected, .busy, .unknownStream].contains(status)
+        case .supply: return status != .done && status != .facts
+        case .seek: return [.waiting, .sought, .rejected, .busy, .unknownStream].contains(status)
+        case .firstFrame: return [.waiting, .picture, .rejected, .busy].contains(status)
+        case .timing: return status == .rejected || status == .facts && values.count == 7
+        case .metadata: return status == .rejected || status == .facts && values.count == 9
+        }
+    }
+}
+
+extension MediaDecodeCommand.Kind {
+    fileprivate var isolated: IsolatedOperation {
+        IsolatedOperation(id: id, maximumRequestBytes: MediaDecodeCommand.maximumBytes, maximumReplyBytes: MediaDecodeReply.maximumBytes, timeLimit: MediaDecodeLimits.watchdog,
+                          requestAttachments: IsolatedAttachmentCount(files: takesFile ? 1 : 0), replyAttachments: IsolatedAttachmentCount(surfaces: 0 ... (takesFile ? 0 : 1)),
+                          validateRequest: { MediaDecodeCommand(self, $0.data) != nil },
+                          validateReply: { reply, _ in MediaDecodeReply(reply.data)?.answers(self, surfaces: reply.attachments.surfaces.count) == true })
+    }
+}
+
+public extension IsolatedHelper {
+    static let mediaDecode = mediaDecode(named: "MediaDecodeService")
+    static let mediaDecodeStandby = mediaDecode(named: "MediaDecodeStandbyService")
+
+    private static func mediaDecode(named name: String) -> IsolatedHelper {
+        var limits = IsolatedLimits()
+        limits.maximumRequests = 1024
+        limits.startupTime = MediaDecodeLimits.timeout
+        return IsolatedHelper(name: name, operations: MediaDecodeCommand.Kind.allCases.map(\.isolated), maximumConcurrentRequests: IsolatedHelper.concurrentRequestCeiling,
+                              limits: limits, blamesCrashes: true, completesInOrder: true)
+    }
+}

@@ -1,24 +1,20 @@
-import AppKit
+import Foundation
 import InlineStickerLayer
+import InputTextView
+import LoomCore; import LoomUI
 import XCTest
-import LoomUI
-import TelegramMedia
-import LoomAppKit; import FoundationUtils; import Colors
 @testable import ChatDrawnRows
-@testable import ChatUI
 
 final class ChatLoomTextAdmissionTests: XCTestCase {
+    private let imageSize = CGSize(width: 8, height: 8)
+
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
     }
 
     private func text(_ string: String) -> TelegramTextLayout {
-        TelegramTextLayout(NSAttributedString(string: string, attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]), width: 200)
-    }
-
-    private func solidImage(_ gray: CGFloat) throws -> CGImage {
-        try makeChatTestImage(CGSize(width: 8, height: 8), gray: gray)
+        TelegramTextLayout(LoomCoreTextBackend.Label(string, font: .systemFont(ofSize: 13), color: LoomTheme.rgb(0)), width: 200)
     }
 
     func testAudioAdmissionRollsBackTextOnCostOrImageFailureAndResolvesNestedRecords() throws {
@@ -28,7 +24,7 @@ final class ChatLoomTextAdmissionTests: XCTestCase {
             .init(suffix: "d", text: .init(time, drawingSize: time.layoutSize, origin: .zero), placed: true),
             .init(suffix: "du", text: .init(duration, drawingSize: duration.layoutSize, origin: .zero), placed: false)
         ]
-        let first = try solidImage(0.2), second = try solidImage(0.8)
+        let first = try makeChatTestImage(imageSize, gray: 0.2), second = try makeChatTestImage(imageSize, gray: 0.8)
         audio.body = ["z": .image(second), "a": .record(["b": .image(first), "a": .list([.image(second), .number(4)])])]
 
         let costRegistry = LoomHostText(limit: 64, costLimit: 1 << 20)
@@ -36,12 +32,14 @@ final class ChatLoomTextAdmissionTests: XCTestCase {
             return XCTFail("expected textRejected")
         }
         XCTAssertEqual(costRegistry.count, 0)
+        XCTAssertEqual(costRegistry.cost, 0)
 
         let imageRegistry = LoomHostText(limit: 64, costLimit: 1 << 20)
         guard case .imagesRejected = audio.admit(key: 10, prefix: "audio/10.2", palette: 5, registry: imageRegistry, images: ChatLoomBubbleImages(limit: 1), shape: .masked, remainingEntries: 64, remainingCost: 1 << 20) else {
             return XCTFail("expected imagesRejected")
         }
         XCTAssertEqual(imageRegistry.count, 0)
+        XCTAssertEqual(imageRegistry.cost, 0)
 
         let okRegistry = LoomHostText(limit: 64, costLimit: 1 << 20)
         let okImages = ChatLoomBubbleImages(limit: 16)
@@ -53,6 +51,7 @@ final class ChatLoomTextAdmissionTests: XCTestCase {
             return XCTFail("expected nested audio image records")
         }
         XCTAssertEqual(okRegistry.count, 2)
+        XCTAssertEqual(zName, listImgName)
         XCTAssertTrue(okImages.image(bName) === first && okImages.image(zName) === second && okImages.image(listImgName) === second)
     }
 
@@ -60,7 +59,7 @@ final class ChatLoomTextAdmissionTests: XCTestCase {
         var chrome = ChatLoomDrawnRowChrome()
         let name = text("Alice")
         chrome.parts = [.init(suffix: "ln", text: .init(name, drawingSize: name.layoutSize, origin: CGPoint(x: 10, y: 4)))]
-        chrome.marks = [.init(image: try solidImage(0.4), frame: CGRect(x: 0, y: 0, width: 8, height: 8))]
+        chrome.marks = [.init(image: try makeChatTestImage(imageSize, gray: 0.4), frame: CGRect(origin: .zero, size: imageSize))]
 
         let okRegistry = LoomHostText(limit: 64, costLimit: 1 << 20)
         let admitted = try XCTUnwrap(chrome.admit(key: 5, prefix: "chrome/5", palette: 2, registry: okRegistry, images: ChatLoomBubbleImages(limit: 16), remainingEntries: 8, remainingCost: 1 << 20))
@@ -76,7 +75,7 @@ final class ChatLoomTextAdmissionTests: XCTestCase {
 
         var sticker = ChatLoomDrawnSticker(kind: .sticker, content: CGRect(x: 0, y: 0, width: 60, height: 60))
         sticker.parts = [.init(suffix: "label", text: .init(name, drawingSize: name.layoutSize, origin: .zero), slot: .pill)]
-        sticker.marks = [.init(image: try solidImage(0.5), frame: CGRect(x: 3, y: 3, width: 16, height: 16))]
+        sticker.marks = [.init(image: try makeChatTestImage(imageSize, gray: 0.5), frame: CGRect(x: 3, y: 3, width: 16, height: 16))]
         let registry = LoomHostText()
         let images = ChatLoomBubbleImages(limit: 0)
         var observed: [Int] = []

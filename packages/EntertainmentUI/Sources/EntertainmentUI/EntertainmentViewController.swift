@@ -62,7 +62,7 @@ public enum EntertainmentViewControllerMode: String {
     case intro
 }
 
-public final class EntertainmentPanel: NSObject, LoomScreenLibrary {
+public final class EntertainmentPanel: LoomScreenLibrary {
     private let context: any AccountContextProtocol
     private var window: Window? { panelScreen?.window }
     private let pageReady = MetaDisposable()
@@ -230,7 +230,6 @@ public final class EntertainmentPanel: NSObject, LoomScreenLibrary {
         self.sections = built
         self.plan = plan
         self.lifecycle = EntertainmentSectionsLifecycle(controllers: built.map { $0.controller }, selected: index)
-        super.init()
     }
 
     func setDocked(willFloat: (() -> Void)?) {
