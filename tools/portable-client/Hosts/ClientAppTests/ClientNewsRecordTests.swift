@@ -1,12 +1,25 @@
 @testable import ClientApp
+import CLoomHost
 import Foundation
 import LoomCore
 import Postbox
 import TelegramCore
 import XCTest
 
+func prepareNewsText() {
+    let image = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+    defer { try? FileManager.default.removeItem(at: image) }
+    XCTAssertTrue(loom_host_capture(image.path, 16, 16, 1, { _, _, _, _ in }, { _, _, _, _, _, _ in },
+                                    { _, _, _, _, _ in }, { _, _, _ in }, { _ in false }))
+}
+
 final class ClientNewsRecordTests: XCTestCase {
     private let channel = SamplePeers.channel(7)
+
+    override func setUp() {
+        super.setUp()
+        prepareNewsText()
+    }
 
     private func records(_ sample: SampleApp) throws -> ClientNewsRecord {
         try sample.settle("open account") { sample.app.main != nil }
@@ -47,6 +60,43 @@ final class ClientNewsRecordTests: XCTestCase {
         XCTAssertEqual(body["w"]?.asDouble, 226)
         XCTAssertGreaterThan(try XCTUnwrap(body["h"]?.asDouble), 0)
         XCTAssertEqual(detail["actions"]?.fields?["views"], 12)
+    }
+
+    func testPartialSpoilerHidesTheWholeLinkTargetAndPagePreviewButKeepsOtherLinks() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        let records = try records(sample)
+        let url = "https://example.org/secret"
+        let page = TelegramMediaWebpageLoadedContent(url: url, displayUrl: "", hash: 0, type: "article", websiteName: "Example", title: "Hidden title", text: nil,
+                                                    embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil,
+                                                    imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)
+        let media = TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(page))
+        let length = url.utf16.count, other = "https://example.org/public"
+        let message = SamplePeers.service(.historyCleared, in: channel, by: channel).withUpdatedMedia([media]).withUpdatedText(url + " read")
+            .withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [
+                MessageTextEntity(range: 0 ..< length, type: .Url),
+                MessageTextEntity(range: (length - 6) ..< length, type: .Spoiler),
+                MessageTextEntity(range: (length + 1) ..< (length + 5), type: .TextUrl(url: other)),
+            ])])
+        let row = records.row(post(message), key: 42, width: 300, expanded: true)
+        let spans = try XCTUnwrap(row.fields?["x"]?.fields?["body"]?.fields?["s"]?.asList)
+        let text = spans.compactMap { $0.fields?["text"]?.asString }.joined()
+        XCTAssertTrue(text.hasPrefix("https://example.org/"))
+        XCTAssertFalse(text.contains("secret"))
+        XCTAssertFalse(text.contains("Hidden title"))
+        XCTAssertEqual(spans.compactMap { $0.fields?["link"]?.asString }, [ClientLink.masked + other])
+    }
+
+    func testReaderKeepsCommandsAndHashtagsAsPlainText() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        let records = try records(sample)
+        let message = SamplePeers.service(.historyCleared, in: channel, by: channel).withUpdatedMedia([]).withUpdatedText("/start #news")
+            .withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [
+                MessageTextEntity(range: 0 ..< 6, type: .BotCommand), MessageTextEntity(range: 7 ..< 12, type: .Hashtag),
+            ])])
+        let row = records.row(post(message), key: 43, width: 300, expanded: true)
+        let spans = try XCTUnwrap(row.fields?["x"]?.fields?["body"]?.fields?["s"]?.asList)
+        XCTAssertEqual(spans.compactMap { $0.fields?["text"]?.asString }.joined(), message.text)
+        XCTAssertFalse(spans.contains { $0.fields?["link"] != nil })
     }
 
     func testReactionWrapAccountsForEachLineAndKeepsChipActions() throws {

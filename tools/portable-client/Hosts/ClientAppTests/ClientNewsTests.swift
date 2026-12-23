@@ -7,6 +7,11 @@ import TelegramCore
 import XCTest
 
 final class ClientNewsTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        prepareNewsText()
+    }
+
     private func entry(_ messages: [Message], group: Int64? = nil) -> EngineFeedEntry {
         let last = messages[messages.count - 1].id
         return EngineFeedEntry(position: EngineFeedPosition(date: 99, peerId: last.peerId, id: last.id), messageIds: messages.map(\.id), groupingKey: group)
@@ -152,17 +157,32 @@ final class ClientNewsTests: XCTestCase {
         try run.settle("destination") { window.value("forwarding") == "" && window.value("quote").fields?["forward"] == true }
     }
 
+    func testDesktopDrawerOpensTheSameReaderAndDismisses() throws {
+        let run = try SampleApp(self, ["--skin", "tdesktop"], opensSettings: false)
+        try run.tap("drawer-open")
+        try run.settle("News in the drawer") { run.app.screens["drawer"] != nil && run.shows("news") }
+        XCTAssertFalse(run.shows("news-open"))
+        try run.tap("news")
+        try run.settle("reader") { run.shows("readerTabs") && run.app.screens["drawer"] == nil }
+        let reader = try XCTUnwrap(run.app.screens["news"])
+        _ = try waitForPost(run, reader)
+        XCTAssertTrue(run.shows("chats"))
+        try closeWithEscape(run)
+    }
+
     func testNewsAccessibilityAndPlacementBesideTheChatList() throws {
         let run = try SampleApp(self, opensSettings: false)
         try run.settle("sidebar") { run.shows("news-open") }
         let window = try XCTUnwrap(run.app.window)
         let button = try XCTUnwrap(window.accessNodes().first { $0.element.style.id == "news-open" })
-        XCTAssertEqual(button.label, run.app.strings.localized("News.Controller.News"))
+        XCTAssertEqual(button.label, run.app.strings.localized("MainViewController.News"))
         XCTAssertTrue(button.allowed.contains(.press))
         window.perform(button, .press, value: .nan, text: "")
         try run.settle("reader") { run.shows("readerMode") && run.shows("readerTabs") }
         let news = try XCTUnwrap(run.app.screens["news"])
-        _ = try waitForPost(run, news)
+        let key = try waitForPost(run, news)
+        let id = "news_post_block_\(key.asInt ?? -1)"
+        try run.settle("first visible post") { run.shows(id) }
         XCTAssertTrue(run.shows("chats"))
         XCTAssertTrue(run.shows("readerSearch"))
         XCTAssertFalse(run.shows("news-refresh"))
@@ -174,7 +194,9 @@ final class ClientNewsTests: XCTestCase {
         XCTAssertGreaterThan(chats.width, 0)
         XCTAssertGreaterThan(reader.minX, 0)
         XCTAssertGreaterThan(reader.width, chats.width)
-        let post = try XCTUnwrap(news.accessNodes().first { $0.label == "Cloud Diary" && $0.value == "Mostly stratus today" })
+        let post = try XCTUnwrap(news.accessNodes().first { $0.element.style.id == id })
+        XCTAssertEqual(post.label, "Cloud Diary")
+        XCTAssertEqual(post.value, "Mostly stratus today")
         XCTAssertTrue(post.allowed.contains(.press))
         news.perform(post, .press, value: .nan, text: "")
         run.draw(3)

@@ -34,6 +34,27 @@ struct ClientNewsRecord {
         screen.text([ClientRun(text: text, size: font, weight: weight, color: "text").span(screen)]).size
     }
 
+    private func paragraphs(_ message: Message) -> [ClientParagraph] {
+        let entities = message.textEntitiesAttribute?.entities ?? []
+        let spoilers = entities.filter { $0.type == .Spoiler }
+        var hidePreview = false
+        let visible = entities.filter { entity in
+            if entity.type == .BotCommand || entity.type == .Hashtag { return false }
+            guard spoilers.contains(where: { $0.range.overlaps(entity.range) }) else { return true }
+            switch entity.type {
+            case .Url, .TextUrl:
+                hidePreview = true
+                return false
+            case .Mention, .TextMention, .Email, .CustomEmoji: return false
+            default: return true
+            }
+        }
+        guard !hidePreview, message.media.first is TelegramMediaWebpage else { return ClientParagraph.read(message.text, visible, side: "incoming") }
+        if visible.count == entities.count { return ClientParagraph.read(message, side: "incoming", allowsLinks: true) }
+        let attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) } + [TextEntitiesMessageAttribute(entities: visible)]
+        return ClientParagraph.read(message.withUpdatedAttributes(attributes), side: "incoming", allowsLinks: true)
+    }
+
     private func spans(_ message: Message, fallback: String, expanded: Bool) -> Value {
         let size: CGFloat = expanded ? 15 : 13
         if message.containsSecretMedia || message.text.isEmpty || !expanded {
@@ -41,7 +62,7 @@ struct ClientNewsRecord {
             return text.isEmpty ? [] : [["text": .string(text), "size": number(size)]]
         }
         var result: [Value] = []
-        for paragraph in ClientParagraph.read(message, side: "incoming", allowsLinks: true) {
+        for paragraph in paragraphs(message) {
             if !result.isEmpty { result.append(["text": "\n", "size": number(size)]) }
             for var run in paragraph.runs {
                 run.size = size
