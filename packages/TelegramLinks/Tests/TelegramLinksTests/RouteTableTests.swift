@@ -31,8 +31,8 @@ final class RouteTableTests: XCTestCase {
             }
             for domain in ["t.me", "telegram.me", "telegram.dog"] {
                 let base = "https://\(domain)/\(path)/"
-                for slug in ["", "AbC", "a%2Fb?x=1"] {
-                    let url = base + slug
+                for (slug, query) in [("", ""), ("AbC", ""), ("a%2Fb", "?x=1"), ("AbC", "?from=a/b?c#d"), ("AbC", "#top")] {
+                    let url = base + slug + query
                     check(url, route(url, slug))
                     check(url, .external(link: url, !external), options: disabled)
                 }

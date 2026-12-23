@@ -292,8 +292,12 @@ private let slugRoutes: [(command: String, web: String, externalFallback: Bool, 
 ]
 
 private let webSlugRoutes = Dictionary(uniqueKeysWithValues: slugRoutes.map { ($0.web, $0) })
+private let webCommandsWithoutQuery = Set(webSlugRoutes.keys).union(["joinchat", "addstickers", "addemoji", "setlanguage", "boost"])
 
 private func parseWebAction(_ string: String, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    if webCommandsWithoutQuery.contains(String(string.prefix { $0 != "/" })), let query = string.firstIndex(of: "?") {
+        return parseWebAction(String(string[..<query]), urlString: urlString, options: options)
+    }
     if options.hasContext, isSendGramsStakingPath(string) {
         return .sendGrams(link: urlString, data: .staking)
     }
@@ -345,23 +349,18 @@ private func parseWebAction(_ string: String, urlString: String, options: InAppL
         }
     } else if string == "boost" || string.hasPrefix("boost/") || string.hasPrefix("boost?"), options.hasContext {
         let data = string.components(separatedBy: "/")
-        if data.count == 2 { return .boost(link: urlString, username: data[1]) }
+        if data.count == 2, data[0] == "boost" { return .boost(link: urlString, username: data[1]) }
         if let priv = urlVars(with: string).0["c"] { return .boost(link: urlString, username: "\(privateTelegramPeerPrefix)\(priv)") }
     }
     return nil
 }
 
-private func parseWebSingleSegment(_ string: String, username: String, query: String?, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
-    var action: ParsedChatLinkAction? = nil
-
-    if let query {
-        let (vars, emptyValue) = urlVars(with: string)
-        let parsed = parseQueryChatAction(vars: vars, emptyVars: emptyValue, username: username, urlString: urlString, options: options, inviteBehavior: .automatic, isResolve: false)
-        if let invite = parsed.invite { return invite }
-        action = parsed.action
-        if vars.isEmpty && voiceChatKeys.contains(query) { action = .joinVoiceChat(nil) }
-        if query == "startapp" { action = .makeWebview(appname: "", command: nil) }
-    }
+private func parseWebSingleSegment(username: String, vars: [String: String], flags: Set<String>, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    let parsed = parseQueryChatAction(vars: vars, emptyVars: flags, username: username, urlString: urlString, options: options, inviteBehavior: .automatic, isResolve: false)
+    if let invite = parsed.invite { return invite }
+    var action = parsed.action
+    if action == nil, !flags.isDisjoint(with: voiceChatKeys) { action = .joinVoiceChat(nil) }
+    if flags.contains("startapp") { action = .makeWebview(appname: "", command: nil) }
     if action == nil, let messageId = options.messageId { action = .source(messageId, nil) }
 
     guard options.hasOpenInfo else { return nil }
@@ -369,14 +368,12 @@ private func parseWebSingleSegment(_ string: String, username: String, query: St
     guard options.hasContext else { return nil }
     if username.hasPrefix("$") { return .invoice(link: urlString, slug: String(username.dropFirst())) }
 
-    let components = string.components(separatedBy: "?")
-    let (vars, empty) = urlVars(with: string)
     let noPaidToken = vars["free"] ?? ""
     let phone = username.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
     if "+\(phone)" == username {
         return !noPaidToken.isEmpty
             ? .noPaidMessagesToken(link: urlString, username: phone, token: noPaidToken)
-            : .followResolvedName(link: urlString, username: phone, postId: nil, forceProfile: empty.contains("profile"), action: action)
+            : .followResolvedName(link: urlString, username: phone, postId: nil, forceProfile: flags.contains("profile"), action: action)
     }
     for joinKey in ["+", "%20"] where username.hasPrefix(joinKey) && username.length > joinKey.length {
         return .joinchat(link: urlString, username.nsstring.substring(from: joinKey.length))
@@ -384,22 +381,20 @@ private func parseWebSingleSegment(_ string: String, username: String, query: St
 
     if let startapp = vars["startapp"] {
         action = .makeWebview(appname: "", command: startapp)
-    } else if vars["attach"] == nil, vars["startattach"] != nil || empty.contains("startattach") {
+    } else if vars["attach"] == nil, vars["startattach"] != nil || flags.contains("startattach") {
         action = .attachBot(username, vars["startattach"], splitPlusList(vars["choose"]))
-    } else if components.contains("livestream") {
-        action = .joinVoiceChat(nil)
-    } else if components.contains("direct") {
+    } else if flags.contains("direct") {
         action = .direct
     }
 
-    if components.count == 2, components[1] == "boost" { return .boost(link: urlString, username: username) }
+    if flags.contains("boost") { return .boost(link: urlString, username: username) }
     if let storyId = vars["story"]?.nsstring.intValue { return .story(link: urlString, username: username, storyId: storyId, messageId: options.messageId) }
     if let topicId = vars["topic"]?.nsstring.intValue { return .topic(link: urlString, username: username, threadId: topicId, commentId: nil) }
     if !noPaidToken.isEmpty { return .noPaidMessagesToken(link: urlString, username: username, token: noPaidToken) }
-    return .followResolvedName(link: urlString, username: username, postId: nil, forceProfile: components.contains("profile"), action: action)
+    return .followResolvedName(link: urlString, username: username, postId: nil, forceProfile: flags.contains("profile"), action: action)
 }
 
-private func parseWebMultiSegment(_ parts: [String], urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+private func parseWebMultiSegment(_ parts: [String], params: [String: String], flags: Set<String>, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
     guard parts.count >= 2 else { return nil }
     let name = parts[0]
 
@@ -409,11 +404,10 @@ private func parseWebMultiSegment(_ parts: [String], urlString: String, options:
         let post = lastIndex == 1 || parts[lastIndex].isEmpty ? nil : Int32(parts[lastIndex])
         let username = parts[1]
         let privateName = "\(privateTelegramPeerPrefix)\(username)"
-        let (params, flags) = urlVars(with: urlString)
         if let thread = params["thread"]?.nsstring.intValue, let post { return .comments(link: urlString, username: privateName, threadId: thread, commentId: post) }
         if let topic = params["topic"]?.nsstring.intValue { return .topic(link: urlString, username: privateName, threadId: topic, commentId: post) }
         if parts.count == 4, let threadId = Int32(parts[2]) { return .topic(link: urlString, username: privateName, threadId: threadId, commentId: post) }
-        if flags.first == "boost" { return .boost(link: urlString, username: privateName) }
+        if flags.contains("boost") { return .boost(link: urlString, username: privateName) }
         let action: ParsedChatLinkAction? = parsePollOption(params["option"]).map(ParsedChatLinkAction.pollOption) ?? params["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
         return .followResolvedName(link: urlString, username: privateName, postId: post, forceProfile: false, action: action)
     }
@@ -424,7 +418,6 @@ private func parseWebMultiSegment(_ parts: [String], urlString: String, options:
 
     let postText = parts[parts.count - 1]
     let post = postText.isEmpty ? nil : Int32(postText)
-    let params = urlVars(with: urlString).0
 
     var action: ParsedChatLinkAction? = params["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
     if params["t"] == nil, (parts.count == 2 && post == nil) || (parts.count == 3 && params["startapp"] != nil) {
@@ -443,10 +436,11 @@ private func parseWebMultiSegment(_ parts: [String], urlString: String, options:
     if let thread = params["thread"]?.nsstring.intValue, let post { return .comments(link: urlString, username: name, threadId: thread, commentId: post) }
     if let topic = params["topic"]?.nsstring.intValue { return .topic(link: urlString, username: name, threadId: topic, commentId: post) }
     if parts.count == 3, let threadId = Int32(parts[1]) { return .topic(link: urlString, username: name, threadId: threadId, commentId: post) }
-    return .followResolvedName(link: urlString, username: name, postId: post, forceProfile: parts.contains("profile"), action: action)
+    return .followResolvedName(link: urlString, username: name, postId: post, forceProfile: parts.dropFirst().contains("profile"), action: action)
 }
 
-private func parseTelegramWebLink(_ string: String, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+private func parseTelegramWebLink(_ link: String, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    let string = String(link.prefix { $0 != "#" })
     if let result = parseWebAction(string, urlString: urlString, options: options) { return result }
     let userAndVariables = string.components(separatedBy: "?")
     if userAndVariables[0] == "proxy", userAndVariables.count == 2, options.hasContext, options.hasApplyProxy {
@@ -456,17 +450,17 @@ private func parseTelegramWebLink(_ string: String, urlString: String, options: 
         }
     }
     let queryStart = string.firstIndex(of: "?")
-    let query = queryStart.map { String(string[string.index(after: $0)...]) }
+    let (vars, flags) = queryStart.map { urlVars(with: String(string[$0...])) } ?? ([:], [])
     var parts = String(string[..<(queryStart ?? string.endIndex)]).components(separatedBy: "/")
-    if parts[0] == "share", query != nil || parts.count > 1 {
+    if parts[0] == "share", queryStart != nil || parts.count > 1 {
         guard options.hasOpenInfo else { return nil }
         return parseShareUrl(link: urlString, vars: urlVars(with: urlString, formEncoded: true).0, options: options) ?? .external(link: urlString, false)
     }
     if parts.count > 1, parts[parts.count - 1].isEmpty { parts.removeLast() }
     if parts.count == 1 {
-        return parseWebSingleSegment(string, username: parts[0], query: query, urlString: urlString, options: options)
+        return parseWebSingleSegment(username: parts[0], vars: vars, flags: flags, urlString: urlString, options: options)
     }
-    return options.hasOpenInfo ? parseWebMultiSegment(parts, urlString: urlString, options: options) : nil
+    return options.hasOpenInfo ? parseWebMultiSegment(parts, params: vars, flags: flags, urlString: urlString, options: options) : nil
 }
 
 private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>, urlString: String, external: NSString, options: InAppLinkParsingOptions) -> ParsedInAppLink? {

@@ -86,6 +86,7 @@ extension Language {
 }
 private let zeroValueHolder = "ZeroValueHolder"
 private let _otherSuffix = "_other"
+private let englishPluralizationHash = languageCodehash("en")
 
 private func pluralKeyPrefix(_ key: String) -> String {
     let start = key.utf8.index(key.endIndex, offsetBy: -PluralizationForm.other.name.utf8.count)
@@ -436,11 +437,15 @@ private func resolveFormat(
     }
 
     let count32 = Int32(clamping: count)
+    let baseKey = pluralKeyPrefix(key)
+    let languageForm = languagePluralizationForm(pluralizationHash, count32)
+    let languageKey = baseKey + languageForm.name, languageHash = pluralHashes?.hash(for: languageForm)
+    let isTranslated = primary.table[languageKey, languageHash]?.isEmpty == false || secondary?.table[languageKey, languageHash]?.isEmpty == false
+    let pluralizationHash = isTranslated ? pluralizationHash : englishPluralizationHash
     let pluralForm = presentationStringsPluralizationForm(pluralizationHash, count32)
     if pluralForm == .other {
         return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
     }
-    let baseKey = pluralKeyPrefix(key)
     if count32 == 0, let value = _LocalizedStringFor(
         baseKey + zeroValueHolder,
         asciiHash: pluralHashes?.zeroHolder,

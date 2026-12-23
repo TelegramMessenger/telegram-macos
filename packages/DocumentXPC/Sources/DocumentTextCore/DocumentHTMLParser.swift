@@ -19,6 +19,7 @@ public enum DocumentHTMLParser {
         "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{a0}",
     ]
     private static let whitespace: Set<Unicode.Scalar> = [" ", "\t", "\n", "\r", "\u{0C}"]
+    private static let weights = ["normal": 400, "lighter": 400, "bold": 700, "bolder": 700]
 
     public static func importText(data: Data, sanitized: Bool) -> DocumentAttributedText? {
         guard !data.isEmpty, data.count <= (sanitized ? DocumentTextPolicy.maximumInputBytes : DocumentLimits.maximumRichTextBytes) else { return nil }
@@ -206,7 +207,7 @@ public enum DocumentHTMLParser {
             return nil
         }
 
-        func tag(at position: Int) -> (name: String, closing: Bool, selfClosing: Bool, href: String?, end: Int)? {
+        func tag(at position: Int) -> (name: String, closing: Bool, selfClosing: Bool, href: String?, css: String?, end: Int)? {
             guard closer, position < scalars.count, scalars[position] == "<" else { return nil }
             let closing = position + 1 < scalars.count && scalars[position + 1] == "/"
             guard let parsed = name(at: position + (closing ? 2 : 1)) else { return nil }
@@ -228,7 +229,7 @@ public enum DocumentHTMLParser {
                     let inner = scalars[parsed.end ..< cursor]
                     let selfClosing = !closing && voidTags.contains(parsed.name)
                     let href = parsed.name == "a" && !closing ? attribute("href", in: inner) : nil
-                    return (parsed.name, closing, selfClosing, href, cursor + 1)
+                    return (parsed.name, closing, selfClosing, href, attribute("style", in: inner), cursor + 1)
                 }
                 cursor += 1
             }
@@ -283,7 +284,26 @@ public enum DocumentHTMLParser {
             return scalars.count
         }
 
-        func apply(_ name: String, href: String?, opening: Bool) -> Bool {
+        func restyle(_ css: String) {
+            let outer = stack.last?.style ?? Style()
+            for declaration in css.lowercased().split(separator: ";") {
+                let parts = declaration.split(separator: ":", maxSplits: 1)
+                guard parts.count == 2 else { continue }
+                let values = parts[1].split { $0.isWhitespace || $0 == "!" }.map(String.init)
+                switch parts[0].trimmingCharacters(in: .whitespacesAndNewlines) {
+                case "font-weight":
+                    if let weight = values.first.flatMap({ weights[$0] ?? Int($0) }) { style.bold = weight >= 600 }
+                case "font-style":
+                    if let value = values.first, ["normal", "italic", "oblique"].contains(value) { style.italic = value != "normal" }
+                case "text-decoration", "text-decoration-line":
+                    style.underline = values.contains("underline") ? 1 : outer.underline
+                    style.strikethrough = values.contains("line-through") ? 1 : outer.strikethrough
+                default: break
+                }
+            }
+        }
+
+        func apply(_ name: String, href: String?, css: String? = nil, opening: Bool) -> Bool {
             if opening {
                 guard emit() else { return false }
                 stack.append(Frame(name: name, style: style))
@@ -299,6 +319,7 @@ public enum DocumentHTMLParser {
                     }
                 default: break
                 }
+                if let css { restyle(css) }
             } else if let match = stack.lastIndex(where: { $0.name == name }) {
                 guard emit() else { return false }
                 while stack.count > match {
@@ -401,7 +422,7 @@ public enum DocumentHTMLParser {
                     if !parsed.selfClosing {
                         depth += 1
                         guard depth <= maximumNesting else { return nil }
-                        guard apply(parsed.name, href: parsed.href, opening: true) else { return nil }
+                        guard apply(parsed.name, href: parsed.href, css: parsed.css, opening: true) else { return nil }
                     }
                     continue
                 }
