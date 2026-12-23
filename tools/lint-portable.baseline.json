@@ -26,7 +26,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit"]
   },
-  "drawing_total": 81,
+  "drawing_total": 73,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -35,8 +35,7 @@
     "packages/CallVideoLayer/Sources/MetalCallVideoView.swift": {"QuartzCore": 1, "types": 2},
     "packages/ChatListUI/Sources/ChatListUI/ChatListFolderLoomSurface.swift": {"types": 5},
     "packages/ChatListUI/Sources/ChatListUI/ChatListLoomRevealIcon.swift": {"types": 1},
-    "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift": {"types": 3},
-    "packages/DocumentXPC/Sources/DocumentServer/DocumentServiceWarmup.swift": {"CoreText": 1, "types": 6},
+    "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift": {"types": 2},
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentNaturalWire.swift": {"types": 1},
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentPixelBytes.swift": {"types": 1},
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentPoison.swift": {"types": 1},

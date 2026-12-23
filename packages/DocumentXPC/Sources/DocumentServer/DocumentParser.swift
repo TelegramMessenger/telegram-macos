@@ -66,10 +66,8 @@ enum DocumentParser {
             resized.addRepresentation(representation)
             source = resized
         }
-        guard let source, source.size.width.isFinite, source.size.height.isFinite, source.size.width > 0, source.size.height > 0, source.size.width <= 8192, source.size.height <= 8192, let image = source.cgImage(forProposedRect: nil, context: nil, hints: nil), DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4), image.width * image.height * 4 <= DocumentTextAttachment.maximumBytes, let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue), let pixels = context.data else { return nil }
-        context.setBlendMode(.copy)
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return DocumentImagePreview(data: Data(bytes: pixels, count: image.width * image.height * 4), width: image.width, height: image.height, size: source.size)
+        guard let source, source.size.width.isFinite, source.size.height.isFinite, source.size.width > 0, source.size.height > 0, source.size.width <= 8192, source.size.height <= 8192, let image = source.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return DocumentImagePreview(image: image, size: source.size)
     }
 
     static func renderFaviconSVG(_ input: DocumentFaviconInput) -> NSImage? {
