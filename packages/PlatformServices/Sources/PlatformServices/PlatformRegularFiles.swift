@@ -81,7 +81,7 @@ public struct PlatformRegularFiles {
     }
     #else
     private func readFile(_ path: String, _ member: String?, _ maximum: Int) -> (bytes: [UInt8], isMember: Bool)? {
-        let flags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC
+        let flags = readFlags | O_NOFOLLOW
         let descriptor = open(path, flags)
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
@@ -96,12 +96,51 @@ public struct PlatformRegularFiles {
         }
         defer { if directory { close(file) } }
         if directory, fstat(file, &info) != 0 { return nil }
-        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), info.st_size > 0,
-              let size = Int(exactly: info.st_size), size <= maximum, size < Int.max else { return nil }
+        guard let length = regularSize(info, maximumBytes: Int64(maximum)),
+              let size = Int(exactly: length), size < Int.max else { return nil }
         var bytes = [UInt8](repeating: 0, count: size + 1)
         guard read(file, &bytes, bytes.count) == size else { return nil }
         bytes.removeLast()
         return (bytes, directory)
+    }
+
+    private var readFlags: Int32 { O_RDONLY | O_NONBLOCK | O_CLOEXEC }
+
+    private func regularSize(_ info: stat, maximumBytes: Int64) -> Int64? {
+        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), info.st_size > 0, info.st_size <= maximumBytes else { return nil }
+        return Int64(info.st_size)
+    }
+
+    public func openReadOnly(_ path: String, maximumBytes: Int64, followLinks: Bool = false) -> FileHandle? {
+        guard maximumBytes > 0, !path.utf8.contains(0) else { return nil }
+        let descriptor = open(path, readFlags | (followLinks ? 0 : O_NOFOLLOW))
+        guard descriptor >= 0 else { return nil }
+        guard readOnlySize(descriptor, maximumBytes: maximumBytes) != nil else {
+            close(descriptor)
+            return nil
+        }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    }
+
+    public func readOnlySize(_ descriptor: Int32, maximumBytes: Int64) -> Int64? {
+        let flags = fcntl(descriptor, F_GETFL)
+        var info = stat()
+        guard flags >= 0, flags & O_ACCMODE == O_RDONLY, fstat(descriptor, &info) == 0 else { return nil }
+        return regularSize(info, maximumBytes: maximumBytes)
+    }
+
+    public func readChunks(_ descriptor: Int32, size: Int64, consume: ([UInt8]) -> Void) -> Bool {
+        guard readOnlySize(descriptor, maximumBytes: size) == size else { return false }
+        var buffer = [UInt8](repeating: 0, count: Int(min(size, 65_536)))
+        var offset: Int64 = 0
+        while offset < size {
+            let length = Int(min(Int64(buffer.count), size - offset))
+            let count = pread(descriptor, &buffer, length, off_t(offset))
+            guard count > 0, count <= length else { return false }
+            consume(count == buffer.count ? buffer : Array(buffer.prefix(count)))
+            offset += Int64(count)
+        }
+        return true
     }
     #endif
 }

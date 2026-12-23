@@ -1,6 +1,7 @@
 import ContentDigest
-import ModelPreviewPolicy
 import Foundation
+import ModelPreviewPolicy
+import PlatformServices
 
 struct ModelPreviewFailurePolicy {
     private let file: URL?
@@ -16,27 +17,29 @@ struct ModelPreviewFailurePolicy {
         self.file = file
         guard let file else { return }
         Self.resetForBuild(file, build: build)
-        guard let bytes = ModelInputFile.readLedger(file.path, limit: ModelQuarantine.maximumBytes) else { return }
-        quarantine = ModelQuarantine(data: bytes, maximumSize: ModelPreviewLimits.standard.maxFileSize, formats: ModelPreviewFormat.importExtensions)
+        guard let ledger = Platform.current.regularFiles.readFile(file, maximumBytes: ModelQuarantine.maximumBytes) else { return }
+        quarantine = ModelQuarantine(data: Data(ledger.bytes), maximumSize: ModelPreviewLimits.standard.maxFileSize, formats: ModelPreviewFormat.importExtensions)
     }
 
     static func resetForBuild(_ file: URL, build: String) {
         guard !build.isEmpty else { return }
         let marker = file.appendingPathExtension("build")
-        let stored = ModelInputFile.readLedger(marker.path, limit: 256).flatMap { String(data: $0, encoding: .utf8) }
+        let files = Platform.current.regularFiles
+        let stored = files.readFile(marker, maximumBytes: 256).flatMap { String(bytes: $0.bytes, encoding: .utf8) }
         guard stored != build else { return }
-        ModelInputFile.unlinkLedger(file.path)
+        files.removeFile(file.path)
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? Data(build.utf8).write(to: marker, options: .atomic)
     }
 
     func contains(_ descriptor: Int32, format: String) -> Bool {
-        guard let size = ModelInputFile.size(descriptor, maximumSize: ModelPreviewLimits.standard.maxFileSize) else { return false }
+        guard let size = Platform.current.regularFiles.readOnlySize(descriptor, maximumBytes: ModelPreviewLimits.standard.maxFileSize) else { return false }
         return quarantine.contains(size: size, format: format) { Self.digest(descriptor, size: size) }
     }
 
     mutating func record(_ descriptor: Int32, format: String) {
-        guard let size = ModelInputFile.size(descriptor, maximumSize: ModelPreviewLimits.standard.maxFileSize), let digest = Self.digest(descriptor, size: size) else { return }
+        guard let size = Platform.current.regularFiles.readOnlySize(descriptor, maximumBytes: ModelPreviewLimits.standard.maxFileSize),
+              let digest = Self.digest(descriptor, size: size) else { return }
         quarantine.record(size: size, format: format, digest: digest)
         guard let file, let bytes = quarantine.data else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -53,13 +56,13 @@ struct ModelPreviewFailurePolicy {
 
     private static func digest(_ descriptor: Int32, size: Int64) -> Data? {
         var hash = SHA256Digest()
-        guard ModelInputFile.visit(descriptor, size: size, consume: { hash.update($0) }) else { return nil }
+        guard Platform.current.regularFiles.readChunks(descriptor, size: size, consume: { hash.update($0) }) else { return nil }
         return Data(hash.finalize())
     }
 }
 
 public enum ModelPreviewFileDescriptor {
     public static func acceptable(_ descriptor: Int32, maximumSize: Int64) -> Bool {
-        ModelInputFile.size(descriptor, maximumSize: maximumSize) != nil
+        Platform.current.regularFiles.readOnlySize(descriptor, maximumBytes: maximumSize) != nil
     }
 }

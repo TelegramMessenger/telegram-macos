@@ -194,12 +194,25 @@ final class ModelPreviewRemoteTests: XCTestCase {
         XCTAssertEqual(imports.launches, 1)
     }
 
+    func testModelLinkReachesTheHelperWithItsContentsIntact() throws {
+        let link = directory.appendingPathComponent("model.obj")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: path("model"))
+        let remote = Imports { .reply(Data($0.utf8)) }.remote()
+        let done = expectation(description: "import linked model")
+        remote.importModel(path: link.path, fileExtension: "obj") { result in
+            XCTAssertEqual(result, .success(Data("model".utf8)))
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+    }
+
     func testRefusedInputNeverReachesTheHelper() throws {
         let imports = Imports { _ in .reply(Data([42])) }, remote = imports.remote()
         let good = try path("model"), large = directory.appendingPathComponent("large")
         try Data(count: Int(ModelPreviewLimits.plugin.maxFileSize) + 1).write(to: large)
         for (path, format, trust) in [(directory.path, "obj", ModelPreviewTrust.standard), ("/dev/null", "obj", .standard), (try self.path(""), "obj", .standard), (good, "exe", .standard),
-                                      (good, String(repeating: "obj", count: 9), .standard), (good, "stl", .plugin), (large.path, "obj", .plugin), (good + "missing", "obj", .plugin)] {
+                                      (good, String(repeating: "obj", count: 9), .standard), (good, "stl", .plugin), (large.path, "obj", .plugin),
+                                      (good + "missing", "obj", .plugin), (good + "\0other", "obj", .standard)] {
             let done = expectation(description: path)
             remote.importModel(path: path, fileExtension: format, trust: trust) { result, release in
                 XCTAssertEqual(result, .failure(.unreadable))
