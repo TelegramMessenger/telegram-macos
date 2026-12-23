@@ -1,6 +1,7 @@
 import AppKit
 import IOKit.ps
 import PlatformServices
+import QuickLookThumbnailing
 
 final class MacRunningApplication: PlatformRunningApplication {
     let application: NSRunningApplication
@@ -53,6 +54,14 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
 
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? {
         return workspace.icon(forFileType: fileExtension).bitmap(pixelSize: pixelSize)
+    }
+
+    func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
+        guard #available(macOS 10.15, *) else { return completion(nil) }
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: size, scale: scale, representationTypes: .all)
+        QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
+            DispatchQueue.main.async { completion(representation.map { PlatformImage($0.cgImage, scale: scale) }) }
+        }
     }
 
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {

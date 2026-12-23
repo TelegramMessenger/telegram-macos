@@ -73,8 +73,8 @@ final class ChatAudioFileTranscriptionTests: XCTestCase {
         let done = expectation(description: "native clip decoded")
         let frames = Atomic(value: 0)
         source.onEnded = { done.fulfill() }
-        source.start { buffer in
-            _ = frames.modify { $0 + Int(buffer.frameLength) }
+        source.start { samples in
+            _ = frames.modify { $0 + samples.count }
         }
         wait(for: [done], timeout: 5)
         XCTAssertEqual(frames.with { $0 }, 2 * 48000)

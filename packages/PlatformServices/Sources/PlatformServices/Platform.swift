@@ -8,6 +8,7 @@ public protocol PlatformServicing: AnyObject {
     var cursor: PlatformCursor { get }
     var haptics: PlatformHaptics { get }
     var sounds: PlatformSounds { get }
+    var speech: PlatformSpeech { get }
     var notifications: PlatformNotifications { get }
     var mapSnapshots: PlatformMapSnapshots { get }
     var filePanels: PlatformFilePanels { get }
@@ -87,8 +88,9 @@ public enum Platform {
     }
 
     public static func headless(windows: HeadlessWindows = HeadlessWindows(),
-                                isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers()) -> PlatformServicing {
-        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers)
+                                isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(),
+                                speech: PlatformSpeech = HeadlessSpeech()) -> PlatformServicing {
+        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech)
     }
 
     public static func install(_ services: PlatformServicing) {
