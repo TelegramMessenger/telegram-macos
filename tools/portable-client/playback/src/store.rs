@@ -92,15 +92,23 @@ impl Store {
     }
 
     pub fn range(&self, offset: u64, length: usize) -> Option<Vec<u8>> {
-        let mut data = vec![0; length];
+        let mut data = Vec::new();
+        self.read_exact_into(offset, length, &mut data)?;
+        Some(data)
+    }
+
+    pub fn read_exact_into(&self, offset: u64, length: usize, data: &mut Vec<u8>) -> Option<()> {
+        if data.len() < length {
+            data.resize(length, 0);
+        }
         let mut done = 0;
         while done < length {
-            match self.read(offset + done as u64, &mut data[done..]) {
+            match self.read(offset + done as u64, &mut data[done..length]) {
                 Ok(count) if count > 0 => done += count,
                 _ => return None,
             }
         }
-        Some(data)
+        Some(())
     }
 
     pub fn whole(&self, limit: u64) -> Option<Vec<u8>> {

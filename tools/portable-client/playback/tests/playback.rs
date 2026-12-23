@@ -279,6 +279,9 @@ fn fails_at_a_damaged_frame_and_without_a_picture() {
 fn refuses_hostile_webm() {
     let (repeat, large) = (&[0x88][..], &[0x82, 0x49, 0x83, 0x42, 0, 0x1f, 0xf0, 0x1f, 0xf0][..]);
     assert!(opens(&webm(512, &[(0, 0, repeat); 900])));
+    assert!(opens(&webm(64, &[(0, 0, &[0x88, 0xc0, 1, 0xc0, 0xc0, 4, 0xc0])])));
+    assert!(!opens(&webm(64, &[(0, 0, &[0x88, 0xc0, 2, 0xc0, 0xc0, 4, 0xc0])])));
+    assert!(!opens(&webm(64, &[(0, 0, &[0x88, 0x88, 0xc1, 1, 1, 0xc1, 0xc0, 6, 0xc0])])));
     assert!(!opens(&webm(512, &[(0, 0, repeat); 901])));
     assert!(!opens(&webm(513, &[(0, 0, repeat)])));
     assert!(!opens(&webm(0, &[(0, 0, repeat)])));
@@ -467,5 +470,41 @@ fn audio_chunking_cursor_and_seeks_match_across_chunk_sizes() {
         assert_eq!(pcm_sk_a, pcm_sk_b);
         assert!(!pcm_sk_a.is_empty());
         assert_eq!(answer(&request(6, id, &[])), Some(0u64.to_le_bytes().to_vec()));
+    }
+}
+
+#[test]
+fn video_batches_match_through_flush_rewind_and_seek() {
+    let video = include_bytes!("media/tone.mp4").as_slice();
+    let sticker = include_bytes!("media/sticker.webm").as_slice();
+    let emoji = include_bytes!("media/emoji.webm").as_slice();
+    for (id, data, edge, total) in [
+        (2001, video, 97, 120), (2002, video, 160, 120), (2003, video, 1280, 120),
+        (2004, sticker, 128, 30), (2005, sticker, 64, 30), (2006, emoji, 50, 30),
+    ] {
+        open(data, id, edge).unwrap();
+        let play = |count| {
+            let (mut starts, mut pixels, mut from) = (Vec::new(), Vec::new(), 0);
+            loop {
+                let (ended, times, bytes) = frames(data, id, from, count).unwrap();
+                starts.extend(times);
+                pixels.extend(bytes);
+                if ended {
+                    break;
+                }
+                from = starts.last().unwrap() + 1;
+            }
+            assert_eq!(starts.len(), total);
+            (starts, pixels)
+        };
+        let (times, bytes) = play(8);
+        let second = play(15);
+        assert_eq!(times, second.0);
+        assert!(bytes == second.1);
+        let i = total / 2;
+        let (_, found, frame) = frames(data, id, times[i], 1).unwrap();
+        assert_eq!(found, [times[i]]);
+        assert!(frame == bytes[i * frame.len()..(i + 1) * frame.len()]);
+        answer(&request(6, id, &[]));
     }
 }

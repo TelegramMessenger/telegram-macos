@@ -33,7 +33,7 @@ pub fn fit(width: u32, height: u32, edge: u32) -> (u32, u32) {
 }
 
 #[inline(always)]
-fn premultiply_word(word: u32) -> u32 {
+pub(crate) fn premultiply_word(word: u32) -> u32 {
     let alpha = word >> 24;
     let rb = (word & 0x00ff_00ff) * alpha + 0x0080_0080;
     let rb = ((rb + ((rb >> 8) & 0x00ff_00ff)) >> 8) & 0x00ff_00ff;
