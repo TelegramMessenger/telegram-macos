@@ -1,5 +1,5 @@
 {
-  "total": 133,
+  "total": 127,
   "packages": {
     "AIAssistantUI": 4,
     "AuthUI": 2,
@@ -20,7 +20,6 @@
     "LockdownMode": 1,
     "LoomPlugins": 6,
     "LottiePlayer": 1,
-    "MediaDecodeXPC": 6,
     "ModelPreviewUI": 1,
     "NeuralActivityViews": 3,
     "QrStudioUI": 8,
@@ -90,12 +89,6 @@
     "packages/LoomPlugins/Sources/LoomPlugins/PluginPanels.swift": ["AppKit"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginSurfaces.swift": ["AppKit"],
     "packages/LottiePlayer/Sources/LottiePlayer/ContentFilterVideoFrames.swift": ["CoreVideo"],
-    "packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeService.swift": ["CoreVideo"],
-    "packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeThumbnail.swift": ["CoreVideo"],
-    "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeClient.swift": ["CoreVideo"],
-    "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeImages.swift": ["CoreVideo"],
-    "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodePixels.swift": ["CoreVideo"],
-    "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeProtocol.swift": ["CoreVideo"],
     "packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewExtractor.swift": ["QuartzCore"],
     "packages/NeuralActivityViews/Sources/NeuralActivityViews/ChatNeuralActivityView.swift": ["Cocoa", "QuartzCore"],
     "packages/NeuralActivityViews/Sources/NeuralActivityViews/ChatNeuralMosaicView.swift": ["QuartzCore"],
@@ -167,7 +160,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"]
   },
-  "drawing_total": 585,
+  "drawing_total": 583,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -247,8 +240,8 @@
     "packages/LoomPlugins/Sources/LoomPlugins/PluginOverlays.swift": {"types": 8},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginShare.swift": {"CoreGraphics": 1},
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeAssetReader.swift": {"CoreImage": 1, "types": 1},
-    "packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeThumbnail.swift": {"CoreGraphics": 1, "CoreImage": 1, "types": 2},
-    "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeImages.swift": {"CoreGraphics": 1, "CoreImage": 1, "types": 9},
+    "packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeThumbnail.swift": {"CoreImage": 1, "types": 2},
+    "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeImages.swift": {"CoreImage": 1, "types": 9},
     "packages/MediaPlayerCore/Sources/MediaPlayerCore/MediaPlayerView.swift": {"types": 2},
     "packages/MediaRecorder/Sources/MediaRecorder/VideoCameraStructures.swift": {"CoreGraphics": 1},
     "packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift": {"types": 1},

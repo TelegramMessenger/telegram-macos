@@ -102,6 +102,25 @@ public final class MediaDecodeStream {
     deinit { readAhead?.close(); client.close(token) }
 }
 
+extension MediaDecodeStandby where Connection == NSXPCConnection, Board == IOSurface {
+    convenience init(queue: DispatchQueue, makeConnection: @escaping () -> NSXPCConnection?) {
+        self.init(queue: queue, makeConnection: makeConnection, start: { connection, reply in
+            guard let board = MediaDecodeLimits.makeBoard() else { return nil }
+            connection.remoteObjectInterface = MediaDecodeLimits.interface()
+            connection.invalidationHandler = { reply(false) }
+            connection.interruptionHandler = connection.invalidationHandler
+            connection.resume()
+            let proxy = connection.remoteObjectProxyWithErrorHandler { _ in reply(false) } as? MediaDecodeServiceXPC
+            proxy?.ping(reply: reply)
+            return board
+        }, detach: { connection, invalidate in
+            connection.invalidationHandler = nil
+            connection.interruptionHandler = nil
+            if invalidate { connection.invalidate() }
+        })
+    }
+}
+
 public final class MediaDecodeClient {
     public static let shared = MediaDecodeClient(poisonFile: MediaDecodeFailurePolicy.defaultPoisonFile, makeRecoveryConnection: {
         bundledConnection("MediaDecodeStandbyService.xpc")
@@ -198,7 +217,7 @@ public final class MediaDecodeClient {
     private let inputQueue = DispatchQueue(label: "org.telegram.MediaDecode.inputs", qos: .userInitiated, attributes: .concurrent)
     private let hashQueue = DispatchQueue(label: "org.telegram.MediaDecode.poison-hashes", qos: .utility)
     private var makeConnection: () -> NSXPCConnection?
-    private var standby: MediaDecodeStandby?
+    private let standby: MediaDecodeStandby<NSXPCConnection, IOSurface>?
     private let onDisconnect: ((MediaDecodeError, [Int32: UInt32]) -> Void)?
     private var policy: MediaDecodeFailurePolicy
     private var connection: NSXPCConnection?
@@ -233,7 +252,7 @@ public final class MediaDecodeClient {
         self.makeConnection = makeConnection
         self.onDisconnect = onDisconnect
         policy = MediaDecodeFailurePolicy()
-        standby = makeRecoveryConnection.map { MediaDecodeStandby(queue: queue, makeConnection: $0) }
+        standby = makeRecoveryConnection.map { [queue] in MediaDecodeStandby(queue: queue, makeConnection: $0) }
         queue.async { [weak self] in self?.policy = MediaDecodeFailurePolicy(poisonFile: poisonFile) }
     }
 
@@ -280,12 +299,7 @@ public final class MediaDecodeClient {
         guard starters.count < MediaDecodeLimits.maximumStreams else { completion(false); return }
         starters.append(completion)
         guard connection == nil else { return }
-        let prepared = standby?.take()
-        if prepared != nil, let standby {
-            let previousFactory = makeConnection
-            makeConnection = standby.makeConnection
-            self.standby = MediaDecodeStandby(queue: queue, makeConnection: previousFactory)
-        }
+        let prepared = standby?.take(replacing: &makeConnection)
         guard let connection = prepared?.0 ?? makeConnection(), let board = prepared?.1 ?? MediaDecodeLimits.makeBoard() else {
             let callbacks = starters; starters.removeAll(); callbacks.forEach { $0(false) }; return
         }

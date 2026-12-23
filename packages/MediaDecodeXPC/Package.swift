@@ -11,7 +11,7 @@ let package = Package(
         .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation"], exclude: [
             "MediaDecodeClient.swift", "MediaDecodeFailurePolicy.swift",
             "MediaDecodeImages.swift", "MediaDecodeMetadata.swift", "MediaDecodePixels.swift",
-            "MediaDecodeProtocol.swift", "MediaDecodeStandby.swift"
+            "MediaDecodeProtocol.swift"
         ]),
         .target(name: "MediaDecodeServer", exclude: [
             "MediaDecodeAssetReader.swift", "MediaDecodeMetadataProbe.swift", "MediaDecodeResources.swift",

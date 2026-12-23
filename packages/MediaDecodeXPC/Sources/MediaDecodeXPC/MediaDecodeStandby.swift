@@ -1,87 +1,69 @@
 import Foundation
-import IOSurface
+import MediaDecodeValidation
 
-final class MediaDecodeStandby {
-    let makeConnection: () -> NSXPCConnection?
+final class MediaDecodeStandby<Connection, Board> {
     private let queue: DispatchQueue
-    private var connection: NSXPCConnection?
-    private var board: IOSurface?
+    private var makeConnection: () -> Connection?
+    private let start: (Connection, @escaping (Bool) -> Void) -> Board?
+    private let detach: (Connection, Bool) -> Void
+    private var held: (Connection, Board)?
+    private var generation: UInt64 = 0
     private var callbacks: [(Bool) -> Void] = []
     private var timeoutWork: DispatchWorkItem?
-    private(set) var isReady = false
-    var timeoutWakeups = 0
+    private(set) var timeoutWakeups = 0
+    var isReady: Bool { held != nil && callbacks.isEmpty }
 
-    init(queue: DispatchQueue, makeConnection: @escaping () -> NSXPCConnection?) {
+    init(queue: DispatchQueue, makeConnection: @escaping () -> Connection?,
+         start: @escaping (Connection, @escaping (Bool) -> Void) -> Board?, detach: @escaping (Connection, Bool) -> Void) {
         self.queue = queue
         self.makeConnection = makeConnection
+        self.start = start
+        self.detach = detach
     }
 
-    deinit {
-        timeoutWork?.cancel()
-        connection?.invalidationHandler = nil
-        connection?.interruptionHandler = nil
-        connection?.invalidate()
-        callbacks.forEach { $0(false) }
-    }
+    deinit { finish(false) }
 
     func prepare(timeout: TimeInterval, completion: @escaping (Bool) -> Void = { _ in }) {
         if isReady { completion(true); return }
         guard callbacks.count < MediaDecodeLimits.maximumStreams else { completion(false); return }
         callbacks.append(completion)
-        guard connection == nil else { return }
-        guard let connection = makeConnection(), let board = MediaDecodeLimits.makeBoard() else { finish(false); return }
-        self.connection = connection
-        self.board = board
-        connection.remoteObjectInterface = MediaDecodeLimits.interface()
-        let failed: () -> Void = { [weak self, weak connection] in
-            self?.queue.async { [weak self, weak connection] in
-                guard let self, let connection, self.connection === connection else { return }
-                self.finish(false)
-            }
-        }
-        connection.invalidationHandler = failed
-        connection.interruptionHandler = failed
-        connection.resume()
-        let proxy = connection.remoteObjectProxyWithErrorHandler { _ in failed() } as? MediaDecodeServiceXPC
-        proxy?.ping { [weak self, weak connection] accepted in
-            self?.queue.async { [weak self, weak connection] in
-                guard let self, let connection, self.connection === connection else { return }
+        guard callbacks.count == 1 else { return }
+        let generation = self.generation
+        let reply: (Bool) -> Void = { [weak self] accepted in
+            self?.queue.async { [weak self] in
+                guard let self, self.generation == generation else { return }
                 self.finish(accepted)
             }
         }
-        timeoutWork?.cancel()
-        let item = DispatchWorkItem { [weak self, weak connection] in
+        guard let connection = makeConnection(), let board = start(connection, reply) else { finish(false); return }
+        held = (connection, board)
+        let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            self.timeoutWork = nil
             self.timeoutWakeups += 1
-            guard let connection, self.connection === connection, !self.isReady else { return }
+            guard self.generation == generation, !self.isReady else { return }
             self.finish(false)
         }
         timeoutWork = item
         queue.asyncAfter(deadline: .now() + timeout, execute: item)
     }
 
-    func take() -> (NSXPCConnection, IOSurface)? {
-        guard isReady, let connection, let board else { return nil }
-        connection.invalidationHandler = nil
-        connection.interruptionHandler = nil
-        self.connection = nil
-        self.board = nil
-        isReady = false
-        return (connection, board)
+    func take(replacing active: inout () -> Connection?) -> (Connection, Board)? {
+        guard isReady, let held else { return nil }
+        swap(&makeConnection, &active)
+        release(invalidate: false)
+        return held
+    }
+
+    private func release(invalidate: Bool) {
+        generation &+= 1
+        if let held { detach(held.0, invalidate) }
+        held = nil
     }
 
     private func finish(_ accepted: Bool) {
         timeoutWork?.cancel()
         timeoutWork = nil
-        isReady = accepted
-        if !accepted {
-            connection?.invalidationHandler = nil
-            connection?.interruptionHandler = nil
-            connection?.invalidate()
-            connection = nil
-            board = nil
-        }
+        if !accepted { release(invalidate: true) }
         let callbacks = self.callbacks
         self.callbacks.removeAll()
         callbacks.forEach { $0(accepted) }
