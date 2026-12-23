@@ -38,8 +38,12 @@ class AppKitTestCase: XCTestCase {
     }
 
     func host(_ blocks: [ParagraphBlock]) -> (DocumentCanvasSession, NSWindow) {
+        host(blocks: blocks.map { .paragraph($0) })
+    }
+
+    func host(blocks: [Block]) -> (DocumentCanvasSession, NSWindow) {
         let v = DocumentCanvasSession()
-        v.setBlocks(blocks.map { .paragraph($0) }, width: 400)
+        v.setBlocks(blocks, width: 400)
         let win = hostInWindow(v)
         v.layoutSubtreeIfNeeded()
         return (v, win)

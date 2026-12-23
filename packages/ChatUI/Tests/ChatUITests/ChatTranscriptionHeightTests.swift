@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatHistoryModel
 import HostedRows
 import InputDataUI
@@ -27,9 +27,9 @@ extension ChatHistoryMediaModeTests {
             defer { withExtendedLifetime(page) {} }
             controller.installMessageActionsActions()
             let interaction = controller.chatInteraction, size = CGSize(width: 460, height: 480)
-            let window = Window(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+            let window = UITestBootstrap.window(size: size, deferred: false)
             window.isReleasedWhenClosed = false; context.playbackWindow = window; defer { window.close() }
-            let model = ChatLoomHistoryModel(frame: NSRect(origin: .zero, size: size))
+            let model = ChatLoomHistoryModel(frame: CGRect(origin: .zero, size: size))
             let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
             window.contentView?.addSubview(model.container); defer { withExtendedLifetime(host) {} }
             let list = host.list

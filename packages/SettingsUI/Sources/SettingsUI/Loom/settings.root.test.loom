@@ -411,6 +411,17 @@ test "wallet balance uses integer hundredths and the system separators" {
     expect(walletAmount("9223372036854775807", ".", ",") == "9,223,372,036.85")
 }
 
+test "settings rows keep their width and actions when a value changes" {
+    set(data: ["ready": true, "language": "", "premiumBlocked": true])
+    expect(!element("gift").exists && element("language").frame.width == element("general").frame.width)
+    set(data: ["ready": true, "language": "Deutsch", "monochrome": true, "premiumBlocked": false])
+    expect(element("language").frame.width == element("general").frame.width)
+    tap("language")
+    expectCall("settingsRoot.openScreen", args: ["settings.language"])
+    tap("gift")
+    expectCall("settingsRoot.open", args: ["gift"])
+}
+
 test "settings rows open their bundled documents through Settings navigation" {
     handle("open", args: ["general"])
     expectCall("settingsRoot.openScreen", args: ["settings.general"])

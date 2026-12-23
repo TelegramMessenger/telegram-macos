@@ -1,19 +1,16 @@
-import AppKit
+import Foundation
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasChecklistTests: AppKitTestCase {
-    private func seeded() -> (DocumentCanvasSession, NSWindow) {
-        let v = DocumentCanvasSession()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "task one")]))], width: 400)
-        let win = hostInWindow(v); v.layoutSubtreeIfNeeded()
-        return (v, win)
+    private func seeded() -> DocumentCanvasSession {
+        host([ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "task one")])]).0
     }
 
     func test_setChecklist_marksItemUnchecked() {
-        let (v, _) = seeded()
+        let v = seeded()
         v.setCaret(global: v.boxes[0].textStart + 2)
         v.setList(.checklist)
         let box = v.boxes[0] as? BlockBox
@@ -22,7 +19,7 @@ final class CanvasChecklistTests: AppKitTestCase {
     }
 
     func test_switchingChecklistToBullet_dropsCheckedState() {
-        let (v, _) = seeded()
+        let v = seeded()
         v.setCaret(global: v.boxes[0].textStart + 2)
         v.setList(.checklist)
         v.setList(.bullet)
@@ -40,7 +37,7 @@ final class CanvasChecklistTests: AppKitTestCase {
     }
 
     func test_toggleChecklist_flipsChecked_andIsUndoable() {
-        let (v, _) = seeded()
+        let v = seeded()
         v.setCaret(global: v.boxes[0].textStart + 2)
         v.setList(.checklist)
         let um = UndoManager(); um.groupsByEvent = false; v.undoManagerOverride = um
@@ -55,23 +52,23 @@ final class CanvasChecklistTests: AppKitTestCase {
     }
 
     func test_checklistDraw_usesEighteenPointBox_notGlyph() {
-        let (v, _) = seeded()
+        let v = seeded()
         v.setCaret(global: v.boxes[0].textStart + 2)
         v.setList(.checklist)
         let draw = v.listMarkerDraws().first
         XCTAssertNotNil(draw?.checkboxRect, "a checklist item draws a custom box, not a label glyph")
-        XCTAssertEqual(draw?.checkboxRect?.size, NSSize(width: StyleSheet.checkboxSize, height: StyleSheet.checkboxSize))
+        XCTAssertEqual(draw?.checkboxRect?.size, CGSize(width: StyleSheet.checkboxSize, height: StyleSheet.checkboxSize))
     }
 
     func test_bulletDraw_hasNoCheckbox() {
-        let (v, _) = seeded()
+        let v = seeded()
         v.setCaret(global: v.boxes[0].textStart + 2)
         v.setList(.bullet)
         XCTAssertNil(v.listMarkerDraws().first?.checkboxRect, "bullets draw a label glyph, not a checkbox")
     }
 
     func test_tapInsideCheckbox_resolvesChecklistBox() {
-        let (v, _) = seeded()
+        let v = seeded()
         v.setCaret(global: v.boxes[0].textStart + 2)
         v.setList(.checklist)
         guard let rect = v.listMarkerDraws().first?.checkboxRect else { return XCTFail("no checkbox rect") }

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 @_spi(LoomTools) import LoomUI
 import XCTest
@@ -27,10 +27,7 @@ final class PluginHeaderTests: XCTestCase {
     }
 
     func testPluginHeaderKeepsHostControlsClickableAbovePluginAndCollapsesBadge() throws {
-        _ = NSApplication.shared
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-header-"))
-        try registry.install(registry.prepare(LoomPluginPackage(files: files())), consent: ["ui.page", "ui.modal"])
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-header-", files: files(), consent: ["ui.page", "ui.modal"])
         let (interface, page, window) = try openPluginTestPage(runtime, directoryPrefix: "loom-plugin-header-", theme: .dark)
         page.surface.pluginView.updateNow()
 
@@ -38,7 +35,7 @@ final class PluginHeaderTests: XCTestCase {
         let back = try XCTUnwrap(chrome.buttons["back"])
         XCTAssertEqual(page.view.subviews, [page.surface.content, chrome.host])
         for control in [back, chrome.badge] {
-            let center = control.convert(NSPoint(x: control.bounds.midX, y: control.bounds.midY), to: page.view.superview)
+            let center = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: page.view.superview)
             let hit = try XCTUnwrap(page.view.hitTest(center))
             XCTAssertTrue(hit === control || hit.isDescendant(of: control))
         }
@@ -49,8 +46,8 @@ final class PluginHeaderTests: XCTestCase {
         XCTAssertEqual(page.surface.pluginView.runtime.value(of: "taps")?.asInt, 0)
         XCTAssertEqual(runtime.composerFrames(in: window).count, 2)
 
-        window.setContentSize(NSSize(width: 360, height: 500))
-        page.view.frame = NSRect(x: 0, y: 0, width: 360, height: 500)
+        window.setContentSize(CGSize(width: 360, height: 500))
+        page.view.frame = CGRect(x: 0, y: 0, width: 360, height: 500)
         page.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(chrome.insets.collapsed)
         chrome.badge.updateNow()

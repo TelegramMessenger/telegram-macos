@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 import LoomUI
 import XCTest
@@ -45,11 +45,7 @@ final class PluginPaymentTests: XCTestCase {
     }
 
     private func open(grants: Set<String> = ["bot.call", "payments"]) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView, Backend) {
-        _ = NSApplication.shared
-        let package = try LoomPluginPackage(files: files())
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-pay-"))
-        try registry.install(registry.prepare(package), consent: grants)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-pay-", files: files(), consent: grants)
         let backend = Backend()
         backend.invoices[slug] = LoomPluginInvoice(botID: farmBot, currency: "XTR", amount: 50, recurring: false)
         backend.bots["terminal_farm_game"] = farmBot

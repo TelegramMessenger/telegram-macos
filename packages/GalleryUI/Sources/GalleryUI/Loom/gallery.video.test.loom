@@ -271,6 +271,22 @@ test "settings gear keeps a fixed frame with independent speed and quality badge
     expect(element("options").frame.width == 40 && element("options").frame.height == 34)
     set(data: ["videoRate": 2, "preferredQuality": nil])
     expect(element("videoSpeedBadge").text == "2x")
+    set(data: ["videoRate": 1, "preferredQuality": 720])
+    expect(!element("videoSpeedBadge").exists && element("videoQualityBadge").exists)
+    set(data: ["videoRate": 1, "preferredQuality": nil])
+    expect(!element("videoSpeedBadge").exists && !element("videoQualityBadge").exists)
+}
+
+test "A scrub preview follows the regular controls across hiding and picture in picture" {
+    scenario("preview")
+    expect(element("previewCard").exists && element("controlsPanel").exists)
+    set(controlsHidden: true)
+    expect(!element("previewCard").exists && !element("controlsPanel").exists)
+    handle("playbackChanged", args: [["isPipMode": true]])
+    set(controlsHidden: false)
+    expect(element("pipOverlay").exists && !element("previewCard").exists && !element("controlsPanel").exists)
+    handle("playbackChanged", args: [["isPipMode": false]])
+    expect(!element("pipOverlay").exists && element("previewCard").exists && element("controlsPanel").exists)
 }
 
 test "scrub preview fits the source and swaps axes on quarter turns" {

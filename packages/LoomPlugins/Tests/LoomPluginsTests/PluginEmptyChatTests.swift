@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 import LoomTelegramAPI
 @_spi(LoomTools) import LoomUI
@@ -43,8 +43,7 @@ final class PluginEmptyChatTests: XCTestCase {
     }
 
     func testExclusiveOwnershipRevocationPrivacyUpdateAndComposerLifecycle() throws {
-        _ = NSApplication.shared
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-empty-"))
+        let registry = try pluginTestRegistry(directoryPrefix: "loom-plugin-empty-")
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         runtime.composerBackend = { [backend] in backend }
 
@@ -73,13 +72,9 @@ final class PluginEmptyChatTests: XCTestCase {
         runtime.privacyDidChange(visibility: TelegramReadVisibility(hiddenPeerIds: [], isPrivate: false))
         XCTAssertEqual(runtime.emptyChat?.pluginID, "org.example.alpha")
 
-        let window = pluginTestWindow(NSRect(x: 40, y: 40, width: 700, height: 500))
-        addTeardownBlock { window.close() }
-        let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: try pluginTestDirectory(prefix: "loom-plugin-empty-").appendingPathComponent("panels.json"),
-                                            theme: { .light }, localize: { $0 }, dock: { _, _ in false })
-        addTeardownBlock { interface.dismiss() }
+        let (interface, window) = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-empty-")
         let page = try XCTUnwrap(interface.makeTabPage(try XCTUnwrap(runtime.emptyChat), size: CGSize(width: 700, height: 500), leadingInset: 0))
-        page.view.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        page.view.frame = CGRect(x: 0, y: 0, width: 700, height: 500)
         window.contentView = page.view
         page.view.layoutSubtreeIfNeeded()
         XCTAssertNil(page.surface.floatingChrome?.buttons["back"])

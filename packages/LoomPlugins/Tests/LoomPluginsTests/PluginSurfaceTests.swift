@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 @_spi(LoomTools) import LoomUI
 import XCTest
@@ -41,15 +41,6 @@ final class PluginSurfaceTests: XCTestCase {
 
     private func item(_ runtime: LoomPluginRuntime, _ point: LoomPluginPoint) throws -> LoomPluginContribution {
         try XCTUnwrap(runtime.contributions(point).first)
-    }
-
-    private func interface(_ runtime: LoomPluginRuntime) throws -> LoomPluginInterface {
-        let window = pluginTestWindow(NSRect(x: 40, y: 40, width: 900, height: 700))
-        addTeardownBlock { window.close() }
-        let ui = LoomPluginInterface(runtime: runtime, parent: window, placementFile: try pluginTestDirectory(prefix: "loom-plugin-surfaces-").appendingPathComponent("panels.json"),
-                                     theme: { .light }, localize: { $0 }, dock: { _, _ in false })
-        addTeardownBlock { ui.dismiss() }
-        return ui
     }
 
     func testEffectBudgetsAndManifestPermissions() throws {
@@ -111,9 +102,8 @@ final class PluginSurfaceTests: XCTestCase {
     }
 
     func testRevocationDisableRemovalAndClosingReleaseSurfaces() throws {
-        _ = NSApplication.shared
         let (registry, runtime) = try harness(grants: ["ui.page"])
-        let ui = try interface(runtime)
+        let ui = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-surfaces-", size: CGSize(width: 900, height: 700)).interface
         var pushed: LoomPluginPage?
         var dismissed = 0
         ui.pushPage = { page in pushed = page; page.onDismiss = { dismissed += 1 }; return true }

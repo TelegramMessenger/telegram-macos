@@ -1,4 +1,4 @@
-import CryptoKit
+import ContentDigest
 import Foundation
 import LoomCompiler
 import LoomCompilerXPC
@@ -65,14 +65,13 @@ final class PluginArchiveTests: PluginArchiveTestCase {
     }
 
     func testTheSigningHookSignsTheDigestAndTheVerifierChecksIt() throws {
-        guard #available(macOS 10.15, *) else { return }
-        let key = Curve25519.Signing.PrivateKey()
-        let export = try LoomPluginArchive.export(files: files, sign: { LoomPluginSignature(keyID: "k", signature: try key.signature(for: $0)) },
-                                                  verifier: LoomPluginPackage.ed25519(keys: ["k": key.publicKey.rawRepresentation]), compile: compile)
+        let key = Ed25519.SigningKey()
+        let export = try LoomPluginArchive.export(files: files, sign: { LoomPluginSignature(keyID: "k", signature: key.signature(for: $0)) },
+                                                  verifier: LoomPluginPackage.ed25519(keys: ["k": key.publicKey]), compile: compile)
         XCTAssertNotNil(export.signer)
         XCTAssertThrowsError(try LoomPluginPackage(archive: export.archive, compile: compile), "a signed package needs a trusted verifier")
-        let other = Curve25519.Signing.PrivateKey()
-        XCTAssertThrowsError(try LoomPluginArchive.export(files: files, sign: { LoomPluginSignature(keyID: "k", signature: try other.signature(for: $0)) },
-                                                          verifier: LoomPluginPackage.ed25519(keys: ["k": key.publicKey.rawRepresentation]), compile: compile))
+        let other = Ed25519.SigningKey()
+        XCTAssertThrowsError(try LoomPluginArchive.export(files: files, sign: { LoomPluginSignature(keyID: "k", signature: other.signature(for: $0)) },
+                                                          verifier: LoomPluginPackage.ed25519(keys: ["k": key.publicKey]), compile: compile))
     }
 }

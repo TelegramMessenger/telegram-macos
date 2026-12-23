@@ -4,11 +4,9 @@ component SettingsGiftGlyph(mask, market = false, sendGiftColor = nil, giftMarke
     ZStack {
         Rect().fill(.white).frame(width: 18, height: 18)
         Rect().frame(width: 24, height: 24).gradient(colors: colors, start: [0, 1], end: [1, 0]).mask {
-            ZStack {
-                for i in range(4) key i {
-                    Icon(name: mask).frame(width: 24, height: 24)
-                }
-            }.frame(width: 24, height: 24)
+            inline for i in [0, 1, 2, 3] {
+                Icon(name: mask).frame(width: 24, height: 24)
+            }
         }
     }.frame(width: 24, height: 24)
 }
