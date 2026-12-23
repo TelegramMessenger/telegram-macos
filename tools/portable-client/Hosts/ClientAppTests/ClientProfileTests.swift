@@ -17,7 +17,7 @@ final class ClientProfileTests: SampleProfileTests {
             (diary, ["media": 24, "files": 1, "links": 1, "voice": 1]),
         ]
         for (id, counts) in expected {
-            let shared = ClientShared(id, account: run.account, labels: run.labels, pictures: run.avatars.pictures) {}
+            let shared = ClientShared(PeerAndThreadId(peerId: id, threadId: nil), account: run.account, labels: run.labels, pictures: run.avatars.pictures) {}
             let kinds = ["media", "files", "links", "music", "voice"].filter { counts[$0] != nil }
             XCTAssertTrue(run.wait { shared.kinds == kinds }, "\(id): \(shared.kinds)")
             for (kind, count) in counts {

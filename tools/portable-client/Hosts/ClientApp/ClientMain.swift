@@ -46,6 +46,7 @@ final class ClientMain {
     private(set) var history: ClientHistory?
     private var header = ClientChatHeader()
     private var drafts: [PeerAndThreadId: Draft] = [:]
+    private var later: [PeerAndThreadId: Draft] = [:]
     private var forwarding: [MessageId] = []
     private var sharing: (text: String, replaces: Bool)?
     private var arriving: [String] = []
@@ -92,10 +93,14 @@ final class ClientMain {
             self?.pages.leaveSettings()
             self?.chats?.enter(.folder(id))
         }
+        pages.topic = { [weak self] in self?.open($0) }
+        pages.icon = { [weak self] in self?.chats?.topics.draw($0, $1, $2, on: $3) == true }
+        pages.media = media
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
         let chats = try ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) })
         self.chats = chats
-        attachments.changed = { [weak self] in if $0 == self?.place { self?.showFiles() } }
+        connect(chats)
+        attachments.changed = { [weak self] in if $0 == self?.shelf { self?.showFiles() } }
         attachments.refused = { [weak self] in self?.refused($0, $1) }
         let data = engine.data
         limiting.set((data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
@@ -139,7 +144,7 @@ final class ClientMain {
     private var peerId: PeerId? { place?.peerId }
 
     func persistDraft() {
-        guard let place else { return }
+        guard let place, !isScheduled else { return }
         let current = drafts[place] ?? Draft()
         let formatted = current.input.formatted
         draftStore.schedule(place: place, text: formatted.text, entities: formatted.entities, reply: current.reply?.id, isEditing: current.edit != nil)
@@ -226,7 +231,7 @@ final class ClientMain {
     private static func line(_ text: String) -> String { text.replacingOccurrences(of: "\n", with: " ") }
 
     private var offersStart: Bool {
-        guard let place, header.isBot, header.writable, place.threadId == nil else { return false }
+        guard let place, header.isBot, header.writable, place.threadId == nil, !isScheduled else { return false }
         return parameter != nil || header.isEmpty && !isStarted
     }
 
@@ -266,6 +271,20 @@ final class ClientMain {
 
     private static let refusals: [JoinLinkError: String] = [.requestSent: "RequestJoin.Sent", .tooMuchJoined: "Join.ChannelsTooMuch", .flood: "JoinLink.FloodError"]
 
+    private func connect(_ chats: ClientChats) { chats.command = { [weak self] in self?.perform($1, inForum: $0) } }
+
+    private func perform(_ action: String, inForum id: PeerId) {
+        switch action {
+        case "forumNewTopic": pages.createTopic(in: id)
+        case "forumInfo": pages.profile(id)
+        case "manage": facts.set((account.postbox.transaction { $0.getPeer(id) } |> deliverOnMainQueue).start(next: { [weak self] in if let peer = $0 { self?.pages.edit(peer) } }))
+        case "join": let _ = engine.peers.joinChannel(peerId: id, hash: nil).start()
+        case "leave": pages.leave(id)
+        case "disable": let _ = (pages.account.topics.store.setForum(id, false, tabs: true, sidebar: false) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
+        default: break
+        }
+    }
+
     func draft(_ change: (inout Draft) -> Void) {
         guard let place else { return }
         change(&drafts[place, default: Draft()])
@@ -288,15 +307,16 @@ final class ClientMain {
         }))
     }
 
-    private func reveal(_ id: MessageId, action: ClientRoute.Action? = nil) {
+    private func reveal(_ id: MessageId, from place: PeerAndThreadId? = nil, action: ClientRoute.Action? = nil) {
         routing.set((account.postbox.transaction { $0.getMessage(id) } |> deliverOnMainQueue).start(next: { [weak self] message in
-            guard let message else { self?.open(PeerAndThreadId(peerId: id.peerId, threadId: nil), message: id, action: action); return }
+            guard let message else { self?.open(place ?? PeerAndThreadId(peerId: id.peerId, threadId: nil), message: id, action: action); return }
             self?.open(id.peerId, message: message, action: action)
         }))
     }
 
     func open(_ place: PeerAndThreadId, message: MessageId? = nil, action: ClientRoute.Action? = nil) {
         routing.set(nil)
+        leaveScheduled()
         if !forwarding.isEmpty {
             drafts[place, default: Draft()].forward = forwarding
             drafts[place]?.edit = nil
@@ -323,30 +343,88 @@ final class ClientMain {
         if !isShown {
             if let previous = self.place { draftStore.flush(place: previous) }
             isStarted = false
-            history?.type(false)
-            media.stop()
-            do {
-                header = ClientChatHeader()
-                keyboard = nil
-                app.show(["keyboard": .null])
-                let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
-                history = made
-                app.place(made.screen, "history")
-                app.show(["newest": .null])
-                chats?.select(place)
-                watchDraft(for: place)
-                pages.location.set(.single(["peer": .string(String(place.peerId.toInt64())), "thread": .bool(place.threadId != nil)]))
-                showFiles()
-            } catch {
-                Log.warn("\(error)")
-                return
-            }
+            guard enter(place) else { return }
+            chats?.select(place)
+            watchDraft(for: place)
+            pages.location.set(.single(["peer": .string(String(place.peerId.toInt64())), "thread": .bool(place.threadId != nil)]))
+            showFiles()
         }
         showDraft()
         if replacement != nil || isShown && !added.isEmpty { persistDraft() }
         showHeader()
         if let message { history?.reveal(message) }
         app.focus("draft")
+    }
+
+    private var isScheduled: Bool { history?.isScheduled == true }
+
+    private var shelf: PeerAndThreadId? { place.map { isScheduled ? Self.shelf(planned: $0) : $0 } }
+
+    private static func shelf(planned place: PeerAndThreadId) -> PeerAndThreadId { PeerAndThreadId(peerId: place.peerId, threadId: ~(place.threadId ?? 0)) }
+
+    private func keepsPlans(_ place: PeerAndThreadId) -> Bool {
+        later[place].map { $0.edit == nil && !$0.input.string.isEmpty } == true || !attachments.items(Self.shelf(planned: place)).isEmpty
+    }
+
+    private func enter(_ place: PeerAndThreadId, isScheduled: Bool = false) -> Bool {
+        history?.type(false)
+        media.stop()
+        do {
+            header = ClientChatHeader()
+            keyboard = nil
+            app.show(["keyboard": .null])
+            let made = try ClientHistory(app, account: account, place: place, isScheduled: isScheduled, media: media, avatars: avatars, delegate: self)
+            history = made
+            app.place(made.screen, "history")
+            app.show(["newest": .null])
+            return true
+        } catch {
+            Log.warn("\(error)")
+            return false
+        }
+    }
+
+    private func showScheduled() {
+        guard let place, !isScheduled else { return }
+        routing.set(nil)
+        draftStore.flush(place: place)
+        guard enter(place, isScheduled: true) else { return }
+        draftWatch.set(nil)
+        drafts[place] = later.removeValue(forKey: place)
+        showFiles()
+        showDraft()
+        showHeader()
+        app.focus("draft")
+    }
+
+    private func leaveScheduled() {
+        guard let place, isScheduled else { return }
+        history = nil
+        later[place] = drafts.removeValue(forKey: place)
+    }
+
+    private func pickTime(_ done: @escaping (ClientSendTime) -> Void) {
+        guard let place else { return }
+        pages.schedule(place.peerId, isSeen: header.isSeen) { [weak self] in if self?.place == place { done($0) } }
+    }
+
+    private func sendMenu() {
+        guard let place, let shelf else { return }
+        let draft = drafts[place] ?? Draft()
+        guard draft.edit == nil else { return }
+        let hasText = !draft.input.formatted.text.isEmpty
+        guard hasText || draft.forwarding || !attachments.items(shelf).isEmpty else { return }
+        let facts: [String: Value] = ["effect": false, "send": true, "live": false, "transcriber": false, "recording": false, "shortcut": "", "mode": isScheduled ? "scheduled" : place.threadId == nil ? "history" : "thread",
+                                      "secret": .bool(place.peerId.namespace == Namespaces.Peer.SecretChat), "paid": false, "isSelf": .bool(place.peerId == account.peerId), "whenOnline": .bool(header.isSeen), "hasText": .bool(hasText)]
+        app.choose(menus.items("chat.input.send.menu", facts, supported: ["silent", "online", "schedule"], handler: "rows")) { [weak self] pick in
+            guard let self, self.place == place else { return }
+            switch pick.asString {
+            case "silent": self.submit(.silent)
+            case "online": self.submit(.online)
+            case "schedule": self.pickTime { [weak self] in self?.submit($0) }
+            default: break
+            }
+        }
     }
 
     private func showDraft() {
@@ -376,7 +454,7 @@ final class ClientMain {
     }
 
     private func showFiles() {
-        let files = place.map(attachments.items) ?? [], ids = files.map(\.id)
+        let files = shelf.map(attachments.items) ?? [], ids = files.map(\.id)
         if let last = ids.last, !staged.contains(last) { app.show(["attachedLast": .string(String(last))]) } else if ids.count < staged.count { app.show(["attachedLast": ""]) }
         staged = ids
         app.show(["attached": .list(files.map { item in
@@ -385,7 +463,7 @@ final class ClientMain {
     }
 
     private func thumbnail(_ name: String, _ canvas: Canvas, _ rect: CGRect) -> Bool {
-        guard name.hasPrefix(Self.thumbnail), let place, let made = attachments.items(place).first(where: { String($0.id) == name.dropFirst(Self.thumbnail.count) })?.ready, let size = made.photo else { return false }
+        guard name.hasPrefix(Self.thumbnail), let shelf, let made = attachments.items(shelf).first(where: { String($0.id) == name.dropFirst(Self.thumbnail.count) })?.ready, let size = made.photo else { return false }
         let scale = max(rect.width / CGFloat(size.width), rect.height / CGFloat(size.height)), whole = CGSize(width: CGFloat(size.width) * scale, height: CGFloat(size.height) * scale)
         let picture = CGRect(x: rect.midX - whole.width / 2, y: rect.midY - whole.height / 2, width: whole.width, height: whole.height)
         media.picture(attachments.file(made))?.draw(canvas, rect, picture: picture)
@@ -395,11 +473,11 @@ final class ClientMain {
     private static let thumbnail = "client-attached:"
 
     private func attach(_ files: [URL]? = nil) {
-        guard let place, header.writable, header.attachable, !header.isClosed, !offersStart else { return }
+        guard let place, let shelf, header.writable, header.attachable, !header.isClosed, !offersStart else { return }
         guard drafts[place]?.edit == nil else { return notice("Chat.Edit.Attach.Error") }
-        if let files { return attachments.add(files, to: place, asPhotos: true) }
+        if let files { return attachments.add(files, to: shelf, asPhotos: true) }
         let choices: [Value] = [["title": .string(labels.text("InputAttach.Popover.Photo")), "icon": "menu_shared_media", "id": "photo"], ["title": .string(labels.text("InputAttach.Popover.File")), "icon": "menu_file", "id": "file"]]
-        app.choose(choices) { [weak self] in self?.attachments.choose(for: place, asPhotos: $0.asString == "photo") }
+        app.choose(choices) { [weak self] in self?.attachments.choose(for: shelf, asPhotos: $0.asString == "photo") }
     }
 
     private func refused(_ reason: Attachments.Refusal, _ place: PeerAndThreadId) {
@@ -415,10 +493,10 @@ final class ClientMain {
         }
     }
 
-    private func obstacle(_ caption: String, _ place: PeerAndThreadId) -> String? {
-        let files = attachments.items(place).compactMap(\.ready)
+    private func obstacle(_ caption: String, _ place: PeerAndThreadId, waits: Bool) -> String? {
+        let files = shelf.map(attachments.items)?.compactMap(\.ready) ?? []
         if files.isEmpty { return nil }
-        if header.isSlow, Attachments.exceedsSlowMode(files, forwards: drafts[place]?.forward.count ?? 0) { return labels.text("SlowMode.Multiple.Error") }
+        if waits, Attachments.exceedsSlowMode(files, forwards: drafts[place]?.forward.count ?? 0) { return labels.text("SlowMode.Multiple.Error") }
         if caption.utf16.count > Int(limits.maxCaptionLength) { return labels.text("Premium.Limit.Locked.Caption.Info", String(limits.maxCaptionLength)).replacingOccurrences(of: "**", with: "") }
         if header.photosBanned, files.contains(where: { $0.photo != nil }) { return labels.text("Channel.Persmission.Denied.SendPhoto.DefaultRestrictedText") }
         if header.filesBanned, files.contains(where: { $0.photo == nil }) { return labels.text("Channel.Persmission.Denied.SendFile.DefaultRestrictedText") }
@@ -429,11 +507,14 @@ final class ClientMain {
         let value = arguments.first?.asString ?? ""
         switch name {
         case "send": submit()
+        case "sendMenu": sendMenu()
+        case "scheduledOpened": showScheduled()
+        case "scheduledClosed": if let place { open(place) }
         case "search": find(value)
         case "searchClosed": search = nil
         case "attach": attach()
         case "dropped": attach((arguments.first?.asList ?? []).compactMap { $0.asString.map { URL(fileURLWithPath: $0) } })
-        case "fileRemoved": if let place, let id = Int64(value) { attachments.remove(id, from: place) }
+        case "fileRemoved": if let shelf, let id = Int64(value) { attachments.remove(id, from: shelf) }
         case "typing":
             keepDraft()
             history?.type(!value.isEmpty)
@@ -445,7 +526,7 @@ final class ClientMain {
         case "startBot": startBot()
         case "newest": history?.newest()
         case "keyboardToggle": keyboard?.toggle()
-        case "chatInfo": if let peerId { pages.profile(peerId) }
+        case "chatInfo": if let place, !isScheduled { pages.profile(place.peerId, topic: place.threadId) }
         case "chatMenu": chatMenu()
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
         case "chatTopics": if let peerId { chats?.enter(.forum(peerId)) }
@@ -477,8 +558,13 @@ final class ClientMain {
         app.show(["searching": false, "search": ""])
     }
 
-    private func submit() {
-        guard let history, let place else { return }
+    private func submit(_ time: ClientSendTime = .now) {
+        guard let history, let place, let shelf else { return }
+        if history.isScheduled, time.time == nil, drafts[place]?.edit == nil {
+            showDraft()
+            return pickTime { [weak self] in self?.submit($0.silenced(time.isSilent)) }
+        }
+        let waits = header.isSlow && time.time == nil
         let draft = drafts[place] ?? Draft(), formatted = draft.input.formatted
         if let id = draft.edit?.id {
             guard !formatted.text.isEmpty, history.message(id) != nil else { return showDraft() }
@@ -486,27 +572,28 @@ final class ClientMain {
                 |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
             drafts[place]?.edit = nil
         } else {
-            if let obstacle = obstacle(formatted.text, place) {
+            if let obstacle = obstacle(formatted.text, place, waits: waits) {
                 showDraft()
                 return app.ask(ClientDialog(text: obstacle, single: true)) { _ in }
             }
-            guard let files = attachments.take(place) else { return showDraft() }
+            guard let files = attachments.take(shelf) else { return showDraft() }
             if !files.isEmpty {
-                history.send(Attachments.messages(files, caption: formatted.text, entities: formatted.entities, threadId: place.threadId, reply: draft.reply?.id))
+                history.send(Attachments.messages(files, caption: formatted.text, entities: formatted.entities, threadId: place.threadId, reply: draft.reply?.id), at: time)
             } else if !formatted.text.isEmpty {
                 let parts = ClientFormatting.split(formatted)
-                if header.isSlow, parts.count + draft.forward.count > 1 {
+                if waits, parts.count + draft.forward.count > 1 {
                     showDraft()
                     return notice(parts.count > 1 ? "SlowMode.TooLong.Error" : "SlowMode.Multiple.Error")
                 }
-                history.send(parts, reply: draft.reply?.id)
+                history.send(parts, reply: draft.reply?.id, at: time)
             }
-            if !draft.forward.isEmpty { history.forward(draft.forward) { [weak self] in self?.failed() } }
-            draftStore.clear(place: place)
+            if !draft.forward.isEmpty { history.forward(draft.forward, at: time) { [weak self] in self?.failed() } }
+            if !isScheduled { draftStore.clear(place: place) }
             drafts[place] = nil
         }
         history.type(false)
         showDraft()
+        if time.time != nil { showScheduled() }
     }
 
     private func saved(_ notice: FileSaver.Notice) {
@@ -533,7 +620,7 @@ extension ClientMain: ClientHistoryDelegate {
     private func showHeader() {
         guard let place else { return }
         app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "connection": .string(header.connection), "typing": .string(header.typing), "writable": .bool(header.writable), "attachable": .bool(header.attachable), "muted": .bool(header.muted),
-                           "closed": .bool(header.isClosed), "start": .bool(offersStart), "forum": .string(place.threadId == nil ? "" : String(place.peerId.toInt64()))]])
+                           "closed": .bool(header.isClosed), "scheduled": .bool(header.isScheduled), "hasScheduled": .bool(header.hasScheduled || !isScheduled && keepsPlans(place)), "start": .bool(offersStart), "forum": .string(place.threadId == nil ? "" : String(place.peerId.toInt64()))]])
     }
 
     func history(_ history: ClientHistory, newest unread: Int?) {
@@ -543,11 +630,15 @@ extension ClientMain: ClientHistoryDelegate {
 
     func history(_ history: ClientHistory, open peerId: PeerId) { open(peerId) }
 
-    func history(_ history: ClientHistory, command text: String) { history.send(text, reply: nil) }
+    func history(_ history: ClientHistory, reveal id: MessageId) { reveal(id, from: history.place) }
+
+    func history(_ history: ClientHistory, command text: String) { if !history.isScheduled { history.send(text, reply: nil) } }
 
     func historyRemoved(_ history: ClientHistory) {
         drafts[history.place] = nil
+        later[history.place] = nil
         attachments.clear(history.place)
+        attachments.clear(Self.shelf(planned: history.place))
         if self.history === history { close() }
     }
 
@@ -607,7 +698,7 @@ extension ClientMain: ClientHistoryDelegate {
         let photos = history.albumPhotos(containing: message.id)
         let forward = history.forwardTargets(message.id, asGroup: asGroup)
         let facts = messageFacts(message, message.peers[message.id.peerId], groupPhotos: photos.count, canForward: !forward.isEmpty)
-        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos", "unvote", "stopPoll"]
+        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos", "sendNow", "reschedule", "unvote", "stopPoll"]
         app.choose(menus.items("chat.message.menu", facts, supported: supported), reactions: offered(message).map { reaction in
             ["key": .string(ClientReactions.id(reaction)), "emoji": .string(ClientReactions.glyph(reaction)), "alt": "", "stars": false, "selected": .bool(message.effectiveReactions(isTags: message.areReactionsTags(accountPeerId: account.peerId))?.contains { $0.value == reaction && $0.isSelected } == true)]
         }) { [weak self, weak history] in
@@ -648,18 +739,20 @@ extension ClientMain: ClientHistoryDelegate {
         let service = labels.service(message) != nil, channel = peer as? TelegramChannel, post: Bool = { if case .broadcast? = channel?.info { return true } else { return false } }()
         let guarded = media.isProtected(message), item = media.item(message)
         let poll = message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ClientPoll($0) }
-        let editable = cloud && !service && poll == nil && message.forwardInfo == nil && !message.text.isEmpty
-            && (own || (post && channel?.hasPermission(.editAllMessages) == true)) && (post || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800)
+        let planned = message.id.namespace == Namespaces.Message.ScheduledCloud, mode = isScheduled ? "scheduled" : "history"
+        let editable = !service && poll == nil && message.forwardInfo == nil && !message.text.isEmpty && (planned || cloud && (own || (post && channel?.hasPermission(.editAllMessages) == true))
+            && (post || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800))
         let pins = channel.map { $0.hasPermission(.pinMessages) } ?? (peer as? TelegramGroup).map { $0.role != .member || $0.defaultBannedRights?.flags.contains(.banPinMessages) != true } ?? true
         return [
             "isPoll": .bool(poll != nil), "poll": poll.map { ["closed": .bool($0.source.isClosed), "quiz": .bool($0.isQuiz), "voted": .bool($0.isVoted), "revotingDisabled": .bool($0.source.revotingDisabled), "canStop": .bool(own && message.forwardInfo == nil), "canViewStats": false, "canDeleteOption": false] } ?? .null,
             "canReply": .bool(cloud && !service && !header.isClosed && peer.map { canSendMessagesToPeer(EnginePeer($0)) } == true), "action": .bool(service), "incoming": .bool(!own),
             "linkKind": cloud && channel != nil ? "channel" : .null, "protected": .bool(guarded), "textLayout": .bool(!message.text.isEmpty), "textCopyAllowed": true, "knownPlainPeer": true,
-            "canEdit": .bool(editable), "peerAlive": true, "sameChat": true, "mode": "history", "chatMode": "history", "pinned": .bool(message.tags.contains(.pinned)),
+            "canEdit": .bool(editable), "peerAlive": true, "sameChat": true, "mode": .string(mode), "chatMode": .string(mode), "pinned": .bool(message.tags.contains(.pinned)),
             "pinRule": .string(!cloud || !pins ? "" : channel != nil ? "channel" : peer is TelegramGroup ? "group" : peer?.id == account.peerId ? "self" : "user"),
             "forward": canForward ? ["submenu": false] : .null, "canDelete": .bool(deletable(message, peer)), "translations": [:], "untranslated": [], "emojiPacks": 0, "groupPhotos": .int(groupPhotos), "views": 0,
             "media": item.map { $0.isGuarded || $0.kind == .sticker } ?? true ? .null : ["kind": item?.kind == .photo ? "image" : "file"],
             "failed": .bool(message.flags.contains(.Failed)), "unsent": .bool(message.flags.contains(.Unsent)), "sending": .bool(message.flags.contains(.Sending)),
+            "scheduled": .bool(isScheduled), "scheduledCloud": .bool(planned), "hasPeer": .bool(peer != nil),
         ]
     }
 
@@ -701,6 +794,12 @@ extension ClientMain: ClientHistoryDelegate {
         case "pin":
             let update: PinnedMessageUpdate = message.tags.contains(.pinned) ? .clear(id: id) : .pin(id: id, silent: true, forThisPeerOnlyIfPossible: false)
             let _ = (engine.messages.requestUpdatePinnedMessage(peerId: id.peerId, update: update) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
+        case "sendNow": let _ = (pages.account.schedule.sendNow(id) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
+        case "reschedule":
+            pages.schedule(id.peerId, isSeen: header.isSeen, at: message.timestamp, period: message.scheduleRepeatPeriod) { [weak self] in
+                guard let self, let time = $0.time else { return }
+                let _ = (self.pages.account.schedule.move(id, to: time, period: $0.period) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
+            }
         case "saveFile", "saveImage": if let source = media.item(message).flatMap(media.source) { saver.saveAs(source) }
         case "unvote":
             vote([], message) { [weak self] _ in self?.failed() }
@@ -823,6 +922,7 @@ extension ClientMain {
     }
 
     private func close() {
+        leaveScheduled()
         history?.type(false)
         history = nil
         keyboard = nil

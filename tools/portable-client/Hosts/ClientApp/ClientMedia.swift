@@ -234,6 +234,15 @@ final class ClientMedia {
         return customs[id]
     }
 
+    func know(_ file: TelegramMediaFile, thumbnailOf pack: StickerPackReference? = nil) {
+        guard customs[file.fileId.id] == nil else { return }
+        var owned = stickerPackFileReference(file)
+        for case let .CustomEmoji(_, _, _, reference?) in file.attributes { owned = .stickerPack(stickerPack: reference, media: file) }
+        customs[file.fileId.id] = item(file) { resource, type in
+            ClientResource(resource: resource, reference: pack.map { .stickerPackThumbnail(stickerPack: $0, resource: resource) } ?? owned.resourceReference(resource), type: type, peerId: nil)
+        }
+    }
+
     private func learn(_ id: Int64, _ file: TelegramMediaFile) { customs[id] = item(file) { standalone($0, $1) } }
 
     private func resolve() {

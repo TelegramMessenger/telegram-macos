@@ -99,7 +99,7 @@ func showTopics() {
     emit("chatTopics")
 }
 
-component TitleBar(title, action = nil) {
+component TitleBar(title, action = nil, menu = "") {
     HStack(spacing: 8, alignment: .center) {
         content
         Label(text: title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
@@ -108,6 +108,7 @@ component TitleBar(title, action = nil) {
                 TextButton(title: action.title, weight: "medium", hover: "track", radius: 10, padH: 10, padV: 14, enabled: action.enabled, loading: action.loading).accessibility(action.title, role: "button").id("page-action")
                     .onTap { emit("pageAction") }
             }
+            if menu != "" { Media(menu).frame(width: 30, height: 30).id("place-menu") }
         }.frame(minWidth: 32, height: 32)
     }.padding(h: 10).frame(height: 50).fillWidth()
 }
@@ -189,7 +190,7 @@ ZStack(alignment: .topLeading) {
                     Media("screen:contacts").fillWidth().fillHeight().id("contacts")
                 } else {
                 if place != nil && !searching {
-                    TitleBar(title: place.title) {
+                    TitleBar(title: place.title, menu: place.forum == "" ? "" : "screen:compose") {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("place-back")
                             .onTap { emit("placeBack") }
                     }.id("place-top")
@@ -247,7 +248,10 @@ ZStack(alignment: .topLeading) {
             } else {
                 VStack(spacing: 0) {
                     HStack(spacing: 8, alignment: .center) {
-                        if topicsHidden() {
+                        if chat.scheduled == true {
+                            IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: -10).accessibility(l10n("Navigation.back"), role: "button").id("scheduled-close")
+                                .onTap { emit("scheduledClosed") }
+                        } else if topicsHidden() {
                             IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: -10).accessibility(l10n("Navigation.back"), role: "button").id("chat-topics")
                                 .onTap { showTopics() }
                         }
@@ -259,8 +263,10 @@ ZStack(alignment: .topLeading) {
                                 Label(text: chatStatus(), role: "caption", tone: "secondary").lineLimit(1)
                             }
                         }.justify(.center).fillWidth().fillHeight().id("chat-info").onTap { emit("chatInfo") }
-                        IconAction(image: "theme:Icon_ChatActions:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")
-                            .onTap { emit("chatMenu") }
+                        if chat.scheduled != true {
+                            IconAction(image: "theme:Icon_ChatActions:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")
+                                .onTap { emit("chatMenu") }
+                        }
                     }.padding(leading: 20, trailing: 12).frame(height: 50).fillWidth().id("header")
                     Divider().fillWidth()
                     ZStack(alignment: .bottomTrailing) {
@@ -307,8 +313,12 @@ ZStack(alignment: .topLeading) {
                             IconAction(image: "theme:Icon_ReplyMarkupButton:" + (keyboard.shown ? "accent" : "grayIcon"), size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("VoiceOver.BotKeyboard"), role: "button").id("keyboard-toggle")
                                 .onTap { emit("keyboardToggle") }
                         }
+                        if chat.hasScheduled == true && draft == "" && quote == nil && count(files()) == 0 {
+                            IconAction(image: "icon.chatInputScheduled", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("VoiceOver.ScheduledMessages"), role: "button").id("scheduled")
+                                .onTap { emit("scheduledOpened") }
+                        }
                         IconAction(image: "icon.chatSendMessage", size: 32, enabled: canSend()).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Modal.Send"), role: "button").id("send")
-                            .onTap { submit() }
+                            .onTap { submit() }.onMenu { if canSend() { emit("sendMenu") } }
                     }.padding(h: 14, v: 10).fillWidth().id("composer")
                     if keyboard != nil && keyboard.shown {
                         VStack(spacing: 0) {
