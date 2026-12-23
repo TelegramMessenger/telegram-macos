@@ -36,6 +36,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: "en")
     private var ruleKind = ""
     private let watching = DisposableSet()
+    private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
 
     init(_ account: Account, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>) {
         (self.account, self.labels, self.avatars, self.sample, self.proxy) = (account, labels, avatars, sample, proxy)

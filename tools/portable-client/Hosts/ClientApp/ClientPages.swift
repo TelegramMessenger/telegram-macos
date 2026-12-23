@@ -125,6 +125,8 @@ final class ClientPages {
         return true
     }
 
+    func ask(_ dialog: ClientDialog, _ done: @escaping (String) -> Void = { _ in }) { app.ask(dialog, done) }
+
     func choose(_ items: [Value], _ done: @escaping (Value) -> Void) { app.choose(items, done) }
 
     private func unavailable() { app.ask(ClientDialog(text: labels.text("UserInfo.Entries.Unavailable"), single: true)) { _ in } }

@@ -1,14 +1,19 @@
 title "Chat.Context.Info"
 meta background = "clear"
+meta tokens = ["premiumViolet": "#976fff"]
 
 import ui
 import app
 import "./peer.info.card.loom"
+import "./peer.info.member-rows.loom"
+import "./channel.admin.labels.loom"
 import "./peermedia.window.loom"
 import "./peermedia.track.loom"
 
 state person = nil
 state members = []
+state management = nil
+state copied = false
 state tabs = []
 state tab = ""
 state shared = nil
@@ -24,11 +29,21 @@ func filled(value) = (value ?? "") != ""
 func tabTitle(id) = l10n(id == "members" ? (person.kind == "channel" ? "PeerInfo.Subscribers" : "PeerMedia.Members") : id == "media" ? "PeerMedia.Media" : id == "files" ? "PeerMedia.Files"
     : id == "links" ? "PeerMedia.Links" : id == "music" ? "PeerMedia.Music" : "PeerMedia.Voice")
 func selectedTab() = max(0, findIndex(tabs, id => id == tab))
+func section() = tab == "members" ? management : shared
 func reached() = (viewport.fromBottom ?? 400) < 400 ? viewport.contentHeight : 0
 func day(row) = formatDate(row.timestamp, ["pattern": "MMM d, yyyy"])
 func joined(parts) = join(filter(parts, part => filled(part)), " • ")
 func gridRows() = mediaGridRows(["items": shared.rows, "query": "", "holeEarlier": shared.more], mediaColumns(width()), nil)
 func listRows() = reduce(mediaMonths(shared.rows, nil), [], (rows, items, i) => rows + (i == 0 ? [] : [["id": "month." + str(first(items).month), "heading": first(items).month]]) + items)
+func memberRows() = person.kind == "group" ? orderBasicMembers(members) : sortBy(members, row => channelMemberOrder(row))
+func member(id) = find(members, row => row.id == id)
+func memberTag(row) = row.role == "member" ? "" : filled(row.rank) ? row.rank : l10n(row.role == "owner" ? "Chat.OwnerBadge" : "Chat.AdminBadge")
+func memberMenu(row) = filter([
+    contains(row.actions, "promote") ? ["id": ["promote", row.id], "title": l10n("Channel.Member.Promote"), "icon": "menu_promote"] : nil,
+    contains(row.actions, "demote") ? ["id": ["demote", row.id], "title": l10n("Channel.Admin.Dismiss"), "icon": "menu_restrict", "destructive": true] : nil,
+    contains(row.actions, "remove") ? ["id": ["remove", row.id], "title": l10n("PeerInfo.Group.Menu.Delete"), "icon": "menu_delete", "destructive": true] : nil
+], item => item != nil)
+func promotionText(row) = row.title + "\n\n" + join(filter(map(management.rights, id => permissionTitle(id, person.kind != "channel", false, false)), title => title != ""), ", ")
 func fileMark(name) {
     let parts = split(name, ".")
     return count(parts) < 2 ? "" : upper(substring(last(parts), 0, 4))
@@ -53,10 +68,32 @@ func infoCard() {
             "buttonLabel": "", "qr": false, "qrX": right - 24, "qrY": 18, "qrW": 20, "qrH": 20, "selectable": true, "desc": "", "card": "info/", "info": true])]
 }
 
-on open(id) { emit("member", id) }
+on appear() { emit("more") }
+on open(id) {
+    if id == "add" { emit("add") } else if id == "link" {
+        emit("copy", management.link)
+        copied = true
+        after(2) { copied = false }
+    } else { emit("member", id) }
+}
 on select(index) { emit("tab", tabs[index]) }
 on tap() {}
-on menu(segment) {}
+on menu(id) {
+    let row = member(id)
+    if row != nil && !row.busy && count(row.actions) > 0 { ui.menu("act", memberMenu(row)) }
+}
+on act(choice) {
+    let action = choice[0]
+    let row = member(choice[1])
+    if row != nil && contains(row.actions, action) {
+        let agreed = action == "promote" ? await ui.confirm(l10n("Admins.AddAdmin"), promotionText(row), l10n("Channel.Member.Promote"), false)
+            : action == "demote" ? await ui.confirm(l10n("Channel.Admin.Dismiss"), row.title, l10n("Channel.Admin.Dismiss"), true)
+            : await ui.confirm("", l10n(person.kind == "channel" ? "VoiceChat.RemovePeer.Confirm.Channel" : "VoiceChat.RemovePeer.Confirm", row.title), l10n("VoiceChat.RemovePeer.Confirm.OK"), true)
+        if agreed && action == "promote" { emit("promote", row.id) }
+        if agreed && action == "demote" { emit("demote", row.id) }
+        if agreed && action == "remove" { emit("remove", row.id) }
+    }
+}
 on rowPress(index, kind, card) { emit("copy", fields()[index].value) }
 
 component HeaderButton(id, title, icon, destructive = false) {
@@ -68,14 +105,23 @@ component HeaderButton(id, title, icon, destructive = false) {
 }
 
 component MemberList() {
+    if management.add {
+        ActionRow(title: l10n(person.kind == "channel" ? "ChannelMembers.AddSubscribers" : "PeerInfo.AddMember"), id: "add", pending: management.adding)
+        Divider().fillWidth().margin(leading: 14)
+    }
+    if management.link != "" {
+        ActionRow(title: l10n(copied ? "Share.Link.Copied" : "VoiceChat.Invite.CopyInviteLink"), id: "link")
+        Divider().fillWidth().margin(leading: 14)
+    }
     List(spacing: 0) {
-        for row, i in members key row.id {
+        for row, i in memberRows() key row.id {
             VStack(spacing: 0) {
-                PeerRow(id: row.id, avatar: row.avatar, title: row.title, status: row.status, statusColor: row.statusColor, value: row.role == "owner" ? l10n("Chat.OwnerBadge") : row.role == "admin" ? l10n("Chat.AdminBadge") : "", height: 50, photo: 36)
+                PeerRow(id: row.id, avatar: row.avatar, title: row.title, status: row.status, statusColor: row.online ? "accent" : "secondary", tag: memberTag(row), tagColor: row.role == "owner" ? "premiumViolet" : "green", height: 50, photo: 36, pending: row.busy)
                 if i < count(members) - 1 { Divider().fillWidth().margin(leading: 60) }
             }.fillWidth()
         }
     }.fillWidth()
+    if management.loading { LoadingRow() }
 }
 
 component MonthHeading(stamp) {
@@ -188,4 +234,4 @@ ScrollView {
             Spacer().frame(height: 24)
         }
     }.fillWidth()
-}.fillWidth().fillHeight().geometry($viewport).onChange(of: reached()) { if newValue > 0 && shared.more && !shared.loading { emit("more") } }
+}.fillWidth().fillHeight().geometry($viewport).onChange(of: reached()) { if newValue > 0 && section().more && !section().loading { emit("more") } }

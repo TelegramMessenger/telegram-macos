@@ -14,6 +14,20 @@ enum ClientSampleChannels {
     static let diary = channel(10, "Cloud Diary", username: "cloud_diary_sample", info: .broadcast(TelegramChannelBroadcastInfo(flags: [])), flags: [.isCreator], rights: .internal_broadcastSpecific)
     static let flyers = (1 ... 150).map { ClientSample.user(Int64(1000 + $0), "Kite Flyer \($0)", online: $0 % 9 == 4).peer }
 
+    static func rosters(_ own: PeerId) -> [PeerId: [ChannelParticipant]] {
+        func member(_ index: Int, by promoter: PeerId? = nil, rank: String? = nil) -> ChannelParticipant {
+            let admin = promoter.map { ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: [.canDeleteMessages, .canInviteUsers]), promotedBy: $0, canBeEditedByAccountPeer: $0 == own) }
+            return .member(id: flyers[index].id, invitedAt: Int32(1_700_000_000 - index), adminInfo: admin, banInfo: nil, rank: rank, subscriptionUntilDate: nil)
+        }
+        let joined = ChannelParticipant.member(id: own, invitedAt: 1_690_000_000, adminInfo: ChannelParticipantAdminInfo(rights: club.adminRights ?? TelegramChatAdminRights(rights: []), promotedBy: flyers[0].id, canBeEditedByAccountPeer: false), banInfo: nil, rank: nil, subscriptionUntilDate: nil)
+        return [club.id: [member(1, by: flyers[0].id, rank: "Wind Scout"), member(2, by: own), joined, .creator(id: flyers[0].id, adminInfo: nil, rank: nil)] + (3 ..< flyers.count).map { member($0) },
+                diary.id: [.creator(id: own, adminInfo: nil, rank: nil), member(3, by: own)] + (4 ..< flyers.count).map { member($0) }]
+    }
+
+    static func invitation(_ name: String) -> ExportedInvitation {
+        .link(link: "https://t.me/+sample-" + name, title: nil, isPermanent: true, requestApproval: false, isRevoked: false, adminId: flyers[0].id, date: 1_700_000_000, startDate: nil, expireDate: nil, usageLimit: nil, count: nil, requestedCount: nil, pricing: nil)
+    }
+
     private static func channel(_ id: Int64, _ title: String, username: String? = nil, info: TelegramChannelInfo, flags: TelegramChannelFlags, rights: TelegramChatAdminRightsFlags) -> TelegramChannel {
         TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id)), accessHash: .personal(id), title: title, username: username, photo: [], creationDate: 0, version: 0,
                         participationStatus: .member, info: info, flags: flags, restrictionInfo: nil, adminRights: TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [],
@@ -77,8 +91,8 @@ enum ClientSampleChannels {
         }), merge: { $1 })
         transaction.updatePeerCachedData(peerIds: [club.id, diary.id]) { id, _ -> CachedPeerData? in
             let count = Int32(flyers.count + 1), data = CachedChannelData().withUpdatedParticipantsSummary(CachedChannelParticipantsSummary(memberCount: count, adminCount: 5, bannedCount: 0, kickedCount: 0))
-            guard id == club.id else { return data.withUpdatedAbout("One sky a day, no forecasts.") }
-            return data.withUpdatedAbout("Open field on Saturdays, string and tape provided.")
+            guard id == club.id else { return data.withUpdatedAbout("One sky a day, no forecasts.").withUpdatedExportedInvitation(invitation("cloud-diary")) }
+            return data.withUpdatedAbout("Open field on Saturdays, string and tape provided.").withUpdatedExportedInvitation(invitation("kite-club"))
         }
         let names = ["frame-plan", "wind-table", "field-map", "string-order"], types = ["pdf", "zip", "csv", "docx"]
         var posts: [(minutes: Int, author: PeerId, item: Item)] = (0 ..< 150).map { (20_000 + $0 * 4000, flyers[$0 % 12].id, $0 % 7 == 3 ? .video : .photo($0 % 3 == 1 ? 1 : 0)) }
