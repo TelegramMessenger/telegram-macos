@@ -55,6 +55,7 @@ SUITES = [
     {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": [], "platform": "linux"},
     {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "submodules": [], "platform": "linux"},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "submodules": []},
+    {"package": "CurrencyFormat", "suite": "CurrencyFormatTests", "submodules": []},
     {"package": "NumberPluralization", "suite": "NumberPluralizationTests", "submodules": []},
     {"package": "ChatModeTypes", "suite": "PreviewRangesTests", "submodules": [], "optimized": False},
     {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},

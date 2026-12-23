@@ -19,6 +19,7 @@ on:
       - 'packages/ChatMessageContent/**'
       - 'packages/ChatModeTypes/**'
       - 'packages/ColorPalette/**'
+      - 'packages/CurrencyFormat/**'
       - 'packages/EntertainmentUI/**'
       - 'packages/GalleryUI/**'
       - 'packages/HLSPlayback/**'

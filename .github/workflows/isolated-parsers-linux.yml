@@ -21,6 +21,7 @@ on:
       - 'packages/ChatMessageContent/**'
       - 'packages/ChatModeTypes/**'
       - 'packages/ColorPalette/**'
+      - 'packages/CurrencyFormat/**'
       - 'packages/DataUsageUI/**'
       - 'packages/EntertainmentUI/**'
       - 'packages/FeatureScreensUI/**'
