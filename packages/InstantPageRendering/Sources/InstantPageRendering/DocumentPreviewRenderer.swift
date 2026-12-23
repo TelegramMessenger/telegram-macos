@@ -8,16 +8,16 @@ public enum DocumentPreviewRenderer {
         var spans: [Label.Span] = []
         switch content {
         case let .rich(value):
-            guard value.isSanitized, let rich = value.mapSpans({ run in
-                var span = Label.Span(run.text, font: run.font, color: run.foreground)
-                span.background = run.background
-                span.underlineStyle = run.underline
-                span.strikeStyle = run.strikethrough
-                span.alignment = run.alignment
-                span.link = run.link
+            guard value.isSanitized, let rich = value.spans else { return nil }
+            spans = rich.map { part in
+                var span = Label.Span(part.text, font: part.run?.font, color: part.run?.foreground.map(color))
+                span.background = part.run?.background.map(color)
+                span.underlineStyle = part.run?.underline
+                span.strikeStyle = part.run?.strikethrough
+                span.alignment = part.run?.alignment.flatMap(NSTextAlignment.init(rawValue:))
+                span.link = part.run?.link
                 return span
-            }) else { return nil }
-            spans = rich
+            }
         case let .markdown(value):
             guard value.isValid else { return nil }
             let source = value.text as NSString
@@ -78,5 +78,20 @@ public enum DocumentPreviewRenderer {
         context.fill(CGRect(origin: .zero, size: size))
         text.draw(in: CGRect(x: 16, y: 16, width: max(1, size.width - 32), height: max(1, size.height - 32)), context: context, truncates: true)
         return context.makeImage()
+    }
+}
+
+private func color(_ value: [Double]) -> CGColor {
+    NSColor(deviceRed: value[0], green: value[1], blue: value[2], alpha: value[3]).cgColor
+}
+
+extension DocumentTextRun {
+    fileprivate var font: NSFont? {
+        guard fontName != nil || fontSize != nil || bold || italic else { return nil }
+        let size = CGFloat(fontSize ?? 12)
+        var font = fontName.flatMap { NSFont(name: $0, size: size) } ?? NSFont.systemFont(ofSize: size)
+        if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
+        if italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+        return font
     }
 }

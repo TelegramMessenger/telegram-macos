@@ -141,7 +141,7 @@ final class DocumentRecordsTests: XCTestCase {
     }
 
     func testDecodedRecordsCannotForgeValidation() throws {
-        let json = Data(#"{"text":"🦆","runs":[{"location":0,"length":1,"bold":false,"italic":false}],"isValid":true}"#.utf8)
+        let json = Data(#"{"text":"🦆","runs":[{"location":0,"length":1,"bold":false,"italic":false,"monospaced":false}],"isValid":true}"#.utf8)
         XCTAssertFalse(try JSONDecoder().decode(DocumentAttributedText.self, from: json).isValid)
         let contact = DocumentContact(fields: [], organizationName: "", jobTitle: "", birthday: nil, givenName: String(repeating: "x", count: 1025))
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(contact)) as? [String: Any])

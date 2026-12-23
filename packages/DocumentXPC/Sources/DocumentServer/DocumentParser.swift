@@ -274,7 +274,7 @@ enum DocumentParser {
                 guard let safeAttachment = prepareAttachment(bytes, filename: (filename as NSString).lastPathComponent) else { attachmentsValid = false; stop.pointee = true; return }
                 attachment = safeAttachment
             }
-            runs.append(DocumentTextRun(location: range.location, length: range.length, fontName: font?.fontName, fontSize: font.map { Double($0.pointSize) }, bold: traits.contains(.boldFontMask), italic: traits.contains(.italicFontMask), underline: (attributes[.underlineStyle] as? NSNumber)?.intValue, strikethrough: (attributes[.strikethroughStyle] as? NSNumber)?.intValue, foreground: color(attributes[.foregroundColor]), background: color(attributes[.backgroundColor]), link: link, alignment: (attributes[.paragraphStyle] as? NSParagraphStyle)?.alignment.rawValue, attachment: attachment))
+            runs.append(DocumentTextRun(location: range.location, length: range.length, fontName: font?.fontName, fontSize: font.map { Double($0.pointSize) }, bold: traits.contains(.boldFontMask), italic: traits.contains(.italicFontMask), monospaced: font?.fontDescriptor.symbolicTraits.contains(.monoSpace) == true, underline: (attributes[.underlineStyle] as? NSNumber)?.intValue, strikethrough: (attributes[.strikethroughStyle] as? NSNumber)?.intValue, foreground: color(attributes[.foregroundColor]), background: color(attributes[.backgroundColor]), link: link, alignment: (attributes[.paragraphStyle] as? NSParagraphStyle)?.alignment.rawValue, attachment: attachment))
         }
         guard attachmentsValid, (runs.last.map { $0.location + $0.length } ?? 0) == string.length else { return nil }
         let result = DocumentAttributedText(text: string.string, runs: runs)
