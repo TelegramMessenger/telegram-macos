@@ -36,6 +36,7 @@ final class WindowsFileDialogTests: XCTestCase {
         XCTAssertEqual(suggestion(stem + "😀b", ["png"]), stem + ".png")
         XCTAssertEqual(suggestion(stem + "a    long"), stem + "a")
         XCTAssertEqual(suggestion(stem + "ab👨‍👩‍👧‍👦.zip"), stem + "a.zip")
+        XCTAssertEqual(suggestion(stem + "long.\u{301}txt"), stem + ".\u{301}txt")
         let suffix = String(repeating: "x", count: 251)
         XCTAssertNil(suggestion("CONtent." + suffix))
         XCTAssertNil(suggestion("a." + suffix + "xxx"))
