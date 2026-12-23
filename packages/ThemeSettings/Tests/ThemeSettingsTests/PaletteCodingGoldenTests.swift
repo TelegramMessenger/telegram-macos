@@ -1,6 +1,6 @@
+import Foundation
 import Colors
 import XCTest
-import AppKit
 import Postbox
 import ColorPalette
 @testable import PlatformServices

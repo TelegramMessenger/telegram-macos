@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import TelegramCore
 import XCTest
 @testable import ChatModeTypes

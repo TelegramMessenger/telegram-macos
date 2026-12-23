@@ -1,4 +1,4 @@
-import AppKit; import Colors; import LoomCore; import LoomUI
+import Foundation; import Colors; import LoomCore; import LoomUI
 import XCTest
 import Postbox
 import TelegramCore
@@ -8,14 +8,9 @@ import TelegramTheme
 @testable import ChatHistoryModel
 
 private let installTestThemeOnce: Void = {
-    _ = NSApplication.shared
-    let image = NSImage(size: NSSize(width: 24, height: 24))
-    image.lockFocus()
-    PlatformColor.black.nsColor.setFill()
-    NSRect(x: 2, y: 2, width: 20, height: 20).fill()
-    image.unlockFocus()
+    let image = LoomImage(size: CGSize(width: 24, height: 24))
     TelegramThemeHooks.install(TelegramThemeHooks(
-        image: { _ in LoomImage(image) },
+        image: { _ in image },
         icons: { generateIcons(from: $0, bubbled: $1) },
         setDefaultTheme: { _ in },
         liteMode: { .standart },
