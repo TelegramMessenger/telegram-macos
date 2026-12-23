@@ -1,7 +1,9 @@
 import Foundation
-import LoomCore
-import SwiftSignalKit
-import WebKit
+
+public protocol BrowserPageFindTarget: AnyObject {
+    var isPageFindAvailable: Bool { get }
+    func find(_ query: String, backwards: Bool, completion: @escaping (Bool) -> Void)
+}
 
 final class BrowserFindRequestQueue {
     typealias Search = (String, Bool, @escaping (Bool) -> Void) -> Void
@@ -58,41 +60,40 @@ final class BrowserFindRequestQueue {
     }
 }
 
-final class BrowserPageFind {
-    let result = ValuePromise<Value>(BrowserPageFind.idle, ignoreRepeated: true)
+public final class BrowserPageFind {
+    public static let idleStatus = "idle"
 
-    private static let idle: Value = .record(["status": .string("idle")])
+    public private(set) var status = BrowserPageFind.idleStatus
+    public var onStatusChange: ((String) -> Void)?
 
-    private weak var webView: WKWebView?
+    private weak var target: (any BrowserPageFindTarget)?
     private var requests: BrowserFindRequestQueue?
     private var query = ""
 
-    func find(_ query: String, in webView: WKWebView?) {
-        guard #available(macOS 11.0, *) else {
+    public init() {}
+
+    public func find(_ query: String, in target: (any BrowserPageFindTarget)?) {
+        guard let target, target.isPageFindAvailable else {
             publish(query.isEmpty ? "idle" : "unavailable")
             return
         }
-        guard let webView else {
-            publish(query.isEmpty ? "idle" : "unavailable")
-            return
-        }
-        if self.webView !== webView {
+        if self.target !== target {
             clear()
-            self.webView = webView
-            requests = makeRequests(webView)
+            self.target = target
+            requests = makeRequests(target)
         }
         self.query = query
         publish(query.isEmpty ? "idle" : "searching")
         requests?.enqueue(query, backwards: false)
     }
 
-    func navigate(backwards: Bool) {
-        guard !query.isEmpty, webView != nil, let requests else { return }
+    public func navigate(backwards: Bool) {
+        guard !query.isEmpty, let target, target.isPageFindAvailable, let requests else { return }
         publish("searching")
         requests.navigate(backwards: backwards)
     }
 
-    func close() {
+    public func close() {
         clear()
         publish("idle")
     }
@@ -105,23 +106,18 @@ final class BrowserPageFind {
     }
 
     private func publish(_ status: String) {
-        result.set(.record(["status": .string(status)]))
+        guard self.status != status else { return }
+        self.status = status
+        onStatusChange?(status)
     }
 
-    @available(macOS 11.0, *)
-    private func makeRequests(_ webView: WKWebView) -> BrowserFindRequestQueue {
-        let requests = BrowserFindRequestQueue { [weak webView] query, backwards, completion in
-            guard let webView else {
+    private func makeRequests(_ target: any BrowserPageFindTarget) -> BrowserFindRequestQueue {
+        let requests = BrowserFindRequestQueue { [weak target] query, backwards, completion in
+            guard let target else {
                 completion(false)
                 return
             }
-            let configuration = WKFindConfiguration()
-            configuration.backwards = backwards
-            configuration.caseSensitive = false
-            configuration.wraps = true
-            webView.find(query, configuration: configuration) { result in
-                completion(result.matchFound)
-            }
+            target.find(query, backwards: backwards, completion: completion)
         }
         requests.result = { [weak self] query, found in
             guard let self, query == self.query, !query.isEmpty else { return }
