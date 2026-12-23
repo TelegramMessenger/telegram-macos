@@ -18,6 +18,8 @@ cargo build --release --lib --manifest-path playback/Cargo.toml
 CLIENT_NATIVE_LIBRARY=$PWD/native/target/release LOOM_HOST_LIBRARY=$PWD/host/gpui/target/release CLIENT_MEDIA_LIBRARY=$PWD/host/media/target/release CLIENT_PLAYBACK_LIBRARY=$PWD/playback/target/release swift build
 ```
 
+Run the `cargo` commands inside the tree: its `.cargo/config.toml` lets the `aes` crate use the AES instructions of ARM64 processors. The crate checks the processor at run time and uses its software code if the instructions are missing. Your own Rust flags, for example in `RUSTFLAGS`, override the flags in that file, so add `--cfg aes_armv8` to them. On ARM64 Linux and macOS the build stops without the flag. On Windows ARM64 the crate can't detect the instructions yet and always uses the software code.
+
 `host/gpui` is Loom's window library. On Windows also copy `loom_gpui.dll.lib` to `loom_gpui.lib` in its release folder, and put `loom_gpui.dll` next to `ClientApp.exe`.
 
 The Loom sources come from the commit in `LOOM_COMMIT` (`stage.py`), not from the `packages/Loom` checkout, so the client and the Mac app can move to a new Loom separately.
