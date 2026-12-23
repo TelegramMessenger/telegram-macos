@@ -168,6 +168,7 @@
   "PlatformGiftMac -> UniqueGiftRenderer": "The CoreGraphics drawing of the portable gift background layers",
   "UniqueGiftBackground -> PlatformGiftMac": "Draw gift backgrounds through CoreGraphics on macOS only; other platforms use the portable renderer",
   "SwiftMath -> PlatformServices": "Lay out formulas through the platform formula fonts without CoreText or CoreGraphics",
+  "DocumentServer -> PlatformDocumentMac": "AppKit and PDFKit open pictures, PDF pages and rich text in the sandboxed document helper, which has no platform provider",
   "DocumentServer -> PlatformFormulaMac": "Load and draw formulas in the sandboxed document helper, which has no platform provider",
   "AudioDecodeCore -> PlatformServices": "The audio request, reply limits and helper name are declared as an IsolatedHelper",
   "AudioDecodeHelperCore -> LoomAudioPayload": "The portable decoder builds the TGA1 payload; it came through AudioDecodeCore before",
