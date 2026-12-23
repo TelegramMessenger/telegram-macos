@@ -2,7 +2,6 @@ import AppKit
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
-import CoreText
 import InputTextView
 import XCTest
 import InlineStickerLayer
