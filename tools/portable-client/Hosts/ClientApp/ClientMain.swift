@@ -44,7 +44,7 @@ final class ClientMain {
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
     private var news: ClientNews?
-    private let newsButton = MetaDisposable()
+    private let newsAvailability = MetaDisposable()
     private(set) var history: ClientHistory?
     private var header = ClientChatHeader()
     private var drafts: [PeerAndThreadId: Draft] = [:]
@@ -120,15 +120,16 @@ final class ClientMain {
         app.window?.editors[ClientComposer.field] = composer
         offering.set((engine.stickers.availableReactions() |> deliverOnMainQueue).start(next: { [weak self] in self?.available = $0 }))
         app.place(chats.screen, "chats")
-        app.show(["stage": "main"])
+        let tabs = try installTabs()
+        app.show(["stage": "main", "previousTab": "chats", "playingTab": "", "tabRun": 0])
         let newsAccess = app.sample ? .single(true) : newsFeedEnabled(engine: engine, peerId: account.peerId)
-        newsButton.set((newsAccess |> deliverOnMainQueue).start(next: { [weak self] enabled in
-            guard let self else { return }
+        newsAvailability.set((newsAccess |> deliverOnMainQueue).start(next: { [weak self, weak tabs] enabled in
+            guard let self, let tabs, self.app.screens["tabs"] === tabs else { return }
             if !enabled {
                 self.closeNews()
                 self.news = nil
             }
-            self.app.show(["hasNews": .bool(enabled)])
+            self.availableTabs(news: enabled)
         }))
         if app.sample { ClientSample.arrange(engine) }
     }
@@ -151,7 +152,7 @@ final class ClientMain {
         countries.dispose()
         answering.dispose()
         offering.dispose()
-        newsButton.dispose()
+        newsAvailability.dispose()
     }
 
     private var place: PeerAndThreadId? { history?.place }
@@ -302,6 +303,7 @@ final class ClientMain {
                 self.leaveSearch()
                 self.pages.leaveSettings()
                 self.pages.leaveContacts()
+                self.closeNews()
                 self.chats?.enter(.forum(peerId))
             }
         }))
@@ -482,7 +484,9 @@ final class ClientMain {
         case "send": submit()
         case "news": showNews()
         case "newsClosed": closeNews()
-        case "newsEscape": if news?.clearSearch() != true { closeNews() }
+        case "newsEscape": if news?.clearSearch() != true { app.window?.send("backFromNews") }
+        case "mainTabs": updateTabs(arguments)
+        case "tabTop": scrollToTop(value)
         case "search": find(value)
         case "searchClosed": search = nil
         case "attach": attach()

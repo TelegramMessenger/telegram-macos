@@ -288,6 +288,13 @@ class SaveTests(FolderTests):
 
 
 class IconTests(unittest.TestCase):
+    def test_main_tabs_have_the_shared_bar_and_their_stickers(self):
+        self.assertTrue((stage.REPO / stage.DOCUMENTS["main.tabbar"] / "main.tabbar.loom").is_file())
+        for tab in ("contacts", "news", "chats", "settings"):
+            name = stage.ANIMATIONS[f"lottie:tab_{tab}:*"]
+            self.assertEqual(name, f"tab_{tab}")
+            self.assertTrue((stage.REPO / f"Resources/tgs/{name}.tgs").is_file())
+
     def test_every_icon_has_a_drawing(self):
         self.assertEqual([icon["file"] for icon in stage.ICONS.values() if not stage.drawing(icon["file"]).is_file()], [])
 

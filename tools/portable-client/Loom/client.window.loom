@@ -25,6 +25,10 @@ state finding = false
 state settings = false
 state hasNews = false
 state news = false
+state mainTabOrder = []
+state previousTab = "chats"
+state playingTab = ""
+state tabRun = 0
 state page = nil
 state modal = nil
 state reactions = []
@@ -62,6 +66,73 @@ func leaveSearch() {
     emit("searchClosed")
 }
 
+func activeTab() = news ? "news" : settings ? "settings" : contacts != nil ? "contacts" : "chats"
+
+func mainTabTitle(key) {
+    if key == "contacts" { return l10n("Contacts.ContacsSeparator") }
+    if key == "news" { return l10n("MainViewController.News") }
+    if key == "chats" { return l10n("PeerMedia.SavedMessages") }
+    return l10n("Telegram.LayoutAccountController")
+}
+
+func tabLottie(key) = "lottie:tab_" + key + ":tint:" + (playingTab == key && !env.reduceMotion ? "once:play=" + str(tabRun) : "still")
+func mainTabItem(key) = ["key": key, "id": key, "title": mainTabTitle(key), "sticker": "tab_" + key, "lottie": tabLottie(key), "multipleAccounts": false]
+
+func updateTabs() {
+    if stage == "main" && count(mainTabOrder) > 0 {
+        emit("mainTabs", map(mainTabOrder, key => mainTabItem(key)), indexOf(mainTabOrder, activeTab()))
+    }
+}
+
+on syncMainTabs() { updateTabs() }
+
+on play(name) {
+    let key = find(mainTabOrder, item => tabLottie(item) == name)
+    if key != nil && !env.reduceMotion {
+        playingTab = key
+        tabRun += 1
+    }
+}
+
+func switchMainTab(key, returning) {
+    let before = activeTab()
+    if stage == "main" && !covered() && contains(mainTabOrder, key) {
+        if searching { leaveSearch() }
+        if key != before {
+            previousTab = returning || key == "contacts" || key == "chats" ? "chats" : before
+            if settings { emit("settingsClosed") }
+            if contacts != nil { emit("contactsClosed") }
+            if news { emit("newsClosed") }
+            if key == "news" { emit("news") }
+            if key == "settings" { emit("settings") }
+            if key == "contacts" { emit("contacts") }
+        }
+    }
+}
+
+func returnMainTab() {
+    let back = contains(mainTabOrder, previousTab) && previousTab != activeTab() ? previousTab : "chats"
+    switchMainTab(back, true)
+}
+
+on backFromNews() {
+    if news { returnMainTab() }
+}
+
+on selectTabKey(key) { switchMainTab(key, false) }
+
+on selectTab(index) {
+    if index >= 0 && index < count(mainTabOrder) {
+        switchMainTab(mainTabOrder[index], false)
+    }
+}
+
+on repeatTab(index) {
+    if !covered() && index == indexOf(mainTabOrder, activeTab()) {
+        if searching { leaveSearch() } else { emit("tabTop", activeTab()) }
+    }
+}
+
 on escape() {
     if dialog != nil {
         emit("answered", "cancel")
@@ -83,10 +154,8 @@ on escape() {
     } else if searching {
         leaveSearch()
         emit("escapeUnused")
-    } else if settings {
-        emit("settingsClosed")
-    } else if contacts != nil {
-        emit("contactsClosed")
+    } else if settings || contacts != nil {
+        returnMainTab()
     } else if place != nil {
         emit("placeBack")
     } else {
@@ -180,12 +249,12 @@ ZStack(alignment: .topLeading) {
                     ZStack(alignment: .topLeading) {
                         Media("screen:settings").fillWidth().fillHeight().id("settings")
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: 10, top: 9).accessibility(l10n("Navigation.back"), role: "button").id("settings-close")
-                            .onTap { emit("settingsClosed") }
+                            .onTap { returnMainTab() }
                     }.fillWidth().fillHeight()
                 } else if contacts != nil {
                     HStack(spacing: 8, alignment: .center) {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("contacts-close")
-                            .onTap { emit("contactsClosed") }
+                            .onTap { returnMainTab() }
                         Label(text: l10n("PeerList.Title.Contacts"), role: "headline").textAlign(.center).lineLimit(1).fillWidth()
                         IconAction(image: "icon.chatListContactsAdd", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("VoiceOver.Contacts.AddContact"), role: "button").id("contact-add")
                             .onTap { emit("contactAdd") }
@@ -214,20 +283,6 @@ ZStack(alignment: .topLeading) {
                             }
                         }
                         .onChange { emit("search", search) }
-                    if !searching {
-                        if hasNews {
-                            ChatListHeaderButtonControl(image: "theme:NewsCompact:grayIcon", label: l10n("MainViewController.News"), id: "news-open", plain: false)
-                                .onTap { if news { emit("newsClosed") } else { emit("news") } }
-                        }
-                        ZStack {
-                            Icon(name: "theme:Icon_TabContacts:grayIcon").frame(width: 32, height: 32)
-                        }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("PeerList.Title.Contacts"), role: "button").id("contacts-open")
-                            .onTap { emit("contacts") }
-                        ZStack {
-                            Icon(name: "theme:Icon_TabSettings:grayIcon").frame(width: 32, height: 32)
-                        }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("VoiceOver.Common.Settings"), role: "button").id("settings-open")
-                            .onTap { emit("settings") }
-                    }
                 }.padding(h: 10).frame(height: 50).fillWidth().id("top")
                 if folders && !searching { Media("screen:folders").frame(height: 40).fillWidth().id("folders") }
                 }
@@ -237,6 +292,9 @@ ZStack(alignment: .topLeading) {
                 } else {
                     Media("screen:chats").fillWidth().fillHeight().id("chats")
                 }
+                }
+                if count(mainTabOrder) > 0 {
+                    Media("screen:tabs").fillWidth().frame(height: 64).id("tabs")
                 }
             }.frame(width: 300).fillHeight()
             Divider().frame(width: 1).fillHeight()
@@ -403,3 +461,4 @@ ZStack(alignment: .topLeading) {
         }.fillWidth().fillHeight()
     }
 }.fillWidth().fillHeight().geometry($viewport)
+    .onChange(of: [mainTabOrder, activeTab(), tabRun, env.reduceMotion]) { updateTabs() }

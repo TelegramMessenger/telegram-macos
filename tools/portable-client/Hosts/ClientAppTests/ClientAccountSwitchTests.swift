@@ -47,7 +47,7 @@ final class ClientAccountSwitchTests: XCTestCase {
         try sample.settle("forward") { window.value("forwarding") != "" }
         XCTAssertEqual(window.value("draft"), "For this account only")
         XCTAssertNotEqual(window.value("quote"), .null)
-        try sample.tap("settings-open")
+        try sample.tap("tabs.item.settings")
         try sample.tap("account:\(sample.account.id.int64)")
         try sample.settle("switched") { !sample.shows("settings") && sample.app.screens["chats"] != nil }
         XCTAssertEqual(window.value("chat"), .null)
@@ -60,7 +60,7 @@ final class ClientAccountSwitchTests: XCTestCase {
         let sample = try SampleApp(self)
         try addAccount(sample)
         let window = try XCTUnwrap(sample.app.window)
-        try sample.tap("settings-open")
+        try sample.tap("tabs.item.settings")
         let account = "account:\(sample.account.id.int64)"
         try sample.settle("first account") { sample.shows(account) }
         let settings = try XCTUnwrap(sample.app.screens["settings"])
@@ -89,7 +89,7 @@ final class ClientAccountSwitchTests: XCTestCase {
         XCTAssertNil(sample.app.screens["modal"])
         XCTAssertNil(sample.page)
         for key in ["menu", "dialog", "modal", "page"] { XCTAssertEqual(window.value(key), .null, key) }
-        try sample.tap("settings-open")
+        try sample.tap("tabs.item.settings")
         try sample.open("notifications", "Notifications")
         try sample.open("privateChats", "Private Chats")
         try sample.settle("own exception") { sample.shows("Tomas Berg") }

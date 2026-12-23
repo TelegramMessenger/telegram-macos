@@ -93,9 +93,9 @@ final class ClientLabelsTests: XCTestCase {
         let list = CountriesList(countries: [Country(id: "US", name: "USA", localizedName: nil, countryCodes: [.init(code: "1", prefixes: [], patterns: ["XXX XXX XXXX"])], hidden: false)], hash: 1)
         _ = first(sample.app.session.manager.transaction { $0.updateSharedData(SharedDataKeys.countriesList) { _ in PreferencesEntry(list) } })
         try sample.tap("addAccount")
-        try sample.settle("new account") { sample.shows("settings-open") && sample.app.screens["chats"] != nil }
+        try sample.settle("new account") { sample.shows("tabs.item.settings") && sample.app.screens["chats"] != nil }
         sample.draw(20)
-        try sample.tap("settings-open")
+        try sample.tap("tabs.item.settings")
         try sample.settle("grouped phone number") { sample.texts().contains { $0.contains("+1 555 010 0124") } }
     }
 

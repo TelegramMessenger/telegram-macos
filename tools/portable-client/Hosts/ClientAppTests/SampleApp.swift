@@ -9,7 +9,7 @@ import TelegramCore
 import XCTest
 
 final class SampleApp {
-    private static let parts = [("reactions", "reactions"), ("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("news", "news"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history")]
+    private static let parts = [("tabs", "tabs"), ("reactions", "reactions"), ("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("news", "news"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history")]
 
     let app: ClientApp
     let account: Account
@@ -26,7 +26,7 @@ final class SampleApp {
         guard case let .ready(account)? = test.first(app.session.state.get(), where: { if case .ready = $0 { true } else { false } }) else { throw Failure("no sample account") }
         self.account = account
         guard opensSettings else { return }
-        try tap("settings-open")
+        try tap("tabs.item.settings")
         try settle("settings") { shows("privacy") }
     }
 

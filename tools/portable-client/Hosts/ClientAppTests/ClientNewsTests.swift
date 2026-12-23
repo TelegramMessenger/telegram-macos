@@ -139,7 +139,7 @@ final class ClientNewsTests: XCTestCase {
 
     func testHidingAChannelInvalidatesItsOldPostButtons() throws {
         let run = try SampleApp(self, opensSettings: false)
-        try run.tap("news-open")
+        try run.tap("tabs.item.news")
         let news = try XCTUnwrap(run.app.screens["news"])
         let manager = run.app.session.manager
         func setHidden(_ peers: [PeerId]) {
@@ -173,16 +173,19 @@ final class ClientNewsTests: XCTestCase {
     func testSwitchingAccountsDropsThePreviousFeedAndItsPostTargets() throws {
         let run = try SampleApp(self)
         try run.tap("addAccount")
-        try run.settle("new account") { run.shows("news-open") && run.app.screens["chats"] != nil }
-        try run.tap("news-open")
+        try run.settle("new account") { run.shows("tabs.item.news") && run.app.screens["chats"] != nil }
+        let oldTabs = try XCTUnwrap(run.app.screens["tabs"])
+        try run.tap("tabs.item.news")
         let news = try XCTUnwrap(run.app.screens["news"])
         let post = try waitForPost(run, news)
         run.app.session.switchToAccount(run.account.id)
-        try run.settle("chats") { run.shows("news-open") && run.shows("chats") && run.app.screens["news"] == nil }
+        try run.settle("chats") { run.shows("tabs.item.news") && run.shows("chats") && run.app.screens["news"] == nil }
         news.send("newsPeer", [post])
+        oldTabs.send("tabSelect", [1, false])
         run.draw(3)
         XCTAssertNil(run.app.screens["history"])
-        try run.tap("news-open")
+        XCTAssertNil(run.app.screens["news"])
+        try run.tap("tabs.item.news")
         let next = try XCTUnwrap(run.app.screens["news"])
         _ = try waitForPost(run, next)
         XCTAssertFalse(next === news)
@@ -191,7 +194,7 @@ final class ClientNewsTests: XCTestCase {
     func testOpeningAPostDoesNotPickAForwardingDestination() throws {
         let run = try SampleApp(self, opensSettings: false)
         let window = try XCTUnwrap(run.app.window)
-        try run.settle("chats") { run.shows("news-open") && run.app.screens["chats"] != nil }
+        try run.settle("chats") { run.shows("tabs.item.news") && run.app.screens["chats"] != nil }
         let chats = try XCTUnwrap(run.app.screens["chats"])
         let row = Value.string("chat-\(SamplePeers.id(7, Namespaces.Peer.CloudGroup).toInt64())")
         XCTAssertTrue(chats.send("open", [row]))
@@ -202,7 +205,7 @@ final class ClientNewsTests: XCTestCase {
         try run.tap("Forward")
         try run.settle("forward") { window.value("forwarding") != "" }
         let preview = window.value("forwarding")
-        try run.tap("news-open")
+        try run.tap("tabs.item.news")
         let news = try XCTUnwrap(run.app.screens["news"])
         let key = try waitForPost(run, news)
         try run.tap("news_post_block_\(key.asInt ?? -1)")
@@ -211,13 +214,13 @@ final class ClientNewsTests: XCTestCase {
         XCTAssertEqual(window.value("forwarding"), preview)
         try closeWithEscape(run)
         XCTAssertEqual(window.value("forwarding"), preview)
-        try run.tap("news-open")
+        try run.tap("tabs.item.news")
         let current = try waitForPost(run, news)
         let link = "link:" + ClientLink.peer + String(ClientSampleChannels.diary.id.toInt64())
         news.send("postMenu", [[.string(link), current]])
         try run.settle("channel from link") { window.value("chat").fields?["title"] == "Cloud Diary" }
         XCTAssertEqual(window.value("forwarding"), preview)
-        try run.tap("news-open")
+        try run.tap("tabs.item.news")
         _ = try waitForPost(run, news)
         XCTAssertTrue(chats.send("open", [row]))
         try run.settle("destination") { window.value("forwarding") == "" && window.value("quote").fields?["forward"] == true }
@@ -228,14 +231,14 @@ final class ClientNewsTests: XCTestCase {
         let window = try XCTUnwrap(run.app.window)
         run.app.visit("tg://msg_url?url=https%3A%2F%2Fexample.org")
         try run.settle("shared text") { window.value("sharing") == "https://example.org" }
-        try run.tap("news-open")
+        try run.tap("tabs.item.news")
         let reader = try XCTUnwrap(run.app.screens["news"])
         let key = try waitForPost(run, reader)
         reader.send("newsPeer", [key])
         try run.settle("source channel") { run.history?.peerId == ClientSampleChannels.diary.id }
         XCTAssertEqual(window.value("sharing"), "https://example.org")
         XCTAssertEqual(window.value("draft"), "")
-        try run.tap("news-open")
+        try run.tap("tabs.item.news")
         let recipient = PeerAndThreadId(peerId: SamplePeers.id(3), threadId: nil)
         try run.tap(recipient.row)
         try run.settle("recipient draft") { run.history?.place == recipient && window.value("draft") == "https://example.org" }
@@ -243,14 +246,42 @@ final class ClientNewsTests: XCTestCase {
         XCTAssertNil(run.app.screens["news"])
     }
 
+    func testTabSelectionFollowsNewsAndBackNavigation() throws {
+        let run = try SampleApp(self, opensSettings: false)
+        run.size = CGSize(width: 740, height: 640)
+        try run.settle("tabs") { run.shows("tabs.item.news") }
+        let bar = try XCTUnwrap(run.app.screens["tabs"])
+        func selected(_ key: String) -> Bool {
+            guard let index = bar.value("group").fields?["selected"]?.asInt, let items = bar.value("tabs").asList, items.indices.contains(index) else { return false }
+            return items[index].fields?["key"]?.asString == key
+        }
+        try run.settle("chats selected") { selected("chats") }
+        try run.tap("tabs.item.contacts")
+        try run.settle("contacts selected") { selected("contacts") && run.shows("contacts-close") }
+        try run.tap("tabs.item.news")
+        try run.settle("news selected") { selected("news") && run.shows("readerTabs") }
+        try escape(run)
+        try run.settle("back to contacts") { selected("contacts") && run.shows("contacts-close") && run.app.screens["news"] == nil }
+        try escape(run)
+        try run.settle("back to chats") { selected("chats") && run.shows("chats") }
+        try run.tap("tabs.item.news")
+        try run.settle("reader") { selected("news") && run.shows("readerTabs") }
+        try run.tap("tabs.item.settings")
+        try run.settle("settings selected") { selected("settings") && run.app.screens["news"] == nil }
+        try escape(run)
+        try run.settle("back to news") { selected("news") && run.shows("readerTabs") }
+    }
+
     func testNewsAccessibilityAndPlacementBesideTheChatList() throws {
         let run = try SampleApp(self, opensSettings: false)
-        try run.settle("sidebar") { run.shows("news-open") }
+        try run.settle("sidebar") { run.shows("tabs.item.news") }
         let window = try XCTUnwrap(run.app.window)
-        let button = try XCTUnwrap(window.accessNodes().first { $0.element.style.id == "news-open" })
+        let tabs = try XCTUnwrap(run.app.screens["tabs"])
+        let button = try XCTUnwrap(tabs.accessNodes().first { $0.element.style.id == "tabs.item.news" })
+        XCTAssertEqual(button.role, .radioButton)
         XCTAssertEqual(button.label, run.app.strings.localized("MainViewController.News"))
         XCTAssertTrue(button.allowed.contains(.press))
-        window.perform(button, .press, value: .nan, text: "")
+        tabs.perform(button, .press, value: .nan, text: "")
         try run.settle("reader") { run.shows("readerMode") && run.shows("readerTabs") }
         let news = try XCTUnwrap(run.app.screens["news"])
         let key = try waitForPost(run, news)
@@ -288,7 +319,7 @@ final class ClientNewsTests: XCTestCase {
         defer { Screen.reportsLift = reportsLift }
         let run = try SampleApp(self, opensSettings: false)
         run.size = CGSize(width: 960, height: 720)
-        try run.tap("news-open")
+        try run.tap("tabs.item.news")
         let news = try XCTUnwrap(run.app.screens["news"])
         let key = try waitForPost(run, news)
         XCTAssertEqual(news.value("feed"), 0)
@@ -308,7 +339,7 @@ final class ClientNewsTests: XCTestCase {
         XCTAssertTrue(news.lift())
         try run.settle("Added") { news.value("feed") == 1 && news.value("shownPage") == 1 && !self.posts(news).isEmpty }
         try closeWithEscape(run)
-        try run.tap("news-open")
+        try run.tap("tabs.item.news")
         try run.settle("return to Added") { news.value("feed") == 1 && !self.posts(news).isEmpty }
         run.draw(6)
         news.scroll(center, dx: 260, dy: 0, precise: true)
@@ -326,7 +357,7 @@ final class ClientNewsTests: XCTestCase {
     func testSwitchingToCompactKeepsThePostReachedByScrolling() throws {
         let run = try SampleApp(self, opensSettings: false)
         run.size = CGSize(width: 960, height: 360)
-        try run.tap("news-open")
+        try run.tap("tabs.item.news")
         let news = try XCTUnwrap(run.app.screens["news"])
         let first = try waitForPost(run, news)
         try run.tap("readerMode")
@@ -356,7 +387,7 @@ final class ClientNewsTests: XCTestCase {
             let window = try XCTUnwrap(run.app.window)
             run.app.visit("tg://msg_url?url=https%3A%2F%2Fexample.org")
             try run.settle("shared text") { window.value("sharing") == "https://example.org" }
-            try run.tap("news-open")
+            try run.tap("tabs.item.news")
             _ = try waitForPost(run, XCTUnwrap(run.app.screens["news"]))
             let mira = SamplePeers.id(2)
             if search {
@@ -366,7 +397,7 @@ final class ClientNewsTests: XCTestCase {
                 try run.settle("search match") { run.texts().contains("Mira Lindqvist") }
                 XCTAssertEqual(run.app.screens["search"]?.emitted?("open", [.string("peer.\(mira.toInt64())")]), true)
             } else {
-                try run.tap("contacts-open")
+                try run.tap("tabs.item.contacts")
                 let id = String(mira.toInt64())
                 try run.settle("contact") { run.shows(id) }
                 try run.tap(id)
@@ -383,7 +414,7 @@ final class ClientNewsTests: XCTestCase {
         Screen.reportsLift = true
         defer { Screen.reportsLift = reportsLift }
         let run = try SampleApp(self, opensSettings: false)
-        try run.tap("news-open")
+        try run.tap("tabs.item.news")
         let reader = try XCTUnwrap(run.app.screens["news"])
         _ = try waitForPost(run, reader)
         let count = posts(reader).count

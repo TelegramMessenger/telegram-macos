@@ -19,7 +19,7 @@ final class ClientContactsTests: XCTestCase {
     }
 
     private func show(_ sample: SampleApp, _ done: () -> Bool) throws {
-        try sample.tap("contacts-open")
+        try sample.tap("tabs.item.contacts")
         try sample.settle("contacts", done)
     }
 
@@ -47,15 +47,14 @@ final class ClientContactsTests: XCTestCase {
         try sample.settle("Tomas first") { names(sample).first == "Tomas Berg" && row(sample, tomas) == ["Tomas Berg", "online"] }
     }
 
-    func testContactsOpenBesideSettingsAndHideWithThem() throws {
-        let sample = try SampleApp(self, opensSettings: false), buttons = ["contacts-open", "settings-open"]
-        try sample.settle("both buttons") { buttons.allSatisfy(sample.shows) }
+    func testChoosingContactsFromTheTabBarDismissesChatSearch() throws {
+        let sample = try SampleApp(self, opensSettings: false), tabs = ["tabs.item.contacts", "tabs.item.settings"]
+        try sample.settle("both tabs") { tabs.allSatisfy(sample.shows) }
         try sample.tap("search")
-        try sample.settle("search") { !buttons.contains(where: sample.shows) }
-        try sample.tap("search-close")
-        try show(sample) { !row(sample, mira).isEmpty && !buttons.contains(where: sample.shows) }
+        try sample.settle("search") { sample.shows("search-close") && tabs.allSatisfy(sample.shows) }
+        try show(sample) { !row(sample, mira).isEmpty && tabs.allSatisfy(sample.shows) }
         try sample.tap("contacts-close")
-        try sample.settle("the chats again") { buttons.allSatisfy(sample.shows) && sample.shows("chats") }
+        try sample.settle("the chats again") { tabs.allSatisfy(sample.shows) && sample.shows("chats") && !sample.shows("search-close") }
     }
 
     func testTheMinutesPassWhileTheListIsOpen() throws {
