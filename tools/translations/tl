@@ -206,13 +206,14 @@ def command_jobs(options):
         for name in os.listdir(folder) if os.path.isdir(folder) else []:
             if not os.path.exists(path('out', code, name)):
                 os.remove(os.path.join(folder, name))
-        stamp = time.strftime('%m%d%H%M')
+        stamp = '{}-{}'.format(time.strftime('%Y%m%d%H%M%S'), time.time_ns())
         for index, chunk in enumerate(chunks, 1):
             english_texts = [t for item in chunk for t in (item['en'].values() if isinstance(item['en'], dict) else [item['en']])]
             job = {'id': '{}-{}-{:03d}'.format(code, stamp, index), 'lang': code, 'language': plan['language'],
                    'pluralForms': plan['pluralForms'], 'rtl': plan['rtl'], 'alwaysOn': plan['alwaysOn'],
                    'glossary': tl_plan.glossary_for(glossary, english_texts),
-                   'items': [{k: v for k, v in item.items() if k != 'hash'} for item in chunk]}
+                   'items': [{k: v for k, v in item.items() if k != 'hash'} for item in chunk],
+                   'sourceHashes': {item['k']: item['hash'] for item in chunk}}
             write_json(path('jobs', code, job['id'] + '.json'), job)
         total += len(chunks)
         print('{:<8} {:>5} items in {:>3} jobs'.format(code, len(items), len(chunks)))
@@ -220,14 +221,31 @@ def command_jobs(options):
     return 0
 
 
-def translated_keys(code):
-    keys = set()
+def source_hashes(job):
+    return job.get('sourceHashes', {item['k']: tl_plan.english_hash(item['en']) for item in job.get('items', [])})
+
+
+def current_translations(code, hashes):
+    values = {}
     folder = path('out', code)
     if os.path.isdir(folder):
-        for name in os.listdir(folder):
+        for name in sorted(os.listdir(folder)):
             result = read_json(os.path.join(folder, name), {})
-            keys.update(result.get('translations', {}))
-    return keys
+            original = result.get('sourceHashes')
+            if original is None:
+                job = read_json(path('jobs', code, name), {})
+                if not job or job.get('id') != result.get('job'):
+                    continue
+                original = source_hashes(job)
+            for key, value in result.get('translations', {}).items():
+                if key in hashes and original.get(key) == hashes[key]:
+                    values[key] = value
+    return values
+
+
+def translated_keys(code):
+    plan = read_json(path('lang', code, 'items.json'), {'items': []})
+    return set(current_translations(code, {item['k']: item['hash'] for item in plan['items']}))
 
 
 class Host:
@@ -324,6 +342,7 @@ def command_farm(options):
             except ValueError:
                 pass
             if code_exit == 0 and result and 'translations' in result:
+                result['sourceHashes'] = source_hashes(json.loads(payload))
                 write_json(path('out', code, name), result)
                 with lock:
                     stats['done'] += 1
@@ -372,13 +391,8 @@ def merged(code):
     plan = read_json(path('lang', code, 'items.json'), {'items': []})
     hashes = {item['k']: item['hash'] for item in plan['items']}
     values = {key: {'value': entry['value'], 'source': entry['source'], 'en': entry['en']} for key, entry in reuse.items()}
-    folder = path('out', code)
-    if os.path.isdir(folder):
-        for name in sorted(os.listdir(folder)):
-            result = read_json(os.path.join(folder, name), {})
-            for key, value in result.get('translations', {}).items():
-                if key in hashes:
-                    values[key] = {'value': value, 'source': 'model', 'en': hashes[key]}
+    for key, value in current_translations(code, hashes).items():
+        values[key] = {'value': value, 'source': 'model', 'en': hashes[key]}
     return values, plan
 
 
