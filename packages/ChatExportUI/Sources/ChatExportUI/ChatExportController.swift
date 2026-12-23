@@ -217,7 +217,7 @@ func beginFullExport(context: any AccountContextProtocol, settings: FullExportSe
         _ = presentRunningExport()
         return
     }
-    let preparation = NSObject()
+    let preparation = RunningExport.Preparation()
     guard runningExport.claim(preparation) else { return }
     let signal = requestTakeoutSession(context: context, settings: settings) |> take(1) |> deliverOnMainQueue
     _ = pendingToast(signal, for: context.window, cancellable: false).startStandalone(next: { result in

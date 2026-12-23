@@ -19,6 +19,7 @@ import TelegramUtils
 import LoomAppKit; import Colors; import FoundationUtils
 import WebKit
 import Strings
+import BrowserFind
 
 func webAppMediaRequestUrl(_ url: String) -> String {
     if URL(string: url) != nil { return url }
@@ -242,6 +243,35 @@ enum WebpageSurface {
     }
 }
 
+final class WebKitPageFindTarget: BrowserPageFindTarget {
+    private let resolve: () -> WKWebView?
+
+    init(_ resolve: @escaping () -> WKWebView?) {
+        self.resolve = resolve
+    }
+
+    var isPageFindAvailable: Bool {
+        if #available(macOS 11.0, *) {
+            return resolve() != nil
+        }
+        return false
+    }
+
+    func find(_ query: String, backwards: Bool, completion: @escaping (Bool) -> Void) {
+        guard #available(macOS 11.0, *), let webView = resolve() else {
+            completion(false)
+            return
+        }
+        let configuration = WKFindConfiguration()
+        configuration.backwards = backwards
+        configuration.caseSensitive = false
+        configuration.wraps = true
+        webView.find(query, configuration: configuration) { result in
+            completion(result.matchFound)
+        }
+    }
+}
+
 private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDelegate, BrowserPage, MiniAppAgentPage {
     private let invoiceAction = BrowserInvoiceAction()
     private let preparedShareAction = BrowserPreparedShareAction()
@@ -297,6 +327,8 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
     let backCaption = WebpageBackCaption()
     private var webViewControl: WebpageWebViewControl?
     var findWebView: WKWebView? { webViewControl?.webView }
+    private lazy var findTargetStorage = WebKitPageFindTarget { [weak self] in self?.findWebView }
+    var findTarget: (any BrowserPageFindTarget)? { findTargetStorage }
 
     private var isBackButton: Bool = false {
         didSet {

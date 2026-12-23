@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 import ImageIO
 
 public enum EditedImageExportResult: Equatable {

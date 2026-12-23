@@ -100,8 +100,8 @@ enum ClientSample {
         transaction.replaceItemCollections(namespace: pack.namespace, itemCollections: [(pack, info, [item])])
     }
 
-    private static func user(_ id: Int64, _ name: String, phone: String? = nil, username: String? = nil, online: Bool = false, photo: Int64? = nil) -> (peer: TelegramUser, online: Bool) {
-        let parts = name.split(separator: " ").map(String.init)
+    static func user(_ id: Int64, _ name: String, phone: String? = nil, username: String? = nil, online: Bool = false, photo: Int64? = nil) -> (peer: TelegramUser, online: Bool) {
+        let parts = name.split(separator: " ", maxSplits: 1).map(String.init)
         return (TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id)), accessHash: .personal(id), firstName: parts[0], lastName: parts[1], username: username,
                              phone: phone, photo: photo.map { [image($0, PixelDimensions(width: 160, height: 160))] } ?? [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil,
                              profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil), online)
@@ -156,6 +156,7 @@ enum ClientSample {
         }
         let presences = [own] + people
         transaction.updatePeerPresencesInternal(presences: Dictionary(uniqueKeysWithValues: presences.map { ($0.peer.id, TelegramUserPresence(status: $0.online ? .present(until: now + 86_400) : .recently(isHidden: false), lastActivity: now)) }), merge: { $1 })
+        transaction.replaceContactPeerIds(Set(people.map(\.peer.id)))
         transaction.replaceChatListHole(groupId: .root, index: MessageIndex(id: MessageId(peerId: PeerId(namespace: Namespaces.Peer.Empty, id: PeerId.Id._internalFromInt64Value(0)), namespace: Namespaces.Message.Cloud, id: 1), timestamp: Int32.max - 1), hole: nil)
         animate(transaction)
         var id: Int32 = 300
@@ -171,17 +172,22 @@ enum ClientSample {
             }
             for index in attachments.indices where attachments[index].talk == talk.peer {
                 id += 1
-                let item = attachments[index], author = item.author < 0 ? own.peer.id : people[item.author].peer.id
+                let item = attachments[index], author = item.author < 0 ? own.peer.id : people[item.author].peer.id, media = [attachment(index)]
                 stored.append(StoreMessage(id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil,
-                                           timestamp: now - item.minutes * 60, flags: item.author < 0 ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: item.text,
-                                           attributes: [], media: [attachment(index)]))
+                                           timestamp: now - item.minutes * 60, flags: item.author < 0 ? [] : [.Incoming], tags: ClientSampleChannels.tags(media), globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: item.text,
+                                           attributes: [], media: media))
             }
             if talk.peer == 100 { stored += detailed(group: peer, now: now, before: stored.count) }
-            let _ = transaction.addMessages(stored, location: .UpperHistoryBlock)
-            transaction.closeHistoryRange(peerId: peer, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1)
-            transaction.updatePeerChatListInclusion(peer, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
-            transaction.resetIncomingReadStates([peer: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: id - talk.unread, maxOutgoingReadId: id, maxKnownId: id, count: talk.unread, markedUnread: false)]])
+            keep(stored, in: peer, last: id, unread: talk.unread, transaction)
         }
+        ClientSampleChannels.fill(transaction, now: now)
+    }
+
+    static func keep(_ stored: [StoreMessage], in peer: PeerId, last id: Int32, unread: Int32 = 0, _ transaction: Transaction) {
+        let _ = transaction.addMessages(stored, location: .UpperHistoryBlock)
+        transaction.closeHistoryRange(peerId: peer, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1)
+        transaction.updatePeerChatListInclusion(peer, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+        transaction.resetIncomingReadStates([peer: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: id - unread, maxOutgoingReadId: id, maxKnownId: id, count: unread, markedUnread: false)]])
     }
 
     private static func detailed(group: PeerId, now: Int32, before: Int) -> [StoreMessage] {
@@ -196,7 +202,7 @@ enum ClientSample {
             let source = forward.map { StoreMessageForwardInfo(authorId: $0.id, sourceId: $0.id, sourceMessageId: nil, date: now - 90_000, authorSignature: nil, psaType: nil, flags: []) }
             let media: [Media] = action.map { [TelegramMediaAction(action: $0)] } ?? [], flags: StoreMessageFlags = author < 0 ? [] : [.Incoming]
             let writer: PeerId = author < 0 ? own.peer.id : people[author].peer.id, place = MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: id)
-            return StoreMessage(id: place, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - minutes * 60, flags: flags, tags: [], globalTags: [], localTags: [],
+            return StoreMessage(id: place, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - minutes * 60, flags: flags, tags: ClientSampleChannels.tags(media, attributes), globalTags: [], localTags: [],
                                 forwardInfo: source, authorId: writer, text: text, attributes: attributes, media: media)
         }
         let topics = ["Spacing on the login page", "The badge colour", "Icons for the menu", "Contrast at night", "The empty search", "Wording of the error"]
@@ -243,6 +249,7 @@ enum ClientSample {
             files.append((Int64(9000 + index), attachments[index].file))
             if attachments[index].file.hasPrefix("video") { files.append((Int64(9100 + index), "video.jpg")) }
         }
+        files += ClientSampleChannels.files
         for (id, file) in files {
             if let data = sample(file) { account.postbox.mediaBox.storeResourceData(LocalFileMediaResource(fileId: id).id, data: data, synchronous: true) }
         }

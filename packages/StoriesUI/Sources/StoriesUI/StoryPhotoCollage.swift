@@ -1,7 +1,7 @@
 import Foundation
-import ImageIO
 import LoomCore
 import TelegramTheme
+import TelegramUtils
 
 struct StoryCollageFraming: Codable, Equatable {
     var zoom: CGFloat = 1
@@ -63,10 +63,8 @@ struct StoryPhotoCollage {
         let state: [String: Value] = ["tiles": .list(placed), "width": .double(canvas.width), "height": .double(canvas.height)]
         let result = StoryDraftFile.temporary("jpg")
         guard let image = TelegramThemeInk.storyCollage.renderIfPossible(state: state, theme: .light, images: images, size: canvas.size, { $0.renderedImage(scale: 1) }),
-              let destination = CGImageDestinationCreateWithURL(result.url as CFURL, "public.jpeg" as CFString, 1, nil) else {
-            return nil
-        }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
-        return CGImageDestinationFinalize(destination) ? result : nil
+              let data = compressImageToJPEG(image, quality: 0.92), !data.isEmpty,
+              (try? data.write(to: result.url, options: .atomic)) != nil else { return nil }
+        return result
     }
 }

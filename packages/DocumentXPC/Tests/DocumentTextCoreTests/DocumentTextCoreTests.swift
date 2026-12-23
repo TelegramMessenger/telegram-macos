@@ -147,6 +147,25 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertFalse(value.text.contains("T"))
     }
 
+    func testIndentedHTMLDropsLeadingLineAndCellWhitespace() throws {
+        let blocks = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<div>\n  one\n</div>\n<div>\n  two\n</div>".utf8), sanitized: true))
+        XCTAssertEqual(blocks.text, "one\ntwo\n")
+        let lineBreak = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<p>one<br>\n  two</p>".utf8), sanitized: true))
+        XCTAssertEqual(lineBreak.text, "one\ntwo\n")
+        let inlineAfterBreak = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<div>\n  one\n</div>\n<div>\n  <span>  two</span>\n</div>".utf8), sanitized: true))
+        XCTAssertEqual(inlineAfterBreak.text, "one\ntwo\n")
+        let table = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<table>\n  <tr>\n    <td>\n      one\n    </td>\n    <td>\n      two\n    </td>\n  </tr>\n</table>".utf8), sanitized: true))
+        XCTAssertEqual(table.text, "one\ttwo\n")
+        let inlineCell = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<tr><td>one</td><td>  two</td></tr>".utf8), sanitized: true))
+        XCTAssertEqual(inlineCell.text, "one\ttwo\n")
+        let pre = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<pre>  one\n  two</pre>\n<div>\n  three</div>".utf8), sanitized: true))
+        XCTAssertEqual(pre.text, "  one\n  two\nthree\n")
+        let nbsp = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<div>\n  &nbsp;one\n</div>\n<div>\n  &nbsp; two\n</div>".utf8), sanitized: true))
+        XCTAssertEqual(nbsp.text, "\u{a0}one\n\u{a0} two\n")
+        let inlineSpace = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<p><b>one</b> <i>two</i></p>".utf8), sanitized: true))
+        XCTAssertEqual(inlineSpace.text, "one two\n")
+    }
+
     func testHostValidationRejectsAttachmentsAndUnsafeSchemes() {
         for link in ["file:///tmp/a", "javascript:alert(1)", "data:text/plain,a", "mailto:a@b", "relative", " https://example.org", "https://", "https://example.org/\n"] {
             let value = DocumentAttributedText(text: "x", runs: [.init(location: 0, length: 1, link: link)])

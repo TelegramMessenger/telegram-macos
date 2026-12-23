@@ -29,6 +29,8 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let capturePermissions: PlatformCapturePermissions = MacCapturePermissions()
     public let location: PlatformLocation = MacLocation()
     public let userVerification: PlatformUserVerification = MacUserVerification()
+    public let secrets: PlatformSecrets = MacSecrets()
+    public let verifiedSecrets: PlatformVerifiedSecrets = MacVerifiedSecrets()
     public var application: PlatformApplication { macApplication }
     public var input: PlatformInput { macApplication }
     public let glass: PlatformGlassFactory = MacGlassFactory()

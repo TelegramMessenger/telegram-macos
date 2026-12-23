@@ -20,3 +20,9 @@ public struct DocumentMappedData {
         DocumentPixelMapping.isValid(length: data.length, offset: offset, count: count, page: Int(getpagesize()))
     }
 }
+
+extension DocumentRecognitionPixels {
+    public static func valid(_ pixels: NSData, offset: Int, width: Int, height: Int, bytesPerRow: Int) -> Bool {
+        DocumentPixelMapping.isValid(length: pixels.length, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow, page: Int(getpagesize()))
+    }
+}

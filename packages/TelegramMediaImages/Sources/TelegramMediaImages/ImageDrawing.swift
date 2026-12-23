@@ -1,12 +1,11 @@
 import ImageBoxBlur
 import ImageDecodeXPC
-import CoreServices; import Foundation; import LoomCore
+import Foundation; import LoomCore; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import LoomUI
 import Accelerate
 import RangeSet
-import ImageIO
 import FoundationUtils
 import TelegramUtils
 import TelegramTheme
@@ -20,27 +19,10 @@ public func mapResourceToAvatarSizes(engine: TelegramEngine, resource: EngineMed
                 return [:]
             }
             
-            let options = NSMutableDictionary()
-            options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-            
-            let colorQuality: Float = 0.6
-            options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-            
             var result: [Int: Data] = [:]
             for i in 0 ..< representations.count {
                 if let scaledImage = LoomRaster.image(in: representations[i].dimensions.size.bounds, scale: 1.0, flipped: false, space: deviceColorSpace, draw: { $0.draw(image, in: representations[i].dimensions.size.bounds) }) {
-                    
-                    let mutableData: CFMutableData = NSMutableData() as CFMutableData
-                    if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
-                        CGImageDestinationSetProperties(colorDestination, nil)
-                        
-                        CGImageDestinationAddImage(colorDestination, scaledImage, options as CFDictionary)
-                        if CGImageDestinationFinalize(colorDestination) {
-                           
-                        }
-                    }
-                    
-                    result[i] = mutableData as Data
+                    result[i] = Platform.current.jpegData(scaledImage, quality: 0.6) ?? Data()
                 }
             }
             return result

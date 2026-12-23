@@ -59,6 +59,7 @@ public enum DocumentHTMLParser {
         var runStart = 0
         var space = false
         var wrote = false
+        var boundary = true
         var closer = true
 
         func emit() -> Bool {
@@ -76,8 +77,9 @@ public enum DocumentHTMLParser {
                 utf16 += scalar.value > 0xffff ? 2 : 1
                 space = false
                 wrote = true
+                boundary = false
             } else if whitespace.contains(scalar) {
-                space = wrote
+                space = wrote && !boundary
             } else {
                 if space {
                     text.append(" ")
@@ -87,12 +89,14 @@ public enum DocumentHTMLParser {
                 text.append(scalar)
                 utf16 += scalar.value > 0xffff ? 2 : 1
                 wrote = true
+                boundary = false
             }
             return utf16 <= textLimit
         }
 
         func newline(explicit: Bool = false) -> Bool {
             space = false
+            boundary = true
             if explicit || (wrote && text.last != "\n") {
                 text.append("\n")
                 utf16 += 1
@@ -323,6 +327,7 @@ public enum DocumentHTMLParser {
                 guard closeOpen(["td", "th"]) else { return false }
                 guard let row = stack.lastIndex(where: { $0.name == "tr" || $0.name == "table" }) else { return true }
                 space = false
+                boundary = true
                 if stack[row].hasCell {
                     text.append("\t")
                     utf16 += 1

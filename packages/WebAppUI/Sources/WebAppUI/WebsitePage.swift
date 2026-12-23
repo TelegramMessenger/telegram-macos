@@ -1,4 +1,5 @@
 import WebKit; import PlatformServices
+import BrowserFind
 import LockdownDialogs
 import InAppSettings
 import InputDataUI
@@ -75,7 +76,8 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
 
     private lazy var webView = makeWebView()
     fileprivate lazy var control = WebsiteControl(webView: webView)
-    var findWebView: WKWebView? { webView }
+    private lazy var findTargetStorage = WebKitPageFindTarget { [weak self] in self?.webView }
+    var findTarget: (any BrowserPageFindTarget)? { findTargetStorage }
     var window: Window? { screen?.window }
 
     init(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager) {

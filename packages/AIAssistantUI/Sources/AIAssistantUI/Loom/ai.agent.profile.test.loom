@@ -96,6 +96,29 @@ test "routine and settings rows reach the library" {
     expect(!element("group.3").exists)
 }
 
+test "a schedule and an unknown hook with the same id and heading keep distinct menu actions" {
+    scenario("routines")
+    set(data: [...data, "routines": [
+        ["key": "a5", "kind": "schedule", "title": "custom_event", "everyMinutes": 120, "paused": false],
+        ["key": "h5", "kind": "hook", "title": "", "event": "custom_event", "chatCount": 1, "chatNames": ["Family"], "paused": false],
+    ]])
+    expect(element("routine.a5").text == "custom_event Every 2 hours")
+    menu("routine.h5")
+    handle("routineMenu", args: ["edit"])
+    expectCall("aiAgentProfile.openRoutine", args: ["h5"])
+    menu("routine.a5")
+    handle("routineMenu", args: ["delete"])
+    expectCall("ui.confirm", args: ["deleteRoutineConfirmed", "Delete Routine", "\"custom_event\" will stop running.", "Delete"])
+    expectCall("aiAgentProfile.removeRoutine", count: 0)
+    handle("deleteRoutineConfirmed")
+    expectCall("aiAgentProfile.removeRoutine", args: ["actionFailed", "a5"])
+    menu("routine.h5")
+    handle("routineMenu", args: ["delete"])
+    expectCall("ui.confirm", args: ["deleteRoutineConfirmed", "Delete Hook", "\"custom_event\" will stop running.", "Delete"])
+    handle("deleteRoutineConfirmed")
+    expectCall("aiAgentProfile.removeRoutine", args: ["actionFailed", "h5"])
+}
+
 test "speed opens its menu and a new speed is saved" {
     scenario("agent")
     tap("speed")
