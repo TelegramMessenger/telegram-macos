@@ -118,6 +118,11 @@ final class ClientMedia {
         item.isGuarded ? nil : item.original.map { DownloadSource($0.resource, name: item.fileName, fetch: $0.fetch(account.postbox.mediaBox)) }
     }
 
+    func photo(_ item: ClientItem) -> String? {
+        guard item.kind == .photo, !item.isGuarded else { return nil }
+        return [item.original, item.still].lazy.compactMap { $0.flatMap { self.account.postbox.mediaBox.completedResourcePath($0.resource) } }.first
+    }
+
     private static let stamp: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

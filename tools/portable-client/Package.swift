@@ -255,7 +255,7 @@ let package = Package(
                 "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", linux, windows,
             ],
             path: "Sources/ClientApp",
-            swiftSettings: portable + [.define("LOOM_CAPTURE"), .define("LOOM_PLATFORM_SERVICES", .when(platforms: [.windows]))],
+            swiftSettings: portable + [.define("LOOM_CAPTURE"), .define("LOOM_PLATFORM_SERVICES", .when(platforms: [.linux, .windows]))],
             linkerSettings: [
                 .unsafeFlags(["-L", hostLibrary] + hostLink.flatMap { ["-Xlinker", $0] }), .linkedLibrary("loom_gpui"),
                 .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"], .when(platforms: [.windows], configuration: .release)),

@@ -12,15 +12,7 @@
  uint32_t loom_image_frame_count(uint32_t id);
  bool loom_image_read(uint32_t id, LoomMaskBuffer bgra);
  static inline bool loom_image_copy(uint32_t id, uint8_t *_Nonnull data, size_t length) {
-@@ -504,6 +509,7 @@
- void loom_monitors_list(void (*_Nonnull monitor)(const char *_Nonnull name, LoomMonitor monitor));
- void loom_input_observe(void (*_Nonnull received)(void));
- int64_t loom_idle_mutter(void);
-+void loom_settings_follow(void (*_Nonnull changed)(uint32_t scheme));
- int64_t loom_idle_screen_saver(void);
- void loom_power_observe(uint64_t id, void (*_Nonnull changed)(uint64_t id, bool known, bool present, double percentage));
- void loom_power_stop(void);
-@@ -560,5 +566,9 @@
+@@ -560,5 +565,9 @@
  void loom_host_open_url(const char *_Nonnull url);
  void loom_host_quit(void);
  bool loom_host_lifecycle(void);
@@ -592,6 +584,35 @@
      finalize_mutex();
      finalize_thread();
      finalize_io();
+--- a/Sources/LinuxPortal/LinuxPlatform.swift
++++ b/Sources/LinuxPortal/LinuxPlatform.swift
+@@ -5,7 +5,7 @@
+ import PlatformServices
+ 
+ public final class LinuxPlatform: PlatformServicing {
+-    private static var idle: LinuxIdleTime?
++    static var idle: LinuxIdleTime?
+     private let base: PlatformServicing
+     private let host: HostApplication
+     private let linux: LinuxApplication
+@@ -52,7 +52,7 @@
+         filePreviews = previewer.map { [workspace] in LinuxFilePreviews(bus: $0, workspace: workspace, deliver: HostMainQueue.async) } ?? base.filePreviews
+         filePanels = portal.map { PortalFilePanels(bus: $0) } ?? base.filePanels
+         location = portal.map { PortalLocation(bus: $0) } ?? base.location
+-        network = portal.map { PortalNetwork(bus: $0) } ?? base.network
++        network = base.network
+         capturePermissions = portal.map { PortalCapturePermissions(bus: $0) } ?? base.capturePermissions
+         self.notifications = notifications.map { DesktopNotificationCenter(bus: $0) } ?? base.notifications
+         screens = monitors.map { LinuxScreens(source: $0) } ?? base.screens
+@@ -82,6 +82,8 @@
+         return { board.copy($0) }
+     }
+ 
++    public static func inputReceived() { idle?.inputReceived() }
++
+     static func isWaylandSession(_ environment: [String: String]) -> Bool {
+         environment["XDG_SESSION_TYPE"] == "wayland" || environment["WAYLAND_DISPLAY"]?.isEmpty == false
+     }
 --- a/Sources/MTProtoRustEngine/RustContextActions.swift
 +++ b/Sources/MTProtoRustEngine/RustContextActions.swift
 @@ -433,8 +433,7 @@
@@ -2393,37 +2414,43 @@
  #[cfg(target_os = "windows")]
  mod transport;
  mod window;
+--- a/host/gpui/src/desktop/monitors/wayland.rs
++++ b/host/gpui/src/desktop/monitors/wayland.rs
+@@ -44,7 +44,7 @@
+         }
+         let whole = f64::from(self.scale.max(1));
+         let (size, scale) = match self.logical_size {
+-            Some((w, h)) if w > 0 && h > 0 => {
++            Some((w, h)) if w > 0 && h > 0 && (w, h) != (width, height) => {
+                 let exact = f64::from(width) / f64::from(w);
+                 ((f64::from(w), f64::from(h)), nearest(exact, f64::from(w)))
+             }
+@@ -296,6 +296,12 @@
+         assert_eq!(described((1920, 1080), Some((1920, 1080)), 1, false), (1920., 1080., 1.));
+     }
+ 
++    #[test]
++    fn a_logical_size_in_pixels_leaves_the_scale_to_the_output() {
++        assert_eq!(described((2560, 1600), Some((2560, 1600)), 2, false), (1280., 800., 2.));
++        assert_eq!(described((3840, 2160), Some((2160, 3840)), 2, true), (1080., 1920., 2.));
++    }
++
+     #[test]
+     fn a_turned_monitor_swaps_its_sides() {
+         assert_eq!(described((3840, 2160), Some((1080, 1920)), 2, true), (1080., 1920., 2.));
 --- a/host/gpui/src/desktop/settings.rs
 +++ b/host/gpui/src/desktop/settings.rs
-@@ -0,0 +1,87 @@
-+use safer_ffi::prelude::*;
-+use std::{collections::HashMap, thread, time::Duration};
+@@ -0,0 +1,31 @@
++use std::time::Duration;
 +use zbus::{
 +    blocking::{Connection, MessageIterator, connection::Builder, fdo::DBusProxy},
 +    message::Type,
-+    zvariant::{OwnedValue, Value},
 +};
 +
 +mod network;
 +
 +const SERVICE: &str = "org.freedesktop.portal.Desktop";
 +const PATH: &str = "/org/freedesktop/portal/desktop";
-+const SETTINGS: &str = "org.freedesktop.portal.Settings";
-+const APPEARANCE: &str = "org.freedesktop.appearance";
-+
-+type Groups = HashMap<String, HashMap<String, OwnedValue>>;
-+
-+fn scheme(groups: &Groups) -> u32 {
-+    match groups.get(APPEARANCE).and_then(|values| values.get("color-scheme")).map(|value| &**value) {
-+        Some(Value::U32(scheme)) => *scheme,
-+        _ => 0,
-+    }
-+}
-+
-+fn read(connection: &Connection) -> Option<u32> {
-+    let reply = connection.call_method(Some(SERVICE), PATH, Some(SETTINGS), "ReadAll", &(vec![APPEARANCE],)).ok()?;
-+    reply.body().deserialize::<Groups>().ok().map(|groups| scheme(&groups))
-+}
 +
 +fn follow(signal: &str, mut changed: impl FnMut(&Connection)) -> zbus::Result<()> {
 +    let connection = Builder::session()?.method_timeout(Duration::from_secs(3)).build()?;
@@ -2444,44 +2471,6 @@
 +        }
 +    }
 +    Ok(())
-+}
-+
-+#[ffi_export]
-+pub fn loom_settings_follow(changed: extern "C" fn(u32)) {
-+    let _ = thread::Builder::new().name("loom-settings".into()).spawn(move || {
-+        let mut known = None;
-+        let signal = format!("interface='{SETTINGS}',member='SettingChanged',arg0='{APPEARANCE}'");
-+        let followed = follow(&signal, |connection| {
-+            let scheme = read(connection).or(known).unwrap_or(0);
-+            if known != Some(scheme) {
-+                known = Some(scheme);
-+                changed(scheme);
-+            }
-+        });
-+        if followed.is_err() {
-+            changed(0);
-+        }
-+    });
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+
-+    fn groups(value: Value<'static>) -> Groups {
-+        HashMap::from([(APPEARANCE.to_string(), HashMap::from([("color-scheme".to_string(), value.try_into().unwrap())]))])
-+    }
-+
-+    #[test]
-+    fn reads_the_color_scheme() {
-+        assert_eq!(scheme(&groups(Value::U32(1))), 1);
-+    }
-+
-+    #[test]
-+    fn other_values_have_no_preference() {
-+        assert_eq!(scheme(&groups(Value::from("dark"))), 0);
-+        assert_eq!(scheme(&HashMap::new()), 0);
-+    }
 +}
 --- a/host/gpui/src/desktop/settings/network.rs
 +++ b/host/gpui/src/desktop/settings/network.rs

@@ -77,6 +77,21 @@ final class ClientPictures {
         return nil
     }
 
+    static func copy(_ path: String, _ done: @escaping (Bool) -> Void) {
+        let change = Platform.current.pasteboard.changeCount
+        DispatchQueue.global(qos: .userInitiated).async {
+            let file = MediaBoxContent.temporaryCopy(path: path, fileName: "photo.jpg").map { URL(fileURLWithPath: $0) }
+            guard let file, let data = try? Data(contentsOf: file) else { return DispatchQueue.main.async { done(false) } }
+            ImageDecodeIsolatedClient().decode(data, maximumEdge: ImageDecodeRequest.maximumEdge) { result in
+                let image = (try? result.get()).flatMap { PlatformImage(width: $0.width, height: $0.height, pixels: PlatformPixels(premultipliedRGBA: Data($0.pixels))) }
+                DispatchQueue.main.async {
+                    let pasteboard = Platform.current.pasteboard
+                    done(pasteboard.changeCount != change || pasteboard.write(fileURLs: [file], images: image.map { [$0] } ?? []) || pasteboard.writeFileURLs([file]))
+                }
+            }
+        }
+    }
+
     func image(_ source: ClientResource, edge: Double) -> ClientImage? { image(source.key, edge) { file(source).map { URL(fileURLWithPath: $0) } } }
 
     func image(_ file: URL, edge: Double) -> ClientImage? { image(file.path, edge) { file } }

@@ -45,12 +45,7 @@ final class ClientApp {
         events = try ClientEvents(strings, folder: folder)
         session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample,
                                     present: options.sample ? nil : self.presence.changes, secrets: options.sample ? nil : ClientServices.secrets)
-        let theme = ClientTheme(explicit: options.rest.contains("--theme") ? try settings("client.window").resolvedTheme(mockTheme: nil) : nil, application: Platform.current.application) {
-            Screen.theme = $0
-            loom_host_redraw()
-        }
-        Screen.theme = theme.name
-        self.theme = theme
+        followTheme()
         let window = try screen("client.window", libraries: { _ in })
         window.embedded = { [weak self] in $0.hasPrefix("screen:") ? self?.screens[String($0.dropFirst(7))] : nil }
         window.emitted = { [weak self] name, arguments in self?.handle(name, arguments) ?? false }
@@ -62,6 +57,21 @@ final class ClientApp {
         self.window = window
         Desktop.back = { [weak self] in self?.escape() ?? false }
         Desktop.taken = { [weak self] in self?.scroll($0) ?? false }
+    }
+
+    private func followTheme() {
+        let chosen = options.rest.contains("--theme") ? try? settings("client.window").resolvedTheme(mockTheme: nil) : nil
+        theme = ClientTheme(explicit: chosen, application: Platform.current.application) {
+            Screen.theme = $0
+            loom_host_redraw()
+        }
+        Screen.theme = theme?.name
+    }
+
+    func followSystem() {
+        followTheme()
+        if !options.rest.contains("--shot") { presence.follow() }
+        loom_host_redraw()
     }
 
     private func placeFocus() {
