@@ -1456,10 +1456,10 @@ extension ChatInputTextView {
 private struct ComposerFonts {
     let size: CGFloat
     let family = LoomFontFamily.current
-    lazy var normal = family.normal(size)
-    lazy var bold = family.bold(size)
-    lazy var italic = family.font(size, weight: .regular, italic: true)
-    lazy var boldItalic = family.font(size, weight: .medium, italic: true)
+    lazy var normal = LoomFont.normal(size)
+    lazy var bold = LoomFont.semibold(size)
+    lazy var italic = LoomFont.italic(size)
+    lazy var boldItalic = LoomFont.boldItalic(size)
     lazy var code = LoomFont.code(size)
     lazy var boldCode = LoomFont.semiboldMonospace(size)
     lazy var italicCode = LoomFont.italicMonospace(size)
