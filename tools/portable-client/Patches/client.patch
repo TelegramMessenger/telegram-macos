@@ -2345,6 +2345,54 @@
  [[package]]
  name = "weezl"
  version = "0.1.12"
+--- a/host/gpui/src/desktop/dialogs.rs
++++ b/host/gpui/src/desktop/dialogs.rs
+@@ -2,7 +2,7 @@
+ use std::{
+     cell::Cell,
+     collections::HashMap,
+-    panic,
++    env, panic,
+     sync::{Mutex, MutexGuard, PoisonError},
+     thread,
+ };
+@@ -64,6 +64,13 @@
+     lines.as_chunks().0.iter().map(|[name, pattern]| (name.to_string(), pattern.to_string())).collect()
+ }
+ 
++fn without_variables(name: &str) -> String {
++    let parts: Vec<&str> = name.split('%').collect();
++    let is_variable = |index: usize| index > 0 && index + 1 < parts.len() && env::var_os(parts[index]).is_some();
++    let rest = parts.iter().enumerate().skip(1).map(|(index, part)| format!("{}{part}", if is_variable(index - 1) || is_variable(index) { '_' } else { '%' }));
++    parts[0].to_owned() + &rest.collect::<String>()
++}
++
+ fn owner(handle: u64) -> HrResult<HWND> {
+     let mut found = None;
+     let process = GetCurrentProcessId();
+@@ -105,7 +112,7 @@
+         dialog.SetOkButtonLabel(&request.button)?;
+     }
+     if !request.name.is_empty() {
+-        dialog.SetFileName(&request.name.replace('%', "_"))?;
++        dialog.SetFileName(&without_variables(&request.name))?;
+     }
+     if !request.folder.is_empty()
+         && let Ok(folder) = SHCreateItemFromParsingName::<IShellItem>(&request.folder, None::<&IBindCtx>)
+@@ -200,4 +207,13 @@
+         assert_eq!(options(u32::MAX).raw(), 0x1a6e);
+         assert_eq!(filters("Text\n*.txt;*.md\nlost"), [("Text".to_owned(), "*.txt;*.md".to_owned())]);
+     }
++
++    #[test]
++    fn a_suggested_name_keeps_percent_signs_but_no_variable() {
++        for name in ["", "%", "100% paid.txt", "50%-60%.txt", "%%", "%no such variable% of 100%.txt"] {
++            assert_eq!(without_variables(name), name);
++        }
++        assert_eq!(without_variables("100% of %PATH%.txt"), "100% of _PATH_.txt");
++        assert_eq!(without_variables("%PATH%%PATH%"), "_PATH__PATH_");
++    }
+ }
 --- a/host/gpui/src/desktop/media/hosted.rs
 +++ b/host/gpui/src/desktop/media/hosted.rs
 @@ -1,4 +1,5 @@

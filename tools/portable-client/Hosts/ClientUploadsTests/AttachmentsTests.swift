@@ -74,6 +74,18 @@ final class AttachmentsTests: XCTestCase {
         XCTAssertEqual(refusals, [])
     }
 
+    #if os(Windows)
+    func testAFileOnAShareIsAttached() throws {
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: "//localhost/C$"), "this computer has no administrative share")
+        let notes = try file("notes.txt", "hello")
+        attachments.add([URL(fileURLWithPath: "//localhost/" + notes.path.replacingOccurrences(of: ":", with: "$"))], to: chat, asPhotos: true)
+        settled(1)
+        let taken = try XCTUnwrap(attachments.take(chat)?.first)
+        wait("the copy moves into the cache") { stored(taken) == Data("hello".utf8) }
+        XCTAssertEqual(refusals, [])
+    }
+    #endif
+
     func testAPictureSentAsAFileKeepsItsBytes() throws {
         attachments.add([try file("scan.png", "picture as is")], to: chat, asPhotos: false)
         settled(1)

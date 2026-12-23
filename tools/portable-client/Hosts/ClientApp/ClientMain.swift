@@ -598,7 +598,7 @@ final class ClientMain {
 
     private func saved(_ notice: FileSaver.Notice) {
         switch notice {
-        case let .stored(file): app.ask(ClientDialog(title: file.lastPathComponent, text: file.path, single: true)) { _ in }
+        case let .stored(file): app.ask(ClientDialog(title: file.lastPathComponent, text: file.displayPath, single: true)) { _ in }
         case .failed(is Downloads.Interrupted): app.ask(ClientDialog(text: labels.text("LocalAgent.EngineService.DownloadIncomplete"), single: true)) { _ in }
         case let .failed(error): app.ask(ClientDialog(text: labels.text("ReadingActions.SaveFailed", error.localizedDescription), single: true)) { _ in }
         }

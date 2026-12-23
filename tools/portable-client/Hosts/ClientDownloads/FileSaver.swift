@@ -17,14 +17,22 @@ public final class FileSaver {
         case failed(Error)
     }
 
+    #if os(Windows)
+    public static let panelsMayBeMissing = false
+    #else
+    public static let panelsMayBeMissing = true
+    #endif
+
     private let downloads: Downloads
     private let workspace: () -> PlatformWorkspace
     private let panels: () -> PlatformFilePanels
+    private let panelsMayBeMissing: Bool
     private let notify: (Notice) -> Void
     private let queue = DispatchQueue(label: "org.telegram.client.downloads")
 
-    public init(_ downloads: Downloads, workspace: @escaping @autoclosure () -> PlatformWorkspace = Platform.current.workspace, panels: @escaping @autoclosure () -> PlatformFilePanels = Platform.current.filePanels, notify: @escaping (Notice) -> Void) {
-        (self.downloads, self.workspace, self.panels, self.notify) = (downloads, workspace, panels, notify)
+    public init(_ downloads: Downloads, workspace: @escaping @autoclosure () -> PlatformWorkspace = Platform.current.workspace, panels: @escaping @autoclosure () -> PlatformFilePanels = Platform.current.filePanels,
+                panelsMayBeMissing: Bool = FileSaver.panelsMayBeMissing, notify: @escaping (Notice) -> Void) {
+        (self.downloads, self.workspace, self.panels, self.panelsMayBeMissing, self.notify) = (downloads, workspace, panels, panelsMayBeMissing, notify)
     }
 
     private var folder: DownloadFolder { DownloadFolder(URL(fileURLWithPath: workspace().defaultDownloadDirectory, isDirectory: true)) }
@@ -39,17 +47,18 @@ public final class FileSaver {
 
     public func saveAs(_ source: DownloadSource) {
         let folder = folder.url, workspace = workspace(), request = PlatformSavePanelRequest(nameFieldStringValue: DownloadName(source.name).text(in: folder), canCreateDirectories: true, directoryURL: folder)
-        panels().save(request, host: .floating) { [weak self] result in
+        panels().save(request, host: .floating) { [weak self, panelsMayBeMissing] result in
+            let seen = result.value.flatMap(DownloadFolder.attributes)
             DispatchQueue.main.async {
                 switch result {
                 case let .chosen(target):
-                    let replacing = FileManager.default.fileExists(atPath: target.path)
                     self?.store(source, {
-                        try DownloadFolder.write($0, to: target, replacing: replacing)
+                        try DownloadFolder.write($0, to: target, replacing: seen)
                         workspace.markDownloaded(target)
                     }) {}
                 case .cancelled: break
-                case .failed: self?.keep(source) { self?.notify(.stored($0)) }
+                case .failed where panelsMayBeMissing: self?.keep(source) { self?.notify(.stored($0)) }
+                case .failed: self?.notify(.failed(CocoaError(.fileWriteUnknown)))
                 }
             }
         }

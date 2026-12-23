@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import Postbox
 
 public struct DownloadFolder {
@@ -25,16 +26,21 @@ public struct DownloadFolder {
         throw CocoaError(.fileWriteFileExists)
     }
 
-    public static func write(_ source: String, to chosen: URL, replacing: Bool) throws {
-        let files = FileManager.default, target = chosen.resolvingSymlinksInPath()
+    public static func attributes(_ chosen: URL) -> [FileAttributeKey: AnyHashable]? {
+        try? FileManager.default.attributesOfItem(atPath: chosen.followingLinks.path) as? [FileAttributeKey: AnyHashable]
+    }
+
+    public static func write(_ source: String, to chosen: URL, replacing seen: [FileAttributeKey: AnyHashable]?) throws {
+        let files = FileManager.default, target = chosen.followingLinks
         var isFolder: ObjCBool = false
         guard files.isReadableFile(atPath: source) else { throw CocoaError(.fileReadNoSuchFile) }
-        guard replacing, files.fileExists(atPath: target.path, isDirectory: &isFolder) else { return try MediaBoxContent.copyItem(atPath: source, toPath: target.path) }
+        guard let seen, files.fileExists(atPath: target.path, isDirectory: &isFolder) else { return try MediaBoxContent.copyItem(atPath: source, toPath: target.path) }
         guard !isFolder.boolValue else { throw CocoaError(.fileWriteFileExists) }
         let folder = target.deletingLastPathComponent(), fresh = folder.appendingPathComponent(".\(UUID().uuidString)", isDirectory: false), old = folder.appendingPathComponent(".\(UUID().uuidString)", isDirectory: false)
         defer { try? files.removeItem(at: fresh) }
         try MediaBoxContent.copyItem(atPath: source, toPath: fresh.path)
         if let mode = try? files.attributesOfItem(atPath: target.path)[.posixPermissions] { try? files.setAttributes([.posixPermissions: mode], ofItemAtPath: fresh.path) }
+        guard attributes(chosen) == seen else { throw CocoaError(.fileWriteFileExists) }
         try files.moveItem(at: target, to: old)
         do {
             try files.moveItem(at: fresh, to: target)
@@ -43,5 +49,15 @@ public struct DownloadFolder {
             throw error
         }
         try? files.removeItem(at: old)
+    }
+}
+
+public extension URL {
+    var displayPath: String {
+        #if os(Windows)
+        path.replacingOccurrences(of: "/", with: "\\")
+        #else
+        path
+        #endif
     }
 }

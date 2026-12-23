@@ -161,6 +161,28 @@ final class ClientServicesTests: XCTestCase {
         XCTAssertFalse(registry.hasPackageIdentity)
     }
 
+    func testFilePanelsAskTheDialogs() {
+        let dialogs = Dialogs()
+        let services = ClientServices.windows(shell: Shell(), displays: Displays(), dialogs: dialogs)
+        let chosen = expectation(description: "a file is chosen")
+        services.filePanels.open(PlatformOpenPanelRequest(), host: .floating) { result in
+            XCTAssertEqual(result.value?.map(\.lastPathComponent), ["a.txt"])
+            chosen.fulfill()
+        }
+        XCTAssertEqual(dialogs.requests.map(\.mode), [.open])
+        wait(for: [chosen], timeout: 5)
+    }
+
+    func testADialogNeedsAWindowOfTheClient() {
+        let request = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(), host: .sheet(window: Stranger())), answered = expectation(description: "the dialog answers")
+        let session = HostFileDialogs().present(request) {
+            XCTAssertEqual($0, .failed)
+            answered.fulfill()
+        }
+        XCTAssertNotNil(session)
+        wait(for: [answered], timeout: 60)
+    }
+
     func testDisplayChangesReachObservers() {
         let displays = Displays()
         let services = ClientServices.windows(shell: Shell(), displays: displays)
@@ -369,6 +391,25 @@ private final class Registry: WindowsRegistryDriver {
     }
 
     func associationsDidChange() { changes += 1 }
+}
+
+private final class Stranger: WindowsParentWindow {
+    let windowHandle: UInt64 = 1
+    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+}
+
+private final class Dialogs: WindowsFileDialogDriver {
+    private final class Session: WindowsFileDialogSession {
+        func cancel() {}
+    }
+
+    private(set) var requests: [WindowsFileDialogRequest] = []
+
+    func present(_ request: WindowsFileDialogRequest, completion: @escaping (WindowsFileDialogResponse) -> Void) -> WindowsFileDialogSession? {
+        requests.append(request)
+        completion(.chosen(["C:\\Folder\\a.txt"]))
+        return Session()
+    }
 }
 
 final class Displays: WindowsDisplaySource {

@@ -77,14 +77,20 @@ static wchar_t *widen(const char *path) {
         memmove(source, source + 1, (size_t)(count - 1) * sizeof(wchar_t));
     }
     DWORD size = GetFullPathNameW(source, 0, NULL, NULL);
-    wchar_t *result = size == 0 ? NULL : malloc(((size_t)size + 4) * sizeof(wchar_t));
+    wchar_t *result = size == 0 ? NULL : malloc(((size_t)size + 6) * sizeof(wchar_t));
     if (result != NULL) {
         size_t prefix = 0;
         if (wcsncmp(source, L"\\\\", 2) != 0) {
             wcscpy(result, L"\\\\?\\");
             prefix = 4;
+        } else if (size > MAX_PATH && source[2] != L'?') {
+            wcscpy(result, L"\\\\?\\UNC");
+            prefix = 6;
         }
         GetFullPathNameW(source, size, result + prefix, NULL);
+        if (prefix == 6) {
+            result[6] = L'C';
+        }
     }
     free(source);
     return result;

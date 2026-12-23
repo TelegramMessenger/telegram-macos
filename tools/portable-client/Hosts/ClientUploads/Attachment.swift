@@ -42,7 +42,7 @@ struct AttachmentMaker {
     func copy(_ id: Int64) -> URL { folder.appendingPathComponent(String(id)) }
 
     func make(_ file: URL, id: Int64, asPhoto: Bool, limit: Int64) -> Result<Attachment, Attachments.Refusal> {
-        let name = file.lastPathComponent, source = file.resolvingSymlinksInPath()
+        let name = file.lastPathComponent, source = file.followingLinks
         guard let size = Self.size(source), size > 0, FileManager.default.isReadableFile(atPath: source.path) else { return .failure(.unreadable(name)) }
         if asPhoto, Self.pictures.contains(file.pathExtension.lowercased()) {
             guard size <= ImageDecodeRequest.maximumInputBytes else { return .failure(.notAPhoto(file)) }

@@ -50,6 +50,19 @@ public extension PlatformServicing {
     var regularFiles: PlatformRegularFiles { PlatformRegularFiles() }
 }
 
+public extension URL {
+    var followingLinks: URL {
+        let target = resolvingSymlinksInPath()
+        #if os(Windows)
+        let share = URL(fileURLWithPath: "UNC").path + "/"
+        guard target.path.hasPrefix(share), !path.hasPrefix(share) else { return path.hasPrefix("//") ? self : target }
+        return URL(fileURLWithPath: "//" + target.path.dropFirst(share.count))
+        #else
+        return target
+        #endif
+    }
+}
+
 public struct PlatformRegularFiles {
     public func readFile(_ url: URL, member: String? = nil, maximumBytes: Int) -> (bytes: [UInt8], isMember: Bool)? {
         guard url.isFileURL, !url.path.isEmpty, !url.path.utf8.contains(0), maximumBytes > 0 else { return nil }
@@ -63,7 +76,7 @@ public struct PlatformRegularFiles {
         guard file.isFileURL, !file.path.utf8.contains(0), !file.lastPathComponent.isEmpty else { return nil }
         let parent = file.deletingLastPathComponent()
         #if os(Windows)
-        return parent.resolvingSymlinksInPath().appendingPathComponent(file.lastPathComponent, isDirectory: false).path
+        return parent.followingLinks.appendingPathComponent(file.lastPathComponent, isDirectory: false).path
         #else
         var directory = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
         guard realpath(parent.path, &directory) != nil else { return nil }

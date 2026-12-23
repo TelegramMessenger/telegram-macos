@@ -212,7 +212,7 @@ final class WindowsWorkspaceTests: XCTestCase {
         let file = try XCTUnwrap(URL(string: "file:///C:/docs/a.txt"))
         let cases = [
             ("C:\\bin\\\u{301}a.txt", "file:///C:/bin/%CC%81a.txt"),
-            ("\\\\server\\\u{301}share\\a.txt", "file://server/%CC%81share/a.txt")
+            ("\\\\server\\\u{301}share\\a.txt", "file:////server/%CC%81share/a.txt")
         ]
         for (destination, expected) in cases {
             shell.recycleResult = .success(["C:\\docs\\a.txt": destination])

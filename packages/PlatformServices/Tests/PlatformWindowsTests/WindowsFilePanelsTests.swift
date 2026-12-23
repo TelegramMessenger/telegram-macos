@@ -62,6 +62,18 @@ final class WindowsFilePanelsTests: XCTestCase {
         XCTAssertEqual(window.observers, 0)
     }
 
+    func testPanelsWithoutASheetBelongToTheOwner() {
+        let owner = FakeWindow(windowHandle: 7), sheet = FakeWindow(windowHandle: 42)
+        let panels = WindowsFilePanels(driver: driver, owner: owner, deliver: { $0() })
+        panels.open(PlatformOpenPanelRequest(), host: .floating) { [self] in results.append(describe($0) { _ in "open" }) }
+        panels.save(PlatformSavePanelRequest(), host: .modal) { [self] in results.append(describe($0) { _ in "save" }) }
+        panels.open(PlatformOpenPanelRequest(), host: .sheet(window: sheet)) { [self] in results.append(describe($0) { _ in "sheet" }) }
+        XCTAssertEqual(driver.requests.map(\.ownerWindowHandle), [7, 7, 42])
+        owner.close()
+        XCTAssertEqual(results, ["cancelled", "cancelled"])
+        XCTAssertEqual(sheet.observers, 1)
+    }
+
     @discardableResult
     private func open(_ request: PlatformOpenPanelRequest = PlatformOpenPanelRequest()) -> PlatformPanel {
         panels.open(request, host: .modal) { [self] in

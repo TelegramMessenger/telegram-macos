@@ -156,10 +156,23 @@ final class PlatformRegularFileTests: XCTestCase {
         let path = try XCTUnwrap(files.resolvingParent(of: link))
         XCTAssertTrue(files.isLink(path))
         XCTAssertNotEqual(path, files.resolvingParent(of: target))
+        XCTAssertEqual(link.followingLinks.path, target.followingLinks.path)
         files.removeFile(link.path)
         XCTAssertFalse(files.isLink(link.path))
         XCTAssertEqual(try Data(contentsOf: target), Data([5, 6]))
     }
+
+    #if os(Windows)
+    func testAFileOnAShareKeepsItsServer() throws {
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: "//localhost/C$"), "this computer has no administrative share")
+        let file = root.appendingPathComponent("target")
+        try Data([5, 6]).write(to: file)
+        func share(_ url: URL) -> String { "//localhost/" + url.path.replacingOccurrences(of: ":", with: "$") }
+        XCTAssertEqual(URL(fileURLWithPath: share(file)).followingLinks.path, share(file.resolvingSymlinksInPath()))
+        XCTAssertEqual(URL(fileURLWithPath: share(file) + ".gone").followingLinks.path, share(file) + ".gone")
+        XCTAssertEqual(files.resolvingParent(of: URL(fileURLWithPath: share(file))), share(root.resolvingSymlinksInPath()) + "/target")
+    }
+    #endif
 
     func testALockedDirectoryKeepsOthersWaitingUntilItsWorkEnds() throws {
         let entered = DispatchSemaphore(value: 0)
