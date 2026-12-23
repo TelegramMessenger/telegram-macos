@@ -36,17 +36,15 @@ public extension String {
         }
     }
 
-    var trimmed:String {
-        var string:String = self
-        string = string.replacingOccurrences(of: "\u{2028}", with: "\n")
-        while !string.isEmpty, let index = string.rangeOfCharacter(from: NSCharacterSet.whitespacesAndNewlines), index.lowerBound == string.startIndex {
-            string = String(string[index.upperBound..<string.endIndex])
+    var trimmed: String {
+        let text = replacingOccurrences(of: "\u{2028}", with: "\n")
+        let spaces = CharacterSet.whitespacesAndNewlines
+        var result = Substring(text.unicodeScalars.drop(while: spaces.contains))
+        while let last = result.indices.last,
+              let space = text.rangeOfCharacter(from: spaces, options: .literal, range: last..<result.endIndex) {
+            result = result[..<space.lowerBound]
         }
-        while !string.isEmpty, let index = string.rangeOfCharacter(from: NSCharacterSet.whitespacesAndNewlines, options: .literal, range: string.index(string.endIndex, offsetBy: -1) ..< string.endIndex) {
-            string = String(string[..<index.lowerBound])
-        }
-
-        return string
+        return String(result)
     }
 
     var fullTrimmed: String {
