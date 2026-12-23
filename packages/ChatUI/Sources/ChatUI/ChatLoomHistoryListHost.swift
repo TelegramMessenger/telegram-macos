@@ -79,6 +79,12 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 
     var surfaceView: LoomView { list.view }
 
+    var surfaceSyncsWidthLayout: Bool { list.drawnRows != nil }
+
+    func surfaceDidEndLiveResize() {
+        scheduleDrawnRefresh()
+    }
+
     func slideContent(by offset: CGFloat, duration: Double, curve: PlatformCurve) {
         list.loomView?.slideViewport(by: offset, duration: duration, timing: .curve(curve == .spring ? .easeOut : curve))
     }
@@ -281,12 +287,12 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
                 let items = self.model.list
                 if !items.isEmpty || !self.list.order.isEmpty {
                     syncedRows = true
-                    prepared = self.model.prepareEngineRepublish(cause: .history)
+                    prepared = self.model.prepareEngineRepublish(cause: .width)
                     heldPosition = prepared?.hold.map { LoomView.LoomScrollPosition(key: .int(self.list.key(for: $0.item)), offset: $0.rowTop) }
                     if let heldPosition {
                         self.list.loomView?.setScrollPosition(heldPosition, updateImmediately: false)
                     }
-                    self.list.set(newestFirst: items, animated: false, drawnWidth: self.drawnWidth, measurement: false, selection: false)
+                    self.list.set(newestFirst: items, animated: false, drawnWidth: self.drawnWidth, measurement: false, selection: false, visibleRange: self.model.isLiveResizing ? self.model.visibleRows() : nil)
                 }
             }
             if changed {
@@ -385,7 +391,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     private func scheduleDrawnRefresh() {
-        guard !scheduledDrawnRefresh, !refreshingDrawnRows,
+        guard !scheduledDrawnRefresh, !refreshingDrawnRows, !model.isLiveResizing,
               completedDrawnMeasurement != nil || pendingDrawnResize else { return }
         scheduledDrawnRefresh = true
         DispatchQueue.main.async { [weak self] in
@@ -396,7 +402,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     private func drainDrawnRefresh() {
-        guard !refreshingDrawnRows, !isMerging else { return }
+        guard !refreshingDrawnRows, !isMerging, !model.isLiveResizing else { return }
         guard !list.publishingDrawnRows else {
             scheduleDrawnRefresh()
             return

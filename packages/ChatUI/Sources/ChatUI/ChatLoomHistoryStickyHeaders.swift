@@ -512,7 +512,7 @@ final class ChatLoomHistoryStickyHeaders {
             GlidePath(times: $0.times, offsets: $0.offsets, content: $0.content)
         }
         let width = history.bounds.width
-        let steadyWidth = width == lastLayoutWidth && history.window?.inLiveResize != true
+        let steadyWidth = width == lastLayoutWidth && history.window?.inLiveResize != true && history.enclosingChatHistoryModel?.isLiveResizing != true
         let viewportDisplacement = history.layer.flatMap { layer in
             layer.presentation().map { $0.frame.minY - layer.frame.minY }
         } ?? 0

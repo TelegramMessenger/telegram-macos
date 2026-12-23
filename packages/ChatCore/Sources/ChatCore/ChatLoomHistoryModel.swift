@@ -73,10 +73,12 @@ public protocol ChatLoomHistorySurface: AnyObject {
     func surfaceReload(_ item: HostedRowItem)
     func surfaceDidChange()
     func surfaceDidMeasure(width: CGFloat)
+    func surfaceDidEndLiveResize()
     func surfaceIsRealized(_ item: HostedRowItem) -> Bool
     func surfacePlayFocus(_ item: HostedRowItem, innerId: AnyHashable?, text: String?, range: NSRange?) -> Bool
     func surfaceReload(items: [HostedRowItem])
     var surfaceAppliesScrollUpdates: Bool { get }
+    var surfaceSyncsWidthLayout: Bool { get }
     var surfaceLayoutGeneration: Int? { get }
     func surfaceDidScrollWithinRows()
     func surfaceScrollsHorizontally(atWindowPoint windowPoint: NSPoint) -> Bool
@@ -91,6 +93,8 @@ public protocol ChatLoomHistorySurface: AnyObject {
 
 public extension ChatLoomHistorySurface {
     var surfaceAppliesScrollUpdates: Bool { false }
+    var surfaceSyncsWidthLayout: Bool { false }
+    func surfaceDidEndLiveResize() {}
     func surfaceFreezeScroll() {}
     var surfaceLayoutGeneration: Int? { nil }
     func surfaceDidScrollWithinRows() {
@@ -190,7 +194,10 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     public var projectedViewportFrame: NSRect?
     public var mountViewportAccessory: ((LoomSplitSlot, ObjectIdentifier) -> Void)?
     private let viewportAccessories = NSHashTable<AnyObject>.weakObjects()
+    private var liveResizing = false
     private var liveResizeWidth: CGFloat = 0
+
+    public var isLiveResizing: Bool { liveResizing || container.inLiveResize || mountedViewport?.isLiveResizing == true }
 
     public var viewportFrame: NSRect { mountedViewport?.frame ?? initialViewportFrame }
 
@@ -239,13 +246,14 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
             guard let self else { return }
             switch event {
             case .began:
-                self.liveResizeWidth = self.container.frame.width
+                self.liveResizing = true; self.liveResizeWidth = self.container.frame.width
+                self.staleRowsLayout?.cancel(); self.staleRowsLayout = nil
             case .ended:
+                self.liveResizing = false
                 if self.liveResizeWidth != self.container.frame.width {
-                    self.liveResizeWidth = self.container.frame.width
-                    self.layoutItemsAfterLiveResize()
+                    self.liveResizeWidth = self.container.frame.width; self.layoutItemsAfterLiveResize()
                 } else {
-                    self.scheduleStaleRowsLayout()
+                    self.surface?.surfaceDidEndLiveResize(); self.scheduleStaleRowsLayout()
                 }
             }
         }
@@ -668,7 +676,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
     public func prepareEngineRepublish(cause: TransactionCause) -> (hold: (item: HostedRowItem, rowTop: CGFloat)?, decision: Decision)? {
         let bridge = positionBridge
         guard !list.isEmpty, bridge.hasRows, mergingTransition == nil else { return nil }
-        let decision = bridge.transact(cause: cause, animated: false)
+        let decision = bridge.transact(cause: cause, animated: false, defaultLocation: cause == .width ? .reflow : .end)
         return (bridge.hold(for: decision), decision)
     }
 
@@ -1017,30 +1025,18 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         if !reloads.isEmpty {
             surface?.surfaceReload(items: reloads)
         }
-        presentEngine(cause: .theme, animated: false, locations: reflowLocations())
-    }
-
-    private func reflowLocations() -> [AnyHashable: ChangeLocation] {
-        var locations: [AnyHashable: ChangeLocation] = [:]
-        locations.reserveCapacity(list.count)
-        for item in list {
-            locations[item.stableId] = .reflow
-        }
-        return locations
+        presentEngine(cause: .theme, animated: false, defaultLocation: .reflow)
     }
 
     func frameDidChange(from old: NSSize) {
-        surface?.surfaceLayout(frame: container.frame, insets: contentInsets)
         let size = frame.size
-        if old.width != size.width, size.width > 0, size.height > 0 {
-            remeasure(visibleRows(), oldWidth: old.width)
+        let widthChanged = old.width != size.width && size.width > 0 && size.height > 0
+        if widthChanged { remeasure(visibleRows(), oldWidth: old.width) }
+        surface?.surfaceLayout(frame: container.frame, insets: contentInsets)
+        if size.width > 0, size.height > 0, (!widthChanged || surface?.surfaceSyncsWidthLayout != true) {
+            presentEngine(cause: widthChanged ? .width : .insets, animated: false, defaultLocation: .reflow)
         }
-        if size.width > 0, size.height > 0 {
-            presentEngine(cause: old.width != size.width ? .width : .insets, animated: false, locations: reflowLocations())
-        }
-        if old.width != size.width, size.width > 0, !container.inLiveResize {
-            scheduleStaleRowsLayout()
-        }
+        if old.width != size.width, size.width > 0, !isLiveResizing { scheduleStaleRowsLayout() }
         updateEmptyFrame()
     }
 
@@ -1051,7 +1047,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
             let before = ChatLoomHistoryModel.rowHeight(item)
             let updated = item.makeSize(frame.width, oldWidth: oldWidth)
             let after = ChatLoomHistoryModel.rowHeight(item)
-            if (before != after && updated) || item.instantlyResize || container.inLiveResize {
+            if (before != after && updated) || item.instantlyResize || isLiveResizing {
                 changed = true
                 surface?.surfaceRowView(for: item)?.set(item: item, animated: false)
             } else if oldWidth != frame.width, let view = surface?.surfaceRowView(for: item) {
@@ -1077,13 +1073,13 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
 
     private func layoutStaleRows() {
         let width = frame.width
-        guard width > 0, !container.inLiveResize else { return }
+        guard width > 0, !isLiveResizing else { return }
         let stale = list.filter { $0.oldWidth > 0 && $0.oldWidth != width }
-        guard !stale.isEmpty else { return }
-        for item in stale {
-            _ = item.makeSize(width, oldWidth: item.oldWidth)
-            layoutView(of: item)
+        guard !stale.isEmpty else {
+            if !list.isEmpty { surface?.surfaceDidMeasure(width: width) }
+            return
         }
+        for item in stale { _ = item.makeSize(width, oldWidth: item.oldWidth); layoutView(of: item) }
         finishWidthLayout(width)
     }
 
@@ -1093,7 +1089,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
 
     private func finishWidthLayout(_ width: CGFloat) {
         invalidateGeometry()
-        presentEngine(cause: .width, animated: false, locations: reflowLocations())
+        presentEngine(cause: .width, animated: false, defaultLocation: .reflow)
         if width > 0, width == frame.width, !list.isEmpty { surface?.surfaceDidMeasure(width: width) }
     }
 
@@ -1462,9 +1458,9 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         }
     }
 
-    private func presentEngine(cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:]) {
+    private func presentEngine(cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:], defaultLocation: ChangeLocation = .end) {
         let bridge = positionBridge
-        let decision = bridge.transact(cause: cause, animated: animated, locations: locations)
+        let decision = bridge.transact(cause: cause, animated: animated, locations: locations, defaultLocation: defaultLocation)
         if cause == .insets, animated, bridge.glide == nil, bridge.tracking == nil, decision.mode.kind != .pinned, decision.mode.navigating == nil,
            case .none = decision.navigation, let target = bridge.loomDistance(for: decision.offsetPx), let current = surface?.surfaceDistance, abs(target - current) > 0.5 {
             presentForEngine(nil, hold: nil)

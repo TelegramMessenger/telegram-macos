@@ -209,4 +209,105 @@ extension ChatHistoryMediaModeTests {
             }
         }
     }
+
+    func testSidebarLiveResizeOnlyMeasuresVisibleRowsPreservesAnchorAndSettlesFinalLayout() throws {
+        applyMacEnglishStrings()
+        let initialWidth: CGFloat = 600
+        let finalWidth: CGFloat = 480
+        let height: CGFloat = 500
+        let count = 160
+        let frame = NSMakeRect(0, 0, initialWidth, height)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        let group = try resizeConversation(id: 873, title: "Live Resize")
+        let host = try historyHost(in: window, interaction: group.interaction)
+        let model = host.model
+        let view = try XCTUnwrap(host.list.loomView)
+        let presentation = theme.new()
+
+        let messages: [Message] = (1 ... count).reversed().map { id in
+            let text: String
+            switch id % 4 {
+            case 0:
+                text = "Message \(id) quick check."
+            case 1:
+                text = "Message \(id) discussing the sidebar resize layout behavior across multiple lines when the chat pane narrows."
+            case 2:
+                text = "Message \(id) with a longer paragraph that definitely wraps differently at six hundred points compared to four hundred eighty points, exercising text measurement, bubble height reflow, and scroll anchor stability during a live drag."
+            default:
+                text = "Message \(id) containing an extended multi-sentence explanation of how compact chat bubbles recalculate line breaks as the split view divider moves smoothly from six hundred down to four hundred eighty points without stalling the main thread or measuring off-screen history rows until the resize gesture completes."
+            }
+            return group.message(Int32(id), incoming: id % 3 != 0, text: text)
+        }
+
+        let rows = try messages.map { message -> ChatCompactTextItem in
+            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: cardEntry(message), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
+            _ = item.makeSize(initialWidth)
+            return item
+        }
+        let initialHeights = rows.map(\.height)
+        model.merge(with: ChatHistoryTransition(deleted: [], inserted: rows.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
+        view.updateNow()
+
+        let anchorIndex = 48
+        let anchor = model.list[anchorIndex]
+        model.scroll(to: .center(id: anchor.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0))
+        view.updateNow()
+
+        let initialVisible = model.visibleRows()
+        XCTAssertTrue(NSLocationInRange(anchorIndex, initialVisible))
+        XCTAssertGreaterThan(initialVisible.location, 10)
+        XCTAssertLessThan(initialVisible.max, 120)
+        let initialAnchorY = model.clipBounds.maxY - model.rectOf(item: anchor).maxY
+
+        view.viewWillStartLiveResize()
+        XCTAssertTrue(model.isLiveResizing)
+
+        var maxRenderPassDelta = 0
+
+        for step in 1 ... 120 {
+            let width = initialWidth - CGFloat(step)
+            let passesBefore = view.renderPasses
+            view.setFrameSize(NSSize(width: width, height: height))
+            maxRenderPassDelta = max(maxRenderPassDelta, view.renderPasses - passesBefore)
+
+            if step == 60 {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.15))
+                XCTAssertTrue(host.hasPendingDrawnResizeRefresh)
+                for index in 120 ..< count {
+                    XCTAssertEqual(model.list[index].oldWidth, initialWidth)
+                }
+                let midVisible = model.visibleRows()
+                XCTAssertGreaterThan(midVisible.length, 0)
+                for index in midVisible.min ..< midVisible.max {
+                    XCTAssertEqual(model.list[index].oldWidth, width)
+                }
+                XCTAssertEqual(model.clipBounds.maxY - model.rectOf(item: anchor).maxY, initialAnchorY, accuracy: 2.0)
+                XCTAssertLessThanOrEqual(maxRenderPassDelta, 1)
+            }
+        }
+
+        XCTAssertLessThanOrEqual(maxRenderPassDelta, 1)
+
+        view.viewDidEndLiveResize()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.15))
+
+        XCTAssertFalse(model.isLiveResizing)
+        XCTAssertFalse(host.hasPendingDrawnResizeRefresh)
+
+        var changedHeights = 0
+        for (index, item) in model.list.enumerated() {
+            XCTAssertEqual(item.oldWidth, finalWidth)
+            let fresh = try XCTUnwrap(ChatCompactTextItem(NSSize(width: finalWidth, height: height), entry: cardEntry(messages[index]), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
+            _ = fresh.makeSize(finalWidth)
+            XCTAssertEqual(item.height, fresh.height, accuracy: 0.01)
+            if abs(item.height - initialHeights[index]) > 0.5 {
+                changedHeights += 1
+            }
+        }
+        XCTAssertGreaterThan(changedHeights, 40)
+        XCTAssertEqual(model.clipBounds.maxY - model.rectOf(item: anchor).maxY, initialAnchorY, accuracy: 2.0)
+    }
 }
