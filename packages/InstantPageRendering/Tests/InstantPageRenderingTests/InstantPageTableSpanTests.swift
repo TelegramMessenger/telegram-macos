@@ -117,7 +117,7 @@ final class InstantPageTableSpanTests: XCTestCase {
             return nil
         }
         XCTAssertEqual(tables.count, 1)
-        XCTAssertFalse(tables.first?.cells.isEmpty ?? true)
+        XCTAssertEqual(tables.first?.cells.count, 4)
         XCTAssertLessThan(tables.first?.contentSize.width ?? .infinity, 5_000)
     }
     
@@ -127,6 +127,16 @@ final class InstantPageTableSpanTests: XCTestCase {
                     row(cell(colspan: 1, rowspan: 1, text: .plain("y")))]
         XCTAssertEqual(tableRowsWithClampedSpans(rows), rows)
         XCTAssertGreaterThan(richMessageLayout(rows).contentSize.height, 0.0)
+    }
+
+    func testReaderTableDrawsCellsWhoseRowSpanPassesTheLastRow() {
+        let rows = [row(cell(colspan: 1, rowspan: 1, text: .plain("Day")), cell(colspan: 1, rowspan: 1, text: .plain("Lesson"))),
+                    row(cell(colspan: 1, rowspan: 2, text: .plain("Mon")), cell(colspan: 1, rowspan: 1, text: .plain("Math")))]
+        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
+        let layout = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(),
+                                            bordered: true, striped: false, boundingWidth: 320, media: [:], webpage: webpage)
+        XCTAssertEqual(layout.cells.map { $0.text?.plainText }, ["Day", "Lesson", "Mon", "Math"])
+        XCTAssertEqual(layout.cells.last?.frame.minX, layout.cells[1].frame.minX)
     }
 
     func testBothTableLayoutsFinishSpansBeforeFinalRowCells() throws {

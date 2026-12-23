@@ -7,6 +7,7 @@
     "time.now": {"value": 1765800000}
   },
   "scenarios": {
+    "russian": {"strings": {"Premium.Period.Price": "%@/мес."}},
     "fee": {"state": {"feeOn": true, "fee": "500"}, "libraries": {"peers.peer": {"id": "100", "kind": "channel", "title": "Friends", "username": ""}}},
     "approval": {"state": {"approval": true}},
     "public": {"libraries": {"peers.peer": {"id": "100", "kind": "group", "title": "Friends", "username": "friends"}}},
