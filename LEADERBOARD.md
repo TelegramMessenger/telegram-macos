@@ -112,7 +112,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 75 | [@shttrkk](https://github.com/shttrkk) | 81 | Contributor | 8 | 0 | 21 |
 | 76 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 77 | [@BayDACK777](https://github.com/BayDACK777) | 76 | Contributor | 4 | 1 | 3 |
-| 78 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 71 | Contributor | 4 | 0 | 3 |
+| 78 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 74 | Contributor | 5 | 0 | 3 |
 | 79 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 80 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 81 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 56 | Contributor | 4 | 0 | – |
