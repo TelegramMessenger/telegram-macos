@@ -67,6 +67,9 @@ public enum DocumentInlineMarkdownParser {
                     var end = close
                     while end > start && chars[end - 1] == newline {
                         end -= 1
+                        if end > start && chars[end - 1] == carriageReturn {
+                            end -= 1
+                        }
                     }
                     let begin = out.count
                     out.append(contentsOf: chars[start ..< end])
@@ -380,6 +383,7 @@ public enum DocumentInlineMarkdownParser {
     #endif
 
     private static let newline: UInt16 = 10
+    private static let carriageReturn: UInt16 = 13
     private static let tab: UInt16 = 9
     private static let space: UInt16 = 32
     private static let hash: UInt16 = 35

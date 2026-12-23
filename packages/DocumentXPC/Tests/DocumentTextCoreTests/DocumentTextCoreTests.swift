@@ -64,6 +64,17 @@ final class DocumentTextCoreTests: XCTestCase {
         }
     }
 
+    func testFencedCodeTrimsCompleteLineEndings() throws {
+        for separator in ["\n", "\r\n"] {
+            let code = "one" + separator + "😀"
+            let input = ["```swift", code, "", "```"].joined(separator: separator)
+            let parsed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(input.utf8), arriving: false))
+            XCTAssertEqual(parsed.text, code)
+            XCTAssertEqual(parsed.entities.map(\.type), [.Pre(language: "swift")])
+            XCTAssertEqual(parsed.entities.first?.range, 0 ..< code.utf16.count)
+        }
+    }
+
     func testExplicitHTMLBreaksPreserveBlankLinesBetweenBlocks() throws {
         let html = "<br>A<br><br/><b>😀</b><p>B</p><p>C</p>"
         for sanitized in [false, true] {
