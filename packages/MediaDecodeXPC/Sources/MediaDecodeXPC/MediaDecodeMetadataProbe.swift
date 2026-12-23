@@ -1,0 +1,25 @@
+import Foundation
+import MediaDecodeValidation
+
+public enum MediaDecodeMetadataProbe {
+    public static func facts(duration: Double, audio: (duration: Double, start: Double)?, video: (size: CGSize, frameRate: Double)?) -> [Int64]? {
+        let numbers: [Double] = [duration, audio?.duration ?? 0, audio?.start ?? 0, Double(abs(video?.size.width ?? 0)), Double(abs(video?.size.height ?? 0)), video?.frameRate ?? 0, 0]
+        guard numbers.allSatisfy({ $0.isFinite && abs($0) <= Double(MediaDecodeLimits.maximumTimeSeconds) }) else { return nil }
+        return numbers.map(MediaDecodeWire.word) + [video == nil ? 0 : 1, audio == nil ? 0 : 1]
+    }
+
+    public static func boundedText(_ value: String?) -> String? {
+        guard let value, !value.isEmpty else { return nil }
+        guard value.utf8.count > MediaDecodeLimits.maximumMetadataStringBytes else { return value }
+        var end = value.startIndex
+        var bytes = 0
+        while end < value.endIndex {
+            let next = value.index(after: end)
+            let count = value[end ..< next].utf8.count
+            guard bytes + count <= MediaDecodeLimits.maximumMetadataStringBytes else { break }
+            bytes += count
+            end = next
+        }
+        return end == value.startIndex ? nil : String(value[..<end])
+    }
+}
