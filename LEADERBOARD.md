@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 1626 | Legend | 19 | 0 | 1372 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1453 | Legend | 20 | 7 | 942 |
+| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1474 | Legend | 20 | 7 | 963 |
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 10 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 588 | Core | 11 | 3 | 298 |
