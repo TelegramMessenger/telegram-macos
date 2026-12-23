@@ -82,6 +82,14 @@ final class MacFilePanels: PlatformFilePanels {
         return handle
     }
 
+    func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
+        guard #available(macOS 13.0, *), let window = window as? NSWindow else {
+            completion([])
+            return nil
+        }
+        return MacPhotoPanel(limit: limit, in: window, completion: completion)
+    }
+
     func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
               completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
         let panel = NSSavePanel()
