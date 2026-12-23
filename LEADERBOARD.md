@@ -124,7 +124,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 87 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 88 | [@vexi1es](https://github.com/vexi1es) | 50 | Contributor | 2 | 0 | – |
 | 89 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 90 | [@apolovenckov](https://github.com/apolovenckov) | 41 | Newcomer | 9 | 0 | – |
+| 90 | [@apolovenckov](https://github.com/apolovenckov) | 44 | Newcomer | 10 | 0 | – |
 | 91 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
 | 92 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
 | 93 | [@Breakdownx](https://github.com/Breakdownx) | 38 | Newcomer | 2 | 0 | 3 |
