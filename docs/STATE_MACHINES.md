@@ -1455,7 +1455,8 @@ Transition table:
 | Dismiss suggest panel | SuggestX | Normal, `editState` cleared too | `ChatInputAccessoryLoom.swift:474-478` |
 | Forward into chat | any | +forward (`hideSendersName` kept if ids non-empty) | `CI:1258-1263`, `CI:1868-1871`, `CIS:588-589` |
 | Dismiss forward panel / "forward to another chat" | +forward | ids `[]`, hide flags and `forwardMessages` kept | `ChatInputAccessoryLoom.swift:464-466`, `:652-654`, `CIS:598-600` |
-| Send succeeded (next history transaction) | Normal/Editing | Normal, clears input/reply/forward/effect/suggest/edit | `CC:4761-4801` |
+| Send of the field's text or the forward succeeded (next history transaction) | Normal/Editing | Normal, clears input/reply/forward/effect/suggest/edit | `CC:4761-4801` |
+| Send without the field's text (voice, file, poll, location, bot command, inline result) | Normal/Editing | text, forward and an edit with text kept, and a new offer with the text unless the send took it (photos, polls, location); reply/effect, an empty edit and a suggested edit cleared; a stored step is not replaced | `ChatController+SendingActions.swift` |
 | Edit submitted (immediate path) | Editing | Normal | `CC:4914-4936` |
 | Start recording | Normal | Recording (after async permission + 0.1 s) | `CC:4547-4747` |
 | Enter selection | Normal | Selecting | `CC:13254-13256` |
@@ -1475,6 +1476,9 @@ bumped whenever any send-relevant field changes (`CI:396-398`, `chatHasSameDefer
 
 Transitions: send → `nextTransaction.set(afterSentTransition)` (`CC:5193`, or immediately for scheduled `CC:5191`) →
 next history transaction executes it (`CC:10663`) or `emptyHandler` does (`CC:5165`) → Idle.
+A bot command first clears a typed `/` command, and an inline result clears its query. A shared contact and the auto-delete
+timer store no step. A sticker runs a stored step first. Sent now, it also sends a waiting forward and the text, unless an edit
+is open: then it goes alone and the forward stays. Scheduled, it runs its step at once and sends neither.
 
 No reachable defect found here beyond notes: `TransactionHandler.execute()` runs the handler while holding a non-reentrant
 `OSSpinLock`, so any synchronous `set(handler:)` from inside `afterSentTransition`'s observers would deadlock (not

@@ -462,7 +462,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     }
     var sharedContext: MediaModeTestContext { self }
     var peerId: PeerId { account.peerId }
-    var myPeer: Peer? { nil }
+    var myPeer: Peer?
     var playbackWindow: Window?
     var hostWindow: PlatformWindow { if let playbackWindow { return playbackWindow }; fatalError() }
     var isPremium: Bool { false }
