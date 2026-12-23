@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 17 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 18 | [@farmneft](https://github.com/farmneft) | 437 | Core | 3 | 1 | 359 |
-| 19 | [@Alkury](https://github.com/Alkury) | 411 | Core | 22 | 2 | 12 |
+| 19 | [@Alkury](https://github.com/Alkury) | 414 | Core | 22 | 2 | 15 |
 | 20 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 21 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
 | 22 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
@@ -66,11 +66,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 30 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 31 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 206 | Regular | 33 | 1 | 9 |
-| 32 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 33 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
-| 34 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
-| 35 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
-| 36 | [@markovvii](https://github.com/markovvii) | 178 | Regular | 6 | 1 | 84 |
+| 32 | [@markovvii](https://github.com/markovvii) | 203 | Regular | 7 | 1 | 84 |
+| 33 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
+| 34 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
+| 35 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
+| 36 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
 | 37 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 38 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 39 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
