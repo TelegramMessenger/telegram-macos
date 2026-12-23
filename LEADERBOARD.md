@@ -136,8 +136,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 99 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 64 | Contributor | 12 | 0 | 6 |
 | 100 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 63 | Contributor | 3 | 1 | – |
 | 101 | [@vexi1es](https://github.com/vexi1es) | 60 | Contributor | 3 | 0 | – |
-| 102 | [@toolittlecakes](https://github.com/toolittlecakes) | 58 | Contributor | 3 | 0 | – |
-| 103 | [@apolovenckov](https://github.com/apolovenckov) | 57 | Contributor | 12 | 0 | – |
+| 102 | [@apolovenckov](https://github.com/apolovenckov) | 60 | Contributor | 13 | 0 | – |
+| 103 | [@toolittlecakes](https://github.com/toolittlecakes) | 58 | Contributor | 3 | 0 | – |
 | 104 | [@Saidkamron123](https://github.com/Saidkamron123) | 53 | Contributor | 2 | 0 | – |
 | 105 | [@adirov](https://github.com/adirov) | 53 | Contributor | 1 | 1 | 3 |
 | 106 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
