@@ -20,6 +20,16 @@ final class WindowsFileIconsTests: XCTestCase {
         XCTAssertTrue(base.iconRequests.isEmpty)
     }
 
+    func testOnlyReservedDeviceSuffixesBlockIconLookup() {
+        for name in ["COM四.txt", "LPT④.txt", "COM١.txt"] {
+            XCTAssertNotNil(workspace.iconImage(forFile: "C:\\\(name)", pixelSize: size), name)
+        }
+        for name in ["com9.txt", "LPT².txt", "CONIN$", "conout$.txt"] {
+            XCTAssertNil(workspace.iconImage(forFile: "C:\\\(name)", pixelSize: size), name)
+        }
+        XCTAssertEqual(shell.paths, ["C:\\COM四.txt", "C:\\LPT④.txt", "C:\\COM١.txt"])
+    }
+
     func testExtensionLookupAndCache() {
         shell.value = "\"%ProgramFiles%\\A,B\\icons.dll\", -42"
         for ext in [".PdF", "PDF"] {

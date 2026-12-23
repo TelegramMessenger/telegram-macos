@@ -181,7 +181,7 @@ public struct WindowsFileDialogRequest: Equatable {
         guard !cleaned.isEmpty else { return nil }
         var stem = cleaned.unicodeScalars.prefix { $0 != "." }
         while stem.last == " " { stem.removeLast() }
-        if Self.reservedDeviceNames.contains(String(stem).uppercased()) {
+        if WindowsFilePath.reservedDeviceNames.contains(String(stem).uppercased()) {
             cleaned = "_" + cleaned
         }
         guard let first = extensions.first else { return cleaned }
@@ -191,14 +191,15 @@ public struct WindowsFileDialogRequest: Equatable {
 
     private static let illegalExtensionBytes: Set<UInt8> = Set("<>:\"/\\|?*;".utf8)
     private static let illegalFileNameScalars = Set("<>:\"/\\|?*".unicodeScalars)
-    private static let reservedDeviceNames: Set<String> = [
+}
+
+enum WindowsFilePath {
+    fileprivate static let reservedDeviceNames: Set<String> = [
         "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "COM¹", "COM²", "COM³",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³",
     ]
-}
 
-enum WindowsFilePath {
     static func windowsPath(from url: URL) -> String? {
         guard url.isFileURL, url.query == nil, url.fragment == nil,
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: true),
@@ -283,10 +284,8 @@ extension WindowsFilePath {
         for component in components {
             guard !component.isEmpty, component.last != ".", component.last != " ",
                   !component.contains(where: { "<>:\"|?*".contains($0) }) else { return false }
-            let stem = component.prefix { $0 != "." }.trimmingCharacters(in: .whitespaces).uppercased()
-            if ["CON", "PRN", "AUX", "NUL"].contains(stem) { return false }
-            if stem.count == 4, stem.hasPrefix("COM") || stem.hasPrefix("LPT"),
-               stem.last?.isNumber == true { return false }
+            let stem = component.unicodeScalars.prefix { $0 != "." }
+            if reservedDeviceNames.contains(String(stem).trimmingCharacters(in: .whitespaces).uppercased()) { return false }
         }
         return true
     }
