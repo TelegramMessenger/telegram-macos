@@ -128,6 +128,33 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertFalse(slashed.text.contains("alert"))
     }
 
+    func testInlineStylesDecideAsInABrowser() throws {
+        func styles(_ html: String) throws -> [String] {
+            let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true), html)
+            let units = Array(value.text.utf16)
+            return value.runs.map { run in
+                let marks = [run.bold ? "b" : "", run.italic ? "i" : "", run.underline == 1 ? "u" : "", run.strikethrough == 1 ? "s" : ""].joined()
+                return String(decoding: units[run.location ..< run.location + run.length], as: UTF16.self).trimmingCharacters(in: .whitespacesAndNewlines) + ":" + marks
+            }.filter { !$0.hasPrefix(":") }
+        }
+        let document = """
+        <meta charset='utf-8'><b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr"><span style="font-size:11pt;font-weight:400;font-style:normal;text-decoration:none;">plain </span>\
+        <span style="font-size:11pt;font-weight:700;">bold </span><span style="font-weight:400;font-style:italic;">italic </span><span style="text-decoration:underline;">under </span>\
+        <span style="text-decoration:line-through;">struck</span></p></b>
+        """
+        XCTAssertEqual(try styles(document), ["plain:", "bold:b", "italic:i", "under:u", "struck:s"])
+        for (html, expected) in [
+            ("<b>a<span style=\"font-weight: Normal!important\">b</span>c</b>", ["a:b", "b:", "c:b"]),
+            ("<span style='FONT-WEIGHT:BOLD'>a</span><span style=font-weight:599>b</span><span style=font-weight:600>c</span>", ["a:b", "b:", "c:b"]),
+            ("<i style=\"font-style:normal\">a</i><p style=\"margin: 0; font-style: oblique\">b</p><p style=\"font-style: inherit\">c</p>", ["a:", "b:i", "c:"]),
+            ("<u>a<s style=\"text-decoration:none\">b</s></u><u style=\"text-decoration-line: none\">c</u>", ["a:u", "b:u", "c:"]),
+            ("<s>a<span style=\"text-decoration: underline\">b</span></s><span style=\"text-decoration: underline line-through red\">c</span>", ["a:s", "b:us", "c:us"]),
+            ("<b style=\"mso-bidi-font-weight:normal;font-weight\">a</b><b style=\"font-weight:heavy\">b</b>", ["a:b", "b:b"]),
+        ] {
+            XCTAssertEqual(try styles(html), expected, html)
+        }
+    }
+
     func testUnclosedTagsStayLinear() throws {
         let html = String(repeating: "<a", count: 200_000)
         let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true))
