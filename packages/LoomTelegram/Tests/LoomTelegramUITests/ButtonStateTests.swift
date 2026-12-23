@@ -1,15 +1,11 @@
-import AppKit
 import XCTest
 @testable import LoomCore
 @testable import LoomUI
 import LoomCompiler
 
-final class ButtonStateTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
+final class ButtonStateTests: WindowTestCase {
     override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
+        closeTestWindows()
         LoomView.longPressDelay = 0.35
         super.tearDown()
     }
@@ -119,8 +115,7 @@ final class ButtonStateTests: XCTestCase {
             let view = try? makeView("VStack { TextButton(title: \"Send\", width: 200, height: 40, hover: \"track\").onTap { emit(\"tap\") }.onLongPress { emit(\"long\") } }")
             if let view = view, let b = try? button(view) { view.mouseMoved(with: mouse(.mouseMoved, at: b, in: view)); view.mouseDown(with: mouse(.leftMouseDown, at: b, in: view)) }
             weakView = view
-            windows.forEach { $0.contentView = nil; $0.close() }
-            windows = []
+            closeTestWindows(detach: true)
         }
         let deadline = Date().addingTimeInterval(5)
         while weakView != nil && Date() < deadline {

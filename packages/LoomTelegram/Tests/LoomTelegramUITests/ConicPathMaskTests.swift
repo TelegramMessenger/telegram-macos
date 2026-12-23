@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -8,14 +7,9 @@ import LoomTelegram
 final class ConicPathMaskTests: WindowTestCase {
     private func makeView(_ source: String, window: Bool = false) throws -> LoomView {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         view.trust = .app
-        if window {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: true)
-            w.isReleasedWhenClosed = false
-            w.contentView = view
-            windows.append(w)
-        }
+        if window { return mountTestView(view, windows: &windows) }
         view.updateNow()
         return view
     }
