@@ -775,6 +775,17 @@ struct RendererInbound {
     }
 }
 
+@objc public protocol WidgetRenderClientXPC {
+    func preparedMessage(_ payload: Data, sourceBytes: Int)
+    func diag(_ kind: String, detail: String)
+    func reset()
+    func surface(_ slot: Int, surface: IOSurface)
+    func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int)
+    func state(_ data: Data)
+    func surfaces(_ data: Data)
+    func menu(_ data: Data, reply: @escaping (Int) -> Void)
+}
+
 final class Receiver: NSObject, WidgetRenderClientXPC {
     weak var owner: RemoteWidgetRenderer?
     weak var connection: NSXPCConnection?
@@ -977,15 +988,6 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         }
     }
 
-    private static func boundedDiagnostic(_ text: String, bytes: Int) -> String {
-        guard text.utf8.count > bytes else { return text }
-        var end = text.utf8.index(text.utf8.startIndex, offsetBy: bytes)
-        while end.samePosition(in: text.unicodeScalars) == nil {
-            text.utf8.formIndex(before: &end)
-        }
-        return String(text[..<end])
-    }
-
     func diag(_ kind: String, detail: String) {
         guard !orphaned else {
             return
@@ -998,8 +1000,8 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         }
         pendingDiags += 1
         lock.unlock()
-        let kind = Receiver.boundedDiagnostic(kind, bytes: 128)
-        let detail = Receiver.boundedDiagnostic(detail, bytes: 4096)
+        let kind = WidgetRenderLimits.boundedText(kind, bytes: 128)
+        let detail = WidgetRenderLimits.boundedText(detail, bytes: 4096)
         onMain(Receiver.smallBlock + kind.utf8.count + detail.utf8.count) { [weak self] owner in
             self?.lock.lock()
             self?.pendingDiags -= 1

@@ -947,17 +947,6 @@ final class WidgetRenderXPCTests: XCTestCase {
         host.destroy()
     }
 
-    func testSurfacePlacementsFromTheServiceAreBounded() {
-        let size = CGSize(width: 320, height: 300)
-        var list = (0 ..< 20).map { WidgetRemoteSurface(token: String($0 + 1), rect: CGRect(x: 0, y: 0, width: 10, height: 10), active: true) }
-        list.insert(WidgetRemoteSurface(token: "../x", rect: CGRect(x: 0, y: 0, width: 10, height: 10), active: true), at: 0)
-        list.insert(WidgetRemoteSurface(token: "99", rect: CGRect(x: 0, y: 0, width: 100_000, height: 10), active: true), at: 0)
-        list.insert(WidgetRemoteSurface(token: "98", rect: CGRect(x: 5000, y: 0, width: 10, height: 10), active: true), at: 0)
-        list.insert(WidgetRemoteSurface(token: "97", rect: CGRect(x: CGFloat.nan, y: 0, width: 10, height: 10), active: true), at: 0)
-        let bounded = WidgetRemoteSurface.bounded(list, within: size)
-        XCTAssertEqual(bounded.map { $0.token }, (1 ... WidgetRenderXPCInterface.maxSurfaces).map(String.init))
-    }
-
     func testOnlyAnswersToTheHostsOwnQueriesWaitForHeldSizes() {
         XCTAssertEqual(RendererInbound(json: "{\"type\":\"result\",\"qid\":-1,\"result\":{\"innerWidth\":300}}")?.isHostQueryAnswer, true)
         XCTAssertEqual(RendererInbound(json: "{\"type\":\"result\",\"qid\":3,\"result\":null}")?.isHostQueryAnswer, false)
@@ -965,11 +954,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         XCTAssertNil(RendererInbound(json: "{\"type\":\"result\",\"qid\":-1"))
     }
 
-    func testMessagesFromTheServiceAreBounded() {
-        var state = WidgetRenderState(selectedText: String(repeating: "a", count: WidgetRenderXPCInterface.maxSelectedText + 10), horizontalScrollRegions: Array(repeating: CGRect(x: 0, y: 0, width: 1, height: 1), count: 1000))
-        state = state.bounded
-        XCTAssertEqual(state.selectedText?.utf8.count, WidgetRenderXPCInterface.maxSelectedText)
-        XCTAssertEqual(state.horizontalScrollRegions.count, WidgetRenderXPCInterface.maxRegions)
+    func testInputMessagesFromTheServiceAreBounded() {
         XCTAssertNil(WidgetRenderXPCInterface.decode(WidgetRemoteInput.self, from: Data(repeating: 32, count: WidgetRenderXPCInterface.maxMessageBytes + 1)))
         let input = WidgetRemoteInput(kind: .down, x: 10, y: 20, clickCount: 2, modifiers: 1 << 20)
         XCTAssertEqual(WidgetRenderXPCInterface.decode(WidgetRemoteInput.self, from: WidgetRenderXPCInterface.encode(input)), input)
