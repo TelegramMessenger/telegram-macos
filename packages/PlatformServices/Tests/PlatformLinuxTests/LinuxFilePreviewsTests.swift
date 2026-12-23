@@ -1,3 +1,4 @@
+#if !os(Windows)
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
@@ -88,3 +89,4 @@ private final class PreviewerBus: LinuxPreviewerBus, PortalWorkspaceBus {
     func openFile(_ path: String) -> Bool { false }
     func openDirectory(containing path: String) {}
 }
+#endif

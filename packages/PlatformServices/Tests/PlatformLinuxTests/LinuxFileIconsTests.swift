@@ -52,6 +52,7 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertNil(image(.fileExtension("png")))
     }
 
+    #if !os(Windows)
     func testTypesWithoutTheirOwnIconUseTheGenericIconOfTheMIMEDatabase() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         defer { try? FileManager.default.removeItem(atPath: root) }
@@ -101,6 +102,7 @@ final class LinuxFileIconsTests: XCTestCase {
         theme.mime = "text/a"
         XCTAssertEqual(input.names(in: theme, database: database), ["text-a", "text-x-generic", "unknown"])
     }
+    #endif
 
     func testMalformedMIMECannotSupplyAnIconPath() {
         for mime in [nil, "../bad/path", "text/", "image/../../x", "image/png\0"] {
