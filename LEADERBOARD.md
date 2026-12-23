@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 6990 | Legend | 323 | 58 | 3431 |
-| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 6200 | Legend | 316 | 79 | 1309 |
+| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 6215 | Legend | 317 | 79 | 1309 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 5120 | Legend | 644 | 50 | 67 |
 | 4 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3491 | Legend | 76 | 27 | 2133 |
@@ -75,14 +75,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 37 | [@Breakdownx](https://github.com/Breakdownx) | 479 | Core | 12 | 5 | 3 |
 | 38 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
-| 39 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 40 | [@ZHURIk29](https://github.com/ZHURIk29) | 440 | Core | 11 | 4 | 31 |
-| 41 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 42 | [@CBEPX](https://github.com/CBEPX) | 409 | Core | 4 | 3 | 9 |
-| 43 | [@Devilumen](https://github.com/Devilumen) | 403 | Core | 18 | 8 | 3 |
-| 44 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 45 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 46 | [@linkoln-1](https://github.com/linkoln-1) | 374 | Core | 8 | 4 | – |
+| 39 | [@linkoln-1](https://github.com/linkoln-1) | 449 | Core | 9 | 5 | – |
+| 40 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 41 | [@ZHURIk29](https://github.com/ZHURIk29) | 440 | Core | 11 | 4 | 31 |
+| 42 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
+| 43 | [@CBEPX](https://github.com/CBEPX) | 409 | Core | 4 | 3 | 9 |
+| 44 | [@Devilumen](https://github.com/Devilumen) | 403 | Core | 18 | 8 | 3 |
+| 45 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
+| 46 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 47 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
 | 48 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 49 | [@Jevga22](https://github.com/Jevga22) | 331 | Core | 13 | 4 | 57 |
