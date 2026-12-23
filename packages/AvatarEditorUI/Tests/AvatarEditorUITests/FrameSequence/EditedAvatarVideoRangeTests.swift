@@ -10,6 +10,22 @@ final class EditedAvatarVideoRangeTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(range.keyFrame), 1.95, accuracy: 1e-9)
     }
 
+    func testFractionalMillisecondTrimMatchesNativeTruncation() throws {
+        let duration = 97.0 * 1001 / 30000
+        let range = try XCTUnwrap(EditedAvatarVideoRange(duration: duration, leftTrim: 0.0685 / duration, rightTrim: 0.9545 / duration, keyFrame: 0.1335 / duration))
+        XCTAssertEqual(range.start, 0.068)
+        XCTAssertEqual(range.end, 0.954)
+        XCTAssertEqual(range.thumbnailTime, 0.133)
+        XCTAssertEqual(try XCTUnwrap(range.keyFrame), 0.065, accuracy: 1e-12)
+    }
+
+    func testMillisecondTicksSurviveDoubleRoundTrip() throws {
+        let range = try XCTUnwrap(EditedAvatarVideoRange(duration: 4, leftTrim: 1.0015 / 4, rightTrim: 2.0035 / 4, keyFrame: 1.0035 / 4))
+        XCTAssertEqual(range.startTicks, 1001)
+        XCTAssertEqual(range.endTicks, 2003)
+        XCTAssertEqual(range.thumbnailTicks, 1003)
+    }
+
     func testInvalidOrSubMillisecondTrimIsRejected() {
         XCTAssertNil(EditedAvatarVideoRange(duration: 0.0001, leftTrim: 0, rightTrim: 1, keyFrame: nil))
         XCTAssertNil(EditedAvatarVideoRange(duration: .infinity, leftTrim: 0, rightTrim: 1, keyFrame: nil))
