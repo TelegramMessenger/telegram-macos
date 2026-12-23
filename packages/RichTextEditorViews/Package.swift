@@ -27,12 +27,15 @@ let package = Package(
         .testTarget(name: "EditorButtonLayoutTests", dependencies: ["EditorButtonLayout"]),
         .target(name: "EditorButtonColors"),
         .testTarget(name: "EditorButtonColorsTests", dependencies: ["EditorButtonColors"]),
+        .target(name: "EditorTextGeometry"),
+        .testTarget(name: "EditorTextGeometryTests", dependencies: ["EditorTextGeometry"]),
     ] + (portableOnly ? [] : [
         .target(
             name: "RichTextEditorViews",
             dependencies: [
                 "EditorButtonLayout",
                 "EditorButtonColors",
+                "EditorTextGeometry",
                 .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "ThemeInk", package: "TelegramTheme"),
