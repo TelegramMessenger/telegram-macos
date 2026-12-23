@@ -49,10 +49,13 @@ public final class WindowsTaskbarBadge {
     }
 
     public func update(_ label: String?) {
+        if label == self.label { (active, applied) = (nil, nil) }
         self.label = label
         desired = max(0, label.flatMap(Int32.init) ?? 0)
         flush()
     }
+
+    public func taskbarButtonCreated() { update(label) }
 
     public func flush() {
         guard !delivering else { return }
@@ -61,14 +64,16 @@ public final class WindowsTaskbarBadge {
         while active == nil && applied != desired {
             let attempt = Attempt()
             let value = desired
+            var isRefused = false
             active = attempt
             send(value) { [weak self] accepted in
                 guard let self = self, self.active === attempt else { return }
                 self.active = nil
                 self.applied = accepted ? value : nil
+                isRefused = !accepted
                 if self.desired != value { self.flush() }
             }
-            if desired == value { break }
+            if isRefused, desired == value { break }
         }
     }
 }
