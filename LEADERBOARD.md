@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5172 | Legend | 265 | 14 | 30 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2953 | Legend | 450 | 1 | 45 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1613 | Legend | 22 | 8 | 1042 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
@@ -51,7 +51,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@akamevsworld](https://github.com/akamevsworld) | 432 | Core | 21 | 0 | 150 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 418 | Core | 26 | 1 | 25 |
 | 16 | [@TheStalin1](https://github.com/TheStalin1) | 393 | Core | 54 | 1 | 33 |
-| 17 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
+| 17 | [@Devilumen](https://github.com/Devilumen) | 334 | Core | 13 | 3 | – |
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@Alkury](https://github.com/Alkury) | 277 | Regular | 17 | 2 | 3 |
 | 20 | [@Asofwar](https://github.com/Asofwar) | 271 | Regular | 9 | 0 | 90 |
