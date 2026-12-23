@@ -128,6 +128,24 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
             XCTAssertTrue(CFEqual(try XCTUnwrap(screen.colorSpace?.cgColorSpace), try XCTUnwrap(native.colorSpace?.cgColorSpace)))
         }
     }
+    func testCopyImageWritesPNGAndTIFFWithoutClearingOnConversionFailure() throws {
+        final class MissingPixels: PlatformImageStorage {
+            func pixels() -> PlatformPixels? { nil }
+        }
+        let native = NSPasteboard.withUniqueName()
+        defer { native.releaseGlobally() }
+        let board: PlatformPasteboard = MacPasteboard(native)
+        XCTAssertTrue(board.copy("keep"))
+        XCTAssertFalse(board.copyImage(PlatformImage(width: 1, height: 1, storage: MissingPixels())))
+        XCTAssertEqual(native.string(forType: .string), "keep")
+        let pixels = PlatformPixels(premultipliedRGBA: Data([255, 0, 0, 255, 0, 64, 0, 64, 0, 0, 0, 0]))
+        let image = try XCTUnwrap(PlatformImage(width: 3, height: 1, pixels: pixels)?.cgImage)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        XCTAssertTrue(board.copyImage(PlatformImage(image)))
+        XCTAssertNil(native.string(forType: .string))
+        XCTAssertEqual(try XCTUnwrap(native.data(forType: .png)), try XCTUnwrap(bitmap.representation(using: .png, properties: [:])))
+        XCTAssertEqual(try XCTUnwrap(native.data(forType: .tiff)), try XCTUnwrap(bitmap.tiffRepresentation))
+    }
     func testImagesRoundTripTransparencyScaleAndDimensions() throws {
         let bytes = Data([255, 0, 0, 255, 0, 64, 0, 64, 0, 0, 0, 0, 10, 20, 30, 255, 0, 0, 128, 128, 1, 1, 1, 1])
         for space in [PlatformColorSpace.sRGB, .displayP3] {

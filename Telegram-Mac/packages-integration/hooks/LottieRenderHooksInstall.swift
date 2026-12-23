@@ -191,10 +191,12 @@ private func installSceneEffectsHooks() {
                 }
             }
         },
-        makeInlineStickerLayer: { context, fileId, file, size in
-            let sublayer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
-            sublayer.isPlayable = true
-            return sublayer
+        inlineStickerContent: { context, fileId, file in
+            LoomSizedLayer.Content { size in
+                let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
+                sticker.isPlayable = true
+                return sticker
+            }
         },
         isDefaultStatusesPack: { file in
             isDefaultStatusesPackId(file.emojiReference)

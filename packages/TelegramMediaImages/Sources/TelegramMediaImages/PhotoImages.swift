@@ -6,7 +6,6 @@ import ObjcUtils
 import Postbox
 import LoomUI; import Colors
 import RangeSet
-import ImageIO
 import FoundationUtils
 import TelegramMediaResources
 import TelegramUtils
@@ -415,10 +414,10 @@ public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFil
 
 func drawChatMessageWebFilePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, useActualDimensions: Bool) -> CGContext? {
     var size = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
-    if useActualDimensions, data.fullSizeComplete, let bytes = data.fullSizeData, let source = remoteImageSourceCreateWithData(bytes as CFData, nil),
-       let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-       let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue, let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue, width > 0, height > 0 {
-        size = CGSize(width: width, height: height).aspectFilled(arguments.boundingSize)
+    if useActualDimensions, data.fullSizeComplete, let bytes = data.fullSizeData, !bytes.isEmpty, bytes.count <= ImageDecodeLimits.maximumInputBytes,
+       let probe = ImageDecodeClient.shared.decodeSynchronously(bytes, options: ImageDecodeOptions(thumbnail: false, transform: false, probeOnly: true)),
+       probe.originalSize.width > 0, probe.originalSize.height > 0 {
+        size = probe.originalSize.aspectFilled(arguments.boundingSize)
     }
     let image = decodeDisplayImage(data, fitting: size, scale: scale)
     if useActualDimensions, let image { size = image.size.aspectFilled(arguments.boundingSize) }
