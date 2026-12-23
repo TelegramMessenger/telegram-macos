@@ -177,7 +177,7 @@ enum ClientSample {
                                            attributes: [], media: [attachment(index)]))
             }
             if talk.peer == 100 { stored += detailed(group: peer, now: now, before: stored.count) }
-            let _ = transaction.addMessages(stored, location: .UpperHistoryBlock)
+            let _ = transaction.addMessages(stored.map(tagged), location: .UpperHistoryBlock)
             transaction.closeHistoryRange(peerId: peer, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1)
             transaction.updatePeerChatListInclusion(peer, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
             transaction.resetIncomingReadStates([peer: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: id - talk.unread, maxOutgoingReadId: id, maxKnownId: id, count: talk.unread, markedUnread: false)]])
@@ -201,9 +201,10 @@ enum ClientSample {
         }
         let topics = ["Spacing on the login page", "The badge colour", "Icons for the menu", "Contrast at night", "The empty search", "Wording of the error"]
         let older = (0 ..< 150).map { (index: Int) -> StoreMessage in
-            let ending: String = index % 3 == 0 ? ": fixed in the last build, please check once more" : ", note \(index + 1)"
+            let link = "https://telegram.org/faq#\(index + 1)"
+            let ending: String = index % 3 == 0 ? ": fixed in the last build, please check once more" : index % 3 == 1 ? ", see " + link : ", note \(index + 1)"
             let author: Int = index % 4 == 3 ? -1 : index % 5
-            return message(Int32(index + 1), author, Int32(30_000 - index * 190), topics[index % topics.count] + ending)
+            return message(Int32(index + 1), author, Int32(30_000 - index * 190), topics[index % topics.count] + ending, [(link, .Url)])
         }
         let recent: [StoreMessage] = [
             message(201, 0, 296, "", action: .titleUpdated(title: "Design Review")),
@@ -222,19 +223,6 @@ enum ClientSample {
                                               participationStatus: .left, info: .broadcast(TelegramChannelBroadcastInfo(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [],
                                               storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
                                               verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-
-    static func search(_ postbox: Postbox, _ query: String) -> Signal<[Message], NoError> {
-        postbox.transaction { transaction in
-            var found: [Message] = []
-            for peer in people.map(\.peer.id) + [PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7))] {
-                transaction.withAllMessages(peerId: peer, namespace: Namespaces.Message.Cloud) { message in
-                    if message.text.lowercased().contains(query.lowercased()) { found.append(message) }
-                    return true
-                }
-            }
-            return found.sorted { $0.index > $1.index }
-        }
-    }
 
     static func adopt(_ account: UnauthorizedAccount, _ session: ClientSession, samples: URL) -> Signal<Void, NoError> {
         self.samples = samples
