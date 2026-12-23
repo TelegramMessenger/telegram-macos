@@ -1,6 +1,22 @@
 // swift-tools-version:5.9
 import PackageDescription
 
+var platformTestDependencies: [Target.Dependency] = []
+#if !os(Windows)
+platformTestDependencies += [
+    .product(name: "LoomAssetClient", package: "Loom"),
+    .product(name: "LoomAssetWire", package: "Loom"),
+]
+#endif
+#if os(macOS)
+platformTestDependencies += [
+    .product(name: "LoomUI", package: "Loom"),
+    .product(name: "LoomTools", package: "Loom"),
+]
+#endif
+
+let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
+
 let package = Package(
     name: "LoomTelegram",
     platforms: [.macOS(.v10_13)],
@@ -31,6 +47,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
             ],
             linkerSettings: [
+                windowsStack,
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks"], .when(platforms: [.macOS])),
             ]),
         .plugin(
@@ -41,13 +58,10 @@ let package = Package(
             name: "LoomTelegramTests",
             dependencies: [
                 "LoomTelegram",
-                .product(name: "LoomAssetClient", package: "Loom"),
-                .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomTools", package: "Loom"),
-            ]),
+            ] + platformTestDependencies,
+            linkerSettings: [windowsStack]),
         .testTarget(
             name: "LoomTelegramUITests",
             dependencies: [
@@ -64,3 +78,7 @@ let package = Package(
             ]),
     ]
 )
+
+#if !os(macOS)
+package.targets.removeAll { $0.name == "LoomTelegramUITests" }
+#endif

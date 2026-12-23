@@ -1,5 +1,5 @@
 import XCTest
-import AppKit
+import Foundation
 import ColorPalette
 import SwiftSignalKit
 import TelegramCore
@@ -183,9 +183,9 @@ final class PreparedChatThemesTests: XCTestCase {
     }
 
     func testBackgroundCacheReuseEvictionRetentionEmoticonsAndDisplaySettings() {
-        let image = LoomImage(size: NSSize(width: 10, height: 10))
+        let image = LoomImage(size: CGSize(width: 10, height: 10))
         let mode = TableBackgroundMode.background(image: image, intensity: nil, colors: nil, rotation: nil)
-        let size = NSSize(width: 1040, height: 1580)
+        let size = CGSize(width: 1040, height: 1580)
         cacheBackground(.none, palette: nightAccentPalette, size: size, background: mode)
         let rep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 480), resource: LocalFileMediaResource(fileId: 372918), progressiveSizes: [], immediateThumbnailData: nil)
         let customWallpaper = ThemeWallpaper(wallpaper: .custom(rep, blurred: false), associated: nil)
@@ -218,7 +218,7 @@ final class PreparedChatThemesTests: XCTestCase {
         XCTAssertEqual(base.withUpdatedWallpaper(emo).withUpdatedEmoticonThemes([(.emoticon("🎨"), base.withUpdatedWallpaper(ThemeWallpaper(wallpaper: .color(0xff0000), associated: nil)))]).backgroundMode, .color(color: PlatformColor(rgb: 0xff0000).cgColor))
         XCTAssertEqual(base.withUpdatedWallpaper(emo).withUpdatedEmoticonThemes([(.emoticon("🎨"), base.withUpdatedWallpaper(ThemeWallpaper(wallpaper: .color(0x00ff00), associated: nil)))]).backgroundMode, .color(color: PlatformColor(rgb: 0x00ff00).cgColor))
 
-        for derived in [base.withUpdatedColors(whitePalette), base.withUpdatedWallpaper(ThemeWallpaper()), base.withUpdatedBackgroundSize(NSSize(width: 80, height: 55)), base.withUpdatedChatMode(false), base.withUpdatedEmoticonThemes([])] {
+        for derived in [base.withUpdatedColors(whitePalette), base.withUpdatedWallpaper(ThemeWallpaper()), base.withUpdatedBackgroundSize(CGSize(width: 80, height: 55)), base.withUpdatedChatMode(false), base.withUpdatedEmoticonThemes([])] {
             XCTAssertEqual(derived.scaleFactor, 1); XCTAssertFalse(derived.liquidGlass); XCTAssertEqual(derived.liteMode, base.liteMode)
         }
     }

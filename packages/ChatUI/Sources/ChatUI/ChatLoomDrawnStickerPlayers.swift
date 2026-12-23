@@ -1,4 +1,3 @@
-import LoomAppKit
 import ChatCompactRows
 import ChatCore
 import ChatDrawnRows
@@ -51,8 +50,8 @@ enum ChatLoomDrawnDicePlay: Equatable {
     }
 }
 
-final class ChatLoomDrawnStickerPlayer: ChatDrawnStickerPlayer {
-    let layer: CALayer = SimpleLayer()
+final class ChatLoomDrawnStickerPlayer: ChatDrawnStickerPlayer, LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     private weak var owner: ChatLoomDrawnRows?
     private let key: Int
     private weak var shown: ChatCompactStickerItem?
@@ -66,7 +65,7 @@ final class ChatLoomDrawnStickerPlayer: ChatDrawnStickerPlayer {
         case dice(Dice)
         case slots(Slots)
 
-        var layer: CALayer {
+        var layer: SimpleLayer {
             switch self {
             case let .sticker(sticker): return sticker.layer
             case let .dice(dice): return dice.container
@@ -103,8 +102,8 @@ final class ChatLoomDrawnStickerPlayer: ChatDrawnStickerPlayer {
         apply(item, size: size)
     }
 
-    func hosted(in view: LoomView?) {
-        self.view = view
+    func attached(to host: LoomHost?) {
+        view = host as? PlatformHost
         if case let .sticker(sticker) = content { sticker.layer.superview = view }
     }
 
@@ -224,7 +223,7 @@ private extension ChatLoomDrawnStickerPlayer {
     }
 
     final class Dice {
-        let container: CALayer = SimpleLayer()
+        let container = SimpleLayer()
         let messageId: MessageId
         private let still = LoomImageLoad()
         private let player = LottieLayerPlayer(frame: .zero)
@@ -362,7 +361,7 @@ private extension ChatLoomDrawnStickerPlayer {
     }
 
     final class Slots {
-        let container: CALayer = SimpleLayer()
+        let container = SimpleLayer()
         let messageId: MessageId
         private let still = LoomImageLoad()
         private let idle = LottieLayerPlayer(frame: .zero)

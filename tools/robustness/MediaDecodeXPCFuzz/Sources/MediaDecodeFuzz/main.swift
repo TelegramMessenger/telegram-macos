@@ -62,17 +62,16 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
         case 0:
             for size in [64, 120, 128] where payload.count >= size { _ = MediaDecodeInfo(wire: Data(payload.prefix(size))) }
             _ = MediaDecodeInfo(wire: payload)
-        case 1: _ = MediaDecodeTiming(wire: payload)
+        case 1:
+            _ = MediaDecodeTiming(values: int64s(payload, count: 7))
+            _ = MediaDecodeMetadata(values: int64s(payload, count: 9))
         case 2: _ = MediaDecodeWire.decode(payload, count: argument)
         case 3: _ = MediaDecodeAudioBatch.decode(payload, count: argument % 70, sampleRate: 8000 + (argument * 977) % 190000, channels: 1 + argument % 3)
         case 4:
-            if let info = MediaDecodeInfo(wire: Data(payload.prefix(64))) ?? MediaDecodeInfo(wire: Data(payload.prefix(128))) {
-                let rest = Data(payload.dropFirst(64))
-                _ = MediaDecodeOpenReply.audio(wire: Data(rest.prefix(128)), info: info, read: { count in Data(rest.dropFirst(128).prefix(count)) })
+            for kind in MediaDecodeCommand.Kind.allCases {
+                _ = MediaDecodeCommand(kind, payload)
+                _ = MediaDecodeReply(payload)?.answers(kind, surfaces: argument & 1)
             }
-            _ = MediaDecodeOpenReply.video(payload)
-            let values = int64s(payload, count: 14)
-            _ = MediaDecodeFrameTiming.duration(values, asset: argument & 1 != 0)
         case 5, 6:
             let format = surfaceFormats[argument % surfaceFormats.count]
             let width = 1 + Int(payload.first ?? 0) * (selector == 6 ? 40 : 1), height = 1 + Int(payload.dropFirst().first ?? 0) * (selector == 6 ? 40 : 1)
@@ -91,10 +90,17 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
             }
             if let surface = IOSurface(properties: properties) { _ = MediaDecodeLimits.pixelBuffer(surface) }
         case 7:
-            if let board = MediaDecodeLimits.makeBoard() {
-                _ = MediaDecodeLimits.readMetadata(board: board, slot: Int32(truncatingIfNeeded: argument) - 8, count: Int(payload.first ?? 0) - 4)
-                _ = MediaDecodeLimits.writeMetadata(int64s(payload, count: argument % 20), board: board, slot: Int32(argument % 70))
+            let core = MediaDecodeHelperCore(), audio = argument & 1 == 0
+            var command = argument & 2 == 0 ? MediaDecodeCommand.open(stream: 1, size: Int64(max(1, payload.count)), audio: audio, hardware: false, ignoreEditList: false)
+                : .firstFrame(stream: 1, size: Int64(max(1, payload.count)), width: 64, height: 64)
+            for step in 0 ..< 64 {
+                let reply = core.perform(command, file: nil).reply
+                if let need = reply.need { command = .supply(stream: 1, offset: need.offset, bytes: need.offset < payload.count ? payload.dropFirst(Int(need.offset)).prefix(need.count) : Data()) }
+                else if step == 20 { command = .seek(stream: 1, value: Int64(argument), timescale: 1000, released: []) }
+                else if [.opened, .frame, .audio, .sought].contains(reply.status) { command = .read(stream: 1, released: reply.status == .frame ? [reply.values[3]] : []) }
+                else { break }
             }
+            _ = core.perform(.close(stream: 1), file: nil)
         case 8:
             _ = withFile(payload) { MediaDecodeTimingProbe.read(file: $0, fragment: argument & 1 != 0) }
         case 9:
@@ -112,7 +118,7 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
             }
             withExtendedLifetime(source) {}
         default:
-            _ = withFile(payload) { MediaDecodeThumbnail.render(file: $0, maximumSide: 16 + argument) }
+            _ = withFile(payload) { MediaDecodeMetadataProbe.read(file: $0, fileExtension: "mp4") }
         }
     }
     return 0
@@ -159,6 +165,7 @@ func makeSeeds(_ directory: String, assets: String) {
         emit(10, 0, data, directory: directory, name: "fileVideo-" + name)
         emit(11, 0, data, directory: directory, name: "fileAudio-" + name)
         emit(12, 0, data, directory: directory, name: "memory-" + name)
+        for argument in 0 ..< UInt8(4) { emit(7, argument, data, directory: directory, name: "steps-\(argument)-" + name) }
         if name.hasPrefix("video") { emit(13, 32, data, directory: directory, name: "thumb-" + name) }
     }
     var info = [Int64](repeating: 0, count: 8)
@@ -168,10 +175,10 @@ func makeSeeds(_ directory: String, assets: String) {
     emit(1, 0, MediaDecodeWire.encode([1, Int64(bitPattern: UInt64(0.0.bitPattern)), Int64(bitPattern: UInt64(1.5.bitPattern)), 1, 0, Int64(bitPattern: UInt64(2.0.bitPattern)), 2]), directory: directory, name: "timing")
     let records = [MediaDecodeAudioRecord(data: Data(repeating: 1, count: 400), pts: CMTime(value: 0, timescale: 48000), sampleCount: 100)]
     if let batch = MediaDecodeAudioBatch.encode(records, channels: 2) { emit(3, 5, batch, directory: directory, name: "audio-batch") }
-    emit(4, 0, MediaDecodeWire.encode(info) + MediaDecodeWire.encode([Int64](repeating: 0, count: 16)), directory: directory, name: "open-reply")
+    emit(4, 0, MediaDecodeReply(.opened, info: info + [Int64](repeating: 0, count: 8), values: [1, 0], bytes: Data([1])).data, directory: directory, name: "open-reply")
+    emit(4, 0, MediaDecodeCommand.supply(stream: 1, offset: 2, bytes: Data([3])).data, directory: directory, name: "supply")
     emit(5, 0, Data([32, 16, 0]), directory: directory, name: "surface-bgra")
     emit(5, 1, Data([32, 16, 0]), directory: directory, name: "surface-420")
-    emit(7, 3, MediaDecodeWire.encode([1, 2, 3]), directory: directory, name: "metadata")
 }
 
 let arguments = CommandLine.arguments

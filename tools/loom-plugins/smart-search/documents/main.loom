@@ -163,11 +163,13 @@ VStack(spacing: 10, alignment: .leading) {
             .onChange {
                 let next = trim(newValue)
                 debounce("search", 0.25) {
-                    liveQuery = next
-                    cursor = nil
-                    activeSavedId = ""
-                    searchPage = "__loading__"
-                    matchCount = "__loading__"
+                    if next != liveQuery {
+                        liveQuery = next
+                        cursor = nil
+                        activeSavedId = ""
+                        searchPage = "__loading__"
+                        matchCount = "__loading__"
+                    }
                 }
             }.id("search-field")
 
@@ -182,10 +184,10 @@ VStack(spacing: 10, alignment: .leading) {
                         .color(on ? .accentText : .text)
                         .cornerRadius(10)
                         .onTap {
+                            if filterKind != f || cursor != nil { searchPage = "__loading__" }
+                            if filterKind != f { matchCount = "__loading__" }
                             filterKind = f
                             cursor = nil
-                            searchPage = "__loading__"
-                            matchCount = "__loading__"
                         }.id("filter-" + f)
                 }
             }
@@ -201,10 +203,10 @@ VStack(spacing: 10, alignment: .leading) {
                     .color(on ? .accent : .secondary)
                     .cornerRadius(8)
                     .onTap {
+                        if scopeKind != s || cursor != nil { searchPage = "__loading__" }
+                        if scopeKind != s { matchCount = "__loading__" }
                         scopeKind = s
                         cursor = nil
-                        searchPage = "__loading__"
-                        matchCount = "__loading__"
                     }.id("scope-" + s)
             }
             Spacer()
@@ -304,6 +306,9 @@ VStack(spacing: 10, alignment: .leading) {
                                 Button(l10n("DeleteAction")) { emit("deleteSaved", s.id, s.name) }.id("del-" + s.id)
                             }.fillWidth()
                         }.padding(10).fillWidth().background(.card).cornerRadius(10).onTap {
+                            let sameSearch = liveQuery == s.query && filterKind == s.filter && scopeKind == s.scope && (chatOnly ? activePeer : nil) == (s.chatOnly ? activePeer : nil)
+                            if !sameSearch || cursor != nil { searchPage = "__loading__" }
+                            if !sameSearch { matchCount = "__loading__" }
                             activeSavedId = s.id
                             draftQuery = s.query
                             liveQuery = s.query
@@ -312,8 +317,6 @@ VStack(spacing: 10, alignment: .leading) {
                             chatOnly = s.chatOnly
                             cursor = nil
                             tab = .results
-                            searchPage = "__loading__"
-                            matchCount = "__loading__"
                         }.id("saved-" + s.id)
                     }
                 }

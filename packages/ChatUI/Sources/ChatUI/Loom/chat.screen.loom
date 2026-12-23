@@ -69,7 +69,8 @@ func endDrop() {
 }
 
 state s = ["w": 0, "h": 0]
-state bg = ["x": 0, "y": 0, "w": 0, "h": 0, "colors": ["#FFFFFFFF"], "rotation": 0, "pattern": "", "patternSize": nil, "intensity": 50, "invert": false]
+state bg = ["colors": ["#FFFFFFFF"], "rotation": 0, "pattern": "", "patternSize": nil, "intensity": 50, "invert": false]
+state wall = [0, 0, 0, 0]
 
 func panelDuration() = 0.2
 
@@ -180,9 +181,6 @@ func topicPlan(f) {
         "strip": inline,
         "animate": f.animated && !f.saved && !f.wasSaved,
         "slideOut": inline || f.layout == nil,
-        "exit": [-f.width, inline ? f.y : 0],
-        "enter": [0 - columnWidth(), 0],
-        "alpha": 0.5,
         "duration": panelDuration()
     ]
 }
@@ -303,25 +301,16 @@ on composer(preview, inaccessible, group, left, member, drag) {
 }
 
 on inputInset(preview, height, chips, m, previous) {
-    let bottom = composerInset(preview, height, chips, m)
+    let bottom = composerInset(preview, picksTheme ? selectorHeight() : height, chips, m)
     emit("screenResult", ["bottom": bottom, "changed": previous != bottom])
 }
 
-func selectorPlacement(width, bottom, size, animated) {
-    return ["frame": [0, bottom, size == nil ? width : size[0], size == nil ? 230 : size[1]], "duration": animated ? panelDuration() : 0]
-}
+state picksTheme = false
 
-on selector(width, bottom, size, animated) {
-    emit("screenResult", selectorPlacement(width, bottom, size, animated))
-}
+func selectorHeight() = 230
 
-func accessoryPlacement(field, height, chips) {
-    let y = field[1] - height - (chips ? chipsGap() : 10)
-    return ["frame": [field[0], y, field[2], height]]
-}
-
-on accessory(field, height, chips) {
-    emit("screenResult", accessoryPlacement(field, height, chips))
+on chips(field, height) {
+    emit("screenResult", ["frame": [field[0], field[1] - height - chipsGap(), field[2], height]])
 }
 
 func historyObstruction(tableBottom, top) {
@@ -340,6 +329,17 @@ func dictationPlacement(field, anchor, w, h, scale, attached) {
 
 on dictation(field, anchor, w, h, scale, attached) {
     emit("screenResult", dictationPlacement(field, anchor, w, h, scale, attached))
+}
+
+func readingOrder(items, row) {
+    let all = range(count(items))
+    let above = filter(all, i => items[i][0])
+    let inBar = row == nil ? [] : filter(above, i => items[i][3] > 0 && items[i][2] >= row[0] && items[i][2] <= row[1])
+    return sortBy(inBar, i => items[i][1]) + filter(above, i => !contains(inBar, i)) + filter(all, i => !items[i][0])
+}
+
+on readingOrder(items, row) {
+    emit("screenResult", ["order": readingOrder(items, row)])
 }
 
 func screenFrame(x, y, w, h) = [x, y, max(0, w), max(0, h)]
@@ -415,9 +415,8 @@ func screenPlacement(g) {
     let shadowWidth = max(g.w, g.shadowWidth)
     let floating = floatingPlacement([...g, "inputHeight": inputH])
     let mono = g.vertical ? topicColumnWidth(g) + panelInset(g) : 0
-    let selector = g.selectorHeight ?? 0
     return [
-        "history": screenFrame(0, g.tolerance, g.w, g.h - g.tolerance),
+        "history": screenFrame(0, 0, g.w, g.h),
         "input": screenFrame(0, inputY, g.w, inputH),
         "wallpaper": screenFrame(g.shadowX, g.h - g.windowHeight, shadowWidth, g.windowHeight),
         "anchor": floating.anchor,
@@ -432,8 +431,8 @@ func screenPlacement(g) {
         "header": inline == nil ? screenFrame(mono + panelInset(g), panelsY, g.w - mono - 2 * panelInset(g), panelsH) : screenFrame(inline[0], inline[1] + g.overflow, inline[2], inline[3]),
         "pinned": pinned == nil ? nil : screenFrame(pinned[0], pinned[1] + g.overflow, pinned[2], pinned[3]),
         "monoforum": g.vertical ? screenFrame(panelInset(g), columnTop, topicColumnWidth(g), inputY - (panelInset(g) == 0 ? 0 : 10) - columnTop) : nil,
-        "selector": g.themeSelector ? screenFrame(0, g.h - selector, g.w, selector) : nil,
-        "stick": panelsTop(g) + panelsH - g.tolerance + (panelsH > 0 && panelInset(g) > 0 ? 10 : 0),
+        "selector": g.themeSelector ? screenFrame(0, g.h - selectorHeight(), g.w, selectorHeight()) : nil,
+        "stick": panelsTop(g) + panelsH + (panelsH > 0 && panelInset(g) > 0 ? 10 : 0),
         "content": panelsTop(g) + (g.hasHistory ? panelsH : 0),
         "scrollInset": occupied + composerScrollClearance(g.stripMetrics) + (g.chipsHeight ?? 0)
     ]
@@ -441,24 +440,49 @@ func screenPlacement(g) {
 
 state panelGap = 12
 
-on resolve(facts, metrics) {
-    let g = [...facts, "stripMetrics": metrics, "ink": edgeInk(bg), "loading": historyLoading, "scrollerHidden": scroller.hidden ?? true, "fadesIn": scroller.fadesIn == true]
+func resolved(facts, metrics) = [...facts, "stripMetrics": metrics, "ink": edgeInk(bg), "loading": historyLoading, "scrollerHidden": scroller.hidden ?? true, "fadesIn": scroller.fadesIn == true]
+
+func adoptMetrics(g) {
     panelGap = panelInset(g)
     topicColumn = topicColumnWidth(g)
+}
+
+on resolve(facts, metrics) {
+    let g = resolved(facts, metrics)
+    adoptMetrics(g)
     emit("screenResult", screenPlacement(g))
 }
 
 state slide = ["y": 0, "d": 0, "c": "easeOut", "n": 0]
+state motion = ["d": 0, "c": "easeOut"]
+state topics = [0, 0, 0, 0]
 
-func wallpaperTop(bv) = min(0, bv.y)
+func wallpaperTop(rect) = min(0, rect[1])
 
-on update(sv, bv, d, c) {
-    let shift = wallpaperTop(bg) - wallpaperTop(bv)
-    if (d ?? 0) > 0 && shift != 0 {
+on place(facts, metrics, d, c) {
+    let g = resolved(facts, metrics)
+    adoptMetrics(g)
+    let plan = screenPlacement(g)
+    let shift = wallpaperTop(wall) - wallpaperTop(plan.wallpaper)
+    if d > 0 && shift != 0 {
         slide = ["y": shift, "d": d, "c": c == "spring" ? "easeOut" : c, "n": slide.n + 1]
     }
-    s = sv
-    bg = bv
+    s = ["w": facts.w, "h": facts.h]
+    wall = plan.wallpaper
+    topics = plan.monoforum ?? topics
+    picksTheme = plan.selector != nil
+    motion = ["d": d, "c": c]
+    emit("screenResult", plan)
+}
+
+on open(w, h, wallpaper) {
+    s = ["w": w, "h": h]
+    wall = [0, 0, w, h]
+    bg = wallpaper
+}
+
+on wallpaper(value) {
+    bg = value
 }
 
 state slots = ["history": [], "monoforum": [], "input": [], "header": [], "overlay": []]
@@ -467,8 +491,27 @@ on slots(v) {
     slots = v
 }
 
-component Member(name) {
-    Media(name).frame(width: 0, height: 0).id(name)
+func memberFrame(kind) = kind == "fill" ? [0, 0, s.w, s.h]
+    : kind == "topics" ? topics
+    : kind == "selector" ? [0, s.h - selectorHeight(), s.w, selectorHeight()]
+    : [0, 0, 0, 0]
+
+func topicsSlide() = "slideLeft@" + str(topics[0] + topics[2]) + "/" + str(panelDuration()) + "/easeInOut"
+func topicsEntry() = "slideLeftFade@" + str(topics[0] + topics[2]) + "/" + str(panelDuration()) + "/easeOut"
+func selectorSlide() = "slideBottom/" + str(panelDuration()) + "/easeOut"
+
+func memberTransition(m) = m.kind == "topics" ? (m.enters ? topicsEntry() : "none") + "|" + topicsSlide()
+    : m.kind == "selector" ? selectorSlide() + "|" + selectorSlide()
+    : "none|"
+
+component Member(m) {
+    let frame = memberFrame(m.kind)
+    Media(m.id)
+        .frame(width: max(0, frame[2]), height: max(0, frame[3]))
+        .margin(leading: frame[0], top: frame[1])
+        .transition(memberTransition(m))
+        .animation(duration: motion.d, curve: motion.c)
+        .id(m.id)
 }
 
 component Slot(name) {
@@ -479,7 +522,7 @@ component Slot(name) {
 
 ZStack(alignment: .topLeading) {
     ZStack(alignment: .topLeading) {
-        ChatWallpaper(bg: bg)
+        ChatWallpaper(bg: [...bg, "x": wall[0], "y": wall[1], "w": wall[2], "h": wall[3]])
             .keyframes(y: slide.n > 0 ? [slide.y, 0] : [], duration: slide.d, curve: slide.c, restart: slide.n)
             .id("screen.wallpaper")
     }
@@ -487,12 +530,17 @@ ZStack(alignment: .topLeading) {
         .layoutDirection(.leftToRight)
         .accessibility(role: "none")
         .hitThrough()
-    for name in slice(slots.history, 0, 64) key name { Member(name: name) }
-    Slot(name: "screen:chrome")
-    for name in slice(slots.monoforum, 0, 64) key name { Member(name: name) }
-    for name in slice(slots.input, 0, 64) key name { Member(name: name) }
-    for name in slice(slots.header, 0, 64) key name { Member(name: name) }
-    for name in slice(slots.overlay, 0, 64) key name { Member(name: name) }
+    ZStack(alignment: .topLeading) {
+        for m in slice(slots.history, 0, 64) key m.id { Member(m: m) }
+        Slot(name: "screen:chrome")
+        for m in slice(slots.monoforum, 0, 64) key m.id { Member(m: m) }
+        for m in slice(slots.input, 0, 64) key m.id { Member(m: m) }
+        for m in slice(slots.header, 0, 64) key m.id { Member(m: m) }
+        for m in slice(slots.overlay, 0, 64) key m.id { Member(m: m) }
+    }
+        .frame(width: max(0, s.w), height: max(0, s.h))
+        .layoutDirection(.leftToRight)
+        .hitThrough()
     ZStack {
         if count(dropCards) > 0 {
             DropZones {

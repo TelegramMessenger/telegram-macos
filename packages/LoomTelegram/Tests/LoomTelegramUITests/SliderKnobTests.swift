@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -15,11 +14,8 @@ final class SliderKnobTests: WindowTestCase {
 
     private func makeView(_ source: String) throws -> LoomView {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 240, height: 40))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
+        let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(x: 0, y: 0, width: 240, height: 40))
+        mountWindow(view, titled: true)
         view.updateNow()
         return view
     }
@@ -29,12 +25,6 @@ final class SliderKnobTests: WindowTestCase {
         view.runtime.root.forEachDescendant { if found == nil, $0.kind == .slider { found = $0 } }
         let e = try XCTUnwrap(found)
         return (e, try XCTUnwrap(e.renderObject as? BarLayer))
-    }
-
-    private func mouse(_ type: NSEvent.EventType, _ view: LoomView, _ e: Element, x: CGFloat, clicks: Int = 1) -> NSEvent {
-        let r = view.rect(of: e)
-        let p = view.convert(NSPoint(x: r.minX + x, y: r.midY), to: nil)
-        return NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
     }
 
     private func number(_ view: LoomView, _ name: String) -> Double { view.runtime.value(of: name)?.asDouble ?? -999 }
@@ -70,23 +60,23 @@ final class SliderKnobTests: WindowTestCase {
     func testPressDragReleaseAndDoubleClick() throws {
         let view = try makeView(Self.bipolar)
         let (e, _) = try slider(view)
-        view.mouseDown(with: mouse(.leftMouseDown, view, e, x: 8.5))
+        sendMouse(.leftMouseDown, view, e, x: 8.5)
         view.updateNow()
         XCTAssertEqual(number(view, "v"), -100, "a press moves the knob at once, mapped across the inset track")
         XCTAssertEqual(view.runtime.value(of: "phases"), .string("start,"))
-        view.mouseDragged(with: mouse(.leftMouseDragged, view, e, x: 158.5))
+        sendMouse(.leftMouseDragged, view, e, x: 158.5)
         view.updateNow()
         XCTAssertEqual(number(view, "v"), 50)
-        view.mouseDragged(with: mouse(.leftMouseDragged, view, e, x: 400))
+        sendMouse(.leftMouseDragged, view, e, x: 400)
         view.updateNow()
         XCTAssertEqual(number(view, "v"), 100, "clamped to max")
-        view.mouseUp(with: mouse(.leftMouseUp, view, e, x: 400))
+        sendMouse(.leftMouseUp, view, e, x: 400)
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "phases"), .string("start,end,"), "end comes after the release's change")
         XCTAssertEqual(number(view, "changes"), 4)
 
-        view.mouseDown(with: mouse(.leftMouseDown, view, e, x: 30, clicks: 2))
-        view.mouseUp(with: mouse(.leftMouseUp, view, e, x: 30, clicks: 2))
+        sendMouse(.leftMouseDown, view, e, x: 30, clicks: 2)
+        sendMouse(.leftMouseUp, view, e, x: 30, clicks: 2)
         view.updateNow()
         XCTAssertEqual(number(view, "v"), 0, "a double click returns to the origin")
         XCTAssertEqual(view.runtime.value(of: "phases"), .string("start,end,"), "a double click is no drag")

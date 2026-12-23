@@ -74,7 +74,7 @@ func rotatedRectPath(rect, angle) {
 }
 
 func fittedFontSize(label, width) {
-    let fits = first(filter(range(20), i => text.size(label, ["size": 30 - i, "weight": "medium"])[0] <= width))
+    let fits = find(range(20), i => text.size(label, ["size": 30 - i, "weight": "medium"])[0] <= width)
     return fits == nil ? 10 : 30 - fits
 }
 
@@ -145,13 +145,12 @@ func codeChip(code, area) {
     let above = area.height - bounds[1] + gap
     let y = below >= 6 ? below : (above + chipHeight() > area.height - 6 ? area.height - bounds[1] - bounds[3] / 2 - chipHeight() / 2 : above)
     let x = max(6, min(area.width - width - 6, bounds[0] + bounds[2] / 2 - width / 2))
-    return ["label": label, "labelWidth": labelWidth, "frame": [floor(x), area.height - floor(y) - chipHeight(), width, chipHeight()]]
+    return ["corners": corners, "bounds": bounds, "zone": codeArea(bounds),
+            "label": label, "labelWidth": labelWidth, "frame": [floor(x), area.height - floor(y) - chipHeight(), width, chipHeight()]]
 }
 
 func codes(value, area) =
-    value == nil || value.barcodes == nil ? [] : map(slice(value.barcodes, 0, 20), code => [
-        "corners": codeCorners(code, area), "bounds": codeBounds(codeCorners(code, area)), "chip": codeChip(code, area)
-    ])
+    value == nil || value.barcodes == nil ? [] : map(slice(value.barcodes, 0, 20), code => codeChip(code, area))
 
 func near(i) = hover == "near-\(i)" || hover == "area-\(i)" || hover == "chip-\(i)" || hover == "chipzone-\(i)"
 func highlighted(i) = hover == "area-\(i)" || hover == "chip-\(i)"
@@ -274,11 +273,11 @@ ZStack(alignment: .topLeading) {
 
     if interactive() {
         for part, i in parts key i {
-            let zone = codeArea(part.bounds)
+            let zone = part.zone
             Spacer().frame(width: zone[2] + 64, height: zone[3] + 64).offset(x: zone[0] - 32, y: zone[1] - 32)
                 .onHover { hover = hovering ? "near-\(i)" : nil }.id("codeNear-\(i)")
             if near(i) {
-                let chip = part.chip.frame
+                let chip = part.frame
                 Spacer().frame(width: chip[2] + 16, height: chip[3] + 16).offset(x: chip[0] - 8, y: chip[1] - 8)
                     .onHover { hover = hovering ? "chipzone-\(i)" : nil }.id("chipNear-\(i)")
             }
@@ -286,7 +285,7 @@ ZStack(alignment: .topLeading) {
     }
 
     for part, i in parts key i {
-        let zone = codeArea(part.bounds)
+        let zone = part.zone
         LiveTextCodeOutline(path: framed(codeOutline(part.corners, part.bounds), area))
             .frame(width: area.width, height: area.height)
             .opacity(highlighted(i) ? 1 : 0)
@@ -303,9 +302,8 @@ ZStack(alignment: .topLeading) {
             .id("codeArea-\(i)")
     }
 
-    for part, i in parts key i {
+    for chip, i in parts key i {
         if interactive() && near(i) {
-            let chip = part.chip
             LiveTextCodeChip(text: chip.label, textWidth: chip.labelWidth)
                 .frame(width: chip.frame[2], height: chip.frame[3])
                 .keyframes(scale: map(range(31), k => 0.9 + 0.1 * (1 - overdampedRemaining(k * 0.5 / 30))), duration: 0.5, curve: "linear")

@@ -1,3 +1,4 @@
+import AlbumGeometry
 import Foundation
 import ImageDecodeIsolated
 import PlatformServices
@@ -114,11 +115,24 @@ public final class Attachments {
         return ready
     }
 
-    public static func messages(_ attachments: [Attachment], caption: String, reply: MessageId?) -> [EnqueueMessage] {
-        attachments.enumerated().map { index, made in
-            let subject = index == 0 ? reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) } : nil
-            return .message(text: index == 0 ? caption : "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: made.media), threadId: nil, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil,
-                            correlationId: nil, bubbleUpEmojiOrStickersets: [])
+    private static func batches(_ attachments: [Attachment]) -> [Range<Int>] {
+        ChatAlbumGrid.batches(attachments) { $0.photo != nil && $1.photo != nil }
+    }
+
+    public static func exceedsSlowMode(_ attachments: [Attachment], forwards: Int) -> Bool { batches(attachments).count + forwards > 1 }
+
+    public static func messages(_ attachments: [Attachment], caption: String, entities: [MessageTextEntity] = [], reply: MessageId?) -> [EnqueueMessage] {
+        let subject = reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) }
+        var messages: [EnqueueMessage] = []
+        messages.reserveCapacity(attachments.count)
+        for batch in batches(attachments) {
+            let group = batch.count > 1 ? Int64.random(in: 1 ... .max) : nil
+            for index in batch {
+                let attributes: [MessageAttribute] = index == 0 && !entities.isEmpty ? [TextEntitiesMessageAttribute(entities: entities)] : []
+                messages.append(.message(text: index == 0 ? caption : "", attributes: attributes, inlineStickers: [:], mediaReference: .standalone(media: attachments[index].media), threadId: nil,
+                                         replyToMessageId: batch.lowerBound == 0 ? subject : nil, replyToStoryId: nil, localGroupingKey: group, correlationId: nil, bubbleUpEmojiOrStickersets: []))
+            }
         }
+        return messages
     }
 }

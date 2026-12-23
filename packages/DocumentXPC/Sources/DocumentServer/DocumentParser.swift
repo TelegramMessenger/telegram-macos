@@ -10,57 +10,21 @@ import BoundedMemory
 enum DocumentParser {
     private static let recognitionQueue = DispatchQueue(label: "org.telegram.Document.qr", qos: .userInitiated, autoreleaseFrequency: .workItem)
 
-    static func renderReceivedPDFSurface(data: Data, reusing: IOSurface? = nil, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
+    static func renderReceivedPDFSurface(data: Data, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
         guard let (metadata, image) = renderReceivedPDFPreviewImage(data: data) else { rejected(); return nil }
-        var nativeRejected = false
-        if let result = DocumentReceivedPDFWire.encodeSurface(metadata: metadata, image: image, reusing: reusing, rejected: { nativeRejected = true }) { return result }
-        guard nativeRejected else { return nil }
-        guard let parts = receivedPDFPreviewParts(metadata: metadata, image: image) else { rejected(); return nil }
-        return DocumentReceivedPDFWire.encodeSurface(metadata: parts.metadata, pixels: parts.pixels, reusing: reusing)
+        return receivedPDFSurface(metadata: metadata, image: image, rejected: rejected)
     }
 
-    static func renderReceivedPDFPreviewParts(data: Data) -> (metadata: Data, pixels: NSData)? {
-        guard let (metadata, image) = renderReceivedPDFPreviewImage(data: data) else { return nil }
-        return receivedPDFPreviewParts(metadata: metadata, image: image)
-    }
-
-    static func receivedPDFPreviewParts(metadata: DocumentPDFMetadata, image: CGImage) -> (metadata: Data, pixels: NSData)? {
-        guard let parts = receivedPDFPreviewPixels(metadata: metadata, image: image), let pixels = document_xpc_data_from_immutable(parts.pixels) else { return nil }
-        return (parts.metadata, pixels as NSData)
-    }
-
-    static func renderReceivedPDFMappedPreviewParts(data: Data, rejected: () -> Void = {}) -> (metadata: Data, pixels: NSData)? {
-        guard let (metadata, image) = renderReceivedPDFPreviewImage(data: data), let parts = receivedPDFPreviewPixels(metadata: metadata, image: image) else { rejected(); return nil }
-        guard let pixels = DocumentMappedData(snapshot: parts.pixels), let metadata = DocumentReceivedPDFWire.mappedMetadata(parts.metadata, pixels: pixels) else { return nil }
-        return (metadata, pixels.data)
-    }
-
-    static func renderReceivedPDFBufferedPreviewParts(data: Data, buffer: IOSurface?, rejected: () -> Void = {}) -> (metadata: Data, pixels: NSData?)? {
-        guard let (metadata, image) = renderReceivedPDFPreviewImage(data: data), let parts = receivedPDFPreviewPixels(metadata: metadata, image: image) else { rejected(); return nil }
-        if let buffer, DocumentReceivedPDFWire.validBuffer(buffer), let metadata = DocumentReceivedPDFWire.bufferMetadata(parts.metadata, pixelCount: parts.pixels.length, capacity: buffer.allocationSize),
-           BMSurfaceWrite(buffer as IOSurfaceRef, 0, parts.pixels as CFData, 0, parts.pixels.length) {
-            return (metadata, nil)
-        }
-        guard let pixels = DocumentMappedData(snapshot: parts.pixels), let metadata = DocumentReceivedPDFWire.mappedMetadata(parts.metadata, pixels: pixels) else { return nil }
-        return (metadata, pixels.data)
-    }
-
-    private static func receivedPDFPreviewPixels(metadata: DocumentPDFMetadata, image: CGImage) -> (metadata: Data, pixels: NSData)? {
-        if let parts = DocumentReceivedPDFWire.encodeParts(metadata: metadata, image: image) {
-            return parts
-        }
+    static func receivedPDFSurface(metadata: DocumentPDFMetadata, image: CGImage, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
+        var needsConversion = false
+        if let result = DocumentReceivedPDFWire.encodeSurface(metadata: metadata, image: image, rejected: { needsConversion = true }) { return result }
+        guard needsConversion else { return nil }
         guard metadata.isValid, metadata.renderedSize == CGSize(width: image.width, height: image.height),
               DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4),
-              let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+              let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { rejected(); return nil }
         copyNaturalRaster(image, to: context)
-        guard let converted = context.makeImage() else { return nil }
-        return DocumentReceivedPDFWire.encodeParts(metadata: metadata, image: converted)
-    }
-
-    static func renderReceivedPDFPreviewReply(data: Data) -> Data? {
-        guard let (metadata, image) = renderReceivedPDFPreviewImage(data: data) else { return nil }
-        if let reply = DocumentReceivedPDFWire.encode(metadata: metadata, image: image) { return reply }
-        return DocumentNaturalWire.encode(metadata: metadata, image: image)
+        guard let converted = context.makeImage() else { rejected(); return nil }
+        return DocumentReceivedPDFWire.encodeSurface(metadata: metadata, image: converted, rejected: rejected)
     }
 
     static func renderReceivedPDFPreviewImage(data: Data) -> (DocumentPDFMetadata, CGImage)? {
@@ -76,25 +40,19 @@ enum DocumentParser {
     }
 
     static func renderNaturalReply(data: Data, page: Int, includeText: Bool) -> Data? {
-        var failure = "natural render"
-        guard let (metadata, image) = renderPDFNaturalImage(data: data, page: page, includeText: includeText, rejected: { failure = $0 }) else { return DocumentNaturalWire.failure(failure) }
-        return naturalReply(metadata: metadata, image: image)
+        renderPDFNaturalImage(data: data, page: page, includeText: includeText).flatMap(DocumentNaturalWire.encode)
     }
 
     static func renderBoundedReply(_ input: DocumentFaviconInput) -> Data? {
         guard input.isValid, input.size.width >= 1, input.size.height >= 1, input.size.width <= DocumentFilePreview.maximumImageSide, input.size.height <= DocumentFilePreview.maximumImageSide,
               let (metadata, image) = renderPDFNaturalImage(data: input.data, page: 0, includeText: false, bounds: input.size, scale: input.scale) else { return nil }
-        return naturalReply(metadata: metadata, image: image)
+        return DocumentNaturalWire.encode(metadata: metadata, image: image)
     }
 
-    private static func naturalReply(metadata: DocumentPDFMetadata, image: CGImage) -> Data? {
-        DocumentNaturalWire.encode(metadata: metadata, image: image) ?? DocumentNaturalWire.failure("pixel context")
-    }
-
-    static func renderFavicon(_ input: DocumentFaviconInput, imageSize: CGSize? = nil) -> DocumentImagePreview? {
+    static func renderFavicon(_ input: DocumentFaviconInput, imageSize: CGSize? = nil, bitmapOnly: Bool = false) -> DocumentImagePreview? {
         guard input.isValid else { return nil }
         var source: NSImage?
-        if let image = NSImage(data: input.data) {
+        if let image = NSImage(data: input.data), !bitmapOnly || image.representations.first is NSBitmapImageRep {
             source = image
         } else if input.allowSVG {
             source = renderFaviconSVG(input)
@@ -199,25 +157,6 @@ enum DocumentParser {
         }
     }
 
-    static func renderPDF(data: Data, page: Int, width: Int, height: Int, surface: IOSurface?, includeText: Bool = true) -> DocumentPDFMetadata? {
-        guard let surface, surface.width == width, surface.height == height else { return nil }
-        return renderPDF(data: data, page: page, width: width, height: height, context: DocumentLimits.context(surface), includeText: includeText)
-    }
-
-    static func renderPDF(data: Data, page: Int, width: Int, height: Int, context: CGContext?, includeText: Bool = true) -> DocumentPDFMetadata? {
-        guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, page >= 0, width > 0, height > 0, width <= 8192, height <= 8192, let document = PDFDocument(data: data), document.pageCount <= 100000, let page = document.page(at: page) else { return nil }
-        let bounds = page.bounds(for: .mediaBox)
-        let text = includeText ? page.string ?? "" : ""
-        guard let context, context.width == width, context.height == height else { return nil }
-        let thumbnail = page.thumbnail(of: CGSize(width: width, height: height), for: .mediaBox)
-        guard let image = thumbnail.cgImage(forProposedRect: nil, context: nil, hints: nil), image.width <= width, image.height <= height else { return nil }
-        let metadata = DocumentPDFMetadata(text: text, pageCount: document.pageCount, pageSize: bounds.size, renderedSize: CGSize(width: image.width, height: image.height))
-        guard metadata.isValid else { return nil }
-        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
-        context.draw(image, in: CGRect(x: 0, y: height - image.height, width: image.width, height: image.height))
-        return metadata
-    }
-
     static func importText(data: Data, format: DocumentTextFormat) -> DocumentAttributedText? {
         guard !data.isEmpty, data.count <= DocumentLimits.maximumRichTextBytes else { return nil }
         let sanitized = format.isSanitized
@@ -320,23 +259,9 @@ enum DocumentParser {
         case unavailable
     }
 
-    private static func cancellationHandler(_ register: (([() -> Void]) -> Void)?) -> ([VNRequest]) -> Void {
-        { requests in register?(requests.map { request in { if #available(macOS 10.15, *) { request.cancel() } } }) }
-    }
-
     @available(macOS 10.15, *)
-    static func recognitionReply(pixels: NSData, offset: Int, width: Int, height: Int, bytesPerRow: Int, bgra: Bool, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) -> Data? {
-        guard DocumentRecognitionPixels.valid(pixels, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow) else { return Data() }
-        let storage = pixels.copy() as! NSData
-        return recognitionReply(preferred: {
-            guard let image = DocumentSurfaceImage.make(pixels: storage, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow, bgra: bgra) else { throw RecognitionFailure.unavailable }
-            return try recognize(makeHandler: { VNImageRequestHandler(cgImage: image) }, mode: mode, progress: progress, register: cancellationHandler(register), runtime: runtime)
-        }, fallback: {
-            guard let surface = DocumentLimits.makeSurface(width: width, height: height, clear: false, bgra: bgra) else { throw RecognitionFailure.unavailable }
-            guard DocumentReceivedPDFWire.initializePixels(source: storage, offset: offset, sourceRow: bytesPerRow, surface: surface, activeRow: width * 4) else { throw RecognitionFailure.unavailable }
-            guard let buffer = DocumentSurfaceImage.makePixelBuffer(surface) else { throw RecognitionFailure.unavailable }
-            return try recognize(makeHandler: { VNImageRequestHandler(cvPixelBuffer: buffer) }, mode: mode, progress: progress, register: cancellationHandler(register), runtime: runtime)
-        })
+    private static func cancellationHandler(_ register: (([() -> Void]) -> Void)?) -> ([VNRequest]) -> Void {
+        { requests in register?(requests.map { request in { request.cancel() } }) }
     }
 
     @available(macOS 10.15, *)
@@ -374,10 +299,7 @@ enum DocumentParser {
     @available(macOS 10.15, *)
     static func performRecognitionRequests(mode: DocumentRecognitionMode, text: VNRecognizeTextRequest, qr: VNDetectBarcodesRequest, performQR: (([VNRequest]) throws -> Void)? = nil, perform: ([VNRequest]) throws -> Void) throws {
         if mode == .textAndQR, let performQR, !Thread.isMainThread {
-            let work = DispatchWorkItem {
-                DocumentCrashMarker.prepareThread()
-                try? performQR([qr])
-            }
+            let work = DispatchWorkItem(block: BoardCrashMarker.carrying { try? performQR([qr]) })
             recognitionQueue.async(execute: work)
             defer { work.wait() }
             try perform([text])

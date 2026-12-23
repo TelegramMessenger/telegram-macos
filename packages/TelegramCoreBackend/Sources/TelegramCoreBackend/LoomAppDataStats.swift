@@ -360,7 +360,7 @@ extension LoomAppDataAccountBackend {
                         updatePeersCustom(transaction: transaction, peers: unseen, update: { _, updated in updated })
                     }.startStandalone()
                 }
-                return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "privateShares": .int(max(0, totalShares - Int(forwards.count))),
+                return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "privateShares": .int(Self.privateShares(total: totalShares, publicShares: Int(forwards.count))),
                     "loadingMore": .bool(forwards.isLoadingMore), "canLoadMore": .bool(forwards.canLoadMore),
                     "charts": .list(chartRows), "forwards": .list(rows),
                 ]), native: peers)
@@ -368,6 +368,8 @@ extension LoomAppDataAccountBackend {
             return signal |> afterDisposed { withExtendedLifetime((keep, charts)) {} }
         }
     }
+    static func privateShares(total: Int, publicShares: Int) -> Int { max(0, total - publicShares) }
+
     private static func postGraph(_ graph: StatsGraph, x: Int64, load: @escaping LoomAppDataChartStore.Load) -> Signal<StatsGraph??, NoError> {
         if case .Empty = graph { return .single(nil) }
         guard case .OnDemand = graph else { return .single(.some(graph)) }

@@ -1,6 +1,6 @@
-import InputDataUI; import Foundation; import LoomAppKit
+import InputDataUI; import Foundation
 import ChatCore
-import LoomUI; import PlatformServices
+import LoomCore; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
@@ -60,7 +60,7 @@ public enum ChatInputSendModel {
 
     static func presentSendMenu(_ menu: ChatSendMenuFacts, chatInteraction: ChatInteraction, event: PlatformInputEvent, anchor: PlatformHost) {
         var options = LoomMenuHost.Options(bottomAnchor: true)
-        options.topWindow = menu.topWindow as? Window
+        options.topWindow = menu.topWindow
         LoomMenuHost.show("chat.input.send.menu", bundle: ChatInputPanelBundle.bundle, data: menu.facts, event: event, for: anchor, account: chatInteraction.interactionContext, options: options) { [actions = menu.actions] id in
             if !ChatDictationShortcut.pick(id) { actions[id]?() }
         }

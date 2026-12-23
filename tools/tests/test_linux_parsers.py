@@ -41,6 +41,29 @@ class ClosureTests(unittest.TestCase):
         ]}
         self.assertEqual(tool.closure(manifest, "CoreTests", "linux"), (["Core", "CoreTests", "Plugin", "Tool"], [], []))
 
+    def test_webp_manifest_keeps_only_c_sources_except_utils(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for path in ["src/dec/vp8.c", "src/utils/utils.c", "src/utils/other.c", "src/demux/demux.c",
+                         "src/demux/Makefile.in", "sharpyuv/color.c", "sharpyuv/libsharpyuv.rc"]:
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).touch()
+            text = tool.webp_manifest(root)
+            self.assertIn('library("webp", ["src/dec/vp8.c", "src/utils/other.c"])', text)
+            self.assertIn('library("webpdemux", ["src/demux/demux.c"])', text)
+            self.assertIn('library("sharpyuv", ["sharpyuv/color.c"])', text)
+
+    def test_windows_webp_libraries_accept_both_archive_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "libwebp.a").write_bytes(b"webp")
+            (root / "libsharpyuv.a").write_bytes(b"sharp")
+            (root / "webpdemux.lib").write_bytes(b"demux")
+            tool.windows_webp_libraries(root)
+            self.assertEqual((root / "webp.lib").read_bytes(), b"webp")
+            self.assertEqual((root / "sharpyuv.lib").read_bytes(), b"sharp")
+            self.assertEqual((root / "webpdemux.lib").read_bytes(), b"demux")
+
     def test_manifest_keeps_the_original_text(self):
         text = tool.portable_manifest("let package = 1\n", ["A"], [], ["Loom"])
         self.assertTrue(text.startswith("let package = 1\n"))

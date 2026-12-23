@@ -55,6 +55,15 @@ public extension MacPlatform {
 
     static var compressJPEG: ((CGImage, Int32) -> Data?)?
 
+    func tiffData(_ nativeImage: AnyObject) -> Data? {
+        guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.tiff" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, nativeImage as! CGImage, nil)
+        guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
+        return data as Data
+    }
+
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
         let image = nativeImage as! CGImage
@@ -62,6 +71,15 @@ public extension MacPlatform {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
+        guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
+        return data as Data
+    }
+
+    func pngData(_ nativeImage: AnyObject) -> Data? {
+        guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, nativeImage as! CGImage, nil)
         guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
         return data as Data
     }
@@ -81,10 +99,44 @@ public extension PlatformImage {
 
     var cgImage: CGImage? {
         if let native = storage as? MacImage { return native.image }
-        guard let pixels, pixels.premultipliedRGBA.count == width * height * 4, let space = pixels.colorSpace.cgColorSpace, space.model == .rgb,
-              let provider = CGDataProvider(data: pixels.premultipliedRGBA as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider,
+        guard let pixels, let space = pixels.colorSpace.cgColorSpace, space.model == .rgb else { return nil }
+        return Self.makeImage(width, height, pixels.premultipliedRGBA, space, .premultipliedLast)
+    }
+
+    static func straightRGBA(width: Int, height: Int, bytes: Data) -> CGImage? {
+        makeImage(width, height, bytes, CGColorSpaceCreateDeviceRGB(), .last)
+    }
+
+    private static func makeImage(_ width: Int, _ height: Int, _ bytes: Data, _ space: CGColorSpace, _ alpha: CGImageAlphaInfo) -> CGImage? {
+        let row = width.multipliedReportingOverflow(by: 4), count = row.partialValue.multipliedReportingOverflow(by: height)
+        guard width > 0, height > 0, !row.overflow, !count.overflow, count.partialValue == bytes.count,
+              let provider = CGDataProvider(data: bytes as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row.partialValue, space: space,
+                       bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue), provider: provider,
                        decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+}
+
+extension NSImage: @retroactive PlatformBitmapSnapshotSource {
+    public var frozenBitmap: PlatformBitmapSnapshot? {
+        guard size.width > 0, size.height > 0,
+              let bitmap = cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return PlatformBitmapSnapshot(image: PlatformImage(bitmap, scale: CGFloat(bitmap.width) / size.width),
+                                      size: size, bytesPerRow: bitmap.bytesPerRow)
+    }
+}
+
+public extension PlatformBitmapSnapshot {
+    func install(in host: CALayer) {
+        Platform.current.compositor.batch(animated: false) {
+            host.sublayers?.forEach { $0.removeFromSuperlayer() }
+            let tile = CALayer()
+            tile.anchorPoint = .zero
+            tile.contentsGravity = .topLeft
+            tile.frame = CGRect(origin: .zero, size: size)
+            tile.contentsScale = image.scale
+            tile.contents = image.cgImage
+            host.addSublayer(tile)
+        }
     }
 }

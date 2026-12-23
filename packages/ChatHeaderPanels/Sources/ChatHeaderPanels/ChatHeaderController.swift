@@ -212,7 +212,6 @@ public struct ChatHeaderState : Equatable {
         return botAd?.height ?? (botManager != nil ? ChatHeaderPanelHeights.current.size("manager") : 0)
     }
 
-    public var toleranceHeight: CGFloat { 0 }
     
     public func measure(_ width: CGFloat) {
         self.botAd?.measure(width)

@@ -1,16 +1,6 @@
 import AppKit
 import PlatformServices
 
-public enum PlatformTextAttributes {
-    public static var link: NSAttributedString.Key { .link }
-
-    public static func foreground(in text: NSAttributedString, at index: Int) -> PlatformColor? {
-        guard index >= 0, index < text.length,
-              let color = text.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor else { return nil }
-        return PlatformColor(color)
-    }
-}
-
 public extension PlatformColor {
     init(_ color: NSColor) { self.init((color.usingColorSpace(.sRGB) ?? color).cgColor) }
     var nsColor: NSColor { NSColor(cgColor: cgColor) ?? .clear }
@@ -40,6 +30,16 @@ extension PlatformSystemColor {
         case .green: return .systemGreen
         case .teal: return .systemTeal
         case .blue: return .systemBlue
+        case .gray: return .systemGray
+        case .label: return .labelColor
+        case .secondaryLabel: return .secondaryLabelColor
+        case .placeholder: return .placeholderTextColor
+        case .link: return .linkColor
+        case .textBackground: return .textBackgroundColor
+        case .selection: return .selectedTextBackgroundColor
+        case .inactiveSelection:
+            guard #available(macOS 10.14, *) else { return .secondarySelectedControlColor }
+            return .unemphasizedSelectedTextBackgroundColor
         }
     }
 }

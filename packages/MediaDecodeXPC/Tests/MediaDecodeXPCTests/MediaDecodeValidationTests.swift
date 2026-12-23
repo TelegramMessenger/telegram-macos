@@ -1,19 +1,12 @@
 import XCTest
 import CoreMedia
-import AVFoundation
 @testable import MediaDecodeXPC
 @testable import MediaDecodeServer
 
 final class MediaDecodeValidationTests: XCTestCase {
-    private func metadataItem(_ id: AVMetadataIdentifier, _ text: String) -> AVMetadataItem {
-        let value = AVMutableMetadataItem()
-        value.identifier = id; value.value = text as NSString
-        return value
-    }
-
     private func sampleMetadata() throws -> MediaDecodeMetadata {
         let values: [Double] = [2, 2, 0, 640, 360, 30, 0]
-        return try XCTUnwrap(MediaDecodeMetadata(wire: MediaDecodeWire.encode(values.map { Int64(bitPattern: $0.bitPattern) } + [1, 1]), title: "Song", performer: "Artist"))
+        return try XCTUnwrap(MediaDecodeMetadata(values: values.map(MediaDecodeWire.word) + [1, 1]))
     }
 
     func testInfoFrameRateAudioBootstrapAndMalformedRejection() {
@@ -25,7 +18,7 @@ final class MediaDecodeValidationTests: XCTestCase {
             XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(base + [Int64(bitPattern: rate.bitPattern)])))
         }
 
-        let audioInfo = MediaDecodeInfo(wire: audioInfoWire(bootstrapBytes: 32768))
+        let audioInfo = MediaDecodeInfo(wire: MediaDecodeWire.encode(infoWords(audio: true)))
         XCTAssertEqual(audioInfo?.frameRate, 0)
         XCTAssertEqual(audioInfo?.sampleRate, 44100)
         XCTAssertEqual(audioInfo?.channels, 2)
@@ -96,7 +89,7 @@ final class MediaDecodeValidationTests: XCTestCase {
         }
     }
 
-    func testMetadataCacheValidationAndTagPrecedence() throws {
+    func testMetadataCacheAndValidation() throws {
         try withTempDirectory { folder in
             let cache = MediaDecodeMetadataCache(maximumCount: 2)
             let paths = (0 ..< 3).map { folder.appendingPathComponent("\($0).mp4").path }
@@ -115,18 +108,9 @@ final class MediaDecodeValidationTests: XCTestCase {
         for index in 0 ..< 7 {
             var values = valid
             values[index] = .infinity
-            XCTAssertNil(MediaDecodeMetadata(wire: MediaDecodeWire.encode(values.map { Int64(bitPattern: $0.bitPattern) } + [1, 1]), title: nil, performer: nil))
+            XCTAssertNil(MediaDecodeMetadata(values: values.map(MediaDecodeWire.word) + [1, 1]))
         }
-        XCTAssertNil(MediaDecodeMetadata(wire: MediaDecodeWire.encode(valid.map { Int64(bitPattern: $0.bitPattern) } + [1, 1]), title: String(repeating: "x", count: 4097), performer: nil))
         XCTAssertEqual(try sampleMetadata().duration, 2)
-
-        let basic = MediaDecodeMetadataProbe.tags([[metadataItem(.iTunesMetadataAlbumArtist, "Album"), metadataItem(.iTunesMetadataArtist, "Artist"), metadataItem(.iTunesMetadataSongName, "Title")]])
-        XCTAssertEqual(basic.0, "Title"); XCTAssertEqual(basic.1, "Artist")
-        let fallback = MediaDecodeMetadataProbe.tags([[metadataItem(.iTunesMetadataArtist, ""), metadataItem(.iTunesMetadataAlbumArtist, "Album")]])
-        XCTAssertEqual(fallback.0, ""); XCTAssertEqual(fallback.1, "Album")
-        XCTAssertEqual(MediaDecodeMetadataProbe.tags([]).0, ""); XCTAssertEqual(MediaDecodeMetadataProbe.tags([]).1, "")
-        let id3 = MediaDecodeMetadataProbe.tags([[metadataItem(.iTunesMetadataArtist, "First"), metadataItem(.id3MetadataLeadPerformer, "Lead"), metadataItem(.commonIdentifierTitle, "Title")], [metadataItem(.commonIdentifierTitle, "Later")]])
-        XCTAssertEqual(id3.0, "Title"); XCTAssertEqual(id3.1, "Lead")
     }
 
     func testTimingProbeRejectsUnreadableDescriptor() {
@@ -137,7 +121,7 @@ final class MediaDecodeValidationTests: XCTestCase {
         for codec in ["h264", "hevc"] {
             let file = try FileHandle(forReadingFrom: fixtureURL("tools/tests/video-playback/fixtures/\(codec).mp4"))
             defer { file.closeFile() }
-            let timing = try XCTUnwrap(MediaDecodeTimingProbe.read(file: file, fragment: false).flatMap(MediaDecodeTiming.init(wire:)))
+            let timing = try XCTUnwrap(MediaDecodeTimingProbe.read(file: file, fragment: false).flatMap(MediaDecodeTiming.init(values:)))
             XCTAssertEqual(timing.videoCodecName, codec)
             XCTAssertEqual(timing.video?.start ?? -1, 0, accuracy: 0.000001)
             XCTAssertEqual(timing.video?.duration ?? -1, 3, accuracy: 0.000001)

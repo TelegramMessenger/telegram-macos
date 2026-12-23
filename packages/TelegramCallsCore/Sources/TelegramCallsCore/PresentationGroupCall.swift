@@ -1,4 +1,3 @@
-import Metal
 import Postbox
 import TelegramCore
 import InAppSettings
@@ -871,7 +870,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     private var genericCallContext: OngoingGroupCallContext?
     private var incomingAudioHandler: CallIncomingAudioHandler?
     private var streamPlayer: GroupCallStreamPlayer?
-    private let supportsMetalVideo = MTLCreateSystemDefaultDevice() != nil
+    private let supportsMetalVideo = CallsCoreHooks.shared.isMetalSupported()
     private let isLiveStream: Bool
     private var currentConnectionMode: OngoingGroupCallContext.ConnectionMode = .none
     private var screencastCallContext: OngoingGroupCallContext?

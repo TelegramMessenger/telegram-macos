@@ -1,9 +1,9 @@
-import LoomAppKit; import PlatformServices
+import PlatformServices
 import FoundationUtils; import Colors
 import TelegramContext
 import TelegramTheme
 import InputDataUI
-import InputTextView
+import Foundation; import InputTextView
 import Localization
 import LoomCore
 import LoomUI
@@ -170,8 +170,7 @@ public final class ChatInputPartScreen {
     public func updateNow() { embedded?.view.updateNow() }
 }
 
-typealias ChatInputPressTransform = CATransform3D
-typealias ChatInputGlassPress = (ChatInputPressTransform?, LoomGlassPressMotion) -> Void
+typealias ChatInputGlassPress = (GlassTransform?, LoomGlassPressMotion) -> Void
 
 var composerNow: Value { .double(PlatformClock.now) }
 
@@ -394,7 +393,7 @@ public final class ChatInputDocumentHost {
             let target = physical(field.inputFrame("frame").offsetBy(dx: 0, dy: overhang))
             if fieldView.frame != target {
                 if fieldView.frame == .zero || !transition.isAnimated { fieldView.frame = target } else { transition.updateFrame(view: fieldView, frame: target) }
-                fieldView.layer?.dropStaleMoves()
+                fieldView.dropStaleMoves()
             }
         }
         sync(transition: transition)
@@ -563,7 +562,7 @@ public final class ChatInputDocumentHost {
         flush()
     }
 
-    private func pressGlass(from element: Element, transform: CATransform3D?, motion: LoomGlassPressMotion) -> Bool {
+    private func pressGlass(from element: Element, transform: GlassTransform?, motion: LoomGlassPressMotion) -> Bool {
         guard let rootGlass else { return false }
         var current: Element? = element
         while let e = current {
@@ -579,7 +578,7 @@ public final class ChatInputDocumentHost {
         return false
     }
 
-    public func pressContent(roles: Set<String>, transform: CATransform3D?, motion: LoomGlassPressMotion) {
+    public func pressContent(roles: Set<String>, transform: GlassTransform?, motion: LoomGlassPressMotion) {
         for part in registered where part.role.map(roles.contains) == true {
             screen.view.pressGlass(id: part.prefix + "icon", transform: transform, motion: motion)
         }

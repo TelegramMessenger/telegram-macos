@@ -47,7 +47,7 @@ let package = Package(
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"),
             ],
             path: "Sources/ChatMessageContent",
             exclude: ["Loom"],

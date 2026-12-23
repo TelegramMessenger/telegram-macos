@@ -351,11 +351,21 @@ class TgdocsPipeTests(unittest.TestCase):
 
 
 class TgdocsMcpServerTests(unittest.TestCase):
-    def session(self, *messages):
+    def session(self, *messages, env=None):
         config = json.loads((ROOT / ".mcp.json").read_text())["mcpServers"]["tgdocs"]
         data = "".join(json.dumps(message) + "\n" for message in messages).encode()
-        result = subprocess.run([config["command"]] + config["args"], input=data, stdout=subprocess.PIPE, cwd=str(ROOT / "packages"), timeout=120)
+        result = subprocess.run([config["command"]] + config["args"], input=data, stdout=subprocess.PIPE, cwd=str(ROOT / "packages"), env=env, timeout=120)
         return {reply.get("id"): reply for reply in map(json.loads, result.stdout.decode().splitlines())}
+
+    def test_config_skips_a_python3_that_cannot_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, script in (("python3", "exit 49"), ("python", 'exec "%s" "$@"' % Path(sys.executable).as_posix())):
+                launcher = Path(folder, name)
+                launcher.write_bytes(("#!/bin/sh\n" + script + "\n").encode("utf-8"))
+                launcher.chmod(0o755)
+            env = dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"])
+            replies = self.session({"jsonrpc": "2.0", "id": 1, "method": "ping"}, env=env)
+        self.assertEqual(replies, {1: {"jsonrpc": "2.0", "id": 1, "result": {}}})
 
     def test_ping_requires_object_params_when_present(self):
         ping = {"jsonrpc": "2.0", "method": "ping"}
@@ -655,6 +665,21 @@ class TgdocsCommandTests(unittest.TestCase):
                     self.assertEqual(lines[0], path + ":1  (module Two; tgdocs module Two)")
                     self.assertIn("1> struct Example {}", lines[1])
 
+    def test_where_names_the_module_of_a_linked_package(self) -> None:
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as checkout:
+            Path(checkout, "Example.swift").write_text("struct Example {}\n", encoding="utf-8")
+            Path(root, "packages").mkdir()
+            try:
+                Path(root, "packages/Loom").symlink_to(checkout, target_is_directory=True)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(str(error))
+            data = {"modules": {"Loom": {"path": "packages/Loom"}}}
+            for path in ("packages/Loom/Example.swift", os.path.join("packages", "Loom", "Example.swift"), str(Path(root, "packages/Loom/Example.swift"))):
+                with self.subTest(path=path):
+                    lines = tgdocs_where.where(root, path, data)["sections"][0]["lines"]
+                    self.assertEqual(lines, [path + "  (module Loom; tgdocs module Loom)"])
+
     def test_where_keeps_unicode_paths_for_module_and_accessor_lookups(self):
         import tgdocs_where
         with tempfile.TemporaryDirectory() as root:
@@ -903,8 +928,9 @@ class TgdocsCommandTests(unittest.TestCase):
     def test_module_card_fields(self):
         card = self.run_json("module", "PeerInfoUI")
         self.assertIn("profile.groupsincommon", [screen["id"] for screen in card["screens"]])
-        self.assertIn("groupsInCommon", [library["name"] for library in card["libraries"]])
         self.assertTrue(card["tests"])
+        card = self.run_json("module", "TelegramMedia")
+        self.assertIn("videoTrim", [library["name"] for library in card["libraries"]])
         card = self.run_json("module", "FeatureScreensUI")
         self.assertTrue(any(hook["name"] == "BoostHooks" and hook["installed_at"] for hook in card["hooks"]))
 

@@ -68,28 +68,6 @@ public enum SettingsAgentWallpaper: Equatable {
     case image(Data, blur: Bool)
 }
 
-public struct SettingsAgentNewTheme: Equatable {
-    public let name: String
-    public let base: String?
-    public let dark: Bool?
-    public let accent: UInt32?
-    public let bubbles: [UInt32]
-    public let tint: SettingsAgentThemeTint
-    public let wallpaper: String
-    public let colors: [String: UInt32]
-
-    public init(name: String, base: String?, dark: Bool?, accent: UInt32?, bubbles: [UInt32], tint: SettingsAgentThemeTint, wallpaper: String, colors: [String: UInt32]) {
-        self.name = name
-        self.base = base
-        self.dark = dark
-        self.accent = accent
-        self.bubbles = bubbles
-        self.tint = tint
-        self.wallpaper = wallpaper
-        self.colors = colors
-    }
-}
-
 extension SettingsAgentAppearance {
     private static var locals: [(id: String, palette: ColorPalette)] {
         return [("classic", dayClassicPalette), ("day", whitePalette), ("night", nightAccentPalette), ("system", systemPalette), ("dictator", monochromePalette), ("dictator_dark", monochromeDarkPalette)]
@@ -232,11 +210,15 @@ extension SettingsAgentAppearance {
         }
     }
 
+    private static func paletteAccent(_ accent: UInt32, bubbles: [UInt32]) -> PaletteAccentColor {
+        PaletteAccentColor(PlatformColor(rgb: accent), bubbles.isEmpty ? nil : bubbles.map { PlatformColor(rgb: $0) })
+    }
+
     public static func applyCustomAccent<Context: AccountContextProtocol>(context: Context, accent: UInt32, bubbles: [UInt32]) -> Signal<String?, NoError> {
         guard theme.cloudTheme == nil || theme.cloudTheme?.settings != nil else {
             return .single("This theme has its own colors; pick a built-in theme first to change the accent") //TODOLANG
         }
-        let color = PaletteAccentColor(PlatformColor(rgb: accent), bubbles.isEmpty ? nil : bubbles.map { PlatformColor(rgb: $0) })
+        let color = paletteAccent(accent, bubbles: bubbles)
         return updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { $0.withUpdatedAccentColor(color) }) |> mapToSignal { _ in
             settled { $0.colors.accent.rgb == accent & 0xFFFFFF }
         } |> map { _ in nil }
@@ -376,12 +358,12 @@ extension SettingsAgentAppearance {
         guard !name.isEmpty else {
             return .single((nil, "name is required")) //TODOLANG
         }
-        let dark = base.isDark
-        let accentRGB = spec.accent.map { SettingsAgentThemeDesign.readableAccent($0, dark: dark) } ?? base.accent.rgb
-        let designed = SettingsAgentThemeDesign.designed(base: base, name: name, accent: spec.accent, bubbles: spec.bubbles, tint: spec.tint)
-        var body = designed.text
-        for (key, color) in spec.colors.sorted(by: { $0.key < $1.key }) {
-            body += "\(key) = " + String(format: "#%06x", color & 0xFFFFFF) + "\n"
+        let design = SettingsAgentThemeDesign(spec, baseAccent: base.accent.rgb, dark: base.isDark, classic: base.parent == .dayClassic, tinted: base.tinted)
+        let color = paletteAccent(design.accent, bubbles: design.bubbles)
+        let palette = base.withoutAccentColor().withAccentColor(color, disableTint: !design.usePaletteTint).withUpdatedName(name)
+        let body = design.text(palette.toString, colors: palette.namedColors) { value in
+            let rgb = value.sRGB
+            return (rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent)
         }
 
         let wallpaperStep: Signal<Wallpaper, NoError>
@@ -397,7 +379,7 @@ extension SettingsAgentAppearance {
         }
         switch choice {
         case "gradient":
-            let colors = SettingsAgentThemeDesign.wallpaper(accent: accentRGB, dark: dark, tint: spec.tint)
+            let colors = design.wallpaper
             let wallpaper = Wallpaper.gradient(nil, colors, nil)
             wallpaperStep = applyWallpaper(context: context, wallpaper: .colors(colors)) |> map { _ in wallpaper }
         case "none":

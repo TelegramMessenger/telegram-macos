@@ -110,8 +110,8 @@ public struct LoomMenuOptions {
         (objc_getAssociatedObject(view, &cursorAppearanceKey) as? Accessory)?.owner
     }
 
-    public static func topPanel(_ window: Window) -> LoomMenuPresenter.TopPanel? {
-        guard let view = window.contentView?.subviews.first else { return nil }
+    public static func topPanel(_ window: PlatformWindow) -> LoomMenuPresenter.TopPanel? {
+        guard let view = (window as? Window)?.contentView?.subviews.first else { return nil }
         let accessory = objc_getAssociatedObject(view, &cursorAppearanceKey) as? Accessory
         let cursor = accessory?.appear()
         var panel = LoomMenuPresenter.TopPanel(view: view, size: window.frame.size, extra: cursor == nil ? 0 : LoomMenuPresenter.topPanelOverlap, appear: cursor)
@@ -341,7 +341,7 @@ public extension LoomView {
             if let anchor = pending.options.anchor, anchor.hostWindow === window { return (event, anchor) }
             return (event, self)
         }
-        if let event = menuEvent ?? pressTapEvent { return (event, self) }
+        if let event = menuEvent ?? pressTapEvent?.appKitEvent { return (event, self) }
         if LoomSkinHost.token("menuAtPointer", screen: "ui.menu") == 1, let event = activationEvent, event.window === window { return (event, self) }
         if let current = Platform.current.input.currentEvent, current.hostWindow === window, current.kind == .mouseDown || current.kind == .rightMouseDown { return (current, self) }
         guard let element = activeElement else { return nil }
@@ -357,7 +357,7 @@ public extension LoomView {
     private var menuIsShown: Bool { shownLoomMenu?.isShown == true || LoomMenuPresenter.isShown }
 
     func showMenu(_ items: [ContextMenuItem], event: PlatformInputEvent? = nil, appearance: ColorPalette? = nil,
-                  topWindow: Window? = nil, sideWindow: Window? = nil, onClose: (() -> Void)? = nil) {
+                  topWindow: PlatformWindow? = nil, sideWindow: PlatformWindow? = nil, onClose: (() -> Void)? = nil) {
         guard !items.isEmpty, !menuIsShown, let presentation = event.map({ ($0, self as PlatformHost) }) ?? menuPresentation else { return }
         let menu = LoomMenuHost.menu(items, presentation: appearance)
         menu.options.topWindow = topWindow
@@ -399,10 +399,10 @@ public extension LoomView {
         }
         if let options {
             var panel = options.topPanel
-            if let view = panel?.view, let accessory = LoomMenuOptions.cursorAppearance(for: view) as? LoomMenuSizingAccessory,
+            if let view = panel?.view as? PlatformHost, let accessory = LoomMenuOptions.cursorAppearance(for: view) as? LoomMenuSizingAccessory,
                let width = accessory.panelWidth(for: measuredWidth()) {
                 panel?.size.width = width
-                view.setFrameSize(CGSize(width: width, height: view.frame.height))
+                panel?.view.frame.size.width = width
             }
             presenter.topPanel = panel
             presenter.bottomAnchor = options.bottomAnchor

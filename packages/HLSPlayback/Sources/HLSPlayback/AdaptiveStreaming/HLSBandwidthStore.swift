@@ -51,9 +51,11 @@ public final class HLSBandwidthStore {
     private final class ClassState {
         var estimator: HLSBandwidthEstimator?
         var lastSampleTime: Double?
-        var activeLoads = Set<Int>()
+        var activeLoads: [Int: Double] = [:]
         var busyStart: Double?
         var lastEnd: Double?
+        var latestStart: Double?
+        var latestCancellation: Double?
     }
 
     private let configuration: Configuration
@@ -137,7 +139,8 @@ public final class HLSBandwidthStore {
         self.nextLoadId += 1
         let state = self.state(networkClass)
         state.busyStart = min(state.busyStart ?? now, now)
-        state.activeLoads.insert(id)
+        state.latestStart = max(state.latestStart ?? now, now)
+        state.activeLoads[id] = now
         return HLSLinkLoadToken(id: id, networkClass: networkClass)
     }
 
@@ -160,17 +163,26 @@ public final class HLSBandwidthStore {
     }
 
     private func finishLoad(_ token: HLSLinkLoadToken, now: Double, isCancelled: Bool = false) -> Double {
-        guard let state = self.classes[token.networkClass], state.activeLoads.contains(token.id) else {
+        guard let state = self.classes[token.networkClass], state.activeLoads.removeValue(forKey: token.id) != nil else {
             return 0.0
         }
         let busyStart = state.busyStart ?? now
         let charged = max(0.0, now - max(busyStart, state.lastEnd ?? busyStart))
-        state.activeLoads.remove(token.id)
         if state.activeLoads.isEmpty {
             state.busyStart = nil
             state.lastEnd = nil
-        } else if !isCancelled {
-            state.lastEnd = max(state.lastEnd ?? now, now)
+            state.latestStart = nil
+            state.latestCancellation = nil
+        } else if isCancelled {
+            state.latestCancellation = max(state.latestCancellation ?? now, now)
+        } else {
+            let lastEnd = max(state.lastEnd ?? now, now)
+            state.lastEnd = lastEnd
+            if let latestStart = state.latestStart, latestStart > lastEnd,
+               lastEnd >= (state.latestCancellation ?? lastEnd),
+               let nextStart = state.activeLoads.values.min(), nextStart > lastEnd {
+                state.busyStart = nextStart
+            }
         }
         return charged
     }

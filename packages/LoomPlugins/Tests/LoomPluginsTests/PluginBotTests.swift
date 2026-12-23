@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomAssetServer
 import LoomAssetWire
 import LoomCore
@@ -44,17 +44,13 @@ final class PluginBotTests: XCTestCase {
     }
 
     private func session(grants: Set<String>, transport: LoomPluginBotTransport?) throws -> (LoomPluginRegistry, LoomView) {
-        _ = NSApplication.shared
-        let package = try LoomPluginPackage(files: files(bot: bot))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-bot-"))
-        try registry.install(registry.prepare(package), consent: grants)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-bot-", files: files(bot: bot), consent: grants)
         runtime.botTransport = transport
         let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first)
         let session = try runtime.open(item, context: .settings)
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         addTeardownBlock { _ = runtime; session.cancel() }
-        return (registry, view)
+        return (runtime.registry, view)
     }
 
     private func failureType(_ view: LoomView) -> String? {

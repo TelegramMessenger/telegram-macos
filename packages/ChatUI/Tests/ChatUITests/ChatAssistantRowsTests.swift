@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import TelegramMedia
 import XCTest
 import Postbox
@@ -68,7 +68,7 @@ extension ChatHistoryMediaModeTests {
     func testAssistantAudioSelectsTheDeliveredResourceWithSavedMessagesAsTheHost() throws {
         let shared = try sharedCardAccount()
         let context = MediaModeTestContext(account: shared.account, accountManager: shared.accountManager)
-        context.playbackWindow = Window(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        context.playbackWindow = UITestBootstrap.window()
         let assistant = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9_990_777_001))
         let mode = ChatMode.customChatContents(contents: AssistantContents(.aiAssistant(title: "Assistant", status: "")))
         for voice in [true, false] {

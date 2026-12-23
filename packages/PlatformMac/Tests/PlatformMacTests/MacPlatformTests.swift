@@ -1,4 +1,5 @@
 import AppKit
+import CoreServices
 import XCTest
 import LoomCompiler
 import LoomUI
@@ -6,6 +7,30 @@ import PlatformLoom
 @testable import PlatformMac
 
 final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
+    func testPreviewFontKeepsTheFamilyAndBothTraits() throws {
+        let original = try XCTUnwrap(NSFont(name: "Helvetica", size: 18))
+        let bold = NSFontManager.shared.convert(original, toHaveTrait: .boldFontMask)
+        let font = MacPlatform().fonts.nativeFont(named: original.fontName, size: 18, bold: true, italic: true)
+        XCTAssertEqual(font as? NSFont, NSFontManager.shared.convert(bold, toHaveTrait: .italicFontMask))
+    }
+
+    func testPDFRejectsOverflowInsteadOfReturningPartialPages() throws {
+        let text = NSAttributedString(string: String(repeating: "Line\n", count: 60), attributes: [.font: NSFont.systemFont(ofSize: 12)])
+        let platform = MacPlatform()
+        let size = CGSize(width: 200, height: 160)
+        func pdf(pages: Int = 100, bytes: Int = 1 << 24) -> Data? {
+            platform.pdf(of: text, layout: PlatformPDFLayout(page: size, margin: 20, maximumPages: pages, maximumBytes: bytes))
+        }
+        let data = try XCTUnwrap(pdf())
+        let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
+        let document = try XCTUnwrap(CGPDFDocument(provider))
+        XCTAssertGreaterThan(document.numberOfPages, 1)
+        XCTAssertEqual(document.page(at: 1)?.getBoxRect(.mediaBox).size, size)
+        XCTAssertNotNil(pdf(pages: document.numberOfPages))
+        XCTAssertNil(pdf(pages: document.numberOfPages - 1))
+        XCTAssertNil(pdf(bytes: 100))
+    }
+
     var background = PlatformColor(NSColor.white), lightBackground = PlatformColor(NSColor.white), darkBackground = PlatformColor(NSColor.black)
     var appearance = PlatformAppearance.light, isDark = false, usesPlainMaterial = true
 
@@ -95,6 +120,17 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         let items = urls.map { url -> NSPasteboardItem in let item = NSPasteboardItem(); item.setString(url.absoluteString, forType: .fileURL); return item }
         XCTAssertTrue(native.writeObjects(items)); XCTAssertEqual(pasteboard.pasteboardItems.compactMap(\.fileURL), urls); XCTAssertTrue(pasteboard.pasteboardItems.allSatisfy { $0.types.contains(.fileURL) }); XCTAssertFalse(pasteboard.canReadImage)
     }
+    func testADownloadedFileIsQuarantinedForTelegram() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("report #1 \(UUID()).pdf")
+        try Data("pdf".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        Platform.current.workspace.markDownloaded(file)
+        let properties = try XCTUnwrap(URL(fileURLWithPath: file.path).resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties)
+        XCTAssertEqual(properties[kLSQuarantineAgentNameKey as String] as? String, "Telegram")
+        XCTAssertEqual(properties[kLSQuarantineTypeKey as String] as? String, kLSQuarantineTypeOtherDownload as String)
+        XCTAssertEqual(try Data(contentsOf: file), Data("pdf".utf8))
+    }
+
     func testNativeDropItemPreservesCustomTypesAndEscapedFileURL() {
         let item = NSPasteboardItem(), url = URL(fileURLWithPath: "/tmp/one two#three")
         let custom = PlatformPasteboardType("org.telegram.platform-services.drag")
@@ -128,6 +164,15 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
             XCTAssertTrue(CFEqual(try XCTUnwrap(screen.colorSpace?.cgColorSpace), try XCTUnwrap(native.colorSpace?.cgColorSpace)))
         }
     }
+    func testStraightRGBAKeepsTransparentColorsAndChecksDimensions() throws {
+        let bytes = Data([230, 85, 12, 64, 127, 30, 20, 0])
+        let image = try XCTUnwrap(PlatformImage.straightRGBA(width: 2, height: 1, bytes: bytes))
+        XCTAssertEqual(image.alphaInfo, .last)
+        XCTAssertEqual((image.dataProvider?.data).map { $0 as Data }, bytes)
+        XCTAssertNil(PlatformImage.straightRGBA(width: 1, height: 1, bytes: bytes))
+        XCTAssertNil(PlatformImage.straightRGBA(width: Int.max, height: 2, bytes: bytes))
+    }
+
     func testCopyImageWritesPNGAndTIFFWithoutClearingOnConversionFailure() throws {
         final class MissingPixels: PlatformImageStorage {
             func pixels() -> PlatformPixels? { nil }
@@ -243,6 +288,20 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         let nativeTypes: [NSPasteboard.PasteboardType] = [.string, .rtf, .html, .png, .tiff, .pdf, .fileURL, .URL, .rtfd]
         XCTAssertEqual(types.map(\.rawValue), nativeTypes.map(\.rawValue))
     }
+    func testRemovingModifiersKeepsTheRestOfThePress() throws {
+        let press = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: CGPoint(x: 3, y: 5), modifierFlags: [.control, .shift], timestamp: 4,
+                                                     windowNumber: 0, context: nil, eventNumber: 7, clickCount: 2, pressure: 1))
+        let plain = try XCTUnwrap(press.removingModifiers(.control)?.nativeEvent)
+        XCTAssertEqual(plain.modifiers, .shift)
+        XCTAssertEqual(plain.type, .leftMouseDown)
+        XCTAssertEqual(plain.locationInWindow, press.locationInWindow)
+        XCTAssertEqual([plain.clickCount, plain.eventNumber], [2, 7])
+        XCTAssertTrue(press.removingModifiers(.option) === press)
+        let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0, windowNumber: 0,
+                                                 context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+        XCTAssertNil(key.removingModifiers(.control))
+    }
+
     func testNotificationsKeepTheStringKeyedUserInfoAndConvertPhotos() {
         let delivered = MacNotifications.described("reply-1", ["accountId": Int64(7), "timestamp": Int32(9), 1: "dropped"])
         XCTAssertEqual([delivered.identifier, MacNotifications.described(nil, nil).identifier], ["reply-1", ""]); XCTAssertTrue(delivered.userInfo["accountId"] as? Int64 == 7 && delivered.userInfo["timestamp"] as? Int32 == 9 && delivered.userInfo.count == 2)
@@ -379,31 +438,5 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         }
         XCTAssertNil(released)
         XCTAssertFalse(application.hasWindow(named: "reactions"))
-    }
-}
-
-final class MacTextAttributesTests: XCTestCase {
-    func testForegroundUsesTheSameUTF16OffsetsAsTheLink() {
-        let text = NSMutableAttributedString(string: "a🙂b")
-        let emoji = NSRange(location: 1, length: 2)
-        let color = PlatformColor(red: 0.25, green: 0.5, blue: 0.75, alpha: 0.5).nsColor
-        let link = "https://telegram.org/"
-        text.addAttribute(.foregroundColor, value: color, range: emoji)
-        text.addAttribute(.link, value: link, range: emoji)
-        var range = NSRange()
-        XCTAssertEqual(text.attribute(PlatformTextAttributes.link, at: 2, effectiveRange: &range) as? String, link)
-        XCTAssertEqual(range, emoji)
-        for offset in [1, 2] {
-            XCTAssertEqual(PlatformTextAttributes.foreground(in: text, at: offset), PlatformColor(color))
-        }
-        for offset in [-1, 0, 3, text.length] {
-            XCTAssertNil(PlatformTextAttributes.foreground(in: text, at: offset))
-        }
-    }
-
-    func testMissingOrInvalidForegroundIsIgnored() {
-        let text = NSAttributedString(string: "x", attributes: [.foregroundColor: "blue"])
-        XCTAssertNil(PlatformTextAttributes.foreground(in: text, at: 0))
-        XCTAssertNil(PlatformTextAttributes.foreground(in: NSAttributedString(string: ""), at: 0))
     }
 }

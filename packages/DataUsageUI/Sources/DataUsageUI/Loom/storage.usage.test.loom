@@ -71,3 +71,17 @@ test "keep media shows the stories default of two days" {
     expect(keepText(2678400) == "1 months")
     expect(keepText(2147483647) == "Never")
 }
+
+test "chat exceptions do not count towards story retention" {
+    set(data: [...data, "exceptions": [
+        ["user": true, "group": false, "channel": false],
+        ["user": true, "group": false, "channel": false],
+        ["user": false, "group": true, "channel": false],
+        ["user": false, "group": false, "channel": true]
+    ]])
+    expect(exceptionCount("privateChats") == 2)
+    expect(exceptionCount("groups") == 1 && exceptionCount("channels") == 1)
+    expect(count(where(keepMenu("stories", exceptionCount("stories")), "id", -1)) == 0)
+    expect(count(where(keepMenu("privateChats", exceptionCount("privateChats")), "id", -1)) == 1)
+    expect(exceptionCount("stories") == 0)
+}

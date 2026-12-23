@@ -3,7 +3,7 @@ import InlineStickerLayer
 import InputTextView
 import LoomCore
 import LoomTelegram
-import LoomUI
+import LoomUI; import InputDataUI
 import PlatformServices; import FoundationUtils
 import InputView
 
@@ -21,7 +21,7 @@ public final class ChatPreviewChromeSurface {
             guard view.runtime.value(of: "previewRowRoot")?.isTruthy == true else { return nil }
             let pointer = AuthorPointer()
             authorPointers.setObject(pointer, forKey: view)
-            return ChatDrawnRowsHooks.shared.pointerPlugin(pointer)
+            return pointerPlugin(pointer)
         }
     }()
 
@@ -141,7 +141,7 @@ public final class ChatPreviewChromeSurface {
     }
 }
 
-private final class AuthorPointer: ChatPointerHandler {
+private final class AuthorPointer: PointerHandler {
     private typealias Link = (Any, LinkType, NSRange, NSRect)
 
     private(set) var text: TelegramTextLayout?

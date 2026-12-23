@@ -24,7 +24,8 @@ class MTMathAtomFactory {
         "gets" : "leftarrow",
         "to" : "rightarrow",
         "iff" : "Longleftrightarrow",
-        "AA" : "angstrom"
+        "AA" : "angstrom",
+        "dots" : "ldots", "dotsc" : "ldots", "dotso" : "ldots", "dotsb" : "cdots", "dotsm" : "cdots"
     ]
     
     static let delimiters = [
@@ -43,6 +44,7 @@ class MTMathAtomFactory {
         "||" : "\u{2016}",
         "Vert" : "\u{2016}",
         "vert" : "|",
+        "lvert" : "|", "rvert" : "|", "lVert" : "\u{2016}", "rVert" : "\u{2016}",
         "uparrow" : "\u{2191}",
         "downarrow" : "\u{2193}",
         "updownarrow" : "\u{2195}",
@@ -117,10 +119,12 @@ class MTMathAtomFactory {
             ("Phi", "\u{03A6}"), ("Psi", "\u{03A8}"), ("Omega", "\u{03A9}"),
         ])
         add(.open, [
+            ("lvert", "|"), ("lVert", "\u{2016}"),
             ("lceil", "\u{2308}"), ("lfloor", "\u{230A}"), ("langle", "\u{27E8}"), ("lgroup", "\u{27EE}"),
             ("{", "{"),
         ])
         add(.close, [
+            ("rvert", "|"), ("rVert", "\u{2016}"),
             ("rceil", "\u{2309}"), ("rfloor", "\u{230B}"), ("rangle", "\u{27E9}"), ("rgroup", "\u{27EF}"),
             ("}", "}"),
         ])
@@ -542,7 +546,7 @@ class MTMathAtomFactory {
                 } else {
                     return table
                 }
-            } else if env == "eqalign" || env == "split" || env == "aligned" {
+            } else if ["eqalign", "split", "aligned", "align", "align*"].contains(env) {
                 // split is limited to max 2 columns per LaTeX/KaTeX spec
                 // aligned/eqalign can have any number of columns (1, 2, 3, 4+)
                 if env == "split" && table.numColumns > 2 {
@@ -574,7 +578,7 @@ class MTMathAtomFactory {
                 }
 
                 return table
-            } else if env == "displaylines" || env == "gather" {
+            } else if env == "displaylines" || env == "gather" || env == "gather*" {
                 if table.numColumns != 1 {
                     let message = "\(env) environment can only have 1 column"
                     if error == nil {

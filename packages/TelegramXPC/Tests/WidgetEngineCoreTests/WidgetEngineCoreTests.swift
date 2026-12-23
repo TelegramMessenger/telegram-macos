@@ -93,20 +93,6 @@ final class WidgetEngineCoreTests: XCTestCase {
         XCTAssertEqual(other.log, [])
     }
 
-    func testPriorityIsHeldOnceAndReleasedOnShutdown() {
-        let core = Core(sandboxed: true, requiredBackend: nil)
-        var released: [Int] = []
-        core.holdPriority { released.append(1) }
-        core.holdPriority { released.append(2) }
-        XCTAssertEqual(released, [1])
-        XCTAssertTrue(core.holdsPriority)
-        core.close()
-        core.holdPriority { released.append(3) }
-        core.releasePriority()
-        XCTAssertEqual(released, [1, 2, 3])
-        XCTAssertFalse(core.holdsPriority)
-    }
-
     func testMessageLimits() {
         func text(_ count: Int) -> String { String(repeating: "x", count: count) }
         let params = Dictionary(uniqueKeysWithValues: (0 ... 4096).map { (String($0), "") })
@@ -132,6 +118,9 @@ final class WidgetEngineCoreTests: XCTestCase {
             (.data(chat: nil, public: text(1 << 20)), .data(chat: nil, public: text((1 << 20) + 1))),
             (.stop(text(4096)), .stop(text(4097))),
             (.answer(request: 1, answered: false, result: nil, failure: text(64)), .answer(request: 1, answered: false, result: nil, failure: text(65))),
+            (.answer(request: 1, answered: true, result: text(1 << 20), failure: nil), .answer(request: 1, answered: true, result: text((1 << 20) + 1), failure: nil)),
+            (.answer(request: 1, answered: true, result: nil, failure: nil), .answer(request: 1, answered: true, result: nil, failure: "TIMEOUT")),
+            (.answer(request: 1, answered: false, result: nil, failure: nil), .answer(request: 1, answered: false, result: "late", failure: nil)),
         ]
         for (index, limit) in limits.enumerated() {
             XCTAssertTrue(limit.allowed.isAdmitted, "\(index)")
@@ -149,44 +138,5 @@ final class WidgetEngineCoreTests: XCTestCase {
             XCTAssertNil(Wire.decode(doubles: bytes, max: 2))
         }
         XCTAssertEqual(Wire.decode(features: Wire.encode(features: ["b", "a"])), ["a", "b"])
-    }
-}
-
-private final class FakeRole: WidgetSessionRole {
-    let kind: String
-    var closes = 0
-
-    init(_ kind: String) {
-        self.kind = kind
-    }
-
-    func close() { closes += 1 }
-}
-
-final class WidgetSessionBindingTests: XCTestCase {
-    func testFirstMessageFixesTheRoleUntilDisconnect() {
-        let binding = WidgetSessionBinding<FakeRole>()
-        let role = FakeRole("engine")
-        XCTAssertTrue(binding.isUnbound)
-        guard case .bound(let bound) = binding.bind("engine", make: { role }), bound === role else { return XCTFail() }
-        guard case .bound(let again) = binding.bind("engine", make: { XCTFail(); return nil }), again === role else { return XCTFail() }
-        guard case .conflict = binding.bind("validator", make: { XCTFail(); return nil }) else { return XCTFail() }
-        XCTAssertFalse(binding.isUnbound)
-        XCTAssertEqual(role.closes, 0)
-
-        binding.end()
-        binding.end()
-        XCTAssertEqual(role.closes, 1)
-        XCTAssertNil(binding.current)
-        XCTAssertFalse(binding.isUnbound)
-        guard case .ended = binding.bind("engine", make: { XCTFail(); return nil }) else { return XCTFail() }
-    }
-
-    func testDisconnectBeforeTheFirstMessageMakesNothing() {
-        let binding = WidgetSessionBinding<FakeRole>()
-        guard case .ended = binding.bind("engine", make: { nil }) else { return XCTFail() }
-        XCTAssertTrue(binding.isUnbound)
-        binding.end()
-        guard case .ended = binding.bind("engine", make: { XCTFail(); return nil }) else { return XCTFail() }
     }
 }

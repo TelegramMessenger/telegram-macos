@@ -1,7 +1,12 @@
 import AudioDecodeCore
 import AudioDecodeXPC
 import CodeHighlightXPC
+import CoreMedia
+import CoreText
+import DocumentXPC
 import Foundation
+import ImageDecodeXPC
+import ImageIO
 import IsolatedServiceChecks
 import IsolatedServiceProbes
 import IsolatedXPC
@@ -13,8 +18,12 @@ import LoomCompilerXPC
 import LoomCore
 import LottieRenderCore
 import LottieRenderXPC
+import MediaDecodeXPC
 import ModelPreviewCore
 import PlatformMac
+import WidgetEngineXPC
+import WidgetRenderXPC
+import WidgetSandbox
 
 typealias Outcome = Result<Data, IsolatedServiceError>
 
@@ -26,15 +35,19 @@ func check(_ isTrue: Bool, _ message: String) {
 }
 
 func helperPID(_ name: String) -> pid_t? {
+    let found = helperPIDs(name)
+    return found.count == 1 ? found[0] : nil
+}
+
+func helperPIDs(_ name: String) -> [pid_t] {
     let process = Process(), pipe = Pipe()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
     process.arguments = ["-i", "-f", Bundle.main.bundlePath + "/Contents/XPCServices/\(name).xpc/"]
     process.standardOutput = pipe
-    guard (try? process.run()) != nil else { return nil }
+    guard (try? process.run()) != nil else { return [] }
     let output = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
-    let found = String(decoding: output, as: UTF8.self).split(separator: "\n").compactMap { pid_t($0) }
-    return found.count == 1 ? found[0] : nil
+    return String(decoding: output, as: UTF8.self).split(separator: "\n").compactMap { pid_t($0) }
 }
 
 final class Answers<Value> {
@@ -401,6 +414,281 @@ func lottie() {
     check(drawn.wait(2) == [true, false] && opened.wait(2).last.flatMap { $0 } != nil, "\(name): the old handle is stale and the animation opens again")
 }
 
+func picture(_ type: String, side: Int, red: CGFloat, frames: Int = 1) -> Data {
+    let data = NSMutableData(), destination = CGImageDestinationCreateWithData(data, type as CFString, frames, nil)!
+    for index in 0 ..< frames {
+        let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(srgbRed: red, green: CGFloat(index), blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+    }
+    CGImageDestinationFinalize(destination)
+    return data as Data
+}
+
+func images() {
+    let name = "ImageDecodeService", client = ImageDecodeClient(cachesResults: false), service = Platform.current.isolatedService(.imageDecode)
+    ImageDecodeClient.defaultLog = { print("     " + $0) }
+    func decode(_ data: Data, _ options: ImageDecodeOptions = ImageDecodeOptions(maxPixelSize: 1024), using client: ImageDecodeClient) -> ImageDecodeResult? {
+        let answers = Answers<ImageDecodeResult?>()
+        client.decode(data, options: options, completion: answers.add)
+        return answers.wait(1).first ?? nil
+    }
+    func color(_ image: CGImage?) -> [UInt8]? { (image?.dataProvider?.data as Data?)?.prefix(4).map { $0 } }
+    for (type, side) in [("public.png", 64), ("public.jpeg", 900), ("public.tiff", 300)] {
+        let image = decode(picture(type, side: side, red: 1), using: client)?.image, pixel = color(image) ?? []
+        check(image?.width == side && pixel.count == 4 && pixel[2] > 250 && pixel[0] < 5 && pixel[3] == 255, "\(name): \(type) comes back as pixels \(image?.width ?? 0) \(pixel)")
+    }
+    var frames = Set<[UInt8]>()
+    let gif = picture("com.compuserve.gif", side: 32, red: 0, frames: 2), player = client.uncached()
+    for index in 0 ..< 2 {
+        var options = ImageDecodeOptions(maxPixelSize: 32, frameIndex: index)
+        options.gifSession = true
+        if let pixel = color(decode(gif, options, using: player)?.image) { frames.insert(pixel) }
+    }
+    check(frames.count == 2, "\(name): a GIF session plays its frames")
+    check(decode(Data("not a picture".utf8), using: client)?.image == nil, "\(name): malformed input is refused")
+    let png = picture("public.png", side: 64, red: 1), request = ImageDecodeRequest(png, options: ImageDecodeOptions(maxPixelSize: 64)).message
+    let first = Answers<Bool>(), next = Answers<Bool>(), busy = ImageDecodeLimits.workerCount
+    killMidRequest(name, warmUp: { decode(png, using: client)?.image != nil }, first: {
+        for _ in 0 ..< busy { service.submit(ImageDecodeOperation.decode.id, message: request, timeout: 10, priority: .user) { first.add((try? $0.get()) != nil) } }
+    }, next: {
+        service.submit(ImageDecodeOperation.decode.id, message: request, timeout: 10, priority: .user) { next.add((try? $0.get()) != nil) }
+    }, results: { (first.wait(busy), next.wait(1)) })
+    guard let old = helperPID(name) else { return check(false, "\(name): one helper process") }
+    let answers = Answers<Bool>()
+    kill(old, SIGSTOP)
+    client.decode(png) { answers.add($0?.image?.width == 64) }
+    Thread.sleep(forTimeInterval: 0.2)
+    kill(old, SIGKILL)
+    check(answers.wait(1) == [true] && !client.isPayloadPoisoned(png), "\(name): a picture whose helper was killed is decoded once more and not blamed")
+}
+
+final class MediaBytes: MediaDecodeInputSource {
+    let data: Data
+    private let gate = NSCondition()
+    private var held: [() -> Void] = [], isHolding = false
+
+    init(_ data: Data) { self.data = data }
+
+    var waiting: Int { gate.withLock { held.count } }
+    func hold() { gate.withLock { isHolding = true } }
+
+    func release() {
+        gate.withLock { () -> [() -> Void] in
+            defer { (held, isHolding) = ([], false) }
+            return held
+        }.forEach { $0() }
+    }
+
+    func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void) {
+        let answer = { reply(self.data.dropFirst(Int(offset)).prefix(Int(count))) }
+        if gate.withLock({ () -> Bool in if isHolding { held.append(answer) }; return isHolding }) { return }
+        answer()
+    }
+}
+
+func media() {
+    MediaDecodeClient.log = { print("     " + $0) }
+    let name = "MediaDecodeService", standby = "MediaDecodeStandbyService", client = MediaDecodeClient { Platform.current.isolatedService(.mediaDecode) }
+    func resource(_ name: String) -> URL { Bundle.main.resourceURL!.appendingPathComponent(name) }
+    func bytes(_ name: String) -> Data { (try? Data(contentsOf: resource(name))) ?? Data() }
+    func value<T>(seconds: TimeInterval = 15, _ body: (@escaping (T) -> Void) -> Void) -> T? {
+        let answers = Answers<T>()
+        body(answers.add)
+        return answers.wait(1, seconds: seconds).first
+    }
+    func open(_ input: MediaBytes, _ identity: String, audio: Bool = false, hardware: Bool = true, using client: MediaDecodeClient) -> MediaDecodeStream? {
+        try? value { client.open(input: input, size: Int64(input.data.count), identity: identity, audio: audio, hardware: hardware, completion: $0) }?.get()
+    }
+    func next(_ stream: MediaDecodeStream) -> (start: Double, end: Double)? {
+        switch value({ stream.read(completion: $0) }) as Result<MediaDecodeOutput?, MediaDecodeError>? {
+        case let .success(.video(frame)?): return (frame.pts.seconds, (frame.pts + frame.duration).seconds)
+        case let .success(.audio(frame)?): return (frame.pts.seconds, (frame.pts + frame.duration).seconds)
+        default: return nil
+        }
+    }
+    func rest(_ stream: MediaDecodeStream) -> [Double] {
+        var starts: [Double] = []
+        while let frame = next(stream) { starts.append(frame.start) }
+        return starts
+    }
+    func continues(_ starts: [Double]) -> Bool { zip(starts, starts.dropFirst()).allSatisfy { $1 - $0 > 0 && $1 - $0 < 0.11 } }
+
+    check(value { client.prewarm(completion: $0) } == true, "\(name): warms up")
+    for file in ["h264.mp4", "hevc.mp4", "av1.mp4"] {
+        for hardware in [true, false] {
+            let stream = open(MediaBytes(bytes(file)), file, hardware: hardware, using: client), starts = stream.map(rest) ?? []
+            check(starts.count >= 30 && continues(starts), "\(name): \(file) plays \(starts.count) frames, hardware \(hardware)")
+            check(value { stream?.seek(to: CMTime(value: 1, timescale: 1), completion: $0) } == true && stream.flatMap(next)?.end ?? 0 > 1, "\(name): \(file) seeks")
+            stream?.close()
+        }
+        let picture: Result<CVPixelBuffer, MediaDecodeError>? = value { client.firstFrame(input: MediaBytes(bytes(file)), size: Int64(bytes(file).count), identity: file, maximumSize: CGSize(width: 320, height: 320), completion: $0) }
+        check((try? picture?.get()).map { CVPixelBufferGetWidth($0) } == 128, "\(name): \(file) has a first frame")
+        let timing: Result<MediaDecodeTiming, MediaDecodeError>? = value { client.timing(path: resource(file).path, completion: $0) }
+        check((try? timing?.get())?.video?.duration ?? 0 > 2.9, "\(name): \(file) has timing")
+        let metadata: Result<MediaDecodeMetadata, MediaDecodeError>? = value { client.metadata(path: resource(file).path, completion: $0) }
+        check((try? metadata?.get())?.hasVideo == true, "\(name): \(file) has metadata")
+    }
+    let song = open(MediaBytes(bytes("artist-only.m4a")), "song", audio: true, using: client), packets = song.map(rest) ?? []
+    check(!packets.isEmpty && continues(packets), "\(name): sound plays \(packets.count) packets")
+    song?.close()
+    let broken: Result<MediaDecodeStream, MediaDecodeError>? = value { client.open(input: MediaBytes(Data(repeating: 0xff, count: 9000)), size: 9000, identity: "broken", audio: false, completion: $0) }
+    check((try? broken?.get()) == nil && broken != nil, "\(name): malformed input is refused")
+
+    let film = bytes("h264.mp4"), slow = (0 ..< 40).map { _ in MediaBytes(film) }, opened = Answers<Bool>()
+    slow.enumerated().forEach { index, input in
+        input.hold()
+        client.open(input: input, size: Int64(film.count), identity: "slow \(index)", audio: false) { result in opened.add((try? result.get()).map { $0.close() } != nil) }
+    }
+    while slow.contains(where: { $0.waiting == 0 }) { Thread.sleep(forTimeInterval: 0.01) }
+    Thread.sleep(forTimeInterval: 9)
+    let started = Date(), quick = open(MediaBytes(film), "quick", using: client)
+    check(quick != nil, "\(name): 40 stalled downloads for 9 s leave room for the next video, \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+    quick?.close()
+    slow.forEach { $0.release() }
+    check(opened.wait(40) == Array(repeating: true, count: 40), "\(name): the stalled videos open once their bytes arrive")
+
+    let survivor = open(MediaBytes(film), "survivor", using: client), first = Answers<Bool>(), after = Answers<Bool>(), limit = CGSize(width: 64, height: 64)
+    var starts = (0 ..< 5).compactMap { _ in survivor.flatMap(next)?.start }
+    killMidRequest(name, warmUp: { starts.count == 5 }, first: {
+        client.firstFrame(input: MediaBytes(film), size: Int64(film.count), identity: "killed", maximumSize: limit) { first.add((try? $0.get()) != nil) }
+        Thread.sleep(forTimeInterval: 0.05)
+    }, next: {}, results: {
+        let failed = first.wait(1)
+        client.firstFrame(input: MediaBytes(film), size: Int64(film.count), identity: "killed", maximumSize: limit) { after.add((try? $0.get()) != nil) }
+        return (failed, after.wait(1))
+    })
+    starts += survivor.map(rest) ?? []
+    check(starts.count == 30 && continues(starts), "\(name): a video that was playing continues without a gap, \(starts.count) frames")
+    survivor?.close()
+
+    let shared = MediaDecodeClient(standby: { Platform.current.isolatedService(.mediaDecodeStandby) }) { Platform.current.isolatedService(.mediaDecode) }
+    check(value { shared.prewarm(completion: $0) } == true, "\(standby): warms up")
+    guard let playing = open(MediaBytes(film), "standby", using: shared), let active = helperPIDs(name).last else { return check(false, "\(name): a second connection has its own process") }
+    starts = (0 ..< 5).compactMap { _ in next(playing)?.start }
+    helperPIDs(name).forEach { kill($0, SIGKILL) }
+    let resumed = Date()
+    if let frame = next(playing) { starts.append(frame.start) }
+    let gap = Date().timeIntervalSince(resumed)
+    starts += rest(playing)
+    check(starts.count == 30 && continues(starts), "\(standby): takes the video over from \(active) in \(Int(gap * 1000)) ms without a gap")
+    playing.close()
+}
+
+func pdf(_ side: CGFloat, pages: Int = 1) -> Data {
+    let data = NSMutableData()
+    var bounds = CGRect(x: 0, y: 0, width: side, height: side)
+    let context = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &bounds, nil)!
+    for page in 0 ..< pages {
+        context.beginPDFPage(nil)
+        context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: side / 2, height: side / CGFloat(page + 1)))
+        context.endPDFPage()
+    }
+    context.closePDF()
+    return data as Data
+}
+
+func written(_ text: String) -> CGImage {
+    let context = CGContext(data: nil, width: 900, height: 300, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 900, height: 300))
+    let font = CTFontCreateWithName("Helvetica" as CFString, 96, nil)
+    context.textPosition = CGPoint(x: 60, y: 110)
+    CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])), context)
+    return context.makeImage()!
+}
+
+func documents() {
+    DocumentClient.log = { print("     " + $0) }
+    func answer<Value>(seconds: TimeInterval = 15, _ start: (@escaping (Value?) -> Void) -> Void) -> Value? {
+        let answers = Answers<Value?>()
+        start(answers.add)
+        return answers.wait(1, seconds: seconds).first ?? nil
+    }
+    let shared = DocumentClient.shared, fast = DocumentClient.fast
+    let received = answer { _ = shared.renderReceivedPDFPreview(data: pdf(200), completion: $0) } as DocumentPDFPage?
+    check(received?.imageSize == CGSize(width: 200, height: 200), "DocumentService: a received PDF is drawn (\(received?.image.width ?? 0) px)")
+    let pages = answer { _ = shared.renderPDFNatural(data: pdf(300, pages: 3), page: 2, completion: $0) } as DocumentPDFPage?
+    check(pages?.pageCount == 3 && pages?.image.width ?? 0 >= 300, "DocumentService: page 3 of 3 is drawn")
+    let large = answer { _ = shared.renderPDFNatural(data: pdf(4200), includeText: false, completion: $0) } as DocumentPDFPage?
+    let largeBytes = (large?.image.width ?? 0) * (large?.image.height ?? 0) * 4
+    check(largeBytes > 64 << 20, "DocumentService: a page of \(largeBytes >> 20) MB comes back")
+    check((answer { _ = shared.renderReceivedPDFPreview(data: Data("%PDF-broken".utf8), completion: $0) } as DocumentPDFPage?) == nil, "DocumentService: a broken PDF is refused")
+    let rtf = Data("{\\rtf1\\ansi hello \\b world}".utf8)
+    check((answer { _ = fast.importSanitizedText(data: rtf, format: .rtf, completion: $0) } as DocumentAttributedText?)?.text == "hello world", "DocumentFastService: rich text is imported")
+    check((answer { _ = fast.importSanitizedText(data: Data("<p>web <b>page</b></p>".utf8), format: .html, completion: $0) } as DocumentAttributedText?)?.text.contains("web page") == true, "DocumentFastService: HTML is imported")
+    let markdown = Data(("**bold** " + String(repeating: "text ", count: 60_000)).utf8)
+    check((answer { _ = fast.importInlineMarkdown(data: markdown, completion: $0) } as DocumentInlineMarkdown?)?.text.hasPrefix("bold text") == true, "DocumentFastService: \(markdown.count >> 10) KB of Markdown is formatted")
+    let sign = written("TELEGRAM 2026"), progress = Answers<Double>()
+    let started = Date()
+    let words = answer(seconds: 110) { _ = shared.recognize(image: sign, mode: .text, progress: progress.add, completion: $0) } as [DocumentRecognition]?
+    check(words?.contains { $0.text.contains("2026") } == true, "DocumentRecognitionService: text is recognized \(words?.map(\.text) ?? []) in \(String(format: "%.1f", Date().timeIntervalSince(started))) s, cold")
+    let fractions = progress.wait(0)
+    check(fractions.allSatisfy { (0 ... 1).contains($0) }, "DocumentRecognitionService: \(fractions.count) progress updates")
+    let lifted = Answers<Bool>(), read = Answers<Bool>()
+    _ = shared.liftSubject(image: sign, point: nil) { _ in lifted.add(true) }
+    _ = shared.recognize(image: sign, mode: .textAndQR) { read.add($0 != nil) }
+    check(lifted.wait(1, seconds: 40) == [true] && read.wait(1, seconds: 40) == [true], "DocumentRecognitionService: lifting and recognition both finish")
+
+    func text(_ client: DocumentClient, _ value: String, _ answers: Answers<Bool>) { client.importSanitizedText(data: Data("{\\rtf1 \(value)}".utf8), format: .rtf) { answers.add($0?.text == value) } }
+    for (name, client) in [("DocumentService", shared), ("DocumentFastService", fast)] {
+        let warm = Answers<Bool>(), first = Answers<Bool>(), next = Answers<Bool>(), again = Answers<Bool>()
+        killMidRequest(name, warmUp: { text(client, "warm", warm); return warm.wait(1) == [true] }, first: { text(client, "killed", first) }, next: { text(client, "next", next) },
+                       results: { (first.wait(1), next.wait(1)) })
+        text(client, "killed", again)
+        check(again.wait(1) == [true], "\(name): the document that was running is not blamed for the kill")
+    }
+    let first = Answers<Bool>(), next = Answers<Bool>()
+    killMidRequest("DocumentRecognitionService", warmUp: { true }, first: { shared.recognize(image: sign, mode: .text) { first.add($0 != nil) } },
+                   next: { shared.recognize(image: sign, mode: .text) { next.add($0 != nil) } }, results: { (first.wait(1), next.wait(1, seconds: 110)) })
+}
+
+func widgets() {
+    func pump(_ seconds: TimeInterval = 20, until isDone: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while !isDone() && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+        return isDone()
+    }
+    func open(_ html: String) -> WidgetHost? {
+        var options = WidgetHost.Options()
+        options.asyncValidation = true
+        return try? WidgetHost(html: html, theme: "light", width: 320, options: options, rendererFactory: { _, theme, width in RemoteWidgetRenderer(theme: theme, width: width)! })
+    }
+    let page = "<div id='d'>a</div><script>var d=document.getElementById('d');d.style.height='50px';console.log('height:'+d.offsetHeight);</script>"
+    func isShown(_ host: WidgetHost?) -> Bool { host?.diagnostics.loaded == true && host?.diagnostics.rendered == true && host?.diagnostics.dead == nil }
+    WidgetEngineXPC.install()
+
+    let first = [open(page), open(page)]
+    check(pump { first.allSatisfy(isShown) }, "WidgetService: two widgets are laid out and drawn \(first.map { $0?.diagnostics.dead ?? "alive" })")
+    check(first.allSatisfy { $0?.diagnostics.logs.contains { $0.text == "height:50" } == true }, "WidgetService: a script reads the layout of the renderer")
+    let old = helperPID("WidgetService")
+    check(old != nil, "WidgetService: every widget runs in one helper process")
+
+    let runaway = open("<p>x</p><script>for(;;){try{}catch(e){}}</script>")
+    check(pump { runaway?.diagnostics.dead != nil } && runaway?.diagnostics.dead?.contains("CPU") == true, "WidgetService: a runaway script is stopped (\(runaway?.diagnostics.dead ?? "alive"))")
+    check(first.allSatisfy(isShown) && helperPID("WidgetService") == old, "WidgetService: the other widgets keep running")
+
+    var refused: String??
+    WidgetPayloadDecoder.shared.decode(Data([0x1f, 0x8b, 8, 0, 1, 2, 3])) { html in DispatchQueue.main.async { refused = .some(html) } }
+    check(pump { refused != nil } && refused == .some(nil), "WidgetService: a damaged payload is refused")
+
+    var deaths = [0, 0]
+    for (index, host) in first.enumerated() { (host?.rendererObject as? RemoteWidgetRenderer)?.onDied = { _ in deaths[index] += 1 } }
+    guard let old else { return }
+    kill(old, SIGSTOP)
+    first.forEach { $0?.setTheme("dark") }
+    kill(old, SIGKILL)
+    check(pump { first.allSatisfy { $0?.diagnostics.dead != nil } && !deaths.contains(0) }, "WidgetService: a killed helper ends each widget \(first.map { $0?.diagnostics.dead ?? "alive" })")
+    let next = open(page)
+    check(pump { isShown(next) }, "WidgetService: the next widget is drawn (\(next?.diagnostics.dead ?? "alive"))")
+    check(deaths == [1, 1], "WidgetService: each widget failed once \(deaths)")
+    let new = helperPID("WidgetService")
+    check(new != nil && new != old, "WidgetService: it ran in a new process \(old) -> \(new ?? 0)")
+    (first + [runaway, next]).forEach { $0?.destroy() }
+}
+
 func checkRejected(_ client: AudioDecodeClient, _ data: Data) {
     do {
         _ = try client.decodeSync(data, fileExtension: "m4a")
@@ -470,7 +758,7 @@ struct FuzzSample {
 
 setvbuf(stdout, nil, _IOLBF, 0)
 MacPlatform.install()
-DispatchQueue.global().asyncAfter(deadline: .now() + 240) {
+DispatchQueue.global().asyncAfter(deadline: .now() + 480) {
     print("FAIL timed out")
     exit(2)
 }
@@ -481,6 +769,10 @@ assets()
 models()
 captions(URL(fileURLWithPath: CommandLine.arguments[3]).appendingPathComponent("speech.wav"))
 lottie()
+images()
+media()
+documents()
+widgets()
 signer(URL(fileURLWithPath: CommandLine.arguments[3]))
 backend()
 print(failed == 0 ? "RESULT PASS" : "RESULT FAIL \(failed)")

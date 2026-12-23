@@ -1,7 +1,75 @@
 import PlatformServices
 import AppKit
+import LoomUI
 
 public final class MenuPanelWindow: Window {
+    private let owner: AnyObject?
+
+    public init(popup rect: CGRect, holding owner: AnyObject? = nil) {
+        self.owner = owner
+        super.init(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
+        (_canBecomeMain, _canBecomeKey, level, backgroundColor) = (false, false, .popUpMenu, .clear)
+        (isOpaque, hasShadow) = (false, false)
+        contentView?.wantsLayer = true
+    }
+}
+
+public final class FocusAnchor: NSResponder {
+    private let copied: () -> Void, resigned: () -> Void
+
+    public init(copied: @escaping () -> Void, resigned: @escaping () -> Void) {
+        (self.copied, self.resigned) = (copied, resigned)
+        super.init()
+    }
+
+    required init?(coder: NSCoder) { nil }
+    @objc public func copy(_: Any?) { copied() }
+    public override func resignFirstResponder() -> Bool {
+        resigned()
+        return true
+    }
+}
+
+public final class FloatingMediaPanel: NSPanel {
+    public let eventWindow: Window
+    public var onDismiss: (() -> Void)?
+    private let saver: WindowSaver
+
+    public init(frame: CGRect, name: String, content: LoomHostView) {
+        eventWindow = Window(contentRect: frame, styleMask: [.resizable], backing: .buffered, defer: true)
+        eventWindow.name = name
+        saver = .find(for: eventWindow)
+        eventWindow.setFrame(CGRect(origin: CGPoint(x: 3000, y: 3000), size: saver.rect.size), display: true)
+        super.init(contentRect: frame, styleMask: [.resizable, .nonactivatingPanel], backing: .buffered, defer: true)
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        level = .modalPanel
+        isMovableByWindowBackground = true
+        backgroundColor = .clear
+        let slot = LoomLayerSlot(interactive: true)
+        let host = slot.view
+        host.frame = CGRect(origin: .zero, size: frame.size)
+        host.layer?.cornerRadius = 4
+        if #available(macOS 10.15, *) { host.layer?.cornerCurve = .continuous }
+        contentView = host
+        content.frame = host.bounds
+        host.addSubview(content)
+        slot.onResize = { [weak host, weak content] _ in
+            if let host, let content, content.superview === host { content.frame = host.bounds }
+        }
+    }
+
+    public override func animationResizeTime(_ frame: CGRect) -> TimeInterval { 0.2 }
+    public override var isResizable: Bool { true }
+    public override func setFrame(_ frame: CGRect, display: Bool, animate: Bool) {
+        super.setFrame(frame, display: display, animate: animate)
+        saver.rect = frame
+        saver.save()
+    }
+
+    public override func orderOut(_ sender: Any?) {
+        super.orderOut(sender)
+        onDismiss?()
+    }
 }
 
 public final class CompanionWindow: Window {

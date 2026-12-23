@@ -6,7 +6,9 @@ import SwiftMath
 extension DocumentParser {
     @available(macOS 12.0, *)
     static func importPreparedMarkdown(data: Data) -> DocumentPreparedMarkdown? {
-        guard markdownPassesPreflight(data: data, limits: markdownSafetyLimits), let source = markdownDecodedSourceText(data) else { return nil }
+        guard data.count <= markdownSafetyLimits.maxFileSize,
+              let source = markdownDecodedSourceText(data)?.replacingOccurrences(of: "\r\n", with: "\n"),
+              markdownPassesPreflight(text: source, limits: markdownSafetyLimits) else { return nil }
         let prepared = markdownPreparedSource(text: source, limits: markdownSafetyLimits)
         guard let markdown = importMarkdown(data: Data(prepared.text.utf8), sanitized: true) else { return nil }
         let formulas = prepared.formulasByPlaceholder.values.map {
@@ -73,16 +75,6 @@ private struct MarkdownPreparedSource {
     let formulasByPlaceholder: [String: MarkdownFormulaDescriptor]
 }
 
-private func markdownPassesPreflight(data: Data, limits: MarkdownSafetyLimits) -> Bool {
-    guard data.count <= limits.maxFileSize else {
-        return false
-    }
-    guard let text = markdownDecodedSourceText(data) else {
-        return false
-    }
-    return markdownPassesPreflight(text: text, limits: limits)
-}
-
 private func markdownDecodedSourceText(_ data: Data) -> String? {
     if let text = String(data: data, encoding: .utf8) {
         return text
@@ -102,21 +94,14 @@ private func markdownPassesPreflight(text: String, limits: MarkdownSafetyLimits)
     var htmlDepth = 0
 
     for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-        var line = String(rawLine)
-        if line.hasSuffix("\r") {
-            line.removeLast()
-        }
+        let line = String(rawLine)
 
         if (line as NSString).length > limits.maxLineLength {
             return false
         }
 
         if let fenceMarker = markdownFenceMarker(in: line) {
-            if activeFence == fenceMarker {
-                activeFence = nil
-            } else {
-                activeFence = fenceMarker
-            }
+            activeFence = activeFence == fenceMarker ? nil : fenceMarker
             continue
         }
 
@@ -232,11 +217,7 @@ private func markdownPreparedSource(text: String, limits: MarkdownSafetyLimits) 
         let (content, _) = markdownLineContentAndEnding(line)
 
         if let fenceMarker = markdownFenceMarker(in: content) {
-            if activeFence == fenceMarker {
-                activeFence = nil
-            } else {
-                activeFence = fenceMarker
-            }
+            activeFence = activeFence == fenceMarker ? nil : fenceMarker
             result.append(contentsOf: line)
             lineIndex += 1
             continue
@@ -303,9 +284,7 @@ private func markdownLinesPreservingEndings(_ text: String) -> [String] {
 }
 
 private func markdownLineContentAndEnding(_ line: String) -> (content: String, ending: String) {
-    if line.hasSuffix("\r\n") {
-        return (String(line.dropLast(2)), "\r\n")
-    } else if line.hasSuffix("\n") {
+    if line.hasSuffix("\n") {
         return (String(line.dropLast()), "\n")
     } else {
         return (line, "")
@@ -324,13 +303,7 @@ private func markdownAcceptedFormulaDescriptor(
     totalFormulaCharacters: inout Int,
     nextPlaceholderIndex: inout Int
 ) -> MarkdownFormulaDescriptor? {
-    let normalizedLatex: String
-    switch mode {
-    case .inline:
-        normalizedLatex = latex
-    case .block:
-        normalizedLatex = latex.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
+    let normalizedLatex = mode == .inline ? latex : latex.trimmingCharacters(in: .whitespacesAndNewlines)
 
     guard !normalizedLatex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         return nil
@@ -462,11 +435,7 @@ private func markdownReplacingInlineFormulas(
             let delimiterEnd = markdownIndex(afterRepeating: "`", in: content, from: index)
             let delimiterLength = content.distance(from: index, to: delimiterEnd)
             result.append(contentsOf: content[index ..< delimiterEnd])
-            if activeCodeDelimiterLength == delimiterLength {
-                activeCodeDelimiterLength = nil
-            } else {
-                activeCodeDelimiterLength = delimiterLength
-            }
+            activeCodeDelimiterLength = activeCodeDelimiterLength == delimiterLength ? nil : delimiterLength
             index = delimiterEnd
             continue
         }
@@ -509,19 +478,9 @@ private func markdownReplacingInlineFormulas(
                 continue
             }
 
-            var searchIndex = bodyStart
-            var matchedRange: Range<String.Index>?
-            while let closeRange = markdownFirstUnescapedRange(of: "$", in: content, from: searchIndex) {
-                let closerIndex = closeRange.lowerBound
-                let previousIndex = content.index(before: closerIndex)
-                if !content[previousIndex].isWhitespace {
-                    matchedRange = closeRange
-                    break
-                }
-                searchIndex = closeRange.upperBound
-            }
-
-            if let matchedRange {
+            if let matchedRange = markdownFirstUnescapedRange(of: "$", in: content, from: bodyStart),
+               !content[content.index(before: matchedRange.lowerBound)].isWhitespace,
+               ![content[bodyStart], content[matchedRange.upperBound...].first ?? " "].allSatisfy(("0" ... "9").contains) {
                 let latex = String(content[bodyStart ..< matchedRange.lowerBound])
                 if let descriptor = markdownAcceptedFormulaDescriptor(
                     latex: latex,

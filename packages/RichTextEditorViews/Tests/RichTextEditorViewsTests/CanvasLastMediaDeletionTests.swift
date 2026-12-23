@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
@@ -6,11 +6,7 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasLastMediaDeletionTests: AppKitTestCase {
     private func canvas(_ blocks: [CanvasModelBlock]) -> DocumentCanvasSession {
-        let canvas = DocumentCanvasSession()
-        canvas.setModelBlocks(blocks, width: 400)
-        canvas.frame = CGRect(x: 0, y: 0, width: 400, height: 600)
-        canvas.layoutSubtreeIfNeeded()
-        return canvas
+        makeCanvas(blocks, width: 400, height: 600)
     }
 
     private func assertEditableEmptyParagraph(_ canvas: DocumentCanvasSession, file: StaticString = #filePath,
@@ -34,8 +30,7 @@ final class CanvasLastMediaDeletionTests: AppKitTestCase {
                                         file: StaticString = #filePath, line: UInt = #line) throws {
         let before = canvas.currentModelBlocks()
         let anchor = canvas.anchor, head = canvas.head
-        let undo = UndoManager(); undo.groupsByEvent = false; canvas.undoManagerOverride = undo
-        undo.beginUndoGrouping(); delete(canvas); undo.endUndoGrouping()
+        let undo = withUndo(canvas) { delete(canvas) }
         try assertEditableEmptyParagraph(canvas, file: file, line: line)
         let empty = canvas.currentModelBlocks()
         undo.undo()
@@ -108,8 +103,8 @@ final class CanvasLastMediaDeletionTests: AppKitTestCase {
     func test_removeMedia_preservesRemainingParagraphsAndCaretPlacement() {
         for index in 0...2 {
             var blocks: [CanvasModelBlock] = [
-                .core(.paragraph(ParagraphBlock(id: BlockID("a"), style: .heading1, runs: [TextRun(text: "Before")]))),
-                .core(.paragraph(ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "After")]))),
+                .core(para("a", "Before", style: .heading1)),
+                .core(para("b", "After")),
             ]
             blocks.insert(.media(MediaBlock(id: BlockID("m"), kind: .file, mediaID: "asset")), at: index)
             let canvas = canvas(blocks)

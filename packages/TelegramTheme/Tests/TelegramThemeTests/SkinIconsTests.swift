@@ -116,6 +116,16 @@ final class SkinIconsTests: XCTestCase {
         XCTAssertEqual(center(protected[.contactsNewContact]), center(roled[.contactsNewContact]))
     }
 
+    func testIconsAreMadeInTheIconColorSpace() throws {
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        setIconColorSpace(space)
+        defer { setIconColorSpace(nil) }
+        ThemeIconRoles.apply([:], icons: try set(["composeNewChat": square]))
+        for icons in [generateIcons(from: dayClassicPalette, bubbled: false), generateBundledIcons(from: dayClassicPalette, bubbled: false)] {
+            XCTAssertEqual(icons[.composeNewChat].colorSpace, space)
+        }
+    }
+
     func testAnAssetNameReplacesEveryThemeIconMadeFromItWithEachTint() throws {
         let palette = dayClassicPalette
         let keys: [TelegramIconsTheme.Key] = [.chatChannelViewsOutBubble, .chatChannelViewsInBubble_incoming, .chatChannelViewsInBubble_outgoing, .chatChannelViewsOverlayBubble]

@@ -1,14 +1,13 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
 import LoomTelegram
 
-final class DatePickerTests: XCTestCase {
+final class DatePickerTests: WindowTestCase {
     func view(_ source: String) throws -> LoomView {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 300, height: 100))
         view.updateNow()
         return view
     }
@@ -23,13 +22,12 @@ final class DatePickerTests: XCTestCase {
         XCTAssertEqual(LoomSurfaceValues.field(e.style.backdrop, "material")?.text, "glass")
         XCTAssertTrue(e.style.tapOnPress)
         XCTAssertTrue(v.isInteractive(e))
-        let window = NSWindow(contentRect: v.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView = v
-        let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 60, y: v.bounds.height - 15), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        mountWindow(v)
+        let down = try XCTUnwrap(mouse(.leftMouseDown, location: CGPoint(x: 60, y: v.bounds.height - 15), windowNumber: windows.last!.windowNumber))
         v.mouseDown(with: down)
         v.updateNow()
         XCTAssertEqual(v.runtime.value(of: "taps"), .int(1))
-        window.contentView = nil
+        closeTestWindows(detach: true)
     }
 
     func testPlainDatePickerHasNoGlassAndKeepsTheTitleOnOneLine() throws {

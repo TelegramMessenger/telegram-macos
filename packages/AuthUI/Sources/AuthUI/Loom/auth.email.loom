@@ -10,6 +10,10 @@ state data = ["ready": false, "locked": false, "error": nil, "errorRevision": 0,
 state lastErrorRevision = 0
 state lastError = nil
 
+on willAppear() {
+    ui.focus("code")
+}
+
 on change(name) {
     if name == "data" {
         lastError = nextLastError(data.error, lastError)

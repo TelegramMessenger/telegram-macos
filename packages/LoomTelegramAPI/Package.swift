@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "LoomTelegramAPI", targets: ["LoomTelegramAPI"]),
+        .library(name: "TextDetection", targets: ["TextDetection"]),
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
@@ -18,6 +19,8 @@ let package = Package(
             plugins: [.plugin(name: "AppDataPlugin")]
         ),
         .plugin(name: "AppDataPlugin", capability: .buildTool()),
+        .target(name: "TextDetection", dependencies: [.product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows]))]),
+        .testTarget(name: "TextDetectionTests", dependencies: ["TextDetection"]),
         .testTarget(
             name: "LoomTelegramAPITests",
             dependencies: [

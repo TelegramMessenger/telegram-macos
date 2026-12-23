@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -6,7 +5,7 @@ import XCTest
 import LoomTelegram
 
 private final class PaddedNative: LoomNativeControl {
-    let view = NSView()
+    let view = makeTestPlatformView()
     let kind: NodeKind
     init(_ kind: NodeKind) { self.kind = kind }
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
@@ -25,19 +24,14 @@ final class NativePaddingTests: WindowTestCase {
     private func makeView(_ source: String, width: CGFloat = 400, height: CGFloat = 300, made: @escaping (PaddedNative) -> Void) throws -> LoomView {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let context = context(made)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: context, frame: NSRect(x: 0, y: 0, width: width, height: height), trust: .app)
+        let view = LoomView(document: try Document(data: doc.encoded()), context: context, frame: CGRect(x: 0, y: 0, width: width, height: height), trust: .app)
         view.media = { e, _ in
             let n = PaddedNative(.media)
             made(n)
             return n
         }
         view.mediaMeasure = { _, width in CGSize(width: width, height: 120) }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        return mountTestView(view, windows: &windows)
     }
 
     private func element(_ view: LoomView, _ kind: NodeKind) throws -> Element {
@@ -111,7 +105,7 @@ final class NativePaddingTests: WindowTestCase {
         }
         """, made: { natives.append($0) })
         try assertInset(view, natives)
-        view.setFrameSize(NSSize(width: 360, height: 300))
+        view.setFrameSize(CGSize(width: 360, height: 300))
         view.updateNow()
         try assertInset(view, natives)
         let scroll = try element(view, .scroll)

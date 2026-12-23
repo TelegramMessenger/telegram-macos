@@ -14,7 +14,7 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import LoomAppKit; import Colors; import FoundationUtils
+import PlatformServices; import Colors; import FoundationUtils
 
 final class ChatEmptyPeerOverlay {
     private enum Asset {
@@ -293,7 +293,7 @@ final class ChatEmptyPeerOverlay {
             let selected = range.location != NSNotFound && NSMaxRange(range) <= label.value.length ? range : nil
             let interactions = label.interactions
             let address = link.flatMap { interactions.resolveLink($0.0) }
-            let translation = address == nil ? (view.window as? Window).flatMap { window in
+            let translation = address == nil ? view.handlerWindow.flatMap { window in
                 interactions.translate?(selected.flatMap { label.value.substring($0) } ?? label.value.string, window)
             } : nil
             let rows = ChatEmptyPeerPresentation.resolve("labelMenuItems", [

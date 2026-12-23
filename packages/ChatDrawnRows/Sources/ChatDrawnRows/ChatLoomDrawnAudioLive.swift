@@ -1,4 +1,4 @@
-import InlineStickerLayer
+import InlineStickerLayer; import InputDataUI
 import PlatformServices
 import ChatCore
 import TelegramHelpers
@@ -17,7 +17,7 @@ import TelegramUtils
 import FoundationUtils
 import Foundation; import Colors
 
-public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
+public final class ChatLoomDrawnAudioLive: APDelegate {
     public static let prefix = "chataudio:"
     public static let tapEvent = "chatAudio", scrubEvent = "chatAudioScrub"
     public static let stateName = "live"
@@ -125,7 +125,6 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
         self.owner = owner
         self.context = context
         self.images = ChatLoomDrawnAudioImages(context: context, fallback: nil)
-        super.init()
     }
 
     deinit {
@@ -670,7 +669,7 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
 
     public static func hostsLayer(_ source: String) -> Bool { source.hasPrefix(playerPrefix) }
 
-    public static func protectedVideo(context: any AccountContextProtocol, message: Message, file: TelegramMediaFile, size: CGSize, resources: Signal<URL?, NoError>) -> (layer: LoomHostedLayer, surface: CALayer, stop: () -> Void) {
+    public static func protectedVideo(context: any AccountContextProtocol, message: Message, file: TelegramMediaFile, size: CGSize, resources: Signal<URL?, NoError>) -> (layer: LoomHostedLayer, surface: LoomHostLayer, stop: () -> Void) {
         let video = ChatLoomRoundVideoLayer(source: nil, context: context, message: message, file: file, size: size, protected: true, resources: resources)
         return (video, video.player.layer, video.stop)
     }
@@ -734,7 +733,7 @@ public final class ChatLoomDrawnAudioImages: LoomImageSource {
             }
             LoomImagePipeline.background {
                 let image = spec.glyph.data.flatMap { makeLottieImage(from: $0, key: spec.glyph.rawValue, size: size, scale: scale) }
-                deliver(image.map { LoomImage($0).precomposed(spec.color?.cgColor, scale: scale) }, true)
+                deliver(image.map { $0.precomposed(spec.color?.cgColor, scale: scale) }, true)
             }
             return nil
         }
@@ -888,7 +887,7 @@ final class ChatLoomModelPreview: LoomHostedControl {
 
     init?(context: any AccountContextProtocol, file: TelegramMediaFile, presentation: ChatMediaPresentation, restricted: Bool,
           fetch: @escaping () -> Void, fallback: @escaping () -> Void) {
-        guard let slot = ChatDrawnRowsHooks.shared.nativeSlot("model.preview.bubble"), let owner = slot.owner as? ChatModelPreviewView else { return nil }
+        guard let slot = nativeSlot("model.preview.bubble"), let owner = slot.owner as? ChatModelPreviewView else { return nil }
         self.context = context
         self.file = file
         self.restricted = restricted
@@ -971,10 +970,9 @@ final class ChatLoomRoundVideoLayer: LoomHostedArtwork {
         }
         thumb.layer.frame = size.bounds
         player.layer.frame = size.bounds
-        for clipped in [thumb.layer, player.layer] as [CALayer] {
-            clipped.masksToBounds = true
-            clipped.cornerRadius = controlled ? size.height / 2 : 0
-        }
+        let radius = controlled ? size.height / 2 : 0
+        (thumb.layer.masksToBounds, thumb.layer.cornerRadius) = (true, radius)
+        (player.layer.masksToBounds, player.layer.cornerRadius) = (true, radius)
         layer.addSublayer(thumb.layer)
         layer.addSublayer(player.layer)
         if let source { Self.live.setObject(self, forKey: source as NSString) }

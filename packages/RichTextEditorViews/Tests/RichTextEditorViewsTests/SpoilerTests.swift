@@ -1,3 +1,4 @@
+import Colors
 import AppKit
 import LoomCore
 import LoomUI
@@ -137,17 +138,17 @@ final class SpoilerOverlayTests: AppKitTestCase {
 
     func testThemeChangeRecolorsStationaryCoverWithoutRestartingIt() throws {
         let view = canvas()
-        view.editorAppearance = EditorAppearance(spoilerCoverColor: .red)
+        view.editorAppearance = EditorAppearance { $0.spoilerCoverColor = .red }
         view.setParagraphs([ParagraphBlock(id: BlockID("p"), runs: [hidden("Hidden")])], width: 400)
         view.layoutSubtreeIfNeeded()
         let effect = try XCTUnwrap(view.spoilerDustViews.values.first?.effect as? Effect)
-        XCTAssertEqual(effect.color, NSColor.red.cgColor)
+        XCTAssertEqual(effect.color, PlatformColor.red.cgColor)
         let frame = effect.surface.frame
-        view.editorAppearance = EditorAppearance(spoilerCoverColor: .blue)
+        view.editorAppearance = EditorAppearance { $0.spoilerCoverColor = .blue }
         view.layoutSubtreeIfNeeded()
         XCTAssertTrue(view.spoilerDustViews.values.first?.effect === effect)
         XCTAssertEqual(effect.surface.frame, frame)
-        XCTAssertEqual(effect.color, NSColor.blue.cgColor)
+        XCTAssertEqual(effect.color, PlatformColor.blue.cgColor)
     }
 
     func testLastLineGrowsWithinUnchangedCoverBounds() throws {
@@ -267,16 +268,7 @@ final class SpoilerOverlayTests: AppKitTestCase {
         XCTAssertGreaterThan(dustView.canvasFrame.height, wideFrame.height)
         XCTAssertNotEqual(emojiView.canvasFrame.origin, wideEmojiOrigin)
 
-        let emojiOverlay = view.emojiOverlay
-        let spoilerOverlay = view.spoilerOverlay
-        let mediaHost = view.mediaBlockHost
-        let mediaIndex = view.view.subviews.firstIndex { $0 === mediaHost }
-        let spoilerIndex = view.view.subviews.firstIndex { $0 === spoilerOverlay }
-        let emojiIndex = view.view.subviews.firstIndex { $0 === emojiOverlay }
-        XCTAssertNotNil(emojiIndex)
-        XCTAssertNotNil(spoilerIndex)
-        XCTAssertNotNil(mediaIndex)
-        XCTAssertLessThan(try XCTUnwrap(emojiIndex), try XCTUnwrap(spoilerIndex))
-        XCTAssertLessThan(try XCTUnwrap(spoilerIndex), try XCTUnwrap(mediaIndex))
+        let order = try [view.emojiOverlay, view.spoilerOverlay, view.mediaBlockHost].map { try XCTUnwrap(view.view.subviews.firstIndex(of: $0)) }
+        XCTAssertEqual(order, order.sorted())
     }
 }

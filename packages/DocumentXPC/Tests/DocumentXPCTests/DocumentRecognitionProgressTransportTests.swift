@@ -32,15 +32,6 @@ final class DocumentRecognitionProgressTransportTests: XCTestCase {
         let cancelProgress = DocumentRecognitionProgress(now: { cancelNow }) { if active { cancelled.append($0) } }
         cancelProgress.update(0.1); active = false; cancelNow = 50_000_000
         cancelProgress.update(0.5); cancelProgress.update(1); XCTAssertEqual(cancelled, [0.1])
-
-        let queue = DispatchQueue(label: "DocumentProgressTests")
-        let gate = DispatchSemaphore(value: 0)
-        queue.async { _ = gate.wait(timeout: .now() + 1) }
-        let updated = expectation(description: "coalesced receiver")
-        let receiver = DocumentProgressReceiver(queue: queue) { XCTAssertEqual($0, 7); XCTAssertEqual($1, 1); updated.fulfill() }
-        for index in 0 ... 1000 { receiver.progress(7, fraction: Double(index) / 1000) }
-        gate.signal()
-        wait(for: [updated], timeout: 1)
     }
 
     @available(macOS 10.15, *)

@@ -10,17 +10,6 @@ final class WidgetEngineRecovery {
     private var failures: [(key: String, time: TimeInterval, suspect: UUID?)] = []
     private var work: [String: [UUID: Work]] = [:]
     private var live: [String: Set<UUID>] = [:]
-    private let endpoints = NSMapTable<NSXPCListenerEndpoint, NSString>.weakToStrongObjects()
-
-    func scope(for endpoint: NSXPCListenerEndpoint) -> String {
-        lock.lock()
-        defer { lock.unlock() }
-        if let scope = endpoints.object(forKey: endpoint) { return scope as String }
-        let scope = UUID().uuidString
-        endpoints.setObject(scope as NSString, forKey: endpoint)
-        return scope
-    }
-
     var recordedFailures: Int {
         lock.lock()
         defer { lock.unlock() }
@@ -44,13 +33,13 @@ final class WidgetEngineRecovery {
         return candidates.contains { $0.digest == digest }
     }
 
-    private func key(scope: String, processIdentifier: Int32, attempt: UUID) -> String {
-        return scope + "|" + (processIdentifier > 0 ? String(processIdentifier) : attempt.uuidString)
+    private func key(scope: String, generation: UInt64, attempt: UUID) -> String {
+        return scope + "|" + (generation > 0 ? String(generation) : attempt.uuidString)
     }
 
-    func setWork(_ phase: Work?, scope: String, processIdentifier: Int32, attempt: UUID) {
-        guard processIdentifier > 0 else { return }
-        let key = key(scope: scope, processIdentifier: processIdentifier, attempt: attempt)
+    func setWork(_ phase: Work?, scope: String, generation: UInt64, attempt: UUID) {
+        guard generation > 0 else { return }
+        let key = key(scope: scope, generation: generation, attempt: attempt)
         lock.lock()
         defer { lock.unlock() }
         if let phase {
@@ -61,9 +50,9 @@ final class WidgetEngineRecovery {
         }
     }
 
-    func setPresent(_ present: Bool, scope: String, processIdentifier: Int32, attempt: UUID) {
-        guard processIdentifier > 0 else { return }
-        let key = key(scope: scope, processIdentifier: processIdentifier, attempt: attempt)
+    func setPresent(_ present: Bool, scope: String, generation: UInt64, attempt: UUID) {
+        guard generation > 0 else { return }
+        let key = key(scope: scope, generation: generation, attempt: attempt)
         lock.lock()
         defer { lock.unlock() }
         if present {
@@ -74,10 +63,10 @@ final class WidgetEngineRecovery {
         }
     }
 
-    func record(_ html: String?, scope: String, processIdentifier: Int32, attempt: UUID, onlyIfSoleOwner: Bool = false) {
+    func record(_ html: String?, scope: String, generation: UInt64, attempt: UUID, onlyIfSoleOwner: Bool = false) {
         let digest = html.map(Self.digest)
         let now = ProcessInfo.processInfo.systemUptime
-        let key = key(scope: scope, processIdentifier: processIdentifier, attempt: attempt)
+        let key = key(scope: scope, generation: generation, attempt: attempt)
         lock.lock()
         defer { lock.unlock() }
         failures = failures.filter { now - $0.time < 60 }
@@ -101,7 +90,7 @@ final class WidgetEngineRecovery {
         let digest = Self.digest(html)
         lock.lock()
         defer { lock.unlock() }
-        poison(html, digest: digest, scope: scope, generation: key(scope: scope, processIdentifier: 0, attempt: attempt))
+        poison(html, digest: digest, scope: scope, generation: key(scope: scope, generation: 0, attempt: attempt))
     }
 
     private func poison(_ html: String, digest: Data, scope: String, generation: String) {
@@ -122,15 +111,15 @@ final class WidgetEngineRecoverySession {
     private var html: String?
     private let scope: String
     private let attempt = UUID()
-    private var processIdentifier: Int32 = 0
+    private var generation: UInt64 = 0
     private var work: WidgetEngineRecovery.Work?
     private let recovery: WidgetEngineRecovery
 
-    func opened(processIdentifier: Int32) {
+    func opened(generation: UInt64) {
         lock.lock()
-        self.processIdentifier = processIdentifier
-        if html != nil { recovery.setPresent(true, scope: scope, processIdentifier: processIdentifier, attempt: attempt) }
-        recovery.setWork(work, scope: scope, processIdentifier: processIdentifier, attempt: attempt)
+        self.generation = generation
+        if html != nil { recovery.setPresent(true, scope: scope, generation: generation, attempt: attempt) }
+        recovery.setWork(work, scope: scope, generation: generation, attempt: attempt)
         lock.unlock()
     }
 
@@ -143,7 +132,7 @@ final class WidgetEngineRecoverySession {
         guard recovery.allowsConnection, !recovery.contains(html, scope: scope) else { return false }
         lock.lock()
         self.html = html
-        recovery.setPresent(true, scope: scope, processIdentifier: processIdentifier, attempt: attempt)
+        recovery.setPresent(true, scope: scope, generation: generation, attempt: attempt)
         lock.unlock()
         return true
     }
@@ -152,14 +141,14 @@ final class WidgetEngineRecoverySession {
         lock.lock()
         guard html != nil else { lock.unlock(); return }
         work = .engine
-        recovery.setWork(work, scope: scope, processIdentifier: processIdentifier, attempt: attempt)
+        recovery.setWork(work, scope: scope, generation: generation, attempt: attempt)
         lock.unlock()
     }
 
     func taskCompleted() {
         lock.lock()
         if work != nil { work = .native }
-        recovery.setWork(work, scope: scope, processIdentifier: processIdentifier, attempt: attempt)
+        recovery.setWork(work, scope: scope, generation: generation, attempt: attempt)
         lock.unlock()
     }
 
@@ -167,36 +156,33 @@ final class WidgetEngineRecoverySession {
         lock.lock()
         let started = self.html != nil
         let html = self.html
-        let processIdentifier = self.processIdentifier
+        let generation = self.generation
         self.html = nil
         work = nil
         lock.unlock()
         if attributed {
-            recovery.setWork(nil, scope: scope, processIdentifier: processIdentifier, attempt: attempt)
-            recovery.setPresent(false, scope: scope, processIdentifier: processIdentifier, attempt: attempt)
+            recovery.setWork(nil, scope: scope, generation: generation, attempt: attempt)
+            recovery.setPresent(false, scope: scope, generation: generation, attempt: attempt)
             if let html { recovery.quarantine(html, scope: scope, attempt: attempt) }
             return
         }
-        if started { recovery.record(html, scope: scope, processIdentifier: processIdentifier, attempt: attempt, onlyIfSoleOwner: true) }
+        if started { recovery.record(html, scope: scope, generation: generation, attempt: attempt, onlyIfSoleOwner: true) }
     }
 
-    func closing() -> Int32? {
+    func closing() -> Bool {
         lock.lock()
-        let processIdentifier = html != nil ? self.processIdentifier : 0
+        let isRunning = html != nil && generation > 0
         lock.unlock()
-        guard processIdentifier > 0 else {
-            closed()
-            return nil
-        }
-        return processIdentifier
+        if !isRunning { closed() }
+        return isRunning
     }
 
     func closed() {
         lock.lock()
         html = nil
         work = nil
-        recovery.setWork(nil, scope: scope, processIdentifier: processIdentifier, attempt: attempt)
-        recovery.setPresent(false, scope: scope, processIdentifier: processIdentifier, attempt: attempt)
+        recovery.setWork(nil, scope: scope, generation: generation, attempt: attempt)
+        recovery.setPresent(false, scope: scope, generation: generation, attempt: attempt)
         lock.unlock()
     }
 

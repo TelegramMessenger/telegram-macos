@@ -12,13 +12,13 @@ import ChatModeTypes
 import ChatHistoryModel
 import TelegramMedia
 
-import InputTextView
+import Foundation; import InputTextView
 
 public struct GPreviewValue {
-    public let image: NSImage?
+    public let image: LoomImage?
     public let rotation: CGImagePropertyOrientation?
 
-    public static func image(_ image: NSImage?, _ rotation: CGImagePropertyOrientation?) -> Self {
+    public static func image(_ image: LoomImage?, _ rotation: CGImagePropertyOrientation?) -> Self {
         Self(image: image, rotation: rotation)
     }
 
@@ -211,8 +211,9 @@ public func <(lhs: MGalleryItem, rhs: MGalleryItem) -> Bool { lhs.entry < rhs.en
 
 public class MGalleryItem: NSObject, Comparable {
     public let image = Promise<GPreviewValue>()
-    private weak var displayedView: NSView?
-    public let view = Promise<NSView>()
+    weak var magnifyPage: GMagnifyView?
+    private weak var displayedView: LoomHost?
+    public let view = Promise<LoomHost>()
     public let size = Promise<NSSize>()
     public let magnify = Promise<CGFloat>(1)
     public let rotate = ValuePromise<CGImagePropertyOrientation?>(nil, ignoreRepeated: true)
@@ -267,7 +268,7 @@ public class MGalleryItem: NSObject, Comparable {
     public var disableAnimations = false
     public var modifiedSize: NSSize? = nil
     public var stableId: AnyHashable { entry.stableId }
-    public var identifier: NSPageController.ObjectIdentifier { entry.identifier + className }
+    public var identifier: String { entry.identifier + className }
     public var sizeValue: NSSize { pagerSize }
     public var minMagnify: CGFloat { 0.25 }
     public var maxMagnify: CGFloat { 8.0 }
@@ -335,13 +336,14 @@ public class MGalleryItem: NSObject, Comparable {
         let image = combineLatest(self.image.get(), view.get()) |> map { [weak self] value, view in
             guard let self else { return }
             self.displayedView = view
+            guard let view = view.appKitView else { return }
             Platform.current.compositor.begin(animated: self.disableAnimations ? false : nil)
             defer { Platform.current.compositor.commit() }
-            view.layer?.contents = value.image
+            view.layer?.contents = value.image?.nsImage
             if !first && !self.disableAnimations { view.layer?.animateContents() }
             self.disableAnimations = false
             view.layer?.backgroundColor = self.backgroundColor
-            if let magnify = (view.superview?.nextResponder as? NSViewController)?.representedObject as? GMagnifyView {
+            if let magnify = self.magnifyPage, view.superview === magnify.view {
                 if self is MGalleryPhotoItem {
                     if value.hasValue {
                         let size = self.rotatedContentSize(for: value.rotation)
@@ -364,20 +366,12 @@ public class MGalleryItem: NSObject, Comparable {
         entry.file.map { lockdownFileRule($0, scope: .extended) == .allow } ?? true
     }
 
-    final func applyMediaRotation(_ orientation: CGImagePropertyOrientation?, to container: NSView, setRotation: (CGImagePropertyOrientation?) -> Void) {
-        if orientation != nil { container.layer?.contents = nil }
-        setRotation(orientation)
-        if let magnify = (container.superview?.nextResponder as? NSViewController)?.representedObject as? GMagnifyView {
-            magnify.contentSize = rotatedContentSize(for: orientation)
-        }
-    }
-
     final func orientedPreview(_ image: CGImage?, orientation: CGImagePropertyOrientation?, size: NSSize?, preserveNilOrientation: Bool) -> GPreviewValue {
         if let orientation, let source = image, let transformed = LoomImageTransform.undoOrientation(orientation, of: source) {
-            return .image(NSImage(cgImage: transformed, size: size ?? transformed.size), orientation)
+            return .image(LoomImage(transformed, size: size ?? transformed.size), orientation)
         }
         if let image {
-            return .image(NSImage(cgImage: image, size: size ?? image.size), orientation)
+            return .image(LoomImage(image, size: size ?? image.size), orientation)
         }
         return .image(nil, preserveNilOrientation ? orientation : nil)
     }
@@ -415,14 +409,14 @@ public class MGalleryItem: NSObject, Comparable {
 
     func publishBackingPreview(_ result: Signal<CGImage?, NoError>) {
         let preview = result |> map { cgImage in
-            GPreviewValue.image(cgImage.map { NSImage(cgImage: $0, size: $0.backingSize) }, nil)
+            GPreviewValue.image(cgImage.map { LoomImage($0, size: $0.backingSize) }, nil)
         }
         image.set(preview |> deliverOnMainQueue)
     }
 
     func releaseDisplayedImage() {
         image.set(.single(.image(nil, nil)))
-        displayedView?.layer?.contents = nil
+        displayedView?.appKitView?.layer?.contents = nil
     }
 
     func releaseRequestedImage() {

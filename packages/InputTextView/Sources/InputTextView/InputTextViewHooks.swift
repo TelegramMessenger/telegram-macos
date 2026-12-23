@@ -2,10 +2,10 @@ import Foundation
 import AppAnalytics
 import FeatureNavigation
 import InputView
-import LoomAppKit
+import PlatformServices
 import TelegramContext
 
-public extension AppAction where Input == (Window, String?, ChatTextInputState, AnalyticsContext, (ChatTextInputState) -> Void), Output == Void {
+public extension AppAction where Input == (PlatformWindow, String?, ChatTextInputState, AnalyticsContext, (ChatTextInputState) -> Void), Output == Void {
     static var inputTextViewShowTranslate: Self { .init("inputTextView.showTranslate") }
 }
 
@@ -14,7 +14,7 @@ public extension AppAction where Input == (ChatTextInputState, Bool), Output == 
 }
 
 enum InputTextViewAppActions {
-    static func showTranslateObserved(_ context: any AccountContextProtocol, _ window: Window, _ from: String?, _ draft: ChatTextInputState, analyticsContext: AnalyticsContext, onUse: @escaping (ChatTextInputState) -> Void) {
+    static func showTranslateObserved(_ context: any AccountContextProtocol, _ window: PlatformWindow, _ from: String?, _ draft: ChatTextInputState, analyticsContext: AnalyticsContext, onUse: @escaping (ChatTextInputState) -> Void) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation(); defer { presentation.end() }
         let completion: (ChatTextInputState) -> Void = { translated in
@@ -25,7 +25,7 @@ enum InputTextViewAppActions {
         AppActions.perform(.inputTextViewShowTranslate, context, (window, from, draft, origin, completion))
     }
 
-    static func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: Window, analyticsContext: AnalyticsContext) {
+    static func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: PlatformWindow, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation(); defer { presentation.end() }
         FeatureNavigationAppActions.showPremiumBoardingObserved(context, window, .translations, true, nil, analyticsContext: origin)

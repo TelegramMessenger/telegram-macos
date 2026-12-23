@@ -10,13 +10,14 @@ import InlineStickerLayer
 import Localization
 import LoomCore
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 final class InputContextLoomMedia: LoomSuggestionTarget {
     private static let document = try? LoomScreenSource.bundled(id: "chat.inputcontext.placement", bundle: ChatInputPanelBundle.bundle).bundledDocument()
@@ -105,7 +106,6 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         widgetHeights.set(height, for: InputContextLoomWidgetHeights.key(collection, result))
         guard view != nil else { return }
         onWidgetHeight?(id, height)
-        helper?.updateLayout(animated: false)
     }
 
     func widgetContentSize(_ id: String) -> CGSize? {
@@ -136,7 +136,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     }
 
     func peek() {
-        guard let view, let window = view.window as? Window, let context = chatInteraction?.context else { return }
+        guard let view, let window = view.handlerWindow, let context = chatInteraction?.context else { return }
         startModalPreviewHandle(InputContextLoomPressPreview(view: view, session: self), window: window, context: context)
     }
 
@@ -391,7 +391,7 @@ final class InputContextLoomStickerLayer: LoomHostedArtwork {
     override func playbackChanged() {
         guard isPlayable, let view = host as? LoomView, let window = view.window else { sticker?.isPlayable = false; return }
         guard context.isLite(.stickers) else { sticker?.isPlayable = true; return }
-        guard animatesInLiteMode, window.isKeyWindow || !(window is Window), let element else {
+        guard animatesInLiteMode, window.isKeyWindow || view.handlerWindow == nil, let element else {
             sticker?.isPlayable = false
             return
         }

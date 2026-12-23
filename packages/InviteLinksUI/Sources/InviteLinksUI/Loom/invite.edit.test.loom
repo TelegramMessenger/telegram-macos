@@ -122,3 +122,8 @@ test "the expiry date follows the Telegram language" {
     set(appLocale: nil)
     expect(expiryText() == formatDate(1709955600, "dateTime"))
 }
+
+test "the monthly fee in dollars follows the app language" {
+    scenario("russian")
+    expect(usdText(1000) == "~$13/мес.")
+}

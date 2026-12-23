@@ -1211,27 +1211,13 @@ private func markdownFirstParagraphText(from blocks: [InstantPageBlock], depth: 
 
 private func markdownBlocksWithGeneratedAnchors(_ blocks: [InstantPageBlock]) -> [InstantPageBlock] {
     var result: [InstantPageBlock] = []
-    var slugCounts: [String: Int] = [:]
-    
+    var anchors = MarkdownAnchors()
     for block in blocks {
-        if let headingText = markdownHeadingText(from: block), !headingText.isEmpty {
-            let baseSlug = markdownAnchorSlug(from: headingText)
-            if !baseSlug.isEmpty {
-                let count = slugCounts[baseSlug] ?? 0
-                slugCounts[baseSlug] = count + 1
-                
-                let slug: String
-                if count == 0 {
-                    slug = baseSlug
-                } else {
-                    slug = "\(baseSlug)-\(count)"
-                }
-                result.append(.anchor(slug))
-            }
+        if let heading = markdownHeadingText(from: block), let anchor = anchors.anchor(for: heading) {
+            result.append(.anchor(anchor))
         }
         result.append(block)
     }
-    
     return result
 }
 
@@ -1240,35 +1226,6 @@ private func markdownHeadingText(from block: InstantPageBlock) -> String? {
     case let .title(text), let .header(text), let .subheader(text), let .heading(text, _): return text.plainText
     default: return nil
     }
-}
-
-private func markdownAnchorSlug(from text: String) -> String {
-    let normalized = text
-        .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
-        .lowercased()
-    
-    let dashScalar = "-".unicodeScalars.first!
-    let separatorSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "-_"))
-    var scalars: [UnicodeScalar] = []
-    var previousWasDash = false
-    
-    for scalar in normalized.unicodeScalars {
-        if CharacterSet.alphanumerics.contains(scalar) {
-            scalars.append(scalar)
-            previousWasDash = false
-        } else if separatorSet.contains(scalar) {
-            if !scalars.isEmpty && !previousWasDash {
-                scalars.append(dashScalar)
-                previousWasDash = true
-            }
-        }
-    }
-    
-    if scalars.last == dashScalar {
-        scalars.removeLast()
-    }
-    
-    return String(String.UnicodeScalarView(scalars))
 }
 
 @available(macOS 12.0, *)

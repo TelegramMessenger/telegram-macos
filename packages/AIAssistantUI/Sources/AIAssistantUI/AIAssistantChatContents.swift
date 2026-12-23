@@ -1,8 +1,8 @@
 import Localization
 import ImageDecodeXPC
 import DocumentXPC
-import Cocoa
 import AVFoundation
+import PlatformServices
 import UniformTypeIdentifiers
 import LoomAppKit; import FoundationUtils
 import Postbox
@@ -96,7 +96,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             context.account.postbox.mediaBox.storeResourceData(avatarResource.id, data: data)
         }
     }
-    private static let avatarData: Data? = (AIAssistantArtwork.monochromeMark(size: 160) ?? AIAssistantArtwork.badge(size: 160, cornerRadius: 0)).flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+    private static let avatarData: Data? = (AIAssistantArtwork.monochromeMark(size: 160) ?? AIAssistantArtwork.badge(size: 160, cornerRadius: 0)).flatMap { Platform.current.pngData($0) }
 
     public let messageLimit: Int? = nil
 
@@ -1666,7 +1666,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         let mediaId = resource.mediaId
         let ext = file.url.pathExtension.lowercased()
         if file.isImage, ext != "gif", let oriented = decodedImage {
-            if let jpeg = NSBitmapImageRep(cgImage: oriented).representation(using: .jpeg, properties: [.compressionFactor: 0.9]) {
+            if let jpeg = Platform.current.jpegData(oriented, quality: 0.9) {
                 data = jpeg
             }
             AIAssistantMediaCache.store(data, resource: resource, mediaBox: postbox.mediaBox, authorized: LocalAgentPasscodeGate.shared.authorizationCheck())
@@ -2751,8 +2751,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private func designKey(_ name: String) -> KeyHandlerResult {
         guard isViewed, let window = designKeyWindow, window.isKeyWindow, !LoomModals.has(in: window) else { return .rejected }
-        if let text = window.firstResponder as? NSTextView, !text.string.isEmpty { return .rejected }
-        guard let index = history.records.lastIndex(where: { $0.design != nil }), !history.records[index...].contains(where: { $0.outgoing }),
+        guard !window.hasTypedText, let index = history.records.lastIndex(where: { $0.design != nil }), !history.records[index...].contains(where: { $0.outgoing }),
               let card = designCards[history.records[index].id] else { return .rejected }
         return card.handleKey(name) ? .invoked : .rejected
     }

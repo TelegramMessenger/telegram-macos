@@ -5,11 +5,9 @@ public struct MediaDecodeMetadata {
     public let audioDuration: Double
     public let hasVideo: Bool
 
-    init?(wire: Data, title: String?, performer: String?) {
-        guard let values = MediaDecodeWire.decode(wire, count: 9),
-              title.map({ $0.utf8.count <= 4096 }) ?? true,
-              performer.map({ $0.utf8.count <= 4096 }) ?? true else { return nil }
-        let numbers = values.prefix(7).map { Double(bitPattern: UInt64(bitPattern: $0)) }
+    init?(values: [Int64]) {
+        guard values.count == 9 else { return nil }
+        let numbers = values.prefix(7).map(MediaDecodeWire.double)
         guard numbers.allSatisfy({ $0.isFinite && abs($0) <= Double(MediaDecodeLimits.maximumTimeSeconds) }),
               numbers[0] >= 0, numbers[1] >= 0, numbers[3] >= 0, numbers[4] >= 0,
               numbers[3] <= 32768, numbers[4] <= 32768, (0 ... 1000).contains(numbers[5]),

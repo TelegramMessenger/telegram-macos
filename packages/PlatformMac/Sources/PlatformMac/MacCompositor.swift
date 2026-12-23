@@ -11,4 +11,8 @@ final class MacCompositor: PlatformCompositor {
     func commit() { CATransaction.commit() }
     func flush() { CATransaction.flush() }
     func openImplicit() { CATransaction.setDisableActions(CATransaction.disableActions()) }
+    func beforeCommit(_ body: @escaping () -> Void) {
+        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, false, 1999999) { _, _ in autoreleasepool(invoking: body) }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    }
 }

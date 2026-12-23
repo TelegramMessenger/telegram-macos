@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 import WidgetSandbox
 import WidgetSandboxNova
@@ -283,16 +282,13 @@ final class MainTimeMeterTests: XCTestCase {
         QuickJSBackend.useNovaEverywhere()
         let service = WidgetRenderService()
         service.requiresSandbox = false
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        RemoteWidgetRenderer.endpoint = listener.endpoint
+        let rig = WidgetHelperRig(service)
+        RemoteWidgetRenderer.channels = rig.channels
         let window = makeTestWindow()
         defer {
             window.orderOut(nil)
             window.close()
-            listener.invalidate()
-            RemoteWidgetRenderer.endpoint = nil
+            RemoteWidgetRenderer.channels = nil
         }
         let (host, renderer) = try makeRemoteHost("<div style='height:200px'>a</div>", in: window, asyncValidation: true)
         defer { host.destroy(); host.view.removeFromSuperview() }
@@ -300,7 +296,7 @@ final class MainTimeMeterTests: XCTestCase {
         let meter = try XCTUnwrap(host.mainMeter)
         var died = false
         renderer.onDied = { _ in died = true }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         for i in 0..<20 { meter.record(0.009, now: now + Double(i) * 0.1) }
         let worst = drainMainGap(0.5)
         XCTAssertTrue(meter.tripped)

@@ -10,97 +10,33 @@ import ColorPalette
 import LoomCore
 import InputDataUI
 
-public extension AppAction where Input == ((Bool) -> Void), Output == Void {
-    static var settingsWithWalletAvailability: Self { .init("settings.withWalletAvailability") }
-}
-
-public extension AppAction where Input == Void, Output == Bool {
-    static var settingsHasWallet: Self { .init("settings.hasWallet") }
-}
-
-public extension AppAction where Input == (Window, (() -> LoomHost?)?), Output == Void {
-    static var settingsShowWallet: Self { .init("settings.showWallet") }
-}
-
-public extension AppAction where Input == Void, Output == Signal<Int64?, NoError> {
-    static var settingsWalletBalance: Self { .init("settings.walletBalance") }
-}
-
-public extension AppAction where Input == Void, Output == Signal<Value?, NoError> {
-    static var settingsDictatorStatus: Self { .init("settings.dictatorStatus") }
-}
-
-public extension AppAction where Input == Void, Output == Void {
-    static var settingsDictatorOpen: Self { .init("settings.dictatorOpen") }
-    static var settingsPrefetchQrStudio: Self { .init("settings.prefetchQrStudio") }
-}
-
-public extension AppAction where Input == ((() -> LoomHost?)?, AnalyticsContext), Output == Void {
-    static var settingsOpenQrStudio: Self { .init("settings.openQrStudio") }
-}
-
-public extension AppAction where Input == (SettingsStarsCurrency, (() -> LoomHost?)?), Output == Void {
-    static var settingsShowStarsList: Self { .init("settings.showStarsList") }
-}
-
-public extension AppAction where Input == (SettingsPremiumSource, Bool, Window, (() -> LoomHost?)?), Output == Void {
-    static var settingsShowPremiumBoarding: Self { .init("settings.showPremiumBoarding") }
-}
-
-public extension AppAction where Input == (PeerId, AnyHashable, InteractionContentViewProtocol?), Output == Void {
-    static var settingsShowPhotosGallery: Self { .init("settings.showPhotosGallery") }
-}
-
-public extension AppAction where Input == (AttachMenuBot, AnalyticsContext), Output == Void {
-    static var settingsOpenWebBot: Self { .init("settings.openWebBot") }
-}
-
-public extension AppAction where Input == (String, TelegramMediaWebpage, String?), Output == Void {
-    static var settingsOpenInstantView: Self { .init("settings.openInstantView") }
-}
-
-public extension AppAction where Input == String, Output == Signal<SettingsCachedInstantPage?, NoError> {
-    static var settingsCachedInstantPage: Self { .init("settings.cachedInstantPage") }
-}
-
-public extension AppAction where Input == (String, TelegramMediaWebpage?), Output == Signal<Void, NoError> {
-    static var settingsUpdateCachedInstantPage: Self { .init("settings.updateCachedInstantPage") }
-}
-
-public extension AppAction where Input == (Window, String, Bool, Bool, Set<PeerId>), Output == Signal<[PeerId], NoError> {
-    static var settingsSelectPrivacyPeers: Self { .init("settings.selectPrivacyPeers") }
-}
-
-public extension AppAction where Input == (TelegramTheme, ColorPalette?, Bool), Output == Signal<Never, Void> {
-    static var settingsDownloadAndApplyCloudTheme: Self { .init("settings.downloadAndApplyCloudTheme") }
-}
-
-public extension AppAction where Input == NSString, Output == AppearanceInAppLink {
-    static var settingsInAppLink: Self { .init("settings.inAppLink") }
-}
-
-public extension AppAction where Input == Void, Output == Signal<CloudThemesCachedData, NoError> {
-    static var settingsCloudThemes: Self { .init("settings.cloudThemes") }
-}
-
-public extension AppAction where Input == (SelectivePrivacySettings, SelectivePrivacySettingsKind), Output == Void {
-    static var settingsUpdatePrivacy: Self { .init("settings.updatePrivacy") }
-}
-
-public extension AppAction where Input == (LoomNavigationHost, PeerId, Bool), Output == Void {
-    static var settingsPushPeerInfo: Self { .init("settings.pushPeerInfo") }
-}
-
-public extension AppAction where Input == AccountRecordId, Output == Void {
-    static var settingsOpenAccount: Self { .init("settings.openAccount") }
-}
-
-public extension AppAction where Input == Account, Output == Signal<Int32, NoError> {
-    static var settingsAccountUnreadCount: Self { .init("settings.accountUnreadCount") }
-}
-
-public extension AppAction where Input == (Bool, StoryInitialIndex?, Bool, AnalyticsContext), Output == Void {
-    static var settingsShowStories: Self { .init("settings.showStories") }
+public extension AppAction {
+    static var settingsWithWalletAvailability: AppAction<(Bool) -> Void, Void> { .init("settings.withWalletAvailability") }
+    static var settingsHasWallet: AppAction<Void, Bool> { .init("settings.hasWallet") }
+    static var settingsShowWallet: AppAction<(Window, (() -> LoomHost?)?), Void> { .init("settings.showWallet") }
+    static var settingsWalletBalance: AppAction<Void, Signal<Int64?, NoError>> { .init("settings.walletBalance") }
+    static var settingsDictatorStatus: AppAction<Void, Signal<Value?, NoError>> { .init("settings.dictatorStatus") }
+    static var settingsDictatorOpen: AppAction<Void, Void> { .init("settings.dictatorOpen") }
+    static var settingsPrefetchQrStudio: AppAction<Void, Void> { .init("settings.prefetchQrStudio") }
+    static var settingsOpenQrStudio: AppAction<((() -> LoomHost?)?, AnalyticsContext), Void> { .init("settings.openQrStudio") }
+    static var settingsShowStarsList: AppAction<(SettingsStarsCurrency, (() -> LoomHost?)?), Void> { .init("settings.showStarsList") }
+    static var settingsShowPremiumBoarding: AppAction<(SettingsPremiumSource, Bool, Window, (() -> LoomHost?)?), Void> { .init("settings.showPremiumBoarding") }
+    static var settingsShowPhotosGallery: AppAction<(PeerId, AnyHashable, InteractionContentViewProtocol?), Void> { .init("settings.showPhotosGallery") }
+    static var settingsOpenWebBot: AppAction<(AttachMenuBot, AnalyticsContext), Void> { .init("settings.openWebBot") }
+    static var settingsOpenInstantView: AppAction<(String, TelegramMediaWebpage, String?), Void> { .init("settings.openInstantView") }
+    static var settingsCachedInstantPage: AppAction<String, Signal<SettingsCachedInstantPage?, NoError>> { .init("settings.cachedInstantPage") }
+    static var settingsUpdateCachedInstantPage: AppAction<(String, TelegramMediaWebpage?), Signal<Void, NoError>> { .init("settings.updateCachedInstantPage") }
+    static var settingsSelectPrivacyPeers: AppAction<(Window, String, Bool, Bool, Set<PeerId>), Signal<[PeerId], NoError>> { .init("settings.selectPrivacyPeers") }
+    static var settingsDownloadAndApplyCloudTheme: AppAction<(TelegramTheme, ColorPalette?, Bool), Signal<Never, Void>> { .init("settings.downloadAndApplyCloudTheme") }
+    static var settingsInAppLink: AppAction<NSString, AppearanceInAppLink> { .init("settings.inAppLink") }
+    static var settingsCloudThemes: AppAction<Void, Signal<CloudThemesCachedData, NoError>> { .init("settings.cloudThemes") }
+    static var settingsUpdatePrivacy: AppAction<(SelectivePrivacySettings, SelectivePrivacySettingsKind), Void> { .init("settings.updatePrivacy") }
+    static var settingsPushPeerInfo: AppAction<(LoomNavigationHost, PeerId, Bool), Void> { .init("settings.pushPeerInfo") }
+    static var settingsOpenAccount: AppAction<AccountRecordId, Void> { .init("settings.openAccount") }
+    static var settingsAccountUnreadCount: AppAction<Account, Signal<Int32, NoError>> { .init("settings.accountUnreadCount") }
+    static var settingsShowStories: AppAction<(Bool, StoryInitialIndex?, Bool, AnalyticsContext), Void> { .init("settings.showStories") }
+    static var settingsSelectVideoAvatar: AppAction<(String, String, (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void), Void> { .init("settings.selectVideoAvatar") }
+    static var settingsShowAvatarConstructor: AppAction<(Window, (SettingsAvatarConstructorSelection) -> Void), Void> { .init("settings.showAvatarConstructor") }
 }
 
 public enum SettingsAvatarVideoState: Equatable {
@@ -110,10 +46,6 @@ public enum SettingsAvatarVideoState: Equatable {
     case error
 }
 
-public extension AppAction where Input == (String, String, (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void), Output == Void {
-    static var settingsSelectVideoAvatar: Self { .init("settings.selectVideoAvatar") }
-}
-
 public struct SettingsAvatarConstructorSelection {
     public let apply: (@escaping (Signal<LoomPixelImage, NoError>) -> Void, @escaping (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void) -> Void
 
@@ -121,11 +53,6 @@ public struct SettingsAvatarConstructorSelection {
         self.apply = apply
     }
 }
-
-public extension AppAction where Input == (Window, (SettingsAvatarConstructorSelection) -> Void), Output == Void {
-    static var settingsShowAvatarConstructor: Self { .init("settings.showAvatarConstructor") }
-}
-
 
 enum SettingsAppActions {
     static func openQrStudioObserved(_ context: any AccountContextProtocol, _ morphSource: (() -> LoomHost?)?, analyticsContext: AnalyticsContext) {

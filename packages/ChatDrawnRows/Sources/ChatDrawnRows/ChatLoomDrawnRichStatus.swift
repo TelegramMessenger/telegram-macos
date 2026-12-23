@@ -310,7 +310,7 @@ struct ChatLoomDrawnBarPhases<Key: Hashable> {
     }
 }
 
-public final class ChatLoomDrawnRichPlayback: NSObject, APDelegate {
+public final class ChatLoomDrawnRichPlayback: APDelegate {
     public static let shared = ChatLoomDrawnRichPlayback()
     public static let limit = 128
 

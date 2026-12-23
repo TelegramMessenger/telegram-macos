@@ -9,8 +9,7 @@ final class RendererDiagnosticTests: XCTestCase {
     private func withRenderer(_ body: (RemoteWidgetRenderer) -> Void) {
         _ = NSApplication.shared
         let service = StubRenderService()
-        defer { service.listener.invalidate() }
-        let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: service.listener.endpoint), theme: "light", width: 32, selectsTextByDefault: false)
+        let renderer = RemoteWidgetRenderer(channels: service.rig.channels, theme: "light", width: 32, selectsTextByDefault: false)
         defer { renderer.destroy() }
         withExtendedLifetime(service) { body(renderer) }
     }
@@ -114,10 +113,9 @@ final class RendererDiagnosticTests: XCTestCase {
     func testDiagKindsCapHostState() throws {
         QuickJSBackend.useNovaEverywhere()
         let service = StubRenderService()
-        defer { service.listener.invalidate() }
         var made: RemoteWidgetRenderer?
         let host = try WidgetHost(html: "<div>a</div>", theme: WidgetTheme(), width: 320, options: WidgetHost.Options(), rendererFactory: { _, theme, width in
-            let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: service.listener.endpoint), theme: theme, width: width, selectsTextByDefault: false)
+            let renderer = RemoteWidgetRenderer(channels: service.rig.channels, theme: theme, width: width, selectsTextByDefault: false)
             made = renderer
             return renderer
         })

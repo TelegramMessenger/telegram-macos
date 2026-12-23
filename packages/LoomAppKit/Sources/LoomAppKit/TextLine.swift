@@ -1,6 +1,4 @@
 import AppKit
-import PlatformMac
-import PlatformServices
 import Strings
 
 public typealias CGImage = CoreGraphics.CGImage
@@ -14,10 +12,8 @@ public typealias TextRun = CTRun
 public typealias TextTypesetter = CTTypesetter
 public typealias PlatformFont = LoomFont
 public typealias PlatformResponder = NSResponder
-public typealias TextTruncation = CTLineTruncationType
 public typealias TextAlignment = NSTextAlignment
 public extension CATransform3D { static let identity = CATransform3DIdentity }
-public extension NSAttributedString.Key { static let runDelegate = Self(kCTRunDelegateAttributeName as String) }
 public extension CGColorSpace { static let device = CGColorSpaceCreateDeviceRGB() }
 
 extension CTLine: @retroactive PlatformTextLine {}
@@ -44,6 +40,20 @@ public extension CTLine {
     }
     func index(at position: CGPoint) -> Int { CTLineGetStringIndexForPosition(self, position) }
     func penOffset(flush: CGFloat, width: CGFloat) -> CGFloat { CTLineGetPenOffsetForFlush(self, flush, width) }
+    func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] {
+        var result: [(minX: CGFloat, maxX: CGFloat)] = [], runMax: CGFloat = 0
+        for run in runs {
+            let runMin = runMax, text = run.stringRange
+            runMax += run.width
+            let start = max(range.location, text.location), end = min(NSMaxRange(range), NSMaxRange(text))
+            guard start < end else { continue }
+            let edges = run.isRightToLeft ? (runMax, runMin) : (runMin, runMax)
+            let leading = start == text.location ? edges.0 : offset(at: start), trailing = end == NSMaxRange(text) ? edges.1 : offset(at: end)
+            let span = (minX: min(leading, trailing), maxX: max(leading, trailing))
+            if let last = result.last, abs(last.maxX - span.minX) < 0.5 { result[result.count - 1].maxX = span.maxX } else { result.append(span) }
+        }
+        return result
+    }
     func truncated(to width: CGFloat, token: CTLine) -> CTLine? { CTLineCreateTruncatedLine(self, width, .end, token) }
 }
 
@@ -82,26 +92,4 @@ public extension CTFont {
 
 private extension CFRange {
     var nsRange: NSRange { NSRange(location: location, length: length) }
-}
-
-public enum PlatformTextEffects {
-    public static let textDidChangeNotification = NSText.didChangeNotification
-
-    public static func isDark(_ appearance: NSAppearance) -> Bool {
-        guard #available(macOS 10.14, *) else { return appearance.name == .vibrantDark }
-        return appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    }
-
-    public static func font(in storage: NSAttributedString, at index: Int) -> PlatformFont? {
-        guard index >= 0, index < storage.length else { return nil }
-        return (storage.attribute(.font, at: index, effectiveRange: nil) as? NSFont).map { $0 as PlatformFont }
-    }
-
-    public static func setTemporaryForegroundColor(_ color: PlatformColor, on layoutManager: NSLayoutManager, for range: NSRange) {
-        layoutManager.addTemporaryAttribute(.foregroundColor, value: color.nsColor, forCharacterRange: range)
-    }
-
-    public static func clearTemporaryForegroundColor(on layoutManager: NSLayoutManager, for range: NSRange) {
-        layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
-    }
 }

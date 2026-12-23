@@ -1,4 +1,3 @@
-import LoomAppKit
 import DocumentXPC
 import PlatformServices
 import ImageDecodeXPC
@@ -46,12 +45,12 @@ func hiddenChatsVisibleHistory(context: any AccountContextProtocol, peerId: Peer
     }
 }
 
-public final class ChatController<Context: AccountContextProtocol>: NSObject, LoomPageSession, ChatHistoryGroupResolver, ChatInterfaceController {
+public final class ChatController<Context: AccountContextProtocol>: LoomPageSession, ChatHistoryGroupResolver, ChatInterfaceController {
     public let context: Context
     public private(set) weak var page: LoomScreenController?
     public static func binding(_ controller: LoomScreenHost?) -> ChatController<Context>? { (controller as? LoomScreenController)?.pageSession as? Self }
     public var navigationController: LoomNavigationHost? { page?.navigationController }
-    var window: Window? { page?.window }
+    var window: HandlerWindow? { page?.window }
     public func isLoaded() -> Bool { page?.isLoaded() == true }
     var analyticsScreen: AnalyticsScreen? { page?.analyticsScreen }
     private(set) var appliedInitialHistory = false
@@ -132,7 +131,7 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
     var editingSessionId: Int = 0
     var codeSyntaxHighlightDisposables: [CodeSyntaxKey: Disposable] = [:]
     private var captureExclusionToken: CaptureExclusionManager.Token?
-    private weak var captureExclusionWindow: Window?
+    private weak var captureExclusionWindow: PlatformWindow?
     var isCaptureProtected: Bool = false
 
     let presentationDisposable = DisposableSet()
@@ -336,45 +335,15 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
         return 30
     }
 
-    private var appearAnimationsObserver: CFRunLoopObserver?
+    private var dropsAppearAnimations = false
 
     private func removeOffscreenAppearAnimationsBeforeCommit() {
-        guard appearAnimationsObserver == nil else {
-            return
-        }
-        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, false, 1999999, { [weak self] _, _ in
-            guard let self else {
-                return
-            }
-            self.appearAnimationsObserver = nil
-            autoreleasepool {
-                ChatController.removeAppearAnimations(under: self.genericView.view)
-            }
-        })
-        appearAnimationsObserver = observer
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-    }
-
-    private static func removeAppearAnimations(under root: LoomView) {
-        root.layer.map(removeAppearAnimations)
-        var pending = root.subviews
-        while let view = pending.popLast() {
-            if let layer = view.layer, !NSStringFromClass(type(of: view)).hasPrefix("NS") { removeAppearAnimations(in: layer) }
-            pending += view.subviews
-        }
-    }
-
-    private static func removeAppearAnimations(in layer: CALayer) {
-        for key in layer.animationKeys() ?? [] {
-            guard let animation = layer.animation(forKey: key) else {
-                continue
-            }
-            if animation.isRemovedOnCompletion, animation.delegate == nil, animation.repeatCount == 0, animation.repeatDuration == 0, !animation.autoreverses {
-                layer.removeAnimation(forKey: key)
-            }
-        }
-        for sublayer in layer.sublayers ?? [] where !(sublayer.delegate is PlatformResponder) {
-            removeAppearAnimations(in: sublayer)
+        guard !dropsAppearAnimations else { return }
+        dropsAppearAnimations = true
+        Platform.current.compositor.beforeCommit { [weak self] in
+            guard let self else { return }
+            self.dropsAppearAnimations = false
+            self.genericView.view.dropAppearAnimations()
         }
     }
 
@@ -655,7 +624,8 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
             chat.frame = previous
             transition.updateFrame(view: chat, frame: NSRect(origin: .zero, size: frame.size))
         }
-        self.genericView.updateFrame(frame, inset: inset, transition: transition)
+        genericView.currentHeaderInset = inset
+        genericView.updateLayout(transition: transition)
     }
 
     func openScheduledChat() {
@@ -925,7 +895,7 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
         context.window.hasEditableTextResponder && context.window.firstResponder !== genericView.inputView.textView.responder
     }
 
-    public func firstResponder() -> PlatformResponder? {
+    public func firstResponder() -> LoomFocusTarget? {
         if mode == .preview {
             return self.genericView.view
         }
@@ -1025,7 +995,6 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
         self.emojiEffects = EmojiScreenEffect(context: chatInteraction.interactionContext, takeHistoryItem: { msgId in
             return takeTableItem?(msgId)
         })
-        super.init()
         if mode == .scheduled { page.set("removeOnExit", .bool(true)) }
         page.hostedAgentScreen = { [weak self] in self?.chatAgentScreen }
         page.hostedHeaderOverflow = { [weak self] overflow, transition in

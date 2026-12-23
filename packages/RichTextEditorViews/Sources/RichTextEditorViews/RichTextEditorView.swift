@@ -1,7 +1,4 @@
-import AppKit
-import LoomCore
-import LoomUI
-import PlatformServices
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
 
@@ -13,11 +10,11 @@ public struct EditorMediaContext {
 
 @available(macOS 12, *)
 public struct EditorEmojiLayer {
-    let layer: CALayer
-    let hosted: (NSView?) -> Void
+    let layer: LoomHostLayer
+    let hosted: (LoomHost?) -> Void
     let setPlayable: (Bool) -> Void
 
-    public init(_ layer: CALayer, hosted: @escaping (NSView?) -> Void = { _ in }, setPlayable: @escaping (Bool) -> Void = { _ in }) {
+    public init(_ layer: LoomHostLayer, hosted: @escaping (LoomHost?) -> Void = { _ in }, setPlayable: @escaping (Bool) -> Void = { _ in }) {
         self.layer = layer
         self.hosted = hosted
         self.setPlayable = setPlayable
@@ -29,7 +26,7 @@ public final class RichTextEditorView {
     private static let viewportDocument = RichEditorLoom.requiredDocument("rich.editor.viewport")
 
     public let view: LoomView
-    private let scrollView = NSScrollView()
+    private let scroller = Platform.textEditors?.makeScroller()
     let canvas = DocumentCanvasSession()
     private var hostedTopClip: CGFloat = 0
     private var previousMaskBounds: Bool?
@@ -43,7 +40,7 @@ public final class RichTextEditorView {
         view.media = { [weak self] element, _ in
             guard let self else { return nil }
             switch element.style.image {
-            case "rich.editor.scroll": return ViewportControl(self.scrollView)
+            case "rich.editor.scroll": return (self.scroller?.surface as? LoomHost).map(ViewportControl.init)
             case "rich.editor.canvas": return ViewportControl(self.canvas.view)
             default: return nil
             }
@@ -55,8 +52,6 @@ public final class RichTextEditorView {
             if case let .attachment(window) = change { self?.onWindowChange?(window) }
         }
 
-        scrollView.drawsBackground = false
-        scrollView.contentView.drawsBackground = false
         canvas.onContentSizeChange = { [weak self] in
             self?.view.needsLayout = true
             self?.onContentHeightChange?()
@@ -70,13 +65,13 @@ public final class RichTextEditorView {
         set { view.frame = newValue }
     }
     public var bounds: NSRect { view.bounds }
-    public var window: NSWindow? { view.window }
+    public var window: LoomHostWindow? { view.window }
 
     public func setFrameSize(_ size: NSSize) { view.setFrameSize(size) }
     public func layoutSubtreeIfNeeded() { view.layoutSubtreeIfNeeded() }
-    public func convert(_ rect: NSRect, to target: NSView?) -> NSRect { view.convert(rect, to: target) }
+    public func convert(_ rect: NSRect, to target: LoomHost?) -> NSRect { view.convert(rect, to: target?.appKitView) }
 
-    public var onWindowChange: ((NSWindow?) -> Void)?
+    public var onWindowChange: ((LoomHostWindow?) -> Void)?
     public var onScrollToVisible: ((NSRect) -> Bool)?
 
     public var editorAppearance: EditorAppearance {
@@ -107,7 +102,7 @@ public final class RichTextEditorView {
 
     public var onContentHeightChange: (() -> Void)?
 
-    public var inputResponder: NSResponder { canvas.view }
+    public var inputResponder: LoomFocusTarget { canvas.view }
 
     public var onReturnKey: (() -> Bool)? {
         get { canvas.onReturnKey }
@@ -152,9 +147,9 @@ public final class RichTextEditorView {
 
         let scrolls = metrics["scrolls"]?.isTruthy == true
         if scrolls {
-            scrollView.hasVerticalScroller = metrics["scroller"]?.isTruthy == true
-        } else if scrollView.documentView === canvas.view {
-            scrollView.documentView = nil
+            scroller?.showsBar = metrics["scroller"]?.isTruthy == true
+        } else if scroller?.content === canvas.view {
+            scroller?.content = nil
         }
 
         if next != viewport {
@@ -164,7 +159,7 @@ public final class RichTextEditorView {
         }
 
         if scrolls {
-            if scrollView.documentView !== canvas.view { scrollView.documentView = canvas.view }
+            if scroller?.content !== canvas.view { scroller?.content = canvas.view as? PlatformHost }
             let canvasHeight = metrics["canvasHeight"]?.asFiniteDouble ?? 0
             canvas.frame = CGRect(x: 0, y: 0, width: width, height: canvasHeight)
         }
@@ -229,7 +224,7 @@ public final class RichTextEditorView {
     public func insertTableColumnRight() { canvas.insertTableColumnRight() }
     public func deleteTableColumn() { canvas.deleteTableColumn() }
     public func setTableColumnAlignment(_ alignment: TextAlignment) { canvas.setTableColumnAlignment(alignment) }
-    public func setTableCellHighlight(_ color: NSColor) { canvas.setTableCellBackground(color.rgba) }
+    public func setTableCellHighlight(_ color: PlatformColor) { canvas.setTableCellBackground(color.rgba) }
     public func removeTableCellHighlight() { canvas.setTableCellBackground(nil) }
     public func toggleTableBordered() { canvas.toggleTableBordered() }
     public func toggleTableCompact() { canvas.toggleTableCompact() }
@@ -281,52 +276,37 @@ public final class RichTextEditorView {
         guard let k = MediaKind(rawValue: kind) else { return }
         canvas.insertMediaBlock(kind: k, mediaID: mediaID)
     }
-    public func registerMediaBlockViewProvider(_ provider: @escaping (_ kind: String, _ mediaID: String, _ spoiler: Bool, _ width: CGFloat) -> NSView?) {
+    public func registerMediaBlockViewProvider(_ provider: @escaping (_ kind: String, _ mediaID: String, _ spoiler: Bool, _ width: CGFloat) -> LoomHost?) {
         canvas.mediaBlockViewProvider = { kind, mediaID, spoiler, width in
             provider(kind, mediaID, spoiler, width).map { HostedMediaBlock(view: $0) }
         }
     }
-    public func registerMediaBlockViewResize(_ resize: @escaping (_ view: NSView, _ width: CGFloat, _ maxHeight: CGFloat) -> Bool) {
+    public func registerMediaBlockViewResize(_ resize: @escaping (_ view: LoomHost, _ width: CGFloat, _ maxHeight: CGFloat) -> Bool) {
         canvas.mediaBlockViewResize = { hosted, width, maxHeight in resize(hosted.view, width, maxHeight) }
     }
-    public func registerMediaBlockViewTeardown(_ teardown: @escaping (NSView) -> Void) {
-        canvas.mediaBlockViewWillRemove = { teardown($0.view) }
-    }
+    public func registerMediaBlockViewTeardown(_ teardown: @escaping (LoomHost) -> Void) { canvas.mediaBlockViewWillRemove = { teardown($0.view) } }
 
     public func insertMediaGroup(kind: String, mediaIDs: [String]) {
         guard let k = MediaGroupKind(rawValue: kind) else { return }
         canvas.insertMediaGroup(kind: k, mediaIDs: mediaIDs)
     }
-    public func registerMediaGroupMosaic(_ mosaic: @escaping (_ mediaIDs: [String], _ width: CGFloat) -> [CGRect]) {
-        canvas.mediaGroupMosaic = mosaic
-    }
-    public func registerMediaGroupTileProvider(_ provider: @escaping (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> NSView?) {
+    public func registerMediaGroupMosaic(_ mosaic: @escaping (_ mediaIDs: [String], _ width: CGFloat) -> [CGRect]) { canvas.mediaGroupMosaic = mosaic }
+    public func registerMediaGroupTileProvider(_ provider: @escaping (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> LoomHost?) {
         canvas.mediaGroupTileProvider = { mediaID, spoiler, size in
             provider(mediaID, spoiler, size).map { HostedMediaBlock(view: $0) }
         }
     }
-    public func registerMediaGroupSliderProvider(_ provider: @escaping (_ mediaIDs: [String], _ width: CGFloat) -> NSView?) {
-        canvas.mediaGroupSliderUpdateProvider = { ids, _, width, current in
-            provider(ids, width).map { view in current.flatMap { $0.view === view ? $0 : nil } ?? HostedMediaBlock(view: view) }
-        }
-    }
-    public func registerMediaGroupSliderProvider(_ provider: @escaping (_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ view: NSView?) -> NSView?) {
+    public func registerMediaGroupSliderProvider(_ provider: @escaping (_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ view: LoomHost?) -> LoomHost?) {
         canvas.mediaGroupSliderUpdateProvider = { ids, spoilers, width, current in
             provider(ids, spoilers, width, current?.view).map { view in current.flatMap { $0.view === view ? $0 : nil } ?? HostedMediaBlock(view: view) }
         }
     }
-    public func registerMediaControlsProvider(_ provider: @escaping (MediaControlsContext) -> NSView?) {
+    public func registerMediaControlsProvider(_ provider: @escaping (MediaControlsContext) -> LoomHost?) {
         canvas.mediaControlsProvider = { context in provider(context).map { HostedMediaControls(view: $0, context: context) } }
     }
-    public func addMediaToGroup(groupID: String, mediaIDs: [String]) {
-        canvas.addMediaToGroup(groupID: BlockID(groupID), mediaIDs: mediaIDs)
-    }
-    public func replaceGroupMedia(groupID: String, index: Int, newMediaID: String) {
-        canvas.replaceGroupMedia(groupID: groupID, index: index, newMediaID: newMediaID)
-    }
-    public func replaceMedia(blockID: String, newMediaID: String) {
-        canvas.replaceMedia(blockID: blockID, newMediaID: newMediaID)
-    }
+    public func addMediaToGroup(groupID: String, mediaIDs: [String]) { canvas.addMediaToGroup(groupID: BlockID(groupID), mediaIDs: mediaIDs) }
+    public func replaceGroupMedia(groupID: String, index: Int, newMediaID: String) { canvas.replaceGroupMedia(groupID: groupID, index: index, newMediaID: newMediaID) }
+    public func replaceMedia(blockID: String, newMediaID: String) { canvas.replaceMedia(blockID: blockID, newMediaID: newMediaID) }
     public func setMediaGroupKind(groupID: String, kind: String) {
         guard let k = MediaGroupKind(rawValue: kind) else { return }
         canvas.setMediaGroupKind(groupID: BlockID(groupID), kind: k)
@@ -337,32 +317,20 @@ public final class RichTextEditorView {
     }
     public func removeMediaBlock(blockID: String) { canvas.removeMediaBlock(id: BlockID(blockID)) }
 
-    public func removeCollageTile(groupID: String, index: Int) {
-        canvas.removeCollageTile(group: BlockID(groupID), index: index)
-    }
-    public func mediaID(forBlock blockID: String, tileIndex: Int?) -> String? {
-        canvas.mediaID(forBlock: BlockID(blockID), tileIndex: tileIndex)
-    }
+    public func removeCollageTile(groupID: String, index: Int) { canvas.removeCollageTile(group: BlockID(groupID), index: index) }
+    public func mediaID(forBlock blockID: String, tileIndex: Int?) -> String? { canvas.mediaID(forBlock: BlockID(blockID), tileIndex: tileIndex) }
 
-    public func mediaTileIndex(forBlock blockID: String, controlIndex: Int) -> Int? {
-        canvas.mediaTileIndex(forBlock: BlockID(blockID), controlIndex: controlIndex)
-    }
+    public func mediaTileIndex(forBlock blockID: String, controlIndex: Int) -> Int? { canvas.mediaTileIndex(forBlock: BlockID(blockID), controlIndex: controlIndex) }
 
-    public func isMediaSpoiler(blockID: String, tileIndex: Int?) -> Bool {
-        canvas.isMediaSpoiler(blockID: BlockID(blockID), tileIndex: tileIndex)
-    }
-    public func setMediaSpoiler(blockID: String, tileIndex: Int?, spoiler: Bool) {
-        canvas.setMediaSpoiler(blockID: BlockID(blockID), tileIndex: tileIndex, spoiler: spoiler)
-    }
+    public func isMediaSpoiler(blockID: String, tileIndex: Int?) -> Bool { canvas.isMediaSpoiler(blockID: BlockID(blockID), tileIndex: tileIndex) }
+    public func setMediaSpoiler(blockID: String, tileIndex: Int?, spoiler: Bool) { canvas.setMediaSpoiler(blockID: BlockID(blockID), tileIndex: tileIndex, spoiler: spoiler) }
 
-    public func selectAll() {
-        canvas.selectedGlobalRange = (0, canvas.documentSizeValue)
-    }
+    public func selectAll() { canvas.selectedGlobalRange = (0, canvas.documentSizeValue) }
     public func cut() { canvas.cut(nil) }
     public func copySelection() { canvas.copy(nil) }
     public func paste() { canvas.paste(nil) }
 
-    public func registerContextMenuHandler(_ handler: @escaping (_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: NSEvent) -> Bool) {
+    public func registerContextMenuHandler(_ handler: @escaping (_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: PlatformInputEvent) -> Bool) {
         canvas.contextMenuRequested = handler
     }
 
@@ -371,15 +339,15 @@ public final class RichTextEditorView {
         set { canvas.menuPresenter = newValue }
     }
 
-    public func makeEditorFirstResponder() {
-        _ = window?.makeFirstResponder(canvas.view)
-    }
+    public func makeEditorFirstResponder() { _ = view.window?.makeFirstResponder(canvas.view) }
 
     public func handleKeyDuringComposition(_ event: PlatformInputEvent) -> Bool {
-        guard canvas.hasMarkedText(), let event = event as? NSEvent else { return false }
-        canvas.view.keyDown(with: event)
+        guard canvas.hasMarkedText() else { return false }
+        keyDown(with: event)
         return true
     }
+
+    public func keyDown(with event: PlatformInputEvent) { (canvas.view as? PlatformHost)?.deliver(event) }
 
     public func scrollCaretToVisible() {
         DispatchQueue.main.async { [weak self] in
@@ -407,10 +375,10 @@ public final class RichTextEditorView {
     }
 }
 
-private final class ViewportControl: LoomNativeControl {
-    let view: NSView
+private final class ViewportControl: LoomHostProvider {
+    let nativeHost: LoomHost
 
-    init(_ view: NSView) { self.view = view }
+    init(_ host: LoomHost) { nativeHost = host }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }

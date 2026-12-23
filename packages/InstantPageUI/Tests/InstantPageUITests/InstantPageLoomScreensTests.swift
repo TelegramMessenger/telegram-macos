@@ -19,7 +19,7 @@ final class InstantPageLoomScreensTests: XCTestCase {
             ], expanded: true),
         ], media: [:], isComplete: true, rtl: false, url: "https://example.com", views: nil)
         let source = InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil)))
-        XCTAssertEqual(source.blocks.map { $0.asRecord?["kind"]?.asString }, ["text", "text", "details", "details", "text", "item", "quote"])
+        XCTAssertEqual(source.blocks.map { $0.asRecord?["kind"]?.asString }, ["text", "text", "details", "details", "text", "item", "item", "quote"])
         XCTAssertEqual(source.blocks[1].asRecord?["upper"], "title")
         XCTAssertEqual(source.links["https://example.com/rtl"], "1:7")
         XCTAssertEqual(source.anchors["deep"], .record(["block": "block_4", "empty": false]))
@@ -35,7 +35,7 @@ final class InstantPageLoomScreensTests: XCTestCase {
             runtime.root.forEachDescendant { if $0.kind == .text { result.append(LoomSpans.plainText($0.style.spans)) } }
             return result.filter { !$0.isEmpty }
         }
-        XCTAssertEqual(texts(), ["Title", "رابط", "Open", "Shut", "Row", "Quote", "Caption"])
+        XCTAssertEqual(texts(), ["Title", "رابط", "Open", "Shut", "Row", " ", "Quote", "Caption"])
         runtime.handle("toggleDetails", [1, false])
         XCTAssertTrue(texts().contains("Hidden"))
         runtime.handle("toggleDetails", [0, true])

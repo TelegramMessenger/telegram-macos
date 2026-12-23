@@ -1,6 +1,5 @@
 import FoundationUtils
 import SwiftSignalKit
-import NaturalLanguage
 import Foundation
 
 public struct Translate {
@@ -311,18 +310,21 @@ public struct Translate {
         return nil
     }
 
+    static func translationURL(text: String, from: String?, to: String) -> URL? {
+        var uri = "https://translate.goo";
+        uri += "gleapis.com/transl";
+        uri += "ate_a";
+        uri += "/singl";
+        uri += "e?client=gtx&sl=" + (from ?? "auto") + "&tl=" + to + "&dt=t" + "&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=";
+        uri += text.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=;")))!
+        return URL(string: uri)
+    }
+
     public static func translateText(text: String, from: String?, to: String) -> Signal<(detect: String?, result: String), Error> {
         return Signal { subscriber in
             
             
-            var uri = "https://translate.goo";
-            uri += "gleapis.com/transl";
-            uri += "ate_a";
-            uri += "/singl";
-            uri += "e?client=gtx&sl=" + (from ?? "auto") + "&tl=" + to + "&dt=t" + "&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=";
-            uri += text.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlQueryAllowed)!
-            
-            var request = URLRequest(url: URL(string: uri)!)
+            var request = URLRequest(url: translationURL(text: text, from: from, to: to)!)
             request.httpMethod = "GET"
             request.setValue(userAgents[Int.random(in: 0 ..< userAgents.count)], forHTTPHeaderField: "User-Agent")
             let session = URLSession.shared

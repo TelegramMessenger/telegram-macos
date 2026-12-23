@@ -2,6 +2,7 @@
   "width": 400,
   "height": 1000,
   "libraries": {
+    "newsSettings.defaultLanguage": {"value": "en"},
     "newsSettings.languages": {
       "value": [
         {"code": "en", "title": "English"},

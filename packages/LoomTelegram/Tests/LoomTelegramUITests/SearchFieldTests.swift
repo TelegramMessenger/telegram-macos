@@ -342,13 +342,14 @@ final class SearchFieldTests: XCTestCase {
         """)
         let s = try XCTUnwrap(search(view))
         XCTAssertFalse(s.isLoading)
+        XCTAssertTrue(s.spinner.isHidden)
         XCTAssertEqual(s.layer.borderWidth, 1)
         XCTAssertEqual(s.layer.borderColor?.alpha ?? 0, 0.75, accuracy: 0.001)
         view.runtime.set("busy", .bool(true))
         view.updateNow()
         XCTAssertTrue(s.isLoading)
         s.change(state: .focus, animated: false)
-        XCTAssertTrue(s.showsSpinner)
+        XCTAssertFalse(s.spinner.isHidden)
         w.close()
     }
 

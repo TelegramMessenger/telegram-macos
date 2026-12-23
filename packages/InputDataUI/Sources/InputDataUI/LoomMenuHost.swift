@@ -51,8 +51,8 @@ public final class LoomMenuHost: ContextMenuSource {
         public var bottomAnchor = false
         public var blocksParentInput = false
         public var images: LoomImageSource?
-        public var topWindow: Window?
-        public var sideWindow: Window?
+        public var topWindow: PlatformWindow?
+        public var sideWindow: PlatformWindow?
         public var onShow: (() -> Void)?
         public var onClose: (() -> Void)?
         public init(presentation: ColorPalette? = nil, betterInside: Bool = false, bottomAnchor: Bool = false) {
@@ -130,7 +130,7 @@ public final class LoomMenuHost: ContextMenuSource {
         items(rows(id, bundle: bundle, data: data, handler: handler), custom: custom, pick: pick)
     }
 
-    public static func present(_ items: [ContextMenuItem], event: PlatformInputEvent, for anchor: PlatformHost, presentation: ColorPalette? = nil, topWindow: Window? = nil, sideWindow: Window? = nil, bottomAnchor: Bool = false, prepare: (LoomMenuHost) -> Void = { _ in }) {
+    public static func present(_ items: [ContextMenuItem], event: PlatformInputEvent, for anchor: PlatformHost, presentation: ColorPalette? = nil, topWindow: PlatformWindow? = nil, sideWindow: PlatformWindow? = nil, bottomAnchor: Bool = false, prepare: (LoomMenuHost) -> Void = { _ in }) {
         let menu = menu(items, presentation: presentation, bottomAnchor: bottomAnchor, topWindow: topWindow)
         menu.options.sideWindow = sideWindow
         prepare(menu)
@@ -142,7 +142,7 @@ public final class LoomMenuHost: ContextMenuSource {
         LoomAppMenu(menu: menu).show(event: event, view: anchor)
     }
 
-    public static func menu(_ items: [ContextMenuItem], presentation: ColorPalette? = nil, betterInside: Bool = false, bottomAnchor: Bool = false, topWindow: Window? = nil) -> LoomMenuHost {
+    public static func menu(_ items: [ContextMenuItem], presentation: ColorPalette? = nil, betterInside: Bool = false, bottomAnchor: Bool = false, topWindow: PlatformWindow? = nil) -> LoomMenuHost {
         let menu = LoomMenuHost(options: Options(presentation: presentation, betterInside: betterInside, bottomAnchor: bottomAnchor))
         menu.options.topWindow = topWindow
         menu.items = items

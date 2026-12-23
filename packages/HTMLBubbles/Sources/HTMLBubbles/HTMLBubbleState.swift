@@ -72,13 +72,10 @@ public final class HTMLBubbleState {
         twidgetLayouts.removeAll()
         let prepared = twidgetPrepared?.value.host
         lock.unlock()
-        let update = { [weak self] in
-            guard let self else { return }
-            let current = self.widgetContentSafeArea
-            prepared?.setContentSafeArea(current)
-            self.twidgetBubble?.setContentSafeArea(current)
+        HTMLBubbleLayoutPolicy.deliverLatest(\.widgetContentSafeArea, of: self) { state, area in
+            prepared?.setContentSafeArea(area)
+            state.twidgetBubble?.setContentSafeArea(area)
         }
-        if Thread.isMainThread { update() } else { DispatchQueue.main.async(execute: update) }
     }
 
     static func widgetContentSafeArea(timestampSize: CGSize, overlays: Bool, rightToLeft: Bool) -> WidgetContentSafeArea {
@@ -102,6 +99,12 @@ public final class HTMLBubbleState {
         return currentViewportHeight
     }
 
+    private var widgetLayout: (viewport: Double, safeArea: WidgetSafeArea, contentSafeArea: WidgetContentSafeArea) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (currentViewportHeight, currentSafeArea, currentContentSafeArea)
+    }
+
     public func configureProfilePage(viewportHeight: CGFloat, safeArea: WidgetSafeArea, contentSafeArea: WidgetContentSafeArea) {
         let viewport = Double(max(viewportHeight, 0))
         lock.lock()
@@ -119,16 +122,14 @@ public final class HTMLBubbleState {
         twidgetLayouts.removeAll()
         let prepared = twidgetPrepared?.value.host
         lock.unlock()
-        let update = { [weak self] in
-            guard let self else { return }
-            prepared?.setViewportHeight(viewport)
-            prepared?.setSafeArea(safeArea)
-            prepared?.setContentSafeArea(contentSafeArea)
-            self.twidgetBubble?.setViewportHeight(viewport)
-            self.twidgetBubble?.setSafeArea(safeArea)
-            self.twidgetBubble?.setContentSafeArea(contentSafeArea)
+        HTMLBubbleLayoutPolicy.deliverLatest(\.widgetLayout, of: self) { state, layout in
+            prepared?.setViewportHeight(layout.viewport)
+            prepared?.setSafeArea(layout.safeArea)
+            prepared?.setContentSafeArea(layout.contentSafeArea)
+            state.twidgetBubble?.setViewportHeight(layout.viewport)
+            state.twidgetBubble?.setSafeArea(layout.safeArea)
+            state.twidgetBubble?.setContentSafeArea(layout.contentSafeArea)
         }
-        if Thread.isMainThread { update() } else { DispatchQueue.main.async(execute: update) }
     }
 
     var widgetData: WidgetData {
@@ -398,22 +399,19 @@ public final class HTMLBubbleState {
     }
 
     private func cachedTwidgetLayout(width: CGFloat) -> TwidgetLayout? {
-        guard let key = HTMLBubbleLayoutPolicy.matchingKey(liveKey: twidgetLiveKey, availableKeys: Array(twidgetLayouts.keys), width: Double(width)) else {
-            return nil
-        }
-        return twidgetLayouts[key]
+        HTMLBubbleLayoutPolicy.matchingLayout(liveKey: twidgetLiveKey, layouts: twidgetLayouts, width: Double(width))
     }
 
     func needsTwidgetPrepare(width: CGFloat) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return !twidgetHasHost && twidgetPrepared == nil && HTMLBubbleLayoutPolicy.matchingKey(liveKey: twidgetLiveKey, availableKeys: Array(twidgetLayouts.keys), width: Double(width)) == nil
+        return !twidgetHasHost && twidgetPrepared == nil && cachedTwidgetLayout(width: width) == nil
     }
 
     func knowsTwidgetHeight(width: CGFloat) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return HTMLBubbleLayoutPolicy.matchingKey(liveKey: twidgetLiveKey, availableKeys: Array(twidgetLayouts.keys), width: Double(width)) != nil
+        return cachedTwidgetLayout(width: width) != nil
     }
 
     private static func twidgetKey(width: CGFloat, theme: String) -> String {
@@ -465,9 +463,10 @@ public final class HTMLBubbleState {
             options.locale = widgetPreviewLocale
         }
         options.data = widgetData
-        options.contentSafeArea = widgetContentSafeArea
-        options.safeArea = widgetSafeArea
-        options.viewportHeight = widgetViewportHeight
+        let layout = widgetLayout
+        options.contentSafeArea = layout.contentSafeArea
+        options.safeArea = layout.safeArea
+        options.viewportHeight = layout.viewport
         options.maximumHeight = isWidgetMessage ? fixedHeight ?? maximumWidgetHeight : 16_384
         options.asyncValidation = true
         options.sharedValidatorThread = true

@@ -65,7 +65,7 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
             }
         }
 
-        let unavailable = ImageDecodeClient { nil }
+        let unavailable = ImageDecodeClient.unavailable()
         let failed = expectation(description: "no pdf fallback"); failed.expectedFulfillmentCount = 2
         isolatedImage(data: data, client: unavailable) { XCTAssertTrue(Thread.isMainThread); XCTAssertNil($0); failed.fulfill() }
         DispatchQueue.global().async {
@@ -77,15 +77,15 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
 
         let multi = try makeSimplePDF(width: 8000, height: 4000, pages: 2)
         var opt = ImageDecodeOptions(maxPixelSize: 64); opt.frameIndex = 1
-        let output = try XCTUnwrap(ImageDecodeEngine.decode(multi, options: opt))
-        let result = try XCTUnwrap(ImageDecodeResult(surface: output.0, pixels: output.1, metadata: output.2))
+        let output = try XCTUnwrap(ImageDecodeEngine.reply(multi, options: opt))
+        let result = try XCTUnwrap(ImageDecodeResult(output))
         XCTAssertEqual(result.originalSize, CGSize(width: 8000, height: 4000))
         XCTAssertEqual(result.frameCount, 2)
         XCTAssertEqual(result.image?.width, 64); XCTAssertEqual(result.image?.height, 32)
         opt.frameIndex = 2
-        XCTAssertNil(ImageDecodeEngine.decode(multi, options: opt))
-        XCTAssertNil(ImageDecodeEngine.decode(oversized, options: ImageDecodeOptions(maxPixelSize: 64)))
-        XCTAssertNil(ImageDecodeEngine.decode(Data("%PDF-1.7 invalid".utf8), options: ImageDecodeOptions()))
+        XCTAssertNil(ImageDecodeEngine.reply(multi, options: opt))
+        XCTAssertNil(ImageDecodeEngine.reply(oversized, options: ImageDecodeOptions(maxPixelSize: 64)))
+        XCTAssertNil(ImageDecodeEngine.reply(Data("%PDF-1.7 invalid".utf8), options: ImageDecodeOptions()))
     }
 
     func testPastedRasterImportsConversionFallbackAndPixelSize() throws {

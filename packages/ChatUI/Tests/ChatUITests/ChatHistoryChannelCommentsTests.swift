@@ -226,8 +226,8 @@ extension ChatHistoryMediaModeTests {
         host.surfaceEndMotion(ChatLoomHistoryMotion(slides: true, fadeOut: [initial[3].stableId]), items: splitItems, range: NSRange(location: 0, length: splitItems.count))
         XCTAssertEqual(host.floatingAvatars.avatarCount, 2)
         XCTAssertTrue(host.floatingAvatars.avatarLayers.contains { layer in
-            (layer.animationKeys() ?? []).contains { key in
-                key.hasPrefix("floatingAvatar.") && ((layer.animation(forKey: key) as? CAKeyframeAnimation)?.values?.first as? NSValue).map { abs(abs($0.pointValue.y) - deletedHeight) < 2 } == true
+            (layer.appKitLayer?.animationKeys() ?? []).contains { key in
+                key.hasPrefix("floatingAvatar.") && ((layer.appKitLayer?.animation(forKey: key) as? CAKeyframeAnimation)?.values?.first as? NSValue).map { abs(abs($0.pointValue.y) - deletedHeight) < 2 } == true
             }
         })
     }

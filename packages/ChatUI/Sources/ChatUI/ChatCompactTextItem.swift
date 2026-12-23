@@ -1019,7 +1019,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             if let self, self.foldsBody, let message = self.message, showCopyRestriction(message, chatInteraction: self.chatInteraction) {
                 return true
             }
-            selectManager.copy(selectManager)
+            selectManager.copy()
             return !selectManager.isEmpty
         }
         interactions.copyToClipboard = { text in

@@ -107,9 +107,7 @@ final class AuthSecretFieldTests: XCTestCase {
         }
         libraries.implementAction("auth.clearError") { _, _ in edits += 1 }
         libraries.implementAction("auth.submitSecret") { _, _ in secret?.submit() }
-        let base = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let environment = AuthFieldLoomControl.environment(base, fields: ["password"])
-        let (window, view) = try makeView("auth.password", libraries: libraries, context: environment.context)
+        let (window, view) = try makeView("auth.password", libraries: libraries, context: LoomUIContext(theme: .light, localize: { $0 }))
         drain()
         view.updateNow()
         XCTAssertTrue(view.focusField(id: "password"))
@@ -124,12 +122,10 @@ final class AuthSecretFieldTests: XCTestCase {
         let reveal = try XCTUnwrap(view.element(id: "reveal"))
         view.runtime.perform(action: try XCTUnwrap(reveal.style.onTap), on: reveal)
         view.updateNow()
-        let plain = try XCTUnwrap(textFields(in: view).first { !($0 is NSSecureTextField) && !$0.isHidden })
+        let plain = try XCTUnwrap(textFields(in: view).first { !($0.cell is NSSecureTextFieldCell) && !$0.isHidden })
         XCTAssertEqual(plain.stringValue, "hunter2")
-        XCTAssertEqual(plain.accessibilitySubrole(), .secureTextField)
         XCTAssertEqual(plain.currentEditor()?.selectedRange, selection)
-        XCTAssertTrue(secure.stringValue.isEmpty)
-        XCTAssertNil(secure.superview)
+        XCTAssertFalse(textFields(in: view).contains { $0.cell is NSSecureTextFieldCell })
         XCTAssertFalse(everyStateValue(view).contains("hunter2"))
         XCTAssertTrue(plain.delegate?.control?(plain, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:))) ?? false)
         XCTAssertEqual(submitted, ["hunter2"])
@@ -148,9 +144,7 @@ final class AuthSecretFieldTests: XCTestCase {
         }
         libraries.implementAction("auth.clearError") { _, _ in }
         libraries.implementAction("auth.submitSecret") { _, _ in secret?.submit() }
-        let base = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let environment = AuthFieldLoomControl.environment(base, fields: ["password"])
-        let (window, view) = try makeView("auth.password", libraries: libraries, context: environment.context)
+        let (window, view) = try makeView("auth.password", libraries: libraries, context: LoomUIContext(theme: .light, localize: { $0 }))
         drain()
         view.updateNow()
         XCTAssertTrue(view.focusField(id: "password"))

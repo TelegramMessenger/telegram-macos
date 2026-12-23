@@ -66,7 +66,7 @@ extension DocumentClient {
             DispatchQueue.global(qos: .userInitiated).async { if !cancellation.isCancelled { completion(nil) } }
             return cancellation
         }
-        return parseNativeValue(data: bytes, kind: .wallpaper, decode: { reply in
+        return parseNative(data: bytes, kind: .wallpaper, decode: { reply in
             guard let result = DocumentWire.decode(DocumentWallpaperResult.self, data: reply), result.isValid else { return nil }
             return result
         }, completion: completion)

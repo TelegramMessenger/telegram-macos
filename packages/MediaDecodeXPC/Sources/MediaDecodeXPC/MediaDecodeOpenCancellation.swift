@@ -52,7 +52,7 @@ public protocol MediaDecodeInputLifecycle: AnyObject {
 }
 
 enum MediaDecodeInputRecovery {
-    static func cancelPendingReads<Input: AnyObject>(_ inputs: [Input]) {
+    static func cancelPendingReads(_ inputs: [AnyObject]) {
         var cancelled = Set<ObjectIdentifier>()
         for input in inputs {
             guard let lifecycle = input as? MediaDecodeInputLifecycle,

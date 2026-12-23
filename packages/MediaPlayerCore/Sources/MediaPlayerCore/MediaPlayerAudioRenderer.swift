@@ -790,25 +790,9 @@ public struct AudioAddress {
     public static var outputDevice = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                          mScope: kAudioObjectPropertyScopeGlobal,
                                                          mElement: kAudioObjectPropertyElementMaster)
-    
-    public static var nominalSampleRates = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamFormat,
-                                                         mScope: kAudioObjectPropertyScopeOutput,
-                                                         mElement: kAudioObjectPropertyElementMaster)
-
-    
-    public static var inputDevice = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
-                                                         mScope: kAudioObjectPropertyScopeGlobal,
-                                                         mElement: kAudioObjectPropertyElementMaster)
-    
-    public static var devices = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
-                                                         mScope: kAudioObjectPropertyScopeGlobal,
-                                                         mElement: kAudioObjectPropertyElementMaster)
-
 }
 
 public enum AudioNotification: String {
-    case audioDevicesDidChange
-    case audioInputDeviceDidChange
     case audioOutputDeviceDidChange
     case mixStereo
     
@@ -824,14 +808,6 @@ public enum AudioNotification: String {
 public struct AudioListener {
     public static var output: AudioObjectPropertyListenerProc = { _, _, _, _ in
         NotificationCenter.default.post(name: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil)
-        return 0
-    }
-    public static var input: AudioObjectPropertyListenerProc = { _, _, _, _ in
-        NotificationCenter.default.post(name: AudioNotification.audioInputDeviceDidChange.notificationName, object: nil)
-        return 0
-    }
-    public static var devices: AudioObjectPropertyListenerProc = { _, _, _, _ in
-        NotificationCenter.default.post(name: AudioNotification.audioDevicesDidChange.notificationName, object: nil)
         return 0
     }
     

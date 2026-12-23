@@ -1,11 +1,40 @@
 import Foundation
 
+public final class IsolatedRequestControl {
+    private let lock = NSLock()
+    private var cancelled = false
+    private var onCancel: (() -> Void)?
+    private var onReport: ((Double) -> Void)?
+
+    public var isCancelled: Bool { lock.withLock { cancelled } }
+
+    public func whenCancelled(_ action: (() -> Void)?) {
+        let isCancelled = lock.withLock { () -> Bool in
+            onCancel = action
+            return cancelled
+        }
+        if isCancelled { action?() }
+    }
+
+    public func report(_ fraction: Double) { lock.withLock { onReport?(fraction) } }
+
+    func cancel() {
+        lock.withLock { () -> (() -> Void)? in
+            cancelled = true
+            return onCancel
+        }?()
+    }
+
+    func reporting(to action: ((Double) -> Void)?) { lock.withLock { onReport = action } }
+}
+
 public struct IsolatedHelperRequest {
     public let id: UInt64
     public let operation: IsolatedOperationID
     public let payload: Data
     public let timeLimit: TimeInterval
     public var attachments = IsolatedAttachments()
+    public let control = IsolatedRequestControl()
 
     public var message: IsolatedMessage { IsolatedMessage(payload, attachments: attachments) }
 }
@@ -16,6 +45,7 @@ public struct IsolatedHelperSession {
         case request(IsolatedHelperRequest)
         case cancel(UInt64)
         case respond(IsolatedMessage)
+        case message(IsolatedMessage)
     }
 
     private enum Phase {
@@ -53,7 +83,10 @@ public struct IsolatedHelperSession {
                 }
             case .cancel:
                 if active[header.requestID] != nil { events.append(.cancel(header.requestID)) }
-            case .ready, .reply, .failure:
+            case .message:
+                guard helper.messages?.accepts(frame.message, fromHelper: false) == true else { throw IsolatedFrameError.unexpectedFrame }
+                events.append(.message(frame.message))
+            case .ready, .reply, .failure, .progress:
                 throw IsolatedFrameError.unexpectedFrame
             }
         }
@@ -68,14 +101,25 @@ public struct IsolatedHelperSession {
         return IsolatedMessage(IsolatedFrame(IsolatedFrame.Header(kind: .ready, generation: generation)).encoded)
     }
 
+    public func post(_ message: IsolatedMessage) -> IsolatedMessage? {
+        guard case .ready = phase, helper.messages?.accepts(message, fromHelper: true) == true else { return nil }
+        return IsolatedMessage(IsolatedFrame(IsolatedFrame.Header(kind: .message, generation: generation), payload: message.data).encoded, attachments: message.attachments)
+    }
+
     public mutating func reply(_ message: IsolatedMessage, to id: UInt64) -> IsolatedMessage? {
         guard let request = active[id] else { return nil }
-        guard helper.operations[request.operation]?.accepts(reply: message, to: request.message) == true else { return fail(.internalError, to: id) }
+        guard helper.accepts(reply: message, to: request) else { return fail(.internalError, to: id) }
         return answer(request, .reply, message: message)
     }
 
     mutating func uncheckedReply(_ message: IsolatedMessage, to id: UInt64) -> IsolatedMessage? {
         active[id].map { answer($0, .reply, message: message) }
+    }
+
+    func progress(_ fraction: Double, of id: UInt64) -> IsolatedMessage? {
+        guard let request = active[id], helper.operations[request.operation]?.reportsProgress == true, fraction >= 0, fraction <= 1 else { return nil }
+        let detail = UInt32(fraction * Double(IsolatedFrame.progressScale))
+        return IsolatedMessage(IsolatedFrame(IsolatedFrame.Header(kind: .progress, generation: generation, requestID: id, operation: request.operation, detail: detail)).encoded)
     }
 
     public mutating func fail(_ code: IsolatedFailureCode, to id: UInt64) -> IsolatedMessage? {
@@ -91,7 +135,7 @@ public struct IsolatedHelperSession {
     }
 
     private mutating func nextFrame() throws -> IsolatedFrame? {
-        let phase = self.phase, generation = self.generation, isBusy = active.count >= helper.maximumConcurrentRequests, lastID = self.lastID, operations = helper.operations
+        let phase = self.phase, generation = self.generation, isBusy = active.count >= helper.maximumConcurrentRequests + helper.maximumWaitingRequests, lastID = self.lastID, operations = helper.operations, messages = helper.messages
         return try decoder.next { header in
             switch (header.kind, phase) {
             case (.start, .idle): return
@@ -99,6 +143,9 @@ public struct IsolatedHelperSession {
                 guard header.generation == generation, !isBusy, header.requestID > lastID,
                       let operation = operations[header.operation] else { throw IsolatedFrameError.unexpectedFrame }
                 guard header.payloadBytes <= operation.maximumRequestBytes else { throw IsolatedFrameError.excessLength }
+            case (.message, .ready):
+                guard header.generation == generation, let messages else { throw IsolatedFrameError.unexpectedFrame }
+                guard header.payloadBytes <= messages.maximumBytes else { throw IsolatedFrameError.excessLength }
             case (.cancel, .ready):
                 guard header.generation == generation, header.requestID <= lastID else { throw IsolatedFrameError.unexpectedFrame }
             default: throw IsolatedFrameError.unexpectedFrame

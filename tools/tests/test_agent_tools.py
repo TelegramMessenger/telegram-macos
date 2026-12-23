@@ -155,7 +155,7 @@ class PrecommitTests(unittest.TestCase):
                         self.assertIn(compiled, report.rows[0][2][0])
 
     def test_rename_to_markdown_still_checks_the_source_package(self):
-        old = "packages/Example/Sources/Example/Old.swift"
+        old = "packages/SettingsUI/Sources/SettingsUI/Old.swift"
         new = "docs/Example.md"
         change = tgprecommit.Change("paths", None, [])
         change.entries = [{"status": "R", "old_path": old, "path": new}]
@@ -290,6 +290,17 @@ class PrecommitTests(unittest.TestCase):
         self.assertEqual([row[1] for row in report.rows], ["skip", "skip"], report.rows)
         support = "packages/FeatureScreensUI/Tests/CrashSignalMarkerTestSupport/Removed.swift"
         self.assertEqual(tgprecommit.library_sources([support]), [support])
+
+    def test_builds_skip_the_sources_of_a_removed_package(self) -> None:
+        old = "packages/RemovedUI/Sources/RemovedUI/View.swift"
+        new = "packages/SettingsUI/Sources/SettingsUI/View.swift"
+        for entry, expected in [({"status": "R", "old_path": old, "path": new}, [[new], [new]]), ({"status": "D", "path": old}, [])]:
+            with self.subTest(entry=entry), mock.patch.object(tgprecommit, "run_tool") as run:
+                change = tgprecommit.Change("paths", None, [])
+                change.entries = [entry]
+                tgprecommit.typecheck_targets(change, SilentReport())
+                tgprecommit.check_1013(change, SilentReport())
+                self.assertEqual([[a for a in call.args[1] if a.endswith(".swift")] for call in run.call_args_list], expected)
 
     def test_affected_tests_for_a_screen_and_a_package(self):
         change = FakeChange([
@@ -469,6 +480,23 @@ class TgtestTests(unittest.TestCase):
         self.add_test("Suites", "SuiteTests", "import XCTest\n\nstruct Helper {}\n// class Commented\n")
         self.assertEqual(self.locate("Helper", "Commented"), ({}, ["Helper", "Commented"]))
 
+    @mock.patch.object(tgtest, "run_swift_test_build", return_value=(0, 0, "Suite.PanelTests/testOpen"))
+    def test_incomplete_report_fails_the_package_and_keeps_running(self, build):
+        other = self.add_test("Other", "OtherTests", "final class PanelTests: XCTestCase {}")
+        ran = []
+
+        def run(package, arguments, log):
+            ran.append(package)
+            report = Path(arguments[arguments.index("--xunit-output") + 1])
+            report.write_text("<testsuite>" if package == self.package else "<testsuite/>")
+            return 0, 0
+
+        with mock.patch.object(tgtest, "ROOT", self.root), mock.patch.object(tgtest, "run_swift_test", run), \
+                mock.patch.object(tempfile, "mkdtemp", return_value=self.root), contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(tgtest.main(["PanelTests"]), 1)
+        self.assertEqual(ran, [self.package, other])
+        self.assertIn("packages-Example.xml", output.getvalue())
+
     def test_xctest_retry_requires_the_failed_case_in_a_fresh_report(self):
         path = os.path.join(self.root, "retry")
         report = Path(path + ".xml")
@@ -479,13 +507,13 @@ class TgtestTests(unittest.TestCase):
             self.assertEqual(arguments[arguments.index("--num-workers") + 1], "1")
             self.assertEqual(arguments[arguments.index("--xunit-output") + 1], str(report))
             if content is not None:
-                report.write_text("<testsuite>%s</testsuite>" % content)
+                report.write_text("<testsuite>" if content == "truncated" else "<testsuite>%s</testsuite>" % content)
             return 0, 0
 
-        for content, passed in [(None, False), ("", False), (case.replace("Open", "Other"), False),
+        for content, passed in [(None, False), ("", False), ("truncated", False), (case.replace("Open", "Other"), False),
                                 (case.replace("/>", "><skipped/></testcase>"), False), (case, True)]:
             report.write_text("<testsuite>%s</testsuite>" % case)
-            with self.subTest(content=content), mock.patch.object(tgtest, "run_swift_test", run):
+            with self.subTest(content=content), mock.patch.object(tgtest, "run_swift_test", run), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(tgtest.passes_alone(self.package, "ExampleTests.Panel", "testOpen", False, path), passed)
 
     @mock.patch.object(tgtest, "run_swift_test_build", return_value=(0, 0, ""))

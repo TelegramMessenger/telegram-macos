@@ -110,7 +110,6 @@ func renderThemeArtwork(_ size: CGSize, _ layers: [ThemeArtworkLayer], rotated: 
                 ctx.strokeEllipse(in: bounds.insetBy(dx: inset, dy: inset))
                 ctx.restoreGState()
             case let .gradient(colors, cornerRadius):
-                guard let gradient = CGGradient(colorsSpace: deviceColorSpace, colors: colors.map(\.cgColor) as CFArray, locations: nil) else { continue }
                 beginDrawing()
                 if let radius = cornerRadius {
                     ctx.addPath(LoomImageOptions(radius: radius).cornerPath(in: bounds))
@@ -118,7 +117,7 @@ func renderThemeArtwork(_ size: CGSize, _ layers: [ThemeArtworkLayer], rotated: 
                 }
                 let start = CGPoint(x: 0, y: cornerRadius == nil ? 0 : canvasSize.height)
                 let end = CGPoint(x: cornerRadius == nil ? 0 : canvasSize.width, y: canvasSize.height)
-                ctx.drawLinearGradient(gradient, start: start, end: end, options: [])
+                Platform.current.drawGradient(colors, from: start, to: end, in: ctx)
                 ctx.restoreGState()
             case let .image(source, frame), let .imageCutout(source, frame):
                 beginDrawing()

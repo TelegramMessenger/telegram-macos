@@ -45,7 +45,7 @@ public final class ChatLoomMediaView {
     private let stableId: UInt32
     public let view: LoomView
     private var installed = false
-    private var lease: NSObject?
+    private var lease: DrawnRowLease?
     private var revision = 0
     private var request: Request?
     private lazy var artwork = ChatLoomMediaArtwork(owner: owner, stableId: stableId, key: Self.key)
@@ -164,7 +164,7 @@ public final class ChatLoomMediaView {
         switch kind {
         case .visual, .round:
             if let bubble = visualBubble(request, presentation: presentation) {
-                let next = NSObject()
+                let next = DrawnRowLease()
                 owner.begin(next, key: Self.key, revision: revision, palette: loom.theme.identity, candidate: .visual(bubble))
                 lease = next
                 let drawn = owner.presentation(key: Self.key, revision: revision)

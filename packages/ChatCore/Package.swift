@@ -21,12 +21,12 @@ let package = Package(
         .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"), .package(path: "../InputTextView"),
         .package(path: "../InstantPageRendering"), .package(path: "../LocalAnimations"), .package(path: "../MediaRecorder"),
         .package(path: "../TelegramHelpers"), .package(path: "../TelegramCallsCore"), .package(path: "../TelegramContext"),
-        .package(path: "../TelegramLinks"), .package(path: "../TelegramTheme"), .package(path: "../TelegramUtils"),
+        .package(path: "../LoomTelegramAPI"), .package(path: "../TelegramLinks"), .package(path: "../TelegramTheme"), .package(path: "../TelegramUtils"),
         .package(path: "../UniqueGiftBackground"),
         .package(name: "InputView", path: "../InputView"), .package(path: "../PlatformServices"),
     ],
     targets: albumTargets + [
-        .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
+        .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
         .target(name: "ChatCore", dependencies: [
             "AlbumGeometry",
             "HistoryPointer", "SharedCore", "AppAnalytics", "TelegramMedia", "ChatHistoryModel", "ChatHistoryPosition", "ChatModeTypes",
@@ -35,7 +35,7 @@ let package = Package(
             "TelegramLinks", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground",
             .product(name: "ChatHistoryChanges", package: "ChatHistoryPosition"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"),
-            .product(name: "LoomUI", package: "Loom"), .product(name: "RichTextEditorCore", package: "RichTextEditor"),
+            .product(name: "LoomUI", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "RichTextEditorCore", package: "RichTextEditor"),
             .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "InputView", package: "InputView"),
         ]),
         .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "SharedCore", "ChatModeTypes", .product(name: "InputView", package: "InputView")]),
@@ -44,6 +44,6 @@ let package = Package(
 #else
 let package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])],
                       dependencies: [.package(path: "../PlatformServices")], targets: albumTargets + [
-    .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
+    .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
 ])
 #endif

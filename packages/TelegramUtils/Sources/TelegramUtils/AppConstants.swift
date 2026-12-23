@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomUI; import Colors
+import LoomUI; import Colors; import Localization
 import PlatformServices
 
 public let clown: String = "🤡"
@@ -116,7 +116,7 @@ public struct MediaSearchState: Equatable {
 public extension String {
     var isSavedMessagesText: Bool {
         let query = lowercased()
-        return L.peer.savedMessages.lowercased().hasPrefix(query) || NSLocalizedString("Peer.SavedMessages", comment: "nil").hasPrefix(query)
+        return L.peer.savedMessages.lowercased().hasPrefix(query) || NativeLocalization("Peer.SavedMessages").lowercased().hasPrefix(query)
     }
 
     static func stringForShortCallDurationSeconds(for seconds: Int32) -> String {

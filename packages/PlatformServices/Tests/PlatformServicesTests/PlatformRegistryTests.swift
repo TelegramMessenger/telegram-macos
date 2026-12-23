@@ -19,16 +19,20 @@ final class PlatformRegistryTests: XCTestCase {
 
         XCTAssertEqual(Platform.current.sounds.outputLatency, 0)
         let recognition = Platform.current.languageRecognition
-        XCTAssertEqual(recognition.languages, [])
-        XCTAssertEqual(recognition.sentences(in: "One. Two."), ["One. Two."])
-        XCTAssertEqual(recognition.hypotheses(for: "The weather is nice today.", maximum: 4), [:])
+        XCTAssertTrue(recognition === HeadlessPlatform().languageRecognition)
+        XCTAssertEqual(recognition.sentences(in: "One. Two."), ["One. ", "Two."])
+        XCTAssertEqual(recognition.hypotheses(for: "The weather is nice today.", maximum: 1).keys.map(\.rawValue), ["en"])
         XCTAssertNil(Platform.current.jpegData(NSObject(), quality: 1))
+        XCTAssertNil(Platform.current.pngData(NSObject()))
+        XCTAssertNil(Platform.current.tiffData(NSObject()))
         Platform.current.application.showDefinition("word", at: .zero, in: NSObject())
         let factory = Platform.current.glass
         factory.enabled = true
         XCTAssertFalse(factory.available)
         XCTAssertFalse(factory.enabled)
         XCTAssertNil(factory.makeGroup(flipped: true, spacing: 5))
+        XCTAssertNil(Platform.headless().modelPreview)
+        XCTAssertNil(Platform.headless().cameraVideoRecorder(queue: .main))
     }
 
     func testConcurrentCallersShareOneProviderAndItsNamedPasteboards() {

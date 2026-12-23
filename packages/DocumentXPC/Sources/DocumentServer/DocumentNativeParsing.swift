@@ -9,8 +9,8 @@ import DocumentNative
 enum DocumentNativeParser {
     private static let phoneNumberUtility = NBPhoneNumberUtil()
     private static let contactPhoneFormatter = DocumentContactPhoneFormatter { formatPhone($0)?.formatted }
-    static func parse(data: Data, kind: Int32, surface: IOSurface?) -> Data? {
-        switch DocumentNativeKind(rawValue: kind) {
+    static func parse(data: Data, kind: DocumentNativeKind, surface: IOSurface? = nil) -> Data? {
+        switch kind {
         case .contact:
             return parseContact(data).flatMap { DocumentWire.encode($0) }
         case .passport:
@@ -32,13 +32,9 @@ enum DocumentNativeParser {
         case .preparedSVG:
             guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data) else { return nil }
             return DocumentParser.preparedSVG(input).flatMap { DocumentWire.encode($0) }
-        case .receivedPDFPreview:
-            return DocumentParser.renderReceivedPDFPreviewReply(data: data)
         case .boundedImage:
             guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data) else { return nil }
             return DocumentParser.renderBoundedReply(input)
-        case nil:
-            return nil
         }
     }
 

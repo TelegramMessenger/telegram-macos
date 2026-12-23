@@ -68,6 +68,36 @@ test "glass zoom controls stay below the toolbar and hide in the nearby strip" {
     expect(!element("zoomIn").exists)
 }
 
+test "business picker focuses the saved point and returns a newly chosen pin" {
+    set(destination: "business", initialFocus: ["latitude": -33.86, "longitude": 151.21])
+    handle("appear")
+    expectCall("locationPicker.focus", args: [["latitude": -33.86, "longitude": 151.21], 0.005, true])
+    handle("mapEvent", args: [["event": "user", "latitude": 1, "longitude": 2, "accuracy": 5]])
+    expectCall("locationPicker.focus", count: 1)
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": nil]])
+}
+
+test "business picker without a saved point follows the first fix" {
+    set(destination: "business", initialFocus: nil)
+    handle("appear")
+    expectCall("locationPicker.focus", count: 0)
+    handle("mapEvent", args: [["event": "user", "latitude": 0, "longitude": 0, "accuracy": 5]])
+    expectCall("locationPicker.focus", args: ["user", 0.005, false])
+}
+
+test "a saved story pin stays selected when the first user fix arrives" {
+    set(destination: "story", initialFocus: ["latitude": -33.86, "longitude": 151.21])
+    handle("appear")
+    expectCall("locationPicker.focus", args: [["latitude": -33.86, "longitude": 151.21], 0.005, true])
+    handle("mapEvent", args: [["event": "user", "latitude": 1, "longitude": 2, "accuracy": 5]])
+    expectCall("locationPicker.focus", count: 1)
+    handle("sendCurrent")
+    expectCall("locationPicker.storyVenue", args: ["storyResolved", ["latitude": -33.86, "longitude": 151.21, "accuracy": 0.0], nil], count: 1)
+}
+
 test "other location pickers keep their original controls" {
     set(destination: "business")
     expect(!element("mapLayer").exists)

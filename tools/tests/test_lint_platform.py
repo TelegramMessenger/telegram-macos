@@ -84,6 +84,11 @@ class LintPlatformTests(unittest.TestCase):
         self.assertNotIn("NSPasteboard", masked)
         self.assertEqual(masked.splitlines()[2], "NSCursor.arrow.set()")
 
+    def test_a_regex_literal_does_not_hide_a_service_call_after_it(self):
+        path = "packages/Feature/Sources/Feature/Regex.swift"
+        self.write(path, "let pattern = #/https://example/#; NSWorkspace.shared.open(url)\n")
+        self.assertEqual(lint.counts_of(lint.scan(self.root))[path], {"workspace": 1})
+
     def test_native_hosts_are_scanned_but_window_bindings_and_callback_types_are_allowed(self):
         path = "packages/LoomNative/Sources/LoomNative/Editor.swift"
         self.write(path, """override func readSelection(from board: NSPasteboard) -> Bool {
@@ -200,6 +205,39 @@ let text = sender.draggingPasteboard.string(forType: .string)
             selected = lint.selected_paths(r"C:\repo", paths)
         self.assertEqual(selected, [feature])
         self.assertEqual(lint.scan(self.root, selected), lint.scan(self.root))
+
+    def test_path_filter_matches_windows_extended_drive_and_unc_paths(self):
+        feature = "packages/Feature/Sources/Feature/Feature.swift"
+        fake_os = SimpleNamespace(name="nt", path=ntpath, sep=ntpath.sep)
+        for root in (r"C:\repo", r"\\server\share\repo"):
+            absolute = ntpath.join(root, feature.replace("/", "\\"))
+            extended_root = "\\\\?\\" + root if root[1:2] == ":" else "\\\\?\\UNC\\" + root[2:]
+            extended = ntpath.join(extended_root, feature.replace("/", "\\"))
+            with self.subTest(root=root), patch.object(lint, "os", fake_os):
+                self.assertEqual(lint.selected_paths(root, [extended]), [feature])
+                self.assertEqual(lint.selected_paths(extended_root, [absolute]), [feature])
+                self.assertEqual(lint.selected_paths(root, [extended, absolute]), [feature])
+                self.assertEqual(lint.selected_paths(extended_root, [absolute, extended]), [feature])
+                self.assertEqual(lint.selected_paths(root, [r"\\?\Z:\Outside.swift", r"\\?\UNC\other\share\Outside.swift"]), [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows extended paths")
+    def test_extended_windows_paths_preserve_findings_and_baseline(self):
+        feature = "packages/Feature/Sources/Feature/Feature.swift"
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        self.write(feature, FEATURE + "NSSound.beep()\n")
+        code, output = self.run_lint("--json")
+        full = json.loads(output)
+        self.assertEqual(code, 1)
+        absolute = os.path.normpath(os.path.join(self.root, feature))
+        extended = "\\\\?\\" + absolute
+        self.assertTrue(os.path.isfile(extended))
+        for root, path in ((self.root, extended), ("\\\\?\\" + self.root, absolute)):
+            with self.subTest(root=root, path=path):
+                result, output = self.run_lint("--root", root, "--json", "--paths", path)
+                self.assertEqual(result, code)
+                selected = json.loads(output)
+                for key in ("total", "ceiling", "new", "fixed"):
+                    self.assertEqual(selected[key], full[key])
 
     def test_path_filter_counts_only_selected_baseline_entries(self):
         deleted = "packages/Feature/Sources/Feature/Deleted.swift"

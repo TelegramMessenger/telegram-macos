@@ -1,5 +1,4 @@
 import PlatformServices
-import PlatformMac
 import FoundationUtils
 import Foundation
 import ChatHistoryModel

@@ -24,7 +24,7 @@ plutil -create xml1 "$app/Contents/Info.plist"
 plutil -insert CFBundleIdentifier -string org.telegram.lab.isolatedxpc "$app/Contents/Info.plist"
 plutil -insert CFBundleExecutable -string Host "$app/Contents/Info.plist"
 plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
-for name in CodeHighlightService AudioDecodeService LoomCompileService LoomAssetService LoomCMSVerifier ModelPreviewService LiveCaptionsService LottieRenderService IsolatedFixtureHelper Unsandboxed; do
+for name in CodeHighlightService AudioDecodeService LoomCompileService LoomAssetService LoomCMSVerifier ModelPreviewService LiveCaptionsService LottieRenderService ImageDecodeService MediaDecodeService MediaDecodeStandbyService DocumentService DocumentFastService DocumentRecognitionService WidgetService IsolatedFixtureHelper Unsandboxed; do
     source="$name"; settings="$name"
     case "$name" in IsolatedFixtureHelper|Unsandboxed) source=XPCFixtureHelper ;; esac
     [[ -d "$repo/Telegram-Mac/$name" ]] || settings=CodeHighlightService
@@ -32,7 +32,9 @@ for name in CodeHighlightService AudioDecodeService LoomCompileService LoomAsset
     mkdir -p "$service/Contents/MacOS" "$service/Contents/Resources"
     cp "$bin/$source" "$service/Contents/MacOS/$name"
     install_name_tool -add_rpath "@executable_path/../../../../Frameworks" "$service/Contents/MacOS/$name"
-    cp "$repo/Telegram-Mac/$settings/Info.plist" "$service/Contents/Info.plist"
+    info="$repo/Telegram-Mac/$settings/Info.plist"
+    [[ -f "$info" ]] || info="$repo/Telegram-Mac/DocumentService/Info.plist"
+    cp "$info" "$service/Contents/Info.plist"
     plutil -replace CFBundleIdentifier -string "org.telegram.lab.isolatedxpc.$name" "$service/Contents/Info.plist"
     plutil -replace CFBundleExecutable -string "$name" "$service/Contents/Info.plist"
     plutil -replace CFBundleName -string "$name" "$service/Contents/Info.plist"
@@ -41,10 +43,11 @@ for name in CodeHighlightService AudioDecodeService LoomCompileService LoomAsset
     [[ "$name" != Unsandboxed ]] || entitlements=()
     [[ "$name" != CodeHighlightService ]] || cp "$repo/submodules/libprisma/libprisma/grammars.dat" "$service/Contents/Resources/"
     [[ "$name" != LoomCompileService ]] || cp -R "$bin/LoomTelegram_LoomTelegram.bundle" "$bin/Loom_LoomCompiler.bundle" "$service/Contents/Resources/"
+    [[ "$name" != WidgetService ]] || cp -R "$bin/WidgetSandbox_WidgetSandboxResources.bundle" "$service/Contents/Resources/"
     codesign "${options[@]}" ${entitlements[@]+"${entitlements[@]}"} "$service"
 done
 mkdir -p "$app/Contents/Resources"
-cp "$repo/Resources/tgs/menu_bookmark.tgs" "$app/Contents/Resources/"
+cp "$repo/Resources/tgs/menu_bookmark.tgs" "$repo/tools/tests/video-playback/fixtures/"{h264,hevc,av1}.mp4 "$repo/packages/FoundationUtils/Tests/ObjcUtilsTests/Fixtures/artist-only.m4a" "$app/Contents/Resources/"
 for model in en-ru-uk.tzf silero_vad.onnx; do gunzip -c "$repo/submodules/tinyasr/models/$model.gz" > "$app/Contents/Resources/$model"; done
 find "$app/Contents/Frameworks" -mindepth 1 -maxdepth 1 -exec codesign "${options[@]}" {} \;
 codesign "${options[@]}" "$app"

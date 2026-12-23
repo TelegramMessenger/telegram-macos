@@ -10,6 +10,7 @@ state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0] 
 state email = ""
 state lastErrorRevision = 0
 state lastError = ""
+state wasLocked = false
 
 func errorText(kind) =
     kind == "limitExceeded" ? l10n("Login.FloodWait") :
@@ -17,6 +18,10 @@ func errorText(kind) =
     kind == "emailNotAllowed" ? l10n("AuthEmailSetup.ErrorEmailNotAllowed") :
     kind == "codeExpired" ? l10n("PHONE_CODE_EXPIRED") :
     kind == "generic" || kind == "timeout" ? l10n("UnknownError") : ""
+
+on willAppear() {
+    ui.focus("email")
+}
 
 on change(name) {
     if name == "data" {
@@ -27,6 +32,8 @@ on change(name) {
             }
         }
         lastErrorRevision = data.errorRevision
+        if wasLocked && !data.locked { ui.focus("email") }
+        wasLocked = data.locked
     }
 }
 
@@ -37,14 +44,6 @@ on submit() {
         } else {
             ui.shakeWhole("emailBox")
         }
-    }
-}
-
-on fieldKey(name, id, send) {
-    if name == "return" && id == "email" {
-        emit("submit")
-    } else {
-        ui.pass()
     }
 }
 

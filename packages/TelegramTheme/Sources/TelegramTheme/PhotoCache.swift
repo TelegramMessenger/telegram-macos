@@ -246,36 +246,9 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
     }
 }
 
-
-private final class WallpaperCacheKey: NSObject {
-    let entry: PhotoCacheKeyEntry
-
-    init(_ entry: PhotoCacheKeyEntry) {
-        self.entry = entry
-    }
-
-    override var hash: Int {
-        switch entry {
-        case let .background(.builtin, palette, size):
-            return Int(truncatingIfNeeded: palette.colorSignature) ^ Int(max(size.width, size.height).rounded())
-        case let .background(.none, palette, size):
-            return ~Int(truncatingIfNeeded: palette.colorSignature) ^ Int(max(size.width, size.height).rounded())
-        default:
-            return entry.hashValue
-        }
-    }
-
-    override func isEqual(_ object: Any?) -> Bool {
-        guard let other = object as? WallpaperCacheKey else {
-            return false
-        }
-        return entry == other.entry
-    }
-}
-
 private final class WallpaperCache {
-    private let values = NSCache<WallpaperCacheKey, WallpaperCachedRecord>()
-    private let weakValues = NSCache<WallpaperCacheKey, WeakWallpaperCachedRecord>()
+    private let values = NSCache<AnyObject, WallpaperCachedRecord>()
+    private let weakValues = NSCache<AnyObject, WeakWallpaperCachedRecord>()
     private let lock = NSLock()
     
     init(_ memoryLimit: Int, byteLimit: Int = 64 * 1024 * 1024) {
@@ -292,7 +265,7 @@ private final class WallpaperCache {
         } else {
             record = WallpaperCachedRecord(mode: mode)
         }
-        let cacheKey = WallpaperCacheKey(key)
+        let cacheKey = key as AnyObject
         self.lock.lock()
         defer { self.lock.unlock() }
         if let weakRecord {
@@ -308,7 +281,7 @@ private final class WallpaperCache {
     }
     
     func cachedImage(for key:PhotoCacheKeyEntry) -> TableBackgroundMode? {
-        let cacheKey = WallpaperCacheKey(key)
+        let cacheKey = key as AnyObject
         self.lock.lock()
         defer { self.lock.unlock() }
         if case .background(.builtin, _, _) = key {

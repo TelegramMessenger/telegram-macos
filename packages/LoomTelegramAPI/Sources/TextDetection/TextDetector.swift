@@ -1,0 +1,88 @@
+import Foundation
+#if !canImport(Darwin)
+import LoomCore
+#endif
+
+public struct DetectedText: Equatable {
+    public enum Kind {
+        case link
+        case phoneNumber
+    }
+
+    public let kind: Kind
+    public let range: Range<Int>
+    public let url: String?
+}
+
+public enum TextDetector {
+    public static func matches(in text: String, links: Bool, phoneNumbers: Bool) -> [DetectedText] {
+        #if canImport(Darwin)
+        guard let detector = detector(links: links, phoneNumbers: phoneNumbers) else { return [] }
+        return detector.matches(in: text, options: [], range: NSRange(location: 0, length: text.utf16.count)).compactMap(detected)
+        #else
+        return portableMatches(in: text, links: links ? detectedTextLinks(in: text).map(\.range) : [], phoneNumbers: phoneNumbers)
+        #endif
+    }
+
+    public static func firstLink(in text: String) -> Range<Int>? {
+        #if canImport(Darwin)
+        return linkDetector?.firstMatch(in: text, options: [], range: NSRange(location: 0, length: text.utf16.count)).flatMap(detected)?.range
+        #else
+        return matches(in: text, links: true, phoneNumbers: false).first?.range
+        #endif
+    }
+
+    static func portableMatches(in text: String, links: [NSRange], phoneNumbers: Bool) -> [DetectedText] {
+        let source = text as NSString
+        let found = links.filter { $0.length > 0 }.map { range in
+            DetectedText(kind: .link, range: range.location ..< range.location + range.length, url: address(source.substring(with: range)))
+        }.sorted { $0.range.lowerBound < $1.range.lowerBound }
+        guard phoneNumbers else { return found }
+        var merged: [DetectedText] = []
+        var next = 0
+        for range in PhoneNumberScanner.ranges(in: text) {
+            while next < found.count, found[next].range.upperBound <= range.lowerBound {
+                merged.append(found[next])
+                next += 1
+            }
+            if next == found.count || !found[next].range.overlaps(range) {
+                merged.append(DetectedText(kind: .phoneNumber, range: range, url: nil))
+            }
+        }
+        return merged + found[next...]
+    }
+
+    static func address(_ written: String) -> String? {
+        let lowered = written.lowercased()
+        let complete: String
+        if lowered.hasPrefix("mailto:") || written.contains("://") && !written.prefix(while: { $0 != ":" }).contains(where: { ".?/#".contains($0) }) {
+            complete = written
+        } else if let sign = written.firstIndex(of: "@"), !written[..<sign].contains(where: { "/?#".contains($0) }) {
+            complete = "mailto:" + written
+        } else {
+            complete = "https://" + written
+        }
+        return URL(string: complete)?.absoluteString
+    }
+
+    #if canImport(Darwin)
+    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    private static let phoneNumberDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.phoneNumber.rawValue)
+    private static let combinedDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType([.link, .phoneNumber]).rawValue)
+
+    private static func detector(links: Bool, phoneNumbers: Bool) -> NSDataDetector? {
+        switch (links, phoneNumbers) {
+        case (true, true): return combinedDetector
+        case (true, false): return linkDetector
+        case (false, true): return phoneNumberDetector
+        case (false, false): return nil
+        }
+    }
+
+    private static func detected(_ result: NSTextCheckingResult) -> DetectedText? {
+        guard result.resultType == .link || result.resultType == .phoneNumber else { return nil }
+        return DetectedText(kind: result.resultType == .link ? .link : .phoneNumber,
+                            range: result.range.location ..< result.range.location + result.range.length, url: result.url?.absoluteString)
+    }
+    #endif
+}

@@ -13,11 +13,23 @@ public final class MacFilePreviews: MacPreviewTransition, PlatformFilePreviews, 
 
     public static let shared = MacFilePreviews()
     var item: Item?
+    private var pendingShow: Timer?
 
     public func show(_ preview: @escaping () -> PlatformFilePreview?) {
-        RunLoop.current.add(Timer.scheduledTimer(withTimeInterval: 0, repeats: false) { [weak self] _ in
+        pendingShow?.invalidate()
+        let timer = Timer.scheduledTimer(withTimeInterval: 0, repeats: false) { [weak self] _ in
+            self?.pendingShow = nil
             if let preview = preview() { self?.open(preview) }
-        }, forMode: .modalPanel)
+        }
+        pendingShow = timer
+        RunLoop.current.add(timer, forMode: .modalPanel)
+    }
+
+    public func hide() {
+        pendingShow?.invalidate()
+        pendingShow = nil
+        guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible else { return }
+        panel.close()
     }
 
     private func open(_ preview: PlatformFilePreview) {

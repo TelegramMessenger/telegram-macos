@@ -464,7 +464,8 @@ final class ChatExportHtmlWriter {
     static func textEntitiesJSON(text: String, entities: [MessageTextEntity]) -> [[String: Any]] {
         var runs: [[String: Any]] = []
         for (piece, active) in entitySegments(text: text, entities: entities) {
-            guard let entity = active.last else {
+            let link = active.last(where: { if case .TextUrl = $0.type { return true }; if case .TextMention = $0.type { return true }; return false })
+            guard let entity = link ?? active.last else {
                 runs.append(["type": "plain", "text": piece])
                 continue
             }
@@ -514,6 +515,9 @@ final class ChatExportHtmlWriter {
                 object["document_id"] = fileId
             default:
                 object["type"] = "plain"
+            }
+            if link != nil, case let .CustomEmoji(_, fileId)? = active.last(where: { if case .CustomEmoji = $0.type { return true }; return false })?.type {
+                object["document_id"] = fileId
             }
             runs.append(object)
         }
@@ -591,13 +595,14 @@ final class ChatExportHtmlWriter {
             let tag = ordered ? "ol" : "ul"
             var inner = ""
             for item in items {
+                let value = ordered ? item.num.flatMap { Int32($0) }.map { " value=\"\($0)\"" } ?? "" : ""
                 switch item {
                 case .unknown:
                     break
                 case let .text(text, _, checked):
-                    inner += "<li>\(richListPrefix(checked))\(richToHtml(text))</li>\n"
+                    inner += "<li\(value)>\(richListPrefix(checked))\(richToHtml(text))</li>\n"
                 case let .blocks(blocks, _, checked):
-                    inner += "<li>\(richListPrefix(checked))\(richBlocksToHtml(blocks))</li>\n"
+                    inner += "<li\(value)>\(richListPrefix(checked))\(richBlocksToHtml(blocks))</li>\n"
                 }
             }
             return "<\(tag)>\n\(inner)</\(tag)>\n"

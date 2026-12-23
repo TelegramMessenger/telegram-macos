@@ -1,0 +1,12 @@
+test "covered blocks and the chosen tile are highlighted" {
+    set(facts: ["regions": [
+        ["key": "single:a", "block": "a", "ink": ["x": 0, "y": 0, "width": 80, "height": 40]],
+        ["key": "collage:g#0", "block": "g", "tile": 0, "ink": ["x": 0, "y": 50, "width": 40, "height": 40]],
+        ["key": "collage:g#1", "block": "g", "tile": 1, "ink": ["x": 40, "y": 50, "width": 40, "height": 40]]
+    ], "positions": ["a": 3, "g": 9], "from": 3, "to": 5, "focused": true])
+    expect(element("ink:single:a").frame.width == 80 && !element("ink:collage:g#0").exists)
+    set(facts: [...facts, "to": 10])
+    expect(element("ink:collage:g#0").exists && element("ink:collage:g#1").exists)
+    set(facts: [...facts, "from": 9, "to": 9, "group": "g", "tile": 1])
+    expect(!element("ink:single:a").exists && !element("ink:collage:g#0").exists && element("ink:collage:g#1").exists)
+}

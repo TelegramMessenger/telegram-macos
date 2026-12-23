@@ -1,12 +1,49 @@
 test "an animated wallpaper move slides from where the wallpaper top was" {
-    handle("update", args: [["w": 400, "h": 700], ["x": 0, "y": 0, "w": 400, "h": 700, "colors": ["#FFFFFFFF"]], 0.3, "spring"])
+    handle("open", args: [400, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
+    handle("place", args: [["w": 400, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], nil, 0.3, "spring"])
     expect(state("slide").n == 0)
-    handle("update", args: [["w": 400, "h": 700], ["x": 0, "y": -30, "w": 400, "h": 730, "colors": ["#FFFFFFFF"]], 0.3, "spring"])
+    handle("place", args: [["w": 400, "h": 700, "windowHeight": 730, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], nil, 0.3, "spring"])
     expect(state("slide") == ["y": 30, "d": 0.3, "c": "easeOut", "n": 1])
-    handle("update", args: [["w": 400, "h": 700], ["x": 0, "y": 0, "w": 400, "h": 700, "colors": ["#FFFFFFFF"]], 0, "easeOut"])
+    handle("place", args: [["w": 400, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], nil, 0, "easeOut"])
     expect(state("slide").n == 1)
-    handle("update", args: [["w": 400, "h": 700], ["x": 0, "y": -12, "w": 400, "h": 712, "colors": ["#FFFFFFFF"]], 0.2, "easeInOut"])
+    handle("place", args: [["w": 400, "h": 700, "windowHeight": 712, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], nil, 0.2, "easeInOut"])
     expect(state("slide") == ["y": 12, "d": 0.2, "c": "easeInOut", "n": 2])
+}
+
+test "a new wallpaper keeps the frame of the last layout" {
+    handle("open", args: [400, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
+    handle("place", args: [["w": 400, "h": 700, "windowHeight": 760, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], nil, 0, "easeOut"])
+    handle("wallpaper", args: [["colors": ["#FF0000FF"], "pattern": ""]])
+    expect(state("wall") == [0, -60, 400, 760])
+    expect(element("screen.wallpaper").frame.height == 760)
+}
+
+test "the document places the photos, topics, theme selector and covers, and leaves the rest to their hosts" {
+    handle("open", args: [600, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
+    handle("slots", args: [["history": [["id": "photos", "kind": "fill"], ["id": "date"]], "monoforum": [["id": "column", "kind": "topics", "enters": true]], "input": [["id": "field"]], "header": [], "overlay": [["id": "themes", "kind": "selector"]]]])
+    handle("place", args: [[...["w": 600, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 600, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], "vertical": true], nil, 0, "easeOut"])
+    expect(element("photos").frame.width == 600 && element("photos").frame.height == 700)
+    expect(element("date").frame.width == 0 && element("field").frame.height == 0)
+    expect(element("column").frame.x == 12 && element("column").frame.y == 62 && element("column").frame.width == 80 && element("column").frame.height == 578)
+    expect(element("themes").frame.y == 470 && element("themes").frame.width == 600 && element("themes").frame.height == 230)
+    handle("place", args: [["w": 500, "h": 640, "windowHeight": 640, "shadowX": 0, "shadowWidth": 500, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], nil, 0.2, "easeOut"])
+    expect(state("motion") == ["d": 0.2, "c": "easeOut"])
+    expect(element("photos").frame.width == 500 && element("themes").frame.y == 410)
+    expect(element("column").frame.x == 12 && element("column").frame.height == 578)
+}
+
+test "the topics column slides past its own inset and only fades in when it enters" {
+    set(topics: [12, 62, 80, 500])
+    expect(memberTransition(["kind": "topics", "enters": true]) == "slideLeftFade@92/0.2/easeOut|slideLeft@92/0.2/easeInOut")
+    expect(memberTransition(["kind": "topics", "enters": false]) == "none|slideLeft@92/0.2/easeInOut")
+    expect(memberTransition(["kind": "selector"]) == "slideBottom/0.2/easeOut|slideBottom/0.2/easeOut")
+    expect(memberTransition(["kind": "fill"]) == "none|" && memberTransition(["id": "host"]) == "none|")
+}
+
+test "an open theme selector sets the space below the history" {
+    set(picksTheme: true)
+    handle("inputInset", args: [false, 46, 0, [:], 0])
+    expectEvent("screenResult", args: [["bottom": 238, "changed": true]])
 }
 
 test "header and panel measurements are independent" {
@@ -19,9 +56,9 @@ test "header and panel measurements are independent" {
 }
 
 test "the bar composer frame is as tall as its skin bar, floating composers keep the 50 point minimum" {
-    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 46, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46]]]).input == [0, 654, 600, 46])
-    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 46, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": [:]]).input == [0, 654, 600, 50])
-    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 80, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46]]]).input == [0, 620, 600, 80])
+    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 46, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46]]]).input == [0, 654, 600, 46])
+    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 46, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": [:]]).input == [0, 654, 600, 50])
+    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 80, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46]]]).input == [0, 620, 600, 80])
 }
 
 test "a skin's historyBottomInset puts the last row that far above the composer, the built-in floor stays without it" {
@@ -151,10 +188,10 @@ test "setup progress updates leave the empty history intact until the text chang
 
 test "attached panels retain the whole pin above translation even with an inline frame" {
     expect(screenPlacement(["w": 1100, "h": 700, "inputHeight": 46, "themeSelector": false, "headerHeight": 85, "overflow": 0, "barHeight": 62,
-        "inset": 0, "shadowWidth": 1100, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true,
+        "inset": 0, "shadowWidth": 1100, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true,
         "pinned": [600, 12, 300, 40], "pinHeight": 49, "stripMetrics": ["panelInset": 0, "headerBand": 54]]).header == [0, 55, 1100, 85])
     expect(screenPlacement(["w": 1100, "h": 700, "inputHeight": 46, "themeSelector": false, "headerHeight": 85, "overflow": 0, "barHeight": 62,
-        "inset": 0, "shadowWidth": 1100, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true,
+        "inset": 0, "shadowWidth": 1100, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true,
         "pinned": [600, 12, 300, 40], "pinHeight": 49, "stripMetrics": [:]]).pinned == [600, 12, 300, 40])
 }
 
@@ -171,7 +208,7 @@ test "a topic shows the running video chat beside Reopen Topic" {
 test "a short input measurement cannot displace the bottom of a flat composer" {
     expect(initialPlacement(600, 700, 54, false, 0, ["composer": "bar", "tokens": ["composerHeight": 46]]).input == [0, 654, 600, 46])
     expect(initialPlacement(600, 700, 54, false, 0, [:]).input == [0, 650, 600, 50])
-    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 40, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "tolerance": 0, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46]]]).input == [0, 654, 600, 46])
+    expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 40, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46]]]).input == [0, 654, 600, 46])
 }
 
 test "recording aligns the visible scroll circle with the other controls" {
@@ -209,25 +246,25 @@ test "screen edges take the colour of the wallpaper behind them" {
 }
 
 test "one resolve replays pinned, search, forum sidebar, selection and a resize with a single top inset" {
-    expect(screenPlacement(["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true]).content == 62 && screenPlacement(["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true]).stick == 62)
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).content == 106 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).stick == 116)
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).header == [12, 62, 776, 44])
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "inline": [80, 10, 400, 40]]).content == 62 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "inline": [80, 10, 400, 40]]).inline)
-    expect(!screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "inline": [80, 10, 400, 40], "search": true, "minimumSearch": 420]).inline)
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 88, "pinned": [80, 10, 400, 40], "pinHeight": 44]).content == 106)
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "vertical": true]).header == [104, 62, 684, 44] && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "vertical": true]).monoforum[1] == 62)
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "vertical": true]).content == screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).content)
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "w": 480]).content == 106 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "w": 480]).header == [12, 62, 456, 44])
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "overflow": 20]).chrome.area == ["w": 800, "top": 106, "overflow": 20])
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "assistant": true, "mentions": 1]).chrome.nav[0].x == 692 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "mentions": 1]).chrome.nav[0].x == 736)
+    expect(screenPlacement(["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true]).content == 62 && screenPlacement(["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true]).stick == 62)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).content == 106 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).stick == 116)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).header == [12, 62, 776, 44])
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "inline": [80, 10, 400, 40]]).content == 62 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "inline": [80, 10, 400, 40]]).inline)
+    expect(!screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "inline": [80, 10, 400, 40], "search": true, "minimumSearch": 420]).inline)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 88, "pinned": [80, 10, 400, 40], "pinHeight": 44]).content == 106)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "vertical": true]).header == [104, 62, 684, 44] && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "vertical": true]).monoforum[1] == 62)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "vertical": true]).content == screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44]).content)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "w": 480]).content == 106 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "w": 480]).header == [12, 62, 456, 44])
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "headerHeight": 44, "overflow": 20]).chrome.area == ["w": 800, "top": 106, "overflow": 20])
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "assistant": true, "mentions": 1]).chrome.nav[0].x == 692 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "mentions": 1]).chrome.nav[0].x == 736)
 }
 
 test "a side column keeps the loading indicator over the messages and the composer hides its edge" {
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "loading": true]).chrome.progress.x == 385 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "loading": true, "vertical": true]).chrome.progress.x == 425)
-    expect(screenPlacement(["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true]).chrome.progress == nil)
-    expect(count(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "composer": true]).chrome.edges) == 2 && count(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "composer": false]).chrome.edges) == 1)
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "blur": true]).chrome.edges[0].blur.size == 80 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "blur": false]).chrome.edges[0].blur == nil)
-    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "tolerance": 0, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "composer": true]).chrome.edges[1].horizontalFade == 0.075)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "loading": true]).chrome.progress.x == 385 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "loading": true, "vertical": true]).chrome.progress.x == 425)
+    expect(screenPlacement(["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true]).chrome.progress == nil)
+    expect(count(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "composer": true]).chrome.edges) == 2 && count(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "composer": false]).chrome.edges) == 1)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "blur": true]).chrome.edges[0].blur.size == 80 && screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "blur": false]).chrome.edges[0].blur == nil)
+    expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "composer": true]).chrome.edges[1].horizontalFade == 0.075)
 }
 
 test "the header picks its panel from raw peer, pin and request facts" {
@@ -252,8 +289,14 @@ test "search replaces the panel, keeps the pin beside it and hides translation" 
 }
 
 test "topic layout changes choose one of the sidebar, the column and the strip" {
-    expect(topicPlan(["layout": "vertical", "sidebar": true, "width": 80, "y": 62]).sidebar && !topicPlan(["layout": "vertical", "sidebar": true, "width": 80, "y": 62]).column)
-    expect(topicPlan(["layout": "vertical", "width": 80, "y": 62]).column && !topicPlan(["layout": "vertical", "width": 80, "y": 62]).slideOut)
-    expect(topicPlan(["layout": "horizontal", "width": 80, "y": 62]).strip && topicPlan(["layout": "horizontal", "width": 80, "y": 62]).exit == [-80, 62])
-    expect(topicPlan(["sidebar": true, "width": 80, "y": 62]).close && topicPlan(["width": 80, "y": 62]).slideOut && topicPlan(["width": 80, "y": 62]).exit == [-80, 0])
+    expect(topicPlan(["layout": "vertical", "sidebar": true]).sidebar && !topicPlan(["layout": "vertical", "sidebar": true]).column)
+    expect(topicPlan(["layout": "vertical"]).column && !topicPlan(["layout": "vertical"]).slideOut)
+}
+
+test "VoiceOver reads the header bar from left to right, then the panels, then the chat" {
+    expect(readingOrder([[false, 0, 400, 600], [true, 300, 20, 30], [true, 10, 20, 30], [true, 0, 80, 40], [false, 0, 20, 40]], [0, 62]) == [2, 1, 3, 0, 4])
+    expect(readingOrder([[true, 10, 20, 30], [true, 10, 25, 30], [true, 0, 20, 0]], [0, 62]) == [0, 1, 2])
+    expect(readingOrder([[false, 0, 400, 600], [true, 300, 20, 30], [true, 10, 20, 30]], nil) == [1, 2, 0])
+    handle("readingOrder", args: [[[false, 0, 400, 600], [true, 300, 20, 30]], [0, 62]])
+    expectEvent("screenResult", args: [["order": [1, 0]]], count: 1)
 }

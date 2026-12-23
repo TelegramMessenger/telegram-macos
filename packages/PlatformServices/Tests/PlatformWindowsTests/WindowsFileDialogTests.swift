@@ -164,6 +164,43 @@ final class WindowsFileDialogTests: XCTestCase {
         }
     }
 
+    func testADisguisedNameShowsItsRealExtension() {
+        for (received, extensions, expected) in [("photo_\u{202E}gnp.js", nil, "photo__gnp.js"), ("\u{2066}invoice\u{2069}\u{202E}fdp.exe. ", nil, "_invoice__fdp.exe"), ("photo\u{202E}gnp", ["js"], "photo_gnp.js")] as [(String, [String]?, String)] {
+            let request = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: received, allowedFileExtensions: extensions), host: .modal)
+            XCTAssertEqual(request.fileName, expected)
+        }
+    }
+
+    func testSaveFileNameReplacesBidiControlsAndPreservesRtlText() {
+        let disguised = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: "photo_\u{202E}gnp.js"), host: .modal)
+        XCTAssertEqual(disguised.fileName, "photo__gnp.js")
+
+        let bidiScalars: [Unicode.Scalar] = [
+            "\u{061C}", "\u{200E}", "\u{200F}",
+            "\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}",
+            "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
+        ]
+        for scalar in bidiScalars {
+            let request = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: "photo_\(scalar)gnp.js"), host: .modal)
+            XCTAssertEqual(request.fileName, "photo__gnp.js")
+        }
+
+        for unchanged in ["تقرير.pdf", "מסמך.pdf", "می\u{200C}خواهم.txt", "👨‍👩‍👧‍👦.png"] {
+            let request = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: unchanged), host: .modal)
+            XCTAssertEqual(request.fileName, unchanged)
+        }
+
+        let withExtension = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: "photo.png\u{202E}", allowedFileExtensions: ["png"]), host: .modal)
+        XCTAssertEqual(withExtension.fileName, "photo.png_.png")
+
+        let badExtension = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: "photo", allowedFileExtensions: ["\u{202E}gnp"]), host: .modal)
+        XCTAssertEqual(badExtension.fileName, "photo")
+        XCTAssertEqual(badExtension.filters, [])
+
+        let longDisguised = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: String(repeating: "a", count: 260) + "\u{202E}gnp.js"), host: .modal)
+        XCTAssertEqual(longDisguised.fileName, String(repeating: "a", count: 252) + ".js")
+    }
+
     func testResponsesNormalizeExtendedLengthUNCAndUnicodePaths() {
         let one = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(), host: .modal)
         let many = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)

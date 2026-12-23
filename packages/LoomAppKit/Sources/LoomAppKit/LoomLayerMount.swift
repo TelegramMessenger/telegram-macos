@@ -86,3 +86,21 @@ public final class LoomLayerMount {
         })
     }
 }
+
+public extension CALayer {
+    func frameOnScreen(in host: PlatformHost, root: CALayer?) -> CGRect? {
+        guard let window = host.hostWindow, let root else { return nil }
+        return window.convertToScreen(host.rect(LoomLayerSnapshot.frame(of: self, relativeTo: root), toHost: nil))
+    }
+
+    func mountFilling(_ slot: CALayer) -> CALayer {
+        let container = CALayer()
+        container.frame = slot.bounds
+        slot.addSublayer(container)
+        container.addSublayer(self)
+        let end = container.bounds
+        position = CGPoint(x: end.minX + end.width * anchorPoint.x, y: end.minY + end.height * anchorPoint.y)
+        transform = CATransform3DMakeScale(end.width / bounds.width, end.height / bounds.height, 1)
+        return container
+    }
+}

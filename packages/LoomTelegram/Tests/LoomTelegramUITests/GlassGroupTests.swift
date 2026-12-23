@@ -334,7 +334,7 @@ final class GlassGroupTests: XCTestCase {
         let comp = try makeView("""
         ZStack { ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("blending") }.glassGroup(spacing: 5).id("group"); ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("pooled") }.glassGroup() }
         """)
-        comp.renderer.composer = LoomTransformComposer(view: comp, transformers: [], hitters: [])
+        comp.renderer.composer = LoomTransformComposer(host: comp, transformers: [], hitters: [])
         comp.renderer.render(comp.runtime.root, removed: [], animation: 0)
         XCTAssertNil(try glass(comp, "blending").group)
         XCTAssertNotNil(try glass(comp, "pooled").group)

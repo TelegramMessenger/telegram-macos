@@ -52,6 +52,13 @@ test "item fixtures 1" {
     expect(cellMedia(["id": "pack.1_2"], ["id": "9007199254740991"]) == "stickerPanel:c:pack.1_2:9007199254740991")
 }
 
+test "A single emoji suppresses text search without suppressing a normal character or a pair" {
+    expect(searchRoute("👍").stickerQuery == nil)
+    expect(searchRoute("a").stickerQuery == "a")
+    expect(searchRoute("👍👍").stickerQuery == "👍👍")
+    expect(searchRoute("👍a").stickerQuery == "👍a")
+}
+
 test "search fixtures 1" {
     expect(relatedOrderIds([]) == [])
     expect(relatedOrderIds([["animated": false, "id": "1", "label": "😀", "premium": false]]) == ["1"])
@@ -145,6 +152,21 @@ test "installed sets retain pack order and move Premium items after regular stic
     expect(firstInstalledId() == "pack.regular")
     expect(count(packSections()) == 1 && packSections()[0].header.id == "pack.regular")
     expect(packSections()[0].items == [["id": "create.pack.regular", "create": true], ["id": "m2", "premium": false], ["id": "m4", "premium": false]])
+}
+
+test "The sticker grid centres square and rectangular media in the same row" {
+    set(canCreate: false, packs: ["installed": [["packId": "p", "title": "Mixed", "items": [
+        ["id": "square", "w": 13, "h": 13, "premium": false],
+        ["id": "wide", "w": 512, "h": 256, "premium": false],
+        ["id": "tall", "w": 256, "h": 512, "premium": false],
+        ["id": "missing", "premium": false],
+        ["id": "zero", "w": 0, "h": 0, "premium": false]
+    ]]]])
+    expect(element("cell.pack.p.square").frame.x == 5)
+    expect(element("cell.pack.p.wide").frame.y == element("cell.pack.p.square").frame.y + 15)
+    expect(element("cell.pack.p.tall").frame.x == 160)
+    expect(element("cell.pack.p.missing").frame.y == element("cell.pack.p.square").frame.y)
+    expect(element("cell.pack.p.zero").frame.x == 315)
 }
 
 test "virtual rows preserve header and line keys across widths" {

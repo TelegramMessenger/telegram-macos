@@ -8,12 +8,40 @@ import SwiftSignalKit
 import TelegramCore
 
 enum ClientPhone {
-    static var countries = Auth_CountryManager([])
+    static var countries: [Country] = [] {
+        didSet {
+            codes = Dictionary(countries.flatMap { country in
+                country.countryCodes.flatMap { code in (code.prefixes.isEmpty ? [""] : code.prefixes).map { (code.code + $0, code) } }
+            }, uniquingKeysWith: { $1 })
+        }
+    }
+
+    private static var codes: [String: Country.CountryCode] = [:]
 
     static func format(_ number: String) -> String {
         let digits = number.filter { $0.isASCII && $0.isNumber }
-        guard let match = countries.match(digits: digits) else { return digits.isEmpty ? number : "+" + digits }
-        return "+\(match.code.code) " + PhoneNumberPattern.format(String(digits.dropFirst(match.code.code.count)), code: match.code).trimmingCharacters(in: .whitespaces)
+        guard let code = (1 ... max(1, digits.count)).reversed().lazy.compactMap({ codes[String(digits.prefix($0))] }).first else { return digits.isEmpty ? number : "+" + digits }
+        var rest = digits.dropFirst(code.code.count)
+        guard let pattern = code.patterns.first(where: { $0.first == rest.first }) ?? code.patterns.last else { return "+\(code.code) \(rest)" }
+        var text = ""
+        for slot in pattern where !rest.isEmpty {
+            text.append(slot == " " ? slot : rest.removeFirst())
+        }
+        return "+\(code.code) \(text)\(rest)"
+    }
+
+    static func values(_ countries: [Country], anonymous: String) -> Value {
+        self.countries = countries
+        let locale = Locale(identifier: "en")
+        return .list(countries.map { country in
+            let test = country.countryCodes.first?.code == "999"
+            let name = test ? country.name : country.id == "FT" ? anonymous : locale.localizedString(forRegionCode: country.id) ?? country.name
+            let flag = country.id.count == 2 && country.id != "FT" && !test ? String(String.UnicodeScalarView(country.id.uppercased().unicodeScalars.compactMap { UnicodeScalar(0x1f1a5 + $0.value) })) : ""
+            return ["id": .string(country.id), "name": .string(name), "sortName": .string(name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale)), "englishName": .string(country.name),
+                    "hidden": .bool(country.hidden), "flag": .string(flag), "codes": .list(country.countryCodes.map { code in
+                        ["code": .string(code.code), "patterns": .list(code.patterns.map(Value.string)), "prefixes": .list(code.prefixes.map(Value.string))]
+                    })]
+        })
     }
 }
 
@@ -25,7 +53,6 @@ final class ClientAuth {
     private static let documents = ["loading": "auth.loading", "token": "auth.qr", "phone": "auth.phone", "code": "auth.code", "password": "auth.password", "email": "auth.email",
                                     "awaitingReset": "auth.awaitingreset", "signup": "auth.signup", "word": "auth.word", "emailSetup": "auth.emailsetup"]
     private let steps: [String: Screen]
-    private let phone: ClientPhoneFields
     private let backend: LoomAppDataAuthBackend
     private let secrets: ClientSecrets
     private let updates: Disposable
@@ -34,15 +61,17 @@ final class ClientAuth {
 
     init(_ app: ClientApp, account: UnauthorizedAccount) throws {
         self.account = account
-        let phone = ClientPhoneFields(anonymous: app.strings.localized("Login.AnonymousNumbers")), secrets = ClientSecrets()
+        let anonymous = app.strings.localized("Login.AnonymousNumbers"), secrets = ClientSecrets()
         let hooks = LoomAppDataAuthHooks(
             apiId: app.session.apiId, apiHash: app.session.apiHash, appName: "Telegram", languageCode: .single("en"), currentLanguage: { "en" }, formatPhone: ClientPhone.format,
             openProxy: { [weak app] _, _ in app?.proxies?.show() }, pickPhoto: { _, _ in }, removePhoto: {}, presentationAnchor: { nil },
-            bindSecret: { key, _, submit, _ in secrets.bind(key, submit) }, phone: phone.hooks)
-        let backend = LoomAppDataAuthBackend(account: account, accountManager: app.session.manager, activeAccounts: .single((nil, [])), otherAccountPhoneNumbers: (nil, []), switchToAccount: { _ in }, hooks: hooks)
+            bindSecret: { key, _, submit, _ in secrets.bind(key, submit) }, countries: { ClientPhone.values($0, anonymous: anonymous) })
+        let backend = LoomAppDataAuthBackend(account: account, accountManager: app.session.manager, activeAccounts: app.session.activeAccounts,
+                                             otherAccountPhoneNumbers: app.session.otherAccountPhoneNumbers,
+                                             switchToAccount: { [weak session = app.session] in session?.switchToAccount($0) }, hooks: hooks)
         let scope: (LoomAppDataScope) -> (any LoomAppDataBackend)? = { [weak backend] in $0 == .auth ? backend : nil }
         let steps = try Self.documents.mapValues { try app.screen($0, backend: scope, libraries: { _ in }) }
-        (self.phone, self.secrets, self.backend, self.steps) = (phone, secrets, backend, steps)
+        (self.secrets, self.backend, self.steps) = (secrets, backend, steps)
         root = try app.screen("auth.root", backend: scope, libraries: { libraries in
             libraries.implementSource("app.update") { _, _, emit in
                 emit(["status": "unavailable", "critical": false, "store": false])
@@ -50,7 +79,6 @@ final class ClientAuth {
             }
         })
         updates = managedAppConfigurationUpdates(accountManager: app.session.manager, network: account.network).start()
-        phone.attach(steps["phone"])
         secrets.steps = steps
         for screen in steps.values { screen.submitted = { [weak secrets] in secrets?.submit($0, $1) } }
         root.embedded = { [weak self] name in name.hasPrefix("authStep:") ? self?.step(String(name.dropFirst(9))) : nil }
@@ -70,7 +98,7 @@ final class ClientAuth {
     private func appear(_ name: String) {
         guard name == shown, let screen = steps[name] else { return }
         screen.send("willAppear")
-        let fields = ["phone": phone.preferred, "code": "auth.code", "password": "auth.password", "email": "auth.email", "word": "auth.word", "emailSetup": "email", "signup": "first"]
+        let fields = ["phone": "phoneNumber", "code": "auth.code", "password": "auth.password", "email": "auth.email", "word": "auth.word", "emailSetup": "email", "signup": "first"]
         guard let field = fields[name], !screen.focus(on: field) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             if self?.shown == name { screen.focus(on: field) }
@@ -111,98 +139,6 @@ final class ClientSecrets {
     }
 
     func submit(_ key: String, _ text: String) { submits[key]?(text) }
-}
-
-final class ClientPhoneFields {
-    private static let names: [String: AuthPhoneField] = ["phoneCode": .code, "phoneNumber": .number]
-    private let model = AuthPhoneInputModel()
-    private let anonymous: String
-    private weak var screen: Screen?
-    private var values: Value = .list([])
-    private var countries: [Country] = []
-    private var typed = false
-    private var locked = false
-    private var changed: () -> Void = {}
-    private var submitted: (String) -> Void = { _ in }
-
-    init(anonymous: String) { self.anonymous = anonymous }
-
-    var preferred: String { name(model.preferredField) }
-
-    private func name(_ field: AuthPhoneField) -> String { field == .code ? "phoneCode" : "phoneNumber" }
-
-    var hooks: LoomAppDataAuthPhone {
-        LoomAppDataAuthPhone(setCountries: setCountries, setEntry: { [weak self] in self?.model.setEntry(countryCode: $0, number: $1) }, setExternal: { [weak self] in
-            guard let self else { return }
-            self.apply(self.model.setExternal($0))
-        }, setLocked: { [weak self] in self?.locked = $0 }, selectCountry: { [weak self] in
-            if self?.model.selectCountry(id: $0) == true { self?.refresh() }
-        }, submit: { [weak self] in self?.submit() }, refresh: { [weak self] in self?.refresh() }, state: { [weak self] in self?.state ?? [:] },
-        onChange: { [weak self] in self?.changed = $0 }, onSubmit: { [weak self] in self?.submitted = $0 })
-    }
-
-    func attach(_ screen: Screen?) {
-        self.screen = screen
-        screen?.typed = { [weak self] key, text, caret in
-            guard let self, let field = Self.names[key] else { return }
-            if let change = self.model.handle(.edit(field, text: text, caret: caret), locked: self.locked) { self.apply(change) } else { self.refresh() }
-        }
-        screen?.pressed = { [weak self] key, name, selection in
-            guard let self, let field = Self.names[key] else { return false }
-            let event: AuthPhoneInputEvent
-            switch name {
-            case "enter": event = .submit(field)
-            case "tab": event = .tab(field)
-            case "backspace" where field == .number: event = .backspace(selection: NSRange(location: selection.lowerBound, length: selection.count))
-            default: return false
-            }
-            let change = self.model.handle(event, locked: self.locked)
-            self.apply(change)
-            return change != nil
-        }
-        refresh()
-    }
-
-    private func setCountries(_ countries: [Country]) {
-        guard countries != self.countries else { return }
-        self.countries = countries
-        ClientPhone.countries = Auth_CountryManager(countries)
-        values = .list(countries.map(value))
-        model.setCountries(countries)
-    }
-
-    private func value(_ country: Country) -> Value {
-        let names = Auth_CountryManager.localizedNames(for: country, locale: Locale(identifier: "en"), anonymousNumbersName: anonymous)
-        let flag = country.id.count == 2 && country.id != "FT" && country.id != "TG" || country.id == "TG" && country.countryCodes.first?.code != "999"
-            ? String(String.UnicodeScalarView(country.id.uppercased().unicodeScalars.compactMap { UnicodeScalar(0x1f1a5 + $0.value) })) : ""
-        return ["id": .string(country.id), "name": .string(names.display), "sortName": .string(names.sort), "hidden": .bool(country.hidden), "flag": .string(flag),
-                "dialingCodes": .list(country.countryCodes.map { .string($0.code) })]
-    }
-
-    private var state: [String: Value] {
-        let width = screen.map { screen in Double(screen.text([Span(text: model.code, face: screen.face(FontSpec(size: 14)))]).size.width) + 6 } ?? 40
-        return ["countries": values, "country": model.selected.map(value) ?? .null, "countryResolved": .bool(model.hasResolvedCountry), "codeWidth": .double(width.rounded(.up)),
-                "numberPattern": model.numberPattern.map(Value.string) ?? .null, "numberLength": .int(model.number.count), "typed": .bool(typed)]
-    }
-
-    private func submit() {
-        if !locked { submitted(model.readyValue) }
-    }
-
-    private func refresh() {
-        screen?.setText("phoneCode", model.code)
-        screen?.setText("phoneNumber", model.number)
-        changed()
-    }
-
-    private func apply(_ change: AuthPhoneInputChange?) {
-        guard let change else { return }
-        if let reported = change.reported { typed = !reported.isEmpty }
-        if change.refreshes { refresh() }
-        if change.submits { submit() }
-        if let focus = change.focus { screen?.focus(on: name(focus), selectAll: change.focusSelectsAll) }
-        if let caret = change.numberCaret { screen?.setText("phoneNumber", model.number, caret: caret) }
-    }
 }
 
 struct ApplicationSharedPreferencesKeys {

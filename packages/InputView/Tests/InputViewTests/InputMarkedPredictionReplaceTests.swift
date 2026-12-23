@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 import AppKit
 @testable import InputView
@@ -11,7 +12,7 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
         window.contentView?.addSubview(input.scrollView)
         let textView = input.textView
-        textView.textStorage?.setAttributedString(NSAttributedString(string: typed, attributes: textView.typingAttributes))
+        textView.textStorage.setAttributedString(NSAttributedString(string: typed, attributes: textView.typingAttributes))
         textView.setSelectedRange(NSMakeRange((typed as NSString).length, 0))
         window.makeFirstResponder(input.editorResponder)
         textView.setMarkedText(prediction, selectedRange: NSMakeRange(0, 0), replacementRange: textView.selectedRange())
@@ -53,7 +54,7 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
         window.contentView?.addSubview(input.scrollView)
         let textView = input.textView
         let layoutManager = try XCTUnwrap(textView.layoutManager)
-        textView.textStorage?.setAttributedString(NSAttributedString(string: typed, attributes: textView.typingAttributes))
+        textView.textStorage.setAttributedString(NSAttributedString(string: typed, attributes: textView.typingAttributes))
         textView.setSelectedRange(NSMakeRange((typed as NSString).length, 0))
         window.makeFirstResponder(input.editorResponder)
         textView.setMarkedText(prediction, selectedRange: NSMakeRange(0, 0), replacementRange: textView.selectedRange())
@@ -61,7 +62,7 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
         let marked = textView.markedRange()
 
         var accepted = 0
-        let observer = NotificationCenter.default.addObserver(forName: NSTextView.didChangeSelectionNotification, object: textView, queue: nil) { _ in
+        let observer = NotificationCenter.default.addObserver(forName: Platform.textSelectionDidChange, object: textView, queue: nil) { _ in
             guard accepted == 0 else { return }
             accepted += 1
             textView.setMarkedText(self.prediction, selectedRange: NSMakeRange(0, 0), replacementRange: marked)

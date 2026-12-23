@@ -14,45 +14,74 @@ public protocol PlatformServicing: AnyObject {
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
+    func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
     var capturePermissions: PlatformCapturePermissions { get }
+    var captureProtection: PlatformCaptureProtection { get }
+    var captureDevices: PlatformCaptureDevices { get }
     var location: PlatformLocation { get }
     var userVerification: PlatformUserVerification { get }
     var application: PlatformApplication { get }
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
+    func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder?
     var fonts: PlatformFonts { get }
     var formulaFonts: PlatformFormulaFonts { get }
+    var textStyles: PlatformTextStyles { get }
     var compositor: PlatformCompositor { get }
+    var pictures: PlatformPictures { get }
+    func tiffData(_ nativeImage: AnyObject) -> Data?
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
+    func pngData(_ nativeImage: AnyObject) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
     func distanceString(meters: Double) -> String
+    func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool
+    func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor?
+    @discardableResult func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool
+    func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data?
     var geocoder: PlatformGeocoder { get }
     var biometricsAvailable: Bool { get }
     var passkeys: PlatformPasskeys { get }
     var store: PlatformStore? { get }
     var network: PlatformNetwork { get }
+    var power: PlatformPower { get }
+    var searchIndex: PlatformSearchIndex { get }
+
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage?
     var languageRecognition: PlatformLanguageRecognition { get }
     var secrets: PlatformSecrets { get }
     var verifiedSecrets: PlatformVerifiedSecrets { get }
     var processUsage: PlatformProcessUsage { get }
+    var modelPreview: PlatformModelPreview? { get }
 }
 
 public extension PlatformServicing {
+    func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
+    func tiffData(_ nativeImage: AnyObject) -> Data? { nil }
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
+    func pngData(_ nativeImage: AnyObject) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
+    func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool { false }
+    func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? { nil }
+    func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
+    var pictures: PlatformPictures { HeadlessPictures() }
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
+    func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }
     var network: PlatformNetwork { UnknownNetwork() }
+    var power: PlatformPower { UnknownPower() }
+    var searchIndex: PlatformSearchIndex { UnavailableSearchIndex() }
     var processUsage: PlatformProcessUsage { UnknownProcessUsage() }
+    var captureProtection: PlatformCaptureProtection { UnavailableCaptureProtection() }
+
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
+    var captureDevices: PlatformCaptureDevices { UnavailableCaptureDevices() }
     func distanceString(meters: Double) -> String {
         #if canImport(ObjectiveC)
         let formatter = MeasurementFormatter()
@@ -62,6 +91,8 @@ public extension PlatformServicing {
         return meters < 995 ? String(format: "%.0f m", meters) : String(format: meters < 9950 ? "%.1f km" : "%.0f km", meters / 1000)
         #endif
     }
+    func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
+    var modelPreview: PlatformModelPreview? { nil }
 }
 
 public protocol PlatformServicesProvider: AnyObject {
@@ -145,6 +176,12 @@ public protocol PlatformWindow: AnyObject {
     var pointerLocation: CGPoint { get }
     var isExposed: Bool { get }
     func host(at point: CGPoint) -> PlatformHost?
+}
+
+public protocol PlatformScrollBoundary: PlatformHost {}
+
+public protocol PlatformBoundsSource: AnyObject {
+    func observeOwnBounds(_ changed: @escaping () -> Void) -> PlatformObservation
 }
 
 public protocol PlatformHost: AnyObject {

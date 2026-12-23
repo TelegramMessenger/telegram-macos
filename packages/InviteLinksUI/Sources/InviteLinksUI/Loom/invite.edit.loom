@@ -75,7 +75,7 @@ func countTitle(v) = v == never() ? "∞" : formatCompactNumber(v)
 func centsText(digits) = digits == "" || digits == "0" || digits == "00" ? "" : "." + (substring(digits, 1, 2) == "0" ? substring(digits, 0, 1) : digits)
 func usdText(amount) {
     let parts = split(format.double(amount * 0.013) ?? "0", ".")
-    return "~$" + parts[0] + centsText(count(parts) > 1 ? substring(parts[1], 0, 2) : "") + "/month"
+    return l10n("Premium.Period.Price", "~$" + parts[0] + centsText(count(parts) > 1 ? substring(parts[1], 0, 2) : ""))
 }
 func expiryText() = formatDate(expiresAt(), "dateTime", appLocale.language) ?? ""
 func buttonState() = ["title": isEditing ? "EditInvitation.OK.Save" : "EditInvitation.OK.Create", "loading": saving]

@@ -51,6 +51,7 @@ public struct PortalFileChooserRequest: Equatable {
     }
 
     public init(save request: PlatformSavePanelRequest, host: PlatformPanelHost, token: String) {
+        let request = request.withoutBidiControls
         var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt)
         let extensions = Self.literalExtensions(request.allowedFileExtensions)
         if let candidate = Self.fileName(request.nameFieldStringValue, extensions: extensions),
@@ -107,7 +108,7 @@ public struct PortalFileChooserRequest: Equatable {
         var seen = Set<Data>()
         return extensions?.compactMap { item in
             let suffix = String(item.drop(while: { $0 == "." }))
-            guard !suffix.isEmpty, suffix.rangeOfCharacter(from: invalid) == nil else { return nil }
+            guard !suffix.isEmpty, suffix.rangeOfCharacter(from: invalid) == nil, !suffix.unicodeScalars.contains(where: PlatformDownloadName.isBidiControl) else { return nil }
             let glob = "*." + anyCase(suffix)
             guard seen.insert(Data(glob.utf8)).inserted else { return nil }
             return (suffix, glob)

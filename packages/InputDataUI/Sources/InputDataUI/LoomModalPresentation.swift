@@ -61,20 +61,20 @@ public extension LoomScreens {
     @discardableResult
     static func present(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, window: PlatformWindow? = nil, trust: LoomTrust = .app, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> LoomScreenModal? {
         guard let controller = modal(id, context: context, state: state, native: native, trust: trust, onResult: onResult, onClose: onClose) else { return nil }
-        present(controller, for: window as? Window ?? context.window, style: style, source: source)
+        present(controller, for: window ?? context.window, style: style, source: source)
         return controller
     }
     @discardableResult
-    static func present(_ id: String, environment: LoomUIEnvironment, account: AnyObject? = nil, for window: Window, state: [String: Value] = [:], native: [String: Any] = [:], style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, trust: LoomTrust = .app, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> LoomScreenModal? {
+    static func present(_ id: String, environment: LoomUIEnvironment, account: AnyObject? = nil, for window: PlatformWindow, state: [String: Value] = [:], native: [String: Any] = [:], style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, trust: LoomTrust = .app, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> LoomScreenModal? {
         guard let controller = modal(id, environment: environment, account: account, state: state, native: native, trust: trust, onResult: onResult, onClose: onClose) else { return nil }
         present(controller, for: window, style: style, source: source)
         return controller
     }
     @discardableResult
-    static func present(_ content: LoomPresentable?, for window: Window, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, replacesSameClass: Bool? = nil, ordersFront: Bool? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) -> Bool {
-        guard let controller = content as? ModalPresentable else { return false }
+    static func present(_ content: LoomPresentable?, for window: PlatformWindow, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, replacesSameClass: Bool? = nil, ordersFront: Bool? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) -> Bool {
+        guard let controller = content as? ModalPresentable, let requested = window as? Window else { return false }
         assert(controller.modal == nil)
-        let redirectedWindow = LoomModalView.windowRedirect?(window) as? Window ?? window
+        let redirectedWindow = LoomModalView.windowRedirect?(requested) as? Window ?? requested
         let overlayPresentation = ModalOverlayPresentation.resolve(for: redirectedWindow)
         let window = overlayPresentation?.window ?? redirectedWindow
         if let page = (controller as? LoomScreenModal)?.screen, let id = page.screenId,
@@ -154,8 +154,13 @@ public enum LoomModals {
     public static let stackDidChange = Notification.Name("ModalStackDidChange")
     fileprivate static let backdrop = ValuePipe<(Window, NSPoint)>()
     public static var backdropDismissals: Signal<(Window, NSPoint), NoError> { backdrop.signal() }
-    public static func has(in window: Window? = nil) -> Bool { LoomDocumentModal.presented.contains { modal in window.map { modal.isPresented(in: $0) } ?? true } }
-    public static func blocksContent(in window: Window) -> Bool { LoomDocumentModal.presented.contains { $0.blocksContentInteraction && $0.isPresented(in: window) } }
+    public static func has(in window: PlatformWindow? = nil) -> Bool { LoomDocumentModal.presented.contains { modal in window.map { ($0 as? Window).map(modal.isPresented(in:)) ?? false } ?? true } }
+    public static func blocksContent(in window: PlatformWindow) -> Bool { (window as? Window).map { window in LoomDocumentModal.presented.contains { $0.blocksContentInteraction && $0.isPresented(in: window) } } ?? false }
+    public static func recordsKey(_ event: PlatformInputEvent, for view: LoomView?) -> Bool {
+        guard let view, let window = view.window as? Window, event.hostWindow === window else { return false }
+        guard let top = LoomDocumentModal.presented.last(where: { $0.isPresented(in: window) }) else { return true }
+        return top.content.map { view.isDescendant(of: $0.view) } ?? false
+    }
     public static func controllers(in window: PlatformWindow) -> [ModalPresentable] {
         LoomDocumentModal.presented.filter { $0.presentingWindow === window }.compactMap { $0.content as? ModalPresentable }
     }

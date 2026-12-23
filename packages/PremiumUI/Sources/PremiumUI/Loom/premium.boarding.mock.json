@@ -14,7 +14,8 @@
     "header": {"emojiId": null}
   }},
   "scenarios": {
-    "refused-code": {"libraries": {"boosts.applyGiftCode": {"error": "premiumActive"}}},
+    "refused-code": {"libraries": {"boosts.applyGiftCode": {"error": "premiumActive", "delayMs": 100}}},
+    "accepted-code": {"libraries": {"boosts.applyGiftCode": {"value": null, "delayMs": 100}}},
     "premium": {"state": {"data": {
       "source": "settings", "isPremium": true, "canPay": true, "revision": 1, "adsEnabled": false, "dim": null,
       "gift": {"sent": false, "unclaimed": false, "hasCode": false, "recipient": false},

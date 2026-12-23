@@ -62,7 +62,7 @@ final class EmojiTests: XCTestCase {
         weak var attachedTo: NSView?
         var playback: [Bool] = []
         direct.registerEmojiLayerProvider { _, _ in
-            EditorEmojiLayer(artwork, hosted: { attachedTo = $0 }, setPlayable: { playback.append($0) })
+            EditorEmojiLayer(artwork, hosted: { attachedTo = $0?.appKitView }, setPlayable: { playback.append($0) })
         }
         var attributes = CharacterAttributes()
         attributes.emoji = EmojiRef(id: "123", instanceID: "emoji", altText: "👋")
@@ -93,13 +93,13 @@ final class EmojiTests: XCTestCase {
         var ca = CharacterAttributes()
         ca.emoji = EmojiRef(id: "e1", instanceID: "i1", altText: "😀")
         let dict = mapper.attributes(for: ca, style: .body)
-        XCTAssertEqual((dict[.attachment] as? EmojiTextAttachment)?.ref.id, "e1")
+        XCTAssertEqual(EmojiTextAttachment.attribute(dict[.attachment])?.ref.id, "e1")
     }
 
     func testReadBackRecoversRef() {
         let mapper = AttributedStringMapper()
         let dict: [NSAttributedString.Key: Any] = [
-            .attachment: EmojiTextAttachment(ref: EmojiRef(id: "e1", instanceID: "i1"), scale: 1.0)
+            .attachment: EmojiTextAttachment(ref: EmojiRef(id: "e1", instanceID: "i1"), scale: 1.0).attribute
         ]
         XCTAssertEqual(mapper.characterAttributes(from: dict).emoji?.id, "e1")
     }
@@ -131,7 +131,7 @@ final class EmojiTests: XCTestCase {
         blocks.append(.paragraph(ParagraphBlock(id: BlockID("last"), runs: [TextRun(text: "\u{FFFC}", attributes: attributes)])))
         editor.document = Document(blocks: blocks)
         editor.layoutSubtreeIfNeeded()
-        let scrollView = try XCTUnwrap(editor.canvas.enclosingScrollView)
+        let scrollView = try XCTUnwrap(editor.canvas.view.enclosingScrollView)
         scrollView.tile()
         editor.canvas.cullEmojiLayers()
 

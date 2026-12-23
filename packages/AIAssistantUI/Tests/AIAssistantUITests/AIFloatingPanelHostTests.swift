@@ -203,6 +203,46 @@ final class AIFloatingPanelHostTests: XCTestCase {
         XCTAssertNil(layer.animation(forKey: "settle.position"))
     }
 
+    func testAPanelLaidOutInAnotherSpaceForgetsTheHeldEdge() throws {
+        let (panel, _) = try makePanel()
+        let space = NSRect(x: 0, y: 0, width: 1440, height: 900), smaller = NSRect(x: 0, y: 0, width: 1024, height: 700)
+        let edge = NSPoint(x: panelFrame.maxX - 1, y: 300)
+        for drags in [false, true] {
+            panel.frame = panelFrame
+            XCTAssertNotNil(panel.grab(at: edge, slack: 2, flipped: true))
+            if drags {
+                for x in [edge.x + 40, edge.x + 80] { panel.frame = try XCTUnwrap(panel.drag(to: NSPoint(x: x, y: 300), bounds: space, margin: 16)) }
+                XCTAssertEqual(panel.frame, NSRect(x: 100, y: 80, width: 460, height: 600))
+            }
+            let placed = NSRect(x: 16, y: 40, width: 420, height: 560)
+            panel.frame = placed
+            XCTAssertNil(panel.drag(to: NSPoint(x: edge.x + 90, y: 300), bounds: smaller, margin: 16))
+            XCTAssertEqual(panel.frame, placed)
+        }
+    }
+
+    func testClosingDuringTheOpeningFlightTurnsAroundWithoutAJump() throws {
+        let (panel, _) = try makePanel()
+        let bubble = AIFloatingMorphState(rect: NSRect(x: 400, y: 600, width: 56, height: 56), cornerRadius: 28, openness: 0)
+        let open = AIFloatingMorphState(rect: panelFrame, cornerRadius: panel.cornerRadius, openness: 1)
+        let opening = AIFloatingMorphPlan(from: bubble, to: open, expanding: true), cut = opening.duration * 0.2
+        let closing = AIFloatingMorphPlan(from: opening.state(at: cut), to: bubble, velocity: opening.velocity(at: cut), expanding: false)
+        func fly(_ plan: AIFloatingMorphPlan) throws -> [String: [Double]] {
+            let motion = AIFloatingAssistant.panelMotion("morph", .list(plan.times.map { .list(plan.state(at: $0).values.map(Value.double)) }), .list(plan.times.map { .double($0 / plan.duration) }),
+                .double(plan.duration), .double(0), .list(open.values.map(Value.double)), [.double(428), .double(648)], [.double(0), .double(0)], [.double(76), .double(56)], [.double(0), .double(0)], .bool(false), .bool(plan.to.openness == 1))
+            XCTAssertTrue(panel.content.handle("fly", [try XCTUnwrap(motion["icon"])]))
+            return try XCTUnwrap(panel.content.element(id: "emblem")?.style.keyframes).values
+        }
+        let risen = try fly(opening), sunk = try fly(closing)
+        let frame = Int((cut / AIFloatingMorphPlan.step).rounded())
+        for key in ["opacity", "scale"] {
+            let before = try XCTUnwrap(risen[key]), after = try XCTUnwrap(sunk[key])
+            XCTAssertEqual(after[0], before[frame], accuracy: abs(before[frame + 1] - before[frame - 1]) + 1e-6, key)
+            XCTAssertEqual(try XCTUnwrap(after.last), before[0], accuracy: 1e-6, key)
+        }
+        for (after, before) in zip(closing.velocity(at: 0), opening.velocity(at: cut)) { XCTAssertEqual(after, before, accuracy: 1e-6) }
+    }
+
     func testTheEmblemFliesInsideTheDocument() throws {
         let (panel, _) = try makePanel()
         let emblem = try XCTUnwrap(panel.content.element(id: "emblem"))

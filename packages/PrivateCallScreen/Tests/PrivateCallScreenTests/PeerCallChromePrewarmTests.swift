@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 import InputDataUI
 import LoomUI
@@ -18,7 +17,7 @@ final class PeerCallChromePrewarmTests: XCTestCase {
     func testEmptyChromeRendersOffWindowAndIsReleased() {
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         weak var controller: LoomScreenController?
-        weak var view: NSView?
+        weak var view: AnyObject?
         weak var loomView: LoomView?
         weak var media: PeerCallMedia?
         weak var runtime: AnyObject?

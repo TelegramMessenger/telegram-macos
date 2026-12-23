@@ -13,7 +13,7 @@ import LocalAnimations
 import Strings
 import TelegramContext
 import InlineStickerLayer
-import InputTextView
+import Foundation; import InputTextView
 import TelegramTheme
 import TelegramUtils
 

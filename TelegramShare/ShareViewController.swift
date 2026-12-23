@@ -51,8 +51,8 @@ class ShareViewController: NSViewController {
 
         setEnglishCatalogCopyDirectory(ApiEnvironment.containerURL)
         MediaBox.encryptsNewMediaByDefault = true
-        installTelegramThemeHooks()
-        ImageDecodeClient.install(bundle: Bundle(for: ShareViewController.self))
+        installTelegramThemeHooks(); Window.installLoomBridge()
+        ImageDecodeClient.shared.prewarm()
         if LottieRenderPool.shared == nil {
             LottieRenderPool.install(log: { text in
                 Logger.shared.log("LottieRender", text)

@@ -131,7 +131,7 @@ ScrollView {
                                 .background(on ? .accent : .surface)
                                 .color(on ? .accentText : .text)
                                 .cornerRadius(8)
-                                .onTap { txDirection = dir; transactions = "__loading__" }
+                                .onTap { if txDirection != dir { txDirection = dir; transactions = "__loading__" } }
                                 .id("txdir-" + dir)
                         }
                         Spacer()
@@ -173,7 +173,7 @@ ScrollView {
                             .background(on ? .accent : .surface)
                             .color(on ? .accentText : .text)
                             .cornerRadius(8)
-                            .onTap { giftFilter = f; peerGifts = "__loading__" }
+                            .onTap { if giftFilter != f { giftFilter = f; peerGifts = "__loading__" } }
                             .id("gfilter-" + f)
                     }
                     Spacer()

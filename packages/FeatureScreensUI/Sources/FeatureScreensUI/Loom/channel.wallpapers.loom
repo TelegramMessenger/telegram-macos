@@ -4,6 +4,7 @@ title "ChannelWallpaper.Title"
 meta presentation = "modal"
 meta titleState = "titleKey"
 meta button = "Modal.Apply"
+meta buttonEnabled = "canApply"
 meta closeButton = true
 meta returnKey = "primary"
 meta width = 370
@@ -25,6 +26,7 @@ state picked = ""
 state hovered = ""
 state customEdited = false
 state importedCustom = nil
+state canApply = false
 
 func hexColor(rgb) = "#" + padStart(hex(rgb), 6, "0")
 func tileColors(tile) = tile.plain == true ? ["background"] : map(tile.colors ?? [], rgb => hexColor(rgb))
@@ -45,10 +47,16 @@ func customTile() = customEdited ? importedCustom : data.custom
 func tiles() = data.loaded || customTile() != nil ? [customTile() ?? defaultTile()] + data.tiles : []
 func selectedId() = any(tiles(), tile => tile.id == picked) ? picked : (any(data.tiles, tile => tile.id == data.installedTheme) ? data.installedTheme : (customTile().id ?? "none"))
 
-on appear() { titleKey = isGroup ? "ChannelWallpaper.Title.Group" : "ChannelWallpaper.Title" }
+on appear() {
+    titleKey = isGroup ? "ChannelWallpaper.Title.Group" : "ChannelWallpaper.Title"
+    canApply = data.loaded || customEdited
+}
+on change(name) { if name == "data" { canApply = data.loaded || customEdited } }
 on primary() {
-    channelWallpapers.cancelImport()
-    ui.done(selectedId())
+    if data.loaded || customEdited {
+        channelWallpapers.cancelImport()
+        ui.done(selectedId())
+    }
 }
 on close() {
     channelWallpapers.cancelImport()
@@ -62,6 +70,7 @@ on imported(status, tile) {
             customEdited = true
             importedCustom = tile
             picked = tile.id ?? "none"
+            canApply = true
         }
     }
 }

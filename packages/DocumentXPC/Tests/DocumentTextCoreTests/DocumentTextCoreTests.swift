@@ -205,6 +205,59 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertTrue(value.runs.contains { $0.bold && $0.link == "https://example.org" })
     }
 
+    private func text(_ html: String) throws -> String {
+        try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true), html).text
+    }
+
+    func testCharacterReferencesFollowTheHTMLStandard() throws {
+        for (html, expected) in [
+            ("&laquo;Привет&raquo;&nbsp;&mdash; caf&eacute;&hellip; 5&nbsp;&euro; &rarr; &hearts;", "«Привет»\u{a0}— café… 5\u{a0}€ → ♥"),
+            ("&#8212;&#x2014;&#X1f600;", "——😀"),
+            ("&#147;Word&#148; &#150; it&#146;s&#133; &#x80;", "“Word” – it’s… €"),
+            ("&#0; &#xD800; &#1114112; &#99999999999999999999;", "\u{fffd} \u{fffd} \u{fffd} \u{fffd}"),
+            ("&copy 2026, Q&ampA, &#8364 5, &lt;b&gt;", "© 2026, Q&A, € 5, <b>"),
+            ("R&D &unknown; &ltimes; &mdash &Mdash; &#; &#x; &#xyz; &", "R&D &unknown; &ltimes; &mdash &Mdash; &#; &#x; &#xyz; &"),
+        ] {
+            XCTAssertEqual(try text("<p>\(html)</p>"), expected + "\n")
+        }
+        let link = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<a href=\"https://example.org/?a=1&amp;b=2&copy=3&reg4&lt;\">x</a>".utf8), sanitized: false))
+        XCTAssertEqual(link.runs.compactMap(\.link), ["https://example.org/?a=1&b=2&copy=3&reg4<"])
+    }
+
+    func testWordMarkupDoesNotLeakOrSwallowText() throws {
+        XCTAssertEqual(try text("<html xmlns:o=\"urn:schemas-microsoft-com:office:office\"><head><!--[if gte mso 9]><xml></xml><![endif]--></head><body><!--StartFragment--><p class=MsoListParagraph><![if !supportLists]><span>1.</span><![endif]>First<o:p></o:p></p><p>Second</p><!--EndFragment--></body></html>"), "1.First\nSecond\n")
+        XCTAssertEqual(try text("<?xml:namespace prefix = o ns = \"urn:schemas-microsoft-com:office:office\" /><p>Kept</p>"), "Kept\n")
+        for comment in ["<!-->", "<!--->", "<!---->", "<!-- a > b -->", "<!-- a --!>", "<!-- a ---->", "<!>", "</>", "</ p>", "<!DOCTYPE html>", "<![CDATA[a]]>"] {
+            XCTAssertEqual(try text("one\(comment)two"), "onetwo", comment)
+            XCTAssertEqual(try text("<head>\(comment)<title>T</title></head>two"), "two", comment)
+        }
+        XCTAssertEqual(try text("one<!-- open <p>two"), "one")
+        XCTAssertEqual(try text("1 <2 <- <3 </"), "1 <2 <- <3 </")
+    }
+
+    func testBlankLinesFromLineBreaksAreKept() throws {
+        XCTAssertEqual(try text("one<br>two<br><br/>three"), "one\ntwo\n\nthree")
+        XCTAssertEqual(try text("<div>one</div><div><br></div><div>two</div>"), "one\n\ntwo\n")
+        XCTAssertEqual(try text("<br><p>one<br></p>\n<p>two</p>"), "one\ntwo\n")
+        let bold = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("a<br><br><b>b</b>".utf8), sanitized: true)?.runs.first(where: \.bold))
+        XCTAssertEqual(bold.location, 3)
+    }
+
+    func testIndentedMarkupDoesNotIndentTheText() throws {
+        for (html, expected) in [
+            ("<div>\n  one\n</div>\n<div>\n  two\n</div>\n", "one\ntwo\n"),
+            ("one<br>\ntwo<br />\r\n\tthree", "one\ntwo\nthree"),
+            ("<ul>\n  <li>\n    <b> one</b>\n  </li>\n  <li> two </li>\n</ul>", "one\ntwo\n"),
+            ("<table>\n <tr>\n  <td> a </td>\n  <td> b </td>\n </tr>\n</table>", "a\tb\n"),
+            ("<p>one <b> two </b> three</p>", "one two three\n"),
+            ("<p>one</p><p>&nbsp;two</p>", "one\n\u{a0}two\n"),
+            ("<pre>  one\n  two</pre> three", "  one\n  two\nthree"),
+        ] {
+            let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true))
+            XCTAssertEqual(value.text, expected, html)
+        }
+    }
+
     func testOptionalListItemEndTagsStayWithinNestingLimit() throws {
         let html = (1 ... 65).map { "<li>item\($0)" }.joined()
         let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true))
@@ -231,25 +284,6 @@ final class DocumentTextCoreTests: XCTestCase {
         let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<html><head><title>T</title><body>Hello".utf8), sanitized: true))
         XCTAssertEqual(value.text, "Hello")
         XCTAssertFalse(value.text.contains("T"))
-    }
-
-    func testIndentedHTMLDropsLeadingLineAndCellWhitespace() throws {
-        let blocks = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<div>\n  one\n</div>\n<div>\n  two\n</div>".utf8), sanitized: true))
-        XCTAssertEqual(blocks.text, "one\ntwo\n")
-        let lineBreak = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<p>one<br>\n  two</p>".utf8), sanitized: true))
-        XCTAssertEqual(lineBreak.text, "one\ntwo\n")
-        let inlineAfterBreak = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<div>\n  one\n</div>\n<div>\n  <span>  two</span>\n</div>".utf8), sanitized: true))
-        XCTAssertEqual(inlineAfterBreak.text, "one\ntwo\n")
-        let table = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<table>\n  <tr>\n    <td>\n      one\n    </td>\n    <td>\n      two\n    </td>\n  </tr>\n</table>".utf8), sanitized: true))
-        XCTAssertEqual(table.text, "one\ttwo\n")
-        let inlineCell = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<tr><td>one</td><td>  two</td></tr>".utf8), sanitized: true))
-        XCTAssertEqual(inlineCell.text, "one\ttwo\n")
-        let pre = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<pre>  one\n  two</pre>\n<div>\n  three</div>".utf8), sanitized: true))
-        XCTAssertEqual(pre.text, "  one\n  two\nthree\n")
-        let nbsp = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<div>\n  &nbsp;one\n</div>\n<div>\n  &nbsp; two\n</div>".utf8), sanitized: true))
-        XCTAssertEqual(nbsp.text, "\u{a0}one\n\u{a0} two\n")
-        let inlineSpace = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<p><b>one</b> <i>two</i></p>".utf8), sanitized: true))
-        XCTAssertEqual(inlineSpace.text, "one two\n")
     }
 
     func testHostValidationRejectsAttachmentsAndUnsafeSchemes() {

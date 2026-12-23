@@ -1,4 +1,5 @@
 import AppKit
+import PlatformServices
 import XCTest
 @testable import PlatformMac
 
@@ -21,5 +22,46 @@ final class MacImageEncodingTests: XCTestCase {
         XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [8, 4])
         XCTAssertNil(services.jpegData(NSObject(), quality: 1))
         XCTAssertEqual(asked, [75, 20])
+    }
+
+    func testPngDataEncodesCGImageAndRejectsOtherObjects() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
+        let encoded = try XCTUnwrap(services.pngData(image))
+        XCTAssertEqual(Array(encoded.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+        let decoded = try XCTUnwrap(NSBitmapImageRep(data: encoded))
+        XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [8, 4])
+        XCTAssertNil(services.pngData(NSObject()))
+        XCTAssertNil(Platform.headless().pngData(image))
+    }
+
+    @MainActor
+    func testFrozenBitmapRetainsItsStrideScaleAndNativeImageWhenInstalled() throws {
+        _ = NSApplication.shared
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 6, bitsPerComponent: 8, bytesPerRow: 64,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 0.1, green: 0.7, blue: 0.5, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 6))
+        let image = NSImage(cgImage: try XCTUnwrap(context.makeImage()), size: CGSize(width: 4, height: 3))
+        let snapshot = try XCTUnwrap(image.frozenBitmap)
+        let native = try XCTUnwrap(snapshot.image.cgImage)
+        XCTAssertEqual(snapshot.size, image.size)
+        XCTAssertEqual(snapshot.byteCount, native.bytesPerRow * native.height)
+        XCTAssertEqual(snapshot.image.scale, CGFloat(native.width) / image.size.width)
+        XCTAssertNil(NSImage(size: .zero).frozenBitmap)
+        let target = CALayer(), stale = CALayer()
+        target.addSublayer(stale)
+        snapshot.install(in: target)
+        let tile = try XCTUnwrap(target.sublayers?.first)
+        XCTAssertNil(stale.superlayer)
+        XCTAssertEqual(target.sublayers?.count, 1)
+        XCTAssertEqual(tile.frame, CGRect(origin: .zero, size: image.size))
+        XCTAssertEqual(tile.contentsScale, snapshot.image.scale)
+        XCTAssertEqual(tile.anchorPoint, .zero)
+        XCTAssertEqual(tile.contentsGravity, .topLeft)
+        XCTAssertTrue((tile.contents as AnyObject?) === native)
+        snapshot.install(in: target)
+        XCTAssertNil(tile.superlayer)
+        XCTAssertEqual(target.sublayers?.count, 1)
     }
 }

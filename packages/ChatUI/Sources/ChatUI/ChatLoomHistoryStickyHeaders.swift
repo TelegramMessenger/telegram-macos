@@ -1,6 +1,4 @@
-import LoomAppKit
 import Foundation
-import PlatformMac
 import LoomCore
 import PlatformServices
 import HostedRows
@@ -487,7 +485,7 @@ final class ChatLoomHistoryStickyHeaders {
     struct GlidePath {
         let times: [TimeInterval]
         let offsets: [CGFloat]
-        let content: CALayer
+        let content: LoomHostLayer
     }
 
     func layout(items: [HostedRowItem], geometry: ChatLoomHistoryRows?, list: ChatLoomHistoryList, followsRows: Bool = false, glide glideOverride: GlidePath? = nil, mountAbove: ((LoomView, LoomView) -> Void)? = nil) {
@@ -623,10 +621,10 @@ final class ChatLoomHistoryStickyHeaders {
     private static let glideKey = "stickGlide"
 
     private func follow(_ view: LoomView, layout: ChatLoomStickyHeaderLayout, primary isPrimary: Bool, headers: (primary: [ChatLoomStickyHeaderLayout.Header], secondary: [ChatLoomStickyHeaderLayout.Header]), bottom: CGFloat, viewport: CGFloat, path: GlidePath) {
-        guard let layer = view.layer else { return }
+        guard let layer = view.layer, let content = path.content.appKitLayer else { return }
         let (times, values) = ChatLoomStickyHeaderLayout.glideKeyframes(layout: layout, primary: isPrimary, primaryHeaders: headers.primary, secondaryHeaders: headers.secondary,
                                                                         bottom: bottom, viewport: viewport, inset: inset, times: path.times, offsets: path.offsets)
-        glideFollower.follow(layer, times: times, values: values, base: layout.y, content: path.content)
+        glideFollower.follow(layer, times: times, values: values, base: layout.y, content: content)
     }
 
     private static func followRows(_ view: LoomView, from offset: CGFloat) {

@@ -41,18 +41,21 @@ final class ExportOverviewWriterTests: XCTestCase {
     func testOverviewEncodesLocalFilenames() throws {
         let directory = try makeDirectory()
         let overview = ExportOverviewWriter(baseURL: directory)
+        let folder = "chats/Чат #️⃣"
+        let encodedFolder = "chats/Чат %23\u{fe0f}\u{20e3}"
         overview.writeChatsPane(
             fileName: "chats.html", title: "Chats",
-            chats: [.init(colorIndex: 0, initials: "C", title: "C#", subtitle: nil, messagesHref: "chats/Чат#%/messages.html", photoSrc: "chats/Чат#%/photos/avatar.jpg")]
+            chats: [.init(colorIndex: 0, initials: "C", title: "Чат #️⃣", subtitle: nil,
+                          messagesHref: "\(folder)/messages.html", photoSrc: "\(folder)/photos/avatar.jpg")]
         )
-        overview.writeListPage(fileName: "other_data.html", title: "Other", about: nil, entries: [.init(colorIndex: 0, initials: "G", title: "GIF", subtitle: nil, href: "other/1_#%.mp4")])
+        overview.writeListPage(fileName: "other_data.html", title: "Other", about: nil, entries: [.init(colorIndex: 0, initials: "G", title: "GIF", subtitle: nil, href: "other/1_#%\u{301}.mp4")])
         let chats = try String(contentsOf: directory.appendingPathComponent("chats.html"), encoding: .utf8)
         let other = try String(contentsOf: directory.appendingPathComponent("other_data.html"), encoding: .utf8)
 
-        XCTAssertTrue(chats.contains("data-src=\"chats/Чат%23%25/messages.html\""))
-        XCTAssertTrue(chats.contains("name=\"chat_frame\" src=\"chats/Чат%23%25/messages.html\""))
-        XCTAssertTrue(chats.contains("src=\"chats/Чат%23%25/photos/avatar.jpg\""))
-        XCTAssertTrue(other.contains("href=\"other/1_%23%25.mp4\""))
+        XCTAssertTrue(chats.contains("data-src=\"\(encodedFolder)/messages.html\""))
+        XCTAssertTrue(chats.contains("name=\"chat_frame\" src=\"\(encodedFolder)/messages.html\""))
+        XCTAssertTrue(chats.contains("src=\"\(encodedFolder)/photos/avatar.jpg\""))
+        XCTAssertTrue(other.contains("href=\"other/1_%23%25\u{301}.mp4\""))
     }
 
     func testProfileAndStoryTextRespectEscaping() throws {

@@ -23,7 +23,7 @@ def aes_ctr(key, iv, data):
     if not data:
         return b""
     result = subprocess.run(
-        ["/usr/bin/openssl", "enc", "-d", "-aes-256-ctr", "-K", key.hex(), "-iv", iv.hex(), "-nopad"],
+        [os.environ.get("TGX_OPENSSL", "/usr/bin/openssl"), "enc", "-d", "-aes-256-ctr", "-K", key.hex(), "-iv", iv.hex(), "-nopad"],
         input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     return result.stdout
 

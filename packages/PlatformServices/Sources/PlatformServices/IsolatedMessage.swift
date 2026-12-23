@@ -30,15 +30,17 @@ public struct IsolatedMessage: Equatable {
 public struct IsolatedAttachmentCount {
     public static let none = IsolatedAttachmentCount()
     let files: Int
-    let surfaces: Int
+    let surfaces: ClosedRange<Int>
 
-    public init(files: Int = 0, surfaces: Int = 0) {
-        precondition(files >= 0 && surfaces >= 0 && files + surfaces <= IsolatedAttachments.maximumCount)
+    public init(files: Int = 0, surfaces: Int = 0) { self.init(files: files, surfaces: surfaces ... surfaces) }
+
+    public init(files: Int = 0, surfaces: ClosedRange<Int>) {
+        precondition(files >= 0 && surfaces.lowerBound >= 0 && files + surfaces.upperBound <= IsolatedAttachments.maximumCount)
         self.files = files
         self.surfaces = surfaces
     }
 
-    var isNone: Bool { files == 0 && surfaces == 0 }
+    var isNone: Bool { files == 0 && surfaces == 0 ... 0 }
 
-    func matches(_ attachments: IsolatedAttachments) -> Bool { attachments.files.count == files && attachments.surfaces.count == surfaces }
+    func matches(_ attachments: IsolatedAttachments) -> Bool { attachments.files.count == files && surfaces.contains(attachments.surfaces.count) }
 }

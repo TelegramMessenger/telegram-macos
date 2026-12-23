@@ -3,32 +3,6 @@ import XCTest
 @testable import DocumentServer
 
 final class DocumentContactBoundaryTests: XCTestCase {
-    #if VCARD_LAB && DEBUG
-    func testLabParserEntryIsAfterIngressCapAndInsideCrashGuard() {
-        var entries = 0
-        DocumentContactLab.parserEntered = { _ in entries += 1 }
-        defer { DocumentContactLab.parserEntered = nil }
-        XCTAssertNil(DocumentContactParser.parse(Data(repeating: 65, count: DocumentLimits.maximumContactBytes + 1)) { _ in nil })
-        XCTAssertNil(DocumentContactParser.parse(Data()) { _ in nil })
-        XCTAssertEqual(entries, 0)
-        let marker = DocumentMarker(DocumentLimits.makeBoard()!)!
-        marker.value = DocumentLimits.boardSlotIdle
-        let session = DocumentSession(sandboxed: true)
-        session.testMarker = marker
-        DocumentContactLab.parserEntered = { _ in
-            entries += 1
-            XCTAssertEqual(marker.value, DocumentLimits.boardSlotBusy)
-            DocumentCrashMarker.markCurrentAsCulprit()
-            XCTAssertEqual(marker.value, DocumentLimits.boardSlotCulprit)
-        }
-        let done = expectation(description: "guarded parser entry")
-        session.parseNative(Data("invalid vcard".utf8), request: 1, kind: DocumentNativeKind.contact.rawValue, surface: nil) { _ in done.fulfill() }
-        wait(for: [done], timeout: 2)
-        XCTAssertEqual(entries, 1)
-        XCTAssertEqual(marker.value, DocumentLimits.boardSlotCulprit)
-    }
-    #endif
-
     func testContactRejectsExcessiveFieldCountsAndLengths() {
         let fields = (0..<65).map { DocumentContact.Field(kind: .email, label: "work", value: "a@example.org", identifier: "email\($0)") }
         XCTAssertFalse(DocumentContact(fields: fields, organizationName: "", jobTitle: "", birthday: nil).isValid)

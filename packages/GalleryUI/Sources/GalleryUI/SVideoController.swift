@@ -556,7 +556,7 @@ public final class SVideoController {
         pictureInPicture.toggle()
         window?.removeAllHandlers(for: self)
         function(pictureInPicture, self)
-        if let window = view.window?.contentView?.window as? Window { setHandlersOn(window: window) }
+        if let window = (view.window as? FloatingMediaPanel)?.eventWindow ?? view.window as? Window { setHandlersOn(window: window) }
         view.set(isInPictureInPicture: pictureInPicture)
     }
 

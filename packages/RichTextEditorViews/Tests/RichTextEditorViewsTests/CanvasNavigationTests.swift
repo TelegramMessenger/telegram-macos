@@ -1,5 +1,5 @@
 import XCTest
-import AppKit
+import Foundation
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -8,9 +8,9 @@ final class CanvasNavigationTests: XCTestCase {
     func testHorizontalMovementAcrossGraphemesAndQuoteAuthor() throws {
         let view = DocumentCanvasSession()
         view.setBlocks([
-            .paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "a😀")])),
+            para("p", "a😀"),
             .pullQuote(PullQuote(id: BlockID("q"), runs: [TextRun(text: "b")], author: [TextRun(text: "👩‍💻c")])),
-            .paragraph(ParagraphBlock(id: BlockID("end"), runs: [TextRun(text: "d")]))
+            para("end", "d")
         ], width: 320)
         let regions = view.allLeafRegions()
         XCTAssertEqual(regions.count, 4)
@@ -119,13 +119,7 @@ final class CanvasNavigationTests: XCTestCase {
     }
 
     private func leadingQuoteDoc() -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setParagraphs([
-            ParagraphBlock(id: BlockID("q"), style: .heading2, runs: [TextRun(text: "quote line")]),
-            ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "body")]),
-        ], width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 200); v.layoutSubtreeIfNeeded()
-        return v
+        makeCanvas([para("q", "quote line", style: .heading2), para("b", "body")], width: 300, height: 200)
     }
 
     func test_upAtTopOfLeadingQuote_insertsBodyParagraphAbove() {
@@ -150,11 +144,7 @@ final class CanvasNavigationTests: XCTestCase {
     }
 
     func test_upAtTopOfLeadingHeading_insertsBodyParagraphAbove() {
-        let v = DocumentCanvasSession()
-        v.setParagraphs([
-            ParagraphBlock(id: BlockID("h"), style: .heading1, runs: [TextRun(text: "Title")]),
-        ], width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 200); v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([para("h", "Title", style: .heading1)], width: 300, height: 200)
         v.setCaret(global: v.boxes[0].textStart)
         v.moveUp(nil)
         XCTAssertEqual(v.boxes.count, 2)
@@ -181,13 +171,7 @@ final class CanvasNavigationTests: XCTestCase {
     }
 
     private func trailingQuoteDoc() -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setParagraphs([
-            ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "body")]),
-            ParagraphBlock(id: BlockID("q"), style: .heading2, runs: [TextRun(text: "quote line")]),
-        ], width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 200); v.layoutSubtreeIfNeeded()
-        return v
+        makeCanvas([para("b", "body"), para("q", "quote line", style: .heading2)], width: 300, height: 200)
     }
 
     func test_downAtBottomOfTrailingQuote_appendsBodyParagraphBelow() {

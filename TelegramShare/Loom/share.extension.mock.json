@@ -54,6 +54,12 @@
     }
   },
   "scenarios": {
+    "pendingRoot": {
+      "libraries": {
+        "shareExtension.folders": {"value": null},
+        "shareExtension.items": {"publish": []}
+      }
+    },
     "none": {
       "state": {"accountsData": {"primary": "", "accounts": []}},
       "libraries": {"shareExtension.accounts": {"value": {"primary": "", "accounts": []}}}

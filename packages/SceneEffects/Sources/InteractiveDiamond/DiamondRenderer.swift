@@ -19,6 +19,12 @@ func gramDiamondMetalLibrary(device: MTLDevice) -> MTLLibrary? {
     return library
 }
 
+private extension simd_float4x4 {
+    init(_ matrix: DiamondMatrix) {
+        self.init(columns: matrix.columns)
+    }
+}
+
 final class DiamondRenderer: ComputeState {
     struct StarUniforms {
         var projection: simd_float4x4
@@ -274,7 +280,7 @@ final class DiamondRenderer: ComputeState {
 
     private func uniforms(size: CGSize, time: Float, motion: DiamondMotion, style: DiamondStyle,
                           grow: Float, pixelsPerPoint: Float, reduceMotion: Bool, heldProgress: Float, highlightBoost: Float) -> Uniforms {
-        let model = DiamondMath.rotation(x: motion.pitch, y: motion.renderedYaw)
+        let model = simd_float4x4(DiamondMath.rotation(x: motion.pitch, y: motion.renderedYaw))
         let horizontalScale: Float = style.widthCompensation
             ? silhouette.horizontalScale(yaw: motion.renderedYaw, pitch: motion.pitch) : 1
         let zoom: Float
@@ -287,8 +293,8 @@ final class DiamondRenderer: ComputeState {
         } else {
             zoom = min(1.6, max(0.6, motion.zoom * style.zoom))
         }
-        var projection = DiamondMath.projection(aspect: Float(size.width / max(size.height, 1)),
-                                               zoom: zoom)
+        var projection = simd_float4x4(DiamondMath.projection(aspect: Float(size.width / max(size.height, 1)),
+                                               zoom: zoom))
         projection.columns.0.x *= horizontalScale
         var shift = style.growShift * (grow - 1) + style.verticalOffset
         if style.floatAmplitude != 0 && style.floatPeriod > 0 && !reduceMotion {
@@ -362,7 +368,7 @@ final class DiamondRenderer: ComputeState {
                 ? style.starReferenceSize * pixelsPerPoint / Float(max(1, min(size.width, size.height)))
                 : 1.0
             var stars = StarUniforms(
-                projection: DiamondMath.projection(aspect: Float(size.width/max(size.height,1)), zoom: max(0.2, style.starZoom) * starZoomScale, perspective: false),
+                projection: simd_float4x4(DiamondMath.projection(aspect: Float(size.width/max(size.height,1)), zoom: max(0.2, style.starZoom) * starZoomScale, perspective: false)),
                 animation: SIMD4(0, DiamondEntrance.particleTime(at:time,entrance:entrance),
                                  0, lightBackground ? 1 : 0),
                 layout: SIMD4(Float(size.width),Float(size.height),Float(DiamondEntrance.steadyStarCount),0),
@@ -382,7 +388,7 @@ final class DiamondRenderer: ComputeState {
             for burst in starBursts where time >= burst.startTime && time - burst.startTime < DiamondStarBurst.lifetime {
                 var burstStars = stars
                 if burst.isFromTap {
-                    burstStars.projection = DiamondMath.projection(aspect: Float(size.width/max(size.height,1)), zoom: starZoomScale, perspective: false)
+                    burstStars.projection = simd_float4x4(DiamondMath.projection(aspect: Float(size.width/max(size.height,1)), zoom: starZoomScale, perspective: false))
                     burstStars.projection.columns.3.x = stars.projection.columns.3.x
                     burstStars.projection.columns.3.y = stars.projection.columns.3.y
                     burstStars.tint.x = 1.6

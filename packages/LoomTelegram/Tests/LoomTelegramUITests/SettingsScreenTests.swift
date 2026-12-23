@@ -1,11 +1,10 @@
-import AppKit
 import XCTest
 import LoomCompiler
 import LoomCore
 @_spi(LoomTools) import LoomUI
 import LoomTelegram
 
-final class SettingsScreenTests: XCTestCase {
+final class SettingsScreenTests: WindowTestCase {
     private func document(_ screen: String) throws -> Document {
         try LoomCompiler.compile(#"""
         state taps = 0
@@ -29,8 +28,8 @@ final class SettingsScreenTests: XCTestCase {
     private func click(_ view: LoomView, _ point: CGPoint) throws {
         let window = try XCTUnwrap(view.window)
         let location = view.convert(point, to: nil)
-        let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        let up = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+        let down = try XCTUnwrap(mouse(.leftMouseDown, location: location, windowNumber: window.windowNumber, pressure: 1))
+        let up = try XCTUnwrap(mouse(.leftMouseUp, location: location, windowNumber: window.windowNumber, pressure: 0))
         view.mouseDown(with: down)
         view.mouseUp(with: up)
         view.updateNow()
@@ -64,14 +63,9 @@ final class SettingsScreenTests: XCTestCase {
 
     func testWideGuttersDoNotActivateRowsAndTheViewportStillScrolls() throws {
         let view = LoomView(document: try document("SettingsScreen"), frame: CGRect(x: 0, y: 0, width: 937, height: 300))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
+        mountWindow(view)
         view.hostedViewsFollowScroll = true
-        defer {
-            window.contentView = nil
-            window.close()
-        }
+        defer { closeTestWindows(detach: true) }
         for (index, scale) in [CGFloat(1), 2].enumerated() {
             view.setDeveloperRasterScale(scale)
             view.updateNow()

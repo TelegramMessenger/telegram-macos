@@ -23,6 +23,13 @@ public struct ChatAlbumGrid {
         public var layoutFrame = CGRect()
         public var corners: Corners = []
 
+        public var imageFrame: CGRect {
+            let frame = layoutFrame.size
+            let dx: CGFloat = min(0, frame.width - frame.height * aspectRatio) / 2
+            let dy: CGFloat = min(0, frame.height - frame.width / aspectRatio) / 2
+            return CGRect(origin: CGPoint(x: dx, y: dy), size: CGSize(width: frame.width - 2 * dx, height: frame.height - 2 * dy))
+        }
+
         public init(size: CGSize, preview: Bool) {
             let ratio = size.width / size.height
             aspectRatio = preview || !ratio.isFinite || ratio <= 0 ? 1 : ratio
@@ -31,6 +38,17 @@ public struct ChatAlbumGrid {
 
     private static func isSquare(_ ratio: CGFloat) -> Bool {
         !(ratio > 1.2 || ratio < 0.8)
+    }
+
+    public static func batches<Item>(_ items: [Item], joined: (Item, Item) -> Bool) -> [Range<Int>] {
+        var result: [Range<Int>] = [], start = 0
+        while start < items.count {
+            var end = start + 1
+            while end < items.count, end - start < 10, joined(items[start], items[end]) { end += 1 }
+            result.append(start ..< end)
+            start = end
+        }
+        return result
     }
 
     public let cells: [Cell]

@@ -2,6 +2,9 @@ import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 import LoomTelegram
+#if os(macOS)
+@_spi(LoomTools) import LoomUI
+#endif
 
 final class ShareExtensionFlowTests: XCTestCase {
     static let legacyBehaviour = [
@@ -89,6 +92,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         threadId: String = "",
         avatar: String = "",
         topicMedia: String = "",
+        topicTitle: String? = nil,
         title: String = "",
         isCommunity: Bool = false,
         isForum: Bool = false,
@@ -101,6 +105,7 @@ final class ShareExtensionFlowTests: XCTestCase {
             "peerId": .string(peerId),
             "threadId": .string(threadId),
             "avatar": .string(avatar.isEmpty && kind == "peer" ? "peer:\(peerId)" : avatar),
+            "topicTitle": topicTitle.map(Value.string) ?? .null,
             "topicMedia": topicMedia.isEmpty ? .null : .string(topicMedia),
             "isSaved": .bool(avatar == "peerLook:saved"),
             "iconColor": iconColor.map(Value.int) ?? .null,
@@ -140,6 +145,13 @@ final class ShareExtensionFlowTests: XCTestCase {
 
     private func makeScreen(_ stub: StubState, itemsSource: ((String, Int64, String, LoomEmit) -> () -> Void)? = nil) throws -> LoomRuntime {
         let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension, LoomTelegramLibraries.ui]).merged(with: .standard)
+        #if os(Linux) || os(Windows)
+        libraries.implement("text.ink") { args in
+            guard let letter = args.first?.asString, !letter.isEmpty else { return .null }
+            return .list([0, -8, 7, 8])
+        }
+        libraries.implement("text.lines") { _ in .list([.record(["baseline": 10])]) }
+        #endif
         libraries.implementSource("shareExtension.accounts") { _, _, update in
             update(stub.accounts)
             return {}
@@ -497,17 +509,39 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(find(makeScreen(stub), "comment")).style.text, "")
     }
 
-    func testTopicBadges() throws {
-        let stub = StubState()
-        stub.itemsProvider = { mode, _, _ in
-            guard mode == "forum" else { return self.items([self.row(id: "peer:300", peerId: "300", title: "Forum", isForum: true)]) }
-            return self.items([
-                self.row(id: "topic:2", kind: "topic", peerId: "300", threadId: "2", title: "News"),
-                self.row(id: "topic:3", kind: "topic", peerId: "300", threadId: "3", iconColor: 123456),
-                self.row(id: "topic:4", kind: "topic", peerId: "300", threadId: "4", iconColor: nil),
-            ], mode: mode, id: "300", title: "Forum")
+    private let topicInitials = [
+        ("empty", "", "A"), ("accent", "e\u{301}clair", "É"),
+        ("family", "👨‍👩‍👧‍👦Family", "👨‍👩‍👧‍👦"), ("flag", "🇯🇵Japan", "🇯🇵"),
+    ]
+
+    private func badgeItems() -> (chats: Value, forum: Value) {
+        func topic(_ id: String, _ title: String, color: Int = 0xFB6F5F, avatar: String = "", media: String = "") -> Value {
+            row(id: id, kind: "topic", peerId: "300", avatar: avatar, topicMedia: media, topicTitle: title, title: "Forum", iconColor: color)
         }
+        let pairs = topicInitials.flatMap { id, title, initial in [topic(id, title), topic(id + ".initial", initial)] }
+        let saved = row(id: "peer:1", peerId: "1", avatar: "peerLook:saved")
+        let forum = items(pairs + [
+            topic("blank", " "), topic("blue", "A", color: 0x6FB9F0),
+            topic("general", "🇯🇵Japan", avatar: "topic:general"), topic("custom", "👨‍👩‍👧‍👦Family", media: "shareExt:topic:42"),
+            row(id: "topic:2", kind: "topic", peerId: "300", threadId: "2", title: "News"),
+            row(id: "topic:3", kind: "topic", peerId: "300", threadId: "3", iconColor: 123456),
+            row(id: "topic:4", kind: "topic", peerId: "300", threadId: "4", iconColor: nil),
+        ], mode: "forum", id: "300", title: "Forum")
+        return (items([row(id: "peer:300", peerId: "300", title: "Forum", isForum: true)], saved: saved), forum)
+    }
+
+    func testTopicBadges() throws {
+        let (chats, forum) = badgeItems()
+        let stub = StubState()
+        stub.itemsProvider = { mode, _, _ in mode == "forum" ? forum : chats }
         let runtime = try makeScreen(stub)
+        func assertAvatar(_ id: String, _ kind: NodeKind, _ name: String) throws {
+            let slot = try XCTUnwrap(find(runtime, id)?.layoutChildren.first, id)
+            XCTAssertEqual(slot.kind, kind, id)
+            XCTAssertEqual(slot.style.image, name, id)
+            XCTAssertEqual(try badgeColors(runtime, id), [], id)
+        }
+        try assertAvatar("peer:1", .image, "peerLook:saved")
         try tap(runtime, "peer:300")
         XCTAssertEqual(try topicContent(runtime, "topic:2"), ["N", "News"])
         XCTAssertEqual(try badgeColors(runtime, "topic:2"), [["#fb6f5f", "#d72615"], ["#dc1908", "#b61506"]])
@@ -515,5 +549,63 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertEqual(try badgeColors(runtime, "topic:3"), [["#6fb9f0", "#0261e4"], ["#026cb5", "#064bb7"]])
         XCTAssertEqual(try topicContent(runtime, "topic:4"), [""])
         XCTAssertEqual(try badgeColors(runtime, "topic:4"), [])
+        for (id, title, initial) in topicInitials {
+            XCTAssertEqual(try topicContent(runtime, id), [initial, title], id)
+        }
+        try assertAvatar("general", .image, "topic:general")
+        try assertAvatar("custom", .media, "shareExt:topic:42")
     }
+
+    #if os(macOS)
+    func testRenderedTopicBadges() throws {
+        final class Avatars: LoomImageSource {
+            var requests: [String: CGSize] = [:]
+            func handles(_ name: String) -> Bool { name == "topic:general" || name == "peerLook:saved" }
+            func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+                requests[name] = size
+                return nil
+            }
+        }
+        let (chats, forum) = badgeItems()
+        let document = try makeScreen(StubState()).document
+        for theme in [LoomTheme.light, .dark] {
+            for scale: CGFloat in [1, 2] {
+                let label = "\(theme.isDark ? "dark" : "light") \(scale)×"
+                let avatars = Avatars()
+                var media: [String: CGSize] = [:]
+                let view = LoomView(document: document, theme: theme, initialState: ["items": chats],
+                                    frame: CGRect(x: 0, y: 0, width: 380, height: 780), images: avatars,
+                                    media: { element, _ in media[element.style.image] = element.frame.size; return nil },
+                                    trust: .app, startsSources: false, rendersInitially: false)
+                view.setDeveloperRasterScale(scale)
+                view.updateNow()
+                XCTAssertEqual(avatars.requests["peerLook:saved"], CGSize(width: 30, height: 30), label)
+                view.runtime.set("items", forum)
+                view.updateNow()
+                XCTAssertEqual(avatars.requests["topic:general"], CGSize(width: 24, height: 24), label)
+                XCTAssertEqual(media, ["shareExt:topic:42": CGSize(width: 24, height: 24)], label)
+
+                func pixels(_ id: String) throws -> Data {
+                    let slot = try XCTUnwrap(view.element(id: id)?.layoutChildren.first, id)
+                    let image = try XCTUnwrap(view.renderedImage(of: view.rect(of: slot), scale: scale))
+                    XCTAssertEqual(image.pixelSize, CGSize(width: 24 * scale, height: 24 * scale), label)
+                    var data = Data()
+                    _ = LoomImageTransform.mappingPixels(image) { bytes, width, height, stride in
+                        for y in 0..<height { data.append(contentsOf: bytes[(y * stride)..<(y * stride + width * 4)]) }
+                    }
+                    return data
+                }
+                let blank = try pixels("blank")
+                for (id, _, _) in topicInitials {
+                    let badge = try pixels(id)
+                    XCTAssertEqual(badge, try pixels(id + ".initial"), "\(id) \(label)")
+                    XCTAssertNotEqual(badge, blank, "\(id) \(label)")
+                }
+                XCTAssertNotEqual(try pixels("family"), try pixels("flag"), label)
+                XCTAssertEqual(try pixels("topic:3"), try pixels("blue"), label)
+                XCTAssertNotEqual(try pixels("blue"), try pixels("empty"), label)
+            }
+        }
+    }
+    #endif
 }

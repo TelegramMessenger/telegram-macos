@@ -265,8 +265,6 @@ ZStack(alignment: .topLeading) {
             let rows = listRows()
             if items.loading {
                 LoadingState().id("loading")
-            } else if items.ready && count(rows) == 0 {
-                EmptyState(icon: "icon.emptySearch").id("empty")
             } else {
                 List(spacing: 0) {
                     for row, index in rows key row.id {
@@ -279,6 +277,9 @@ ZStack(alignment: .topLeading) {
                         }
                     }
                 }.fillWidth()
+                if items.ready && items.mode == itemsMode() && all(rows, row => row.kind == "section") {
+                    EmptyState().id("empty").accessibility(l10n("RequestJoin.List.SearchEmpty.Header"), role: "staticText")
+                }
             }
         }.fillWidth().fillHeight().grow().id("listScroll")
 

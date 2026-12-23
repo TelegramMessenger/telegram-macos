@@ -17,37 +17,13 @@ extension ChatControllerView {
         screenHost.updateWallpaper(mode)
     }
 
-    func selectorPlacement(in frame: NSRect, size: NSSize?, animated: Bool) -> (frame: NSRect, transition: ContainedViewLayoutTransition) {
-        let dimensions = size.map { Value.list([.double(Double($0.width)), .double(Double($0.height))]) }
-        let plan = screenLayout?.request("selector", [
-            .double(Double(frame.width)), .double(Double(frame.maxY)), dimensions ?? .null, .bool(animated)
-        ])
-        let duration = plan?["duration"]?.asFiniteDouble ?? 0
-        return (plan?.rect("frame") ?? .zero, duration > 0 ? .animated(duration: duration, curve: .easeOut) : .immediate)
-    }
-
-    func showChatThemeSelector(_ slot: LoomSplitSlot, animated: Bool) {
-        themeSelectorSlot?.view.removeFromSuperview()
+    func setThemeSelector(_ slot: LoomViewSlot?) {
+        let previous = themeSelectorSlot
         themeSelectorSlot = slot
-        screenHost.slots.mount(slot, slot: .overlay)
-        let view = slot.view
-        updateFrame(frame, transition: selectorPlacement(in: frame, size: view.frame.size, animated: animated).transition)
-        syncHistoryInset(view.frame.height)
-    }
-
-    func hideChatThemeSelector(animated: Bool) {
-        guard let view = themeSelectorSlot?.view else { return }
-        themeSelectorSlot = nil
-        let exit = selectorPlacement(in: frame, size: view.frame.size, animated: animated)
-        updateFrame(frame, transition: exit.transition)
+        updateLayout(transition: panelTransition(animated: true))
         syncHistoryInset(inputView.height(for: frame.width))
-        if exit.transition.isAnimated {
-            exit.transition.updateFrame(view: view, frame: screenHost.slots.frameInRoot(exit.frame), completion: { [weak view] _ in
-                view?.removeFromSuperview()
-            })
-        } else {
-            view.removeFromSuperview()
-        }
+        if let previous { screenHost.slots.unmount(previous, animated: slot == nil) }
+        if let slot { screenHost.slots.mount(slot, slot: .overlay, placement: .selector) }
     }
 
     func forceCancelPendingStars() {
@@ -78,11 +54,5 @@ extension ChatControllerView {
 
     func removeToaster() {
         screenNavigationChrome?.send("hideToast", [])
-    }
-
-    func mountOverlays(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
-        if let themeSelectorView = themeSelectorSlot?.view, let rect = screen.rect("selector") {
-            transition.updateFrame(view: themeSelectorView, frame: screenHost.slots.frameInRoot(rect))
-        }
     }
 }

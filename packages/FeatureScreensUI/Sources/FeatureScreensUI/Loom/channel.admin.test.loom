@@ -23,7 +23,7 @@ test "a new admin is not anonymous unless the switch is on" {
     set(info: ["kind": "group", "creator": true, "guardBot": false, "mask": ["changeInfo", "anonymous", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "member", "admin": false], rank: "boss")
     handle("primary")
     expectCall("channelAdmin.upgrade", args: ["", "", "saved", ["changeInfo"], "boss", false])
-    set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "addAdmins"], "mask": ["changeInfo", "anonymous", "addAdmins"], "baseMask": ["changeInfo", "anonymous", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": true]], participant: ["kind": "none", "admin": false], updating: false, busy: "")
+    set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "addAdmins"], "mask": ["changeInfo", "anonymous", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": true]], participant: ["kind": "none", "admin": false], updating: false, busy: "")
     handle("primary")
     expectCall("channelAdmin.update", args: ["", "", "saved", ["changeInfo"], "boss", false], count: 1)
     set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "anonymous", "addAdmins"], "mask": ["changeInfo", "anonymous", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": true]], updating: false, busy: "")

@@ -1,3 +1,4 @@
+import Colors
 import AppKit
 import PlatformFormulaMac
 @testable import RichTextEditorViews
@@ -14,7 +15,7 @@ class AppKitTestCase: XCTestCase {
             guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: .text, fonts: MacFormulaFonts.shared) else {
                 return nil
             }
-            return RichTextFormulaRenderResult(image: rendered.drawing.image(color: color), size: rendered.size, descent: rendered.descent)
+            return RichTextFormulaRenderResult(image: rendered.drawing.image(color: color.nsColor), size: rendered.size, descent: rendered.descent)
         }
     }()
     override func setUp() { super.setUp(); _ = AppKitTestCase.boot }
@@ -38,8 +39,12 @@ class AppKitTestCase: XCTestCase {
     }
 
     func host(_ blocks: [ParagraphBlock]) -> (DocumentCanvasSession, NSWindow) {
+        host(blocks: blocks.map { .paragraph($0) })
+    }
+
+    func host(blocks: [Block]) -> (DocumentCanvasSession, NSWindow) {
         let v = DocumentCanvasSession()
-        v.setBlocks(blocks.map { .paragraph($0) }, width: 400)
+        v.setBlocks(blocks, width: 400)
         let win = hostInWindow(v)
         v.layoutSubtreeIfNeeded()
         return (v, win)
@@ -56,6 +61,20 @@ class AppKitTestCase: XCTestCase {
         view.frame = w.contentView!.bounds
         w.makeFirstResponder(view)
         return w
+    }
+}
+
+extension NSBitmapImageRep {
+    func shows(_ color: NSColor, in rect: CGRect, tolerance: CGFloat = 0.12) -> Bool {
+        let scale = CGFloat(pixelsWide) / size.width, area = rect.applying(.init(scaleX: scale, y: scale)).integral
+        guard let wanted = color.usingColorSpace(.sRGB), let picture = converting(to: .sRGB, renderingIntent: .default) else { return false }
+        return stride(from: Int(area.minY), to: min(Int(area.maxY), pixelsHigh), by: 1).contains { y in
+            stride(from: Int(area.minX), to: min(Int(area.maxX), pixelsWide), by: 1).contains { x in
+                guard let pixel = picture.colorAt(x: x, y: y) else { return false }
+                return abs(pixel.redComponent - wanted.redComponent) < tolerance && abs(pixel.greenComponent - wanted.greenComponent) < tolerance
+                    && abs(pixel.blueComponent - wanted.blueComponent) < tolerance && abs(pixel.alphaComponent - wanted.alphaComponent) < tolerance
+            }
+        }
     }
 }
 
@@ -83,4 +102,10 @@ extension DocumentCanvasSession {
             return media
         }
     }
+}
+
+extension PlatformColor {
+    static let purple = PlatformColor(NSColor.purple)
+    static let red = PlatformColor(NSColor.red)
+    static let blue = PlatformColor(NSColor.blue)
 }

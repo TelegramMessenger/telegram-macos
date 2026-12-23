@@ -16,7 +16,7 @@ import ChatModeTypes
 import TelegramMediaImages
 import InputView
 
-public class Sender: NSObject {
+public enum Sender {
     private static func previewForFile(_ path: String, isSecretRelated: Bool, account: Account, colorQuality: Float? = nil) -> [TelegramMediaImageRepresentation] {
         let mimeType = MIMEType(path)
         let isVideo = mimeType.hasPrefix("video")

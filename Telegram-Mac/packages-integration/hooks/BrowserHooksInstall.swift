@@ -263,7 +263,7 @@ private final class AppBrowserSharePreviewHost: HostedRowOwner, HTMLTwidgetHisto
         return row
     }
 
-    var twidgetViewportSource: HTMLTwidgetViewportSource { .control(control) }
+    var twidgetViewportSource: HTMLTwidgetViewportSource { .control(control.view) }
     var twidgetViewport: CGRect { control.view.bounds }
     var twidgetWindow: PlatformWindow? { control.view.hostWindow }
     func twidgetRect(for view: PlatformHost) -> CGRect? { view.rect(view.bounds, toHost: control.view) }
@@ -320,9 +320,6 @@ func installBrowserUIHooks() {
     }
     hooks.game = { context, id, present, recipients in
         (context as? AccountContext)?.loomAppData.game(messageId: id, present: present, recipients: recipients)
-    }
-    hooks.markFileQuarantine = { path in
-        FileQuarantine.mark(path)
     }
     hooks.presentBotInvitePicker = { context, window, bot in
         LoomPeerPicker.presentBotInvite(context: context, window: window, bot: bot)

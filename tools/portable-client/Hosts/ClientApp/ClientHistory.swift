@@ -1,3 +1,4 @@
+import AlbumGeometry
 import CLoomHost
 import Foundation
 import LoomCore
@@ -20,7 +21,7 @@ struct ClientChatHeader {
 protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, header: ClientChatHeader)
     func history(_ history: ClientHistory, open peerId: PeerId)
-    func history(_ history: ClientHistory, menu message: Message)
+    func history(_ history: ClientHistory, menu message: Message, asGroup: Bool)
     func history(_ history: ClientHistory, press file: ClientItem)
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
@@ -91,9 +92,19 @@ final class ClientHistory {
                 if let item = self?.message(key).flatMap(media.item) { self?.control(item, name == "chatAudio" ? nil : arguments) }
                 return true
             }
-            guard name == "drawnRow" else { return false }
-            guard let self, arguments[1].asString == "menu", let message = self.message(key) else { return true }
-            self.delegate?.history(self, menu: message)
+            guard name == "drawnRow", let self else { return false }
+            let tile: MessageId?
+            switch arguments[1].asString {
+            case "action":
+                guard arguments.count > 2, let index = arguments[2].asInt, let row = self.rows.first(where: { $0.key == key }),
+                      row.tiles.indices.contains(index) else { return true }
+                tile = row.tiles[index].id
+            case "menu":
+                let hit = self.row(at: self.screen.pressedAt)
+                tile = hit.flatMap { $0.row.key == key ? $0.row.tile(at: $0.local) : nil }
+            default: return true
+            }
+            if let message = (tile ?? self.messages[key]).flatMap(self.message) { self.delegate?.history(self, menu: message, asGroup: tile == nil) }
             return true
         }
         screen.opened = { [weak self] in self?.visit($0) }
@@ -108,8 +119,7 @@ final class ClientHistory {
             self?.header.isSlow = (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode ?? false
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
             self?.present()
-            let flags = (view.cachedData as? CachedUserData)?.flags ?? []
-            self?.protect(flags.contains(.copyProtectionEnabled) || flags.contains(.myCopyProtectionEnabled))
+            self?.protect(Self.copyProtected(view.cachedData as? CachedUserData))
         }))
         let postbox = account.postbox
         disposables.add((account.peerInputActivities(peerId: PeerActivitySpace(peerId: peerId, category: .global))
@@ -130,6 +140,40 @@ final class ClientHistory {
     }
 
     func message(_ id: MessageId) -> Message? { entries.first { $0.message.id == id }?.message }
+
+    private func album(_ id: MessageId) -> [MessageId] {
+        rows.first { $0.tiles.contains { $0.id == id } }?.tiles.map(\.id) ?? []
+    }
+
+    func forwardTargets(_ id: MessageId, asGroup: Bool) -> [MessageId] {
+        let group = asGroup ? album(id) : []
+        let ids = group.isEmpty ? [id] : group
+        return Self.canForward(ids, from: peerId, protected: media.protected.contains(peerId), lookup: message) ? ids : []
+    }
+
+    private static func copyProtected(_ user: CachedUserData?) -> Bool {
+        let flags = user?.flags ?? []
+        return flags.contains(.copyProtectionEnabled) || flags.contains(.myCopyProtectionEnabled)
+    }
+
+    static func canForward(_ ids: [MessageId], from peerId: PeerId, protected: Bool, lookup: (MessageId) -> Message?) -> Bool {
+        guard !protected, peerId.namespace != Namespaces.Peer.SecretChat, !ids.isEmpty else { return false }
+        return ids.allSatisfy { id in
+            guard id.peerId == peerId, id.namespace == Namespaces.Message.Cloud, let message = lookup(id) else { return false }
+            return message.adAttribute == nil && !ClientMedia.restricted(message) && !message.containsSecretMedia
+                && !message.flags.contains(.Failed) && !message.flags.contains(.Unsent)
+        }
+    }
+
+    func albumPhotos(containing id: MessageId) -> [ClientItem] {
+        guard peerId.namespace != Namespaces.Peer.SecretChat else { return [] }
+        var seen = Set<MessageId>()
+        return album(id).compactMap { target in
+            guard target.peerId == peerId, seen.insert(target).inserted, let message = message(target), message.adAttribute == nil,
+                  let item = media.describe(message), item.kind == .photo, !item.isGuarded, !item.isUploading, item.original != nil else { return nil }
+            return item
+        }
+    }
 
     private func message(_ key: Int) -> Message? { messages[key].flatMap(message) }
 
@@ -170,8 +214,17 @@ final class ClientHistory {
     }
 
     func send(_ text: String, reply: MessageId?) {
-        let subject = reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) }
-        send([.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+        send([ClientFormattedText(text: text, entities: [])], reply: reply)
+    }
+
+    func send(_ parts: [ClientFormattedText], reply: MessageId?) {
+        let messages: [EnqueueMessage] = parts.enumerated().map { index, part in
+            let subject = index == 0 ? reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) } : nil
+            let attributes: [MessageAttribute] = part.entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: part.entities)]
+            return .message(text: part.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+        }
+        guard !messages.isEmpty else { return }
+        send(messages)
     }
 
     func send(_ messages: [EnqueueMessage]) {
@@ -182,10 +235,20 @@ final class ClientHistory {
         if later != nil { load(around: .upperBound) }
     }
 
-    func forward(_ ids: [MessageId]) {
-        let messages = ids.map { EnqueueMessage.forward(source: $0, threadId: nil, grouping: .auto, attributes: [], correlationId: nil) }
-        let _ = enqueueMessages(account: account, peerId: peerId, messages: messages).start()
-        goal = .bottom
+    func forward(_ ids: [MessageId], failed: @escaping () -> Void) {
+        guard let source = ids.first?.peerId else { return }
+        let check = account.postbox.transaction { transaction -> Bool in
+            let user = transaction.getPeerCachedData(peerId: source) as? CachedUserData
+            return Self.canForward(ids, from: source, protected: Self.copyProtected(user)) { transaction.getMessage($0) }
+        }
+        let _ = (check |> deliverOnMainQueue).start(next: { [weak self, account, peerId] allowed in
+            guard allowed else { return failed() }
+            let messages = ids.map { EnqueueMessage.forward(source: $0, threadId: nil, grouping: ids.count > 1 ? .auto : .none, attributes: [], correlationId: nil) }
+            let _ = enqueueMessages(account: account, peerId: peerId, messages: messages).start()
+            guard let self else { return }
+            self.goal = .bottom
+            if self.later != nil, !self.loading { self.load(around: .upperBound) }
+        })
     }
 
     func type(_ active: Bool) {
@@ -213,7 +276,7 @@ final class ClientHistory {
     }
 
     private func advance() {
-        let rings = rows.compactMap(\.upload).map(media.uploads.share)
+        let rings = rows.flatMap(\.uploads).map(media.uploads.share)
         if rings != self.rings { layout() }
         self.rings = rings
         var live: [ClientItem] = rows.compactMap(\.file)
@@ -234,30 +297,50 @@ final class ClientHistory {
         guard width > 0 else { return }
         let bubbles = bubble
         var made: [ClientRow] = [], day = -1, marked = unread == nil
+        var interactions: [String: Value] = [:]
         messages = [:]
-        for (index, entry) in entries.enumerated() {
+        func append(_ index: Int, album: ClientAlbum? = nil) {
+            let entry = album?.caption ?? entries[index], end = index + (album?.items.count ?? 1)
             let message = entry.message, date = Date(timeIntervalSince1970: Double(message.timestamp))
             let start = Int(Calendar.current.startOfDay(for: date).timeIntervalSince1970) / 3600
             if start != day {
                 day = start
                 made.append(bubbles.service(labels.heading(message.timestamp), key: 5_000_000_000 + start, kind: "date"))
             }
-            if !marked, let unread, entry.index > unread, message.effectivelyIncoming(account.peerId) {
+            if !marked, let unread, entries[end - 1].index > unread, message.effectivelyIncoming(account.peerId) {
                 marked = true
                 made.append(bubbles.unread(key: Self.unreadKey))
             }
-            messages[Int(message.stableId)] = message.id
+            let key = Int(entries[index].message.stableId)
+            messages[key] = message.id
+            if let album {
+                let videos = album.items.reduce(0) { $1.kind == .video ? $0 + 1 : $0 }
+                let actions = album.items.enumerated().map { index, item in
+                    let type = labels.text(item.kind == .video ? "Chat.List.Video" : "Chat.List.Photo")
+                    return Value.string("\(type) \(index + 1)")
+                }
+                interactions[String(key)] = ["al": .string(labels.album(photos: album.items.count - videos, videos: videos)), "av": .string(message.text),
+                                             "aa": .list(actions), "ah": "", "dx": 0, "dd": 0]
+            }
             if let text = labels.service(message) {
-                made.append(bubbles.service(text, key: Int(message.stableId), kind: "action"))
+                made.append(bubbles.service(text, key: key, kind: "action"))
             } else {
-                made.append(bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil, next: index + 1 < entries.count ? entries[index + 1].message : nil))
+                made.append(bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil,
+                                        next: end < entries.count ? entries[end].message : nil, album: album))
+            }
+        }
+        for range in ChatAlbumGrid.batches(entries, joined: bubbles.inAlbum) {
+            if let album = ClientAlbum(entries[range], media: media) {
+                append(range.lowerBound, album: album)
+            } else {
+                for index in range { append(index) }
             }
         }
         rows = made
         media.downloads.trim(made.compactMap { $0.file?.original?.resource })
         let shown = made.map { cache.row($0.key, $0.data, height: $0.height) }
         cache.trim(Set(made.map(\.key)))
-        screen.show(["rows": .list(shown)])
+        screen.show(["rows": .list(shown), "ix": .record(LoomRecord(interactions))])
     }
 
     private static let unreadKey = 4_999_999_999
@@ -303,7 +386,8 @@ final class ClientHistory {
             self.goal = nil
             return place(Self.unreadKey, 0.15)
         case let .message(id):
-            guard let key = message(id).map({ Int($0.stableId) }) else {
+            let album = rows.first { $0.tiles.contains { $0.id == id } }
+            guard let key = album?.key ?? message(id).map({ Int($0.stableId) }) else {
                 if !loading { self.goal = nil }
                 return false
             }
@@ -317,7 +401,7 @@ final class ClientHistory {
         for row in rows {
             y += row.height.rounded(.up)
             if y > list.frame.height + 8 { break }
-            last = messages[row.key] ?? last
+            last = row.tiles.last?.id ?? messages[row.key] ?? last
         }
         if let last, let index = entries.last(where: { $0.message.id == last })?.index { markRead(index) }
         guard !loading else { return }
@@ -368,7 +452,7 @@ final class ClientHistory {
 
 extension Screen {
     var scroller: Element? {
-        var found: Element?
+        var found = root.kind == .scroll ? root : nil
         root.forEachDescendant { if found == nil, $0.kind == .scroll { found = $0 } }
         return found
     }

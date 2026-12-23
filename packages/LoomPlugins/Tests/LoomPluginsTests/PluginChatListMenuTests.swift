@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 @_spi(LoomTools) import LoomUI
 import XCTest
@@ -22,15 +22,10 @@ final class PluginChatListMenuTests: XCTestCase {
     }
 
     private func setUp(entries: Int, consent: Set<String>? = ["ui.page"]) throws -> (LoomPluginRegistry, LoomPluginRuntime, LoomPluginInterface) {
-        _ = NSApplication.shared
         let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-menu-"))
         if let consent { try registry.install(registry.prepare(package(entries: entries)), consent: consent) }
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
-        let window = pluginTestWindow(NSRect(x: 40, y: 40, width: 700, height: 500))
-        addTeardownBlock { window.close() }
-        let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: try pluginTestDirectory(prefix: "loom-plugin-menu-").appendingPathComponent("panels.json"),
-                                            theme: { .light }, localize: { $0 }, dock: { _, _ in false })
-        addTeardownBlock { interface.dismiss() }
+        let interface = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-menu-").interface
         return (registry, runtime, interface)
     }
 

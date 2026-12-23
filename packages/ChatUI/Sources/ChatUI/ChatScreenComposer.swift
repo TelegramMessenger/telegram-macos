@@ -46,13 +46,12 @@ extension ChatControllerView {
     }
 
     public func inputChanged(height: CGFloat, animated: Bool) {
-        let transition: ContainedViewLayoutTransition = animated && window != nil ? .animated(duration: panelDuration, curve: .easeOut) : .immediate
-        updateInputLayout(height: height, transition: transition)
+        updateInputLayout(height: height, transition: panelTransition(animated: animated))
     }
 
     func updateInputLayout(height: CGFloat, transition: ContainedViewLayoutTransition) {
         if view.superview != nil {
-            updateFrame(frame, transition: transition)
+            updateLayout(transition: transition)
         }
         syncHistoryInset(height)
     }
@@ -93,14 +92,9 @@ extension ChatControllerView {
 
     func mountComposer(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
         guard let inputRect = screen.rect("input") else { return }
-        inputView.updateFrame(screenHost.slots.frameInRoot(inputRect), transition: transition)
+        inputView.updateFrame(inputRect, transition: transition)
 
-        if let view = inputContextHelper.accessoryView {
-            let textContainer = inputView.textFieldContainer.convert(inputView.textFieldContainer.bounds, to: self.view)
-            if let rect = screenLayout?.accessory(field: textContainer, height: view.frame.height, chips: false) {
-                transition.updateFrame(view: view, frame: rect)
-            }
-        }
+        inputContextHelper.updateLayout(transition)
 
         history.scrollerInsets = NSEdgeInsets(bottom: screen.number("scrollInset"))
         layoutActionChipsLoom(transition: transition)

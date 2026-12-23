@@ -1319,7 +1319,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         appFilePromoteDisposable.set((filePath(file) |> deliverOnMainQueue).start(next: { [weak self] path in
             guard let self, !self.pendingActions.isClosed, !self.sent, self.appFile != nil else { return }
             let ext: String
-            if let nameExt = file.fileName?.nsstring.pathExtension, !nameExt.isEmpty {
+            if let nameExt = file.fileName?.pathWithSingleSlashes.pathExtension, !nameExt.isEmpty {
                 ext = nameExt
             } else if file.mimeType.hasSuffix("gif") {
                 ext = "gif"

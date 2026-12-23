@@ -14,7 +14,7 @@ extension DocumentCanvasSession {
     }
 
     func selectCollageTile(group: BlockID, index: Int) {
-        window?.makeFirstResponder(view)
+        view.window?.makeFirstResponder(view)
         if let s = selectedCollageTile, s.group == group, s.index == index {
             selectedCollageTile = nil
         } else {
@@ -59,7 +59,6 @@ extension DocumentCanvasSession {
         editing { box.mediaIDs[index] = newMediaID }
         let key = "\(groupID)#\(index)"
         invalidateGroupTile(key)
-        mediaSelectionSurface?.removeSelection("collage:" + key)
         invalidateMediaControls(groupID)
         needsLayout = true
     }
@@ -87,9 +86,7 @@ extension DocumentCanvasSession {
     }
 
     private func invalidateMediaControls(_ key: String) {
-        if let view = mediaControlsViews.removeValue(forKey: key)?.view {
-            mediaSelectionSurface?.removeNative(view)
-        }
+        mediaControlsViews.removeValue(forKey: key)?.view.removeFromSuperview()
     }
 
     func setMediaGroupKind(groupID: BlockID, kind: MediaGroupKind) {
@@ -181,17 +178,16 @@ extension DocumentCanvasSession {
         }
         discardStaleHostedMedia(\.mediaGroupTileViews, keeping: present)
 
-        var regions: [CanvasMediaSelectionSurface.Region] = []
-        for case let group as MediaGroupBlockBox in boxes where group.kind == .collage {
-            forEachCollageTile(in: group) { index, key, frame in
-                regions.append(.init(key: "collage:" + key, block: group.id.rawValue, tile: index, frame: frame))
+        var regions: [(key: String, block: String, tile: Int?, frame: CGRect)] = []
+        for box in boxes {
+            let id = box.id.rawValue
+            if let hosted = mediaBlockViews[id] {
+                regions.append(("single:" + id, id, nil, hosted.canvasFrame))
+            } else if let group = box as? MediaGroupBlockBox, group.kind == .collage {
+                forEachCollageTile(in: group) { regions.append(("collage:" + $1, id, $0, $2)) }
             }
         }
-        if !regions.isEmpty {
-            ensureMediaSelectionSurface().setCollage(regions)
-        } else {
-            mediaSelectionSurface?.setCollage([])
-        }
+        mediaSelectionSurface?.setRegions(regions)
         syncMediaControlsViews()
     }
 
@@ -245,7 +241,7 @@ extension DocumentCanvasSession {
             hosted.spoilers = group.spoilers
             mediaGroupTileViews[key] = hosted
             let surface = ensureMediaSelectionSurface()
-            if hosted.view.superview !== surface.view { surface.addNative(hosted.view) }
+            if hosted.view.appKitView?.superview !== surface.view { surface.addNative(hosted.view) }
         }
         let height = hosted.view.frame.height
         if height > 0, group.hostHeight.map({ abs($0 - height) > 0.5 }) ?? true {
@@ -279,8 +275,8 @@ extension DocumentCanvasSession {
                 guard let created = provider(context) else { mediaControlsViews[key] = nil; continue }
                 mediaControlsViews[key] = created
                 hosted = created
+                if let native = created.view.appKitView { view.addSubview(native, positioned: .above, relativeTo: mediaBlockHost) }
             }
-            ensureMediaSelectionSurface().addNative(hosted.view)
             hosted.view.frame = area
         }
         for key in mediaControlsViews.keys where !present.contains(key) { invalidateMediaControls(key) }

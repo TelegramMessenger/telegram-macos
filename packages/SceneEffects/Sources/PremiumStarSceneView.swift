@@ -6,6 +6,46 @@ import SceneKit
 import SwiftSignalKit
 import SceneSimulation
 import PlatformServices
+import TelegramMediaResources
+
+extension BundledScene {
+    static func scene(at url: URL, assets: URL? = Bundle.main.resourceURL) -> SCNScene? {
+        guard let scene = try? SCNScene(url: url, options: nil) else { return nil }
+        guard var textures = BundledScene(at: url, assets: assets) else { return scene }
+
+        func resolve(_ systems: [SCNParticleSystem]?) {
+            for system in systems ?? [] {
+                if let url = textures.resolve(system.particleImage) { system.particleImage = url }
+            }
+        }
+
+        scene.rootNode.enumerateHierarchy { node, _ in
+            for material in node.geometry?.materials ?? [] {
+                let properties = [material.diffuse, material.ambient, material.specular, material.emission, material.transparent,
+                                  material.reflective, material.multiply, material.normal, material.displacement,
+                                  material.ambientOcclusion, material.selfIllumination, material.metalness, material.roughness]
+                for property in properties {
+                    if let url = textures.resolve(property.contents) { property.contents = url }
+                }
+            }
+            resolve(node.particleSystems)
+        }
+        resolve(scene.particleSystems)
+        return scene
+    }
+
+    static func load(_ name: String, apply: @escaping (SCNScene) -> Void) -> Disposable {
+        if let path = LocalBundleResources.path(name: name, ext: "scn") {
+            if let scene = scene(at: URL(fileURLWithPath: path)) { apply(scene) }
+            return EmptyDisposable
+        }
+        return (LocalBundleResources.url(name: name, ext: "scn")
+        |> map { scene(at: $0) }
+        |> deliverOnMainQueue).start(next: { scene in
+            if let scene { apply(scene) }
+        })
+    }
+}
 
 public class PremiumRotatingSceneView {
     class var sceneName: String { "star2" }

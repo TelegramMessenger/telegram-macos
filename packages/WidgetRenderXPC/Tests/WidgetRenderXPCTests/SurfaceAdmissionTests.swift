@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 import IOSurface
+import PlatformServices
 import CoreVideo
 @testable import WidgetRenderXPC
 
@@ -35,10 +36,8 @@ final class SurfaceAdmissionTests: XCTestCase {
 
     func testServiceValuesOnADeliveredSurfaceGiveWayToTheAppColorSpace() throws {
         _ = NSApplication.shared
-        let listener = NSXPCListener.anonymous()
-        listener.resume()
-        defer { listener.invalidate() }
-        let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: listener.endpoint), theme: "light", width: 32, selectsTextByDefault: false)
+        let rig = WidgetHelperRig { _ in IsolatedChannel.Handlers(onMessage: { _ in }, onEnd: {}) }
+        let renderer = RemoteWidgetRenderer(channels: rig.channels, theme: "light", width: 32, selectsTextByDefault: false)
         defer { renderer.destroy() }
         let surface = try XCTUnwrap(IOSurface(properties: [.width: 32, .height: 16, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA]))
         let hostile = Data(repeating: 0x41, count: 4096) as CFData
@@ -58,10 +57,8 @@ final class SurfaceAdmissionTests: XCTestCase {
 
     func testSnapshotBudgetIncludesPaddedRows() throws {
         _ = NSApplication.shared
-        let listener = NSXPCListener.anonymous()
-        listener.resume()
-        defer { listener.invalidate() }
-        let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: listener.endpoint), theme: "light", width: 32, selectsTextByDefault: false)
+        let rig = WidgetHelperRig { _ in IsolatedChannel.Handlers(onMessage: { _ in }, onEnd: {}) }
+        let renderer = RemoteWidgetRenderer(channels: rig.channels, theme: "light", width: 32, selectsTextByDefault: false)
         defer { renderer.destroy() }
         let padded = MetadataSurface(row: 4096, length: 64 << 20, rows: 16384)
         renderer.receiver.surface(0, surface: padded)

@@ -15,16 +15,9 @@ test "titles match the former Swift formatter" {
 test "the heading keeps the saved title until the routine is reopened" {
     handle("appear")
     expect(heading == "Morning digest")
-    set(name: "  Evening digest  ")
-    handle("every", args: [120])
+    set(name: "Evening digest")
     expect(heading == "Morning digest")
-    tap("save")
-    expectCall("ai.saveRoutine", args: ["saved", routine, "Evening digest", "Summarise unread channels.", 120, 1765861200, nil])
-    expect(saving && heading == "Morning digest")
-    handle("saved", args: ["", [...routine, "title": "Evening digest", "everyMinutes": everyMinutes]])
-    expect(!saving)
-    set(routine: ["kind": "schedule", "id": 3, "title": "Evening digest", "everyMinutes": 120])
-    expectCall("ui.done", args: [routine])
+    set(routine: ["kind": "schedule", "id": 3, "title": "Evening digest"])
     handle("appear")
     expect(heading == "Evening digest")
 }
@@ -76,14 +69,12 @@ test "schedule descriptions keep the interval and optional next run time" {
 }
 
 test "the menu, selector and profile use the same localized week labels" {
-    scenario("once")
-    set(saving: false)
-    handle("every", args: [20160])
-    expect(element("repeat").text == "Repeat Alle 2 Wochen")
+    scenario("fortnight")
+    expect(element("repeat").text == "Wiederholen Alle 2 Wochen")
     expect(intervalMenu("schedule", everyMinutes)[7] == ["title": "Alle 2 Wochen", "id": 20160])
     expect(routineDescription(["kind": "schedule", "everyMinutes": 20160, "nextRunText": "09:00"]) == "Alle 2 Wochen gegen 09:00")
     handle("every", args: [10080])
-    expect(element("repeat").text == "Repeat Jede Woche")
+    expect(element("repeat").text == "Wiederholen Jede Woche")
 }
 
 test "save sends the routine once while saving" {

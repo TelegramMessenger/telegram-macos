@@ -4,7 +4,7 @@ import SwiftSignalKit
 import AVFoundation
 import TelegramMediaPlayer
 
-public final class MediaPlayerSurface {
+public final class MediaPlayerSurface: VideoPlayerSurface {
     private enum PollStatus {
         case waitingForLayer
         case finished
@@ -13,7 +13,7 @@ public final class MediaPlayerSurface {
     public let layer: CALayer
     weak var container: CALayer?
     private var hasPlaybackClock = false
-    weak var playerContext: VideoPlayerProxyContext? {
+    weak var playerContext: VideoPlayerProxyContext<MediaPlayerSurface>? {
         didSet {
             guard self.playerContext != nil, self.hasPlaybackClock else { return }
             self.clearVideo(detachClock: true)

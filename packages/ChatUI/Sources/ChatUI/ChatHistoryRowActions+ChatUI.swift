@@ -1,4 +1,3 @@
-import LoomAppKit
 import AppAnalytics
 import ChatCore
 import ChatHistoryModel
@@ -109,7 +108,7 @@ extension ChatHistoryRowActions {
             let width = compact ? 269 : ContextAddReactionsListView.width(for: available.count, maxCount: 7, allowToAll: accessToAll) + 20
             let aboveText = menu["tagHint"]?.asString.map { ContextAddReactionsListView.premiumHint($0, width: width, compact: compact, openPremium: openSavedTagsPremium) }
             let rect = NSMakeRect(0, 0, width, 60 + (aboveText.map { $0.frame.height + (compact ? 5 : 4) } ?? 0))
-            let panel = makePopupPanel(rect)
+            let panel = popupPanel(rect)
             let recentCustomIds = reactions.compactMap { item -> Value? in
                 guard case let .custom(file) = item.content else { return nil }
                 return reactionMediaId(file.fileId)
@@ -151,28 +150,9 @@ extension ChatHistoryRowActions {
                 submit(.init(gesture: .large, value: value.toUpdate(), sourceRect: fromRect, isLarge: true))
             } : nil, canSendReactions: reactionPermission, revealReactions: revealHandlers?.reveal, prepareReveal: revealHandlers?.prepare, aboveText: aboveText, message: message)
             view.autoresizingMask = [.width, .height]
-            panel.contentView?.addSubview(view)
+            panel.contentHost?.attachSlot(view, below: nil)
             return panel
         }
-    }
-
-    static func makeShortcutsPanel(_ chips: [ChatCustomActionChip], context: any AccountContextProtocol) -> Window {
-        configurePopupPanel(ChatActionChipsLoom.popup(chips: chips, context: context))
-    }
-
-    static func makePopupPanel(_ rect: NSRect) -> MenuPanelWindow {
-        configurePopupPanel(MenuPanelWindow(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false))
-    }
-
-    private static func configurePopupPanel<W: Window>(_ panel: W) -> W {
-        panel._canBecomeMain = false
-        panel._canBecomeKey = false
-        panel.level = .popUpMenu
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
-        panel.contentView?.wantsLayer = true
-        return panel
     }
 
     private static func peerReactionSettings(peerId: PeerId, postbox: Postbox) -> Signal<(allowed: PeerAllowedReactions?, maxLimit: Int32?, starsAllowed: Bool?), NoError> {

@@ -369,11 +369,15 @@ def path_result(root, data, query):
     full = os.path.join(root, path)
     if not os.path.exists(full):
         return None
-    try:
-        relative = os.path.relpath(os.path.realpath(full), os.path.realpath(root))
-    except ValueError:
-        relative = ""
-    module = owner(data, relative.replace(os.sep, "/"))
+    module = None
+    for resolve in (os.path.abspath, os.path.realpath):
+        try:
+            relative = os.path.relpath(resolve(full), resolve(root))
+        except ValueError:
+            continue
+        module = owner(data, relative.replace(os.sep, "/"))
+        if module:
+            break
     lines = ["%s%s" % (path, (":" + line) if line else "") + (("  (module %s; tgdocs module %s)" % (module, module)) if module else "")]
     if line and os.path.isfile(full):
         try:
@@ -392,7 +396,7 @@ def where(root, query, data):
     query = query.strip().strip("\"'")
     sections = []
     kinds = []
-    if "/" in query or re.search(r":\d+$", query):
+    if "/" in query or os.sep in query or re.search(r":\d+$", query):
         found = path_result(root, data, query)
         if found:
             sections += found

@@ -391,6 +391,9 @@ component QrStudioGradientDisc(colors, size) {
         : ["colors": colors, "type": "wallpaper", "phase": 0]
     Rect().gradient(gradient).frame(width: size, height: size).cornerRadius(size / 2).clip()
 }
+component QrStudioRevealMask(side) {
+    Rect().frame(width: side, height: side).gradient(type: "radial", colors: ["#ffffffff", "#ffffffff", "#ffffff00"], stops: [0, 0.72, 1], start: [0.5, 0.5], end: [1, 1])
+}
 component QrStudioGiftGradient(colors, side) {
     Circle().gradient(colors: colors, type: "radial").frame(width: side, height: side)
 }

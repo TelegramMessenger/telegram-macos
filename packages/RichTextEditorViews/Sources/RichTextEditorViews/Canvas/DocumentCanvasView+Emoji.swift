@@ -1,6 +1,4 @@
-import AppKit
-import PlatformServices
-import LoomUI
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -16,7 +14,7 @@ final class HostedEmojiLayer {
         renderSize = canvasFrame.size
         attachment.setPlayable(false)
         attachment.layer.frame = canvasFrame
-        overlay.layer?.addSublayer(attachment.layer)
+        if let layer = attachment.layer.appKitLayer { overlay.layer?.addSublayer(layer) }
         attachment.hosted(overlay)
     }
 
@@ -66,9 +64,9 @@ extension DocumentCanvasSession {
             guard let (region, local) = prepareInlineInsertion() else { return }
             if Self.regionIsCode(region.ref) { return }
             var attrs = typingAttributeDict(region: region, atLocal: local)
-            let font = (attrs[.font] as? NSFont) ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+            let font = LoomFont.attribute(attrs[.font]) ?? LoomFont.systemFont(ofSize: LoomFont.systemFontSize)
             attrs[.attachment] = EmojiTextAttachment(ref: ref, scale: mapper.emojiScale,
-                                                     renderBoost: mapper.emojiRenderBoost(forFont: font))
+                                                     renderBoost: mapper.emojiRenderBoost(forFont: font)).attribute
             replaceInlineAtom(in: region, from: local, to: local, attributes: attrs)
         }
     }
@@ -108,8 +106,8 @@ extension DocumentCanvasSession {
 
     func cullEmojiLayers() {
         guard !emojiLayers.isEmpty else { return }
-        let prefetched = (enclosingScrollView?.documentVisibleRect ?? bounds).insetBy(dx: -emojiCullMargin, dy: -emojiCullMargin)
-        let playableWindow = window.map { $0.isKeyWindow || !$0.canBecomeKey } == true
+        let prefetched = (view.enclosingScrollView?.documentVisibleRect ?? bounds).insetBy(dx: -emojiCullMargin, dy: -emojiCullMargin)
+        let playableWindow = view.window.map { $0.isKeyWindow || !$0.canBecomeKey } == true
         let visible = playableWindow && !emojiOverlay.isHiddenOrHasHiddenAncestor ? emojiOverlay.visibleRect : .zero
         Platform.current.compositor.batch(animated: false) { for host in emojiLayers.values { host.update(visible: visible, prefetched: prefetched) } }
     }

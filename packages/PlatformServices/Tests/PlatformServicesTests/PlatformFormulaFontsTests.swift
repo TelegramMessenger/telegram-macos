@@ -1,9 +1,224 @@
 import XCTest
-import PlatformServices
+@testable import PlatformServices
 
 final class PlatformFormulaFontsTests: XCTestCase {
-    func testAPlatformWithoutFormulaFontsLoadsNothing() {
-        let file = URL(fileURLWithPath: #filePath)
-        XCTAssertNil(Platform.headless(windows: HeadlessWindows()).formulaFonts.font(contentsOf: file))
+    private static let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../SwiftMath/Sources/SwiftMath/Resources/latinmodern-math.otf").standardizedFileURL
+    private let fonts = Platform.headless().formulaFonts
+
+    private func font() throws -> PlatformFormulaFont {
+        try XCTUnwrap(fonts.font(contentsOf: Self.file))
+    }
+
+    private func bytes() throws -> [UInt8] {
+        [UInt8](try Data(contentsOf: Self.file))
+    }
+
+    private func check(_ metrics: PlatformGlyphMetrics, _ advance: CGFloat, _ box: [CGFloat], scale: CGFloat = 1, _ name: String, line: UInt = #line) {
+        let bounds = metrics.bounds
+        XCTAssertEqual(metrics.advance, advance * scale, accuracy: 0.001, name, line: line)
+        for (edge, wanted) in zip([bounds.minX, bounds.minY, bounds.maxX, bounds.maxY], box) {
+            XCTAssertEqual(edge, wanted * scale, accuracy: 0.001, "\(name): \(bounds)", line: line)
+        }
+    }
+
+    func testAFontFileIsLoadedOnceAndAnythingElseIsNoFont() throws {
+        let fonts = fonts, lock = NSLock()
+        var loaded: [PlatformFormulaFont?] = []
+        DispatchQueue.concurrentPerform(iterations: 12) { _ in
+            let font = fonts.font(contentsOf: Self.file)
+            lock.withLock { loaded.append(font) }
+        }
+        XCTAssertTrue(loaded.allSatisfy { $0 != nil && $0 === loaded[0] })
+        XCTAssertEqual(try font().unitsPerEm, 1000)
+        XCTAssertNil(fonts.font(contentsOf: Self.file.appendingPathExtension("missing")))
+        XCTAssertNil(fonts.font(contentsOf: Self.file.deletingLastPathComponent()))
+        XCTAssertNil(fonts.font(contentsOf: URL(fileURLWithPath: #filePath)))
+        XCTAssertNil(try fonts.font(contentsOf: XCTUnwrap(URL(string: "https://localhost/latinmodern-math.otf"))))
+    }
+
+    func testAFileOverTheSizeLimitIsNotLoaded() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (size, loads) in [(1 << 20, true), ((1 << 20) + 1, false)] {
+            let file = folder.appendingPathComponent("\(size).otf")
+            try Data(bytes() + [UInt8](repeating: 0, count: size - bytes().count)).write(to: file)
+            XCTAssertEqual(fonts.font(contentsOf: file) != nil, loads, "\(size)")
+        }
+    }
+
+    func testAGlyphIsFoundByItsNameAndItsCharacter() throws {
+        let font = try font(), glyph = font.glyph(named: "summation")
+        XCTAssertEqual(glyph, 2294)
+        XCTAssertEqual(font.name(of: glyph), "summation")
+        XCTAssertEqual(font.glyph(for: "\u{2211}"), glyph)
+        XCTAssertEqual(font.glyph(for: "("), font.glyph(named: "parenleft"))
+        XCTAssertEqual(font.name(of: font.glyph(for: "\u{1D465}")), "u1D465")
+        let scalars = (0...0x1FFFF).compactMap(UnicodeScalar.init)
+        let mapped = scalars.map { Int(font.glyph(for: Character($0))) }.filter { $0 > 0 }
+        XCTAssertEqual(mapped.count, 1441)
+        XCTAssertEqual(mapped.reduce(0, +), 2_643_115)
+        XCTAssertEqual((0..<3515).filter { font.glyph(named: font.name(of: $0)) == $0 }.count, 3515)
+    }
+
+    func testAMissingGlyphIsZero() throws {
+        let font = try font()
+        XCTAssertEqual(font.glyph(named: "no such glyph"), 0)
+        XCTAssertEqual(font.glyph(for: "\u{6F22}"), 0)
+        XCTAssertEqual(font.glyph(for: "\u{1F600}"), 0)
+        XCTAssertEqual(font.glyph(for: "x\u{301}"), font.glyph(named: "x"))
+        XCTAssertEqual(font.glyph(for: "x\u{20E3}"), 0)
+        XCTAssertEqual(font.name(of: .max), "")
+        check(font.metrics(of: .max, size: 10), 0, [0, 0, 0, 0], "no glyph")
+        check(font.metrics(of: "\u{6F22}", size: 1000), 280, [0, 0, 0, 0], "missing character")
+    }
+
+    func testMetricsAreTheFontValuesAtTheSize() throws {
+        let font = try font()
+        let expected: [(name: String, advance: CGFloat, box: [CGFloat])] = [
+            ("space", 332, [0, 0, 0, 0]),
+            ("parenleft", 389, [101, -248, 332, 748]),
+            ("one", 500, [89, 0, 419, 666]),
+            ("u1D465", 572, [29, -11, 527, 442]),
+            ("integral.v1", 999, [56, -861, 943, 1361]),
+            ("summation.v1", 1444, [56, -450, 1387, 950]),
+            ("radical.v1", 1000, [110, -350, 1020, 850]),
+            ("less", 778, [77.25, -47.065284, 700.558339, 547.065284]),
+            ("zeta", 530, [70.499359, -205, 487.321374, 697]),
+        ]
+        for (name, advance, box) in expected {
+            for size in [CGFloat(10), 1000] {
+                check(font.metrics(of: font.glyph(named: name), size: size), advance, box, scale: size / 1000, name)
+            }
+        }
+        let every = (0..<3515).map { font.metrics(of: $0, size: 1000) }
+        XCTAssertEqual(every.reduce(CGFloat(0)) { $0 + $1.advance }, 2_639_662)
+        for (edge, sum) in [(\CGRect.minX, 186_703.023366), (\.minY, -224_143.077048), (\.maxX, 2_454_561.004155), (\.maxY, 2_206_970.176060)] {
+            XCTAssertEqual(every.reduce(CGFloat(0)) { $0 + $1.bounds[keyPath: edge] }, sum, accuracy: 0.001)
+        }
+    }
+
+    func testTextIsMeasuredAcrossItsGlyphs() throws {
+        let font = try font()
+        check(font.metrics(of: "", size: 1000), 0, [0, 0, 0, 0], "empty")
+        check(font.metrics(of: " ", size: 1000), 332, [0, 0, 0, 0], "space")
+        check(font.metrics(of: "((", size: 1000), 778, [101, -248, 721, 748], "((")
+        check(font.metrics(of: " 1( ", size: 20), 1553, [421, -248, 1164, 748], scale: 0.02, " 1( ")
+    }
+
+    func testADamagedFontIsRejected() throws {
+        let small = file([32, 10, 14], subroutines: [[11]], characters: [(0x41, 0x41, 0)])
+        XCTAssertNotNil(OpenTypeFormulaFont(small))
+        for length in small.indices { XCTAssertNil(OpenTypeFormulaFont(Array(small[..<length])), "\(length) bytes") }
+        let good = try bytes()
+        for length in [12, 300, 200_000, 427_110, 442_200] { XCTAssertNil(OpenTypeFormulaFont(Array(good[..<length])), "\(length) bytes") }
+        for (table, offset) in [("head", 18), ("hhea", 34), ("maxp", 4), ("cmap", 2), ("CFF ", 1_000)] {
+            var damaged = good
+            let start = try XCTUnwrap(good.indices.first { good[$0..<$0 + 4].elementsEqual(table.utf8) }) + 8
+            let at = good[start..<start + 4].reduce(0) { $0 << 8 | Int($1) } + offset
+            damaged.replaceSubrange(at..<at + 2, with: [0, 0])
+            XCTAssertNil(OpenTypeFormulaFont(damaged), table)
+        }
+    }
+
+    func testRandomDamageNeverStopsTheProcess() throws {
+        let good = try bytes()
+        var random = Generator(state: 7), rejected = 0
+        for round in 0..<30 {
+            var damaged = good
+            for _ in 0..<3 { damaged[Int.random(in: 0..<(round % 2 == 0 ? good.count : 1_000), using: &random)] = .random(in: 0...255, using: &random) }
+            guard let font = OpenTypeFormulaFont(damaged) else {
+                rejected += 1
+                continue
+            }
+            for glyph in 0..<UInt16(4_000) { _ = font.metrics(of: glyph, size: 10) }
+            _ = font.metrics(of: "x+1 \u{6F22}", size: 10)
+        }
+        XCTAssertTrue((1..<30).contains(rejected), "\(rejected)")
+    }
+
+    func testAPrivateAreaBeforeTheFontIsRejected() {
+        XCTAssertNil(OpenTypeFormulaFont(file([14], area: [-1, 10])))
+        XCTAssertNil(OpenTypeFormulaFont(file([14], area: [2, -1000])))
+    }
+
+    func testTheLastAdvanceServesTheGlyphsAfterIt() {
+        let font = OpenTypeFormulaFont(file([14], glyphs: 2))
+        XCTAssertEqual((0...2).map { font?.metrics(of: $0, size: 1000).advance }, [500, 500, 0])
+    }
+
+    func testACharacterOutsideTheGlyphsIsRejected() {
+        XCTAssertEqual(font([14], characters: [(0x41, 0x41, 0)])?.glyph(for: "A"), 0)
+        XCTAssertNil(font([14], characters: [(0x41, 0x41, 1)]))
+        XCTAssertNil(font([14], characters: [(0x41, 0x42, 0)]))
+        XCTAssertNil(font([14], characters: [(0x41, 0x41, 0), (0x41, 0x41, 0)]))
+        XCTAssertNil(font([14], characters: [(0x42, 0x41, 0)]))
+    }
+
+    func testAnOutlineRunsOnlyKnownCompleteCommands() {
+        let square: [UInt8] = [149, 149, 21, 239, 239, 39, 6]
+        XCTAssertEqual(font(square + [14])?.metrics(of: 0, size: 1000).bounds, CGRect(x: 10, y: 10, width: 100, height: 100))
+        XCTAssertNil(font(square))
+        XCTAssertNil(font(square + [28]))
+        XCTAssertNil(font(square + [139, 13, 14]))
+        XCTAssertNil(font([21, 14]))
+        XCTAssertNil(font([139, 5, 14]))
+        XCTAssertNil(font([10, 14]))
+        XCTAssertNil(font([139, 10, 14]))
+    }
+
+    func testOperandsAreLimited() {
+        XCTAssertNotNil(font([UInt8](repeating: 139, count: 48) + [5, 14]))
+        XCTAssertNil(font([UInt8](repeating: 139, count: 49) + [6, 14]))
+    }
+
+    func testSubroutineCallsAreLimited() {
+        let call = { (number: Int) in [UInt8(32 + number), 10] }
+        let chain = { (depth: Int) in (1...depth).map { ($0 < depth ? call($0) : [189, 6]) + [11] } }
+        XCTAssertEqual(font(call(0) + [14], subroutines: chain(10))?.metrics(of: 0, size: 1000).bounds.width, 50)
+        XCTAssertNil(font(call(0) + [14], subroutines: chain(11)))
+        XCTAssertNil(font(call(0) + [14], subroutines: [call(0) + [11]]))
+        XCTAssertNil(font(call(1) + [14], subroutines: chain(1)))
+        let calls = { (number: Int) in Array(repeatElement(call(number), count: 100).joined()) + [11] }
+        XCTAssertNil(font(call(0) + [14], subroutines: [calls(1), calls(2), calls(3), [11]]))
+    }
+
+    private func font(_ charstring: [UInt8], subroutines: [[UInt8]] = [], characters: [(Int, Int, Int)] = []) -> OpenTypeFormulaFont? {
+        OpenTypeFormulaFont(file(charstring, subroutines: subroutines, characters: characters))
+    }
+
+    private func file(_ charstring: [UInt8], subroutines: [[UInt8]] = [], characters: [(Int, Int, Int)] = [], glyphs: Int = 1, area: [Int]? = nil) -> [UInt8] {
+        let number = { (value: Int, size: Int) -> [UInt8] in (0..<size).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+        let index = { (items: [[UInt8]]) -> [UInt8] in
+            guard !items.isEmpty else { return [0, 0] }
+            let ends = items.indices.map { items[...$0].joined().count + 1 }
+            return number(items.count, 2) + [2] + ([1] + ends).flatMap { number($0, 2) } + items.joined()
+        }
+        let offset = { (value: Int) -> [UInt8] in [29] + number(value, 4) }
+        let programs = index(Array(repeating: charstring, count: glyphs)), charset = [2] + (glyphs > 1 ? number(1, 2) + number(glyphs - 2, 2) : []), body = 38
+        let area = area ?? [2, body + charset.count + programs.count]
+        let top = offset(body) + [15] + offset(body + charset.count) + [17] + area.flatMap(offset) + [18]
+        let outlines = [1, 0, 4, 4] + index([]) + index([top]) + index([]) + charset + programs + [141, 19] + index(subroutines)
+        let groups = characters.flatMap { number($0.0, 4) + number($0.1, 4) + number($0.2, 4) }
+        let tables: [(String, [UInt8])] = [
+            ("head", number(1000, 20)), ("hhea", number(1, 36)), ("hmtx", number(500, 2) + number(0, 2)), ("maxp", number(glyphs, 6)),
+            ("cmap", number(1, 4) + number(12, 8) + number(12, 2) + number(16 + groups.count, 10) + number(characters.count, 4) + groups), ("CFF ", outlines),
+        ]
+        var records: [UInt8] = [], contents: [UInt8] = []
+        for (name, table) in tables {
+            records += Array(name.utf8) + number(12 + tables.count * 16 + contents.count, 8) + number(table.count, 4)
+            contents += table
+        }
+        return Array("OTTO".utf8) + number(tables.count, 2) + number(0, 6) + records + contents
+    }
+}
+
+private struct Generator: RandomNumberGenerator {
+    var state: UInt64
+
+    mutating func next() -> UInt64 {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return state ^ (state >> 32)
     }
 }

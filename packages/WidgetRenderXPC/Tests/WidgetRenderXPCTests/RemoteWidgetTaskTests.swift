@@ -19,8 +19,7 @@ final class RemoteWidgetTaskTests: XCTestCase {
                 if json == "{\"type\":\"endTask\"}" { completed.fulfill() }
             }
         }
-        defer { service.listener.invalidate() }
-        let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: service.listener.endpoint), theme: "light", width: 320, selectsTextByDefault: false)
+        let renderer = RemoteWidgetRenderer(channels: service.rig.channels, theme: "light", width: 320, selectsTextByDefault: false)
         defer { renderer.destroy() }
         try body(renderer, try XCTUnwrap(renderer as? TaskRenderer), service, native, completed)
     }

@@ -25,7 +25,7 @@ public struct PossibleContextQueryTypes: OptionSet {
 
 private let contextQueryCharacterSet: CharacterSet = {
     var characterSet = CharacterSet.alphanumerics
-    characterSet.insert(charactersIn: "#@/:")
+    characterSet.insert(charactersIn: "#@/:_")
     return characterSet
 }()
 
@@ -200,7 +200,8 @@ public func textInputStateContextQueryRangeAndType(
         }
         if let trigger = triggerType(for: character, at: index, startIndex: inputText.startIndex) {
             let queryStart = inputText.index(after: index)
-            guard isTriggerValid(in: inputText, triggerIndex: index, queryStart: queryStart, maxIndex: maxIndex, type: trigger) else {
+            guard trigger != .emoji || !inputText[queryStart ..< maxIndex].contains("_"),
+                  isTriggerValid(in: inputText, triggerIndex: index, queryStart: queryStart, maxIndex: maxIndex, type: trigger) else {
                 return nil
             }
             return (queryStart ..< maxIndex, trigger, nil)

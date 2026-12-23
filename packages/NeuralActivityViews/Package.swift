@@ -15,6 +15,7 @@ let package = Package(
         .library(name: "NeuralActivityViews", targets: ["NeuralActivityViews"]),
     ],
     dependencies: portableOnly ? [] : [
+        .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
@@ -30,7 +31,10 @@ let package = Package(
             name: "NeuralActivityViews",
             dependencies: [
                 "NeuralActivityMotion",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/NeuralActivityViews",
             swiftSettings: [

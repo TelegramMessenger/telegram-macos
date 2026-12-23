@@ -289,7 +289,7 @@ on scrollToGridTop() {
 }
 
 func searchRoute(current) = searchRules.stickerSearchRequest(current, category == nil ? "" : category.premium ? "premium" : "category",
-    count(current), text.glyphCount(current) == 1 && text.withoutEmoji(current) == "")
+    count(current), (text.glyphCount(current) ?? count(current)) == 1 && text.withoutEmoji(current) == "")
 func searchCategory(route) = route.lane == "category" ? category.id : ""
 func searchOptions(route) = ["premium": route.premium, "packs": route.packs, "completeMatch": route.completeMatch, "stickerQuery": route.stickerQuery]
 
@@ -498,10 +498,11 @@ on hostWillAppear() { stickerPanel.mediaVisibility("hostWillAppear") }
 on hostWillDisappear() { stickerPanel.mediaVisibility("hostWillDisappear") }
 on prepare() { stickerPanel.mediaVisibility("prepare") }
 
-component StickerCell(section, item, column, size) {
+component StickerCell(section, item, column) {
     Media(cellMedia(section, item))
         .frame(width: 60, height: 60)
-        .margin(leading: 5 + 70 * column + floor((60 - size.w) / 2), top: floor((60 - size.h) / 2))
+        .margin(leading: 5 + 70 * column + (item.w >= 1 && item.w >= item.h ? 0 : floor((60 - cellFitted(item).w) / 2)),
+                top: item.h >= 1 && item.h >= item.w ? 0 : floor((60 - cellFitted(item).h) / 2))
         .id(section.cellPrefix + item.id)
         .accessibility(item.label != "" ? item.label : l10n("VoiceOver.Common.Sticker"), role: "button")
         .pressScale(0.95).pressOpacity(1)
@@ -532,14 +533,11 @@ component GridRow(row) {
         SectionHeader(section: row.section, height: row.height).id(row.id)
     } else {
         ZStack(alignment: .topLeading) {
-            let create = row.cells[0].create
-            let cells = create ? removeAt(row.cells, 0) : row.cells
-            let sizes = map(cells, cell => cellFitted(cell))
-            if create {
+            if row.cells[0].create {
                 CreateTile(cell: row.cells[0])
             }
-            for cell, index in cells key cell.id {
-                StickerCell(section: row.section, item: cell, column: create ? index + 1 : index, size: sizes[index])
+            for cell, index in (row.cells[0].create ? removeAt(row.cells, 0) : row.cells) key cell.id {
+                StickerCell(section: row.section, item: cell, column: row.cells[0].create ? index + 1 : index)
             }
         }.frame(height: row.height).fillWidth().id(row.id)
     }
@@ -614,9 +612,8 @@ component Page(footer) {
             ScrollView {
                 Spacer().frame(height: 46).fillWidth()
                 if live {
-                    let groups = searching() ? searchSections() : packSections()
                     List(spacing: 0) {
-                        for row in gridRows(groups, gridColumns()) key row.id {
+                        for row in gridRows(searching() ? searchSections() : packSections(), gridColumns()) key row.id {
                             GridRow(row: row)
                         }.rowHeight(row.height)
                     }

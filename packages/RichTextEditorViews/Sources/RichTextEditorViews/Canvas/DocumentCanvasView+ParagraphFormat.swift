@@ -82,7 +82,7 @@ extension DocumentCanvasSession {
         }
     }
 
-    private func selectedTopLevelBoxRange() -> ClosedRange<Int>? {
+    private func selectedBoxRange(in boxes: [CanvasBlock]) -> ClosedRange<Int>? {
         var first: Int?
         var last: Int?
         for (index, box) in boxes.enumerated() where selectionTouchesRange(lo: box.textStart, hi: box.textStart + box.textLength) {
@@ -102,7 +102,7 @@ extension DocumentCanvasSession {
     }
 
     func makeCodeBlock() {
-        guard let range = selectedTopLevelBoxRange() else { return }
+        guard let range = selectedBoxRange(in: boxes) else { return }
         let single = range.count == 1
         guard boxes[range].allSatisfy({ $0 is BlockBox || $0 is CodeBlockBox }) else { return }
         editing {
@@ -139,11 +139,21 @@ extension DocumentCanvasSession {
 
     func setCodeBlockLanguage(_ language: String?) {
         guard let code = caretCodeBox() else { return }
-        let normalized = language?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = language?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         editing {
-            code.languageLayout.setText(normalized ?? "", attributes: CodeBlockBox.languageAttributes(appearance: mapper.appearance))
+            let start = code.nodeStart + 1
+            let oldEnd = start + code.languageLength
+            code.languageLayout.setText(normalized, attributes: CodeBlockBox.languageAttributes(appearance: mapper.appearance))
             recomputeSpans()
-            anchor = clampGlobal(anchor); head = clampGlobal(head)
+            let newEnd = start + code.languageLength
+            func remap(_ position: Int) -> Int {
+                if position > oldEnd { return clampGlobal(position + (newEnd - oldEnd)) }
+                if position <= start { return position }
+                if position >= newEnd { return newEnd }
+                return start + (normalized as NSString).rangeOfComposedCharacterSequence(at: position - start).location
+            }
+            anchor = remap(anchor)
+            head = remap(head)
         }
     }
 
@@ -151,15 +161,11 @@ extension DocumentCanvasSession {
         let lo = selFrom, hi = selTo
         guard !isInsideTable(lo), !isInsideTable(hi) else { return }
         let stack = (sameOwningStack(lo, hi) ? activeStack(at: lo)?.stack : nil) ?? root
-        let touched = stack.boxes.indices.filter { index in
-            let box = stack.boxes[index]
-            return lo <= box.textStart + box.textLength && hi >= box.textStart
-        }
-        guard let first = touched.first, let last = touched.last else { return }
-        let model = BlockQuote(id: .generate(), children: stack.boxes[first...last].map { $0.currentBlock() }, collapsed: false)
+        guard let range = selectedBoxRange(in: stack.boxes) else { return }
+        let model = BlockQuote(id: .generate(), children: stack.boxes[range].map { $0.currentBlock() }, collapsed: false)
         let quote = BlockQuoteBox(blockQuote: model, mapper: mapper, width: effectiveWidth)
         editing {
-            stack.boxes.replaceSubrange(first...last, with: [quote])
+            stack.boxes.replaceSubrange(range, with: [quote])
             recomputeSpans()
             let caret = quote.children.boxes.first?.leafRegions().first?.globalStart ?? (quote.nodeStart + 1)
             anchor = caret; head = caret
@@ -211,12 +217,15 @@ extension DocumentCanvasSession {
     }
 
     func makePullQuote() {
-        guard let range = selectedTopLevelBoxRange(),
+        guard let range = selectedBoxRange(in: boxes),
               boxes[range].allSatisfy({ $0 is BlockBox || $0 is PullQuoteBox }) else { return }
+        func runsWithAuthor(_ quote: PullQuote) -> [TextRun] {
+            quote.author.isEmpty ? quote.runs : quote.runs + [TextRun(text: "\n")] + quote.author
+        }
         editing {
             if range.count == 1, let quote = boxes[range.lowerBound] as? PullQuoteBox,
                case .pullQuote(let model) = quote.currentBlock() {
-                let lines = splitRunsOnNewlines(model.runs)
+                let lines = splitRunsOnNewlines(runsWithAuthor(model))
                 let paragraphs = lines.isEmpty ? [makeBodyParagraph()] : lines.map { runs in
                     BlockBox(paragraph: ParagraphBlock(id: BlockID.generate(), runs: runs), mapper: mapper, width: effectiveWidth)
                 }
@@ -224,12 +233,12 @@ extension DocumentCanvasSession {
                 return
             }
             var runs: [TextRun] = []
-            for box in boxes[range] {
-                if !runs.isEmpty { runs.append(TextRun(text: "\n")) }
+            for (index, box) in boxes[range].enumerated() {
+                if index > 0 { runs.append(TextRun(text: "\n")) }
                 if let paragraph = box as? BlockBox {
                     runs.append(contentsOf: paragraph.currentParagraph().runs)
                 } else if let quote = box as? PullQuoteBox, case .pullQuote(let model) = quote.currentBlock() {
-                    runs.append(contentsOf: model.runs)
+                    runs.append(contentsOf: runsWithAuthor(model))
                 }
             }
             let quote = PullQuote(id: BlockID.generate(), runs: runs)

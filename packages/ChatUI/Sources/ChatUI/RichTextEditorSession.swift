@@ -1,4 +1,3 @@
-import LoomAppKit
 import PlatformServices
 import LoomTelegramAPI
 import ChatInputPanel
@@ -46,27 +45,27 @@ private let _richTextEditorLocalizationSetup: Void = {
 @available(macOS 12, *)
 extension ColorPalette {
     var richTextEditorAppearance: EditorAppearance {
-        return EditorAppearance(
-            caretColor: text.nsColor,
-            selectionFocused: accent.withAlphaComponent(0.7).nsColor,
-            selectionUnfocused: accent.withAlphaComponent(0.5).nsColor,
-            background: .clear,
-            linkColor: link.nsColor,
-            inlineCodeBackground: grayBackground.nsColor,
-            defaultForeground: text.nsColor,
-            secondaryForeground: grayText.nsColor,
-            spoilerCoverColor: grayText.nsColor,
-            codeAccent: accent.nsColor,
-            isDark: isDark,
-            buttonNeutralFill: accent.withAlphaComponent(0.1).nsColor,
-            buttonNeutralLabel: accent.nsColor,
-            buttonNeutralBlockFill: (isDark ? accent.withAlphaComponent(0.1) : PlatformColor(rgb: 0x000000, alpha: 0.05)).nsColor,
-            buttonNeutralBlockLabel: text.nsColor,
-            buttonPrimaryFill: accent.nsColor,
-            buttonPrimaryLabel: underSelectedColor.nsColor,
-            buttonDanger: redUI.nsColor,
-            buttonSuccess: PlatformColor(rgb: isDark ? 0x30cf30 : 0x26972c).nsColor
-        )
+        EditorAppearance {
+            $0.caretColor = text
+            $0.selectionFocused = accent.withAlphaComponent(0.7)
+            $0.selectionUnfocused = accent.withAlphaComponent(0.5)
+            $0.background = .clear
+            $0.linkColor = link
+            $0.inlineCodeBackground = grayBackground
+            $0.defaultForeground = text
+            $0.secondaryForeground = grayText
+            $0.spoilerCoverColor = grayText
+            $0.codeAccent = accent
+            $0.isDark = isDark
+            $0.buttonNeutralFill = accent.withAlphaComponent(0.1)
+            $0.buttonNeutralLabel = accent
+            $0.buttonNeutralBlockFill = isDark ? accent.withAlphaComponent(0.1) : PlatformColor(rgb: 0x000000, alpha: 0.05)
+            $0.buttonNeutralBlockLabel = text
+            $0.buttonPrimaryFill = accent
+            $0.buttonPrimaryLabel = underSelectedColor
+            $0.buttonDanger = redUI
+            $0.buttonSuccess = PlatformColor(rgb: isDark ? 0x30cf30 : 0x26972c)
+        }
     }
 }
 
@@ -83,7 +82,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     weak var context: (any AccountContextProtocol)?
     weak var modal: LoomScreenModal?
     weak var screen: LoomScreenController?
-    private weak var shortcutWindow: Window?
+    private weak var shortcutWindow: HandlerWindow?
     private static let caretDocument = try? LoomScreenSource.bundled(id: "chat.rich_editor.caret", bundle: .module).bundledDocument()
     private lazy var caretRuntime = EditorSession.caretDocument.map { LoomRuntime(document: $0, trust: .app) }
     let analyticsContext: AnalyticsContext
@@ -154,7 +153,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             guard let context, let fileId = Int64(id) else { return nil }
             let emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: emojiCache.files[id], emoji: "")
             let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size)
-            return EditorEmojiLayer(layer, hosted: { layer.superview = $0 }, setPlayable: { layer.isPlayable = $0 })
+            return EditorEmojiLayer(layer, hosted: { layer.superview = $0 as? PlatformHost }, setPlayable: { layer.isPlayable = $0 })
         }
 
         RichTextEditorCoordinator.installSyntaxHighlighter(on: editor, theme: { theme })
@@ -216,7 +215,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
 
         editor.isScrollEnabled = false
         editor.onWindowChange = { [weak self] window in
-            self?.setShortcutWindow(window as? Window)
+            self?.setShortcutWindow(window as? HandlerWindow)
         }
         editor.onScrollToVisible = { [weak self] rect in
             self?.revealEditorCaret(rect) ?? false
@@ -224,7 +223,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         editor.spoilerEffectProvider = { _ in RichEditorSpoilerEffect() }
         editor.pasteFragmentProvider = { richTextBlocksFromInAppPasteboard() }
         editor.onCodeCopied = { [weak editor, weak context] in
-            if let window = (editor?.window as? Window) ?? context?.window {
+            if let window = editor?.window as? PlatformWindow ?? context?.window {
                 LoomAppUI.toast(localizedString("Share.Link.Copied"), for: window)
             }
         }
@@ -320,7 +319,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         return true
     }
 
-    private func setShortcutWindow(_ window: Window?) {
+    private func setShortcutWindow(_ window: HandlerWindow?) {
         guard shortcutWindow !== window else { return }
         shortcutWindow?.removeAllHandlers(for: editor.view)
         shortcutWindow = window
@@ -445,12 +444,12 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     func handleReturnKey(onSelected: @escaping (Int, String) -> Void) {
         guard let event = Platform.current.input.currentEvent, event.kind == .keyDown else { return }
         if ChatSilentSendShortcut.matches(event) {
-            guard let window = editor.window, window.hasFocus(in: editor.view) else {
+            guard let window = editor.window as? PlatformWindow, let host = editor.view as? PlatformHost, window.hasFocus(in: host) else {
                 screen?.passKey()
                 return
             }
-            if (window as? Window)?.isComposingText == true {
-                editor.inputResponder.keyDown(with: event)
+            if (window as? HandlerWindow)?.isComposingText == true {
+                editor.keyDown(with: event)
                 return
             }
             if !event.isARepeat {
@@ -458,7 +457,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             }
             return
         }
-        editor.inputResponder.keyDown(with: event)
+        editor.keyDown(with: event)
     }
 
     func cancel(discard: Bool) {

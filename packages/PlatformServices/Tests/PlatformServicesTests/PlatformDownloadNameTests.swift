@@ -56,7 +56,7 @@ final class PlatformDownloadNameTests: XCTestCase {
 
     func testCollisionAfterCheckRecomputesUnicodeBudget() throws {
         let unit = "🌊"
-        let name = try XCTUnwrap(PlatformDownloadName(String(repeating: unit, count: 80), fallbackExtension: "mp4"))
+        let name = try XCTUnwrap(PlatformDownloadName(String(repeating: unit, count: 80), fallbackExtension: "mp4", windows: false))
         var attempts = 0
         let path = try XCTUnwrap(name.copy(in: folder.path) { _ in
             attempts += 1
@@ -68,11 +68,33 @@ final class PlatformDownloadNameTests: XCTestCase {
     }
 
     func testRealWriteAtComponentLimit() throws {
-        let name = try XCTUnwrap(PlatformDownloadName(String(repeating: "a", count: 300) + ".pdf", fallbackExtension: nil))
+        let name = try XCTUnwrap(PlatformDownloadName(String(repeating: "a", count: 300) + ".pdf", fallbackExtension: nil, windows: false))
         for ending in [".pdf", " (1).pdf"] {
             let path = try XCTUnwrap(name.copy(in: folder.path) { try Data([1]).write(to: URL(fileURLWithPath: $0), options: .withoutOverwriting) })
             XCTAssertEqual((path as NSString).lastPathComponent, String(repeating: "a", count: 255 - ending.utf8.count) + ending)
         }
+    }
+
+    func testWindowsCountsNamesInUTF16() throws {
+        let stem = String(repeating: "о", count: 200)
+        XCTAssertEqual(PlatformDownloadName(stem + ".pdf", fallbackExtension: nil, windows: true)?.fileName, stem + ".pdf")
+        XCTAssertEqual(PlatformDownloadName(stem + ".pdf", fallbackExtension: nil, windows: false)?.fileName, String(repeating: "о", count: 125) + ".pdf")
+        let waves = try XCTUnwrap(PlatformDownloadName(String(repeating: "🌊", count: 200), fallbackExtension: "mp4", windows: true))
+        XCTAssertEqual(waves.fileName, String(repeating: "🌊", count: 125) + ".mp4")
+    }
+
+    func testWindowsPathsStayWithinTheClassicLimit() throws {
+        let name = try XCTUnwrap(PlatformDownloadName(String(repeating: "a", count: 240) + ".pdf", fallbackExtension: nil, windows: true))
+        var attempts: [String] = []
+        let folder = "C:/Users/me/Downloads"
+        let path = try XCTUnwrap(name.copy(in: folder) {
+            attempts.append($0)
+            if attempts.count == 1 { throw CocoaError(.fileWriteFileExists) }
+        })
+        XCTAssertEqual(attempts.map(\.utf16.count), [259, 259])
+        XCTAssertTrue(path.hasSuffix("a (1).pdf"))
+        let deep = "C:/" + String(repeating: "d", count: 250)
+        XCTAssertEqual(name.copy(in: deep) { _ in }, deep + "/" + name.fileName)
     }
 
     func testOtherCopyErrorsStopImmediately() throws {
@@ -83,5 +105,26 @@ final class PlatformDownloadNameTests: XCTestCase {
             throw CocoaError(.fileWriteNoPermission)
         })
         XCTAssertEqual(attempts, 1)
+    }
+
+    func testReplacesBidiControlsAndPreservesRtlAndJoiners() {
+        let bidiScalars: [Unicode.Scalar] = [
+            "\u{061C}", "\u{200E}", "\u{200F}",
+            "\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}",
+            "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
+        ]
+        for windows in [false, true] {
+            XCTAssertEqual(PlatformDownloadName("photo_\u{202E}gnp.js", fallbackExtension: nil, windows: windows)?.fileName, "photo__gnp.js")
+            for scalar in bidiScalars {
+                let raw = "file_\(scalar)gnp.js"
+                XCTAssertEqual(PlatformDownloadName(raw, fallbackExtension: nil, windows: windows)?.fileName, "file__gnp.js")
+            }
+            for unchanged in ["تقرير.pdf", "מסמך.pdf", "می\u{200C}خواهم.txt", "👨‍👩‍👧‍👦.png"] {
+                XCTAssertEqual(PlatformDownloadName(unchanged, fallbackExtension: nil, windows: windows)?.fileName, unchanged)
+            }
+            XCTAssertNil(PlatformDownloadName("photo", fallbackExtension: "\u{202E}gnp", windows: windows))
+        }
+        XCTAssertEqual(PlatformDownloadName.windowsComponent("photo_\u{202E}gnp.js"), "photo__gnp.js")
+        XCTAssertEqual(PlatformDownloadName.windowsComponent("CON\u{202E}.txt"), "CON_.txt")
     }
 }

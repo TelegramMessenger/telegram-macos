@@ -68,16 +68,16 @@ let package = Package(
     dependencies: [.package(name: "Loom", path: "../Loom")],
     targets: simulations + [
         .target(name: "SceneEffects", dependencies: models, path: "Sources", exclude: excluded + [
-            "BundledScene.swift", "Confetti.swift", "CustomReactionEffect.swift", "EmojiAnimationEffect.swift",
+            "Confetti.swift", "CustomReactionEffect.swift", "EmojiAnimationEffect.swift",
             "PremiumDecorationViews.swift", "PremiumStarSceneView.swift", "RadialDustExports.swift", "SceneEffectsHooks.swift",
             "DustLayer/DustLayer.swift", "DustLayer/ThemeDissolve.swift", "DustLayer/DustEffectShaders.metal",
             "DustLayer/ThemeDissolveShaders.metal", "DustLayer/loki.metal",
-            "InteractiveDiamond/DiamondGeometry.swift", "InteractiveDiamond/DiamondRenderer.swift",
+            "InteractiveDiamond/DiamondRenderer.swift",
             "InteractiveDiamond/GramDiamond.metal", "InteractiveDiamond/InteractiveDiamondHostedLayer.swift",
             "InteractiveDiamond/InteractiveDiamondLayer.swift", "InteractiveDiamond/InteractiveDiamondView.swift",
         ]),
         .testTarget(name: "SceneEffectsTests", dependencies: tests, path: "Tests/SceneEffectsTests", exclude: [
-            "Fixtures", "CustomReactionEffectTests.swift", "DustEffectsTests.swift", "SceneEffectsShaderLibraryTests.swift",
+            "Fixtures", "BundledSceneLoadingTests.swift", "CustomReactionEffectTests.swift", "DustEffectsTests.swift", "SceneEffectsShaderLibraryTests.swift",
             "ThemeDissolveCoverTests.swift", "ThemeDissolveTests.swift",
         ]),
     ]

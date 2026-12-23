@@ -4,7 +4,7 @@ import AppKit
 @_exported import PlatformLoom
 @_exported import PlatformMac
 @_exported import PlatformServices
-import Strings
+import ColorPalette; import Strings
 import SwiftSignalKit
 
 extension LoomView: @retroactive MacWidgetSurface {}
@@ -63,6 +63,11 @@ public extension View {
     var _window: Window? { super.window as? Window }
 }
 public extension LoomHost {
+    func clipToBounds() {
+        appKitView?.wantsLayer = true
+        appKitView?.layer?.masksToBounds = true
+    }
+
     func observeFrame(_ changed: @escaping () -> Void) -> () -> Void {
         let observer = NotificationCenter.default.addObserver(forName: View.frameDidChangeNotification, object: self, queue: nil) { _ in changed() }
         return { NotificationCenter.default.removeObserver(observer) }
@@ -78,7 +83,77 @@ public extension LoomView {
 public extension LoomSections {
     func handleScrollEvent(_ event: PlatformInputEvent) -> Bool { (event as? NSEvent).map { handleScrollEvent($0) } == true }
 }
-public protocol LoomPageFocusing: AnyObject { func firstResponder() -> NSResponder? }
+public protocol HostedPage: AnyObject {
+    var pageHost: LoomHost { get }
+}
+
+public protocol PageStripSource: AnyObject {
+    func pageIdentifier(for object: Any) -> String
+    func pageFrame(for object: Any) -> CGRect
+    func makePage(for identifier: String) -> HostedPage
+    func prepare(_ page: HostedPage, for object: Any)
+    func pageTransitionBegan()
+    func pageSelectionChanged(to index: Int)
+    func pageTransitionEnded()
+}
+
+public final class HostedPageStrip: NSPageController, NSPageControllerDelegate {
+    private weak var source: PageStripSource?
+    private let cache = NSCache<NSString, NSViewController>()
+    private let pages = NSMapTable<NSViewController, AnyObject>.weakToStrongObjects()
+    public var selectedPage: HostedPage? { pages.object(forKey: selectedViewController) as? HostedPage }
+
+    public func install(in slot: LoomLayerSlot, source: PageStripSource, cacheLimit: Int) {
+        self.source = source
+        view = slot.view
+        cache.countLimit = cacheLimit
+        transitionStyle = .horizontalStrip
+        delegate = self
+    }
+
+    public func invalidatePage(_ identifier: String) { cache.removeObject(forKey: identifier as NSString) }
+
+    public func animateSelection(to index: Int) {
+        NSAnimationContext.runAnimationGroup({ _ in self.animator().selectedIndex = index }) { [weak self] in
+            self?.source?.pageTransitionEnded()
+        }
+    }
+
+    public func pageController(_ sender: NSPageController, identifierFor object: Any) -> String {
+        source?.pageIdentifier(for: object) ?? ""
+    }
+
+    public func pageController(_ sender: NSPageController, viewControllerForIdentifier identifier: String) -> NSViewController {
+        if let page = cache.object(forKey: identifier as NSString) { return page }
+        let page = NSViewController()
+        guard let content = source?.makePage(for: identifier), let host = content.pageHost.appKitView else { return page }
+        page.view = host
+        pages.setObject(content, forKey: page)
+        cache.setObject(page, forKey: identifier as NSString)
+        return page
+    }
+
+    public func pageController(_ sender: NSPageController, prepare page: NSViewController, with object: Any?) {
+        guard let object, let content = pages.object(forKey: page) as? HostedPage else { return }
+        source?.prepare(content, for: object)
+    }
+
+    public func pageController(_ sender: NSPageController, frameFor object: Any?) -> CGRect {
+        object.flatMap { source?.pageFrame(for: $0) } ?? view.bounds
+    }
+
+    public func pageControllerWillStartLiveTransition(_ sender: NSPageController) { source?.pageTransitionBegan() }
+    public func pageController(_ sender: NSPageController, didTransitionTo object: Any) {
+        if arrangedObjects.indices.contains(selectedIndex) { source?.pageSelectionChanged(to: selectedIndex) }
+    }
+    public func pageControllerDidEndLiveTransition(_ sender: NSPageController) { source?.pageTransitionEnded() }
+
+    #if !APP_STORE
+    @objc(_updateTemplateImageCache) func skipTemplateImageCache() {}
+    #endif
+}
+
+public protocol LoomPageFocusing: AnyObject { func firstResponder() -> LoomFocusTarget? }
 public extension LoomController {
     subscript<Key: LoomControllerAttachmentKey>(attachment key: Key.Type) -> Key.Value? {
         get {
@@ -110,11 +185,50 @@ public extension LoomController {
     var atomicSize: Atomic<NSSize> { signals.atomicSize }
 }
 
+public extension LoomScreenHost {
+    func focusHostedInput() {
+        guard let window = view.window else { return }
+        let inner = (self as? LoomNavigationHost)?.controller ?? self
+        guard let target = inner.firstResponder() ?? firstResponder(), window.focusTarget !== target else { return }
+        window.makeFirstResponder(target)
+    }
+}
+
 public extension LoomNavigationHost {
     var controllerChanges: Signal<Void, NoError> { signals.changes.signal() }
 }
 
 public extension Window {
+    static func makeDocumentWindow(name: String, title: String, size: CGSize, minimum: CGSize) -> Window {
+        let window = Window(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        window.name = name
+        window.title = title
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isReleasedWhenClosed = false
+        window.minSize = minimum
+        return window
+    }
+
+    func markDocumentEdited(_ edited: Bool) { isDocumentEdited = edited }
+
+    func presentDocument(_ content: LoomScreenHost, installHandlers: () -> Void) {
+        content._frameRect = contentView?.bounds ?? .zero
+        contentView = content.view
+        initSaver()
+        installHandlers()
+        content.viewWillAppear(false)
+        content.viewDidAppear(false)
+        center()
+        makeKeyAndOrderFront(nil)
+    }
+
+    func detachDocument(_ content: LoomScreenHost) {
+        content.viewWillDisappear(false)
+        content.viewDidDisappear(false)
+        contentView = nil
+    }
+
     func performDrag(_ event: PlatformInputEvent) { (event as? NSEvent).map(performDrag(with:)) }
 
     static func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool {
@@ -146,7 +260,7 @@ public extension Window {
         }
         bridge.setResponder = { w, o, priority, f in if let w = w as? Window, let o = o as? NSObject { w.set(responder: f, with: o, priority: priority) } }
         bridge.applyResponderIfNeeded = { ($0 as? Window)?.applyResponderIfNeeded() }
-        LoomView.windowBridge = bridge
+        LoomView.windowBridge = bridge; CGContext.applyContentFilter = { ContentFilter.current.apply(toNative: $0) }
         ContainerLayout.onInstallTokens = { Window.applyLayoutTokens($0) }
         NavigationBarStyle.blurEnabled = { Platform.current.glass.blurEnabled }
         NavigationBarStyle.loadBundled = {

@@ -69,6 +69,7 @@ public struct WindowsFileDialogRequest: Equatable {
     }
 
     public init(save request: PlatformSavePanelRequest, host: PlatformPanelHost) {
+        let request = request.withoutBidiControls
         let extensions = Self.sanitizedExtensions(request.allowedFileExtensions)
         let filters = extensions.isEmpty ? [] : [Self.extensionFilter(extensions)]
         var options: WindowsFileDialogOptions = [.forceFileSystem, .noChangeDir, .overwritePrompt, .pathMustExist]
@@ -163,6 +164,7 @@ public struct WindowsFileDialogRequest: Equatable {
         for item in raw {
             let trimmed = String(item.drop(while: { $0 == "." }))
             guard !trimmed.isEmpty,
+                  !trimmed.unicodeScalars.contains(where: PlatformDownloadName.isBidiControl),
                   trimmed.utf8.allSatisfy({ byte in
                       byte >= 33 && byte != 127 && !Self.illegalExtensionBytes.contains(byte)
                   }) else { continue }

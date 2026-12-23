@@ -53,7 +53,7 @@ enum ChatInputDictationText {
     static func enhanceableText(_ segment: String) -> String? {
         let trimmed = segment.trimmingCharacters(in: .whitespacesAndNewlines)
         let words = trimmed.split(whereSeparator: { $0.isWhitespace }).count
-        guard words >= 2, trimmed.utf16.count <= 4096 else { return nil }
+        guard words >= 2 || trimmed.range(of: unspaced + ".*" + unspaced, options: .regularExpression) != nil, trimmed.utf16.count <= 4096 else { return nil }
         return trimmed
     }
 
@@ -78,15 +78,16 @@ enum ChatInputDictationText {
         "ca": "es", "nb": "no", "yue": "cn", "wuu": "cn", "fa": "ir", "kk": "kz", "et": "ee"
     ]
     private static let languageAliases: [String: String] = ["no": "nb", "tl": "fil", "iw": "he"]
+    private static let unspaced = "[\\u3001-\\u3029\\u3040-\\u30FF\\u31F0-\\u31FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\uFF01-\\uFF0F\\uFF1A-\\uFF20\\uFF5B-\\uFF9F\\U00020000-\\U0003FFFF]"
 
     static func insertion(prefix: String, transcript: String, suffix: String) -> String {
-        let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "(?<=\(unspaced)) +(?=\(unspaced))", with: "", options: .regularExpression)
         guard !trimmed.isEmpty else { return "" }
         var result = trimmed
-        if let last = prefix.last, !last.isWhitespace, !opening.contains(last), let first = trimmed.first, !closing.contains(first) {
+        if let last = prefix.last, !last.isWhitespace, !opening.contains(last), let first = trimmed.first, !closing.contains(first), "\(last) \(first)".range(of: unspaced + " " + unspaced, options: .regularExpression) == nil {
             result = " " + result
         }
-        if let first = suffix.first, !first.isWhitespace, !closing.contains(first) { result += " " }
+        if let first = suffix.first, !first.isWhitespace, !closing.contains(first), let last = trimmed.last, "\(last) \(first)".range(of: unspaced + " " + unspaced, options: .regularExpression) == nil { result += " " }
         return result
     }
 

@@ -13,6 +13,15 @@ public struct HTMLContentSafeArea: Equatable {
 }
 
 public enum HTMLBubbleLayoutPolicy {
+    package static func deliverLatest<Owner: AnyObject, Value>(_ key: KeyPath<Owner, Value>, of owner: Owner,
+                                                              apply: @escaping (Owner, Value) -> Void) {
+        let update = { [weak owner] in
+            guard let owner else { return }
+            apply(owner, owner[keyPath: key])
+        }
+        if Thread.isMainThread { update() } else { DispatchQueue.main.async(execute: update) }
+    }
+
     public static let documentMinimumHeight: Double = 60
     public static let webKitFallbackHeight: Double = 320
     public static let heightChangeEpsilon: Double = 0.5
@@ -34,12 +43,12 @@ public enum HTMLBubbleLayoutPolicy {
         return "\(widthPrefix(width))\(theme)"
     }
 
-    public static func matchingKey(liveKey: String?, availableKeys: [String], width: Double) -> String? {
+    @inlinable public static func matchingLayout<Layout>(liveKey: String?, layouts: [String: Layout], width: Double) -> Layout? {
         let prefix = widthPrefix(width)
-        if let liveKey, liveKey.hasPrefix(prefix), availableKeys.contains(liveKey) {
-            return liveKey
+        if let liveKey, liveKey.hasPrefix(prefix), let layout = layouts[liveKey] {
+            return layout
         }
-        return availableKeys.first { $0.hasPrefix(prefix) }
+        return layouts.first { $0.key.hasPrefix(prefix) }?.value
     }
 
     public static func heightChanged(from previous: Double, to current: Double) -> Bool {

@@ -1,0 +1,19 @@
+state coverage = nil
+
+func outside(run, position) = position < run.start || position > run.end
+
+func stableFrom(run, position) = position > run.end ? run.end + 1 : position >= run.start ? run.start : 0
+func stableTo(run, position, size) = position < run.start ? run.start - 1 : position <= run.end ? run.end : size
+
+on cover(runs, anchor, head, size) {
+    let caret = anchor == head
+    coverage = [
+        "caret": caret,
+        "hidden": map(runs, run => !caret || outside(run, head)),
+        "lower": reduce(runs, 0, (edge, run) => max(edge, stableFrom(run, head))),
+        "upper": reduce(runs, size, (edge, run) => min(edge, stableTo(run, head, size))),
+        "inset": 1
+    ]
+}
+
+Spacer().hidden()

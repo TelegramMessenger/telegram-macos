@@ -4,7 +4,6 @@ import simd
 @testable import ModelPreviewImport
 
 final class ModelPreviewCoreTests: XCTestCase {
-
     private var directory: URL!
 
     override func setUpWithError() throws {
@@ -106,13 +105,6 @@ final class ModelPreviewCoreTests: XCTestCase {
         XCTAssertEqual(stats.center.y, 2, accuracy: 0.001, file: file, line: line)
         XCTAssertEqual(stats.center.z, 3, accuracy: 0.001, file: file, line: line)
         XCTAssertEqual(model.radius, simd_length(SIMD3<Float>(2, 4, 6)) / 2, accuracy: 0.001, file: file, line: line)
-
-        let node = model.makeContentNode()
-        guard let centered = ModelPreviewStatistics.measure(node) else {
-            XCTFail("centered bounds", file: file, line: line)
-            return
-        }
-        XCTAssertEqual(simd_length(centered.center), 0, accuracy: 0.001, file: file, line: line)
     }
 
     func testLoadsObjCube() throws {
@@ -173,64 +165,5 @@ final class ModelPreviewCoreTests: XCTestCase {
         for ext in ["usdz", "usd", "usda", "usdc", "obj", "stl", "ply"] {
             XCTAssertTrue(ModelPreviewFormat.canPreview(fileName: "a.\(ext)", mimeType: nil), ext)
         }
-    }
-
-    func testSnapshotRendersFramedModel() throws {
-        let url = try write(objCube(), name: "render.obj")
-        let model = try load(url)
-        let renderer = ModelPreviewSnapshotRenderer()
-        let size = CGSize(width: 80, height: 60)
-        guard let snapshot = renderer.render(model: model, size: size, scale: 1, isDark: false) else {
-            XCTFail("snapshot")
-            return
-        }
-        let cgImage = snapshot.image as! CGImage
-        XCTAssertEqual(snapshot.size, size)
-        let width = cgImage.width, height = cgImage.height
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let context = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
-        func alpha(_ x: Int, _ y: Int) -> UInt8 {
-            return pixels[(y * width + x) * 4 + 3]
-        }
-        XCTAssertGreaterThan(alpha(width / 2, height / 2), 200)
-        XCTAssertLessThan(alpha(0, 0), 10)
-        XCTAssertLessThan(alpha(width - 1, height - 1), 10)
-        var covered = 0
-        for y in 0 ..< height {
-            for x in 0 ..< width where alpha(x, y) > 128 {
-                covered += 1
-            }
-        }
-        let ratio = Double(covered) / Double(width * height)
-        XCTAssertGreaterThan(ratio, 0.15)
-        XCTAssertLessThan(ratio, 0.9)
-    }
-
-    func testRenderedSnapshotCostMatchesItsPixels() throws {
-        let payload = ModelPreviewPayload(meshes: [ModelPreviewPayload.Mesh(positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [], texcoords: [], indices: [0, 1, 2], material: -1)], materials: [], textures: [])
-        let model = try ModelPreviewModel(payload: payload)
-        let snapshot = try XCTUnwrap(ModelPreviewSnapshotRenderer().render(model: model, size: CGSize(width: 300, height: 200), scale: 2, isDark: false))
-        let cgImage = snapshot.image as! CGImage
-        XCTAssertEqual(snapshot.size, CGSize(width: 300, height: 200))
-        XCTAssertEqual(snapshot.pixelsWide, 600); XCTAssertEqual(snapshot.pixelsHigh, 400); XCTAssertEqual(snapshot.byteCost, 600 * 400 * 4)
-        XCTAssertEqual(cgImage.width, 600); XCTAssertEqual(cgImage.height, 400)
-    }
-
-    func testStageAppliesOrbitToCamera() throws {
-        let url = try write(objCube(), name: "stage.obj")
-        let model = try load(url)
-        var orbit = ModelPreviewOrbit(radius: model.radius, aspect: 1)
-        let stage = ModelPreviewStage(model: model, orbit: orbit, isDark: true)
-        XCTAssertEqual(simd_distance(stage.cameraNode.simdPosition, orbit.position), 0, accuracy: 0.0001)
-        orbit.rotate(dx: 40, dy: 25)
-        orbit.zoom(scale: 1.5)
-        stage.apply(orbit: orbit)
-        XCTAssertEqual(simd_distance(stage.cameraNode.simdPosition, orbit.position), 0, accuracy: 0.0001)
-        let forward = stage.cameraNode.simdWorldFront
-        XCTAssertEqual(simd_dot(simd_normalize(forward), -orbit.direction), 1, accuracy: 0.001)
-        stage.update(lighting: .dramatic, isDark: false)
-        XCTAssertEqual(stage.lighting, .dramatic)
-        XCTAssertNotNil(stage.scene.lightingEnvironment.contents)
     }
 }

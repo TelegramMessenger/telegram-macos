@@ -91,7 +91,9 @@ enum ClientProxyChange {
             settings.servers.removeAll { $0 == server }
             if settings.activeServer == server { (settings.activeServer, settings.enabled) = (nil, false) }
         case let .save(server, saved):
-            if let index = saved.flatMap(settings.servers.firstIndex(of:)) { settings.servers[index] = server } else if !settings.servers.contains(server) { settings.servers.append(server) }
+            var seen = Set<ProxyServerSettings>()
+            settings.servers = settings.servers.map { $0 == saved ? server : $0 }.filter { seen.insert($0).inserted }
+            if !seen.contains(server) { settings.servers.append(server) }
             if saved == nil { (settings.activeServer, settings.enabled) = (server, true) } else if settings.activeServer == saved { settings.activeServer = server }
         }
     }

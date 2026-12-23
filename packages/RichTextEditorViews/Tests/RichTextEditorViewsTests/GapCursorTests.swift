@@ -1,18 +1,14 @@
 import XCTest
-import AppKit
+import Foundation
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
 final class GapCursorTests: AppKitTestCase {
     private func canvas() -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setModelBlocks([
-            .core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Above")]))),
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x",
-                              caption: [TextRun(text: "Cap")])),
-        ], width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 300); v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([
+            .core(para("a", "Above")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")]))
+        ], width: 300, height: 300)
         return v
     }
 
@@ -66,10 +62,10 @@ final class GapCursorTests: AppKitTestCase {
             XCTAssertEqual(runs.first?.attributes.emoji?.id, "123")
             XCTAssertEqual(runs.first?.attributes.emoji?.altText, "👋")
         }
-        XCTAssertEqual(view.view.selectedRange(), NSMakeRange(paragraph.textStart + 1, 0))
+        XCTAssertEqual(view.view.selectedRange(), NSRange(location: paragraph.textStart + 1, length: 0))
         manager.undo()
         XCTAssertEqual(view.currentModelBlocks(), original)
-        XCTAssertEqual(view.view.selectedRange(), NSMakeRange(position, 0))
+        XCTAssertEqual(view.view.selectedRange(), NSRange(location: position, length: 0))
     }
 
     func test_gapPositionIsImageNodeStart_andHasNoTextBox() {
@@ -115,13 +111,9 @@ final class GapCursorTests: AppKitTestCase {
     }
 
     func test_leftFromGapBeforeFirstImage_returnsDocStart() {
-        let v = DocumentCanvasSession()
-        v.setModelBlocks([
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x",
-                              caption: [TextRun(text: "Cap")])),
-            .core(.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "After")]))),
-        ], width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 300); v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([
+            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")])), .core(para("p", "After"))
+        ], width: 300, height: 300)
         let prev = v.prevTextPosition(before: v.boxes[0].nodeStart)
         XCTAssertEqual(prev, 0)
     }
