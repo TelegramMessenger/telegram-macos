@@ -2,21 +2,6 @@
 #include <CoreServices/CoreServices.h>
 #include <sqlite3.h>
 
-bool document_digest_data(CC_SHA256_CTX *digest, CFDataRef data) {
-    CFIndex length = CFDataGetLength(data);
-    if (length < 0 || (uint64_t)length > UINT32_MAX) {
-        return false;
-    }
-    if (length > 0) {
-        const uint8_t *bytes = CFDataGetBytePtr(data);
-        if (bytes == NULL) {
-            return false;
-        }
-        CC_SHA256_Update(digest, bytes, (CC_LONG)length);
-    }
-    return true;
-}
-
 int32_t document_pixel_buffer_byte(CVPixelBufferRef buffer, size_t row, size_t column) {
     if (CVPixelBufferIsPlanar(buffer) || CVPixelBufferLockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) {
         return -1;
