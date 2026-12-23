@@ -38,33 +38,24 @@ public enum PlatformPNG {
         return Data(file)
     }
 
-    private static let crcTable: [UInt32] = (0 ..< 256).map { index in
+    fileprivate static let crcTable: [UInt32] = (0 ..< 256).map { index in
         (0 ..< 8).reduce(UInt32(index)) { value, _ in value & 1 == 1 ? 0xEDB8_8320 ^ (value >> 1) : value >> 1 }
-    }
-
-    fileprivate static func crc(_ bytes: [UInt8]) -> UInt32 {
-        ~bytes.reduce(UInt32.max) { crcTable[Int(($0 ^ UInt32($1)) & 0xFF)] ^ ($0 >> 8) }
     }
 
     private static func zlib(_ raw: [UInt8]) -> [UInt8] {
         var output: [UInt8] = [0x78, 0x01]
         output.reserveCapacity(raw.count + raw.count / 65535 * 5 + 16)
-        var start = 0
-        repeat {
+        for start in stride(from: 0, to: raw.count, by: 65535) {
             let end = min(raw.count, start + 65535), length = end - start
             output.append(end == raw.count ? 1 : 0)
             output += [UInt8(length & 0xFF), UInt8(length >> 8), UInt8(~length & 0xFF), UInt8((~length >> 8) & 0xFF)]
             output += raw[start ..< end]
-            start = end
-        } while start < raw.count
+        }
         var a: UInt32 = 1, b: UInt32 = 0
         for (index, byte) in raw.enumerated() {
             a += UInt32(byte)
             b += a
-            if index % 5552 == 5551 {
-                a %= 65521
-                b %= 65521
-            }
+            if index % 5552 == 5551 { (a, b) = (a % 65521, b % 65521) }
         }
         output.appendWord(((b % 65521) << 16) | (a % 65521))
         return output
@@ -80,6 +71,7 @@ private extension Array where Element == UInt8 {
         appendWord(UInt32(body.count))
         let tagged = Array(type.utf8) + body
         append(contentsOf: tagged)
-        appendWord(PlatformPNG.crc(tagged))
+        let crc = tagged.reduce(UInt32.max) { PlatformPNG.crcTable[Int(($0 ^ UInt32($1)) & 0xFF)] ^ ($0 >> 8) }
+        appendWord(~crc)
     }
 }

@@ -1,9 +1,10 @@
 import Foundation
-import PlatformLinux
+@testable import PlatformLinux
 import PlatformServices
 import XCTest
 
 final class DesktopNotificationCenterTests: XCTestCase {
+    private let files = FileManager.default
     private let daemon = FakeDaemon()
     private let delegate = Delegate()
     private var results: [String] = []
@@ -13,16 +14,29 @@ final class DesktopNotificationCenterTests: XCTestCase {
         return center
     }()
 
+    func testPicturesOfAnEarlierRunAreDeleted() throws {
+        let cache = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: cache) }
+        let folder = try XCTUnwrap(DesktopNotificationStore.startPictures(in: cache))
+        let stale = folder.deletingLastPathComponent().appendingPathComponent(String(Int32.max))
+        try files.createDirectory(at: stale, withIntermediateDirectories: false)
+        try Data([1]).write(to: stale.appendingPathComponent("avatar.png"))
+        XCTAssertEqual(DesktopNotificationStore.startPictures(in: cache), folder)
+        XCTAssertFalse(files.fileExists(atPath: stale.path))
+    }
+
     func testPostReplaceAndRemove() throws {
         let first = try postPicture("m1", title: "one")
+        _ = DesktopNotificationCenter(bus: FakeDaemon(), isolate: { $0() }, deliver: { $0() })
+        XCTAssertTrue(files.fileExists(atPath: first.path))
         let second = try postPicture("m1", title: "two")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertFalse(files.fileExists(atPath: first.path))
         post("m2")
         XCTAssertNil(daemon.calls.last?.hints["image-path"])
         XCTAssertEqual(daemon.shown, [1: "two", 2: "m2"])
         XCTAssertEqual(delivered(), ["m1/1", "m2/1"])
         center.removeDelivered(identifiers: ["m1", "missing"])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: second.path))
+        XCTAssertFalse(files.fileExists(atPath: second.path))
         XCTAssertEqual(daemon.shown, [2: "m2"])
         XCTAssertEqual(delivered(), ["m2/1"])
         XCTAssertEqual(delegate.log, ["delivered m1/1", "delivered m1/1", "delivered m2/1"])
@@ -69,7 +83,7 @@ final class DesktopNotificationCenterTests: XCTestCase {
         let file = try postPicture("m1")
         XCTAssertEqual(pending(), ["m1/1"])
         center.removePending(identifiers: ["m1"])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertFalse(files.fileExists(atPath: file.path))
         XCTAssertEqual(results, ["m1 cancelled"])
         center.removePending(identifiers: ["m1"])
         daemon.answer(0)
@@ -95,28 +109,30 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(delegate.log, ["delivered m1/1"])
     }
 
-    func testCancellingRejectedReplacementStillRemovesThePreviousAlert() {
-        post("m1", title: "original")
-        daemon.holdsReplies = true
-        daemon.rejects = true
-        post("m1", title: "replacement")
+    func testCancellingRejectedReplacementStillRemovesThePreviousAlert() throws {
+        let (original, refused) = try rejectedReplacement()
         center.removeDelivered(identifiers: ["m1"])
         center.removePending(identifiers: ["m1"])
         daemon.answer(0)
+        XCTAssertFalse(files.fileExists(atPath: original.path))
+        XCTAssertFalse(files.fileExists(atPath: refused.path))
         XCTAssertEqual(daemon.shown, [:])
         XCTAssertEqual(results, ["m1 ok", "m1 cancelled"])
         XCTAssertEqual(delivered() + pending(), [])
     }
 
-    func testCancellingOnlyTheRejectedReplacementKeepsTheOriginalAlert() {
-        post("m1", title: "original")
-        daemon.holdsReplies = true
-        daemon.rejects = true
-        post("m1", title: "replacement")
+    func testRejectedReplacementKeepsTheOriginalUnlessRemoved() throws {
+        let (original, refused) = try rejectedReplacement()
         center.removePending(identifiers: ["m1"])
         daemon.answer(0)
+        XCTAssertFalse(files.fileExists(atPath: refused.path))
+        let rejected = try postPicture("m1", title: "retry")
+        daemon.answer(1)
+        XCTAssertEqual(results, ["m1 ok", "m1 cancelled", "m1 rejected"])
         XCTAssertEqual(daemon.shown, [1: "original"])
         XCTAssertEqual(delivered(), ["m1/1"])
+        XCTAssertTrue(files.fileExists(atPath: original.path))
+        XCTAssertFalse(files.fileExists(atPath: rejected.path))
     }
 
     func testRemovalBeforeRejectionDoesNotCompleteTwice() {
@@ -148,7 +164,7 @@ final class DesktopNotificationCenterTests: XCTestCase {
         daemon.holdsReplies = false
         daemon.names = ["body"]
         daemon.restart()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertFalse(files.fileExists(atPath: file.path))
         XCTAssertEqual(daemon.calls.last?.body, "1 < 2")
         XCTAssertEqual(daemon.calls.last?.actions, [])
         XCTAssertEqual(daemon.shown, [1: "new"])
@@ -190,16 +206,6 @@ final class DesktopNotificationCenterTests: XCTestCase {
         post("m2", image: PlatformImage(width: 0, height: 1, storage: PlatformImage.empty.storage))
         XCTAssertNil(daemon.calls.last?.hints["image-path"])
         XCTAssertEqual(delivered(), ["m2/1"])
-    }
-
-    func testARejectedReplacementKeepsTheOriginalPicture() throws {
-        let original = try postPicture("m")
-        daemon.holdsReplies = true
-        daemon.rejects = true
-        let refused = try postPicture("m")
-        daemon.answer(0)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: refused.path))
     }
 
     func testARejectedPostLeavesNoRecord() {
@@ -262,7 +268,7 @@ final class DesktopNotificationCenterTests: XCTestCase {
     func testAnAlertClosedByTheUserLeavesNoRecord() throws {
         let file = try postPicture("m1")
         daemon.emit(.closed(1))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertFalse(files.fileExists(atPath: file.path))
         XCTAssertEqual(delivered(), [])
         XCTAssertEqual(delegate.log, ["delivered m1/1"])
     }
@@ -370,6 +376,13 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(daemon.shown.count, 20)
     }
 
+    private func rejectedReplacement() throws -> (URL, URL) {
+        let original = try postPicture("m1", title: "original")
+        daemon.holdsReplies = true
+        daemon.rejects = true
+        return (original, try postPicture("m1", title: "replacement"))
+    }
+
     private func postPicture(_ identifier: String, title: String? = nil) throws -> URL {
         let image = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([1, 2, 3, 255]))))
         post(identifier, title: title, image: image)
@@ -377,7 +390,7 @@ final class DesktopNotificationCenterTests: XCTestCase {
         guard case let .string(uri) = hint else { throw DesktopNotificationError.rejected }
         let file = try XCTUnwrap(URL(string: uri))
         XCTAssertTrue(file.isFileURL)
-        let folder = try FileManager.default.attributesOfItem(atPath: file.deletingLastPathComponent().path)
+        let folder = try files.attributesOfItem(atPath: file.deletingLastPathComponent().path)
         XCTAssertEqual((folder[.posixPermissions] as? NSNumber)?.intValue, 0o700)
         XCTAssertTrue(try Data(contentsOf: file).starts(with: [137, 80, 78, 71, 13, 10, 26, 10]))
         return file
@@ -389,15 +402,12 @@ final class DesktopNotificationCenterTests: XCTestCase {
         center.post(request) { [self] error in results.append("\(identifier) \(error.map { "\($0)" } ?? "ok")") }
     }
 
-    private func delivered() -> [String] {
-        var names: [String] = []
-        center.delivered { names = $0.map(label) }
-        return names
-    }
+    private func delivered() -> [String] { labels(center.delivered) }
+    private func pending() -> [String] { labels(center.pending) }
 
-    private func pending() -> [String] {
+    private func labels(_ read: (@escaping ([PlatformDeliveredNotification]) -> Void) -> Void) -> [String] {
         var names: [String] = []
-        center.pending { names = $0.map(label) }
+        read { names = $0.map(label) }
         return names
     }
 }

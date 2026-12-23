@@ -27,21 +27,34 @@ public struct DesktopNotificationStore {
         }
     }
 
+    private static let pictures = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first.flatMap(startPictures)
+
+    static func startPictures(in cache: URL) -> URL? {
+        let files = FileManager.default
+        let root = cache.appendingPathComponent("org.telegram.desktop-notifications", isDirectory: true)
+        let pid = String(ProcessInfo.processInfo.processIdentifier)
+        let folder = root.appendingPathComponent(pid, isDirectory: true)
+        do {
+            try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            guard try files.attributesOfItem(atPath: root.path)[.type] as? FileAttributeType == .typeDirectory else { return nil }
+            for name in try files.contentsOfDirectory(atPath: root.path) where Int32(name) != nil {
+                if name == pid || !files.fileExists(atPath: "/proc/\(name)") { try? files.removeItem(at: root.appendingPathComponent(name)) }
+            }
+            try files.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            return folder
+        } catch { return nil }
+    }
+
     private final class Picture {
         let file: URL
 
         init?(_ image: PlatformImage) {
-            guard let png = PlatformPNG.notification(image) else { return nil }
-            let files = FileManager.default
-            let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            guard (try? files.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])) != nil else { return nil }
-            let url = folder.appendingPathComponent("avatar.png")
-            do { try png.write(to: url, options: .atomic) }
-            catch { try? files.removeItem(at: folder); return nil }
-            file = url
+            guard let folder = pictures, let png = PlatformPNG.notification(image) else { return nil }
+            file = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension("png")
+            guard (try? png.write(to: file, options: .atomic)) != nil else { return nil }
         }
 
-        deinit { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        deinit { try? FileManager.default.removeItem(at: file) }
     }
 
     private struct Record {
@@ -70,14 +83,13 @@ public struct DesktopNotificationStore {
     private var closedEarly: Set<UInt32> = []
     private var lastTicket: UInt64 = 0
 
-    public init() {}
+    public init() { _ = Self.pictures }
 
-    public var pending: [PlatformDeliveredNotification] {
-        pendingRecords.values.sorted { $0.ticket < $1.ticket }.map(\.notification)
-    }
+    public var pending: [PlatformDeliveredNotification] { notifications(pendingRecords) }
+    public var delivered: [PlatformDeliveredNotification] { notifications(deliveredRecords) }
 
-    public var delivered: [PlatformDeliveredNotification] {
-        deliveredRecords.values.sorted { $0.ticket < $1.ticket }.map(\.notification)
+    private func notifications(_ records: [Key: Record]) -> [PlatformDeliveredNotification] {
+        records.values.sorted { $0.ticket < $1.ticket }.map(\.notification)
     }
 
     public mutating func post(_ request: PlatformNotificationRequest, call: DesktopNotificationCall) -> Update {
@@ -169,12 +181,9 @@ public struct DesktopNotificationStore {
 
     public mutating func invoked(id: UInt32, action: String) -> Update {
         switch DesktopNotificationAction(rawValue: action) {
-        case .open?:
-            return respond(id, .open, .opened)
-        case .dismiss?:
-            return respond(id, .dismiss, .dismissedWithButton)
-        case .reply?, nil:
-            return Update()
+        case .open?: return respond(id, .open, .opened)
+        case .dismiss?: return respond(id, .dismiss, .dismissedWithButton)
+        case .reply?, nil: return Update()
         }
     }
 

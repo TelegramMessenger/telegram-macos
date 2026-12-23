@@ -11,19 +11,15 @@ final class WindowsToastPictures {
 
     func save(_ image: PlatformImage, name: String) -> URL? {
         let file = folder.appendingPathComponent(name).appendingPathExtension("png")
-        guard WindowsToast.source(file) != nil, let picture = PlatformPNG.notification(image) else { return nil }
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try picture.write(to: file, options: .atomic)
-            return file
-        } catch {
-            return nil
-        }
+        guard WindowsToast.source(file) != nil, let picture = PlatformPNG.notification(image),
+              (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
+              (try? picture.write(to: file, options: .atomic)) != nil else { return nil }
+        return file
     }
 
     func remove(_ file: URL?) {
         if let file { try? FileManager.default.removeItem(at: file) }
     }
 
-    func removeAll() { try? FileManager.default.removeItem(at: folder) }
+    func removeAll() { remove(folder) }
 }

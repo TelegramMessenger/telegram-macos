@@ -2,11 +2,7 @@ import Foundation
 import PlatformServices
 
 public struct DesktopNotificationCapabilities: Equatable {
-    public let actions: Bool
-    public let body: Bool
-    public let bodyMarkup: Bool
-    public let inlineReply: Bool
-    public let sound: Bool
+    public let actions, body, bodyMarkup, inlineReply, sound: Bool
 
     public init(_ names: [String]) {
         actions = names.contains("actions")
