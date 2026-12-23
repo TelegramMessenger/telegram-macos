@@ -1,0 +1,97 @@
+import Foundation
+import PlatformServices
+
+public protocol WindowsDataProtection: AnyObject {
+    func protect(_ data: Data, entropy: Data) -> Data?
+    func unprotect(_ data: Data, entropy: Data) -> Data?
+}
+
+public final class WindowsSecrets: PlatformSecrets {
+    private struct Record: Codable {
+        let service: String
+        let account: String
+        let secret: Data
+    }
+
+    private static let fileExtension = "secret"
+
+    private let folder: URL
+    private let protection: WindowsDataProtection
+    private let lock = NSLock()
+
+    public init(folder: URL, protection: WindowsDataProtection) {
+        self.folder = folder
+        self.protection = protection
+    }
+
+    public func accounts(service: String) throws -> [String] {
+        try lock.withLock { try records().filter { $0.record.service == service }.map(\.record.account).sorted() }
+    }
+
+    public func read(service: String, account: String) throws -> Data? {
+        try lock.withLock {
+            guard let record = try find(service, account)?.record else { return nil }
+            guard let secret = protection.unprotect(record.secret, entropy: Self.entropy(service, account)) else { throw PlatformSecretsError.failed }
+            return secret
+        }
+    }
+
+    public func add(_ secret: Data, service: String, account: String) throws {
+        try lock.withLock {
+            guard try find(service, account) == nil else { throw PlatformSecretsError.duplicate }
+            let name = UUID().uuidString.lowercased()
+            try write(secret, service, account, to: folder.appendingPathComponent(name).appendingPathExtension(Self.fileExtension))
+        }
+    }
+
+    public func replace(_ secret: Data, service: String, account: String) throws -> Bool {
+        try lock.withLock {
+            guard let file = try find(service, account)?.file else { return false }
+            try write(secret, service, account, to: file)
+            return true
+        }
+    }
+
+    public func remove(service: String, account: String) throws {
+        try lock.withLock {
+            for found in try records() where found.record.service == service && found.record.account == account {
+                do { try FileManager.default.removeItem(at: found.file) } catch { throw PlatformSecretsError.failed }
+            }
+        }
+    }
+
+    private static func entropy(_ service: String, _ account: String) -> Data {
+        Data("\(service.utf8.count):\(service)\(account)".utf8)
+    }
+
+    private func find(_ service: String, _ account: String) throws -> (file: URL, record: Record)? {
+        try records().first { $0.record.service == service && $0.record.account == account }
+    }
+
+    private func records() throws -> [(file: URL, record: Record)] {
+        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+        do {
+            return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                .filter { $0.pathExtension == Self.fileExtension }
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+                .compactMap { file in
+                    let data = try Data(contentsOf: file)
+                    return (try? PropertyListDecoder().decode(Record.self, from: data)).map { (file, $0) }
+                }
+        } catch {
+            throw PlatformSecretsError.failed
+        }
+    }
+
+    private func write(_ secret: Data, _ service: String, _ account: String, to file: URL) throws {
+        guard let protected = protection.protect(secret, entropy: Self.entropy(service, account)) else { throw PlatformSecretsError.failed }
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try encoder.encode(Record(service: service, account: account, secret: protected)).write(to: file, options: .atomic)
+        } catch {
+            throw PlatformSecretsError.failed
+        }
+    }
+}

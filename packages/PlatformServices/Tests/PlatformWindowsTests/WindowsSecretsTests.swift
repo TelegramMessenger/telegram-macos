@@ -1,0 +1,99 @@
+import PlatformServices
+import PlatformWindows
+import XCTest
+
+final class WindowsSecretsTests: XCTestCase {
+    private final class FakeProtection: WindowsDataProtection {
+        var refuses = false
+
+        private func mix(_ data: Data, _ entropy: Data) -> Data {
+            let key = entropy.reduce(UInt8(91)) { $0 &* 31 &+ $1 }
+            return Data(data.map { $0 ^ key })
+        }
+
+        func protect(_ data: Data, entropy: Data) -> Data? {
+            refuses ? nil : mix(Data("sealed".utf8) + data, entropy)
+        }
+
+        func unprotect(_ data: Data, entropy: Data) -> Data? {
+            let opened = mix(data, entropy)
+            return opened.starts(with: Data("sealed".utf8)) ? Data(opened.dropFirst(6)) : nil
+        }
+    }
+
+    private let protection = FakeProtection()
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("WindowsSecretsTests-\(UUID().uuidString)")
+    private lazy var secrets = WindowsSecrets(folder: folder, protection: protection)
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: folder)
+        super.tearDown()
+    }
+
+    private func files() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+    }
+
+    private func assertThrows<T>(_ expected: PlatformSecretsError, _ body: @autoclosure () throws -> T, line: UInt = #line) {
+        XCTAssertThrowsError(try body(), line: line) { XCTAssertEqual($0 as? PlatformSecretsError, expected, line: line) }
+    }
+
+    func testASecretIsAddedReadReplacedAndRemoved() throws {
+        XCTAssertNil(try secrets.read(service: "s", account: "a"))
+        XCTAssertFalse(try secrets.replace(Data([9]), service: "s", account: "a"))
+        try secrets.add(Data([1]), service: "s", account: "a")
+        XCTAssertEqual(try WindowsSecrets(folder: folder, protection: protection).read(service: "s", account: "a"), Data([1]))
+        XCTAssertTrue(try secrets.replace(Data([2]), service: "s", account: "a"))
+        XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([2]))
+        XCTAssertEqual(try files().count, 1)
+        try secrets.remove(service: "s", account: "a")
+        XCTAssertNil(try secrets.read(service: "s", account: "a"))
+        XCTAssertEqual(try files(), [])
+    }
+
+    func testAnExistingSecretIsNeverOverwrittenByAdd() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        assertThrows(.duplicate, try secrets.add(Data([2]), service: "s", account: "a"))
+        XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
+    }
+
+    func testAccountsBelongToOneServiceAndMayBeLong() throws {
+        let long = String(repeating: "k/..\\:", count: 200)
+        try secrets.add(Data([1]), service: "s", account: long)
+        try secrets.add(Data([2]), service: "s", account: "a")
+        try secrets.add(Data([3]), service: "other", account: "a")
+        XCTAssertEqual(try secrets.accounts(service: "s"), ["a", long])
+        XCTAssertEqual(try secrets.read(service: "s", account: long), Data([1]))
+        XCTAssertEqual(try secrets.read(service: "other", account: "a"), Data([3]))
+    }
+
+    func testTheSecretIsNotStoredInTheClear() throws {
+        let secret = Data("correct horse battery staple".utf8)
+        try secrets.add(secret, service: "s", account: "a")
+        XCTAssertNil(try Data(contentsOf: XCTUnwrap(files().first)).range(of: secret))
+    }
+
+    func testASecretMovedToAnotherAccountDoesNotOpen() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        let file = try XCTUnwrap(files().first)
+        var record = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any])
+        record["account"] = "b"
+        try PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0).write(to: file)
+        assertThrows(.failed, try secrets.read(service: "s", account: "b"))
+    }
+
+    func testADamagedFileDoesNotHideTheOthers() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        try Data("broken".utf8).write(to: folder.appendingPathComponent("0.secret"))
+        XCTAssertEqual(try secrets.accounts(service: "s"), ["a"])
+    }
+
+    func testARefusedProtectionKeepsTheOldSecret() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        protection.refuses = true
+        assertThrows(.failed, try secrets.replace(Data([2]), service: "s", account: "a"))
+        assertThrows(.failed, try secrets.add(Data([2]), service: "s", account: "b"))
+        XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
+        XCTAssertEqual(try secrets.accounts(service: "s"), ["a"])
+    }
+}

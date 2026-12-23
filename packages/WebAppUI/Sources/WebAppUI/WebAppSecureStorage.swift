@@ -1,6 +1,6 @@
 import Foundation
 import TelegramContext
-import Security
+import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 
@@ -30,19 +30,10 @@ public final class WebAppSecureStorage {
         WebAppSecureStorageKey.prefix(uuid: uuid, botId: UInt64(bitPattern: botId.toInt64()))
     }
 
-    private static func makeQuery(uuid: String, botId: EnginePeer.Id, key: String) -> [String: Any] {
-        WebAppKeychain.query(service: WebAppSecureStorageTransfer.service, account: keyPrefix(uuid: uuid, botId: botId) + key)
-    }
+    private static var secrets: PlatformSecrets { Platform.current.secrets }
 
     private static func allAccounts() -> [String] {
-        let (status, result) = WebAppKeychain.live.copy([
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: WebAppSecureStorageTransfer.service,
-            kSecMatchLimit as String: kSecMatchLimitAll,
-            kSecReturnAttributes as String: true
-        ])
-        guard status == errSecSuccess, let items = result as? [[String: Any]] else { return [] }
-        return items.compactMap { $0[kSecAttrAccount as String] as? String }
+        (try? secrets.accounts(service: WebAppSecureStorageTransfer.service)) ?? []
     }
 
     private static func countKeys(uuid: String, botId: EnginePeer.Id) -> Int {
@@ -63,29 +54,29 @@ public final class WebAppSecureStorage {
         |> castError(WebAppSecureStorage.Error.self)
         |> deliverOn(queue)
         |> mapToSignal { uuid, accountPeer in
-            WebAppKeychain.lock.lock()
-            defer { WebAppKeychain.lock.unlock() }
-            var query = makeQuery(uuid: uuid, botId: botId, key: key)
+            WebAppSecureStorageTransfer.lock.lock()
+            defer { WebAppSecureStorageTransfer.lock.unlock() }
+            let account = keyPrefix(uuid: uuid, botId: botId) + key
             guard let value else {
-                let status = SecItemDelete(query as CFDictionary)
-                return status == errSecSuccess || status == errSecItemNotFound ? .complete() : .fail(.unknown)
+                do {
+                    try secrets.remove(service: WebAppSecureStorageTransfer.service, account: account)
+                    return .complete()
+                } catch {
+                    return .fail(.unknown)
+                }
             }
             let storageValue = StorageValue(
-                timestamp: Int32(CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970),
+                timestamp: Int32(Date().timeIntervalSince1970),
                 accountName: accountPeer?._asPeer().displayTitle ?? "",
                 value: value
             )
             guard let storageValueData = try? JSONEncoder().encode(storageValue) else { return .fail(.unknown) }
-            query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-            switch SecItemCopyMatching(query as CFDictionary, nil) {
-            case errSecSuccess:
-                let updateStatus = SecItemUpdate(query as CFDictionary, [kSecValueData as String: storageValueData] as CFDictionary)
-                return updateStatus == errSecSuccess ? .complete() : .fail(.unknown)
-            case errSecItemNotFound:
+            do {
+                if try secrets.replace(storageValueData, service: WebAppSecureStorageTransfer.service, account: account) { return .complete() }
                 guard countKeys(uuid: uuid, botId: botId) < maxKeyCount else { return .fail(.quotaExceeded) }
-                query[kSecValueData as String] = storageValueData
-                return SecItemAdd(query as CFDictionary, nil) == errSecSuccess ? .complete() : .fail(.unknown)
-            default:
+                try secrets.add(storageValueData, service: WebAppSecureStorageTransfer.service, account: account)
+                return .complete()
+            } catch {
                 return .fail(.unknown)
             }
         }
@@ -96,20 +87,16 @@ public final class WebAppSecureStorage {
         |> castError(WebAppSecureStorage.Error.self)
         |> deliverOn(queue)
         |> mapToSignal { uuid in
-            var query = makeQuery(uuid: uuid, botId: botId, key: key)
-            query[kSecReturnData as String] = true
-            query[kSecMatchLimit as String] = kSecMatchLimitOne
-            var result: CFTypeRef?
-            let status = SecItemCopyMatching(query as CFDictionary, &result)
-            if status == errSecSuccess, let data = result as? Data, let decoded = try? JSONDecoder().decode(StorageValue.self, from: data) {
-                return .single(decoded.value)
+            do {
+                guard let data = try secrets.read(service: WebAppSecureStorageTransfer.service, account: keyPrefix(uuid: uuid, botId: botId) + key) else {
+                    return findRestorableKeys(context: context, botId: botId, key: key)
+                    |> castError(WebAppSecureStorage.Error.self)
+                    |> mapToSignal { $0.isEmpty ? .single(nil) : .fail(.canRestore) }
+                }
+                return .single(try JSONDecoder().decode(StorageValue.self, from: data).value)
+            } catch {
+                return .fail(.unknown)
             }
-            if status == errSecItemNotFound {
-                return findRestorableKeys(context: context, botId: botId, key: key)
-                |> castError(WebAppSecureStorage.Error.self)
-                |> mapToSignal { $0.isEmpty ? .single(nil) : .fail(.canRestore) }
-            }
-            return .fail(.unknown)
         }
     }
 
@@ -162,7 +149,7 @@ public final class WebAppSecureStorage {
         return allAccounts().compactMap { account in
             guard let parsed = WebAppSecureStorageKey.parse(account: account, botId: botBits),
                   parsed.key == key,
-                  let data = try? WebAppKeychain.live.read(service: WebAppSecureStorageTransfer.service, account: account),
+                  let data = try? secrets.read(service: WebAppSecureStorageTransfer.service, account: account),
                   let value = try? JSONDecoder().decode(StorageValue.self, from: data) else { return nil }
             return ExistingKey(uuid: parsed.uuid, accountName: value.accountName, timestamp: value.timestamp)
         }
@@ -176,15 +163,14 @@ public final class WebAppSecureStorage {
     }
 
     public static func clearStorage(uuid: String, botId: EnginePeer.Id) -> Signal<Never, WebAppSecureStorage.Error> {
-        WebAppKeychain.lock.lock()
-        defer { WebAppKeychain.lock.unlock() }
+        WebAppSecureStorageTransfer.lock.lock()
+        defer { WebAppSecureStorageTransfer.lock.unlock() }
         do {
-            let keychain = WebAppKeychain.live
             let prefix = keyPrefix(uuid: uuid, botId: botId)
-            for account in try keychain.accounts(service: WebAppSecureStorageTransfer.service) where account.hasPrefix(prefix) {
-                try keychain.remove(service: WebAppSecureStorageTransfer.service, account: account)
+            for account in try secrets.accounts(service: WebAppSecureStorageTransfer.service) where account.hasPrefix(prefix) {
+                try secrets.remove(service: WebAppSecureStorageTransfer.service, account: account)
             }
-            try keychain.remove(service: WebAppSecureStorageTransfer.journalService, account: prefix)
+            try secrets.remove(service: WebAppSecureStorageTransfer.journalService, account: prefix)
             return .complete()
         } catch {
             return .fail(.unknown)
