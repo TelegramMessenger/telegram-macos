@@ -22,7 +22,6 @@ let package = Package(
     targets: [
         .target(name: "LoomPlugins", dependencies: [
             .product(name: "ContentDigest", package: "BoundedInflate"),
-            .product(name: "IsolatedXPC", package: "PlatformMac"),
             .product(name: "PlatformMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomCore", package: "Loom"),

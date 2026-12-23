@@ -185,7 +185,6 @@
   "LoomCMSHelperServer -> IsolatedXPC": "The helper runs in the shared XPC helper adapter instead of its own listener",
   "LoomCMSHelperServer -> LoomCMSVerifierServer": "The sandboxed helper decodes developer signatures; the app links only LoomAssetHelper",
   "LoomPlugins -> LoomAssetHelper": "Sends a developer signature to the isolated verifier and checks the signer record itself",
-  "LoomPlugins -> IsolatedXPC": "Pins the verifier's code signature on its connection",
   "LoomCompilerXPC -> IsolatedXPC": "Dictator starts the compiler under its own service name through the shared XPC backend",
   "IsolatedServiceChecks -> IsolatedServiceFixtures": "Every backend answers the same golden frames",
   "IsolatedServiceChecks -> PlatformServices": "The checks drive a backend through IsolatedTransport",

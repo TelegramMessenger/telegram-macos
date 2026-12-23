@@ -182,25 +182,23 @@ final class PluginInstallationTests: PluginArchiveTestCase {
                             "-inkey", name + ".key", "-outform", "DER", "-out", name + ".cms"] + extra, in: folder)
             return try Data(contentsOf: folder.appendingPathComponent(name + ".cms"))
         }
-        func certAndKey(_ name: String) throws -> (SecCertificate, SecKey) {
+        func certificate(_ name: String) throws -> Data {
             try runOpenSSL(["x509", "-in", name + ".pem", "-outform", "DER", "-out", name + ".der"], in: folder)
-            let cert = try XCTUnwrap(SecCertificateCreateWithData(nil, try Data(contentsOf: folder.appendingPathComponent(name + ".der")) as CFData))
-            return (cert, try XCTUnwrap(SecCertificateCopyKey(cert)))
+            return try Data(contentsOf: folder.appendingPathComponent(name + ".der"))
         }
         try runOpenSSL(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=App/OU=SAME_TEAM", "-keyout", "app.key", "-out", "app.pem"], in: folder)
         try runOpenSSL(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=Other/OU=SAME_TEAM", "-keyout", "other.key", "-out", "other.pem"], in: folder)
         try runOpenSSL(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "ec.key"], in: folder)
         try runOpenSSL(["req", "-x509", "-new", "-key", "ec.key", "-days", "1", "-subj", "/CN=EC", "-out", "ec.pem"], in: folder)
 
-        let (appCert, appKey) = try certAndKey("app")
-        let (_, ecKey) = try certAndKey("ec")
+        let appCertificate = try certificate("app"), ecCertificate = try certificate("ec")
         let goodSignature = try sign("app")
         let otherSignature = try sign("other")
         let verifier = HeadlessIsolatedHelpers.service(.cmsVerifier, work: LoomCMSHelperService.answer)
         let trust = LoomPluginInstallTrust(official: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: publisher.publicKey]), developer: { signature, signedDigest in
-            guard let request = LoomCMSRequest(signature: signature.signature, digest: signedDigest, certificate: SecCertificateCopyData(appCert) as Data),
+            guard let request = LoomCMSRequest(signature: signature.signature, digest: signedDigest, certificate: appCertificate),
                   let record = verifier.signerRecord(request),
-                  LoomPluginDeveloperVerifier.accepts(record, digest: signedDigest, key: appKey) else {
+                  LoomPluginDeveloperVerifier.accepts(record, digest: signedDigest, certificate: appCertificate) else {
                 throw LoomPluginInstallFailure.localSignature
             }
             return "developer:fixture"
@@ -214,27 +212,27 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         XCTAssertThrowsError(try local(withCMS(otherSignature)))
         XCTAssertThrowsError(try local(signed(files, key: rogue)))
         XCTAssertThrowsError(try local(files))
-        XCTAssertFalse(LoomCMSVerifier.verifySignature(goodSignature, digest: Data(repeating: 2, count: 32), certificate: SecCertificateCopyData(appCert) as Data))
+        XCTAssertFalse(LoomCMSVerifier.verifySignature(goodSignature, digest: Data(repeating: 2, count: 32), certificate: appCertificate))
         var tampered = try withCMS(goodSignature)
         tampered["documents/main.loom"]?.append(Data("\n".utf8))
         XCTAssertThrowsError(try local(tampered))
 
-        for (name, extra, pinned) in [("app", [String](), appKey), ("app", ["-noattr"], appKey), ("app", ["-stream"], appKey), ("ec", [], ecKey)] {
+        for (name, extra, pinned) in [("app", [String](), appCertificate), ("app", ["-noattr"], appCertificate), ("app", ["-stream"], appCertificate), ("ec", [], ecCertificate)] {
             let signature = try sign(name, extra)
             let record = try XCTUnwrap(LoomCMSSignerExtractor.record(signature).flatMap { LoomCMSSignerRecord.decode($0.encoded) }, "\(name) \(extra)")
             XCTAssertEqual(record.signedAttributes == nil, extra == ["-noattr"])
-            XCTAssertTrue(LoomPluginDeveloperVerifier.accepts(record, digest: digest, key: pinned), "\(name) \(extra)")
-            XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(record, digest: Data(repeating: 7, count: 32), key: pinned))
-            XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(record, digest: digest, key: pinned == appKey ? ecKey : appKey))
+            XCTAssertTrue(LoomPluginDeveloperVerifier.accepts(record, digest: digest, certificate: pinned), "\(name) \(extra)")
+            XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(record, digest: Data(repeating: 7, count: 32), certificate: pinned))
+            XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(record, digest: digest, certificate: pinned == appCertificate ? ecCertificate : appCertificate))
             var flipped = record.signature
             flipped[flipped.count / 2] ^= 1
-            XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(try XCTUnwrap(LoomCMSSignerRecord(algorithm: record.algorithm, signature: flipped, signedAttributes: record.signedAttributes)), digest: digest, key: pinned))
+            XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(try XCTUnwrap(LoomCMSSignerRecord(algorithm: record.algorithm, signature: flipped, signedAttributes: record.signedAttributes)), digest: digest, certificate: pinned))
             if record.signedAttributes != nil {
-                XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(try XCTUnwrap(LoomCMSSignerRecord(algorithm: record.algorithm, signature: record.signature, signedAttributes: nil)), digest: digest, key: pinned))
-                XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(LoomCMSSignerRecord(algorithm: record.algorithm, signature: record.signature, signedAttributes: Data([0x31, 0x00]))!, digest: digest, key: pinned))
+                XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(try XCTUnwrap(LoomCMSSignerRecord(algorithm: record.algorithm, signature: record.signature, signedAttributes: nil)), digest: digest, certificate: pinned))
+                XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(LoomCMSSignerRecord(algorithm: record.algorithm, signature: record.signature, signedAttributes: Data([0x31, 0x00]))!, digest: digest, certificate: pinned))
             }
         }
-        XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(try XCTUnwrap(LoomCMSSignerExtractor.record(otherSignature)), digest: digest, key: appKey))
+        XCTAssertFalse(LoomPluginDeveloperVerifier.accepts(try XCTUnwrap(LoomCMSSignerExtractor.record(otherSignature)), digest: digest, certificate: appCertificate))
     }
 
     func testStaticAndMockSimulationIdentifyRiskCombinations() throws {

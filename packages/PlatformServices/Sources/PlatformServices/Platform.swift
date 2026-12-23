@@ -65,6 +65,7 @@ public protocol PlatformServicing: AnyObject {
     var verifiedSecrets: PlatformVerifiedSecrets { get }
     var processUsage: PlatformProcessUsage { get }
     var modelPreview: PlatformModelPreview? { get }
+    var codeSigning: PlatformCodeSigning { get }
 }
 
 public extension PlatformServicing {
@@ -100,6 +101,7 @@ public extension PlatformServicing {
     var captureProtection: PlatformCaptureProtection { UnavailableCaptureProtection() }
     var webViews: PlatformWebViews? { nil }
 
+    var codeSigning: PlatformCodeSigning { UnsignedCode() }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
     var captureDevices: PlatformCaptureDevices { UnavailableCaptureDevices() }
     func distanceString(meters: Double) -> String {
