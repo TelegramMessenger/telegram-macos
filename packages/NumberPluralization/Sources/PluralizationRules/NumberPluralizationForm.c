@@ -10,6 +10,8 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
             return NumberPluralizationFormMany;
         return NumberPluralizationFormOther;
     }
+    if ((lc == 0x6672 || lc == 0x6573 || lc == 0x6974 || lc == 0x6361) && n != 0 && n % 1000000 == 0)
+        return NumberPluralizationFormMany;
     switch (lc) {
             
             // set1
