@@ -40,15 +40,17 @@ public enum DocumentLockdownMarkdown {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
+    private static let code = #"|((?<![^\n])[ \t]*```(?:[\s\S]*?```|[\s\S]*)|```[\s\S]*?```|`[^`\n]+`)"#
+
     private static func replace(_ pattern: String, in text: String, with transform: ([String]) -> String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+        guard let regex = try? NSRegularExpression(pattern: pattern + code, options: [.caseInsensitive]) else {
             return nil
         }
         let source = text as NSString
         var result = ""
         var last = 0
         var remaining = DocumentTextPolicy.maximumTextUnits
-        let matches = regex.matches(in: text, range: NSRange(location: 0, length: source.length))
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: source.length)).filter { $0.range(at: $0.numberOfRanges - 1).location == NSNotFound }
         guard matches.count <= DocumentTextPolicy.maximumRuns else { return nil }
         for match in matches {
             let count = match.range.location - last

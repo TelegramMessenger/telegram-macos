@@ -28,6 +28,25 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertFalse(literal.wantsPage)
     }
 
+    func testLockdownKeepsCodeAsWritten() throws {
+        let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt} (image from {host})", image: "(image from {host})")
+        let link = "[Site](https://www.example.org)", code = "handlers[i](event)\n![Cat](https://images.org/a) <img src='https://evil.org'>"
+        for (source, text, kinds) in [
+            ("Call `handlers[i](event)` or \(link):\n```js\n\(code)\n```\n\(link)", "Call handlers[i](event) or Site (example.org):\n\(code)\nSite (example.org)", [.Code, .Pre(language: "js")]),
+            ("\(link)\n \t```\n\(code)", "Site (example.org)\n \t\(code)", [.Pre(language: nil)]),
+            ("\(link) ```\nhandlers[i](event)\n``` \(link)", "Site (example.org) handlers[i](event) Site (example.org)", [.Pre(language: nil)]),
+            ("a ``` \(link) ` \(link)", "a `` \(link)  Site (example.org)", [.Code]),
+            ("a ` \(link)\nb `` \(link)", "a ` Site (example.org)\nb `` Site (example.org)", []),
+            ("[a `b`](https://www.example.org) `c`", "a b (example.org) c", [.Code, .Code]),
+        ] as [(String, String, [DocumentInlineMarkdown.Entity.Kind])] {
+            for arriving in [false, true] {
+                let value = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(source.utf8), arriving: arriving, lockdown: labels))
+                XCTAssertEqual(value.text, text)
+                XCTAssertEqual(value.entities.map(\.type), kinds, source)
+            }
+        }
+    }
+
     func testRepresentativeMarkdownKeepsInlineMarkup() throws {
         let parsed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data("**bold** [web](https://example.org)".utf8), arriving: false, display: false))
         XCTAssertEqual(parsed.text, "bold web")
