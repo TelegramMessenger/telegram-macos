@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import LoomCore
 import LoomUI
 import PlatformMac
 import RichTextEditorCore
@@ -12,18 +13,14 @@ final class CodeBlockBox {
 
     var frame: CGRect = .zero
     var nodeStart: Int = 0
-    private static var codeFont: NSFont { NSFont.monospacedSystemFont(ofSize: 14, weight: .regular) }
-    private static var languageFont: NSFont { NSFont.boldSystemFont(ofSize: 12) }
+    private static var codeFont: LoomFont { .monospacedSystemFont(ofSize: 14, weight: .regular) }
+    private static var languageFont: LoomFont { .boldSystemFont(ofSize: 12) }
     static let languageSpacing: CGFloat = 4
     private static let leftInset: CGFloat = 16
     private static let rightInset: CGFloat = 8
 
     static func codeAttributes(appearance: EditorAppearance) -> [NSAttributedString.Key: Any] {
-        let ps = NSMutableParagraphStyle()
-        ps.lineBreakMode = .byWordWrapping
-        return [.font: Self.codeFont,
-                .paragraphStyle: ps,
-                .foregroundColor: appearance.defaultForeground]
+        [.font: codeFont, .foregroundColor: appearance.defaultForeground]
     }
 
     static func languageAttributes(appearance: EditorAppearance) -> [NSAttributedString.Key: Any] {
@@ -122,7 +119,7 @@ extension CodeBlockBox: CanvasBlock {
         let language = languageLayout.textPaint(at: languageOrigin)
         let body = layout.textPaint(at: textOrigin)
         guard languageLength == 0 else { return [language, body] }
-        let hint = placeholderLabel(editorLocalized("RichTextEditor.Placeholder.CodeLanguage", "Language"), font: Self.languageFont,
+        let hint = placeholderLabel(editorLocalized("RichTextEditor.Placeholder.CodeLanguage", "Language"), font: Self.languageFont.native,
                                     color: mapper.appearance.codeLanguagePlaceholder)
         return [language, .text(LoomContextText(hint, at: languageOrigin)), body]
     }
