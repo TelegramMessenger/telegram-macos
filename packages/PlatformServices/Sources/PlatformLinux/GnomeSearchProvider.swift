@@ -95,10 +95,9 @@ public final class GnomeSearchProvider: PlatformSearchIndex {
     }
 
     public func update(_ entries: [PlatformSearchEntry]) {
-        var scaled: (image: PlatformImage, icon: GnomeSearchIcon?)?
+        var thumbnails = PlatformSearchThumbnailCache<GnomeSearchIcon>()
         let updated = entries.map { entry -> Record in
-            if let image = entry.thumbnail, scaled?.image != image { scaled = (image, GnomeSearchIcon(image, side: Self.iconSide)) }
-            return Record(entry, icon: entry.thumbnail == nil ? nil : scaled?.icon)
+            Record(entry, icon: thumbnails.thumbnail(for: entry.thumbnail) { GnomeSearchIcon($0, side: Self.iconSide) })
         }
         lock.withLock { updated.forEach { records[$0.meta.id] = $0 } }
     }
