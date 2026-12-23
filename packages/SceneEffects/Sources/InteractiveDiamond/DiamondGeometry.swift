@@ -28,9 +28,58 @@ struct DiamondMatrix {
                                        SIMD4(a.z, b.z, c.z, d.z), SIMD4(a.w, b.w, c.w, d.w)))
     }
 
+    static func * (lhs: DiamondMatrix, rhs: DiamondMatrix) -> DiamondMatrix {
+        let (a, b, c, d) = rhs.columns
+        return DiamondMatrix(columns: (lhs * a, lhs * b, lhs * c, lhs * d))
+    }
+
     static func * (matrix: DiamondMatrix, vector: SIMD4<Float>) -> SIMD4<Float> {
         let start = matrix.columns.0 * vector.x + matrix.columns.1 * vector.y
         return start + matrix.columns.2 * vector.z + matrix.columns.3 * vector.w
+    }
+}
+
+extension SIMD2 where Scalar == Float {
+    var diamondLength: Float { (self * self).sum().squareRoot() }
+}
+
+struct DiamondLensHull {
+    let center: SIMD2<Float>, radius: Float, edges: [SIMD4<Float>]
+
+    init?(vertices: [SIMD4<Float>], transform: DiamondMatrix, halfSize: SIMD2<Float>) {
+        func project(_ vertex: SIMD4<Float>) -> SIMD2<Float> {
+            let p = transform * vertex
+            return SIMD2(p.x, -p.y) / p.w * halfSize
+        }
+        let center = project(SIMD4(0, 0, 0, 1))
+        var points = vertices.map { center + (project($0) - center) * 0.96 }
+        let radius = points.reduce(Float(0)) { max($0, ($1 - center).diamondLength) }
+        points.sort { $0.x != $1.x ? $0.x < $1.x : $0.y < $1.y }
+        func cross(_ origin: SIMD2<Float>, _ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float {
+            return (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x)
+        }
+        func half<S: Sequence>(_ ordered: S) -> [SIMD2<Float>] where S.Element == SIMD2<Float> {
+            var chain: [SIMD2<Float>] = []
+            for point in ordered {
+                while chain.count >= 2 && cross(chain[chain.count - 2], chain[chain.count - 1], point) <= 0 { chain.removeLast() }
+                chain.append(point)
+            }
+            return Array(chain.dropLast())
+        }
+        var hull = half(points) + half(points.reversed())
+        guard hull.count >= 3 else { return nil }
+        if hull.count > 128 {
+            hull = (0 ..< 128).map { hull[$0 * hull.count / 128] }
+        }
+        var edges: [SIMD4<Float>] = []
+        edges.reserveCapacity(hull.count)
+        for i in hull.indices {
+            let a = hull[i], b = hull[(i + 1) % hull.count]
+            let d = b - a
+            let normal = SIMD2(-d.y, d.x) / max(d.diamondLength, 0.0001)
+            edges.append(SIMD4(normal.x, normal.y, -(normal * a).sum(), 0))
+        }
+        (self.center, self.radius, self.edges) = (center, radius, edges)
     }
 }
 
