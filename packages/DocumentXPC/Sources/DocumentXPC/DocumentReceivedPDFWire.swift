@@ -1,4 +1,3 @@
-import IOSurface
 import BoundedMemory
 import DocumentMessages
 import DocumentRecords

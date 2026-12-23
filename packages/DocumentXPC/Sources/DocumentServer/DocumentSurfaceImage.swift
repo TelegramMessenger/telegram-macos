@@ -1,5 +1,4 @@
 import Foundation
-import IOSurface
 import DocumentXPC
 import BoundedMemory
 

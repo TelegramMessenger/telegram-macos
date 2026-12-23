@@ -1,6 +1,5 @@
 import Foundation
 import CoreImage
-import IOSurface
 import Vision
 import DocumentXPC
 import DocumentNative

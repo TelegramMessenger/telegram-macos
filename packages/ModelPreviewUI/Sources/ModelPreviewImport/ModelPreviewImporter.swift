@@ -1,7 +1,6 @@
 import Foundation
 import SceneKit
 import SceneKit.ModelIO
-import ModelIO
 import ModelPreviewCore
 import LoomGLTF
 

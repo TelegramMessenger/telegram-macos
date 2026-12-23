@@ -2,7 +2,6 @@ import AppKit
 import Svg
 import PDFKit
 import Vision
-import IOSurface
 import DocumentXPC
 import DocumentNative
 import BoundedMemory
