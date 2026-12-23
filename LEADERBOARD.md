@@ -92,8 +92,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 56 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
 | 57 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 81 | Contributor | 3 | 0 | 6 |
-| 58 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 59 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
+| 58 | [@goufon](https://github.com/goufon) | 78 | Contributor | 2 | 1 | – |
+| 59 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 60 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
 | 61 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 62 | [@Zeosp](https://github.com/Zeosp) | 65 | Contributor | 6 | 1 | – |
