@@ -33,10 +33,36 @@ final class PortalFilePanelsTests: XCTestCase {
     }
 
     func testAResponseBeforeTheReplyIsKept() {
-        open()
+        weak var panel: PlatformPanel?
+        panel = open()
+        XCTAssertNotNil(panel)
         bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a"]))
+        XCTAssertNil(panel)
         bus.reply()
         XCTAssertEqual(results, ["/a"])
+        XCTAssertEqual(bus.closed, [])
+        XCTAssertEqual(bus.observers, 0)
+    }
+
+    func testServiceLossReleasesThePanelBeforeTheReply() {
+        weak var panel: PlatformPanel?
+        panel = open()
+        bus.lose()
+        XCTAssertNil(panel)
+        bus.reply(handle: "/late")
+        XCTAssertEqual(results, ["failed"])
+        XCTAssertEqual(bus.closed, [])
+        XCTAssertEqual(bus.observers, 0)
+    }
+
+    func testPortalCancellationAndFailureNeverCloseALateHandle() {
+        for code: UInt32 in [1, 2, 3] {
+            let panel = open()
+            bus.respond(PortalFileChooserResponse(code: code, uris: []))
+            panel.cancel()
+            bus.reply(handle: "/late")
+        }
+        XCTAssertEqual(results, ["cancelled", "cancelled", "failed"])
         XCTAssertEqual(bus.closed, [])
         XCTAssertEqual(bus.observers, 0)
     }
@@ -80,6 +106,57 @@ final class PortalFilePanelsTests: XCTestCase {
         bus.reply(handle: "/late")
         XCTAssertEqual(bus.closed, ["/late"])
         XCTAssertEqual(bus.observers, 0)
+    }
+
+    func testCancelledSaveReleasesThePanelAndClosesALateHandle() {
+        weak var panel: PlatformPanel?
+        panel = panels.save(PlatformSavePanelRequest(), host: .modal) { [self] in results.append(describe($0) { $0.path }) }
+        panel?.cancel()
+        XCTAssertNil(panel)
+        XCTAssertEqual(bus.observers, 0)
+        bus.reply(handle: "/late")
+        XCTAssertEqual(results, ["cancelled"])
+        XCTAssertEqual(bus.closed, ["/late"])
+    }
+
+    func testOutstandingReplyDoesNotKeepTheBusAliveAfterTeardown() {
+        weak var pendingBus: FakeBus?
+        do {
+            let bus = FakeBus()
+            pendingBus = bus
+            let owner = PortalFilePanels(bus: bus, deliver: { $0() })
+            _ = owner.open(PlatformOpenPanelRequest(), host: .modal) { [self] in results.append(describe($0) { _ in "chosen" }) }
+        }
+        XCTAssertEqual(results, ["cancelled"])
+        XCTAssertNil(pendingBus)
+    }
+
+    func testCancellingDuringHandleSwitchDoesNotSubscribeAgain() {
+        let panel = open()
+        bus.onUnsubscribe = { [weak panel] in panel?.cancel() }
+        bus.reply(handle: "/other")
+        XCTAssertEqual(bus.registrations, 1)
+        XCTAssertEqual(results, ["cancelled"])
+        XCTAssertEqual(bus.closed, ["/other"])
+        XCTAssertEqual(bus.observers, 0)
+    }
+
+    func testCancelRacingTheReplyClosesOnce() {
+        for _ in 0..<100 {
+            let bus = FakeBus()
+            let panels = PortalFilePanels(bus: bus, deliver: { $0() })
+            let lock = NSLock()
+            var outcomes: [String] = []
+            let panel = panels.open(PlatformOpenPanelRequest(), host: .modal) { result in
+                lock.withLock { outcomes.append(describe(result) { _ in "chosen" }) }
+            }
+            DispatchQueue.concurrentPerform(iterations: 2) { index in
+                if index == 0 { panel.cancel() } else { bus.reply(handle: "/other") }
+            }
+            XCTAssertEqual(outcomes, ["cancelled"])
+            XCTAssertEqual(bus.closed, ["/other"])
+            XCTAssertEqual(bus.observers, 0)
+        }
     }
 
     func testCancelWhilePresentingSendsNothing() {
@@ -190,6 +267,8 @@ private final class FakeBus: PortalBus {
     private var replies: [(String?) -> Void] = []
     private(set) var sent: [PortalFileChooserRequest] = []
     private(set) var closed: [String] = []
+    private(set) var registrations = 0
+    var onUnsubscribe: (() -> Void)?
 
     var observers: Int { lock.withLock { responses.count + losses.count } }
 
@@ -200,8 +279,17 @@ private final class FakeBus: PortalBus {
 
     func onResponse(handle: String, _ handler: @escaping (PortalFileChooserResponse) -> Void) -> PlatformObservation {
         let id = UUID()
-        lock.withLock { responses[id] = (handle, handler) }
-        return PlatformBlockObservation { [self] in lock.withLock { responses[id] = nil } }
+        lock.withLock {
+            registrations += 1
+            responses[id] = (handle, handler)
+        }
+        return PlatformBlockObservation { [self] in
+            lock.withLock {
+                responses[id] = nil
+                defer { onUnsubscribe = nil }
+                return onUnsubscribe
+            }?()
+        }
     }
 
     func onServiceLoss(_ handler: @escaping () -> Void) -> PlatformObservation {

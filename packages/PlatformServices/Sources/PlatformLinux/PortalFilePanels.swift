@@ -71,7 +71,8 @@ private final class PortalPanel<Value>: PlatformPanel {
     private var expectedHandle: String?
     private var activeHandle: String?
     private var expectedObservation: PlatformObservation?
-    private var closesOnReply = false
+    private final class PendingReply { var closeOnArrival = false }
+    private let pending = PendingReply()
 
     init(bus: PortalBus, result: @escaping (PortalFileChooserResponse) -> PlatformPanelResult<Value>,
          finish: @escaping (PlatformPanel, PlatformPanelResult<Value>) -> Void) {
@@ -86,21 +87,30 @@ private final class PortalPanel<Value>: PlatformPanel {
         lock.withLock { self.expectedObservation = expectedObservation }
         keep(bus.onServiceLoss { [weak self] in self?.complete(.failed) })
         guard lock.withLock({ finish != nil }) else { return }
-        bus.send(request) { [self] handle in
-            guard let handle = handle else { return complete(.failed) }
-            let switched: (old: PlatformObservation?, changed: Bool, closes: Bool) = lock.withLock {
-                let changed = handle != self.expectedHandle
-                self.expectedHandle = nil
-                self.activeHandle = handle
-                let old = changed ? self.expectedObservation : nil
-                if changed { self.expectedObservation = nil }
-                return (old, changed && self.finish != nil, self.closesOnReply)
+        bus.send(request) { [weak self, weak bus, lock, pending] handle in
+            guard let handle else { self?.complete(.failed); return }
+            let panel = self
+            let switched: (old: PlatformObservation?, closes: Bool) = lock.withLock {
+                if pending.closeOnArrival {
+                    pending.closeOnArrival = false
+                    return (nil, true)
+                }
+                guard let panel, panel.finish != nil, let expected = panel.expectedHandle else { return (nil, false) }
+                panel.expectedHandle = nil
+                panel.activeHandle = handle
+                guard handle != expected else { return (nil, false) }
+                let old = panel.expectedObservation
+                panel.expectedObservation = nil
+                return (old, false)
             }
-            if switched.changed, let old = switched.old {
+            if switched.closes {
+                bus?.close(handle: handle)
+            } else if let old = switched.old, let panel {
                 old.cancel()
-                listen(to: handle)
+                if lock.withLock({ panel.finish != nil && panel.activeHandle == handle }) {
+                    panel.listen(to: handle)
+                }
             }
-            if switched.closes { bus.close(handle: handle) }
         }
     }
 
@@ -138,7 +148,7 @@ private final class PortalPanel<Value>: PlatformPanel {
         guard let finish = finish else { return lock.unlock() }
         let observations = self.observations
         let openHandle = closing ? activeHandle : nil
-        closesOnReply = closing && activeHandle == nil
+        pending.closeOnArrival = closing && activeHandle == nil
         self.finish = nil
         self.observations = []
         self.expectedHandle = nil
