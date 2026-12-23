@@ -71,9 +71,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 35 | [@savvax](https://github.com/savvax) | 510 | Core | 17 | 3 | 93 |
 | 36 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
-| 37 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
-| 38 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
-| 39 | [@BayDACK777](https://github.com/BayDACK777) | 451 | Core | 11 | 7 | 3 |
+| 37 | [@BayDACK777](https://github.com/BayDACK777) | 501 | Core | 12 | 8 | 3 |
+| 38 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
+| 39 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
 | 40 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
 | 41 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 42 | [@shttrkk](https://github.com/shttrkk) | 435 | Core | 16 | 3 | 21 |
