@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
-| 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2253 | Legend | 29 | 14 | 1372 |
+| 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2278 | Legend | 30 | 14 | 1372 |
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
@@ -133,15 +133,15 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 96 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
 | 97 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 13 | Newcomer | 2 | 0 | – |
 | 98 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
-| 99 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
-| 100 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
-| 101 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
-| 102 | [@toolittlecakes](https://github.com/toolittlecakes) | 10 | Newcomer | 1 | 0 | – |
-| 103 | [@Nel1r](https://github.com/Nel1r) | 10 | Newcomer | 1 | 0 | – |
-| 104 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 10 | Newcomer | 1 | 0 | – |
-| 105 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
-| 106 | [@gistrec](https://github.com/gistrec) | 9 | Newcomer | 3 | 0 | – |
-| 107 | [@Jevga22](https://github.com/Jevga22) | 9 | Newcomer | 2 | 0 | 3 |
+| 99 | [@Jevga22](https://github.com/Jevga22) | 12 | Newcomer | 2 | 0 | 6 |
+| 100 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 101 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
+| 102 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
+| 103 | [@toolittlecakes](https://github.com/toolittlecakes) | 10 | Newcomer | 1 | 0 | – |
+| 104 | [@Nel1r](https://github.com/Nel1r) | 10 | Newcomer | 1 | 0 | – |
+| 105 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 10 | Newcomer | 1 | 0 | – |
+| 106 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
+| 107 | [@gistrec](https://github.com/gistrec) | 9 | Newcomer | 3 | 0 | – |
 | 108 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
 | 109 | [@aaaa24](https://github.com/aaaa24) | 6 | Newcomer | 2 | 0 | – |
 | 110 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
