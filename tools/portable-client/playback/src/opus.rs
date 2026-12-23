@@ -12,6 +12,7 @@ struct Stream {
 
 pub struct Opus {
     pub channels: usize,
+    pub delay: u64,
     streams: Vec<Stream>,
     scratch: Vec<i16>,
     mix: Vec<f32>,
@@ -77,6 +78,7 @@ fn split_delimited(packet: &[u8]) -> Option<(Vec<u8>, &[u8])> {
 impl Opus {
     pub fn open(header: &[u8]) -> Option<Self> {
         let channels = usize::from(*header.get(9)?);
+        let delay = u64::from(u16::from_le_bytes([*header.get(10)?, *header.get(11)?])) * 1_000_000 / u64::from(RATE);
         let (count, coupled, mapping) = match *header.get(18)? {
             0 => (1, channels.checked_sub(1)?, &[0, 1][..channels.min(2)]),
             _ => (usize::from(*header.get(19)?), usize::from(*header.get(20)?), header.get(21..21 + channels)?),
@@ -92,7 +94,7 @@ impl Opus {
             });
             streams.push(Stream { weights: shares.collect(), decoder: OpusDecoder::new(RATE, sides).ok()? });
         }
-        (!streams.is_empty()).then(|| Self { channels: channels.min(2), streams, scratch: vec![0; LONGEST_PACKET * 2], mix: Vec::new(), samples: Vec::new() })
+        (!streams.is_empty()).then(|| Self { channels: channels.min(2), delay, streams, scratch: vec![0; LONGEST_PACKET * 2], mix: Vec::new(), samples: Vec::new() })
     }
 
     pub fn reset(&mut self) {

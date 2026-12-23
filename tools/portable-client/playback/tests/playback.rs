@@ -203,6 +203,21 @@ fn plays_a_voice_message_and_seeks() {
 }
 
 #[test]
+fn a_voice_message_has_no_padding_around_it_or_after_a_seek() {
+    let data = include_bytes!("media/voice.ogg");
+    let length = open(data, 680, 1).unwrap()[2];
+    let samples = |from| -> Vec<i32> {
+        let (start, _, channels, pcm) = decode_all_audio(data, 680, from, 9600);
+        assert_eq!((start, channels), (from, 1));
+        pcm.chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]).into()).collect()
+    };
+    let (whole, tail) = (samples(0), samples(1_000_000));
+    assert_eq!((length, whole.len(), tail.len()), (3_000_000, 144_000, 96_000));
+    let error = tail.iter().zip(&whole[48_000..]).take(960).map(|(sought, played)| (sought - played).abs()).max();
+    assert!(error < Some(300), "{error:?}");
+}
+
+#[test]
 fn plays_music() {
     let data = include_bytes!("media/tone.mp3");
     open(data, 4, 160).unwrap();
@@ -695,7 +710,7 @@ fn surround_sound_is_mixed_into_two_channels() {
 #[test]
 fn surround_opus_is_mixed_into_two_channels() {
     let data = include_bytes!("media/surround.opus");
-    assert_eq!(open(data, 670, 1), Some([0, 0, 806_500, 1]));
+    assert_eq!(open(data, 670, 1), Some([0, 0, 800_000, 1]));
     let (_, rate, channels, pcm) = decode_all_audio(data, 670, 0, 9600);
     assert_eq!((rate, channels), (48_000, 2));
     let samples: Vec<f64> = pcm.chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]).into()).collect();
