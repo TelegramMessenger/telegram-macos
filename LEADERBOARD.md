@@ -78,9 +78,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 403 | Core | 12 | 5 | 9 |
 | 42 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 43 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
-| 44 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
-| 45 | [@ZHURIk29](https://github.com/ZHURIk29) | 340 | Core | 9 | 3 | 31 |
-| 46 | [@starsinc1708](https://github.com/starsinc1708) | 335 | Core | 52 | 0 | – |
+| 44 | [@starsinc1708](https://github.com/starsinc1708) | 373 | Core | 53 | 0 | – |
+| 45 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
+| 46 | [@ZHURIk29](https://github.com/ZHURIk29) | 340 | Core | 9 | 3 | 31 |
 | 47 | [@Jevga22](https://github.com/Jevga22) | 331 | Core | 13 | 4 | 57 |
 | 48 | [@ludislav](https://github.com/ludislav) | 326 | Core | 18 | 0 | 30 |
 | 49 | [@Stolasbaby](https://github.com/Stolasbaby) | 318 | Core | 12 | 3 | 6 |
