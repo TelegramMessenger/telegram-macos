@@ -1,11 +1,11 @@
-import AppKit
+import Foundation
 import LoomCore
 import LoomUI
 
 @available(macOS 12, *)
 public protocol SpoilerEffect: AnyObject {
     var surface: LoomView { get }
-    func update(size: CGSize, color: CGColor, lineRects: [CGRect], wordRects: [CGRect])
+    func update(size: CGSize, color: LoomColor, lineRects: [CGRect], wordRects: [CGRect])
     func dissolve(explodingAt _: CGPoint?, completion: @escaping () -> Void)
 }
 
@@ -15,7 +15,7 @@ final class DefaultSpoilerEffect: SpoilerEffect {
 
     let surface: LoomView
 
-    init(frame: NSRect) {
+    init(frame: CGRect) {
         surface = LoomView(document: Self.document, frame: frame, trust: .app, startsSources: false, rendersInitially: false, usesContextInk: true)
         surface.backgroundToken = "clear"
         surface.acceptsFocus = false
@@ -23,11 +23,10 @@ final class DefaultSpoilerEffect: SpoilerEffect {
         surface.hostAccessibilityHitTest = { _, _ in nil }
     }
 
-    func update(size: CGSize, color: CGColor, lineRects: [CGRect], wordRects: [CGRect]) {
-        let fillColor = color.copy(alpha: 1) ?? color
+    func update(size: CGSize, color: LoomColor, lineRects: [CGRect], wordRects: [CGRect]) {
         surface.performPresentationUpdate {
             if surface.frame.size != size { surface.setFrameSize(size) }
-            if surface.theme.colors["editorSpoiler"] != fillColor { surface.theme.colors["editorSpoiler"] = fillColor }
+            if surface.theme.colors["editorSpoiler"] != color { surface.theme.colors["editorSpoiler"] = color }
             surface.runtime.handle("updateCover", [.list(lineRects.map(Self.geometry)), .list(wordRects.map(Self.geometry))])
             surface.updateNow()
         }
@@ -43,12 +42,9 @@ final class DefaultSpoilerEffect: SpoilerEffect {
             completion()
             return
         }
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = duration
-            surface.animator().alphaValue = 0
-        }, completionHandler: { [weak surface] in
+        surface._change(opacity: 0, duration: duration) { [weak surface] _ in
             surface?.removeFromSuperview()
             completion()
-        })
+        }
     }
 }
