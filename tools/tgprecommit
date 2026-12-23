@@ -388,16 +388,20 @@ SCREEN_FILES = (".loom", ".mock.json")
 
 def check_skins(change, report):
     paths = change.paths(include_deleted=True)
-    base = change.fork_point() if change.mode == "base" else "HEAD"
-    verify = [sys.executable, "-B", os.path.join(ROOT, "tools", "skins", "verify"), "--base", base]
-    if [p for p in paths if p == "packages/Loom" or p.startswith(SKIN_PATHS)]:
-        run_tool("skin gates (tools/skins/verify)", verify, report, timeout=1800)
-        return
+    shared = any(p == "packages/Loom" or p.startswith(SKIN_PATHS) for p in paths)
     screens = [p for p in paths if p.startswith("packages/") and "/Loom/" in p and p.endswith(SCREEN_FILES)]
-    if not screens:
+    if not shared and not screens:
         report.add("skin gates", "skip", ["no skin, contract or Loom screen changes"])
         return
-    run_tool("skin gates (tools/skins/verify --changed)", verify + ["--changed"] + screens, report, timeout=900)
+    if WINDOWS:
+        report.add("skin gates", "skip", ["tools/skins/verify requires the macOS LoomTelegramCLI, unavailable on Windows"])
+        return
+    base = change.fork_point() if change.mode == "base" else "HEAD"
+    verify = [sys.executable, "-B", os.path.join(ROOT, "tools", "skins", "verify"), "--base", base]
+    if shared:
+        run_tool("skin gates (tools/skins/verify)", verify, report, timeout=1800)
+    else:
+        run_tool("skin gates (tools/skins/verify --changed)", verify + ["--changed"] + screens, report, timeout=900)
 
 
 def check_skin_coverage(change, report):
