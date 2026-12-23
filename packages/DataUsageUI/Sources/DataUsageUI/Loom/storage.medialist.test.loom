@@ -16,6 +16,18 @@ test "storage media grid conceals spoiler and sensitive thumbnails" {
     expect(!element("dust.unsupported").exists)
 }
 
+test "Tab goes from one selected song to the next and never stops on its play button" {
+    set(tab: "music", width: 600, data: ["ready": true, "editing": true, "items": [
+        ["id": "first", "kind": "music", "audio": true, "art": "", "name": "First", "bytes": 1_000_000, "timestamp": 1_766_000_000, "picked": false],
+        ["id": "second", "kind": "music", "audio": true, "art": "", "name": "Second", "bytes": 2_000_000, "timestamp": 1_766_000_000, "picked": false]
+    ]])
+    focus("first")
+    key("tab")
+    key("space")
+    expectCall("storageMedia.select", args: ["first", "toggle"], count: 0)
+    expectCall("storageMedia.select", args: ["second", "toggle"], count: 1)
+}
+
 test "storage grid preserves adjacent tiles and the one point row gutter" {
     expect(dragIndex(["x": 96.99, "y": 96.99], 3, 97) == 0)
     expect(dragIndex(["x": 97, "y": 0], 3, 97) == 1)

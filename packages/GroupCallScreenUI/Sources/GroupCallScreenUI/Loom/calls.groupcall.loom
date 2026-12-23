@@ -1254,7 +1254,7 @@ component VideoTile(t) {
                     .onTap { if tilePinned(t) { emit("unpinVideo") } else { emit("pinVideo", t.endpoint) } }
                     .id("video-pin-" + t.endpoint)
                     .accessibility(l10n(tilePinned(t) ? "VoiceOver.Common.Unpin" : "VoiceOver.Common.Pin"), role: "button")
-            }.padding(leading: 10, top: 10, trailing: 10).fillWidth()
+            }.padding(leading: 10, top: 10, trailing: 10).fillWidth().focusable(false)
                 .opacity(hovered ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
         }
 
@@ -1410,7 +1410,7 @@ component HorizontalParticipantRow(p) {
                 }.spacing(0).justify(.center).pixelCenter().frame(width: 28, height: 28)
                     .pressScale(1).pressOpacity(1).clip().disabled(disabled)
                     .padding(trailing: 12)
-                    .onTap { if !r.active { emit("invitePeer", p.peerId) } else { emit("peerMenu", p.peerId) } }
+                    .onTap { if !r.active { emit("invitePeer", p.peerId) } else { emit("peerMenu", p.peerId) } }.focusable(!r.active)
                     .id("peer-action-" + p.key)
                     .accessibility(l10n(r.active ? "VoiceOver.Common.More" : "VoiceOver.Common.Invite"), role: "button")
             }

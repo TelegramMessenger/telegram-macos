@@ -158,7 +158,7 @@ component NewsPostCompact(row, now = 0, language = "en") {
     }.padding(horizontal: inset - margin, vertical: padding - spacing).fillWidth().frame(height: row.height - 2 * spacing)
     }.fillWidth()
         .accessibility(row.label, role: "button", value: row.value)
-        .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }
+        .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }.focusable(false)
         .margin(horizontal: margin, vertical: spacing)
         .transition(row.reader ? "|fade/0.04" : (row.quiet ? "" : "fade|fade/0.2")).animation(morph)
         .zIndex(row.reader ? row.switches : 0)
@@ -310,7 +310,7 @@ component NewsPostActionItem(row, x, id, icon, count, active, color, label, tapp
                         emit("postMenu", [id, row.key])
                     }
                 }
-            }
+            }.focusable(tappable)
             .id("news_post_action_\(id)_\(row.key)")
         if burst && x.bar.motion && id == "interesting" {
             NewsPostBurst(row: row, b: x.bar.burst).margin(leading: -1, top: -1)

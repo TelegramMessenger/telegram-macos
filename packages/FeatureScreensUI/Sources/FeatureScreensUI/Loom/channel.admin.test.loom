@@ -1,3 +1,12 @@
+test "Tab goes from one right to the next and never stops on the switch of the same row" {
+    set(info: ["kind": "group", "creator": true, "mask": ["changeInfo", "deleteMessages", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "none", "admin": false])
+    focus("changeInfo")
+    key("tab")
+    key("space")
+    expect(contains(rights(), "changeInfo"))
+    expect(!contains(rights(), "deleteMessages"))
+}
+
 test "clearing a new admin title does not convert the basic group" {
     set(peerId: "100", adminId: "77", info: ["kind": "group", "creator": true, "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "none", "admin": false])
     handle("change", args: ["info"])
