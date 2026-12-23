@@ -1217,7 +1217,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         guard let entity = state.entity(id), case let .sticker(sticker) = entity.content else { return }
         let signal = TextRecognizing.liftSubject(sticker.image, at: nil)
             |> map { subject -> CGImage? in
-                subject.flatMap(editImageCanvasCutoutImage)
+                subject.flatMap { editImageCanvasCutoutImage(PlatformImage($0.image), in: $0.rect)?.cgImage }
             }
             |> deliverOnMainQueue
         cutoutDisposable.set(signal.start(next: { [weak self] image in
