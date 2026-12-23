@@ -55,8 +55,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@scarexx](https://github.com/scarexx) | 974 | Legend | 22 | 10 | 154 |
 | 19 | [@Devilumen](https://github.com/Devilumen) | 812 | Legend | 18 | 8 | 3 |
 | 20 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 21 | [@null00x](https://github.com/null00x) | 712 | Legend | 13 | 4 | 353 |
-| 22 | [@weeik28](https://github.com/weeik28) | 711 | Legend | 23 | 3 | 37 |
+| 21 | [@weeik28](https://github.com/weeik28) | 726 | Legend | 24 | 3 | 37 |
+| 22 | [@null00x](https://github.com/null00x) | 712 | Legend | 13 | 4 | 353 |
 | 23 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 697 | Legend | 14 | 4 | 314 |
 | 24 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 25 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
