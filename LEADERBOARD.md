@@ -128,10 +128,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 91 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
 | 92 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 93 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
-| 94 | [@githuber632](https://github.com/githuber632) | 21 | Newcomer | 7 | 0 | – |
-| 95 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
-| 96 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
-| 97 | [@BayDACK777](https://github.com/BayDACK777) | 20 | Newcomer | 2 | 0 | – |
+| 94 | [@BayDACK777](https://github.com/BayDACK777) | 23 | Newcomer | 3 | 0 | – |
+| 95 | [@githuber632](https://github.com/githuber632) | 21 | Newcomer | 7 | 0 | – |
+| 96 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
+| 97 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
 | 98 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 20 | Newcomer | 2 | 0 | – |
 | 99 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 19 | Newcomer | 4 | 0 | – |
 | 100 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
