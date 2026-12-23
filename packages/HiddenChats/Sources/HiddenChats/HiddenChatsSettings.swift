@@ -260,6 +260,10 @@ public enum HiddenChatsStorage {
         guard let accountManager = HiddenChatsStorage.accountManager else {
             return HiddenChatsStorage.postboxSettings(postbox: postbox)
         }
+        return settings(postbox: postbox, userId: userId, accountManager: accountManager)
+    }
+
+    static func settings(postbox: Postbox, userId: PeerId, accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<HiddenChatsSettings, NoError> {
         return HiddenChatsStorage.migrate(postbox: postbox, userId: userId, accountManager: accountManager)
         |> mapToSignal { _ -> Signal<HiddenChatsSettings, NoError> in
             return HiddenChatsStorage.sharedSettings(accountManager: accountManager, userId: userId)

@@ -21,6 +21,8 @@ state place = nil
 state search = ""
 state finding = false
 state settings = false
+state hasNews = false
+state news = false
 state page = nil
 state modal = nil
 state viewport = ["width": 900, "height": 640]
@@ -61,6 +63,8 @@ on escape() {
         emit("escapeUnused")
     } else if page != nil {
         emit("pageClosed")
+    } else if news {
+        emit("newsClosed")
     } else if quote != nil && chat != nil {
         emit("quoteClosed")
     } else if forwarding != "" {
@@ -79,12 +83,13 @@ on escape() {
     }
 }
 
-func topicsHidden() = (chat.forum ?? "") != "" && (searching || settings || contacts != nil || place == nil || place.forum != chat.forum)
+func topicsHidden() = (chat.forum ?? "") != "" && (searching || settings || contacts != nil || news || place == nil || place.forum != chat.forum)
 
 func showTopics() {
     if searching { leaveSearch() }
     if settings { emit("settingsClosed") }
     if contacts != nil { emit("contactsClosed") }
+    if news { emit("newsClosed") }
     emit("chatTopics")
 }
 
@@ -160,7 +165,14 @@ ZStack(alignment: .topLeading) {
                     }.id("forwarding")
                     Divider().fillWidth()
                 }
-                if settings {
+                if news {
+                    TitleBar(title: l10n("News.Controller.News")) {
+                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("news-close")
+                            .onTap { emit("newsClosed") }
+                    }.id("news-top")
+                    Divider().fillWidth()
+                    Media("screen:news").fillWidth().fillHeight().id("news")
+                } else if settings {
                     ZStack(alignment: .topLeading) {
                         Media("screen:settings").fillWidth().fillHeight().id("settings")
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: 10, top: 9).accessibility(l10n("Navigation.back"), role: "button").id("settings-close")
@@ -206,6 +218,10 @@ ZStack(alignment: .topLeading) {
                         }
                         .onChange { emit("search", search) }
                     if !searching {
+                        if hasNews {
+                            IconAction(image: "theme:NewsCompact:grayIcon", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("News.Controller.News"), role: "button").id("news-open")
+                                .onTap { emit("news") }
+                        }
                         ZStack {
                             Icon(name: "theme:Icon_TabContacts:grayIcon").frame(width: 32, height: 32)
                         }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("PeerList.Title.Contacts"), role: "button").id("contacts-open")

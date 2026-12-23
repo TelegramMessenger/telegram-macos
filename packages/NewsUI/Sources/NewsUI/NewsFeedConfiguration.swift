@@ -1,5 +1,4 @@
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 
 let newsFeedAppConfigurationKey = "news_feed"
@@ -41,24 +40,12 @@ func isNewsFeedEnabled(appConfiguration: AppConfiguration, isPremium: Bool, apiI
     return newsFeedAvailability(appConfiguration: appConfiguration, isPremium: isPremium, apiIsAvailable: apiIsAvailable) == .available
 }
 
-public func isNewsFeedEnabled(context: any AccountContextProtocol) -> Bool {
-    return isNewsFeedEnabled(appConfiguration: context.appConfiguration, isPremium: context.isPremium)
-}
-
-public func newsFeedEnabled(context: any AccountContextProtocol) -> Signal<Bool, NoError> {
-    let isPremium = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId))
-    |> map { peer -> Bool in
-        return peer?.isPremium ?? false
-    }
+func newsFeedAvailability(engine: TelegramEngine, peerId: EnginePeer.Id) -> Signal<NewsFeedAvailability, NoError> {
+    let premium = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+    |> map { $0?.isPremium ?? false }
     |> distinctUntilChanged
-    let live = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()), isPremium)
-    |> map { appConfiguration, isPremium -> Bool in
-        return isNewsFeedEnabled(appConfiguration: appConfiguration, isPremium: isPremium)
-    }
-    let current: Signal<Bool, NoError> = deferred {
-        return .single(isNewsFeedEnabled(context: context))
-    }
-    return (current |> then(live))
+    return combineLatest(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()), premium)
+    |> map { config, isPremium in newsFeedAvailability(appConfiguration: config, isPremium: isPremium) }
     |> distinctUntilChanged
 }
 

@@ -1,0 +1,106 @@
+title "News.Controller.News"
+meta background = "card"
+
+import text
+import ui
+import "./news.post.loom"
+
+state tab = "forYou"
+state access = "loading"
+state posts = []
+state loading = true
+state failed = false
+state more = false
+state now = 0
+state language = "en"
+state viewport = ["width": 320]
+
+on newsMenu(key) {
+    ui.menu("openPost", [["id": key, "title": l10n("News.PostRowItem.ShowInChat")]])
+}
+
+on openPost(key) {
+    emit("newsOpen", key)
+}
+
+func compactPost(post) {
+    let spans = post.preview == "" ? [] : [["text": post.preview]]
+    let header = 18
+    let size = 13
+    let layout = ["inset": rowInset, "padding": 12]
+    let body = count(spans) == 0 ? 0 : 4 + text.measure(spans, size, max(30, viewport.width - 2 * layout.inset), 3)[1]
+    let height = header + body + 2 * layout.padding
+    return [...post, "compact": layout, "header": header, "height": height, "fontSize": size, "text": spans,
+            "thumb": "", "active": false, "reader": false, "quiet": true, "label": post.name, "value": post.preview]
+}
+
+component ClientNewsTabs() {
+    NewsSidebarTabs {
+        HStack(spacing: 0) {
+            for id in ["forYou", "added"] key id {
+                let title = l10n(id == "added" ? "News.Controller.Added" : "News.Controller.ForYou")
+                ZStack {
+                    if tab == id {
+                        NewsInterestTag { Spacer().fillWidth().frame(height: 28) }.fillWidth().margin(h: 4)
+                    }
+                    SearchTabLabel(title: title, selected: tab == id)
+                }.frame(height: 36).fillWidth().accessibility(title, role: "radioButton", value: tab == id)
+                    .id("news-tab-" + id).onTap { if tab != id { emit("newsTab", id) } }
+            }
+        }.frame(height: 36).fillWidth()
+    }.fillWidth()
+}
+
+component ClientNewsAction(title, next = false) {
+    TextButton(title: title, weight: "medium", height: 36, padH: 16, enabled: !loading)
+        .accessibility(title, role: "button").id(next ? "news-more" : "news-refresh")
+        .onTap {
+            if !loading {
+                if next { emit("newsMore") } else if failed { emit("newsRetry") } else { emit("newsRefresh") }
+            }
+        }
+}
+
+component ClientNewsEmpty() {
+    VStack(spacing: 10, alignment: .center) {
+        if access == "loading" || (access == "available" && loading) {
+            Spinner().accessibility(l10n("VoiceOver.Common.Loading"), role: "progressIndicator")
+        } else if access != "available" {
+            Label(text: l10n("News.Controller.News"), role: "headline")
+            Label(text: l10n(access == "premium" ? "GlobalSearch.Empty.Title.PremiumRequired" : "UserInfo.Entries.Unavailable"), tone: "secondary")
+        } else {
+            let empty = tab == "added" ? "News.Controller.NoChannelPosts" : "News.Controller.NoRecommendedPosts"
+            Label(text: l10n(failed ? "News.Controller.LoadFailed" : empty), tone: "secondary").textAlign(.center)
+            if more && !failed { ClientNewsAction(title: l10n("News.ExpandedPostView.ShowMore"), next: true) }
+        }
+    }.padding(h: 20).fillWidth().fillHeight().justify(.center)
+}
+
+VStack(spacing: 0) {
+    if access == "available" {
+        HStack(spacing: 0, alignment: .center) {
+            ClientNewsTabs()
+            ClientNewsAction(title: l10n(failed ? "News.Controller.Retry" : "News.Controller.Refresh"))
+        }.fillWidth()
+    }
+    if access == "available" && count(posts) > 0 {
+        ScrollView {
+            VStack(spacing: 0) {
+                List(spacing: 0) {
+                    for post in posts key post.key {
+                        NewsPostCompact(row: compactPost(post), now: now, language: language)
+                    }
+                }.fillWidth()
+                if loading {
+                    LoadingRow().accessibility(l10n("VoiceOver.Common.Loading"), role: "progressIndicator")
+                } else if failed {
+                    Label(text: l10n("News.Controller.LoadFailed"), tone: "secondary")
+                } else if more {
+                    ClientNewsAction(title: l10n("News.ExpandedPostView.ShowMore"), next: true)
+                }
+            }.fillWidth()
+        }.fillWidth().fillHeight().id("news-feed-" + tab)
+    } else {
+        ClientNewsEmpty()
+    }
+}.fillWidth().fillHeight().geometry($viewport)

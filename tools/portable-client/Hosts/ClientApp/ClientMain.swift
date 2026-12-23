@@ -38,6 +38,9 @@ final class ClientMain {
     private let pages: ClientPages
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
+    private var news: ClientNews?
+    private let newsAccess = Promise<NewsFeedAvailability>()
+    private let newsButton = MetaDisposable()
     private(set) var history: ClientHistory?
     private var header = ClientChatHeader()
     private var drafts: [PeerAndThreadId: Draft] = [:]
@@ -86,6 +89,16 @@ final class ClientMain {
         app.window?.editors[ClientComposer.field] = composer
         app.place(chats.screen, "chats")
         app.show(["stage": "main"])
+        newsAccess.set(app.sample ? .single(.available) : newsFeedAvailability(engine: engine, peerId: account.peerId))
+        newsButton.set((newsAccess.get() |> deliverOnMainQueue).start(next: { [weak self] value in
+            guard let self else { return }
+            if value == .unavailable {
+                self.news = nil
+                self.app.place(nil, "news")
+                self.app.show(["news": false])
+            }
+            self.app.show(["hasNews": .bool(value != .unavailable)])
+        }))
         if app.sample { ClientSample.arrange(engine) }
     }
 
@@ -98,6 +111,7 @@ final class ClientMain {
         facts.dispose()
         limiting.dispose()
         countries.dispose()
+        newsButton.dispose()
     }
 
     private var place: PeerAndThreadId? { history?.place }
@@ -174,7 +188,7 @@ final class ClientMain {
 
     func open(_ place: PeerAndThreadId, message: MessageId? = nil) {
         routing.set(nil)
-        if !forwarding.isEmpty {
+        if message == nil, !forwarding.isEmpty {
             drafts[place, default: Draft()].forward = forwarding
             drafts[place]?.edit = nil
             forwarding = []
@@ -279,6 +293,25 @@ final class ClientMain {
         let value = arguments.first?.asString ?? ""
         switch name {
         case "send": submit()
+        case "news":
+            guard app.window?.value("hasNews").isTruthy == true else { return false }
+            do {
+                if let news {
+                    news.resume()
+                } else {
+                    news = try ClientNews(app, account: account, engine: engine, labels: labels, avatars: avatars, access: newsAccess.get()) { [weak self] id in
+                        self?.open(PeerAndThreadId(peerId: id.peerId, threadId: nil), message: id)
+                    }
+                }
+                app.place(news?.screen, "news")
+                app.show(["news": true])
+            } catch {
+                Log.warn("\(error)")
+            }
+        case "newsClosed":
+            news?.pause()
+            app.place(nil, "news")
+            app.show(["news": false])
         case "search": find(value)
         case "searchClosed": search = nil
         case "attach": attach()
