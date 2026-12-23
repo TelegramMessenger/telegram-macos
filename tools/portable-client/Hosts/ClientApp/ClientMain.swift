@@ -66,10 +66,11 @@ final class ClientMain {
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null)), labels: labels, avatars: avatars)
+        pages.emoji = { [media] in media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
         pages.reveal = { [weak self] in self?.reveal($0) }
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
-        let chats = try ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) })
+        let chats = try ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) })
         self.chats = chats
         attachments.changed = { [weak self] in if $0 == self?.place { self?.showFiles() } }
         attachments.refused = { [weak self] in self?.refused($0, $1) }

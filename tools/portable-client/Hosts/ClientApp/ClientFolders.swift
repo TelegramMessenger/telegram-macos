@@ -23,7 +23,7 @@ final class ClientFolders {
     private var selected: Int32 = 0
     private var isPremium = false
 
-    init(_ app: ClientApp, account: Account, media: ClientMedia, open: @escaping (Int32) -> Void) throws {
+    init(_ app: ClientApp, account: Account, media: ClientMedia, open: @escaping (Int32) -> Void, menu: @escaping (ChatListFilter) -> Void) throws {
         self.account = account
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
         let engine = TelegramEngine(account: account)
@@ -38,14 +38,11 @@ final class ClientFolders {
         })
         measure.screen = screen
         reorder = { [weak self] in self?.move($0, $1) }
-        screen.draw { [weak screen] name, canvas, rect in
-            let name = name.hasSuffix(":still") ? String(name.dropLast(6)) : name
-            if let id = Int64(name) { media.custom(id, nil) }
-            return media.draw(ClientMedia.emoji + name, canvas, rect, on: screen)
-        }
+        screen.draw { [weak screen] in media.custom($0, $1, $2, on: screen) }
         screen.emitted = { [weak self] name, arguments in
-            guard name == "openFolder", let self, let index = arguments.first?.asInt, self.tabs.indices.contains(index) else { return false }
-            open(self.tabs[index].filter.id)
+            guard ["openFolder", "showFolderMenu"].contains(name), let self, let index = arguments.first?.asInt, self.tabs.indices.contains(index) else { return false }
+            let filter = self.tabs[index].filter
+            name == "openFolder" ? open(filter.id) : menu(filter)
             return true
         }
         let counted = engine.peers.updatedChatListFilters() |> mapToSignal { filters in chatListFilterBadgeCounts(engine: engine, filters: Self.listed(filters)) }
@@ -92,15 +89,12 @@ final class ClientFolders {
     private func present() { screen.send("folders", [.list(tabs.map(record)), .bool(isPremium), true, .null]) }
 
     private func record(_ tab: Tab) -> Value {
-        var title = labels.text("ChatList.Filter.AllChats"), marks: [Value] = [], animates = false
+        var title = labels.text("ChatList.Filter.AllChats"), marks: Value = [], animates = false
         if case let .filter(_, named, _, _) = tab.filter {
             (title, animates) = (named.text, named.enableAnimations)
-            marks = named.entities.compactMap { entity in
-                guard case let .CustomEmoji(_, id) = entity.type else { return nil }
-                return ["type": "customEmoji", "offset": .int(entity.range.lowerBound), "length": .int(entity.range.count), "fileId": .string(String(id))]
-            }
+            marks = ClientFolderTitle.records(named.entities)
         }
-        return ["id": .string(String(tab.filter.id)), "title": .string(title), "entities": .list(marks), "animatesEmoji": .bool(animates), "isAgents": false, "matchesSelection": .bool(tab.filter.id == selected),
+        return ["id": .string(String(tab.filter.id)), "title": .string(title), "entities": marks, "animatesEmoji": .bool(animates), "isAgents": false, "matchesSelection": .bool(tab.filter.id == selected),
                 "unreadCount": .int(tab.unread), "hasUnmutedUnread": .bool(tab.isLoud)]
     }
 }

@@ -140,7 +140,3 @@ final class ClientSecrets {
 
     func submit(_ key: String, _ text: String) { submits[key]?(text) }
 }
-
-struct ApplicationSharedPreferencesKeys {
-    static let appConfiguration = applicationSpecificPreferencesKey(39)
-}
