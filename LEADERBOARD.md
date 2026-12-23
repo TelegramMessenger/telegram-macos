@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 2063 | Legend | 27 | 11 | 1261 |
-| 7 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
+| 7 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 9 | [@vedma1337](https://github.com/vedma1337) | 1286 | Legend | 34 | 5 | 615 |
 | 10 | [@set-night](https://github.com/set-night) | 895 | Legend | 27 | 3 | 331 |
@@ -90,9 +90,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 53 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
 | 54 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
 | 55 | [@larrymandes](https://github.com/larrymandes) | 136 | Contributor | 14 | 0 | 23 |
-| 56 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
-| 57 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
-| 58 | [@LDY55](https://github.com/LDY55) | 125 | Contributor | 9 | 0 | 69 |
+| 56 | [@LDY55](https://github.com/LDY55) | 131 | Contributor | 9 | 0 | 75 |
+| 57 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
+| 58 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 59 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
 | 60 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
 | 61 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
