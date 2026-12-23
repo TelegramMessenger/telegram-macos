@@ -61,6 +61,20 @@ final class MacImageEncodingTests: XCTestCase {
         XCTAssertNil(Platform.headless().pngData(image))
     }
 
+    func testImageDataEncodesRequestedTypesAndRejectsOtherObjects() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
+        let png = try XCTUnwrap(services.imageData(image, typeIdentifier: "public.png"))
+        XCTAssertEqual(Array(png.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+        let pngRep = try XCTUnwrap(NSBitmapImageRep(data: png))
+        XCTAssertEqual([pngRep.pixelsWide, pngRep.pixelsHigh], [8, 4])
+        let tiff = try XCTUnwrap(services.imageData(image, typeIdentifier: "public.tiff"))
+        let tiffRep = try XCTUnwrap(NSBitmapImageRep(data: tiff))
+        XCTAssertEqual([tiffRep.pixelsWide, tiffRep.pixelsHigh], [8, 4])
+        XCTAssertNil(services.imageData(NSObject(), typeIdentifier: "public.png"))
+        XCTAssertNil(Platform.headless().imageData(image, typeIdentifier: "public.png"))
+    }
+
     @MainActor
     func testFrozenBitmapRetainsItsStrideScaleAndNativeImageWhenInstalled() throws {
         _ = NSApplication.shared

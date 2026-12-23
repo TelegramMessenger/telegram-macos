@@ -24,6 +24,7 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertEqual(recognition.hypotheses(for: "The weather is nice today.", maximum: 1).keys.map(\.rawValue), ["en"])
         XCTAssertNil(Platform.current.jpegData(NSObject(), quality: 1))
         XCTAssertNil(Platform.current.pngData(NSObject()))
+        XCTAssertNil(Platform.current.imageData(NSObject(), typeIdentifier: "public.png"))
         XCTAssertNil(Platform.current.tiffData(NSObject()))
         Platform.current.application.showDefinition("word", at: .zero, in: NSObject())
         let factory = Platform.current.glass

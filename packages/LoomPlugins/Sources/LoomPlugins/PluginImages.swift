@@ -163,6 +163,10 @@ final class LoomPluginImages: LoomImageSource {
         return bitmap(image, maxDimension: maxDimension, colorSpace: CGColorSpaceCreateDeviceRGB())
     }
 
+    static func sRGBBitmap(_ image: CGImage, maxDimension: Int) -> CGImage? {
+        bitmap(image, maxDimension: maxDimension, colorSpace: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB())
+    }
+
     static func bitmap(_ image: CGImage, maxDimension: Int, colorSpace: CGColorSpace) -> CGImage? {
         let longest = max(image.width, image.height)
         let ratio = min(1, Double(maxDimension) / Double(longest))

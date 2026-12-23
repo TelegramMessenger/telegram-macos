@@ -1,6 +1,5 @@
 import PlatformServices
 import Foundation
-import ImageIO
 @_spi(LoomTools) import Loom3D
 import LoomCore
 @_spi(LoomTools) import LoomUI
@@ -170,15 +169,10 @@ enum LoomPluginSnapshotCapture {
     }
 
     static func preview(_ image: CGImage) -> CGImage? {
-        LoomPluginImages.bitmap(image, maxDimension: LoomPluginLimits.snapshotPreviewDimension,
-                                colorSpace: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB())
+        LoomPluginImages.sRGBBitmap(image, maxDimension: LoomPluginLimits.snapshotPreviewDimension)
     }
 
     static func png(_ image: CGImage) -> Data? {
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, nil)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-        return data as Data
+        Platform.current.pngData(image)
     }
 }

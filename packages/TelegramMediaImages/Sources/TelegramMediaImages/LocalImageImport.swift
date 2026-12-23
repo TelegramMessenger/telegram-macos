@@ -1,6 +1,6 @@
 import Foundation; import LoomCore
 import FoundationUtils
-import ImageIO
+import PlatformServices
 import TelegramUtils
 import ImageDecodeXPC
 import SwiftSignalKit
@@ -110,14 +110,8 @@ public func putToTemp(imageData: Data, compress: Bool = true, typeIdentifier: St
             if compress {
                 output = compressImageToJPEG(image, quality: 0.83).map { ($0, "public.jpeg") }
             } else {
-                let utType = (typeIdentifier ?? type) as CFString
-                let encoded = NSMutableData()
-                if let destination = CGImageDestinationCreateWithData(encoded as CFMutableData, utType, 1, nil) {
-                    CGImageDestinationAddImage(destination, image, nil)
-                    output = CGImageDestinationFinalize(destination) ? (encoded as Data, utType as String) : nil
-                } else {
-                    output = nil
-                }
+                let utType = typeIdentifier ?? type
+                output = Platform.current.imageData(image, typeIdentifier: utType).map { ($0, utType) }
             }
         case .none:
             output = nil
