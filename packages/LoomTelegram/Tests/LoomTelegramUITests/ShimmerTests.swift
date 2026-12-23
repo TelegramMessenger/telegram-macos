@@ -1,31 +1,22 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomTelegram
 @testable import LoomUI
 
-final class ShimmerTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
+final class ShimmerTests: WindowTestCase {
     override func tearDown() {
-        windows.forEach { $0.contentView = nil; $0.close() }
-        windows = []
+        closeTestWindows(detach: true)
         super.tearDown()
     }
 
-    private func makeView(_ source: String, size: NSSize = NSSize(width: 400, height: 200)) throws -> LoomView {
+    private func makeView(_ source: String, size: CGSize = CGSize(width: 400, height: 200)) throws -> LoomView {
         var lines = source.components(separatedBy: "\n")
         let body = lines.removeLast()
         let wrapped = (lines + ["VStack(spacing: 0) { \(body) Spacer() }"]).joined(separator: "\n")
         let doc = try LoomCompiler.compile(wrapped, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(origin: .zero, size: size))
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(origin: .zero, size: size))
+        return mountTestView(view, windows: &windows)
     }
 
     private func layer(_ view: LoomView, _ id: String) throws -> LoomLayer {

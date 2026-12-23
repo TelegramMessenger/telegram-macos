@@ -1,14 +1,13 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
 import LoomTelegram
 
-final class LoadingStateTests: XCTestCase {
+final class LoadingStateTests: WindowTestCase {
     func makeView(_ source: String, size: CGSize = CGSize(width: 400, height: 600)) throws -> LoomView {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(origin: .zero, size: size))
+        let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(origin: .zero, size: size))
         view.updateNow()
         return view
     }
@@ -221,14 +220,10 @@ final class LoadingStateTests: XCTestCase {
             state loading = true
             FillScreen { SectionGap(); Card { Row(id: "a") { RowTitle(text: "A"); Spacer(); RowLoading() } }; if loading { LoadingState() } }
             """)
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
-            window.isReleasedWhenClosed = false
-            window.contentView = view
-            view.updateNow()
+            _ = mountTestView(view, windows: &windows)
             XCTAssertEqual(elements(view, .spinner).count, 2)
             weakView = view
-            window.contentView = nil
-            window.close()
+            closeTestWindows(detach: true)
         }
         let deadline = Date().addingTimeInterval(5)
         while weakView != nil && Date() < deadline {

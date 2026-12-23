@@ -16,9 +16,16 @@ func mountTestView(_ view: LoomView, windows: inout [NSWindow], sRGB: Bool = fal
 class WindowTestCase: XCTestCase {
     var windows: [NSWindow] = []
 
-    override func tearDown() {
-        windows.forEach { $0.close() }
+    func closeTestWindows(detach: Bool = false) {
+        for window in windows {
+            if detach { window.contentView = nil }
+            window.close()
+        }
         windows = []
+    }
+
+    override func tearDown() {
+        closeTestWindows()
         super.tearDown()
     }
 }
