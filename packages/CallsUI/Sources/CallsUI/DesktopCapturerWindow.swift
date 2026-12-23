@@ -1,8 +1,8 @@
-import AVFoundation
 import InputDataUI
 import TelegramCallsCore
 import TelegramContext
 import TelegramTheme
+import TelegramUtils
 import TgVoipWebrtc
 import LoomAppKit
 
@@ -67,7 +67,7 @@ public func presentDesktopCapturerWindow(
     microIsOff: Bool,
     context: (any AccountContextProtocol)?
 ) -> DesktopCapturerWindow? {
-    guard mode != .video || AVCaptureDevice.devices(for: .video).contains(where: { $0.isConnected && !$0.isSuspended }),
+    guard mode != .video || DALDevices().contains(where: { $0.hasMediaType(.video) }),
           let environment = InputDataUIHooks.shared.loomEnvironment(TelegramThemeHooks.shared.darkAppearance()) else { return nil }
     let session = DesktopCaptureSession(devices: devices, mode: mode)
     let picker = DesktopCapturerWindow(session: session)
