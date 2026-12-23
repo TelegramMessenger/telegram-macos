@@ -20,6 +20,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let web: WebSessionsContext
     private let blocked: BlockedPeersContext
     private let categories: ClientNotificationCategories
+    let preferences: ClientPreferences
     private let privacy = Promise<AccountPrivacySettings?>(nil)
     private let twoStep = Promise<Bool?>(nil)
     private let content = Promise<ContentSettingsConfiguration?>(nil)
@@ -34,7 +35,7 @@ final class ClientAccount: LoomAppDataBackend {
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
-    init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>) {
+    init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, manager: AccountManager<TelegramAccountManagerTypes>? = nil) {
         (self.account, self.labels, self.avatars, self.sample, self.proxy) = (account, labels, avatars, sample, proxy)
         self.accounts = accounts
         engine = TelegramEngine(account: account)
@@ -42,6 +43,7 @@ final class ClientAccount: LoomAppDataBackend {
         web = engine.privacy.webSessions()
         blocked = BlockedPeersContext(account: account, subject: .blocked)
         categories = ClientNotificationCategories(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
+        preferences = ClientPreferences(account: account, engine: engine, manager: manager, sample: sample)
         rules = ClientPrivacyRules(account, labels: labels, avatars: avatars)
         folders = ClientFolderSettings(account, engine: engine, labels: labels, avatars: avatars, store: { sample ? .complete() : $0.peers.requestUpdateChatListFilter(id: $1.id, filter: $1) })
         passwords = sample ? ClientSamplePasswords() : engine.auth
@@ -54,7 +56,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     deinit { watching.dispose() }
 
-    func setting(_ key: String) -> LoomAppSetting? { nil }
+    func setting(_ key: String) -> LoomAppSetting? { preferences.setting(key) }
 
     func present(_ native: Any, for call: LoomCall) { for peer in native as? [Peer] ?? [] { _ = avatars.name(peer) } }
 
@@ -102,6 +104,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .defaultTimer:
             return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.GlobalAutoremoveTimeout()) |> map { ["seconds": .int(Int($0 ?? 0))] }
         case .blockedPeers: return blockedPeers()
+        case .languages: return preferences.languages()
         case .notificationPreferences: return notifications()
         case let .config(key): return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?[key] as? Bool).map { .bool($0) } ?? .null }
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
@@ -113,7 +116,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     private func sidebar() -> Signal<Value, NoError> {
         let avatars = avatars, id = account.id
-        return combineLatest(queue: .mainQueue(), accounts, sessionCount, proxy) |> map { accounts, count, proxy in
+        return combineLatest(queue: .mainQueue(), accounts, sessionCount, proxy, preferences.languageName) |> map { accounts, count, proxy, language in
             guard let user = accounts.first(where: { $0.account.id == id })?.user else { return ["ready": false] }
             func text(_ value: String?) -> Value { value.map { .string($0) } ?? .null }
             avatars.setAccounts(accounts)
@@ -127,8 +130,8 @@ final class ClientAccount: LoomAppDataBackend {
             return [
                 "ready": true, "g": 1, "premiumBlocked": true, "starsBlocked": true, "isPremium": .bool(user.isPremium), "accounts": .list(rows),
                 "accountPicker": ["currentId": .string(String(id.int64)), "normalLimit": .int(ClientSession.normalAccountLimit), "premiumBlocked": .bool(!premium)],
-                "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": true, "language": "", "proxy": proxy,
-                "skin": ["order": ["notifications", "privacy", "sessions", "filters"]],
+                "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": true, "language": .string(language), "proxy": proxy,
+                "skin": ["order": ["notifications", "privacy", "sessions", "filters", "language"]],
                 "header": ["user": ["firstName": text(user.firstName), "lastName": text(user.lastName), "phone": text(user.phone)], "username": text(user.addressName), "avatar": .string(avatars.name(user)), "video": "", "markWidth": 0,
                            "verified": .bool(user.isVerified), "premium": .bool(user.isPremium)],
             ]
@@ -234,6 +237,10 @@ final class ClientAccount: LoomAppDataBackend {
         case .resetNotifications:
             categories.reset()
             run(resetPeerNotificationSettings(network: account.network))
+        case let .removeLanguage(code): preferences.removeLanguage(code)
+        case .toggleTranslation: preferences.toggleTranslation()
+        case let .toggleIgnoredLanguage(code): preferences.toggleIgnoredLanguage(code)
+        case .toggleRTL: preferences.toggleRTL()
         default: if !folders.perform(request, call), !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
         }
     }
@@ -262,6 +269,7 @@ final class ClientAccount: LoomAppDataBackend {
         case let .unblock(id): finish(blocked.remove(peerId: PeerId(Int64(id) ?? 0))) { _ in "failed" }
         case .folderEditorSave: folders.save(call)
         case .clearDrafts: finish(engine.messages.clearCloudDraftsInteractively())
+        case let .applyLanguage(code): finish(preferences.applyLanguage(code)) { $0 }
         case let .removeNotificationTone(id): categories.remove(id, call)
         case .uploadNotificationTone:
             pages?.unavailable()
