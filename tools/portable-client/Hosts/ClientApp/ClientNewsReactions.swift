@@ -9,19 +9,32 @@ struct ClientNewsReactions {
     let engine: TelegramEngine
     let media: ClientMedia
 
-    func observe(_ message: Message) -> Signal<State, NoError> {
+    struct Access {
+        var options: [PeerId: [Reaction]] = [:]
+        var limit = 1
+        var send: ((MessageId, [UpdateMessageReaction]) -> Void)?
+
+        func state(_ message: Message?, media: ClientMedia? = nil, menu: Bool = false) -> State {
+            guard let message, let options = options[message.id.peerId], let send else { return State(message, media: media) }
+            return State(message, media: media, options: options, limit: limit, menu: menu) { send(message.id, $0) }
+        }
+    }
+
+    func observe(_ peers: Set<PeerId>) -> Signal<Access, NoError> {
         typealias Item = TelegramEngine.EngineData.Item
-        let data = engine.data.subscribe(Item.Messages.Message(id: message.id), Item.Peer.AllowedReactions(id: message.id.peerId),
-                                         Item.Peer.Peer(id: engine.account.peerId), Item.Configuration.UserLimits(isPremium: true))
-        return combineLatest(data, engine.stickers.availableReactions()) |> deliverOnMainQueue |> map { [engine, media] data, catalog in
-            let (current, access, account, limits) = data
-            guard let post = current?._asMessage() else { return State(nil) }
-            guard let options = Self.options(access.knownValue ?? .all, catalog: catalog?.reactions ?? []) else {
-                return State(post, media: media)
+        let allowed = EngineDataMap(peers.map { Item.Peer.AllowedReactions(id: $0) })
+        let data = engine.data.subscribe(allowed, Item.Peer.Peer(id: engine.account.peerId), Item.Configuration.UserLimits(isPremium: true))
+        return combineLatest(data, engine.stickers.availableReactions()) |> map { [engine] data, catalog in
+            let (access, account, limits) = data
+            let entries = catalog?.reactions ?? []
+            let all = Self.options(.all, catalog: entries)
+            let options = access.compactMapValues { value in
+                let rule = value.knownValue ?? .all
+                return rule == .all ? all : Self.options(rule, catalog: entries)
             }
             let limit = account?.isPremium == true ? Int(limits.maxReactionsPerMessage) : 1
-            return State(post, media: media, options: options, limit: limit) { values in
-                engine.messages.setMessageReactions(ids: [post.id], reactions: values)
+            return Access(options: options, limit: limit) { id, values in
+                engine.messages.setMessageReactions(ids: [id], reactions: values)
             }
         }
     }
@@ -49,14 +62,13 @@ struct ClientNewsReactions {
         private let canTapChips: Bool
         private let change: (String) -> Bool
 
-        init(_ message: Message?, media: ClientMedia? = nil, options: [Reaction] = [], limit: Int = 1, send: (([UpdateMessageReaction]) -> Void)? = nil) {
+        init(_ message: Message?, media: ClientMedia? = nil, options: [Reaction] = [], limit: Int = 1, menu: Bool = true, send: (([UpdateMessageReaction]) -> Void)? = nil) {
             let reactions = message?.effectiveReactions(isTags: false) ?? []
             let selected = reactions.filter { $0.isSelected && $0.value != .stars }
                 .sorted { ($0.chosenOrder ?? 0) < ($1.chosenOrder ?? 0) }.map(\.value)
             func file(_ id: Int64) -> TelegramMediaFile? {
                 message?.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: id)] as? TelegramMediaFile
             }
-            let permitted = Set(options).union(selected)
             var actions: [String: Reaction] = [:]
             var allEnabled = true
             func chip(_ value: Reaction, count: String) -> Value? {
@@ -78,12 +90,13 @@ struct ClientNewsReactions {
                     return nil
                 }
                 let chosen = selected.contains(value)
-                if permitted.contains(value) { actions[id] = value } else { allEnabled = false }
-                return ["id": .string(id), "emoji": emoji, "file": icon, "stars": false, "count": .string(count), "chosen": .bool(chosen)]
+                let enabled = send != nil && (chosen || options.contains(value))
+                if enabled { actions[id] = value } else { allEnabled = false }
+                return ["id": .string(id), "emoji": emoji, "file": icon, "stars": false, "count": .string(count), "chosen": .bool(chosen), "canReact": .bool(enabled)]
             }
             chips = reactions.sorted { $0.count > $1.count }.compactMap { chip($0.value, count: String($0.count)) }
-            allowed = options.compactMap { chip($0, count: "") }
-            canReact = send != nil && !actions.isEmpty
+            allowed = menu ? options.compactMap { chip($0, count: "") } : []
+            canReact = !actions.isEmpty
             canTapChips = canReact && allEnabled
             change = { id in
                 guard let send, let value = actions[id] else { return false }

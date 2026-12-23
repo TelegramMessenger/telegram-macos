@@ -58,7 +58,6 @@ final class ClientNews {
     private let access = MetaDisposable()
     private let content = MetaDisposable()
     private let opening = MetaDisposable()
-    private let observing = MetaDisposable()
     private var recommended: ForYouFeedContext?
     private var subscriptions: AddedFeedContext?
     private var added = false
@@ -73,12 +72,10 @@ final class ClientNews {
     private var page: Page?
     private var focused: Int?
     private var target: Int?
-    private var active: ClientNewsReactions.State?
-    private var observed: MessageId?
-    private var waitingForMenu = false
+    private var reactionAccess = ClientNewsReactions.Access()
     private var offer = false
     private var toTop = false
-    private var loadingAfter: String?
+    private var loadingAfter: EngineFeedPosition?
     private var width: CGFloat = 600
     private var height: CGFloat = 440
     private var tab: Int { added ? 1 : 0 }
@@ -104,7 +101,7 @@ final class ClientNews {
             ]
             for (name, value) in defaults { libraries.implementSource(name) { _, _, emit in emit(value); return {} } }
             for name in ["newsHome.selectTab", "newsHome.setMode", "newsHome.search", "newsList.open", "newsList.openPeer",
-                         "newsList.openTile", "newsList.menuPick", "newsList.rowAction", "newsList.openNewPosts"] {
+                         "newsList.openTile", "newsList.menuPick", "newsList.rowAction", "newsList.openNewPosts", "ui.menu"] {
                 libraries.implementAction(name) { args, _ in perform(name, args) }
             }
         }
@@ -128,7 +125,6 @@ final class ClientNews {
 
     deinit {
         access.dispose()
-        observing.dispose()
         opening.dispose()
         content.dispose()
     }
@@ -147,9 +143,9 @@ final class ClientNews {
         available = true
         if let added, !selected {
             selected = true
-            if first || self.added != added { select(added: added) }
+            if first || self.added != added { select(added: added, query: query) }
         } else if first {
-            select(added: self.added)
+            select(added: self.added, query: query)
         }
         if first, sample == nil { _ = engine.feed.refreshSettings().startStandalone() }
     }
@@ -168,13 +164,10 @@ final class ClientNews {
     private func stopReading() {
         opening.set(nil)
         content.set(nil)
-        observing.set(nil)
         if !added, query.isEmpty, !posts.isEmpty { recommended?.noteShown(at: Date().timeIntervalSince1970) }
         focused = nil
         target = nil
-        observed = nil
-        active = nil
-        waitingForMenu = false
+        reactionAccess = .init()
         loadingAfter = nil
         offer = false
         newPosts(false)
@@ -187,6 +180,8 @@ final class ClientNews {
     private func handle(_ action: String, _ args: [Value]) {
         guard visible, available else { return }
         switch action {
+        case "ui.menu":
+            if args.count == 2, args[0].asString == "postMenu", let items = args[1].asList { menu(items) }
         case "newsHome.selectTab":
             guard let index = args.first?.asInt, (0...1).contains(index), query.isEmpty else { return }
             if index != tab {
@@ -217,14 +212,22 @@ final class ClientNews {
             guard let key = args.first?.asInt, let post = posts.first(where: { keys[$0.key] == key }) else { return }
             switch action {
             case "newsList.open":
-                focus(post, key: key)
+                focused = key
+                target = key
+                expanded = true
+                screen.show(["mode": 1])
+                render()
             case "newsList.menuPick":
                 guard args.count > 1, let choice = args[1].asString else { return }
                 if choice == "showMenu" {
-                    observe(post, key: key)
-                    if active != nil || sample != nil { menu(post, key: key) } else { waitingForMenu = true }
-                } else if choice.hasPrefix("react:"), focused == key {
-                    active?.toggle(String(choice.dropFirst(6)))
+                    focused = key
+                    screen.send("postMenuShow", [["key": .int(key), "expanded": .bool(expanded), "reader": .bool(expanded),
+                                                  "protected": .bool(post.messages.contains(where: ClientMedia.restricted)),
+                                                  "joined": .bool(post.channel.participationStatus == .member), "locked": true]])
+                } else if choice == "openChannel" {
+                    open(post.target)
+                } else if choice.hasPrefix("react:"), expanded {
+                    reactionAccess.state(post.body, media: reactions.media, menu: true).toggle(String(choice.dropFirst(6)))
                 } else if choice.hasPrefix("link:") {
                     let link = String(choice.dropFirst(5))
                     if !link.hasPrefix(ClientLink.command) { main.visit(link) }
@@ -257,43 +260,26 @@ final class ClientNews {
         main.open(PeerAndThreadId(peerId: id.peerId, threadId: nil), message: id)
     }
 
-    private func focus(_ post: Post, key: Int) {
-        target = key
-        expanded = true
-        screen.show(["mode": 1])
-        observe(post, key: key)
-        render()
-    }
-
-    private func observe(_ post: Post, key: Int) {
-        guard focused != key || observed != post.target else { return }
-        focused = key
-        observed = post.target
-        active = nil
-        waitingForMenu = false
-        guard sample == nil, let first = post.messages.first else { return }
-        observing.set(reactions.observe(first).start(next: { [weak self] value in
-            guard let self, self.focused == key, self.observed == post.target else { return }
-            self.active = value
-            if self.waitingForMenu {
-                self.waitingForMenu = false
-                self.menu(post, key: key)
+    private func menu(_ options: [Value]) {
+        guard let key = focused, let post = posts.first(where: { keys[$0.key] == key }) else { return }
+        var items = ClientMenus.kept(options, ["openChannel"])
+        let state = reactionAccess.state(post.body, media: reactions.media, menu: true)
+        let choices = state.allowed.compactMap { chip -> Value? in
+            guard let fields = chip.fields, let id = fields["id"]?.asString else { return nil }
+            var item: [String: Value] = ["id": [.string("react:" + id), .int(key)], "checked": fields["chosen"] ?? false]
+            if let source = fields["file"]?.asString {
+                item["drawable"] = ["hosted": true, "source": .string(source), "width": 18, "height": 18]
             }
-            self.render()
-        }))
-    }
-
-    private func menu(_ post: Post, key: Int) {
-        var items: [Value] = [["id": "open", "title": .string(labels.text("News.PostRowItem.ShowInChat"))]]
-        if let active, active.canReact {
-            items += active.allowed.compactMap { chip -> Value? in
-                guard let id = chip.fields?["id"], let emoji = chip.fields?["emoji"]?.asString else { return nil }
-                return ["id": id, "title": .string(emoji), "checked": chip.fields?["chosen"] ?? false]
-            }
+            item["title"] = .string(fields["emoji"]?.asString ?? labels.text("InstalledStickers.CustomEmoji"))
+            return .record(LoomRecord(item))
+        }
+        if expanded, !choices.isEmpty {
+            items.append(["title": .string(labels.text("Reaction.Settings.Title")), "items": .list(choices)])
         }
         app.choose(items) { [weak self] choice in
-            guard let self, self.visible, self.focused == key, self.observed == post.target, let id = choice.asString else { return }
-            if id == "open" { self.open(post.target) } else { self.active?.toggle(id) }
+            guard let self, self.visible, self.focused == key,
+                  self.posts.contains(where: { self.keys[$0.key] == key && $0.target == post.target }) else { return }
+            self.screen.send("postMenu", [choice])
         }
     }
 
@@ -349,42 +335,38 @@ final class ClientNews {
 
     private func select(added: Bool, query: String = "") {
         let switched = added != self.added
-        toTop = query != self.query || switched
+        let changingSearch = query != self.query
+        toTop = changingSearch || switched
         stopReading()
         self.added = added
         self.query = query
         guard visible else { return }
+        if changingSearch { screen.show(["tabChoice": .null, "tabSent": .null, "swipeX": 0]) }
         screen.show(["feed": query.isEmpty ? .int(tab) : 2])
         screen.send("showFeedPage", [.int(tab), .bool(switched)])
         rows[tab].send(.list([notice("VoiceOver.Common.Loading")]))
-        let resolved = pages() |> mapToSignal { [engine, hidden] page -> Signal<(Page, [Post]), NoError> in
+        let resolved = pages() |> mapToSignal { [engine, hidden, reactions, isSample = sample != nil] page -> Signal<(Page, [Post], ClientNewsReactions.Access), NoError> in
             let ids = page.entries.flatMap(\.messageIds)
-            guard !ids.isEmpty else { return .single((page, [])) }
+            guard !ids.isEmpty else { return .single((page, [], .init())) }
             let messages = newsFeedMessages(engine: engine, ids: ids)
             let settings = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ContentSettings())
-            return combineLatest(messages, hidden, settings) |> map { messages, hidden, settings in
-                (page, Post.resolve(page.entries, in: messages, hidden: hidden, settings: settings))
+            let permissions: Signal<ClientNewsReactions.Access, NoError> = isSample ? .single(.init()) : reactions.observe(Set(ids.map(\.peerId)))
+            return combineLatest(messages, hidden, settings, permissions) |> map { messages, hidden, settings, permissions in
+                (page, Post.resolve(page.entries, in: messages, hidden: hidden, settings: settings), permissions)
             }
         }
-        content.set((resolved |> deliverOnMainQueue).start(next: { [weak self] page, posts in
+        content.set((resolved |> deliverOnMainQueue).start(next: { [weak self] page, posts, permissions in
             guard let self, self.visible, self.available, self.added == added, self.query == query else { return }
             self.page = page
             self.posts = posts
+            self.reactionAccess = permissions
             let current = Set(posts.map(\.key))
             self.keys = self.keys.filter { current.contains($0.key) }
             for post in posts where self.keys[post.key] == nil {
                 self.keys[post.key] = self.nextKey
                 self.nextKey += 1
             }
-            if let key = self.focused, let current = posts.first(where: { self.keys[$0.key] == key }) {
-                self.observe(current, key: key)
-            } else {
-                self.focused = nil
-                self.observed = nil
-                self.observing.set(nil)
-                self.active = nil
-                self.waitingForMenu = false
-            }
+            if let key = self.focused, !self.keys.values.contains(key) { self.focused = nil }
             self.newPosts(query.isEmpty && (page.newer || self.offer))
             if !query.isEmpty {
                 self.matches.send([.string(query), page.failed ? .null : .int(posts.count)])
@@ -403,8 +385,7 @@ final class ClientNews {
         guard visible, available, let page else { return }
         var values = posts.compactMap { post -> Value? in
             guard let key = keys[post.key] else { return nil }
-            let state = key == focused ? active : nil
-            let chips = expanded ? (state ?? ClientNewsReactions.State(post.messages.first, media: reactions.media)).record() : .null
+            let chips = expanded ? reactionAccess.state(post.body, media: reactions.media).record() : .null
             return record.row(post, key: key, width: width, expanded: expanded, reactions: chips)
         }
         if query.isEmpty {
@@ -442,7 +423,7 @@ final class ClientNews {
             }
         }
         if page.more, !page.loading, !page.failed, list.maxScrollOffset - list.scrollOffset.y < 500,
-           let last = page.entries.last.map(newsPostIdentity), loadingAfter != last {
+           let last = page.entries.last?.position, loadingAfter != last {
             loadingAfter = last
             if added { subscriptions?.loadOlder() } else { recommended?.loadMore() }
         }

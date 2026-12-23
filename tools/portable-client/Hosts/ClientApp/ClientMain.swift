@@ -98,6 +98,7 @@ final class ClientMain {
             }))
         app.art = { [weak self] name, canvas, rect in
             guard let self else { return false }
+            if name.hasPrefix(ClientMedia.emoji) { return self.media.draw(name, canvas, rect, on: self.app.window) }
             if name == "skin.avatar", !self.selfAvatarName.isEmpty {
                 return self.avatars.draw(self.selfAvatarName, canvas, rect, on: self.app.window)
             }

@@ -84,7 +84,15 @@ enum ClientSampleChannels {
         for (index, post) in posts.sorted(by: { $0.minutes > $1.minutes }).enumerated() {
             let id = Int32(index + 1), media = media(post.item, peer.id._internalGetInt64Value() * 10_000 + Int64(id))
             var text = "", attributes: [MessageAttribute] = []
-            if case let .text(value) = post.item { text = value }
+            if case let .text(value) = post.item {
+                text = value
+                if peer == diary.id {
+                    attributes.append(ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [
+                        MessageReaction(value: .builtin("👍"), count: 12, chosenOrder: nil),
+                        MessageReaction(value: .builtin("☁️"), count: 4, chosenOrder: nil),
+                    ], recentPeers: [], topPeers: []))
+                }
+            }
             if case let .link(url, title, body) = post.item {
                 text = title.isEmpty ? body + " " + url : url
                 let range = (text as NSString).range(of: url)

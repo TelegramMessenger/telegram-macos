@@ -32,6 +32,7 @@ final class ClientNewsTests: XCTestCase {
         let posts = resolve([album, entry([older]), album], [older, first, caption], [channel])
         XCTAssertEqual(posts.map(\.target), [first.id, older.id])
         XCTAssertEqual(posts.map(\.body.text), ["Clouds", "Earlier"])
+        XCTAssertEqual(posts.first?.body.id, caption.id)
         XCTAssertEqual(posts.first?.date, album.position.date)
         XCTAssertEqual(resolve([album], [caption], [channel]).first?.key, posts.first?.key)
     }
@@ -158,6 +159,11 @@ final class ClientNewsTests: XCTestCase {
     }
 
     func testDesktopDrawerOpensTheSameReaderAndDismisses() throws {
+        let theme = Screen.skinTheme
+        defer {
+            Screen.skinTheme = theme
+            Screen.clearCompiledDocuments()
+        }
         let run = try SampleApp(self, ["--skin", "tdesktop"], opensSettings: false)
         try run.tap("drawer-open")
         try run.settle("News in the drawer") { run.app.screens["drawer"] != nil && run.shows("news") }
@@ -183,6 +189,7 @@ final class ClientNewsTests: XCTestCase {
         let key = try waitForPost(run, news)
         let id = "news_post_block_\(key.asInt ?? -1)"
         try run.settle("first visible post") { run.shows(id) }
+        XCTAssertTrue(run.shows("news_reaction_\(key.asInt ?? -1)_b:👍"))
         XCTAssertTrue(run.shows("chats"))
         XCTAssertTrue(run.shows("readerSearch"))
         XCTAssertFalse(run.shows("news-refresh"))
@@ -232,7 +239,9 @@ final class ClientNewsTests: XCTestCase {
         try run.settle("For You") { news.value("feed") == 0 && !self.posts(news).isEmpty }
         let first = try XCTUnwrap(posts(news).first?.fields?["key"])
         news.send("newsMenu", [first])
-        try run.pick(run.app.strings.localized("News.PostRowItem.ShowInChat"))
+        try run.settle("post menu") { run.app.window?.value("menu").asList != nil }
+        XCTAssertFalse(run.shows(run.app.strings.localized("News.PostRowItem.Collapse")))
+        try run.pick(run.app.strings.localized("StoryList.Context.OpenChannel"))
         try run.settle("channel") { run.app.window?.value("chat").fields?["title"]?.asString == "Cloud Diary" }
         XCTAssertNil(run.app.screens["news"])
     }
@@ -246,10 +255,17 @@ final class ClientNewsTests: XCTestCase {
         reader.send("readerQuery", ["stratus"])
         try run.settle("matches") { reader.value("searchStatus") == "posts" && !self.posts(reader).isEmpty }
         XCTAssertTrue(posts(reader).allSatisfy { $0.fields?["value"]?.asString?.lowercased().contains("stratus") == true })
+        let center = CGPoint(x: 290, y: 280)
+        reader.scroll(center, dx: -265, dy: 0, precise: true)
+        run.draw(6)
+        XCTAssertEqual(reader.value("feed"), 2)
         reader.send("readerQuery", ["not in any sample post"])
         try run.settle("empty") { reader.value("searchStatus") == "empty" && self.posts(reader).isEmpty }
         reader.send("readerQuery", [""])
         try run.settle("cleared") { reader.value("feed") == 0 && self.posts(reader).count == count }
+        XCTAssertEqual(reader.value("tabChoice"), .null)
+        reader.scroll(center, dx: -265, dy: 0, precise: true)
+        try run.settle("Added after search") { reader.value("feed") == 1 && reader.value("shownPage") == 1 }
     }
 
     private func closeWithEscape(_ run: SampleApp) throws {
@@ -257,6 +273,6 @@ final class ClientNewsTests: XCTestCase {
         Desktop.screen = run.app.window
         defer { Desktop.screen = previous }
         key(0, UInt32(try XCTUnwrap(Screen.keys.firstIndex(of: "escape"))), 0)
-        try run.settle("back to chats") { run.shows("news-open") && run.app.screens["news"] == nil }
+        try run.settle("back to chats") { run.shows("chats") && run.app.screens["news"] == nil }
     }
 }

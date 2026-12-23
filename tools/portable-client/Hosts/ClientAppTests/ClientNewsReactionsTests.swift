@@ -54,6 +54,60 @@ final class ClientNewsReactionsTests: XCTestCase {
         XCTAssertEqual(state(post([.init(value: .builtin("👍"), count: 1, chosenOrder: 0)], pending: [])).record(), .null)
     }
 
+    func testPageChipsUseTheTappedMessageAndItsLatestSelectionWithoutOpeningAMenu() {
+        let server = [MessageReaction(value: .builtin("👍"), count: 2, chosenOrder: nil)]
+        let first = post(server)
+        let second = MessageId(peerId: SamplePeers.channel(8).id, namespace: first.id.namespace, id: 2)
+        var sent: [MessageId] = []
+        var changes: [[Reaction]] = []
+        let access = ClientNewsReactions.Access(options: [first.id.peerId: [.builtin("👍")], second.peerId: [.builtin("👍"), .builtin("🔥")]]) { id, values in
+            sent.append(id)
+            changes.append(values.map(\.reaction))
+        }
+        let row = access.state(first.withUpdatedId(id: second))
+        XCTAssertEqual(row.record().fields?["canReact"], true)
+        XCTAssertTrue(row.allowed.isEmpty)
+        XCTAssertFalse(row.toggle("b:🔥"))
+        XCTAssertTrue(row.toggle("b:👍"))
+        let pending = post(server, pending: [.builtin("👍")]).withUpdatedId(id: second)
+        XCTAssertTrue(access.state(pending).toggle("b:👍"))
+        XCTAssertTrue(access.state(first).toggle("b:👍"))
+        XCTAssertEqual(access.state(pending, menu: true).allowed.count, 2)
+        XCTAssertEqual(sent, [second, second, first.id])
+        XCTAssertEqual(changes, [[.builtin("👍")], [], [.builtin("👍")]])
+    }
+
+    func testClosedOrRestrictedPageCannotSendReactions() {
+        let message = post([.init(value: .builtin("👍"), count: 2, chosenOrder: nil)])
+        let restricted = ClientNewsReactions.Access(options: [SamplePeers.channel(8).id: [.builtin("👍")]]) { _, _ in XCTFail() }
+        for access in [restricted, ClientNewsReactions.Access()] {
+            XCTAssertEqual(access.state(message).record().fields?["canReact"], false)
+            XCTAssertEqual(access.state(message).chips.first?.fields?["canReact"], false)
+            XCTAssertFalse(access.state(message).toggle("b:👍"))
+            XCTAssertFalse(access.state(message, menu: true).canReact)
+        }
+    }
+
+    func testMixedChipsAllowOnlyPermittedAdditionsAndRemovingAnExistingSelection() {
+        let message = post([.init(value: .builtin("👍"), count: 3, chosenOrder: nil),
+                            .init(value: .builtin("🔥"), count: 2, chosenOrder: nil),
+                            .init(value: .builtin("👏"), count: 1, chosenOrder: 0)])
+        var changes: [[Reaction]] = []
+        let access = ClientNewsReactions.Access(options: [message.id.peerId: [.builtin("👍")]]) { _, values in
+            changes.append(values.map(\.reaction))
+        }
+        let row = access.state(message)
+        XCTAssertEqual(row.chips.compactMap { $0.fields?["canReact"] }, [true, false, true])
+        XCTAssertEqual(row.record().fields?["canReact"], false)
+        XCTAssertFalse(row.toggle("b:🔥"))
+        XCTAssertTrue(row.toggle("b:👏"))
+        XCTAssertTrue(row.toggle("b:👍"))
+        XCTAssertEqual(changes, [[], [.builtin("👍")]])
+        let readOnly = State(message, options: [.builtin("👍")])
+        XCTAssertEqual(readOnly.chips.compactMap { $0.fields?["canReact"] }, [false, false, false])
+        XCTAssertFalse(readOnly.toggle("b:👏"))
+    }
+
     func testChannelOptionsRespectCatalogAndKeepForbiddenCountsReadOnly() throws {
         let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1),
                                      previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])

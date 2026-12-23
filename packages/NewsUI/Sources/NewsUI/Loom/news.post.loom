@@ -281,7 +281,7 @@ component NewsPostActions(row, bar, open = false) {
 component NewsReactions(row, r, width) {
     Wrap(spacing: 6) {
         for c in r.chips key c.id {
-            NewsReactionChip(key: row.key, c: c, enabled: r.canReact, pulse: r.pulse, motion: r.motion == true).id("news_reaction_\(row.key)_\(c.id)")
+            NewsReactionChip(key: row.key, c: c, enabled: c.canReact ?? r.canReact, pulse: r.pulse, motion: r.motion == true).id("news_reaction_\(row.key)_\(c.id)")
         }
     }.frame(width: width).id("news_post_reactions_\(row.key)")
 }
