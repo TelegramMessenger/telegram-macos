@@ -72,7 +72,7 @@ enum ChatSelectionCopyLoom {
         for (prefix, message) in zip(plan, messages) {
             guard let prefix = prefix.asString else { return nil }
             transcript += prefix
-            transcript += pullText(from: message).string as String
+            transcript += pullText(from: message, showsSpoilers: true).string as String
         }
         return transcript
     }

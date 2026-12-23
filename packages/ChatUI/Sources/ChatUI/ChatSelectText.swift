@@ -163,6 +163,10 @@ final class SelectManager {
     public var isEmpty:Bool {
         return ranges.with { $0.isEmpty }
     }
+
+    var coversSeveralTexts: Bool {
+        ranges.with { $0.filter { $0.container.range.length > 0 }.count > 1 }
+    }
     
     
     public var selectedText: String {
@@ -219,8 +223,9 @@ final class SelectManager {
         return (result, copying ? ChatTextCopy(text: copied, attributes: copiedAttributes) : nil)
     }
 
-    func copy() {
-        if let window = self.chatInteraction?.interactionContext.window, let peer = self.chatInteraction?.peer, peer.isCopyProtected(cachedData: self.chatInteraction?.presentation.cachedData) {
+    func copy(for chatInteraction: ChatInteraction? = nil) {
+        let chatInteraction = chatInteraction ?? self.chatInteraction
+        if let window = chatInteraction?.interactionContext.window, let peer = chatInteraction?.peer, peer.isCopyProtected(cachedData: chatInteraction?.presentation.cachedData) {
             showProtectedCopyAlert(peer, for: window)
             return
         }
@@ -231,7 +236,7 @@ final class SelectManager {
                 Platform.current.pasteboard.declareTypes([.string])
                 Platform.current.pasteboard.setString(selectedText, forType: .string)
             }
-        } else if let chatInteraction = self.chatInteraction {
+        } else if let chatInteraction {
             if let selectionState = chatInteraction.presentation.selectionState {
                 let timeDifference = chatInteraction.interactionContext.timeDifference
                 let threadId = chatInteraction.chatLocation.threadId

@@ -12,12 +12,12 @@ public enum MessageTextMediaViewType {
     case text
 }
 
-public func pullText(from message:Message, mediaViewType: MessageTextMediaViewType = .emoji, messagesCount: Int = 1, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> (string: NSString, justSpoiled: String) {
-    let pulled = pullTextComponents(from: message, mediaViewType: mediaViewType, messagesCount: messagesCount, notifications: notifications, innerSubject: innerSubject)
+public func pullText(from message:Message, mediaViewType: MessageTextMediaViewType = .emoji, messagesCount: Int = 1, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil, showsSpoilers: Bool = false) -> (string: NSString, justSpoiled: String) {
+    let pulled = pullTextComponents(from: message, mediaViewType: mediaViewType, messagesCount: messagesCount, notifications: notifications, innerSubject: innerSubject, showsSpoilers: showsSpoilers)
     return (string: pulled.text.nsstring, justSpoiled: pulled.justSpoiled)
 }
 
-func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaViewType = .emoji, messagesCount: Int = 1, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> (text: String, justSpoiled: String) {
+func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaViewType = .emoji, messagesCount: Int = 1, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil, showsSpoilers: Bool = false) -> (text: String, justSpoiled: String) {
     var messageText = message.text
     if messageText.isEmpty {
         if message.textEntities?.entities.isEmpty == false {
@@ -28,7 +28,7 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
         }
     }
 
-    for attr in message.attributes {
+    for attr in message.attributes where !showsSpoilers {
         if let attr = attr as? TextEntitiesMessageAttribute {
             for entity in attr.entities {
                 switch entity.type {
@@ -42,7 +42,7 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
     }
     
     
-    if message.id.peerId == servicePeerId || message.id.peerId == verifyCodePeerId, message.id.namespace == Namespaces.Message.Cloud {
+    if !showsSpoilers, message.id.peerId == servicePeerId || message.id.peerId == verifyCodePeerId, message.id.namespace == Namespaces.Message.Cloud {
         for range in loginCodeRanges(in: messageText) {
             messageText = messageText.spoiler(range)
         }
