@@ -75,8 +75,9 @@ enum ClientSharedRow {
     static func key(_ id: MessageId) -> String { "\(id.peerId.toInt64()).\(id.namespace).\(id.id)" }
 
     static func id(_ key: String) -> MessageId? {
-        let parts = key.split(separator: ".").compactMap { Int64($0) }
-        return parts.count == 3 ? MessageId(peerId: PeerId(parts[0]), namespace: Int32(clamping: parts[1]), id: Int32(clamping: parts[2])) : nil
+        let parts = key.split(separator: ".", maxSplits: 3, omittingEmptySubsequences: false)
+        guard parts.count == 3, let peer = Int64(parts[0]), let namespace = Int32(parts[1]), let id = Int32(parts[2]) else { return nil }
+        return MessageId(peerId: PeerId(peer), namespace: namespace, id: id)
     }
 
     static func month(_ timestamp: Int32) -> Int {
