@@ -100,7 +100,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 63 | [@ZHURIk29](https://github.com/ZHURIk29) | 115 | Contributor | 6 | 0 | 31 |
 | 64 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
 | 65 | [@fizicore](https://github.com/fizicore) | 110 | Contributor | 4 | 1 | 51 |
-| 66 | [@weeik28](https://github.com/weeik28) | 106 | Contributor | 4 | 0 | 28 |
+| 66 | [@weeik28](https://github.com/weeik28) | 109 | Contributor | 4 | 0 | 31 |
 | 67 | [@ixorium1337](https://github.com/ixorium1337) | 104 | Contributor | 6 | 1 | – |
 | 68 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 69 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
