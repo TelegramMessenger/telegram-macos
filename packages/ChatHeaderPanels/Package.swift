@@ -37,11 +37,14 @@ let package = Package(
         .testTarget(name: "HeaderStackFactsTests", dependencies: ["HeaderStackFacts"]),
         .target(name: "CaptureRegions"),
         .testTarget(name: "CaptureRegionsTests", dependencies: ["CaptureRegions"]),
+        .target(name: "PinnedPreviewReuse"),
+        .testTarget(name: "PinnedPreviewReuseTests", dependencies: ["PinnedPreviewReuse"]),
         .target(
             name: "ChatHeaderPanels",
             dependencies: [
                 "CaptureRegions",
                 "HeaderStackFacts",
+                "PinnedPreviewReuse",
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -54,6 +57,7 @@ let package = Package(
             name: "ChatHeaderPanelsTests",
             dependencies: [
                 "ChatHeaderPanels",
+                .product(name: "LoomAppKit", package: "LoomAppKit"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]
@@ -68,6 +72,8 @@ let package = Package(
         .testTarget(name: "HeaderStackFactsTests", dependencies: ["HeaderStackFacts"]),
         .target(name: "CaptureRegions"),
         .testTarget(name: "CaptureRegionsTests", dependencies: ["CaptureRegions"]),
+        .target(name: "PinnedPreviewReuse"),
+        .testTarget(name: "PinnedPreviewReuseTests", dependencies: ["PinnedPreviewReuse"]),
     ]
 )
 #endif

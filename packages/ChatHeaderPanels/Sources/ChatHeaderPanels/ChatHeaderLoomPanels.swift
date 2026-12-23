@@ -14,11 +14,8 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
-final class HeaderMediaSlot: LoomHostedLayer {
-    let layer: CALayer = SimpleLayer()
+final class HeaderMediaSlot: LoomHostedArtwork {
     private(set) var content: LoomHostedLayer?
-    private var playable = false
-    var playsMedia: Bool { true }
 
     func replace(_ next: LoomHostedLayer?, animated: Bool) {
         guard next !== content else { return }
@@ -29,17 +26,14 @@ final class HeaderMediaSlot: LoomHostedLayer {
         content = next
         if let next {
             layer.addSublayer(next.layer)
-            next.setPlayable(playable)
+            next.setPlayable(isPlayable)
         }
     }
 
-    func setPlayable(_ playable: Bool) {
-        self.playable = playable
-        content?.setPlayable(playable)
-    }
+    override func playbackChanged() { content?.setPlayable(isPlayable) }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        content?.update(element, size: size, scale: scale, space: space, theme: theme)
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+        content?.update(element, size: size, scale: scale, space: colorSpace, theme: theme)
     }
 }
 
@@ -137,7 +131,7 @@ class ChatHeaderLoomPanelView {
     func capture(_ id: String, relativeTo parent: String) -> Value {
         let prefix = documentKey.isEmpty ? "" : documentKey + "|"
         guard let view = loomScreen?.view, let child = view.element(id: prefix + id), let anchor = view.element(id: prefix + parent),
-              let layer = child.renderObject as? CALayer else { return .null }
+              let layer = (child.renderObject as? LoomHostLayer)?.appKitLayer else { return .null }
         let rect = view.rect(of: child), origin = view.rect(of: anchor).origin
         return .record(["x": .double(rect.minX - origin.x), "y": .double(rect.minY - origin.y),
             "width": .double(rect.width), "height": .double(rect.height), "opacity": .double(Double(layer.presentation()?.opacity ?? layer.opacity))])
@@ -613,15 +607,15 @@ final class HeaderInputSlot: ChatHeaderLoomPanelView {
 }
 
 public final class ChatHeaderClusterImages: LoomImageSource {
-    var deferred: (name: String, load: (CGSize, CGFloat) -> Signal<CGImage?, NoError>)?
+    var deferred: (name: String, load: (CGSize, CGFloat) -> Signal<LoomPixelImage?, NoError>)?
     public static let prefix = "chatHeaderCluster:"
-    private var images: [String: CGImage] = [:]
-    private var current: [String: (image: CGImage, name: String)] = [:]
+    private var images: [String: LoomPixelImage] = [:]
+    private var current: [String: (image: LoomPixelImage, name: String)] = [:]
     private var revision = 0
 
     public init() {}
 
-    public func name(_ id: String, image: CGImage?) -> String {
+    public func name(_ id: String, image: LoomPixelImage?) -> String {
         guard let image else { return "" }
         if let existing = current[id] {
             if existing.image === image { return existing.name }
@@ -636,7 +630,7 @@ public final class ChatHeaderClusterImages: LoomImageSource {
 
     public func handles(_ name: String) -> Bool { name.hasPrefix(ChatHeaderClusterImages.prefix) }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if let deferred, name == deferred.name {
             let request = (deferred.load(size, scale) |> deliverOnMainQueue).start(next: { update($0, false) })
             return LoomImageRequest { request.dispose() }
@@ -677,7 +671,7 @@ final class ChatHeaderBackLoomView: ChatHeaderLoomPanelView {
 }
 
 extension ChatHeaderLoomPanelView {
-    func asset(_ key: String, _ image: CGImage?, _ label: String? = nil) -> Value {
+    func asset(_ key: String, _ image: LoomPixelImage?, _ label: String? = nil) -> Value {
         let name = (images as? ChatHeaderClusterImages)?.name(key, image: image) ?? ""
         let size = image?.backingSize ?? .zero
         return .record(["icon": .string(name), "w": .double(Double(size.width)), "h": .double(Double(size.height)), "label": label.map(Value.string) ?? .null])
