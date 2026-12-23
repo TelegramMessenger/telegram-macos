@@ -61,8 +61,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@oviron](https://github.com/oviron) | 349 | Core | 23 | 3 | 6 |
 | 25 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
 | 26 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
-| 27 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 250 | Regular | 11 | 1 | 90 |
-| 28 | [@markovvii](https://github.com/markovvii) | 228 | Regular | 8 | 1 | 84 |
+| 27 | [@markovvii](https://github.com/markovvii) | 256 | Regular | 8 | 1 | 112 |
+| 28 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 250 | Regular | 11 | 1 | 90 |
 | 29 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 30 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 31 | [@scarexx](https://github.com/scarexx) | 215 | Regular | 5 | 0 | 90 |
@@ -108,8 +108,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
 | 72 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 73 | [@ZHURIk29](https://github.com/ZHURIk29) | 59 | Contributor | 3 | 0 | 28 |
-| 74 | [@Sspozi](https://github.com/Sspozi) | 56 | Contributor | 4 | 0 | – |
-| 75 | [@Jevga22](https://github.com/Jevga22) | 54 | Contributor | 4 | 0 | 42 |
+| 74 | [@Jevga22](https://github.com/Jevga22) | 57 | Contributor | 5 | 0 | 42 |
+| 75 | [@Sspozi](https://github.com/Sspozi) | 56 | Contributor | 4 | 0 | – |
 | 76 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 77 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 78 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
