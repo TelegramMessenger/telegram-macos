@@ -131,11 +131,12 @@ Use `tools/tgdocs/tgdocs module ChatUI` with the package name to find test class
 
 ## Check ChatHistoryPosition and Loom on Linux
 
-For [#729](https://github.com/TelegramMessenger/telegram-macos/issues/729), start at the root of a fresh `loom` checkout with Git and a Linux Swift toolchain. Skip the app quickstart, signing and framework setup. Initialize only the Loom revision pinned by the checkout.
+For [#729](https://github.com/TelegramMessenger/telegram-macos/issues/729), start at the root of a fresh `loom` checkout with Git and a Linux Swift toolchain. Skip the app quickstart, signing and framework setup. The recipe sets Loom's public HTTPS URL in this checkout's local Git config so no GitHub SSH key is needed. The update still checks out the pinned revision and leaves `.gitmodules` unchanged.
 
 ```bash
 (
     set -e
+    git config --local submodule.packages/Loom.url https://github.com/TelegramMessenger/Loom.git
     git submodule update --init --depth 1 -- packages/Loom
     logs=$(mktemp -d)
     echo "Logs in $logs"
