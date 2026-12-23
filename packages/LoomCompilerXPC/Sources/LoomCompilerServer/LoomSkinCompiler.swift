@@ -82,11 +82,13 @@ extension LoomCompileService {
             }))
         }
         guard request.operation == .loomCompileSkin, let input = LoomSkinRequest(request.payload) else { return .failure(.malformedInput) }
-        return .success(LoomEditReply.encode(Result { try compiledSkin(input.source, build: input.build) }))
+        return .success(LoomEditReply.encode(Result {
+            try compiledSkin(input.source, build: input.build, platform: input.platform, formFactor: input.formFactor)
+        }))
     }
 
-    public static func compiledSkin(_ source: Data, build: Int, checking: Bool = false) throws -> Data {
-        let package = try SkinSource.compile(source, build: build, checking: checking)
+    public static func compiledSkin(_ source: Data, build: Int, platform: String = LoomSkinPlatform.current, formFactor: String? = nil, checking: Bool = false) throws -> Data {
+        let package = try SkinSource.compile(source, build: build, platform: platform, formFactor: formFactor ?? LoomSkinPlatform.formFactor(for: platform), checking: checking)
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
         let bytes = try encoder.encode(package)
@@ -100,6 +102,14 @@ private struct SkinLayerInput: Codable {
     let official: Bool
 }
 
+private struct SkinVariantSource: Decodable {
+    let style: LoomSkinStyle?
+    let theme: LoomSkinTheme?
+    let slots: [String: String]?
+    let components: [String: String]?
+    let icons: [String: String]?
+}
+
 private struct SkinSource: Decodable {
     let formatVersion: Int?
     let manifest: LoomSkinManifest
@@ -111,8 +121,10 @@ private struct SkinSource: Decodable {
     let replacements: [String: String]?
     let screens: [String: String]?
     let icons: [String: String]?
+    let variants: [String: SkinVariantSource]?
 
-    static let topLevel: Set<String> = ["formatVersion", "manifest", "style", "theme", "assets", "slots", "components", "replacements", "screens", "icons"]
+    static let topLevel: Set<String> = ["formatVersion", "manifest", "style", "theme", "assets", "slots", "components", "replacements", "screens", "icons", "variants"]
+    static let variantTopLevel: Set<String> = ["style", "theme", "slots", "components", "icons"]
 
     static func layers(_ data: Data) throws -> [SkinLayerInput] {
         guard data.starts(with: LoomSkinPackage.chainMagic) else { return [SkinLayerInput(bytes: data, official: false)] }
@@ -137,7 +149,112 @@ private struct SkinSource: Decodable {
             try checkStyle(style)
         }
         try checkKeys(object["theme"] as? [String: Any] ?? [:], allowed: ["icons"])
+        if let rawVariants = object["variants"] as? [String: Any] {
+            for (target, raw) in rawVariants {
+                guard LoomSkinPlatform.isTarget(target), let variant = raw as? [String: Any],
+                      Set(variant.keys).isSubset(of: variantTopLevel) else {
+                    throw LoomCompilation.Failure(message: "Invalid platform variant \(target). Use \(LoomSkinPlatform.all.joined(separator: ", ")) or \(LoomSkinPlatform.formFactors.joined(separator: ", ")).")
+                }
+                if let variantStyle = variant["style"] as? [String: Any] {
+                    try checkStyle(variantStyle)
+                }
+                try checkKeys(variant["theme"] as? [String: Any] ?? [:], allowed: ["icons"])
+            }
+        }
+        try checkVariantSignatures(input)
         return (input, object)
+    }
+
+    static func componentSignature(_ source: String) -> String? {
+        var stripped = ""
+        var index = source.startIndex
+        let end = source.endIndex
+        var inString = false
+        var depth = 0
+        while index < end {
+            let ch = source[index]
+            let next = source.index(after: index)
+            if !inString, ch == "/", next < end, source[next] == "/" {
+                index = next
+                while index < end, source[index] != "\n" { index = source.index(after: index) }
+                continue
+            }
+            if !inString, ch == "/", next < end, source[next] == "*" {
+                index = source.index(after: next)
+                while index < end {
+                    let c = source[index]
+                    let n = source.index(after: index)
+                    if c == "*", n < end, source[n] == "/" {
+                        index = source.index(after: n)
+                        break
+                    }
+                    index = n
+                }
+                continue
+            }
+            if ch == "\"" {
+                inString.toggle()
+                stripped.append(ch)
+                index = next
+                continue
+            }
+            if inString {
+                stripped.append(ch)
+                if ch == "\\", next < end {
+                    stripped.append(source[next])
+                    index = source.index(after: next)
+                } else {
+                    index = next
+                }
+                continue
+            }
+            if ch == "(" || ch == "[" { depth += 1 }
+            else if ch == ")" || ch == "]" { depth -= 1 }
+            else if ch == "{", depth == 0 {
+                return stripped.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            }
+            stripped.append(ch)
+            index = next
+        }
+        return nil
+    }
+
+    static func checkVariantSignatures(_ input: SkinSource) throws {
+        guard let variants = input.variants, !variants.isEmpty else { return }
+        var seen = [String: (target: String, signature: String)]()
+        func checkComponent(name: String, source: String, target: String) throws {
+            let rewritten: String
+            if let component = LoomSkinContracts.links[name]?.component {
+                rewritten = source.replacingOccurrences(of: #"^\s*component\s+"# + name + #"\b"#, with: "component " + component, options: .regularExpression)
+            } else {
+                rewritten = source
+            }
+            if let definition = LoomSkinContracts.definition(name) {
+                do {
+                    _ = try LoomComponentContracts.implementation(rewritten, contract: definition, base: definition)
+                } catch {
+                    throw LoomCompilation.Failure(message: "Variant \(target) of contract \(name) has an invalid signature: \(error)")
+                }
+            }
+            guard let sig = componentSignature(rewritten) else {
+                throw LoomCompilation.Failure(message: "Variant \(target) of contract \(name) is missing a component header")
+            }
+            if let existing = seen[name] {
+                guard existing.signature == sig else {
+                    throw LoomCompilation.Failure(message: "Contract \(name) has different signatures between \(existing.target) and \(target)")
+                }
+            } else {
+                seen[name] = (target, sig)
+            }
+        }
+        for (name, source) in input.components ?? [:] {
+            try checkComponent(name: name, source: source, target: "base")
+        }
+        for target in variants.keys.sorted() {
+            for (name, source) in variants[target]?.components ?? [:] {
+                try checkComponent(name: name, source: source, target: target)
+            }
+        }
     }
 
     static func checkStyle(_ style: [String: Any]) throws {
@@ -164,8 +281,12 @@ private struct SkinSource: Decodable {
         LoomSkinContracts.named(contract)?.protected == true
     }
 
-    static func compile(_ data: Data, build: Int, checking: Bool) throws -> LoomSkinPackage {
+    static func compile(_ data: Data, build: Int, platform: String, formFactor: String, checking: Bool) throws -> LoomSkinPackage {
         guard LoomPlatform.allows(.user) else { throw LoomCompilation.Failure(message: "Expected a source skin package") }
+        guard LoomSkinPlatform.isPlatform(platform), LoomSkinPlatform.isFormFactor(formFactor) else {
+            throw LoomCompilation.Failure(message: "Unsupported target platform \(platform) (\(formFactor))")
+        }
+        let precedence = LoomSkinPlatform.precedence(platform: platform, formFactor: formFactor)
         let inputs = try layers(data)
         var parsed: [(source: SkinSource, object: [String: Any], official: Bool)] = []
         for layer in inputs {
@@ -190,23 +311,49 @@ private struct SkinSource: Decodable {
         var replacements = [String: String]()
         var slots = [String: String]()
         var assets = [String: LoomSkinAsset]()
+        var resolvedComponents = [[String: String]]()
+        var resolvedIcons = [[String: String]]()
         for layer in parsed {
+            let rawVariants = layer.object["variants"] as? [String: [String: Any]] ?? [:]
             styleObject = LoomSkinCascade.merge(styleObject, layer.object["style"] as? [String: Any] ?? [:])
             themeObject = LoomSkinCascade.merge(themeObject, layer.object["theme"] as? [String: Any] ?? [:])
             screens.merge(layer.source.screens ?? [:]) { $1 }
             replacements.merge(layer.source.replacements ?? [:]) { $1 }
             slots.merge(layer.source.slots ?? [:]) { $1 }
             assets.merge(layer.source.assets ?? [:]) { $1 }
-            for (id, text) in (layer.source.screens ?? [:]).merging(layer.source.replacements ?? [:], uniquingKeysWith: { $1 }).merging(layer.source.components ?? [:], uniquingKeysWith: { $1 }) {
+            var layerComponents = layer.source.components ?? [:]
+            var layerIcons = layer.source.icons ?? [:]
+            for target in precedence {
+                if let raw = rawVariants[target] {
+                    styleObject = LoomSkinCascade.merge(styleObject, raw["style"] as? [String: Any] ?? [:])
+                    themeObject = LoomSkinCascade.merge(themeObject, raw["theme"] as? [String: Any] ?? [:])
+                }
+                if let variant = layer.source.variants?[target] {
+                    slots.merge(variant.slots ?? [:]) { $1 }
+                    layerComponents.merge(variant.components ?? [:]) { $1 }
+                    layerIcons.merge(variant.icons ?? [:]) { $1 }
+                }
+            }
+            var allSources = (layer.source.screens ?? [:]).merging(layer.source.replacements ?? [:], uniquingKeysWith: { $1 }).merging(layer.source.components ?? [:], uniquingKeysWith: { $1 })
+            var allComponentNames = Set((layer.source.components ?? [:]).keys)
+            for variant in (layer.source.variants ?? [:]).values {
+                for (id, text) in variant.components ?? [:] {
+                    allSources[id] = text
+                    allComponentNames.insert(id)
+                }
+            }
+            for (id, text) in allSources {
                 guard LoomScreenResolver.isValidScreenId(id), !id.lowercased().hasSuffix(".loomb"), text.utf8.count <= 128 << 10,
                       !text.utf8.contains(0), !text.utf8.starts(with: Document.magic) else {
                     throw LoomCompilation.Failure(message: "Use at most 32 screens and \(LoomSkinPackage.maxComponents) components, 128 KiB per source. Slots must point to added screens. Remove binary input or duplicate ids.")
                 }
             }
             let componentLimit = layer.official ? LoomSkinPackage.maxOfficialComponents : LoomSkinPackage.maxComponents
-            guard (layer.source.components ?? [:]).keys.filter({ layer.official || !Self.refusedInUserLayers($0) }).count <= componentLimit else {
+            guard allComponentNames.filter({ layer.official || !Self.refusedInUserLayers($0) }).count <= componentLimit else {
                 throw LoomCompilation.Failure(message: "Use at most \(componentLimit) components per package.")
             }
+            resolvedComponents.append(layerComponents)
+            resolvedIcons.append(layerIcons)
         }
         if styleObject["chatListButtons"] as? String == "sidebar" {
             var tokens = styleObject["tokens"] as? [String: Any] ?? [:]
@@ -231,12 +378,12 @@ private struct SkinSource: Decodable {
         func contractLimit(_ official: Bool) -> Int { official ? LoomSkinPackage.maxOfficialComponents : LoomSkinPackage.maxContracts }
         for layer in parsed {
             let refused = layer.official ? 0 : layer.source.manifest.contracts.keys.filter(Self.refusedInUserLayers).count
-            try result([:], [:], nil).validate(build: build, manifest: layer.source.manifest, contractLimit: contractLimit(layer.official) + refused)
+            try result([:], [:], nil).validate(build: build, platform: platform, manifest: layer.source.manifest, contractLimit: contractLimit(layer.official) + refused)
         }
         let packageLimit = contractLimit(parsed.contains { $0.official })
-        try result([:], [:], nil).validate(build: build, contractLimit: packageLimit)
+        try result([:], [:], nil).validate(build: build, platform: platform, contractLimit: packageLimit)
         do {
-            let compiled = try LoomSkinIcons.compile(parsed.map { LoomSkinIcons.Layer(id: $0.source.manifest.id, official: $0.official, icons: $0.source.icons ?? [:]) })
+            let compiled = try LoomSkinIcons.compile(zip(parsed, resolvedIcons).map { LoomSkinIcons.Layer(id: $0.0.source.manifest.id, official: $0.0.official, icons: $0.1) })
             icons = compiled.table.map { Data($0) }
             for (key, reason) in compiled.failures { failures[key] = LoomCompilerXPCInterface.boundedDiagnostic(reason) }
         } catch {
@@ -245,8 +392,8 @@ private struct SkinSource: Decodable {
         let base = LoomPrelude.styled(tokens: style?.tokens ?? [:])
         let officialChain = parsed.allSatisfy { $0.official }
         let protectedBase = officialChain ? base : LoomPrelude.telegram
-        let composition = try LoomCompileService.composeSkin(parsed.map {
-            LoomSkinLayer(id: $0.source.manifest.id, official: $0.official, components: $0.source.components ?? [:], versions: $0.source.manifest.contracts)
+        let composition = try LoomCompileService.composeSkin(zip(parsed, resolvedComponents).map {
+            LoomSkinLayer(id: $0.0.source.manifest.id, official: $0.0.official, components: $0.1, versions: $0.0.source.manifest.contracts)
         }, prelude: base, checking: checking)
         for (key, reason) in composition.failures { failures[key] = LoomCompilerXPCInterface.boundedDiagnostic(reason) }
         for contract in input.manifest.contracts.keys where LoomSkinContracts.named(contract) == nil {
@@ -284,7 +431,7 @@ private struct SkinSource: Decodable {
         let overrides = try compile(replacements, replacing: true)
         let added = try compile(screens, replacing: false)
         let package = result(overrides, added, composition)
-        try package.validate(build: build, contractLimit: packageLimit)
+        try package.validate(build: build, platform: platform, contractLimit: packageLimit)
         return package
     }
 }
@@ -313,7 +460,7 @@ private extension SkinSource {
         }
         var root: [String: Any]
         if data.isEmpty, let id = fields["skin"], fields["brief"] != nil || fields["template"] != nil {
-            var manifest: [String: Any] = ["id": id, "name": fields["title"] ?? id, "author": "Local", "platform": LoomSkinContracts.platform,
+            var manifest: [String: Any] = ["id": id, "name": fields["title"] ?? id, "author": "Local", "platform": LoomSkinPlatform.current, "platforms": [LoomSkinPlatform.current],
                                            "version": "1.0.0", "minimumBuild": 0, "maximumBuild": 99999999,
                                            "minimumLoom": Document.formatVersion, "maximumLoom": Document.formatVersion]
             if let parent = fields["template"], parent != "empty" {

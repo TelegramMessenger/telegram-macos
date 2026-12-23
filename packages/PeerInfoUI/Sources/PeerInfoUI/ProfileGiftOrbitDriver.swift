@@ -139,14 +139,14 @@ final class ProfileGiftSprite {
 
 final class ProfileGiftRimMount: LoomLayerProvider {
     private let host = SimpleLayer()
-    private(set) var rim: ProfileGiftDropLayer?
+    private(set) var rim: (any ProfileGiftDropSurface)?
     var nativeContent: LoomHostLayer { host }
 
-    func show(_ next: ProfileGiftDropLayer?) {
+    func show(_ next: (any ProfileGiftDropSurface)?) {
         guard rim !== next else { return }
-        rim?.removeFromSuperlayer()
+        rim?.layer.removeFromSuperlayer()
         rim = next
-        if let next { host.addSublayer(next) }
+        if let layer = next?.layer.appKitLayer { host.addSublayer(layer) }
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
@@ -182,7 +182,7 @@ final class ProfileGiftOrbitPlanes {
 
     private(set) var rimMount: ProfileGiftRimMount?
 
-    func showRim(_ rim: ProfileGiftDropLayer) {
+    func showRim(_ rim: any ProfileGiftDropSurface) {
         let mount = rimMount ?? ProfileGiftRimMount()
         rimMount = mount
         mount.show(rim)
@@ -220,8 +220,8 @@ final class ProfileGiftOrbitDriver {
 
     private let orbit = ProfileOrbit(ids: [], keepsHeldGiftCentered: true)
     private weak var planes: ProfileGiftOrbitPlanes?
-    private let makeRim: () -> ProfileGiftDropLayer?
-    private(set) var avatarRim: ProfileGiftDropLayer?
+    private let makeRim: () -> (any ProfileGiftDropSurface)?
+    private(set) var avatarRim: (any ProfileGiftDropSurface)?
     private var loom: LoomLayerHost?
     private var sprites: [String: ProfileGiftSprite] = [:]
     private var displayLink: LoomFrameLink?
@@ -247,7 +247,7 @@ final class ProfileGiftOrbitDriver {
     var attachSticker: ((InlineStickerItemLayer) -> Void)?
     var openGift: ((any AccountContextProtocol, EnginePeer, StarGift.UniqueGift, ProfileGiftsContext.State.StarGift, ProfileGiftsContext?, ProfileGiftMorph) -> Void)?
 
-    init(makeRim: @escaping () -> ProfileGiftDropLayer? = { ProfileGiftDropLayer.isAvailable ? ProfileGiftDropLayer(pass: .rim) : nil }) {
+    init(makeRim: @escaping () -> (any ProfileGiftDropSurface)? = { PeerInfoUIHooks.shared.makeProfileGiftDropSurface(.rim) }) {
         self.makeRim = makeRim
     }
 

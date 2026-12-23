@@ -23,10 +23,12 @@ final class ClientAccount: LoomAppDataBackend {
     private let privacy = Promise<AccountPrivacySettings?>(nil)
     private let twoStep = Promise<Bool?>(nil)
     private let content = Promise<ContentSettingsConfiguration?>(nil)
+    private let skins: ClientSkins
     private let rules: ClientPrivacyRules
     let folders: ClientFolderSettings
     private let passwords: any LoomPasswordRequests
     private lazy var contacts = ClientContacts(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
+    private lazy var settings = ClientSettings(account, engine: engine, sample: sample, proxy: proxy, content: content.get(), skins: skins)
     private var known: AccountPrivacySettings?
     private var listed: [RecentAccountSession] = []
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
@@ -34,8 +36,8 @@ final class ClientAccount: LoomAppDataBackend {
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
-    init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>) {
-        (self.account, self.labels, self.avatars, self.sample, self.proxy) = (account, labels, avatars, sample, proxy)
+    init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, skins: ClientSkins) {
+        (self.account, self.labels, self.avatars, self.sample, self.proxy, self.skins) = (account, labels, avatars, sample, proxy, skins)
         self.accounts = accounts
         engine = TelegramEngine(account: account)
         sessions = engine.privacy.activeSessions()
@@ -54,7 +56,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     deinit { watching.dispose() }
 
-    func setting(_ key: String) -> LoomAppSetting? { nil }
+    func setting(_ key: String) -> LoomAppSetting? { settings.setting(key) }
 
     func present(_ native: Any, for call: LoomCall) { for peer in native as? [Peer] ?? [] { _ = avatars.name(peer) } }
 
@@ -105,7 +107,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .notificationPreferences: return notifications()
         case let .config(key): return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?[key] as? Bool).map { .bool($0) } ?? .null }
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
-        default: return contacts.read(fields) ?? categories.read(fields)
+        default: return settings.read(fields) ?? contacts.read(fields) ?? categories.read(fields)
         }
     }
 
@@ -113,7 +115,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     private func sidebar() -> Signal<Value, NoError> {
         let avatars = avatars, id = account.id
-        return combineLatest(queue: .mainQueue(), accounts, sessionCount, proxy) |> map { accounts, count, proxy in
+        return combineLatest(queue: .mainQueue(), accounts, sessionCount, proxy) |> map { [weak self] accounts, count, proxy in
             guard let user = accounts.first(where: { $0.account.id == id })?.user else { return ["ready": false] }
             func text(_ value: String?) -> Value { value.map { .string($0) } ?? .null }
             avatars.setAccounts(accounts)
@@ -127,8 +129,9 @@ final class ClientAccount: LoomAppDataBackend {
             return [
                 "ready": true, "g": 1, "premiumBlocked": true, "starsBlocked": true, "isPremium": .bool(user.isPremium), "accounts": .list(rows),
                 "accountPicker": ["currentId": .string(String(id.int64)), "normalLimit": .int(ClientSession.normalAccountLimit), "premiumBlocked": .bool(!premium)],
-                "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": true, "language": "", "proxy": proxy,
-                "skin": ["order": ["notifications", "privacy", "sessions", "filters"]],
+                "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": true, "language": .string(self?.settings.languageName ?? "English"), "proxy": proxy,
+                "modal": .bool(self?.skins.settingsLayerWidth != nil),
+                "skin": self?.skins.settingsInfo ?? [:],
                 "header": ["user": ["firstName": text(user.firstName), "lastName": text(user.lastName), "phone": text(user.phone)], "username": text(user.addressName), "avatar": .string(avatars.name(user)), "video": "", "markWidth": 0,
                            "verified": .bool(user.isVerified), "premium": .bool(user.isPremium)],
             ]
@@ -234,7 +237,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .resetNotifications:
             categories.reset()
             run(resetPeerNotificationSettings(network: account.network))
-        default: if !folders.perform(request, call), !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
+        default: if !folders.perform(request, call), !settings.perform(request.fields), !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
         }
     }
 
@@ -248,7 +251,7 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
             return
         }
-        if contacts.write(request.fields, call) { return }
+        if settings.write(request.fields, call) || contacts.write(request.fields, call) { return }
         switch request.fields {
         case let .openSettingsHelp(kind, _):
             pages?.help(kind)

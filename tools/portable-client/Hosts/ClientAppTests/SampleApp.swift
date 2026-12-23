@@ -17,11 +17,11 @@ final class SampleApp {
     var size = CGSize(width: 1100, height: 1600)
     private var time = 0.0
 
-    init(_ test: XCTestCase, _ options: [String] = [], opensSettings: Bool = true) throws {
+    init(_ test: XCTestCase, _ options: [String] = [], opensSettings: Bool = true, presence: ClientPresence = ClientPresence(isUsed: true)) throws {
         _ = clientTestLogs
         root = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-" + UUID().uuidString)
         let documents = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/fixtures").standardized
-        app = try ClientApp(ClientOptions(["--root", root.path, "--documents", documents.path, "--sample"] + options))
+        app = try ClientApp(ClientOptions(["--root", root.path, "--documents", documents.path, "--sample"] + options), presence: presence)
         app.start()
         guard case let .ready(account)? = test.first(app.session.state.get(), where: { if case .ready = $0 { true } else { false } }) else { throw Failure("no sample account") }
         self.account = account

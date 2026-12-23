@@ -17,38 +17,65 @@ enum ClientServices {
     }
 
     #if os(Linux)
+    static let idle = LinuxIdleTime(isWaylandSession: isWaylandSession(ProcessInfo.processInfo.environment), mutter: { UInt64(exactly: loom_idle_mutter()) },
+                                    screenSaver: { UInt32(exactly: loom_idle_screen_saver()) })
+
     static func install() {
         let links = program().map { DesktopLinkHandler(executable: $0) }
-        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links) }
+        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links, idle: idle) }
+    }
+
+    static func inputReceived() { idle.inputReceived() }
+
+    static func isWaylandSession(_ environment: [String: String]) -> Bool {
+        environment["XDG_SESSION_TYPE"] == "wayland" || environment["WAYLAND_DISPLAY"]?.isEmpty == false
     }
 
     static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus)?, notifications: DesktopNotificationBus?, settings: PortalAppearanceBus? = nil,
-                      links: DesktopLinkHandler? = nil) -> PlatformServicing {
+                      links: DesktopLinkHandler? = nil, idle: LinuxIdleTime? = nil) -> PlatformServicing {
         let workspace = portal.map { PortalWorkspace(bus: $0, base: Platform.headless().workspace) }
         workspace?.linkHandler = links
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace,
                                  notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) },
-                                 appearance: settings.map { PortalAppearance(bus: $0) })
+                                 appearance: settings.map { PortalAppearance(bus: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) })
     }
     #elseif os(Windows)
+    static let idle = WindowsIdleTime(lastInput: { UInt32(exactly: loom_idle_last_input()) }, ticks: { loom_idle_ticks() })
+
     static func install() {
         let pasteboard = WindowsPasteboard(Clipboard(NativeOwner()))
         Screen.copy = pasteboard.copyText
         let links = program().map { WindowsLinkHandler(executable: $0, registry: HostRegistry()) }
-        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links) }
+        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, idle: idle) }
     }
 
+    static func inputReceived() { idle.inputReceived() }
+
     static func windows(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), shell: WindowsShellBus, displays: WindowsDisplaySource, pasteboard: PlatformPasteboard? = nil,
-                        settings: WindowsSettingsSource? = nil, links: WindowsLinkHandler? = nil) -> PlatformServicing {
+                        settings: WindowsSettingsSource? = nil, links: WindowsLinkHandler? = nil, idle: WindowsIdleTime? = nil) -> PlatformServicing {
         let workspace = WindowsWorkspace(shell: shell, base: Platform.headless().workspace)
         workspace.linkHandler = links
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace, pasteboard: pasteboard, screens: WindowsScreens(source: displays),
-                                 appearance: settings.map { WindowsAppearanceCenter(source: $0) })
+                                 appearance: settings.map { WindowsAppearanceCenter(source: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) })
     }
     #else
     static func install() {}
+    static func inputReceived() {}
     #endif
 }
+
+#if os(Linux) || os(Windows)
+private final class HostInput: DesktopInputHost {
+    let currentEvent: DesktopInputEvent? = nil, mouseLocation = CGPoint.zero, pressedMouseButtons = 0
+    let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, keyboardSelectionDidChange = Notification.Name("Platform.keyboardSelectionDidChange")
+    private let idle: () -> TimeInterval
+    var idleTime: TimeInterval { idle() }
+
+    init(_ idle: @escaping () -> TimeInterval) { self.idle = idle }
+
+    func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
+}
+#endif
 
 #if os(Linux)
 private final class HostPortal: PortalBus, PortalWorkspaceBus {

@@ -389,7 +389,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     private var profileOwnsNavigationTitle = true
     var onProfileIdentityChange: (() -> Void)?
     let profileBackdrop: PeerInfoBackdrop
-    private var profileClub: ProfileGiftDropLayer?
+    private var profileClub: (any ProfileGiftDropSurface)?
     private var sharedClub: SimpleLayer?
     private var hasProfileLighting = false
     let pushBackdrop: PeerInfoBackdrop
@@ -459,14 +459,14 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         if hadColor || hasColor || wasEditingContact != editingContact { updateProfileCards() }
     }
 
-    private func ensureProfileClub() -> (ProfileGiftDropLayer, SimpleLayer)? {
+    private func ensureProfileClub() -> (any ProfileGiftDropSurface, SimpleLayer)? {
         if let profileClub, let sharedClub { return (profileClub, sharedClub) }
-        guard ProfileGiftDropLayer.supportsClubLighting else { return nil }
-        let club = ProfileGiftDropLayer(pass: .club)
+        guard PeerInfoUIHooks.shared.profileGiftDropSupportsClubLighting(),
+              let club = PeerInfoUIHooks.shared.makeProfileGiftDropSurface(.club) else { return nil }
         let mirror = SimpleLayer()
         club.isHidden = true
-        club.cloneLayers = [mirror]
-        profileBackdrop.screen?.view.layer?.addSublayer(club)
+        club.setCloneLayers([mirror])
+        if let layer = club.layer.appKitLayer { profileBackdrop.screen?.view.layer?.addSublayer(layer) }
         pushBackdrop.screen?.view.layer?.addSublayer(mirror)
         profileClub = club
         sharedClub = mirror
@@ -474,7 +474,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     }
 
     func setProfileMusicLighting(night: CGFloat, avatar: CGRect, pulse: ProfileOrbitPulse, lights: [Float]) {
-        let available = night > 0 && showsProfilePattern && ProfileGiftDropLayer.supportsClubLighting
+        let available = night > 0 && showsProfilePattern && PeerInfoUIHooks.shared.profileGiftDropSupportsClubLighting()
         guard let local = profileBackdrop.screen?.view, local.runtime.handle("music", [.double(night), .bool(available)]),
               case let .record(light)? = local.runtime.value(of: "light") else { return }
         hasProfileLighting = light["active"]?.isTruthy == true

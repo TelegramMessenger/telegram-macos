@@ -235,8 +235,9 @@ public final class TelegramSkins {
         return Self.bundledPackage(payload, id: id, build: build) { try? Self.layerBytes($0, folder: folder) }
     }
 
-    static func bundledPackage(_ payload: Data, id: String, build: Int, layer: (String) -> Data?) -> (package: LoomSkinPackage, layers: [LaunchLayer])? {
+    static func bundledPackage(_ payload: Data, id: String, build: Int, platform: String = LoomSkinPlatform.current, layer: (String) -> Data?) -> (package: LoomSkinPackage, layers: [LaunchLayer])? {
         guard let (header, body) = unpack(payload), header["v"] as? Int == bundledVersion, header["id"] as? String == id,
+              (header["platform"] as? String ?? "macos") == platform,
               header["build"] as? Int == build, header["loom"] as? Int == Int(Document.formatVersion), header["prelude"] as? String == preludeDigest,
               let listed = header["layers"] as? [[String]], !listed.isEmpty, listed.last?.first == id else { return nil }
         var layers: [LaunchLayer] = []
@@ -246,7 +247,7 @@ public final class TelegramSkins {
             layers.append(LaunchLayer(id: fields[0], digest: fields[1], official: true))
         }
         guard let package = (try? PropertyListDecoder().decode(LoomSkinPackage.self, from: body))?.sharingPreludes, package.manifest.id == id,
-              (try? package.validate(build: build, contractLimit: LoomSkinPackage.maxOfficialComponents)) != nil else { return nil }
+              (try? package.validate(build: build, platform: platform, contractLimit: LoomSkinPackage.maxOfficialComponents)) != nil else { return nil }
         return (package, layers)
     }
 
@@ -552,13 +553,16 @@ public final class TelegramSkins {
         let official: Bool
     }
 
+    var hostPlatform = LoomSkinPlatform.current
+    var hostFormFactor: String { LoomSkinPlatform.formFactor(for: hostPlatform) }
+
     func compileLayers(_ data: Data, official: Bool, folder: URL) throws -> (package: LoomSkinPackage, layers: [LaunchLayer]) {
         var layers: [(bytes: Data, official: Bool)] = [(data, official)]
         var names = [""]
         var named = Set<String>()
         while true {
             do {
-                let package = try compiler.compileSkin(try LoomSkinPackage.chain(layers), build: build)
+                let package = try compiler.compileSkin(try LoomSkinPackage.chain(layers), build: build, platform: hostPlatform, formFactor: hostFormFactor)
                 names[names.count - 1] = package.manifest.id
                 let launch = zip(names, layers).map { LaunchLayer(id: $0, digest: LoomOverrideRecord.sha256($1.bytes), official: $1.official) }
                 return (package, launch)
@@ -594,7 +598,7 @@ public final class TelegramSkins {
     }
 
     private func launchHeader(_ id: String) -> [String: Any]? {
-        Self.launchStamp.map { ["v": Self.launchCacheVersion, "id": id, "stamp": $0(), "build": build, "loom": Int(Document.formatVersion)] }
+        Self.launchStamp.map { ["v": Self.launchCacheVersion, "id": id, "platform": hostPlatform, "stamp": $0(), "build": build, "loom": Int(Document.formatVersion)] }
     }
 
     private func storeLaunchPackage(_ package: LoomSkinPackage, layers: [LaunchLayer], digest known: String? = nil) {
@@ -646,6 +650,7 @@ public final class TelegramSkins {
               signer.verify(fileName: url.lastPathComponent, data: payload, sidecar: sidecar) == .signed,
               let (header, body) = Self.unpack(payload) else { return nil }
         guard let expected = launchHeader(id), header["v"] as? Int == expected["v"] as? Int, header["id"] as? String == id,
+              (header["platform"] as? String ?? "macos") == hostPlatform,
               header["build"] as? Int == build, header["loom"] as? Int == expected["loom"] as? Int,
               let digest = header["digest"] as? String, let layers = header["layers"] as? [[String]], !layers.isEmpty, layers.last?.first == id else { return nil }
         var stale = header["stamp"] as? String != expected["stamp"] as? String
@@ -656,7 +661,7 @@ public final class TelegramSkins {
         }
         guard !stale || allowingStale else { return nil }
         guard let package = (try? PropertyListDecoder().decode(LoomSkinPackage.self, from: body))?.sharingPreludes,
-              package.manifest.id == id, (try? package.validate(build: build, contractLimit: LoomSkinPackage.maxOfficialComponents)) != nil else { return nil }
+              package.manifest.id == id, (try? package.validate(build: build, platform: hostPlatform, contractLimit: LoomSkinPackage.maxOfficialComponents)) != nil else { return nil }
         if !stale, remembering { remember((package, layers.map { LaunchLayer(id: $0[0], digest: $0[1], official: $0[2] == "official") })) }
         return (package, digest, stale)
     }
@@ -692,7 +697,9 @@ public final class TelegramSkins {
         }
         if let directory = try? DeveloperDirectory(folder.appendingPathComponent(id + ".source")) {
             var files = [String: String](), remaining = LoomSkinPackage.maxInput
-            for path in try directory.files(allowed: { _ in true }, descend: { ["components", "icons", "replacements"].contains($0) }, limit: LoomSkinFolder.maximumFiles) {
+            for path in try directory.files(allowed: { _ in true }, descend: {
+                ["components", "icons", "replacements"].contains($0) || $0.hasPrefix("components@") || $0.hasPrefix("icons@")
+            }, limit: LoomSkinFolder.maximumFiles) {
                 let bytes = try directory.read(path, limit: remaining)
                 remaining -= bytes.count
                 guard let text = String(data: bytes, encoding: .utf8) else { throw LoomOverrideError("Invalid skin source") }
@@ -797,7 +804,7 @@ public final class TelegramSkins {
                     for key in Self.officialIDs + installed.prefix(16) {
                         do {
                             let package = try readLayers(key, folder: folder).package
-                            if !package.manifest.abstract {
+                            if !package.manifest.abstract, package.manifest.supports(platform: hostPlatform) {
                                 catalog.append(package.manifest)
                                 looks[key] = package.preview
                             }

@@ -2,6 +2,7 @@ import Foundation
 import IsolatedXPC
 @_exported import LoomCompilerContract
 import LoomCore
+import LoomTelegram
 import LoomUI
 import PlatformServices
 
@@ -119,11 +120,11 @@ public final class LoomCompilerClient {
         try PropertyListDecoder().decode([String: String].self, from: try editSkin(data, fields: ["export": "folder"]))
     }
 
-    public func compileSkin(_ data: Data, build: Int) throws -> LoomSkinPackage {
+    public func compileSkin(_ data: Data, build: Int, platform: String = LoomSkinPlatform.current, formFactor: String? = nil) throws -> LoomSkinPackage {
         guard data.count <= (data.starts(with: LoomSkinPackage.chainMagic) ? LoomSkinPackage.maxChainInput : LoomSkinPackage.maxInput), LoomPlatform.allows(.user) else { throw LoomCompilation.Failure(message: Self.skinUnavailable) }
-        let bytes = try edited(.loomCompileSkin, LoomSkinRequest(build: build, source: data).encode(), maximum: LoomSkinPackage.maxReply,
+        let bytes = try edited(.loomCompileSkin, LoomSkinRequest(build: build, source: data, platform: platform, formFactor: formFactor).encode(), maximum: LoomSkinPackage.maxReply,
                                unavailable: Self.skinUnavailable, timedOut: "Skin compiler timed out")
-        return try LoomSkinPackage.compiled(bytes, build: build)
+        return try LoomSkinPackage.compiled(bytes, build: build, platform: platform)
     }
 
     public func compilePlugin(_ source: String, sourceID: String, modules: @escaping LoomModuleResolver) throws -> Document {

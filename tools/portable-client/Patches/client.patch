@@ -36,19 +36,34 @@
  bool loom_image_paint(uint32_t id, double time, float x, float y, float w, float h, float ix, float iy, float iw, float ih, float tl, float tr, float br, float bl, uint32_t tint, float opacity);
  
  bool loom_host_run(const char *_Nonnull title, float width, float height,
-@@ -87,6 +102,7 @@
+@@ -87,7 +102,9 @@
  void loom_access_node(uint64_t id, uint32_t part, LoomAccessNode node, const char *_Nonnull label, const char *_Nonnull value, const char *_Nonnull help);
  void loom_access_action(const char *_Nonnull name);
  void loom_host_redraw(void);
 +void loom_host_activate(void);
  bool loom_host_active(void);
++void loom_host_on_activity(void (*_Nonnull changed)(bool active));
  void loom_host_wake(double seconds);
  void loom_host_attend(void (*_Nonnull work)(void));
-@@ -141,6 +157,7 @@
+ void loom_host_signal(void);
+@@ -102,6 +119,9 @@
+     bool primary, active;
+ } LoomDisplay;
+ bool loom_workspace_reveal(const char *_Nonnull folder, const char *_Nonnull paths);
++void loom_input_observe(void (*_Nonnull received)(void));
++int64_t loom_idle_last_input(void);
++uint64_t loom_idle_ticks(void);
+ void loom_displays_observe(void (*_Nonnull changed)(void));
+ void loom_displays_list(void (*_Nonnull display)(const char *_Nonnull path, LoomDisplay display));
+ size_t loom_clipboard_size(uint32_t kind);
+@@ -141,6 +161,10 @@
  } LoomMonitor;
  bool loom_monitors_observe(void (*_Nonnull changed)(void));
  void loom_monitors_list(void (*_Nonnull monitor)(const char *_Nonnull name, LoomMonitor monitor));
 +void loom_settings_follow(void (*_Nonnull changed)(uint32_t scheme));
++void loom_input_observe(void (*_Nonnull received)(void));
++int64_t loom_idle_mutter(void);
++int64_t loom_idle_screen_saver(void);
  #endif
  void loom_host_on_drop(void (*_Nonnull path)(const char *_Nonnull path), void (*_Nonnull change)(uint32_t kind, float x, float y));
  void loom_host_on_pinch(void (*_Nonnull change)(uint32_t kind, float x, float y, float magnification));
@@ -322,17 +337,19 @@
          while let mark = rest.firstIndex(of: "%") {
 --- a/Sources/ClientApp/Desktop/Screen.swift
 +++ b/Sources/ClientApp/Desktop/Screen.swift
-@@ -11,6 +11,9 @@
+@@ -11,6 +11,11 @@
      private let libraries: LoomLibraries
      private let rightToLeft: Bool
      let clock: Clock
 +    private(set) static var scale = 1.0
 +    static var theme: String?
++    static var skinTheme: URL?
 +    private var look: (theme: String, colors: URL?) = ("Day", nil)
++    private let defaultColors: URL?
      private let mock: Mock
      private let environment: Environment
      let type: Typesetter
-@@ -21,7 +24,7 @@
+@@ -21,7 +26,7 @@
      private let shade: String?
      private(set) var background = Ink.clear
      private var updates: [String: Value]
@@ -341,7 +358,8 @@
      private var pointer: CGPoint?
      private var hoverTarget: Element?
      private weak var pressedSpoiler: Element?
-@@ -50,7 +53,8 @@
+@@ -49,8 +54,9 @@
+     struct Described: Hashable { let id: UInt64, part: UInt32 }
      var described: [Described: Access.Node] = [:]
      private let loadMore = LoomLoadMoreTracker()
 +    private var swipeDrag: (element: Element, samples: [(time: Double, x: Double)], cancel: () -> Void)?
@@ -351,7 +369,7 @@
      private weak var hoveredChild: Screen?
      private weak var pressedChild: Screen?
      private var placement = Affine()
-@@ -62,6 +66,10 @@
+@@ -62,6 +68,10 @@
      var submitted: ((String, String) -> Void)?
      var opened: ((String) -> Void)?
      var resized: ((CGSize) -> Void)?
@@ -362,13 +380,14 @@
      let title: String
      let initialSize: CGSize
  
-@@ -71,19 +79,12 @@
+@@ -71,19 +81,13 @@
          guard let screenURL = options.screen else { throw Failure(Options.usage) }
          let prelude = try Prelude.cached(options.prelude)
          let scenario = try Scenario(options.mock, name: options.scenario)
 -        theme = try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: scenario.theme))
 -        images = try Images(icons: options.icons, media: options.media)
-+        look = (Self.theme ?? options.resolvedTheme(mockTheme: scenario.theme), options.theme)
++        defaultColors = options.theme
++        look = (Self.theme ?? options.resolvedTheme(mockTheme: scenario.theme), Self.skinTheme ?? options.theme)
 +        theme = try Palette(file: look.colors, name: look.theme)
 +        images = try Images.cached(icons: options.icons, media: options.media)
          environment = try Environment(options.strings)
@@ -386,11 +405,13 @@
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -102,6 +103,28 @@
+@@ -102,7 +106,32 @@
          dress(nil)
      }
  
 +    private static var documents: [URL: Document] = [:]
++
++    static func clearCompiledDocuments() { documents.removeAll() }
 +
 +    private static func compiled(_ screen: URL, _ prelude: Prelude) throws -> Document {
 +        if let known = documents[screen] { return known }
@@ -413,9 +434,11 @@
 +    }
 +
      init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
++        defaultColors = nil
          theme = try Palette(file: nil, name: "Day")
          images = try Images(icons: nil, media: nil)
-@@ -122,8 +145,19 @@
+         environment = try Environment(nil)
+@@ -122,8 +151,21 @@
          body(runtime)
      }
  
@@ -424,9 +447,11 @@
      func count(_ slot: String) -> Int { runtime.value(of: slot)?.asList?.count ?? 0 }
  
 +    private func repaint() {
-+        guard let name = Self.theme, name != look.theme else { return }
-+        look.theme = name
-+        guard let palette = try? Palette(file: look.colors, name: name) else { return }
++        let name = Self.theme ?? look.theme
++        let colors = Self.skinTheme ?? defaultColors
++        guard name != look.theme || colors != look.colors else { return }
++        look = (name, colors)
++        guard let palette = try? Palette(file: colors, name: name) else { return }
 +        theme = palette
 +        dress(tokenState)
 +        repainted?()
@@ -435,7 +460,7 @@
      func repaint(dark: Bool) {
          guard let palette = try? Palette(file: nil, name: dark ? "Night" : "Day") else { return }
          theme = palette
-@@ -159,6 +193,7 @@
+@@ -159,6 +201,7 @@
      func loomRuntimeWillScheduleActions(_ runtime: LoomRuntime) {}
  
      func frame(_ size: CGSize, scale: Double, time: Double, on canvas: Canvas = Canvas()) {
@@ -443,7 +468,7 @@
          if size != self.size || !shown { resized?(size) }
          self.size = size
          shown = true
-@@ -179,6 +214,7 @@
+@@ -179,6 +222,7 @@
          type.spoilers.time = time
          type.sweep()
          session.engine.scale = CGFloat(scale)
@@ -451,7 +476,7 @@
          for (name, value) in updates { runtime.set(name, value) }
          updates = [:]
          let rowGeneration = session.rowGeneration
-@@ -189,6 +225,7 @@
+@@ -189,6 +233,7 @@
              guard appeared || measured else { break }
              root = session.layout(in: size)
          }
@@ -459,7 +484,7 @@
          if let e = drag, e.kind == .colorPicker, (e.parent == nil && e !== root) || e.style.disabled || isBusy(e) { drag = nil }
          if let pressed = painter.pressed, pressed.kind == .button, pressed.style.disabled {
              cancelLongPress()
-@@ -527,6 +564,7 @@
+@@ -527,6 +572,7 @@
 
      func exit() {
          hoveredChild?.exit()
@@ -467,7 +492,7 @@
          hoveredChild = nil
          scrollRouter.reset()
          hover(nil)
-@@ -679,6 +717,7 @@
+@@ -679,6 +725,7 @@
              if clicks == 1 { open(e, target) }
              return
          }
@@ -475,7 +500,7 @@
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
          if e.kind == .chart, hypot(p.x - pressStart.x, p.y - pressStart.y) >= 4 { return }
          guard !e.style.tapOnPress, let (now, local) = hit(p, { $0 === e }), now === e else { return }
-@@ -894,8 +933,9 @@
+@@ -894,8 +941,9 @@
          onFieldSync?(field, true)
          let edit = field.edit
          var enabled: Set<EditMenu.Command> = [.paste]
@@ -487,7 +512,7 @@
          if !edit.selection.isEmpty { enabled.formUnion(Field.secret(e) ? [.delete] : [.cut, .copy, .delete]) }
          if edit.selection.count < edit.length { enabled.insert(.selectAll) }
          pressStart = p
-@@ -918,6 +958,42 @@
+@@ -918,6 +966,42 @@
          }
      }
 
@@ -530,7 +555,7 @@
      func scroll(_ p: CGPoint, dx: Double, dy: Double, precise: Bool) {
          tooltips.dismiss()
          if painter.menu != nil { return }
-@@ -952,6 +1028,11 @@
+@@ -952,6 +1036,11 @@
              targets.insert(ScrollTarget(id: editor.id, axis: .vertical, offset: min(editor.field.scroll, editor.overflow), maxOffset: editor.overflow), at: 0)
          }
          let result = scrollRouter.route(chain: targets, dx: dx, dy: dy, precise: precise, time: clock.now)
@@ -542,7 +567,7 @@
          for step in result.steps {
              if let editor, step.targetID == editor.id {
                  editor.field.scroll = step.newOffset
-@@ -1085,8 +1166,30 @@
+@@ -1085,8 +1174,30 @@
          field.element?.kind == .searchField && field.edit.text.isEmpty && !text.isEmpty && Field.query(text).isEmpty
      }
  
@@ -573,7 +598,7 @@
          if field.element?.kind == .codeField {
              let digits = field.edit.text.filter { $0.isASCII && $0.isNumber }
              if digits != field.edit.text { _ = field.editor.reset(text: digits) }
-@@ -1175,6 +1278,10 @@
+@@ -1175,6 +1286,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
  
@@ -584,7 +609,7 @@
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
      }
-@@ -1286,6 +1393,7 @@
+@@ -1286,6 +1401,7 @@
      }
  
      private func publish() {
@@ -592,7 +617,7 @@
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
          let e = painter.field?.element, edit = painter.field?.edit, secure = e.map(Field.secret) ?? false
          let marked = edit?.marked, none = UInt32.max
-@@ -1370,13 +1478,15 @@
+@@ -1370,13 +1486,15 @@
          return true
      }
  
@@ -609,7 +634,7 @@
      func show(_ values: [String: Value]) {
          updates.merge(values) { $1 }
          loom_host_redraw()
-@@ -1421,6 +1531,7 @@
+@@ -1421,6 +1539,7 @@
          if let field = painter.field, let e = field.element, field.edit.marked == nil, let key = FieldTexts.key(e), pressed?(key, name, field.edit.selection) == true { return }
          if name == "tab" { return tab(back: extending) }
          guard let field = painter.field, let e = field.element else { return page(name) }
@@ -617,7 +642,7 @@
          let far = command && modifiers & 8 != 0
          if field.edit.marked != nil, name != "z" {
              edited(field) { if ["backspace", "escape"].contains(name) { $0.cancel() } else { $0.unmark() } }
-@@ -1440,10 +1551,12 @@
+@@ -1440,10 +1559,12 @@
              move(to: layout.step(extending ? edit.caret : lines < 0 ? selection.lowerBound : selection.upperBound, lines: lines))
          }
          let steps = selection.isEmpty || extending || word || far
@@ -2440,6 +2465,135 @@
  #[allow(unsafe_code)]
  pub fn interface_name_for(address: IpAddr) -> Option<String> {
      let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
+--- a/host/gpui/Cargo.toml
++++ b/host/gpui/Cargo.toml
+@@ -22,7 +22,7 @@
+ serde = { version = "1", optional = true }
+ wayland-client = { version = "0.31", optional = true }
+ wayland-protocols = { version = "0.32", features = ["client", "unstable"], optional = true }
+-x11rb = { version = "0.13", features = ["randr", "resource_manager"], optional = true }
++x11rb = { version = "0.13", features = ["randr", "resource_manager", "screensaver"], optional = true }
+ zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"], optional = true }
+ 
+ [target.'cfg(target_os = "windows")'.dependencies]
+--- a/host/gpui/src/desktop/field.rs
++++ b/host/gpui/src/desktop/field.rs
+@@ -203,6 +203,7 @@
+     }
+ 
+     fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, window: &mut Window, cx: &mut App) {
++        super::idle::received();
+         self.apply(0, range, text, None, window, cx);
+     }
+ 
+@@ -214,6 +215,7 @@
+         window: &mut Window,
+         cx: &mut App,
+     ) {
++        super::idle::received();
+         self.apply(1, range, text, selected, window, cx);
+     }
+ 
+--- a/host/gpui/src/desktop/idle.rs
++++ b/host/gpui/src/desktop/idle.rs
+@@ -0,0 +1,39 @@
++use gpui::{App, DispatchPhase, MouseDownEvent, MouseMoveEvent, ScrollEvent, Window};
++use safer_ffi::prelude::*;
++use std::cell::Cell;
++
++#[cfg(target_os = "linux")]
++mod linux;
++#[cfg(target_os = "windows")]
++mod windows;
++
++thread_local! {
++    static RECEIVED: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
++}
++
++pub fn received() {
++    if let Some(received) = RECEIVED.get() {
++        received();
++    }
++}
++
++fn captured<E>(_: &E, phase: DispatchPhase, _: &mut Window, _: &mut App) {
++    if phase.capture() {
++        received();
++    }
++}
++
++pub fn listen(window: &mut Window) {
++    window.on_mouse_event(captured::<MouseMoveEvent>);
++    window.on_mouse_event(captured::<MouseDownEvent>);
++    window.on_mouse_event(captured::<ScrollEvent>);
++}
++
++pub fn watch(cx: &mut App) {
++    cx.intercept_keystrokes(|_, _, _| received()).detach();
++}
++
++#[ffi_export]
++pub fn loom_input_observe(received: extern "C" fn()) {
++    RECEIVED.set(Some(received));
++}
+--- a/host/gpui/src/desktop/idle/linux.rs
++++ b/host/gpui/src/desktop/idle/linux.rs
+@@ -0,0 +1,40 @@
++use safer_ffi::prelude::*;
++use std::{sync::LazyLock, time::Duration};
++use x11rb::{
++    connection::Connection as _,
++    protocol::{screensaver::ConnectionExt as _, xproto::Window},
++    rust_connection::RustConnection,
++};
++use zbus::blocking::{Connection, connection::Builder};
++
++const MONITOR: &str = "org.gnome.Mutter.IdleMonitor";
++const CORE: &str = "/org/gnome/Mutter/IdleMonitor/Core";
++const PATIENCE: Duration = Duration::from_millis(250);
++
++static BUS: LazyLock<Option<Connection>> = LazyLock::new(|| Builder::session().ok()?.method_timeout(PATIENCE).build().ok());
++static DISPLAY: LazyLock<Option<(RustConnection, Window)>> = LazyLock::new(|| {
++    let (connection, index) = RustConnection::connect(None).ok()?;
++    let root = connection.setup().roots.get(index)?.root;
++    Some((connection, root))
++});
++
++fn mutter() -> Option<i64> {
++    let reply = BUS.as_ref()?.call_method(Some(MONITOR), CORE, Some(MONITOR), "GetIdletime", &()).ok()?;
++    reply.body().deserialize::<u64>().ok()?.try_into().ok()
++}
++
++fn screen_saver() -> Option<i64> {
++    let (connection, root) = DISPLAY.as_ref()?;
++    let info = connection.screensaver_query_info(*root).ok()?.reply().ok()?;
++    Some(info.ms_since_user_input.into())
++}
++
++#[ffi_export]
++pub fn loom_idle_mutter() -> i64 {
++    mutter().unwrap_or(-1)
++}
++
++#[ffi_export]
++pub fn loom_idle_screen_saver() -> i64 {
++    screen_saver().unwrap_or(-1)
++}
+--- a/host/gpui/src/desktop/idle/windows.rs
++++ b/host/gpui/src/desktop/idle/windows.rs
+@@ -0,0 +1,12 @@
++use safer_ffi::prelude::*;
++use winsafe::{GetLastInputInfo, GetTickCount64};
++
++#[ffi_export]
++pub fn loom_idle_last_input() -> i64 {
++    GetLastInputInfo().map_or(-1, |info| info.dwTime.into())
++}
++
++#[ffi_export]
++pub fn loom_idle_ticks() -> u64 {
++    GetTickCount64()
++}
 --- a/host/gpui/src/desktop/media.rs
 +++ b/host/gpui/src/desktop/media.rs
 @@ -1,8 +1,9 @@
@@ -2567,7 +2721,15 @@
          }
 --- a/host/gpui/src/desktop/mod.rs
 +++ b/host/gpui/src/desktop/mod.rs
-@@ -17,11 +17,14 @@
+@@ -6,6 +6,7 @@
+ mod drops;
+ mod field;
+ mod glide;
++mod idle;
+ #[cfg(feature = "capture")]
+ mod lifecycle;
+ mod media;
+@@ -17,11 +18,14 @@
  #[cfg(target_os = "linux")]
  mod portal;
  mod scroll;
@@ -3052,7 +3214,39 @@
      quit: bool,
      paste: bool,
      wake: Option<f64>,
-@@ -178,6 +179,10 @@
+@@ -51,6 +52,7 @@
+     static PENDING: RefCell<Pending> = RefCell::default();
+     static GLIDE: RefCell<Glide> = RefCell::default();
+     static ACTIVE: Cell<bool> = const { Cell::new(false) };
++    static ACTIVITY: Cell<Option<extern "C" fn(bool)>> = const { Cell::new(None) };
+     static START: Instant = Instant::now();
+     static SHOWN: RefCell<Option<Shown>> = const { RefCell::new(None) };
+     static NEXT: RefCell<Option<Shown>> = const { RefCell::new(None) };
+@@ -68,13 +70,22 @@
+     scene: stage::Scene,
+ }
+ 
++fn follow_activity(window: &Window) {
++    let active = window.is_window_active();
++    if ACTIVE.replace(active) != active
++        && let Some(changed) = ACTIVITY.get()
++    {
++        changed(active);
++    }
++}
++
+ fn stage_frame(bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Option<stage::Scene> {
+     media::sweep(cx, window);
+     text::install(window.text_system().clone());
+     stage::begin(bounds);
+     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+     surface::set_visible(window.is_visible());
+-    ACTIVE.set(window.is_window_active());
++    follow_activity(window);
+     let drawn = surface::measure(w, h);
+     if drawn {
+         access::begin(window);
+@@ -178,6 +189,10 @@
      if let Some(url) = pending.url {
          cx.open_url(&url);
      }
@@ -3063,7 +3257,7 @@
      if pending.quit {
          cx.quit();
      }
-@@ -217,9 +222,9 @@
+@@ -217,9 +232,9 @@
      }
  }
  
@@ -3075,7 +3269,35 @@
  ];
  
  fn code(key: &str, modifiers: Modifiers) -> Option<u32> {
-@@ -690,6 +695,11 @@
+@@ -305,6 +320,7 @@
+ 
+ fn listen(window: &mut Window) {
+     super::pinch::listen(window);
++    super::idle::listen(window);
+     window.on_mouse_event(|e: &MouseMoveEvent, phase, window, cx| {
+         if phase.bubble() && !cx.has_active_drag() {
+             let held = e.pressed_button.map_or(0, |b| button(b) + 1);
+@@ -390,7 +406,10 @@
+             window.refresh();
+         }
+     });
+-    let activation = cx.observe_window_activation(window, |_, window, _| window.refresh());
++    let activation = cx.observe_window_activation(window, |_, window, _| {
++        follow_activity(window);
++        window.refresh();
++    });
+     Screen { focus, _visibility: visibility, _activation: activation }
+ }
+ 
+@@ -456,6 +475,7 @@
+             super::displays::watch(cx);
+             #[cfg(target_os = "linux")]
+             super::monitors::watch(cx);
++            super::idle::watch(cx);
+             let options = WindowOptions {
+                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, extent, cx))),
+                 titlebar: Some(TitlebarOptions { title: Some(title.into()), ..Default::default() }),
+@@ -690,6 +710,11 @@
      PENDING.with_borrow_mut(|p| p.redraw = true);
  }
  
@@ -3087,6 +3309,18 @@
  #[cfg(not(feature = "capture"))]
  #[ffi_export]
  pub fn loom_host_lifecycle() -> bool {
+@@ -701,6 +726,11 @@
+     ACTIVE.get()
+ }
+ 
++#[ffi_export]
++pub fn loom_host_on_activity(changed: extern "C" fn(bool)) {
++    ACTIVITY.set(Some(changed));
++}
++
+ #[ffi_export]
+ pub fn loom_host_wake(seconds: f64) {
+     if seconds.is_finite() {
 --- a/host/media/src/lib.rs
 +++ b/host/media/src/lib.rs
 @@ -1,5 +1,6 @@

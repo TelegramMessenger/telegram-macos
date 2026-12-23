@@ -2,9 +2,12 @@ import Foundation
 import LoomCompiler
 
 enum ClientScreens {
-    static func file(_ id: String, in folder: URL) -> URL {
-        let compiled = folder.appendingPathComponent(id + ".loomb")
-        return FileManager.default.fileExists(atPath: compiled.path) ? compiled : folder.appendingPathComponent(id + ".loom")
+    static func file(_ id: String, in folder: URL, skinned: Bool = false) -> URL {
+        if !skinned {
+            let compiled = folder.appendingPathComponent(id + ".loomb")
+            if FileManager.default.fileExists(atPath: compiled.path) { return compiled }
+        }
+        return folder.appendingPathComponent(id + ".loom")
     }
 
     static func compile(_ app: URL) throws {

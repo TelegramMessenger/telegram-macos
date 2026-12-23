@@ -1,12 +1,30 @@
+import Colors
 import InlineStickerLayer
 import InputDataUI
 import LoomAppKit
 import LoomCore
 import LoomUI
+import PeerInfoLayout
+import PlatformServices
 import XCTest
 @testable import PeerInfoUI
 
 final class PeerInfoHostedLayerTests: XCTestCase {
+    private final class FakeProfileGiftDropSurface: ProfileGiftDropSurface {
+        let pass: ProfileGiftDropPass, backing = SimpleLayer()
+        var layer: LoomHostLayer { backing }
+        var opacity: Float { get { backing.opacity } set { backing.opacity = newValue } }
+        var contentsScale: CGFloat { get { backing.contentsScale } set { backing.contentsScale = newValue } }
+        var isHidden: Bool { get { backing.isHidden } set { backing.isHidden = newValue } }
+        private(set) var cloneLayers: [LoomHostLayer] = [], lastFrame: CGRect?, lastParameters: ProfileGiftDropParameters?, lastStars: [Float] = [], lastSymbol: AnyObject?, clearCount = 0
+        init(pass: ProfileGiftDropPass) { self.pass = pass }
+        func setCloneLayers(_ layers: [LoomHostLayer]) { cloneLayers = layers }
+        func clear() { clearCount += 1 }
+        func update(frame: CGRect, parameters: ProfileGiftDropParameters, stars: [Float], symbol: AnyObject?) {
+            backing.frame = frame; (lastFrame, lastParameters, lastStars, lastSymbol) = (frame, parameters, stars, symbol)
+        }
+    }
+
     private final class Plate: LoomLayerProvider {
         let content = SimpleLayer()
         var nativeContent: LoomHostLayer { content }
@@ -110,11 +128,12 @@ final class PeerInfoHostedLayerTests: XCTestCase {
 
     func testAvatarRimIsMadeByTheFirstLightsOnly() throws {
         let (page, _, view) = try avatarPage(), planes = page.giftOrbitPlanes
-        var made: [ProfileGiftDropLayer] = []
+        var made: [FakeProfileGiftDropSurface] = []
         func driver() -> ProfileGiftOrbitDriver {
             ProfileGiftOrbitDriver(makeRim: {
-                made.append(ProfileGiftDropLayer(pass: .rim))
-                return made.last
+                let surface = FakeProfileGiftDropSurface(pass: .rim)
+                made.append(surface)
+                return surface
             })
         }
         func light(_ driver: ProfileGiftOrbitDriver, on: Bool) -> CALayer? {
@@ -123,7 +142,9 @@ final class PeerInfoHostedLayerTests: XCTestCase {
             view.updateNow()
             return view.element(id: "peerHeader:avatar:rim")?.renderObject as? CALayer
         }
-        func shown(_ layer: CALayer?, _ rim: CALayer?) -> Bool { layer != nil && rim?.superlayer?.superlayer === layer }
+        func shown(_ layer: CALayer?, _ rim: (any ProfileGiftDropSurface)?) -> Bool {
+            layer != nil && rim?.layer.appKitLayer?.superlayer?.superlayer === layer
+        }
 
         let first = driver()
         first.updateViewport(planes)
@@ -143,8 +164,45 @@ final class PeerInfoHostedLayerTests: XCTestCase {
         second.updateViewport(planes)
         XCTAssertEqual(made.count, 1)
         XCTAssertTrue(shown(light(second, on: true), second.avatarRim))
-        XCTAssertNil(first.avatarRim?.superlayer)
+        XCTAssertNil(first.avatarRim?.layer.appKitLayer?.superlayer)
         XCTAssertEqual(made.count, 2)
+    }
+
+    func testProfileGiftGlassAndDropSurfaceParameters() throws {
+        let previousHooks = PeerInfoUIHooks._shared
+        defer { PeerInfoUIHooks.install(previousHooks ?? .placeholder) }
+        PeerInfoUIHooks.install(.placeholder)
+        XCTAssertNil(ProfileGiftGlass(tint: PlatformColor(rgb: 0x336699)))
+        var surfaces: [ProfileGiftDropPass: FakeProfileGiftDropSurface] = [:]
+        let atlas = NSObject()
+        var hooks = PeerInfoUIHooks.placeholder
+        hooks.makeProfileGiftDropSurface = { pass in let s = FakeProfileGiftDropSurface(pass: pass); surfaces[pass] = s; return s }
+        hooks.makeProfileGiftSymbolAtlas = { _ in atlas }
+        PeerInfoUIHooks.install(hooks)
+        let glass = try XCTUnwrap(ProfileGiftGlass(tint: PlatformColor(rgb: 0x336699)))
+        let body = try XCTUnwrap(surfaces[.body]), front = try XCTUnwrap(surfaces[.front])
+        XCTAssertTrue(body.backing.superlayer === glass.back.appKitLayer && front.backing.superlayer === glass.cover.appKitLayer)
+        let context = try XCTUnwrap(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try XCTUnwrap(context.makeImage())
+        XCTAssertTrue(glass.setSymbol(image)); XCTAssertFalse(glass.setSymbol(image))
+        let moment = ProfileOrbitMoment(id: "g", position: .zero, z: -50, radius: 28, pull: CGSize(width: 4, height: -2), squash: CGSize(width: 1.1, height: 0.9), pop: 0, isPlaying: false, grow: 0.5, held: false, glow: 0.8, liquid: 1, beat: 0, presence: 1, ringIndex: 0)
+        glass.update(radius: 28, scale: 2, time: 12, moment: moment, stars: [1, 2, 3, 4], showsLens: false)
+        XCTAssertEqual(body.contentsScale, 2); XCTAssertEqual(front.contentsScale, 2)
+        XCTAssertEqual(body.lastStars, [1, 2, 3, 4]); XCTAssertEqual(front.lastStars, [1, 2, 3, 4])
+        XCTAssertTrue(body.lastSymbol === atlas && front.lastSymbol === atlas)
+        XCTAssertEqual(body.lastParameters, front.lastParameters)
+        XCTAssertEqual(try XCTUnwrap(body.lastParameters).extra.y, 1); XCTAssertEqual(try XCTUnwrap(body.lastParameters).geometry.z, 28)
+        glass.release(); XCTAssertEqual(body.clearCount, 1); XCTAssertEqual(front.clearCount, 1)
+
+        let rim = FakeProfileGiftDropSurface(pass: .rim)
+        rim.updateRim(size: CGSize(width: 134, height: 134), radius: 60, opacity: 0.75, scale: 2, lights: [10, 20, 30, 1, 0.5, 0.25, 1])
+        XCTAssertEqual(rim.lastFrame, CGRect(x: 0, y: 0, width: 134, height: 134)); XCTAssertEqual(rim.opacity, 0.75, accuracy: 0.001)
+        XCTAssertEqual(rim.lastParameters?.geometry, SIMD4<Float>(67, 67, 60, 2))
+        let club = FakeProfileGiftDropSurface(pass: .club); club.isHidden = true
+        club.updateClub(frame: CGRect(x: 0, y: 0, width: 400, height: 600), avatar: CGRect(x: 140, y: 20, width: 120, height: 120), night: 0.6, pulse: ProfileOrbitPulse(on: 0.8, beat: 0.5, bass: 0.25), fallback: PlatformColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1), lights: [100, 80, 40, 1, 0, 0, 1])
+        XCTAssertFalse(club.isHidden); XCTAssertEqual(club.lastParameters?.geometry, SIMD4<Float>(200, 80, 60, 1))
+        XCTAssertEqual(try XCTUnwrap(club.lastParameters).motion.x, 0.4, accuracy: 0.001); XCTAssertEqual(try XCTUnwrap(club.lastParameters).extra.x, 0.6, accuracy: 0.001)
+        club.hideClub(); XCTAssertTrue(club.isHidden); XCTAssertEqual(club.clearCount, 1); club.hideClub(); XCTAssertEqual(club.clearCount, 1)
     }
 
     func testMediaPageClipFollowsTheScreenSize() throws {

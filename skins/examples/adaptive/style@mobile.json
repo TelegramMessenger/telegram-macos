@@ -1,0 +1,10 @@
+{
+  "tokens": {
+    "bubbleRadius": 18,
+    "cardCornerRadius": 18,
+    "chatRowHeight": 74,
+    "pageInset": 12,
+    "rowInset": 20,
+    "sectionGap": 20
+  }
+}

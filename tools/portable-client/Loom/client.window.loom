@@ -23,6 +23,13 @@ state finding = false
 state settings = false
 state hasNews = false
 state news = false
+state settingsLayer = false
+state layerWidth = 392
+state hideTabBar = false
+state hasDrawer = false
+state drawer = false
+state drawerWidth = 280
+state sidebarWidth = 300
 state page = nil
 state modal = nil
 state viewport = ["width": 900, "height": 640]
@@ -30,7 +37,7 @@ state viewport = ["width": 900, "height": 640]
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
 func menuHeight() = min(reduce(menu, 12, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16)
 func menuTop() = max(8, min(menuAt.y, viewport.height - menuHeight() - 8))
-func covered() = menu != nil || dialog != nil || modal != nil
+func covered() = menu != nil || dialog != nil || modal != nil || drawer || settingsLayer
 func forwards() = quote != nil && quote.forward == true
 func files() = quote != nil && quote.edit == true ? [] : attached
 func canSend() = count(filter(files(), file => !file.ready)) == 0 && (trim(draft) != "" || count(files()) > 0 || forwards())
@@ -58,11 +65,15 @@ on escape() {
         emit("menuClosed")
     } else if modal != nil {
         emit("modalClosed")
+    } else if drawer {
+        emit("drawerClosed")
     } else if searching && finding {
         leaveSearch()
         emit("escapeUnused")
     } else if page != nil {
         emit("pageClosed")
+    } else if settingsLayer {
+        emit("settingsClosed")
     } else if news {
         emit("newsClosed")
     } else if quote != nil && chat != nil {
@@ -200,6 +211,18 @@ ZStack(alignment: .topLeading) {
                     if searching {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("search-close")
                             .onTap { leaveSearch() }
+                    } else if hasDrawer {
+                        ZStack {
+                            VStack(spacing: 4) {
+                                Rect().fill("grayIcon").frame(width: 16, height: 1.8).cornerRadius(1)
+                                Rect().fill("grayIcon").frame(width: 16, height: 1.8).cornerRadius(1)
+                                Rect().fill("grayIcon").frame(width: 16, height: 1.8).cornerRadius(1)
+                            }
+                        }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("AccountViewController.Title"), role: "button").id("drawer-open")
+                            .onTap { emit("drawerOpen") }
+                    } else if hideTabBar {
+                        IconAction(image: "theme:Icon_TabSettings:grayIcon", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("VoiceOver.Common.Settings"), role: "button").id("settings-open")
+                            .onTap { emit("settings") }
                     }
                     SearchInput(text: $search).fillWidth().disabled(covered()).id("search")
                         .onFocus {
@@ -210,9 +233,9 @@ ZStack(alignment: .topLeading) {
                             }
                         }
                         .onChange { emit("search", search) }
-                    if !searching {
+                    if !searching && !hasDrawer {
                         if hasNews {
-                            IconAction(image: "theme:NewsCompact:grayIcon", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("News.Controller.News"), role: "button").id("news-open")
+                            ChatListHeaderButtonControl(image: "theme:NewsCompact:grayIcon", label: l10n("MainViewController.News"), id: "news-open", plain: false)
                                 .onTap { if news { emit("newsClosed") } else { emit("news") } }
                         }
                         ZStack {
@@ -233,9 +256,9 @@ ZStack(alignment: .topLeading) {
                     Media("screen:chats").fillWidth().fillHeight().id("chats")
                 }
                 }
-            }.frame(width: 300).fillHeight()
+            }.frame(width: sidebarWidth).fillHeight()
             Divider().frame(width: 1).fillHeight()
-            if page != nil {
+            if page != nil && !settingsLayer {
                 VStack(spacing: 0) {
                     TitleBar(title: page.title, action: page.action) {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("page-close")
@@ -313,6 +336,36 @@ ZStack(alignment: .topLeading) {
                     Label(text: notice, tone: "secondary").textAlign(.center).frame(maxWidth: 420)
                 }
             }
+        }.fillWidth().fillHeight()
+    }
+    if settingsLayer {
+        ZStack {
+            Rect().fill("#0000007F").fillWidth().fillHeight().id("settings-layer-outside").onTap { emit("settingsClosed") }
+            VStack(spacing: 0) {
+                if page != nil {
+                    HStack(spacing: 8, alignment: .center) {
+                        IconAction(image: "theme:Icon_NavigationBack:grayIcon", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("page-close")
+                            .onTap { emit("pageClosed") }
+                        Label(text: page.title, role: "headline").textAlign(.leading).lineLimit(1).fillWidth()
+                        if page.action != nil {
+                            TextButton(title: page.action.title, weight: "medium", hover: "track", radius: 10, padH: 10, padV: 14, enabled: page.action.enabled, loading: page.action.loading).accessibility(page.action.title, role: "button").id("page-action")
+                                .onTap { emit("pageAction") }
+                        }
+                        IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id("settings-layer-close")
+                            .onTap { emit("settingsClosed") }
+                    }.padding(h: 10).frame(height: 50).fillWidth().background(.card).id("page-top")
+                    Divider().fillWidth()
+                    Media("screen:page").fillWidth().fillHeight().id("page")
+                } else {
+                    Media("screen:settings").fillWidth().fillHeight().id("settings")
+                }
+            }.frame(width: min(layerWidth, viewport.width - 48), height: min(680, viewport.height - 48)).background(.card).cornerRadius(10).clip().id("settings-layer")
+        }.fillWidth().fillHeight()
+    }
+    if drawer {
+        ZStack(alignment: .leading) {
+            Rect().fill("#00000066").fillWidth().fillHeight().id("drawer-outside").onTap { emit("drawerClosed") }
+            Media("screen:drawer").frame(width: drawerWidth).fillHeight().id("drawer")
         }.fillWidth().fillHeight()
     }
     if modal != nil {

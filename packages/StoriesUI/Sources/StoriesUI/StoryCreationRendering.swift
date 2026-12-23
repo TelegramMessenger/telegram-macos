@@ -457,8 +457,14 @@ enum StoryCreationRendering {
     private static let renderer = storyPictures.renderer(managesColor: true)
 
     static func readPhoto(_ url: URL, maximumPixelSize: Int = 4096, client: ImageDecodeClient = .shared) -> CGImage? {
+        photoResult(url, maximumPixelSize: maximumPixelSize, client: client)?.image
+    }
+
+    static func photoResult(_ url: URL, maximumPixelSize: Int = 4096, client: ImageDecodeClient = .shared) -> ImageDecodeResult? {
         guard let data = isolatedImageData(contentsOf: url) else { return nil }
-        return isolatedCGImage(data: data, maxPixelSize: maximumPixelSize, client: client, preservingSourceColorSpace: true)
+        var options = ImageDecodeOptions(maxPixelSize: maximumPixelSize)
+        options.preserveSourceColorSpace = true
+        return client.decodeSynchronously(data, options: options)
     }
 
     static func photo(_ image: CGImage, adjustments: StoryCreationDrafts.Adjustments, note: StoryCreationVideoNote.Frame? = nil) -> CGImage? {

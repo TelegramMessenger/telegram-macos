@@ -205,6 +205,65 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.pasteboardItems.first?.fileURL, file)
     }
 
+    func testOversizedClipboardImagesLeaveThePreviousCopyIntactWithoutReadingPixels() throws {
+        final class Storage: PlatformImageStorage {
+            var reads = 0
+            func pixels() -> PlatformPixels? {
+                reads += 1
+                return nil
+            }
+        }
+
+        let storage = Storage()
+        let image = PlatformImage(width: 4096, height: 4096, storage: storage)
+        XCTAssertTrue(pasteboard.copy("previous"))
+        let count = pasteboard.changeCount
+        XCTAssertFalse(pasteboard.copyImage(image))
+        XCTAssertFalse(pasteboard.copyImage(PlatformImage(width: 8192, height: 8192, storage: storage)))
+        XCTAssertFalse(pasteboard.write(fileURLs: [], images: [image]))
+        XCTAssertEqual(pasteboard.changeCount, count)
+        XCTAssertEqual(pasteboard.string(forType: .string), "previous")
+
+        let file = try XCTUnwrap(URL(string: "file:///C:/example.png"))
+        XCTAssertTrue(pasteboard.write(fileURLs: [file], images: [image]))
+        XCTAssertEqual(transport.availableFormats(), [.dropFiles])
+        XCTAssertEqual(storage.reads, 0)
+    }
+
+    func testDIBWritesBottomUpBGRAFromSlicedPixels() throws {
+        let bytes = Data([
+            222, 173, 190,
+            255, 42, 10, 255, 32, 64, 128, 128,
+            6, 5, 4, 0, 1, 0, 1, 1,
+            239,
+        ])
+        let pixels = bytes.dropFirst(3).dropLast()
+        let dib = try XCTUnwrap(WindowsClipboardCodec.encodeDIB(width: 2, height: 2, premultipliedRGBA: pixels))
+        var expected = makeDIBHeader(size: 40, width: 2, height: 2, bitCount: 32, compression: 0)
+        writeUInt32LE(16, at: 20, in: &expected)
+        expected.append(contentsOf: [
+            0, 0, 0, 0, 255, 0, 255, 1,
+            10, 42, 255, 255, 255, 128, 64, 128,
+        ])
+        XCTAssertEqual(dib, expected)
+        XCTAssertNil(WindowsClipboardCodec.encodeDIB(width: 2, height: 2, premultipliedRGBA: pixels.dropLast()))
+    }
+
+    func testDIBKeepsRowsInOrderAcrossBatches() throws {
+        let width = 255
+        let height = 65
+        var pixels = Data([0xFF])
+        var expected = Data()
+        for row in 0 ..< height {
+            for column in 0 ..< width {
+                pixels.append(contentsOf: [UInt8(row), 30, UInt8(column), 255])
+                expected.append(contentsOf: [UInt8(column), 30, UInt8(height - 1 - row), 255])
+            }
+        }
+        let dib = try XCTUnwrap(WindowsClipboardCodec.encodeDIB(width: width, height: height, premultipliedRGBA: pixels.dropFirst()))
+        XCTAssertEqual(dib.dropFirst(40), expected)
+    }
+
     func testDecodes24Bit32BitOpaqueAndBitfieldsDIBToPNG() throws {
         var dib24 = makeDIBHeader(size: 40, width: 1, height: 2, bitCount: 24, compression: 0)
         dib24.append(contentsOf: [0, 0, 255, 0])

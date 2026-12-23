@@ -198,13 +198,22 @@ public struct PeerInfoUIHooks {
     public var addCaptureExclusion: (any AccountContextProtocol, PlatformWindow, PlatformHost) -> Any? = { _, _, _ in nil }
     public var removeCaptureExclusion: (any AccountContextProtocol, Any, PlatformWindow) -> Void = { _, _, _ in }
     public var diceAnimationEffect: (any AccountContextProtocol, String) -> Signal<[(String, Data?, TelegramMediaFile)], NoError> = { _, _ in .single([]) }
+    public var profileGiftDropSupportsClubLighting: () -> Bool = { false }
+    public var makeProfileGiftDropSurface: (ProfileGiftDropPass) -> (any ProfileGiftDropSurface)? = { _ in nil }
+    public var makeProfileGiftSymbolAtlas: (CGImage) -> AnyObject? = { _ in nil }
 
     public init(showInlineAudioPlayer: @escaping (AnyObject, any AccountContextProtocol) -> Void,
                 showProfileMusicPlayerList: @escaping (any AccountContextProtocol, EnginePeer, TelegramMediaFile, ProfileSavedMusicContext.State?, ProfileSavedMusicContext) -> Void,
-                activeProfileMusic: @escaping (any AccountContextProtocol, PeerId) -> (state: ProfileSavedMusicContext.State?, context: ProfileSavedMusicContext, playing: TelegramMediaFile?)?) {
+                activeProfileMusic: @escaping (any AccountContextProtocol, PeerId) -> (state: ProfileSavedMusicContext.State?, context: ProfileSavedMusicContext, playing: TelegramMediaFile?)?,
+                profileGiftDropSupportsClubLighting: @escaping () -> Bool = { false },
+                makeProfileGiftDropSurface: @escaping (ProfileGiftDropPass) -> (any ProfileGiftDropSurface)? = { _ in nil },
+                makeProfileGiftSymbolAtlas: @escaping (CGImage) -> AnyObject? = { _ in nil }) {
         self.showInlineAudioPlayer = showInlineAudioPlayer
         self.showProfileMusicPlayerList = showProfileMusicPlayerList
         self.activeProfileMusic = activeProfileMusic
+        self.profileGiftDropSupportsClubLighting = profileGiftDropSupportsClubLighting
+        self.makeProfileGiftDropSurface = makeProfileGiftDropSurface
+        self.makeProfileGiftSymbolAtlas = makeProfileGiftSymbolAtlas
     }
 
     private(set) static var _shared: PeerInfoUIHooks?

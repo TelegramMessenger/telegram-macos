@@ -23,7 +23,6 @@ let deps: [(String, String)] = [
     ("LockdownMode", "../LockdownMode"),
     ("ChatCore", "../ChatCore"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("MetalEngine", "../../submodules/telegram-ios/submodules/MetalEngine"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("AppAnalytics", "../AppAnalytics"),
@@ -57,6 +56,7 @@ let package = Package(
             name: "PeerInfoUITests",
             dependencies: [
                 "PeerInfoUI",
+                "PeerInfoLayout",
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "HostedRows", package: "HostedRows"),

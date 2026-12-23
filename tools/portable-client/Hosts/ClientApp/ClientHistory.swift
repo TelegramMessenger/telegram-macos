@@ -63,6 +63,7 @@ final class ClientHistory {
     private var later: MessageIndex?
     private var loading = true
     private let isQuiet: Bool
+    private let presence: ClientPresence
     var isLoading: Bool { loading }
     var count: Int { rows.count }
     private var goal: Goal? = .unread
@@ -74,7 +75,7 @@ final class ClientHistory {
     var peerId: PeerId { place.peerId }
 
     init(_ app: ClientApp, account: Account, place: PeerAndThreadId, media: ClientMedia, avatars: ClientAvatars, delegate: ClientHistoryDelegate) throws {
-        (self.media, self.avatars, isQuiet) = (media, avatars, app.isWalking)
+        (self.media, self.avatars, isQuiet, presence) = (media, avatars, app.isWalking, app.presence)
         self.account = account
         self.place = place
         let peerId = place.peerId
@@ -83,7 +84,7 @@ final class ClientHistory {
         engine = TelegramEngine(account: account)
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
         let cache = cache
-        screen = try app.screen("chat.history.list.drawn", background: "#cfdfe9|#0e1621", libraries: { libraries in
+        screen = try app.screen("chat.history.list.drawn", background: app.skins.chatBackground ?? "#cfdfe9|#0e1621", libraries: { libraries in
             libraries.implement("app.rowData") { cache.value($0.first?.asInt ?? 0) }
         })
         media.changed = { [weak self] in
@@ -475,7 +476,7 @@ final class ClientHistory {
     }
 
     private func markRead(_ index: MessageIndex) {
-        guard !isQuiet, let last = entries.last(where: { $0.index <= index && $0.message.effectivelyIncoming(account.peerId) })?.index, read.map({ $0 < last }) ?? true else { return }
+        guard !isQuiet, presence.isUsed, let last = entries.last(where: { $0.index <= index && $0.message.effectivelyIncoming(account.peerId) })?.index, read.map({ $0 < last }) ?? true else { return }
         read = last
         if let thread { return thread.read(last) }
         let _ = engine.messages.applyMaxReadIndexInteractively(index: last).start()
