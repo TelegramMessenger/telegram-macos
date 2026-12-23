@@ -897,7 +897,6 @@ final class ChatExportHtmlWriter {
         return openTags.joined() + content + closeTags.joined()
     }
 
-    /// Whether the text starts with a scheme, and does not only carry another address in its path or query.
     private static func hasScheme(_ raw: String) -> Bool {
         guard let separator = raw.range(of: "://"), raw.first?.isLetter == true else { return false }
         return raw[..<separator.lowerBound].allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }
