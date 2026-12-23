@@ -37,6 +37,29 @@ final class LinuxInputTests: XCTestCase {
         }
     }
 
+    private final class MonitorCapture {
+        let onDeinit: () -> Void
+        init(_ onDeinit: @escaping () -> Void) { self.onDeinit = onDeinit }
+        deinit { onDeinit() }
+    }
+
+    func testCancellingMonitorReleasesItsCaptureOutsideInputLock() {
+        let input = LinuxInput(host: FakeHost())
+        let finished = expectation(description: "monitor capture deinitialized and cancellation returned")
+        finished.expectedFulfillmentCount = 2
+        let observation = input.monitorLocal(mask: keyDown) { [capture = MonitorCapture({
+            XCTAssertEqual(input.localMonitorCount, 0)
+            finished.fulfill()
+        })] event in
+            withExtendedLifetime(capture) { event }
+        }
+        DispatchQueue.global().async {
+            observation?.cancel()
+            finished.fulfill()
+        }
+        wait(for: [finished], timeout: 2)
+    }
+
     private let keyDown: UInt64 = 1 << 0
     private let mouseDown: UInt64 = 1 << 1
 
