@@ -157,9 +157,9 @@ final class SharedNotificationManager : NSObject {
 
         Platform.current.notifications.requestAuthorization { _ in }
         
-        DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenIsLocked), name: NSNotification.Name(rawValue: "com.apple.screenIsLocked"), object: nil)
-        DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenIsUnlocked), name: NSNotification.Name(rawValue: "com.apple.screenIsUnlocked"), object: nil)
         self.workspaceObservations = [
+            Platform.current.workspace.observe(.screenDidLock) { [weak self] in self?.screenIsLocked() },
+            Platform.current.workspace.observe(.screenDidUnlock) { [weak self] in self?.screenIsUnlocked() },
             Platform.current.workspace.observe(.sessionDidResignActive) { [weak self] in self?.screenIsLocked() },
             Platform.current.workspace.observe(.sessionDidBecomeActive) { [weak self] in self?.sessionDidBecomeActive() },
         ]
@@ -341,7 +341,7 @@ final class SharedNotificationManager : NSObject {
     }
     
     
-    @objc func screenIsLocked() {
+    func screenIsLocked() {
         updatePasslock()
         updateLocked { (previous) -> LockNotificationsData in
             return previous.withUpdatedScreenLock(true)
@@ -349,7 +349,7 @@ final class SharedNotificationManager : NSObject {
         _isLockedValue.set(true)
     }
     
-    @objc func sessionDidBecomeActive() {
+    func sessionDidBecomeActive() {
         LocalAgentScreenLock.whenUnlocked { [weak self] in
             guard let self, self._lockedValue.screenLock else {
                 return
@@ -358,7 +358,7 @@ final class SharedNotificationManager : NSObject {
         }
     }
 
-    @objc func screenIsUnlocked() {
+    func screenIsUnlocked() {
         updateLocked { (previous) -> LockNotificationsData in
             return previous.withUpdatedScreenLock(false)
         }

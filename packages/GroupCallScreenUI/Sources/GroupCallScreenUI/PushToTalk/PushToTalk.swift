@@ -160,7 +160,7 @@ final class KeyboardGlobalHandler {
     
     private func runListener(hasPermission: Bool) {
         let interrupt: () -> Void = { [weak self] in self?.apply(.interrupted) }
-        monitors = [.willSleep, .screensDidSleep, .sessionDidResignActive].map {
+        monitors = [.willSleep, .screensDidSleep, .sessionDidResignActive, .screenDidLock].map {
             Platform.current.workspace.observe($0, interrupt)
         }
         if hasPermission {

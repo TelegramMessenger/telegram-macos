@@ -29,6 +29,7 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
 
     var frontmostApplication: PlatformRunningApplication? { workspace.frontmostApplication.map(MacRunningApplication.init) }
     private var workspace: NSWorkspace { NSWorkspace.shared }
+    lazy var distributed: NotificationCenter = DistributedNotificationCenter.default()
     func open(_ url: URL) -> Bool { workspace.open(url) }
     func open(_ urls: [URL], withApplicationAt application: URL) {
         if #available(macOS 10.15, *) {
@@ -78,7 +79,8 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
     }
 
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
-        workspace.notificationCenter.observe([MacWorkspace.name(of: event)], handler)
+        let center = event == .screenDidLock || event == .screenDidUnlock ? distributed : workspace.notificationCenter
+        return center.observe([MacWorkspace.name(of: event)], handler)
     }
 
     static func name(of event: PlatformWorkspaceEvent) -> Notification.Name {
@@ -89,6 +91,8 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
         case .screensDidWake: return NSWorkspace.screensDidWakeNotification
         case .sessionDidResignActive: return NSWorkspace.sessionDidResignActiveNotification
         case .sessionDidBecomeActive: return NSWorkspace.sessionDidBecomeActiveNotification
+        case .screenDidLock: return Notification.Name("com.apple.screenIsLocked")
+        case .screenDidUnlock: return Notification.Name("com.apple.screenIsUnlocked")
         }
     }
 
