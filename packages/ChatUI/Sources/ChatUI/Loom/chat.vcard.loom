@@ -6,6 +6,7 @@ meta ready = "card"
 meta titleState = "cardTitle"
 meta analytics = "chat.contact_card"
 
+import app
 import text
 import ui
 
@@ -13,6 +14,7 @@ state card = nil
 state cardTitle = nil
 state contactName = nil
 state closed = false
+state appLocale = nil from app.locale()
 
 func contactTitle(name) = name.firstName == "" ? name.lastName : "\(name.firstName) \(name.lastName)"
 
@@ -85,7 +87,7 @@ FormPage(sections: [["id": "details"]]) {
             let accounts = map(filter(card.fields, f => isAccountField(f)), f => detail(f.identifier, f.label ?? "", f.value))
             let details = fields + optionalDetail("job_company", "ContactInfo.Job", card.organization)
                 + optionalDetail("job_title", "ContactInfo.Title", card.jobTitle)
-                + optionalDetail("birthday", "ContactInfo.BirthdayLabel", card.birthday == nil ? nil : formatDate(card.birthday, "long")) + accounts
+                + optionalDetail("birthday", "ContactInfo.BirthdayLabel", card.birthday == nil ? nil : formatDate(card.birthday, "long", appLocale.language)) + accounts
             if count(details) > 0 {
                 Card(trailing: 0) {
                     for field, index in details key field.id {

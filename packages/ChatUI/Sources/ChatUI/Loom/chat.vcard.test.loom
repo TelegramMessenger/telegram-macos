@@ -68,6 +68,11 @@ test "multiple details keep their order and nullable account labels" {
     expect(element("field.social").frame.y < element("field.im").frame.y)
 }
 
+test "the birthday follows the Telegram language" {
+    set(appLocale: ["language": "de"], card: ["fields": [], "organization": "", "jobTitle": "", "birthday": 1760529600])
+    expect(element("field.birthday").text == "birthday 15. Oktober 2025")
+}
+
 test "own labels of a contact are shown as written and system labels by their name" {
     expect(fieldLabel("iPhone") == "iPhone")
     expect(fieldLabel("Summer house") == "Summer house")
