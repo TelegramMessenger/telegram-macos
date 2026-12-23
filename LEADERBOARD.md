@@ -45,12 +45,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 10 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 560 | Core | 10 | 3 | 295 |
-| 11 | [@yakushevhk](https://github.com/yakushevhk) | 547 | Core | 41 | 1 | 168 |
+| 11 | [@yakushevhk](https://github.com/yakushevhk) | 550 | Core | 42 | 1 | 168 |
 | 12 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 393 | Core | 25 | 1 | 25 |
-| 16 | [@TheStalin1](https://github.com/TheStalin1) | 350 | Core | 51 | 1 | 21 |
+| 16 | [@TheStalin1](https://github.com/TheStalin1) | 353 | Core | 51 | 1 | 24 |
 | 17 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@atvrd](https://github.com/atvrd) | 263 | Regular | 21 | 0 | 6 |
