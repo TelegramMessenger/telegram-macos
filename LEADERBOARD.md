@@ -149,10 +149,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 112 | [@andrewpozdnakov7-jpg](https://github.com/andrewpozdnakov7-jpg) | 31 | Newcomer | 2 | 0 | 3 |
 | 113 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 114 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
-| 115 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
-| 116 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
-| 117 | [@0443n](https://github.com/0443n) | 26 | Newcomer | 4 | 0 | – |
-| 118 | [@kellodori1](https://github.com/kellodori1) | 26 | Newcomer | 3 | 0 | 3 |
+| 115 | [@kellodori1](https://github.com/kellodori1) | 29 | Newcomer | 3 | 0 | 6 |
+| 116 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
+| 117 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
+| 118 | [@0443n](https://github.com/0443n) | 26 | Newcomer | 4 | 0 | – |
 | 119 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 120 | [@egoritak](https://github.com/egoritak) | 25 | Newcomer | 1 | 0 | – |
 | 121 | [@korolevpavel](https://github.com/korolevpavel) | 25 | Newcomer | 1 | 0 | – |
