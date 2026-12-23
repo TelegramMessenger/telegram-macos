@@ -179,7 +179,8 @@ final class WidgetRenderXPCTests: XCTestCase {
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 && self.element(self.agentState(renderer), id: "count") != nil }))
         let rect = try XCTUnwrap(element(agentState(renderer), id: "count"))
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        let before = renderer.snapshot()?.tiffRepresentation
+        let picture = renderer.snapshot()
+        let before = picture?.tiffRepresentation
         XCTAssertNotNil(before)
         let view = renderer.view
         let location = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
@@ -193,6 +194,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         }
         XCTAssertTrue(spin(until: { (self.agentState(renderer)?["text"] as? String)?.contains("Count 1") == true }, timeout: 10), "the click didn't reach the widget: \(String(describing: agentState(renderer)?["text"]))")
         XCTAssertTrue(spin(until: { renderer.snapshot()?.tiffRepresentation != before }, timeout: 5), "the change was not drawn into a new frame")
+        XCTAssertEqual(picture?.tiffRepresentation, before, "a snapshot keeps its own pixels")
         host.destroy()
     }
 
