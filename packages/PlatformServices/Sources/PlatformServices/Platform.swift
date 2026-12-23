@@ -30,6 +30,7 @@ public protocol PlatformServicing: AnyObject {
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
     func distanceString(meters: Double) -> String
+    func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data?
     var geocoder: PlatformGeocoder { get }
     var biometricsAvailable: Bool { get }
     var passkeys: PlatformPasskeys { get }
@@ -43,6 +44,7 @@ public protocol PlatformServicing: AnyObject {
 }
 
 public extension PlatformServicing {
+    func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }

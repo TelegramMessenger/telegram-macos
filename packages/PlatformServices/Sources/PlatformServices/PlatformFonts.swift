@@ -17,6 +17,11 @@ public extension PlatformTypeface {
 
 public protocol PlatformFonts {
     func typeface(named name: String?, size: CGFloat) -> PlatformTypeface
+    func nativeFont(named name: String?, size: CGFloat, bold: Bool, italic: Bool) -> AnyObject?
+}
+
+public extension PlatformFonts {
+    func nativeFont(named name: String?, size: CGFloat, bold: Bool, italic: Bool) -> AnyObject? { nil }
 }
 
 public extension PlatformServicing {
