@@ -3,19 +3,6 @@ import BoundedMemory
 import DocumentMessages
 @_exported import DocumentRecords
 
-public struct DocumentWarmupParts: OptionSet {
-    public let rawValue: Int32
-    public init(rawValue: Int32) { self.rawValue = rawValue }
-    public static let pdf = DocumentWarmupParts(rawValue: 1)
-    public static let text = DocumentWarmupParts(rawValue: 2)
-    public static let vision = DocumentWarmupParts(rawValue: 4)
-    public static let contact = DocumentWarmupParts(rawValue: 8)
-    public static let subject = DocumentWarmupParts(rawValue: 16)
-    public static let all: DocumentWarmupParts = [.pdf, .text, .vision, .contact, .subject]
-
-    var isValid: Bool { Self.all.isSuperset(of: self) && (self == .subject || !contains(.subject)) }
-}
-
 extension DocumentLimits {
     public static let maximumVectorPixels = 16 * 1024 * 1024
     public static let maximumPendingBytes = 512 * 1024 * 1024

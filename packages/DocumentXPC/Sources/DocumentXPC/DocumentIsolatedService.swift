@@ -6,6 +6,44 @@ import DocumentRecords
 import IsolatedBulk
 import PlatformServices
 
+public struct DocumentRequest {
+    public typealias Kind = DocumentRequestKind
+
+    public let kind: Kind
+    public let surface: IOSurface?
+    private let count: Int
+    private let read: () -> Data?
+
+    public init(_ kind: Kind, data: Data = Data(), surface: IOSurface? = nil) {
+        self.kind = kind
+        self.surface = surface
+        count = data.count
+        read = { data }
+    }
+
+    public init?(_ message: IsolatedMessage, as id: IsolatedOperationID) {
+        guard let operation = DocumentOperation(id), let parts = IsolatedBulkMessage(message), let kind = Kind.decode(operation, parts.head) else { return nil }
+        self.kind = kind
+        surface = parts.surface
+        count = parts.count
+        read = parts.copyBytes
+        guard isValid else { return nil }
+    }
+
+    public var operation: DocumentOperation { kind.operation }
+    public func copyData() -> Data? { read() }
+
+    public var isValid: Bool {
+        kind.accepts(bytes: count, image: surface.map { ($0.width, $0.height) }) && surface.map(DocumentLimits.validSurface) != false
+    }
+
+    public var message: IsolatedMessage? {
+        guard isValid, let data = read() else { return nil }
+        let message = IsolatedMessage(head: kind.head, bulk: data, surface: surface)
+        return message.attachments.isEmpty && data.count > IsolatedMessage.maximumInlineBytes ? nil : message
+    }
+}
+
 public enum DocumentReply {
     public static func picture(_ metadata: Data, surface: IOSurface) -> IsolatedMessage { IsolatedMessage(head: metadata, bulk: Data(), surface: surface) }
 

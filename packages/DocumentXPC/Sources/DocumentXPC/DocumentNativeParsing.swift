@@ -1,11 +1,6 @@
 import Foundation
 import DocumentRecords
 
-public enum DocumentNativeKind: Int32 {
-    case contact = 1, passport, phone, favicon, wallpaper, sizedImage
-    case preparedSVG = 8, boundedImage
-}
-
 public struct DocumentPassport: Codable {
     public let documentType: String
     public let issuingCountry: String
