@@ -1,6 +1,7 @@
 {
  "packages/StatisticsUI:sources": "Community PR #1592: statistics chart records are read with Foundation and LoomCore instead of GraphCore, with portable tests",
  "packages/StatisticsUI:tests": "Community PR #1592: statistics chart records are read with Foundation and LoomCore instead of GraphCore, with portable tests",
+ "packages/ChatDrawnRows:tests": "Cross-platform #1542: exercise round video clock identity, seeking and autoplay without a CoreMedia player on Windows and Linux",
  "packages/ChatDrawnRows:sources": "Owner 2026-12-22: the full client must run on Windows and Linux; hooks for pointers, drags, tooltips and menu windows replace the AppKit types (#966)",
  "packages/LoomWidgets:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "Telegram-Mac": "Owner 2026-12-21: ported community fix #555 (Mini App proxy links) needs three lines in the app hooks",
