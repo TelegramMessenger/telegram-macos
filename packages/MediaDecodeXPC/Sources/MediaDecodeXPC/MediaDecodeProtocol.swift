@@ -101,6 +101,13 @@ public struct MediaDecodeVideoFrame {
     }
 }
 
+public extension MediaDecodeAudioFrame {
+    func playbackSample<Sample: AnyObject>() -> Sample? {
+        let samples = Platform.current as? PlatformAudioSamples
+        return samples?.makeAudioSample(pcm: data, sampleCount: sampleCount, position: pts, as: Sample.self)
+    }
+}
+
 public struct MediaDecodeAudioFrame {
     public let data: Data
     public let sampleCount: Int
