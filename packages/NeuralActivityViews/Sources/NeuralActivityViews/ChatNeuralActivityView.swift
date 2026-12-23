@@ -2,6 +2,61 @@ import Cocoa
 import NeuralActivityMotion
 import PlatformMac
 
+struct ChatNeuralTint {
+    static let srgbSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+
+    let components: SIMD4<Float>
+    let space: CGColorSpace
+    let srgb: SIMD4<Float>
+
+    private static func components(_ color: NSColor) -> SIMD4<Float> {
+        return SIMD4(Float(color.redComponent), Float(color.greenComponent), Float(color.blueComponent), Float(color.alphaComponent))
+    }
+
+    init(_ color: NSColor, space: CGColorSpace?) {
+        let srgb = ChatNeuralTint.components(color.usingColorSpace(.sRGB) ?? NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+        self.srgb = srgb
+        if let space, space.model == .rgb, let target = NSColorSpace(cgColorSpace: space), let converted = color.usingColorSpace(target) {
+            self.components = ChatNeuralTint.components(converted)
+            self.space = space
+        } else {
+            self.components = srgb
+            self.space = ChatNeuralTint.srgbSpace
+        }
+    }
+}
+
+struct ChatNeuralRasterOutput {
+    let image: CGImage?
+    let rect: NSRect
+}
+
+enum ChatNeuralBitmap {
+    static func mask(_ glyph: CGImage, rect: CGRect, pixelSize: CGSize, scale: CGFloat) -> ChatNeuralMask? {
+        let width = max(1, Int(pixelSize.width)), height = max(1, Int(pixelSize.height))
+        let target = CGRect(x: rect.minX, y: CGFloat(height) / scale - rect.maxY, width: rect.width, height: rect.height)
+        return MacPlatform.rasterRows(of: glyph, in: target, width: width, height: height, channels: 1, scale: scale, space: CGColorSpace(name: CGColorSpace.linearGray)!, alpha: .alphaOnly).flatMap {
+            ChatNeuralMask(width: width, height: height, bytes: $0)
+        }
+    }
+
+    static func pixels(of image: CGImage, space: CGColorSpace) -> NeuralPixels? {
+        let width = image.width, height = image.height
+        guard let bytes = MacPlatform.rasterRows(of: image, in: CGRect(x: 0, y: 0, width: width, height: height), width: width, height: height, channels: 4, space: space, alpha: .premultipliedLast) else {
+            return nil
+        }
+        return NeuralPixels(bytes: bytes, width: width, height: height)
+    }
+
+    static func image(_ pixels: NeuralPixels, space: CGColorSpace) -> CGImage? {
+        guard let provider = CGDataProvider(data: Data(pixels.bytes) as CFData) else {
+            return nil
+        }
+        let info = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
+        return CGImage(width: pixels.width, height: pixels.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: pixels.width * 4, space: space, bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+}
+
 class ChatNeuralFrameDriver<Output> {
     let lock = NSLock()
     private(set) var size: NSSize = .zero
@@ -85,7 +140,7 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
     private var skips = false
     private var holds = 0
     private var engaged = false
-    private let raster = ChatNeuralRaster()
+    private let raster = NeuralRaster()
     var settled: (() -> Void)?
     var burst: (() -> Void)?
     var tore: (() -> Void)?
@@ -249,7 +304,8 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
         guard size.width > 0, size.height > 0 else {
             return nil
         }
-        let output = raster.render(frame, tint: tint, size: size, scale: scale, mask: mask)
+        let result = raster.render(frame, components: tint.components, srgb: tint.srgb, size: size, scale: scale, mask: mask)
+        let output = ChatNeuralRasterOutput(image: result.pixels.flatMap { ChatNeuralBitmap.image($0, space: result.usesSRGB ? ChatNeuralTint.srgbSpace : tint.space) }, rect: result.rect)
         if synced {
             return output
         }
@@ -430,7 +486,7 @@ private extension ChatNeuralDriver {
         let badge = radius * 2
         let badgeOrigin = CGPoint(x: (size.width - badge) / 2, y: (size.height - badge) / 2)
         let rect = CGRect(x: badgeOrigin.x + round((badge - markSize.width) / 2), y: badgeOrigin.y + round((badge - markSize.height) / 2), width: markSize.width, height: markSize.height)
-        let mask = ChatNeuralMask(mark, rect: rect, pixelSize: CGSize(width: size.width * scale, height: size.height * scale), scale: scale)
+        let mask = ChatNeuralBitmap.mask(mark, rect: rect, pixelSize: CGSize(width: size.width * scale, height: size.height * scale), scale: scale)
         beginMorph(radius: Float(radius), mask: mask)
         DispatchQueue.main.asyncAfter(deadline: .now() + ChatNeuralCloud.morphDuration, execute: completion)
     }
