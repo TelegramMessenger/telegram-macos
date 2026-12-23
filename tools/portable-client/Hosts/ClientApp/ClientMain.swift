@@ -70,6 +70,7 @@ final class ClientMain {
     private var available: AvailableReactions?
     private var isPremium = false
     var keyboard: ClientReplyKeyboard?
+    private var tabs: ClientTopicTabs?
     private lazy var saver = FileSaver(media.downloads) { [weak self] in self?.saved($0) }
 
     init(_ app: ClientApp, account: Account) throws {
@@ -321,7 +322,10 @@ final class ClientMain {
         }
         pages.clear()
         if !isShown {
-            if let previous = self.place { draftStore.flush(place: previous) }
+            if let previous = self.place {
+                draftStore.flush(place: previous)
+                if previous.peerId != place.peerId { showTabs(false) }
+            }
             isStarted = false
             history?.type(false)
             media.stop()
@@ -329,8 +333,10 @@ final class ClientMain {
                 header = ClientChatHeader()
                 keyboard = nil
                 app.show(["keyboard": .null])
-                let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
+                guard let topics = chats?.topics else { return }
+                let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, topics: topics, delegate: self)
                 history = made
+                tabs?.select(place.threadId)
                 app.place(made.screen, "history")
                 app.show(["newest": .null])
                 chats?.select(place)
@@ -448,7 +454,7 @@ final class ClientMain {
         case "chatInfo": if let peerId { pages.profile(peerId) }
         case "chatMenu": chatMenu()
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
-        case "chatTopics": if let peerId { chats?.enter(.forum(peerId)) }
+        case "chatTopics": if let peerId { header.topics == .chat ? open(PeerAndThreadId(peerId: peerId, threadId: nil)) : chats?.enter(.forum(peerId)) }
         case "placeBack": chats?.back()
         default: return pages.handle(name)
         }
@@ -527,13 +533,44 @@ extension ClientMain: ClientHistoryDelegate {
         guard self.history == nil || self.history === history else { return }
         self.header = header
         if !header.isEmpty { isStarted = false }
+        if let topics = header.topics { showTabs(topics == .tabs) }
         showHeader()
     }
+
+    private func showTabs(_ shown: Bool) {
+        guard shown != (tabs != nil) else { return }
+        tabs = nil
+        if shown, let place, let topics = chats?.topics {
+            do {
+                tabs = try ClientTopicTabs(app, topics: topics, media: media, place: place) { [weak self] in self?.perform($0, in: place.peerId) }
+            } catch {
+                Log.warn("\(error)")
+            }
+        }
+        app.place(tabs?.screen, "topics")
+        app.show(["topics": .bool(tabs != nil)])
+    }
+
+    private func perform(_ action: ClientTopicTabs.Action, in peerId: PeerId) {
+        switch action {
+        case let .open(topic): open(PeerAndThreadId(peerId: peerId, threadId: topic))
+        case let .menu(topic): rowMenu(PeerAndThreadId(peerId: peerId, threadId: topic))
+        case .list:
+            leaveSearch()
+            pages.leaveSettings()
+            pages.leaveContacts()
+            chats?.toggle(peerId)
+        case let .pin(topics):
+            let _ = (engine.peers.setForumChannelPinnedTopics(id: peerId, threadIds: topics) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
+        }
+    }
+
+    func history(_ history: ClientHistory, enter topic: Int64) { open(PeerAndThreadId(peerId: history.peerId, threadId: topic)) }
 
     private func showHeader() {
         guard let place else { return }
         app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "connection": .string(header.connection), "typing": .string(header.typing), "writable": .bool(header.writable), "attachable": .bool(header.attachable), "muted": .bool(header.muted),
-                           "closed": .bool(header.isClosed), "start": .bool(offersStart), "forum": .string(place.threadId == nil ? "" : String(place.peerId.toInt64()))]])
+                           "closed": .bool(header.isClosed), "start": .bool(offersStart), "forum": .string(place.threadId == nil || tabs != nil ? "" : String(place.peerId.toInt64()))]])
     }
 
     func history(_ history: ClientHistory, newest unread: Int?) {
@@ -548,7 +585,8 @@ extension ClientMain: ClientHistoryDelegate {
     func historyRemoved(_ history: ClientHistory) {
         drafts[history.place] = nil
         attachments.clear(history.place)
-        if self.history === history { close() }
+        guard self.history === history else { return }
+        [.tabs, .chat].contains(header.topics) ? open(PeerAndThreadId(peerId: history.peerId, threadId: nil)) : close()
     }
 
     func history(_ history: ClientHistory, visit link: String) {
@@ -653,7 +691,7 @@ extension ClientMain: ClientHistoryDelegate {
         let pins = channel.map { $0.hasPermission(.pinMessages) } ?? (peer as? TelegramGroup).map { $0.role != .member || $0.defaultBannedRights?.flags.contains(.banPinMessages) != true } ?? true
         return [
             "isPoll": .bool(poll != nil), "poll": poll.map { ["closed": .bool($0.source.isClosed), "quiz": .bool($0.isQuiz), "voted": .bool($0.isVoted), "revotingDisabled": .bool($0.source.revotingDisabled), "canStop": .bool(own && message.forwardInfo == nil), "canViewStats": false, "canDeleteOption": false] } ?? .null,
-            "canReply": .bool(cloud && !service && !header.isClosed && peer.map { canSendMessagesToPeer(EnginePeer($0)) } == true), "action": .bool(service), "incoming": .bool(!own),
+            "canReply": .bool(cloud && !service && !header.isClosed && (place?.threadId != nil || !message.isInLockedTopic) && peer.map { canSendMessagesToPeer(EnginePeer($0)) } == true), "action": .bool(service), "incoming": .bool(!own),
             "linkKind": cloud && channel != nil ? "channel" : .null, "protected": .bool(guarded), "textLayout": .bool(!message.text.isEmpty), "textCopyAllowed": true, "knownPlainPeer": true,
             "canEdit": .bool(editable), "peerAlive": true, "sameChat": true, "mode": "history", "chatMode": "history", "pinned": .bool(message.tags.contains(.pinned)),
             "pinRule": .string(!cloud || !pins ? "" : channel != nil ? "channel" : peer is TelegramGroup ? "group" : peer?.id == account.peerId ? "self" : "user"),
@@ -826,6 +864,7 @@ extension ClientMain {
         history?.type(false)
         history = nil
         keyboard = nil
+        showTabs(false)
         chats?.select(nil)
         pages.location.set(.single([:]))
         app.show(["chat": .null, "keyboard": .null])
