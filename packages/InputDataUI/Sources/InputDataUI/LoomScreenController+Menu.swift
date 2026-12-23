@@ -1,5 +1,5 @@
 import ColorPalette; import PlatformServices
-import Cocoa
+import Foundation
 import LoomAppKit; import Colors
 import TelegramTheme
 import LoomCore
@@ -100,9 +100,9 @@ public struct LoomMenuOptions {
 
     private static var cursorAppearanceKey = 0
 
-    private typealias Accessory = (owner: AnyObject, appear: () -> ((NSPoint) -> Void)?)
+    private typealias Accessory = (owner: AnyObject, appear: () -> ((CGPoint) -> Void)?)
 
-    public static func setCursorAppearance(_ owner: AnyObject, for view: PlatformHost, appear: @escaping () -> ((NSPoint) -> Void)?) {
+    public static func setCursorAppearance(_ owner: AnyObject, for view: PlatformHost, appear: @escaping () -> ((CGPoint) -> Void)?) {
         objc_setAssociatedObject(view, &cursorAppearanceKey, (owner, appear), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
@@ -393,7 +393,7 @@ public extension LoomView {
         if case let .record(position) = placement, let id = position["trailingAnchor"]?.asString, let button = element(id: id), let window {
             let width = measuredWidth(), frame = rect(of: button)
             let inset = width + LoomMenuSurface.inset - 18 - CGFloat(position["anchorX"]?.asDouble ?? 0)
-            let point = NSPoint(x: LoomView.interfaceRightToLeft ? frame.maxX + inset : frame.minX - inset, y: frame.minY + CGFloat(position["anchorY"]?.asDouble ?? 0))
+            let point = CGPoint(x: LoomView.interfaceRightToLeft ? frame.maxX + inset : frame.minX - inset, y: frame.minY + CGFloat(position["anchorY"]?.asDouble ?? 0))
             presenter.anchorRect = window.convertToScreen(convert(frame, to: nil))
             trigger = Platform.current.input.pointerEvent(.mouseDown, at: convert(point, to: nil), in: window) ?? trigger
         }
@@ -402,7 +402,7 @@ public extension LoomView {
             if let view = panel?.view, let accessory = LoomMenuOptions.cursorAppearance(for: view) as? LoomMenuSizingAccessory,
                let width = accessory.panelWidth(for: measuredWidth()) {
                 panel?.size.width = width
-                view.setFrameSize(NSSize(width: width, height: view.frame.height))
+                view.setFrameSize(CGSize(width: width, height: view.frame.height))
             }
             presenter.topPanel = panel
             presenter.bottomAnchor = options.bottomAnchor
