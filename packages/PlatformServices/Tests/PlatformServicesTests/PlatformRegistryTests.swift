@@ -29,6 +29,7 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertFalse(factory.available)
         XCTAssertFalse(factory.enabled)
         XCTAssertNil(factory.makeGroup(flipped: true, spacing: 5))
+        XCTAssertNil(Platform.headless().cameraVideoRecorder(queue: .main))
     }
 
     func testConcurrentCallersShareOneProviderAndItsNamedPasteboards() {

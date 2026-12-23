@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import PlatformServices
 
@@ -11,16 +12,14 @@ public protocol PortalBus: AnyObject {
 
 public final class PortalFilePanels: PlatformFilePanels {
     private let bus: PortalBus
-    private let deliver: (@escaping () -> Void) -> Void
-    private let lock = NSLock()
-    private var active: [ObjectIdentifier: PlatformPanel] = [:]
+    private let registry: DesktopFilePanelRegistry
 
     public init(bus: PortalBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.bus = bus
-        self.deliver = deliver
+        self.registry = DesktopFilePanelRegistry(deliver: deliver) { window, cancel in
+            (window as? PortalParentWindow)?.observeClose(cancel)
+        }
     }
-
-    deinit { cancelAll() }
 
     public func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                      completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
@@ -37,116 +36,87 @@ public final class PortalFilePanels: PlatformFilePanels {
     }
 
     public func cancelAll() {
-        let panels = lock.withLock { Array(active.values) }
-        panels.forEach { $0.cancel() }
+        registry.cancelAll()
     }
 
     private func present<Value>(_ request: PortalFileChooserRequest, token: String, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                                 result: @escaping (PortalFileChooserResponse) -> PlatformPanelResult<Value>,
                                 completion: @escaping (PlatformPanelResult<Value>) -> Void) -> PlatformPanel {
-        let panel = PortalPanel(bus: bus, result: result) { [weak self, deliver] panel, result in
-            self?.forget(panel)
-            deliver { completion(result) }
+        registry.present(host: host, willPresent: willPresent, completion: completion) { panel in
+            runPortalRequest(
+                panel: panel,
+                expectedHandle: PortalFileChooserRequest.handlePath(sender: bus.uniqueName, token: token),
+                onResponse: bus.onResponse,
+                onServiceLoss: bus.onServiceLoss,
+                send: { bus.send(request, reply: $0) },
+                close: { [bus] in bus.close(handle: $0) },
+                mapResponse: result
+            )
         }
-        lock.withLock { active[ObjectIdentifier(panel)] = panel }
-        if case let .sheet(window) = host, let parent = window as? PortalParentWindow {
-            panel.keep(parent.observeClose { [weak panel] in panel?.cancel() })
-        }
-        willPresent?(panel)
-        panel.start(request, expectedHandle: PortalFileChooserRequest.handlePath(sender: bus.uniqueName, token: token))
-        return panel
-    }
-
-    private func forget(_ panel: PlatformPanel) {
-        lock.withLock { active[ObjectIdentifier(panel)] = nil }
     }
 }
 
-private final class PortalPanel<Value>: PlatformPanel {
-    private let bus: PortalBus
-    private let result: (PortalFileChooserResponse) -> PlatformPanelResult<Value>
+func runPortalRequest<Response, Value>(
+    panel: DesktopFilePanel<Value>,
+    expectedHandle: String,
+    onResponse: @escaping (String, @escaping (Response) -> Void) -> PlatformObservation,
+    onServiceLoss: @escaping (@escaping () -> Void) -> PlatformObservation,
+    send: (@escaping (String?) -> Void) -> Void,
+    close: ((String) -> Void)? = nil,
+    mapResponse: @escaping (Response) -> PlatformPanelResult<Value>,
+    failure: PlatformPanelResult<Value> = .failed
+) {
+    let handles = PortalHandleState(expectedHandle: expectedHandle)
+    let listen: (String) -> PlatformObservation = { [weak panel] handle in
+        let observation = onResponse(handle) { response in
+            guard let panel, handles.accepts(handle: handle), panel.isOpen else { return }
+            panel.complete(mapResponse(response))
+        }
+        panel?.keep(observation)
+        return observation
+    }
+    handles.setExpectedObservation(listen(expectedHandle))
+    panel.keep(onServiceLoss { [weak panel] in panel?.complete(failure) })
+    guard panel.isOpen else { return }
+    send { handle in
+        guard let handle else { return panel.complete(failure) }
+        if let old = handles.switchTo(actualHandle: handle), panel.isOpen {
+            old.cancel()
+            _ = listen(handle)
+        }
+        if let close {
+            panel.setCancelHandler { close(handle) }
+        }
+    }
+}
+
+private final class PortalHandleState {
     private let lock = NSLock()
-    private var finish: ((PlatformPanel, PlatformPanelResult<Value>) -> Void)?
-    private var observations: [PlatformObservation] = []
     private var expectedHandle: String?
     private var activeHandle: String?
     private var expectedObservation: PlatformObservation?
-    private var closesOnReply = false
 
-    init(bus: PortalBus, result: @escaping (PortalFileChooserResponse) -> PlatformPanelResult<Value>,
-         finish: @escaping (PlatformPanel, PlatformPanelResult<Value>) -> Void) {
-        self.bus = bus
-        self.result = result
-        self.finish = finish
+    init(expectedHandle: String) {
+        self.expectedHandle = expectedHandle
     }
 
-    func start(_ request: PortalFileChooserRequest, expectedHandle: String) {
-        lock.withLock { self.expectedHandle = expectedHandle }
-        let expectedObservation = listen(to: expectedHandle)
-        lock.withLock { self.expectedObservation = expectedObservation }
-        keep(bus.onServiceLoss { [weak self] in self?.complete(.failed) })
-        guard lock.withLock({ finish != nil }) else { return }
-        bus.send(request) { [self] handle in
-            guard let handle = handle else { return complete(.failed) }
-            let switched: (old: PlatformObservation?, changed: Bool, closes: Bool) = lock.withLock {
-                let changed = handle != self.expectedHandle
-                self.expectedHandle = nil
-                self.activeHandle = handle
-                let old = changed ? self.expectedObservation : nil
-                if changed { self.expectedObservation = nil }
-                return (old, changed && self.finish != nil, self.closesOnReply)
-            }
-            if switched.changed, let old = switched.old {
-                old.cancel()
-                listen(to: handle)
-            }
-            if switched.closes { bus.close(handle: handle) }
+    func setExpectedObservation(_ observation: PlatformObservation) {
+        lock.withLock { expectedObservation = observation }
+    }
+
+    func accepts(handle: String) -> Bool {
+        lock.withLock { activeHandle == handle || (activeHandle == nil && expectedHandle == handle) }
+    }
+
+    func switchTo(actualHandle: String) -> PlatformObservation? {
+        lock.withLock {
+            let changed = actualHandle != expectedHandle
+            expectedHandle = nil
+            activeHandle = actualHandle
+            guard changed else { return nil }
+            let old = expectedObservation
+            expectedObservation = nil
+            return old
         }
-    }
-
-    func cancel() {
-        complete(.cancelled, closing: true)
-    }
-
-    @discardableResult
-    private func listen(to handle: String) -> PlatformObservation {
-        let observation = bus.onResponse(handle: handle) { [weak self] response in
-            guard let self = self else { return }
-            self.lock.lock()
-            let accepted = self.finish != nil
-                && (self.activeHandle == handle || (self.activeHandle == nil && self.expectedHandle == handle))
-            let result = accepted ? self.result(response) : nil
-            self.lock.unlock()
-            if let result {
-                self.complete(result)
-            }
-        }
-        keep(observation)
-        return observation
-    }
-
-    func keep(_ observation: PlatformObservation) {
-        let isOpen: Bool = lock.withLock {
-            if finish != nil { observations.append(observation) }
-            return finish != nil
-        }
-        if !isOpen { observation.cancel() }
-    }
-
-    private func complete(_ result: PlatformPanelResult<Value>, closing: Bool = false) {
-        lock.lock()
-        guard let finish = finish else { return lock.unlock() }
-        let observations = self.observations
-        let openHandle = closing ? activeHandle : nil
-        closesOnReply = closing && activeHandle == nil
-        self.finish = nil
-        self.observations = []
-        self.expectedHandle = nil
-        self.activeHandle = nil
-        self.expectedObservation = nil
-        lock.unlock()
-        observations.forEach { $0.cancel() }
-        if let handle = openHandle { bus.close(handle: handle) }
-        finish(self, result)
     }
 }

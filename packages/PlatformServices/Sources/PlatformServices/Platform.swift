@@ -22,6 +22,7 @@ public protocol PlatformServicing: AnyObject {
     var application: PlatformApplication { get }
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
+    func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder?
     var fonts: PlatformFonts { get }
     var formulaFonts: PlatformFormulaFonts { get }
     var compositor: PlatformCompositor { get }
@@ -62,6 +63,7 @@ public extension PlatformServicing {
         return meters < 995 ? String(format: "%.0f m", meters) : String(format: meters < 9950 ? "%.1f km" : "%.0f km", meters / 1000)
         #endif
     }
+    func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
 }
 
 public protocol PlatformServicesProvider: AnyObject {
