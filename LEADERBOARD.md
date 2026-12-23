@@ -63,11 +63,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 25 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 26 | [@Sspozi](https://github.com/Sspozi) | 634 | Legend | 19 | 6 | – |
-| 27 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 29 | [@ludislav](https://github.com/ludislav) | 576 | Core | 22 | 3 | 30 |
-| 30 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
-| 31 | [@lexeler](https://github.com/lexeler) | 556 | Core | 9 | 7 | 6 |
+| 27 | [@lexeler](https://github.com/lexeler) | 631 | Legend | 10 | 8 | 6 |
+| 28 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
+| 29 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
+| 30 | [@ludislav](https://github.com/ludislav) | 576 | Core | 22 | 3 | 30 |
+| 31 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
 | 32 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 33 | [@roxyash](https://github.com/roxyash) | 538 | Core | 12 | 4 | 6 |
 | 34 | [@TheStalin1](https://github.com/TheStalin1) | 536 | Core | 59 | 2 | 48 |
