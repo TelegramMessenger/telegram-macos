@@ -64,9 +64,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@Sspozi](https://github.com/Sspozi) | 534 | Core | 17 | 4 | – |
 | 28 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
 | 29 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 30 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
-| 31 | [@v0id-core](https://github.com/v0id-core) | 491 | Core | 24 | 3 | 16 |
-| 32 | [@zetgame123](https://github.com/zetgame123) | 491 | Core | 27 | 2 | 143 |
+| 30 | [@zetgame123](https://github.com/zetgame123) | 516 | Core | 28 | 2 | 143 |
+| 31 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
+| 32 | [@v0id-core](https://github.com/v0id-core) | 491 | Core | 24 | 3 | 16 |
 | 33 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 488 | Core | 15 | 1 | 77 |
 | 34 | [@TheStalin1](https://github.com/TheStalin1) | 458 | Core | 57 | 1 | 45 |
 | 35 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
