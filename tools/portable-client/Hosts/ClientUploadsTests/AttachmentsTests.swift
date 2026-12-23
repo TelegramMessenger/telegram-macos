@@ -206,6 +206,31 @@ final class AttachmentsTests: XCTestCase {
         XCTAssertEqual(refusals, [])
     }
 
+    func testOnePhotoIsPickedBesideTheFilesOfTheChats() throws {
+        var results: [Result<Attachment, Attachments.Refusal>] = []
+        func choose(_ result: PlatformPanelResult<[URL]>) {
+            attachments.choosePhoto { results.append($0) }
+            panels.finish(result)
+        }
+        choose(.chosen([try file("a.jpg", "picture")]))
+        wait("photo") { results.count == 1 }
+        let photo = try XCTUnwrap(try results[0].get())
+        XCTAssertEqual([panels.requests[0].allowsMultipleSelection, photo.photo == PixelDimensions(width: 1280, height: 720)], [false, true])
+        XCTAssertEqual(waiting, [String(photo.id)])
+        attachments.keep(photo)
+        wait("kept") { stored(photo) == jpeg && waiting.isEmpty }
+        let text = try file("a.txt", "a")
+        choose(.chosen([text]))
+        wait("not a photo") { results.count == 2 && waiting.isEmpty }
+        choose(.cancelled)
+        wait("no picker") {
+            if results.count == 2 { choose(.failed) }
+            return results.count == 3
+        }
+        XCTAssertEqual(results.dropFirst().map { result -> Attachments.Refusal? in if case let .failure(reason) = result { return reason } else { return nil } }, [.notAPhoto(text), .noPicker])
+        XCTAssertTrue(attachments.items(chat).isEmpty && refusals.isEmpty)
+    }
+
     func testAMissingPickerIsReportedAndCanBeTriedAgain() {
         panels.immediate = .failed
         for count in 1 ... 2 {

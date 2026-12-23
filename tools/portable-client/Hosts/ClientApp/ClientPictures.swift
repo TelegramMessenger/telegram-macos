@@ -23,6 +23,12 @@ final class ClientImage {
     }
 
     func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii(), picture: CGRect? = nil) { _ = canvas.image(id, rect, picture: picture ?? rect, radii, time: 0, tint: nil) }
+
+    func fill(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii()) {
+        guard size.width > 0, size.height > 0 else { return }
+        let scale = max(rect.width / size.width, rect.height / size.height), whole = CGSize(width: size.width * scale, height: size.height * scale)
+        draw(canvas, rect, radii, picture: CGRect(x: rect.midX - whole.width / 2, y: rect.midY - whole.height / 2, width: whole.width, height: whole.height))
+    }
 }
 
 struct ClientResource {

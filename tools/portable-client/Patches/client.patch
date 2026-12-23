@@ -2024,6 +2024,21 @@
  
      func pollContext(for postbox: Postbox, create: Bool) -> PeerStoryPollContext? {
          self.lock.lock()
+--- a/Sources/TelegramCore/TelegramEngine/Peers/CreateGroup.swift
++++ b/Sources/TelegramCore/TelegramEngine/Peers/CreateGroup.swift
+@@ -51,6 +51,12 @@
+             if error.errorDescription == "USERS_TOO_FEW" {
+                 return .privacy
+             }
++            if error.errorCode == 406 {
++                return .serverProvided(error.errorDescription)
++            }
++            if error.errorDescription == "CHANNELS_TOO_MUCH" {
++                return .tooMuchJoined
++            }
+             return .generic
+         }
+         |> mapToSignal { result -> Signal<CreateGroupResult?, CreateGroupError> in
 --- a/Sources/TelegramCore/Utils/MD5.swift
 +++ b/Sources/TelegramCore/Utils/MD5.swift
 @@ -8,6 +8,6 @@

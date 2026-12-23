@@ -1,4 +1,5 @@
 import ClientSession
+import ClientUploads
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -19,11 +20,12 @@ final class ClientPages {
 
     let destination = Promise<Value>(.null)
     let location = Promise<Value>([:])
-    private unowned let app: ClientApp
+    unowned let app: ClientApp
     let account: ClientAccount
     let labels: ClientLabels
     let avatars: ClientAvatars
     var chat: (PeerId) -> Void = { _ in }
+    weak var photos: Attachments?
     var reveal: (MessageId) -> Void = { _ in }
     var leave: (PeerId) -> Void = { _ in }
     var folder: (Int32) -> Void = { _ in }
@@ -37,6 +39,7 @@ final class ClientPages {
         var peer: PeerId?
         var facts: ClientProfile?
         var title = ""
+        var button: String?
         var focus: [String] = []
     }
 
@@ -109,14 +112,19 @@ final class ClientPages {
         if let screen = make(id, state) { push(Page(id: id, screen: screen)) }
     }
 
-    func push(_ id: String, _ state: [String: Value], title: String, focus: [String] = [], backend: (any LoomAppDataBackend)? = nil, _ published: @escaping (Value, Screen?) -> Void) {
-        let screen = make(id, state, backend: backend) { libraries in libraries.implementAction("ui.publish") { arguments, call in published(arguments.first ?? .null, call.origin as? Screen) } }
-        guard let screen else { return }
+    @discardableResult
+    func push(_ id: String, _ state: [String: Value], title: String, button: String? = nil, focus: [String] = [], backend: (any LoomAppDataBackend)? = nil, extend: @escaping (LoomLibraries) -> Void = { _ in }, _ published: @escaping (Value, Screen?) -> Void) -> Screen? {
+        let screen = make(id, state, backend: backend) { libraries in
+            libraries.implementAction("ui.publish") { arguments, call in published(arguments.first ?? .null, call.origin as? Screen) }
+            extend(libraries)
+        }
+        guard let screen else { return nil }
         screen.emitted = { [weak self] name, _ in
             if name == "submit" { self?.act() }
             return name == "submit"
         }
-        push(Page(id: id, screen: screen, title: title, focus: focus))
+        push(Page(id: id, screen: screen, title: title, button: button, focus: focus))
+        return screen
     }
 
     private func push(_ page: Page) {
@@ -160,6 +168,8 @@ final class ClientPages {
             return isChanged
         }
     }
+
+    func isOpen(_ screen: Screen) -> Bool { stack.last?.screen === screen }
 
     func close(_ screen: Screen?) { if let screen, stack.last?.screen === screen { back() } }
 
@@ -222,12 +232,12 @@ final class ClientPages {
 
     private var title: String {
         guard let page = stack.last else { return "" }
-        return labels.text([page.title, page.screen.value("navTitle").asString ?? "", page.screen.value("barTitle").asString ?? "", page.screen.title].first { !$0.isEmpty && $0 != page.id } ?? "")
+        return labels.text([page.title, page.screen.value("navTitle").asString ?? "", page.screen.value("barTitle").asString ?? "", page.screen.value("headerTitle").asString ?? "", page.screen.title].first { !$0.isEmpty && $0 != page.id } ?? "")
     }
 
     private var action: (title: String, enabled: Bool, loading: Bool, id: Value?)? {
         let own = stack.last?.screen.value("bar") ?? .null, bar = own == .null ? stack.last?.screen.value("doneBar") : own, button = bar?.asList?.first?.fields
-        guard let item = button ?? bar?.fields, let title = item["title"]?.asString, item["hidden"]?.isTruthy != true else { return nil }
+        guard let item = button ?? bar?.fields, let title = item["title"]?.asString ?? stack.last?.button, item["hidden"]?.isTruthy != true else { return nil }
         return (labels.text(title), item["enabled"]?.isTruthy != false, item["loading"]?.isTruthy == true, button?["id"])
     }
 

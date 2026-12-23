@@ -13,7 +13,7 @@ final class ClientAccount: LoomAppDataBackend {
     var registerSticker: ((TelegramMediaFile) -> String)?
     let account: Account
     private let accounts: Signal<[ClientSession.AccountInfo], NoError>
-    private let labels: ClientLabels
+    let labels: ClientLabels
     private let avatars: ClientAvatars
     private let sample: Bool
     private let proxy: Signal<Value, NoError>
@@ -36,6 +36,8 @@ final class ClientAccount: LoomAppDataBackend {
     private let sampleWeb = ValuePromise(ClientSample.webSessions, ignoreRepeated: false)
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
     private let watching = DisposableSet()
+    lazy var groups: ClientGroups = sample ? ClientSampleGroups(account.postbox, own: account.peerId) : ClientEngineGroups(engine)
+    private(set) lazy var creation = ClientCreation(self, avatars: avatars)
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
     private(set) lazy var topics = ClientTopicWrites(engine, store: sample ? ClientSampleTopics(account) : ClientEngineTopics(engine))
     private(set) lazy var schedule: ClientSchedule = sample ? ClientSampleSchedule(account.postbox) : ClientEngineSchedule(engine)
@@ -108,7 +110,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     private func read(_ fields: LoomReadRequest.Fields) -> Signal<Value, NoError>? {
         switch fields {
-        case .limits: return folders.limits
+        case .limits: return combineLatest(folders.limits, creation.limits) |> map { .record(LoomRecord($0.fields?.merging($1) { $1 } ?? $1)) }
         case .settingsSidebar: return sidebar()
         case let .peer(id): return Int64(id).map { people([PeerId($0)]) |> map { $0.asList?.first ?? .null } }
         case .me, .profile, .chat, .usernames, .checkUsername, .checkPublicName, .visibility: return editing.read(fields)
@@ -125,9 +127,7 @@ final class ClientAccount: LoomAppDataBackend {
                 guard let global = settings?.globalSettings else { return .null }
                 return ["keepArchivedUnmuted": .bool(global.keepArchivedUnmuted), "keepArchivedFolders": .bool(global.keepArchivedFolders), "automaticallyArchiveAndMuteNonContacts": .bool(global.automaticallyArchiveAndMuteNonContacts)]
             }
-        case .defaultTimer:
-            if sample { return privacy.get() |> map { ["seconds": .int(Int($0?.messageAutoremoveTimeout ?? 0))] } }
-            return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.GlobalAutoremoveTimeout()) |> map { ["seconds": .int(Int($0 ?? 0))] }
+        case .defaultTimer: return defaultTimer |> map { ["seconds": .int(Int($0))] }
         case .blockedPeers: return blockedPeers()
         case .languages: return preferences.languages()
         case .notificationPreferences: return notifications()
@@ -135,8 +135,13 @@ final class ClientAccount: LoomAppDataBackend {
             if sample, key == "autoarchive_setting_available" { return .single(.bool(true)) }
             return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { Self.configValue($0.data?[key]) }
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
-        default: return contacts.read(fields) ?? categories.read(fields) ?? topics.read(fields)
+        default: return creation.read(fields) ?? contacts.read(fields) ?? categories.read(fields) ?? topics.read(fields)
         }
+    }
+
+    var defaultTimer: Signal<Int32, NoError> {
+        if sample { return privacy.get() |> map { $0?.messageAutoremoveTimeout ?? 0 } }
+        return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.GlobalAutoremoveTimeout()) |> map { $0 ?? 0 }
     }
 
     private var sessionCount: Signal<Int, NoError> { sample ? .single(ClientSample.sessions.fields?["sessions"]?.asList?.count ?? 0) : sessions.state |> map { $0.sessions.count } |> distinctUntilChanged }
@@ -360,7 +365,7 @@ final class ClientAccount: LoomAppDataBackend {
             finish(answer) { $0 }
             return
         }
-        if contacts.write(request.fields, call) { return }
+        if contacts.write(request.fields, call) || creation.write(request.fields, call) { return }
         switch request.fields {
         case let .openSettingsHelp(kind, _):
             pages?.help(kind)

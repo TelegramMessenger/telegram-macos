@@ -87,6 +87,7 @@ final class ClientMain {
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
+        pages.photos = attachments
         pages.reveal = { [weak self] in self?.reveal($0) }
         pages.folder = { [weak self] id in
             self?.leaveSearch()
@@ -116,6 +117,7 @@ final class ClientMain {
         app.window?.editors[ClientComposer.field] = composer
         offering.set((engine.stickers.availableReactions() |> deliverOnMainQueue).start(next: { [weak self] in self?.available = $0 }))
         app.place(chats.screen, "chats")
+        try pages.placeCompose()
         app.show(["stage": "main"])
         if app.sample { ClientSample.arrange(engine) }
     }
@@ -463,10 +465,8 @@ final class ClientMain {
     }
 
     private func thumbnail(_ name: String, _ canvas: Canvas, _ rect: CGRect) -> Bool {
-        guard name.hasPrefix(Self.thumbnail), let shelf, let made = attachments.items(shelf).first(where: { String($0.id) == name.dropFirst(Self.thumbnail.count) })?.ready, let size = made.photo else { return false }
-        let scale = max(rect.width / CGFloat(size.width), rect.height / CGFloat(size.height)), whole = CGSize(width: CGFloat(size.width) * scale, height: CGFloat(size.height) * scale)
-        let picture = CGRect(x: rect.midX - whole.width / 2, y: rect.midY - whole.height / 2, width: whole.width, height: whole.height)
-        media.picture(attachments.file(made))?.draw(canvas, rect, picture: picture)
+        guard name.hasPrefix(Self.thumbnail), let shelf, let made = attachments.items(shelf).first(where: { String($0.id) == name.dropFirst(Self.thumbnail.count) })?.ready, made.photo != nil else { return false }
+        media.picture(attachments.file(made))?.fill(canvas, rect)
         return true
     }
 
@@ -880,12 +880,12 @@ extension ClientMain {
         chat(peerId) { [weak self] chat in
             guard let self else { return }
             let own = peerId == self.account.peerId, kind = self.labels.kind(chat.peer), user = chat.peer as? TelegramUser
-            var peer: [String: Value] = ["user": .bool(user != nil), "me": .bool(own), "bot": .bool(user?.botInfo != nil), "clearHistory": .bool(kind != "channel"), "kind": .string(kind)]
+            var peer: [String: Value] = ["user": .bool(user != nil), "me": .bool(own), "bot": .bool(user?.botInfo != nil), "servicePeer": .bool(chat.peer.map(isServicePeer) == true), "clearHistory": .bool(kind != "channel"), "kind": .string(kind)]
             if let timer = chat.timer, kind == "user" || (chat.peer as? TelegramChannel)?.hasPermission(.deleteAllMessages) == true || owned(chat.peer) {
                 peer["timer"] = ["selected": .int(Int(timer)), "values": .list([0, 86400, 604_800, 2_678_400].map { ["value": .int($0), "label": .string(self.labels.span(Int32($0)))] })]
             }
             let facts: [String: Value] = ["mode": "history", "locationPeer": true, "muted": own ? .null : .bool(chat.muted), "peer": .record(LoomRecord(peer))]
-            self.app.choose(self.menus.items("chat.actions.menu", facts, supported: ["notifications", "timer", "clearHistory", "leave"])) { [weak self] in self?.perform($0, peerId, chat) }
+            self.app.choose(self.menus.items("chat.actions.menu", facts, supported: ["notifications", "timer", "createGroup", "clearHistory", "leave"])) { [weak self] in self?.perform($0, peerId, chat) }
         }
     }
 
@@ -900,6 +900,7 @@ extension ClientMain {
         case "muteFor": let _ = engine.peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: amount).start()
         case "read", "unread": let _ = engine.messages.togglePeersUnreadMarkInteractively(peerIds: [id], setToValue: ClientMenus.name(pick) == "unread").start()
         case "archive": let _ = engine.peers.updatePeersGroupIdInteractively(peerIds: [id], groupId: chat.archived ? .root : .archive).start()
+        case "createGroup": pages.createGroup(with: [id])
         case "timer":
             let _ = (engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: id, timeout: amount == 0 ? nil : amount) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
         case "clearHistory":

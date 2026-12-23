@@ -41,17 +41,36 @@ public final class Attachments {
     public func items(_ place: PeerAndThreadId) -> [Item] { items[place] ?? [] }
 
     public func choose(for place: PeerAndThreadId, asPhotos: Bool) {
+        open(isMultiple: true, asPhotos: asPhotos) { [weak self] files in files.map { self?.add($0, to: place, asPhotos: asPhotos) } ?? self?.refused?(.noPicker, place) }
+    }
+
+    public func choosePhoto(_ done: @escaping (Result<Attachment, Refusal>) -> Void) {
+        open(isMultiple: false, asPhotos: true) { [weak self, maker, maximumBytes] files in
+            guard let self, let files else { return done(.failure(.noPicker)) }
+            guard let file = files.first else { return }
+            self.queue.async {
+                let result = maker.make(file, id: Int64.random(in: 1 ... .max), asPhoto: true, limit: maximumBytes)
+                DispatchQueue.main.async {
+                    guard case let .success(made) = result, made.photo == nil else { return done(result) }
+                    self.discard(made)
+                    done(.failure(.notAPhoto(file)))
+                }
+            }
+        }
+    }
+
+    private func open(isMultiple: Bool, asPhotos: Bool, _ done: @escaping ([URL]?) -> Void) {
         guard !isChoosing else { return }
         isChoosing = true
-        let request = PlatformOpenPanelRequest(allowsMultipleSelection: true, allowedContentTypeIdentifiers: asPhotos ? ["public.image"] : nil)
+        let request = PlatformOpenPanelRequest(allowsMultipleSelection: isMultiple, allowedContentTypeIdentifiers: asPhotos ? ["public.image"] : nil)
         panel = panels().open(request, host: .floating) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self else { return }
                 (self.panel, self.isChoosing) = (nil, false)
                 switch result {
-                case let .chosen(files): self.add(files, to: place, asPhotos: asPhotos)
+                case let .chosen(files): done(files)
                 case .cancelled: break
-                case .failed: self.refused?(.noPicker, place)
+                case .failed: done(nil)
                 }
             }
         }
@@ -104,14 +123,16 @@ public final class Attachments {
         if !sent.isEmpty { let _ = maker.box.removeCachedResources(sent.map(\.id), force: true).start() }
     }
 
-    private func discard(_ made: Attachment) {
+    public func discard(_ made: Attachment) {
         queue.async { [maker] in try? FileManager.default.removeItem(at: maker.copy(made.id)) }
     }
+
+    public func keep(_ made: Attachment) { maker.box.moveResourceData(made.resource.id, fromTempPath: maker.copy(made.id).path) }
 
     public func take(_ place: PeerAndThreadId) -> [Attachment]? {
         let held = items(place), ready = held.compactMap(\.ready)
         guard ready.count == held.count else { return nil }
-        for made in ready { maker.box.moveResourceData(made.resource.id, fromTempPath: maker.copy(made.id).path) }
+        ready.forEach(keep)
         items[place] = nil
         changed?(place)
         return ready
