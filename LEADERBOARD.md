@@ -100,8 +100,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 63 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
 | 64 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 65 | [@Zeosp](https://github.com/Zeosp) | 218 | Regular | 9 | 3 | 50 |
-| 66 | [@tazhate](https://github.com/tazhate) | 205 | Regular | 57 | 0 | 12 |
-| 67 | [@lexeler](https://github.com/lexeler) | 203 | Regular | 4 | 2 | 3 |
+| 66 | [@lexeler](https://github.com/lexeler) | 206 | Regular | 4 | 2 | 6 |
+| 67 | [@tazhate](https://github.com/tazhate) | 205 | Regular | 57 | 0 | 12 |
 | 68 | [@viteax](https://github.com/viteax) | 199 | Regular | 10 | 1 | 10 |
 | 69 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
 | 70 | [@adirov](https://github.com/adirov) | 178 | Regular | 3 | 2 | 3 |
