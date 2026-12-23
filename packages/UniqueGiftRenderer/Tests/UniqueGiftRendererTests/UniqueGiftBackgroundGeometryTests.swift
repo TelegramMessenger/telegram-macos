@@ -122,4 +122,26 @@ final class UniqueGiftBackgroundGeometryTests: XCTestCase {
         ]
         XCTAssertEqual(actual, expected)
     }
+
+    func testEveryGeometryFieldChangesTheCacheKey() {
+        let base = UniqueGiftBackgroundGeometry.header(size: CGSize(width: 390.0, height: 300.0))
+        let changes: [(inout UniqueGiftBackgroundGeometry) -> Void] = [
+            { $0.size.width += 1.0 }, { $0.size.height += 1.0 },
+            { $0.patternCenter.x += 1.0 }, { $0.patternCenter.y += 1.0 },
+            { $0.defaultHeight += 1.0 }, { $0.avatarSize += 1.0 }, { $0.topExtension += 1.0 },
+            { $0.gradientOnTop.toggle() }, { $0.patternIconScale += 1.0 }, { $0.cornerRadius += 1.0 },
+            { $0.gradient = .profile(center: CGPoint(x: 0.5, y: 0.5)) },
+            { $0.gradient = .profile(center: CGPoint(x: 0.5, y: 0.6)) },
+            { $0.gradient = .profile(center: CGPoint(x: 0.6, y: 0.5)) },
+            { $0.patternDensity = .small }, { $0.patternOnly.toggle() },
+        ]
+        let changed = changes.map { change -> UniqueGiftBackgroundGeometry in
+            var geometry = base
+            change(&geometry)
+            return geometry
+        }
+        XCTAssertEqual(Set(changed + [base]).count, changes.count + 1)
+        XCTAssertEqual(Set(changed + changed).count, changes.count)
+        XCTAssertEqual(Mirror(reflecting: base).children.count, 11)
+    }
 }

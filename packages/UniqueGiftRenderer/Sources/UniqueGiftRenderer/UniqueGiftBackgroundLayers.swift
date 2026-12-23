@@ -11,29 +11,33 @@ public struct UniqueGiftGradientLayer: Equatable {
     public let clip: CGRect
     public let stops: [UniqueGiftGradientStop]
     public let glyphMask: [UniqueGiftPatternItem]?
+
+    public static func == (lhs: UniqueGiftGradientLayer, rhs: UniqueGiftGradientLayer) -> Bool {
+        return lhs.ellipse == rhs.ellipse && lhs.clip.edges == rhs.clip.edges && lhs.stops == rhs.stops && lhs.glyphMask == rhs.glyphMask
+    }
 }
 
-public struct UniqueGiftBackgroundLayers: Equatable {
+public struct UniqueGiftBackgroundLayers {
     public let bounds: CGRect
     public let cornerRadius: CGFloat
     public let fill: UInt32?
     public let gradients: [UniqueGiftGradientLayer]
 
     public init(geometry: UniqueGiftBackgroundGeometry, colors: UniqueGiftColors, hasGlyph: Bool, placeholder: Bool = false) {
-        let bounds = CGRect(origin: .zero, size: geometry.size)
+        let bounds = CGRect(origin: CGPoint(), size: geometry.size)
         var gradients: [UniqueGiftGradientLayer] = []
         if !placeholder && !geometry.patternOnly {
-            gradients.append(UniqueGiftGradientLayer(ellipse: geometry.gradientEllipse, clip: geometry.gradientFrame.intersection(bounds), stops: [UniqueGiftGradientStop(rgb: colors.center, alpha: 1.0, location: 0.0), UniqueGiftGradientStop(rgb: colors.edge, alpha: 1.0, location: 1.0)], glyphMask: nil))
+            gradients.append(UniqueGiftGradientLayer(ellipse: geometry.gradientEllipse, clip: geometry.gradientFrame.overlap(with: bounds), stops: [UniqueGiftGradientStop(rgb: colors.center, alpha: 1.0, location: 0.0), UniqueGiftGradientStop(rgb: colors.edge, alpha: 1.0, location: 1.0)], glyphMask: nil))
         }
         if !placeholder && hasGlyph {
             let tintFrame = geometry.patternTintFrame
             let tintEllipse = UniqueGiftEllipse(center: geometry.patternCenter, radii: CGSize(width: tintFrame.size.width / 2.0, height: tintFrame.size.height / 2.0))
-            let glyphMask = geometry.patternItems().filter { $0.frame.intersects(bounds) }
-            gradients.append(UniqueGiftGradientLayer(ellipse: tintEllipse, clip: tintFrame.intersection(bounds), stops: [UniqueGiftGradientStop(rgb: colors.pattern, alpha: UniqueGiftBackgroundGeometry.patternTintAlpha, location: 0.0), UniqueGiftGradientStop(rgb: colors.pattern, alpha: 0.0, location: 1.0)], glyphMask: glyphMask))
+            let glyphMask = geometry.patternItems().filter { $0.frame.overlap(with: bounds).size.isDrawable }
+            gradients.append(UniqueGiftGradientLayer(ellipse: tintEllipse, clip: tintFrame.overlap(with: bounds), stops: [UniqueGiftGradientStop(rgb: colors.pattern, alpha: UniqueGiftBackgroundGeometry.patternTintAlpha, location: 0.0), UniqueGiftGradientStop(rgb: colors.pattern, alpha: 0.0, location: 1.0)], glyphMask: glyphMask))
         }
         self.bounds = bounds
-        self.cornerRadius = max(0.0, min(geometry.cornerRadius, min(bounds.width, bounds.height) / 2.0))
+        self.cornerRadius = max(0.0, min(geometry.cornerRadius, min(bounds.size.width, bounds.size.height) / 2.0))
         self.fill = geometry.patternOnly ? nil : colors.edge
-        self.gradients = gradients.filter { $0.ellipse.radii.width > 0.0 && $0.ellipse.radii.height > 0.0 && !$0.clip.isEmpty && $0.glyphMask?.isEmpty != true }
+        self.gradients = gradients.filter { $0.ellipse.radii.isDrawable && $0.clip.size.isDrawable && $0.glyphMask?.isEmpty != true }
     }
 }

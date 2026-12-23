@@ -1,4 +1,5 @@
 {
+ "packages/UniqueGiftBackground:sources": "Cross-platform #1542: UniqueGiftRenderer returns plain pixels, so the native image bridge that callers share lives here",
  "packages/StatisticsUI:sources": "Community PR #1592: statistics chart records are read with Foundation and LoomCore instead of GraphCore, with portable tests",
  "packages/StatisticsUI:tests": "Community PR #1592: statistics chart records are read with Foundation and LoomCore instead of GraphCore, with portable tests",
  "packages/ChatDrawnRows:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",

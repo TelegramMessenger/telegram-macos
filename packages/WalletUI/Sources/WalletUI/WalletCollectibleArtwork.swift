@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import UniqueGiftRenderer
+import UniqueGiftBackground
 import WalletContext
 import LoomUI
 import LoomCore
@@ -329,11 +329,11 @@ extension WalletCollectibleArtwork {
     func image(_ kind: String, _ argument: Double, address: String, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
         if kind == "art" { return artInset == argument ? art : WalletCollectibleArtworks.shared.art(address, inset: argument) }
         guard let styleSource, size.width > 0, size.height > 0, argument > 0, kind == "backdrop" || art != nil else { return nil }
-        return UniqueGiftBackgroundRenderer.makeImage(
+        return UniqueGiftBackgroundKey(
             geometry: kind == "backdrop" ? .header(size: size, patternCenterY: argument)
                 : .item(size: CGSize(width: argument, height: argument), giftCenterY: argument / 2, cornerRadius: 0, patternOnly: kind == "pattern"),
             colors: UniqueGiftColors(center: styleSource.inner, edge: styleSource.outer, pattern: styleSource.pattern).mapped { theme.contentFilter.apply(rgb: $0) },
-            glyph: pattern.flatMap { UniqueGiftGlyph(image: $0)?.mask }, scale: scale)
+            glyphId: nil, scale: scale, renderSpace: LoomRasterSpace.sRGB).render(glyph: pattern.flatMap { UniqueGiftGlyph(image: $0) })
     }
 
     var style: WalletContext.CardGiftStyle? {
