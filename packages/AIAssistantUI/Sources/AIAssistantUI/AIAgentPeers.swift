@@ -1,5 +1,7 @@
 import Foundation
-import ImageIO
+import LoomAppKit
+import LoomCore
+import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -72,12 +74,10 @@ enum AIAgentPeers {
         return encoded(image)
     }
 
-    static func encoded(_ image: CGImage, as type: String = "public.png", quality: Double = 1) -> Data? {
-        guard let data = CFDataCreateMutable(nil, 0), let destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil) else {
-            return nil
+    static func encoded(_ image: LoomPixelImage) -> Data? {
+        PlatformImage(image).pixels(width: image.width, height: image.height, colorSpace: .sRGB).flatMap {
+            PlatformPNG.encode(width: image.width, height: image.height, premultipliedRGBA: [UInt8]($0.premultipliedRGBA))
         }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
-        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 }
 

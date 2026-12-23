@@ -1665,7 +1665,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         let mediaId = resource.mediaId
         let ext = file.url.pathExtension.lowercased()
         if file.isImage, ext != "gif", let oriented = decodedImage {
-            if let jpeg = AIAgentPeers.encoded(oriented, as: "public.jpeg", quality: 0.9) {
+            if let jpeg = compressImageToJPEG(oriented, quality: 0.9) {
                 data = jpeg
             }
             AIAssistantMediaCache.store(data, resource: resource, mediaBox: postbox.mediaBox, authorized: LocalAgentPasscodeGate.shared.authorizationCheck())
