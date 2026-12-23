@@ -1,5 +1,4 @@
 import AudioToolbox
-import AVFoundation
 import OpusBinding
 import Foundation
 import SwiftSignalKit
@@ -160,7 +159,7 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
             return
         }
         self.paused = false
-        self.recordingState.set(.recording(duration: self.oggWriter.encodedDuration(), durationMediaTimestamp: CACurrentMediaTime()))
+        self.recordingState.set(.recording(duration: self.oggWriter.encodedDuration(), durationMediaTimestamp: ProcessInfo.processInfo.systemUptime))
     }
 
     private func failStart() {
@@ -457,7 +456,7 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         self.pcmTap?.consume(Data(packet))
         liveUploading?.fileDidChangedSize(false)
         guard !self.paused else { return }
-        let timestamp = CACurrentMediaTime()
+        let timestamp = ProcessInfo.processInfo.systemUptime
         if self.recordingStateUpdateTimestamp == nil || self.recordingStateUpdateTimestamp! + 0.1 < timestamp {
             self.recordingStateUpdateTimestamp = timestamp
             self.recordingState.set(.recording(duration: oggWriter.encodedDuration(), durationMediaTimestamp: timestamp))
