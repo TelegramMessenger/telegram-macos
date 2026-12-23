@@ -81,8 +81,8 @@ private final class WindowsPanel<Value>: PlatformPanel {
 
     func start(_ request: WindowsFileDialogRequest) {
         guard lock.withLock({ finish != nil }) else { return }
-        guard let session = driver.present(request, completion: { [self] response in
-            self.complete(self.result(response))
+        guard let session = driver.present(request, completion: { [weak self] response in
+            if let self { self.complete(self.result(response)) }
         }) else {
             complete(.failed)
             return

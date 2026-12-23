@@ -48,6 +48,18 @@ final class WindowsFilePanelsTests: XCTestCase {
         XCTAssertEqual(driver.cancelledSessions, 1)
     }
 
+    func testCancelledPanelIsReleasedWhileDriverRetainsLateCompletion() {
+        weak var cancelledPanel: AnyObject?
+        do {
+            let panel = open()
+            cancelledPanel = panel as AnyObject
+            panel.cancel()
+        }
+        XCTAssertNil(cancelledPanel)
+        driver.respond(.chosen(["C:\\late.txt"]))
+        XCTAssertEqual(results, ["cancelled"])
+    }
+
     func testCancelWhilePresentingNeverInvokesDriver() {
         panels.open(PlatformOpenPanelRequest(), host: .modal, willPresent: { $0.cancel() }) { [self] in
             results.append(describe($0) { "\($0)" })
