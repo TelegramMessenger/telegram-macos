@@ -87,10 +87,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 50 | [@Stolasbaby](https://github.com/Stolasbaby) | 368 | Core | 13 | 4 | 6 |
 | 51 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
 | 52 | [@Jevga22](https://github.com/Jevga22) | 331 | Core | 13 | 4 | 57 |
-| 53 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 54 | [@linkoln-1](https://github.com/linkoln-1) | 299 | Regular | 7 | 3 | – |
-| 55 | [@larrymandes](https://github.com/larrymandes) | 292 | Regular | 19 | 1 | 29 |
-| 56 | [@Breakdownx](https://github.com/Breakdownx) | 279 | Regular | 9 | 2 | 3 |
+| 53 | [@Breakdownx](https://github.com/Breakdownx) | 329 | Core | 10 | 3 | 3 |
+| 54 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
+| 55 | [@linkoln-1](https://github.com/linkoln-1) | 299 | Regular | 7 | 3 | – |
+| 56 | [@larrymandes](https://github.com/larrymandes) | 292 | Regular | 19 | 1 | 29 |
 | 57 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
 | 58 | [@waitmyhomie](https://github.com/waitmyhomie) | 269 | Regular | 9 | 1 | 34 |
 | 59 | [@RealMidnightman](https://github.com/RealMidnightman) | 250 | Regular | 4 | 4 | – |
