@@ -1,9 +1,6 @@
 import Foundation
 import TelegramCore
-
-private let dataDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType([.link]).rawValue)
-private let dataAndPhoneNumberDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType([.link, .phoneNumber]).rawValue)
-private let phoneNumberDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType([.phoneNumber]).rawValue)
+import TextDetection
 
 private let validHashtagSet: CharacterSet = {
     var set = CharacterSet.alphanumerics
@@ -164,39 +161,13 @@ private func parseTimecodeCodeUnits<S: Sequence>(_ codeUnits: S) -> Double? wher
     return Double(prefix * 60 + component)
 }
 
-private func dataDetector(for enabledTypes: EnabledEntityTypes) -> NSDataDetector? {
-    switch (enabledTypes.contains(.url), enabledTypes.contains(.phoneNumber)) {
-    case (true, true):
-        return dataAndPhoneNumberDetector
-    case (false, true):
-        return phoneNumberDetector
-    case (true, false):
-        return dataDetector
-    case (false, false):
-        return nil
-    }
-}
-
-private func enumerateDetectedMatches(
-    in text: String,
-    detector: NSDataDetector,
-    body: (Range<Int>, NSTextCheckingResult.CheckingType) -> Void
-) {
+private func enumerateDetectedMatches(in text: String, links: Bool, phoneNumbers: Bool, body: (DetectedText) -> Void) {
     let utf16 = text.utf16
-    detector.enumerateMatches(in: text, options: [], range: NSRange(location: 0, length: utf16.count)) { result, _, _ in
-        guard let result,
-              result.resultType == .link || result.resultType == .phoneNumber else {
-            return
-        }
-        let lowerOffset = result.range.location
-        let upperOffset = lowerOffset + result.range.length
-        let lowerIndex = utf16.index(utf16.startIndex, offsetBy: lowerOffset)
-        let upperIndex = utf16.index(lowerIndex, offsetBy: result.range.length)
-        guard lowerIndex.samePosition(in: text) != nil,
-              upperIndex.samePosition(in: text) != nil else {
-            return
-        }
-        body(lowerOffset ..< upperOffset, result.resultType)
+    for match in TextDetector.matches(in: text, links: links, phoneNumbers: phoneNumbers) {
+        let lowerIndex = utf16.index(utf16.startIndex, offsetBy: match.range.lowerBound)
+        let upperIndex = utf16.index(lowerIndex, offsetBy: match.range.count)
+        guard lowerIndex.samePosition(in: text) != nil, upperIndex.samePosition(in: text) != nil else { continue }
+        body(match)
     }
 }
 
@@ -232,11 +203,8 @@ private func commitEntity(
 public func generateTextEntities(_ text: String, enabledTypes: EnabledEntityTypes, currentEntities: [MessageTextEntity] = []) -> [MessageTextEntity] {
     var entities = currentEntities
 
-    if let detector = dataDetector(for: enabledTypes) {
-        enumerateDetectedMatches(in: text, detector: detector) { range, resultType in
-            let type: MessageTextEntityType = resultType == .link ? .Url : .PhoneNumber
-            entities.append(MessageTextEntity(range: range, type: type))
-        }
+    enumerateDetectedMatches(in: text, links: enabledTypes.contains(.url), phoneNumbers: enabledTypes.contains(.phoneNumber)) { match in
+        entities.append(MessageTextEntity(range: match.range, type: match.kind == .link ? .Url : .PhoneNumber))
     }
 
     let utf16 = text.utf16
@@ -325,11 +293,9 @@ public func addLocallyGeneratedEntities(_ text: String, enabledTypes: EnabledEnt
 
     var resultEntities = entities
 
-    if detectPhoneNumbers, let phoneNumberDetector {
-        enumerateDetectedMatches(in: text, detector: phoneNumberDetector) { range, resultType in
-            if resultType == .phoneNumber {
-                appendIfNonOverlapping(.phoneNumber, range: range, enabledTypes: enabledTypes, entities: &resultEntities)
-            }
+    if detectPhoneNumbers {
+        enumerateDetectedMatches(in: text, links: false, phoneNumbers: true) { match in
+            appendIfNonOverlapping(.phoneNumber, range: match.range, enabledTypes: enabledTypes, entities: &resultEntities)
         }
     }
 

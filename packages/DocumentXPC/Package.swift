@@ -10,6 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "Svg", path: "../Svg"),
         .package(name: "SwiftMath", path: "../SwiftMath"),
@@ -32,7 +33,7 @@ let package = Package(
         .target(name: "DocumentRecords"),
         .target(name: "DocumentMessages", dependencies: ["DocumentRecords"]),
         .target(name: "DocumentContactCore", dependencies: ["DocumentRecords"]),
-        .target(name: "DocumentTextCore", dependencies: ["DocumentRecords"]),
+        .target(name: "DocumentTextCore", dependencies: ["DocumentRecords", .product(name: "TextDetection", package: "LoomTelegramAPI")]),
         .target(name: "DocumentImportCore", dependencies: ["DocumentMessages", "DocumentRecords", "DocumentContactCore", "DocumentTextCore"]),
         .target(name: "DocumentXPC", dependencies: [
             "DocumentMessages",

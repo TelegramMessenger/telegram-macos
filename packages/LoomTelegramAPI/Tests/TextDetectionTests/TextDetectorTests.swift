@@ -1,0 +1,55 @@
+import XCTest
+@testable import TextDetection
+
+final class TextDetectorTests: XCTestCase {
+    func testDetectsLinksAndPhoneNumbers() {
+        let text = "😀 see https://example.com/+14155552671 or call +1 415 555 2671"
+        let both = TextDetector.matches(in: text, links: true, phoneNumbers: true)
+        XCTAssertEqual(both.map(\.kind), [.link, .phoneNumber])
+        XCTAssertEqual(both.map(\.range), [7 ..< 39, 48 ..< 63])
+        XCTAssertEqual(both.map(\.url), ["https://example.com/+14155552671", nil])
+        XCTAssertEqual(TextDetector.matches(in: text, links: true, phoneNumbers: false).map(\.kind), [.link])
+        XCTAssertEqual(TextDetector.matches(in: text, links: false, phoneNumbers: true).map(\.range), [48 ..< 63])
+        XCTAssertEqual(TextDetector.matches(in: text, links: false, phoneNumbers: false), [])
+        XCTAssertEqual(TextDetector.firstLink(in: text), 7 ..< 39)
+        XCTAssertNil(TextDetector.firstLink(in: "call +1 415 555 2671"))
+    }
+
+    func testFirstLinkCoversAWholeClipboardAddress() {
+        for value in ["https://example.com/a?b=c", "example.com", "http://example.com"] {
+            XCTAssertEqual(TextDetector.firstLink(in: value), 0 ..< value.utf16.count, value)
+        }
+        XCTAssertNotEqual(TextDetector.firstLink(in: "see example.com"), 0 ..< 15)
+    }
+
+    func testAddressesMatchTheSystemDetector() {
+        for (written, address) in [("example.com", "https://example.com"), ("example.com/a?b=c", "https://example.com/a?b=c"), ("https://example.com", "https://example.com"),
+                                   ("me@example.com", "mailto:me@example.com"), ("mailto:me@example.com", "mailto:me@example.com"),
+                                   ("example.com/@me", "https://example.com/@me"), ("example.com/?u=https://a.org", "https://example.com/?u=https://a.org")] {
+            XCTAssertEqual(TextDetector.address(written), address)
+            #if canImport(Darwin)
+            XCTAssertEqual(TextDetector.matches(in: written, links: true, phoneNumbers: false).first?.url?.replacingOccurrences(of: "http://example", with: "https://example"), address)
+            #endif
+        }
+    }
+
+    func testPortableMatchesKeepNumbersOutOfLinks() {
+        let text = "a.com 415-555-2671 b.com/415-555-2672 +1 415 555 2673"
+        let links = [NSRange(location: 19, length: 18), NSRange(location: 0, length: 5), NSRange(location: 6, length: 0)]
+        let found = TextDetector.portableMatches(in: text, links: links, phoneNumbers: true)
+        XCTAssertEqual(found.map(\.range), [0 ..< 5, 6 ..< 18, 19 ..< 37, 38 ..< 53])
+        XCTAssertEqual(found.map(\.kind), [.link, .phoneNumber, .link, .phoneNumber])
+        XCTAssertEqual(TextDetector.portableMatches(in: "+1 415 555 2671", links: [NSRange(location: 3, length: 3)], phoneNumbers: true).map(\.kind), [.link])
+        XCTAssertEqual(TextDetector.portableMatches(in: text, links: links, phoneNumbers: false).count, 2)
+    }
+
+    #if canImport(Darwin)
+    func testScannerAgreesWithTheSystemDetectorOnRealNumbers() {
+        for number in ["+1 415 555 2671", "+998901234567", "+7 (916) 123-45-67", "+44 20 7946 0958", "(415) 555-2671", "8 916 123 45 67", "89161234567", "020 7946 0958", "01.23.45.67.89"] {
+            for text in [number, "Call \(number) today", "(\(number)), ok"] {
+                XCTAssertEqual(PhoneNumberScanner.ranges(in: text), TextDetector.matches(in: text, links: false, phoneNumbers: true).map(\.range), text)
+            }
+        }
+    }
+    #endif
+}

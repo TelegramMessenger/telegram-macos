@@ -10,6 +10,7 @@ import InAppSettings
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
+import TextDetection
 import HTMLBubbles
 import HiddenChats
 
@@ -371,17 +372,12 @@ public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ in
 }
 
 
-private let dataDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType([.link]).rawValue)
-
 private func firstDetectedUrl(_ text: String) -> String? {
     let text = String(text.prefix(4096))
-    guard let match = dataDetector?.firstMatch(in: text, options: [], range: NSRange(location: 0, length: text.utf16.count)) else {
-        return nil
-    }
-    return (text as NSString).substring(with: match.range)
+    return TextDetector.firstLink(in: text).map { (text as NSString).substring(with: NSRange(location: $0.lowerBound, length: $0.count)) }
 }
 
-private func detectedPreviewUrl(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, dataDetector: NSDataDetector) -> String? {
+private func detectedPreviewUrl(_ chatPresentationInterfaceState: ChatPresentationInterfaceState) -> String? {
     var detectedUrl: String?
 
     var detectedRange: NSRange = NSMakeRange(NSNotFound, 0)
@@ -396,8 +392,8 @@ private func detectedPreviewUrl(_ chatPresentationInterfaceState: ChatPresentati
         detectedRange = NSMakeRange(firstLink.range.lowerBound, firstLink.range.count)
     }
     
-    if let match = dataDetector.firstMatch(in: text, options: [], range: NSRange(location: 0, length: text.utf16.count)), match.range.location < detectedRange.location {
-        detectedUrl = (text as NSString).substring(with: match.range)
+    if let link = TextDetector.firstLink(in: text), link.lowerBound < detectedRange.location {
+        detectedUrl = (text as NSString).substring(with: NSRange(location: link.lowerBound, length: link.count))
     }
     return detectedUrl
 }
@@ -418,7 +414,7 @@ public func urlPreviewMatchesInput(_ chatPresentationInterfaceState: ChatPresent
     if chatPresentationInterfaceState.state == .editing, let editState = chatPresentationInterfaceState.interfaceState.editState, let media = editState.message.anyMedia as? TelegramMediaWebpage, firstDetectedUrl(chatPresentationInterfaceState.effectiveInput.inputText) == firstDetectedUrl(editState.message.text) {
         return urlPreview.1.webpageId == media.webpageId
     }
-    guard let dataDetector, let detectedUrl = detectedPreviewUrl(chatPresentationInterfaceState, dataDetector: dataDetector) else { return false }
+    guard let detectedUrl = detectedPreviewUrl(chatPresentationInterfaceState) else { return false }
     return urlPreview.0 == (previewLink(detectedUrl, context: context)?.url ?? detectedUrl)
 }
 
@@ -432,8 +428,7 @@ public func urlPreviewStateForChatInterfacePresentationState(_ chatPresentationI
             let url: String? = switch media.content { case let .Loaded(c): c.url; case let .Pending(_, u): u }
             subscriber.putNext((url, .single({ _ in media }))); subscriber.putCompletion(); return EmptyDisposable
         }
-        guard let dataDetector else { finishWithoutPreview(); return EmptyDisposable }
-        let detectedUrl = detectedPreviewUrl(chatPresentationInterfaceState, dataDetector: dataDetector)
+        let detectedUrl = detectedPreviewUrl(chatPresentationInterfaceState)
         if let disableEditingPreview, let editState, editState.message.media.isEmpty, let detectedUrl { disableEditingPreview(detectedUrl); finishWithoutPreview(); return EmptyDisposable }
         guard detectedUrl != currentQuery else { subscriber.putNext(nil); subscriber.putCompletion(); return EmptyDisposable }
         guard let detectedUrl else { finishWithoutPreview(); return EmptyDisposable }
