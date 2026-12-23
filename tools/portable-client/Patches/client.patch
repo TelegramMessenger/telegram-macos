@@ -1027,36 +1027,6 @@
      }
      
      return tokens
---- a/Sources/Postbox/TimeBasedCleanup.swift
-+++ b/Sources/Postbox/TimeBasedCleanup.swift
-@@ -16,27 +16,6 @@
- }
- 
- public func printOpenFiles() {
--    var flags: Int32 = 0
--    var buf = Data(count: Int(MAXPATHLEN) + 1)
--    let maxFd = min(1024, FD_SETSIZE)
--    
--    for fd in 0 ..< maxFd {
--        errno = 0;
--        flags = posix_fcntl(fd, POSIX_F_GETFD, 0);
--        if flags == -1 && errno != 0 {
--            if errno != EBADF {
--                return
--            } else {
--                continue
--            }
--        }
--        
--        buf.withUnsafeMutableBytes { buffer -> Void in
--            let _ = posix_fcntl(fd, POSIX_F_GETPATH, buffer.baseAddress!)
--            let string = String(cString: buffer.baseAddress!.assumingMemoryBound(to: CChar.self))
--            postboxLog("f: \(string)")
--        }
--    }
- }
- 
- /// Identifies an inode, so that several directory entries that are hard links to one
 --- a/Sources/SwiftSignalKit/Queue.swift
 +++ b/Sources/SwiftSignalKit/Queue.swift
 @@ -49,7 +49,7 @@
@@ -2015,6 +1985,28 @@
              return account.network.requestWithAdditionalInfo(Api.functions.messages.getWebPagePreview(flags: 0, message: urls.joined(separator: " "), entities: nil), info: .progress)
              |> `catch` { _ -> Signal<NetworkRequestResult<Api.messages.WebPagePreview>, NoError> in
                  return .single(.result(.webPagePreview(.init(media: .messageMediaEmpty, chats: [], users: []))))
+--- a/app/fixtures/auth.emailsetup.loom
++++ b/app/fixtures/auth.emailsetup.loom
+@@ -53,7 +53,7 @@
+         AuthHeader(title: l10n("AuthEmailSetup.Title"), animation: "lottie:email_recovery:once")
+         Label(text: l10n("AuthEmailSetup.Description"), role: "authInfo").textAlign(.center).padding(top: 10)
+         AuthField {
+-            TextInput(text: $email, placeholder: l10n("AuthEmailSetup.Placeholder"), fill: "#00000000").frame(height: 18).margin(h: 10, top: 10).alignSelf(.topLeading).fillWidth().contentType("username").disabled(data.locked).id("email")
++            TextInput(text: $email, placeholder: l10n("AuthEmailSetup.Placeholder"), fill: "#00000000").frame(height: 18).margin(h: 10, top: 10).alignSelf(.topLeading).fillWidth().disabled(data.locked).id("email")
+                 .accessibility(l10n("AuthEmailSetup.Placeholder"))
+                 .onChange { auth.clearError("emailSetup") }
+                 .onTap { emit("submit") }
+--- a/app/fixtures/auth.password.loom
++++ b/app/fixtures/auth.password.loom
+@@ -37,7 +37,7 @@
+         Label(text: l10n("Login.New.Password.Info"), role: "authInfo").textAlign(.center).padding(top: 10)
+         AuthField {
+             FieldInput(placeholder: passwordPlaceholder(data.hint))
+-                .secure(!revealed).contentType("password").secretField("auth.password").frame(width: 232, height: 18)
++                .secure(!revealed).secretField("auth.password").frame(width: 232, height: 18)
+                 .margin(leading: 10, top: 10).disabled(data.locked).id("password")
+                 .accessibility(l10n("VoiceOver.Login.Password"))
+                 .onChange { auth.clearError("password") }
 --- a/engine/crates/mtproto-core/Cargo.toml
 +++ b/engine/crates/mtproto-core/Cargo.toml
 @@ -21,7 +21,7 @@

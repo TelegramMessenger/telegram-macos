@@ -1,5 +1,4 @@
 import AppKit
-import CoreText
 import LoomUI
 import RichTextEditorCore
 
@@ -63,19 +62,19 @@ public struct AttributedStringMapper {
             return dict
         }
         var dict: [NSAttributedString.Key: Any] = [:]
-        dict[.font] = styleSheet.font(for: style, attributes: ca)
+        let font = styleSheet.font(for: style, attributes: ca)
+        dict[.font] = font
         dict[.foregroundColor] = ca.foreground?.nsColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)
         if let hl = ca.highlight { dict[.backgroundColor] = hl.nsColor }
-        if ca.underline { dict[.underlineStyle] = NSUnderlineStyle.single.rawValue }
-        if ca.strikethrough { dict[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        if ca.underline { dict[.underlineStyle] = PendingFormatToggle.underline.enabledValue }
+        if ca.strikethrough { dict[.strikethroughStyle] = PendingFormatToggle.strikethrough.enabledValue }
         if let link = ca.link {
             dict[.link] = link
             dict[.foregroundColor] = appearance.linkColor
         }
         if let b = ca.baselineOffset { dict[.baselineOffset] = b }
         if ca.inlineCode {
-            let size = styleSheet.font(for: style, attributes: ca).pointSize
-            dict[.font] = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+            dict[.font] = font.inlineCode(true)
             dict[.backgroundColor] = appearance.inlineCodeBackground
             dict[.rtInlineCode] = true
         }
@@ -115,8 +114,8 @@ public struct AttributedStringMapper {
         if isCode { ca.inlineCode = true }
         let hasLink = dict[.link] != nil
         if !isCode, let bg = dict[.backgroundColor] as? NSColor { ca.highlight = bg.rgba }
-        if !hasLink, let u = dict[.underlineStyle] as? Int, u != 0 { ca.underline = true }
-        if let s = dict[.strikethroughStyle] as? Int, s != 0 { ca.strikethrough = true }
+        ca.underline = !hasLink && PendingFormatToggle.underline.isEnabled(dict[.underlineStyle])
+        ca.strikethrough = PendingFormatToggle.strikethrough.isEnabled(dict[.strikethroughStyle])
         if let link = dict[.link] as? String { ca.link = link }
         else if let url = dict[.link] as? URL { ca.link = url.absoluteString }
         if let b = dict[.baselineOffset] as? Double { ca.baselineOffset = b }
@@ -158,7 +157,7 @@ public struct AttributedStringMapper {
             let attributes = run.attributes
             var runFont = isPlainLink ? styleSheet.font(for: .body, attributes: attributes) : font
             if isPlainLink && attributes.inlineCode && attributes.emoji == nil && attributes.formula == nil && attributes.button == nil {
-                runFont = .monospacedSystemFont(ofSize: runFont.pointSize, weight: .regular)
+                runFont = runFont.inlineCode(true)
             }
             var span = LoomCoreTextBackend.Label.Span(run.text, font: runFont)
             if attributes.button == nil {
@@ -241,5 +240,107 @@ public struct AttributedStringMapper {
             runs.append(TextRun(text: text, attributes: characterAttributes(from: dict)))
         }
         return runs
+    }
+}
+
+@available(macOS 12, *)
+extension PendingFormatToggle {
+    var key: NSAttributedString.Key {
+        switch self {
+        case .bold, .italic: return .font
+        case .strikethrough: return .strikethroughStyle
+        case .underline: return .underlineStyle
+        case .inlineCode: return .rtInlineCode
+        case .spoiler: return .rtSpoiler
+        }
+    }
+
+    fileprivate var fontTrait: NSFontDescriptor.SymbolicTraits { self == .bold ? .bold : .italic }
+
+    fileprivate var enabledValue: Any {
+        switch self {
+        case .strikethrough, .underline: return NSUnderlineStyle.single.rawValue
+        default: return true
+        }
+    }
+
+    func isEnabled(_ value: Any?) -> Bool {
+        switch self {
+        case .bold, .italic: return (value as? NSFont)?.fontDescriptor.symbolicTraits.contains(fontTrait) == true
+        case .strikethrough, .underline: return (value as? Int ?? 0) != 0
+        case .inlineCode, .spoiler: return value as? Bool ?? false
+        }
+    }
+
+    func selectionValue(_ value: Any?) -> Bool? {
+        guard key == .font else { return isEnabled(value) }
+        let font = editorFont(value)
+        return font.hasColorGlyphs ? nil : isEnabled(font)
+    }
+}
+
+private func editorFont(_ value: Any?) -> NSFont {
+    (value as? NSFont) ?? NSFont.systemFont(ofSize: 16)
+}
+
+extension NSFont {
+    fileprivate var hasColorGlyphs: Bool { fontDescriptor.symbolicTraits.contains(.init(rawValue: 1 << 13)) }
+
+    func settingEditorTrait(_ trait: NSFontDescriptor.SymbolicTraits, enabled: Bool) -> NSFont? {
+        var traits = fontDescriptor.symbolicTraits
+        if enabled { traits.insert(trait) } else { traits.remove(trait) }
+        return NSFont(descriptor: fontDescriptor.withSymbolicTraits(traits), size: pointSize)
+    }
+
+    fileprivate func inlineCode(_ enabled: Bool) -> NSFont {
+        enabled ? .monospacedSystemFont(ofSize: pointSize, weight: .regular) : .systemFont(ofSize: pointSize)
+    }
+}
+
+@available(macOS 12, *)
+extension AttributedStringMapper {
+    func set(_ format: PendingFormatToggle, enabled: Bool, in storage: NSMutableAttributedString, range: NSRange) {
+        let key = format.key
+        switch format {
+        case .bold, .italic, .inlineCode:
+            storage.enumerateAttribute(.font, in: range, options: []) { value, subrange, _ in
+                let font = editorFont(value)
+                if format == .inlineCode {
+                    if enabled {
+                        storage.addAttribute(key, value: true, range: subrange)
+                        storage.addAttribute(.backgroundColor, value: appearance.inlineCodeBackground, range: subrange)
+                    } else {
+                        storage.removeAttribute(key, range: subrange)
+                        storage.removeAttribute(.backgroundColor, range: subrange)
+                    }
+                    storage.addAttribute(.font, value: font.inlineCode(enabled), range: subrange)
+                } else if !font.hasColorGlyphs, let updated = font.settingEditorTrait(format.fontTrait, enabled: enabled) {
+                    storage.addAttribute(.font, value: updated, range: subrange)
+                }
+            }
+        default:
+            if enabled { storage.addAttribute(key, value: format.enabledValue, range: range) }
+            else { storage.removeAttribute(key, range: range) }
+        }
+    }
+
+    func applying(_ formats: Set<PendingFormatToggle>, to attributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
+        var result = attributes
+        var font = editorFont(result[.font])
+        for format in [PendingFormatToggle.bold, .italic] where formats.contains(format) {
+            if font.hasColorGlyphs { font = .systemFont(ofSize: font.pointSize) }
+            font = font.settingEditorTrait(format.fontTrait, enabled: !format.isEnabled(font)) ?? font
+        }
+        if formats.contains(.inlineCode) {
+            let enabled = !PendingFormatToggle.inlineCode.isEnabled(result[.rtInlineCode])
+            result[.rtInlineCode] = enabled ? true : nil
+            result[.backgroundColor] = enabled ? appearance.inlineCodeBackground : nil
+            font = font.inlineCode(enabled)
+        }
+        result[.font] = font
+        for format in [PendingFormatToggle.strikethrough, .underline, .spoiler] where formats.contains(format) {
+            result[format.key] = format.isEnabled(result[format.key]) ? nil : format.enabledValue
+        }
+        return result
     }
 }

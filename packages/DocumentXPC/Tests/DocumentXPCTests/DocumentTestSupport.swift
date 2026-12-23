@@ -42,22 +42,60 @@ final class FakeXPCConnection: NSXPCConnection {
     override func remoteObjectProxyWithErrorHandler(_ handler: @escaping (Error) -> Void) -> Any { onProxy?(); return target }
 }
 
+final class DocumentOpaqueAttachment: NSTextAttachment {
+    private var wrapper: FileWrapper?
+    let preview: DocumentImagePreview?
+
+    init(_ value: DocumentTextAttachment) {
+        preview = value.preview
+        wrapper = FileWrapper(regularFileWithContents: value.data)
+        wrapper?.filename = value.filename
+        wrapper?.preferredFilename = value.filename
+        super.init(data: nil, ofType: nil)
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    override var fileWrapper: FileWrapper? {
+        get { wrapper }
+        set { wrapper = newValue }
+    }
+
+    override var attachmentCell: NSTextAttachmentCellProtocol? {
+        get { nil }
+        set { }
+    }
+}
+
+extension DocumentTextRun {
+    var font: NSFont? {
+        guard fontName != nil || fontSize != nil || bold || italic else { return nil }
+        let size = CGFloat(fontSize ?? 12)
+        var font = fontName.flatMap { NSFont(name: $0, size: size) } ?? NSFont.systemFont(ofSize: size)
+        if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
+        if italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+        return font
+    }
+}
+
 extension DocumentAttributedText {
     func makeAttributedString() -> NSAttributedString? {
-        guard let runs = mapSpans({ span in
+        func color(_ value: [Double]) -> NSColor { NSColor(deviceRed: value[0], green: value[1], blue: value[2], alpha: value[3]) }
+        guard let runs = spans?.map({ part in
+            let span = part.run
             var fields: [NSAttributedString.Key: Any] = [:]
-            fields[.font] = span.font
-            fields[.underlineStyle] = span.underline
-            fields[.strikethroughStyle] = span.strikethrough
-            fields[.foregroundColor] = span.foreground.flatMap(NSColor.init(cgColor:))
-            fields[.backgroundColor] = span.background.flatMap(NSColor.init(cgColor:))
-            fields[.link] = span.link
-            fields[.attachment] = span.attachment
-            if let alignment = span.alignment {
+            fields[.font] = span?.font
+            fields[.underlineStyle] = span?.underline
+            fields[.strikethroughStyle] = span?.strikethrough
+            fields[.foregroundColor] = span?.foreground.map(color)
+            fields[.backgroundColor] = span?.background.map(color)
+            fields[.link] = span?.link
+            fields[.attachment] = span?.attachment.map(DocumentOpaqueAttachment.init)
+            if let alignment = span?.alignment.flatMap(NSTextAlignment.init(rawValue:)) {
                 let paragraph = NSMutableParagraphStyle(); paragraph.alignment = alignment
                 fields[.paragraphStyle] = paragraph
             }
-            return NSAttributedString(string: span.text, attributes: fields)
+            return NSAttributedString(string: part.text, attributes: fields)
         }) else { return nil }
         let result = NSMutableAttributedString()
         runs.forEach(result.append)

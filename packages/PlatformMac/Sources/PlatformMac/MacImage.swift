@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import PlatformServices
 
 private final class MacImage: PlatformImageStorage {
@@ -23,6 +24,21 @@ private final class MacImage: PlatformImageStorage {
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return (context.makeImage()?.dataProvider?.data).map { PlatformPixels(premultipliedRGBA: $0 as Data, colorSpace: portable) }
+    }
+}
+
+public extension MacPlatform {
+    static var compressJPEG: ((CGImage, Int32) -> Data?)?
+
+    func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
+        guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
+        let image = nativeImage as! CGImage
+        if let result = MacPlatform.compressJPEG?(image, Int32(quality * 100.0)) { return result }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
+        CGImageDestinationFinalize(destination)
+        return data.length == 0 ? nil : data as Data
     }
 }
 

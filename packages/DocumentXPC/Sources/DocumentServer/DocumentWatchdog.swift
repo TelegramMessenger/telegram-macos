@@ -1,6 +1,5 @@
 import Foundation
 import Darwin
-import IOSurface
 import DocumentXPC
 import DocumentNative
 import BoundedMemory

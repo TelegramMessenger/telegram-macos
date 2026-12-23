@@ -4,7 +4,11 @@ This folder builds the real Telegram client for Windows, Linux and macOS with Sw
 
 ## Build
 
+`stage.py` and `package.py` need Git, Swift and Python 3.10 or newer and run the same way on Windows, Linux and macOS. To build only a package, go to [Package](#package) after the third command. The submodules need their history, so don't fetch them with `--depth`.
+
 ```sh
+git submodule update --init -- packages/Loom submodules/telegram-ios
+git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine
 python3 -B tools/portable-client/stage.py <folder>
 cd <folder>/tree
 cargo build --release --manifest-path native/Cargo.toml
@@ -18,9 +22,38 @@ CLIENT_NATIVE_LIBRARY=$PWD/native/target/release LOOM_HOST_LIBRARY=$PWD/host/gpu
 
 The Loom sources come from the commit in `LOOM_COMMIT` (`stage.py`), not from the `packages/Loom` checkout, so the client and the Mac app can move to a new Loom separately.
 
+A public checkout gets its sources with other commands: the pinned commit of `submodules/telegram-ios` is not public, and the branch `loom-macos-pin` holds the newest public sources. Run these instead of the two `git submodule` lines, on Windows too. They need no SSH key:
+
+```sh
+git config submodule.packages/Loom.url https://github.com/TelegramMessenger/Loom.git
+git submodule update --init -- packages/Loom
+git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
+git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine
+```
+
 On Linux install a C compiler and the development packages of ALSA (`libasound2-dev`), fontconfig, Wayland, X11-xcb, xcb-randr, xcb-xfixes, xkbcommon and xkbcommon-x11, plus a Vulkan driver (`mesa-vulkan-drivers` draws without a GPU). Tested on Ubuntu 24.04 with Swift 6.2.3.
 
-On Windows, stage on a Mac or Linux machine, copy `<folder>/tree` over, and build there with Swift 6.2 and the MSVC Rust toolchain. The first build takes about ten minutes, mostly the generated C of the sync core.
+Four groups of sources are not in Git: `FlatSerialization`, the Lean sync core and its bindings for TelegramCore and Postbox. `stage.py` copies them from `submodules/telegram-ios` when they were generated there, and otherwise makes them in `<folder>/cache` with flatc 24.12.23 and Lean 4.36.0. It uses the ones on `PATH` (for Lean also `LEAN_TOOLCHAIN` and elan's) or downloads the official releases and checks their SHA-256. Lean is a 0.9 GB download and 2.6 GB unpacked; `<folder>/cache/lean-4.36.0` can go once the tree is staged. There is no download for macOS, and none of flatc for Linux on ARM64: install them there or generate the sources in the submodule.
+
+Set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` before staging a public checkout. Without them the client only shows `--sample`.
+
+### Windows x64 and ARM64
+
+Everything runs in PowerShell on the machine itself. No Mac, Linux machine, WSL, `rsync` or `patch` is involved, and the checkout can have any `core.autocrlf` and `core.symlinks` setting: the staged sources are the same, byte for byte, as on Linux. Only the two bubble pictures in `app/assets/media` can be compressed differently, because that depends on the zlib in Python. Install, all for the machine's own processor:
+
+- Visual Studio 2022 or newer, or its Build Tools, with the C++ build tools and a Windows SDK. On ARM64 add the C++ ARM64 build tools.
+- Swift 6.2 from [swift.org](https://www.swift.org/install/windows/).
+- Rust 1.96.1 or newer from [rustup.rs](https://rustup.rs) with its default `x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc` toolchain.
+
+```powershell
+git submodule update --init -- packages/Loom submodules/telegram-ios
+git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine
+python -B tools\portable-client\stage.py C:\client
+cd C:\client\tree
+python -B package.py C:\client\Telegram-windows-x64 --smoke
+```
+
+Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Windows fails on paths with accents or non-Latin letters, so the checkout, `<folder>` and `TEMP` must not have any. If Git can't check out a submodule, run `git config --global core.longpaths true`.
 
 ## Package
 
@@ -28,6 +61,8 @@ On Windows, stage on a Mac or Linux machine, copy `<folder>/tree` over, and buil
 
 - **Windows** makes `<new folder>.zip` with the Swift and Visual C++ runtimes inside. Unpack it anywhere and start `ClientApp.exe`. There is no installer: nothing needs administrator rights or the registry.
 - **Linux** makes `<new folder>.tar.gz`. Unpack it and start `Telegram`. The third-party libraries are in `lib`; the machine provides glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40) and a Vulkan driver. `Telegram` uses the machine's ALSA library, which knows its sound server, and the bundled one only when there is none.
+
+`--smoke` unpacks the finished package into a temporary folder, starts it with `--sample --wait 10 --shot` (on Windows with only the system folders on `PATH`) and fails when the screenshot is missing or blank. On Windows `package.py` also checks that every program and library in the package is built for the machine's processor and that each DLL they import is in the package or part of Windows, and names the one that is missing.
 
 The package holds the folder's name as its top folder, so name it like `Telegram-linux-arm64`. It is built for the machine's own processor and isn't signed.
 
@@ -55,6 +90,9 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 | Path | What it is |
 |---|---|
 | `stage.py` | Copies the sources, renames POSIX calls to the portable layer, generates the pure-Swift API and applies the patch |
+| `files.py` | Copying, mirroring, unpacking and patching with the same result on every system |
+| `generated.py` | Makes the sources that are not in Git with flatc and Lean |
+| `package.py` | Builds in release mode, packs and checks the package |
 | `Patches/client.patch` | Edits to telegram-ios sources that Windows and Linux need |
 | `Shims/` | Portable replacements for Apple and ObjC modules |
 | `native/` | One Rust library: the MTProto engine, the CommonCrypto functions we use, gzip, big numbers and sound output |
@@ -77,7 +115,9 @@ python3 -B tools/portable-client/stage.py --save <folder>
 python3 -B tools/portable-client/stage.py <folder>
 ```
 
-`--save` compares with the unpatched copy in `<folder>/base`, so stage once before editing. Edit shims, hosts and `Package.swift` here, not in the tree.
+`--save` compares with the unpatched copy in `<folder>/base`, so stage once before editing. It leaves the parts of the patch that still give the tree's files as they are. Edit shims, hosts and `Package.swift` here, not in the tree.
+
+Tests of the scripts: `python3 -B -m unittest discover -s tools/portable-client -p 'test_*.py'`.
 
 ## Limits
 

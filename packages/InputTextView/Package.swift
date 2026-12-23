@@ -2,6 +2,7 @@
 
 import PackageDescription
 
+#if os(macOS)
 let package = Package(
     name: "InputTextView",
     platforms: [.macOS(.v10_13)],
@@ -25,6 +26,8 @@ let package = Package(
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
+        .target(name: "RichTextPasteCore"),
+        .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
         .target(
             name: "TGModernGrowingTextView",
             dependencies: [],
@@ -34,6 +37,7 @@ let package = Package(
             name: "InputTextView",
             dependencies: [
                 "TGModernGrowingTextView",
+                "RichTextPasteCore",
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
@@ -55,6 +59,7 @@ let package = Package(
             name: "InputTextViewTests",
             dependencies: [
                 "InputTextView",
+                "RichTextPasteCore",
                 "TGModernGrowingTextView",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
@@ -66,3 +71,12 @@ let package = Package(
             ]),
     ]
 )
+#else
+let package = Package(
+    name: "InputTextView",
+    targets: [
+        .target(name: "RichTextPasteCore"),
+        .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
+    ]
+)
+#endif

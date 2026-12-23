@@ -1,4 +1,5 @@
-import Cocoa
+import Dispatch
+import Foundation
 import Metal
 import InputDataUI
 import LoomCore
@@ -74,7 +75,7 @@ final class LockdownConfirmationSession: LoomScreenLibrary {
         screen.state["hasWarning"] = .bool(warning != nil)
         screen.media = { element, _ in
             guard element.style.image == "lockdownConfirm:warning" else { return nil }
-            return warning.flatMap { LoomNativeSlots.slot("lottie.once", ("LockdownWarning", $0, NSSize(width: 104, height: 104), Platform.current.accessibility.reduceMotion)) }
+            return warning.flatMap { LoomNativeSlots.slot("lottie.once", ("LockdownWarning", $0, CGSize(width: 104, height: 104), Platform.current.accessibility.reduceMotion)) }
         }
         screen.layers = { [slider] in slider.layer(for: $0.style.image) }
     }
@@ -88,23 +89,27 @@ final class LockdownConfirmationSession: LoomScreenLibrary {
 final class ConfirmationSlider {
     private var displayOptionsObservation: PlatformObservation?
     var hostView: () -> LoomView? = { nil }
-    private let ashField = CAMetalLayer()
+    private lazy var particleSurface = LoomHostedMetalLayer(device: ConfirmationParticleRenderer.shared?.device, framebufferOnly: false, hasBackdrop: true) { [weak self] size in
+        self?.size = CGSize(width: size.width, height: max(0, size.height - ConfirmationParticles.overflow * 2))
+        self?.renderProgress(self?.displayedProgress ?? 0)
+    }
+    private lazy var ashSurface = LoomHostedMetalLayer(device: ConfirmationParticleRenderer.shared?.device, framebufferOnly: true) { [weak self] _ in
+        self?.renderProgress(self?.displayedProgress ?? 0)
+    }
+    private lazy var lockSurface = LoomHostedImageLayer { [weak self] _ in
+        self?.renderProgress(self?.displayedProgress ?? 0)
+    }
+    private let ticker = DisplayTicker()
     private var lastTrackTexture: MTLTexture?
-    private let lockIcon = CALayer()
     private let lockAnimation = ConfirmationLockAnimation()
-    private let fill = CALayer()
-    private let particleField = CAMetalLayer()
     private let simulation = ConfirmationParticles()
-    private let clock = ConfirmationParticleClock()
     private let particleQueue = ConfirmationParticles.particleQueue
     private var particleVisibility: CGFloat = 0
     private var particleDrawing = false
     private var particleGeneration = 0
-    private var particleLink: AnyObject?
-    private var particleTimer: Timer?
     private var particlesStopped = false
-    private var lastParticleTime: CFTimeInterval?
-    private var pendingParticleTime: CFTimeInterval = 0
+    private var lastParticleTime: TimeInterval?
+    private var pendingParticleTime: TimeInterval = 0
     private var interacting = false
     private var displayedProgress: CGFloat = 0
     private var progressAnimator: LoomTween?
@@ -113,23 +118,9 @@ final class ConfirmationSlider {
     private var captionScale: CGFloat = 0
 
     init() {
-        ashField.device = ConfirmationParticleRenderer.shared?.device
-        ashField.pixelFormat = .bgra8Unorm
-        ashField.isOpaque = false
-        ashField.framebufferOnly = true
-        fill.addSublayer(particleField)
-        particleField.device = ConfirmationParticleRenderer.shared?.device
-        particleField.pixelFormat = .bgra8Unorm
-        particleField.isOpaque = false
-        particleField.framebufferOnly = false
-        lockIcon.contentsGravity = .resizeAspect
         lockAnimation.updated = { [weak self] in
             guard let self else { return }
             self.renderProgress(self.displayedProgress)
-        }
-        let actions = Dictionary(uniqueKeysWithValues: ["position", "bounds", "frame", "contents", "contentsScale", "opacity", "hidden"].map { ($0, NSNull() as CAAction) })
-        for sliderLayer in [fill, lockIcon, particleField, ashField] {
-            sliderLayer.actions = actions
         }
         displayOptionsObservation = Platform.current.accessibility.observeDisplayOptions { [weak self] in self?.displayOptionsDidChange() }
     }
@@ -137,20 +128,18 @@ final class ConfirmationSlider {
     func layer(for name: String) -> LoomHostedLayer? {
         switch name {
         case "lockdownConfirm:particles":
-            return ConfirmationSliderLayer(fill) { [weak self] size in
-                self?.size = CGSize(width: size.width, height: max(0, size.height - ConfirmationParticles.overflow * 2))
-                self?.renderProgress(self?.displayedProgress ?? 0)
-            }
+            return particleSurface
         case "lockdownConfirm:ash":
-            return ConfirmationSliderLayer(ashField) { [weak self] _ in self?.renderProgress(self?.displayedProgress ?? 0) }
+            return ashSurface
         case "lockdownConfirm:lock":
-            return ConfirmationSliderLayer(lockIcon) { [weak self] _ in self?.renderProgress(self?.displayedProgress ?? 0) }
+            return lockSurface
         default:
             return nil
         }
     }
 
-    private var window: NSWindow? { hostView()?.window }
+    private var hasWindow: Bool { hostView()?.window != nil }
+    private var backingScale: CGFloat { hostView()?.window?.backingScaleFactor ?? 2 }
 
     private func displayOptionsDidChange() {
         if Platform.current.accessibility.reduceMotion, let animator = progressAnimator {
@@ -163,23 +152,17 @@ final class ConfirmationSlider {
     private var finishSlide: (() -> Void)?
 
     func stopParticles() {
-        let opacity = particleField.presentation()?.opacity ?? particleField.opacity
         particlesStopped = true
         ensureParticleLink()
-        if opacity > 0, !Platform.current.accessibility.reduceMotion {
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = opacity
-            fade.toValue = 0
-            fade.duration = 0.16
-            particleField.add(fade, forKey: "dismiss")
-            ashField.add(fade, forKey: "dismiss")
-        }
+        let reduced = Platform.current.accessibility.reduceMotion
+        particleSurface.fadeOut(duration: 0.16, key: "dismiss", reduceMotion: reduced)
+        ashSurface.fadeOut(duration: 0.16, key: "dismiss", reduceMotion: reduced)
     }
 
     private func resumeParticles() {
         particlesStopped = false
-        particleField.removeAnimation(forKey: "dismiss")
-        ashField.removeAnimation(forKey: "dismiss")
+        particleSurface.cancelFade(key: "dismiss")
+        ashSurface.cancelFade(key: "dismiss")
     }
 
     func setInteracting(_ active: Bool) {
@@ -195,45 +178,35 @@ final class ConfirmationSlider {
     }
 
     private func ensureParticleLink() {
-        guard window != nil, !particlesStopped, interacting || displayedProgress != 0 || particleVisibility != 0 else {
+        guard hasWindow, !particlesStopped, interacting || displayedProgress != 0 || particleVisibility != 0 else {
             particleGeneration += 1
-            if #available(macOS 14.0, *) { (particleLink as? CADisplayLink)?.invalidate() }
-            particleLink = nil
-            particleTimer?.invalidate()
-            particleTimer = nil
+            ticker.stop()
             lastParticleTime = nil
             pendingParticleTime = 0
             particleVisibility = 0
-            ashField.opacity = 0
-            particleField.opacity = 0
+            particleSurface.setOpacity(0)
+            ashSurface.setOpacity(0)
             setTracksDrawn(false)
             return
         }
-        guard particleLink == nil, particleTimer == nil else { return }
-        clock.tick = { [weak self] in self?.particleTick() }
-        if #available(macOS 14.0, *), let view = hostView() {
-            let link = view.displayLink(target: clock, selector: #selector(ConfirmationParticleClock.fire))
-            link.add(to: .main, forMode: .common)
-            particleLink = link
-        } else {
-            let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.particleTick() }
-            RunLoop.main.add(timer, forMode: .common)
-            particleTimer = timer
+        guard !ticker.isRunning, let view = hostView() else { return }
+        ticker.start(on: view) { [weak self] _ in
+            guard let self else { return false }
+            self.particleTick()
+            return self.ticker.isRunning
         }
     }
 
     private func particleTick() {
-        guard window != nil, !particlesStopped else { return }
-        let now = CACurrentMediaTime()
+        guard hasWindow, !particlesStopped else { return }
+        let now = Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000
         let elapsed = max(0, now - (lastParticleTime ?? now - 1 / 60))
         lastParticleTime = now
         let active = interacting || displayedProgress > 0
         let change = CGFloat(min(elapsed, 1 / 15)) / (active ? 0.16 : 1.6)
         particleVisibility = active ? min(1, particleVisibility + change) : max(0, particleVisibility - change)
-        withoutLayerActions {
-            ashField.opacity = 1
-            particleField.opacity = 1
-        }
+        particleSurface.setOpacity(1)
+        ashSurface.setOpacity(1)
         if !active, particleVisibility == 0 {
             ensureParticleLink()
             return
@@ -248,7 +221,7 @@ final class ConfirmationSlider {
     private func drawParticles(delta: Double) {
         particleDrawing = true
         let size = self.size
-        let scale = window?.backingScaleFactor ?? 2
+        let scale = backingScale
         let progress = displayedProgress
         let reduced = Platform.current.accessibility.reduceMotion
         let background = theme.colors.grayBackground
@@ -261,20 +234,19 @@ final class ConfirmationSlider {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.particleDrawing = false
-                guard self.particleGeneration == generation, self.window != nil, !self.particlesStopped, self.size == size, self.window?.backingScaleFactor == scale else { return }
-                withoutLayerActions {
-                    guard let renderer = ConfirmationParticleRenderer.shared, let drawable = self.particleField.nextDrawable(), let command = renderer.queue.makeCommandBuffer() else { return }
+                guard self.particleGeneration == generation, self.hasWindow, !self.particlesStopped, self.size == size, self.backingScale == scale else { return }
+                guard let renderer = ConfirmationParticleRenderer.shared, let command = renderer.queue.makeCommandBuffer() else { return }
+                if let texture = self.particleSurface.present(command: command, encode: { texture in
                     self.setTracksDrawn(true)
-                    renderer.encode(frame, size: size, scale: scale, background: background, texture: drawable.texture, command: command, drawsAsh: false)
-                    if let ashDrawable = self.ashField.nextDrawable() {
-                        let canvas = self.ashField.bounds.size
-                        let origin = self.fill.convert(CGPoint(x: 0, y: ConfirmationParticles.overflow + size.height), to: self.ashField)
-                        renderer.encode(frame, size: size, scale: scale, background: background, texture: ashDrawable.texture, command: command, canvasSize: canvas, trackOrigin: CGPoint(x: origin.x, y: canvas.height - origin.y), drawsTrack: false)
-                        command.present(ashDrawable)
+                    renderer.encode(frame, size: size, scale: scale, background: background, texture: texture, command: command, drawsAsh: false)
+                }) {
+                    _ = self.ashSurface.present(command: command) { texture in
+                        let canvas = self.ashSurface.boundsSize
+                        let origin = self.particleSurface.convert(CGPoint(x: 0, y: ConfirmationParticles.overflow + size.height), to: self.ashSurface)
+                        renderer.encode(frame, size: size, scale: scale, background: background, texture: texture, command: command, canvasSize: canvas, trackOrigin: CGPoint(x: origin.x, y: canvas.height - origin.y), drawsTrack: false)
                     }
-                    command.present(drawable)
                     command.commit()
-                    self.lastTrackTexture = drawable.texture
+                    self.lastTrackTexture = texture
                 }
             }
         }
@@ -305,13 +277,11 @@ final class ConfirmationSlider {
     func prepareDestructionSnapshot() {
         let image = lastTrackTexture.flatMap { ConfirmationParticleRenderer.shared?.snapshot($0) }
         stopParticles()
-        particleField.isHidden = true
-        ashField.isHidden = true
+        particleSurface.setHidden(true)
+        ashSurface.setHidden(true)
         if let image {
             setTracksDrawn(true)
-            fill.contents = image
-            fill.contentsGravity = .resize
-            fill.contentsScale = window?.backingScaleFactor ?? 2
+            particleSurface.setBackdropImage(image, scale: backingScale)
         }
     }
 
@@ -333,7 +303,7 @@ final class ConfirmationSlider {
             self.renderProgress(target, reports: true)
             completion()
         }
-        guard start != target, window != nil, !Platform.current.accessibility.reduceMotion else {
+        guard start != target, hasWindow, !Platform.current.accessibility.reduceMotion else {
             finish()
             return
         }
@@ -356,39 +326,20 @@ final class ConfirmationSlider {
 
     private func renderProgress(_ value: CGFloat, reports: Bool = false) {
         displayedProgress = min(max(value, 0), 1)
-        let scale = Int(window?.backingScaleFactor ?? 2)
-        withoutLayerActions {
-            lockIcon.contentsScale = CGFloat(scale)
-            lockIcon.contents = lockAnimation.image(progress: displayedProgress, scale: scale, reduced: Platform.current.accessibility.reduceMotion)
-            ashField.contentsScale = CGFloat(scale)
-            ashField.drawableSize = CGSize(width: ashField.bounds.width * ashField.contentsScale, height: ashField.bounds.height * ashField.contentsScale)
-            particleField.frame = fill.bounds
-            particleField.contentsScale = CGFloat(scale)
-            particleField.drawableSize = CGSize(width: particleField.bounds.width * particleField.contentsScale, height: particleField.bounds.height * particleField.contentsScale)
-            ensureParticleLink()
-        }
+        let scale = Int(backingScale)
+        let lockImage = lockAnimation.image(progress: displayedProgress, scale: scale, reduced: Platform.current.accessibility.reduceMotion)
+        let cgScale = CGFloat(scale)
+        lockSurface.setImage(lockImage, scale: cgScale)
+        ashSurface.updateDrawableSize(scale: cgScale)
+        particleSurface.updateDrawableSize(scale: cgScale)
+        ensureParticleLink()
         if reports { _ = hostView()?.handle("sliderShown", [.double(Double(displayedProgress))]) }
     }
 
     deinit {
-        if #available(macOS 14.0, *) { (particleLink as? CADisplayLink)?.invalidate() }
-        particleTimer?.invalidate()
+        ticker.stop()
         progressAnimator?.invalidate()
         displayOptionsObservation?.cancel()
-    }
-}
-
-private final class ConfirmationSliderLayer: LoomHostedLayer {
-    let layer: CALayer
-    private let resized: (CGSize) -> Void
-
-    init(_ layer: CALayer, resized: @escaping (CGSize) -> Void) {
-        self.layer = layer
-        self.resized = resized
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        resized(size)
     }
 }
 
@@ -417,13 +368,5 @@ private final class ConfirmationLockAnimation {
         let eased = reduced ? (progress >= 0.96 ? CGFloat(1) : 0) : pow(fraction, 0.45)
         let frame = Int((eased * 10).rounded())
         return images.indices.contains(frame) ? images[frame] : nil
-    }
-}
-
-private final class ConfirmationParticleClock: NSObject {
-    var tick: (() -> Void)?
-
-    @objc func fire() {
-        tick?()
     }
 }

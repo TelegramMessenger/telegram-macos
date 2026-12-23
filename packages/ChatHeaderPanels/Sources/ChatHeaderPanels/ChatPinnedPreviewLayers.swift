@@ -6,6 +6,7 @@ import InlineStickerLayer
 import InputView
 import LoomCore
 import LoomUI
+import PinnedPreviewReuse
 import Postbox
 import SwiftSignalKit
 import TelegramTheme
@@ -19,7 +20,7 @@ final class ChatPinnedGlyphLayer: LoomLayerProvider {
     private weak var view: PlatformHost?
     private let header: Bool
     private let glyphs = TelegramTextLayer()
-    private var stickers: [InlineStickerItemLayer.Key: InlineStickerItemLayer] = [:]
+    private var stickers = PinnedPreviewParts<InlineStickerItemLayer.Key, InlineStickerItemLayer>()
     private var visible = false
     private var revision: Double?
     private var measuredWidth: CGFloat?
@@ -34,7 +35,7 @@ final class ChatPinnedGlyphLayer: LoomLayerProvider {
 
     func attached(to view: LoomHost?) {
         self.view = view as? PlatformHost
-        for sticker in stickers.values { sticker.superview = view as? PlatformHost }
+        for sticker in stickers.current.values { sticker.superview = view as? PlatformHost }
         updatePlayback()
     }
 
@@ -57,7 +58,7 @@ final class ChatPinnedGlyphLayer: LoomLayerProvider {
             guard let item = embedded.value as? InlineStickerItem, case let .attribute(emoji) = item.source else { continue }
             let key = InlineStickerItemLayer.Key(id: emoji.fileId, index: index, color: color)
             let layer: InlineStickerItemLayer
-            if let current = stickers[key], current.frame.size == embedded.rect.size {
+            if let current = stickers.current[key], current.frame.size == embedded.rect.size {
                 layer = current
             } else {
                 layer = InlineStickerItemLayer(account: node.context.account, inlinePacksContext: node.context.inlinePacksContext,
@@ -68,11 +69,10 @@ final class ChatPinnedGlyphLayer: LoomLayerProvider {
             layer.frame = embedded.rect
             updated[key] = layer
         }
-        for (key, previous) in stickers where updated[key] !== previous {
+        for previous in stickers.replace(with: updated) {
             previous.isPlayable = false
             previous.removeFromSuperlayer()
         }
-        stickers = updated
         updatePlayback()
     }
 
@@ -83,7 +83,7 @@ final class ChatPinnedGlyphLayer: LoomLayerProvider {
 
     private func updatePlayback() {
         let playable = visible && view?.hostWindow?.isKeyWindow == true && item?.node.context.isLite(.emoji) == false
-        for sticker in stickers.values { sticker.isPlayable = playable }
+        for sticker in stickers.current.values { sticker.isPlayable = playable }
     }
 }
 
@@ -91,8 +91,7 @@ final class ChatPinnedReplyThumbnailLayer: LoomLayerProvider {
     private let image = LoomImageLoad()
     private let fetch = MetaDisposable()
     private weak var item: ReplyLayerBinding?
-    private weak var message: Message?
-    private var scale: CGFloat = 0
+    private var source = PinnedPreviewSource<Message>()
 
     var nativeContent: LoomHostLayer { image.layer }
 
@@ -108,9 +107,7 @@ final class ChatPinnedReplyThumbnailLayer: LoomLayerProvider {
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme _: LoomTheme) {
         guard let node = item?.node, let message = node.replyMessage,
-              self.message !== message || self.scale != scale else { return }
-        self.message = message
-        self.scale = scale
+              source.replace(with: message, scale: Double(scale)) else { return }
         guard let thumbnail = node.thumbnail(scale: scale) else {
             image.clear()
             fetch.set(nil)

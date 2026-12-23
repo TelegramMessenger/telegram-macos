@@ -1,6 +1,7 @@
 import MediaPlayerCore
 import TelegramMedia
-import AppKit
+import Foundation
+import LoomAppKit
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaPlayer
@@ -8,7 +9,7 @@ import RangeSet
 import LoomUI
 import HLSPlayback
 
-final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
+final class HLSVideoNativeContentView: View, UniversalVideoContentView {
     static func qualityFiles(file: FileMediaReference) -> (levels: [HLSLevel], files: [HLSNativeQualityFile])? {
         guard let qualitySet = HLSQualitySet(baseFile: file) else {
             return nil
@@ -225,6 +226,10 @@ final class HLSVideoNativeContentView: NSView, UniversalVideoContentView {
         if self.environment.isDiskStateKnown {
             self.controller.start()
         }
+    }
+
+    required init(frame frameRect: NSRect) {
+        fatalError("init(frame:) has not been implemented")
     }
 
     required convenience init?(coder: NSCoder) {

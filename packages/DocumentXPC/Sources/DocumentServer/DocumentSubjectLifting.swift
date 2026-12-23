@@ -1,7 +1,5 @@
 import Foundation
 import CoreImage
-import CoreVideo
-import IOSurface
 import Vision
 import DocumentXPC
 import DocumentNative

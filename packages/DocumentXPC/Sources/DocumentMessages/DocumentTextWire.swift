@@ -2,7 +2,7 @@ import Foundation
 import DocumentRecords
 
 public enum DocumentTextWire {
-    private static let magic = Data([68, 79, 67, 84, 69, 88, 84, 2])
+    private static let magic = Data([68, 79, 67, 84, 69, 88, 84, 3])
 
     public static func encode(_ value: DocumentAttributedText) -> Data? {
         guard value.isValid else { return nil }
@@ -43,6 +43,7 @@ public enum DocumentTextWire {
             if run.alignment != nil { flags |= 512 }
             if run.attachment != nil { flags |= 1024 }
             if run.attachment?.preview != nil { flags |= 2048 }
+            if run.monospaced { flags |= 4096 }
             writer.integer(flags)
             if let name = run.fontName { writer.string(name) }
             if let size = run.fontSize { writer.number(size) }
@@ -81,8 +82,8 @@ public enum DocumentTextWire {
                 let location = try reader.integer()
                 let length = try reader.integer()
                 let flags = try reader.integer()
-                guard flags <= 4095, flags & 2048 == 0 || flags & 1024 != 0 else { throw DocumentWireError.invalid }
-                var run = DocumentTextRun(location: location, length: length, bold: flags & 4 != 0, italic: flags & 8 != 0)
+                guard flags <= 8191, flags & 2048 == 0 || flags & 1024 != 0 else { throw DocumentWireError.invalid }
+                var run = DocumentTextRun(location: location, length: length, bold: flags & 4 != 0, italic: flags & 8 != 0, monospaced: flags & 4096 != 0)
                 if flags & 1 != 0 { run.fontName = try reader.string(limit: 256) }
                 if flags & 2 != 0 { run.fontSize = try reader.number() }
                 if flags & 16 != 0 { run.underline = try reader.integer() }

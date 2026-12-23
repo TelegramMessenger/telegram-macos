@@ -30,12 +30,12 @@ public struct DownloadName: Equatable {
     public init(_ name: String, fallback: String = "file", system: System = .current) {
         self.system = system
         var clean = Self.trimmed(String(String.UnicodeScalarView(name.unicodeScalars.map { Self.isUnsafe($0) ? "_" : $0 })))
-        if clean.hasPrefix(".") { clean = "_" + clean.drop { $0 == "." } }
+        if clean.unicodeScalars.first == "." { clean = "_" + String(clean.unicodeScalars.drop { $0 == "." }) }
         if clean.allSatisfy({ $0 == "_" }) { clean = fallback }
-        if system == .windows, Self.devices.contains(clean.prefix { $0 != "." }.trimmingCharacters(in: .whitespaces).uppercased()) { clean = "_" + clean }
+        if system == .windows, Self.isDevice(clean) { clean = "_" + clean }
         let dot = clean.lastIndex(of: ".").flatMap { index in
             let suffix = clean[index...].dropFirst()
-            return (1 ... 16).contains(suffix.count) && suffix.allSatisfy { $0.isLetter || $0.isNumber } ? index : nil
+            return (1 ... 16).contains(suffix.unicodeScalars.count) && suffix.allSatisfy { $0.isLetter || $0.isNumber } ? index : nil
         } ?? clean.endIndex
         (stem, ending) = (String(clean[..<dot]), String(clean[dot...]))
     }
@@ -48,9 +48,13 @@ public struct DownloadName: Equatable {
             if room < 0 { break }
             kept.append(character)
         }
+        if room < 0, ending.isEmpty { kept = kept.replacingOccurrences(of: ".", with: "_") }
         kept = Self.trimmed(kept)
+        if system == .windows, Self.isDevice(kept) { kept = "_" + kept }
         return (kept.isEmpty ? "_" : kept) + tail
     }
+
+    private static func isDevice(_ name: String) -> Bool { devices.contains(trimmed(String(name.prefix { $0 != "." })).uppercased()) }
 
     private static func isUnsafe(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.properties.generalCategory {

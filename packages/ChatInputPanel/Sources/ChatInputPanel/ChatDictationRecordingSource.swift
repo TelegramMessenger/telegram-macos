@@ -1,15 +1,13 @@
 import Foundation
-import AVFoundation
-import Accelerate
 import SwiftSignalKit
 import OpusBinding
 import TelegramMedia
 
-final class ChatDictationRecordingSource {
+final class ChatDictationRecordingSource: ChatDictationSource {
     private static let sampleRate: Double = 48000
     private static let readCapacity = 4800
 
-    let inputFormat: AVAudioFormat
+    let sampleRate: Double
     var onLevel: ((CGFloat) -> Void)?
     var onEnded: (() -> Void)?
 
@@ -18,7 +16,7 @@ final class ChatDictationRecordingSource {
     private let queue = Queue(name: "ChatDictationRecordingSource")
     private let disposable = MetaDisposable(), finishDisposable = MetaDisposable()
 
-    private var consume: ((AVAudioPCMBuffer) -> Void)?
+    private var consume: (([Float]) -> Void)?
     private var snapshotFed = false
     private var pending: [Data] = []
     private var decimator = ChatDictationPCMDecimator()
@@ -26,12 +24,10 @@ final class ChatDictationRecordingSource {
 
     init(audio: ChatVoiceTranscription.Audio) {
         self.audio = audio
-        let sampleRate: Double
         switch audio {
         case .recording: sampleRate = 16_000
         case .clip: sampleRate = Self.sampleRate
         }
-        self.inputFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false)!
     }
 
     deinit {
@@ -39,7 +35,7 @@ final class ChatDictationRecordingSource {
         finishDisposable.dispose()
     }
 
-    public func start(_ consume: @escaping (AVAudioPCMBuffer) -> Void) {
+    public func start(_ consume: @escaping ([Float]) -> Void) {
         let queue = self.queue
         switch audio {
         case let .recording(recorder):
@@ -133,70 +129,20 @@ final class ChatDictationRecordingSource {
     }
 
     private func emitLive(_ data: Data) {
-        guard let buffer = makeBuffer(ChatDictationRecordingSource.samples(of: data)[...]) else { return }
+        guard let buffer = makeBuffer(ChatDictationPCM.samples(of: data)[...]) else { return }
         consume?(buffer)
-        let level = ChatDictationRecordingSource.level(of: buffer)
+        let level = ChatDictationPCM.level(of: buffer)
         DispatchQueue.main.async { [weak self] in self?.onLevel?(level) }
     }
 
-    static func samples(of data: Data) -> [Int16] {
-        let bytes = [UInt8](data)
-        let count = bytes.count / MemoryLayout<Int16>.size
-        var samples = [Int16](repeating: 0, count: count)
-        for index in 0 ..< count { samples[index] = Int16(bitPattern: UInt16(bytes[2 * index]) | UInt16(bytes[2 * index + 1]) << 8) }
-        return samples
-    }
-
-    private func makeBuffer(_ samples: ArraySlice<Int16>) -> AVAudioPCMBuffer? {
-        let count = samples.count
-        let downsamples = inputFormat.sampleRate == 16_000
-        let capacity = downsamples ? (count + decimator.remaining) / 3 : count
-        if capacity == 0 {
-            if downsamples { decimator.append(samples) { _ in } }
-            return nil
-        }
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: AVAudioFrameCount(capacity)), let channel = buffer.floatChannelData?[0] else {
-            return nil
-        }
-        if downsamples {
-            var index = 0
-            decimator.append(samples) { value in
-                channel[index] = value
-                index += 1
-            }
+    private func makeBuffer(_ samples: ArraySlice<Int16>) -> [Float]? {
+        var buffer: [Float] = []
+        if sampleRate == Self.sampleRate {
+            buffer = samples.map { Float($0) / 32768 }
         } else {
-            var scale: Float = 1 / 32768
-            vDSP_vflt16(Array(samples), 1, channel, 1, vDSP_Length(count))
-            vDSP_vsmul(channel, 1, &scale, channel, 1, vDSP_Length(count))
+            buffer.reserveCapacity((samples.count + decimator.remaining) / 3)
+            decimator.append(samples) { buffer.append($0) }
         }
-        buffer.frameLength = AVAudioFrameCount(capacity)
-        return buffer
-    }
-
-    private static func level(of buffer: AVAudioPCMBuffer) -> CGFloat {
-        guard let channel = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
-        var rms: Float = 0
-        vDSP_rmsqv(channel, 1, &rms, vDSP_Length(buffer.frameLength))
-        guard rms > 0 else { return 0 }
-        let decibels = 20 * log10(rms)
-        let floor: Float = -50
-        return CGFloat(max(0, min(1, (decibels - floor) / -floor)))
-    }
-}
-
-struct ChatDictationPCMDecimator {
-    private var sum: Int32 = 0
-    private(set) var remaining: Int = 0
-
-    mutating func append<Samples: Sequence>(_ samples: Samples, emit: (Float) -> Void) where Samples.Element == Int16 {
-        for sample in samples {
-            sum += Int32(sample)
-            remaining += 1
-            if remaining == 3 {
-                emit(Float(sum) / (3 * 32768))
-                sum = 0
-                remaining = 0
-            }
-        }
+        return buffer.isEmpty ? nil : buffer
     }
 }

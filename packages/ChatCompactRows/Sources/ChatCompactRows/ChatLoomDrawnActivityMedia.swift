@@ -59,7 +59,7 @@ private final class ChatLoomDrawnActivitySpinner: LoomHostedArtwork {
             let spinner = self.spinner ?? make(id)
             let frame = CGRect(origin: .zero, size: size)
             if spinner.layer.frame != frame { spinner.layer.frame = frame }
-            spinner.update(size: size, scale: scale, color: item.presentation.colors.text.nsColor, space: colorSpace)
+            spinner.update(size: size, scale: scale, tint: item.presentation.colors.text.cgColor, space: colorSpace)
         } else if let spinner {
             self.spinner = nil
             finish(spinner, item: item, id: id)

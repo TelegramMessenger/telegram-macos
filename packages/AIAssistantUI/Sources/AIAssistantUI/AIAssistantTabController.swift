@@ -87,7 +87,7 @@ final class AIAssistantSidebarHost: LoomBoundLibrary {
         case "temporary": chats.tabPick = nil; chats.newTemporaryChat()
         case "openChat": if let cid { chats.tabPick = cid; chats.open(cid) }
         case "openAgent": if let a = payload as? LocalAgentCustomAgent { chats.openAgent(a); chats.tabPick = chats.store.current }
-        case "shortcuts": chats.shortcuts.openLibrary(contents: chats.current, from: (call.origin as? LoomView)?.interactionView(id: item.asString ?? "shortcuts"))
+        case "shortcuts": chats.shortcuts.openLibrary(contents: chats.current, from: .shortcutAnchor((call.origin as? LoomView)?.interactionView(id: item.asString ?? "shortcuts")))
         case "askName": showAssistantNameModal(context: context, title: item.text, text: value.text, window: window) { call.send("nameEntered", [.string($0)]) }
         case "addProject": call.send("projectAdded", [chats.addProject(item.text).map(Value.string) ?? .null, value])
         case "removeProject": chats.removeProject(item.text)

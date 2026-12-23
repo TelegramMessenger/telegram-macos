@@ -38,15 +38,26 @@ final class AvatarVideoFiles {
             return .fail(.generic)
         }
         let checked = Signal<Void, AvatarMediaPreparationError> { subscriber in
-            MediaDecodeClient.shared.metadata(path: files.videoPath) { result in
-                guard case let .success(metadata) = result, metadata.duration.isFinite, metadata.duration > 0, metadata.hasVideo else {
-                    subscriber.putError(.generic)
-                    return
+            let cancelled = Atomic(value: false)
+            var busy = MediaDecodeBackoff(initial: 0.01, maximum: 0.16)
+            func request() {
+                guard !cancelled.with({ $0 }) else { return }
+                MediaDecodeClient.shared.metadata(path: files.videoPath) { result in
+                    guard !cancelled.with({ $0 }) else { return }
+                    if case .failure(.busy) = result {
+                        queue.after(busy.next()) { request() }
+                        return
+                    }
+                    guard case let .success(metadata) = result, metadata.duration.isFinite, metadata.duration > 0, metadata.hasVideo else {
+                        subscriber.putError(.generic)
+                        return
+                    }
+                    subscriber.putNext(())
+                    subscriber.putCompletion()
                 }
-                subscriber.putNext(())
-                subscriber.putCompletion()
             }
-            return EmptyDisposable
+            request()
+            return ActionDisposable { _ = cancelled.swap(true) }
         }
         return checked |> deliverOn(queue) |> mapToSignal { _ in
             isolatedMediaThumbnail(path: files.videoPath, maximumSize: CGSize(width: 640, height: 640), identity: identity)

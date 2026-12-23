@@ -64,7 +64,7 @@ final class DocumentValidationTests: XCTestCase {
     }
 
     func testValidationCannotBeForgedInCodableInput() throws {
-        let json = Data(#"{"text":"🦆","runs":[{"location":0,"length":1,"bold":false,"italic":false}],"isValid":true}"#.utf8)
+        let json = Data(#"{"text":"🦆","runs":[{"location":0,"length":1,"bold":false,"italic":false,"monospaced":false}],"isValid":true}"#.utf8)
         let value = try JSONDecoder().decode(DocumentAttributedText.self, from: json)
         XCTAssertFalse(value.isValid)
         XCTAssertNil(value.makeAttributedString())

@@ -32,6 +32,33 @@ final class AIFloatingSwapRevealTests: XCTestCase {
         XCTAssertEqual(a.height, b.height, accuracy: 1e-6, file: file, line: line)
     }
 
+    func testACutSwapFinishesOnceAndLeavesNoRevealBehind() throws {
+        let document = try AIFloatingAssistant.swapSource.bundledDocument()
+        let timeline = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 1, height: 1), trust: .app)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 612), styleMask: .borderless, backing: .buffered, defer: true)
+        let host = try XCTUnwrap(window.contentView)
+        host.wantsLayer = true
+        let old = NSView(frame: host.bounds), incoming = NSView(frame: host.bounds)
+        [old, incoming].forEach { host.addSubview($0) }
+        let reveal: Value = ["x": 90, "y": 500, "width": 380, "height": 612, "forward": true]
+        var finished = 0
+        XCTAssertTrue(timeline.handle("run", [reveal]))
+        XCTAssertTrue(timeline.mirrorKeyframes(of: "ai.swap.back", onto: old, holdsLastFrame: true))
+        XCTAssertTrue(timeline.mirrorKeyframes(of: "ai.swap.front", onto: incoming, holdsLastFrame: true, completesWhenCut: true) { finished += 1 })
+        XCTAssertNotNil(incoming.layer?.mask)
+        CATransaction.flush()
+        [old, incoming].forEach { timeline.stopMirroringKeyframes(onto: $0) }
+        old.removeFromSuperview()
+        CATransaction.flush()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8))
+        XCTAssertEqual(finished, 1)
+        for view in [old, incoming] {
+            XCTAssertNil(view.layer?.mask)
+            XCTAssertTrue(view.layer?.animationKeys()?.isEmpty ?? true)
+        }
+        XCTAssertEqual(incoming.frame, host.bounds)
+    }
+
     func testTheRevealMasksAndFadesMatchTheFormerPathAndOpacityAnimations() throws {
         let document = try AIFloatingAssistant.swapSource.bundledDocument()
         let timeline = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 1, height: 1), trust: .app)

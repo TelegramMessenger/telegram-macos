@@ -4,6 +4,10 @@ meta acceptsFocus = false
 meta chrome = true
 
 state plan = nil
+state session = nil
+state avatar = ""
+state emblem = nil
+state flights = 0
 
 let inset = 24
 let standard = [380, 660]
@@ -43,7 +47,7 @@ on fit(stored, bounds, margin) {
             "height": fitted(size[1], minimum[1], max(0, bounds[3] - margin * 2))]
 }
 
-on grip(x, y, frame, slack, flipped) {
+func gripAt(x, y, frame, slack, flipped) {
     let left = x - frame[0]
     let right = frame[0] + frame[2] - x
     let low = y - frame[1]
@@ -51,16 +55,44 @@ on grip(x, y, frame, slack, flipped) {
     let inside = left >= -slack && right > -slack && low >= -slack && high > -slack
     let column = inside ? side(left, right, min(low, high)) : 0
     let row = inside ? side(low, high, min(left, right)) : 0
-    plan = ["x": column, "y": row, "name": gripName(column, flipped ? row : -row)]
+    return ["x": column, "y": row, "name": gripName(column, flipped ? row : -row)]
 }
 
-on resize(frame, grip, dx, dy, bounds, margin) {
+on grip(x, y, frame, slack, flipped) { plan = gripAt(x, y, frame, slack, flipped) }
+
+func stretched(frame, grip, dx, dy, bounds, margin) {
     let across = moved(frame[0], frame[2], grip.x, dx, bounds[0] + margin, bounds[2] - margin * 2, minimum[0])
     let down = moved(frame[1], frame[3], grip.y, dy, bounds[1] + margin, bounds[3] - margin * 2, minimum[1])
-    plan = ["frame": [across[0], down[0], across[1], down[1]]]
+    return [across[0], down[0], across[1], down[1]]
+}
+
+on grab(x, y, frame, slack, flipped) {
+    plan = gripAt(x, y, frame, slack, flipped)
+    session = plan.name == "" ? nil : ["x": x, "y": y, "frame": frame, "grip": plan]
+}
+
+on drag(x, y, bounds, margin) {
+    plan = session == nil ? nil : ["frame": stretched(session.frame, session.grip, x - session.x, y - session.y, bounds, margin)]
+}
+
+on interrupt() {
+    session = nil
+    plan = nil
+}
+
+on fly(track) {
+    flights += 1
+    emblem = track
 }
 
 ZStack(alignment: .center) {
     AssistantFloatingGlass()
     AssistantFloatingChat(source: "panel.chat")
+    ZStack(alignment: .center) {
+        if avatar != "" { Avatar(image: avatar, size: 40, shape: "circle") } else { SymbolIcon(name: "sparkles", ink: "text", size: 22, weight: "semibold") }
+    }.frame(width: 40, height: 40)
+        .opacity(0)
+        .keyframes(opacity: emblem == nil ? [] : emblem.opacity, scale: emblem == nil ? [] : emblem.scale, times: emblem == nil ? [] : emblem.times,
+                   duration: emblem == nil ? 0 : emblem.duration, since: emblem == nil ? nil : emblem.since, curve: "linear", restart: flights)
+        .aboveNatives().accessibility(role: "none").id("emblem")
 }.padding(inset).fillWidth().fillHeight()

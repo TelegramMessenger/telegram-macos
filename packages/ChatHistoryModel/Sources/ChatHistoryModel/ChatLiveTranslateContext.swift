@@ -1,7 +1,6 @@
 import OnDeviceSpeech
 import Foundation
 import FoundationUtils
-import NaturalLanguage
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -90,43 +89,21 @@ private func chatTranslationLanguageCode(_ code: String) -> String {
     }
 }
 
-@available(macOS 10.14, *)
-private let chatTranslationRecognizableLanguages: Set<String> = {
-    var languages: [NLLanguage] = [
-        .amharic, .arabic, .armenian, .bengali, .bulgarian, .burmese,
-        .catalan, .cherokee, .croatian, .czech, .danish, .dutch,
-        .english, .finnish, .french, .georgian, .german, .greek,
-        .gujarati, .hebrew, .hindi, .hungarian, .icelandic, .indonesian,
-        .italian, .japanese, .kannada, .khmer, .korean, .lao,
-        .malay, .malayalam, .marathi, .mongolian, .norwegian, .oriya,
-        .persian, .polish, .portuguese, .punjabi, .romanian, .russian,
-        .simplifiedChinese, .sinhalese, .slovak, .spanish, .swedish,
-        .tamil, .telugu, .thai, .tibetan, .traditionalChinese, .turkish,
-        .ukrainian, .urdu, .vietnamese
-    ]
-    if #available(macOS 13.0, *) { languages.append(.kazakh) }
-    return Set(languages.map { chatTranslationLanguageCode($0.rawValue) })
-}()
+private let chatTranslationRecognizableLanguages = Set(TextLanguageDetector.languages.map { chatTranslationLanguageCode($0.rawValue) })
 
 private func chatTranslationNeedsTranslation(_ texts: [String], toLang: String) -> Bool {
     let target = chatTranslationLanguageCode(toLang)
-    guard #available(macOS 10.14, *), chatTranslationRecognizableLanguages.contains(target) else { return false }
+    guard chatTranslationRecognizableLanguages.contains(target) else { return false }
     for text in texts {
-        var needsTranslation = false
-        text.enumerateSubstrings(in: text.startIndex ..< text.endIndex, options: .bySentences) { sentence, _, _, stop in
-            var remaining = (sentence ?? "")[...]
+        for sentence in TextLanguageDetector.sentences(in: text) {
+            var remaining = sentence[...]
             while !remaining.isEmpty {
                 let sample = String(remaining.prefix(256))
                 remaining = remaining.dropFirst(sample.count)
                 let language = TextLanguageDetector.hypotheses(for: sample, maximum: 1).first
-                if let language, language.value >= 0.9, chatTranslationLanguageCode(language.key.rawValue) != target {
-                    needsTranslation = true
-                    stop = true
-                    break
-                }
+                if let language, language.value >= 0.9, chatTranslationLanguageCode(language.key.rawValue) != target { return true }
             }
         }
-        if needsTranslation { return true }
     }
     return false
 }

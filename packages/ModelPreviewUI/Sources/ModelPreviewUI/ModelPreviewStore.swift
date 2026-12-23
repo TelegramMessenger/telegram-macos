@@ -1,5 +1,4 @@
 import SceneKit
-import Metal
 import ModelPreviewCore
 
 public final class ModelPreviewTask {

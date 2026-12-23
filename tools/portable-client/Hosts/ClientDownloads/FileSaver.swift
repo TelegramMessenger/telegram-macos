@@ -42,7 +42,9 @@ public final class FileSaver {
         panels().save(request, host: .floating) { [weak self] result in
             DispatchQueue.main.async {
                 switch result {
-                case let .chosen(target): self?.store(source, { try DownloadFolder.write($0, to: target) }) {}
+                case let .chosen(target):
+                    let replacing = FileManager.default.fileExists(atPath: target.path)
+                    self?.store(source, { try DownloadFolder.write($0, to: target, replacing: replacing) }) {}
                 case .cancelled: break
                 case .failed: self?.keep(source) { self?.notify(.stored($0)) }
                 }

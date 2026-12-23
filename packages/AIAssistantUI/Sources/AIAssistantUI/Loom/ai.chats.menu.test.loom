@@ -31,8 +31,8 @@ test "a pinned chat is checked and the open chat comes first above a separator" 
 }
 
 test "a pinned chat without a peer uses the bubble symbol" {
-    handle("menu", args: [["pinned": 7, "current": nil, "chats": [
-        ["id": 7, "title": "Notes", "avatar": nil, "busy": false, "unread": 0]
+    handle("menu", args: [["pinned": 7, "chats": [
+        ["id": 7, "title": "Notes", "busy": false, "unread": 0]
     ]]])
     expectCall("ui.menu", args: ["picked", [
         ["title": "Auto", "id": "auto", "image": "symbol:wand.and.stars:13:text", "checked": false],

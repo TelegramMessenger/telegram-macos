@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import Localization
 import LoomUI
@@ -16,7 +16,7 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
     private let snapshot = HTMLSnapshotLayer()
     private var viewport = CGSize.zero
     private var rendererIndex = 0
-    private weak var renderer: NSView?
+    private weak var renderer: LoomHost?
     private var rendererKey = ""
     private var measurementsObserver: Int?
     private var windowObservers: [NSObjectProtocol] = []
@@ -131,7 +131,7 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
         if guest != nil { reportSize() }
     }
 
-    private func observeWindow(_ window: NSWindow?) {
+    private func observeWindow(_ window: LoomHostWindow?) {
         clearWindowObservers()
         windowWatch.watch(nil)
         if let window {
@@ -144,9 +144,9 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
                 }
             ]
             if let clip = view.enclosingScrollView?.contentView {
-                windowObservers.append(notifications.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil, using: visibilityChanged))
+                windowObservers.append(notifications.addObserver(forName: LoomView.boundsDidChangeNotification, object: clip, queue: nil, using: visibilityChanged))
                 if let document = clip.documentView {
-                    windowObservers.append(notifications.addObserver(forName: NSView.frameDidChangeNotification, object: document, queue: nil, using: visibilityChanged))
+                    windowObservers.append(notifications.addObserver(forName: LoomView.frameDidChangeNotification, object: document, queue: nil, using: visibilityChanged))
                 }
             }
             attachWidgetSpace()

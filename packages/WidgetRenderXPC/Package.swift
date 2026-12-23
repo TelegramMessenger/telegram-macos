@@ -69,6 +69,7 @@ let package = Package(
         .testTarget(
             name: "WidgetRenderXPCTests",
             dependencies: [
+                "WidgetRenderCore",
                 "WidgetRenderNative",
                 "WidgetRenderXPC",
                 "WidgetRenderServer",

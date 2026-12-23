@@ -36,8 +36,9 @@ func pickerTints(mode, glass, dark, custom) {
 }
 
 func uniqueBy(items, key) {
-    let groups = groupBy(items, item => item[key])
-    return map(unique(map(items, item => item[key])), id => groups[str(id)][0])
+    let ids = unique(map(items, item => item[key]))
+    let groups = count(ids) == count(items) ? nil : groupBy(items, item => item[key])
+    return groups == nil ? items : map(ids, id => groups[str(id)][0])
 }
 
 func animatedBlock(id, items, facts) = mergeRecord([
@@ -54,7 +55,7 @@ func previewEntry(pack, remaining) {
     let items = preview && count(pack.items) == 0 && pack.first != nil ? [pack.first] : pack.items
     return packEntry(pack, items, preview ? max(count(items), min(remaining, pack.count ?? 0)) : count(items))
 }
-func loadedEntries(packs) = filter(map(packs, pack => packEntry(pack, pack.items, count(pack.items))), entry => count(entry.items) > 0)
+func loadedEntries(packs) = map(filter(packs, pack => count(pack.items) > 0), pack => packEntry(pack, pack.items, count(pack.items)))
 func installedEntries(installed, budget) = budget <= 0 ? loadedEntries(installed) : reduce(installed, ["entries": [], "remaining": budget], (acc, pack) =>
     previewStep(acc, previewEntry(pack, acc.remaining), acc.remaining > 0 && pack.hasCover == true)).entries
 func previewStep(acc, entry, preview) = count(entry.items) == 0 ? acc
