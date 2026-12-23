@@ -92,6 +92,7 @@ final class ClientSuggestions: LoomSuggestionTarget {
             }
         })
         screen.emitted = { [weak self] name, arguments in
+            print("DBG emitted", name, arguments, self?.isShown as Any)
             switch name {
             case "resized": self?.resize(arguments.last?.asDouble ?? 0)
             case "left": self?.clear()
