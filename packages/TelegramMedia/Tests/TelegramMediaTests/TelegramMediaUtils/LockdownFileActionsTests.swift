@@ -81,4 +81,12 @@ final class LockdownFileActionsTests: XCTestCase {
             XCTAssertEqual(lockdownFileRule(file(name: "attachment.txt", mimeType: "text/plain")), .allow)
         }
     }
+
+    func testNamelessRiskyFilesAreRecognizedByTheirType() {
+        let risky = ["image/svg+xml", "text/markdown", "text/x-python", "application/x-7z-compressed", "application/vnd.rar", "application/gzip",
+                     "application/vnd.android.package-archive", "application/java-archive", "application/x-apple-diskimage", "application/x-msdownload"]
+        XCTAssertEqual(risky.filter { !needsPreviewWarning(file(name: "", mimeType: $0)) }, [])
+        let ordinary = ["image/webp", "image/heic", "video/webm", "video/x-matroska", "audio/flac", "audio/mp4", "application/json", "application/epub+zip"]
+        XCTAssertEqual(ordinary.filter { needsPreviewWarning(file(name: "", mimeType: $0)) }, [])
+    }
 }
