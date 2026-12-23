@@ -26,8 +26,6 @@ final class ClientSuggestionsTests: XCTestCase {
     func testMembersComeByTheirLastMessageAndFillTheList() throws {
         let sample = try open("Design Review", "@")
         XCTAssertEqual(rows(sample).first?["title"], "Oskar Holm")
-        let s = sample.app.screens[ClientSuggestions.name]
-        for n in ["region", "field", "placing", "stage", "kind", "dismissed", "width"] { print("DBG", n, s?.value(n).text ?? "-") }
         XCTAssertEqual(height(sample), rows(sample).reduce(20) { $0 + ($1["height"]?.asDouble ?? 0) })
         sample.type("to")
         try sample.settle("one member") { self.rows(sample).count == 1 }

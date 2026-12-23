@@ -76,14 +76,13 @@ final class ClientSuggestions: LoomSuggestionTarget {
     private var place: PeerAndThreadId?
     private var rows: [String: Entry] = [:]
     private var area = CGSize.zero
-    private var height: CGFloat = 0
     private(set) var isShown = false
     private(set) var screen: Screen!
 
     init(_ app: ClientApp, account: Account, engine: TelegramEngine, media: ClientMedia, avatars: ClientAvatars, preferences: ClientPreferences, actions: Actions) throws {
         (self.app, self.account, self.engine, self.media, self.avatars, self.actions, suggests) = (app, account, engine, media, avatars, actions, preferences.suggestsEmoji)
         let backend = ClientSuggestionBackend(engine, preferences)
-        screen = try app.screen("chat.inputcontext", background: "clear", backend: { _ in backend }, libraries: { [weak self, weak app] libraries in
+        screen = try app.screen("chat.inputcontext", background: "#00000000", backend: { _ in backend }, libraries: { [weak self, weak app] libraries in
             self?.bindSuggestions(libraries)
             self?.bind(libraries)
             libraries.implementAsync("ui.menu") { arguments, call in
@@ -91,15 +90,6 @@ final class ClientSuggestions: LoomSuggestionTarget {
                 app?.choose(choices) { call.reply($0) }
             }
         })
-        screen.emitted = { [weak self] name, arguments in
-            print("DBG emitted", name, arguments, self?.isShown as Any)
-            switch name {
-            case "resized": self?.resize(arguments.last?.asDouble ?? 0)
-            case "left": self?.clear()
-            default: return false
-            }
-            return true
-        }
         screen.draw { [weak self] in self?.draw($0, $1, $2) ?? false }
     }
 
@@ -131,18 +121,13 @@ final class ClientSuggestions: LoomSuggestionTarget {
         searching.set((found |> deliverOnMainQueue).start(next: { [weak self] in self?.present($0) }))
     }
 
-    func close() {
-        searching.set(nil)
-        (query, place) = (.none, nil)
-        hide()
-    }
-
     func key(_ name: String) -> Bool {
         let names = ["up": "up", "down": "down", "left": "left", "right": "right", "enter": "return", "tab": "tab", "escape": "escape"]
         guard isShown, let key = names[name] else { return false }
         if name == "escape" {
             _ = screen.send("navKey", ["escape", .string(input.inputText)])
-            close()
+            searching.set(nil)
+            hide()
             return true
         }
         let isSelected = !screen.value("selected").text.isEmpty, kind = screen.value("kind").text
@@ -193,9 +178,9 @@ final class ClientSuggestions: LoomSuggestionTarget {
                 Shown(kind: kind, entries: list.commands.filter { $0.command.text.hasPrefix(wanted) }.map { .command($0.peer, $0.command) })
             }
         case let .stickers(emoji):
-            let columns = max(1, Int((area.width - Self.inset * 2) / Self.tile)), postbox = account.postbox
+            let columns = max(1, Int((area.width - Self.inset * 2) / Self.tile)), postbox = account.postbox, sample = app.sample
             return stickerSettings(postbox: postbox) |> take(1) |> mapToSignal { settings -> Signal<Shown, NoError> in
-                let scope: SearchStickersScope = settings.emojiStickerSuggestionMode == .none ? [] : settings.emojiStickerSuggestionMode == .all ? [.installed, .remote] : [.installed]
+                let scope: SearchStickersScope = settings.emojiStickerSuggestionMode == .none ? [] : settings.emojiStickerSuggestionMode == .all && !sample ? [.installed, .remote] : [.installed]
                 return engine.stickers.searchStickers(query: nil, emoticon: [emoji], scope: scope) |> map { found in
                     let files = found.items.map(\.file)
                     return Shown(kind: kind, entries: stride(from: 0, to: files.count, by: columns).map { .stickers(Array(files[$0 ..< min($0 + columns, files.count)]), columns) })
@@ -238,11 +223,19 @@ final class ClientSuggestions: LoomSuggestionTarget {
             values.append(value)
         })
         isShown = true
-        height = 0
-        arrange()
+        let limit = max(40, min(floor((app.window?.size.height ?? 640) / 2), area.height - Self.gap)), width = Double(area.width - Self.inset * 2)
+        func place(_ box: CGFloat) {
+            let box = Double(box + Self.shadow)
+            _ = screen.send("place", [[0, 0, .double(width), .double(box)], [0, .double(box + Double(Self.gap)), .double(width), 32], .double(Double(limit)), 0, true, .double(0.2), "easeOut"])
+        }
+        screen.show(["width": .double(width)])
+        place(limit)
         _ = screen.send("update", [.list(values), .string(shown.kind), -1, true, .string(input.inputText)])
+        let rows = screen.value("rows").asList?.reduce(0) { $0 + ($1.fields?["height"]?.asDouble ?? 0) } ?? 0
+        let height = min(CGFloat(rows), shown.kind == "emoji" ? min(limit, 120) : limit)
+        place(height)
         _ = screen.send("placed")
-        app.show([Self.name: .double(Double(max(1, height + Self.shadow)))])
+        app.show([Self.name: .double(Double(height + Self.shadow))])
     }
 
     private static func suggestion(_ entry: Entry, width: Double) -> LoomSuggestion {
@@ -262,29 +255,10 @@ final class ClientSuggestions: LoomSuggestionTarget {
 
     private static func name(_ file: TelegramMediaFile) -> String { "\(file.fileId.namespace)_\(file.fileId.id)" }
 
-    private func arrange() {
-        let most = max(40, min(floor((app.window?.size.height ?? 640) / 2), area.height - Self.gap)), width = Double(area.width - Self.inset * 2), box = Double((height > 0 ? height : most) + Self.shadow)
-        screen.show(["width": .double(width)])
-        _ = screen.send("place", [[0, 0, .double(width), .double(box)], [0, .double(box + Double(Self.gap)), .double(width), 32], .double(Double(most)), 0, true, .double(0.2), "easeOut"])
-    }
-
-    private func resize(_ height: Double) {
-        guard isShown, CGFloat(height) != self.height else { return }
-        self.height = CGFloat(height)
-        app.show([Self.name: .double(height + Double(Self.shadow))])
-        arrange()
-    }
-
     private func hide() {
         guard isShown else { return }
         isShown = false
-        clear()
-    }
-
-    private func clear() {
-        guard !isShown else { return }
         rows = [:]
-        height = 0
         records.reset()
         _ = screen.send("clear")
         app.show([Self.name: 0])
