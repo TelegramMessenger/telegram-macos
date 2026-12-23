@@ -1,3 +1,4 @@
+import ClientSession
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -6,9 +7,9 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientPages {
-    private static let known: Set<String> = ["settings.general", "settings.litemode", "settings.shortcuts", "settings.data_storage", "settings.appearance", "settings.skins", "settings.language", "stickers.installed", "settings.privacy", "settings.privacy.selective", "settings.privacy.exceptions", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
+    private static let known: Set<String> = ["settings.general", "settings.litemode", "settings.shortcuts", "settings.data_storage", "settings.appearance", "settings.skins", "settings.language", "stickers.installed", "settings.privacy", "settings.privacy.selective", "settings.privacy.exceptions", "settings.privacy.messages", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
                                              "settings.notificationsound", ClientFolderSettings.list]
-    private static let sheets = ["contacts.add": "Modal.Create", "sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
+    private static let sheets = ["contacts.add": "Modal.Create", "sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done", "settings.privacy.messages.price": "Modal.OK", "settings.logout": "LogoutOptions.LogOut", "settings.about": ""]
     private static let offered: [String: Set<String>] = [
         "settings.root": ["addAccount", "headerEdit", "headerLogout"],
         ClientFolderSettings.list: ["edit", "addChats", "delete"],
@@ -36,7 +37,7 @@ final class ClientPages {
     }
 
     private var stack: [Page] = []
-    private var modal: (screen: Screen, title: String, button: String?, size: CGSize, done: (Value) -> Void)?
+    private var modal: (screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, done: (Value) -> Void)?
     private var focus: [String] = []
 
     init(_ app: ClientApp, account: ClientAccount, labels: ClientLabels, avatars: ClientAvatars) {
@@ -116,9 +117,7 @@ final class ClientPages {
         case _ where id.hasPrefix("accountLogout:"):
             if let value = Int64(id.dropFirst("accountLogout:".count)) { app.session.logout(AccountRecordId(rawValue: value)) }
         case "headerLogout":
-            app.ask(ClientDialog(title: labels.text("Account.Confirm.Logout"), text: labels.text("Account.Confirm.LogoutText"), ok: labels.text("LogoutOptions.LogOut"), destructive: true)) { [weak self] in
-                if let self, $0 == "ok" { self.app.session.logout(self.account.account.id) }
-            }
+            show("settings.logout", [:])
         case "stories", "myAccount", "info", "info-photo":
             clear()
             profile(account.account.peerId)
@@ -314,6 +313,27 @@ final class ClientPages {
             })
             return { disposable.dispose() }
         }
+        libraries.implementSource("account.canAdd") { [weak self] _, _, emit in
+            guard let session = self?.app.session else {
+                emit(.bool(false))
+                return {}
+            }
+            let disposable = (session.accounts |> deliverOnMainQueue).start(next: { accounts in
+                let premium = accounts.contains { $0.user?.isPremium == true }
+                emit(.bool(accounts.count < ClientSession.normalAccountLimit + (premium ? 1 : 0)))
+            })
+            return { disposable.dispose() }
+        }
+        libraries.implementAsync("account.logoutWarning") { [weak self] _, call in
+            call.reply(self == nil ? .null : ["balance": .null])
+        }
+        libraries.implementAction("account.logout") { [weak self] _, _ in
+            guard let self else { return }
+            self.app.session.logout(self.account.account.id)
+        }
+        libraries.implementAction("account.add") { [weak self] _, _ in
+            self?.app.session.beginAddingAccount()
+        }
         libraries.implementAction("ui.done") { [weak self] arguments, _ in self?.finish(arguments.first ?? .null) }
         libraries.implementAction("ui.pickPeer") { [weak self] arguments, call in
             func values(_ index: Int) -> [String] { arguments.indices.contains(index) ? arguments[index].asList?.compactMap(\.asString) ?? [] : [] }
@@ -322,14 +342,28 @@ final class ClientPages {
                 call.send(text(arguments), [.string(id), ["title": .string(labels.person(peer))]])
             }
         }
-        libraries.implementAction("ui.modal") { [weak self] _, _ in self?.unavailable() }
+        libraries.implementAction("ui.modal") { [weak self] arguments, call in
+            let event = text(arguments, 2)
+            self?.show(text(arguments), state(arguments)) { value in
+                if !event.isEmpty { call.send(event, [value]) }
+            }
+        }
         libraries.implementAction("ui.copy") { arguments, _ in _ = Screen.copy(text(arguments)) }
         libraries.implementAction("app.presentModal") { [weak self] arguments, _ in self?.show(text(arguments), state(arguments)) }
         libraries.implementAction("app.closeModal") { [weak self] _, _ in self?.closeModal() }
-        libraries.implementAction("ui.closeModals") { [weak self] _, _ in self?.clear() }
+        libraries.implementAction("ui.closeModals") { [weak self] _, _ in
+            self?.closeModal()
+            self?.clear()
+        }
         libraries.implementAction("navigate.chat") { [weak self] arguments, _ in if let id = Int64(text(arguments)) { self?.chat(PeerId(id)) } }
         libraries.implementAction("navigate.back") { [weak self] _, _ in self?.back() }
         libraries.implementAction("navigate.peer") { [weak self] arguments, _ in if let id = Int64(text(arguments)) { self?.profile(PeerId(id)) } }
+        libraries.implementAction("navigate.storage") { [weak self] _, _ in self?.section(screen: "settings.data_storage") }
+        libraries.implementAction("navigate.faq") { [weak self] _, _ in self?.help("faq") }
+        libraries.implementAction("navigate.support") { [weak self] _, _ in self?.help("support") }
+        libraries.implementAction("navigate.passcode") { [weak self] _, _ in self?.unavailable() }
+        libraries.implementAction("navigate.changePhone") { [weak self] _, _ in self?.unavailable() }
+        libraries.implementAction("navigate.premium") { [weak self] _, _ in self?.unavailable() }
         libraries.implementSource("peers.get") { [weak self] arguments, _, emit in
             let ids = arguments.first?.asList?.compactMap { ($0.asString ?? $0.asInt.map(String.init)).flatMap(Int64.init) } ?? []
             let disposable = self?.account.people(ids.map { PeerId($0) }).start(next: { emit($0) })
@@ -347,13 +381,15 @@ final class ClientPages {
         }
     }
 
-    private func show(_ id: String, _ state: [String: Value]) {
+    func show(_ id: String, _ state: [String: Value], _ done: @escaping (Value) -> Void = { _ in }) {
         guard let button = Self.sheets[id] else { return unavailable() }
-        if let made = make(id, state) { show(made, button: button, focus: ["firstName"]) }
+        let size: CGSize = id == "settings.about" ? CGSize(width: 300, height: 240) : id == "settings.privacy.messages.price" ? CGSize(width: 360, height: 220) : CGSize(width: 440, height: 560)
+        let focus = id == "settings.privacy.messages.price" ? ["price"] : id == "contacts.add" ? ["firstName"] : []
+        if let made = make(id, state) { show(made, button: button.isEmpty ? nil : button, destructive: id == "settings.logout", focus: focus, size: size, done) }
     }
 
-    func show(_ made: Screen, title: String = "", button: String? = nil, focus: [String] = [], size: CGSize = CGSize(width: 440, height: 560), _ done: @escaping (Value) -> Void = { _ in }) {
-        (modal, self.focus) = ((made, title, button, size, done), focus)
+    func show(_ made: Screen, title: String = "", button: String? = nil, destructive: Bool = false, focus: [String] = [], size: CGSize = CGSize(width: 440, height: 560), _ done: @escaping (Value) -> Void = { _ in }) {
+        (modal, self.focus) = ((made, title, button, destructive, size, done), focus)
         made.settled = { [weak self, weak made] in
             guard let self, let made, self.modal?.screen === made else { return false }
             if self.focus.contains(where: { made.focus(on: $0) }) { self.focus = [] }
@@ -372,9 +408,9 @@ final class ClientPages {
     }
 
     private func showModal() {
-        guard let (made, title, key, size, _) = modal else { return }
+        guard let (made, title, key, destructive, size, _) = modal else { return }
         let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString
-        app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? false,
+        app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": .bool(destructive || button?["destructive"]?.isTruthy == true),
                             "loading": button?["loading"] ?? false, "width": .int(Int(size.width)), "height": .int(Int(size.height))]])
     }
 }

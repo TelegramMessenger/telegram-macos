@@ -105,6 +105,9 @@ final class ClientPrivacyRules {
     private let drafts = Promise<ClientRuleDraft?>(nil)
     private let picking = MetaDisposable()
     private(set) var draft: ClientRuleDraft? { didSet { drafts.set(.single(draft)) } }
+    private var feeDraft: (initial: [PeerId: SelectivePrivacyPeer], peers: [PeerId: SelectivePrivacyPeer])?
+
+    var feePeers: [PeerId: SelectivePrivacyPeer] { feeDraft?.peers ?? [:] }
 
     init(_ account: Account, labels: ClientLabels, avatars: ClientAvatars) { (self.account, self.labels, self.avatars) = (account, labels, avatars) }
 
@@ -122,27 +125,105 @@ final class ClientPrivacyRules {
 
     func open(_ kind: String, _ settings: AccountPrivacySettings) -> Bool {
         picking.set(nil)
+        feeDraft = nil
         draft = ClientRuleDraft(kind, settings)
         return draft != nil
     }
 
-    func exceptions(_ list: String, _ title: String, on pages: ClientPages) {
+    func openFeeExceptions(_ settings: AccountPrivacySettings) {
+        picking.set(nil)
+        draft = nil
+        let initial: [PeerId: SelectivePrivacyPeer]
+        if case let .enableContacts(peers, _, _, _) = settings.noPaidMessages {
+            initial = peers
+        } else {
+            initial = [:]
+        }
+        feeDraft = (initial, initial)
+    }
+
+    func commitFeeExceptions() -> SelectivePrivacySettings? {
+        guard let feeDraft else { return nil }
+        self.feeDraft = nil
+        guard feeDraft.peers != feeDraft.initial else { return nil }
+        return .enableContacts(enableFor: feeDraft.peers, disableFor: [:], enableForPremium: false, enableForBots: false)
+    }
+
+    func exceptions(_ list: String, _ title: String, on pages: ClientPages, sender: Screen? = nil) {
+        if draft == nil, feeDraft != nil, list == "enable" {
+            pages.push("settings.privacy.exceptions", ["data": peerItems(feePeers), "feeExceptions": true], title: title) { [weak self, weak pages, weak sender] value, screen in
+                guard let self, let pages else { return }
+                if let keys = value.asList?.compactMap(\.asString) {
+                    self.keepFeePeers(keys)
+                    self.notifyFees(sender)
+                } else if value == "add" {
+                    self.pickFeePeers(title, pages) { [weak self, weak screen, weak sender] in
+                        guard let self else { return }
+                        _ = screen?.send("picked", [self.peerItems(self.feePeers)])
+                        self.notifyFees(sender)
+                    }
+                }
+            }
+            return
+        }
         guard draft != nil else { return }
         pages.push("settings.privacy.exceptions", ["data": items(list)], title: title) { [weak self, weak pages] value, screen in
             guard let self, let pages else { return }
-            if let keys = value.asList?.compactMap(\.asString) { self.keep(list, keys) } else if value == "add" { self.pick(list, title, pages) { [weak screen] in screen?.send("picked", [self.items(list)]) } }
+            if let keys = value.asList?.compactMap(\.asString) { self.keep(list, keys) } else if value == "add" { self.pick(list, title, pages) { [weak screen] in _ = screen?.send("picked", [self.items(list)]) } }
         }
     }
 
-    private func entries(_ list: String) -> [SelectivePrivacyPeer] { draft?.peers(list).values.sorted { (labels.person($0.peer), $0.peer.id) < (labels.person($1.peer), $1.peer.id) } ?? [] }
+    private func sortedPeers(_ peers: [PeerId: SelectivePrivacyPeer]) -> [SelectivePrivacyPeer] {
+        peers.values.sorted { (labels.person($0.peer), $0.peer.id) < (labels.person($1.peer), $1.peer.id) }
+    }
+
+    private func entries(_ list: String) -> [SelectivePrivacyPeer] { draft.map { sortedPeers($0.peers(list)) } ?? [] }
+
+    private func peerItems(_ peers: [PeerId: SelectivePrivacyPeer], chosen: [Value] = []) -> Value {
+        let rows = sortedPeers(peers).map { entry -> Value in
+            ["id": .string(String(entry.peer.id.toInt64())), "avatar": .string(avatars.name(entry.peer)), "title": .string(labels.person(entry.peer)), "participantCount": entry.participantCount.map { .int(Int($0)) } ?? .null]
+        }
+        return ["ready": true, "items": .list(chosen + rows)]
+    }
 
     private func items(_ list: String) -> Value {
         guard let draft else { return ["ready": true, "items": []] }
         let category = draft.category(list) ?? "", chosen: [Value] = draft.isChosen(list) ? [["id": .string(category), "category": .string(category), "avatar": .string("client." + category)]] : []
-        let peers = entries(list).map { entry -> Value in
-            ["id": .string(String(entry.peer.id.toInt64())), "avatar": .string(avatars.name(entry.peer)), "title": .string(labels.person(entry.peer)), "participantCount": entry.participantCount.map { .int(Int($0)) } ?? .null]
+        return peerItems(draft.peers(list), chosen: chosen)
+    }
+
+    private func keepFeePeers(_ keys: [String]) {
+        guard var feeDraft else { return }
+        feeDraft.peers = feeDraft.peers.filter { keys.contains(String($0.key.toInt64())) }
+        self.feeDraft = feeDraft
+    }
+
+    private func notifyFees(_ sender: Screen?) {
+        guard let feeDraft else { return }
+        _ = sender?.send("exceptionsUpdated", [.list(feeDraft.peers.values.map { .int($0.userCount) }), .bool(feeDraft.peers != feeDraft.initial)])
+    }
+
+    private func mergePeers(_ old: [PeerId: SelectivePrivacyPeer], _ keys: [String], _ done: @escaping ([PeerId: SelectivePrivacyPeer]) -> Void) {
+        let postbox = account.postbox
+        let merged = postbox.transaction { transaction in
+            keys.compactMap(Int64.init).map { PeerId($0) }.reduce(into: [PeerId: SelectivePrivacyPeer]()) { result, id in
+                let count = (transaction.getPeerCachedData(peerId: id) as? CachedChannelData)?.participantsSummary.memberCount
+                result[id] = old[id] ?? transaction.getPeer(id).map { SelectivePrivacyPeer(peer: $0, participantCount: count) }
+            }
         }
-        return ["ready": true, "items": .list(chosen + peers)]
+        picking.set((merged |> deliverOnMainQueue).start(next: done))
+    }
+
+    private func pickFeePeers(_ title: String, _ pages: ClientPages, _ done: @escaping () -> Void) {
+        guard let feeDraft else { return }
+        let old = feeDraft.peers
+        let request = ClientPicker.Request(title: title, kinds: ["contacts", "bots", "groups"], isMultiple: true, selected: sortedPeers(old).map(\.peer))
+        pages.pick(request) { [weak self] keys, _ in
+            self?.mergePeers(old, keys) { peers in
+                self?.feeDraft?.peers = peers
+                done()
+            }
+        }
     }
 
     private func keep(_ list: String, _ keys: [String]) {
@@ -152,20 +233,14 @@ final class ClientPrivacyRules {
 
     private func pick(_ list: String, _ title: String, _ pages: ClientPages, _ done: @escaping () -> Void) {
         guard let draft else { return }
-        let old = draft.peers(list), postbox = account.postbox, category = draft.category(list)
+        let old = draft.peers(list), category = draft.category(list)
         let choices = category.map { [ClientPicker.Choice(id: $0, title: labels.text($0 == "miniApps" ? "ChatList.Filter.MiniApps" : "ChatList.Filter.PremiumUsers"), avatar: "client." + $0)] } ?? []
         let request = ClientPicker.Request(title: title, kinds: ["contacts", "bots", "groups"], isMultiple: true, choices: choices, chosen: draft.isChosen(list) ? Set(choices.map(\.id)) : [], selected: entries(list).map(\.peer))
         pages.pick(request) { [weak self] keys, _ in
-            let merged = postbox.transaction { transaction in
-                keys.compactMap(Int64.init).map { PeerId($0) }.reduce(into: [PeerId: SelectivePrivacyPeer]()) { result, id in
-                    let count = (transaction.getPeerCachedData(peerId: id) as? CachedChannelData)?.participantsSummary.memberCount
-                    result[id] = old[id] ?? transaction.getPeer(id).map { SelectivePrivacyPeer(peer: $0, participantCount: count) }
-                }
-            }
-            self?.picking.set((merged |> deliverOnMainQueue).start(next: { peers in
+            self?.mergePeers(old, keys) { peers in
                 self?.draft?.set(list, peers, chosen: category.map(keys.contains) ?? false)
                 done()
-            }))
+            }
         }
     }
 }

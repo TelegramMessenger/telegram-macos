@@ -105,7 +105,7 @@ final class ClientAccount: LoomAppDataBackend {
             return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.GlobalAutoremoveTimeout()) |> map { ["seconds": .int(Int($0 ?? 0))] }
         case .blockedPeers: return blockedPeers()
         case .notificationPreferences: return notifications()
-        case let .config(key): return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?[key] as? Bool).map { .bool($0) } ?? .null }
+        case let .config(key): return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { Self.configValue($0.data?[key]) }
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
         default: return settings.read(fields) ?? contacts.read(fields) ?? categories.read(fields)
         }
@@ -154,6 +154,40 @@ final class ClientAccount: LoomAppDataBackend {
         }
     }
 
+    static func configValue(_ value: Any?, depth: Int = 0) -> Value {
+        guard depth < 8, let value else { return .null }
+        if type(of: value) == Bool.self, let flag = value as? Bool { return .bool(flag) }
+        if let number = value as? NSNumber {
+            if [66, 99].contains(number.objCType.pointee) { return .bool(number.boolValue) }
+            let double = number.doubleValue
+            if double.isFinite, double.rounded() == double, abs(double) < 9.0e15 { return .int(Int(double)) }
+            return double.isFinite ? .double(double) : .null
+        }
+        switch value {
+        case let number as Int: return .int(number)
+        case let number as Int32: return .int(Int(number))
+        case let number as Int64: return .int(Int(clamping: number))
+        case let number as Double:
+            if number.isFinite, number.rounded() == number, abs(number) < 9.0e15 { return .int(Int(number)) }
+            return number.isFinite ? .double(number) : .null
+        case let text as String: return .string(String(text.prefix(4096)))
+        case let list as [Any]: return .list(list.prefix(256).map { configValue($0, depth: depth + 1) })
+        case let record as [String: Any]:
+            var fields: [String: Value] = [:]
+            for (key, item) in record.prefix(256) { fields[key] = configValue(item, depth: depth + 1) }
+            return .record(LoomRecord(fields))
+        default: return .null
+        }
+    }
+
+    static func messageSelection(_ privacy: GlobalPrivacySettings.NonContactChatsPrivacy) -> Value {
+        switch privacy {
+        case .everybody: return ["mode": "everyone", "price": 0, "nanos": 0]
+        case .requirePremium: return ["mode": "contacts", "price": 0, "nanos": 0]
+        case let .paidMessages(amount): return ["mode": "paid", "price": .int(Int(amount.value)), "nanos": .int(Int(amount.nanos))]
+        }
+    }
+
     private static func users(_ peers: [PeerId: SelectivePrivacyPeer]) -> Value { .list(peers.values.map { .int($0.userCount) }) }
 
     private static func record(_ privacy: AccountPrivacySettings) -> Value {
@@ -162,11 +196,7 @@ final class ClientAccount: LoomAppDataBackend {
             let parts = ClientRule(privacy[keyPath: rule.path])
             fields[name] = ["mode": .string(parts.mode), "allowed": users(parts.allowed), "denied": users(parts.denied), "premium": .bool(parts.premium)]
         }
-        switch privacy.globalSettings.nonContactChatsPrivacy {
-        case .everybody: fields["messages"] = ["mode": "everyone", "price": 0]
-        case .requirePremium: fields["messages"] = ["mode": "contacts", "price": 0]
-        case let .paidMessages(amount): fields["messages"] = ["mode": "paid", "price": .int(Int(amount.value))]
-        }
+        fields["messages"] = messageSelection(privacy.globalSettings.nonContactChatsPrivacy)
         return .record(LoomRecord(fields))
     }
 
@@ -220,7 +250,8 @@ final class ClientAccount: LoomAppDataBackend {
         case .reloadSessions: sessions.loadMore()
         case .loadBlockedPeers: blocked.loadMore()
         case let .savePrivacyRule(selection): save(selection)
-        case let .privacyExceptions(list, title): if let pages { rules.exceptions(list, title, on: pages) }
+        case let .setMessagePrivacy(selection): commitMessagePrivacy(selection)
+        case let .privacyExceptions(list, title): if let pages { rules.exceptions(list, title, on: pages, sender: call.origin as? Screen) }
         case let .setAccountTimeout(seconds):
             change { $0.accountRemovalTimeout = Int32(clamping: seconds) }
             run(engine.privacy.updateAccountRemovalTimeout(timeout: Int32(clamping: seconds)))
@@ -306,16 +337,23 @@ final class ClientAccount: LoomAppDataBackend {
                 let _ = self?.engine.privacy.updateGlobalMessageRemovalTimeout(timeout: seconds == 0 ? nil : seconds).start()
             }
         case "messages":
-            let current = settings.globalSettings.nonContactChatsPrivacy
-            let choices: [(GlobalPrivacySettings.NonContactChatsPrivacy, String)] = [(.everybody, "PrivacySettings.Messages.All"), (.requirePremium, "PrivacySettings.Messages.MyContacts")]
-            pages?.choose(choices.enumerated().map { ["id": .int($0.offset), "title": .string(labels.text($0.element.1)), "checked": .bool($0.element.0 == current)] }) { [weak self] pick in
-                let choice = choices[pick.asInt == 1 ? 1 : 0].0
-                self?.change { $0.globalSettings.nonContactChatsPrivacy = choice }
-                let _ = self?.engine.privacy.updateNonContactChatsPrivacy(value: choice).start()
-            }
+            rules.openFeeExceptions(settings)
+            pages?.open("settings.privacy.messages", ["initial": ["selection": Self.messageSelection(settings.globalSettings.nonContactChatsPrivacy), "exceptionCounts": Self.users(rules.feePeers)]])
         default:
             guard rules.open(kind, settings) else { return Log.note("no page: \(kind)") }
             pages?.open("settings.privacy.selective")
+        }
+    }
+
+    private func commitMessagePrivacy(_ inputSelection: LoomRecord?) {
+        if let rule = inputSelection, let mode = rule["mode"]?.asString, let price = rule["price"].flatMap(LoomAppData.integer), let nanos = rule["nanos"].flatMap(LoomAppData.integer) {
+            let selection: GlobalPrivacySettings.NonContactChatsPrivacy = mode == "paid" ? .paidMessages(StarsAmount(value: Int64(price), nanos: Int32(nanos))) : mode == "contacts" ? .requirePremium : .everybody
+            change { $0.globalSettings.nonContactChatsPrivacy = selection }
+            let _ = engine.privacy.updateNonContactChatsPrivacy(value: selection).start()
+        }
+        if let exceptions = rules.commitFeeExceptions() {
+            change { $0.noPaidMessages = exceptions }
+            let _ = engine.privacy.updateSelectiveAccountPrivacySettings(type: .noPaidMessages, settings: exceptions).start()
         }
     }
 
