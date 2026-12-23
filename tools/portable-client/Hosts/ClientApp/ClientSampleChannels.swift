@@ -12,7 +12,7 @@ enum ClientSampleChannels {
 
     static let club = channel(9, "Kite Club", info: .group(TelegramChannelGroupInfo(flags: [])), flags: [], rights: [.canChangeInfo, .canDeleteMessages, .canBanUsers, .canInviteUsers, .canPinMessages, .canAddAdmins])
     static let diary = channel(10, "Cloud Diary", username: "cloud_diary_sample", info: .broadcast(TelegramChannelBroadcastInfo(flags: [])), flags: [.isCreator], rights: .internal_broadcastSpecific)
-    static let flyers = (1 ... 150).map { ClientSample.user(Int64(1000 + $0), "Kite Flyer \($0)", online: $0 % 9 == 4).peer }
+    static let flyers = (1 ... 150).map { (index: Int) in ClientSample.user(Int64(1000 + index), "Kite Flyer \(index)", online: index % 9 == 4).peer }
 
     static func rosters(_ own: PeerId) -> [PeerId: [ChannelParticipant]] {
         func member(_ index: Int, by promoter: PeerId? = nil, rank: String? = nil) -> ChannelParticipant {
@@ -107,8 +107,8 @@ enum ClientSampleChannels {
             CachedUserData().withUpdatedAbout("Made up for screenshots and tests").withUpdatedBirthday(TelegramBirthday(day: 2, month: 3, year: nil))
         }
         let names = ["frame-plan", "wind-table", "field-map", "string-order"], types = ["pdf", "zip", "csv", "docx"]
-        var posts: [(minutes: Int, author: PeerId, item: Item)] = (0 ..< 150).map { (20_000 + $0 * 4000, flyers[$0 % 12].id, $0 % 7 == 3 ? .video : .photo($0 % 3 == 1 ? 1 : 0)) }
-        posts += (0 ..< 70).map { (21_000 + $0 * 9000, flyers[$0 % 5].id, .file("\(names[$0 % 4])-\(70 - $0).\(types[$0 % 4])", Int64(18_000 + $0 * 730_000))) }
+        var posts: [(minutes: Int, author: PeerId, item: Item)] = (0 ..< 150).map { (index: Int) -> (minutes: Int, author: PeerId, item: Item) in (20_000 + index * 4000, flyers[index % 12].id, index % 7 == 3 ? .video : .photo(index % 3 == 1 ? 1 : 0)) }
+        posts += (0 ..< 70).map { (index: Int) -> (minutes: Int, author: PeerId, item: Item) in (21_000 + index * 9000, flyers[index % 5].id, .file("\(names[index % 4])-\(70 - index).\(types[index % 4])", Int64(18_000 + index * 730_000))) }
         posts += [(20_500, flyers[2].id, .link("https://example.org/knots", "Three knots that hold", "How to tie the bridle so it does not slip when the wind picks up.")), (26_000, flyers[3].id, .link("https://example.org/field", "", "The field is open again:")),
                   (60_000, flyers[0].id, .link("https://example.com/tails", "Longer tails, calmer kites", "Measured on the same day with the same frame.")), (22_000, flyers[4].id, .track("Morning Tone", "Alex Sample", 184)),
                   (90_000, flyers[1].id, .track("Field Recording", "Kite Flyer 2", 65)), (23_000, flyers[5].id, .voice(7)), (25_000, flyers[6].id, .voice(21)), (15_000, flyers[0].id, .text("Saturday, ten o'clock, bring gloves"))]
