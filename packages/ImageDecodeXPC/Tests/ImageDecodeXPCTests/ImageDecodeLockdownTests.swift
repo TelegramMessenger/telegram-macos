@@ -1,5 +1,4 @@
 import XCTest
-import AppKit
 import ImageIO
 import IOSurface
 @testable import ImageDecodeXPC
