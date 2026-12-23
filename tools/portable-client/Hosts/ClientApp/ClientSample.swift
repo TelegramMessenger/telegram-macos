@@ -21,13 +21,13 @@ enum ClientSample {
     ]
 
     private static let attachments: [(talk: Int, author: Int, minutes: Int32, file: String, width: Int32, height: Int32, text: String)] = [
-        (0, -1, 10, "photo.png", 1920, 1200, "The same build on Linux"), (0, 0, 8, "photo.jpg", 512, 512, ""), (0, 0, 6, "sticker.webp", 64, 48, ""), (0, 0, 5, "sticker.tgs", 512, 512, ""), (0, -1, 4, "video.mp4", 320, 180, "And a video"),
+        (0, -1, 10, "photo.png", 1920, 1200, "The same build on Linux"), (0, 0, 8, "photo.jpg", 512, 512, ""), (0, 0, 6, "sticker.webp", 64, 48, ""), (0, 0, 5, "sticker.tgs", 512, 512, ""), (0, 0, 5, "sticker.webm", 101, 75, ""), (0, -1, 4, "video.mp4", 320, 180, "And a video"),
         (1, 1, 70, "blurred.png", 1920, 1200, "Still loading"), (1, 1, 60, "animation.mp4", 320, 180, ""), (1, -1, 50, "animation.gif", 64, 48, "An old one"),
         (2, 2, 2800, "voice.ogg", 0, 0, ""), (2, -1, 2790, "voice.ogg", 0, 0, ""), (2, 2, 2700, "music.mp3", 0, 0, ""), (2, 2, 2600, "round.mp4", 320, 320, ""), (2, -1, 2500, "video.mp4", 320, 180, ""),
         (3, 3, 4000, "notes.txt", 0, 0, ""), (3, 3, 3900, "panorama, the lake path from the north side.png", 0, 0, "The full size picture"), (3, 3, 3800, "survey.zip", 0, 0, ""), (3, -1, 3700, "notes.txt", 0, 0, ""),
     ]
     private static let portrait: Int64 = 8900, thumbsUp: Int64 = 8901, emoji: Int64 = 8902
-    private static let extras: [(id: Int64, file: String)] = [(portrait, "photo.jpg"), (thumbsUp, "thumbsup.tgs"), (emoji, "diamond.tgs"), (emoji + 1, "sticker.tgs")]
+    private static let extras: [(id: Int64, file: String)] = [(portrait, "photo.jpg"), (thumbsUp, "thumbsup.tgs"), (emoji, "diamond.tgs"), (emoji + 1, "sticker.tgs"), (emoji + 2, "emoji.webm")]
     private static let tiny = Data(base64Encoded: "ARkozrexmuIy8ezbnHLYp76dPGpZtmB1w2a0NGkRbRgzAfOTz+FWbplaJynIwOcUCuc+YwO5ppVfXNTytkMCoH0FDEzqFCRxbfwzTYFY47Zop7xbFzvRvYGikMu6fqKWkJRo2Yk5yDU0mrQS7g0DYIx1FZFFAF/7TZEcwzf99Cq00waQmIFU7A8moaKAFJJopKKAPw==")
 
     private static func file(_ id: Int64, _ type: String, space: Int32 = Namespaces.Media.LocalFile, resource: Int64? = nil, preview: TelegramMediaImageRepresentation? = nil, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
@@ -76,7 +76,7 @@ enum ClientSample {
         case "video": return file(id, "video/mp4", preview: image(id + 100, size), [video()])
         case "round": return file(id, "video/mp4", [video(.instantRoundVideo)])
         case "animation": return file(id, kind[1] == "gif" ? "image/gif" : "video/mp4", kind[1] == "gif" ? [.Animated, .ImageSize(size: size)] : [.Animated, video()])
-        case "sticker": return file(id, kind[1] == "tgs" ? "application/x-tgsticker" : "image/webp", [.FileName(fileName: item.file), .Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: size)])
+        case "sticker": return file(id, ["tgs": "application/x-tgsticker", "webm": "video/webm"][kind[1]] ?? "image/webp", [.FileName(fileName: item.file), .Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: size)])
         case "voice": return file(id, "audio/ogg", [.Audio(isVoice: true, duration: 2, title: nil, performer: nil, waveform: Data((0 ..< 63).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ $0 &* $0) }))])
         case "music": return file(id, "audio/mpeg", [.FileName(fileName: item.file), .Audio(isVoice: false, duration: 1, title: "Morning Tone", performer: "Alex Sample", waveform: nil)])
         case "notes": return document(id, item.file, "text/plain")
@@ -88,10 +88,12 @@ enum ClientSample {
     }
 
     private static func animate(_ transaction: Transaction) {
-        func sticker(_ id: Int64, _ space: Int32, _ attribute: TelegramMediaFileAttribute) -> TelegramMediaFile {
-            file(id, "application/x-tgsticker", space: space, [.FileName(fileName: "sticker.tgs"), attribute, .ImageSize(size: PixelDimensions(width: 512, height: 512))])
+        func sticker(_ id: Int64, _ space: Int32, _ attribute: TelegramMediaFileAttribute, type: String = "application/x-tgsticker") -> TelegramMediaFile {
+            file(id, type, space: space, [.FileName(fileName: "sticker.tgs"), attribute, .ImageSize(size: PixelDimensions(width: 512, height: 512))])
         }
-        for id in [emoji, emoji + 1] { transaction.storeMediaIfNotPresent(media: sticker(id, Namespaces.Media.CloudFile, .CustomEmoji(isPremium: false, isSingleColor: false, alt: "💎", packReference: nil))) }
+        for (id, type) in [(emoji, "application/x-tgsticker"), (emoji + 1, "application/x-tgsticker"), (emoji + 2, "video/webm")] {
+            transaction.storeMediaIfNotPresent(media: sticker(id, Namespaces.Media.CloudFile, .CustomEmoji(isPremium: false, isSingleColor: false, alt: "💎", packReference: nil), type: type))
+        }
         let pack = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudAnimatedEmoji, id: 0)
         let info = StickerPackCollectionInfo(id: pack, flags: [], accessHash: 0, title: "Emoji", shortName: "emoji", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 1, count: 1)
         let item = StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: thumbsUp), file: sticker(thumbsUp, Namespaces.Media.CloudFile, .Sticker(displayText: "👍", packReference: nil, maskData: nil)), indexKeys: [MemoryBuffer(data: Data("👍".utf8))])
@@ -210,7 +212,7 @@ enum ClientSample {
             message(203, 3, 290, "Rounded corners are final now\nDoes that include the sheets?", [("Rounded corners are final now", .BlockQuote(isCollapsed: false))], reply: 202),
             message(204, -1, 285, "They do. Same line of code:\nlet radius = 14", [("let radius = 14", .Pre(language: "swift"))], reply: 203, edited: true),
             message(205, 2, 200, "New layouts are out for every size", forward: news),
-            message(207, 1, 198, "Diamonds 💎 and a duck 🦆 move inside the text", [("💎", .CustomEmoji(stickerPack: nil, fileId: emoji)), ("🦆", .CustomEmoji(stickerPack: nil, fileId: emoji + 1))]),
+            message(207, 1, 198, "Diamonds 💎, a duck 🦆 and a video 🎬 move inside the text", [("💎", .CustomEmoji(stickerPack: nil, fileId: emoji)), ("🦆", .CustomEmoji(stickerPack: nil, fileId: emoji + 1)), ("🎬", .CustomEmoji(stickerPack: nil, fileId: emoji + 2))]),
             message(206, 2, 199, "", reply: 205, action: .pinnedMessageUpdated),
         ]
         return older + recent

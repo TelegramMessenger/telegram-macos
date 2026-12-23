@@ -251,6 +251,7 @@ def main():
         run(*STRIP, output / program)
     shutil.copytree(TREE / "app", output / "app")
     shutil.copy2(TREE / "host/gpui/fonts/license.txt", output / "IBM-Plex-license.txt")
+    shutil.copy2(TREE / "libvpx/LICENSE", output / "libvpx-license.txt")
     for pattern in ("*.bundle", "*.resources"):
         for bundle in products.glob(pattern):
             shutil.copytree(bundle, output / bundle.name)

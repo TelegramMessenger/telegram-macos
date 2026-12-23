@@ -140,7 +140,7 @@ final class ClientMedia {
         item.still = isPicture ? source(file.resource, .sticker) : preview.map { source($0.resource, .image) }
         item.bytes = file.size ?? 0
         item.original = source(file.resource, isSticker ? .sticker : item.isAudio ? .audio : kind == .file ? .file : .video)
-        if kind != .file, !isSticker || isTGS { item.motion = item.original }
+        if kind != .file, !isPicture || isTGS { item.motion = item.original }
         item.fileName = file.fileName ?? Self.unnamed(item.isAudio ? "audio" : kind == .file ? "file" : "video", file.mimeType, message)
         for attribute in file.attributes {
             switch attribute {
