@@ -6,6 +6,7 @@ import libwebp
 import zlib
 import BoundedMemory
 import PlatformRasterMac
+import ImageDecodeCore
 import ImageDecodeNative
 import ImageDecodeTransportNative
 @testable import ImageDecodeXPC
@@ -14,6 +15,29 @@ import ImageDecodeTransportNative
 final class ImageDecodeTests: ImageDecodeLiveTestCase {
     private func encoded(_ type: String = "public.png", side: Int = 160) throws -> Data {
         try makeEncodedImage(type, width: side, overlay: true)
+    }
+
+    func testOutputTicketCoversTheAllocatedSurface() throws {
+        guard SurfaceBytes.bgraAllocationAlignment != nil else { throw XCTSkip("No BGRA surfaces available") }
+        let options = try XCTUnwrap(DecodeOptions(ImageDecodeOptions()))
+        for (width, height) in [(1, 1), (93, 57), (128, 128)] {
+            let image = try XCTUnwrap(MacRaster.image(width: width, height: height, space: ImageDecodeLimits.colorSpace) { _ in })
+            let metadata = ImageDecodeReply(width: width, height: height)
+            let first = try XCTUnwrap(ImageDecodeEngine.render(image, options: options, metadata: metadata, retainOutput: nil))
+            let bytes = try XCTUnwrap(first.surface).allocationSize
+            let short = ImageDecodeOutputBudget(maximumBytes: bytes - 1)
+            XCTAssertThrowsError(try ImageDecodeEngine.render(image, options: options, metadata: metadata, budget: short, retainOutput: nil)) {
+                XCTAssertEqual($0 as? ImageDecodeWorkingSet.Failure, .busy)
+            }
+            let budget = ImageDecodeOutputBudget(maximumBytes: bytes)
+            var held: ImageDecodeServiceAdmission.Ticket?
+            let reply = try XCTUnwrap(ImageDecodeEngine.render(image, options: options, metadata: metadata, budget: budget) { held = $0 })
+            XCTAssertEqual(reply.surface?.allocationSize, bytes)
+            XCTAssertNotNil(held)
+            XCTAssertNil(budget.reserve(bytes: 1))
+            held = nil
+            XCTAssertNotNil(budget.reserve(bytes: bytes))
+        }
     }
 
     private func gzip(_ data: Data) -> Data {
