@@ -22,6 +22,7 @@ func filterTitle(key) = l10n(["all": "Star.List.Transactions.All", "incoming": "
 func remaining() = dashboard.withdrawalDeadline == nil ? -1 : dashboard.withdrawalDeadline - floor(now + (dashboard.clockOffset ?? 0))
 func availablePositive() = (dashboard.available ?? 0) > 0 || ((dashboard.available ?? 0) == 0 && (dashboard.availableNanos ?? 0) > 0)
 func canWithdraw() = dashboard.withdrawEnabled && availablePositive() && (dashboard.withdrawalDeadline == nil || (now > 0 && remaining() < 0))
+func starsText(value, nanos) = nanos == 0 ? format.currency(value, "XTR") : formatUnits(round((value * 1000000000 + nanos) / 10000000), 2, 2, 2, ".", ",")
 func countdown(seconds) = seconds < 600 ? "0" + format.duration(seconds) : format.duration(seconds)
 func decimalPoint(value) = findIndex(range(utf16(value)), i => substring(value, i, i + 1) == ".")
 func usdSpans(value, prefix) = decimalPoint(value) < 0 ? [["text": prefix + value, "size": 13, "color": "secondary"]] : [["text": prefix + substring(value, 0, decimalPoint(value)), "size": 13, "color": "secondary"], ["text": substring(value, decimalPoint(value)), "size": 13 / 1.5, "color": "secondary"]]
@@ -67,8 +68,7 @@ on withdrawChecked(amount, result) {
 on withdrawalURL(url) { if url != "" { navigate.link(url) } }
 on link(url) { navigate.link(url) }
 
-component OverviewAmount(stars, usd, label) {
-    let amount = format.currency(stars, "XTR")
+component OverviewAmount(amount, usd, label) {
     VStack(spacing: 2, alignment: .leading) {
         ZStack(alignment: .topLeading) {
             Media("lottie:star_currency_new:once").frame(width: 20, height: 20).offset(y: -3)
@@ -100,7 +100,7 @@ func dashboardAvailableUsd() = dashboard.availableUSD ?? starsUsd(dashboard.avai
 func dashboardCurrentUsd() = dashboard.currentUSD ?? starsUsd(dashboard.current ?? 0, dashboard.currentNanos ?? 0, dashboard.usdRate ?? 0)
 
 component BalanceCard() {
-    let available = format.currency(dashboard.available ?? 0, "XTR")
+    let available = starsText(dashboard.available ?? 0, dashboard.availableNanos ?? 0)
     let usd = dashboardAvailableUsd()
     Card(trailing: 0) {
         ZStack(alignment: .top) {
@@ -108,7 +108,7 @@ component BalanceCard() {
                 HStack(spacing: 0) {
                     Media("lottie:star_currency_new:once").frame(width: 46, height: 46).offset(y: -3)
                     TintedLabel(text: available, font: 40, weight: "medium")
-                }.pixelCenter("floor").accessibility(available + " " + l10n("VoiceOver.Common.Stars"), value: "≈" + usd)
+                }.pixelCenter("floor").accessibility(available + " " + l10n("VoiceOver.Common.Stars"), value: "≈" + usd).id("balance")
                 MeasuredText(spans: usdSpans(usd, "≈")).offset(y: -4)
             }.padding(top: 12).fillWidth()
             VStack(spacing: 0) {
@@ -231,10 +231,10 @@ Screen {
                 Header(text: l10n("Fragment.Stars.Overvew"))
                 Card(trailing: 0) {
                     ZStack(alignment: .bottomLeading) {
-                        OverviewAmount(stars: dashboard.available ?? 0, usd: dashboardAvailableUsd(), label: l10n("Fragment.Stars.AvailableBalance"))
+                        OverviewAmount(amount: starsText(dashboard.available ?? 0, dashboard.availableNanos ?? 0), usd: dashboardAvailableUsd(), label: l10n("Fragment.Stars.AvailableBalance")).id("available")
                         RowSeparator()
                     }
-                    OverviewAmount(stars: dashboard.current ?? 0, usd: dashboardCurrentUsd(), label: l10n("Fragment.Stars.TotalCurrent"))
+                    OverviewAmount(amount: starsText(dashboard.current ?? 0, dashboard.currentNanos ?? 0), usd: dashboardCurrentUsd(), label: l10n("Fragment.Stars.TotalCurrent")).id("current")
                 }
                 SectionGap()
                 Header(text: l10n("Fragment.Stars.BalanceTitle"))

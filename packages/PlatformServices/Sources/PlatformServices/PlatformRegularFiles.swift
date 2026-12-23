@@ -58,6 +58,39 @@ public struct PlatformRegularFiles {
         #endif
     }
 
+    public func withLockedDirectory<R>(_ path: String, _ body: () throws -> R) rethrows -> R? {
+        guard !path.utf8.contains(0) else { return nil }
+        #if os(Windows)
+        guard !isLink(path), let handle = CreateFileW(Array((path + "/.lock").utf16) + [0], GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE),
+                                                     nil, DWORD(OPEN_ALWAYS), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else { return nil }
+        defer { CloseHandle(handle) }
+        var range = OVERLAPPED()
+        guard LockFileEx(handle, DWORD(LOCKFILE_EXCLUSIVE_LOCK), 0, 1, 0, &range) else { return nil }
+        defer { UnlockFileEx(handle, 0, 1, 0, &range) }
+        #else
+        let descriptor = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        while flock(descriptor, LOCK_EX) != 0 {
+            if errno != EINTR { return nil }
+        }
+        defer { flock(descriptor, LOCK_UN) }
+        #endif
+        return try body()
+    }
+
+    public func isProcessRunning(_ identifier: Int32) -> Bool {
+        #if os(Windows)
+        guard let process = OpenProcess(DWORD(SYNCHRONIZE), false, DWORD(bitPattern: identifier)) else {
+            return GetLastError() != DWORD(ERROR_INVALID_PARAMETER)
+        }
+        defer { CloseHandle(process) }
+        return WaitForSingleObject(process, 0) != 0
+        #else
+        return kill(identifier, 0) == 0 || errno != ESRCH
+        #endif
+    }
+
     #if os(Windows)
     private func readFile(_ path: String, _ member: String?, _ maximum: Int) -> (bytes: [UInt8], isMember: Bool)? {
         let options = DWORD(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)

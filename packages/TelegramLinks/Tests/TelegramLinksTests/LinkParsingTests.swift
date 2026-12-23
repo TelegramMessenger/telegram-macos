@@ -77,6 +77,18 @@ final class LinkParsingTests: XCTestCase {
         }
     }
 
+    func testTrailingSlashKeepsPackLanguageBoostAndWallpaperLinks() {
+        for ending in ["/", "/?utm_source=site"] {
+            guard case .stickerPack(_, .stickers("cats"), _) = parse("https://t.me/addstickers/cats" + ending) else { return XCTFail("Expected stickers: \(ending)") }
+            guard case .stickerPack(_, .emoji("cats"), _) = parse("https://t.me/addemoji/cats" + ending) else { return XCTFail("Expected emoji: \(ending)") }
+            guard case .applyLocalization(_, "en") = parse("https://t.me/setlanguage/en" + ending) else { return XCTFail("Expected a language: \(ending)") }
+            guard case .boost(_, "alice") = parse("https://t.me/boost/alice" + ending) else { return XCTFail("Expected a boost: \(ending)") }
+        }
+        guard case let .wallpaper(_, .slug(slug, settings)) = parse("https://t.me/bg/abcdefghijklmnopqrstuvwxyz1234/?mode=blur") else { return XCTFail("Expected a wallpaper") }
+        XCTAssertEqual(slug, "abcdefghijklmnopqrstuvwxyz1234")
+        XCTAssertTrue(settings.blur)
+    }
+
     func testTelegramDomainsAndSubdomains() {
         for domain in ["t.me", "telegram.me", "telegram.dog"] {
             assertPeer("https://\(domain)/alice/42", username: "alice", post: 42)

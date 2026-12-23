@@ -316,9 +316,11 @@ private let slugRoutes: [(command: String, web: String, externalFallback: Bool, 
 private let webSlugRoutes = Dictionary(uniqueKeysWithValues: slugRoutes.map { ($0.web, $0) })
 private let webCommandsWithoutQuery = Set(webSlugRoutes.keys).union(["joinchat", "addstickers", "addemoji", "setlanguage", "boost"])
 
-private func parseWebAction(_ string: String, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
-    if webCommandsWithoutQuery.contains(String(string.prefix { $0 != "/" })), let query = string.firstIndex(of: "?") {
-        return parseWebAction(String(string[..<query]), urlString: urlString, options: options)
+private func parseWebAction(_ link: String, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    var string = link
+    if webCommandsWithoutQuery.contains(String(link.prefix { $0 != "/" })) {
+        string = String(link.prefix { $0 != "?" })
+        if string.hasSuffix("/"), string.dropLast().contains("/") { string.removeLast() }
     }
     if options.hasContext, isSendGramsStakingPath(string) {
         return .sendGrams(link: urlString, data: .staking)
@@ -327,16 +329,14 @@ private func parseWebAction(_ string: String, urlString: String, options: InAppL
         return .sendGrams(link: urlString, data: parseSendGramsLink(urlVars(with: string).0))
     }
     if let slash = string.firstIndex(of: "/"), let route = webSlugRoutes[String(string[..<slash])] {
-        let rest = string[string.index(after: slash)...]
-        let slug = rest.hasSuffix("/") ? rest.dropLast() : rest
+        let slug = string[string.index(after: slash)...]
         guard options.hasContext, !slug.contains("/") else {
             return route.externalFallback ? .external(link: urlString, false) : nil
         }
         return route.build(urlString, String(slug))
     }
     if let value = dropPrefix(string, "joinchat/") {
-        let hash = value.hasSuffix("/") ? String(value.dropLast()) : value
-        return options.hasOpenInfo && options.hasContext ? .joinchat(link: urlString, hash) : nil
+        return options.hasOpenInfo && options.hasContext ? .joinchat(link: urlString, value) : nil
     }
     if let value = dropPrefix(string, "addstickers/") {
         return options.hasContext ? .stickerPack(link: urlString, .stickers(value), peerId: options.peerId) : nil
@@ -349,7 +349,7 @@ private func parseWebAction(_ string: String, urlString: String, options: InAppL
     }
     if let value = dropPrefix(string, "bg/") {
         guard !value.isEmpty, options.hasContext else { return .external(link: urlString, false) }
-        let component = value.components(separatedBy: "?")[0]
+        let component = String(value.prefix { $0 != "?" && $0 != "/" })
         let vars = urlVars(with: value).0
         let settings = parseWallpaperSettings(vars, colorSource: vars["bg_color"].flatMap { $0.isEmpty ? nil : $0 } ?? component)
         let slug = (component.contains("~") || component.length < 27) ? "" : component

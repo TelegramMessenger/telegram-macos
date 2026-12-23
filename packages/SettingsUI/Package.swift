@@ -51,6 +51,7 @@ let package = Package(
         .package(name: "LoomStore", path: "../LoomStore"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "SettingsState"),
@@ -76,6 +77,7 @@ let package = Package(
         .target(
             name: "AccountResetSupport",
             dependencies: [
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Sources/AccountResetSupport"),
@@ -83,7 +85,8 @@ let package = Package(
             name: "SettingsUIAccountResetTests",
             dependencies: [
                 .product(name: "LoomUI", package: "Loom"),
-                "SettingsUI",
+                "AccountResetSupport", "SettingsUI",
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomPlugins", package: "LoomPlugins"),
                 .product(name: "LoomStore", package: "LoomStore"),
                 .product(name: "AssistantStudio", package: "AssistantStudio"),
