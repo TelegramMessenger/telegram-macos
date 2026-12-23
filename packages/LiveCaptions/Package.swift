@@ -72,12 +72,12 @@ let package = Package(
 )
 
 #if !os(macOS)
-package.dependencies.removeAll { ["BoundedInflate", "PlatformMac"].contains($0.name) }
+package.dependencies.removeAll { $0.name == "PlatformMac" }
 package.products.removeAll { $0.name != "LiveCaptions" }
 package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsCoreTests"].contains($0.name) }
 package.targets.append(.testTarget(
     name: "CallCaptionsEngineTests",
-    dependencies: ["LiveCaptions"],
+    dependencies: ["LiveCaptions", "LiveCaptionsContract", .product(name: "ContentDigest", package: "BoundedInflate")],
     path: "Tests/LiveCaptionsCoreTests",
     exclude: ["CaptionRecognizerTests.swift", "LiveCaptionsKnownAnswerTests.swift", "LiveCaptionsCorpusTests.swift"]))
 #endif
