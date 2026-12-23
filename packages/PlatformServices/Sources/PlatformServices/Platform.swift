@@ -16,6 +16,9 @@ public protocol PlatformServicing: AnyObject {
     var filePreviews: PlatformFilePreviews? { get }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder?
+    func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?
+    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport?
+    func makeVideoEditSession(url: URL) -> PlatformVideoEditSession?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
     var capturePermissions: PlatformCapturePermissions { get }
@@ -93,6 +96,9 @@ public extension PlatformServicing {
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
     func makeMapView(accessibilityLabel: String) -> PlatformMapView? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
+    func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { nil }
+    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { nil }
+    func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }
     var network: PlatformNetwork { UnknownNetwork() }

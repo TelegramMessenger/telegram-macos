@@ -20,6 +20,11 @@ public final class LoomSizedLayer: LoomHostedLayer {
         self.resize = resize
     }
 
+    public convenience init?(platformLayer: AnyObject?) {
+        guard let layer = platformLayer as? CALayer else { return nil }
+        self.init(layer: layer) { _ in }
+    }
+
     public convenience init(content: @escaping (CGSize) -> CALayer) {
         let surface = SimpleLayer()
         self.init(layer: surface) { size in

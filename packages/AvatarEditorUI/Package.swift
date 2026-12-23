@@ -32,6 +32,7 @@ let package = Package(
         .library(name: "AvatarEditorUI", targets: ["AvatarEditorUI"]),
     ],
     dependencies: [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -39,6 +40,7 @@ let package = Package(
         .target(
             name: "AvatarEditorUI",
             dependencies: [
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomGeometry", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -48,6 +50,7 @@ let package = Package(
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "AvatarEditorUITests", dependencies: [
             "AvatarEditorUI",
+            .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomAppKit", package: "LoomAppKit"),
             .product(name: "LoomGeometry", package: "Loom"),
         ]),
