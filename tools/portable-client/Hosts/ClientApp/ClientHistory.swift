@@ -16,6 +16,7 @@ struct ClientChatHeader {
     var filesBanned = false
     var isSlow = false
     var muted = false
+    var isClosed = false
 }
 
 protocol ClientHistoryDelegate: AnyObject {
@@ -25,6 +26,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, press file: ClientItem)
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
+    func historyRemoved(_ history: ClientHistory)
 }
 
 final class ClientHistory {
@@ -32,11 +34,12 @@ final class ClientHistory {
 
     private static let page = 60
 
-    let peerId: PeerId
+    let place: PeerAndThreadId
     let screen: Screen
     let labels: ClientLabels
     private let account: Account
     private let engine: TelegramEngine
+    private let thread: ClientThread?
     private let cache = ClientRows()
     private let media: ClientMedia
     private let avatars: ClientAvatars
@@ -54,6 +57,7 @@ final class ClientHistory {
     private var read: MessageIndex?
     private var unread: MessageIndex?
     private var opened = false
+    private var hasTopic = false
     private var earlier: MessageIndex?
     private var later: MessageIndex?
     private var loading = true
@@ -63,10 +67,14 @@ final class ClientHistory {
     private var goal: Goal? = .unread
     private var typing: ClientTimer?
 
-    init(_ app: ClientApp, account: Account, peerId: PeerId, media: ClientMedia, avatars: ClientAvatars, delegate: ClientHistoryDelegate) throws {
+    var peerId: PeerId { place.peerId }
+
+    init(_ app: ClientApp, account: Account, place: PeerAndThreadId, media: ClientMedia, avatars: ClientAvatars, delegate: ClientHistoryDelegate) throws {
         (self.media, self.avatars, isQuiet) = (media, avatars, app.isWalking)
         self.account = account
-        self.peerId = peerId
+        self.place = place
+        let peerId = place.peerId
+        thread = place.threadId.map { ClientThread(account, peerId: peerId, id: $0) }
         self.delegate = delegate
         engine = TelegramEngine(account: account)
         labels = ClientLabels(app.strings, account: account.peerId)
@@ -111,7 +119,7 @@ final class ClientHistory {
         }
         screen.opened = { [weak self] in self?.visit($0) }
         let labels = labels
-        disposables.add((account.postbox.peerView(id: peerId) |> deliverOnMainQueue).start(next: { [weak self] view in
+        disposables.add((combineLatest(account.postbox.peerView(id: peerId), thread?.data ?? .single(nil)) |> deliverOnMainQueue).start(next: { [weak self] view, topic in
             self?.header.title = labels.title(peerViewMainPeer(view))
             self?.header.status = labels.status(view)
             self?.header.writable = peerViewMainPeer(view).map { canSendMessagesToPeer(EnginePeer($0)) } ?? false
@@ -120,11 +128,17 @@ final class ClientHistory {
             self?.header.filesBanned = Self.isBanned(peerViewMainPeer(view), .banSendFiles)
             self?.header.isSlow = (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode ?? false
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
+            if let topic {
+                self?.hasTopic = true
+                self?.header.enter(topic, of: peerViewMainPeer(view), settings: view.notificationSettings)
+            } else if let self, self.hasTopic {
+                return self.delegate?.historyRemoved(self) ?? ()
+            }
             self?.present()
             self?.protect(view)
         }))
         let postbox = account.postbox
-        disposables.add((account.peerInputActivities(peerId: PeerActivitySpace(peerId: peerId, category: .global))
+        disposables.add((account.peerInputActivities(peerId: place.space)
             |> mapToSignal { active in
                 postbox.transaction { transaction in (transaction.getPeer(peerId), active.map { (transaction.getPeer($0.0), $0.1) }) }
             }
@@ -133,7 +147,8 @@ final class ClientHistory {
                 self?.present()
             }))
         disposables.add(engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId).start())
-        load(account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), count: Self.page))
+        if let id = place.threadId { disposables.add(engine.peers.fetchForumChannelTopic(id: peerId, threadId: id).start()) }
+        load(account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(place.location, count: Self.page))
     }
 
     deinit {
@@ -202,7 +217,7 @@ final class ClientHistory {
     }
 
     private func load(around index: MessageHistoryAnchorIndex) {
-        load(account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), index: index, anchorIndex: index, count: Self.page * 2, fixedCombinedReadStates: nil))
+        load(account.viewTracker.aroundMessageHistoryViewForLocation(place.location, index: index, anchorIndex: index, count: Self.page * 2, fixedCombinedReadStates: nil))
     }
 
     private func apply(_ view: MessageHistoryView) {
@@ -227,7 +242,7 @@ final class ClientHistory {
         let messages: [EnqueueMessage] = parts.enumerated().map { index, part in
             let subject = index == 0 ? reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) } : nil
             let attributes: [MessageAttribute] = part.entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: part.entities)]
-            return .message(text: part.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+            return .message(text: part.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: place.threadId, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         }
         guard !messages.isEmpty else { return }
         send(messages)
@@ -247,9 +262,9 @@ final class ClientHistory {
             let user = transaction.getPeerCachedData(peerId: source) as? CachedUserData
             return Self.canForward(ids, from: source, protected: Self.copyProtected(user)) { transaction.getMessage($0) }
         }
-        let _ = (check |> deliverOnMainQueue).start(next: { [weak self, account, peerId] allowed in
+        let _ = (check |> deliverOnMainQueue).start(next: { [weak self, account, peerId, place] allowed in
             guard allowed else { return failed() }
-            let messages = ids.map { EnqueueMessage.forward(source: $0, threadId: nil, grouping: ids.count > 1 ? .auto : .none, attributes: [], correlationId: nil) }
+            let messages = ids.map { EnqueueMessage.forward(source: $0, threadId: place.threadId, grouping: ids.count > 1 ? .auto : .none, attributes: [], correlationId: nil) }
             let _ = enqueueMessages(account: account, peerId: peerId, messages: messages).start()
             guard let self else { return }
             self.goal = .bottom
@@ -260,7 +275,7 @@ final class ClientHistory {
     func type(_ active: Bool) {
         guard peerId != account.peerId, active || typing != nil else { return }
         typing = active ? ClientTimer(4, repeats: false) { [weak self] in self?.type(false) } : nil
-        account.updateLocalInputActivity(peerId: PeerActivitySpace(peerId: peerId, category: .global), activity: .typingText, isPresent: active)
+        account.updateLocalInputActivity(peerId: place.space, activity: .typingText, isPresent: active)
     }
 
     func reveal(_ id: MessageId) {
@@ -268,7 +283,7 @@ final class ClientHistory {
         if message(id) != nil {
             loom_host_redraw()
         } else {
-            load(account.viewTracker.aroundIdMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), count: Self.page, ignoreRelatedChats: false, messageId: id))
+            load(account.viewTracker.aroundIdMessageHistoryViewForLocation(place.location, count: Self.page, ignoreRelatedChats: false, messageId: id))
         }
     }
 
@@ -423,6 +438,7 @@ final class ClientHistory {
     private func markRead(_ index: MessageIndex) {
         guard !isQuiet, let last = entries.last(where: { $0.index <= index && $0.message.effectivelyIncoming(account.peerId) })?.index, read.map({ $0 < last }) ?? true else { return }
         read = last
+        if let thread { return thread.read(last) }
         let _ = engine.messages.applyMaxReadIndexInteractively(index: last).start()
     }
 

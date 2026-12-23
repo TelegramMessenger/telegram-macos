@@ -15,6 +15,8 @@ state attached = []
 state attachedLast = ""
 state forwarding = ""
 state searching = false
+state folders = false
+state place = nil
 state search = ""
 state finding = false
 state settings = false
@@ -67,9 +69,32 @@ on escape() {
         emit("escapeUnused")
     } else if settings {
         emit("settingsClosed")
+    } else if place != nil {
+        emit("placeBack")
     } else {
         emit("escapeUnused")
     }
+}
+
+func topicsHidden() = (chat.forum ?? "") != "" && (searching || settings || place == nil || place.forum != chat.forum)
+
+func showTopics() {
+    if searching { leaveSearch() }
+    if settings { emit("settingsClosed") }
+    emit("chatTopics")
+}
+
+component TitleBar(title, action = nil) {
+    HStack(spacing: 8, alignment: .center) {
+        content
+        Label(text: title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
+        ZStack(alignment: .trailing) {
+            if action != nil {
+                TextButton(title: action.title, weight: "medium", hover: "track", radius: 10, padH: 10, padV: 14, enabled: action.enabled, loading: action.loading).accessibility(action.title, role: "button").id("page-action")
+                    .onTap { emit("pageAction") }
+            }
+        }.frame(minWidth: 32, height: 32)
+    }.padding(h: 10).frame(height: 50).fillWidth()
 }
 
 component QuoteLine(title, text, icon) {
@@ -138,6 +163,13 @@ ZStack(alignment: .topLeading) {
                             .onTap { emit("settingsClosed") }
                     }.fillWidth().fillHeight()
                 } else {
+                if place != nil && !searching {
+                    TitleBar(title: place.title) {
+                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("place-back")
+                            .onTap { emit("placeBack") }
+                    }.id("place-top")
+                    Divider().fillWidth()
+                } else {
                 HStack(spacing: 8, alignment: .center) {
                     if searching {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("search-close")
@@ -159,6 +191,8 @@ ZStack(alignment: .topLeading) {
                             .onTap { emit("settings") }
                     }
                 }.padding(h: 10).frame(height: 50).fillWidth().id("top")
+                if folders && !searching { Media("screen:folders").frame(height: 40).fillWidth().id("folders") }
+                }
                 if searching {
                     Media("screen:search").fillWidth().fillHeight().id("found")
                 } else {
@@ -169,17 +203,10 @@ ZStack(alignment: .topLeading) {
             Divider().frame(width: 1).fillHeight()
             if page != nil {
                 VStack(spacing: 0) {
-                    HStack(spacing: 8, alignment: .center) {
+                    TitleBar(title: page.title, action: page.action) {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("page-close")
                             .onTap { emit("pageClosed") }
-                        Label(text: page.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
-                        ZStack(alignment: .trailing) {
-                            if page.action != nil {
-                                TextButton(title: page.action.title, weight: "medium", hover: "track", radius: 10, padH: 10, padV: 14, enabled: page.action.enabled, loading: page.action.loading).accessibility(page.action.title, role: "button").id("page-action")
-                                    .onTap { emit("pageAction") }
-                            }
-                        }.frame(minWidth: 32, height: 32)
-                    }.padding(h: 10).frame(height: 50).fillWidth().id("page-top")
+                    }.id("page-top")
                     Divider().fillWidth()
                     Media("screen:page").fillWidth().fillHeight().id("page")
                 }.fillWidth().fillHeight().background("listBackground")
@@ -190,6 +217,10 @@ ZStack(alignment: .topLeading) {
             } else {
                 VStack(spacing: 0) {
                     HStack(spacing: 8, alignment: .center) {
+                        if topicsHidden() {
+                            IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: -10).accessibility(l10n("Navigation.back"), role: "button").id("chat-topics")
+                                .onTap { showTopics() }
+                        }
                         VStack(spacing: 2, alignment: .leading) {
                             Label(text: chat.title, role: "headline").lineLimit(1)
                             if chat.typing != "" {
@@ -210,7 +241,11 @@ ZStack(alignment: .topLeading) {
                                 .onTap { emit("quoteClosed") }
                         }.id("quote")
                     }
-                    if chat.writable == false {
+                    if chat.closed == true {
+                        ZStack {
+                            Label(text: l10n("Chat.Input.TopicClosed"), tone: "secondary")
+                        }.frame(height: 52).fillWidth().id("chat-closed")
+                    } else if chat.writable == false {
                         ZStack {
                             TintedLabel(text: muteTitle(), font: 13, ink: "accent", weight: "medium")
                         }.frame(height: 52).fillWidth().accessibility(muteTitle(), role: "button").id("chat-mute").onTap { emit("chatMute") }
@@ -248,12 +283,10 @@ ZStack(alignment: .topLeading) {
         ZStack {
             Rect().fill("#00000055").fillWidth().fillHeight().id("modal-outside").onTap { emit("modalClosed") }
             VStack(spacing: 0) {
-                HStack(spacing: 8, alignment: .center) {
+                TitleBar(title: modal.title) {
                     IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
                         .onTap { emit("modalClosed") }
-                    Label(text: modal.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
-                    Rect().fill(.clear).frame(width: 32, height: 32)
-                }.padding(h: 10).frame(height: 50).fillWidth()
+                }
                 if (modal.notice ?? "") != "" {
                     Label(text: modal.notice, tone: "destructive").textAlign(.center).padding(leading: 20, trailing: 20, bottom: 12).fillWidth().id("modal-notice")
                 }

@@ -57,7 +57,7 @@ final class ClientWalk {
             Log.warn("walk finished \(index) chats")
             exit(0)
         }
-        main.open(ids[index])
+        main.open(PeerAndThreadId(peerId: ids[index], threadId: nil))
         loom_host_redraw()
     }
 }

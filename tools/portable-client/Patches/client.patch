@@ -87,7 +87,15 @@
          default: return palette.ink(s.background)
          }
      }
-@@ -216,6 +217,7 @@
+@@ -180,6 +181,7 @@
+         #endif
+         let ink = gradient == nil ? fillInk(e) : nil
+         if s.backdrop != .null { surface(s.backdrop, c, bounds, radii) }
++        if let mask = s.mask.fields, cut(mask, c, gradient, ink) { return }
+         if let ink, let mask = s.mask.fields, let name = mask["image"]?.asString, let id = images.picture(name) {
+             let scale = max(1, mask["assetScale"]?.asDouble ?? 1)
+             slices(id, CGSize(width: Double(loom_image_width(id)) / scale, height: Double(loom_image_height(id)) / scale), mask["slice"]?.asString ?? "", c, bounds, ink)
+@@ -216,6 +218,7 @@
          } else {
              tint = palette.ink(.token("card"), "card").opaque(0.3)
          }
@@ -95,7 +103,7 @@
          let coat = alpha.map(tint.opaque) ?? tint
          let base = dark ? Ink(0.17, 0.17, 0.18) : Ink(1, 1, 1)
          let border = fields["border"]?.isTruthy ?? true
-@@ -444,6 +446,15 @@
+@@ -444,6 +447,15 @@
          return made
      }
  
@@ -111,7 +119,7 @@
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          switch stand(name) {
          case .empty: break
-@@ -459,6 +470,8 @@
+@@ -459,6 +471,8 @@
  
      static func source(_ e: Element) -> String { e.style.image.isEmpty ? e.style.text : e.style.image }
  
@@ -120,7 +128,7 @@
      private func media(_ e: Element, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          let name = Self.source(e)
          if embed?(name, c, rect, radii) == true || art?(name, c, rect) == true { return }
-@@ -473,7 +486,7 @@
+@@ -473,7 +487,7 @@
              return
          }
          let size = CGSize(width: Double(loom_image_width(id)), height: Double(loom_image_height(id)))
@@ -129,7 +137,7 @@
              placeholder(name, c, rect, radii)
          }
          if loom_image_duration(id) > 0 { again(1.0 / 60) }
-@@ -573,12 +586,38 @@
+@@ -573,12 +587,38 @@
      }
  
      private func ring(_ e: Element, _ c: Canvas, _ rect: CGRect) {
@@ -174,7 +182,7 @@
      }
  
      private func waveform(_ e: Element, _ c: Canvas, _ rect: CGRect) {
-@@ -586,7 +625,7 @@
+@@ -586,7 +626,7 @@
          guard !peaks.isEmpty else { return }
          let count = max(1, min(peaks.count, Int(rect.width / 4)))
          let played = Double(Self.fraction(e)) * Double(count)
@@ -276,6 +284,15 @@
      private var pointer: CGPoint?
      private var hoverTarget: Element?
      private weak var pressedSpoiler: Element?
+@@ -50,7 +53,7 @@
+     var described: [Described: Access.Node] = [:]
+     private let loadMore = LoomLoadMoreTracker()
+     private var nested: [String: Screen] = [:]
+-    private weak var parent: Screen?
++    weak var parent: Screen?
+     private weak var hoveredChild: Screen?
+     private weak var pressedChild: Screen?
+     private var placement = Affine()
 @@ -62,6 +65,10 @@
      var submitted: ((String, String) -> Void)?
      var opened: ((String) -> Void)?

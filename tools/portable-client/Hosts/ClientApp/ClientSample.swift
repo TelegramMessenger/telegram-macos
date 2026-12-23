@@ -12,7 +12,7 @@ enum ClientSample {
         user(9, "Sam Sample", phone: "15550100124", username: "samsample"),
         user(10, "Lee Sample", phone: "15550100125", username: "leesample"),
     ]
-    private static let people = [user(2, "Mira Lindqvist", phone: "15550100145", username: "mira", online: true, photo: portrait), user(3, "Tomas Berg"), user(4, "Ada Park"), user(5, "Noor Haddad", online: true), user(6, "Oskar Holm")]
+    static let people = [user(2, "Mira Lindqvist", phone: "15550100145", username: "mira", online: true, photo: portrait), user(3, "Tomas Berg"), user(4, "Ada Park"), user(5, "Noor Haddad", online: true), user(6, "Oskar Holm")]
     private static let talks: [(peer: Int, unread: Int32, lines: [(author: Int, minutes: Int32, text: String)])] = [
         (0, 0, [(0, 190, "Morning! Did the Windows build come up?"), (-1, 186, "Yes. This list and this chat are the same documents the Mac app shows."), (-1, 185, "The text comes from the real message database."),
                 (0, 60, "Show me a longer message then, so I can see how the lines break and where the time goes when there is no room beside the last line."), (-1, 58, "Like this one 🙂"), (0, 12, "Looks right to me")]),
@@ -30,7 +30,8 @@ enum ClientSample {
         (2, 2, 2800, "voice.ogg", 0, 0, ""), (2, -1, 2790, "voice.ogg", 0, 0, ""), (2, 2, 2700, "music.mp3", 0, 0, ""), (2, 2, 2600, "round.mp4", 320, 320, ""), (2, -1, 2500, "video.mp4", 320, 180, ""),
         (3, 3, 4000, "notes.txt", 0, 0, ""), (3, 3, 3900, "panorama, the lake path from the north side.png", 0, 0, "The full size picture"), (3, 3, 3800, "survey.zip", 0, 0, ""), (3, -1, 3700, "notes.txt", 0, 0, ""),
     ]
-    private static let portrait: Int64 = 8900, thumbsUp: Int64 = 8901, emoji: Int64 = 8902
+    static let emoji: Int64 = 8902
+    private static let portrait: Int64 = 8900, thumbsUp: Int64 = 8901
     private static let extras: [(id: Int64, file: String)] = [(portrait, "photo.jpg"), (thumbsUp, "thumbsup.tgs"), (emoji, "diamond.tgs"), (emoji + 1, "sticker.tgs"), (emoji + 2, "emoji.webm")]
     private static let tiny = Data(base64Encoded: "ARkozrexmuIy8ezbnHLYp76dPGpZtmB1w2a0NGkRbRgzAfOTz+FWbplaJynIwOcUCuc+YwO5ppVfXNTytkMCoH0FDEzqFCRxbfwzTYFY47Zop7xbFzvRvYGikMu6fqKWkJRo2Yk5yDU0mrQS7g0DYIx1FZFFAF/7TZEcwzf99Cq00waQmIFU7A8moaKAFJJopKKAPw==")
 
@@ -189,6 +190,7 @@ enum ClientSample {
             keep(stored, in: peer, last: id, unread: talk.unread, transaction)
         }
         ClientSampleChannels.fill(transaction, now: now)
+        sort(transaction, now, own: own.peer.id)
     }
 
     static func keep(_ stored: [StoreMessage], in peer: PeerId, last id: Int32, unread: Int32 = 0, _ transaction: Transaction) {
@@ -233,10 +235,14 @@ enum ClientSample {
         return older + recent
     }
 
-    private static let news = TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(8)), accessHash: .personal(8), title: "Layout News", username: nil, photo: [], creationDate: 0, version: 0,
-                                              participationStatus: .left, info: .broadcast(TelegramChannelBroadcastInfo(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [],
-                                              storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
-                                              verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+    private static let news = channel(8, "Layout News", .broadcast(TelegramChannelBroadcastInfo(flags: [])), status: .left)
+
+    static func channel(_ id: Int64, _ title: String, _ info: TelegramChannelInfo, status: TelegramChannelParticipationStatus = .member, flags: TelegramChannelFlags = []) -> TelegramChannel {
+        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id)), accessHash: .personal(id), title: title, username: nil, photo: [], creationDate: 0, version: 0,
+                        participationStatus: status, info: info, flags: flags, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [],
+                        storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
+                        verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+    }
 
     static func adopt(_ account: UnauthorizedAccount, _ session: ClientSession, samples: URL) -> Signal<Void, NoError> {
         self.samples = samples

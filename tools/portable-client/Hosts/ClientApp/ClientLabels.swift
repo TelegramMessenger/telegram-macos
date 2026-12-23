@@ -6,7 +6,7 @@ import TelegramCore
 
 final class ClientLabels {
     private let strings: Environment
-    private let account: PeerId
+    let account: PeerId
     private let time = DateFormatter()
     private let weekday = DateFormatter()
     private let short = DateFormatter()

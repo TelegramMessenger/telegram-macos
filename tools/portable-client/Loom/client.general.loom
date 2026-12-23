@@ -1,0 +1,4 @@
+state active = false
+state side = 30
+
+Icon(name: "theme:Icon_Topic_General:" + (active ? "listSelectionText" : "grayIcon"), size: side).frame(width: side, height: side)

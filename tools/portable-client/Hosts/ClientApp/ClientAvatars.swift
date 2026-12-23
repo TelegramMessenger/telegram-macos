@@ -38,8 +38,8 @@ final class ClientAvatars {
     }
 
     func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect, on screen: Screen?) -> Bool {
-        if name == Self.saved {
-            screen?.symbol("theme:Icon_SearchSaved", canvas, rect)
+        if name == Self.saved || name.hasPrefix(ClientFolders.archive) {
+            screen?.symbol(name == Self.saved ? "theme:Icon_SearchSaved" : "client.archive", canvas, rect)
             return true
         }
         let key = name.components(separatedBy: ":letters:")[0]

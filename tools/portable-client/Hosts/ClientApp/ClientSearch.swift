@@ -27,7 +27,7 @@ final class ClientSearch {
     private let engine: TelegramEngine
     private let labels: ClientLabels
     private let avatars: ClientAvatars
-    private let open: (PeerId, MessageId?) -> Void
+    private let open: (PeerId, Message?) -> Void
     private let sample: Bool
     private let finding = MetaDisposable()
     private let recent = MetaDisposable()
@@ -35,7 +35,7 @@ final class ClientSearch {
     private var found = Found()
     private var shown: [String: (message: Message, row: Value)] = [:]
 
-    init(_ app: ClientApp, account: Account, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, open: @escaping (PeerId, MessageId?) -> Void) throws {
+    init(_ app: ClientApp, account: Account, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, open: @escaping (PeerId, Message?) -> Void) throws {
         self.account = account
         self.labels = labels
         self.avatars = avatars
@@ -178,7 +178,7 @@ final class ClientSearch {
         let id = arguments.first?.asString ?? "", peer = id.split(separator: ".").last.flatMap { Int64($0) }.map { PeerId($0) }
         switch name {
         case "open":
-            if let message = shown[id]?.message { return visit(message.id.peerId, message.id) }
+            if let message = shown[id]?.message { return visit(message.id.peerId, message) }
             return visit(id == "saved" ? account.peerId : peer, nil)
         case "popular": return visit(arguments.last?.asString.flatMap { Int64($0) }.map { PeerId($0) }, nil)
         case "control":
@@ -203,7 +203,7 @@ final class ClientSearch {
         return true
     }
 
-    private func visit(_ peer: PeerId?, _ message: MessageId?) -> Bool {
+    private func visit(_ peer: PeerId?, _ message: Message?) -> Bool {
         guard let peer else { return true }
         if message == nil { let _ = engine.peers.addRecentlySearchedPeer(peerId: peer).start() }
         open(peer, message)
