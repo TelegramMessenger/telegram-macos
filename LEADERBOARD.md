@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 544 | Core | 43 | 1 | 159 |
 | 11 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 12 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 13 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
+| 13 | [@Zhelobov](https://github.com/Zhelobov) | 441 | Core | 18 | 6 | 3 |
 | 14 | [@akamevsworld](https://github.com/akamevsworld) | 432 | Core | 21 | 0 | 150 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 418 | Core | 26 | 1 | 25 |
 | 16 | [@TheStalin1](https://github.com/TheStalin1) | 393 | Core | 54 | 1 | 33 |
@@ -65,7 +65,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 29 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 30 | [@tazhate](https://github.com/tazhate) | 177 | Regular | 55 | 0 | 12 |
-| 31 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 172 | Regular | 10 | 1 | – |
+| 31 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 32 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 33 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 34 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
