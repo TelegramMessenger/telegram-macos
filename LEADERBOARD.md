@@ -40,7 +40,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2961 | Legend | 35 | 17 | 1877 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
-| 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1885 | Legend | 26 | 10 | 1133 |
+| 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1935 | Legend | 27 | 11 | 1133 |
 | 7 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 9 | [@vedma1337](https://github.com/vedma1337) | 1083 | Legend | 33 | 4 | 462 |
@@ -87,14 +87,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 50 | [@MrJackcall](https://github.com/MrJackcall) | 139 | Contributor | 21 | 0 | 18 |
 | 51 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
 | 52 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
-| 53 | [@larrymandes](https://github.com/larrymandes) | 130 | Contributor | 13 | 0 | 20 |
-| 54 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
-| 55 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
-| 56 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
-| 57 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
-| 58 | [@savvax](https://github.com/savvax) | 116 | Contributor | 6 | 0 | 84 |
-| 59 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 60 | [@Sspozi](https://github.com/Sspozi) | 106 | Contributor | 6 | 0 | – |
+| 53 | [@Sspozi](https://github.com/Sspozi) | 131 | Contributor | 7 | 0 | – |
+| 54 | [@larrymandes](https://github.com/larrymandes) | 130 | Contributor | 13 | 0 | 20 |
+| 55 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
+| 56 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
+| 57 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
+| 58 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
+| 59 | [@savvax](https://github.com/savvax) | 116 | Contributor | 6 | 0 | 84 |
+| 60 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
 | 61 | [@ixorium1337](https://github.com/ixorium1337) | 104 | Contributor | 6 | 1 | – |
 | 62 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 63 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
