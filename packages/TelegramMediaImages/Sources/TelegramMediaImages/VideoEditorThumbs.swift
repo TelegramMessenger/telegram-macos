@@ -126,25 +126,12 @@ public func generateVideoScrubberThumbs(for asset: AVAsset, composition: AVVideo
         let request = VideoEditorImageRequest(asset: asset, composition: composition, size: size, times: {
             videoEditorThumbnailTimes(duration: asset.duration, count: count)
         }, gradually: gradually, updated: { images, complete in
-            let available = images.indices.filter { images[$0] != nil }
-            let frames: [CGImage]
-            if let first = available.first, let fallbackImage = images[first] {
-                if blur, placeholder == nil, images.contains(where: { $0 == nil }) {
-                    placeholder = videoEditorThumbnailImage(fallbackImage, size: size, blurred: true) ?? fallbackImage
-                }
-                frames = images.enumerated().map { index, image in
-                    if let image { return image }
-                    if let placeholder { return placeholder }
-                    let nearest = available.min(by: { abs($0 - index) < abs($1 - index) }) ?? first
-                    return images[nearest] ?? fallbackImage
-                }
-            } else {
-                frames = []
+            let frames = filledVideoThumbnails(images) { first in
+                if blur, placeholder == nil { placeholder = videoEditorThumbnailImage(first, size: size, blurred: true) ?? first }
+                return placeholder
             }
             subscriber.putNext((frames, complete))
-            if complete {
-                subscriber.putCompletion()
-            }
+            if complete { subscriber.putCompletion() }
         })
         request.start()
         return ActionDisposable { request.cancel() }
