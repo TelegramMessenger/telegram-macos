@@ -1,10 +1,9 @@
 {
-  "total": 16,
+  "total": 10,
   "packages": {
     "CallVideoLayer": 2,
     "DocumentXPC": 1,
     "ImageCanvasUI": 1,
-    "LoomPlugins": 6,
     "StoriesUI": 1,
     "WidgetRenderXPC": 5
   },
@@ -13,12 +12,6 @@
     "packages/CallVideoLayer/Sources/MetalCallVideoView.swift": ["QuartzCore"],
     "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift": ["AppKit"],
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasView.swift": ["Cocoa"],
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginComposer.swift": ["AppKit"],
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginConfirmationField.swift": ["AppKit"],
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginInterface.swift": ["AppKit"],
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginOverlays.swift": ["AppKit"],
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginPanels.swift": ["AppKit"],
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginSurfaces.swift": ["AppKit"],
     "packages/StoriesUI/Sources/StoriesUI/StoryMorphTransition.swift": ["Cocoa"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetFrameRing.swift": ["QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetRenderSession.swift": ["AppKit"],
@@ -26,7 +19,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit"]
   },
-  "drawing_total": 81,
+  "drawing_total": 71,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -49,8 +42,6 @@
     "packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeEngine.swift": {"types": 2},
     "packages/InputTextView/Sources/InputTextView/LoomInputControl.swift": {"types": 1},
     "packages/LockdownMode/Sources/LockdownDialogs/LockdownParticleField.swift": {"types": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginImages.swift": {"CoreGraphics": 1, "types": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginOverlays.swift": {"types": 8},
     "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeImages.swift": {"types": 1},
     "packages/MediaPlayerCore/Sources/MediaPlayerCore/MediaPlayerView.swift": {"types": 2},
     "packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift": {"types": 1},
@@ -66,7 +57,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": {"types": 2},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"types": 2}
   },
-  "objc_total": 22,
+  "objc_total": 17,
   "objc": {
     "AIAssistantUI": 1,
     "ChatListUI": 1,
@@ -74,7 +65,6 @@
     "GroupCallScreenUI": 2,
     "HostedRows": 1,
     "InputDataUI": 1,
-    "LoomPlugins": 5,
     "LottiePlayer": 1,
     "MediaDecodeXPC": 1,
     "MediaRecorder": 1,

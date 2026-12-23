@@ -1,5 +1,5 @@
 {
-  "total": 13,
+  "total": 6,
   "patterns": {
     "view-subclass": 0,
     "legacy-controller": 0,
@@ -8,20 +8,13 @@
     "ca-animation": 0,
     "layer-animation": 0,
     "menu-alert-popover": 0,
-    "appkit-import": 8,
+    "appkit-import": 2,
     "appkit-value": 0,
-    "cg-drawing": 5
+    "cg-drawing": 4
   },
   "files": {
     "packages/BoundedInflate/Sources/BoundedMemory/BoundedMemory.swift": {"cg-drawing": 2},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasView.swift": {"appkit-import": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginComposer.swift": {"appkit-import": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginConfirmationField.swift": {"appkit-import": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginImages.swift": {"cg-drawing": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginInterface.swift": {"appkit-import": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginOverlays.swift": {"appkit-import": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginPanels.swift": {"appkit-import": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginSurfaces.swift": {"appkit-import": 1},
     "packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift": {"cg-drawing": 1},
     "packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewExtractor.swift": {"cg-drawing": 1},
     "packages/StoriesUI/Sources/StoriesUI/StoryMorphTransition.swift": {"appkit-import": 1}
