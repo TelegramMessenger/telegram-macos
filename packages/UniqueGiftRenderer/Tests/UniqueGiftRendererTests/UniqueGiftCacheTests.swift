@@ -76,16 +76,26 @@ final class UniqueGiftCacheTests: XCTestCase {
     }
 
     func testReplacingAPlaceholderAndOverwritingAnImageChargeOnlyTheNewCost() {
-        let cache = UniqueGiftImageCache<String, Data>(costLimit: 10)
-        cache.store(Data([1, 2]), for: "plain", cost: 2)
-        cache.store(Data([3, 4, 5]), for: "other", cost: 3)
-        cache.store(Data([6, 7, 8, 9]), for: "full", cost: 4, replacing: "plain")
-        XCTAssertNil(cache.cachedImage(for: "plain"))
+        let cache = UniqueGiftImageCache<UniqueGiftBackgroundRequest<String>, Data>(costLimit: 10)
+        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 60, height: 60), giftCenterY: 30, cornerRadius: 0)
+        let colors = UniqueGiftColors(centerRGB: 1, edgeRGB: 2, patternRGB: 3)
+        func key(_ glyph: Int64?, _ space: String) -> UniqueGiftBackgroundRequest<String> {
+            .init(geometry: geometry, colors: colors, glyphId: glyph, scale: 2, renderSpace: space)
+        }
+        let plain = key(nil, "P3"), full = key(7, "P3"), other = key(nil, "sRGB")
+        cache.storeBackground(Data([1, 2]), for: plain, cost: 2)
+        cache.storeBackground(Data([3, 4, 5]), for: other, cost: 3)
+        XCTAssertNil(cache.background(for: full, byteCost: \.count) { nil })
+        XCTAssertEqual(cache.cachedImage(for: plain), Data([1, 2]))
+        let image = Data([6, 7, 8, 9])
+        XCTAssertEqual(cache.background(for: full, byteCost: \.count) { image }, image)
+        XCTAssertEqual(cache.background(for: full, byteCost: \.count) { XCTFail(); return nil }, image)
+        XCTAssertNil(cache.cachedImage(for: plain))
         XCTAssertEqual(cache.totalCost, 7)
-        cache.store(Data([0]), for: "full", cost: 1, replacing: "plain")
+        cache.storeBackground(Data([0]), for: full, cost: 1)
         XCTAssertEqual(cache.totalCost, 4)
-        XCTAssertEqual(cache.cachedImage(for: "full"), Data([0]))
-        XCTAssertNotNil(cache.cachedImage(for: "other"))
+        XCTAssertEqual(cache.cachedImage(for: full), Data([0]))
+        XCTAssertEqual(cache.cachedImage(for: other), Data([3, 4, 5]))
         cache.removeAll()
         XCTAssertEqual(cache.totalCost, 0)
     }
