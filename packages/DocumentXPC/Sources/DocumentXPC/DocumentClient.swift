@@ -287,15 +287,10 @@ private extension IsolatedServiceError {
 }
 
 enum DocumentMemoryPressure {
-    private static let source: DispatchSourceMemoryPressure = {
-        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global(qos: .utility))
-        source.setEventHandler {
-            DocumentClient.shared.trimForMemoryPressure()
-            DocumentClient.fast.trimForMemoryPressure()
-        }
-        source.resume()
-        return source
-    }()
+    private static let observation = Platform.current.memoryPressure.observe(on: .global(qos: .utility)) { _ in
+        DocumentClient.shared.trimForMemoryPressure()
+        DocumentClient.fast.trimForMemoryPressure()
+    }
 
-    static func install() { _ = source }
+    static func install() { _ = observation }
 }

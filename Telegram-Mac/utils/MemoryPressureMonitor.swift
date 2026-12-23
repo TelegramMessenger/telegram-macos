@@ -12,7 +12,7 @@ import GalleryUI
 import AIAssistantUI
 
 public final class MemoryPressureMonitor {
-    private let source: DispatchSourceMemoryPressure
+    private var pressure: PlatformObservation?
     private let isActive: () -> Bool
     private let isOnScreen: () -> Bool
     private let inactiveTrimDelay: Double
@@ -38,11 +38,9 @@ public final class MemoryPressureMonitor {
         self.isOnScreen = isOnScreen
         self.inactiveTrimDelay = inactiveTrimDelay
         self.unusedReleaseDelay = unusedReleaseDelay
-        self.source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
-        self.source.setEventHandler { [weak self] in
-            self?.handlePressure()
+        self.pressure = Platform.current.memoryPressure.observe(on: .main) { [weak self] level in
+            self?.handlePressure(level)
         }
-        self.source.resume()
 
         let center = NotificationCenter.default
         self.observers.append(center.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: .main) { [weak self] _ in
@@ -67,7 +65,7 @@ public final class MemoryPressureMonitor {
     }
 
     deinit {
-        self.source.cancel()
+        self.pressure?.cancel()
         self.trimTimer?.invalidate()
         self.unusedReleaseTimer?.invalidate()
         self.secondaryReleaseTimer?.invalidate()
@@ -76,8 +74,7 @@ public final class MemoryPressureMonitor {
         }
     }
 
-    private func handlePressure() {
-        let event = self.source.data
+    private func handlePressure(_ level: PlatformMemoryPressureLevel) {
         purgeImageCachesForMemoryPressure()
         ImageDecodeClient.shared.purgeCache()
         purgeStoryImageCache()
@@ -88,7 +85,7 @@ public final class MemoryPressureMonitor {
         MemoryPressureMonitor.clearDatabaseCaches()
         URLCache.shared.removeAllCachedResponses()
         let released = self.trimAllocator()
-        Logger.shared.log("Memory", "pressure \(event.contains(.critical) ? "critical" : "warning"): caches purged, allocator released \(released / 1024) KB")
+        Logger.shared.log("Memory", "pressure \(level): caches purged, allocator released \(released / 1024) KB")
     }
 
     private func becameActive() {
