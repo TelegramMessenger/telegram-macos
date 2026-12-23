@@ -55,19 +55,19 @@ enum ClientServices {
         let pasteboard = WindowsPasteboard(Clipboard(NativeOwner()))
         Screen.copy = pasteboard.copyText
         let links = program().map { WindowsLinkHandler(executable: $0, registry: HostRegistry()) }
-        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, idle: idle, network: HostConnectivity()) }
+        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, idle: idle, network: HostConnectivity(), microphone: ClientMicrophone()) }
     }
 
     static func inputReceived() { idle.inputReceived() }
 
     static func windows(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), shell: WindowsShellBus, displays: WindowsDisplaySource, pasteboard: PlatformPasteboard? = nil,
                         settings: WindowsSettingsSource? = nil, links: WindowsLinkHandler? = nil, idle: WindowsIdleTime? = nil,
-                        network: WindowsNetworkSource? = nil) -> PlatformServicing {
+                        network: WindowsNetworkSource? = nil, microphone: WindowsMicrophoneHost? = nil) -> PlatformServicing {
         let workspace = WindowsWorkspace(shell: shell, base: Platform.headless().workspace)
         workspace.linkHandler = links
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace, pasteboard: pasteboard, screens: WindowsScreens(source: displays),
                                  appearance: settings.map { WindowsAppearanceCenter(source: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
-                                 network: network.map { WindowsNetwork(source: $0, address: localAddress) })
+                                 network: network.map { WindowsNetwork(source: $0, address: localAddress) }, captureDevices: WindowsCaptureDevices(microphone: microphone))
     }
     #else
     static let secrets: PlatformSecrets? = nil

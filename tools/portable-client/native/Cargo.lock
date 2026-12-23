@@ -155,6 +155,7 @@ dependencies = [
  "safer-ffi",
  "sha1",
  "sha2",
+ "windows",
 ]
 
 [[package]]

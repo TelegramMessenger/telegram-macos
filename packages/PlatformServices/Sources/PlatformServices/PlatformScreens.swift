@@ -59,7 +59,7 @@ public extension PlatformScreens {
     var primary: PlatformScreen? { all.first }
 
     func screen(containing point: CGPoint) -> PlatformScreen? {
-        all.first { NSPointInRect(point, $0.frame.normalized) }
+        all.first { $0.frame.covers(point) }
     }
 
     func screen(for frame: CGRect) -> PlatformScreen? {
