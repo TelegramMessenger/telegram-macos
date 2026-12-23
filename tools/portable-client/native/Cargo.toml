@@ -39,6 +39,9 @@ windows = { version = "=0.54.0", features = ["Devices_Enumeration", "Foundation_
 mtproto-engine = { path = "../engine/crates/mtproto-engine" }
 mtproto-testserver = { path = "../engine/crates/mtproto-testserver" }
 
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(aes_armv8)"] }
+
 [profile.release]
 opt-level = 3
 codegen-units = 1

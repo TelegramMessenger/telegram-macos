@@ -50,7 +50,7 @@ func fileMark(name) {
 }
 
 func fields() {
-    let link = !filled(person.username) ? "" : person.kind == "user" ? "@" + person.username : "https://t.me/" + person.username
+    let link = filled(person.link) ? person.link : !filled(person.username) ? "" : person.kind == "user" ? "@" + person.username : "https://t.me/" + person.username
     return filter([
         ["field": "phone", "label": l10n("PeerInfo.Phone"), "value": filled(person.phone) ? app.formatPhone("+" + person.phone) : ""],
         ["field": "username", "label": person.kind == "user" ? l10n("PeerInfo.username") : l10n("PeerInfo.sharelink"), "value": link],
@@ -200,7 +200,11 @@ component SharedMedia() {
 ScrollView {
     VStack(spacing: 0, alignment: .center) {
         if person != nil {
-            Avatar(image: person.avatar, size: photo).margin(top: 20, bottom: 12).id("photo")
+            if person.icon != nil {
+                Media(person.icon).frame(width: photo, height: photo).margin(top: 20, bottom: 12).id("photo")
+            } else {
+                Avatar(image: person.avatar, size: photo).margin(top: 20, bottom: 12).id("photo")
+            }
             Label(text: person.title, role: "title").textAlign(.center).lineLimit(2).padding(h: 20)
             if person.status != "" {
                 Label(text: person.status, tone: person.online ? "accent" : "secondary").textAlign(.center).lineLimit(1).padding(top: 3)
@@ -211,13 +215,13 @@ ScrollView {
                 HStack(spacing: 8) {
                     if !person.member {
                         HeaderButton(id: "join", title: l10n("PeerInfo.Action.JoinChannel"), icon: "Icon_Profile_JoinChannel")
-                    } else {
+                    } else if person.kind != "topic" {
                         HeaderButton(id: "message", title: person.kind == "channel" ? l10n("PeerInfo.Action.OpenChannel") : l10n("PeerInfo.Action.Message"), icon: "Icon_Profile_Message")
                     }
                     HeaderButton(id: "mute", title: person.muted ? l10n("PeerInfo.Action.Unmute") : l10n("PeerInfo.Action.Mute"), icon: person.muted ? "Icon_Profile_Unmute" : "Icon_Profile_Mute")
                     if person.kind == "user" {
                         HeaderButton(id: "block", title: person.blocked ? l10n("PeerInfo.UnblockUser") : l10n("Chat.Context.BlockUser.OK"), icon: person.blocked ? "Icon_Profile_Unblock" : "Icon_Profile_Block", destructive: !person.blocked)
-                    } else if person.member {
+                    } else if person.member && person.kind != "topic" {
                         HeaderButton(id: "leave", title: l10n("PeerInfo.Action.Leave"), icon: "Icon_Profile_Leave", destructive: true)
                     }
                 }.padding(top: 16, bottom: 20)

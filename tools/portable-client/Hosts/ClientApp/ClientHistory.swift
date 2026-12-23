@@ -21,6 +21,9 @@ struct ClientChatHeader {
     var isBot = false
     var isEmpty = false
     var topics: ClientTopicView?
+    var isScheduled = false
+    var hasScheduled = false
+    var isSeen = false
 }
 
 protocol ClientHistoryDelegate: AnyObject {
@@ -28,6 +31,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, newest unread: Int?)
     func history(_ history: ClientHistory, open peerId: PeerId)
     func history(_ history: ClientHistory, enter topic: Int64)
+    func history(_ history: ClientHistory, reveal id: MessageId)
     func history(_ history: ClientHistory, menu message: Message, asGroup: Bool)
     func history(_ history: ClientHistory, press file: ClientItem)
     func history(_ history: ClientHistory, toggle item: ClientTodo.Item, in id: MessageId)
@@ -49,6 +53,7 @@ final class ClientHistory {
     private static let nearEnd: CGFloat = 80
 
     let place: PeerAndThreadId
+    let isScheduled: Bool
     let screen: Screen
     let labels: ClientLabels
     private let account: Account
@@ -92,13 +97,15 @@ final class ClientHistory {
 
     var peerId: PeerId { place.peerId }
 
-    init(_ app: ClientApp, account: Account, place: PeerAndThreadId, media: ClientMedia, avatars: ClientAvatars, topics: ClientTopics, delegate: ClientHistoryDelegate) throws {
+    init(_ app: ClientApp, account: Account, place: PeerAndThreadId, isScheduled: Bool = false, media: ClientMedia, avatars: ClientAvatars, topics: ClientTopics, delegate: ClientHistoryDelegate) throws {
+        self.isScheduled = isScheduled
         (self.media, self.avatars, isQuiet, presence) = (media, avatars, app.isWalking, app.presence)
         self.account = account
         self.place = place
         let peerId = place.peerId
         thread = place.threadId.map { ClientThread(account, peerId: peerId, id: $0) }
         self.delegate = delegate
+        header.isScheduled = isScheduled
         engine = TelegramEngine(account: account)
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
         let cache = cache
@@ -181,6 +188,11 @@ final class ClientHistory {
             } else if let self, self.hasTopic {
                 return self.delegate?.historyRemoved(self) ?? ()
             }
+            self?.header.isSeen = !labels.seen(view).isEmpty
+            if isScheduled {
+                self?.header.title = labels.text("Chat.Title.ScheduledMessages")
+                self?.header.status = ""
+            }
             self?.present()
             self?.reactions = Self.reactions(view.cachedData)
             self?.protect(view)
@@ -191,10 +203,10 @@ final class ClientHistory {
                 postbox.transaction { transaction in (transaction.getPeer(peerId), active.map { (transaction.getPeer($0.0), $0.1) }) }
             }
             |> deliverOnMainQueue).start(next: { [weak self] peer, active in
-                self?.header.typing = labels.activity(active, group: labels.isGroup(peer))
+                self?.header.typing = isScheduled ? "" : labels.activity(active, group: labels.isGroup(peer))
                 self?.present()
             }))
-        let unread = thread.map { $0.data |> map { Int($0?.incomingUnreadCount ?? 0) } } ?? engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerUnreadCount(id: peerId))
+        let unread = isScheduled ? .single(0) : thread.map { $0.data |> map { Int($0?.incomingUnreadCount ?? 0) } } ?? engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerUnreadCount(id: peerId))
         disposables.add((unread |> deliverOnMainQueue).start(next: { [weak self] count in
             guard let self, self.unreadCount != count else { return }
             self.unreadCount = count
@@ -208,8 +220,20 @@ final class ClientHistory {
         }
         disposables.add(engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId).start())
         if let id = place.threadId { disposables.add(engine.peers.fetchForumChannelTopic(id: peerId, threadId: id).start()) }
+        if isScheduled {
+            load(planned)
+            return
+        }
+        let hasScheduled = planned |> map { !$0.0.entries.isEmpty }
+        disposables.add((account.postbox.peerView(id: peerId) |> map { (peerViewMainPeer($0) as? TelegramChannel)?.hasPermission(.sendSomething) != false } |> distinctUntilChanged
+            |> mapToSignal { $0 ? hasScheduled : .single(false) } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] in
+            self?.header.hasScheduled = $0
+            self?.present()
+        }))
         load(account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(place.location, count: Self.page))
     }
+
+    private var planned: Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError> { account.viewTracker.scheduledMessagesViewForLocation(place.location) }
 
     static func name(_ connection: ConnectionStatus) -> String {
         switch connection {
@@ -303,6 +327,7 @@ final class ClientHistory {
     }
 
     private func load(around index: MessageHistoryAnchorIndex) {
+        guard !isScheduled else { return load(planned) }
         load(account.viewTracker.aroundMessageHistoryViewForLocation(place.location, index: index, anchorIndex: index, count: Self.page * 2, fixedCombinedReadStates: nil))
     }
 
@@ -318,7 +343,7 @@ final class ClientHistory {
         for id in votes.keys where message(id).map({ ClientPoll.voted($0) }) ?? true { votes[id] = nil }
         layout()
         advance()
-        if !view.isLoading { delegate?.history(self, keyboard: view.topTaggedMessages.first { $0.visibleButtonKeyboardMarkup != nil }) }
+        if !view.isLoading, !isScheduled { delegate?.history(self, keyboard: view.topTaggedMessages.first { $0.visibleButtonKeyboardMarkup != nil }) }
         if isFirst { present() }
     }
 
@@ -326,17 +351,18 @@ final class ClientHistory {
         send([ClientFormattedText(text: text, entities: [])], reply: reply)
     }
 
-    func send(_ parts: [ClientFormattedText], reply: MessageId?) {
+    func send(_ parts: [ClientFormattedText], reply: MessageId?, at time: ClientSendTime = .now) {
         let messages: [EnqueueMessage] = parts.enumerated().map { index, part in
             let subject = index == 0 ? reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) } : nil
             let attributes: [MessageAttribute] = part.entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: part.entities)]
             return .message(text: part.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: place.threadId, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         }
         guard !messages.isEmpty else { return }
-        send(messages)
+        send(messages, at: time)
     }
 
-    func send(_ messages: [EnqueueMessage]) {
+    func send(_ messages: [EnqueueMessage], at time: ClientSendTime = .now) {
+        let messages = messages.map { message in message.withUpdatedAttributes { $0 + time.attributes } }
         type(false)
         unread = nil
         let _ = enqueueMessages(account: account, peerId: peerId, messages: messages).start()
@@ -349,7 +375,7 @@ final class ClientHistory {
         loom_host_redraw()
     }
 
-    func forward(_ ids: [MessageId], failed: @escaping () -> Void) {
+    func forward(_ ids: [MessageId], at time: ClientSendTime = .now, failed: @escaping () -> Void) {
         guard let source = ids.first?.peerId else { return }
         let check = account.postbox.transaction { transaction -> Bool in
             let user = transaction.getPeerCachedData(peerId: source) as? CachedUserData
@@ -357,7 +383,7 @@ final class ClientHistory {
         }
         let _ = (check |> deliverOnMainQueue).start(next: { [weak self, account, peerId, place] allowed in
             guard allowed else { return failed() }
-            let messages = ids.map { EnqueueMessage.forward(source: $0, threadId: place.threadId, grouping: ids.count > 1 ? .auto : .none, attributes: [], correlationId: nil) }
+            let messages = ids.map { EnqueueMessage.forward(source: $0, threadId: place.threadId, grouping: ids.count > 1 ? .auto : .none, attributes: time.attributes, correlationId: nil) }
             let _ = enqueueMessages(account: account, peerId: peerId, messages: messages).start()
             guard let self else { return }
             self.newest()
@@ -365,14 +391,14 @@ final class ClientHistory {
     }
 
     func type(_ active: Bool) {
-        guard peerId != account.peerId, active || typing != nil else { return }
+        guard !isScheduled, peerId != account.peerId, active || typing != nil else { return }
         typing = active ? ClientTimer(4, repeats: false) { [weak self] in self?.type(false) } : nil
         account.updateLocalInputActivity(peerId: place.space, activity: .typingText, isPresent: active)
     }
 
     func reveal(_ id: MessageId) {
         goal = .message(id)
-        if message(id) != nil {
+        if isScheduled || message(id) != nil {
             loom_host_redraw()
         } else {
             load(account.viewTracker.aroundIdMessageHistoryViewForLocation(place.location, count: Self.page, ignoreRelatedChats: false, messageId: id))
@@ -419,7 +445,7 @@ final class ClientHistory {
             let start = Int(Calendar.current.startOfDay(for: date).timeIntervalSince1970) / 3600
             if start != day {
                 day = start
-                made.append(bubbles.service(ClientEvent(labels.heading(message.timestamp)), key: 5_000_000_000 + start, kind: "date"))
+                made.append(bubbles.service(ClientEvent(isScheduled ? labels.planned(message.timestamp) : labels.heading(message.timestamp)), key: 5_000_000_000 + start, kind: "date"))
             }
             if !marked, let unread, entries[end - 1].index > unread, message.effectivelyIncoming(account.peerId) {
                 marked = true
@@ -571,6 +597,7 @@ final class ClientHistory {
             }
             last = row.tiles.last?.id ?? messages[row.key] ?? last
         }
+        guard !isScheduled else { return }
         if let index = reachesEnd ? entries.last?.index : entries.last(where: { $0.message.id == last })?.index { markRead(index) }
         guard !loading else { return }
         if earlier != nil, list.scrollOffset.y < 600, let first = entries.first?.index {
@@ -604,7 +631,8 @@ final class ClientHistory {
     }
 
     private func openReply(_ id: MessageId) {
-        id.peerId == peerId ? reveal(id) : delegate?.history(self, open: id.peerId)
+        guard id.peerId == peerId else { return delegate?.history(self, open: id.peerId) ?? () }
+        isScheduled ? delegate?.history(self, reveal: id) : reveal(id)
     }
 
     private func tap(_ point: CGPoint) {

@@ -230,6 +230,7 @@ enum ClientSample {
             keep(stored, in: peer, last: id, unread: talk.unread, transaction)
         }
         keep([], in: bot.id, last: 0, transaction)
+        plan(transaction, now: now, own: own.peer.id)
         ClientSampleChannels.fill(transaction, now: now)
         sort(transaction, now, own: own.peer.id)
         fillInteractive(transaction, own: own.peer, people: people.map(\.peer), now: now)

@@ -46,6 +46,56 @@ struct Queue {
     times: BinaryHeap<Reverse<i64>>,
     ready: VecDeque<Frame>,
     shown: Option<u64>,
+    y_scratch: PlaneScratch,
+    uv_scratch: PlaneScratch,
+}
+
+#[derive(Default)]
+pub(crate) struct PlaneScratch {
+    dims: (usize, usize),
+    columns: Vec<(usize, usize)>,
+    pairs: Vec<(usize, usize)>,
+    sums: Vec<u32>,
+    line: Vec<u8>,
+}
+
+impl PlaneScratch {
+    fn prepare(&mut self, width: usize, cols: usize, direct: bool, half: bool) {
+        if direct {
+            self.line.clear();
+            return;
+        }
+        if !half {
+            if self.dims != (width, cols) || self.columns.len() != cols {
+                self.columns.clear();
+                self.pairs.clear();
+                let mut max_w = 0usize;
+                for x in 0..cols {
+                    let (left, right) = span(x, width, cols);
+                    max_w = max_w.max(right - left);
+                    self.columns.push((left, right));
+                }
+                if max_w <= 2 {
+                    self.pairs.extend(self.columns.iter().map(|&(left, right)| (left, right - 1)));
+                }
+                self.dims = (width, cols);
+            }
+            if self.sums.len() < width {
+                self.sums.resize(width, 0);
+            }
+        }
+        if self.line.len() != cols {
+            self.line.resize(cols, 0);
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct ConvertScratch {
+    luma: PlaneScratch,
+    mask: PlaneScratch,
+    chroma_key: (usize, usize, usize, usize),
+    chroma_cols: Vec<(usize, usize)>,
 }
 
 pub fn micros(units: i64, scale: u64) -> i64 {
@@ -67,6 +117,19 @@ pub fn halves(size: (u32, u32)) -> (u32, u32) {
 
 fn decoder() -> Option<Decoder> {
     Decoder::with_api_config(OpenH264API::from_source(), DecoderConfig::new().flush_after_decode(Flush::NoFlush)).ok()
+}
+
+fn rewrite_avcc4_in_place(buf: &mut [u8]) -> usize {
+    let len = buf.len();
+    let mut pos = 0;
+    while len - pos > 4 {
+        let nal_len = u32::from_be_bytes([buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]]) as usize;
+        buf[pos..pos + 4].copy_from_slice(&[0, 0, 0, 1]);
+        pos += 4;
+        let take = nal_len.min(len - pos);
+        pos += take;
+    }
+    pos
 }
 
 impl Video {
@@ -103,6 +166,8 @@ impl Video {
                     times: BinaryHeap::new(),
                     ready: VecDeque::new(),
                     shown: None,
+                    y_scratch: PlaneScratch::default(),
+                    uv_scratch: PlaneScratch::default(),
                 },
                 flushed: false,
                 failures: 0,
@@ -125,17 +190,30 @@ impl Video {
         Some(())
     }
 
-    fn unit(&mut self, store: &Store) -> Option<()> {
+    fn unit(&mut self, store: &Store) -> Option<(bool, usize)> {
         let sample = &self.samples[self.next];
-        let out = &mut self.unit;
-        out.clear();
         if sample.size > MAX_SAMPLE {
-            return Some(());
+            self.unit.clear();
+            return Some((false, 0));
         }
         let len = sample.size as usize;
+        if self.prefix == 4 && !sample.is_sync {
+            store.read_exact_into(sample.offset, len, &mut self.sample)?;
+            let end = rewrite_avcc4_in_place(&mut self.sample[..len]);
+            return Some((true, end));
+        }
+        let out = &mut self.unit;
+        out.clear();
         store.read_exact_into(sample.offset, len, &mut self.sample)?;
         if sample.is_sync {
             out.extend_from_slice(&self.headers);
+        }
+        if self.prefix == 4 {
+            let base = out.len();
+            out.extend_from_slice(&self.sample[..len]);
+            let end = rewrite_avcc4_in_place(&mut out[base..]);
+            out.truncate(base + end);
+            return Some((false, out.len()));
         }
         out.reserve(len + 16);
         let mut rest = &self.sample[..len];
@@ -147,7 +225,7 @@ impl Video {
             out.extend_from_slice(unit);
             rest = &rest[unit.len()..];
         }
-        Some(())
+        Some((false, out.len()))
     }
 
     pub fn write_frames(&mut self, store: &Store, from: u64, mut batch: crate::Batch) -> Step {
@@ -173,7 +251,7 @@ impl Video {
                 }
                 break;
             }
-            let Some(()) = self.unit(store) else {
+            let Some((in_sample, unit_len)) = self.unit(store) else {
                 if batch.count == 0 {
                     return Step::Missing;
                 }
@@ -182,7 +260,8 @@ impl Video {
             let time = self.time(self.next);
             self.queue.times.push(Reverse(time));
             self.next += 1;
-            match self.decoder.decode(&self.unit) {
+            let bytes = if in_sample { &self.sample[..unit_len] } else { &self.unit[..unit_len] };
+            match self.decoder.decode(bytes) {
                 Ok(Some(picture)) => self.queue.keep(&picture, self.size, from, &mut batch),
                 Ok(None) => {}
                 Err(_) => {
@@ -225,11 +304,16 @@ impl Queue {
         }
         let (sy, su, sv) = picture.strides();
         let half = (width.div_ceil(2), height.div_ceil(2));
-        let (Some(y), Some(u), Some(v)) = (
-            Plane::new(picture.y(), sy, (width, height), size),
-            Plane::new(picture.u(), su, half, halves(size)),
-            Plane::new(picture.v(), sv, half, halves(size)),
-        ) else { return };
+        let uv_size = halves(size);
+        let y_data = picture.y();
+        let u_data = picture.u();
+        let v_data = picture.v();
+        if !plane_valid(y_data, sy, (width, height))
+            || !plane_valid(u_data, su, half)
+            || !plane_valid(v_data, sv, half)
+        {
+            return;
+        }
         if start <= from {
             self.ready.clear();
             batch.clear();
@@ -241,10 +325,20 @@ impl Queue {
             self.ready.push_back(Frame { start, pixels: Vec::with_capacity(batch.bytes) });
             &mut self.ready.back_mut().unwrap().pixels
         };
-        for plane in [y, u, v] {
-            plane.average_into(out);
+        if let Some(y) = Plane::with_scratch(y_data, sy, (width, height), size, &mut self.y_scratch) {
+            y.average_into(out);
+        }
+        if let Some(u) = Plane::with_scratch(u_data, su, half, uv_size, &mut self.uv_scratch) {
+            u.average_into(out);
+        }
+        if let Some(v) = Plane::with_scratch(v_data, sv, half, uv_size, &mut self.uv_scratch) {
+            v.average_into(out);
         }
     }
+}
+
+fn plane_valid(data: &[u8], stride: usize, (width, height): (usize, usize)) -> bool {
+    height > 0 && data.get((height - 1) * stride..(height - 1) * stride + width).is_some()
 }
 
 fn span(at: usize, from: usize, to: usize) -> (usize, usize) {
@@ -252,116 +346,181 @@ fn span(at: usize, from: usize, to: usize) -> (usize, usize) {
     (first, ((at + 1) * from / to).max(first + 1))
 }
 
-struct Plane<'a> {
+struct Plane<'a, 's> {
     data: &'a [u8],
     stride: usize,
     width: usize,
     height: usize,
     cols: usize,
     rows: usize,
-    columns: Vec<(usize, usize)>,
-    sums: Vec<u32>,
-    line: Vec<u8>,
+    direct: bool,
+    half: bool,
+    scratch: &'s mut PlaneScratch,
 }
 
-impl<'a> Plane<'a> {
-    fn new(data: &'a [u8], stride: usize, (width, height): (usize, usize), size: (u32, u32)) -> Option<Self> {
+impl<'a, 's> Plane<'a, 's> {
+    fn with_scratch(
+        data: &'a [u8],
+        stride: usize,
+        (width, height): (usize, usize),
+        size: (u32, u32),
+        scratch: &'s mut PlaneScratch,
+    ) -> Option<Self> {
         let (cols, rows) = (size.0 as usize, size.1 as usize);
-        data.get((height - 1) * stride..(height - 1) * stride + width)?;
+        if !plane_valid(data, stride, (width, height)) {
+            return None;
+        }
         let direct = (width, height) == (cols, rows);
         let half = (width, height) == (cols * 2, rows * 2);
-        let (columns, sums) = if direct || half {
-            (Vec::new(), Vec::new())
-        } else {
-            ((0..cols).map(|x| span(x, width, cols)).collect(), vec![0; width])
-        };
-        Some(Self { data, stride, width, height, cols, rows, columns, sums, line: vec![0; if direct { 0 } else { cols }] })
+        scratch.prepare(width, cols, direct, half);
+        Some(Self { data, stride, width, height, cols, rows, direct, half, scratch })
     }
 
-    fn row(&mut self, at: usize) -> &[u8] {
-        if self.line.is_empty() {
+    fn write_row(&mut self, at: usize, dst_row: &mut [u8]) {
+        if self.direct {
             let start = at * self.stride;
-            return &self.data[start..start + self.width];
+            dst_row.copy_from_slice(&self.data[start..start + self.width]);
+            return;
         }
-        if self.columns.is_empty() {
+        if self.half {
             let start = at * 2 * self.stride;
-            let pairs = |pos: usize| self.data[pos..pos + self.width].as_chunks::<2>().0;
-            for ((dst, a), b) in self.line.iter_mut().zip(pairs(start)).zip(pairs(start + self.stride)) {
-                *dst = ((u16::from(a[0]) + u16::from(a[1]) + u16::from(b[0]) + u16::from(b[1])) / 4) as u8;
-            }
-        } else {
-            let (top, bottom) = span(at, self.height, self.rows);
-            let h = bottom - top;
-            let min_w = (self.width / self.cols).max(1);
-            let d0 = (min_w * h) as u32;
-            let d1 = ((min_w + 1) * h) as u32;
-            if h == 1 && d1 <= 4096 {
-                let row = &self.data[top * self.stride..top * self.stride + self.width];
-                let r0 = ((1u64 << 32) + u64::from(d0) - 1) / u64::from(d0);
-                let r1 = ((1u64 << 32) + u64::from(d1) - 1) / u64::from(d1);
-                for (dst, &(left, right)) in self.line.iter_mut().zip(&self.columns) {
-                    let w = right - left;
-                    let sum = match w {
-                        1 => u32::from(row[left]),
-                        2 => u32::from(row[left]) + u32::from(row[left + 1]),
-                        _ => row[left..right].iter().map(|&b| u32::from(b)).sum::<u32>(),
-                    };
-                    *dst = if w == 1 {
-                        sum as u8
-                    } else if w == min_w {
-                        ((u64::from(sum) * r0) >> 32) as u8
-                    } else if w == min_w + 1 {
-                        ((u64::from(sum) * r1) >> 32) as u8
-                    } else {
-                        (sum / w as u32) as u8
-                    };
+            let r0 = &self.data[start..start + self.width];
+            let r1 = &self.data[start + self.stride..start + self.stride + self.width];
+            let (dst_chunks, dst_tail) = dst_row.as_chunks_mut::<8>();
+            let (a_chunks, a_tail) = r0.as_chunks::<16>();
+            let (b_chunks, b_tail) = r1.as_chunks::<16>();
+            for ((dst, a), b) in dst_chunks.iter_mut().zip(a_chunks).zip(b_chunks) {
+                for i in 0..8 {
+                    let s = u16::from(a[i * 2]) + u16::from(a[i * 2 + 1]) + u16::from(b[i * 2]) + u16::from(b[i * 2 + 1]);
+                    dst[i] = (s >> 2) as u8;
                 }
-            } else {
+            }
+            for ((dst, a), b) in dst_tail.iter_mut().zip(a_tail.as_chunks::<2>().0).zip(b_tail.as_chunks::<2>().0) {
+                *dst = ((u16::from(a[0]) + u16::from(a[1]) + u16::from(b[0]) + u16::from(b[1])) >> 2) as u8;
+            }
+            return;
+        }
+        let (top, bottom) = span(at, self.height, self.rows);
+        let h = bottom - top;
+        if !self.scratch.pairs.is_empty() {
+            if h == 1 {
+                let row = &self.data[top * self.stride..top * self.stride + self.width];
+                for (dst, &(a, b)) in dst_row.iter_mut().zip(&self.scratch.pairs) {
+                    *dst = ((u16::from(row[a]) + u16::from(row[b])) >> 1) as u8;
+                }
+                return;
+            }
+            if h == 2 {
+                let r0 = &self.data[top * self.stride..top * self.stride + self.width];
+                let r1 = &self.data[(top + 1) * self.stride..(top + 1) * self.stride + self.width];
+                for (dst, &(a, b)) in dst_row.iter_mut().zip(&self.scratch.pairs) {
+                    let s = u16::from(r0[a]) + u16::from(r0[b]) + u16::from(r1[a]) + u16::from(r1[b]);
+                    *dst = (s >> 2) as u8;
+                }
+                return;
+            }
+            let d = (2 * h) as u32;
+            if d <= 4096 {
+                let sums = &mut self.scratch.sums[..self.width];
                 let first = top * self.stride;
-                for (sum, &byte) in self.sums.iter_mut().zip(&self.data[first..first + self.width]) {
+                for (sum, &byte) in sums.iter_mut().zip(&self.data[first..first + self.width]) {
                     *sum = u32::from(byte);
                 }
                 for y in top + 1..bottom {
                     let start = y * self.stride;
-                    for (sum, &byte) in self.sums.iter_mut().zip(&self.data[start..start + self.width]) {
+                    for (sum, &byte) in sums.iter_mut().zip(&self.data[start..start + self.width]) {
                         *sum += u32::from(byte);
                     }
                 }
-                if d1 <= 4096 {
-                    let r0 = ((1u64 << 32) + u64::from(d0) - 1) / u64::from(d0);
-                    let r1 = ((1u64 << 32) + u64::from(d1) - 1) / u64::from(d1);
-                    for (dst, &(left, right)) in self.line.iter_mut().zip(&self.columns) {
-                        let w = right - left;
-                        let sum = match w {
-                            1 => self.sums[left],
-                            2 => self.sums[left] + self.sums[left + 1],
-                            _ => self.sums[left..right].iter().sum::<u32>(),
-                        };
-                        *dst = if w == min_w {
-                            ((u64::from(sum) * r0) >> 32) as u8
-                        } else if w == min_w + 1 {
-                            ((u64::from(sum) * r1) >> 32) as u8
-                        } else {
-                            (sum / (w * h) as u32) as u8
-                        };
-                    }
+                let r = ((1u64 << 32) + u64::from(d) - 1) / u64::from(d);
+                for (dst, &(a, b)) in dst_row.iter_mut().zip(&self.scratch.pairs) {
+                    *dst = ((u64::from(sums[a] + sums[b]) * r) >> 32) as u8;
+                }
+                return;
+            }
+        }
+        let min_w = (self.width / self.cols).max(1);
+        let d0 = (min_w * h) as u32;
+        let d1 = ((min_w + 1) * h) as u32;
+        if h == 1 && d1 <= 4096 {
+            let row = &self.data[top * self.stride..top * self.stride + self.width];
+            let r0 = ((1u64 << 32) + u64::from(d0) - 1) / u64::from(d0);
+            let r1 = ((1u64 << 32) + u64::from(d1) - 1) / u64::from(d1);
+            for (dst, &(left, right)) in dst_row.iter_mut().zip(&self.scratch.columns) {
+                let w = right - left;
+                let sum = match w {
+                    1 => u32::from(row[left]),
+                    2 => u32::from(row[left]) + u32::from(row[left + 1]),
+                    _ => row[left..right].iter().map(|&b| u32::from(b)).sum::<u32>(),
+                };
+                *dst = if w == 1 {
+                    sum as u8
+                } else if w == min_w {
+                    ((u64::from(sum) * r0) >> 32) as u8
+                } else if w == min_w + 1 {
+                    ((u64::from(sum) * r1) >> 32) as u8
                 } else {
-                    for (dst, &(left, right)) in self.line.iter_mut().zip(&self.columns) {
-                        let sum = self.sums[left..right].iter().sum::<u32>();
-                        *dst = (sum / ((right - left) * h) as u32) as u8;
-                    }
+                    (sum / w as u32) as u8
+                };
+            }
+        } else {
+            let sums = &mut self.scratch.sums[..self.width];
+            let first = top * self.stride;
+            for (sum, &byte) in sums.iter_mut().zip(&self.data[first..first + self.width]) {
+                *sum = u32::from(byte);
+            }
+            for y in top + 1..bottom {
+                let start = y * self.stride;
+                for (sum, &byte) in sums.iter_mut().zip(&self.data[start..start + self.width]) {
+                    *sum += u32::from(byte);
+                }
+            }
+            if d1 <= 4096 {
+                let r0 = ((1u64 << 32) + u64::from(d0) - 1) / u64::from(d0);
+                let r1 = ((1u64 << 32) + u64::from(d1) - 1) / u64::from(d1);
+                for (dst, &(left, right)) in dst_row.iter_mut().zip(&self.scratch.columns) {
+                    let w = right - left;
+                    let sum = match w {
+                        1 => sums[left],
+                        2 => sums[left] + sums[left + 1],
+                        _ => sums[left..right].iter().sum::<u32>(),
+                    };
+                    *dst = if w == min_w {
+                        ((u64::from(sum) * r0) >> 32) as u8
+                    } else if w == min_w + 1 {
+                        ((u64::from(sum) * r1) >> 32) as u8
+                    } else {
+                        (sum / (w * h) as u32) as u8
+                    };
+                }
+            } else {
+                for (dst, &(left, right)) in dst_row.iter_mut().zip(&self.scratch.columns) {
+                    let sum = sums[left..right].iter().sum::<u32>();
+                    *dst = (sum / ((right - left) * h) as u32) as u8;
                 }
             }
         }
-        &self.line
+    }
+
+    fn row(&mut self, at: usize) -> &[u8] {
+        if self.direct {
+            let start = at * self.stride;
+            return &self.data[start..start + self.width];
+        }
+        let mut line = std::mem::take(&mut self.scratch.line);
+        self.write_row(at, &mut line);
+        self.scratch.line = line;
+        &self.scratch.line
     }
 
     fn average_into(mut self, out: &mut Vec<u8>) {
-        if self.line.is_empty() && self.stride == self.width {
+        if self.direct && self.stride == self.width {
             out.extend_from_slice(&self.data[..self.width * self.height]);
         } else {
-            for y in 0..self.rows {
-                out.extend_from_slice(self.row(y));
+            let offset = out.len();
+            out.resize(offset + self.rows * self.cols, 0);
+            for (y, dst_row) in out[offset..].chunks_exact_mut(self.cols).enumerate() {
+                self.write_row(y, dst_row);
             }
         }
     }
@@ -382,13 +541,19 @@ fn yuv_premultiplied(y: u8, r: i32, g: i32, b: i32, floor: i32, scale: i32, a: u
     if a == 255 { rgba } else { crate::pictures::premultiply_word(u32::from_le_bytes(rgba)).to_le_bytes() }
 }
 
-pub fn convert(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>, size: (u32, u32), out: &mut Vec<u8>) -> Option<()> {
+pub(crate) fn convert_with_scratch(
+    colour: &client_vp9::Picture,
+    alpha: Option<&client_vp9::Picture>,
+    size: (u32, u32),
+    out: &mut Vec<u8>,
+    scratch: &mut ConvertScratch,
+) -> Option<()> {
     let (width, height) = (colour.width, colour.height);
     let [sy, su, sv] = colour.strides;
     let [y, u, v] = &colour.planes;
-    let mut luma = Plane::new(y, sy, (width, height), size)?;
+    let mut luma = Plane::with_scratch(y, sy, (width, height), size, &mut scratch.luma)?;
     let mut mask = match alpha {
-        Some(a) => Some(Plane::new(&a.planes[0], a.strides[0], (a.width, a.height), size)?),
+        Some(a) => Some(Plane::with_scratch(&a.planes[0], a.strides[0], (a.width, a.height), size, &mut scratch.mask)?),
         None => None,
     };
     let (cols, rows) = (luma.cols, luma.rows);
@@ -409,16 +574,18 @@ pub fn convert(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>
     let v_max = end.min(sv - 1);
     u.get(last * su + u_max)?;
     v.get(last * sv + v_max)?;
-    let columns: Vec<(usize, usize)> = if direct {
-        Vec::new()
-    } else {
-        (0..cols)
-            .map(|x| {
+    if !direct {
+        let chroma_key = (width, cols, u_max, v_max);
+        if scratch.chroma_key != chroma_key || scratch.chroma_cols.len() != cols {
+            scratch.chroma_cols.clear();
+            scratch.chroma_cols.extend((0..cols).map(|x| {
                 let at = middle(x, width, cols);
                 (at.min(u_max), at.min(v_max))
-            })
-            .collect()
-    };
+            }));
+            scratch.chroma_key = chroma_key;
+        }
+    }
+    let columns = &scratch.chroma_cols;
     let offset = out.len();
     out.resize(offset + rows * cols * 4, 0);
     for (row, line) in out[offset..].as_chunks_mut::<4>().0.chunks_exact_mut(cols).enumerate() {
@@ -498,7 +665,7 @@ pub fn convert(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>
                 }
             }
         } else if let Some(alpha_row) = alpha_row {
-            for (((dst, &(ux, vx)), &yv), &a) in line.iter_mut().zip(&columns).zip(y_row).zip(alpha_row) {
+            for (((dst, &(ux, vx)), &yv), &a) in line.iter_mut().zip(columns).zip(y_row).zip(alpha_row) {
                 if a == 0 {
                     continue;
                 }
@@ -508,7 +675,7 @@ pub fn convert(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>
                 *dst = yuv_premultiplied(yv, r, g, b, floor, scale, a);
             }
         } else {
-            for ((dst, &(ux, vx)), &yv) in line.iter_mut().zip(&columns).zip(y_row) {
+            for ((dst, &(ux, vx)), &yv) in line.iter_mut().zip(columns).zip(y_row) {
                 let cb = i32::from(u_row[ux]) - 128;
                 let cr = i32::from(v_row[vx]) - 128;
                 let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
@@ -520,20 +687,59 @@ pub fn convert(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>
 }
 
 #[cfg(test)]
+pub fn convert(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>, size: (u32, u32), out: &mut Vec<u8>) -> Option<()> {
+    convert_with_scratch(colour, alpha, size, out, &mut ConvertScratch::default())
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn averages_padded_rows_without_intermediate_rounding() {
         let data = [0, 1, 2, 3, 4, 99, 1, 2, 3, 4, 5, 99, 255, 254, 253, 252, 251];
+        let mut scratch = PlaneScratch::default();
         for (size, expected) in [
             ((2, 2), &[0, 3, 128, 128][..]),
             ((1, 1), &[86]),
             ((5, 3), &[0, 1, 2, 3, 4, 1, 2, 3, 4, 5, 255, 254, 253, 252, 251]),
         ] {
             let mut out = Vec::new();
-            Plane::new(&data, 6, (5, 3), size).unwrap().average_into(&mut out);
+            Plane::with_scratch(&data, 6, (5, 3), size, &mut scratch).unwrap().average_into(&mut out);
             assert_eq!(out, expected);
+        }
+    }
+
+    #[test]
+    fn rewrite_avcc4_in_place_matches_copying_conversion() {
+        fn avcc_reference(src: &[u8]) -> Vec<u8> {
+            let mut out = Vec::new();
+            let mut rest = src;
+            while rest.len() > 4 {
+                let length = rest[..4].iter().fold(0usize, |sum, byte| sum << 8 | usize::from(*byte));
+                rest = &rest[4..];
+                let unit = &rest[..length.min(rest.len())];
+                out.extend_from_slice(&[0, 0, 0, 1]);
+                out.extend_from_slice(unit);
+                rest = &rest[unit.len()..];
+            }
+            out
+        }
+
+        let cases: &[&[u8]] = &[
+            &[],
+            &[1, 2, 3],
+            &[0, 0, 0, 1],
+            &[0, 0, 0, 3, 0x65, 0x88, 0x99],
+            &[0, 0, 0, 2, 0x41, 0x9a, 0, 0, 0, 4, 1, 2, 3, 4],
+            &[0, 0, 0, 2, 0x41, 0x9a, 0xff, 0xee],
+            &[0, 0, 0, 10, 0x41, 0x9a, 0x01],
+        ];
+        for case in cases {
+            let expected = avcc_reference(case);
+            let mut buf = case.to_vec();
+            let end = rewrite_avcc4_in_place(&mut buf);
+            assert_eq!(&buf[..end], expected.as_slice());
         }
     }
 
@@ -545,8 +751,9 @@ mod tests {
         let colour = image(vec![16, 81, 145, 235]);
         let alpha = image(vec![255, 128, 0, 255]);
         let mut out = Vec::new();
-        convert(&colour, Some(&alpha), (2, 2), &mut out).unwrap();
-        convert(&colour, Some(&alpha), (1, 1), &mut out).unwrap();
+        let mut scratch = ConvertScratch::default();
+        convert_with_scratch(&colour, Some(&alpha), (2, 2), &mut out, &mut scratch).unwrap();
+        convert_with_scratch(&colour, Some(&alpha), (1, 1), &mut out, &mut scratch).unwrap();
         assert_eq!(out, [0, 0, 0, 255, 38, 38, 38, 128, 0, 0, 0, 0, 255, 255, 255, 255, 75, 75, 75, 159]);
     }
 
@@ -569,8 +776,10 @@ mod tests {
         let (width, height) = (colour.width, colour.height);
         let [sy, su, sv] = colour.strides;
         let [y, u, v] = &colour.planes;
-        let mut luma = Plane::new(y, sy, (width, height), size).unwrap();
-        let mut mask = alpha.map(|a| Plane::new(&a.planes[0], a.strides[0], (a.width, a.height), size).unwrap());
+        let mut luma_scratch = PlaneScratch::default();
+        let mut mask_scratch = PlaneScratch::default();
+        let mut luma = Plane::with_scratch(y, sy, (width, height), size, &mut luma_scratch).unwrap();
+        let mut mask = alpha.map(|a| Plane::with_scratch(&a.planes[0], a.strides[0], (a.width, a.height), size, &mut mask_scratch).unwrap());
         let (cols, rows) = (luma.cols, luma.rows);
         let direct = (width, height) == (cols, rows);
         let middle = |at, from, to| {
@@ -647,6 +856,49 @@ mod tests {
                     assert_eq!(got, convert_reference(&colour, mask, dst));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn plane_downscaling_matches_exact_box_average_across_scales() {
+        fn exact_box(data: &[u8], stride: usize, width: usize, height: usize, dst: (u32, u32)) -> Vec<u8> {
+            let (cols, rows) = (dst.0 as usize, dst.1 as usize);
+            let mut out = Vec::with_capacity(cols * rows);
+            for y in 0..rows {
+                let (top, bottom) = span(y, height, rows);
+                for x in 0..cols {
+                    let (left, right) = span(x, width, cols);
+                    let mut sum = 0u32;
+                    for sy in top..bottom {
+                        for sx in left..right {
+                            sum += u32::from(data[sy * stride + sx]);
+                        }
+                    }
+                    out.push((sum / ((right - left) * (bottom - top)) as u32) as u8);
+                }
+            }
+            out
+        }
+
+        let mut state = 0x1357_9bdfu32;
+        let mut next = || {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            (state >> 24) as u8
+        };
+        let mut scratch = PlaneScratch::default();
+        for &(w, h, stride, dst) in &[
+            (64usize, 48usize, 64usize, (32u32, 24u32)),
+            (66, 48, 72, (33, 24)),
+            (96, 54, 104, (64, 36)),
+            (96, 54, 96, (80, 45)),
+            (73, 59, 80, (47, 17)),
+            (73, 59, 80, (19, 13)),
+            (37, 29, 40, (37, 29)),
+        ] {
+            let data: Vec<u8> = (0..h * stride).map(|_| next()).collect();
+            let mut got = Vec::new();
+            Plane::with_scratch(&data, stride, (w, h), dst, &mut scratch).unwrap().average_into(&mut got);
+            assert_eq!(got, exact_box(&data, stride, w, h, dst), "mismatch {w}x{h} -> {dst:?}");
         }
     }
 }

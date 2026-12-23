@@ -1,5 +1,6 @@
 use std::ffi::c_void;
 
+use aes::Block;
 use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit, generic_array::GenericArray};
 use hmac::{Hmac, Mac};
 use md5::Md5;
@@ -7,6 +8,9 @@ use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
 
 use crate::memory::{input, output};
+
+#[cfg(all(target_arch = "aarch64", any(target_os = "linux", target_os = "macos"), not(any(aes_armv8, doc, doctest))))]
+compile_error!("AES would run in software: build inside the tree, where .cargo/config.toml sets --cfg aes_armv8, and add that flag to your own Rust flags if you set any");
 
 const SUCCESS: i32 = 0;
 const PARAM_ERROR: i32 = -4300;
@@ -187,9 +191,17 @@ impl Aes {
             Aes::Aes256(aes) => aes.decrypt_block(block),
         }
     }
+
+    fn decrypt_blocks(&self, blocks: &mut [Block]) {
+        match self {
+            Aes::Aes128(aes) => aes.decrypt_blocks(blocks),
+            Aes::Aes192(aes) => aes.decrypt_blocks(blocks),
+            Aes::Aes256(aes) => aes.decrypt_blocks(blocks),
+        }
+    }
 }
 
-fn xor(target: &mut [u8; 16], other: &[u8]) {
+fn xor(target: &mut [u8], other: &[u8]) {
     for (value, mask) in target.iter_mut().zip(other) {
         *value ^= mask;
     }
@@ -228,9 +240,11 @@ impl Cryptor {
             }
             return;
         }
+        if matches!(self.mode, Mode::Cbc) && !self.encrypt {
+            return unsafe { self.open_chained(data, out, length) };
+        }
         for offset in (0..length).step_by(16) {
-            let source: [u8; 16] = unsafe { std::ptr::read_unaligned(data.add(offset).cast()) };
-            let mut block = source;
+            let mut block: [u8; 16] = unsafe { std::ptr::read_unaligned(data.add(offset).cast()) };
             let chained = matches!(self.mode, Mode::Cbc);
             if self.encrypt {
                 if chained {
@@ -242,12 +256,25 @@ impl Cryptor {
                 }
             } else {
                 self.aes.decrypt(&mut block);
-                if chained {
-                    xor(&mut block, &self.vector);
-                    self.vector = source;
-                }
             }
             unsafe { std::ptr::write_unaligned(out.add(offset).cast(), block) };
+        }
+    }
+
+    unsafe fn open_chained(&mut self, data: *const u8, out: *mut u8, length: usize) {
+        let mut sealed = [Block::default(); 32];
+        for offset in (0..length).step_by(size_of_val(&sealed)) {
+            let size = size_of_val(&sealed).min(length - offset);
+            unsafe { std::ptr::copy_nonoverlapping(data.add(offset), sealed.as_mut_ptr().cast(), size) };
+            let mut opened = sealed;
+            let opened = &mut opened[..size / 16];
+            self.aes.decrypt_blocks(opened);
+            xor(&mut opened[0], &self.vector);
+            for (block, previous) in opened[1..].iter_mut().zip(&sealed) {
+                xor(block, previous);
+            }
+            self.vector = sealed[size / 16 - 1].into();
+            unsafe { std::ptr::copy_nonoverlapping(opened.as_ptr().cast(), out.add(offset), size) };
         }
     }
 }
@@ -405,15 +432,62 @@ mod tests {
 
     #[test]
     fn cbc_matches_nist() {
-        let (key, plain) = (bytes(KEY), bytes(PLAIN));
+        let plain = bytes(PLAIN);
         let iv: Vec<u8> = (0..16).collect();
-        let (mut sealed, mut opened) = ([0u8; 32], [0u8; 32]);
-        unsafe {
-            assert!(pc_aes_cbc(true, key.as_ptr(), 32, iv.as_ptr(), plain.as_ptr(), sealed.as_mut_ptr(), 32));
-            assert!(pc_aes_cbc(false, key.as_ptr(), 32, iv.as_ptr(), sealed.as_ptr(), opened.as_mut_ptr(), 32));
+        for (key, expected) in [
+            ("2b7e151628aed2a6abf7158809cf4f3c", "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2"),
+            ("8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b", "4f021db243bc633d7178183a9fa071e8b4d9ada9ad7dedf4e5e738763f69145a"),
+            (KEY, "f58c4c04d6e5f1ba779eabfb5f7bfbd69cfc4e967edb808d679f777bc6702c7d"),
+        ] {
+            let key = bytes(key);
+            let (mut sealed, mut opened) = ([0u8; 32], [0u8; 32]);
+            unsafe {
+                assert!(pc_aes_cbc(true, key.as_ptr(), key.len(), iv.as_ptr(), plain.as_ptr(), sealed.as_mut_ptr(), 32));
+                assert!(pc_aes_cbc(false, key.as_ptr(), key.len(), iv.as_ptr(), sealed.as_ptr(), opened.as_mut_ptr(), 32));
+            }
+            assert_eq!(sealed.to_vec(), bytes(expected));
+            assert_eq!(opened.to_vec(), plain);
         }
-        assert_eq!(sealed.to_vec(), bytes("f58c4c04d6e5f1ba779eabfb5f7bfbd69cfc4e967edb808d679f777bc6702c7d"));
-        assert_eq!(opened.to_vec(), plain);
+    }
+
+    #[test]
+    fn ecb_matches_nist() {
+        let key = bytes(KEY);
+        let mut data = bytes(PLAIN);
+        for (operation, expected) in [(0, "f3eed1bdb5d2a03c064b5a7e3db181f8591ccb10d410ed26dc5ba74a31362870"), (1, PLAIN)] {
+            let place = data.as_mut_ptr();
+            assert!(unsafe { one_shot(operation, 1, key.as_ptr(), 32, std::ptr::null(), place, place, 32) });
+            assert_eq!(data, bytes(expected));
+        }
+    }
+
+    #[test]
+    fn page_matches_openssl_and_opens_in_place_in_any_steps() {
+        let (key, iv) = (bytes(KEY), (0..16).collect::<Vec<u8>>());
+        let page: Vec<u8> = (0..4096).map(|index| (index * 7 + index / 256) as u8).collect();
+        let mut sealed = vec![0u8; 4096];
+        assert!(unsafe { pc_aes_cbc(true, key.as_ptr(), 32, iv.as_ptr(), page.as_ptr(), sealed.as_mut_ptr(), 4096) });
+        assert_eq!(Sha256::digest(&sealed).to_vec(), bytes("8e403e7a3a640e64dbba89637f2ba43b430b0f76cbeb700bff9a9e0c69704dcb"));
+        for step in [16, 32, 496, 512, 528, 1040, 4096] {
+            let (mut opened, mut apart) = (sealed.clone(), vec![0u8; 4096]);
+            unsafe {
+                let (mut cryptor, mut other) = (std::ptr::null_mut(), std::ptr::null_mut());
+                assert_eq!(CCCryptorCreate(1, 0, 0, key.as_ptr(), 32, iv.as_ptr(), &mut cryptor), 0);
+                assert_eq!(CCCryptorCreate(1, 0, 0, key.as_ptr(), 32, iv.as_ptr(), &mut other), 0);
+                for start in (0..4096).step_by(step) {
+                    let size = step.min(4096 - start);
+                    let place = opened[start..].as_mut_ptr();
+                    assert_eq!(CCCryptorUpdate(cryptor, place, 0, place, 0, std::ptr::null_mut()), 0);
+                    assert_eq!(CCCryptorUpdate(cryptor, place, size, place, size, std::ptr::null_mut()), 0);
+                    assert_eq!(CCCryptorUpdate(other, sealed[start..].as_ptr(), size, apart[start..].as_mut_ptr(), size, std::ptr::null_mut()), 0);
+                }
+                assert_eq!(CCCryptorUpdate(cryptor, sealed.as_ptr(), 15, opened.as_mut_ptr(), 15, std::ptr::null_mut()), ALIGNMENT_ERROR);
+                assert_eq!(CCCryptorUpdate(cryptor, sealed.as_ptr(), 32, opened.as_mut_ptr(), 16, std::ptr::null_mut()), BUFFER_TOO_SMALL);
+                CCCryptorRelease(cryptor);
+                CCCryptorRelease(other);
+            }
+            assert_eq!((&opened, &apart), (&page, &page), "{step}");
+        }
     }
 
     #[test]
