@@ -77,6 +77,7 @@ APP = {
     "Account/TelegramEngine+LoomStickers.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/TelegramEngine+LoomStickers.swift",
     "Account/LoomAppDataStickerRecords.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataStickerRecords.swift",
     "Account/UnauthorizedConfiguration.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/UnauthorizedConfiguration.swift",
+    "Account/HiddenChatsSettings.swift": PACKAGES / "HiddenChats/Sources/HiddenChats/HiddenChatsSettings.swift",
     "Account/StickerSettings.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/StickerSettings.swift",
     "Account/AutoplayPreferences.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/AutoplayPreferences.swift",
     **{f"Composer/{name}.swift": PACKAGES / f"InputView/Sources/InputView/{name}.swift" for name in "ChatTextInputFormat ChatTextInputState ChatTextInputValues ComposerMarkdownScanner UpdatedChatTextInputState Portable/DateExtraction Portable/TextInputAttributes".split()},
@@ -97,7 +98,7 @@ LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win
 DOCUMENTS = {
     **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "service")},
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
-    **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
+    **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders", "saved-peer.view")},
     **{f"folder.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("sharelink", "sharing")},
     "input.text": "packages/InputDataUI/Sources/InputDataUI/Loom",
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
@@ -129,6 +130,9 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          "icon.chatNavigation.scroller": {"file": "Icon_ChatNavigationScroller.svg", "tint": "palette.text"},
          **{f"client.folder.{name}": {"file": f"Icon_Filter{name}.svg"} for name in "PrivateChats NonContacts LargeGroups Channels Bots Muted Read Archive".split()},
          **{f"theme:Icon_Sidebar_{name}:grayIcon": {"file": f"Icon_Sidebar_{name}.svg", "tint": "grayIcon"} for name in sorted(file.stem.removeprefix("Icon_Sidebar_") for file in (PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons").glob("Icon_Sidebar_*.svg"))},
+         **{f"chatList:{name}": {"file": f"Icon_{file}.svg", "plate": "round:palette.peerAvatarBlueBottom:0:50"}
+            for name, file in {"myNotes": "MyNotes", "hiddenAuthor": "AuthorHidden"}.items()},
+         "theme:Icon_Sidebar_AllChats:text": {"file": "Icon_Sidebar_AllChats.svg", "tint": "text"},
          "theme:Icon_SharedFolder": {"file": "Icon_SharedFolder.svg"},
          "theme:Icon_InviteLink_Subscription": {"file": "Icon_InviteLink_Subscription.svg"},
          **{f"icon.folderShare{name}": {"file": "Icon_InviteViaLink.svg", "plate": f"circle:{color}:0:35", "tint": "accentText"} for name, color in {"Link": "accent", "RevokedLink": "palette.redUI"}.items()},
@@ -372,6 +376,7 @@ def build_app(base, cache):
     output = base / "app"
     run_script(desktop / "sync-fixtures.py", REPO, output, *(f"{name}={folder}" for name, folder in DOCUMENTS.items()))
     copy(HERE / "Loom/client.profile.loom", output / "fixtures/client.profile.loom")
+    copy(HERE / "Loom/client.saved.loom", output / "fixtures/client.saved.loom")
     app_colors(output / "assets/theme/themes.json")
     for mock in (output / "fixtures").glob("*.mock.json"):
         mock.unlink()

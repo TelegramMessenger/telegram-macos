@@ -88,13 +88,16 @@ final class ClientHistory {
     private static let glowSteps = 25
 
     var peerId: PeerId { place.peerId }
+    let savedSource: PeerId?
 
     init(_ app: ClientApp, account: Account, place: PeerAndThreadId, media: ClientMedia, avatars: ClientAvatars, delegate: ClientHistoryDelegate) throws {
         (self.media, self.avatars, isQuiet, presence) = (media, avatars, app.isWalking, app.presence)
         self.account = account
         self.place = place
         let peerId = place.peerId
-        thread = place.threadId.map { ClientThread(account, peerId: peerId, id: $0) }
+        let source = place.savedSource(own: account.peerId)
+        savedSource = source
+        thread = source == nil ? place.threadId.map { ClientThread(account, peerId: peerId, id: $0) } : nil
         self.delegate = delegate
         engine = TelegramEngine(account: account)
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
@@ -123,7 +126,7 @@ final class ClientHistory {
                 return true
             }
             if name == "drawnReaction" {
-                if let self, arguments.dropFirst(2).first?.asString != "hold", let message = self.message(key), let reaction = arguments[1].asString.flatMap(ClientReactions.reaction) { self.delegate?.history(self, react: reaction, to: message) }
+                if let self, self.savedSource == nil, arguments.dropFirst(2).first?.asString != "hold", let message = self.message(key), let reaction = arguments[1].asString.flatMap(ClientReactions.reaction) { self.delegate?.history(self, react: reaction, to: message) }
                 return true
             }
             guard name == "drawnRow", let self else { return false }
@@ -157,7 +160,16 @@ final class ClientHistory {
         }
         screen.opened = { [weak self] in self?.visit($0) }
         let labels = labels
-        disposables.add((combineLatest(account.postbox.peerView(id: peerId), thread?.data ?? .single(nil)) |> deliverOnMainQueue).start(next: { [weak self] view, topic in
+        let titleKey = source.flatMap { source -> String? in
+            if source == peerId { return "Peer.MyNotes" }
+            return source.isAnonymousSavedMessages ? "ChatList.AuthorHidden" : nil
+        }
+        let titlePeer: Signal<Peer?, NoError> = if let source, titleKey == nil {
+            account.postbox.peerView(id: source) |> map { peerViewMainPeer($0) }
+        } else {
+            .single(nil)
+        }
+        disposables.add((combineLatest(account.postbox.peerView(id: peerId), thread?.data ?? .single(nil), titlePeer) |> deliverOnMainQueue).start(next: { [weak self] view, topic, titlePeer in
             self?.header.title = labels.title(peerViewMainPeer(view))
             self?.header.status = labels.status(view)
             self?.header.writable = peerViewMainPeer(view).map { canSendMessagesToPeer(EnginePeer($0)) } ?? false
@@ -170,6 +182,9 @@ final class ClientHistory {
             if let topic {
                 self?.hasTopic = true
                 self?.header.enter(topic, of: peerViewMainPeer(view), settings: view.notificationSettings)
+            } else if source != nil {
+                self?.header.title = titleKey.map { labels.text($0) } ?? labels.person(titlePeer)
+                self?.header.status = ""
             } else if let self, self.hasTopic {
                 return self.delegate?.historyRemoved(self) ?? ()
             }
@@ -186,14 +201,15 @@ final class ClientHistory {
                 self?.header.typing = labels.activity(active, group: labels.isGroup(peer))
                 self?.present()
             }))
-        let unread = thread.map { $0.data |> map { Int($0?.incomingUnreadCount ?? 0) } } ?? engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerUnreadCount(id: peerId))
+        let unread = thread.map { $0.data |> map { Int($0?.incomingUnreadCount ?? 0) } }
+            ?? (source == nil ? engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerUnreadCount(id: peerId)) : .single(0))
         disposables.add((unread |> deliverOnMainQueue).start(next: { [weak self] count in
             guard let self, self.unreadCount != count else { return }
             self.unreadCount = count
             if self.isAway { self.offerNewest() }
         }))
         disposables.add(engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId).start())
-        if let id = place.threadId { disposables.add(engine.peers.fetchForumChannelTopic(id: peerId, threadId: id).start()) }
+        if source == nil, let id = place.threadId { disposables.add(engine.peers.fetchForumChannelTopic(id: peerId, threadId: id).start()) }
         load(account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(place.location, count: Self.page))
     }
 
@@ -283,7 +299,7 @@ final class ClientHistory {
         for id in votes.keys where message(id).map({ ClientPoll.voted($0) }) ?? true { votes[id] = nil }
         layout()
         advance()
-        if !view.isLoading { delegate?.history(self, keyboard: view.topTaggedMessages.first { $0.visibleButtonKeyboardMarkup != nil }) }
+        if !view.isLoading, savedSource == nil { delegate?.history(self, keyboard: view.topTaggedMessages.first { $0.visibleButtonKeyboardMarkup != nil }) }
         if isFirst { present() }
     }
 
@@ -302,6 +318,7 @@ final class ClientHistory {
     }
 
     func send(_ messages: [EnqueueMessage]) {
+        guard savedSource == nil else { return }
         type(false)
         unread = nil
         let _ = enqueueMessages(account: account, peerId: peerId, messages: messages).start()
@@ -315,7 +332,7 @@ final class ClientHistory {
     }
 
     func forward(_ ids: [MessageId], failed: @escaping () -> Void) {
-        guard let source = ids.first?.peerId else { return }
+        guard savedSource == nil, let source = ids.first?.peerId else { return }
         let check = account.postbox.transaction { transaction -> Bool in
             let user = transaction.getPeerCachedData(peerId: source) as? CachedUserData
             return Self.canForward(ids, from: source, protected: Self.copyProtected(user)) { transaction.getMessage($0) }
@@ -548,7 +565,7 @@ final class ClientHistory {
     }
 
     private func markRead(_ index: MessageIndex) {
-        guard !isQuiet, presence.isUsed, let last = entries.last(where: { $0.index <= index && $0.message.effectivelyIncoming(account.peerId) })?.index, read.map({ $0 < last }) ?? true else { return }
+        guard savedSource == nil, !isQuiet, presence.isUsed, let last = entries.last(where: { $0.index <= index && $0.message.effectivelyIncoming(account.peerId) })?.index, read.map({ $0 < last }) ?? true else { return }
         read = last
         if let thread { return thread.read(last) }
         let _ = engine.messages.applyMaxReadIndexInteractively(index: last).start()
@@ -566,6 +583,7 @@ final class ClientHistory {
     }
 
     private func openReply(_ id: MessageId) {
+        guard savedSource == nil || id.peerId == peerId else { return }
         id.peerId == peerId ? reveal(id) : delegate?.history(self, open: id.peerId)
     }
 
@@ -582,9 +600,9 @@ final class ClientHistory {
         case let .play(item): media.toggle(item)
         case let .press(item): delegate?.history(self, press: item)
         case let .todo(index): toggle(row, index)
-        case let .button(id, button): if let message = message(id) { delegate?.history(self, press: button, in: message) }
+        case let .button(id, button): if savedSource == nil, let message = message(id) { delegate?.history(self, press: button, in: message) }
         case let .vote(id, answer):
-            guard let message = message(id), let poll = poll(message) else { return }
+            guard savedSource == nil, let message = message(id), let poll = poll(message) else { return }
             switch poll.tap(answer) {
             case .none: break
             case .wait: delegate?.history(self, wait: poll.source)
@@ -603,6 +621,7 @@ final class ClientHistory {
     }
 
     private func vote(_ answers: [Data], in message: Message) {
+        guard savedSource == nil else { return }
         votes[message.id] = ClientVote(picked: answers, isSending: true)
         layout()
         delegate?.history(self, vote: answers, in: message) { [weak self] in
@@ -612,7 +631,7 @@ final class ClientHistory {
     }
 
     private func toggle(_ row: ClientRow, _ index: Int) {
-        guard let id = messages[row.key], let todo = row.todo, todo.items.indices.contains(index) else { return }
+        guard savedSource == nil, let id = messages[row.key], let todo = row.todo, todo.items.indices.contains(index) else { return }
         delegate?.history(self, toggle: todo.items[index], in: id)
     }
 

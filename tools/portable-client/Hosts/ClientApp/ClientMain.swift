@@ -58,6 +58,8 @@ final class ClientMain {
     private let resolving = MetaDisposable()
     private let exporting = MetaDisposable()
     private let routing = MetaDisposable()
+    private let savedVisibility = MetaDisposable()
+    private var savedPeers: ClientSavedPeers?
     private let facts = MetaDisposable()
     private let limiting = MetaDisposable()
     private let countries = MetaDisposable()
@@ -128,6 +130,8 @@ final class ClientMain {
         resolving.dispose()
         exporting.dispose()
         routing.dispose()
+        savedVisibility.dispose()
+        savedPeers = nil
         facts.dispose()
         limiting.dispose()
         countries.dispose()
@@ -137,9 +141,10 @@ final class ClientMain {
 
     private var place: PeerAndThreadId? { history?.place }
     private var peerId: PeerId? { place?.peerId }
+    private var savedRoot: PeerAndThreadId { PeerAndThreadId(peerId: account.peerId, threadId: nil) }
 
     func persistDraft() {
-        guard let place else { return }
+        guard let place, history?.savedSource == nil else { return }
         let current = drafts[place] ?? Draft()
         let formatted = current.input.formatted
         draftStore.schedule(place: place, text: formatted.text, entities: formatted.entities, reply: current.reply?.id, isEditing: current.edit != nil)
@@ -267,7 +272,7 @@ final class ClientMain {
     private static let refusals: [JoinLinkError: String] = [.requestSent: "RequestJoin.Sent", .tooMuchJoined: "Join.ChannelsTooMuch", .flood: "JoinLink.FloodError"]
 
     func draft(_ change: (inout Draft) -> Void) {
-        guard let place else { return }
+        guard let place, history?.savedSource == nil else { return }
         change(&drafts[place, default: Draft()])
         showDraft()
     }
@@ -296,6 +301,7 @@ final class ClientMain {
     }
 
     func open(_ place: PeerAndThreadId, message: MessageId? = nil, action: ClientRoute.Action? = nil) {
+        guard place.savedSource(own: account.peerId) == nil else { return }
         routing.set(nil)
         if !forwarding.isEmpty {
             drafts[place, default: Draft()].forward = forwarding
@@ -319,9 +325,14 @@ final class ClientMain {
         } else {
             arriving = isShown ? arriving + added : added
         }
+        guard showHistory(place, message: message) else { return }
+        if replacement != nil || isShown && !added.isEmpty { persistDraft() }
+    }
+
+    private func showHistory(_ place: PeerAndThreadId, message: MessageId? = nil) -> Bool {
         pages.clear()
-        if !isShown {
-            if let previous = self.place { draftStore.flush(place: previous) }
+        if self.place != place {
+            if let previous = history, previous.savedSource == nil { draftStore.flush(place: previous.place) }
             isStarted = false
             history?.type(false)
             media.stop()
@@ -331,22 +342,29 @@ final class ClientMain {
                 app.show(["keyboard": .null])
                 let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
                 history = made
+                savedVisibility.set(nil)
+                savedPeers = nil
                 app.place(made.screen, "history")
                 app.show(["newest": .null])
                 chats?.select(place)
-                watchDraft(for: place)
+                if made.savedSource == nil {
+                    watchDraft(for: place)
+                } else {
+                    draftWatch.set(nil)
+                    draftReplyLookup.set(nil)
+                }
                 pages.location.set(.single(["peer": .string(String(place.peerId.toInt64())), "thread": .bool(place.threadId != nil)]))
                 showFiles()
             } catch {
                 Log.warn("\(error)")
-                return
+                return false
             }
         }
         showDraft()
-        if replacement != nil || isShown && !added.isEmpty { persistDraft() }
         showHeader()
         if let message { history?.reveal(message) }
-        app.focus("draft")
+        if history?.savedSource == nil { app.focus("draft") }
+        return true
     }
 
     private func showDraft() {
@@ -369,7 +387,7 @@ final class ClientMain {
     }
 
     private func keepDraft() {
-        if let place {
+        if let place, history?.savedSource == nil {
             drafts[place, default: Draft()].input = composer.input
             persistDraft()
         }
@@ -395,7 +413,7 @@ final class ClientMain {
     private static let thumbnail = "client-attached:"
 
     private func attach(_ files: [URL]? = nil) {
-        guard let place, header.writable, header.attachable, !header.isClosed, !offersStart else { return }
+        guard let place, history?.savedSource == nil, header.writable, header.attachable, !header.isClosed, !offersStart else { return }
         guard drafts[place]?.edit == nil else { return notice("Chat.Edit.Attach.Error") }
         if let files { return attachments.add(files, to: place, asPhotos: true) }
         let choices: [Value] = [["title": .string(labels.text("InputAttach.Popover.Photo")), "icon": "menu_shared_media", "id": "photo"], ["title": .string(labels.text("InputAttach.Popover.File")), "icon": "menu_file", "id": "file"]]
@@ -428,12 +446,14 @@ final class ClientMain {
     func handle(_ name: String, _ arguments: [Value]) -> Bool {
         let value = arguments.first?.asString ?? ""
         switch name {
+        case "savedChats": openSavedChats()
+        case "savedBack": backToSaved()
         case "send": submit()
         case "search": find(value)
         case "searchClosed": search = nil
         case "attach": attach()
         case "dropped": attach((arguments.first?.asList ?? []).compactMap { $0.asString.map { URL(fileURLWithPath: $0) } })
-        case "fileRemoved": if let place, let id = Int64(value) { attachments.remove(id, from: place) }
+        case "fileRemoved": if let place, history?.savedSource == nil, let id = Int64(value) { attachments.remove(id, from: place) }
         case "typing":
             keepDraft()
             history?.type(!value.isEmpty)
@@ -447,12 +467,35 @@ final class ClientMain {
         case "keyboardToggle": keyboard?.toggle()
         case "chatInfo": if let peerId { pages.profile(peerId) }
         case "chatMenu": chatMenu()
-        case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
-        case "chatTopics": if let peerId { chats?.enter(.forum(peerId)) }
+        case "chatMute": if let place, history?.savedSource == nil { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
+        case "chatTopics": if let peerId, history?.savedSource == nil { chats?.enter(.forum(peerId)) }
         case "placeBack": chats?.back()
         default: return pages.handle(name)
         }
         return true
+    }
+
+    private func openSavedChats() {
+        guard let root = history, root.place == savedRoot else { return }
+        let peers = ClientSavedPeers(account: account, labels: labels, avatars: avatars, manager: app.session.manager)
+        pages.savedChats(peers) { [weak self, weak root] source in
+            guard let self, let root, self.history === root, peers.source(String(source.toInt64())) == source else { return }
+            self.routing.set(nil)
+            let location = PeerAndThreadId(peerId: self.account.peerId, threadId: source.toInt64())
+            guard self.showHistory(location), let opened = self.history else { return }
+            self.savedPeers = peers
+            let watch = MetaDisposable()
+            self.savedVisibility.set(watch)
+            watch.set((peers.contains(source) |> deliverOnMainQueue).start(next: { [weak self, weak opened] visible in
+                guard !visible, let self, let opened, self.history === opened else { return }
+                self.backToSaved()
+            }))
+        }
+    }
+
+    private func backToSaved() {
+        guard history?.savedSource != nil else { return }
+        if !showHistory(savedRoot) { close() }
     }
 
     private func find(_ text: String) {
@@ -478,7 +521,7 @@ final class ClientMain {
     }
 
     private func submit() {
-        guard let history, let place else { return }
+        guard let history, history.savedSource == nil, let place else { return }
         let draft = drafts[place] ?? Draft(), formatted = draft.input.formatted
         if let id = draft.edit?.id {
             guard !formatted.text.isEmpty, history.message(id) != nil else { return showDraft() }
@@ -531,9 +574,11 @@ extension ClientMain: ClientHistoryDelegate {
     }
 
     private func showHeader() {
-        guard let place else { return }
-        app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "typing": .string(header.typing), "writable": .bool(header.writable), "attachable": .bool(header.attachable), "muted": .bool(header.muted),
-                           "closed": .bool(header.isClosed), "start": .bool(offersStart), "forum": .string(place.threadId == nil ? "" : String(place.peerId.toInt64()))]])
+        guard let history else { return }
+        let savedThread = history.savedSource != nil
+        let forum = !savedThread && history.place.threadId != nil ? String(history.peerId.toInt64()) : ""
+        app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "typing": .string(header.typing), "writable": .bool(header.writable && !savedThread), "attachable": .bool(header.attachable && !savedThread), "muted": .bool(header.muted),
+                           "closed": .bool(header.isClosed), "start": .bool(offersStart), "forum": .string(forum), "saved": .bool(history.place == savedRoot), "savedThread": .bool(savedThread)]])
     }
 
     func history(_ history: ClientHistory, newest unread: Int?) {
@@ -597,6 +642,7 @@ extension ClientMain: ClientHistoryDelegate {
 
     func history(_ history: ClientHistory, press file: ClientItem) {
         if file.isUploading, let message = file.message.flatMap(history.message) {
+            guard history.savedSource == nil else { return }
             delete(message, .forLocalPeer)
         } else if let source = media.source(file) {
             saver.press(source)
@@ -607,16 +653,21 @@ extension ClientMain: ClientHistoryDelegate {
         let photos = history.albumPhotos(containing: message.id)
         let forward = history.forwardTargets(message.id, asGroup: asGroup)
         let facts = messageFacts(message, message.peers[message.id.peerId], groupPhotos: photos.count, canForward: !forward.isEmpty)
-        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos", "unvote", "stopPoll"]
-        app.choose(menus.items("chat.message.menu", facts, supported: supported), reactions: offered(message).map { reaction in
+        let reading: Set<String> = ["copyLayout", "copyLink", "forward", "saveFile", "saveImage", "saveAllPhotos"]
+        let mutable = history.savedSource == nil
+        let supported = mutable ? reading.union(["reply", "edit", "pin", "delete", "unvote", "stopPoll"]) : reading
+        app.choose(menus.items("chat.message.menu", facts, supported: supported), reactions: (mutable ? offered(message) : []).map { reaction in
             ["key": .string(ClientReactions.id(reaction)), "emoji": .string(ClientReactions.glyph(reaction)), "alt": "", "stars": false, "selected": .bool(message.effectiveReactions(isTags: message.areReactionsTags(accountPeerId: account.peerId))?.contains { $0.value == reaction && $0.isSelected } == true)]
         }) { [weak self, weak history] in
             guard let self else { return }
-            if ClientMenus.name($0) == "react" {
+            let action = ClientMenus.name($0)
+            if !mutable {
+                guard let history, self.history === history, supported.contains(action) else { return }
+            }
+            if action == "react" {
                 if let history, let reaction = $0.asList?.last?.asString.flatMap(ClientReactions.reaction) { self.history(history, react: reaction, to: message) }
                 return
             }
-            let action = ClientMenus.name($0)
             if action == "forward" {
                 guard let history, self.history === history, !forward.isEmpty, history.forwardTargets(message.id, asGroup: asGroup) == forward else { return }
                 let preview = forward.count > 1 ? self.labels.album(photos: photos.count, videos: forward.count - photos.count) : self.labels.preview(message)
@@ -752,6 +803,7 @@ extension ClientMain {
     }
 
     private func rowMenu(_ place: PeerAndThreadId) {
+        guard place.savedSource(own: account.peerId) == nil else { return }
         let id = place.peerId
         guard place.threadId == nil else {
             chats?.topics.menu(place) { [weak self] in self?.chats?.menu($0, $1, $2) }
@@ -776,7 +828,7 @@ extension ClientMain {
     }
 
     private func chatMenu() {
-        guard let place, let peerId else { return }
+        guard let place, let peerId, history?.savedSource == nil else { return }
         guard place.threadId == nil else { return rowMenu(place) }
         chat(peerId) { [weak self] chat in
             guard let self else { return }
@@ -823,6 +875,8 @@ extension ClientMain {
     }
 
     private func close() {
+        savedVisibility.set(nil)
+        savedPeers = nil
         history?.type(false)
         history = nil
         keyboard = nil

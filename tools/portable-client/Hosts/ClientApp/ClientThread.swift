@@ -22,6 +22,8 @@ extension PeerAndThreadId {
     var location: ChatLocationInput { .peer(peerId: peerId, threadId: threadId) }
 
     var space: PeerActivitySpace { PeerActivitySpace(peerId: peerId, category: threadId.map { .thread($0) } ?? .global) }
+
+    func savedSource(own: PeerId) -> PeerId? { peerId == own ? threadId.map(PeerId.init) : nil }
 }
 
 extension MessageHistoryThreadData {

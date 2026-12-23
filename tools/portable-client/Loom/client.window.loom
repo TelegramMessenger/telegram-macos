@@ -246,7 +246,10 @@ ZStack(alignment: .topLeading) {
             } else {
                 VStack(spacing: 0) {
                     HStack(spacing: 8, alignment: .center) {
-                        if topicsHidden() {
+                        if chat.savedThread == true {
+                            IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: -10).accessibility(l10n("Navigation.back"), role: "button").id("saved-back")
+                                .onTap { emit("savedBack") }
+                        } else if topicsHidden() {
                             IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: -10).accessibility(l10n("Navigation.back"), role: "button").id("chat-topics")
                                 .onTap { showTopics() }
                         }
@@ -257,9 +260,17 @@ ZStack(alignment: .topLeading) {
                             } else if chat.status != "" {
                                 Label(text: chat.status, role: "caption", tone: "secondary").lineLimit(1)
                             }
-                        }.justify(.center).fillWidth().fillHeight().id("chat-info").onTap { emit("chatInfo") }
-                        IconAction(image: "theme:Icon_ChatActions:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")
-                            .onTap { emit("chatMenu") }
+                        }.justify(.center).fillWidth().fillHeight().id("chat-info").onTap {
+                            if chat.savedThread == true { emit("savedBack") } else { emit("chatInfo") }
+                        }
+                        if chat.saved == true {
+                            IconAction(image: "theme:Icon_Sidebar_AllChats:text", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("PeerMedia.SavedMessages"), role: "button").id("saved-chats")
+                                .onTap { emit("savedChats") }
+                        }
+                        if chat.savedThread != true {
+                            IconAction(image: "theme:Icon_ChatActions:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")
+                                .onTap { emit("chatMenu") }
+                        }
                     }.padding(leading: 20, trailing: 12).frame(height: 50).fillWidth().id("header")
                     Divider().fillWidth()
                     ZStack(alignment: .bottomTrailing) {
@@ -271,8 +282,8 @@ ZStack(alignment: .topLeading) {
                                 .transition("|fade/0.2/easeOut").id("newest").onTap { emit("newest") }
                         }
                     }.fillWidth().fillHeight()
-                    Divider().fillWidth()
-                    if quote != nil {
+                    if chat.savedThread != true { Divider().fillWidth() }
+                    if chat.savedThread != true && quote != nil {
                         QuoteLine(title: quote.title, text: quote.text, icon: quote.icon) {
                             IconAction(image: "theme:Icon_ChatSearchCancel:grayIcon", size: 24).cornerRadius(12, curve: "circular").hoverColor("track").accessibility(l10n("Alert.Cancel"), role: "button").id("quote-close")
                                 .onTap { emit("quoteClosed") }
@@ -282,7 +293,7 @@ ZStack(alignment: .topLeading) {
                         ZStack {
                             Label(text: l10n("Chat.Input.TopicClosed"), tone: "secondary")
                         }.frame(height: 52).fillWidth().id("chat-closed")
-                    } else if chat.writable == false {
+                    } else if chat.writable == false && chat.savedThread != true {
                         ZStack {
                             TintedLabel(text: muteTitle(), font: 13, ink: "accent", weight: "medium")
                         }.frame(height: 52).fillWidth().accessibility(muteTitle(), role: "button").id("chat-mute").onTap { emit("chatMute") }
@@ -290,7 +301,7 @@ ZStack(alignment: .topLeading) {
                         ZStack {
                             TintedLabel(text: l10n("Chat.Input.StartBot"), font: 13, ink: "accent", weight: "medium")
                         }.frame(height: 52).fillWidth().accessibility(l10n("Chat.Input.StartBot"), role: "button").id("chat-start").onTap { emit("startBot") }
-                    } else {
+                    } else if chat.savedThread != true {
                     if count(files()) > 0 { AttachedFiles().id("attached") }
                     HStack(spacing: 10, alignment: .bottom) {
                         if chat.attachable == true {

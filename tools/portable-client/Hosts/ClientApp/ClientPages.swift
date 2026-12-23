@@ -183,6 +183,28 @@ final class ClientPages {
         return true
     }
 
+    func savedChats(_ peers: ClientSavedPeers, open: @escaping (PeerId) -> Void) {
+        let id = "client.saved"
+        guard let page = make(id, extend: { libraries in
+            libraries.implementSource("savedMessages.list") { _, _, emit in
+                let subscription = peers.list().start(next: emit)
+                return { subscription.dispose() }
+            }
+            libraries.implementSource("savedMessages.search") { arguments, _, emit in
+                let subscription = peers.search(arguments.first?.asString ?? "").start(next: emit)
+                return { subscription.dispose() }
+            }
+        }) else { return }
+        page.emitted = { [weak self, weak page] name, arguments in
+            guard name == "open", let self, let page, self.stack.last?.screen === page,
+                  let raw = arguments.first?.asString, let source = peers.source(raw) else { return false }
+            self.back()
+            open(source)
+            return true
+        }
+        push(id, page)
+    }
+
     func help(_ kind: String) {
         guard kind == "support" else { return app.visit("https://telegram.org/faq") }
         let _ = (account.engine.peers.supportPeerId() |> deliverOnMainQueue).start(next: { [weak self] in if let id = $0 { self?.chat(id) } })
