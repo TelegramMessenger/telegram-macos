@@ -30,6 +30,7 @@ public protocol PlatformServicing: AnyObject {
     var passkeys: PlatformPasskeys { get }
     var network: PlatformNetwork { get }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage?
+    var languageRecognition: PlatformLanguageRecognition { get }
 }
 
 public extension PlatformServicing {

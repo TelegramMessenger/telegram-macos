@@ -17,6 +17,10 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertNil(Platform.current.application.competingWindow(excluding: nil))
 
         XCTAssertEqual(Platform.current.sounds.outputLatency, 0)
+        let recognition = Platform.current.languageRecognition
+        XCTAssertEqual(recognition.languages, [])
+        XCTAssertEqual(recognition.sentences(in: "One. Two."), ["One. Two."])
+        XCTAssertEqual(recognition.hypotheses(for: "The weather is nice today.", maximum: 4), [:])
         Platform.current.application.showDefinition("word", at: .zero, in: NSObject())
         let factory = Platform.current.glass
         factory.enabled = true
