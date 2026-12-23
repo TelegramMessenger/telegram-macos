@@ -50,11 +50,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 418 | Core | 26 | 1 | 25 |
-| 16 | [@TheStalin1](https://github.com/TheStalin1) | 384 | Core | 53 | 1 | 27 |
+| 16 | [@TheStalin1](https://github.com/TheStalin1) | 387 | Core | 53 | 1 | 30 |
 | 17 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@Alkury](https://github.com/Alkury) | 277 | Regular | 17 | 2 | 3 |
-| 20 | [@atvrd](https://github.com/atvrd) | 263 | Regular | 21 | 0 | 6 |
+| 20 | [@atvrd](https://github.com/atvrd) | 266 | Regular | 22 | 0 | 6 |
 | 21 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 22 | [@Asofwar](https://github.com/Asofwar) | 237 | Regular | 7 | 0 | 84 |
 | 23 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
