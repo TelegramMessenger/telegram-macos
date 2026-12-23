@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
 | 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 4487 | Legend | 51 | 16 | 3144 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
-| 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2936 | Legend | 34 | 17 | 1877 |
+| 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2961 | Legend | 35 | 17 | 1877 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1732 | Legend | 25 | 9 | 1030 |
 | 7 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
@@ -107,7 +107,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 70 | [@Jevga22](https://github.com/Jevga22) | 72 | Contributor | 7 | 0 | 51 |
 | 71 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
 | 72 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 73 | [@ZHURIk29](https://github.com/ZHURIk29) | 62 | Contributor | 4 | 0 | 28 |
+| 73 | [@ZHURIk29](https://github.com/ZHURIk29) | 65 | Contributor | 4 | 0 | 31 |
 | 74 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
 | 75 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 76 | [@LDY55](https://github.com/LDY55) | 58 | Contributor | 6 | 0 | 18 |
