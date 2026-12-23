@@ -503,7 +503,7 @@ func buildChatMenuItems(
         let photos = ChatPhotoSaveAction.items(from: selectedMessages, cachedData: data.cachedData)
         facts["selection"] = .record([
             "disabled": .bool(data.disableSelectAbility),
-            "copyText": .bool(canCopySelection() && ordered.contains { !$0.text.isEmpty }),
+            "copyText": .bool(canCopySelection() && ordered.contains { !$0.text.isEmpty && !$0.hidesCaption }),
             "forward": .bool(canForwardSelection()), "delete": .bool(canDeleteSelection()),
             "count": .int(selectedIds.count), "sendNow": .bool(loadedSelection && chatInteraction.presentation.canSendSelectionNow),
             "reschedule": .bool(loadedSelection && selectedMessages.allSatisfy { $0.pendingProcessingAttribute == nil }),

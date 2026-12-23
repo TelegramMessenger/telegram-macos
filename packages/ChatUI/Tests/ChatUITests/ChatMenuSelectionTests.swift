@@ -443,6 +443,24 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testMenuOffersNoCopyOfAnExpiredPhotoAlone() throws {
+        try withRows(5215, [Line(text: "once only", media: [TelegramMediaExpiredContent(data: .image)]), Line(text: "last")]) { rows in
+            rows.interaction.update { $0.withoutSelectionState().withSelectedMessages([rows.id(1), rows.id(2)]) }
+            let item = try XCTUnwrap(copySelected(rows.menu(rows.point(1, 6))))
+            let text = try XCTUnwrap(copied { item.handler?() }.string(forType: .string))
+            XCTAssertTrue(text.hasSuffix("]:\nlast") && !text.contains("once only"), text)
+            rows.interaction.update { $0.withoutSelectionState().withSelectedMessages([rows.id(1)]) }
+            let expired = makeChatTestMessage(stableId: 1, id: rows.id(1), timestamp: 1_800_000_000, flags: .Incoming, text: "once only", media: [TelegramMediaExpiredContent(data: .image)])
+            var items: [ContextMenuItem] = []
+            let opened = expectation(description: "opened")
+            let menu = chatMenuItems(for: expired, entry: nil, textLayout: nil, chatInteraction: rows.interaction).start(next: { items = $0; opened.fulfill() })
+            wait(for: [opened], timeout: 5)
+            menu.dispose()
+            XCTAssertFalse(items.isEmpty)
+            XCTAssertNil(copySelected(items))
+        }
+    }
+
     func testTickedSongKeepsItsCaption() throws {
         let spoiler = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 6, type: .Spoiler)])
         try withRows(5211, [Line(text: "words under", media: [song(701)]), Line(text: "hidden words", attributes: [spoiler], media: [song(702)]), Line(text: "", media: [song(703)]), Line(text: "last")]) { rows in
@@ -454,6 +472,26 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(bare.contains("]:\n🎵 Track - Band\n\n> Alice, ["), bare)
             let once = makeChatTestMessage(stableId: 9, id: rows.id(9), timestamp: 1_800_000_000, text: "once only", attributes: [AutoclearTimeoutMessageAttribute(timeout: 10, countdownBeginTime: nil)], media: [song(704)])
             XCTAssertEqual(ChatSelectionCopyLoom.transcript([once], for: rows.interaction)?.hasSuffix("🎵 Track - Band"), true)
+        }
+    }
+
+    func testTickedPollKeepsItsDescription() throws {
+        let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 721), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Pick a colour", textEntities: [],
+                                     options: ["Red", "Green"].map { TelegramMediaPollOption(text: $0, entities: [], opaqueIdentifier: Data($0.utf8), date: nil, addedBy: nil) }, correctAnswers: nil,
+                                     results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+        let spoiler = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 6, type: .Spoiler)])
+        try withRows(5241, [Line(text: "words under", media: [poll]), Line(text: "colour", media: [poll]), Line(text: "hidden words", attributes: [spoiler], media: [poll]), Line(text: "", media: [poll]),
+                            Line(text: "photo words", media: [localTestPhoto(722)]), Line(text: "last")]) { rows in
+            for (id, caption) in [(Int32(1), "words under"), (2, "colour")] {
+                let text = try ticked(rows, [id, 6], at: 5)
+                XCTAssertTrue(text.contains("]:\n📊 Pick a colour\n\(caption)\n\n> Alice, ["), text)
+            }
+            let covered = try ticked(rows, [3, 6], at: 5)
+            XCTAssertTrue(covered.contains("]:\n📊 Pick a colour\nhidden words\n\n> Alice, ["), covered)
+            let bare = try ticked(rows, [4, 6], at: 5)
+            XCTAssertTrue(bare.contains("]:\n📊 Pick a colour\n\n> Alice, ["), bare)
+            let photo = try ticked(rows, [5, 6], at: 5)
+            XCTAssertTrue(photo.contains("]:\n🖼 photo words\n\n> Alice, ["), photo)
         }
     }
 
@@ -470,13 +508,23 @@ extension ChatHistoryMediaModeTests {
 
     func testCopiedReplyLeavesOutAViewOnceCaption() throws {
         let once = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)
-        try withRows(5231, [Line(text: "once only", attributes: [once], media: [localTestPhoto(711)]), Line(text: "answer", mine: true, replyTo: 0), Line(text: "last")]) { rows in
-            let picked = try ticked(rows, [2, 3], at: 2)
-            rows.interaction.update { $0.withoutSelectionState() }
-            try rows.drag(rows.point(1, 1), rows.point(2, -1))
-            for text in [picked, try sameCopy(rows, rows.point(2, 6), "dragged")] {
-                XCTAssertTrue(text.contains("Alice\n") && text.contains("answer") && text.contains("last"), text)
-                XCTAssertFalse(text.contains("once only"), text)
+        let opened = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: 1_800_000_000)
+        let bold = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 4, type: .Bold)])
+        let states: [([MessageAttribute], Media, String)] = [([once], localTestPhoto(711), "1 Photos"), ([once, bold], localTestPhoto(712), "1 Photos"), ([opened], TelegramMediaExpiredContent(data: .image), ""), ([], TelegramMediaExpiredContent(data: .file), "")]
+        for (index, (attributes, media, label)) in states.enumerated() {
+            try withRows(5251 + Int64(index) * 10, [Line(text: "once only", attributes: attributes, media: [media]), Line(text: "answer", mine: true, replyTo: 0), Line(text: "last")]) { rows in
+                let picked = try ticked(rows, [2, 3], at: 2)
+                rows.interaction.update { $0.withoutSelectionState().withSelectedMessages([1, 3].map(rows.id)) }
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+                let photo = try XCTUnwrap(copied { selectManager.copy() }.string(forType: .string))
+                XCTAssertTrue(photo.contains("last") && photo.contains("]:\n\(label)\n"), "\(index): \(photo)")
+                XCTAssertFalse(photo.contains("once only"), "\(index): \(photo)")
+                rows.interaction.update { $0.withoutSelectionState() }
+                try rows.drag(rows.point(1, 1), rows.point(2, -1))
+                for text in [picked, try sameCopy(rows, rows.point(2, 6), "dragged")] {
+                    XCTAssertTrue(text.contains("Alice\n") && text.contains("answer") && text.contains("last"), "\(index): \(text)")
+                    XCTAssertFalse(text.contains("once only"), "\(index): \(text)")
+                }
             }
         }
     }

@@ -7,6 +7,10 @@ import Postbox
 import TelegramCore
 import TelegramUtils
 
+extension Message {
+    var hidesCaption: Bool { containsSecretMedia || media.contains { $0 is TelegramMediaExpiredContent } }
+}
+
 struct ChatSelectionCopyHeader {
     private struct Reply {
         let author: String
@@ -35,7 +39,7 @@ struct ChatSelectionCopyHeader {
            !ChatMessageEligibility.hidesReply(to: attribute, in: message, threadId: threadId) {
             let quote = attribute.isQuote ? attribute.quote : nil
             let firstLine: String?
-            if replied.containsSecretMedia || replied.isCopyProtected(cachedData: nil) {
+            if replied.hidesCaption || replied.isCopyProtected(cachedData: nil) {
                 firstLine = nil
             } else {
                 let text = quote.map { messageReplyQuoteText($0).text } ?? (pullText(from: replied).string as String)
@@ -81,9 +85,11 @@ enum ChatSelectionCopyLoom {
         for (prefix, message) in zip(plan, messages) {
             guard let prefix = prefix.asString else { return nil }
             transcript += prefix
+            let message = message.hidesCaption ? message.withUpdatedText("").withUpdatedAttributes(message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }) : message
             let text = pullText(from: message, showsSpoilers: true)
             transcript += text.string as String
-            if !message.text.isEmpty, !message.containsSecretMedia, message.media.contains(where: { ($0 as? TelegramMediaFile)?.isMusic == true }) {
+            if !message.text.isEmpty,
+               pullText(from: message.withUpdatedText("").withUpdatedAttributes([])).string == text.string {
                 transcript += "\n" + text.justSpoiled
             }
         }
