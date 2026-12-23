@@ -1,5 +1,4 @@
 import Foundation
-import Darwin
 import Postbox
 import SwiftSignalKit
 import TelegramCore

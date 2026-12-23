@@ -1,5 +1,4 @@
 import Foundation
-import Darwin
 @_implementationOnly import SQLite3
 import DocumentNative
 import DocumentRecords
