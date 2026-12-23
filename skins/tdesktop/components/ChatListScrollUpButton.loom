@@ -1,10 +1,10 @@
 component ChatListScrollUpButton() {
     ZStack {
         ZStack(alignment: .topLeading) {
-            Rect().background("grayIcon").frame(width: 13, height: 2).cornerRadius(1).rotation(-45).margin(leading: -0.65, top: 4.15)
-            Rect().background("grayIcon").frame(width: 13, height: 2).cornerRadius(1).rotation(45).margin(leading: 7.65, top: 4.15)
+            Rect().background("#999999|#ADB4BA").frame(width: 13, height: 2).cornerRadius(1).rotation(-45).margin(leading: -0.65, top: 4.15)
+            Rect().background("#999999|#ADB4BA").frame(width: 13, height: 2).cornerRadius(1).rotation(45).margin(leading: 7.65, top: 4.15)
         }.frame(width: 20, height: 10.3).offset(y: -1).accessibility(role: "none")
-    }.frame(width: 42, height: 42).background("panelBackground").hoverColor("highlight").ripple("track").cornerRadius(21)
+    }.frame(width: 42, height: 42).background("#FFFFFF|#1D2B3A").hoverColor("#F1F1F1|#243446").ripple("#E5E5E5|#2B3C4F").cornerRadius(21)
         .shadow(color: "#000000", radius: 1.5, y: 0.5, opacity: 0.25).offset(y: 5)
         .transition("slideBottomFade@12/0.15/easeOut|slideBottomFade@12/0.15/easeOut")
 }
