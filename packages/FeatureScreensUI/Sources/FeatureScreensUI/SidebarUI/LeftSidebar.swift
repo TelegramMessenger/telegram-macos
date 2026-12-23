@@ -27,7 +27,7 @@ final class LeftSidebarSession {
         }
     }
     func selectedFolderFrame(in view: LoomView) -> (ChatListFilter, NSRect)? {
-        guard let row = view.element(id: "folder.\(state.selectedFilterId)"), let filter = state.tabs.first(where: { $0.sidebarId == state.selectedFilterId }) else { return nil }
+        guard let id = view.runtime.value(of: "activeFolderElementId")?.asString, let row = view.element(id: id), let filter = state.tabs.first(where: { "folder.\($0.sidebarId)" == id }) else { return nil }
         return (filter, view.convert(view.renderedFrame(row), to: nil))
     }
     func entry(_ id: Value?) -> (filter: ChatListFilter, selected: Bool)? {

@@ -15,6 +15,7 @@ state pw = 80
 state ph = 0
 state m = ["scale": 2, "rows": [], "selectedId": "-1", "premium": false, "editIcon": "", "edge": true, "under": true, "full": false, "skinBar": false, "animated": false]
 state pane = -1
+state activeFolderElementId = ""
 state list = ["width": 0, "height": 0, "rootX": 0, "rootY": 0]
 
 state titleWidth = 0
@@ -30,6 +31,7 @@ on hostResized() {
 on update(v) {
     titleWidth = max(1, pw - 10)
     m = [...v, "rows": map(v.rows, row => folderMetrics(row))]
+    activeFolderElementId = selectedFolderElementId()
     if paneTop() != pane {
         pane = paneTop()
         emit("pane", pane)

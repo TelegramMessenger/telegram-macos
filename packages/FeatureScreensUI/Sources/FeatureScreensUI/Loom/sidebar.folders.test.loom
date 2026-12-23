@@ -129,6 +129,18 @@ test "a shared folder uses the same selected id for styling and drops" {
     expectCall("foldersSidebar.select", args: ["3"], count: 1)
 }
 
+test "the document publishes the active folder element id and clears it when missing" {
+    handle("update", args: [m])
+    expect(activeFolderElementId == "folder.-1" && element(activeFolderElementId).exists)
+    handle("update", args: [[...m, "selectedId": "2", "premium": true, "rows": [m.rows[0], m.rows[2], m.rows[1]]]])
+    expect(activeFolderElementId == "folder.2" && element(activeFolderElementId).exists)
+    expect(element(activeFolderElementId).frame.y == element("folder.3").frame.y + element("folder.3").frame.height)
+    handle("update", args: [[...m, "selectedId": "3"]])
+    expect(activeFolderElementId == "folder.3" && element(activeFolderElementId).exists)
+    handle("update", args: [[...m, "rows": [m.rows[0], m.rows[2]]]])
+    expect(activeFolderElementId == "" && !element("folder.3").exists)
+}
+
 test "the drop ghost belongs to the folder the shared selected id picks" {
     set(preview: m.rows[0])
     expect(dropFolderSelected("folder.-1") && element("folder.drop").exists)
