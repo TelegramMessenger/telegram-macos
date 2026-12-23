@@ -101,9 +101,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 64 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 65 | [@Zeosp](https://github.com/Zeosp) | 218 | Regular | 9 | 3 | 50 |
 | 66 | [@tazhate](https://github.com/tazhate) | 205 | Regular | 57 | 0 | 12 |
-| 67 | [@viteax](https://github.com/viteax) | 199 | Regular | 10 | 1 | 10 |
-| 68 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
-| 69 | [@lexeler](https://github.com/lexeler) | 178 | Regular | 3 | 2 | 3 |
+| 67 | [@lexeler](https://github.com/lexeler) | 203 | Regular | 4 | 2 | 3 |
+| 68 | [@viteax](https://github.com/viteax) | 199 | Regular | 10 | 1 | 10 |
+| 69 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
 | 70 | [@adirov](https://github.com/adirov) | 178 | Regular | 3 | 2 | 3 |
 | 71 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 72 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
