@@ -186,17 +186,19 @@ ZStack(alignment: .topLeading) {
                         }.frame(height: 52).fillWidth().accessibility(muteTitle(), role: "button").id("chat-mute").onTap { emit("chatMute") }
                     } else {
                     if count(files()) > 0 { AttachedFiles().id("attached") }
-                    HStack(spacing: 10, alignment: .center) {
+                    HStack(spacing: 10, alignment: .bottom) {
                         if chat.attachable == true {
                             IconAction(image: "icon.chatInputAttach", size: 32).accessibility(l10n("VoiceOver.AttachMedia"), role: "button").id("attach")
                                 .onTap { emit("attach") }
                         }
-                        PlainTextInput(text: $draft, placeholder: l10n("Messages.Placeholder.SentMessage")).frame(height: 32).fillWidth().cornerRadius(16)
-                            .accessibility(l10n("Messages.Placeholder.SentMessage")).id("draft")
-                            .onChange { emit("typing", draft) }.onTap { submit() }
+                        VStack(spacing: 0) {
+                            PlainTextInput(text: $draft, placeholder: l10n("Messages.Placeholder.SentMessage"), fill: "clear").lineLimit(8).fillWidth()
+                                .accessibility(l10n("Messages.Placeholder.SentMessage")).id("draft")
+                                .onChange { emit("typing", draft) }.onTap { submit() }
+                        }.padding(h: 6, v: 2).fillWidth().background("surface").cornerRadius(16)
                         IconAction(image: "icon.chatSendMessage", size: 32, enabled: canSend()).accessibility(l10n("Modal.Send"), role: "button").id("send")
                             .onTap { submit() }
-                    }.padding(h: 14).frame(height: 52).fillWidth().id("composer")
+                    }.padding(h: 14, v: 10).fillWidth().id("composer")
                     }
                 }.fillWidth().fillHeight().dropKinds("files").onDrop { emit("dropped", files) }
             }

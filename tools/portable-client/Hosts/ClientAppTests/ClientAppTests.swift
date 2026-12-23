@@ -2,8 +2,10 @@
 import ClientPlatform
 import Foundation
 import ImageDecodeIsolated
+import LoomCore
 import PlatformServices
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import XCTest
 
@@ -31,6 +33,49 @@ final class ClientAppTests: XCTestCase {
         body()
         restore(kept, 2)
         shut(kept)
+    }
+
+    private static let documents = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/fixtures").standardized
+
+    private func sample() throws -> ClientApp {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let app = try ClientApp(ClientOptions(["--root", root.path, "--documents", Self.documents.path, "--sample"])), manager = app.session.manager
+        addTeardownBlock {
+            let opened = DispatchGroup()
+            opened.enter()
+            _ = manager.transaction { _ in }.start(completed: { opened.leave() })
+            for box in [manager.mediaBox.storageBox, manager.mediaBox.cacheStorageBox] {
+                opened.enter()
+                _ = (box.totalSize() |> take(1)).start(completed: { opened.leave() })
+            }
+            _ = opened.wait(timeout: .now() + 10)
+            try? FileManager.default.removeItem(at: root)
+        }
+        return app
+    }
+
+    private static let size = CGSize(width: 900, height: 640)
+
+    private static let chat: [String: Value] = ["stage": "main", "chat": ["title": "Ada Park", "status": "", "typing": "", "writable": true, "muted": false]]
+
+    func testShiftEnterStartsANewLineAndEnterSends() throws {
+        let window = try sample().screen("client.window", state: Self.chat, libraries: { _ in })
+        var sent: [String] = []
+        window.emitted = { name, arguments in
+            if name == "send" { sent.append(arguments.first?.asString ?? "") }
+            return true
+        }
+        window.frame(Self.size, scale: 1, time: 0)
+        XCTAssertTrue(window.focus(on: "draft"))
+        window.type("one")
+        window.key("enter", modifiers: 1)
+        window.type("two")
+        XCTAssertEqual(sent, [])
+        XCTAssertEqual(window.value("draft").asString, "one\ntwo")
+        window.frame(Self.size, scale: 1, time: 0.1)
+        window.key("enter", modifiers: 0)
+        XCTAssertEqual(sent, ["one\ntwo"])
+        XCTAssertEqual(window.value("draft").asString, "")
     }
 
     func testWarningSurvivesWithoutErrorOutput() {

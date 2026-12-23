@@ -368,17 +368,26 @@
      private func slide(_ e: Element, _ p: CGPoint) {
          guard !e.style.disabled else { return }
          guard let local = window(e).inverse?.apply(p) else { return }
-@@ -757,6 +809,10 @@
-     }
+@@ -758,6 +810,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
-+
+ 
 +    func portrait(_ title: String, _ canvas: Canvas, _ rect: CGRect) { painter.portrait(title, canvas, rect) }
 +
 +    func symbol(_ name: String, _ canvas: Canvas, _ rect: CGRect) { painter.symbol(name, canvas, rect, side: Double(rect.width) * 0.45) }
- 
++
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
+     }
+@@ -973,7 +1029,7 @@
+         switch name {
+         case "enter":
+             if e.kind == .codeField || !e.style.secretField.isEmpty { return submit(e, edit.text) }
+-            if let action = e.style.onTap {
++            if let action = e.style.onTap, !extending || !Field.multiline(e) {
+                 if !isBusy(e) { runtime.perform(action: action, on: e, arguments: [.string(edit.text)], directInput: true) }
+                 return
+             }
 --- a/Sources/ClientApp/Desktop/Theme.swift
 +++ b/Sources/ClientApp/Desktop/Theme.swift
 @@ -138,6 +138,8 @@
