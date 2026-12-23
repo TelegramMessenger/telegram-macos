@@ -532,7 +532,7 @@ extension ClientMain: ClientHistoryDelegate {
 
     private func showHeader() {
         guard let place else { return }
-        app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "typing": .string(header.typing), "writable": .bool(header.writable), "attachable": .bool(header.attachable), "muted": .bool(header.muted),
+        app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "connection": .string(header.connection), "typing": .string(header.typing), "writable": .bool(header.writable), "attachable": .bool(header.attachable), "muted": .bool(header.muted),
                            "closed": .bool(header.isClosed), "start": .bool(offersStart), "forum": .string(place.threadId == nil ? "" : String(place.peerId.toInt64()))]])
     }
 

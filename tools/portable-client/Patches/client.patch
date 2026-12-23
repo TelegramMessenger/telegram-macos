@@ -1,86 +1,35 @@
 --- a/Sources/CLoomHost/include/loom_host.h
 +++ b/Sources/CLoomHost/include/loom_host.h
-@@ -2,6 +2,7 @@
- #define LOOM_HOST_H
- 
- #include <stdbool.h>
-+#include <stddef.h>
- #include <stdint.h>
- 
- #ifdef __ANDROID__
-@@ -35,6 +36,8 @@
- uint32_t loom_text_line_start(uint32_t id, uint32_t line);
- uint32_t loom_text_line_end(uint32_t id, uint32_t line);
- float loom_text_x(uint32_t id, uint32_t line, uint32_t byte);
-+typedef struct { float left, right; } LoomTextExtent;
-+LoomTextExtent loom_text_extent(uint32_t id, uint32_t line, uint32_t start, uint32_t end);
- uint32_t loom_text_byte(uint32_t id, uint32_t line, float x);
- void loom_text_paint(uint32_t id, uint32_t line, float x, float baseline, float scale, float opacity, bool tinted, uint32_t color);
- 
-@@ -59,6 +62,18 @@
- uint32_t loom_image_width(uint32_t id);
+@@ -201,6 +201,11 @@
  uint32_t loom_image_height(uint32_t id);
+ double loom_image_frame_start(uint32_t id, uint32_t index);
  double loom_image_duration(uint32_t id);
-+typedef struct { const uint8_t *_Nonnull data; size_t length; } LoomImageBytes;
-+uint32_t loom_image_create(void);
-+bool loom_image_push(uint32_t id, uint32_t width, uint32_t height, LoomImageBytes rgba);
-+static inline bool loom_image_show(uint32_t id, uint32_t width, uint32_t height, const uint8_t *_Nonnull rgba, size_t length) {
-+    return loom_image_push(id, width, height, (LoomImageBytes){rgba, length});
-+}
 +typedef struct { uint32_t width, height, turn; bool hd, full; } LoomVideoFrame;
 +bool loom_image_push_video(uint32_t id, LoomVideoFrame frame, LoomImageBytes planes);
 +static inline bool loom_image_show_video(uint32_t id, LoomVideoFrame frame, const uint8_t *_Nonnull planes, size_t length) {
 +    return loom_image_push_video(id, frame, (LoomImageBytes){planes, length});
 +}
-+void loom_image_close(uint32_t id);
- bool loom_image_paint(uint32_t id, double time, float x, float y, float w, float h, float ix, float iy, float iw, float ih, float tl, float tr, float br, float bl, uint32_t tint, float opacity);
- 
- bool loom_host_run(const char *_Nonnull title, float width, float height,
-@@ -87,7 +102,9 @@
- void loom_access_node(uint64_t id, uint32_t part, LoomAccessNode node, const char *_Nonnull label, const char *_Nonnull value, const char *_Nonnull help);
- void loom_access_action(const char *_Nonnull name);
- void loom_host_redraw(void);
-+void loom_host_activate(void);
- bool loom_host_active(void);
-+void loom_host_on_activity(void (*_Nonnull changed)(bool active));
- void loom_host_wake(double seconds);
- void loom_host_attend(void (*_Nonnull work)(void));
- void loom_host_signal(void);
-@@ -102,6 +119,9 @@
-     bool primary, active;
- } LoomDisplay;
- bool loom_workspace_reveal(const char *_Nonnull folder, const char *_Nonnull paths);
-+void loom_input_observe(void (*_Nonnull received)(void));
-+int64_t loom_idle_last_input(void);
-+uint64_t loom_idle_ticks(void);
- void loom_displays_observe(void (*_Nonnull changed)(void));
- void loom_displays_list(void (*_Nonnull display)(const char *_Nonnull path, LoomDisplay display));
- size_t loom_clipboard_size(uint32_t kind);
-@@ -141,6 +161,24 @@
- } LoomMonitor;
- bool loom_monitors_observe(void (*_Nonnull changed)(void));
+ uint32_t loom_image_frame_count(uint32_t id);
+ bool loom_image_read(uint32_t id, LoomMaskBuffer bgra);
+ static inline bool loom_image_copy(uint32_t id, uint8_t *_Nonnull data, size_t length) {
+@@ -504,6 +509,7 @@
  void loom_monitors_list(void (*_Nonnull monitor)(const char *_Nonnull name, LoomMonitor monitor));
+ void loom_input_observe(void (*_Nonnull received)(void));
+ int64_t loom_idle_mutter(void);
 +void loom_settings_follow(void (*_Nonnull changed)(uint32_t scheme));
-+typedef struct { const uint8_t *_Nonnull data; size_t length; } LoomSecretBytes;
-+typedef struct { uint8_t *_Nonnull data; size_t length; } LoomSecretBuffer;
-+void loom_secrets_argument(LoomSecretBytes bytes);
-+bool loom_secrets_call(uint32_t operation);
-+size_t loom_secrets_count(void);
-+size_t loom_secrets_size(size_t index);
-+bool loom_secrets_read(size_t index, LoomSecretBuffer bytes);
-+void loom_secrets_finish(void);
-+static inline void loom_secrets_give(const uint8_t *_Nonnull data, size_t length) {
-+    loom_secrets_argument((LoomSecretBytes){data, length});
-+}
-+static inline bool loom_secrets_take(size_t index, uint8_t *_Nonnull data, size_t length) {
-+    return loom_secrets_read(index, (LoomSecretBuffer){data, length});
-+}
-+void loom_input_observe(void (*_Nonnull received)(void));
-+int64_t loom_idle_mutter(void);
-+int64_t loom_idle_screen_saver(void);
+ int64_t loom_idle_screen_saver(void);
+ void loom_power_observe(uint64_t id, void (*_Nonnull changed)(uint64_t id, bool known, bool present, double percentage));
+ void loom_power_stop(void);
+@@ -560,5 +566,9 @@
+ void loom_host_open_url(const char *_Nonnull url);
+ void loom_host_quit(void);
+ bool loom_host_lifecycle(void);
++#if defined(__linux__) && !defined(__ANDROID__)
++typedef struct { bool known, available, metered; uint32_t connectivity; } LoomConnectivity;
++void loom_network_follow(void (*_Nonnull changed)(LoomConnectivity network));
++#endif
+ 
  #endif
- void loom_host_on_drop(void (*_Nonnull path)(const char *_Nonnull path), void (*_Nonnull change)(uint32_t kind, float x, float y));
- void loom_host_on_pinch(void (*_Nonnull change)(uint32_t kind, float x, float y, float magnification));
 --- a/Sources/ClientApp/Account/LoomAppDataAuth.swift
 +++ b/Sources/ClientApp/Account/LoomAppDataAuth.swift
 @@ -449,9 +449,6 @@
@@ -95,7 +44,7 @@
          let getCountries = hooks.languageCode |> mapToSignal { langCode in
 --- a/Sources/ClientApp/Desktop/Field.swift
 +++ b/Sources/ClientApp/Desktop/Field.swift
-@@ -18,6 +18,19 @@
+@@ -18,6 +18,20 @@
      func text(_ e: Element) -> String { Self.key(e).flatMap { kept[$0] } ?? e.style.text }
  }
  
@@ -109,39 +58,30 @@
 +    var canRedo: Bool { get }
 +    func take(_ edit: LoomTextEdit) -> FieldText?
 +    func spans(_ text: String, _ font: FontSpec, _ ink: Ink, _ palette: Palette) -> [Span]?
++    func shades(_ ink: Ink, _ palette: Palette) -> [(range: Range<Int>, ink: Ink)]
 +    func key(_ name: String, modifiers: UInt32) -> Bool
 +}
 +
  final class Field {
      weak var element: Element?
      private let texts: FieldTexts
-@@ -64,8 +77,9 @@
-         if s.secure { shown = String(repeating: "•", count: shown.count) }
-         let ink = shown.isEmpty ? type.palette.ink(s.tint, "secondary") : type.palette.ink(e.effectiveForeground, "text")
-         let label = shown.isEmpty ? s.placeholder : shown
--        return type.block(Typesetter.Key(spans: [Span(text: label.isEmpty ? "\u{200b}" : label, face: type.palette.face(e.effectiveFont), ink: ink)],
--                                         width: multiline(e) ? Double(max(1, width)) : .infinity, limit: !multiline(e) ? 1 : shown.isEmpty ? s.lineLimit : 0, truncation: multiline(e) ? 0 : 3))
+@@ -66,7 +80,8 @@
+         let label = shown.isEmpty ? TokenList.hint(e) : shown
+         let wraps = wraps(e, empty: shown.isEmpty)
+         let limit = !wraps ? 1 : !shown.isEmpty ? 0 : wrapsPlaceholder(e) ? s.placeholderLines : s.lineLimit
+-        return type.block(Typesetter.Key(spans: [Span(text: label.isEmpty ? "\u{200b}" : label, face: TokenList.face(e, type.palette), ink: ink)],
 +        let styled = shown.isEmpty || s.secure ? nil : type.editors[s.id]?.spans(shown, e.effectiveFont, ink, type.palette)
-+        return type.block(Typesetter.Key(spans: styled ?? [Span(text: label.isEmpty ? "\u{200b}" : label, face: type.palette.face(e.effectiveFont), ink: ink)],
-+                                         width: multiline(e) ? Double(max(1, width)) : .infinity, limit: !multiline(e) ? 1 : shown.isEmpty ? s.lineLimit : 0, truncation: multiline(e) ? 0 : 3, directed: multiline(e)))
++        return type.block(Typesetter.Key(spans: styled ?? [Span(text: label.isEmpty ? "\u{200b}" : label, face: TokenList.face(e, type.palette), ink: ink)],
+                                          width: wraps ? Double(max(1, width)) : .infinity, limit: limit, truncation: wraps ? .end : .clip, editing: multiline(e) && !shown.isEmpty))
      }
  
-     var edit: LoomTextEdit {
-@@ -201,6 +215,8 @@
-         return x >= min(from, to) && x < max(from, to) ? before : offset
-     }
- 
-+    func isRightToLeft(at offset: Int) -> Bool { !edit.text.isEmpty && !secure && block.isRightToLeft(line(offset, byte(offset))) }
-+
-     func edge(_ offset: Int, end: Bool) -> FieldSpot {
-         guard block.lines > 1 else { return FieldSpot(offset: end ? edit.length : 0, line: 0) }
-         let line = line(offset, byte(offset))
 --- a/Sources/ClientApp/Desktop/Images.swift
 +++ b/Sources/ClientApp/Desktop/Images.swift
-@@ -43,6 +43,15 @@
+@@ -53,6 +53,16 @@
      let bitmapScale = 2.0
      var probe: (UInt32) -> (state: UInt32, size: CGSize) = { (loom_image_state($0), CGSize(width: Double(loom_image_width($0)), height: Double(loom_image_height($0)))) }
  
++    var natural: [String: CGSize] = [:]
 +    private static var known: [[URL?]: Images] = [:]
 +
 +    static func cached(icons: URL?, media: URL?) throws -> Images {
@@ -151,167 +91,21 @@
 +        return made
 +    }
 +
-     init(icons folder: URL?, media: URL?) throws {
-         self.folder = folder
-         let index = folder?.appendingPathComponent("icons.json")
---- a/Sources/ClientApp/Desktop/LinuxPortal+HostSecretBus.swift
-+++ b/Sources/ClientApp/Desktop/LinuxPortal+HostSecretBus.swift
-@@ -0,0 +1,81 @@
-+#if os(Linux)
-+import Foundation
-+import PlatformLinux
-+import PlatformServices
-+
-+public final class HostSecretBus: SecretServiceBus {
-+    private enum Operation: UInt32 {
-+        case available, openSession, defaultCollection, isLocked, search, attributes, secret, setSecret, create, unlock, delete, complete
-+    }
-+
-+    private init() {}
-+
-+    public static func connect() -> HostSecretBus? {
-+        let bus = HostSecretBus()
-+        return (try? bus.call(.available)) == nil ? nil : bus
-+    }
-+
-+    public func openSession() throws -> String { try text(call(.openSession)) }
-+
-+    public func defaultCollection() throws -> String? {
-+        let found = try call(.defaultCollection)
-+        return found.isEmpty ? nil : try text(found)
-+    }
-+
-+    public func isLocked(collection: String) throws -> Bool { try flag(call(.isLocked, [collection])) }
-+
-+    public func search(attributes: [String: String]) throws -> [SecretServiceItem] {
-+        try pairs(call(.search, words(attributes))).map { SecretServiceItem(path: try text([$0.1]), isLocked: try flag([$0.0])) }
-+    }
-+
-+    public func attributes(item: String) throws -> [String: String] {
-+        let named = try pairs(call(.attributes, [item])).map { (try text([$0.0]), try text([$0.1])) }
-+        return Dictionary(named) { value, _ in value }
-+    }
-+
-+    public func secret(item: String, session: String) throws -> Data { try only(call(.secret, [item, session])) }
-+
-+    public func setSecret(_ secret: Data, item: String, session: String) throws {
-+        _ = try call(.setSecret, secret: secret, [item, session])
-+    }
-+
-+    public func create(collection: String, label: String, attributes: [String: String], secret: Data, session: String) throws -> SecretServiceStep {
-+        try step(call(.create, secret: secret, [collection, session, label] + words(attributes)))
-+    }
-+
-+    public func unlock(_ objects: [String]) throws -> SecretServiceStep { try step(call(.unlock, objects)) }
-+    public func delete(item: String) throws -> SecretServiceStep { try step(call(.delete, [item])) }
-+    public func complete(prompt: String) throws -> Bool { try flag(call(.complete, [prompt])) }
-+
-+    private func call(_ operation: Operation, secret: Data? = nil, _ words: [String] = []) throws -> [Data] {
-+        let arguments = (secret.map { [$0] } ?? []) + words.map { Data($0.utf8) }
-+        guard let results = HostSecretCalls.perform(operation.rawValue, arguments) else { throw PlatformSecretsError.failed }
-+        return results
-+    }
-+
-+    private func words(_ attributes: [String: String]) -> [String] { attributes.flatMap { [$0.key, $0.value] } }
-+
-+    private func only(_ results: [Data]) throws -> Data {
-+        guard results.count == 1 else { throw PlatformSecretsError.failed }
-+        return results[0]
-+    }
-+
-+    private func text(_ results: [Data]) throws -> String {
-+        guard let text = String(data: try only(results), encoding: .utf8) else { throw PlatformSecretsError.failed }
-+        return text
-+    }
-+
-+    private func flag(_ results: [Data]) throws -> Bool { try only(results) == Data([1]) }
-+
-+    private func pairs(_ results: [Data]) throws -> [(Data, Data)] {
-+        guard results.count.isMultiple(of: 2) else { throw PlatformSecretsError.failed }
-+        return stride(from: 0, to: results.count, by: 2).map { (results[$0], results[$0 + 1]) }
-+    }
-+
-+    private func step(_ results: [Data]) throws -> SecretServiceStep {
-+        guard results.count == 2 else { throw PlatformSecretsError.failed }
-+        let path = try text([results[1]])
-+        return try flag([results[0]]) ? .prompt(path) : .done(path)
-+    }
-+}
-+#endif
---- a/Sources/ClientApp/Desktop/LinuxPortal+HostSecretCalls.swift
-+++ b/Sources/ClientApp/Desktop/LinuxPortal+HostSecretCalls.swift
-@@ -0,0 +1,23 @@
-+#if os(Linux)
-+import CLoomHost
-+import Foundation
-+
-+enum HostSecretCalls {
-+    private static let lock = NSLock()
-+
-+    static func perform(_ operation: UInt32, _ arguments: [Data]) -> [Data]? {
-+        lock.withLock {
-+            defer { loom_secrets_finish() }
-+            for argument in arguments { loom_secrets_give([UInt8](argument), argument.count) }
-+            guard loom_secrets_call(operation) else { return nil }
-+            var results: [Data] = []
-+            for index in 0..<loom_secrets_count() {
-+                var bytes = [UInt8](repeating: 0, count: loom_secrets_size(index))
-+                guard loom_secrets_take(index, &bytes, bytes.count) else { return nil }
-+                results.append(Data(bytes))
-+            }
-+            return results
-+        }
-+    }
-+}
-+#endif
---- a/Sources/ClientApp/Desktop/Look.swift
-+++ b/Sources/ClientApp/Desktop/Look.swift
-@@ -67,7 +67,7 @@
-         let ink: Ink?
-         switch e.kind {
-         case .circle, .rect: ink = palette.ink(s.background ?? s.foreground)
--        case .divider, .slider, .progress, .toggle, .segments, .stepSlider: ink = nil
-+        case .divider, .slider, .progress, .toggle, .segments, .stepSlider, .radialProgress: ink = nil
-         default: ink = palette.ink(s.background)
-         }
-         let border = e.kind == .segments ? 0 : Double(s.borderWidth)
+     init(icons: URL?, media: URL?) throws {
+         let isSet = icons?.pathExtension.lowercased() == "lvt"
+         iconSet = isSet ? try icons.map(LoomIconCatalog.init(file:)) : nil
+@@ -191,6 +201,7 @@
+     }
+ 
+     func size(_ name: String) -> CGSize? {
++        if let size = natural[name] { return size }
+         switch art(name) {
+         case let .vector(vector, icon)?:
+             if let base = icon.base { return CGSize(width: base.side, height: base.side) }
 --- a/Sources/ClientApp/Desktop/Painter.swift
 +++ b/Sources/ClientApp/Desktop/Painter.swift
-@@ -1,6 +1,7 @@
- import CLoomHost
- import Foundation
- import LoomCore
-+import LoomGeometry
- 
- final class Painter {
-     let type: Typesetter
-@@ -142,7 +143,7 @@
-         case .circle, .rect: return palette.ink(s.background ?? s.foreground)
-         case .textField: return palette.ink(s.background, "surface")
-         case .searchField: return palette.ink(s.background, "searchField")
--        case .divider, .slider, .progress, .toggle, .segments, .stepSlider: return nil
-+        case .divider, .slider, .progress, .toggle, .segments, .stepSlider, .radialProgress: return nil
-         default: return palette.ink(s.background)
-         }
-     }
-@@ -180,6 +181,7 @@
-         #endif
-         let ink = gradient == nil ? fillInk(e) : nil
-         if s.backdrop != .null { surface(s.backdrop, c, bounds, radii) }
-+        if let mask = s.mask.fields, cut(mask, c, gradient, ink) { return }
-         if let ink, let mask = s.mask.fields, let name = mask["image"]?.asString, let id = images.picture(name) {
-             let scale = max(1, mask["assetScale"]?.asDouble ?? 1)
-             slices(id, CGSize(width: Double(loom_image_width(id)) / scale, height: Double(loom_image_height(id)) / scale), mask["slice"]?.asString ?? "", c, bounds, ink)
-@@ -216,6 +218,7 @@
-         } else {
-             tint = palette.ink(.token("card"), "card").opaque(0.3)
-         }
-+        if fields["material"]?.text == "window", tint.a < 1 { return c.fill(bounds, radii, tint.opaque(max(tint.a, 0.45))) }
-         let coat = alpha.map(tint.opaque) ?? tint
-         let base = dark ? Ink(0.17, 0.17, 0.18) : Ink(1, 1, 1)
-         let border = fields["border"]?.isTruthy ?? true
-@@ -444,6 +447,15 @@
-         return made
+@@ -1392,6 +1392,15 @@
+         }, ink)
      }
  
 +    func portrait(_ title: String, _ c: Canvas, _ rect: CGRect) { placeholder("avatar:" + title, c, rect, Radii()) }
@@ -319,85 +113,36 @@
 +    func symbol(_ name: String, _ c: Canvas, _ rect: CGRect, side: Double) {
 +        guard case let .vector(vector, _)? = images.art(name) else { return }
 +        c.fill(rect, Radii(Double(rect.width) / 2), palette.ink(.token("accent"), "accent"))
-+        let size = CGSize(width: vector.size.width * CGFloat(side) / max(vector.size.width, vector.size.height), height: vector.size.height * CGFloat(side) / max(vector.size.width, vector.size.height))
++        let scale = CGFloat(side) / max(vector.size.width, vector.size.height), size = CGSize(width: vector.size.width * scale, height: vector.size.height * scale)
 +        c.vector(vector, CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height), current: Ink(1, 1, 1), tint: Ink(1, 1, 1))
 +    }
 +
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
+         guard !isFixture else { return }
          switch stand(name) {
-         case .empty: break
-@@ -459,6 +471,8 @@
- 
-     static func source(_ e: Element) -> String { e.style.image.isEmpty ? e.style.text : e.style.image }
+@@ -1442,9 +1451,11 @@
+         return nil
+     }
  
 +    static func takesColor(_ name: String) -> Bool { name.hasPrefix("lottie:") && name.split(separator: ":").dropFirst(2).contains { $0 == "menu" || $0 == "tint" } }
 +
      private func media(_ e: Element, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          let name = Self.source(e)
-         if embed?(name, c, rect, radii) == true || art?(name, c, rect) == true { return }
-@@ -473,7 +487,7 @@
+-        let mode = e.style.contentMode.isEmpty ? "fill" : e.style.contentMode, tint = palette.ink(e.style.tint)
++        let mode = e.style.contentMode.isEmpty ? "fill" : e.style.contentMode, tint = palette.ink(e.style.tint ?? (Self.takesColor(name) ? e.style.foreground : nil))
+         if embed?(name, e, c, rect, radii) == true { return }
+         guard let resolved = mediaPicture(name, c, rect, radii, mode: mode, tint: tint, useRegistry: true) else {
              return
+@@ -1548,6 +1559,9 @@
+             c.t = Affine.translation(shift, 0).then(c.t)
          }
-         let size = CGSize(width: Double(loom_image_width(id)), height: Double(loom_image_height(id)))
--        if !c.image(id, rect, picture: Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode), radii, time: time, tint: palette.ink(e.style.tint)) {
-+        if !c.image(id, rect, picture: Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode), radii, time: time, tint: palette.ink(e.style.tint ?? (Self.takesColor(name) ? e.style.foreground : nil))) {
-             placeholder(name, c, rect, radii)
-         }
-         if loom_image_duration(id) > 0 { again(1.0 / 60) }
-@@ -573,12 +587,38 @@
-     }
- 
-     private func ring(_ e: Element, _ c: Canvas, _ rect: CGRect) {
--        let side = Double(min(rect.width, rect.height)), width = Double(e.style.lineWidth ?? 2)
--        let center = CGPoint(x: rect.midX, y: rect.midY)
--        let f = Double(Self.fraction(e))
--        let ink = palette.ink(e.style.tint ?? e.effectiveForeground, "accent")
--        c.arc(center, side / 2 - width / 2, 0, 2 * .pi, width: width, ink.faded(0.2))
--        c.arc(center, side / 2 - width / 2, -.pi / 2, -.pi / 2 + 2 * .pi * max(0.02, f), width: width, ink)
-+        let s = e.style, side = Double(min(rect.width, rect.height)), width = Double(s.lineWidth ?? 2), center = CGPoint(x: rect.midX, y: rect.midY)
-+        let ink = palette.ink(s.tint ?? e.effectiveForeground, "accent"), f = Double(Self.fraction(e))
-+        func ring(_ radius: Double) { c.arc(center, radius, -.pi / 2, -.pi / 2 + 2 * .pi * max(0.02, f), width: width, ink) }
-+        guard e.kind == .radialProgress else {
-+            c.arc(center, side / 2 - width / 2, 0, 2 * .pi, width: width, ink.faded(0.2))
-+            return ring(side / 2 - width / 2)
-+        }
-+        let disc = CGRect(x: center.x - CGFloat(side) / 2, y: center.y - CGFloat(side) / 2, width: CGFloat(side), height: CGFloat(side))
-+        if s.text != "none" { c.fill(disc, Radii(side / 2), palette.ink(s.background)) }
-+        switch s.text {
-+        case "none": break
-+        case "fetching", "loading", "cancel":
-+            ring(side / 2 - width / 2 - 2)
-+            cross(c, disc, width: width, ink)
-+            again(1.0 / 30)
-+        case "icon", "play", "remote", "download", "success", "done", "check":
-+            let name = s.text == "icon" ? s.image : s.text == "play" ? "client.play" : s.text.hasPrefix("remote") || s.text == "download" ? "client.download" : "client.done"
-+            guard !name.isEmpty, case let .vector(vector, _)? = images.art(name) else { break }
-+            c.vector(vector, CGRect(x: center.x - vector.size.width / 2 + s.iconOffset.x, y: center.y - vector.size.height / 2 + s.iconOffset.y, width: vector.size.width, height: vector.size.height), current: ink, tint: ink)
-+        default: ring(side / 2 - width / 2)
-+        }
-+    }
-+
-+    private func cross(_ c: Canvas, _ rect: CGRect, width: Double, _ ink: Ink) {
-+        let inner = RadialProgressGlyphGeometry.ringInnerRadius(diameter: rect.width, lineWidth: CGFloat(width), twist: true)
-+        let glyph = RadialProgressGlyphGeometry.cross(diameter: rect.width, ringInnerRadius: inner)
-+        loom_path_begin()
-+        for part in [glyph.first, glyph.second] {
-+            c.move(Double(rect.minX + part.from.x), Double(rect.minY + part.from.y))
-+            c.line(Double(rect.minX + part.to.x), Double(rect.minY + part.to.y))
-+        }
-+        loom_path_stroke(ink.faded(c.alpha).packed, Float(Double(glyph.lineWidth) * c.t.magnitude), 1, 1)
-     }
- 
-     private func waveform(_ e: Element, _ c: Canvas, _ rect: CGRect) {
-@@ -586,7 +626,7 @@
-         guard !peaks.isEmpty else { return }
-         let count = max(1, min(peaks.count, Int(rect.width / 4)))
-         let played = Double(Self.fraction(e)) * Double(count)
--        let on = palette.ink(e.style.tint, "accent"), off = palette.ink(e.style.offTint, "track")
-+        let off = palette.ink(e.style.offTint ?? e.effectiveForeground, "accent"), on = palette.ink(e.style.tint) ?? off
-         for i in 0..<count {
-             let height = max(2, CGFloat(peaks[i * peaks.count / count]) * rect.height)
-             c.fill(CGRect(x: rect.minX + CGFloat(i) * 4, y: rect.maxY - height, width: 2, height: height), Radii(1), Double(i) < played ? on : off)
+         c.clipping(layout.area, Radii()) { inner in
++            for shade in type.editors[e.style.id]?.shades(palette.ink(e.effectiveForeground, "text"), palette) ?? [] {
++                for rect in layout.rects(shade.range) { inner.fill(rect, shade.ink) }
++            }
+             if let edit = active?.edit {
+                 for rect in layout.rects(edit.selection) { inner.fill(rect, palette.ink(.token("accent"), "accent").faded(0.3)) }
+             }
 --- a/Sources/ClientApp/Desktop/Prelude.swift
 +++ b/Sources/ClientApp/Desktop/Prelude.swift
 @@ -1,8 +1,9 @@
@@ -410,19 +155,22 @@
 +    private let file: URL?
 +    private var assembled: String?
      let libraries: LoomLibraries
+     let nativeControls: Set<NodeKind>
  
-     private static var known: [URL: Prelude] = [:]
-@@ -16,11 +17,17 @@
+@@ -17,12 +18,19 @@
      }
  
      init(_ file: URL?) throws {
 -        guard let file else {
 -            text = ""
 -            libraries = .standard
+-            nativeControls = []
 -            return
 -        }
 +        self.file = file
-+        libraries = try file.map { try Self.registry($0.deletingLastPathComponent().appendingPathComponent("TelegramLibraries.json")) } ?? .standard
++        let telegram = file?.deletingLastPathComponent().appendingPathComponent("TelegramLibraries.json")
++        libraries = try telegram.map(Self.registry) ?? .standard
++        nativeControls = telegram.map { FileManager.default.fileExists(atPath: $0.path) } == true ? [.textField] : []
 +    }
 +
 +    func text() throws -> String {
@@ -435,25 +183,28 @@
          let folder = file.deletingLastPathComponent()
          let core = try String(contentsOf: file, encoding: .utf8)
          let sources = { (name: String) -> [URL] in
-@@ -34,9 +41,8 @@
+@@ -36,11 +44,8 @@
              LoomPreludeBundle.Family(name: $0.deletingPathExtension().lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8))
          }
          let whole = families.isEmpty || LoomPreludeBundle(core) != nil ? core
 -            : LoomPreludeBundle(core: core + "\n" + (try Self.forwarding(folder.appendingPathComponent("contracts.json"))), families: families).text
 -        text = Self.expand(whole)
--        libraries = try Self.registry(folder.appendingPathComponent("TelegramLibraries.json"))
+-        let telegram = folder.appendingPathComponent("TelegramLibraries.json")
+-        libraries = try Self.registry(telegram)
+-        nativeControls = FileManager.default.fileExists(atPath: telegram.path) ? [.textField] : []
 +            : LoomPreludeBundle(core: core + "\n" + (try forwarding(folder.appendingPathComponent("contracts.json"))), families: families).text
 +        return expand(whole)
      }
  
      private struct Contracts: Decodable {
-@@ -114,10 +120,12 @@
- final class Environment: LoomEnvironment {
-     var strings: [String: String] = [:]
+@@ -137,11 +142,13 @@
+     weak var type: Typesetter?
      var sizes: (String) -> CGSize? = { _ in nil }
+     var symbols: (String) -> Bool = { _ in false }
 +    private static var known: [URL: [String: String]] = [:]
  
      init(_ file: URL?) throws {
+         _ = TextQueries.install
          guard let file else { return }
 -        strings = try Self.parse(String(contentsOf: file, encoding: .utf8))
 +        strings = try Self.known[file] ?? Self.parse(String(contentsOf: file, encoding: .utf8))
@@ -461,81 +212,87 @@
      }
  
      static func parse(_ text: String) throws -> [String: String] {
-@@ -158,7 +166,7 @@
- 
-     func formatted(_ key: String, _ args: [Value]) -> String? {
-         let count = args.first?.asInt
--        guard let format = count.flatMap({ strings[key + ($0 == 1 ? "_one" : "_other")] ?? strings[key + "_countable"] }) ?? strings[key] else { return nil }
-+        guard let format = count.flatMap({ strings[key + ($0 == 1 ? "_one" : "_other")] ?? strings[key + "_other"] ?? strings[key + "_countable"] }) ?? strings[key] else { return nil }
-         var out = "", next = 0
-         var rest = format[...]
-         while let mark = rest.firstIndex(of: "%") {
+@@ -187,7 +194,7 @@
+             let base = String(key.dropLast("_other".count))
+             template = strings[base + (count.magnitude == 1 ? "_one" : "_other")] ?? strings[key] ?? strings[base + "_countable"]
+         } else {
+-            template = count.flatMap({ strings[key + ($0 == 1 ? "_one" : "_other")] ?? strings[key + "_countable"] }) ?? strings[key]
++            template = count.flatMap({ strings[key + ($0 == 1 ? "_one" : "_other")] ?? strings[key + "_other"] ?? strings[key + "_countable"] }) ?? strings[key]
+         }
+         return template.flatMap { VM.fill($0, args.map(\.text)) }
+     }
 --- a/Sources/ClientApp/Desktop/Screen.swift
 +++ b/Sources/ClientApp/Desktop/Screen.swift
-@@ -11,6 +11,9 @@
-     private let libraries: LoomLibraries
-     private let rightToLeft: Bool
-     let clock: Clock
-+    private(set) static var scale = 1.0
-+    static var theme: String?
-+    private var look: (theme: String, colors: URL?) = ("Day", nil)
-     private let mock: Mock
-     private let environment: Environment
-     let type: Typesetter
-@@ -21,7 +24,7 @@
-     private let shade: String?
-     private(set) var background = Ink.clear
-     private var updates: [String: Value]
--    private var size: CGSize
-+    private(set) var size: CGSize
-     private var pointer: CGPoint?
-     private var hoverTarget: Element?
-     private weak var pressedSpoiler: Element?
-@@ -50,7 +53,7 @@
-     var described: [Described: Access.Node] = [:]
-     private let loadMore = LoomLoadMoreTracker()
-     private var nested: [String: Screen] = [:]
--    private weak var parent: Screen?
+@@ -3,9 +3,6 @@
+ import LoomCompiler
+ import LoomCore
+ import LoomCoreAnimation
+-#if os(Linux) || os(Windows)
+-import LoomAudio
+-#endif
+ 
+ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
+     struct Fixture {
+@@ -124,7 +121,7 @@
+     var wantedShakes: [String: Bool] = [:]
+     private weak var leaving: Field?
+     var nested: [String: Screen] = [:]
+-    private(set) weak var parent: Screen?
 +    weak var parent: Screen?
-     private weak var hoveredChild: Screen?
-     private weak var pressedChild: Screen?
-     private var placement = Affine()
-@@ -62,6 +65,10 @@
+     private(set) weak var hostElement: Element?
+     private var layoutOriginAtPaint = CGPoint.zero
+     private var hoveredChild: Screen?
+@@ -154,10 +151,14 @@
      var submitted: ((String, String) -> Void)?
+     var returned: (() -> Void)?
      var opened: ((String) -> Void)?
+-    #if os(Linux) || os(Windows)
+-    private(set) lazy var sound = LoomAudioPlugin.applies(to: document) ? LoomAudioPlugin(view: self) : nil
+-    #endif
      var resized: ((CGSize) -> Void)?
 +    var tapped: ((CGPoint) -> Void)?
 +    var settled: (() -> Bool)?
 +    var repainted: (() -> Void)?
 +    var root: Element { runtime.root }
++    private(set) static var scale = 1.0
++    static var theme: String?
++    private var look: (theme: String, colors: URL?) = ("Day", nil)
      let title: String
      let initialSize: CGSize
+     private(set) var fixtureSteps: [Options.Step] = []
+@@ -167,8 +168,8 @@
+     static func compile(_ url: URL, prelude: Prelude, source text: String? = nil, registry: LoomLibraries? = nil) throws -> Document {
+         let source = try text ?? String(contentsOf: url, encoding: .utf8)
+         let file = url.standardizedFileURL.resolvingSymlinksInPath()
+-        let folder = file.deletingLastPathComponent()
+-        return try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: registry ?? prelude.libraries,
++        let folder = file.deletingLastPathComponent(), assembled = try prelude.text()
++        return try LoomCompiler.compile(source, prelude: assembled.isEmpty ? nil : assembled, libraries: registry ?? prelude.libraries,
+                                         resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: LoomScreenBuild.moduleRoot(from: folder)), sourceID: file.path)
+     }
  
-@@ -71,19 +78,12 @@
-         guard let screenURL = options.screen else { throw Failure(Options.usage) }
+@@ -178,16 +179,12 @@
          let prelude = try Prelude.cached(options.prelude)
-         let scenario = try Scenario(options.mock, name: options.scenario)
--        theme = try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: scenario.theme))
+         self.fixture = fixture
+         let scenario = try fixture?.scenario ?? Scenario(options.mock, name: options.scenario)
+-        chosenTheme = { try Self.palette(options, mockTheme: scenario.theme) }
+-        theme = try Self.palette(options, mockTheme: scenario.theme)
 -        images = try Images(icons: options.icons, media: options.media)
 +        look = (Self.theme ?? options.resolvedTheme(mockTheme: scenario.theme), options.theme)
 +        theme = try Palette(file: look.colors, name: look.theme)
 +        images = try Images.cached(icons: options.icons, media: options.media)
          environment = try Environment(options.strings)
          for (key, value) in scenario.strings { environment.strings[key] = value.text }
--        let source = try String(contentsOf: screenURL, encoding: .utf8)
--        let file = screenURL.standardizedFileURL.resolvingSymlinksInPath()
--        let folder = file.deletingLastPathComponent()
 -        do {
--            document = try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: prelude.libraries,
--                                                resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
+-            document = try fixture?.document ?? Self.compile(screenURL, prelude: prelude)
 -        } catch let error as CompileError {
--            throw Failure("\(error.file ?? file.path):\(error.line):\(error.column): \(error.message)")
+-            throw Failure("\(error.file ?? screenURL.standardizedFileURL.resolvingSymlinksInPath().path):\(error.line):\(error.column): \(error.message)")
 -        }
-+        document = try Self.compiled(screenURL, prelude)
++        document = try fixture?.document ?? Self.compiled(screenURL, prelude)
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -102,6 +102,28 @@
+@@ -214,6 +211,24 @@
          dress(nil)
      }
  
@@ -548,24 +305,20 @@
 +            documents[screen] = document
 +            return document
 +        }
-+        let source = try String(contentsOf: screen, encoding: .utf8), text = try prelude.text()
-+        let file = screen.standardizedFileURL.resolvingSymlinksInPath()
-+        let folder = file.deletingLastPathComponent()
 +        do {
-+            let document = try LoomCompiler.compile(source, prelude: text.isEmpty ? nil : text, libraries: prelude.libraries,
-+                                                    resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
++            let document = try compile(screen, prelude: prelude)
 +            documents[screen] = document
 +            return document
 +        } catch let error as CompileError {
-+            throw Failure("\(error.file ?? file.path):\(error.line):\(error.column): \(error.message)")
++            throw Failure("\(error.file ?? screen.standardizedFileURL.resolvingSymlinksInPath().path):\(error.line):\(error.column): \(error.message)")
 +        }
 +    }
 +
      init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
+         options = nil
          theme = try Palette(file: nil, name: "Day")
-         images = try Images(icons: nil, media: nil)
-@@ -122,8 +144,19 @@
-         body(runtime)
+@@ -255,8 +270,19 @@
+         loom_host_redraw()
      }
  
 +    func value(_ slot: String) -> Value { runtime.value(of: slot) ?? .null }
@@ -581,42 +334,54 @@
 +        repainted?()
 +    }
 +
-     func repaint(dark: Bool) {
-         guard let palette = try? Palette(file: nil, name: dark ? "Night" : "Day") else { return }
-         theme = palette
-@@ -159,6 +192,7 @@
-     func loomRuntimeWillScheduleActions(_ runtime: LoomRuntime) {}
- 
-     func frame(_ size: CGSize, scale: Double, time: Double, on canvas: Canvas = Canvas()) {
+     private static func palette(_ options: Options, mockTheme: String?) throws -> Palette {
+         if SystemTheme.isDark, let dark = try? Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme, systemIsDark: true)) { return dark }
+         return try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme))
+@@ -364,6 +390,8 @@
+         let resumingFrames = frameRoot !== rootScreen || number &- frameNumber > 1
+         frameRoot = rootScreen
+         frameNumber = number
 +        repaint()
-         if size != self.size || !shown { resized?(size) }
-         self.size = size
-         shown = true
-@@ -179,6 +213,7 @@
-         type.spoilers.time = time
-         type.sweep()
-         session.engine.scale = CGFloat(scale)
 +        Self.scale = scale
-         for (name, value) in updates { runtime.set(name, value) }
-         updates = [:]
-         let rowGeneration = session.rowGeneration
-@@ -189,6 +224,7 @@
-             guard appeared || measured else { break }
+         if size != self.size || !shown { resized?(size) }
+         if size != self.size {
+             painter.hostMenu?.fit(in: size)
+@@ -451,6 +479,7 @@
+             for (id, silent) in wanted { shake(id, silent: silent) }
              root = session.layout(in: size)
          }
 +        if settled?() == true { root = session.layout(in: size) }
-         if let e = drag, e.kind == .colorPicker, (e.parent == nil && e !== root) || e.style.disabled || isBusy(e) { drag = nil }
-         if let pressed = painter.pressed, pressed.kind == .button, pressed.style.disabled {
-             cancelLongPress()
-@@ -679,6 +715,7 @@
-             if clicks == 1 { open(e, target) }
-             return
+         if startSlides(at: time) { root = session.layout(in: size) }
+         checkReorder()
+         if let e = focused, !LoomFocusTraversal.isVisible(e, in: runtime, forTab: false) { focused = nil }
+@@ -529,9 +558,6 @@
+             loom_host_shield(showsGuarded)
+             describe()
+         }
+-        #if os(Linux) || os(Windows)
+-        sound?.didRender()
+-        #endif
+         for e in painter.fireTimers { for event in FireTimer.of(e).events(e, at: painter.wall()) { if let action = e.style.onChange { runtime.perform(action: action, on: e, arguments: [.string(event.rawValue)]) } } }
+         for (e, event) in painter.mediaPlayers.takeEvents() { if let action = e.style.onChange { runtime.perform(action: action, on: e, arguments: [event]) } }
+         for then in overlayEffects.takeFinished() { then() }
+@@ -1487,6 +1513,7 @@
+             if hit.clears, over.clears { return remove(hit.token, from: e) }
+             return keepsFocus ? () : choose(hit.token.part, of: e)
          }
 +        if pressed == nil, hypot(p.x - pressStart.x, p.y - pressStart.y) < 4 { tapped?(p) }
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
-         if e.kind == .chart, hypot(p.x - pressStart.x, p.y - pressStart.y) >= 4 { return }
-         guard !e.style.tapOnPress, let (now, local) = hit(p, { $0 === e }), now === e else { return }
-@@ -894,8 +931,9 @@
+         if e.kind == .segments {
+             let picked = painter.releaseTitles(e, at: window(e).inverse?.apply(p))
+@@ -1609,6 +1636,8 @@
+         runtime.perform(action: action, on: e, arguments: [.bool(pressed), .double(Double(local.x)), .double(Double(local.y))], directInput: true)
+     }
+ 
++    var composing: Bool { painter.field?.edit.marked != nil || nested.values.contains(where: \.composing) }
++
+     func currentValue(_ style: ElementStyle) -> Double {
+         guard let slot = style.binding, runtime.slots.indices.contains(Int(slot)) else { return style.value }
+         return runtime.slots[Int(slot)].asDouble ?? 0
+@@ -1963,8 +1992,9 @@
          onFieldSync?(field, true)
          let edit = field.edit
          var enabled: Set<EditMenu.Command> = [.paste]
@@ -628,8 +393,8 @@
          if !edit.selection.isEmpty { enabled.formUnion(Field.secret(e) ? [.delete] : [.cut, .copy, .delete]) }
          if edit.selection.count < edit.length { enabled.insert(.selectAll) }
          pressStart = p
-@@ -1085,8 +1123,30 @@
-         field.element?.kind == .searchField && field.edit.text.isEmpty && !text.isEmpty && Field.query(text).isEmpty
+@@ -2476,9 +2506,41 @@
+         return field.element?.kind == .searchField && !LoomSearchFieldReplacement(text, range: selection, fieldIsEmpty: edit.text.isEmpty).isAccepted
      }
  
 +    var editors: [String: FieldEditing] {
@@ -639,6 +404,11 @@
 +
 +    private func editing(_ field: Field) -> FieldEditing? { field.element.flatMap { $0.style.secure ? nil : type.editors[$0.style.id] } }
 +
++    func formats(_ name: String, modifiers: UInt32) -> Bool {
++        if let field = painter.field, editing(field)?.key(name, modifiers: modifiers) == true { return true }
++        return nested.values.contains { $0.formats(name, modifiers: modifiers) }
++    }
++
 +    private func offer(_ field: Field) {
 +        guard let kept = editing(field)?.take(field.edit) else { return }
 +        if !kept.text.utf16.elementsEqual(field.edit.text.utf16) || field.edit.marked != nil { _ = field.editor.reset(text: kept.text) }
@@ -647,205 +417,136 @@
 +
 +    func write(_ kept: FieldText, to id: String) {
 +        guard let field = painter.field, field.element?.style.id == id else { return }
++        field.token = nil
 +        _ = field.editor.reset(text: kept.text)
 +        field.edit.select(kept.selection)
-+        if let text = field.unsaved(), let slot = field.element?.style.binding { runtime.set(slot: Int(slot), .string(text)) }
++        save(field)
 +        refresh(field)
 +    }
 +
-     private func edited(_ field: Field, _ change: (inout LoomTextEdit) -> Void) {
-         change(&field.edit)
-+        offer(field)
-         if field.element?.kind == .codeField {
-             let digits = field.edit.text.filter { $0.isASCII && $0.isNumber }
-             if digits != field.edit.text { _ = field.editor.reset(text: digits) }
-@@ -1175,6 +1235,10 @@
- 
-     func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
- 
 +    func portrait(_ title: String, _ canvas: Canvas, _ rect: CGRect) { painter.portrait(title, canvas, rect) }
 +
 +    func symbol(_ name: String, _ canvas: Canvas, _ rect: CGRect) { painter.symbol(name, canvas, rect, side: Double(rect.width) * 0.45) }
 +
-     private func settle(_ field: Field) {
-         if field.edit.marked != nil { edited(field) { $0.unmark() } }
-     }
-@@ -1286,6 +1350,7 @@
-     }
+     private func edited(_ field: Field, _ change: (inout LoomTextEdit) -> Void) {
+         field.token = nil
+         change(&field.edit)
++        offer(field)
+         if field.element?.kind == .codeField {
+             let digits = Self.accepted(field.edit.text, to: field)
+             if digits != field.edit.text { _ = field.editor.reset(text: digits) }
+@@ -2815,6 +2877,7 @@
  
      private func publish() {
+         if let entry = painter.timeEntry { return loom_host_field(entry.session, "", true, 0, 0, .max, .max, 0, 0, 0, 0) }
 +        if let field = painter.field { offer(field) }
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
-         let e = painter.field?.element, edit = painter.field?.edit, secure = e.map(Field.secret) ?? false
+         let e = painter.field?.element, edit = painter.field?.edit, secure = e.map { Field.secret($0) || KeyEntry.holds($0) } ?? false
          let marked = edit?.marked, none = UInt32.max
-@@ -1370,13 +1435,15 @@
-         return true
-     }
- 
--    static let keys = ["enter", "backspace", "delete", "left", "right", "up", "down", "home", "end", "tab", "escape", "pageup", "pagedown", "a", "c", "x", "z", "space"]
-+    static let keys = ["enter", "backspace", "delete", "left", "right", "up", "down", "home", "end", "tab", "escape", "pageup", "pagedown", "a", "c", "x", "z", "space", "b", "i", "u", "m", "n", "p"]
-     private static let documented = ["enter": "return", "backspace": "delete", "delete": "forwardDelete", "left": "left", "right": "right", "up": "up", "down": "down",
-                                      "home": "home", "end": "end", "escape": "escape", "pageup": "pageUp", "pagedown": "pageDown", "space": "space"]
- 
-     var openMenu: EditMenu? { painter.menu }
-     var editing: Bool { painter.field?.element != nil || nested.values.contains(where: \.editing) }
- 
-+    var composing: Bool { painter.field?.edit.marked != nil || nested.values.contains(where: \.composing) }
-+
-     func show(_ values: [String: Value]) {
-         updates.merge(values) { $1 }
-         loom_host_redraw()
-@@ -1421,6 +1488,7 @@
-         if let field = painter.field, let e = field.element, field.edit.marked == nil, let key = FieldTexts.key(e), pressed?(key, name, field.edit.selection) == true { return }
+@@ -3172,6 +3235,7 @@
          if name == "tab" { return tab(back: extending) }
-         guard let field = painter.field, let e = field.element else { return page(name) }
-+        if editing(field)?.key(name, modifiers: modifiers) == true { return }
+         if operate(name) { return }
+         guard let field = painter.field, let e = field.element else { return page(name, back: extending) }
++        if formats(name, modifiers: modifiers) { return }
+         if KeyEntry.holds(e) { return entryKey(name, e, modifiers: modifiers) }
+         takeBoundText(field)
          let far = command && modifiers & 8 != 0
-         if field.edit.marked != nil, name != "z" {
-             edited(field) { if ["backspace", "escape"].contains(name) { $0.cancel() } else { $0.unmark() } }
-@@ -1440,10 +1508,12 @@
-             move(to: layout.step(extending ? edit.caret : lines < 0 ? selection.lowerBound : selection.upperBound, lines: lines))
-         }
-         let steps = selection.isEmpty || extending || word || far
-+        var name = name
-+        if name == "left" || name == "right", !far, layout.isRightToLeft(at: edit.caret) { name = name == "left" ? "right" : "left" }
-         switch name {
-         case "enter":
-             if e.kind == .codeField || !e.style.secretField.isEmpty { return submit(e, edit.text) }
--            if let action = e.style.onTap {
-+            if let action = e.style.onTap, !extending || !Field.multiline(e) {
-                 if !isBusy(e) { runtime.perform(action: action, on: e, arguments: [.string(edit.text)], directInput: true) }
-                 return
-             }
 --- a/Sources/ClientApp/Desktop/Theme.swift
 +++ b/Sources/ClientApp/Desktop/Theme.swift
-@@ -138,6 +138,8 @@
+@@ -145,6 +145,8 @@
          isDark = dark
          colors = Self.base.mapValues { Ink(rgb: dark ? $0.1 : $0.0) }
          colors["clear"] = .clear
 +        colors["emptyChatServiceText"] = Ink(1, 1, 1)
 +        colors["emptyChatService"] = Ink(rgb: 0, 0.4)
          colors["overlay"] = Ink(rgb: 0, dark ? 0.6 : 0.4)
-         fonts = ["largeTitle": (26, "bold"), "title": (20, "semibold"), "title2": (17, "semibold"), "headline": (15, "semibold"), "body": (13, "regular"),
-                  "callout": (12, "regular"), "subheadline": (12, "regular"), "caption": (11, "regular"), "footnote": (10, "regular")]
+         for (key, text) in entry?.colors ?? [:] {
+             guard text.hasPrefix("#"), let value = UInt32(text.dropFirst(), radix: 16) else { throw Failure("bad color \(text) for \(key)") }
 --- a/Sources/ClientApp/Desktop/Typesetter.swift
 +++ b/Sources/ClientApp/Desktop/Typesetter.swift
-@@ -24,6 +24,7 @@
-     let truncated: Bool
-     let baselines: [Double]
-     let widths: [Double]
-+    private let directions: [Bool]
-     let height: Double
-     let ascent: Double
-     let descent: Double
-@@ -46,6 +47,7 @@
-         truncated = loom_text_truncated(id)
-         let id = id, ascent = ascent, descent = descent
-         widths = (0..<lines).map { Double(loom_text_line_width(id, UInt32($0))) }
-+        directions = key.directed ? TextDirection.lines(key.spans.map(\.text).joined(), starts: (0..<lines).map { Int(loom_text_line_start(id, UInt32($0))) }) : []
-         let widest = (widths.max() ?? 0).rounded(.up)
-         if let line = key.lineHeight {
-             height = line
-@@ -78,32 +80,55 @@
-         switch align {
-         case .center: return max(0, ((width - widths[line]) / 2).rounded())
-         case .end: return max(0, width - widths[line])
--        default: return 0
-+        default: return isRightToLeft(line) ? max(0, width - widths[line]) : 0
-         }
-     }
- 
-+    func isRightToLeft(_ line: Int) -> Bool { directions.indices.contains(line) && directions[line] }
-+
-     func rects(_ from: Int, _ to: Int, origin: (Int) -> CGPoint = { _ in .zero }) -> [CGRect] {
-         (0..<lines).compactMap { line in
-             let last = end(line)
-             let a = max(from, start(line)), b = min(to, last)
-             guard a < b else { return nil }
--            return rect(line, a..<b, lineEnd: last, at: origin(line))
-+            return rect(line, a..<b, at: origin(line))
-         }
-     }
- 
-     func forEachImageRect(_ marks: [Mark], origin: (Int) -> CGPoint, draw: (String, CGRect, Double) -> Void) {
-         Mark.imageFragments(marks, lines: lines, bounds: { start($0)..<end($0) }) { name, line, bytes, last, shown in
--            draw(name, rect(line, bytes, lineEnd: last, at: origin(line)), shown)
-+            draw(name, rect(line, bytes, at: origin(line)), shown)
-         }
-     }
- 
--    private func rect(_ line: Int, _ bytes: Range<Int>, lineEnd: Int, at: CGPoint) -> CGRect {
--        let left = x(line, bytes.lowerBound), right = bytes.upperBound == lineEnd ? widths[line] : x(line, bytes.upperBound)
-+    private func rect(_ line: Int, _ bytes: Range<Int>, at: CGPoint) -> CGRect {
-+        let edges = loom_text_extent(id, UInt32(line), UInt32(bytes.lowerBound), UInt32(bytes.upperBound)), left = Double(edges.left), right = min(widths[line], Double(edges.right))
-         return CGRect(x: Double(at.x) + min(left, right), y: Double(at.y) + baselines[line] - ascent,
-                       width: abs(right - left), height: ascent + descent)
-     }
- }
- 
-+enum TextDirection {
-+    static func isRightToLeft(_ scalar: Unicode.Scalar) -> Bool? {
-+        switch scalar.value {
-+        case 0x200F, 0x061C: return true
-+        case 0x200E: return false
-+        case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF: return scalar.properties.isAlphabetic ? true : nil
-+        default: return scalar.properties.isAlphabetic ? false : nil
-+        }
-+    }
-+
-+    static func lines(_ text: String, starts: [Int]) -> [Bool] {
-+        var found: [(start: Int, isRightToLeft: Bool)] = [], start = 0, last = false
-+        for paragraph in text.split(separator: "\n", omittingEmptySubsequences: false) {
-+            last = paragraph.unicodeScalars.lazy.compactMap(isRightToLeft).first ?? last
-+            found.append((start, last))
-+            start += paragraph.utf8.count + 1
-+        }
-+        return starts.map { line in found.last { $0.start <= line }?.isRightToLeft ?? false }
-+    }
-+}
-+
- final class Typesetter: TextMeasurer, LoomSpanTextLayout {
-     struct Key: Hashable {
-         var spans: [Span]
-@@ -112,6 +137,7 @@
-         var truncation: UInt32 = 0
-         var indent = 0.0
-         var lineHeight: Double?
-+        var directed = false
-     }
- 
-     struct Content {
-@@ -124,6 +150,7 @@
+@@ -382,6 +382,7 @@
      var palette: Palette { didSet { generation += 1 } }
      private(set) var generation = 0
      let images: Images
 +    var editors: [String: FieldEditing] = [:]
+     let shaper = HostTextShaper()
      let spoilers = Spoilers()
-     var rects: (TextBlock, Mark, (Int) -> CGPoint) -> [CGRect] = { $0.rects($1.start, $1.end, origin: $2) }
-     private var blocks: [Key: TextBlock] = [:]
+     var measureChild: ((Element, CGSize) -> CGSize?)?
 --- a/Sources/ClientApp/Desktop/Window.swift
 +++ b/Sources/ClientApp/Desktop/Window.swift
-@@ -6,6 +6,7 @@
-     static var steps: [Options.Step] = []
+@@ -18,6 +18,7 @@
+     static var tree: URL?
      static var ahead = 0.0
      static var back: (() -> Bool)?
 +    static var taken: ((String) -> Bool)?
      static var draw: ((Double) -> Void)?
+     static var tick: (() -> Double)?
      static var pause: ((Double) -> Void)?
+@@ -71,14 +72,11 @@
+ func frame(_ width: Float, _ height: Float, _ scale: Float, _ time: Double) {
+     if let draw = Desktop.draw { return draw(Double(scale)) }
+     let size = CGSize(width: Double(width), height: Double(height))
+-    Desktop.arrange(in: size, scale: Double(scale), time: time + Desktop.ahead)
+     Desktop.screen?.frame(size, scale: Double(scale), time: time + Desktop.ahead)
+ }
  
-@@ -55,9 +56,9 @@
- func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
-     if kind == 0, Int(code) < Screen.keys.count {
-         let name = Screen.keys[Int(code)]
+ func mouse(_ kind: UInt32, _ x: Float, _ y: Float, _ button: UInt32, _ clicks: UInt32, _ modifiers: UInt32) {
+     let p = CGPoint(x: Double(x), y: Double(y))
+-    Desktop.card?.track(kind < 3 ? p : nil, held: kind == 0 && button == 1)
+-    if kind == 1 { Desktop.leavePopovers(at: p) }
+     guard let screen = Desktop.screen else { return }
+     switch kind {
+     case 0: screen.move(p, held: button == 1, modifiers: modifiers)
+@@ -90,7 +88,6 @@
+ 
+ func scroll(_ x: Float, _ y: Float, _ dx: Float, _ dy: Float, _ precise: Bool) {
+     let p = CGPoint(x: Double(x), y: Double(y))
+-    Desktop.leavePopovers(at: p)
+     Desktop.screen?.scroll(p, dx: Double(dx), dy: Double(dy), precise: precise, modifiers: loom_host_scroll_modifiers())
+ }
+ 
+@@ -101,12 +98,11 @@
+             if modifiers & 32 == 0 { Desktop.screen?.openFocusedMenu() }
+             return
+         }
+-        if Desktop.screen?.takesShortcut(name, modifiers: modifiers) == true || Int(code) >= Screen.editKeys.count { return }
+-        if name == "escape", Desktop.card?.takesEscape(modifiers) == true { return }
 -        if Desktop.screen?.editing != true {
 -            if Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
 -            if name == "escape", Desktop.back?() == true { return }
+-            if name == "enter", Desktop.takesReturn() { return }
++        if Desktop.screen?.takesShortcut(name, modifiers: modifiers) == true { return }
++        if Int(code) >= Screen.editKeys.count { return _ = Desktop.screen?.formats(name, modifiers: modifiers) }
 +        if Desktop.screen?.composing != true {
 +            if Desktop.screen?.editing != true, Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
 +            if (name == "escape" ? Desktop.back?() : Desktop.taken?(name)) == true { return }
          }
          Desktop.screen?.key(name, modifiers: modifiers)
      }
+@@ -149,12 +145,12 @@
+ }
+ 
+ func saveTree() {
+-    guard let file = Desktop.tree, let screen = Desktop.layers.last?.document ?? Desktop.screen else { return }
++    guard let file = Desktop.tree, let screen = Desktop.screen else { return }
+     do { try screen.elementTree().write(to: file) } catch { Desktop.problem = Desktop.problem ?? error }
+ }
+ 
+ func cutPicture() {
+-    guard let id = Desktop.element, let screen = Desktop.holder(of: id) else { return }
++    guard let id = Desktop.element, let screen = Desktop.screen else { return }
+     do {
+         let cut = try screen.elementCut(id, scale: GlassHost.scale)
+         loom_host_cut(UInt32(cut.x), UInt32(cut.y), UInt32(cut.width), UInt32(cut.height))
+@@ -172,7 +168,7 @@
+     case let .click(x, y): press(x, y, false)
+     case let .tap(id):
+         do {
+-            guard let p = try Desktop.holder(of: id)?.tapPoint(id) else { return }
++            guard let p = try Desktop.screen?.tapPoint(id) else { return }
+             press(Double(p.x), Double(p.y), false)
+         } catch {
+             Desktop.problem = Desktop.problem ?? error
 --- a/Sources/Emoji/EmojiUtils.swift
 +++ b/Sources/Emoji/EmojiUtils.swift
 @@ -1,6 +1,4 @@
@@ -2526,584 +2227,175 @@
  #[allow(unsafe_code)]
  pub fn interface_name_for(address: IpAddr) -> Option<String> {
      let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
---- a/host/gpui/Cargo.toml
-+++ b/host/gpui/Cargo.toml
-@@ -22,7 +22,7 @@
- serde = { version = "1", optional = true }
- wayland-client = { version = "0.31", optional = true }
- wayland-protocols = { version = "0.32", features = ["client", "unstable"], optional = true }
--x11rb = { version = "0.13", features = ["randr", "resource_manager"], optional = true }
-+x11rb = { version = "0.13", features = ["randr", "resource_manager", "screensaver"], optional = true }
- zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"], optional = true }
+--- a/host/gpui/Cargo.lock
++++ b/host/gpui/Cargo.lock
+@@ -724,6 +724,8 @@
+ checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
+ dependencies = [
+  "find-msvc-tools",
++ "jobserver",
++ "libc",
+  "shlex",
+ ]
  
- [target.'cfg(target_os = "windows")'.dependencies]
---- a/host/gpui/src/desktop/field.rs
-+++ b/host/gpui/src/desktop/field.rs
-@@ -203,6 +203,7 @@
+@@ -1961,6 +1963,12 @@
+  "xml-rs",
+ ]
+ 
++[[package]]
++name = "glob"
++version = "0.3.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
++
+ [[package]]
+ name = "glow"
+ version = "0.18.0"
+@@ -2970,6 +2978,16 @@
+  "syn 2.0.119",
+ ]
+ 
++[[package]]
++name = "jobserver"
++version = "0.1.36"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
++dependencies = [
++ "getrandom 0.4.4",
++ "libc",
++]
++
+ [[package]]
+ name = "js-sys"
+ version = "0.3.107"
+@@ -3047,6 +3065,16 @@
+  "libc",
+ ]
+ 
++[[package]]
++name = "libwebp-sys"
++version = "0.9.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "54cd30df7c7165ce74a456e4ca9732c603e8dc5e60784558c1c6dc047f876733"
++dependencies = [
++ "cc",
++ "glob",
++]
++
+ [[package]]
+ name = "linebender_resource_handle"
+ version = "0.1.1"
+@@ -3160,9 +3188,12 @@
+  "ffmpeg-sidecar",
+  "flate2",
+  "image",
++ "mozjpeg",
+  "safer-ffi",
+  "tempfile",
+  "tlottie",
++ "webp",
++ "zune-jpeg",
+ ]
+ 
+ [[package]]
+@@ -3329,6 +3360,30 @@
+  "pxfm",
+ ]
+ 
++[[package]]
++name = "mozjpeg"
++version = "0.10.13"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b7891b80aaa86097d38d276eb98b3805d6280708c4e0a1e6f6aed9380c51fec9"
++dependencies = [
++ "arrayvec",
++ "bytemuck",
++ "libc",
++ "mozjpeg-sys",
++ "rgb",
++]
++
++[[package]]
++name = "mozjpeg-sys"
++version = "2.2.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7f0dc668bf9bf888c88e2fb1ab16a406d2c380f1d082b20d51dd540ab2aa70c1"
++dependencies = [
++ "cc",
++ "dunce",
++ "libc",
++]
++
+ [[package]]
+ name = "multiversion_no_op"
+ version = "1.0.0"
+@@ -6095,6 +6150,15 @@
+  "wasm-bindgen",
+ ]
+ 
++[[package]]
++name = "webp"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c071456adef4aca59bf6a583c46b90ff5eb0b4f758fc347cea81290288f37ce1"
++dependencies = [
++ "libwebp-sys",
++]
++
+ [[package]]
+ name = "weezl"
+ version = "0.1.12"
+--- a/host/gpui/src/desktop/media/hosted.rs
++++ b/host/gpui/src/desktop/media/hosted.rs
+@@ -1,4 +1,5 @@
+ use super::{Media, Pixmap, STORE, swap_red_blue};
++use crate::desktop::video::LoomVideoFrame;
+ use safer_ffi::{prelude::*, slice};
+ 
+ pub const HANDLE: u64 = u64::MAX;
+@@ -28,10 +29,19 @@
+     if !sides.contains(&width) || !sides.contains(&height) || rgba.len() != width as usize * height as usize * 4 {
+         return false;
      }
- 
-     fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, window: &mut Window, cx: &mut App) {
-+        super::idle::received();
-         self.apply(0, range, text, None, window, cx);
-     }
- 
-@@ -214,6 +215,7 @@
-         window: &mut Window,
-         cx: &mut App,
-     ) {
-+        super::idle::received();
-         self.apply(1, range, text, selected, window, cx);
-     }
- 
---- a/host/gpui/src/desktop/idle.rs
-+++ b/host/gpui/src/desktop/idle.rs
-@@ -0,0 +1,39 @@
-+use gpui::{App, DispatchPhase, MouseDownEvent, MouseMoveEvent, ScrollEvent, Window};
-+use safer_ffi::prelude::*;
-+use std::cell::Cell;
-+
-+#[cfg(target_os = "linux")]
-+mod linux;
-+#[cfg(target_os = "windows")]
-+mod windows;
-+
-+thread_local! {
-+    static RECEIVED: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
-+}
-+
-+pub fn received() {
-+    if let Some(received) = RECEIVED.get() {
-+        received();
-+    }
-+}
-+
-+fn captured<E>(_: &E, phase: DispatchPhase, _: &mut Window, _: &mut App) {
-+    if phase.capture() {
-+        received();
-+    }
-+}
-+
-+pub fn listen(window: &mut Window) {
-+    window.on_mouse_event(captured::<MouseMoveEvent>);
-+    window.on_mouse_event(captured::<MouseDownEvent>);
-+    window.on_mouse_event(captured::<ScrollEvent>);
-+}
-+
-+pub fn watch(cx: &mut App) {
-+    cx.intercept_keystrokes(|_, _, _| received()).detach();
-+}
-+
-+#[ffi_export]
-+pub fn loom_input_observe(received: extern "C" fn()) {
-+    RECEIVED.set(Some(received));
-+}
---- a/host/gpui/src/desktop/idle/linux.rs
-+++ b/host/gpui/src/desktop/idle/linux.rs
-@@ -0,0 +1,40 @@
-+use safer_ffi::prelude::*;
-+use std::{sync::LazyLock, time::Duration};
-+use x11rb::{
-+    connection::Connection as _,
-+    protocol::{screensaver::ConnectionExt as _, xproto::Window},
-+    rust_connection::RustConnection,
-+};
-+use zbus::blocking::{Connection, connection::Builder};
-+
-+const MONITOR: &str = "org.gnome.Mutter.IdleMonitor";
-+const CORE: &str = "/org/gnome/Mutter/IdleMonitor/Core";
-+const PATIENCE: Duration = Duration::from_millis(250);
-+
-+static BUS: LazyLock<Option<Connection>> = LazyLock::new(|| Builder::session().ok()?.method_timeout(PATIENCE).build().ok());
-+static DISPLAY: LazyLock<Option<(RustConnection, Window)>> = LazyLock::new(|| {
-+    let (connection, index) = RustConnection::connect(None).ok()?;
-+    let root = connection.setup().roots.get(index)?.root;
-+    Some((connection, root))
-+});
-+
-+fn mutter() -> Option<i64> {
-+    let reply = BUS.as_ref()?.call_method(Some(MONITOR), CORE, Some(MONITOR), "GetIdletime", &()).ok()?;
-+    reply.body().deserialize::<u64>().ok()?.try_into().ok()
-+}
-+
-+fn screen_saver() -> Option<i64> {
-+    let (connection, root) = DISPLAY.as_ref()?;
-+    let info = connection.screensaver_query_info(*root).ok()?.reply().ok()?;
-+    Some(info.ms_since_user_input.into())
-+}
-+
-+#[ffi_export]
-+pub fn loom_idle_mutter() -> i64 {
-+    mutter().unwrap_or(-1)
-+}
-+
-+#[ffi_export]
-+pub fn loom_idle_screen_saver() -> i64 {
-+    screen_saver().unwrap_or(-1)
-+}
---- a/host/gpui/src/desktop/idle/windows.rs
-+++ b/host/gpui/src/desktop/idle/windows.rs
-@@ -0,0 +1,12 @@
-+use safer_ffi::prelude::*;
-+use winsafe::{GetLastInputInfo, GetTickCount64};
-+
-+#[ffi_export]
-+pub fn loom_idle_last_input() -> i64 {
-+    GetLastInputInfo().map_or(-1, |info| info.dwTime.into())
-+}
-+
-+#[ffi_export]
-+pub fn loom_idle_ticks() -> u64 {
-+    GetTickCount64()
-+}
---- a/host/gpui/src/desktop/media.rs
-+++ b/host/gpui/src/desktop/media.rs
-@@ -1,8 +1,9 @@
- use super::stage::{self, corners, rect};
-+use super::video::LoomVideoFrame;
- use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
- use gpui::{App, BgraImage, Bounds, Corners, ImageFrame, Pixels, RenderImage, Window};
- use loom_media::{loom_media_close, loom_media_duration, loom_media_frame_at, loom_media_height, loom_media_open_path, loom_media_width};
--use safer_ffi::prelude::*;
-+use safer_ffi::{prelude::*, slice};
- use std::{
-     cell::RefCell,
-     collections::{HashMap, HashSet},
-@@ -16,6 +17,8 @@
- 
- const WORKERS: usize = 4;
- const TICK: f64 = 1. / 60.;
-+const PUSHED: u64 = u64::MAX;
-+const MAX_PUSHED: u32 = 2048;
- 
- struct Pixmap {
-     width: u32,
-@@ -33,6 +36,11 @@
-         Self { width, height, data: PixmapData::Rgba { bytes, has_alpha: false } }
-     }
- 
-+    fn from_bgra(width: u32, height: u32, bytes: Vec<u8>) -> Option<Self> {
-+        let frame = ImageFrame::from_bgra(width, height, bytes, Duration::ZERO).ok()?;
-+        Some(Self { width, height, data: PixmapData::Opaque(Arc::new(RenderImage::from_frames([frame]))) })
-+    }
-+
-     fn share_if_opaque(&mut self) -> Option<Arc<RenderImage>> {
-         let (bytes, has_alpha) = match &mut self.data {
-             PixmapData::Rgba { bytes, has_alpha } => (bytes, has_alpha),
-@@ -173,6 +181,7 @@
-     items: Vec<Media>,
-     paths: HashMap<String, u32>,
-     retired: Vec<Arc<RenderImage>>,
-+    unused: Vec<u32>,
- }
- 
- thread_local! {
-@@ -222,11 +231,12 @@
-     STORE.with_borrow_mut(|s| {
-         s.generation = next;
-         for media in s.items.drain(..) {
--            if media.handle != 0 {
-+            if media.handle != 0 && media.handle != PUSHED {
-                 loom_media_close(media.handle);
-             }
-         }
-         s.paths.clear();
-+        s.unused.clear();
-         s.retired.clear();
-     });
-     let stale = POOL.done.lock().map(|mut s| std::mem::take(&mut s.1)).unwrap_or_default();
-@@ -380,6 +390,59 @@
-     open_path(path.to_str())
- }
- 
-+#[ffi_export]
-+pub fn loom_image_create() -> u32 {
-+    STORE.with_borrow_mut(|s| {
-+        let media = Media { handle: PUSHED, ..Default::default() };
-+        if let Some(index) = s.unused.pop() {
-+            s.items[index as usize] = media;
-+            return index + 1;
-+        }
-+        s.items.push(media);
-+        s.items.len() as u32
-+    })
-+}
-+
-+fn pushed(items: &mut [Media], id: u32) -> Option<&mut Media> {
-+    items.get_mut(id.wrapping_sub(1) as usize).filter(|media| media.handle == PUSHED)
-+}
-+
-+#[ffi_export]
-+pub fn loom_image_push(id: u32, width: u32, height: u32, rgba: Option<slice::Ref<'_, u8>>) -> bool {
-+    let Some(rgba) = rgba else { return false };
-+    if !(1..=MAX_PUSHED).contains(&width) || !(1..=MAX_PUSHED).contains(&height) || rgba.len() != width as usize * height as usize * 4 {
-+        return false;
-+    }
-+    replace(id, Pixmap::from_rgba(width, height, rgba.to_vec()))
++    show(id, width, height, swap_red_blue(&rgba))
 +}
 +
 +#[ffi_export]
 +pub fn loom_image_push_video(id: u32, frame: LoomVideoFrame, planes: Option<slice::Ref<'_, u8>>) -> bool {
-+    let shown = planes.and_then(|planes| frame.bgra(&planes)).and_then(|(width, height, bgra)| Pixmap::from_bgra(width, height, bgra));
-+    shown.is_some_and(|pixels| replace(id, pixels))
++    planes.and_then(|planes| frame.bgra(&planes)).is_some_and(|(width, height, bgra)| show(id, width, height, bgra))
 +}
 +
-+fn replace(id: u32, pixels: Pixmap) -> bool {
-+    STORE.with_borrow_mut(|s| {
-+        let Some(media) = pushed(&mut s.items, id) else { return false };
-+        media.size = (pixels.width, pixels.height);
-+        media.pixels = Some(pixels);
-+        s.retired.extend(media.prepared.drain().map(|(_, image)| image));
-+        media.used.clear();
-+        true
-+    })
-+}
-+
-+#[ffi_export]
-+pub fn loom_image_close(id: u32) {
-+    STORE.with_borrow_mut(|s| {
-+        let Some(media) = pushed(&mut s.items, id) else { return };
-+        let media = std::mem::take(media);
-+        s.retired.extend(media.prepared.into_values());
-+        s.unused.push(id - 1);
-+    })
-+}
-+
- fn read<T: Default>(id: u32, f: impl FnOnce(&Media) -> T) -> T {
-     STORE.with_borrow(|s| s.items.get(id.wrapping_sub(1) as usize).map_or_else(T::default, f))
- }
-@@ -431,7 +494,7 @@
-         }
-         let time = if media.duration > 0. && time.is_finite() { time.max(0.) % media.duration } else { 0. };
-         let tick = (time / TICK).floor() as i64;
--        if media.wanted.is_none() && !media.failed && (media.pixels.is_none() || media.tick != tick) {
-+        if media.handle != PUSHED && media.wanted.is_none() && !media.failed && (media.pixels.is_none() || media.tick != tick) {
-             media.wanted = Some(tick);
-             submit(Job::Frame(s.generation, index, media.handle, tick));
-         }
++fn show(id: u32, width: u32, height: u32, bgra: Vec<u8>) -> bool {
+     STORE.with_borrow_mut(|s| {
+         let Some(media) = hosted(&mut s.items, id) else { return false };
+         media.size = (width, height);
+-        media.pixels = Pixmap::from_bgra(width, height, swap_red_blue(&rgba));
++        media.pixels = Pixmap::from_bgra(width, height, bgra);
+         media.tick += 1;
+         media.reduced = None;
+         media.reducing = false;
 --- a/host/gpui/src/desktop/mod.rs
 +++ b/host/gpui/src/desktop/mod.rs
-@@ -6,6 +6,7 @@
- mod drops;
- mod field;
- mod glide;
-+mod idle;
- #[cfg(feature = "capture")]
- mod lifecycle;
- mod media;
-@@ -17,11 +18,16 @@
+@@ -65,6 +65,8 @@
+ mod search;
  #[cfg(target_os = "linux")]
- mod portal;
- mod scroll;
-+#[cfg(target_os = "linux")]
-+mod secrets;
+ mod secrets;
 +#[cfg(target_os = "linux")]
 +mod settings;
- mod stage;
- mod surface;
- mod text;
+ mod shade;
+ mod shader;
  #[cfg(target_os = "windows")]
- mod trace;
+@@ -89,6 +91,7 @@
+ #[cfg(target_os = "linux")]
+ mod tray;
+ mod turn;
 +mod video;
- mod window;
  #[cfg(target_os = "windows")]
- mod workspace;
---- a/host/gpui/src/desktop/secrets.rs
-+++ b/host/gpui/src/desktop/secrets.rs
-@@ -0,0 +1,63 @@
-+use safer_ffi::prelude::*;
-+use std::sync::{Mutex, MutexGuard, PoisonError};
-+
-+mod store;
-+
-+const COUNT_LIMIT: usize = 4096;
-+const BYTE_LIMIT: usize = 4 << 20;
-+
-+#[derive(Default)]
-+struct Exchange {
-+    arguments: Vec<Vec<u8>>,
-+    results: Vec<Vec<u8>>,
-+}
-+
-+static EXCHANGE: Mutex<Exchange> = Mutex::new(Exchange { arguments: Vec::new(), results: Vec::new() });
-+
-+fn exchange() -> MutexGuard<'static, Exchange> {
-+    EXCHANGE.lock().unwrap_or_else(PoisonError::into_inner)
-+}
-+
-+fn fits(values: &[Vec<u8>]) -> bool {
-+    values.len() <= COUNT_LIMIT && values.iter().map(Vec::len).sum::<usize>() <= BYTE_LIMIT
-+}
-+
-+#[ffi_export]
-+pub fn loom_secrets_argument(bytes: c_slice::Ref<'_, u8>) {
-+    exchange().arguments.push(bytes.to_vec());
-+}
-+
-+#[ffi_export]
-+pub fn loom_secrets_call(operation: u32) -> bool {
-+    let arguments = std::mem::take(&mut exchange().arguments);
-+    let results = if fits(&arguments) { store::call(operation, arguments) } else { None };
-+    let results = results.filter(|results| fits(results));
-+    let answered = results.is_some();
-+    exchange().results = results.unwrap_or_default();
-+    answered
-+}
-+
-+#[ffi_export]
-+pub fn loom_secrets_count() -> usize {
-+    exchange().results.len()
-+}
-+
-+#[ffi_export]
-+pub fn loom_secrets_size(index: usize) -> usize {
-+    exchange().results.get(index).map_or(0, Vec::len)
-+}
-+
-+#[ffi_export]
-+pub fn loom_secrets_read(index: usize, mut bytes: c_slice::Mut<'_, u8>) -> bool {
-+    let exchange = exchange();
-+    let result = exchange.results.get(index).filter(|result| result.len() == bytes.len());
-+    if let Some(result) = result {
-+        bytes.copy_from_slice(result);
-+    }
-+    result.is_some()
-+}
-+
-+#[ffi_export]
-+pub fn loom_secrets_finish() {
-+    *exchange() = Exchange::default();
-+}
---- a/host/gpui/src/desktop/secrets/store.rs
-+++ b/host/gpui/src/desktop/secrets/store.rs
-@@ -0,0 +1,225 @@
-+use std::{
-+    collections::HashMap,
-+    sync::{Mutex, PoisonError},
-+    time::Duration,
-+};
-+use zbus::{
-+    blocking::{Connection, MessageIterator, connection::Builder, fdo::DBusProxy},
-+    message::{Message, Type},
-+    names::BusName,
-+    zvariant::{DynamicType, ObjectPath, OwnedObjectPath, OwnedValue, Value},
-+};
-+
-+const BUS: &str = "org.freedesktop.DBus";
-+const SERVICE: &str = "org.freedesktop.secrets";
-+const ROOT: &str = "/org/freedesktop/secrets";
-+const MANAGER: &str = "org.freedesktop.Secret.Service";
-+const COLLECTION: &str = "org.freedesktop.Secret.Collection";
-+const ITEM: &str = "org.freedesktop.Secret.Item";
-+const PROMPT: &str = "org.freedesktop.Secret.Prompt";
-+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-+const BODY_LIMIT: usize = 4 << 20;
-+const TIMEOUT: Duration = Duration::from_secs(25);
-+
-+type Values = Vec<Vec<u8>>;
-+type Secret<'a> = (ObjectPath<'a>, Vec<u8>, Vec<u8>, String);
-+
-+static CONNECTION: Mutex<Option<Connection>> = Mutex::new(None);
-+
-+fn connection() -> zbus::Result<Connection> {
-+    let mut connection = CONNECTION.lock().unwrap_or_else(PoisonError::into_inner);
-+    if let Some(connection) = connection.as_ref() {
-+        return Ok(connection.clone());
-+    }
-+    let opened = Builder::session()?.method_timeout(TIMEOUT).build()?;
-+    *connection = Some(opened.clone());
-+    Ok(opened)
-+}
-+
-+fn is_lost(error: &zbus::Error) -> bool {
-+    matches!(error, zbus::Error::InputOutput(_))
-+}
-+
-+fn forget_connection() {
-+    CONNECTION.lock().unwrap_or_else(PoisonError::into_inner).take();
-+}
-+
-+fn send<B: serde::Serialize + DynamicType>(connection: &Connection, path: &str, interface: &str, member: &str, body: &B) -> zbus::Result<Message> {
-+    let reply = connection.call_method(Some(SERVICE), path, Some(interface), member, body)?;
-+    if reply.body().data().len() > BODY_LIMIT { Err(zbus::Error::ExcessData) } else { Ok(reply) }
-+}
-+
-+fn property(connection: &Connection, path: &str, interface: &str, name: &str) -> zbus::Result<OwnedValue> {
-+    Ok(send(connection, path, PROPERTIES, "Get", &(interface, name))?.body().deserialize()?)
-+}
-+
-+fn text(bytes: Vec<u8>) -> zbus::Result<String> {
-+    String::from_utf8(bytes).map_err(|error| zbus::Error::Failure(error.to_string()))
-+}
-+
-+fn texts(values: impl IntoIterator<Item = Vec<u8>>) -> zbus::Result<Vec<String>> {
-+    values.into_iter().map(text).collect()
-+}
-+
-+fn pairs(texts: &[String]) -> HashMap<&str, &str> {
-+    texts.chunks_exact(2).map(|pair| (pair[0].as_str(), pair[1].as_str())).collect()
-+}
-+
-+fn flag(on: bool) -> Vec<u8> {
-+    vec![on.into()]
-+}
-+
-+fn path(value: &str) -> zbus::Result<ObjectPath<'_>> {
-+    Ok(ObjectPath::try_from(value)?)
-+}
-+
-+fn step(done: &str, prompt: &OwnedObjectPath) -> Values {
-+    let waits = prompt.as_str() != "/";
-+    vec![flag(waits), if waits { prompt.as_str() } else { done }.into()]
-+}
-+
-+fn is_available(connection: &Connection) -> zbus::Result<bool> {
-+    let bus = DBusProxy::new(connection)?;
-+    Ok(bus.name_has_owner(BusName::try_from(SERVICE)?)? || bus.list_activatable_names()?.iter().any(|name| name.as_str() == SERVICE))
-+}
-+
-+fn completion(message: &Message, prompt: &str, owner: &str) -> Option<Option<bool>> {
-+    if message.message_type() != Type::Signal {
-+        return None;
-+    }
-+    let header = message.header();
-+    let sender = header.sender().map(|name| name.as_str());
-+    match header.member().map(|name| name.as_str()) {
-+        Some("Completed") if sender == Some(owner) && header.path().is_some_and(|path| path.as_str() == prompt) => {
-+            Some(message.body().deserialize::<(bool, Value)>().ok().map(|(dismissed, _)| !dismissed))
-+        }
-+        Some("NameOwnerChanged") if sender == Some(BUS) => {
-+            message.body().deserialize::<(String, String, String)>().ok().filter(|(name, old, _)| name == SERVICE && old == owner).map(|_| None)
-+        }
-+        _ => None,
-+    }
-+}
-+
-+fn complete(connection: &Connection, prompt: &str) -> zbus::Result<bool> {
-+    let messages = MessageIterator::from(connection);
-+    let bus = DBusProxy::new(connection)?;
-+    let owner = bus.get_name_owner(BusName::try_from(SERVICE)?)?;
-+    let rules = [
-+        format!("type='signal',sender='{SERVICE}',path='{}',interface='{PROMPT}',member='Completed'", path(prompt)?),
-+        format!("type='signal',sender='{BUS}',interface='{BUS}',member='NameOwnerChanged',arg0='{SERVICE}'"),
-+    ];
-+    for rule in &rules {
-+        bus.add_match_rule(rule.as_str().try_into()?)?;
-+    }
-+    let shown = send(connection, prompt, PROMPT, "Prompt", &"");
-+    let answer = shown.and_then(|_| {
-+        for message in messages {
-+            if let Some(answer) = completion(&message?, prompt, owner.as_str()) {
-+                return answer.ok_or_else(|| zbus::Error::Failure("The prompt has no answer".into()));
-+            }
-+        }
-+        Err(zbus::Error::Failure("The bus is gone".into()))
-+    });
-+    for rule in &rules {
-+        let _ = bus.remove_match_rule(rule.as_str().try_into()?);
-+    }
-+    answer
-+}
-+
-+fn perform(connection: &Connection, operation: u32, mut arguments: Values) -> zbus::Result<Values> {
-+    let secret = if matches!(operation, 7 | 8) && !arguments.is_empty() { arguments.remove(0) } else { Vec::new() };
-+    let texts = texts(arguments)?;
-+    let words: Vec<&str> = texts.iter().map(String::as_str).collect();
-+    match (operation, words.as_slice()) {
-+        (0, []) => if is_available(connection)? { Ok(Vec::new()) } else { Err(zbus::Error::Unsupported) },
-+        (1, []) => {
-+            let reply = send(connection, ROOT, MANAGER, "OpenSession", &("plain", Value::from("")))?;
-+            let (_, session): (OwnedValue, OwnedObjectPath) = reply.body().deserialize()?;
-+            Ok(vec![session.as_str().into()])
-+        }
-+        (2, []) => {
-+            let collection: OwnedObjectPath = send(connection, ROOT, MANAGER, "ReadAlias", &"default")?.body().deserialize()?;
-+            Ok(if collection.as_str() == "/" { Vec::new() } else { vec![collection.as_str().into()] })
-+        }
-+        (3, [collection]) => Ok(vec![flag(property(connection, collection, COLLECTION, "Locked")?.try_into()?)]),
-+        (4, _) => {
-+            let (open, locked): (Vec<OwnedObjectPath>, Vec<OwnedObjectPath>) = send(connection, ROOT, MANAGER, "SearchItems", &pairs(&texts))?.body().deserialize()?;
-+            let found = open.iter().map(|item| (false, item)).chain(locked.iter().map(|item| (true, item)));
-+            Ok(found.flat_map(|(is_locked, item)| [flag(is_locked), item.as_str().into()]).collect())
-+        }
-+        (5, [item]) => {
-+            let attributes: HashMap<String, String> = property(connection, item, ITEM, "Attributes")?.try_into()?;
-+            Ok(attributes.into_iter().flat_map(|(name, value)| [name.into_bytes(), value.into_bytes()]).collect())
-+        }
-+        (6, [item, session]) => {
-+            let reply = send(connection, item, ITEM, "GetSecret", &path(session)?)?;
-+            let body = reply.body();
-+            let ((_, _, value, _),): (Secret,) = body.deserialize()?;
-+            Ok(vec![value])
-+        }
-+        (7, [item, session]) => {
-+            let secret: Secret = (path(session)?, Vec::new(), secret, "application/octet-stream".into());
-+            send(connection, item, ITEM, "SetSecret", &(secret,))?;
-+            Ok(Vec::new())
-+        }
-+        (8, [collection, session, label, ..]) => {
-+            let properties = HashMap::from([
-+                ("org.freedesktop.Secret.Item.Label", Value::from(*label)),
-+                ("org.freedesktop.Secret.Item.Attributes", Value::from(pairs(&texts[3..]))),
-+            ]);
-+            let secret: Secret = (path(session)?, Vec::new(), secret, "application/octet-stream".into());
-+            let (item, prompt): (OwnedObjectPath, OwnedObjectPath) = send(connection, collection, COLLECTION, "CreateItem", &(properties, secret, false))?.body().deserialize()?;
-+            Ok(step(item.as_str(), &prompt))
-+        }
-+        (9, objects) => {
-+            let objects = objects.iter().map(|object| path(object)).collect::<zbus::Result<Vec<_>>>()?;
-+            let (_, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) = send(connection, ROOT, MANAGER, "Unlock", &objects)?.body().deserialize()?;
-+            Ok(step("/", &prompt))
-+        }
-+        (10, [item]) => Ok(step("/", &send(connection, item, ITEM, "Delete", &())?.body().deserialize()?)),
-+        (11, [prompt]) => Ok(vec![flag(complete(connection, prompt)?)]),
-+        _ => Err(zbus::Error::Unsupported),
-+    }
-+}
-+
-+pub fn call(operation: u32, arguments: Values) -> Option<Values> {
-+    let result = connection().and_then(|connection| perform(&connection, operation, arguments));
-+    if result.as_ref().err().is_some_and(is_lost) {
-+        forget_connection();
-+    }
-+    result.ok()
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+
-+    fn signal(path: &str, member: &str, sender: &str, dismissed: bool) -> Message {
-+        Message::signal(path, PROMPT, member).unwrap().sender(sender).unwrap().build(&(dismissed, Value::from(""))).unwrap()
-+    }
-+
-+    #[test]
-+    fn only_the_answer_to_our_prompt_from_the_service_counts() {
-+        assert_eq!(completion(&signal("/prompt/1", "Completed", ":1.5", false), "/prompt/1", ":1.5"), Some(Some(true)));
-+        assert_eq!(completion(&signal("/prompt/1", "Completed", ":1.5", true), "/prompt/1", ":1.5"), Some(Some(false)));
-+        assert_eq!(completion(&signal("/prompt/2", "Completed", ":1.5", false), "/prompt/1", ":1.5"), None);
-+        assert_eq!(completion(&signal("/prompt/1", "Completed", ":1.6", false), "/prompt/1", ":1.5"), None);
-+    }
-+
-+    #[test]
-+    fn a_service_that_leaves_ends_the_wait() {
-+        let left = |sender: &str, name: &str| {
-+            Message::signal("/org/freedesktop/DBus", BUS, "NameOwnerChanged").unwrap().sender(sender).unwrap().build(&(name, ":1.5", "")).unwrap()
-+        };
-+        assert_eq!(completion(&left(BUS, SERVICE), "/prompt/1", ":1.5"), Some(None));
-+        assert_eq!(completion(&left(BUS, "org.example"), "/prompt/1", ":1.5"), None);
-+        assert_eq!(completion(&left(":1.9", SERVICE), "/prompt/1", ":1.5"), None);
-+    }
-+
-+    #[test]
-+    fn a_step_waits_only_for_a_real_prompt() {
-+        let prompt = |path: &str| OwnedObjectPath::try_from(path).unwrap();
-+        assert_eq!(step("/item", &prompt("/")), [vec![0], b"/item".to_vec()]);
-+        assert_eq!(step("/item", &prompt("/prompt/1")), [vec![1], b"/prompt/1".to_vec()]);
-+    }
-+}
+ mod transport;
+ mod window;
 --- a/host/gpui/src/desktop/settings.rs
 +++ b/host/gpui/src/desktop/settings.rs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,87 @@
 +use safer_ffi::prelude::*;
 +use std::{collections::HashMap, thread, time::Duration};
 +use zbus::{
@@ -3111,6 +2403,8 @@
 +    message::Type,
 +    zvariant::{OwnedValue, Value},
 +};
++
++mod network;
 +
 +const SERVICE: &str = "org.freedesktop.portal.Desktop";
 +const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -3131,27 +2425,22 @@
 +    reply.body().deserialize::<Groups>().ok().map(|groups| scheme(&groups))
 +}
 +
-+fn follow(changed: extern "C" fn(u32)) -> zbus::Result<()> {
++fn follow(signal: &str, mut changed: impl FnMut(&Connection)) -> zbus::Result<()> {
 +    let connection = Builder::session()?.method_timeout(Duration::from_secs(3)).build()?;
 +    let messages = MessageIterator::from(&connection);
 +    let bus = DBusProxy::new(&connection)?;
 +    let rules = [
-+        format!("type='signal',sender='{SERVICE}',interface='{SETTINGS}',member='SettingChanged',arg0='{APPEARANCE}'"),
++        format!("type='signal',sender='{SERVICE}',{signal}"),
 +        format!("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{SERVICE}'"),
 +    ];
 +    for rule in &rules {
 +        bus.add_match_rule(rule.as_str().try_into()?)?;
 +    }
-+    let mut known = read(&connection).unwrap_or(0);
-+    changed(known);
++    changed(&connection);
 +    for message in messages {
 +        let Ok(message) = message else { break };
-+        if message.message_type() != Type::Signal {
-+            continue;
-+        }
-+        if let Some(scheme) = read(&connection).filter(|scheme| *scheme != known) {
-+            known = scheme;
-+            changed(known);
++        if message.message_type() == Type::Signal {
++            changed(&connection);
 +        }
 +    }
 +    Ok(())
@@ -3160,7 +2449,16 @@
 +#[ffi_export]
 +pub fn loom_settings_follow(changed: extern "C" fn(u32)) {
 +    let _ = thread::Builder::new().name("loom-settings".into()).spawn(move || {
-+        if follow(changed).is_err() {
++        let mut known = None;
++        let signal = format!("interface='{SETTINGS}',member='SettingChanged',arg0='{APPEARANCE}'");
++        let followed = follow(&signal, |connection| {
++            let scheme = read(connection).or(known).unwrap_or(0);
++            if known != Some(scheme) {
++                known = Some(scheme);
++                changed(scheme);
++            }
++        });
++        if followed.is_err() {
 +            changed(0);
 +        }
 +    });
@@ -3185,225 +2483,128 @@
 +        assert_eq!(scheme(&HashMap::new()), 0);
 +    }
 +}
---- a/host/gpui/src/desktop/text.rs
-+++ b/host/gpui/src/desktop/text.rs
-@@ -33,6 +33,44 @@
-     len: usize,
-     layout: Option<Arc<LineLayout>>,
-     styles: Vec<(usize, Style)>,
-+    clusters: Vec<Cluster>,
-+}
+--- a/host/gpui/src/desktop/settings/network.rs
++++ b/host/gpui/src/desktop/settings/network.rs
+@@ -0,0 +1,119 @@
++use super::{PATH, SERVICE, follow};
++use safer_ffi::prelude::*;
++use std::{
++    collections::HashMap,
++    sync::mpsc::{Receiver, RecvTimeoutError, channel},
++    thread,
++    time::Duration,
++};
++use zbus::{
++    blocking::Connection,
++    zvariant::{OwnedValue, Value},
++};
 +
-+struct Cluster {
-+    index: usize,
-+    left: f32,
-+    right: f32,
-+    backward: bool,
-+}
++const MONITOR: &str = "org.freedesktop.portal.NetworkMonitor";
++const PAUSES: [u64; 6] = [100, 200, 400, 800, 1600, 3200];
 +
-+impl Cluster {
-+    fn all(layout: &LineLayout, text: &str, kern: f32) -> Vec<Self> {
-+        let mut clusters: Vec<Self> = vec![];
-+        for (order, glyph) in layout.runs.iter().flat_map(|r| r.glyphs.iter()).enumerate() {
-+            if clusters.last().is_none_or(|last| last.index != glyph.index) {
-+                let left = f32::from(glyph.position.x) + kern * order as f32;
-+                if let Some(last) = clusters.last_mut() {
-+                    last.right = left;
-+                }
-+                clusters.push(Self { index: glyph.index, left, right: left, backward: false });
-+            }
-+        }
-+        let glyphs: usize = layout.runs.iter().map(|r| r.glyphs.len()).sum();
-+        if let Some(last) = clusters.last_mut() {
-+            last.right = f32::from(layout.width) + kern * glyphs as f32;
-+        }
-+        clusters.sort_by_key(|cluster| cluster.index);
-+        let touches = |a: f32, b: f32| (a - b).abs() < 0.01;
-+        for i in 0..clusters.len() {
-+            let Some(first) = text.get(clusters[i].index..).and_then(|rest| rest.chars().next()) else { continue };
-+            clusters[i].backward = if first.is_alphanumeric() {
-+                first.is_alphabetic() && right_to_left(first.encode_utf8(&mut [0; 4]))
-+            } else {
-+                clusters.get(i + 1).is_some_and(|next| touches(next.right, clusters[i].left)) || i > 0 && touches(clusters[i - 1].left, clusters[i].right)
-+            };
-+        }
-+        clusters
-+    }
- }
- 
- struct Line {
-@@ -135,7 +173,7 @@
-             let start = self.spans[i].range.start.max(range.start);
-             let mut end = self.spans[i].range.end.min(range.end);
-             if let Some(width) = first.attachment {
--                segments.push(Segment { x, width, start, len: end - start, layout: None, styles: vec![] });
-+                segments.push(Segment { x, width, start, len: end - start, layout: None, styles: vec![], clusters: vec![] });
-                 x += width;
-                 i += 1;
-                 continue;
-@@ -180,7 +218,8 @@
-         let layout = self.system.layout_line(SharedString::from(clean), px(styles[0].1.size), &runs, None);
-         let glyphs: usize = layout.runs.iter().map(|r| r.glyphs.len()).sum();
-         let width = f32::from(layout.width) + styles[0].1.kern * glyphs as f32;
--        Segment { x, width, start, len: text.len(), layout: Some(layout), styles }
-+        let clusters = if right_to_left(text) { Cluster::all(&layout, text, styles[0].1.kern) } else { vec![] };
-+        Segment { x, width, start, len: text.len(), layout: Some(layout), styles, clusters }
-     }
- 
-     fn style_at(&self, index: usize) -> Style {
-@@ -384,16 +423,17 @@
-     }
- 
-     fn x(&self, index: usize) -> f32 {
--        for s in &self.segments {
--            if index >= s.start + s.len {
--                continue;
--            }
--            if index <= s.start {
--                return s.x;
--            }
--            return s.x + s.offset(index - s.start);
--        }
--        self.segments.last().map_or(0., |s| s.x + s.width)
-+        let segment = self.segments.iter().find(|s| index < s.start + s.len).or(self.segments.last());
-+        segment.map_or(0., |s| s.x + s.offset(index.saturating_sub(s.start).min(s.len)))
-+    }
-+
-+    fn extent(&self, range: Range<usize>) -> (f32, f32) {
-+        let parts = self.segments.iter().filter(|s| range.start < s.start + s.len && range.end > s.start);
-+        let edges = parts.map(|s| {
-+            let (left, right) = s.extent(range.start.saturating_sub(s.start)..(range.end - s.start).min(s.len));
-+            (s.x + left, s.x + right)
-+        });
-+        edges.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or_else(|| (self.x(range.start), self.x(range.start)))
-     }
- 
-     fn index(&self, x: f32) -> usize {
-@@ -403,6 +443,9 @@
-                 let Some(layout) = &s.layout else {
-                     return if local * 2. < s.width { s.start } else { s.start + s.len };
-                 };
-+                if !s.clusters.is_empty() {
-+                    return s.start + s.nearest(local).min(s.len);
-+                }
-                 let scale = f32::from(layout.width) / s.width.max(0.001);
-                 return s.start + layout.closest_index_for_x(px(local * scale)).min(s.len);
-             }
-@@ -413,7 +456,13 @@
- 
- impl Segment {
-     fn offset(&self, index: usize) -> f32 {
--        let Some(layout) = &self.layout else { return 0. };
-+        if let Some(cluster) = self.clusters.get(self.clusters.partition_point(|c| c.index <= index).saturating_sub(1)) {
-+            return if (index >= self.len) == cluster.backward { cluster.left } else { cluster.right };
-+        }
-+        if index >= self.len {
-+            return self.width;
-+        }
-+        let Some(layout) = self.layout.as_ref().filter(|_| index > 0) else { return 0. };
-         let kern = self.styles[0].1.kern;
-         let before = if kern == 0. {
-             0
-@@ -423,6 +472,19 @@
-         f32::from(layout.x_for_index(index)) + kern * before as f32
-     }
- 
-+    fn extent(&self, range: Range<usize>) -> (f32, f32) {
-+        let chosen = self.clusters.iter().filter(|c| range.contains(&c.index)).map(|c| (c.left, c.right));
-+        let (left, right) = (self.offset(range.start), self.offset(range.end));
-+        chosen.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or((left.min(right), left.max(right)))
-+    }
-+
-+    fn nearest(&self, x: f32) -> usize {
-+        let away = |c: &Cluster| (c.left - x).max(x - c.right).max(0.);
-+        let Some((at, cluster)) = self.clusters.iter().enumerate().min_by(|(_, a), (_, b)| away(a).total_cmp(&away(b))) else { return 0 };
-+        let begins = (x < (cluster.left + cluster.right) / 2.) != cluster.backward;
-+        if begins { cluster.index } else { self.clusters.get(at + 1).map_or(self.len, |next| next.index) }
-+    }
-+
-     fn style(&self, index: usize) -> &Style {
-         let i = self.styles.partition_point(|(end, _)| *end <= index).min(self.styles.len() - 1);
-         &self.styles[i].1
-@@ -720,6 +782,19 @@
-     read_line(id, line, |l| l.x(byte as usize))
- }
- 
 +#[derive_ReprC]
 +#[repr(C)]
-+pub struct LoomTextExtent {
-+    left: f32,
-+    right: f32,
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub struct LoomConnectivity {
++    known: bool,
++    available: bool,
++    metered: bool,
++    connectivity: u32,
++}
++
++fn status(values: &HashMap<String, OwnedValue>) -> Option<LoomConnectivity> {
++    let value = |name: &str| values.get(name).map(|value| &**value);
++    let Some(Value::Bool(available)) = value("available") else { return None };
++    Some(LoomConnectivity {
++        known: true,
++        available: *available,
++        metered: !matches!(value("metered"), Some(Value::Bool(false))),
++        connectivity: if let Some(Value::U32(connectivity)) = value("connectivity") { *connectivity } else { 0 },
++    })
++}
++
++fn read(connection: &Connection) -> Option<LoomConnectivity> {
++    let reply = connection.call_method(Some(SERVICE), PATH, Some(MONITOR), "GetStatus", &()).ok()?;
++    status(&reply.body().deserialize().ok()?)
++}
++
++fn settle<T>(signals: &Receiver<T>, pauses: &[u64], mut read: impl FnMut(&T)) {
++    let mut next = signals.recv().ok();
++    while let Some(signal) = next.take() {
++        read(&signal);
++        for pause in pauses {
++            match signals.recv_timeout(Duration::from_millis(*pause)) {
++                Ok(newer) => {
++                    next = Some(newer);
++                    break;
++                }
++                Err(RecvTimeoutError::Timeout) => read(&signal),
++                Err(RecvTimeoutError::Disconnected) => return,
++            }
++        }
++        next = next.or_else(|| signals.recv().ok());
++    }
 +}
 +
 +#[ffi_export]
-+pub fn loom_text_extent(id: u32, line: u32, start: u32, end: u32) -> LoomTextExtent {
-+    let (left, right) = read_line(id, line, |l| l.extent(start as usize..end as usize));
-+    LoomTextExtent { left, right }
++pub fn loom_network_follow(changed: extern "C" fn(LoomConnectivity)) {
++    let (tell, signals) = channel::<Connection>();
++    let _ = thread::Builder::new().name("loom-network".into()).spawn(move || {
++        let signal = format!("interface='{MONITOR}',member='changed'");
++        let _ = follow(&signal, |connection| drop(tell.send(connection.clone())));
++    });
++    let _ = thread::Builder::new().name("loom-network-state".into()).spawn(move || {
++        settle(&signals, &PAUSES, |connection| changed(read(connection).unwrap_or_default()));
++        changed(LoomConnectivity::default());
++    });
 +}
 +
- #[ffi_export]
- pub fn loom_text_byte(id: u32, line: u32, x: f32) -> u32 {
-     read_line(id, line, |l| l.index(finite(x)) as u32)
-@@ -747,6 +822,59 @@
-         block.lines.iter().map(|l| (l.range.clone(), l.width, segments(l))).collect()
-     }
- 
-+    fn line(text: &str) -> u32 {
-+        install(system());
-+        let text = std::ffi::CString::new(text).unwrap();
-+        loom_text_begin();
-+        loom_text_span(text.as_c_str().into(), c".SystemUIFont".into(), 16., 400., 0, 0xff, 0, 0.);
-+        loom_text_end(f32::INFINITY, 1, 0, 0.)
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn read(values: Vec<(&str, Value<'static>)>) -> Option<LoomConnectivity> {
++        status(&values.into_iter().map(|(name, value)| (name.to_string(), value.try_into().unwrap())).collect())
 +    }
 +
 +    #[test]
-+    fn the_caret_stands_where_a_right_to_left_character_begins() {
-+        let text = "שלום";
-+        let id = line(text);
-+        let places: Vec<f32> = text.char_indices().map(|(i, _)| i).chain([text.len()]).map(|i| loom_text_x(id, 0, i as u32)).collect();
-+        let width = loom_text_line_width(id, 0);
-+        assert!((places[0] - width).abs() < 1., "{places:?} in {width}");
-+        assert!(places[4].abs() < 1., "{places:?}");
-+        assert!(places.windows(2).all(|pair| pair[1] < pair[0]), "{places:?}");
-+        for (i, (byte, _)) in text.char_indices().enumerate() {
-+            let middle = (places[i] * 3. + places[i + 1]) / 4.;
-+            assert_eq!(loom_text_byte(id, 0, middle), byte as u32);
++    fn reads_the_status_of_the_portal() {
++        let offline = vec![("available", Value::Bool(false)), ("metered", Value::Bool(false)), ("connectivity", Value::U32(1))];
++        assert_eq!(read(offline), Some(LoomConnectivity { known: true, available: false, metered: false, connectivity: 1 }));
++        let phone = vec![("available", Value::Bool(true)), ("metered", Value::Bool(true)), ("connectivity", Value::U32(4))];
++        assert_eq!(read(phone), Some(LoomConnectivity { known: true, available: true, metered: true, connectivity: 4 }));
++    }
++
++    #[test]
++    fn a_signal_is_followed_by_more_questions() {
++        let ((tell, signals), (asked, questions)) = (channel(), channel());
++        thread::spawn(move || settle(&signals, &[0; 3], |signal: &u8| drop(asked.send(*signal))));
++        for signal in [1, 2] {
++            tell.send(signal).unwrap();
++            let answers: Vec<_> = (0..4).map(|_| questions.recv_timeout(Duration::from_secs(10))).collect();
++            assert_eq!(answers, [Ok(signal); 4]);
 +        }
-+        loom_text_free(id);
 +    }
 +
 +    #[test]
-+    fn a_line_of_two_directions_has_a_caret_and_a_selection_for_each_part() {
-+        let id = line("שלום abc");
-+        let width = loom_text_line_width(id, 0);
-+        let x = |byte| loom_text_x(id, 0, byte);
-+        assert!((x(0) - width).abs() < 1.);
-+        assert!(x(9) < 1. && x(9) < x(10) && x(10) < x(11) && x(11) < x(12), "{} {} {} {}", x(9), x(10), x(11), x(12));
-+        let (word, latin, all) = (loom_text_extent(id, 0, 0, 8), loom_text_extent(id, 0, 9, 12), loom_text_extent(id, 0, 0, 12));
-+        assert!(latin.right < word.left && (word.right - width).abs() < 1., "{} {}", latin.right, word.left);
-+        assert!(all.left < 1. && (all.right - width).abs() < 1.);
-+        assert_eq!(loom_text_byte(id, 0, latin.left + 1.), 9);
-+        assert_eq!(loom_text_byte(id, 0, word.right - 1.), 0);
-+        loom_text_free(id);
-+        let id = line("abc שלום");
-+        assert_eq!(loom_text_x(id, 0, 0), 0.);
-+        assert!(loom_text_x(id, 0, 4) > loom_text_x(id, 0, 12));
-+        loom_text_free(id);
++    fn a_newer_signal_does_not_wait() {
++        let (tell, signals) = channel();
++        let mut asked = Vec::new();
++        for signal in [1, 2, 3] {
++            tell.send(signal).unwrap();
++        }
++        drop(tell);
++        settle(&signals, &[60_000], |signal| asked.push(*signal));
++        assert_eq!(asked, [1, 2, 3]);
 +    }
 +
 +    #[test]
-+    fn the_caret_of_latin_text_keeps_its_places() {
-+        let id = line("one two");
-+        let places: Vec<f32> = (0..=7).map(|i| loom_text_x(id, 0, i)).collect();
-+        assert_eq!(places[0], 0.);
-+        assert!((places[7] - loom_text_line_width(id, 0)).abs() < 0.5);
-+        assert!(places.windows(2).all(|pair| pair[0] < pair[1]), "{places:?}");
-+        loom_text_free(id);
++    fn an_answer_without_the_state_is_unknown() {
++        assert_eq!(read(vec![]), None);
++        assert_eq!(read(vec![("available", Value::from("yes"))]), None);
++        assert_eq!(read(vec![("available", Value::Bool(true))]), Some(LoomConnectivity { known: true, available: true, metered: true, connectivity: 0 }));
 +    }
-+
-     #[test]
-     fn a_text_that_changes_is_laid_out_like_a_new_one() {
-         let system = system();
++}
 --- a/host/gpui/src/desktop/video.rs
 +++ b/host/gpui/src/desktop/video.rs
 @@ -0,0 +1,154 @@
@@ -3561,129 +2762,12 @@
 +        }
 +    }
 +}
---- a/host/gpui/src/desktop/window.rs
-+++ b/host/gpui/src/desktop/window.rs
-@@ -29,6 +29,7 @@
- #[derive(Default)]
- struct Pending {
-     redraw: bool,
-+    activate: bool,
-     quit: bool,
-     paste: bool,
-     wake: Option<f64>,
-@@ -51,6 +52,7 @@
-     static PENDING: RefCell<Pending> = RefCell::default();
-     static GLIDE: RefCell<Glide> = RefCell::default();
-     static ACTIVE: Cell<bool> = const { Cell::new(false) };
-+    static ACTIVITY: Cell<Option<extern "C" fn(bool)>> = const { Cell::new(None) };
-     static START: Instant = Instant::now();
-     static SHOWN: RefCell<Option<Shown>> = const { RefCell::new(None) };
-     static NEXT: RefCell<Option<Shown>> = const { RefCell::new(None) };
-@@ -68,13 +70,22 @@
-     scene: stage::Scene,
- }
- 
-+fn follow_activity(window: &Window) {
-+    let active = window.is_window_active();
-+    if ACTIVE.replace(active) != active
-+        && let Some(changed) = ACTIVITY.get()
-+    {
-+        changed(active);
-+    }
-+}
-+
- fn stage_frame(bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Option<stage::Scene> {
-     media::sweep(cx, window);
-     text::install(window.text_system().clone());
-     stage::begin(bounds);
-     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-     surface::set_visible(window.is_visible());
--    ACTIVE.set(window.is_window_active());
-+    follow_activity(window);
-     let drawn = surface::measure(w, h);
-     if drawn {
-         access::begin(window);
-@@ -178,6 +189,10 @@
-     if let Some(url) = pending.url {
-         cx.open_url(&url);
-     }
-+    if pending.activate {
-+        cx.activate(true);
-+        window.activate_window();
-+    }
-     if pending.quit {
-         cx.quit();
-     }
-@@ -217,9 +232,9 @@
-     }
- }
- 
--const NAMED: [&str; 18] = [
-+const NAMED: [&str; 24] = [
-     "enter", "backspace", "delete", "left", "right", "up", "down", "home", "end", "tab", "escape", "pageup", "pagedown", "a",
--    "c", "x", "z", "space",
-+    "c", "x", "z", "space", "b", "i", "u", "m", "n", "p",
- ];
- 
- fn code(key: &str, modifiers: Modifiers) -> Option<u32> {
-@@ -305,6 +320,7 @@
- 
- fn listen(window: &mut Window) {
-     super::pinch::listen(window);
-+    super::idle::listen(window);
-     window.on_mouse_event(|e: &MouseMoveEvent, phase, window, cx| {
-         if phase.bubble() && !cx.has_active_drag() {
-             let held = e.pressed_button.map_or(0, |b| button(b) + 1);
-@@ -390,7 +406,10 @@
-             window.refresh();
-         }
-     });
--    let activation = cx.observe_window_activation(window, |_, window, _| window.refresh());
-+    let activation = cx.observe_window_activation(window, |_, window, _| {
-+        follow_activity(window);
-+        window.refresh();
-+    });
-     Screen { focus, _visibility: visibility, _activation: activation }
- }
- 
-@@ -456,6 +475,7 @@
-             super::displays::watch(cx);
-             #[cfg(target_os = "linux")]
-             super::monitors::watch(cx);
-+            super::idle::watch(cx);
-             let options = WindowOptions {
-                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, extent, cx))),
-                 titlebar: Some(TitlebarOptions { title: Some(title.into()), ..Default::default() }),
-@@ -690,6 +710,11 @@
-     PENDING.with_borrow_mut(|p| p.redraw = true);
- }
- 
-+#[ffi_export]
-+pub fn loom_host_activate() {
-+    PENDING.with_borrow_mut(|p| p.activate = true);
-+}
-+
- #[cfg(not(feature = "capture"))]
- #[ffi_export]
- pub fn loom_host_lifecycle() -> bool {
-@@ -701,6 +726,11 @@
-     ACTIVE.get()
- }
- 
-+#[ffi_export]
-+pub fn loom_host_on_activity(changed: extern "C" fn(bool)) {
-+    ACTIVITY.set(Some(changed));
-+}
-+
- #[ffi_export]
- pub fn loom_host_wake(seconds: f64) {
-     if seconds.is_finite() {
 --- a/host/media/Cargo.lock
 +++ b/host/media/Cargo.lock
 @@ -14,6 +14,12 @@
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
-
+ 
 +[[package]]
 +name = "arrayvec"
 +version = "0.7.9"
@@ -3696,7 +2780,7 @@
 @@ -38,6 +44,18 @@
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
-
+ 
 +[[package]]
 +name = "cc"
 +version = "1.15.0"
@@ -3715,7 +2799,7 @@
 @@ -59,6 +77,12 @@
   "cfg-if",
  ]
-
+ 
 +[[package]]
 +name = "dunce"
 +version = "1.0.5"
@@ -3728,7 +2812,7 @@
 @@ -134,6 +158,12 @@
   "anyhow",
  ]
-
+ 
 +[[package]]
 +name = "find-msvc-tools"
 +version = "0.1.18"
@@ -3741,7 +2825,7 @@
 @@ -177,6 +207,12 @@
   "weezl",
  ]
-
+ 
 +[[package]]
 +name = "glob"
 +version = "0.3.4"
@@ -3754,7 +2838,7 @@
 @@ -221,12 +257,32 @@
   "hashbrown",
  ]
-
+ 
 +[[package]]
 +name = "jobserver"
 +version = "0.1.36"
@@ -3770,7 +2854,7 @@
  version = "0.2.192"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
-
+ 
 +[[package]]
 +name = "libwebp-sys"
 +version = "0.9.6"
@@ -3784,7 +2868,7 @@
  [[package]]
  name = "linux-raw-sys"
  version = "0.12.1"
-@@ -240,9 +296,12 @@
+@@ -241,9 +297,12 @@
   "ffmpeg-sidecar",
   "flate2",
   "image",
@@ -3795,12 +2879,12 @@
 + "webp",
 + "zune-jpeg",
  ]
-
+ 
  [[package]]
-@@ -297,6 +356,30 @@
+@@ -298,6 +357,30 @@
   "pxfm",
  ]
-
+ 
 +[[package]]
 +name = "mozjpeg"
 +version = "0.10.13"
@@ -3828,10 +2912,10 @@
  [[package]]
  name = "num-traits"
  version = "0.2.19"
-@@ -425,6 +508,15 @@
+@@ -426,6 +509,15 @@
   "getrandom 0.2.17",
  ]
-
+ 
 +[[package]]
 +name = "rgb"
 +version = "0.8.53"
@@ -3844,10 +2928,10 @@
  [[package]]
  name = "rustc_version"
  version = "0.4.1"
-@@ -522,6 +614,12 @@
+@@ -523,6 +615,12 @@
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "5f179d4e11094a893b82fff208f74d448a7512f99f5a0acbd5c679b705f83ed9"
-
+ 
 +[[package]]
 +name = "shlex"
 +version = "2.0.1"
@@ -3857,10 +2941,10 @@
  [[package]]
  name = "simd-adler32"
  version = "0.3.10"
-@@ -671,6 +769,15 @@
+@@ -672,6 +770,15 @@
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
-
+ 
 +[[package]]
 +name = "webp"
 +version = "0.3.1"
@@ -3875,7 +2959,7 @@
  version = "0.1.12"
 --- a/host/media/Cargo.toml
 +++ b/host/media/Cargo.toml
-@@ -11,6 +11,9 @@
+@@ -12,6 +12,9 @@
  ffmpeg-sidecar = { version = "2.7.1", default-features = false }
  flate2 = "1"
  image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
@@ -3887,14 +2971,15 @@
 +zune-jpeg = "0.5.17"
 --- a/host/media/src/lib.rs
 +++ b/host/media/src/lib.rs
-@@ -1,5 +1,6 @@
+@@ -1,6 +1,7 @@
  #![forbid(unsafe_code)]
-
+ 
+ mod frames;
 +mod photo;
- mod video;
-
- use flate2::read::GzDecoder;
-@@ -91,49 +92,158 @@
+ mod process;
+ mod sound;
+ mod stickers;
+@@ -127,41 +128,130 @@
          limits.max_alloc = Some(128 << 20);
          let format = image::guess_format(data).ok()?;
          match format {
@@ -3905,51 +2990,52 @@
 -                let mut decoder = reader.into_decoder().ok()?;
 -                let (width, height) = decoder.dimensions();
 -                let mut size = Size::new(width, height)?;
--                let orientation = decoder
--                    .orientation()
--                    .unwrap_or(image::metadata::Orientation::NoTransforms);
+-                let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+-                if decoder.color_type() == ColorType::Rgb8
+-                    && orientation == Orientation::NoTransforms
+-                {
+-                    return Self::still(size, decode_opaque_rgb(decoder, size)?);
+-                }
 -                let mut image = image::DynamicImage::from_decoder(decoder).ok()?;
 -                image.apply_orientation(orientation);
 -                let pixels = image.into_rgba8();
 -                (size.width, size.height) = pixels.dimensions();
--                Self::raster(size, vec![0], 0, pixels.into_raw())
+-                let mut pixels = pixels.into_raw();
+-                premultiply(&mut pixels);
+-                Self::still(size, pixels)
 -            }
-+            ImageFormat::Gif => Self::animation(GifDecoder::new(Cursor::new(data)).ok()?, limits),
++            ImageFormat::Gif => Self::moving(GifDecoder::new(Cursor::new(data)).ok()?, limits),
 +            ImageFormat::WebP => Self::webp(data, limits),
 +            ImageFormat::Jpeg => catch_unwind(|| Self::jpeg(data, limits)).ok()?,
 +            ImageFormat::Png => Self::read_still(data, format, limits),
              _ => None,
          }
      }
-
+ 
 -    fn gif(data: &[u8], limits: Limits) -> Option<Self> {
 -        let mut gif = GifDecoder::new(Cursor::new(data)).ok()?;
 -        gif.set_limits(limits).ok()?;
 -        let (width, height) = gif.dimensions();
--        let size = Size::new(width, height)?;
 +    fn read_still(data: &[u8], format: ImageFormat, limits: Limits) -> Option<Self> {
 +        let mut reader = ImageReader::with_format(Cursor::new(data), format);
 +        reader.limits(limits);
 +        let mut decoder = reader.into_decoder().ok()?;
 +        let (width, height) = decoder.dimensions();
-+        Size::new(width, height)?;
-+        let orientation = decoder
-+            .orientation()
-+            .unwrap_or(image::metadata::Orientation::NoTransforms);
-+        Self::still(
-+            image::DynamicImage::from_decoder(decoder).ok()?,
-+            orientation,
-+        )
+         let size = Size::new(width, height)?;
++        let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
++        if decoder.color_type() == ColorType::Rgb8 && orientation == Orientation::NoTransforms {
++            return Self::still(size, decode_opaque_rgb(decoder, size)?);
++        }
++        Self::picture(image::DynamicImage::from_decoder(decoder).ok()?, orientation)
 +    }
 +
-+    fn still(
-+        mut image: image::DynamicImage,
-+        orientation: image::metadata::Orientation,
-+    ) -> Option<Self> {
++    fn picture(mut image: image::DynamicImage, orientation: Orientation) -> Option<Self> {
 +        image.apply_orientation(orientation);
 +        let pixels = image.into_rgba8();
 +        let size = Size::new(pixels.width(), pixels.height())?;
-+        Self::raster(size, vec![0], 0, pixels.into_raw())
++        let mut pixels = pixels.into_raw();
++        premultiply(&mut pixels);
++        Self::still(size, pixels)
 +    }
 +
 +    fn jpeg(data: &[u8], limits: Limits) -> Option<Self> {
@@ -3969,8 +3055,8 @@
 +        }
 +        let orientation = header
 +            .exif()
-+            .and_then(|exif| image::metadata::Orientation::from_exif_chunk(exif))
-+            .unwrap_or(image::metadata::Orientation::NoTransforms);
++            .and_then(|exif| Orientation::from_exif_chunk(exif))
++            .unwrap_or(Orientation::NoTransforms);
 +        let decoder = mozjpeg::Decompress::new_mem(data).ok()?;
 +        if decoder.size() != (size.width as usize, size.height as usize) {
 +            return None;
@@ -3997,7 +3083,7 @@
 +                pixel[3] = 255;
 +            }
 +        }
-+        Self::still(
++        Self::picture(
 +            image::RgbaImage::from_raw(size.width, size.height, pixels)?.into(),
 +            orientation,
 +        )
@@ -4017,7 +3103,7 @@
 +            return None;
 +        }
 +        if info.has_animation() {
-+            return Self::animation(decoder, limits);
++            return Self::moving(decoder, limits);
 +        }
 +        let pixels = webp::Decoder::new(data).decode()?;
 +        let picture = if pixels.is_alpha() {
@@ -4025,33 +3111,35 @@
 +        } else {
 +            image::RgbImage::from_raw(size.width, size.height, pixels.to_vec())?.into()
 +        };
-+        Self::still(
++        Self::picture(
 +            picture,
 +            decoder
 +                .orientation()
-+                .unwrap_or(image::metadata::Orientation::NoTransforms),
++                .unwrap_or(Orientation::NoTransforms),
 +        )
 +    }
 +
-+    fn animation<'a>(
++    fn moving<'a>(
 +        mut decoder: impl ImageDecoder + AnimationDecoder<'a>,
 +        limits: Limits,
 +    ) -> Option<Self> {
 +        decoder.set_limits(limits).ok()?;
 +        let (width, height) = decoder.dimensions();
-+        let mut size = Size::new(width, height)?;
-+        let orientation = decoder
-+            .orientation()
-+            .unwrap_or(image::metadata::Orientation::NoTransforms);
++        Size::new(width, height)?;
++        let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
          let mut starts = Vec::new();
-         let mut pixels = Vec::new();
+-        let mut frames = Frames::new(size);
++        let mut frames: Option<Frames> = None;
          let mut duration = 0;
 -        for frame in gif.into_frames() {
+-            if frames.full() {
 +        for frame in decoder.into_frames() {
-             if starts.len() >= MAX_FRAMES || pixels.len() + size.bytes > MAX_OUTPUT {
++            if frames.as_ref().is_some_and(Frames::full) {
                  return None;
              }
-             let frame = frame.ok()?;
+             let frame = match frame {
+@@ -185,13 +275,22 @@
+             };
              let (num, den) = frame.delay().numer_denom_ms();
              starts.push(duration);
 -            duration += (u64::from(num) * 1000 / u64::from(den)).max(10_000);
@@ -4063,40 +3151,25 @@
              if duration > MAX_DURATION {
                  return None;
              }
-             if pixels.capacity() > MAX_OUTPUT / 2 && pixels.capacity() - pixels.len() < size.bytes {
-                 pixels.try_reserve_exact(MAX_OUTPUT - pixels.len()).ok()?;
-             }
--            pixels.extend_from_slice(frame.buffer());
+-            frames.push_premultiplied(frame.into_buffer().into_raw())?;
 +            let mut picture = image::DynamicImage::ImageRgba8(frame.into_buffer());
 +            picture.apply_orientation(orientation);
-+            if picture.as_bytes().len() != size.bytes {
-+                return None;
-+            }
-+            (size.width, size.height) = (picture.width(), picture.height());
-+            pixels.extend_from_slice(picture.as_bytes());
++            let size = Size::new(picture.width(), picture.height())?;
++            let mut pixels = picture.into_rgba8().into_raw();
++            premultiply(&mut pixels);
++            frames.get_or_insert_with(|| Frames::new(size)).push_premultiplied(pixels)?;
          }
-         Self::raster(size, starts, duration, pixels)
+-        Self::animation(starts, duration, frames)
++        Self::animation(starts, duration, frames?)
      }
-@@ -293,6 +403,13 @@
-     get(id).map_or(0, |m| m.starts.len() as u32)
- }
-
-+#[ffi_export]
-+pub fn loom_media_frame_start(id: u64, index: u32) -> f64 {
-+    get(id)
-+        .and_then(|m| m.starts.get(index as usize).copied())
-+        .map_or(f64::NAN, |start| start as f64 / SECOND as f64)
-+}
-+
- #[ffi_export]
- pub fn loom_media_duration(id: u64) -> f64 {
-     get(id).map_or(0.0, |m| m.duration as f64 / SECOND as f64)
+ 
+     fn still(size: Size, premultiplied: Vec<u8>) -> Option<Self> {
 --- a/host/media/src/malformed.rs
 +++ b/host/media/src/malformed.rs
 @@ -2,6 +2,39 @@
  use flate2::{Compression, write::GzEncoder};
  use std::io::Write;
-
+ 
 +#[test]
 +fn jpeg_and_webp_require_complete_frames() {
 +    for data in [

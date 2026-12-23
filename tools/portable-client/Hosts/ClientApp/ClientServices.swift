@@ -1,4 +1,5 @@
 import CLoomHost
+import ClientNative
 import ClientPlatform
 import Foundation
 import IsolatedProcess
@@ -28,7 +29,7 @@ enum ClientServices {
 
     static func install() {
         let links = program().map(links)
-        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links, idle: idle) }
+        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links, idle: idle, network: HostConnectivity()) }
     }
 
     static func inputReceived() { idle.inputReceived() }
@@ -38,12 +39,13 @@ enum ClientServices {
     }
 
     static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus)?, notifications: DesktopNotificationBus?, settings: PortalAppearanceBus? = nil,
-                      links: DesktopLinkHandler? = nil, idle: LinuxIdleTime? = nil) -> PlatformServicing {
+                      links: DesktopLinkHandler? = nil, idle: LinuxIdleTime? = nil, network: PortalNetworkBus? = nil) -> PlatformServicing {
         let workspace = portal.map { PortalWorkspace(bus: $0, base: Platform.headless().workspace) }
         workspace?.linkHandler = links
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace,
                                  notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) },
-                                 appearance: settings.map { PortalAppearance(bus: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) })
+                                 appearance: settings.map { PortalAppearance(bus: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
+                                 network: network.map { PortalNetwork(bus: $0, address: localAddress) })
     }
     #elseif os(Windows)
     static let secrets: PlatformSecrets? = nil
@@ -53,17 +55,19 @@ enum ClientServices {
         let pasteboard = WindowsPasteboard(Clipboard(NativeOwner()))
         Screen.copy = pasteboard.copyText
         let links = program().map { WindowsLinkHandler(executable: $0, registry: HostRegistry()) }
-        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, idle: idle) }
+        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, idle: idle, network: HostConnectivity()) }
     }
 
     static func inputReceived() { idle.inputReceived() }
 
     static func windows(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), shell: WindowsShellBus, displays: WindowsDisplaySource, pasteboard: PlatformPasteboard? = nil,
-                        settings: WindowsSettingsSource? = nil, links: WindowsLinkHandler? = nil, idle: WindowsIdleTime? = nil) -> PlatformServicing {
+                        settings: WindowsSettingsSource? = nil, links: WindowsLinkHandler? = nil, idle: WindowsIdleTime? = nil,
+                        network: WindowsNetworkSource? = nil) -> PlatformServicing {
         let workspace = WindowsWorkspace(shell: shell, base: Platform.headless().workspace)
         workspace.linkHandler = links
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace, pasteboard: pasteboard, screens: WindowsScreens(source: displays),
-                                 appearance: settings.map { WindowsAppearanceCenter(source: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) })
+                                 appearance: settings.map { WindowsAppearanceCenter(source: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
+                                 network: network.map { WindowsNetwork(source: $0, address: localAddress) })
     }
     #else
     static let secrets: PlatformSecrets? = nil
@@ -71,6 +75,11 @@ enum ClientServices {
     static func install() {}
     static func inputReceived() {}
     #endif
+
+    static func localAddress() -> Data? {
+        let address = withUnsafeBytes(of: pc_local_address()) { Data($0) }
+        return address.contains { $0 != 0 } ? address : nil
+    }
 }
 
 #if os(Linux) || os(Windows)
@@ -83,6 +92,19 @@ private final class HostInput: DesktopInputHost {
     init(_ idle: @escaping () -> TimeInterval) { self.idle = idle }
 
     func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
+}
+
+private final class HostObservers {
+    private let lock = NSLock()
+    private var handlers: [UUID: () -> Void] = [:]
+
+    func add(_ handler: @escaping () -> Void) -> PlatformObservation {
+        let id = UUID()
+        lock.withLock { handlers[id] = handler }
+        return PlatformBlockObservation { [self] in lock.withLock { handlers[id] = nil } }
+    }
+
+    func notify() { lock.withLock { Array(handlers.values) }.forEach { $0() } }
 }
 #endif
 
@@ -153,6 +175,25 @@ private final class HostSettings: PortalAppearanceBus {
         return PlatformBlockObservation { HostSettings.lock.withLock { HostSettings.changed = nil } }
     }
 }
+
+private final class HostConnectivity: PortalNetworkBus {
+    private static let lock = NSLock()
+    private static var status: PortalNetworkStatus?
+    private static let observers = HostObservers()
+
+    init() {
+        loom_network_follow { network in
+            HostConnectivity.lock.withLock {
+                HostConnectivity.status = network.known ? PortalNetworkStatus(isAvailable: network.available, isMetered: network.metered, connectivity: network.connectivity) : nil
+            }
+            HostConnectivity.observers.notify()
+        }
+    }
+
+    func readNetworkStatus(_ reply: @escaping (PortalNetworkStatus?) -> Void) { reply(Self.lock.withLock { Self.status }) }
+
+    func onNetworkChange(_ handler: @escaping () -> Void) -> PlatformObservation { Self.observers.add(handler) }
+}
 #elseif os(Windows)
 private final class HostSettings: WindowsSettingsSource {
     private static let lock = NSLock()
@@ -165,6 +206,21 @@ private final class HostSettings: WindowsSettingsSource {
         client_theme_watch { HostSettings.lock.withLock { HostSettings.changed }?() }
         return PlatformBlockObservation { HostSettings.lock.withLock { HostSettings.changed = nil } }
     }
+}
+
+final class HostConnectivity: WindowsNetworkSource {
+    private static let observers = HostObservers()
+
+    init() { client_network_watch_once { HostConnectivity.observers.notify() } }
+
+    func currentNetworkState() -> WindowsNetworkState? {
+        var connectivity: UInt32 = 0, cost: UInt32 = 0
+        guard client_network_read(&connectivity, &cost) else { return nil }
+        let state = WindowsConnectivity(rawValue: connectivity), isInside = state == .ipv4LocalNetwork && ClientServices.localAddress() == nil
+        return WindowsNetworkState(connectivity: isInside ? [] : state, cost: WindowsConnectionCost(rawValue: cost))
+    }
+
+    func observeNetworkChanges(_ handler: @escaping () -> Void) -> PlatformObservation { Self.observers.add(handler) }
 }
 
 private final class HostShell: WindowsShellBus {

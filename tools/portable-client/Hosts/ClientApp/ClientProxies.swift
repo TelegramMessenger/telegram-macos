@@ -10,7 +10,7 @@ final class ClientProxies: LoomAppDataBackend {
     private unowned let app: ClientApp
     private let manager: AccountManager<TelegramAccountManagerTypes>
     private let settings: Signal<ProxySettings, NoError>
-    private let connection: Signal<ConnectionStatus, NoError>
+    let connection: Signal<ConnectionStatus, NoError>
     private let check: ClientProxyWatch.Check
     private let code = ClientCode()
     private let servers = Promise<Value>()
