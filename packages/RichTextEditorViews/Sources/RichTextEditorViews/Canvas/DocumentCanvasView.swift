@@ -141,7 +141,7 @@ final class DocumentCanvasSession {
     var mediaGroupTileProvider: (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> HostedMediaBlock? = { _, _, _ in nil }
     var mediaGroupSliderUpdateProvider: ((_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ current: HostedMediaBlock?) -> HostedMediaBlock?)?
     var mediaControlsProvider: ((MediaControlsContext) -> HostedMediaControls?)? { didSet { needsLayout = true } }
-    var contextMenuRequested: ((_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: NSEvent) -> Bool)?
+    var contextMenuRequested: ((_ location: CGPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: PlatformInputEvent) -> Bool)?
     var menuPresenter: ((RichTextEditorMenuRequest) -> Void)?
     var selectionActions = EditorSelectionActions()
     var mediaGroupTileViews: [String: HostedMediaBlock] = [:]

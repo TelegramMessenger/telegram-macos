@@ -1,6 +1,6 @@
-import PlatformMac
-import AppKit
+import Foundation
 import LoomCore
+import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -166,10 +166,8 @@ extension DocumentCanvasSession {
 
     func replaceInlineButton(at pos: Int, matching expected: ButtonRef? = nil, with button: ButtonRef?) {
         guard let (region, local) = leafRegion(containingGlobal: pos),
-              local < region.layout.attributedString.length,
-              let attachment = region.layout.attributedString.attribute(.attachment, at: local, effectiveRange: nil) as? ButtonTextAttachment
-        else { return }
-        if let expected, attachment.button != expected { return }
+              let current = region.layout.attributedString.inlineButton(at: local) else { return }
+        if let expected, current != expected { return }
         editing {
             replaceInlineAtom(in: region, from: local, to: local + 1, attributes: button.map(buttonAttributes))
         }
@@ -220,9 +218,9 @@ extension DocumentCanvasSession {
         anchor = caret; head = caret
     }
 
-    func handleButtonClickIfNeeded(at point: CGPoint, event: NSEvent? = nil) -> Bool {
+    func handleButtonClickIfNeeded(at point: CGPoint, event: PlatformInputEvent? = nil) -> Bool {
         if let row = firstButtonRow({ $0.hitsMenuButton(atCanvasPoint: point) ? $0 : nil }) {
-            if let event = event ?? Platform.current.input.nativeEvent { presentButtonRowMenu(for: row, event: event) }
+            if let event = event ?? Platform.current.input.currentEvent { presentButtonRowMenu(for: row, event: event) }
             return true
         }
 
@@ -251,35 +249,26 @@ extension DocumentCanvasSession {
             return true
         }
 
-        guard let (attachment, position) = inlineButton(atCanvasPoint: point) else { return false }
+        guard let (clicked, position) = inlineButton(atCanvasPoint: point) else { return false }
         setCaret(global: position + 1)
-        let clicked = attachment.button
         buttonEditRequested(clicked, false) { [weak self] updated in
             self?.replaceInlineButton(at: position, matching: clicked, with: updated)
         }
         return true
     }
 
-    func inlineButton(atCanvasPoint point: CGPoint) -> (attachment: ButtonTextAttachment, position: Int)? {
-        for region in allLeafRegions() {
-            let attr = region.layout.attributedString
-            var found: (ButtonTextAttachment, Int)?
-            attr.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attr.length), options: []) { value, range, stop in
-                guard let attachment = value as? ButtonTextAttachment,
-                      let box = region.layout.selectionRects(start: range.location, end: range.location + 1).first
-                else { return }
-                let canvasRect = box.offsetBy(dx: region.canvasOrigin.x, dy: region.canvasOrigin.y)
-                if canvasRect.contains(point) {
-                    found = (attachment, region.globalStart + range.location)
-                    stop.pointee = true
-                }
+    func inlineButton(atCanvasPoint point: CGPoint) -> (button: ButtonRef, position: Int)? {
+        for region in allLeafRegions() where region.layout.hasAttachments {
+            let hit = region.layout.attributedString.firstInlineButton { offset in
+                guard let box = region.layout.selectionRects(start: offset, end: offset + 1).first else { return false }
+                return box.offsetBy(dx: region.canvasOrigin.x, dy: region.canvasOrigin.y).contains(point)
             }
-            if let found { return found }
+            if let hit { return (hit.button, region.globalStart + hit.offset) }
         }
         return nil
     }
 
-    func presentButtonRowMenu(for row: ButtonRowBox, event: NSEvent) {
+    func presentButtonRowMenu(for row: ButtonRowBox, event: PlatformInputEvent) {
         let rowID = row.id
         let alignments: [ButtonRowAlignment: String] = [.justify: "justify", .left: "left", .center: "center", .right: "right"]
         let facts: Value = .record(["kind": .string("buttonRow"), "alignment": .string(alignments[row.alignment] ?? "justify")])

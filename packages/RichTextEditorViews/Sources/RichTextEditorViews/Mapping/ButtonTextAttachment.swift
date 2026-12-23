@@ -46,3 +46,21 @@ final class ButtonTextAttachment: NSTextAttachment {
         CGRect(origin: CGPoint(x: 0, y: -descent), size: pillSize)
     }
 }
+
+@available(macOS 12, *)
+extension NSAttributedString {
+    func inlineButton(at offset: Int) -> ButtonRef? {
+        guard (0..<length).contains(offset) else { return nil }
+        return (attribute(.attachment, at: offset, effectiveRange: nil) as? ButtonTextAttachment)?.button
+    }
+
+    func firstInlineButton(where matches: (Int) -> Bool) -> (button: ButtonRef, offset: Int)? {
+        var hit: (ButtonRef, Int)?
+        enumerateAttribute(.attachment, in: NSRange(location: 0, length: length)) { value, range, stop in
+            guard let attachment = value as? ButtonTextAttachment, matches(range.location) else { return }
+            hit = (attachment.button, range.location)
+            stop.pointee = true
+        }
+        return hit
+    }
+}

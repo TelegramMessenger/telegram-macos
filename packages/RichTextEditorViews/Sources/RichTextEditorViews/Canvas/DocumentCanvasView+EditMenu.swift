@@ -1,5 +1,5 @@
+import Foundation
 import PlatformServices
-import AppKit
 import LoomCore
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
@@ -46,13 +46,13 @@ public struct RichTextEditorMenuRequest {
     public static var bundle: Bundle { .module }
 
     public let facts: Value
-    public let event: NSEvent
+    public let event: PlatformInputEvent
     public let pick: (String) -> Void
 }
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    func presentContextMenu(for event: NSEvent) {
+    func presentContextMenu(for event: PlatformInputEvent) {
         if tableSelection != nil {
             guard let facts = tableMenuFacts() else { return }
             presentMenu(facts, event: event) { [weak self] id in self?.performTableMenuAction(id) }
@@ -63,9 +63,7 @@ extension DocumentCanvasSession {
         let p = canvasPoint(fromWindow: pointInWindow)
         placeCaretForContextClick(at: p)
 
-        if let handler = contextMenuRequested {
-            if handler(p, mediaContext(atCanvasPoint: p), selFrom != selTo, event) { return }
-        }
+        if contextMenuRequested?(p, mediaContext(atCanvasPoint: p), selFrom != selTo, event) == true { return }
 
         let facts: Value = .record([
             "kind": .string("edit"),
@@ -76,7 +74,7 @@ extension DocumentCanvasSession {
         presentMenu(facts, event: event) { [weak self] id in self?.performEditMenuAction(id, at: pointInWindow) }
     }
 
-    func presentMenu(_ facts: Value, event: NSEvent, pick: @escaping (String) -> Void) {
+    func presentMenu(_ facts: Value, event: PlatformInputEvent, pick: @escaping (String) -> Void) {
         menuPresenter?(RichTextEditorMenuRequest(facts: facts, event: event, pick: pick))
     }
 
@@ -95,7 +93,7 @@ extension DocumentCanvasSession {
         }
     }
 
-    func placeCaretForContextClick(at point: NSPoint) {
+    func placeCaretForContextClick(at point: CGPoint) {
         guard selFrom == selTo else { return }
         let pos = closestGlobalPosition(to: point)
         if formulaLatex(atGlobal: pos) != nil { setCaret(global: pos + 1); return }
