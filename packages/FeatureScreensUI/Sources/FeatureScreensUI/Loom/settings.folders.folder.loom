@@ -59,7 +59,7 @@ func includeCategoryIds(c) = map(selectedCategories([c.contacts, c.nonContacts, 
 func excludedIds(c) = map(selectedCategories([c.excludeMuted, c.excludeRead, c.excludeArchived]), "id") + data.excludePeerIds
 
 func hasPeerRules(c) = data.includePeerCount > 0 || count(data.excludePeerIds) > 0 || c.excludeMuted != nil || c.excludeRead != nil
-func isEmptyFolder(c) = !data.isAllChats && data.categoryMask == 0 && !hasPeerRules(c)
+func isEmptyFolder() = !data.isAllChats && data.categoryMask == 0 && data.includePeerCount == 0
 func matchesAllChats(c) = data.isAllChats || (data.categoryMask == data.allCategoryMask && !hasPeerRules(c) && c.excludeArchived != nil)
 func peerLimit() = data.isPremium ? data.premiumLimit : data.defaultLimit
 func canAddInclude() = !data.isAllChats && (data.includePeerCount < peerLimit() || data.categoryMask != data.allCategoryMask)
@@ -119,7 +119,7 @@ on done() {
             ui.shake("name")
         } else if matchesAllChats(data.categoryPeers) {
             ui.toast(l10n("ChatList.Filter.Error.LikeChats"))
-        } else if isEmptyFolder(data.categoryPeers) {
+        } else if isEmptyFolder() {
             ui.toast(l10n("ChatList.Filter.Error.Empty"))
             ui.shake("addInclude")
         } else {
