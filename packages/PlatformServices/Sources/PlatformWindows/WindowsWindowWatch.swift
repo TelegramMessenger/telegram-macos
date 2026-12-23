@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import PlatformServices
 #if os(Windows)
@@ -15,6 +16,18 @@ public extension WindowsWindowWatchHost {
 
     func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
         windowWatch(for: window)?.observe(events, handler) ?? PlatformBlockObservation {}
+    }
+
+    func setEnabled(_ enabled: Bool, for window: AnyObject) -> Bool {
+        windowWatch(for: window)?.setEnabled(enabled) ?? false
+    }
+
+    func focus(_ window: AnyObject) {
+        windowWatch(for: window)?.focus()
+    }
+
+    func lastUsed(of windows: [AnyObject]) -> AnyObject? {
+        windows.max { (windowWatch(for: $0)?.lastFocus ?? 0) < (windowWatch(for: $1)?.lastFocus ?? 0) }
     }
 }
 
@@ -43,9 +56,12 @@ public final class WindowsWindowWatch {
     private var observers: [Int: Observer] = [:]
     private var nextID = 0
     private var native: PlatformObservation?
+    var controls: (setEnabled: (Bool) -> Bool, focus: () -> Void)?
+    private(set) var lastFocus: UInt64 = 0
 
     init(_ initial: Snapshot) {
         current = initial
+        noteFocus()
     }
 
     public var state: PlatformWindowState { closed ? PlatformWindowState() : current.state }
@@ -58,6 +74,13 @@ public final class WindowsWindowWatch {
         return PlatformBlockObservation { [weak self] in _ = self?.observers.removeValue(forKey: id) }
     }
 
+    public func setEnabled(_ enabled: Bool) -> Bool { controls?.setEnabled(enabled) ?? false }
+    public func focus() { controls?.focus() }
+
+    private func noteFocus() {
+        if current.state.isKey { lastFocus = DispatchTime.now().uptimeNanoseconds }
+    }
+
     func update(_ snapshot: Snapshot) {
         guard !closed else { return }
         pending = snapshot
@@ -67,6 +90,7 @@ public final class WindowsWindowWatch {
     func close() {
         guard !closed else { return }
         closed = true
+        controls = nil
         pending = nil
         native?.cancel()
         native = nil
@@ -83,7 +107,10 @@ public final class WindowsWindowWatch {
             guard next != previous else { continue }
             current = next
             let ids = observers.keys.sorted()
-            if previous.state.isKey != next.state.isKey { send(.focus, to: ids) }
+            if previous.state.isKey != next.state.isKey {
+                noteFocus()
+                send(.focus, to: ids)
+            }
             if previous.state.isMinimized != next.state.isMinimized { send(.minimization, to: ids) }
             if previous.state.isVisible != next.state.isVisible { send(.occlusion, to: ids) }
             if previous.dpi != next.dpi { send(.scale, to: ids) }
@@ -113,6 +140,14 @@ extension WindowsWindowWatch {
         let owner = GetWindowThreadProcessId(window, nil)
         guard owner == GetCurrentThreadId() else { return nil }
         self.init(Snapshot(window))
+        controls = (setEnabled: { IsWindowEnabled(window) != $0 && EnableWindow(window, $0) == $0 }, focus: {
+            if IsIconic(window) {
+                ShowWindow(window, SW_RESTORE)
+            } else if !IsWindowVisible(window) {
+                ShowWindow(window, SW_SHOW)
+            }
+            SetForegroundWindow(window)
+        })
         let id = Self.lock.withLock {
             Self.nextWatchID += 1
             Self.watches[Self.nextWatchID] = { [weak self] in self }
@@ -145,7 +180,7 @@ extension WindowsWindowWatch {
         }
         let result = DefSubclassProc(window, message, wParam, lParam)
         switch code {
-        case WM_ACTIVATE, WM_SETFOCUS, WM_KILLFOCUS, WM_SIZE, WM_WINDOWPOSCHANGED, WM_SHOWWINDOW,
+        case WM_ACTIVATE, WM_NCACTIVATE, WM_SETFOCUS, WM_KILLFOCUS, WM_SIZE, WM_WINDOWPOSCHANGED, WM_SHOWWINDOW,
              WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DWMCOMPOSITIONCHANGED, WM_PAINT:
             if let window, let watch = lock.withLock({ watches[id]?() }) {
                 let deactivated = code == WM_ACTIVATE && wParam & 0xffff == WPARAM(WA_INACTIVE)
