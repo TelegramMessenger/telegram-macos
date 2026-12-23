@@ -194,6 +194,37 @@ final class PrehashedLocalizationTests: XCTestCase {
     }
 
     #if DEBUG
+    func testTextsWithoutATranslationUseTheEnglishPluralRule() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        func install(_ catalog: String) throws {
+            try XCTUnwrap(catalog.data(using: .utf16)).write(to: file)
+            XCTAssertNotNil(reloadEnglishCatalog(from: file))
+        }
+        addTeardownBlock {
+            try? install("\"Test.Reset\" = \"Test.Reset\";")
+            try? FileManager.default.removeItem(at: file)
+        }
+        try install("\"Test.Count_one\" = \"the selected day\"; \"Test.Count_other\" = \"%d selected days\";")
+        func check(_ language: TelegramLocalization, _ cases: [(Int, String)]) {
+            for (count, expected) in cases {
+                XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [count], language: language), expected, language.languageCode)
+                XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [count], language: language, pluralHashes: testCountHashes), expected, language.languageCode)
+            }
+        }
+        let russian = Language(languageCode: "ru", customPluralizationCode: nil, strings: ["Test.Count_one": "%d день", "Test.Count_few": "%d дня", "Test.Count_other": "%d дней"])
+        for code in ["ru", "fr", "ja"] {
+            let empty = Language(languageCode: code, customPluralizationCode: nil, strings: ["Test.Count_other": ""])
+            let english = [(0, "0 selected days"), (1, "the selected day"), (2, "2 selected days"), (21, "21 selected days")]
+            check(TelegramLocalization(primaryLanguage: empty, secondaryLanguage: nil, localizedName: code), english)
+            check(TelegramLocalization(primaryLanguage: empty, secondaryLanguage: russian, localizedName: code), [(2, "2 дня"), (21, "21 день")])
+        }
+        check(TelegramLocalization(primaryLanguage: russian, secondaryLanguage: nil, localizedName: "ru"), [(1, "1 день"), (2, "2 дня"), (5, "5 дней"), (21, "21 день")])
+        for (form, cases) in [("many", [(0, "0 дней"), (5, "5 дней"), (21, "21 selected days")]), ("other", [(0, "0 дней"), (2, "2 дней"), (21, "21 дней")])] {
+            let partial = Language(languageCode: "ru", customPluralizationCode: nil, strings: ["Test.Count_\(form)": "%d дней"])
+            check(TelegramLocalization(primaryLanguage: partial, secondaryLanguage: nil, localizedName: form), cases)
+        }
+    }
+
     func testCheckoutPluralUsesTheSameZeroOverrideKey() {
         let text = formatLoomCheckoutString("🗓️.Events__other", [0]) { key in
             key == "🗓️.Events__ZeroValueHolder" ? "empty" : nil

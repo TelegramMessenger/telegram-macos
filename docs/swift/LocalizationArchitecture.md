@@ -61,7 +61,7 @@ stateDiagram-v2
     result --> [*]
 ```
 
-Every candidate is tried against the primary language, the secondary language, and the bundled English catalog in that order. With a plural count of zero, the first candidate is `_ZeroValueHolder`. The selected language form follows when it differs from `_other`, which serves as the final fallback. `applyUILocalization` publishes a new language snapshot. An in-flight call completes with the snapshot it already read.
+Every candidate is tried against the primary language, the secondary language, and the bundled English catalog in that order. With a plural count of zero, the first candidate is `_ZeroValueHolder`. The selected language form follows when it differs from `_other`, which serves as the final fallback. If no language pack has the form for the count, the English rule selects it, because the text then comes from the English catalog. `applyUILocalization` publishes a new language snapshot. An in-flight call completes with the snapshot it already read.
 
 ## Adding or changing a string
 
