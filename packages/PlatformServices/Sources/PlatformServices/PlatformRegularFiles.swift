@@ -9,6 +9,41 @@ import Darwin
 import Musl
 #endif
 
+#if !os(Windows)
+public extension Platform {
+    static func makeStandardIOChannel<Channel>(orExitWith status: Int32,
+                                               duplicating makeChannel: (_ input: Int32, _ output: Int32) -> Channel?)
+        -> (channel: Channel, inheritedFiles: Int) {
+        signal(SIGPIPE, SIG_IGN)
+        let inputFlags = fcntl(STDIN_FILENO, F_GETFL)
+        let outputFlags = fcntl(STDOUT_FILENO, F_GETFL)
+        guard inputFlags >= 0, inputFlags & O_ACCMODE != O_WRONLY,
+              outputFlags >= 0, outputFlags & O_ACCMODE != O_RDONLY else { exit(status) }
+        let output = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3)
+        guard output >= 0 else { exit(status) }
+        let null = open("/dev/null", O_WRONLY | O_CLOEXEC)
+        guard null >= 0, dup2(null, STDOUT_FILENO) >= 0 else { exit(status) }
+        close(null)
+        let inherited = closeInheritedFiles(keeping: output)
+        let channel = makeChannel(STDIN_FILENO, output)
+        close(output)
+        guard let channel else { exit(status) }
+        return (channel, inherited)
+    }
+
+    private static func closeInheritedFiles(keeping output: Int32) -> Int {
+        var closed = 0
+        for descriptor in Int32(3)..<Int32(1024) where descriptor != output {
+            var info = stat()
+            guard fstat(descriptor, &info) == 0 else { continue }
+            let type = info.st_mode & mode_t(S_IFMT)
+            if (type == mode_t(S_IFREG) || type == mode_t(S_IFDIR)), close(descriptor) == 0 { closed += 1 }
+        }
+        return closed
+    }
+}
+#endif
+
 public extension PlatformServicing {
     var regularFiles: PlatformRegularFiles { PlatformRegularFiles() }
 }
