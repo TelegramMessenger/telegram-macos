@@ -9,6 +9,34 @@ import PlatformServices
 @testable import MediaDecodeXPC
 
 final class MediaDecodeVideoColorTests: XCTestCase {
+    func testFirstFrameOnlyRequestsConversionWhenNeededAndReleasesItOnFailure() throws {
+        final class Owner {}
+        weak var owner: Owner?
+        var attempts = 0
+        let size = CGSize(width: width, height: height)
+        let rgb = try makePixelBuffer(width: width, height: height)
+        XCTAssertNotNil(MediaDecodeImages.firstFrameImage(rgb, transform: .identity, aspect: 1, maximumSize: size) {
+            XCTFail("BGRA must not open a transfer session")
+            return nil
+        })
+        let source = try frame(format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, matrix: kCVImageBufferYCbCrMatrix_ITU_R_709_2)
+        XCTAssertNil(MediaDecodeImages.firstFrameImage(source, transform: .identity, aspect: 1, maximumSize: size) { nil })
+        XCTAssertNil(MediaDecodeImages.firstFrameImage(source, transform: .identity, aspect: 1, maximumSize: size) {
+            let session = Owner()
+            owner = session
+            return { _, _ in
+                attempts += 1
+                XCTAssertTrue(owner === session)
+                return false
+            }
+        })
+        XCTAssertEqual(attempts, 1)
+        XCTAssertNil(owner)
+        XCTAssertNotNil(MediaDecodeImages.firstFrameImage(source, transform: .identity, aspect: 1, maximumSize: size))
+        XCTAssertNil(MediaDecodeImages.firstFrameGeometry(size: size, transform: .identity, aspect: .infinity, maximumSize: size))
+        XCTAssertNil(MediaDecodeImages.firstFrameGeometry(size: size, transform: CGAffineTransform(translationX: .nan, y: 1), aspect: 1, maximumSize: size))
+    }
+
     override class func setUp() {
         super.setUp()
         MacPlatform.install()
@@ -152,6 +180,18 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         XCTAssertTrue((CVBufferGetAttachments(clean, .shouldPropagate) as? [String: Any] ?? [:]).isEmpty)
         XCTAssertTrue(MediaDecodeVideoColor.attach(matrix: 2, primaries: 1, transfer: 1, to: clean))
         XCTAssertEqual(Set((try XCTUnwrap(CVBufferGetAttachments(clean, .shouldPropagate) as? [String: Any])).keys), Set([kCVImageBufferYCbCrMatrixKey, kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey, kCVImageBufferCGColorSpaceKey].map { $0 as String }))
+    }
+
+    func testPackedFirstFrameKeepsStraightAlphaAndTheDisplaySpace() throws {
+        let buffer = try makePixelBuffer(width: width, height: height, format: kCVPixelFormatType_4444AYpCbCr8)
+        appleDecoderAttachments(buffer)
+        raw.render(patchImage(patchSize: patch, bottomAlpha: 0.5), to: buffer, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: nil)
+        let image = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height)))
+        XCTAssertEqual(image.colorSpace.flatMap { MediaDecodeImages.videoColorSpaceIndex($0)?.transfer }, MediaDecodeVideoColor.displayTransferIndex)
+        let bytes = try XCTUnwrap(image.dataProvider?.data) as Data
+        XCTAssertEqual(bytes[3], 255)
+        let index = (height - 1) * image.bytesPerRow
+        XCTAssertEqual(Int(bytes[index + 3]), 128, accuracy: 1)
     }
 
     func testFirstFrameStillMatchesPlayback() throws {
