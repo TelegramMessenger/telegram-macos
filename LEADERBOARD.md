@@ -61,9 +61,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 697 | Legend | 14 | 4 | 314 |
 | 25 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 26 | [@markovvii](https://github.com/markovvii) | 678 | Legend | 24 | 3 | 121 |
-| 27 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 28 | [@Sspozi](https://github.com/Sspozi) | 634 | Legend | 19 | 6 | – |
-| 29 | [@savvax](https://github.com/savvax) | 625 | Legend | 20 | 4 | 93 |
+| 27 | [@savvax](https://github.com/savvax) | 663 | Legend | 21 | 4 | 93 |
+| 28 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
+| 29 | [@Sspozi](https://github.com/Sspozi) | 634 | Legend | 19 | 6 | – |
 | 30 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 31 | [@ludislav](https://github.com/ludislav) | 576 | Core | 22 | 3 | 30 |
 | 32 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
