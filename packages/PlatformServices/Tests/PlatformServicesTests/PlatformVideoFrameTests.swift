@@ -3,6 +3,19 @@ import PlatformServices
 import XCTest
 
 final class PlatformVideoFrameTests: XCTestCase {
+    func testFilteringPreservesUntintedChromaAndRefusesHDRConversion() {
+        XCTAssertEqual(PlatformVideoFilter(format: .bgra, tinted: false, hdr: false), .copyBGRA)
+        XCTAssertEqual(PlatformVideoFilter(format: .biplanar8, tinted: false, hdr: true), .chroma8)
+        XCTAssertEqual(PlatformVideoFilter(format: .biplanar10, tinted: false, hdr: true), .chroma10)
+        XCTAssertEqual(PlatformVideoFilter(format: .biplanar8, tinted: true, hdr: false), .convertToBGRA)
+        XCTAssertEqual(PlatformVideoFilter(format: .other, tinted: false, hdr: false), .convertToBGRA)
+        XCTAssertNil(PlatformVideoFilter(format: .biplanar10, tinted: true, hdr: false))
+        XCTAssertNil(PlatformVideoFilter(format: .biplanar8, tinted: true, hdr: true))
+        XCTAssertNil(PlatformVideoFilter(format: .bgra, tinted: false, hdr: true))
+        XCTAssertNil(Platform.headless().makeVideoTransfer())
+        XCTAssertNil(Platform.headless().makeVideoFramePool())
+    }
+
     func testPaddedPlanesArePackedLineByLine() throws {
         let y: [UInt8] = [1, 2, 3, 90, 4, 5, 6, 90, 7, 8, 9], u: [UInt8] = [10, 11, 90, 12, 13], v: [UInt8] = [20, 21, 22, 23]
         let frame = try XCTUnwrap(PlatformVideoFrame(width: 3, height: 3, y: y, u: u, v: v, strideY: 4, strideU: 3, strideV: 2))
