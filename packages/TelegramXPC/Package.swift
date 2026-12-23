@@ -166,12 +166,11 @@ let package = Package(
             ]),
         .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore", .product(name: "PlatformServices", package: "PlatformServices")]),
-        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(
             name: "LottieRenderXPC",
             dependencies: [
                 "LottieRenderCore",
-                .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LottieRenderXPC"),
@@ -199,6 +198,7 @@ let package = Package(
                 "LottieRenderCore",
                 "TLottie",
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "IsolatedBulk", package: "PlatformMac"),
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
             ],
             path: "Tests/LottieRenderXPCTests",

@@ -36,6 +36,7 @@ public final class IsolatedTransport: IsolatedService {
     }
 
     private static let wakeQueue = DispatchQueue(label: "org.telegram.IsolatedTransport.wake", qos: .userInitiated)
+    public let frameSurface: IsolatedFrameSurface.Type?
     private let helper: IsolatedHelper
     private let backend: IsolatedBackend
     private let callbackQueue: DispatchQueue
@@ -52,7 +53,8 @@ public final class IsolatedTransport: IsolatedService {
     private var connection: (generation: UInt64, link: IsolatedConnection)?
 
     public init(helper: IsolatedHelper, backend: IsolatedBackend, limits: IsolatedLimits? = nil,
-                callbackQueue: DispatchQueue? = nil) {
+                callbackQueue: DispatchQueue? = nil, frameSurface: IsolatedFrameSurface.Type? = nil) {
+        self.frameSurface = backend.carriesAttachments ? frameSurface : nil
         self.helper = helper
         self.backend = backend
         self.callbackQueue = callbackQueue ?? (helper.completesInOrder
