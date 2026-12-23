@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 12673 | Legend | 318 | 55 | 3431 |
-| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 10058 | Legend | 276 | 69 | 1309 |
+| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 10133 | Legend | 277 | 70 | 1309 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 9042 | Legend | 640 | 47 | 67 |
 | 4 | [@idkemty](https://github.com/idkemty) | 8800 | Legend | 384 | 30 | 319 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 4502 | Legend | 76 | 27 | 2133 |
@@ -147,8 +147,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 110 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 111 | [@DemidPT](https://github.com/DemidPT) | 50 | Contributor | 1 | 1 | – |
 | 112 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 113 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
-| 114 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 40 | Newcomer | 4 | 0 | – |
+| 113 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 43 | Newcomer | 4 | 0 | 3 |
+| 114 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
 | 115 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
 | 116 | [@hycosi](https://github.com/hycosi) | 35 | Newcomer | 2 | 0 | – |
 | 117 | [@githuber632](https://github.com/githuber632) | 31 | Newcomer | 8 | 0 | – |
