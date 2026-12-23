@@ -1,16 +1,14 @@
 import PlatformServices
 
-private var imageFormatsRestricted = false
+private let imageFormats = ImageFormatRestriction()
 
 public extension LockdownMode {
-    static let allowedImageTypes: [String] = ["public.jpeg", "public.png", "com.compuserve.gif", "public.heic", "public.heif", "org.webmproject.webp", "public.tiff", "com.apple.icns"]
+    static let allowedImageTypes = ImageFormatRestriction.allowedTypes
 
     @discardableResult
     static func restrictImageFormats() -> Bool {
-        guard effectiveRule(for: .rareImageFormats) != .allow, !imageFormatsRestricted else {
-            return imageFormatsRestricted
+        imageFormats.apply(if: effectiveRule(for: .rareImageFormats) != .allow) {
+            Platform.current.application.restrictImageFormats(to: $0)
         }
-        imageFormatsRestricted = Platform.current.application.restrictImageFormats(to: allowedImageTypes)
-        return imageFormatsRestricted
     }
 }

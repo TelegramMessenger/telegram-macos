@@ -3,6 +3,7 @@ import BoundedMemory
 import CoreText
 import Foundation
 import IOSurface
+import ImageIO
 
 public struct MacRasterLayout {
     public static let rgba = MacRasterLayout(bits: 8, info: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
@@ -15,6 +16,13 @@ public struct MacRasterLayout {
 }
 
 public enum MacRaster {
+    public static let readableImageTypes = CGImageSourceCopyTypeIdentifiers() as? [String] ?? []
+
+    public static func restrictImageFormats(to types: [String]) -> Bool {
+        guard #available(macOS 14.2, *) else { return false }
+        return CGImageSourceSetAllowableTypes(types as CFArray) == noErr
+    }
+
     public static func image(width: Int, height: Int, space: CGColorSpace, _ layout: MacRasterLayout = .rgba, bytesPerRow: Int = 0, draw: (CGContext) -> Void) -> CGImage? {
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: layout.bits, bytesPerRow: bytesPerRow, space: space, bitmapInfo: layout.info) else { return nil }
         draw(context)
