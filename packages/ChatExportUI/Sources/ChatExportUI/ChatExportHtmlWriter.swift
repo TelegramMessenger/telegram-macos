@@ -634,7 +634,8 @@ final class ChatExportHtmlWriter {
                     if cell.rowspan > 1 {
                         attributes += " rowspan=\"\(cell.rowspan)\""
                     }
-                    html += "<\(tag)\(attributes)>\(cell.text.map { richToHtml($0) } ?? "")</\(tag)>\n"
+                    let content = cell.text.map { richToHtml($0) } ?? ""
+                    html += "<\(tag)\(attributes)>\(content)</\(tag)>\n"
                 }
                 html += "</tr>\n"
             }
