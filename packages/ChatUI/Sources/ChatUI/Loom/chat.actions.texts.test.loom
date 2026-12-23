@@ -13,7 +13,7 @@ test "suggested post publishing names the reward or says it is free" {
     handle("suggestDate", args: [["date": 1797508800]])
     expect(state("spec") == suggestDateText(1797508800))
     expect(contains(state("spec"), "Post at Dec "))
-    expect(contains(state("spec"), ",  at " + shortTime(dateParts(1797508800).hour, dateParts(1797508800).minute)))
+    expect(contains(state("spec"), str(dateParts(1797508800).day) + " at " + shortTime(dateParts(1797508800).hour, dateParts(1797508800).minute)))
 }
 
 test "join errors" {
