@@ -64,6 +64,17 @@ final class DocumentTextCoreTests: XCTestCase {
         }
     }
 
+    func testHTMLIndentationDoesNotAddSpacesAfterLineBreaks() throws {
+        let html = "<p>A</p>\r\n  <p>  <b>😀</b> B<br> \n C</p>\n<pre>  D</pre>"
+        for sanitized in [false, true] {
+            let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: sanitized))
+            XCTAssertEqual(value.text, "A\n😀 B\nC\n  D\n")
+            let bold = try XCTUnwrap(value.runs.first(where: { $0.bold }))
+            XCTAssertEqual(bold.location, 2)
+            XCTAssertEqual(bold.length, 2)
+        }
+    }
+
     func testRepresentativeSanitizedHTMLKeepsTextAndSafeLinks() throws {
         let html = Data("<p>Hello <b>bold</b> <a href=\"https://example.org\">site</a> 😀 Привет</p>".utf8)
         let value = try XCTUnwrap(DocumentHTMLParser.importText(data: html, sanitized: true))
