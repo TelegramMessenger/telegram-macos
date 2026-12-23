@@ -79,9 +79,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
 | 43 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 44 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 45 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
-| 46 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
-| 47 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 138 | Contributor | 9 | 0 | 31 |
+| 45 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 141 | Contributor | 9 | 0 | 34 |
+| 46 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
+| 47 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
 | 48 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
 | 49 | [@MrJackcall](https://github.com/MrJackcall) | 133 | Contributor | 20 | 0 | 15 |
 | 50 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
