@@ -25,6 +25,7 @@ public protocol PlatformMediaClock: AnyObject {
     @discardableResult func setRate(_ rate: Double, anchoredAt seconds: Double) -> Bool
 }
 
+// Called on the renderer's queue while the main thread may be waiting for it: never wait for the main thread here.
 public protocol PlatformPCMOutput: AnyObject {
     var isRunning: Bool { get }
     func start() -> Bool
