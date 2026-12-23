@@ -56,7 +56,7 @@ final class ClientRouteTests: XCTestCase {
 
     func testMalformedAndUnsafeLinksAreRejected() {
         check([
-            "", "durov", "tg:", "tg://resolve", "tg://resolve?domain=du rov", "tg://resolve?domain=../a", "tg://resolve?domain=durov\nx", "tg://privatepost?channel=-5&post=1", "tg://user?id=abc",
+            "", "durov", "tg:", "tg://", "tg://resolve", "tg://resolve?domain=du rov", "tg://resolve?domain=../a", "tg://resolve?domain=durov\nx", "tg://privatepost?channel=-5&post=1", "tg://user?id=abc",
             "tg://join", "tg://join?invite=a/b", "https://t.me/joinchat/a%2Fb", "https://t.me/proxy?server=proxy.example.com",
             "tg://proxy?server=proxy.example.com&port=443&secret=zz", "tg://socks?server=&port=1080", "tg://socks?server=a/b&port=1080", "tg://socks?server=socks.example.com&port=0", "tg://socks?server=socks.example.com&port=70000",
             "javascript:alert(1)", "file:///etc/passwd", "data:text/html,a", "ssh://example.org", "tg://resolve?domain=" + String(repeating: "a", count: 5000),
