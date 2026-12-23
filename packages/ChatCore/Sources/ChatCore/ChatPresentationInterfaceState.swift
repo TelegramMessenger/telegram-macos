@@ -1,4 +1,5 @@
 import ChatPermissions
+import HistoryPointer
 import Postbox
 import TelegramCore
 import LoomUI; import PlatformServices
@@ -1051,18 +1052,9 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
     
     public func withToggledSelectedMessage(_ messageId: MessageId) -> ChatPresentationInterfaceState {
-        var selectedIds = self.selectionState?.selectedIds ?? []
-        let isSelected = selectedIds.remove(messageId) != nil
-        if !isSelected { selectedIds.insert(messageId) }
-        
-        var selectionState: ChatInterfaceSelectionState = self.selectionState?.withUpdatedSelectedIds(selectedIds) ?? ChatInterfaceSelectionState(selectedIds: selectedIds, lastSelectedId: nil)
-        
-        if let event = Platform.current.input.nativeEvent, !event.modifierFlags.contains(.shift) {
-            let anchor = isSelected ? selectedIds.first(where: { $0 > messageId }) : nil
-            selectionState = selectionState.withUpdatedLastSelected(anchor ?? messageId)
-        }
-        
-        return updating { $0.selectionState = selectionState }
+        var selectedIds = selectionState?.selectedIds ?? []
+        let anchor = HistoryPointer.toggleSelection(messageId, in: &selectedIds, anchor: selectionState?.lastSelectedId, event: Platform.current.input.currentEvent)
+        return updating { $0.selectionState = ChatInterfaceSelectionState(selectedIds: selectedIds, lastSelectedId: anchor) }
     }
     
     public func withSelectedMessages(_ ids: [MessageId]) -> ChatPresentationInterfaceState {

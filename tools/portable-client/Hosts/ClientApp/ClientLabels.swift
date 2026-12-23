@@ -36,6 +36,8 @@ final class ClientLabels {
         arguments.isEmpty ? strings.localized(key) : strings.formatted(key, arguments.map { .string($0) }) ?? strings.localized(key)
     }
 
+    func photoCount(_ count: Int) -> String { strings.formatted("PeerInfo.MediaList.Photos", [.int(count)]) ?? text("Chat.List.Photo") }
+
     func clock(_ timestamp: Int32) -> String { time.string(from: date(timestamp)) }
 
     func brief(_ timestamp: Int32) -> String {

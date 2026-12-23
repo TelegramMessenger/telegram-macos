@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 import ChatCore
 import ChatModeTypes
@@ -76,7 +75,6 @@ final class ChatPresentationStateTests: XCTestCase {
     }
 
     func testSelectionPrecedesPreviewAndPreservesFields() {
-        _ = NSApplication.shared
         let first = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), second = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2)
         let state = initial(.preview).updatedHistory(count: 10, keyboard: nil).updatingHeader { $0.canPinMessage = true }
         XCTAssertEqual(state.state, .block("")); XCTAssertNil(state.withUpdatedSelectedMessage(first).selectionState)

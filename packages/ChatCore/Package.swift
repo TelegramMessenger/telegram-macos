@@ -26,7 +26,7 @@ let package = Package(
         .package(name: "InputView", path: "../InputView"), .package(path: "../PlatformServices"),
     ],
     targets: albumTargets + [
-        .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
+        .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
         .target(name: "ChatCore", dependencies: [
             "AlbumGeometry",
             "HistoryPointer", "SharedCore", "AppAnalytics", "TelegramMedia", "ChatHistoryModel", "ChatHistoryPosition", "ChatModeTypes",
@@ -44,6 +44,6 @@ let package = Package(
 #else
 let package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])],
                       dependencies: [.package(path: "../PlatformServices")], targets: albumTargets + [
-    .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
+    .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
 ])
 #endif
