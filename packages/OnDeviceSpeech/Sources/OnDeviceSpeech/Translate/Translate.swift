@@ -30,7 +30,7 @@ public struct Translate {
             return code
         }
         let components = code.lowercased().components(separatedBy: "-")
-        if components.first == "zh", components.contains("hant") {
+        if components.first == "zh", !components.contains("hans"), components.contains(where: ["hant", "tw", "hk", "mo"].contains) {
             return "zh-TW"
         }
         var code = code
