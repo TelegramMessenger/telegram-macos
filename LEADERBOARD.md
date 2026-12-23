@@ -92,7 +92,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 56 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
 | 57 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 81 | Contributor | 3 | 0 | 6 |
-| 58 | [@goufon](https://github.com/goufon) | 78 | Contributor | 2 | 1 | – |
+| 58 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 59 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 60 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
 | 61 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
@@ -151,3 +151,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 114 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
 | 115 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
 | 116 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
+| 117 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
