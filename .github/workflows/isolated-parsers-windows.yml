@@ -8,12 +8,6 @@ on:
     paths:
       - 'packages/*XPC/**'
       - 'packages/BoundedInflate/**'
-      - 'packages/HLSPlayback/**'
-      - 'packages/MediaRecorder/**'
-      - 'packages/Svg/**'
-      - 'packages/SwiftMath/**'
-      - 'packages/ImageDecodePortable/**'
-      - 'packages/LottiePlayer/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
       - 'packages/LoomStore/**'

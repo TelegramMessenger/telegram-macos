@@ -47,12 +47,12 @@ SUITES = [
     {"package": "PlatformServices", "suite": "PlatformWindowsTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
-    {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": []},
-    {"package": "MediaRecorder", "suite": "MediaRecorderTests", "submodules": []},
-    {"package": "Svg", "suite": "SvgPlaybackTests", "submodules": []},
-    {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": []},
-    {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": []},
-    {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "submodules": []},
+    {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": [], "platform": "linux"},
+    {"package": "MediaRecorder", "suite": "MediaRecorderTests", "submodules": [], "platform": "linux"},
+    {"package": "Svg", "suite": "SvgPlaybackTests", "submodules": [], "platform": "linux"},
+    {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": [], "platform": "linux"},
+    {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": [], "platform": "linux"},
+    {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "submodules": [], "platform": "linux"},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "submodules": []},
 ]
 

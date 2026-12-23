@@ -48,6 +48,7 @@ jobs:
       - name: Parser sources
         run: |
           mapfile -t modules < <(tools/test-linux-parsers --submodules)
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
           for try in 1 2 3 4; do
             git submodule update --init --depth 1 -- "${modules[@]}" && break
             [ $try = 4 ] && exit 1
