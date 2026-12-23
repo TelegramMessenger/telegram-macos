@@ -1,6 +1,6 @@
 import XCTest
 import simd
-import SceneKit
+import PlatformServices
 @testable import ModelPreviewCore
 
 func packedBytes<Element>(_ values: [Element]) -> Data {
@@ -110,28 +110,43 @@ final class ModelPreviewBytesTests: XCTestCase {
         }
     }
 
-    func testGeometryBytesAreThePayloadArraysInLittleEndianOrder() throws {
+    func testGeometryAndSnapshotDelegation() throws {
         let positions: [Float] = [0, 0, 0, 1, -0.0, 2.5, -3, 4, .leastNonzeroMagnitude, 7, 8, 9]
         let normals: [Float] = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]
         let texcoords: [Float] = [0, 0, 1, 0, 0.5, 1, 0.25, 0.75]
         let indices: [UInt32] = [0, 1, 2, 2, 1, 3]
         let mesh = ModelPreviewPayload.Mesh(positions: positions, normals: normals, texcoords: texcoords, indices: indices, material: -1)
-        let model = try ModelPreviewModel(payload: ModelPreviewPayload(meshes: [mesh], materials: [], textures: []))
-        var geometries: [SCNGeometry] = []
-        model.makeContentNode().enumerateHierarchy { node, _ in
-            if let geometry = node.geometry {
-                geometries.append(geometry)
-            }
-        }
-        XCTAssertEqual(geometries.count, 1)
-        let geometry = try XCTUnwrap(geometries.first)
-        XCTAssertEqual(geometry.sources(for: .vertex).first?.data, littleEndianData(positions.map(\.bitPattern)))
-        XCTAssertEqual(geometry.sources(for: .normal).first?.data, littleEndianData(normals.map(\.bitPattern)))
-        XCTAssertEqual(geometry.sources(for: .texcoord).first?.data, littleEndianData(texcoords.map(\.bitPattern)))
-        XCTAssertEqual(geometry.elements.first?.data, littleEndianData(indices))
-        XCTAssertEqual(geometry.elements.first?.primitiveCount, 2)
+        let preview = Preview()
+        let model = try ModelPreviewModel(payload: ModelPreviewPayload(meshes: [mesh], materials: [], textures: []), preview: preview)
+        let data = try XCTUnwrap(preview.data)
+        XCTAssertEqual(data.meshes.first?.positions, positions)
+        XCTAssertEqual(data.meshes.first?.normals, normals)
+        XCTAssertEqual(data.meshes.first?.texcoords, texcoords)
+        XCTAssertEqual(data.meshes.first?.indices, indices)
         XCTAssertEqual(packedBytes(indices), littleEndianData(indices))
         XCTAssertEqual(packedBytes([UInt32]()), Data())
+        XCTAssertEqual(model.byteCost, (positions.count * 2 + texcoords.count + indices.count) * 4)
+        let size = CGSize(width: 300, height: 200)
+        let snapshot = try XCTUnwrap(ModelPreviewSnapshotRenderer().render(model: model, size: size, scale: 2, isDark: false))
+        XCTAssertEqual(snapshot.size, size)
+        XCTAssertEqual(snapshot.pixelsWide, 600)
+        XCTAssertEqual(snapshot.pixelsHigh, 400)
+        XCTAssertEqual(snapshot.byteCost, 600 * 400 * 4)
+    }
+
+    private final class Preview: PlatformModelPreview {
+        var data: PlatformModelSceneData?
+        func makeModel(_ data: PlatformModelSceneData) -> AnyObject {
+            self.data = data
+            return self
+        }
+        func renderSnapshot(model: AnyObject, orbit: PlatformModelCameraState, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? {
+            XCTAssertTrue(model === self)
+            XCTAssertEqual(scale, 2)
+            XCTAssertFalse(isDark)
+            return PlatformModelSnapshot(image: self, size: size, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale))
+        }
+        func makeInteractiveView() -> PlatformModelPreviewView { fatalError() }
     }
 
     func testStatisticsIgnoreATrailingPartialVertexAndRejectEmptyMeshes() throws {

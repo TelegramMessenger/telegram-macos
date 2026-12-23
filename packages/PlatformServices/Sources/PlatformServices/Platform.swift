@@ -42,6 +42,7 @@ public protocol PlatformServicing: AnyObject {
     var secrets: PlatformSecrets { get }
     var verifiedSecrets: PlatformVerifiedSecrets { get }
     var processUsage: PlatformProcessUsage { get }
+    var modelPreview: PlatformModelPreview? { get }
 }
 
 public extension PlatformServicing {
@@ -68,6 +69,7 @@ public extension PlatformServicing {
         #endif
     }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
+    var modelPreview: PlatformModelPreview? { nil }
 }
 
 public protocol PlatformServicesProvider: AnyObject {
