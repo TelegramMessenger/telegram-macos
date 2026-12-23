@@ -174,7 +174,7 @@ final class ClientAccount: LoomAppDataBackend {
         func run<T, E>(_ signal: Signal<T, E>) { let _ = signal.start() }
         switch request.fields {
         case let .openSection(id, _): pages?.section(id)
-        case let .openSectionScreen(screen): if let screen { pages?.open(screen) }
+        case let .openSectionScreen(screen): if let screen { pages?.section(screen: screen) }
         case let .openPrivacy(kind): open(kind)
         case let .openPeer(id): if let id = Int64(id) { pages?.profile(PeerId(id)) }
         case .refreshTwoStep: refreshTwoStep()

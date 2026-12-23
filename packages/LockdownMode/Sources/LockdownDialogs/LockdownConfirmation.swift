@@ -1,6 +1,5 @@
 import Dispatch
 import Foundation
-import Metal
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -100,7 +99,7 @@ final class ConfirmationSlider {
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
     private let ticker = DisplayTicker()
-    private var lastTrackTexture: MTLTexture?
+    private var trackSnapshot: (() -> CGImage?)?
     private let lockAnimation = ConfirmationLockAnimation()
     private let simulation = ConfirmationParticles()
     private let particleQueue = ConfirmationParticles.particleQueue
@@ -246,7 +245,7 @@ final class ConfirmationSlider {
                         renderer.encode(frame, size: size, scale: scale, background: background, texture: texture, command: command, canvasSize: canvas, trackOrigin: CGPoint(x: origin.x, y: canvas.height - origin.y), drawsTrack: false)
                     }
                     command.commit()
-                    self.lastTrackTexture = texture
+                    self.trackSnapshot = { renderer.snapshot(texture) }
                 }
             }
         }
@@ -275,7 +274,7 @@ final class ConfirmationSlider {
     }
 
     func prepareDestructionSnapshot() {
-        let image = lastTrackTexture.flatMap { ConfirmationParticleRenderer.shared?.snapshot($0) }
+        let image = trackSnapshot?()
         stopParticles()
         particleSurface.setHidden(true)
         ashSurface.setHidden(true)
