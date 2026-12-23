@@ -1,5 +1,5 @@
 import ChatCore
-import Cocoa
+import Foundation
 import LoomUI; import PlatformServices
 import TelegramCore
 import Postbox
@@ -47,13 +47,8 @@ extension ChatServiceContent {
                 suggestPostHeader = SuggestpostHeader(text: text, peer: monoforum ?? peer, isIncoming: isIncoming)
             } else {
                 composer.append(string: text, color: grayTextColor, font: font)
-                for (range, key, value) in additionalAttributes?.attributes ?? [] {
-                    switch (key, value) {
-                    case (.link, _): composer.add(link: value, for: range, color: nil)
-                    case let (.font, font as NSFont): composer.setFont(font, range: range)
-                    case let (.foregroundColor, color as NSColor): composer.setColor(PlatformColor(color), range: range)
-                    default: break
-                    }
+                for (range, key, value) in additionalAttributes?.attributes ?? [] where key == .link {
+                    composer.add(link: value, for: range, color: nil)
                 }
             }
         case .pinnedMessageUpdated:

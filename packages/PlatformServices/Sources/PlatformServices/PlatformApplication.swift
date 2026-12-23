@@ -187,6 +187,7 @@ public protocol PlatformInputEvent: AnyObject {
     var momentumScrollPhase: PlatformScrollPhase { get }
     var deltaX: CGFloat { get }
     var deltaY: CGFloat { get }
+    func copy(removing modifiers: PlatformModifierFlags) -> PlatformInputEvent?
 }
 
 public extension PlatformInputEvent {

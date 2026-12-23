@@ -198,7 +198,8 @@ public final class WindowsAppearanceCenter {
     }
 
     private func remove(_ id: UInt64) {
-        _ = lock.withLock { observers.removeValue(forKey: id) }
+        let removed = lock.withLock { observers.removeValue(forKey: id) }
+        withExtendedLifetime(removed) {}
     }
 
     private func notify(_ id: UInt64) {

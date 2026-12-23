@@ -134,7 +134,8 @@ public final class WindowsSessionEvents {
     }
 
     private func remove(_ id: UInt64) {
-        _ = lock.withLock { observers.removeValue(forKey: id) }
+        let removed = lock.withLock { observers.removeValue(forKey: id) }
+        withExtendedLifetime(removed) {}
     }
 
     private func receive(_ signal: WindowsSessionSignal, handled: @escaping () -> Void) {
