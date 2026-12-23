@@ -66,8 +66,14 @@ impl Input<'_> {
     }
 }
 
-fn put(out: &mut Vec<u8>, value: u64) {
+pub(crate) fn put(out: &mut Vec<u8>, value: u64) {
     out.extend_from_slice(&value.to_le_bytes());
+}
+
+pub(crate) fn start_reply(capacity: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(8 + capacity);
+    put(&mut out, 0);
+    out
 }
 
 impl Player {
@@ -115,7 +121,7 @@ impl Opened {
             Some(Picture::Webm(webm)) => (webm.size, webm.duration),
             None => ((0, 0), 0),
         };
-        let mut out = Vec::new();
+        let mut out = start_reply(32);
         put(&mut out, size.0.into());
         put(&mut out, size.1.into());
         put(&mut out, if length > 0 { length } else { self.audio.as_ref().map_or(0, |audio| audio.duration) });
@@ -136,38 +142,45 @@ impl Opened {
             Picture::Webm(webm) => area(webm.size) * 4,
         };
         let count = (count.clamp(1, MAX_FRAMES) as usize).min(MAX_BATCH / bytes.max(1)).max(1);
-        let (frames, ended) = match self.picture.as_mut()? {
-            Picture::Sticker(sticker) => sticker.frames(from, count)?,
-            Picture::Gif(gif) => gif.frames(from, count),
-            Picture::Webm(webm) => webm.frames(from, count)?,
+        let out = match self.picture.as_mut()? {
+            Picture::Sticker(sticker) => {
+                store.missing();
+                sticker.write_frames(from, count)?
+            }
+            Picture::Gif(gif) => {
+                let (frames, ended) = gif.frames(from, count);
+                store.missing();
+                pack(frames, ended, bytes)?
+            }
+            Picture::Webm(webm) => {
+                let (frames, ended) = webm.frames(from, count)?;
+                store.missing();
+                pack(&frames, ended, bytes)?
+            }
             Picture::Video(video) => match video.frames(store, from, count) {
-                video::Step::Frames(frames, ended) => (frames, ended),
+                video::Step::Frames(frames, ended) => {
+                    store.missing();
+                    pack(&frames, ended, bytes)?
+                }
                 video::Step::Missing => return store.missing().map(Reply::Missing),
                 video::Step::Failed => return None,
             },
         };
-        store.missing();
-        Some(Reply::Done(pack(&frames, ended, bytes)?))
+        Some(Reply::Done(out))
     }
 
     fn pcm(&mut self, store: &Store, from: u64, count: u32) -> Option<Reply> {
-        let chunk = match self.audio.as_mut()?.chunk(store, from, count.clamp(1, MAX_PCM) as usize) {
-            audio::Step::Chunk(chunk) => chunk,
+        let out = match self.audio.as_mut()?.write_chunk(store, from, count.clamp(1, MAX_PCM) as usize) {
+            audio::Step::Reply(out) => out,
             audio::Step::Missing => return store.missing().map(Reply::Missing),
         };
         store.missing();
-        let mut out = Vec::with_capacity(32 + chunk.pcm.len() * 2);
-        put(&mut out, chunk.start);
-        put(&mut out, chunk.ended.into());
-        put(&mut out, chunk.rate.into());
-        put(&mut out, chunk.channels as u64);
-        out.extend(chunk.pcm.iter().flat_map(|sample| sample.to_le_bytes()));
         Some(Reply::Done(out))
     }
 }
 
 fn pack(frames: &[Frame], ended: bool, bytes: usize) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(16 + frames.len() * (bytes + 8));
+    let mut out = start_reply(16 + frames.len() * (bytes + 8));
     put(&mut out, ended.into());
     put(&mut out, frames.len() as u64);
     for frame in frames {
@@ -203,12 +216,12 @@ impl Registry {
         }
         if command == 6 {
             self.players.remove(&id);
-            return Some(Reply::Done(Vec::new()));
+            return Some(Reply::Done(start_reply(0)));
         }
         let player = self.players.get_mut(&id)?;
         if command == 2 {
             let offset = input.u64()?;
-            return player.store.provide(offset, input.0).then(|| Reply::Done(Vec::new()));
+            return player.store.provide(offset, input.0).then(|| Reply::Done(start_reply(0)));
         }
         if let Err(missing) = player.open()? {
             return Some(Reply::Missing(missing));
@@ -226,19 +239,16 @@ impl Registry {
 pub fn answer(request: &[u8]) -> Option<Vec<u8>> {
     let mut registry = REGISTRY.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let reply = catch_unwind(AssertUnwindSafe(|| registry.answer(request))).ok().flatten()?;
-    let mut out = Vec::new();
-    match reply {
-        Reply::Done(body) => {
-            put(&mut out, 0);
-            out.extend(body);
-        }
+    Some(match reply {
+        Reply::Done(out) => out,
         Reply::Missing(missing) => {
+            let mut out = Vec::with_capacity(24);
             put(&mut out, 1);
             put(&mut out, missing.offset);
             put(&mut out, missing.length);
+            out
         }
-    }
-    Some(out)
+    })
 }
 
 #[ffi_export]
