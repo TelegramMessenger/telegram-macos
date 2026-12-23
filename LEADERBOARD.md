@@ -54,8 +54,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 16 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 17 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 18 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 971 | Legend | 27 | 5 | 80 |
-| 19 | [@markovvii](https://github.com/markovvii) | 903 | Legend | 28 | 6 | 121 |
+| 18 | [@markovvii](https://github.com/markovvii) | 978 | Legend | 29 | 7 | 121 |
+| 19 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 971 | Legend | 27 | 5 | 80 |
 | 20 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 21 | [@scarexx](https://github.com/scarexx) | 737 | Legend | 28 | 12 | 154 |
 | 22 | [@null00x](https://github.com/null00x) | 737 | Legend | 16 | 6 | 353 |
