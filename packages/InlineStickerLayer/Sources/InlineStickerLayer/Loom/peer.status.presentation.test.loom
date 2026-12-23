@@ -85,6 +85,8 @@ test "the sticker is reused unless its file, size or needed tint changes" {
     expect(sticker.key == "7:2")
     handle("update", args: [["mask": 24, "statusFile": "7", "verificationFile": "", "giftColor": "", "selected": false, "big": true, "playTwice": false, "color": "", "animated": true, "source": "a"]])
     expect(sticker.key == "7:3")
+    expect(sticker.width == element("emoji").frame.width && sticker.height == element("emoji").frame.height)
+    expect(sticker.loops)
     handle("update", args: [["mask": 24, "statusFile": "8", "verificationFile": "", "giftColor": "", "selected": false, "big": true, "playTwice": false, "color": "", "animated": true, "source": "a"]])
     expect(sticker.key == "8:4")
     expect(sticker.appear == "grow@0.1/0.2/easeOut|")

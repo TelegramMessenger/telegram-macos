@@ -36,3 +36,10 @@ test "a gift placeholder sweeps its own band over the silhouette or a box" {
                   "radius": null, "area": null, "at": null, "gift": true])
     expect(element("sweep").frame.width == 12)
 }
+
+test "the same blank sticker radius follows a resize across the silhouette cutoff" {
+    expect(shimmerRadius(30, 48, 17) == 8.5)
+    expect(shimmerRadius(30, 49, 17) == 8.5)
+    expect(shimmerRadius(null, 49, 5) == 2.5)
+    expect(shimmerRadius(12, 49, 0) == 0)
+}
