@@ -38,10 +38,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5172 | Legend | 265 | 14 | 30 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2928 | Legend | 449 | 1 | 45 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
-| 4 | [@akamevsworld](https://github.com/akamevsworld) | 1623 | Legend | 19 | 0 | 1369 |
+| 4 | [@akamevsworld](https://github.com/akamevsworld) | 1626 | Legend | 19 | 0 | 1372 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1327 | Legend | 17 | 6 | 886 |
+| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1377 | Legend | 18 | 7 | 886 |
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 10 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 560 | Core | 10 | 3 | 295 |
