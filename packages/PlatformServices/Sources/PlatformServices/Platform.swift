@@ -12,6 +12,7 @@ public protocol PlatformServicing: AnyObject {
     var notifications: PlatformNotifications { get }
     var mapSnapshots: PlatformMapSnapshots { get }
     func makeMapView(accessibilityLabel: String) -> PlatformMapView?
+    func makePreviewMap(showsPitchControl: Bool) -> PlatformPreviewMap?
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
@@ -92,6 +93,7 @@ public extension PlatformServicing {
     var filePreviews: PlatformFilePreviews? { nil }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
     func makeMapView(accessibilityLabel: String) -> PlatformMapView? { nil }
+    func makePreviewMap(showsPitchControl: Bool) -> PlatformPreviewMap? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }

@@ -812,19 +812,19 @@ func makeStorySearchMapHost(coordinate: PlatformCoordinate, appearance: NSAppear
 
 private final class StorySearchMap: NSObject, LoomHostProvider, MKMapViewDelegate {
     private let map = MKMapView(frame: NSRect(x: 0, y: 0, width: 350, height: 200))
-    private let pin = MKPointAnnotation()
+    private let pin: MacMapPin
 
     var nativeHost: LoomHost { map }
 
     init(coordinate: PlatformCoordinate, appearance: NSAppearance?) {
+        pin = MacMapPin(PlatformMapPin(.icon(PlatformImage(TelegramThemeHooks.shared.darkAppearance().icons[.locationMapPin]))), at: coordinate)
         super.init()
-        pin.coordinate = CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude)
         map.appearance = appearance
         map.showsBuildings = false
         map.showsUserLocation = true
         map.showsZoomControls = true
         map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: LocationPinAnnotationView.reuseIdentifier)
-        map.focusVenue(at: pin.coordinate)
+        map.setRegion(MKCoordinateRegion(center: pin.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005)), animated: false)
         map.delegate = self
         map.addAnnotation(pin)
     }

@@ -55,6 +55,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
 
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
     public func makeMapView(accessibilityLabel: String) -> PlatformMapView? { LocationPickerMap(accessibilityLabel: accessibilityLabel) }
+    public func makePreviewMap(showsPitchControl: Bool) -> PlatformPreviewMap? { LocationPreviewMap(showsPitchControl: showsPitchControl) }
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
 
     public func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { PaymentWebControl(setup) }
