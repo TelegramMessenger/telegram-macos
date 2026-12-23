@@ -14,6 +14,10 @@ extension CGRect {
         return NSMakeRect(origin.x + min(0, size.width), origin.y + min(0, size.height), abs(size.width), abs(size.height))
     }
 
+    public func covers(_ point: CGPoint) -> Bool {
+        point.x >= origin.x && point.y >= origin.y && point.x < NSMaxX(self) && point.y < NSMaxY(self)
+    }
+
     func combined(with other: CGRect) -> CGRect {
         if isMissing { return other }
         if other.isMissing { return self }
