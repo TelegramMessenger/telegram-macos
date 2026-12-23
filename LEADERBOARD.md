@@ -58,7 +58,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@set-night](https://github.com/set-night) | 354 | Core | 19 | 0 | 50 |
 | 22 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
 | 23 | [@atvrd](https://github.com/atvrd) | 293 | Regular | 24 | 0 | 27 |
-| 24 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
+| 24 | [@v0id-core](https://github.com/v0id-core) | 260 | Regular | 16 | 0 | – |
 | 25 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 26 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 206 | Regular | 33 | 1 | 9 |
