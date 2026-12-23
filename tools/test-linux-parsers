@@ -60,6 +60,7 @@ SUITES = [
     {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},
     {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "submodules": []},
     {"package": "ModelPreviewUI", "suite": "ModelPreviewPolicyTests", "submodules": [], "optimized": False},
+    {"package": "ModelPreviewUI", "suite": "ModelPreviewReadersTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "Strings", "suite": "ColorLiteralsTests", "submodules": ["packages/Loom"]},
     {"package": "ImageCanvasUI", "suite": "CanvasMetricsTests", "submodules": []},
     {"package": "ImageCanvasUI", "suite": "PhotoEditingTests", "submodules": []},

@@ -15,7 +15,6 @@ let package = Package(
         .library(name: "PlatformColorMac", targets: ["PlatformColorMac"]), .library(name: "PlatformTextMac", targets: ["PlatformTextMac"]),
         .library(name: "PlatformDocumentMac", targets: ["PlatformDocumentMac"]),
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
-        .library(name: "PlatformModelMac", targets: ["PlatformModelMac"]),
         .library(name: "PlatformGiftMac", targets: ["PlatformGiftMac"]),
         .library(name: "PlatformRasterMac", targets: ["PlatformRasterMac"]),
     ],
@@ -37,20 +36,6 @@ let package = Package(
         .testTarget(name: "PlatformAudioMacTests", dependencies: ["AudioDecodeNative", "PlatformAudioMac"]),
         .target(name: "PlatformDocumentMac", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
         .testTarget(name: "PlatformDocumentMacTests", dependencies: ["PlatformDocumentMac"]),
-        .target(
-            name: "PlatformModelMac",
-            dependencies: [
-                "PlatformRasterMac",
-                .product(name: "LoomModelPayload", package: "Loom"),
-                .product(name: "LoomWireBytes", package: "Loom"),
-            ],
-            linkerSettings: [.linkedFramework("SceneKit"), .linkedFramework("ModelIO")]),
-        .testTarget(
-            name: "PlatformModelMacTests",
-            dependencies: [
-                "PlatformModelMac",
-                .product(name: "LoomModelPayload", package: "Loom"),
-            ]),
         .target(
             name: "IsolatedBulk",
             dependencies: [

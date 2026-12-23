@@ -51,6 +51,14 @@ let package = Package(
             "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", services, .product(name: "Loom3D", package: "Loom"),
         ] + isolation),
         .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
+        .target(name: "ModelPreviewReaders", dependencies: [
+            .product(name: "LoomModelPayload", package: "Loom"),
+        ]),
+        .testTarget(name: "ModelPreviewReadersTests", dependencies: [
+            "ModelPreviewReaders",
+            .product(name: "LoomGLTF", package: "Loom"),
+            .product(name: "LoomModelPayload", package: "Loom"),
+        ], exclude: ["Fixtures"]),
     ] + (portableOnly ? [] : [
         .target(
             name: "ModelPreviewCore",
@@ -67,8 +75,9 @@ let package = Package(
             name: "ModelPreviewImport",
             dependencies: [
                 "ModelPreviewCore",
+                "ModelPreviewReaders",
                 .product(name: "IsolatedXPC", package: "PlatformMac"),
-                .product(name: "PlatformModelMac", package: "PlatformMac"),
+                .product(name: "PlatformRasterMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 "ModelPreviewGLTF",
             ],

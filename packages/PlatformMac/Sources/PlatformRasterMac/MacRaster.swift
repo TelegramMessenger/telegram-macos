@@ -62,6 +62,22 @@ public enum MacRaster {
         return context.makeImage()
     }
 
+    public static func thumbnail(of data: Data, maximumDimension: Int) -> (width: Int, height: Int, pixels: Data)? {
+        guard maximumDimension > 0, let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maximumDimension,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let scale = min(1, Double(maximumDimension) / Double(max(image.width, image.height)))
+        let width = max(1, min(maximumDimension, Int((Double(image.width) * scale).rounded())))
+        let height = max(1, min(maximumDimension, Int((Double(image.height) * scale).rounded())))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let pixels = image.bytes(in: space, size: (width, height), limit: width * height * 4) else { return nil }
+        return (width, height, pixels)
+    }
+
     public static func draw(_ text: String, font: String, size: CGFloat, at position: CGPoint, in context: CGContext) {
         let attributes = [kCTFontAttributeName: CTFontCreateWithName(font as CFString, size, nil), kCTForegroundColorAttributeName: CGColor(gray: 0, alpha: 1)] as CFDictionary
         guard let string = CFAttributedStringCreate(nil, text as CFString, attributes) else { return }
