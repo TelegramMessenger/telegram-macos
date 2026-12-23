@@ -46,6 +46,15 @@ final class TranslateLanguageCodeTests: XCTestCase {
         XCTAssertEqual(Translate.canonicalLanguageCode("xx"), "xx")
     }
 
+    func testDetectedLanguageMatchesInterfaceAndIgnoredCodes() {
+        for (detected, code) in [("zh-Hans", "zh-hans"), ("zh-Hans", "zh-CN"), ("zh-Hant", "zh-hant"), ("zh-Hant", "zh-TW"), ("nb", "no"), ("pt", "pt-br"), ("en", "en-GB")] {
+            XCTAssertTrue(Translate.isLanguage(detected, in: ["ru", code]), "\(detected) \(code)")
+        }
+        for (detected, code) in [("zh-Hans", "zh-TW"), ("zh-Hant", "zh-CN"), ("nb", "da"), ("en", "xx"), ("en", "")] {
+            XCTAssertFalse(Translate.isLanguage(detected, in: ["ru", code]), "\(detected) \(code)")
+        }
+    }
+
     func testSupportedCodesAreKept() {
         for value in Translate.codes {
             for code in value.code {

@@ -46,6 +46,10 @@ public struct Translate {
     public static func canonicalLanguageCode(_ code: String) -> String {
         return find(code)?.code.first ?? code
     }
+
+    public static func isLanguage(_ code: String, in languages: [String]) -> Bool {
+        return languages.map(canonicalLanguageCode).contains(canonicalLanguageCode(code))
+    }
     
     public static var codes: [Value] {
         var values: [Value] = []
