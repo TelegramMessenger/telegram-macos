@@ -1,3 +1,4 @@
+import PlatformMac
 import PlatformServices
 import XCTest
 import AppKit
@@ -191,6 +192,28 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
         let invalidDone = expectation(description: "invalid"); invalidDone.assertForOverFulfill = true
         isolatedImage(data: Data([1, 2, 3]), client: client) { XCTAssertTrue(Thread.isMainThread); XCTAssertNil($0); invalidDone.fulfill() }
         wait(for: [invalidDone], timeout: 5)
+    }
+
+    func testFileTypeQuestionsMatchTheSystem() {
+        let system = Platform.current.application, headless = Platform.headless().application
+        XCTAssertTrue(Platform.current is MacPlatform)
+        let readable = CGImageSourceCopyTypeIdentifiers() as? [String] ?? []
+        XCTAssertFalse(readable.isEmpty)
+        XCTAssertEqual(Set(system.readableImageTypes), Set(readable))
+        XCTAssertTrue(system.typeIdentifier("public.png", conformsTo: "public.item"))
+        for name in ["jpg", "JPEG", "png", "heic", "heif", "tiff", "tif", "gif", "webp", "bmp", "ico", "svg", "pdf", "dng", "psd", "txt", "zip", "tgs", ""] {
+            let type = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, name as CFString, nil)?.takeRetainedValue()
+            XCTAssertEqual(system.typeIdentifier(forFileExtension: name), type as String?, name)
+            let importable = type.map { type in (readable + ["com.adobe.pdf", "public.svg-image"]).contains { UTTypeConformsTo(type, $0 as CFString) } }
+            XCTAssertEqual(isImportableImageFile(URL(fileURLWithPath: "/tmp/image").appendingPathExtension(name)), importable ?? false, name)
+            guard let known = headless.typeIdentifier(forFileExtension: name) else { continue }
+            XCTAssertEqual(known, type as String?, name)
+            for parent in [known, "public.image", "public.data", "public.jpeg"] {
+                let conforms = UTTypeConformsTo(known as CFString, parent as CFString)
+                XCTAssertEqual(system.typeIdentifier(known, conformsTo: parent), conforms, "\(known) \(parent)")
+                XCTAssertEqual(headless.typeIdentifier(known, conformsTo: parent), conforms, "\(known) \(parent)")
+            }
+        }
     }
 
     func testCamera48MegapixelImportsRemainVisibleWithinOutputBudget() throws {
