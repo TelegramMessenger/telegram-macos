@@ -45,7 +45,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2155 | Legend | 127 | 39 | 452 |
 | 7 | [@vedma1337](https://github.com/vedma1337) | 2154 | Legend | 91 | 15 | 614 |
 | 8 | [@Stognushenko12](https://github.com/Stognushenko12) | 2047 | Legend | 63 | 23 | – |
-| 9 | [@lincoln-study](https://github.com/lincoln-study) | 1752 | Legend | 40 | 25 | 50 |
+| 9 | [@lincoln-study](https://github.com/lincoln-study) | 1827 | Legend | 41 | 26 | 50 |
 | 10 | [@set-night](https://github.com/set-night) | 1732 | Legend | 55 | 10 | 334 |
 | 11 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 12 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
@@ -106,12 +106,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 67 | [@tazhate](https://github.com/tazhate) | 193 | Regular | 57 | 0 | 12 |
 | 68 | [@le-sanzhar](https://github.com/le-sanzhar) | 181 | Regular | 4 | 2 | 6 |
 | 69 | [@adirov](https://github.com/adirov) | 178 | Regular | 3 | 2 | 3 |
-| 70 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 71 | [@Ampermetorka](https://github.com/Ampermetorka) | 173 | Regular | 4 | 2 | – |
-| 72 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 73 | [@vitalikgpt](https://github.com/vitalikgpt) | 165 | Regular | 8 | 1 | – |
-| 74 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 75 | [@korolevpavel](https://github.com/korolevpavel) | 163 | Regular | 6 | 0 | – |
+| 70 | [@korolevpavel](https://github.com/korolevpavel) | 178 | Regular | 7 | 0 | – |
+| 71 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
+| 72 | [@Ampermetorka](https://github.com/Ampermetorka) | 173 | Regular | 4 | 2 | – |
+| 73 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
+| 74 | [@vitalikgpt](https://github.com/vitalikgpt) | 165 | Regular | 8 | 1 | – |
+| 75 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 76 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
 | 77 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
 | 78 | [@addavriance](https://github.com/addavriance) | 150 | Regular | 2 | 2 | – |
