@@ -78,6 +78,7 @@ struct ClientNewsReactions {
                 case let .builtin(text):
                     id = "b:" + text
                     emoji = .string(text)
+                    if !count.isEmpty { icon = .string("chat-reaction-emoji:" + text) }
                 case let .custom(number):
                     id = "c:\(number)"
                     let alt = file(number).flatMap { TelegramMediaFile.Accessor($0).customEmojiAlt }

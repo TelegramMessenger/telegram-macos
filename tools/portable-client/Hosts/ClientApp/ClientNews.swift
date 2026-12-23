@@ -35,12 +35,27 @@ final class ClientNews {
         }
     }
 
+    struct OlderPage {
+        private var bottom: EngineFeedPosition?
+        private var window: Int?
+
+        mutating func needsRetry(after last: EngineFeedPosition?, window: Int, loading: Bool, more: Bool) -> Bool {
+            if loading || self.window != window || bottom != last || !more {
+                self.window = window
+                bottom = loading ? last : nil
+                return false
+            }
+            return bottom != nil
+        }
+    }
+
     private struct Page {
         let entries: [EngineFeedEntry]
         let loading: Bool
         let failed: Bool
         let more: Bool
         var newer = false
+        var retryOlder = false
     }
 
     let screen: Screen
@@ -63,6 +78,7 @@ final class ClientNews {
     private var added = false
     private var selected = false
     private var available = false
+    private var active = true
     private var visible = true
     private var expanded = true
     private var query = ""
@@ -117,8 +133,17 @@ final class ClientNews {
         if app.sample {
             update(.available, added: false)
         } else {
-            access.set((combineLatest(state, engine.feed.settings()) |> deliverOnMainQueue).start(next: { [weak self] value, settings in
-                self?.update(value, added: settings?.openAdded)
+            access.set((combineLatest(state, engine.feed.settings(), app.presence.changes) |> deliverOnMainQueue).start(next: { [weak self] value, settings, active in
+                guard let self else { return }
+                let changed = self.active != active && self.available
+                self.active = active
+                self.update(value, added: settings?.openAdded)
+                guard changed, self.visible, self.available, self.query.isEmpty else { return }
+                if active {
+                    if self.added { self.subscriptions?.revalidate() } else { self.checkForYou() }
+                } else if !self.added, !self.posts.isEmpty {
+                    self.recommended?.noteShown(at: Date().timeIntervalSince1970)
+                }
             }))
         }
     }
@@ -133,6 +158,11 @@ final class ClientNews {
         guard value == .available else {
             stopReading()
             available = false
+            if !query.isEmpty {
+                query = ""
+                screen.send("clearReaderQuery")
+                screen.show(["feed": .int(tab)])
+            }
             recommended = nil
             subscriptions = nil
             let key = value == .needsPremium ? "GlobalSearch.Empty.Title.PremiumRequired" : "UserInfo.Entries.Unavailable"
@@ -148,6 +178,13 @@ final class ClientNews {
             select(added: self.added, query: query)
         }
         if first, sample == nil { _ = engine.feed.refreshSettings().startStandalone() }
+    }
+
+    func clearSearch() -> Bool {
+        guard visible, available, !query.isEmpty else { return false }
+        screen.send("clearReaderQuery")
+        select(added: added)
+        return true
     }
 
     func pause() {
@@ -206,6 +243,7 @@ final class ClientNews {
         case "newsList.rowAction":
             guard page?.failed == true else { return }
             if !query.isEmpty || sample != nil { select(added: added, query: query) }
+            else if page?.retryOlder == true { subscriptions?.loadOlder() }
             else if added { subscriptions?.reload() }
             else { recommended?.loadMore() }
         default:
@@ -250,7 +288,11 @@ final class ClientNews {
     }
 
     private func jump(_ success: Bool, added: Bool) {
-        guard success, visible, available, self.added == added, query.isEmpty else { return }
+        guard visible, available, self.added == added, query.isEmpty else { return }
+        guard success else {
+            if !added { offer = true; newPosts(true) }
+            return
+        }
         offer = false
         toTop = true
         newPosts(false)
@@ -283,6 +325,21 @@ final class ClientNews {
         }
     }
 
+    private func checkForYou() {
+        guard active, let feed = recommended else { return }
+        let state = feed.currentState
+        guard state.didLoadSnapshot, !state.isRefreshing, !state.isLoadingMore else { return }
+        guard state.items.contains(where: { if case .post = $0 { return true } else { return false } }) else {
+            if !state.isExhausted, !state.hasError { feed.loadMore() }
+            return
+        }
+        switch NewsForYouOpening.action(lastShown: state.lastShownTime, now: Date().timeIntervalSince1970, returning: false) {
+        case .replace: feed.refreshReplacing { [weak self] result in self?.jump(result == .replaced, added: false) }
+        case .offer: offer = true; newPosts(true)
+        case .keep: break
+        }
+    }
+
     private func pages() -> Signal<Page, NoError> {
         if let sample {
             var query = ClientSearchQuery()
@@ -305,24 +362,17 @@ final class ClientNews {
             subscriptions?.revalidate()
             let feed = subscriptions ?? engine.feed.addedFeedContext(filterId: 0, requestsHeld: false)
             subscriptions = feed
+            var older = OlderPage()
             return feed.state |> map { state in
-                Page(entries: state.entries, loading: state.isLoadingInitial || state.isLoadingNewer || state.isLoadingOlder,
-                     failed: state.hasError, more: state.hasOlder, newer: state.hasNewer)
+                let retry = older.needsRetry(after: state.entries.last?.position, window: state.windowGeneration, loading: state.isLoadingOlder, more: state.hasOlder)
+                return Page(entries: state.entries, loading: state.isLoadingInitial || state.isLoadingNewer || state.isLoadingOlder,
+                            failed: state.hasError || retry, more: state.hasOlder, newer: state.hasNewer, retryOlder: retry)
             }
         }
         let feed = recommended ?? engine.feed.forYouFeedContext(requestsHeld: false)
         recommended = feed
         let snapshot = feed.state |> filter { $0.didLoadSnapshot } |> take(1) |> deliverOnMainQueue
-        opening.set(snapshot.start(next: { [weak self, weak feed] state in
-            guard let self, let feed, state.items.contains(where: { if case .post = $0 { return true } else { return false } }) else { return }
-            switch NewsForYouOpening.action(lastShown: state.lastShownTime, now: Date().timeIntervalSince1970, returning: false) {
-            case .replace: feed.refreshReplacing { _ in }
-            case .offer:
-                self.offer = true
-                self.newPosts(true)
-            case .keep: break
-            }
-        }))
+        opening.set(snapshot.start(next: { [weak self] _ in self?.checkForYou() }))
         return feed.state |> map { state in
             let entries = state.items.compactMap { item -> EngineFeedEntry? in
                 if case let .post(entry) = item { return entry }

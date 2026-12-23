@@ -628,7 +628,7 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
         }
     }.fillWidth().frame(height: height).clip()
         .pressScale(0.985).pressOpacity(1)
-        .accessibility(row.label, role: "button", value: row.value)
+        .accessibility(row.label, role: row.reader ? "buttonWithChildren" : "button", value: row.value)
         .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }
         .margin(horizontal: 8, vertical: 3)
         .transition(row.reader ? "|fade/0.04" : (row.quiet ? "" : "fade|fade/0.2")).animation(morph)
@@ -706,6 +706,7 @@ component NewsPostRow(pending, row, hover = -1, drag = nil, now = 0, language = 
         }.fillWidth()
     }.fillWidth()
         .reveal(leading: leading, trailing: trailing, style: "pills", surface: .separator, surfaceRadius: 14, surfaceInset: row.compact.spacing ?? 3, edge: reader ? 0 : max(22, min(80, row.width / 6))) { emit("newsSwipe", row.key, action) }
+        .accessibility(role: row.reader ? "groupWithChildren" : "button")
         .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }.pressOpacity(1)
         .opacity(row.fading ? 0 : 1)
         .keyframes(opacity: row.fadeAt > 0 ? [1, 0] : [], duration: newsPostMotionFor(row).fade, since: row.fadeAt, curve: "easeOut")

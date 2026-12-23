@@ -78,7 +78,7 @@ final class ClientMain {
         pages.chat = { [weak self] in self?.open($0) }
         pages.reveal = { [weak self] in self?.reveal($0) }
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
-        let chats = try ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) })
+        let chats = try ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in self?.selectChat($0, forum: $1) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) })
         self.chats = chats
         attachments.changed = { [weak self] in if $0 == self?.place { self?.showFiles() } }
         attachments.refused = { [weak self] in self?.refused($0, $1) }
@@ -145,7 +145,7 @@ final class ClientMain {
                 closeNews()
             }
         }
-        if let rebuilt = try? ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) }) {
+        if let rebuilt = try? ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in self?.selectChat($0, forum: $1) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) }) {
             chats = rebuilt
             app.place(rebuilt.screen, "chats")
         }
@@ -349,10 +349,16 @@ final class ClientMain {
         app.show(["news": false])
     }
 
+    private func selectChat(_ place: PeerAndThreadId, forum: Bool) {
+        closeNews()
+        if forum { open(place.peerId) } else { open(place) }
+    }
+
     func open(_ place: PeerAndThreadId, message: MessageId? = nil) {
+        let fromNews = app.screens["news"] != nil
         closeNews()
         routing.set(nil)
-        if message == nil, !forwarding.isEmpty {
+        if !fromNews, !forwarding.isEmpty {
             drafts[place, default: Draft()].forward = forwarding
             drafts[place]?.edit = nil
             forwarding = []
@@ -459,6 +465,7 @@ final class ClientMain {
         case "send": submit()
         case "news": showNews()
         case "newsClosed": closeNews()
+        case "newsEscape": if news?.clearSearch() != true { closeNews() }
         case "search": find(value)
         case "searchClosed": search = nil
         case "attach": attach()

@@ -27,6 +27,8 @@ final class ClientNewsReactionsTests: XCTestCase {
         let chips = try XCTUnwrap(record.fields?["chips"]?.asList)
         XCTAssertEqual(chips.compactMap { $0.fields?["id"] }, ["b:👍", "b:🔥"])
         XCTAssertEqual(chips.compactMap { $0.fields?["count"] }, ["3", "1"])
+        XCTAssertEqual(chips.first?.fields?["emoji"], "👍")
+        XCTAssertEqual(chips.first?.fields?["file"], "chat-reaction-emoji:👍")
         XCTAssertEqual(chips.compactMap { $0.fields?["chosen"] }, [true, false])
         XCTAssertFalse(state.toggle("b:👍"))
         let restored = State(post(server))

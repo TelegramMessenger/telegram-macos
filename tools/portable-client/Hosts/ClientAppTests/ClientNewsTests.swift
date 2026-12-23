@@ -23,6 +23,23 @@ final class ClientNewsTests: XCTestCase {
         return ClientNews.Post.resolve(entries, in: resolved, hidden: hidden, settings: settings)
     }
 
+    func testAddedRetriesOnlyWhenTheSameWindowDidNotAdvance() {
+        let channel = SamplePeers.channel(7)
+        let first = EngineFeedPosition(date: 99, peerId: channel.id, id: 2)
+        let next = EngineFeedPosition(date: 98, peerId: channel.id, id: 1)
+        var page = ClientNews.OlderPage()
+        XCTAssertFalse(page.needsRetry(after: first, window: 0, loading: false, more: true))
+        XCTAssertFalse(page.needsRetry(after: first, window: 0, loading: true, more: true))
+        XCTAssertTrue(page.needsRetry(after: first, window: 0, loading: false, more: true))
+        XCTAssertTrue(page.needsRetry(after: first, window: 0, loading: false, more: true))
+        XCTAssertFalse(page.needsRetry(after: first, window: 0, loading: true, more: true))
+        XCTAssertFalse(page.needsRetry(after: next, window: 0, loading: false, more: true))
+        XCTAssertFalse(page.needsRetry(after: next, window: 0, loading: true, more: true))
+        XCTAssertFalse(page.needsRetry(after: next, window: 1, loading: false, more: true))
+        XCTAssertFalse(page.needsRetry(after: next, window: 1, loading: true, more: true))
+        XCTAssertFalse(page.needsRetry(after: next, window: 1, loading: false, more: false))
+    }
+
     func testAlbumKeepsOneRowInFeedOrderAndOpensItsFirstMessage() {
         let channel = SamplePeers.channel(7)
         let first = SamplePeers.service(.historyCleared, in: channel, by: channel).withUpdatedMedia([])
@@ -154,6 +171,14 @@ final class ClientNewsTests: XCTestCase {
         XCTAssertEqual(window.value("forwarding"), preview)
         try closeWithEscape(run)
         XCTAssertEqual(window.value("forwarding"), preview)
+        try run.tap("news-open")
+        let current = try waitForPost(run, news)
+        let link = "link:" + ClientLink.peer + String(ClientSampleChannels.diary.id.toInt64())
+        news.send("postMenu", [[.string(link), current]])
+        try run.settle("channel from link") { window.value("chat").fields?["title"] == "Cloud Diary" }
+        XCTAssertEqual(window.value("forwarding"), preview)
+        try run.tap("news-open")
+        _ = try waitForPost(run, news)
         XCTAssertTrue(chats.send("open", [row]))
         try run.settle("destination") { window.value("forwarding") == "" && window.value("quote").fields?["forward"] == true }
     }
@@ -189,7 +214,11 @@ final class ClientNewsTests: XCTestCase {
         let key = try waitForPost(run, news)
         let id = "news_post_block_\(key.asInt ?? -1)"
         try run.settle("first visible post") { run.shows(id) }
-        XCTAssertTrue(run.shows("news_reaction_\(key.asInt ?? -1)_b:👍"))
+        let chip = "news_reaction_\(key.asInt ?? -1)_b:👍"
+        XCTAssertTrue(run.shows(chip))
+        let reaction = try XCTUnwrap(news.accessNodes().first { $0.element.style.id == chip })
+        XCTAssertTrue(reaction.label.hasPrefix("👍 12"))
+        XCTAssertEqual(reaction.role, .text)
         XCTAssertTrue(run.shows("chats"))
         XCTAssertTrue(run.shows("readerSearch"))
         XCTAssertFalse(run.shows("news-refresh"))
@@ -261,18 +290,25 @@ final class ClientNewsTests: XCTestCase {
         XCTAssertEqual(reader.value("feed"), 2)
         reader.send("readerQuery", ["not in any sample post"])
         try run.settle("empty") { reader.value("searchStatus") == "empty" && self.posts(reader).isEmpty }
-        reader.send("readerQuery", [""])
+        try escape(run)
+        XCTAssertTrue(run.app.screens["news"] === reader)
+        XCTAssertEqual(reader.value("requestedQuery"), "")
+        XCTAssertEqual(reader.value("searchStatus"), "idle")
         try run.settle("cleared") { reader.value("feed") == 0 && self.posts(reader).count == count }
         XCTAssertEqual(reader.value("tabChoice"), .null)
         reader.scroll(center, dx: -265, dy: 0, precise: true)
         try run.settle("Added after search") { reader.value("feed") == 1 && reader.value("shownPage") == 1 }
     }
 
-    private func closeWithEscape(_ run: SampleApp) throws {
+    private func escape(_ run: SampleApp) throws {
         let previous = Desktop.screen
         Desktop.screen = run.app.window
         defer { Desktop.screen = previous }
         key(0, UInt32(try XCTUnwrap(Screen.keys.firstIndex(of: "escape"))), 0)
+    }
+
+    private func closeWithEscape(_ run: SampleApp) throws {
+        try escape(run)
         try run.settle("back to chats") { run.shows("chats") && run.app.screens["news"] == nil }
     }
 }

@@ -75,7 +75,7 @@ on escape() {
     } else if settingsLayer {
         emit("settingsClosed")
     } else if news {
-        emit("newsClosed")
+        emit("newsEscape")
     } else if quote != nil && chat != nil {
         emit("quoteClosed")
     } else if forwarding != "" {
