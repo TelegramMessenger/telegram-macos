@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
-| 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2153 | Legend | 28 | 13 | 1322 |
+| 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2203 | Legend | 29 | 14 | 1322 |
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
@@ -102,7 +102,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 65 | [@savvax](https://github.com/savvax) | 64 | Contributor | 4 | 0 | 45 |
 | 66 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 67 | [@markovvii](https://github.com/markovvii) | 59 | Contributor | 3 | 0 | 28 |
-| 68 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 53 | Contributor | 5 | 0 | 16 |
+| 68 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 56 | Contributor | 5 | 0 | 19 |
 | 69 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 70 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 71 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
