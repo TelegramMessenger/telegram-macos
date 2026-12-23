@@ -659,6 +659,15 @@
          if field.element?.kind == .codeField {
              let digits = field.edit.text.filter { $0.isASCII && $0.isNumber }
              if digits != field.edit.text { _ = field.editor.reset(text: digits) }
+@@ -1114,7 +1174,7 @@
+         }
+         if let slot = e.style.binding { runtime.set(slot: Int(slot), .string(text)) }
+         if let action = e.style.onChange {
+-            runtime.perform(action: action, on: e, arguments: [.string(text)], directInput: true)
++            runtime.perform(action: action, on: e, arguments: [e.style.rich == .null ? .string(text) : ["text": .string(text), "entities": []]], directInput: true)
+             if let slot = e.style.binding, field.edit.marked == nil, field.editor.batchDepth == 0 {
+                 _ = field.sync(text: runtime.slots[Int(slot)].text)
+             }
 @@ -1175,6 +1235,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
