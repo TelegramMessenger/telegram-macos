@@ -43,6 +43,7 @@ on:
       - 'packages/TelegramMedia/**'
       - 'packages/TelegramMediaImages/**'
       - 'packages/UniqueGiftRenderer/**'
+      - 'packages/WebAppUI/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
       - 'packages/LoomStore/**'
