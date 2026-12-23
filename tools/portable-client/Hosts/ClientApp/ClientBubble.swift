@@ -68,6 +68,7 @@ struct ClientBubble {
     let width: CGFloat
     let media: ClientMedia
     let avatars: ClientAvatars
+    var hidesIncomingLinks = false
 
     static func color(_ peer: Peer?) -> String {
         var index = Int(abs(peer?.id.id._internalGetInt64Value() ?? 0) % 7)
@@ -152,8 +153,8 @@ struct ClientBubble {
 
         let entities = message.textEntitiesAttribute?.entities ?? []
         for case let .CustomEmoji(_, id) in entities.map(\.type) { media.custom(id, message) }
-        var paragraphs = ClientParagraph.read(message.text, entities, side: side)
-        let label = item != nil ? nil : labels.media(message) ?? (message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
+        var paragraphs = ClientParagraph.read(message, side: side, allowsLinks: !incoming || !hidesIncomingLinks)
+        let label = item != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
         if let label { paragraphs.insert(ClientParagraph(runs: [ClientRun(text: label, weight: "medium", color: "palette.textBubble_" + side)]), at: 0) }
         let blocks = paragraphs.map { $0.measure(screen, $0.kind == .plain ? limit : limit - 24) }
 

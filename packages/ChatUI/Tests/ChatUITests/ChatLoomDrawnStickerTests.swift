@@ -1,14 +1,13 @@
-import AppKit
+import Colors
+import Foundation
 import InlineStickerLayer
+import InputView
 import LocalAnimations
+import LoomCore; import LoomUI
 import Postbox
 import TelegramCore
 import TelegramMedia
 import XCTest
-import LoomCore
-import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors
-import InputView
 @testable import ChatDrawnRows
 @testable import ChatUI
 
@@ -19,9 +18,9 @@ final class ChatLoomDrawnStickerTests: XCTestCase {
     }
 
     private func text(_ string: String, size: CGFloat = 13, bigEmoji: Bool = false, extra: [NSAttributedString.Key: Any] = [:]) -> TelegramTextLayout {
-        var attributes: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: size), .foregroundColor: NSColor.white]
-        attributes.merge(extra) { _, added in added }
-        return TelegramTextLayout(NSAttributedString(string: string, attributes: attributes), width: 200, isBigEmoji: bigEmoji)
+        let text = NSMutableAttributedString(attributedString: .initialize(string: string, color: .white, font: .systemFont(ofSize: size)))
+        text.addAttributes(extra, range: text.range)
+        return TelegramTextLayout(text, width: 200, isBigEmoji: bigEmoji)
     }
 
     private func part(_ suffix: String, _ layout: TelegramTextLayout, at origin: CGPoint, slot: ChatLoomDrawnSticker.Slot) -> ChatLoomDrawnSticker.Part {
@@ -107,7 +106,7 @@ final class ChatLoomDrawnStickerTests: XCTestCase {
         XCTAssertEqual(big.drawnOrigins.map(\.y), big.lines.map(\.frame.minY))
         XCTAssertNotNil(ChatLoomDrawnSticker.embeddedLayout(text("😀", size: 40, bigEmoji: true, extra: [TextInputAttributes.customEmoji: NSObject()]).selectable(alwaysStaticItems: true), drawingSize: big.layoutSize, paletteIdentity: 3))
 
-        let story = TelegramTextLayout(NSAttributedString(string: "Story", attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: PlatformColor(white: 0.5, alpha: 1).nsColor]), width: 200, lineLimit: 1, cutouts: .init(topLeading: CGSize(width: 36, height: 18)))
+        let story = TelegramTextLayout(.initialize(string: "Story", color: PlatformColor(white: 0.5, alpha: 1), font: .systemFont(ofSize: 13)), width: 200, lineLimit: 1, cutouts: .init(topLeading: CGSize(width: 36, height: 18)))
         XCTAssertEqual(ChatLoomTextBubble.textFamilies(story), [.richText])
         XCTAssertEqual(try XCTUnwrap(ChatLoomDrawnSticker.embeddedLayout(story, drawingSize: story.layoutSize, paletteIdentity: 1)).origins.map(\.y), story.lines.map(\.frame.minY))
 
