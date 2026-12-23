@@ -170,7 +170,7 @@ func subRenewText(sub) = dates.mediumDate(sub.renewDate, floor(now), locale == n
 func subscriptionStatus(sub) = sub.cancelled ? "cancelled" : sub.renewDate < sub.observedAt ? "expired" : "active"
 func subDateText(sub) = subscriptionStatus(sub) == "active"
     ? l10n("Star.Subscription.Status.Active.Info", subRenewText(sub))
-    : subscriptionStatus(sub) == "cancelled"
+    : sub.renewDate >= sub.observedAt
         ? l10n("Star.Subscription.Status.Cancelled.Info", subRenewText(sub))
         : l10n("Star.Subscription.Status.Expired.Info", subRenewText(sub))
 
