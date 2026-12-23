@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientPages {
-    private static let known: Set<String> = ["settings.general", "settings.litemode", "settings.shortcuts", "settings.data_storage", "settings.appearance", "settings.skins", "settings.language", "stickers.installed", "settings.privacy", "settings.privacy.selective", "settings.privacy.exceptions", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
+    private static let known: Set<String> = ["settings.general", "settings.litemode", "settings.shortcuts", "settings.data_storage", "settings.appearance", "settings.skins", "settings.language", "stickers.installed", "stickers.archived", "stickers.featured", "stickers.customEmoji", "settings.privacy", "settings.privacy.selective", "settings.privacy.exceptions", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
                                              "settings.notificationsound", ClientFolderSettings.list]
     private static let sheets = ["contacts.add": "Modal.Create", "sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
     private static let offered: [String: Set<String>] = [

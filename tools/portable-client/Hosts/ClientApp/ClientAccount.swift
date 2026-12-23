@@ -20,6 +20,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let web: WebSessionsContext
     private let blocked: BlockedPeersContext
     private let categories: ClientNotificationCategories
+    let stickers: ClientStickers
     private let privacy = Promise<AccountPrivacySettings?>(nil)
     private let twoStep = Promise<Bool?>(nil)
     private let content = Promise<ContentSettingsConfiguration?>(nil)
@@ -44,6 +45,7 @@ final class ClientAccount: LoomAppDataBackend {
         web = engine.privacy.webSessions()
         blocked = BlockedPeersContext(account: account, subject: .blocked)
         categories = ClientNotificationCategories(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
+        stickers = ClientStickers(account: account, engine: engine, sample: sample)
         rules = ClientPrivacyRules(account, labels: labels, avatars: avatars)
         folders = ClientFolderSettings(account, engine: engine, labels: labels, avatars: avatars, store: { sample ? .complete() : $0.peers.requestUpdateChatListFilter(id: $1.id, filter: $1) })
         passwords = sample ? ClientSamplePasswords() : engine.auth
@@ -56,7 +58,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     deinit { watching.dispose() }
 
-    func setting(_ key: String) -> LoomAppSetting? { settings.setting(key) }
+    func setting(_ key: String) -> LoomAppSetting? { stickers.setting(key) ?? settings.setting(key) }
 
     func present(_ native: Any, for call: LoomCall) { for peer in native as? [Peer] ?? [] { _ = avatars.name(peer) } }
 
@@ -107,7 +109,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .notificationPreferences: return notifications()
         case let .config(key): return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?[key] as? Bool).map { .bool($0) } ?? .null }
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
-        default: return settings.read(fields) ?? contacts.read(fields) ?? categories.read(fields)
+        default: return stickers.read(fields) ?? settings.read(fields) ?? contacts.read(fields) ?? categories.read(fields)
         }
     }
 
@@ -237,7 +239,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .resetNotifications:
             categories.reset()
             run(resetPeerNotificationSettings(network: account.network))
-        default: if !folders.perform(request, call), !settings.perform(request.fields), !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
+        default: if !stickers.perform(request.fields), !folders.perform(request, call), !settings.perform(request.fields), !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
         }
     }
 
@@ -249,6 +251,10 @@ final class ClientAccount: LoomAppDataBackend {
         if let answer = editing.write(request.fields) {
             var result = Value.null
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
+            return
+        }
+        if let answer = stickers.write(request.fields) {
+            finish(answer) { $0 }
             return
         }
         if settings.write(request.fields, call) || contacts.write(request.fields, call) { return }
