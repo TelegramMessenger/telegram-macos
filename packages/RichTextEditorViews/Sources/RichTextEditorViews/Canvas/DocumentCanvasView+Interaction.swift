@@ -1,20 +1,21 @@
-import AppKit
+import Foundation
+import PlatformServices
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    func handlePointer(_ event: NSEvent) -> Bool {
-        switch event.type {
-        case .leftMouseDown: mouseDown(with: event)
-        case .leftMouseDragged: mouseDragged(with: event)
-        case .leftMouseUp: mouseUp(with: event)
+    func handlePointer(_ event: PlatformInputEvent) -> Bool {
+        switch event.kind {
+        case .mouseDown: mouseDown(with: event)
+        case .mouseDragged: mouseDragged(with: event)
+        case .mouseUp: mouseUp(with: event)
         default: return false
         }
         return true
     }
 
-    func mouseDown(with event: NSEvent) {
+    func mouseDown(with event: PlatformInputEvent) {
         window?.makeFirstResponder(view)
-        if event.modifierFlags.contains(.control) {
+        if event.modifiers.contains(.control) {
             presentContextMenu(for: event)
             return
         }
@@ -25,7 +26,7 @@ extension DocumentCanvasSession {
             return
         }
         if let hit = geometricTableHandleHit(at: p) {
-            selectTable(hit.kind, in: hit.box, extending: event.modifierFlags.contains(.shift))
+            selectTable(hit.kind, in: hit.box, extending: event.modifiers.contains(.shift))
             return
         }
         for handle in tableHandles() where handle.rect.contains(p) {
@@ -51,7 +52,7 @@ extension DocumentCanvasSession {
         let pos = closestGlobalPosition(to: p)
         switch event.clickCount {
         case 1:
-            let extending = event.modifierFlags.contains(.shift)
+            let extending = event.modifiers.contains(.shift)
             placeSelectionEnd(global: pos, extending: extending)
             isDraggingText = true
             textDragOrigin = extending ? nil : p
@@ -70,7 +71,7 @@ extension DocumentCanvasSession {
         }
     }
 
-    func mouseDragged(with event: NSEvent) {
+    func mouseDragged(with event: PlatformInputEvent) {
         let p = canvasPoint(fromWindow: event.locationInWindow)
         if let end = draggingTableKnob {
             extendTableSelection(end: end, toward: p)
@@ -84,7 +85,7 @@ extension DocumentCanvasSession {
         setSelectionHead(global: closestGlobalPosition(to: p))
     }
 
-    func mouseUp(with _: NSEvent) {
+    func mouseUp(with _: PlatformInputEvent) {
         draggingTableKnob = nil
         isDraggingText = false
         textDragOrigin = nil

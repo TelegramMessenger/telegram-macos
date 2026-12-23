@@ -46,13 +46,13 @@ public struct RichTextEditorMenuRequest {
     public static var bundle: Bundle { .module }
 
     public let facts: Value
-    public let event: NSEvent
+    public let event: PlatformInputEvent
     public let pick: (String) -> Void
 }
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    func presentContextMenu(for event: NSEvent) {
+    func presentContextMenu(for event: PlatformInputEvent) {
         if tableSelection != nil {
             guard let facts = tableMenuFacts() else { return }
             presentMenu(facts, event: event) { [weak self] id in self?.performTableMenuAction(id) }
@@ -76,7 +76,7 @@ extension DocumentCanvasSession {
         presentMenu(facts, event: event) { [weak self] id in self?.performEditMenuAction(id, at: pointInWindow) }
     }
 
-    func presentMenu(_ facts: Value, event: NSEvent, pick: @escaping (String) -> Void) {
+    func presentMenu(_ facts: Value, event: PlatformInputEvent, pick: @escaping (String) -> Void) {
         menuPresenter?(RichTextEditorMenuRequest(facts: facts, event: event, pick: pick))
     }
 

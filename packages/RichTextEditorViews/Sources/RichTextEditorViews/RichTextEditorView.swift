@@ -362,7 +362,7 @@ public final class RichTextEditorView {
     public func copySelection() { canvas.copy(nil) }
     public func paste() { canvas.paste(nil) }
 
-    public func registerContextMenuHandler(_ handler: @escaping (_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: NSEvent) -> Bool) {
+    public func registerContextMenuHandler(_ handler: @escaping (_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: PlatformInputEvent) -> Bool) {
         canvas.contextMenuRequested = handler
     }
 

@@ -220,9 +220,9 @@ extension DocumentCanvasSession {
         anchor = caret; head = caret
     }
 
-    func handleButtonClickIfNeeded(at point: CGPoint, event: NSEvent? = nil) -> Bool {
+    func handleButtonClickIfNeeded(at point: CGPoint, event: PlatformInputEvent? = nil) -> Bool {
         if let row = firstButtonRow({ $0.hitsMenuButton(atCanvasPoint: point) ? $0 : nil }) {
-            if let event = event ?? Platform.current.input.nativeEvent { presentButtonRowMenu(for: row, event: event) }
+            if let event = event ?? Platform.current.input.currentEvent { presentButtonRowMenu(for: row, event: event) }
             return true
         }
 
@@ -279,7 +279,7 @@ extension DocumentCanvasSession {
         return nil
     }
 
-    func presentButtonRowMenu(for row: ButtonRowBox, event: NSEvent) {
+    func presentButtonRowMenu(for row: ButtonRowBox, event: PlatformInputEvent) {
         let rowID = row.id
         let alignments: [ButtonRowAlignment: String] = [.justify: "justify", .left: "left", .center: "center", .right: "right"]
         let facts: Value = .record(["kind": .string("buttonRow"), "alignment": .string(alignments[row.alignment] ?? "justify")])
