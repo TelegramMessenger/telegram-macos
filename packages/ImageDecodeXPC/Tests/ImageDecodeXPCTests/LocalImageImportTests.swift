@@ -28,6 +28,7 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
     }
 
     func testPDFImportsGeometryLimitsAndFailClosedBehavior() throws {
+        let client = self.client!
         let data = try makeSimplePDF()
         try withTempFile(extension: "pdf", data: data) { url in
             let pasteboard = TestImagePasteboard(); pasteboard.values[.pdf] = data
@@ -50,7 +51,6 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
         }
 
         let large = try makeSimplePDF(width: 8000, height: 4000), oversized = try makeSimplePDF(width: 20000, height: 20000), raster = try p3Image()
-        let client = self.client!
         try withTempFile(extension: "pdf", data: large) { url in
             onBackground(timeout: 10) {
                 let pixels = isolatedImportCGImage(data: large, maxPixelSize: 64, client: client, preservingSourceColorSpace: true)
