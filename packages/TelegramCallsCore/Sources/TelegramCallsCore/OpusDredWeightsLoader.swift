@@ -1,5 +1,5 @@
+import ContentDigest
 import Foundation
-import CommonCrypto
 import SwiftSignalKit
 import TelegramCore
 
@@ -39,19 +39,7 @@ final class OpusDredWeightsLoader {
     }
 
     static func sha256Hex(_ data: Data) -> String {
-        var context = CC_SHA256_CTX()
-        CC_SHA256_Init(&context)
-        var chunk = [UInt8](repeating: 0, count: min(data.count, 1 << 16))
-        var offset = 0
-        while offset < data.count {
-            let length = min(chunk.count, data.count - offset)
-            data.copyBytes(to: &chunk, from: data.startIndex + offset ..< data.startIndex + offset + length)
-            CC_SHA256_Update(&context, chunk, CC_LONG(length))
-            offset += length
-        }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&digest, &context)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return SHA256Digest.hexadecimal(SHA256Digest.hash(data))
     }
 
     private func matches(_ data: Data) -> Bool {

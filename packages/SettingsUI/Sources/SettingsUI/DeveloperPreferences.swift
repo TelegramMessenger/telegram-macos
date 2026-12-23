@@ -263,16 +263,6 @@ private extension TelegramEngine {
     func developerAccountBackupData() -> Signal<AccountBackupData?, NoError> { accountBackupData(postbox: account.postbox) }
 }
 
-func processFootprint() -> Int? {
-    let wordSize = MemoryLayout<integer_t>.size
-    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / wordSize)
-    var words = [integer_t](repeating: 0, count: Int(count))
-    guard let offset = MemoryLayout<task_vm_info_data_t>.offset(of: \.phys_footprint),
-          task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), &words, &count) == KERN_SUCCESS,
-          case let index = offset / wordSize, index + 1 < min(words.count, Int(count)) else { return nil }
-    return Int(UInt32(bitPattern: words[index + 1])) << 32 | Int(UInt32(bitPattern: words[index]))
-}
-
 private func windowContents() -> [LoomHost] {
     Platform.current.application.openWindows.compactMap { ($0 as? PlatformWindow)?.contentHost as? LoomHost }
 }
@@ -330,7 +320,7 @@ private func layerMemorySnapshot() -> Value {
 
     return .record([
         "invalidFrames": .int(invalidFrames), "conversionBytes": .int(convertedBytes),
-        "footprint": processFootprint().map(Value.int) ?? .null,
+        "footprint": Platform.current.processUsage.memoryBytes.map(Value.int) ?? .null,
         "mallocUsed": .int(Int(mallocStats.size_in_use)),
         "mallocAllocated": .int(Int(mallocStats.size_allocated)),
         "layerBytes": .int(totalBytes),
