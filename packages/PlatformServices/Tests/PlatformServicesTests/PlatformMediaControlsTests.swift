@@ -2,8 +2,8 @@ import XCTest
 @testable import PlatformServices
 
 final class PlatformMediaControlsTests: XCTestCase {
-    private func item(_ title: String = "Song", state: PlatformNowPlaying.State = .playing, duration: Double = 60, elapsed: Double = 12, rate: Double = 1.5) -> PlatformNowPlaying {
-        PlatformNowPlaying(title: title, artist: "Artist", kind: .audio, state: state, duration: duration, elapsed: elapsed, rate: rate)
+    private func item(_ title: String = "Song", state: PlatformNowPlaying.State = .playing, duration: Double = 60, elapsed: Double = 12, rate: Double = 1.5, trackIdentity: UUID? = nil) -> PlatformNowPlaying {
+        PlatformNowPlaying(title: title, artist: "Artist", kind: .audio, state: state, duration: duration, elapsed: elapsed, rate: rate, trackIdentity: trackIdentity)
     }
 
     func testTimesStayInsideTheItem() {
@@ -27,6 +27,16 @@ final class PlatformMediaControlsTests: XCTestCase {
             XCTAssertFalse(other.differsOnlyInPosition(from: item()))
         }
         XCTAssertFalse(PlatformNowPlaying(title: "Song", artist: "Artist", kind: .video, state: .playing, duration: 60, elapsed: 12, rate: 1.5).differsOnlyInPosition(from: item()))
+    }
+
+    func testTrackIdentitySurvivesAdvancingAndDistinguishesIdenticalMetadata() {
+        let identity = UUID()
+        let original = item(trackIdentity: identity)
+        let advanced = original.advanced(by: 10)
+        XCTAssertEqual(advanced.trackIdentity, identity)
+        XCTAssertTrue(advanced.differsOnlyInPosition(from: original))
+        XCTAssertFalse(original.differsOnlyInPosition(from: item(trackIdentity: UUID())))
+        XCTAssertFalse(original.differsOnlyInPosition(from: item()))
     }
 
     func testMemoryControlsRefuseUnavailableCommandsAndStopAfterCancelling() {

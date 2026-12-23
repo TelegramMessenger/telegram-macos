@@ -11,9 +11,10 @@ public struct PlatformNowPlaying {
     public let duration: TimeInterval
     public let elapsed: TimeInterval
     public let rate: Double
+    public let trackIdentity: UUID?
     public var artwork: PlatformImage?
 
-    public init(title: String, artist: String? = nil, kind: Kind, state: State, duration: TimeInterval, elapsed: TimeInterval, rate: Double, artwork: PlatformImage? = nil) {
+    public init(title: String, artist: String? = nil, kind: Kind, state: State, duration: TimeInterval, elapsed: TimeInterval, rate: Double, artwork: PlatformImage? = nil, trackIdentity: UUID? = nil) {
         let duration = duration.isFinite ? max(0, duration) : 0
         self.title = title
         self.artist = artist
@@ -23,14 +24,15 @@ public struct PlatformNowPlaying {
         self.elapsed = elapsed.isFinite ? min(duration, max(0, elapsed)) : 0
         self.rate = rate.isFinite ? max(0, rate) : 0
         self.artwork = artwork
+        self.trackIdentity = trackIdentity
     }
 
     public func advanced(by time: TimeInterval) -> PlatformNowPlaying {
-        PlatformNowPlaying(title: title, artist: artist, kind: kind, state: state, duration: duration, elapsed: elapsed + max(0, time) * rate, rate: rate, artwork: artwork)
+        PlatformNowPlaying(title: title, artist: artist, kind: kind, state: state, duration: duration, elapsed: elapsed + max(0, time) * rate, rate: rate, artwork: artwork, trackIdentity: trackIdentity)
     }
 
     public func differsOnlyInPosition(from other: PlatformNowPlaying) -> Bool {
-        title == other.title && artist == other.artist && kind == other.kind && state == other.state && duration == other.duration && rate == other.rate
+        trackIdentity == other.trackIdentity && title == other.title && artist == other.artist && kind == other.kind && state == other.state && duration == other.duration && rate == other.rate
     }
 }
 

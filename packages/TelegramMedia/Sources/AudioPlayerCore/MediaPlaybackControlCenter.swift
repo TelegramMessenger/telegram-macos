@@ -15,6 +15,7 @@ public final class MediaPlaybackControlCenter {
     private var commands: PlatformObservation?
     private var available: PlatformMediaCommands?
     private var published: (item: PlatformNowPlaying, at: Double)?
+    private var audioTrack: (account: AccountRecordId, entry: APEntryId, identity: UUID)?
     private var artworkRequest: MetaDisposable?
     private var artworkId: MediaResourceId?
     private(set) var commandGeneration = UUID()
@@ -43,8 +44,11 @@ public final class MediaPlaybackControlCenter {
 
     func setupNowPlaying(_ song: APSongItem, account: Account) {
         guard Self.owner == id else { return }
+        let entry = song.stableId
+        let trackChanged = audioTrack?.account != account.id || audioTrack?.entry != entry
+        if trackChanged { audioTrack = (account.id, entry, UUID()) }
         let resource = song.coverResource
-        let changed = resource?.id != artworkId
+        let changed = trackChanged || resource?.id != artworkId
         if changed { resetArtwork(resource?.id) }
         switch song.state {
         case let .playing(position, duration, _):
@@ -85,7 +89,8 @@ public final class MediaPlaybackControlCenter {
     }
 
     private func publish(_ song: APSongItem, _ duration: Double, _ position: Double, _ rate: Double, _ state: PlatformNowPlaying.State) {
-        publish(PlatformNowPlaying(title: song.songName, artist: song.performerName, kind: .audio, state: state, duration: duration, elapsed: position, rate: rate))
+        publish(PlatformNowPlaying(title: song.songName, artist: song.performerName, kind: .audio, state: state,
+                                   duration: duration, elapsed: position, rate: rate, trackIdentity: audioTrack?.identity))
     }
 
     private func publish(_ item: PlatformNowPlaying) {
@@ -159,6 +164,7 @@ public final class MediaPlaybackControlCenter {
 
     private func detach() {
         commandGeneration = UUID()
+        audioTrack = nil
         resetArtwork(nil)
         available = nil
         commands?.cancel()
