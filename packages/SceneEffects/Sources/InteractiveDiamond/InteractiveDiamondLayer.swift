@@ -7,6 +7,28 @@ import FoundationUtils; import TelegramTheme
 import LoomUI
 import PlatformServices
 
+public extension InteractiveDiamondView {
+    static func refraction(image: PlatformImage) -> LoomTextureRegion? {
+        guard let pixels = image.pixels else { return nil }
+        return DiamondRaster(.rgba, width: image.width, height: image.height, bytes: Array(pixels.premultipliedRGBA))?.upload()
+    }
+
+    static func refraction(mask: LoomGlyphMask) -> LoomTextureRegion? {
+        DiamondRaster(.mask, width: mask.width, height: mask.height, bytes: mask.bytes)?.upload()
+    }
+}
+
+private extension DiamondRaster {
+    func upload() -> LoomTextureRegion? {
+        let color = format == .rgba
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: color ? .rgba8Unorm : .r8Unorm, width: width, height: height, mipmapped: false)
+        descriptor.usage = .shaderRead
+        guard let texture = MetalEngine.shared.device.makeTexture(descriptor: descriptor) else { return nil }
+        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: bytes, bytesPerRow: bytesPerRow)
+        return LoomTextureRegion(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: .zero, preservesColors: color)
+    }
+}
+
 struct DiamondPose {
     let yaw: Float
     let grow: Float

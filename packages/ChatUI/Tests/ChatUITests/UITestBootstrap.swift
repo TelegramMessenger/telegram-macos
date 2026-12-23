@@ -12,8 +12,12 @@ import ChatUI
 
 enum UITestBootstrap {
     private static var retained: [NSImage] = []
+    static func window(size: CGSize = .zero, deferred: Bool = true) -> Window {
+        Window(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: deferred)
+    }
+
     private static let inputWindow: Window = {
-        let window = Window(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let window = UITestBootstrap.window()
         window.isReleasedWhenClosed = false
         return window
     }()

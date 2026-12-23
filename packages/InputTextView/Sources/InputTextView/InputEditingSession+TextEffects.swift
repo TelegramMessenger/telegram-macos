@@ -1,5 +1,5 @@
 import Colors; import LoomAppKit; import LoomUI; import TelegramTheme
-import Cocoa
+import Foundation
 
 public struct EditorLineTextRect: Equatable {
     public let characterRange: NSRange
@@ -23,8 +23,7 @@ extension InputEditingSession {
     public func motion(_ carrier: String, of ghost: LoomTextGhost) -> LoomKeyframePlayer.Target { ghost.motion(carrier, in: view.editorMount.view) }
 
     public var isEditorDark: Bool {
-        guard #available(macOS 10.14, *) else { return inputView.effectiveAppearance.name == .vibrantDark }
-        return inputView.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        PlatformTextEffects.isDark(inputView.effectiveAppearance)
     }
 
     public var editorTextColor: PlatformColor? { inputView.textColor.map { PlatformColor($0) } }
@@ -76,11 +75,11 @@ extension InputEditingSession {
         return lines
     }
 
-    public func characterIndex(at point: NSPoint) -> Int? {
+    public func characterIndex(at point: CGPoint) -> Int? {
         guard let layout = inputView.layoutManager, let container = inputView.textContainer else { return nil }
         let origin = inputView.textContainerOrigin
         var fraction: CGFloat = 0
-        return layout.characterIndex(for: NSMakePoint(point.x - origin.x, point.y - origin.y), in: container, fractionOfDistanceBetweenInsertionPoints: &fraction)
+        return layout.characterIndex(for: CGPoint(x: point.x - origin.x, y: point.y - origin.y), in: container, fractionOfDistanceBetweenInsertionPoints: &fraction)
     }
 
     public func ghost(of range: NSRange? = nil, in rect: NSRect, tint: PlatformColor? = nil, blurs: Bool = false, name: String? = nil) -> LoomTextGhost? {
@@ -94,26 +93,28 @@ extension InputEditingSession {
     }
 
     public func textColor(at index: Int) -> PlatformColor {
-        (textStorage?.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor).map { PlatformColor($0) } ?? editorTextColor ?? .text
+        textStorage.flatMap { PlatformTextAttributes.foreground(in: $0, at: index) } ?? editorTextColor ?? .text
     }
 
     public func textFont(at index: Int) -> PlatformFont {
-        textStorage?.attribute(.font, at: index, effectiveRange: nil) as? NSFont ?? inputView.font ?? .normal(.text)
+        textStorage.flatMap { PlatformTextEffects.font(in: $0, at: index) } ?? inputView.font ?? .normal(.text)
     }
 
     public func setEffectColor(_ color: PlatformColor, forCharacterRange range: NSRange) {
-        inputView.layoutManager?.addTemporaryAttribute(.foregroundColor, value: color.nsColor, forCharacterRange: range)
+        guard let layoutManager = inputView.layoutManager else { return }
+        PlatformTextEffects.setTemporaryForegroundColor(color, on: layoutManager, for: range)
     }
 
     public func clearEffectColor(forCharacterRange range: NSRange) {
-        inputView.layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+        guard let layoutManager = inputView.layoutManager else { return }
+        PlatformTextEffects.clearTemporaryForegroundColor(on: layoutManager, for: range)
     }
 
-    public func editorPoint(fromWindow point: NSPoint) -> NSPoint {
+    public func editorPoint(fromWindow point: CGPoint) -> CGPoint {
         view.editorMount.view.convert(point, from: nil)
     }
 
     public func observeTextChanges(_ block: @escaping () -> Void) -> NSObjectProtocol {
-        NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: inputView, queue: .main) { _ in block() }
+        NotificationCenter.default.addObserver(forName: PlatformTextEffects.textDidChangeNotification, object: inputView, queue: .main) { _ in block() }
     }
 }

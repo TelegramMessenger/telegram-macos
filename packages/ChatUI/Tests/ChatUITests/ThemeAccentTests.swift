@@ -1,5 +1,5 @@
 import XCTest
-import AppKit
+import Foundation
 import ColorPalette
 import ThemeSettings
 import TelegramTheme
@@ -49,7 +49,7 @@ final class ThemeAccentTests: XCTestCase {
             XCTAssertEqual(withExplicit.installDefaultAccent().palette.bubbleBackground_outgoing, explicit)
             let presentation = updateTheme(with: withExplicit)
             XCTAssertEqual(presentation.colors.bubbleBackground_outgoing, explicit)
-            XCTAssertEqual(presentation.withUpdatedBackgroundSize(NSSize(width: 80, height: 55)).colors.bubbleBackground_outgoing, explicit)
+            XCTAssertEqual(presentation.withUpdatedBackgroundSize(CGSize(width: 80, height: 55)).colors.bubbleBackground_outgoing, explicit)
         }
     }
 
@@ -75,7 +75,7 @@ final class ThemeAccentTests: XCTestCase {
             }
         }
 
-        let size = NSSize(width: 100, height: 200)
+        let size = CGSize(width: 100, height: 200)
         let red = nightAccentPalette.withAccentColor(PaletteAccentColor(PlatformColor(0xff0000)))
         let green = nightAccentPalette.withAccentColor(PaletteAccentColor(PlatformColor(0x00ff00)))
         cacheBackground(.none, palette: red, size: size, background: .color(color: red.listBackground.cgColor))
@@ -86,8 +86,8 @@ final class ThemeAccentTests: XCTestCase {
 
         cacheBackground(.none, palette: nightAccentPalette, size: size, background: .color(color: PlatformColor(0xff0000).cgColor), scaleFactor: 1)
         XCTAssertNil(cachedBackground(.none, palette: nightAccentPalette, size: size, scaleFactor: 2))
-        XCTAssertNil(cachedBackground(.none, palette: nightAccentPalette, size: NSSize(width: 80, height: 55), scaleFactor: 1))
-        XCTAssertEqual(cachedBackground(.none, palette: nightAccentPalette, size: NSSize(width: 50, height: 100), scaleFactor: 2), .color(color: PlatformColor(0xff0000).cgColor))
+        XCTAssertNil(cachedBackground(.none, palette: nightAccentPalette, size: CGSize(width: 80, height: 55), scaleFactor: 1))
+        XCTAssertEqual(cachedBackground(.none, palette: nightAccentPalette, size: CGSize(width: 50, height: 100), scaleFactor: 2), .color(color: PlatformColor(0xff0000).cgColor))
 
         let global = updateTheme(with: settings(nightAccentPalette).withUpdatedAccentColor(PaletteAccentColor(PlatformColor(0xff0000))))
         let chat = global.withUpdatedWallpaper(ThemeWallpaper(wallpaper: .color(0x5588aa), associated: nil))

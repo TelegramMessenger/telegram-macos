@@ -139,7 +139,7 @@ final class StoryCreationCamera: NSObject {
             }
             self.videoRecorder.install(in: self.session, allowsAudio: self.allowsAudio)
             self.session.commitConfiguration()
-            let ready = self.videoInput != nil && self.videoRecorder.videoOutput.connection(with: .video) != nil
+            let ready = self.videoInput != nil && self.videoRecorder.hasVideoConnection
             if ready {
                 self.runtimeObserver = NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: self.session, queue: nil) { [weak self] _ in
                     self?.queue.async { [weak self] in

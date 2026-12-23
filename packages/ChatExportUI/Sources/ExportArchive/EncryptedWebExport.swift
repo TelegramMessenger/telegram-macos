@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 public enum EncryptedWebExport {
     public static let viewerFileName = "Telegram Export.html"
@@ -72,6 +77,17 @@ public enum EncryptedWebExport {
     }
 
     public static func availableCapacity(_ url: URL) -> Int64? {
+        #if os(Linux)
+        var info = statvfs()
+        guard statvfs(url.path, &info) == 0 else {
+            return nil
+        }
+        let (bytes, overflow) = UInt64(info.f_bavail).multipliedReportingOverflow(by: UInt64(info.f_frsize))
+        guard !overflow else {
+            return Int64.max
+        }
+        return bytes > UInt64(Int64.max) ? Int64.max : Int64(bytes)
+        #else
         let fresh = URL(fileURLWithPath: url.path, isDirectory: true)
         if let values = try? fresh.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]), let value = values.volumeAvailableCapacityForImportantUsage, value > 0 {
             return value
@@ -80,6 +96,7 @@ public enum EncryptedWebExport {
             return Int64(value)
         }
         return nil
+        #endif
     }
 
     static func chunkCount(size: UInt64, chunkSize: Int) -> Int {
@@ -170,7 +187,7 @@ public enum EncryptedWebExport {
                 guard errno == ENOENT else {
                     return false
                 }
-                let modified = Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec))
+                let modified = Date(timeIntervalSince1970: TimeInterval(statModificationSeconds(info)))
                 guard now.timeIntervalSince(modified) > unlockedPartialGracePeriod else {
                     return false
                 }
@@ -201,10 +218,14 @@ public enum EncryptedWebExport {
     }
 
     static func exclusiveRename(_ source: String, _ destination: String) -> Int32 {
+        #if os(Linux)
+        return ENOTSUP
+        #else
         if renamex_np(source, destination, UInt32(RENAME_EXCL)) == 0 {
             return 0
         }
         return errno
+        #endif
     }
 
     static func publish(_ partial: URL, in directory: URL, base: String, rename exclusive: (String, String) -> Int32 = exclusiveRename) throws -> URL {
@@ -534,7 +555,7 @@ final class EncryptedWebExportWriter {
         }
         var pending = content
         while !pending.isEmpty {
-            let result = Darwin.write(descriptor, pending, pending.count)
+            let result = write(descriptor, pending, pending.count)
             if result < 0 {
                 if errno == EINTR {
                     continue

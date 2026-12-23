@@ -289,7 +289,7 @@ on scrollToGridTop() {
 }
 
 func searchRoute(current) = searchRules.stickerSearchRequest(current, category == nil ? "" : category.premium ? "premium" : "category",
-    count(current), text.glyphCount(current) == 1 && text.withoutEmoji(current) == "")
+    count(current), (text.glyphCount(current) ?? count(current)) == 1 && text.withoutEmoji(current) == "")
 func searchCategory(route) = route.lane == "category" ? category.id : ""
 func searchOptions(route) = ["premium": route.premium, "packs": route.packs, "completeMatch": route.completeMatch, "stickerQuery": route.stickerQuery]
 

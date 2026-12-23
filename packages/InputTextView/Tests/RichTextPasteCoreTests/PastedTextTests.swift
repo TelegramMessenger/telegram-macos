@@ -20,6 +20,7 @@ final class PastedTextTests: XCTestCase {
             ("", "https://example.com"),
             ("https://example.com", ""),
             ("example.com", "https://example.com/%"),
+            ("https://example.org/cafe\u{301}", "https://example.org/caf%C3%A9"),
         ] {
             XCTAssertFalse(PastedText.isSelfReferential(label: label, url: url), "\(label) \(url)")
         }
@@ -51,6 +52,17 @@ final class PastedTextTests: XCTestCase {
         XCTAssertEqual(named.styles, [.url(0 ..< 8, "https://telegram.org"), .url(8 ..< 9, "tg://settings")])
         let apart = PastedText(runs: [.init(text: "a", link: "https://telegram.org"), .init(text: " "), .init(text: "b", link: "https://telegram.org")])
         XCTAssertEqual(apart.styles, [.url(0 ..< 1, "https://telegram.org"), .url(2 ..< 3, "https://telegram.org")])
+    }
+
+    func testCanonicallyEquivalentPathsKeepTheirOriginalLinkTargets() {
+        let first = "https://example.org/café", second = "https://example.org/cafe\u{301}"
+        let distinct = PastedText(runs: [.init(text: "😀", link: first), .init(text: "b", link: second)])
+        XCTAssertEqual(distinct.styles, [.url(0 ..< 2, first), .url(2 ..< 3, second)])
+        let targets = distinct.styles.compactMap { style -> [UInt8]? in
+            guard case let .url(_, url) = style else { return nil }
+            return Array(url.utf8)
+        }
+        XCTAssertEqual(targets, [Array(first.utf8), Array(second.utf8)])
     }
 
     func testZeroLineStylesAreNotFormatting() {

@@ -63,7 +63,7 @@ public struct PastedText: Equatable {
                 attachments.append(attachment)
             }
             if let url = run.link {
-                if let last = links.last, last.url == url, last.range.upperBound == range.lowerBound {
+                if let last = links.last, last.url.utf8.elementsEqual(url.utf8), last.range.upperBound == range.lowerBound {
                     links[links.count - 1].range = last.range.lowerBound ..< range.upperBound
                 } else {
                     links.append((range, url))
@@ -96,14 +96,10 @@ public struct PastedText: Equatable {
         guard !label.isEmpty, !url.isEmpty else { return false }
         let prefix = "mailto:"
         let target = url.lowercased().hasPrefix(prefix) ? String(url.dropFirst(prefix.count)) : url
-        var forms: Set<String> = [label, label + "/"]
-        if !label.contains("://") {
-            for scheme in ["http://", "https://"] {
-                forms.insert(scheme + label)
-                forms.insert(scheme + label + "/")
-            }
-        }
-        return forms.contains(target) || target.removingPercentEncoding.map(forms.contains) == true
+        let prefixes = label.contains("://") ? [""] : ["", "http://", "https://"]
+        let forms = prefixes.flatMap { [$0 + label, $0 + label + "/"] }
+        func matches(_ value: String) -> Bool { forms.contains { $0.utf8.elementsEqual(value.utf8) } }
+        return matches(target) || target.removingPercentEncoding.map(matches) == true
     }
 
     private static func isNewline(_ unit: UInt16) -> Bool {

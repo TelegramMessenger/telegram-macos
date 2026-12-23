@@ -13,6 +13,7 @@ public protocol PlatformServicing: AnyObject {
     var mapSnapshots: PlatformMapSnapshots { get }
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
+    func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
     var capturePermissions: PlatformCapturePermissions { get }
@@ -21,6 +22,7 @@ public protocol PlatformServicing: AnyObject {
     var application: PlatformApplication { get }
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
+    func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder?
     var fonts: PlatformFonts { get }
     var formulaFonts: PlatformFormulaFonts { get }
     var compositor: PlatformCompositor { get }
@@ -29,6 +31,7 @@ public protocol PlatformServicing: AnyObject {
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
     func webHost(_ embed: PlatformWebEmbed) -> PlatformHost?
     func distanceString(meters: Double) -> String
+    func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data?
     var geocoder: PlatformGeocoder { get }
     var biometricsAvailable: Bool { get }
     var passkeys: PlatformPasskeys { get }
@@ -42,12 +45,14 @@ public protocol PlatformServicing: AnyObject {
 }
 
 public extension PlatformServicing {
+    func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
     func webHost(_ embed: PlatformWebEmbed) -> PlatformHost? { nil }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
+    func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }
     var network: PlatformNetwork { UnknownNetwork() }
@@ -62,6 +67,7 @@ public extension PlatformServicing {
         return meters < 995 ? String(format: "%.0f m", meters) : String(format: meters < 9950 ? "%.1f km" : "%.0f km", meters / 1000)
         #endif
     }
+    func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
 }
 
 public protocol PlatformServicesProvider: AnyObject {

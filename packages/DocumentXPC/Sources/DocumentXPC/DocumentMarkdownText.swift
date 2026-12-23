@@ -86,22 +86,21 @@ public struct DocumentMarkdownText: Codable {
             index == 0 || index == units.count || !(0xdc00 ... 0xdfff).contains(units[index]) || !(0xd800 ... 0xdbff).contains(units[index - 1])
         }
         var end = 0
-        var nodes: [Int: Component] = [:]
-        var parents: [Int: Int] = [:]
+        var nodes: [Int: (component: Component, parent: Int)] = [:]
         var totalStrings = 0
         for run in runs {
             guard run.location == end, run.length > 0, run.length <= units.count - end, boundary(end), boundary(end + run.length), run.components.count <= 128, run.inline <= 0x1ff else { return false }
             var parent = 0
-            var visited = Set<Int>()
             for component in run.components.reversed() {
-                guard component.nativeKind != nil, visited.insert(component.identity).inserted else { return false }
-                if let previous = nodes[component.identity], previous != component { return false }
-                if let previous = parents[component.identity], previous != parent { return false }
-                nodes[component.identity] = component
-                parents[component.identity] = parent
+                guard component.nativeKind != nil else { return false }
+                if let node = nodes[component.identity] {
+                    guard node.parent == parent, node.component == component else { return false }
+                } else {
+                    guard nodes.count < 10_000 else { return false }
+                    nodes[component.identity] = (component, parent)
+                }
                 parent = component.identity
             }
-            guard nodes.count <= 10_000 else { return false }
             for value in [run.link, run.image, run.alternate] {
                 let count = value?.utf8.count ?? 0
                 guard count <= 2_097_152, count <= 16_777_216 - totalStrings else { return false }

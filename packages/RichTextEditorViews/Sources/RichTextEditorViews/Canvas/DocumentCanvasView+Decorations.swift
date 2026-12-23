@@ -68,10 +68,11 @@ private enum DocumentPlaceholderPresentation {
         return runtime
     }
 
-    static func plan(for boxes: ArraySlice<CanvasBlock>, anchor: Int, head: Int, styleSheet: StyleSheet) -> [DocumentCanvasSession.PlaceholderDraw] {
+    static func plan(for boxes: ArraySlice<CanvasBlock>, anchor: Int, head: Int, styleSheet: StyleSheet,
+                     forAccessibility: Bool) -> [DocumentCanvasSession.PlaceholderDraw] {
         guard let runtime else { return [] }
         let facts = boxes.compactMap(Self.facts)
-        guard runtime.handle("plan", [.list(facts), .int(anchor), .int(head)]),
+        guard runtime.handle("plan", [.list(facts), .int(anchor), .int(head), .bool(forAccessibility)]),
               let output = runtime.value(of: "draws")?.asList else { return [] }
         return output.compactMap { draw in
             guard case let .record(fields) = draw,
@@ -89,6 +90,7 @@ private enum DocumentPlaceholderPresentation {
             return .record([
                 "kind": .string("paragraph"), "style": .string(paragraph.style.rawValue), "length": .int(paragraph.layout.length),
                 "list": paragraph.listMembership.map { .string($0.marker.rawValue) } ?? .null,
+                "alignment": .string(paragraph.paragraphAttributes.alignment.rawValue),
                 "firstLineIndent": .double(paragraph.paragraphAttributes.firstLineIndent), "start": .int(paragraph.textStart),
                 "x": .double(frame.minX), "y": .double(frame.minY), "insetY": .double(paragraph.topInset)
             ])
@@ -112,8 +114,9 @@ extension DocumentCanvasSession {
         return placeholderDraws(visible: range)
     }
 
-    private func placeholderDraws(visible range: Range<Int>) -> [PlaceholderDraw] {
-        DocumentPlaceholderPresentation.plan(for: boxes[range], anchor: anchor, head: head, styleSheet: mapper.styleSheet)
+    func placeholderDraws(visible range: Range<Int>, forAccessibility: Bool = false) -> [PlaceholderDraw] {
+        DocumentPlaceholderPresentation.plan(for: boxes[range], anchor: anchor, head: head, styleSheet: mapper.styleSheet,
+                                             forAccessibility: forAccessibility)
     }
 
     func placeholderPaint(in viewport: CGRect) -> [LoomContextPaint] {

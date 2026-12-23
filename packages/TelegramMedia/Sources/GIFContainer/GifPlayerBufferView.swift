@@ -4,13 +4,12 @@ import Foundation
 import TelegramCore
 import LoomUI
 
-import ObjcUtils
 import TelegramTheme
 import TelegramContext
-import CoreMedia
+import GIFTiming
 
 public final class GifPlayerBuffer {
-    public var timebase: CMTimebase!
+    private let playbackClock = GIFPlaybackClock()
 
     let thumbnailLayer = LoomImageLoad()
     private var videoLayer: (SoftwareVideoLayerFrameManager, SampleBufferLayer)?
@@ -33,9 +32,6 @@ public final class GifPlayerBuffer {
             if changed { self?.viewDidMoveToWindow() }
         }
         slot.onResize = { [weak self] _ in self?.layout() }
-        let timebase = createTimebase()!.takeRetainedValue()
-        CMTimebaseSetRate(timebase, rate: 0.0)
-        self.timebase = timebase
     }
 
     public var image: CGImage? {
@@ -166,13 +162,13 @@ public final class GifPlayerBuffer {
                         self?.displayLinkEvent()
                     })
                     self.displayLink = displayLink
-                    CMTimebaseSetRate(self.timebase, rate: 1.0)
+                    self.playbackClock.resume()
                 } else {
                     if let displayLink = self.displayLink {
                         self.displayLink = nil
                         displayLink.isPaused = true
                         displayLink.invalidate()
-                        CMTimebaseSetRate(self.timebase, rate: 0.0)
+                        self.playbackClock.pause()
                     }
                     self.scheduleIdleRelease()
                 }
@@ -182,7 +178,7 @@ public final class GifPlayerBuffer {
     
     
     private func displayLinkEvent() {
-        let timestamp = CMTimebaseGetTime(self.timebase).seconds
+        let timestamp = self.playbackClock.seconds
         self.videoLayer?.0.tick(timestamp: timestamp)
     }
     

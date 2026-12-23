@@ -1,6 +1,5 @@
 import XCTest
-import Cocoa
-import LoomAppKit; import Colors
+import Foundation
 @testable import InputDataUI
 import LoomCore
 import LoomUI

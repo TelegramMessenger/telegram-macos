@@ -1,6 +1,5 @@
 import AppKit; import PlatformServices
 import ChatHistoryModel
-import CoreText
 import InputDataUI
 @_spi(LoomTools) import LoomUI
 import Postbox

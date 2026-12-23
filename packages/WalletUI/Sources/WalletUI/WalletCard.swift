@@ -1,6 +1,5 @@
 import Foundation
 import TelegramTheme
-import ImageIO
 import InputDataUI
 import Localization
 import LoomAppKit
@@ -20,7 +19,7 @@ import WalletContext
 enum WalletCardAssets {
     private static let patternPrefix = "walletCardPattern:"
     private static let patternLimit = 4
-    private static var patterns: [(name: String, image: CGImage)] = []
+    private static var patterns: [(name: String, image: LoomPixelImage)] = []
     private static var patternCount = 0
 
     static let shadersRegistered: Bool = {
@@ -30,13 +29,11 @@ enum WalletCardAssets {
         return true
     }()
 
-    private static let images: [String: CGImage] = {
-        var images: [String: CGImage] = [:]
+    private static let images: [String: LoomPixelImage] = {
+        var images: [String: LoomPixelImage] = [:]
         for name in ["WalletCardBrush", "WalletCardGlyph"] {
-            if let url = Bundle.module.url(forResource: name, withExtension: "png"),
-               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
-                images[name] = image
+            if let url = Bundle.module.url(forResource: name, withExtension: "png"), let data = try? Data(contentsOf: url) {
+                images[name] = LoomImage(data: data)?.cgImage
             }
         }
         for name in ["Wallet_CardGram", "Wallet_CardInfo"] {
@@ -45,12 +42,12 @@ enum WalletCardAssets {
         return images
     }()
 
-    static func image(_ name: String) -> CGImage? {
+    static func image(_ name: String) -> LoomPixelImage? {
         if name.hasPrefix(patternPrefix) { return patterns.first(where: { $0.name == name })?.image }
         return images[name]
     }
 
-    static func patternName(_ image: CGImage) -> String {
+    static func patternName(_ image: LoomPixelImage) -> String {
         if let known = patterns.first(where: { $0.image === image }) { return known.name }
         patternCount += 1
         let name = patternPrefix + String(patternCount)
@@ -68,15 +65,15 @@ enum WalletCardAssets {
 @available(macOS 10.15, *)
 private final class WalletCardStickerImages: LoomImageSource {
     static let prefix = "walletCardStickerArt:"
-    private var frames: [String: CGImage] = [:]
-    private var listeners: [String: [Int: (inset: Double, update: (CGImage?, Bool) -> Void)]] = [:]
+    private var frames: [String: LoomPixelImage] = [:]
+    private var listeners: [String: [Int: (inset: Double, update: (LoomPixelImage?, Bool) -> Void)]] = [:]
     private var nextListener = 0
 
     func handles(_ name: String) -> Bool {
         name.hasPrefix(Self.prefix)
     }
 
-    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2, let inset = Double(parts[0]) else {
             update(nil, true)
@@ -96,11 +93,11 @@ private final class WalletCardStickerImages: LoomImageSource {
         nil
     }
 
-    private func image(_ id: String, inset: Double) -> CGImage? {
+    private func image(_ id: String, inset: Double) -> LoomPixelImage? {
         frames[id] ?? WalletCollectibleArtworks.shared.art(id, inset: inset)
     }
 
-    func show(_ frame: CGImage?, for id: String) {
+    func show(_ frame: LoomPixelImage?, for id: String) {
         frames[id] = frame
         for listener in listeners[id]?.values ?? [:].values {
             listener.update(image(id, inset: listener.inset), false)
@@ -115,7 +112,7 @@ private final class WalletCardStickerPlayer: WalletCollectibleModelHost {
     private let images: WalletCardStickerImages
     private let inset: Double
     private var outlining = false
-    private var pending: CGImage?
+    private var pending: LoomPixelImage?
 
     init(id: String, inset: Double, file: TelegramMediaFile, account: Account, images: WalletCardStickerImages, finished: @escaping () -> Void) {
         (self.id, self.images, self.inset) = (id, images, inset)
@@ -129,7 +126,7 @@ private final class WalletCardStickerPlayer: WalletCollectibleModelHost {
         DispatchQueue.main.async { [images, id] in images.show(nil, for: id) }
     }
 
-    override func shown(_ frame: CGImage) {
+    override func shown(_ frame: LoomPixelImage) {
         guard !outlining else {
             pending = frame
             return
@@ -212,7 +209,7 @@ final class WalletCardSession {
     private var canStyle: (String) -> Bool = { _ in false }
     private var hint: Value = .null
     private var colours = false
-    private var pattern: (WalletContext.CardSticker) -> CGImage? = { WalletCollectibleArtworks.shared.current($0.gift.address).pattern }
+    private var pattern: (WalletContext.CardSticker) -> LoomPixelImage? = { WalletCollectibleArtworks.shared.current($0.gift.address).pattern }
     private var isInteracting = false
 
     var receive: (() -> Void)?
@@ -336,7 +333,7 @@ final class WalletCardSession {
         send(handler, arguments)
     }
 
-    func update(stickers: [WalletContext.CardSticker], stage: Value = .record([:]), settling: String? = nil, animated: Bool? = nil, canStyle: ((String) -> Bool)? = nil, pattern: ((WalletContext.CardSticker) -> CGImage?)? = nil) {
+    func update(stickers: [WalletContext.CardSticker], stage: Value = .record([:]), settling: String? = nil, animated: Bool? = nil, canStyle: ((String) -> Bool)? = nil, pattern: ((WalletContext.CardSticker) -> LoomPixelImage?)? = nil) {
         self.stickers = stickers
         self.stage = stage
         if let canStyle { self.canStyle = canStyle }

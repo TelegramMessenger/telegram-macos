@@ -13,3 +13,8 @@ test "User presence reads like the legacy last-seen text" {
     expect(userPresence(["status": "lastMonth"], (1805106600 - dateParts(1805106600).tzOffset), 0) == "last seen within a month")
     expect(userPresence(["status": "none"], (1805106600 - dateParts(1805106600).tzOffset), 0) == "last seen a long time ago")
 }
+
+test "a date without its year has no gap where the year was" {
+    expect(dateWithoutYear(1768478400) == "Jan " + str(dateParts(1768478400).day) + " at " + shortTime(dateParts(1768478400).hour, dateParts(1768478400).minute))
+    expect(dateWithoutYear(1797249600) == "Dec " + str(dateParts(1797249600).day) + " at " + shortTime(dateParts(1797249600).hour, dateParts(1797249600).minute))
+}

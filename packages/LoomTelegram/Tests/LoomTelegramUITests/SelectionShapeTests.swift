@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -6,7 +5,7 @@ import XCTest
 @testable import LoomTools
 import LoomTelegram
 
-final class SelectionShapeTests: XCTestCase {
+final class SelectionShapeTests: WindowTestCase {
     func elements(_ path: CGPath) -> (moves: Int, arcs: Int, lines: Int) {
         var moves = 0, arcs = 0, lines = 0
         path.applyWithBlock { e in
@@ -98,9 +97,8 @@ final class SelectionShapeTests: XCTestCase {
         }
         """
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = view
+        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        mountWindow(view, titled: true)
         view.updateNow()
         var footer: Element?
         view.runtime.root.forEachDescendant { if footer == nil, $0.kind == .text, $0.style.text.hasPrefix("First") { footer = $0 } }
@@ -113,6 +111,5 @@ final class SelectionShapeTests: XCTestCase {
             for sub in layer.sublayers ?? [] { XCTAssertTrue(sub.action(forKey: key) is NSNull || sub.action(forKey: key) == nil, key) }
         }
         XCTAssertTrue(LoomPathMask().action(forKey: "path") is NSNull)
-        _ = window
     }
 }

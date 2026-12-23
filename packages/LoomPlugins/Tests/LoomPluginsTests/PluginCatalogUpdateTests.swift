@@ -1,5 +1,5 @@
 import AppKit
-import CryptoKit
+import ContentDigest
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
@@ -24,14 +24,14 @@ final class PluginCatalogUpdateTests: PluginUpdateTestCase {
                                    digest: LoomPluginPackage.hash(files))
     }
 
-    private func signedIndex(_ entries: [LoomPluginRepository.Entry], key: Curve25519.Signing.PrivateKey) throws -> Data {
+    private func signedIndex(_ entries: [LoomPluginRepository.Entry], key: Ed25519.SigningKey) throws -> Data {
         try LoomPluginRepository.signedIndex(entries) { input in
-            LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID, signature: try key.signature(for: input))
+            LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID, signature: key.signature(for: input))
         }
     }
 
     private func installed(grants: [String] = ["store"], updates: [String: String]? = nil,
-                           key: Curve25519.Signing.PrivateKey = Curve25519.Signing.PrivateKey()) throws -> Setup {
+                           key: Ed25519.SigningKey = Ed25519.SigningKey()) throws -> Setup {
         try installedUpdate({ try files(version: "1.0.0", grants: grants, updates: updates) }, grants: grants, key: key)
     }
 
@@ -50,8 +50,8 @@ final class PluginCatalogUpdateTests: PluginUpdateTestCase {
                           fetch: network.fetch, after: { _, _ in {} }, feedOverride: nil)
     }
 
-    private func publish(_ version: String, grants: [String] = ["store"], engine: String = "1.0.0", key: Curve25519.Signing.PrivateKey,
-                         indexKey: Curve25519.Signing.PrivateKey? = nil, on network: FakeNetwork) throws {
+    private func publish(_ version: String, grants: [String] = ["store"], engine: String = "1.0.0", key: Ed25519.SigningKey,
+                         indexKey: Ed25519.SigningKey? = nil, on network: FakeNetwork) throws {
         let contents = try files(version: version, grants: grants, engine: engine)
         network.responses[indexURL] = try signedIndex([catalogEntry(version, contents)], key: indexKey ?? key)
         network.responses[packageURL(version)] = try archive(contents, key: key)
@@ -111,11 +111,11 @@ final class PluginCatalogUpdateTests: PluginUpdateTestCase {
         XCTAssertEqual(network.requested, [indexURL])
         XCTAssertEqual(setup.registry.record(id)?.manifest.version.description, "1.0.0")
 
-        try publish("1.0.1", key: Curve25519.Signing.PrivateKey(), indexKey: setup.key, on: network)
+        try publish("1.0.1", key: Ed25519.SigningKey(), indexKey: setup.key, on: network)
         guard case .failed? = check(updates)[id] else { return XCTFail("a catalog package signed by another key must not install") }
         XCTAssertEqual(setup.registry.record(id)?.manifest.version.description, "1.0.0")
 
-        try publish("1.0.1", key: setup.key, indexKey: Curve25519.Signing.PrivateKey(), on: network)
+        try publish("1.0.1", key: setup.key, indexKey: Ed25519.SigningKey(), on: network)
         guard case .failed? = check(updates)[id] else { return XCTFail("an index signed by another key must be refused") }
         XCTAssertEqual(setup.registry.record(id)?.manifest.version.description, "1.0.0")
 

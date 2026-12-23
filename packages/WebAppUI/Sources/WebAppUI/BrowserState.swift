@@ -136,23 +136,18 @@ public final class BrowserStateContext {
     }
 
     public static func checkKey(_ event: PlatformInputEvent) -> PlatformInputEvent? {
-        guard event.modifiers.contains(.command) else { return event }
-        let keyCodes: [KeyboardKey] = [.Escape, .Zero, .One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine]
+        guard let shortcut = BrowserShortcut(event) else { return event }
         var invoked = false
         for value in accountHolder.with({ $0.values }) where value.browser?.window === event.hostWindow {
-            if isCloseTabKey(event) {
+            switch shortcut {
+            case .closeTab:
                 value.browser?.closeTab()
-                invoked = true
-            } else if keyCodes.contains(where: { $0.rawValue == event.keyPress }) {
+            case .forwardToWindow:
                 (event.hostWindow as? Window)?.sendEvent(event)
-                invoked = true
             }
+            invoked = true
         }
         return invoked ? nil : event
-    }
-
-    static func isCloseTabKey(_ event: PlatformInputEvent) -> Bool {
-        event.characters?.lowercased() == "w"
     }
 
     public private(set) var browser: WebappBrowserController? = nil

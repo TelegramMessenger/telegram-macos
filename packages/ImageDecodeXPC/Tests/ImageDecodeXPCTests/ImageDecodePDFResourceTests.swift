@@ -1,7 +1,6 @@
 import CoreGraphics
 import CoreText
 import Foundation
-import ImageIO
 import XCTest
 import zlib
 import ImageDecodeCore

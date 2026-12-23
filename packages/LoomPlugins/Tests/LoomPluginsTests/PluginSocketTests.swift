@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomAssetServer
 import LoomAssetWire
 import LoomCore
@@ -73,11 +73,8 @@ final class PluginSocketTests: XCTestCase {
     private func harness(grants: Set<String> = ["socket:chat.example.com"], manifestGrants: [String] = ["socket:chat.example.com"],
                          source: String = PluginSocketTests.source, transport: MockTransport? = MockTransport(),
                          retryDelay: TimeInterval = 0.05) throws -> Harness {
-        _ = NSApplication.shared
-        let package = try LoomPluginPackage(files: files(grants: manifestGrants, source: source))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-socket-"))
-        try registry.install(registry.prepare(package), consent: grants)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-socket-",
+                                            files: files(grants: manifestGrants, source: source), consent: grants)
         runtime.sockets.transport = transport
         runtime.sockets.parse = Self.parse
         runtime.sockets.retryDelay = { _ in retryDelay }
@@ -85,7 +82,7 @@ final class PluginSocketTests: XCTestCase {
         let session = try runtime.open(item, context: .settings)
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         addTeardownBlock { _ = runtime; session.cancel() }
-        return Harness(registry: registry, runtime: runtime, session: session, view: view, transport: transport ?? MockTransport())
+        return Harness(registry: runtime.registry, runtime: runtime, session: session, view: view, transport: transport ?? MockTransport())
     }
 
     func testURLPolicyAcceptsOnlyWSSToPublicHostsOnTheDefaultPort() {

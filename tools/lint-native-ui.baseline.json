@@ -1,5 +1,5 @@
 {
-  "total": 110,
+  "total": 108,
   "patterns": {
     "view-subclass": 0,
     "legacy-controller": 0,
@@ -8,12 +8,11 @@
     "ca-animation": 0,
     "layer-animation": 0,
     "menu-alert-popover": 0,
-    "appkit-import": 70,
+    "appkit-import": 68,
     "appkit-value": 0,
     "cg-drawing": 40
   },
   "files": {
-    "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": {"appkit-import": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingAssistant.swift": {"appkit-import": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingOverlayWindow.swift": {"appkit-import": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/DictatorController.swift": {"appkit-import": 1},
@@ -95,7 +94,6 @@
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/RichTextEditorView.swift": {"appkit-import": 1},
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/SyntaxHighlighting.swift": {"appkit-import": 1},
     "packages/StoriesUI/Sources/StoriesUI/StoryMorphTransition.swift": {"appkit-import": 1},
-    "packages/TelegramMedia/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift": {"appkit-import": 1},
     "packages/TelegramMedia/Sources/TelegramMediaUtils/MediaRenderHooks.swift": {"cg-drawing": 2},
     "packages/TelegramMedia/Sources/WallpaperMedia/WallpaperCache.swift": {"cg-drawing": 2},
     "packages/UniqueGiftRenderer/Sources/UniqueGiftRenderer/UniqueGiftBackgroundRenderer.swift": {"cg-drawing": 5}

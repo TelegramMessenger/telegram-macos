@@ -8,7 +8,10 @@ let package = Package(
     products: [
         .library(name: "BrowserFind", targets: ["BrowserFind"]),
     ],
+    dependencies: [.package(path: "../PlatformServices"), .package(path: "../Strings")],
     targets: [
+        .target(name: "WebAppUI", dependencies: ["PlatformServices", "Strings"], path: "Sources/WebAppUI/BrowserShortcuts"),
+        .testTarget(name: "BrowserShortcutTests", dependencies: ["WebAppUI", "PlatformServices"], path: "Tests/WebAppUITests/BrowserShortcuts"),
         .target(name: "BrowserFind", path: "BrowserFind"),
         .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
     ]

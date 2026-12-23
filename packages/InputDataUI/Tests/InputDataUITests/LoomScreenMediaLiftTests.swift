@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import InputDataUI
 import LoomCore
@@ -15,7 +15,7 @@ final class LoomScreenMediaLiftTests: XCTestCase {
         )
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let screen = try LoomScreenController(.binary(document.encoded()), environment: environment)
-        screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 400))
+        screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
         return try XCTUnwrap(screen.loomView)
     }
 

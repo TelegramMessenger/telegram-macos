@@ -4,8 +4,6 @@ import InputTextView
 import LoomCore
 import LoomUI
 import Foundation
-import CoreLocation
-import MapKit
 import PlatformServices
 import AppAnalytics
 import LoomAppKit
@@ -295,8 +293,7 @@ public struct StoriesHooks {
     public var makeStoryCanvas: (any AccountContextProtocol, CGImage, StoryCanvasSetup, @escaping (Value) -> Void) -> LoomScreenController? = { _, _, _, _ in nil }
     public var makeStoryCameraInset: ((CGImage, CGRect, CGSize) -> (any StoryCanvasEdits)?)?
     public var reverseGeocodeCityStreet: ((Double, Double) -> Signal<(city: String?, street: String?), NoError>)?
-    public var configureLocationPinMap: ((MKMapView, CLLocationCoordinate2D) -> Void)?
-    public var dequeueLocationPinView: ((MKMapView, MKAnnotation) -> MKAnnotationView?)?
+    public var makeStorySearchMap: ((PlatformCoordinate, TelegramPresentationTheme) -> (any LoomHostProvider)?)?
     public var fixUndefinedEmojies: (String, [MessageTextEntity]) -> (text: String, entities: [MessageTextEntity]) = { ($0, $1) }
     public var selectStoryPrivacyPeers: (Window, any AccountContextProtocol, String, TelegramPresentationTheme, Set<PeerId>) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }
     public var makeStoryEntertainment: (any AccountContextProtocol, CGSize, TelegramPresentationTheme, AnalyticsContext) -> (any StoryEntertainmentHost)? = { _, _, _, _ in nil }

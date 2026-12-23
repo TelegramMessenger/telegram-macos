@@ -19,7 +19,7 @@ public struct PlatformDownloadName {
         self.windows = windows
         var name = ""
         for scalar in raw.unicodeScalars {
-            name.unicodeScalars.append(scalar == "/" || scalar.value == 0 || (name.isEmpty && scalar == ".") ? "_" : scalar)
+            name.unicodeScalars.append(scalar == "/" || scalar.value == 0 || Self.isBidiControl(scalar) || (name.isEmpty && scalar == ".") ? "_" : scalar)
         }
         if windows {
             name = Self.windowsComponent(name) ?? "_"
@@ -32,7 +32,7 @@ public struct PlatformDownloadName {
         } else {
             stem = name
             let ext = fallbackExtension() ?? ""
-            guard !ext.unicodeScalars.contains(where: { Self.illegalFileNameScalars.contains($0) || $0.value < 32 }),
+            guard !ext.unicodeScalars.contains(where: { Self.illegalFileNameScalars.contains($0) || $0.value < 32 || Self.isBidiControl($0) }),
                   ext.last != ".", ext.last != " " else { return nil }
             suffix = ext.isEmpty ? "" : "." + ext
         }
@@ -74,9 +74,18 @@ public struct PlatformDownloadName {
         return nil
     }
 
+    public static func isBidiControl(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x061C, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069:
+            return true
+        default:
+            return false
+        }
+    }
+
     public static func windowsComponent(_ raw: String) -> String? {
         var cleaned = String(raw.map { character -> Character in
-            if character.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 || Self.illegalFileNameScalars.contains($0) }) {
+            if character.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 || Self.illegalFileNameScalars.contains($0) || Self.isBidiControl($0) }) {
                 return "_"
             }
             return character

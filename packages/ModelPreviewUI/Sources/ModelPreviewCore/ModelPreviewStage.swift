@@ -135,18 +135,31 @@ public final class ModelPreviewStage {
         return image
     }
 
-    public static func renderSnapshot(model: ModelPreviewModel, size: CGSize, scale: CGFloat, isDark: Bool, renderer: SCNRenderer) -> NSImage? {
-        guard size.width >= 1, size.height >= 1 else {
-            return nil
-        }
-        let orbit = ModelPreviewOrbit(radius: model.radius, aspect: Float(size.width / size.height))
-        let stage = ModelPreviewStage(model: model, orbit: orbit, isDark: isDark)
-        renderer.scene = stage.scene
-        renderer.pointOfView = stage.cameraNode
+}
+
+public final class ModelPreviewSnapshot {
+    public let image: AnyObject
+    public let size: CGSize
+    public let pixelsWide: Int, pixelsHigh: Int, byteCost: Int
+
+    public init(image: AnyObject, size: CGSize, pixelsWide: Int = 0, pixelsHigh: Int = 0, bytesPerRow: Int = 0) {
+        self.image = image; self.size = size; self.pixelsWide = pixelsWide; self.pixelsHigh = pixelsHigh
+        let pixelBytes = (bytesPerRow > 0 ? bytesPerRow : pixelsWide * 4) * pixelsHigh
+        let fallback = Int(ceil(size.width) * ceil(size.height)) * 4
+        self.byteCost = max(1, pixelBytes > 0 ? pixelBytes : fallback)
+    }
+}
+
+public final class ModelPreviewSnapshotRenderer {
+    private lazy var renderer: SCNRenderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    public init() {}
+    public func render(model: ModelPreviewModel, size: CGSize, scale: CGFloat, isDark: Bool) -> ModelPreviewSnapshot? {
+        guard size.width >= 1, size.height >= 1 else { return nil }
+        let stage = ModelPreviewStage(model: model, orbit: ModelPreviewOrbit(radius: model.radius, aspect: Float(size.width / size.height)), isDark: isDark)
+        renderer.scene = stage.scene; renderer.pointOfView = stage.cameraNode
         let image = renderer.snapshot(atTime: 0, with: CGSize(width: size.width * scale, height: size.height * scale), antialiasingMode: .multisampling4X)
-        renderer.scene = nil
-        renderer.pointOfView = nil
-        image.size = size
-        return image
+        renderer.scene = nil; renderer.pointOfView = nil
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return ModelPreviewSnapshot(image: cgImage, size: size, pixelsWide: cgImage.width, pixelsHigh: cgImage.height, bytesPerRow: cgImage.bytesPerRow)
     }
 }

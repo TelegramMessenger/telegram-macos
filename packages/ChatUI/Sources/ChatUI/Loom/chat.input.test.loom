@@ -934,8 +934,8 @@ test "Link and suggested post accessory text follow the preview and offer state"
     expect(linkAccessoryText(["pending": false, "website": nil, "displayUrl": "telegram.org", "text": "Body", "pageTitle": "Title"]) == ["title": "telegram.org", "text": "Body", "empty": false])
     expect(linkAccessoryText(["pending": false, "website": nil, "displayUrl": "telegram.org", "text": nil, "pageTitle": nil]) == ["title": "telegram.org", "text": "Link Preview", "empty": true])
     expect(suggestAccessoryText(["mode": "edit", "amount": "50 Stars", "currency": "ton", "date": nil]) == ["title": "Edit the Post Below", "text": "50 Stars 📅 Anytime", "glyph": "ton"])
-    expect(suggestAccessoryText(["mode": "new", "amount": "50 Stars", "currency": "stars", "date": 1797435130]).text == "50 Stars 📅 " + "Dec " + str(dateParts(1797435130).day) + ",  at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute))
-    expect(suggestAccessoryText(["mode": "suggest", "amount": nil, "currency": "stars", "date": 1797435130]) == ["title": "Suggest Changes", "text": "Free 📅 " + "Dec " + str(dateParts(1797435130).day) + ",  at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute), "glyph": "stars"])
+    expect(suggestAccessoryText(["mode": "new", "amount": "50 Stars", "currency": "stars", "date": 1797435130]).text == "50 Stars 📅 " + "Dec " + str(dateParts(1797435130).day) + " at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute))
+    expect(suggestAccessoryText(["mode": "suggest", "amount": nil, "currency": "stars", "date": 1797435130]) == ["title": "Suggest Changes", "text": "Free 📅 " + "Dec " + str(dateParts(1797435130).day) + " at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute), "glyph": "stars"])
     expect(suggestAccessoryText(["mode": "new", "amount": nil, "currency": "stars", "date": nil]) == ["title": "Suggest a Post Below", "text": "Click to offer a price for publishing", "glyph": nil])
 }
 

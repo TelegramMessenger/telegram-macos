@@ -1,5 +1,5 @@
+import Foundation
 import XCTest
-import QuartzCore
 import WidgetSandboxProtocol
 import WidgetSandboxNova
 @testable import WidgetSandbox
@@ -179,7 +179,7 @@ final class CallbackAdmissionTests: XCTestCase {
 
     func testBudgetRateOversizedQueriesAndNativeWatchdog() {
         Thread.sleep(forTimeInterval: 1.1)
-        let budget = RemoteCallbackBudget(), now = CACurrentMediaTime()
+        let budget = RemoteCallbackBudget(), now = ProcessInfo.processInfo.systemUptime
         for _ in 0 ..< RemoteCallbackBudget.maximumRate { XCTAssertTrue(budget.take(256, now: now).allowed); budget.give(256) }
         XCTAssertTrue(budget.take(256, now: now).firstFailure); XCTAssertFalse(budget.take(256, now: now + 2).allowed)
 

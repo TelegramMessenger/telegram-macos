@@ -183,46 +183,22 @@ public extension ChatTextInputAttribute {
 
     func isSameAttribute(_ rhs: ChatTextInputAttribute) -> Bool {
         switch self {
-        case .bold:
-            return self.weight == rhs.weight
-        case .strikethrough:
-            return self.weight == rhs.weight
-        case .spoiler:
-            return self.weight == rhs.weight
-        case .underline:
-            return self.weight == rhs.weight
-        case .italic:
+        case .bold, .strikethrough, .spoiler, .underline, .italic, .code, .analyticsExcluded:
             return self.weight == rhs.weight
         case let .pre(_, language):
-            if case let .pre(_, otherLanguage) = rhs {
-                return language == otherLanguage
-            }
-            return false
-        case .code:
-            return self.weight == rhs.weight
-        case .quote:
-            return false
+            guard case let .pre(_, otherLanguage) = rhs else { return false }
+            return language == otherLanguage
         case let .uid(_, id):
-            switch rhs {
-            case .uid(_, id):
-                return true
-            default:
-                return false
-            }
-        case let .url(_, string):
-            switch rhs {
-            case .url(_, string):
-                return true
-            default:
-                return false
-            }
-        case .animated:
-            return false
+            guard case let .uid(_, otherId) = rhs else { return false }
+            return id == otherId
+        case let .url(_, url):
+            guard case let .url(_, otherUrl) = rhs else { return false }
+            return url.utf8.elementsEqual(otherUrl.utf8)
         case let .date(_, date):
             guard case let .date(_, otherDate) = rhs else { return false }
             return date == otherDate
-        case .analyticsExcluded:
-            return self.weight == rhs.weight
+        case .quote, .animated:
+            return false
         }
     }
 

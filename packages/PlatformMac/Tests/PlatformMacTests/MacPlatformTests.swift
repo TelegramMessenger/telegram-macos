@@ -6,6 +6,30 @@ import PlatformLoom
 @testable import PlatformMac
 
 final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
+    func testPreviewFontKeepsTheFamilyAndBothTraits() throws {
+        let original = try XCTUnwrap(NSFont(name: "Helvetica", size: 18))
+        let bold = NSFontManager.shared.convert(original, toHaveTrait: .boldFontMask)
+        let font = MacPlatform().fonts.nativeFont(named: original.fontName, size: 18, bold: true, italic: true)
+        XCTAssertEqual(font as? NSFont, NSFontManager.shared.convert(bold, toHaveTrait: .italicFontMask))
+    }
+
+    func testPDFRejectsOverflowInsteadOfReturningPartialPages() throws {
+        let text = NSAttributedString(string: String(repeating: "Line\n", count: 60), attributes: [.font: NSFont.systemFont(ofSize: 12)])
+        let platform = MacPlatform()
+        let size = CGSize(width: 200, height: 160)
+        func pdf(pages: Int = 100, bytes: Int = 1 << 24) -> Data? {
+            platform.pdf(of: text, layout: PlatformPDFLayout(page: size, margin: 20, maximumPages: pages, maximumBytes: bytes))
+        }
+        let data = try XCTUnwrap(pdf())
+        let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
+        let document = try XCTUnwrap(CGPDFDocument(provider))
+        XCTAssertGreaterThan(document.numberOfPages, 1)
+        XCTAssertEqual(document.page(at: 1)?.getBoxRect(.mediaBox).size, size)
+        XCTAssertNotNil(pdf(pages: document.numberOfPages))
+        XCTAssertNil(pdf(pages: document.numberOfPages - 1))
+        XCTAssertNil(pdf(bytes: 100))
+    }
+
     var background = PlatformColor(NSColor.white), lightBackground = PlatformColor(NSColor.white), darkBackground = PlatformColor(NSColor.black)
     var appearance = PlatformAppearance.light, isDark = false, usesPlainMaterial = true
 

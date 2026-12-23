@@ -3,7 +3,6 @@ import PlatformServices
 import ChatCore
 import TelegramHelpers
 import TelegramMedia
-import CoreMedia
 import InputTextView
 import LocalAnimations
 import LoomCore
@@ -735,7 +734,7 @@ public final class ChatLoomDrawnAudioImages: LoomImageSource {
             }
             LoomImagePipeline.background {
                 let image = spec.glyph.data.flatMap { makeLottieImage(from: $0, key: spec.glyph.rawValue, size: size, scale: scale) }
-                deliver(image.map { LoomImage($0).precomposed(spec.color?.cgColor, scale: scale) }, true)
+                deliver(image.map { $0.precomposed(spec.color?.cgColor, scale: scale) }, true)
             }
             return nil
         }
@@ -956,8 +955,7 @@ final class ChatLoomRoundVideoLayer: LoomHostedArtwork {
     private let message: Message
     private let controlled: Bool
     private let statusDisposable = MetaDisposable()
-    private var playbackData: AVGifData?
-    private var playbackTimebase: CMTimebase?
+    private var playback: RoundVideoPlayback<AVGifData>?
     private var data: AVGifData? { didSet { updatePlayer() } }
 
     init(source: String?, context: any AccountContextProtocol, message: Message, file: TelegramMediaFile, size: CGSize, protected: Bool = false, resources: Signal<URL?, NoError>? = nil, mirror: GIFPlayerMirror? = nil, ticks: [Int64] = [], onIndex: @escaping (Int) -> Void = { _ in }) {
@@ -1033,16 +1031,14 @@ final class ChatLoomRoundVideoLayer: LoomHostedArtwork {
     private func updatePlayer(forceTimebaseReset: Bool = false) {
         guard !controlled else { return }
         let audio = APController.current(context)
-        let timebase: CMTimebase? = audio?.currentSong?.stableId == .message(message) ? audio?.timebase : nil
-        let accept = isPlayable && (timebase != nil || !TelegramUtilsHooks.shared.isLite(.video) || containsPointer(exposed: false))
-        let nextData = accept ? data : nil
-        player.set(data: nextData, timebase: timebase)
-        if nextData != nil, nextData == playbackData,
-           playbackTimebase !== timebase || (forceTimebaseReset && timebase != nil) {
+        let timebase = audio?.currentSong?.stableId == .message(message) ? audio?.timebase : nil
+        let next = RoundVideoPlayback(data: data, clock: timebase, playable: isPlayable,
+                                      autoplay: !TelegramUtilsHooks.shared.isLite(.video) || containsPointer(exposed: false))
+        player.set(data: next.data, timebase: timebase)
+        if next.needsReset(after: playback, forced: forceTimebaseReset) {
             player.reset(with: timebase)
         }
-        playbackData = nextData
-        playbackTimebase = timebase
+        playback = next
     }
 }
 

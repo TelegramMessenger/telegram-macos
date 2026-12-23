@@ -1,5 +1,5 @@
 import XCTest
-import CryptoKit
+import ContentDigest
 @testable import TelegramHelpers
 
 final class EmojiDataTests: XCTestCase {
@@ -221,10 +221,10 @@ final class EmojiDataTests: XCTestCase {
     }
 
     func testRemoteOrderingSignature() throws {
-        let key = Curve25519.Signing.PrivateKey()
-        let publicKey = key.publicKey.rawRepresentation
+        let key = Ed25519.SigningKey()
+        let publicKey = key.publicKey
         let data = payload(version: 2)
-        let signature = try key.signature(for: data)
+        let signature = key.signature(for: data)
         let ordering = try EmojiOrdering.remote(data: data, signature: signature, publicKey: publicKey, newerThan: 1)
         XCTAssertEqual(ordering.version, 2)
 
@@ -235,15 +235,15 @@ final class EmojiDataTests: XCTestCase {
     }
 
     func testRemoteOrderingRefusesRollback() throws {
-        let key = Curve25519.Signing.PrivateKey()
+        let key = Ed25519.SigningKey()
         let data = payload(version: 1)
-        XCTAssertThrowsError(try EmojiOrdering.remote(data: data, signature: try key.signature(for: data), publicKey: key.publicKey.rawRepresentation, newerThan: 1)) { XCTAssertEqual($0 as? EmojiOrderingError, .notNewer) }
+        XCTAssertThrowsError(try EmojiOrdering.remote(data: data, signature: key.signature(for: data), publicKey: key.publicKey, newerThan: 1)) { XCTAssertEqual($0 as? EmojiOrderingError, .notNewer) }
     }
 
     func testRemoteOrderingRejectsNonEmoji() throws {
-        let key = Curve25519.Signing.PrivateKey()
+        let key = Ed25519.SigningKey()
         func check(_ data: Data, _ expected: EmojiOrderingError) throws {
-            XCTAssertThrowsError(try EmojiOrdering.remote(data: data, signature: try key.signature(for: data), publicKey: key.publicKey.rawRepresentation, newerThan: 1)) { XCTAssertEqual($0 as? EmojiOrderingError, expected) }
+            XCTAssertThrowsError(try EmojiOrdering.remote(data: data, signature: key.signature(for: data), publicKey: key.publicKey, newerThan: 1)) { XCTAssertEqual($0 as? EmojiOrderingError, expected) }
         }
         var categories = EmojiOrdering.bundled.categories.map { $0.joined(separator: " ") }
         categories[0] = "😀 hello"
@@ -305,8 +305,8 @@ final class EmojiDataTests: XCTestCase {
     func testInstallRemoteOrderingUpdatesCachedOrderingAndInvalidatesPanelAtomically() throws {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("emoji-panel-install-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let key = Curve25519.Signing.PrivateKey()
-        let publicKey = key.publicKey.rawRepresentation
+        let key = Ed25519.SigningKey()
+        let publicKey = key.publicKey
         let store = EmojiPanelStore(directory: directory, osBuild: { "27A100" }, enumerate: { _ in
             EmojiFontInventory(sequences: ["😀": "😀", "😎": "😎"])
         })
@@ -318,7 +318,7 @@ final class EmojiDataTests: XCTestCase {
         customCategories[0] = "😎 😀"
         let version = EmojiOrdering.bundled.version + 1
         let data = payload(version: version, categories: customCategories)
-        let signature = try key.signature(for: data)
+        let signature = key.signature(for: data)
         let installed = try store.installRemoteOrdering(data: data, signature: signature, publicKey: publicKey)
         XCTAssertEqual(installed.version, version)
         XCTAssertEqual(store.installedVersion, version)

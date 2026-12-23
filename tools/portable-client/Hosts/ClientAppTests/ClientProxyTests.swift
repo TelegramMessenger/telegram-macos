@@ -88,6 +88,26 @@ final class ClientProxyTests: XCTestCase {
         XCTAssertTrue(settings.useForCalls)
     }
 
+    func testEditingAServerIntoAnotherKeepsTheFirstOccurrence() {
+        for servers in [[socks, office, relay], [relay, office, socks]] {
+            var saved = settings(servers, active: socks)
+            ClientProxyChange.save(relay, over: socks).apply(to: &saved)
+            XCTAssertEqual(saved.servers, [relay, office])
+            XCTAssertEqual(saved.effectiveActiveServer, relay)
+            ClientProxyChange.save(plain, over: relay).apply(to: &saved)
+            XCTAssertEqual(saved.servers, [plain, office])
+        }
+    }
+
+    func testEditingAnExistingDuplicateKeepsTheProxyDisabled() {
+        var saved = settings([relay, office, relay], active: relay)
+        ClientProxyChange.disable.apply(to: &saved)
+        ClientProxyChange.save(socks, over: relay).apply(to: &saved)
+        XCTAssertEqual(saved.servers, [socks, office])
+        XCTAssertEqual(saved.activeServer, socks)
+        XCTAssertFalse(saved.enabled)
+    }
+
     func testTheRelayAddressProvesTheSecretForItsHostAndPath() {
         func address(_ secret: Data, _ path: String) -> String? { WebProxyConfiguration(host: "proxy.example.com", path: path, secret: secret)?.bridgeAddress }
         XCTAssertEqual(address(Self.key, ""), "https://proxy.example.com/?bridge=MHLEY5PmW1GWqJkSrlmJpvJUiLhBH_QKy6yKg8a0JPk")

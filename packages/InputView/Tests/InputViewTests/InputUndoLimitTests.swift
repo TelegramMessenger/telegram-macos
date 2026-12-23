@@ -1,5 +1,5 @@
 import LoomCore; import XCTest
-import AppKit
+import Foundation
 import LoomUI
 @testable import InputView
 

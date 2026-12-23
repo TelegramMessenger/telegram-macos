@@ -30,7 +30,7 @@ component EditorTableHandle(width, height, active = false, column = false) {
     }.frame(width: width, height: height).pixelSnap(false)
 }
 component EditorSpoilerCover(x, y, width, height) {
-    Rect().frame(width: width, height: height).offset(x: x, y: y).background(color("editorSpoiler", 0.9)).cornerRadius(2)
+    Rect().frame(width: width, height: height).offset(x: x, y: y).background(color("editorSpoiler", setAlpha: 0.9)).cornerRadius(2)
 }
 component EditorBlockBackground(width, height, quote = false, dark = false) {
     ZStack(alignment: .topLeading) {

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import files
 from files import extended, read, write
-from generated import generated_sources
+from generated import generated_sources, source_stamp
 from package import check_paths
 
 HERE = Path(__file__).resolve().parent
@@ -69,6 +69,7 @@ APP = {
     "Account/AuthPhoneInputModel.swift": PACKAGES / "AuthUI/Sources/AuthUI/PhoneInputComponents/AuthPhoneInputModel.swift",
     "Account/PhoneNumberFormatting.swift": PACKAGES / "AuthUI/Sources/AuthUI/PhoneInputComponents/PhoneNumberFormatting.swift",
     "Account/UnauthorizedConfiguration.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/UnauthorizedConfiguration.swift",
+    "ComposerMarkdownScanner.swift": PACKAGES / "InputView/Sources/InputView/ComposerMarkdownScanner.swift",
 }
 APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|InAppSettings|InputDataUI|Localization|TelegramHelpers|ThemeSettings)\n", re.M)
 
@@ -183,14 +184,17 @@ def generated_api(cache):
         run(*build, stdout=subprocess.DEVNULL)
     scheme = read(SUB / "TelegramApi/swift_scheme.tl")
     output = cache / "api"
-    stamp = cache / "api.scheme"
-    if not stamp.exists() or read(stamp) != scheme:
+    stamp = cache / "api.stamp"
+    if not stamp.is_file() or stamp.read_text() != source_stamp(scheme, output):
         stamp.unlink(missing_ok=True)
         shutil.rmtree(output, ignore_errors=True)
         output.mkdir(parents=True)
         source = cache / "swift_scheme.tl"
         write(source, scheme)
         run(program, source, output, stdout=subprocess.DEVNULL)
+        if not any(path.stat().st_size for path in output.glob("*.swift")):
+            sys.exit("SwiftTL did not generate the TelegramApi sources")
+        write(source, source_stamp(scheme, output))
         files.rename(source, stamp)
     return output, tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
 
@@ -348,7 +352,7 @@ def save(pristine, tree):
     for name in sorted(files.listed(pristine) | files.listed(tree)):
         old, new = (path.read_bytes() if path.exists() else None for path in (extended(pristine / name), extended(tree / name)))
         new = new and files.unix_newlines(new)
-        if (old or b"") == (new or b"") or shimmed(name):
+        if old == new or shimmed(name):
             continue
         try:
             if name not in recorded or not files.fits(old, recorded[name], new):
@@ -360,14 +364,18 @@ def save(pristine, tree):
     print(f"{len(kept)} files in {PATCH.relative_to(REPO)}")
 
 
-def patch(base):
+def patch(base, pristine=None):
+    changes = {}
     for name, section in files.sections(PATCH.read_bytes()).items() if PATCH.exists() else ():
         path = extended(base / name)
         try:
-            changed = files.applied(path.read_bytes() if path.exists() else b"", section)
+            changes[path] = files.applied(path.read_bytes() if path.exists() else None, section)
         except ValueError as error:
             sys.exit(f"{PATCH.name} does not apply to {name}: {error}")
-        if changed:
+    if pristine is not None:
+        files.mirror(base, pristine)
+    for path, changed in changes.items():
+        if changed is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(changed)
         else:
@@ -397,8 +405,7 @@ def main():
         base = Path(scratch) / "a"
         base.mkdir()
         build_base(base, cache)
-        files.mirror(base, pristine)
-        patch(base)
+        patch(base, pristine)
         files.mirror(base, tree, kept=files.BUILT)
     print(tree)
 

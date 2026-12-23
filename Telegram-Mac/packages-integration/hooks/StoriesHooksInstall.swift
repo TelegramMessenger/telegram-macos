@@ -344,12 +344,8 @@ func installStoriesUIHooks() {
     hooks.reverseGeocodeCityStreet = { latitude, longitude in
         return reverseGeocodeLocation(latitude: latitude, longitude: longitude) |> map { ($0?.city, $0?.street) }
     }
-    hooks.configureLocationPinMap = { map, coordinate in
-        map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: LocationPinAnnotationView.reuseIdentifier)
-        map.focusVenue(at: coordinate)
-    }
-    hooks.dequeueLocationPinView = { mapView, annotation in
-        return mapView.dequeueReusableAnnotationView(withIdentifier: LocationPinAnnotationView.reuseIdentifier, for: annotation)
+    hooks.makeStorySearchMap = { coordinate, presentation in
+        makeStorySearchMapHost(coordinate: coordinate, appearance: presentation.colors.appearance.nsAppearance)
     }
     hooks.fixUndefinedEmojies = { text, entities in fixingUndefinedEmojies(text, entities: entities) }
     hooks.selectStoryPrivacyPeers = { window, context, title, presentation, selectedPeerIds in

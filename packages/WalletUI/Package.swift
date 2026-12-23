@@ -3,6 +3,7 @@
 import PackageDescription
 import Foundation
 
+#if os(macOS)
 let package = Package(
     name: "WalletUI",
     platforms: [.macOS(.v10_13)],
@@ -20,7 +21,6 @@ let package = Package(
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "WalletContext", path: "../../submodules/telegram-ios/submodules/WalletContext"),
         .package(name: "SceneEffects", path: "../SceneEffects"),
-        .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
         .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
@@ -45,7 +45,6 @@ let package = Package(
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "WalletEngineFFI", package: "WalletEngine"),
                 .product(name: "SceneEffects", package: "SceneEffects", condition: nil),
-                .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
                 .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer", condition: nil),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
                 .product(name: "LoomCore", package: "Loom"),
@@ -58,3 +57,9 @@ let package = Package(
         .testTarget(name: "WalletUITests", dependencies: ["WalletUI", .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "WalletContext", package: "WalletContext"), .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "WalletEngineFFI", package: "WalletEngine"), .product(name: "LoomAppKit", package: "LoomAppKit")]),
     ]
 )
+#else
+let package = Package(name: "WalletUI", targets: [
+    .target(name: "WalletUI", path: "Sources/WalletUI/Portable"),
+    .testTarget(name: "WalletUITests", dependencies: ["WalletUI"], path: "Tests/WalletUITests/Portable"),
+])
+#endif

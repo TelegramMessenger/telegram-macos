@@ -1,6 +1,15 @@
 // swift-tools-version:5.9
 import PackageDescription
 
+#if os(Linux)
+let nativeTestDependencies: [Target.Dependency] = []
+#else
+let nativeTestDependencies: [Target.Dependency] = [
+    .product(name: "LoomUI", package: "Loom"),
+    .product(name: "LoomTools", package: "Loom"),
+]
+#endif
+
 let package = Package(
     name: "LoomTelegram",
     platforms: [.macOS(.v10_13)],
@@ -45,9 +54,7 @@ let package = Package(
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomTools", package: "Loom"),
-            ]),
+            ] + nativeTestDependencies),
         .testTarget(
             name: "LoomTelegramUITests",
             dependencies: [
@@ -64,3 +71,7 @@ let package = Package(
             ]),
     ]
 )
+
+#if os(Linux)
+package.targets.removeAll { $0.name == "LoomTelegramUITests" }
+#endif

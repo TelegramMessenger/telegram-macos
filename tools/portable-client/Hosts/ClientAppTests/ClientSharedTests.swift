@@ -62,13 +62,20 @@ final class ClientSharedTests: XCTestCase {
 
     func testEveryMessageHasItsOwnKeyThatLeadsBackToIt() {
         let ids = [person, channel, SamplePeers.id(-9, Namespaces.Peer.SecretChat)].flatMap { peer in
-            [Namespaces.Message.Cloud, Namespaces.Message.Local].flatMap { space in [1, 11, Int32.max].map { MessageId(peerId: peer, namespace: space, id: $0) } }
+            [Namespaces.Message.Cloud, Namespaces.Message.Local, Int32.min, Int32.max].flatMap { space in
+                [Int32.min, -1, 1, 11, Int32.max].map { MessageId(peerId: peer, namespace: space, id: $0) }
+            }
         }
         let keys = ids.map(ClientSharedRow.key)
         XCTAssertEqual(Set(keys).count, ids.count)
         XCTAssertEqual(keys.map(ClientSharedRow.id), ids)
-        XCTAssertNil(ClientSharedRow.id("5.0"))
-        XCTAssertNil(ClientSharedRow.id("members"))
+    }
+
+    func testInvalidKeysDoNotOpenAnotherMessage() {
+        for key in ["members", "5.0", "5.0.1.2", ".5.0.1", "5..0.1", "5.0.1.", "5.x.0.1", "5.0.x", "9223372036854775808.0.1",
+                    "5.-2147483649.1", "5.2147483648.1", "5.0.-2147483649", "5.0.2147483648"] {
+            XCTAssertNil(ClientSharedRow.id(key), key)
+        }
     }
 
     func testAFileRowKeepsNameAndSize() {

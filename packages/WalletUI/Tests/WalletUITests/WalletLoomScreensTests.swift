@@ -17,6 +17,17 @@ final class WalletLoomScreensTests: WalletUITestCase {
         super.tearDown()
     }
 
+    @available(macOS 10.15, *)
+    func testCardTextureAssetsKeepNativeSizeAndIdentity() throws {
+        for (name, side) in [("WalletCardBrush", 256), ("WalletCardGlyph", 176)] {
+            let image = try XCTUnwrap(WalletCardAssets.image(name))
+            XCTAssertEqual(image.width, side)
+            XCTAssertEqual(image.height, side)
+            XCTAssertTrue(WalletCardAssets.image(name) === image)
+        }
+        XCTAssertNil(WalletCardAssets.image("WalletCardMissing"))
+    }
+
     func testWalletAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<Void, Signal<Bool, NoError>>.walletAppPasslock.name, "wallet.appPasslock")
         XCTAssertEqual(AppAction<Void, Void>.walletOpenTonEarnings.name, "wallet.openTonEarnings")

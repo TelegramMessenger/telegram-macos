@@ -1,10 +1,11 @@
 import XCTest
-import Cocoa
+import Foundation
 import PlatformServices
 @testable import ModelPreviewCore
 @testable import ModelPreviewUI
 
 final class ModelPreviewStoreTests: XCTestCase {
+    private final class SnapshotToken {}
     private final class Service {
         private let lock = NSLock()
         private var held: (() -> Void)?
@@ -77,8 +78,8 @@ final class ModelPreviewStoreTests: XCTestCase {
             let url = directory.appendingPathComponent("\(index).obj")
             try Data("v \(index) 0 0".utf8).write(to: url)
             let source = ModelPreviewSource(path: url.path, fileName: url.lastPathComponent, mimeType: nil)
-            store.storeSnapshot(NSImage(size: NSSize(width: 32, height: 32)), for: source, size: NSSize(width: 32, height: 32), isDark: false)
-            tasks.append(store.renderPreview(source, size: NSSize(width: 32, height: 32), scale: 1, isDark: false) { model, image, _ in
+            store.storeSnapshot(ModelPreviewSnapshot(image: SnapshotToken(), size: CGSize(width: 32, height: 32)), for: source, size: CGSize(width: 32, height: 32), isDark: false)
+            tasks.append(store.renderPreview(source, size: CGSize(width: 32, height: 32), scale: 1, isDark: false) { model, image, _ in
                 calls[index] += 1
                 states[index] = model == nil ? "failed" : "ready"
                 if model != nil { XCTAssertNotNil(image) }
@@ -282,7 +283,7 @@ final class ModelPreviewStoreTests: XCTestCase {
             service.isBusy = true
             service.paused = false
             let source = try source(directory, 0)
-            let size = NSSize(width: 32, height: 32)
+            let size = CGSize(width: 32, height: 32)
             var result: (hasModel: Bool, isFinal: Bool)?
             store.renderPreview(source, size: size, scale: 1, isDark: false) { model, _, isFinal in result = (model != nil, isFinal) }
             pump(1) { result != nil }

@@ -18,12 +18,11 @@ public final class TextInputTextUrlAttribute: NSObject {
         super.init()
     }
     
+    override public var hash: Int { url.hashValue }
+
     override public func isEqual(_ object: Any?) -> Bool {
-        if let other = object as? TextInputTextUrlAttribute {
-            return self.url == other.url
-        } else {
-            return false
-        }
+        guard let other = object as? TextInputTextUrlAttribute else { return false }
+        return url.utf8.elementsEqual(other.url.utf8)
     }
 }
 

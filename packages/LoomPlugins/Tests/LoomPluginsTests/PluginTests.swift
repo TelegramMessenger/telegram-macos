@@ -1,5 +1,5 @@
 import AppKit
-import CryptoKit
+import ContentDigest
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
@@ -119,20 +119,19 @@ final class PluginTests: PluginArchiveTestCase {
         XCTAssertEqual(try LoomPluginMetadata.checked([String: String].self, from: Data(#"{"a":"1","b":"2"}"#.utf8)), ["a": "1", "b": "2"])
     }
 
-    @available(macOS 10.15, *)
     func testCanonicalDigestSignatureAndRejectsPackagedBytecode() throws {
         let good = try LoomPluginPackage(files: files())
         var payload = good.files
         let digest = LoomPluginPackage.hash(payload)
         payload["integrity.sha256"] = Data(digest.utf8)
         XCTAssertEqual(try LoomPluginPackage(files: payload).digest, digest)
-        let key = Curve25519.Signing.PrivateKey()
+        let key = Ed25519.SigningKey()
         let digestData = Data(stride(from: 0, to: 64, by: 2).map { i in
             let a = digest.index(digest.startIndex, offsetBy: i)
             return UInt8(digest[a..<digest.index(a, offsetBy: 2)], radix: 16)!
         })
         payload["signature.json"] = try JSONEncoder().encode(LoomPluginSignature(keyID: "key", signature: key.signature(for: digestData)))
-        let trusted = LoomPluginPackage.ed25519(keys: ["key": key.publicKey.rawRepresentation])
+        let trusted = LoomPluginPackage.ed25519(keys: ["key": key.publicKey])
         XCTAssertNotNil(try LoomPluginPackage(files: payload, verifier: trusted).signer)
         XCTAssertThrowsError(try LoomPluginPackage(files: payload))
         XCTAssertThrowsError(try LoomPluginPackage(files: payload, verifier: LoomPluginPackage.ed25519(keys: [:])))
