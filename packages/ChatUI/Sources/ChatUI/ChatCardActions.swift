@@ -60,7 +60,7 @@ enum ChatContactActions {
             fields = contact.fields
             organization = contact.organizationName
             jobTitle = contact.jobTitle
-            birthday = contact.birthday.flatMap { Calendar.current.date(from: $0) }?.timeIntervalSince1970
+            birthday = contact.birthday.flatMap { TelegramBirthday(day: Int32($0.day ?? 1), month: Int32($0.month ?? 1), year: $0.year.map(Int32.init)).dateForPicker }?.timeIntervalSince1970
         }
     }
 
