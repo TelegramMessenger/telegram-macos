@@ -114,11 +114,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 77 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
 | 78 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 79 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 56 | Contributor | 4 | 0 | – |
-| 80 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
-| 81 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 82 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 83 | [@apolovenckov](https://github.com/apolovenckov) | 41 | Newcomer | 9 | 0 | – |
-| 84 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 41 | Newcomer | 1 | 0 | 3 |
+| 80 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 51 | Contributor | 2 | 0 | 3 |
+| 81 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
+| 82 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
+| 83 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
+| 84 | [@apolovenckov](https://github.com/apolovenckov) | 41 | Newcomer | 9 | 0 | – |
 | 85 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
 | 86 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
 | 87 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
