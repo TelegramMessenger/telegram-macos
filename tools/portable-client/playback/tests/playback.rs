@@ -61,24 +61,61 @@ fn tone(data: &[u8], id: u64, from: u64) -> (u64, usize, f64) {
 fn plays_a_video_in_order_and_loops() {
     let data = include_bytes!("media/tone.mp4");
     assert_eq!(open(data, 1, 160), Some([160, 90, 4_000_000, 1]));
-    let (mut starts, mut from) = (Vec::<u64>::new(), 0);
-    loop {
-        let (ended, found, pixels) = frames(data, 1, from, 8).unwrap();
-        assert_eq!(pixels.len(), found.len() * 160 * 90 * 4);
-        starts.extend(&found);
-        if ended {
-            break;
+    for count in [8, 7, 1] {
+        let (mut starts, mut from) = (Vec::<u64>::new(), 0);
+        loop {
+            let (ended, found, pixels) = frames(data, 1, from, count).unwrap();
+            assert_eq!(pixels.len(), found.len() * 160 * 90 * 4);
+            starts.extend(&found);
+            if ended {
+                break;
+            }
+            from = starts.last().unwrap() + 1;
         }
-        from = starts.last().unwrap() + 1;
+        assert_eq!(starts.len(), 120, "{count}");
+        assert!(starts.windows(2).all(|pair| (33_000..34_000).contains(&(pair[1] - pair[0]))));
     }
-    assert_eq!(starts.len(), 120);
-    assert!(starts.windows(2).all(|pair| (33_000..34_000).contains(&(pair[1] - pair[0]))));
     let first = frames(data, 1, 0, 1).unwrap();
     assert_eq!(first.1, [0]);
     let middle = frames(data, 1, 2_510_000, 2).unwrap();
     assert_eq!(middle.1, [2_500_000, 2_533_333]);
     assert_ne!(first.2, middle.2[..first.2.len()]);
     assert!(first.2.chunks_exact(4).all(|pixel| pixel[3] == 255));
+}
+
+type Place = fn(usize, usize) -> (usize, usize);
+
+#[test]
+fn turns_a_video_as_its_track_asks() {
+    let data = include_bytes!("media/tone.mp4");
+    open(data, 10, 160).unwrap();
+    let (_, starts, plain) = frames(data, 10, 2_500_000, 1).unwrap();
+    let turns: [([i32; 4], Place); 8] = [
+        ([0, 1, -1, 0], |x, y| (y, 89 - x)),
+        ([-1, 0, 0, -1], |x, y| (159 - x, 89 - y)),
+        ([0, -1, 1, 0], |x, y| (159 - y, x)),
+        ([-1, 0, 0, 1], |x, y| (159 - x, y)),
+        ([1, 0, 0, -1], |x, y| (x, 89 - y)),
+        ([0, 1, 1, 0], |x, y| (y, x)),
+        ([0, -1, -1, 0], |x, y| (159 - y, 89 - x)),
+        ([1, 1, -1, 1], |x, y| (x, y)),
+    ];
+    for (id, (matrix, place)) in (11..).zip(turns) {
+        let mut data = data.to_vec();
+        for track in places(&data, b"tkhd") {
+            for (at, value) in [44, 48, 56, 60].into_iter().zip(matrix) {
+                data[track + at..][..4].copy_from_slice(&(value << 16).to_be_bytes());
+            }
+        }
+        let (width, height) = if matrix[0] == 0 { (90, 160) } else { (160, 90) };
+        assert_eq!(open(&data, id, 160), Some([width as u64, height, 4_000_000, 1]));
+        let turned = frames(&data, id, 2_500_000, 1).unwrap();
+        assert_eq!((turned.1, turned.2.len()), (starts.clone(), plain.len()));
+        for (at, pixel) in turned.2.chunks_exact(4).enumerate() {
+            let (x, y) = place(at % width, at / width);
+            assert_eq!(*pixel, plain[(y * 160 + x) * 4..][..4], "{matrix:?} at {at}");
+        }
+    }
 }
 
 #[test]
@@ -197,7 +234,7 @@ fn plays_a_flagged_sticker_without_alpha_as_opaque() {
     let additions = places(&data, &[0x75, 0xa1]);
     assert_eq!(additions.len(), 30);
     data[additions[7]] = 0x74;
-    assert!(!opens(&data));
+    assert!(open(&data, 9, 64).is_none());
     additions.iter().for_each(|at| data[*at] = 0x74);
     assert_eq!(open(&data, 9, 64), Some([64, 47, 1_000_000, 0]));
     let (ended, starts, pixels) = frames(&data, 9, 0, 32).unwrap();

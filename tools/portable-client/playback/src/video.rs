@@ -1,4 +1,5 @@
 use crate::{pictures::fit, store::Store};
+use image::{DynamicImage, RgbaImage, metadata::Orientation};
 use openh264::{
     OpenH264API,
     decoder::{DecodedYUV, Decoder, DecoderConfig, Flush},
@@ -25,6 +26,8 @@ pub enum Step {
 
 pub struct Video {
     pub size: (u32, u32),
+    shape: (u32, u32),
+    turn: Orientation,
     pub duration: u64,
     interval: u64,
     samples: Vec<Sample>,
@@ -35,6 +38,7 @@ pub struct Video {
     times: BinaryHeap<Reverse<u64>>,
     ready: VecDeque<Frame>,
     shown: Option<u64>,
+    reached: u64,
     flushed: bool,
     failures: usize,
 }
@@ -62,8 +66,22 @@ impl Video {
                 headers.extend_from_slice(&unit.bytes);
             }
             let duration = track.samples.iter().map(|sample| micros(sample.composition_timestamp.saturating_add_unsigned(sample.duration), sample.timescale)).max()?;
+            let matrix = &trak.tkhd.matrix;
+            let turn = match [matrix.a, matrix.b, matrix.c, matrix.d].map(i32::signum) {
+                [0, 1, -1, 0] => Orientation::Rotate90,
+                [-1, 0, 0, -1] => Orientation::Rotate180,
+                [0, -1, 1, 0] => Orientation::Rotate270,
+                [-1, 0, 0, 1] => Orientation::FlipHorizontal,
+                [1, 0, 0, -1] => Orientation::FlipVertical,
+                [0, 1, 1, 0] => Orientation::Rotate90FlipH,
+                [0, -1, -1, 0] => Orientation::Rotate270FlipH,
+                _ => Orientation::NoTransforms,
+            };
+            let shape = fit(avc.width.into(), avc.height.into(), edge);
             return Some(Self {
-                size: fit(avc.width.into(), avc.height.into(), edge),
+                size: if turn.to_exif() > 4 { (shape.1, shape.0) } else { shape },
+                shape,
+                turn,
                 duration,
                 interval: 1_000_000 / u64::from(fps.max(1)),
                 samples: track.samples.clone(),
@@ -74,6 +92,7 @@ impl Video {
                 times: BinaryHeap::new(),
                 ready: VecDeque::new(),
                 shown: None,
+                reached: 0,
                 flushed: false,
                 failures: 0,
             });
@@ -131,12 +150,11 @@ impl Video {
     }
 
     pub fn frames(&mut self, store: &Store, from: u64, count: usize) -> Step {
-        let reached = self.shown.unwrap_or(0);
-        let behind = self.ready.front().map_or(self.shown.is_some_and(|shown| from < shown), |frame| from < frame.start);
-        if (behind || from > reached + SKIP_AHEAD) && self.seek(from).is_none() {
+        if (from < self.reached || from > self.reached + SKIP_AHEAD) && self.seek(from).is_none() {
             return Step::Failed;
         }
-        while self.ready.len() > count || (self.ready.len() > 1 && self.ready[1].start <= from) {
+        self.reached = from;
+        while self.ready.len() > 1 && self.ready[1].start <= from {
             self.ready.pop_front();
         }
         while self.ready.len() < count && !self.flushed {
@@ -148,15 +166,15 @@ impl Video {
                 if self.ready.is_empty() {
                     return Step::Missing;
                 }
-                return Step::Frames(self.ready.drain(..).collect(), false);
+                break;
             };
             let time = self.time(self.next);
             self.times.push(Reverse(time));
             self.next += 1;
-            let (size, wanted) = (self.size, self.wanted(from));
+            let (shape, turn, wanted) = (self.shape, self.turn, self.wanted(from));
             match self.decoder.decode(&unit) {
                 Ok(Some(picture)) => {
-                    let pixels = wanted.then(|| paint(&picture, size));
+                    let pixels = wanted.then(|| paint(&picture, shape, turn));
                     self.keep(from, pixels.flatten());
                 }
                 Ok(None) => {}
@@ -170,14 +188,15 @@ impl Video {
             }
         }
         let ended = self.flushed && self.ready.len() <= count;
-        let taken = self.ready.len().min(count);
-        Step::Frames(self.ready.drain(..taken).collect(), ended)
+        let frames: Vec<_> = self.ready.drain(..self.ready.len().min(count)).collect();
+        self.reached = frames.last().map_or(from, |frame| frame.start + 1);
+        Step::Frames(frames, ended)
     }
 
     fn flush(&mut self, from: u64) {
         self.flushed = true;
-        let size = self.size;
-        let rest: Vec<_> = self.decoder.flush_remaining().map(|frames| frames.iter().map(|picture| paint(picture, size)).collect()).unwrap_or_default();
+        let (shape, turn) = (self.shape, self.turn);
+        let rest: Vec<_> = self.decoder.flush_remaining().map(|frames| frames.iter().map(|picture| paint(picture, shape, turn)).collect()).unwrap_or_default();
         for pixels in rest {
             let wanted = self.wanted(from);
             self.keep(from, pixels.filter(|_| wanted));
@@ -185,12 +204,15 @@ impl Video {
     }
 }
 
-fn paint(picture: &DecodedYUV<'_>, size: (u32, u32)) -> Option<Vec<u8>> {
+fn paint(picture: &DecodedYUV<'_>, shape: (u32, u32), turn: Orientation) -> Option<Vec<u8>> {
     let (width, height) = picture.dimensions();
     if width == 0 || height == 0 || width > MAX_EDGE || height > MAX_EDGE {
         return None;
     }
-    convert(picture, size, height >= 720 || width >= 1280, false)
+    let pixels = convert(picture, shape, height >= 720 || width >= 1280, false)?;
+    let mut image = DynamicImage::ImageRgba8(RgbaImage::from_raw(shape.0, shape.1, pixels)?);
+    image.apply_orientation(turn);
+    Some(image.into_bytes())
 }
 
 fn spans(from: usize, to: usize) -> impl Iterator<Item = (usize, usize)> {
@@ -236,4 +258,29 @@ pub fn convert(picture: &impl YUVSource, size: (u32, u32), is_hd: bool, is_full:
         }
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{BLOCK, Reader};
+
+    #[test]
+    fn goes_on_where_bytes_were_missing() {
+        let clip = include_bytes!("../tests/media/tone.mp4");
+        let mut data = clip.to_vec();
+        data.resize(BLOCK as usize, 0);
+        data.extend_from_slice(clip);
+        let (start, end) = data.split_at(BLOCK as usize);
+        let (first, second) = (Store::new(data.len() as u64), Store::new(data.len() as u64));
+        assert!(first.provide(0, start) && second.provide(BLOCK, end));
+        let mut video = Video::open(&Mp4::read(Reader::new(&first), clip.len() as u64).unwrap(), 160, 30).unwrap();
+        video.samples[96..].iter_mut().for_each(|sample| sample.offset += BLOCK);
+        assert!(matches!(video.frames(&first, 3_500_000, 1), Step::Missing));
+        assert!(matches!(video.frames(&second, 3_500_000, 1), Step::Frames(frames, false) if frames[0].start == 3_500_000));
+        assert!(matches!(video.frames(&first, 3_500_000, 1), Step::Missing));
+        assert!(matches!(video.frames(&first, 1_000_000, 1), Step::Frames(frames, false) if frames[0].start == 1_000_000));
+        assert!(matches!(video.frames(&first, 3_500_000, 1), Step::Missing));
+        assert!(matches!(video.frames(&first, 2_000_000, 1), Step::Frames(frames, false) if frames[0].start == 2_000_000));
+    }
 }
