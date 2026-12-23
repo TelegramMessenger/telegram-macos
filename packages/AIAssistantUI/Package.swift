@@ -15,6 +15,7 @@ let package = Package(
 )
 #else
 let deps: [(String, String)] = [
+    ("MediaDecodeXPC", "../MediaDecodeXPC"),
     ("DocumentXPC", "../DocumentXPC"),
     ("SharedCore", "../SharedCore"),
     ("TelegramContext", "../TelegramContext"),

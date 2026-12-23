@@ -1,5 +1,5 @@
 import Foundation
-import ImageIO
+import PlatformMac
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -66,11 +66,7 @@ enum AIAgentPeers {
     }
 
     static func png(_ avatar: LocalAgentAvatar) -> Data? {
-        guard let image = AIAgentAvatarArtwork.image(emoji: avatar.emoji, palette: avatar.palette, shape: avatar.shape, size: CGFloat(avatarSize)), let data = CFDataCreateMutable(nil, 0), let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else {
-            return nil
-        }
-        CGImageDestinationAddImage(destination, image, nil)
-        return CGImageDestinationFinalize(destination) ? data as Data : nil
+        AIAgentAvatarArtwork.image(emoji: avatar.emoji, palette: avatar.palette, shape: avatar.shape, size: CGFloat(avatarSize)).flatMap { PlatformImage($0).pngData() }
     }
 }
 

@@ -1,5 +1,4 @@
 import AVFoundation
-import CoreImage
 
 struct StoryCollageTile {
     private final class PosterCache {
@@ -59,18 +58,6 @@ struct StoryCollageTile {
     }
 }
 
-private struct StoryCollageVideoCell {
-    let frame: CGRect
-    let trackId: CMPersistentTrackID?
-    let transform: CGAffineTransform
-    let poster: CIImage
-    let framing: StoryCollageFraming
-
-    var frozen: Self {
-        return .init(frame: frame, trackId: nil, transform: .identity, poster: poster, framing: framing)
-    }
-}
-
 private final class StoryCollageVideoCompositor: StoryVideoCompositor {
     override var errorDomain: String { "StoryVideoCollage" }
 }
@@ -99,7 +86,7 @@ struct StoryVideoCollage {
         for (tile, frame) in zip(tiles, grid.frames(in: CGRect(origin: .zero, size: size))) {
             let rect = CGRect(x: frame.minX, y: size.height - frame.maxY, width: frame.width, height: frame.height)
             guard let tileRange = tile.range else {
-                inputs.append((StoryCollageVideoCell(frame: rect, trackId: nil, transform: .identity, poster: CIImage(cgImage: tile.poster), framing: tile.framing), .zero))
+                inputs.append((StoryCollageVideoCell(frame: rect, trackId: nil, transform: .identity, poster: tile.poster, framing: tile.framing), .zero))
                 continue
             }
             let source = AVURLAsset(url: tile.file.url)
@@ -107,7 +94,7 @@ struct StoryVideoCollage {
             let tileStart = track.timeRange.start + CMTime(seconds: tileRange.lowerBound, preferredTimescale: 600)
             let tileEnd = min(track.timeRange.end, track.timeRange.start + CMTime(seconds: tileRange.upperBound, preferredTimescale: 600))
             let lastFrameTime = max(tileStart.seconds, tileEnd.seconds - 1.0 / 30.0)
-            let poster = CIImage(cgImage: tile.finalPoster(for: source, at: lastFrameTime))
+            let poster = tile.finalPoster(for: source, at: lastFrameTime)
             let start = tileStart + CMTime(seconds: range.lowerBound, preferredTimescale: 600)
             let end = min(tileEnd, tileStart + CMTime(seconds: range.upperBound, preferredTimescale: 600))
             guard end > start else {
@@ -167,28 +154,7 @@ struct StoryVideoCollage {
             let note = noteSegment.flatMap { segment in
                 start >= segment.start && start < segment.end ? (trackId: segment.trackId, transform: segment.transform, placement: segment.placement) : nil
             }
-            let trackIDs = cells.compactMap(\.trackId) + (note.map { [$0.trackId] } ?? [])
-            return StoryVideoInstruction(timeRange: CMTimeRange(start: start, end: end), trackIDs: trackIDs) { request, _ in
-                var result = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: StoryVideoCollage.size))
-                for cell in cells {
-                    let image = cell.trackId.flatMap { request.sourceFrame(byTrackID: $0) }
-                        .map { CIImage(cvPixelBuffer: $0).transformed(by: cell.transform) } ?? cell.poster
-                    let extent = image.extent
-                    guard extent.width > 0, extent.height > 0 else { continue }
-                    let display = cell.framing.imageFrame(size: extent.size, in: cell.frame, topDown: false)
-                    let scale = display.width / extent.width
-                    let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-                    let positioned = scaled.transformed(by: CGAffineTransform(translationX: display.midX - scaled.extent.midX,
-                                                                              y: display.midY - scaled.extent.midY))
-                    result = positioned.cropped(to: cell.frame).composited(over: result)
-                }
-                let note = note.flatMap { note in
-                    request.sourceFrame(byTrackID: note.trackId).map {
-                        StoryCreationVideoNote.Frame(image: CIImage(cvPixelBuffer: $0).transformed(by: note.transform), placement: note.placement)
-                    }
-                }
-                return processor.render(result, request.compositionTime.seconds + range.lowerBound, note)
-            }
+            return processor.collageInstruction(range: CMTimeRange(start: start, end: end), cells: cells, note: note, offset: range.lowerBound)
         }
         return StoryVideoComposition(asset: asset, video: video, originalAudio: originalAudio, audioLevels: audioLevels,
             soundtrackLevels: soundtrack?.insert(in: asset, storyRange: range) ?? [:])

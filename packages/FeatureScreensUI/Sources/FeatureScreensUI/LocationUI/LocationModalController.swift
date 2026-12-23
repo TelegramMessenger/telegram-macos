@@ -46,7 +46,9 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
             guard let interaction else { return invoke() }
             LocationAppActions.confirmSend(interaction, analyticsContext: Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: origin), invoke: invoke)
         }
-        select = arguments.native("select") ?? { interaction?.sendPickedLocation(CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude), $0.venue) }
+        select = arguments.native("select") ?? { map in
+            if let coordinate = PlatformCoordinate(latitude: map.latitude, longitude: map.longitude) { interaction?.sendPickedLocation(coordinate, map.venue) }
+        }
         story = arguments.native("story")
     }
 

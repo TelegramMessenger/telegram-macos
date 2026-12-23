@@ -4,6 +4,14 @@ import PlatformMacSystem
 import PlatformServices
 import WebKit
 
+public extension PlatformImage {
+    func pngData() -> Data? {
+        guard let image = cgImage, let data = CFDataCreateMutable(nil, 0), let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+}
+
 public extension WKWebViewConfiguration {
     private static let appLifetimeProcessPool = WKProcessPool()
 

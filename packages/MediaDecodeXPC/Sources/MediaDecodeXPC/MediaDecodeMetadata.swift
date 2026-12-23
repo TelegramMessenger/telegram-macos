@@ -4,6 +4,7 @@ public struct MediaDecodeMetadata {
     public let duration: Double
     public let audioDuration: Double
     public let hasVideo: Bool
+    public let title, performer: String?
 
     init?(wire: Data, title: String?, performer: String?) {
         guard let values = MediaDecodeWire.decode(wire, count: 9),
@@ -17,6 +18,8 @@ public struct MediaDecodeMetadata {
         self.duration = numbers[0]
         self.audioDuration = numbers[1]
         self.hasVideo = values[7] == 1
+        self.title = title
+        self.performer = performer?.isEmpty == true ? nil : performer
     }
 }
 

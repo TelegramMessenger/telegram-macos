@@ -15,6 +15,15 @@ final class MacPanel: PlatformPanel {
 }
 
 final class MacFilePanels: PlatformFilePanels {
+    func mimeType(forExtension ext: String) -> String? {
+        if #available(macOS 11.0, *) { return UTType(filenameExtension: ext)?.preferredMIMEType }
+        return nil
+    }
+    func filenameExtension(forMIMEType type: String) -> String? {
+        if #available(macOS 11.0, *) { return UTType(mimeType: type)?.preferredFilenameExtension }
+        return nil
+    }
+
     private static func apply(extensions: [String]?, contentTypes: [String]?, to panel: NSSavePanel) {
         if let extensions = extensions {
             panel.allowedFileTypes = extensions

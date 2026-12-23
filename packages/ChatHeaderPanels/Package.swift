@@ -5,6 +5,7 @@ import Foundation
 
 #if os(macOS)
 let deps: [(String, String)] = [
+    ("PlatformServices", "../PlatformServices"),
     ("SharedCore", "../SharedCore"),
     ("ChatCore", "../ChatCore"),
     ("ChatHistoryModel", "../ChatHistoryModel"),

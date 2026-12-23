@@ -486,11 +486,44 @@ struct StoryCaptureZoom: Codable, Equatable {
     }
 }
 
+struct StoryCollageVideoCell {
+    let frame: CGRect
+    var trackId: CMPersistentTrackID?
+    let transform: CGAffineTransform
+    let poster: CIImage
+    let framing: StoryCollageFraming
+
+    init(frame: CGRect, trackId: CMPersistentTrackID?, transform: CGAffineTransform, poster: CGImage, framing: StoryCollageFraming) {
+        self.frame = frame
+        self.trackId = trackId
+        self.transform = transform
+        self.poster = .init(cgImage: poster)
+        self.framing = framing
+    }
+
+    var frozen: Self {
+        var cell = self
+        cell.trackId = nil
+        return cell
+    }
+}
+
 enum StoryCreationRendering {
     static let aspectRatio: CGFloat = 9.0 / 16.0
     static let maximumVideoDuration: Double = 60
     private static let queue = Queue(name: "StoryCreationRendering")
     private static let imageContext = CIContext()
+
+    private static func photoFrame(_ image: CGImage, size: CGSize? = nil) -> CIImage {
+        let frame = CIImage(cgImage: image)
+        guard let size else { return frame }
+        return frame.transformed(by: CGAffineTransform(scaleX: size.width / CGFloat(image.width), y: size.height / CGFloat(image.height)))
+    }
+
+    static func renderPhoto(_ image: CGImage, to buffer: CVPixelBuffer) {
+        let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+        imageContext.render(photoFrame(image, size: size), to: buffer)
+    }
 
     static func readPhoto(_ url: URL, maximumPixelSize: Int = 4096, client: ImageDecodeClient = .shared) -> CGImage? {
         guard let data = isolatedImageData(contentsOf: url) else { return nil }
@@ -498,7 +531,7 @@ enum StoryCreationRendering {
     }
 
     static func photo(_ image: CGImage, adjustments: StoryCreationDrafts.Adjustments, note: StoryCreationVideoNote.Frame? = nil) -> CGImage? {
-        let input = CIImage(cgImage: image)
+        let input = photoFrame(image)
         let crop = cropRect(in: input.extent.size, zoom: adjustments.zoom, offset: adjustments.offset, fitsLandscape: adjustments.framing?.fitsLandscape == true)
         let scale = min(1, 1080 / crop.width)
         let bounds = CGRect(origin: .zero, size: CGSize(width: crop.width * scale, height: crop.height * scale)).integral
@@ -517,9 +550,9 @@ enum StoryCreationRendering {
         var framing = adjustments
         framing.link = nil
         guard let framed = photo(image, adjustments: framing) else { return nil }
-        let base = CIImage(cgImage: framed)
+        let base = photoFrame(framed)
         let linkLayer = adjustments.link?.exportOverlay(size: base.extent.size)
-        let canvasLayer = canvas?.videoOverlay(size: base.extent.size)?(time).map { CIImage(cgImage: $0) }
+        let canvasLayer = canvas?.videoOverlay(size: base.extent.size)?(time).map { photoFrame($0) }
         let overlay = canvasLayer.map { layer in linkLayer.map { layer.composited(over: $0) } ?? layer } ?? linkLayer
         return { note in
             let media = note.composited(over: base)
@@ -528,7 +561,7 @@ enum StoryCreationRendering {
     }
 
     static func blurredPreview(_ image: CGImage) -> CGImage? {
-        let source = CIImage(cgImage: image)
+        let source = photoFrame(image)
         let scale = 48 / max(source.extent.width, source.extent.height)
         let small = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         let blur = small.clampedToExtent().applyingGaussianBlur(sigma: 4).cropped(to: small.extent)
@@ -695,6 +728,33 @@ enum StoryCreationRendering {
             let frame = background(source)
             return finish(note?.composited(over: frame) ?? frame, time)
         }
+
+        func collageInstruction(range: CMTimeRange, cells: [StoryCollageVideoCell],
+                                note: (trackId: CMPersistentTrackID, transform: CGAffineTransform, placement: StoryCreationVideoNote.Placement)?,
+                                offset: Double) -> StoryVideoInstruction {
+            let trackIDs = cells.compactMap(\.trackId) + (note.map { [$0.trackId] } ?? [])
+            return StoryVideoInstruction(timeRange: range, trackIDs: trackIDs) { request, _ in
+                var result = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: StoryVideoCollage.size))
+                for cell in cells {
+                    let image = cell.trackId.flatMap { request.sourceFrame(byTrackID: $0) }
+                        .map { CIImage(cvPixelBuffer: $0).transformed(by: cell.transform) } ?? cell.poster
+                    let extent = image.extent
+                    guard extent.width > 0, extent.height > 0 else { continue }
+                    let display = cell.framing.imageFrame(size: extent.size, in: cell.frame, topDown: false)
+                    let scale = display.width / extent.width
+                    let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                    let positioned = scaled.transformed(by: CGAffineTransform(translationX: display.midX - scaled.extent.midX,
+                                                                              y: display.midY - scaled.extent.midY))
+                    result = positioned.cropped(to: cell.frame).composited(over: result)
+                }
+                let note = note.flatMap { note in
+                    request.sourceFrame(byTrackID: note.trackId).map {
+                        StoryCreationVideoNote.Frame(image: CIImage(cvPixelBuffer: $0).transformed(by: note.transform), placement: note.placement)
+                    }
+                }
+                return self.render(result, request.compositionTime.seconds + offset, note)
+            }
+        }
     }
 
     static func videoFrameProcessor(size: CGSize, adjustments: StoryCreationDrafts.Adjustments, canvas: (any StoryCanvasEdits)?) -> VideoFrameProcessor? {
@@ -718,7 +778,7 @@ enum StoryCreationRendering {
         }, effects: effects, finish: { media, time in
             let linked = overlay?.composited(over: media) ?? media
             if let canvasFrame = canvasOverlay?(time) {
-                return CIImage(cgImage: canvasFrame).composited(over: linked)
+                return photoFrame(canvasFrame).composited(over: linked)
             }
             return linked
         })
@@ -763,7 +823,7 @@ enum StoryCreationRendering {
         guard let video = note.timing.dualVideo,
               let processor = dualVideoFrameProcessor(video: video, sourceSize: CGSize(width: main.width, height: main.height),
                 adjustments: adjustments, canvas: canvas) else { return nil }
-        let base = CIImage(cgImage: main)
+        let base = photoFrame(main)
         let inset = video.showsInset ? note.frame(at: time)?.image : nil
         let insetTime = time - note.timing.start + note.timing.trimStart
         return { placement in
@@ -804,9 +864,7 @@ enum StoryCreationRendering {
             let size = source.naturalSize
             let mutable = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
                 if let frame = photoFrames(request.compositionTime.seconds) {
-                    let image = CIImage(cgImage: frame).transformed(by: CGAffineTransform(scaleX: size.width / CGFloat(frame.width),
-                                                                                            y: size.height / CGFloat(frame.height)))
-                    request.finish(with: image, context: nil)
+                    request.finish(with: photoFrame(frame, size: size), context: nil)
                 } else {
                     request.finish(with: request.sourceImage, context: nil)
                 }

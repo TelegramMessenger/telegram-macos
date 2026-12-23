@@ -1452,3 +1452,170 @@ extension ChatInputTextView {
         }
     }
 }
+
+private struct ComposerFonts {
+    let size: CGFloat
+    let family = LoomFontFamily.current
+    lazy var normal = family.normal(size)
+    lazy var bold = family.bold(size)
+    lazy var italic = family.font(size, weight: .regular, italic: true)
+    lazy var boldItalic = family.font(size, weight: .medium, italic: true)
+    lazy var code = LoomFont.code(size)
+    lazy var boldCode = LoomFont.semiboldMonospace(size)
+    lazy var italicCode = LoomFont.italicMonospace(size)
+    lazy var boldItalicCode = LoomFont.semiboldItalicMonospace(size)
+
+    mutating func font(_ attributes: ChatTextFontAttributes) -> LoomFont {
+        switch attributes {
+        case [.bold, .italic, .monospace]: return boldItalicCode
+        case [.bold, .monospace]: return boldCode
+        case [.italic, .monospace]: return italicCode
+        case [.bold, .italic]: return boldItalic
+        case [.bold]: return bold
+        case [.italic]: return italic
+        case [.monospace]: return code
+        default: return normal
+        }
+    }
+}
+
+public func textAttributedStringForStateText(_ stateText: NSAttributedString, fontSize: CGFloat, textColor: PlatformColor, accentTextColor: PlatformColor, writingDirection: NSWritingDirection?, spoilersRevealed: Bool, availableEmojis _: Set<String>) -> NSAttributedString {
+    var fonts = ComposerFonts(size: fontSize)
+    let style = NSMutableParagraphStyle()
+    if let writingDirection { style.baseWritingDirection = writingDirection }
+    let result = NSMutableAttributedString(string: stateText.string, attributes: [.font: fonts.normal, .foregroundColor: textColor.nsColor, .paragraphStyle: style])
+    let fullRange = NSRange(location: 0, length: result.length)
+    lazy var underlineLinks = accentTextColor == textColor
+    let singleLine = NSUnderlineStyle.single.rawValue as NSNumber
+    lazy var accent = accentTextColor.nsColor
+    lazy var background = textColor.withAlphaComponent(0.15).nsColor
+    stateText.enumerateAttributes(in: fullRange, options: []) { attributes, range, _ in
+        var run = ComposerRunStyle()
+        run.copyAttributes(attributes, to: result, range: range, spoilersRevealed: spoilersRevealed)
+        if run.emoji != nil || (run.spoiler != nil && !spoilersRevealed) {
+            result.addAttribute(.foregroundColor, value: NSColor.clear, range: range)
+        } else if run.link {
+            result.addAttribute(.foregroundColor, value: accent, range: range)
+        }
+        if run.spoiler != nil && spoilersRevealed { result.addAttribute(.backgroundColor, value: background, range: range) }
+        if run.underline || (run.link && underlineLinks) { result.addAttribute(.underlineStyle, value: singleLine, range: range) }
+        if run.strikethrough { result.addAttribute(.strikethroughStyle, value: singleLine, range: range) }
+        if !run.font.isEmpty { result.addAttribute(.font, value: fonts.font(run.font), range: range) }
+    }
+    return result
+}
+
+public func refreshTextInputAttributes(_ textView: any ComposerEditor, theme: InputViewTheme, spoilersRevealed: Bool, availableEmojis: Set<String>) {
+    refreshTextInputAttributes(textView: textView, primaryTextColor: theme.textColor, accentTextColor: theme.accentColor, baseFontSize: theme.fontSize, spoilersRevealed: spoilersRevealed, availableEmojis: availableEmojis)
+}
+
+func refreshTextInputAttributes(textView: any ComposerEditor, primaryTextColor: PlatformColor, accentTextColor: PlatformColor, baseFontSize: CGFloat, spoilersRevealed: Bool, availableEmojis _: Set<String>) {
+    var fonts = ComposerFonts(size: baseFontSize)
+    let normalFont = fonts.normal
+    guard let textStorage = textView.textStorage, textStorage.length > 0 else {
+        textView.font = normalFont
+        var typing = textView.typingAttributes
+        for key in [TextInputAttributes.quote, TextInputAttributes.bold, TextInputAttributes.italic, TextInputAttributes.monospace, TextInputAttributes.code] { typing.removeValue(forKey: key) }
+        typing[.font] = normalFont; textView.typingAttributes = typing; return
+    }
+
+    let text = textStorage.string as NSString
+    let fullRange = NSRange(location: 0, length: textStorage.length)
+
+    var normalFontSubstitutions = [NSString: NSFont]()
+    func matchesSubstitution(_ current: Any?, for expected: NSFont, in range: NSRange) -> Bool {
+        guard let current = current as? NSFont, current.pointSize == expected.pointSize else { return false }
+        let string = text.substring(with: range)
+        let cacheable = expected == normalFont as NSFont && range.length <= 32
+        if cacheable, let cached = normalFontSubstitutions[string as NSString] {
+            return current == cached
+        }
+        let fragment = NSMutableAttributedString(string: string, attributes: [.font: expected])
+        guard fragment.length == range.length, fragment.length > 0 else { return false }
+        let full = NSRange(location: 0, length: fragment.length)
+        fragment.fixFontAttribute(in: full)
+        var effective = NSRange()
+        guard let resolved = fragment.attribute(.font, at: 0, effectiveRange: &effective) as? NSFont, effective == full else { return false }
+        if cacheable && normalFontSubstitutions.count < 32 {
+            normalFontSubstitutions[string as NSString] = resolved
+        }
+        return current == resolved
+    }
+
+    let singleLine = NSUnderlineStyle.single.rawValue as NSNumber
+    let underlineLinks = accentTextColor == primaryTextColor
+    textStorage.beginEditing()
+    refreshTextMentions(text: text, attributedText: textStorage, fullRange: fullRange)
+    refreshBlockQuotes(text: text, attributedText: textStorage, fullRange: fullRange)
+
+    let styleRange: NSRange
+    if let input = ChatInputTextView.owner(of: textView) {
+        let style = ComposerAttributeStyle(primary: primaryTextColor, accent: accentTextColor, fontSize: baseFontSize, family: ThemeFontFamily(rawValue: fonts.family.id) ?? .system, spoilersRevealed: spoilersRevealed)
+        styleRange = input.rangeForStyleRefresh(style, storage: textStorage)
+    } else {
+        styleRange = fullRange
+    }
+    lazy var primary = primaryTextColor.nsColor
+    lazy var accent = accentTextColor.nsColor
+    lazy var spoilerBackground = primaryTextColor.withAlphaComponent(0.15).nsColor
+    textStorage.enumerateAttributes(in: styleRange, options: .longestEffectiveRangeNotRequired) { attributes, range, _ in
+        func update(_ key: NSAttributedString.Key, _ old: Any?, _ value: NSObject?) {
+            if let value {
+                if !value.isEqual(old) {
+                    textStorage.addAttribute(key, value: value, range: range)
+                }
+            } else if old != nil {
+                textStorage.removeAttribute(key, range: range)
+            }
+        }
+
+        var run = ComposerRunStyle()
+        var currentFont: Any?
+        var foreground: Any?
+        var background: Any?
+        var currentUnderline: Any?
+        var currentStrike: Any?
+        for (key, value) in attributes {
+            switch key {
+            case .font: currentFont = value
+            case .foregroundColor: foreground = value
+            case .paragraphStyle: break
+            case .backgroundColor: background = value
+            case .underlineStyle: currentUnderline = value
+            case .strikethroughStyle: currentStrike = value
+            default: run.include(key, value: value)
+            }
+        }
+
+        let hasEmoji = run.emoji is TextInputTextCustomEmojiAttribute
+        let hidden = (run.spoiler != nil && !spoilersRevealed) || hasEmoji
+        let expectedFont = fonts.font(run.font) as NSFont
+        if !expectedFont.isEqual(currentFont), !matchesSubstitution(currentFont, for: expectedFont, in: range) {
+            textStorage.addAttribute(.font, value: expectedFont, range: range)
+        }
+        update(.foregroundColor, foreground, hidden ? NSColor.clear : (run.link ? accent : primary))
+        update(.backgroundColor, background, run.spoiler != nil && spoilersRevealed ? spoilerBackground : nil)
+        update(.underlineStyle, currentUnderline, run.underline || (run.link && underlineLinks) ? singleLine : nil)
+        update(.strikethroughStyle, currentStrike, run.strikethrough ? singleLine : nil)
+        if let spoiler = run.spoiler {
+            update(TextInputAttributes.spoiler, spoiler, (spoilersRevealed ? 0 : 1) as NSNumber)
+        }
+        if run.emoji != nil && !hasEmoji {
+            textStorage.removeAttribute(TextInputAttributes.customEmoji, range: range)
+        }
+        if let excluded = run.excluded {
+            update(chatInputAnalyticsExcludedAttribute, excluded, true as NSNumber)
+        }
+    }
+    textStorage.endEditing()
+
+    let selectedRange = textView.selectedRange()
+    if selectedRange.length == 0 {
+        var typingAttributes = textView.typingAttributes
+        let at = selectedRange.location > 0 && selectedRange.location <= textStorage.length ? textStorage.attributes(at: selectedRange.location - 1, effectiveRange: nil) : [:]
+        for key in [TextInputAttributes.quote, TextInputAttributes.bold, TextInputAttributes.italic, TextInputAttributes.monospace, TextInputAttributes.code] { typingAttributes[key] = at[key] }
+        let active: ChatTextFontAttributes = [at[TextInputAttributes.bold] != nil ? .bold : [], at[TextInputAttributes.italic] != nil ? .italic : [], at[TextInputAttributes.code] != nil || at[TextInputAttributes.monospace] != nil ? .monospace : []]
+        typingAttributes[.font] = fonts.font(active)
+        textView.typingAttributes = typingAttributes
+    }
+}

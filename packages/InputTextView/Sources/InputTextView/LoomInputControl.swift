@@ -1,5 +1,4 @@
 import Cocoa
-import CoreText
 import FoundationUtils
 import InputDataUI
 import PlatformServices; import Colors; import InAppSettings

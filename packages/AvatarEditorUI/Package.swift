@@ -40,11 +40,13 @@ let package = Package(
             name: "AvatarEditorUI",
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomGeometry", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/AvatarEditorUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(name: "AvatarEditorUITests", dependencies: ["AvatarEditorUI"]),
     ]
 )
 #endif

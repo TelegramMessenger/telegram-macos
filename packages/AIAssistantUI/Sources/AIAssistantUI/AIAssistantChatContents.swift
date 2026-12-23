@@ -1,9 +1,9 @@
 import Localization
 import ImageDecodeXPC
+import MediaDecodeXPC
 import DocumentXPC
 import Cocoa
-import AVFoundation
-import UniformTypeIdentifiers
+import PlatformServices
 import LoomAppKit; import FoundationUtils
 import Postbox
 import TelegramCore
@@ -1658,7 +1658,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         return ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0
     }
 
-    private func stagedMedia(_ file: ChatCustomStagedFile, decodedImage: CGImage?) -> Media? {
+    private func stagedMedia(_ file: ChatCustomStagedFile, decodedImage: CGImage?, mimeType: String, audio: MediaDecodeMetadata?) -> Media? {
         guard var data = try? Data(contentsOf: file.url) else {
             return nil
         }
@@ -1674,18 +1674,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             return TelegramMediaImage(imageId: mediaId, representations: [TelegramMediaImageRepresentation(dimensions: dimensions, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         }
         AIAssistantMediaCache.store(data, resource: resource, mediaBox: postbox.mediaBox, authorized: LocalAgentPasscodeGate.shared.authorizationCheck())
-        var mimeType = AIAssistantChatContents.knownMimeTypes[ext] ?? "application/octet-stream"
-        if #available(macOS 11.0, *), let type = UTType(filenameExtension: ext)?.preferredMIMEType {
-            mimeType = type
-        }
         var attributes: [TelegramMediaFileAttribute] = [.FileName(fileName: file.url.lastPathComponent)]
         if mimeType.hasPrefix("audio/") {
-            let asset = AVURLAsset(url: file.url)
-            let seconds = CMTimeGetSeconds(asset.duration)
-            let metadata = asset.commonMetadata
-            let title = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierTitle).first?.stringValue
-            let performer = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierArtist).first?.stringValue
-            attributes.append(.Audio(isVoice: false, duration: seconds.isFinite ? Int(seconds.rounded()) : 0, title: title ?? file.url.deletingPathExtension().lastPathComponent, performer: performer, waveform: nil))
+            attributes.append(.Audio(isVoice: false, duration: Int(audio?.duration.rounded() ?? 0), title: audio?.title ?? file.url.deletingPathExtension().lastPathComponent, performer: audio?.performer, waveform: nil))
         }
         return TelegramMediaFile(fileId: mediaId, partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: Int64(data.count), attributes: attributes, alternativeRepresentations: [])
     }
@@ -3836,20 +3827,33 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 if let data = try? Data(contentsOf: file.url), let image = isolatedCGImage(data: data) { images[file.id] = image }
             }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.canDeliverFiles(token) else { return }
                 var items: [(media: Media, record: AIAssistantRecord)] = []
-                for (record, file) in files {
-                    guard let media = file.media ?? self.stagedMedia(file, decodedImage: images[file.id]) else {
-                        self.fileDeliveryFailed(token, message: L.aiAssistant.chatContentsCouldNotReadFile(file.name))
+                var busy = MediaDecodeBackoff(initial: 0.01, maximum: 0.2)
+                func prepare(_ result: Result<MediaDecodeMetadata, MediaDecodeError>? = nil) {
+                    guard let self, self.canDeliverFiles(token) else { return }
+                    if case .failure(.busy)? = result {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + busy.next()) { prepare() }
                         return
                     }
-                    if let voice = media as? TelegramMediaFile, voice.isVoice, files.count == 1 {
-                        self.deliverVoice(voice, record: record, token: token)
-                        return
+                    busy.reset()
+                    var metadata = result
+                    while items.count < files.count {
+                        let (record, file) = files[items.count]
+                        let ext = file.url.pathExtension.lowercased()
+                        let mime = Platform.current.filePanels.mimeType(forExtension: ext) ?? AIAssistantChatContents.knownMimeTypes[ext] ?? "application/octet-stream"
+                        if file.media == nil, mime.hasPrefix("audio/"), metadata == nil {
+                            return MediaDecodeClient.shared.metadata(path: file.url.path) { value in DispatchQueue.main.async { prepare(value) } }
+                        }
+                        guard let media = file.media ?? self.stagedMedia(file, decodedImage: images[file.id], mimeType: mime, audio: try? metadata?.get()) else {
+                            return self.fileDeliveryFailed(token, message: L.aiAssistant.chatContentsCouldNotReadFile(file.name))
+                        }
+                        if let voice = media as? TelegramMediaFile, voice.isVoice, files.count == 1 { return self.deliverVoice(voice, record: record, token: token) }
+                        items.append((media, record))
+                        metadata = nil
                     }
-                    items.append((media, record))
+                    self.deliverAttachments(items, token: token)
                 }
-                self.deliverAttachments(items, token: token)
+                prepare()
             }
         }
     }
@@ -4048,10 +4052,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private static func fallbackName(_ file: TelegramMediaFile) -> String {
-        var ext = file.isVideo ? "mp4" : file.isMusic ? "mp3" : "bin"
-        if #available(macOS 11.0, *), let preferred = UTType(mimeType: file.mimeType)?.preferredFilenameExtension {
-            ext = preferred
-        }
+        let ext = Platform.current.filePanels.filenameExtension(forMIMEType: file.mimeType) ?? (file.isVideo ? "mp4" : file.isMusic ? "mp3" : "bin")
         for case let .Audio(false, _, title?, performer, _) in file.attributes where !title.isEmpty {
             let parts = [performer, title].compactMap { $0?.isEmpty == false ? $0 : nil }
             return parts.joined(separator: " - ").replacingOccurrences(of: "/", with: "-") + "." + ext

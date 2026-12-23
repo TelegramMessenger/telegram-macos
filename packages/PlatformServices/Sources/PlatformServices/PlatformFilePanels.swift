@@ -110,6 +110,8 @@ public protocol PlatformPanel: AnyObject {
 }
 
 public protocol PlatformFilePanels: AnyObject {
+    func mimeType(forExtension ext: String) -> String?
+    func filenameExtension(forMIMEType type: String) -> String?
     @discardableResult func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                                  completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel
     @discardableResult func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
@@ -117,6 +119,8 @@ public protocol PlatformFilePanels: AnyObject {
 }
 
 public extension PlatformFilePanels {
+    func mimeType(forExtension ext: String) -> String? { nil }
+    func filenameExtension(forMIMEType type: String) -> String? { nil }
     @discardableResult func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost,
                                  completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
         return open(request, host: host, willPresent: nil, completion: completion)

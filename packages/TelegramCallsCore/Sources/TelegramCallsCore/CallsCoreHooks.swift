@@ -22,6 +22,7 @@ public struct CallsCoreHooks {
     public let activeWindow: () -> Window?
     public let devicesContext: (any SharedAccountContextProtocol) -> DevicesContext
     public let notice: (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void
+    public let isMetalSupported: () -> Bool
     public let isCallVideoOptimized: () -> Bool
     public let makeMetalVideoSource: (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject?
 
@@ -32,6 +33,7 @@ public struct CallsCoreHooks {
                 activeWindow: @escaping () -> Window?,
                 devicesContext: @escaping (any SharedAccountContextProtocol) -> DevicesContext,
                 notice: @escaping (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void,
+                isMetalSupported: @escaping () -> Bool,
                 isCallVideoOptimized: @escaping () -> Bool = { true },
                 makeMetalVideoSource: @escaping (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject? = { _ in nil }) {
         self.presentScreenCapturePicker = presentScreenCapturePicker
@@ -41,6 +43,7 @@ public struct CallsCoreHooks {
         self.activeWindow = activeWindow
         self.devicesContext = devicesContext
         self.notice = notice
+        self.isMetalSupported = isMetalSupported
         self.isCallVideoOptimized = isCallVideoOptimized
         self.makeMetalVideoSource = makeMetalVideoSource
     }

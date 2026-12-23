@@ -1,3 +1,4 @@
+import Metal
 import LoomAppKit
 import SwiftSignalKit
 import TelegramCallsCore
@@ -29,6 +30,8 @@ func installCallsCoreUIHooks() {
         return sharedContext.devicesContext
     }, notice: { window, event, arguments, onResult in
         showCallNotice(event, arguments, for: window as! Window, onResult: onResult)
+    }, isMetalSupported: {
+        MTLCreateSystemDefaultDevice() != nil
     }, isCallVideoOptimized: {
         CallVideoTuning.isOptimized
     }, makeMetalVideoSource: { stream in

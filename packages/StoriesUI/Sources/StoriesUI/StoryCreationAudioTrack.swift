@@ -1,5 +1,4 @@
 import AVFoundation
-import CoreImage
 import SwiftSignalKit
 import TelegramMedia
 
@@ -119,9 +118,7 @@ struct StoryCreationAudioTrack {
                 complete(nil)
                 return EmptyDisposable
             }
-            let source = CIImage(cgImage: image).transformed(by: CGAffineTransform(scaleX: CGFloat(width) / CGFloat(image.width),
-                                                                                    y: CGFloat(height) / CGFloat(image.height)))
-            CIContext().render(source, to: buffer)
+            StoryCreationRendering.renderPhoto(image, to: buffer)
             let queue = DispatchQueue(label: "StoryAudioPhotoWriter")
             let frames = max(1, Int(ceil(duration * 30)))
             var index = 0
