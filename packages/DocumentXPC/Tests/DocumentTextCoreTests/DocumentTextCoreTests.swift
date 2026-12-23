@@ -12,6 +12,24 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertNil(DocumentLockdownMarkdown.host("file:///tmp/a"))
     }
 
+    func testLockdownReplacesLinksWithParenthesesWhole() throws {
+        let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt} (image from {host})", image: "(image from {host})")
+        for (source, text) in [
+            ("[Swift](https://en.wikipedia.org/wiki/Swift_(programming_language)) is", "Swift (en.wikipedia.org) is"),
+            ("![A](https://en.wikipedia.org/wiki/A_(B_(C)).png) x", "A (image from en.wikipedia.org) x"),
+            (#"[A](https://example.org/A\)B) x"#, "A (example.org) x"),
+            (#"![A](https://example.org/\(A) x"#, "A (image from example.org) x"),
+            (#"[A](https://a\(b\).org/) x"#, "A (a(b).org) x"),
+            (#"[A](<https://example.org/(a)> "(b) c" ) x"#, "A (example.org) x"),
+            ("([A](https://example.org/a) (b))", "(A (example.org) (b))"),
+            ("[A](https://example.org/a(b) c", "A (example.org) c"),
+            ("[A](https://example.org/" + String(repeating: "a", count: 99) + "((", nil),
+            ("[A](https://example.org/" + String(repeating: "\\a", count: 150_000) + ") x", "A (example.org) x"),
+        ] {
+            XCTAssertEqual(DocumentLockdownMarkdown.sanitize(source, labels: labels), text ?? source)
+        }
+    }
+
     func testLockdownMarkdownParseDropsLinksAndKeepsLabels() throws {
         let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt} (image from {host})", image: "(image from {host})")
         let transformed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data("[Example](https://www.example.org) ![Cat](https://images.org/cat.png) ![](https://images.org/a) <img src='https://evil.org'> [Unsafe](file:///tmp/a)".utf8), arriving: false, lockdown: labels))

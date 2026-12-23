@@ -2,6 +2,12 @@ import Foundation
 import DocumentRecords
 
 public enum DocumentLockdownMarkdown {
+    private static let target: String = {
+        let plain = #"(?>[^()\\\s>]+)|\\\S"#
+        let nested = #"\((?:\#(plain)|\((?:\#(plain)){0,99}\)){0,99}\)"#
+        return #"\(\s*<?((?:\#(plain)|\#(nested)){1,99}|[^)\s>]+)>?(?:\s+"[^"]*")?\s*\)"#
+    }()
+
     private static func label(_ template: String, alt: String, host: String) -> String {
         template.components(separatedBy: "{alt}").map { $0.replacingOccurrences(of: "{host}", with: host) }.joined(separator: alt)
     }
@@ -9,9 +15,9 @@ public enum DocumentLockdownMarkdown {
     public static func sanitize(_ markdown: String, labels: DocumentMarkdownLockdown) -> String? {
         guard labels.isValid, markdown.utf16.count <= DocumentTextPolicy.maximumTextUnits else { return nil }
         guard var text = replace(#"<img\b[^<>]*>"#, in: markdown, with: { _ in "" }) else { return nil }
-        guard let images = replace(#"!\[([^\[\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)"#, in: text, with: { groups in
+        guard let images = replace(#"!\[([^\[\]]*)\]"# + target, in: text, with: { groups in
             let alt = groups[1].trimmingCharacters(in: .whitespaces)
-            let host = host(groups[2])
+            let host = host(unescaped(groups[2]))
             switch (alt.isEmpty, host) {
             case (false, let host?):
                 return label(labels.imageWithAlt, alt: alt, host: host)
@@ -24,13 +30,17 @@ public enum DocumentLockdownMarkdown {
             }
         }) else { return nil }
         text = images
-        return replace(#"(?<!!)\[([^\[\]]+)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)"#, in: text) { groups in
+        return replace(#"(?<!!)\[([^\[\]]+)\]"# + target, in: text) { groups in
             let label = groups[1]
-            guard let host = host(groups[2]) else {
+            guard let host = host(unescaped(groups[2])) else {
                 return label
             }
             return label.lowercased().contains(host.lowercased()) ? label : "\(label) (\(host))"
         }
+    }
+
+    private static func unescaped(_ link: String) -> String {
+        link.replacingOccurrences(of: #"\\([()\\])"#, with: "$1", options: .regularExpression)
     }
 
     public static func host(_ link: String) -> String? {
