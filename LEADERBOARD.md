@@ -53,8 +53,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 17 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
 | 18 | [@Asofwar](https://github.com/Asofwar) | 371 | Core | 11 | 0 | 140 |
-| 19 | [@Devilumen](https://github.com/Devilumen) | 357 | Core | 13 | 3 | 23 |
-| 20 | [@Alkury](https://github.com/Alkury) | 333 | Core | 19 | 2 | 9 |
+| 19 | [@Alkury](https://github.com/Alkury) | 358 | Core | 20 | 2 | 9 |
+| 20 | [@Devilumen](https://github.com/Devilumen) | 357 | Core | 13 | 3 | 23 |
 | 21 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
 | 22 | [@set-night](https://github.com/set-night) | 319 | Core | 17 | 0 | 50 |
 | 23 | [@atvrd](https://github.com/atvrd) | 293 | Regular | 24 | 0 | 27 |
