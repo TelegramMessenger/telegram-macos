@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 import InputDataUI
 import TelegramUtils
@@ -924,7 +924,7 @@ final class NewsFeedRows {
                 expectLanding(key, reaction: reaction, from: nil)
             }
         }
-        let anchor: NSView? = action == "shareExternally" ? (view?.interactionView(id: Self.blockElementId(key)) ?? view) : view
+        let anchor: PlatformHost? = action == "shareExternally" ? (view?.interactionView(id: Self.blockElementId(key)) ?? view) : view
         postItem(key)?.performMenu(action, anchor: anchor)
     }
 
@@ -1137,7 +1137,7 @@ final class NewsFeedRows {
         return layout.body
     }
 
-    func openLink(atWindowPoint point: NSPoint, in window: NSWindow) -> Bool {
+    func openLink(atWindowPoint point: NSPoint, in window: Window) -> Bool {
         slots.allObjects.contains { $0.openLink(atWindowPoint: point, in: window) }
     }
 
@@ -1148,14 +1148,14 @@ final class NewsFeedRows {
             if source.hasPrefix("peerStatus:") || source.hasPrefix("emoji:") || source.hasPrefix(LoomStickerFiles.prefix) || source.hasPrefix("lottie:") {
                 return self.accountMedia?(element, changed).map(NewsFollowingControl.init)
             }
-            guard let content = self.slotContent(source) else { return nil }
-            let control = NewsPostSlotControl(content)
+            guard let content = self.slotContent(source), let makeView = content.makeView else { return nil }
+            let control = NewsPostSlotControl(content, makeView: makeView)
             self.slots.add(control)
             return control
         }
     }
 
-    private func galleryProxy(key: Int, index: Int) -> NSView? {
+    private func galleryProxy(key: Int, index: Int) -> LoomHost? {
         guard let view, view.window != nil, let tile = element(Self.tileElementId(key, index)) else { return nil }
         if let gallery = element(Self.galleryElementId(key)) {
             let viewport = view.rect(of: gallery)
@@ -1201,9 +1201,9 @@ final class NewsFeedRows {
     }
 }
 
-final class NewsFollowingControl: LoomNativeControl {
+final class NewsFollowingControl: LoomHostProvider {
     private let control: LoomNativeControl
-    var view: NSView { control.view }
+    var nativeHost: LoomHost { control.view }
     var followsAncestorOpacity: Bool { true }
     var followsAncestorMotion: Bool { true }
 

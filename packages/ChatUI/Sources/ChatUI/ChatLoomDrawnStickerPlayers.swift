@@ -1,3 +1,4 @@
+import LoomAppKit
 import ChatCompactRows
 import ChatCore
 import ChatDrawnRows

@@ -107,7 +107,7 @@ extension ChatController {
             }
 
             if let message, message.media.first is TelegramMediaTodo, let self {
-                ChatNavigationHooks.shared.showNewTodo(self.chatInteraction, .edit(message, taskId: nil), context.window, nil)
+                ChatNavigationHooks.shared.showNewTodo(self.chatInteraction, .edit(message, taskId: nil), nil)
                 return
             }
             
@@ -131,7 +131,7 @@ extension ChatController {
                     AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .todo, true, nil, nil))
                 })
             } else {
-                ChatNavigationHooks.shared.showNewTodo(self.chatInteraction, .addOption(message), context.window, nil)
+                ChatNavigationHooks.shared.showNewTodo(self.chatInteraction, .addOption(message), nil)
             }
         }
 

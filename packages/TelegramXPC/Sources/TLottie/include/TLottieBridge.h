@@ -1,5 +1,4 @@
 #import <Foundation/Foundation.h>
-#import <AppKit/AppKit.h>
 #import <IOSurface/IOSurfaceRef.h>
 
 NS_ASSUME_NONNULL_BEGIN
@@ -13,7 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (int32_t)startFrame;
 - (int32_t)endFrame;
 - (int32_t)fps;
-- (void)setColor:(NSColor *)color forKeyPath:(NSString *)keyPath;
+- (void)setColorWithRed:(double)red green:(double)green blue:(double)blue forKeyPath:(NSString *)keyPath NS_SWIFT_NAME(setColor(red:green:blue:forKeyPath:));
 @end
 
 NS_ASSUME_NONNULL_END

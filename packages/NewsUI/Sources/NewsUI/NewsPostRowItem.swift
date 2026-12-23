@@ -262,7 +262,7 @@ final class NewsPostRowItem: NewsRow {
     var isExpanded: Bool { post.displayMode == .expanded }
     var isReader: Bool { isExpanded && post.locksDisplayMode }
 
-    private init(_ initialSize: CGSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments, badgePeer: Peer, name: String, body: NewsCompactBodyContent?) {
+    private init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments, badgePeer: Peer, name: String, body: NewsCompactBodyContent?) {
         self.context = context
         self.post = post
         self.isActive = isActive
@@ -276,7 +276,7 @@ final class NewsPostRowItem: NewsRow {
         super.init(initialSize, stableId: stableId)
     }
 
-    convenience init(_ initialSize: CGSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments) {
+    convenience init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments) {
         let badgePeer: Peer
         if let channel = post.peer as? TelegramChannel, channel.emojiStatus != nil {
             badgePeer = channel.withUpdatedEmojiStatus(nil)
@@ -324,7 +324,7 @@ final class NewsPostRowItem: NewsRow {
         arguments.swipeAction(post, action)
     }
 
-    var statusSize: CGSize? {
+    var statusSize: NSSize? {
         return PremiumStatusControl.controlSize(badgePeer, false, left: false)
     }
 

@@ -1,4 +1,6 @@
-import Cocoa
+import Foundation
+import LoomUI
+import PlatformServices
 import TelegramContext
 import TelegramUtils
 import Postbox
@@ -10,13 +12,13 @@ public struct AIFloatingMessageTarget {
     public let message: Message
     public let chat: Peer?
     public let rect: NSRect
-    public let view: NSView
-    public let overlay: NSView?
+    public let view: PlatformHost
+    public let overlay: PlatformHost?
     public let cornerRadius: CGFloat
     public let bubble: Value?
     public let quote: AIAssistantRecord.Quote
 
-    public init(message: Message, chat: Peer? = nil, rect: NSRect, view: NSView, overlay: NSView? = nil, cornerRadius: CGFloat, bubble: Value? = nil, quote: AIAssistantRecord.Quote) {
+    public init(message: Message, chat: Peer? = nil, rect: NSRect, view: PlatformHost, overlay: PlatformHost? = nil, cornerRadius: CGFloat, bubble: Value? = nil, quote: AIAssistantRecord.Quote) {
         self.message = message
         self.chat = chat
         self.rect = rect
@@ -40,10 +42,10 @@ public struct AIFloatingMessageTarget {
 struct AIFloatingPeerTarget {
     let peer: Peer
     let rect: NSRect
-    let view: NSView
+    let view: PlatformHost
     let cornerRadius: CGFloat
 
-    init(peer: Peer, rect: NSRect, view: NSView, cornerRadius: CGFloat) {
+    init(peer: Peer, rect: NSRect, view: PlatformHost, cornerRadius: CGFloat) {
         self.peer = peer
         self.rect = rect
         self.view = view
@@ -62,18 +64,18 @@ final class AIFloatingMessageHighlight {
     }
 
     convenience init?(target: AIFloatingPeerTarget, context: any AccountContextProtocol) {
-        self.init(rect: target.rect, view: target.view.window?.contentView ?? target.view, cornerRadius: target.cornerRadius, context: context)
+        self.init(rect: target.rect, view: target.view.hostWindow?.contentHost ?? target.view, cornerRadius: target.cornerRadius, context: context)
     }
 
     convenience init?(target: AIFloatingWindowTarget, context: any AccountContextProtocol) {
-        self.init(rect: target.rect, view: target.view.window?.contentView ?? target.view, cornerRadius: target.cornerRadius, context: context)
+        self.init(rect: target.rect, view: target.view.hostWindow?.contentHost ?? target.view, cornerRadius: target.cornerRadius, context: context)
     }
 
-    init?(rect: NSRect, view: NSView, cornerRadius: CGFloat, bubble: Value? = nil, bottom: Bool = false, context: any AccountContextProtocol) {
+    init?(rect: NSRect, view: PlatformHost, cornerRadius: CGFloat, bubble: Value? = nil, bottom: Bool = false, context: any AccountContextProtocol) {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
             return nil
         }
-        let local = view.convert(rect, from: nil)
+        let local = view.rect(rect, fromHost: nil)
         let inset = AIFloatingMessageHighlight.glowInset
         let state: [String: Value] = [
             "width": .double(Double(local.width)),
@@ -95,10 +97,11 @@ final class AIFloatingMessageHighlight {
         screen.view.passesThroughNonInteractive = true
         screen.view.setAccessibilityElement(false)
         screen.view.setAccessibilityHidden(true)
+        let host = (view as? LoomHost)?.appKitView
         if bottom {
-            view.addSubview(screen.view, positioned: .below, relativeTo: nil)
+            host?.addSubview(screen.view, positioned: .below, relativeTo: nil)
         } else {
-            view.addSubview(screen.view)
+            host?.addSubview(screen.view)
             screen.view.layer?.zPosition = AIFloatingMessageHighlight.raisedZ
         }
     }

@@ -226,7 +226,7 @@ extension LinkResolver {
                 showModalAlert(for: window, data: data, completion: { result in
                     decision.resolve {
                         guard !finished, isCurrent() else { return }
-                        FastSettings.markWebAppAsConfirmed(bot.id)
+                        FastSettings.markWebAppAsConfirmed(bot.id, accountId: context.peerId)
                         request(botApp, result.selected[0] ?? false)
                     }
                 }, cancel: {

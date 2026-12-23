@@ -25,13 +25,6 @@ final class ChipClickTests: NovaTestCase {
     <script>document.querySelector('a').addEventListener('click', function () { try { TelegramWidget.sendMessage('/chicken'); } catch (e) {} });</script>
     """
 
-    func pump(_ seconds: TimeInterval, until: (() -> Bool)? = nil) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline && !(until?() ?? false) {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        }
-    }
-
     final class Harness {
         let window: NSWindow
         let state: HTMLBubbleState

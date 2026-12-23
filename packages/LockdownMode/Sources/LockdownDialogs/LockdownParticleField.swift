@@ -66,38 +66,17 @@ final class ConfirmationParticleRenderer {
         }
         return result;
     }
-    vertex Sprite dustVertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant Uniforms &u [[buffer(0)]], constant float4 *births [[buffer(1)]]) {
-        bool restoring = iid >= 7680;
-        uint column = restoring ? (iid - 7680) / 32 : 0;
-        float4 restoration = births[122 + column];
-        float4 birth = restoring ? float4((float(column) + 0.5) * u.track.z / 120.0, restoration.x, 0.5, restoration.y) : births[1 + iid / 64];
-        float age = births[0].y - birth.y;
-        float r = hash(float(iid) + birth.y * 11.0);
-        float seed = r * 60.0;
-        float strength = 1.0 + birth.z * 2.0;
-        float life = 0.65 + r * 0.85;
-        float2 origin = float2(u.track.x + birth.x - 4.0 + hash(seed + 2.0) * 8.0, u.track.y + hash(seed + 3.0) * u.track.w);
-        float2 curl = float2(sin(age * 7.0 + seed), cos(age * 5.0 + seed)) * age * 5.0 * strength;
-        float2 motion = float2((r - 0.5) * 24.0 * age, (12.0 + r * 16.0) * age + 12.0 * age * age) + curl;
-        float restoreFade = 1.0;
-        if (restoring) {
-            float2 target = u.track.xy + float2(birth.x + (hash(seed + 8.0) - 0.5) * u.track.z / 120.0, hash(seed + 3.0) * u.track.w);
-            float stagger = hash(floor((target.y - u.track.y) * 0.5) + float(column)) * 0.045;
-            float t = max(0.0, age - stagger);
-            float response = exp(-t * 16.0) * (cos(t * 18.0) + 0.35 * sin(t * 18.0));
-            float2 displacement = float2((r - 0.5) * 38.0, 18.0 + hash(seed + 4.0) * 35.0);
-            motion = target + displacement * response - origin;
-            restoreFade = (1.0 - smoothstep(0.20, 0.32, t)) * step(0.0, age) * (1.0 - births[0].w);
-        }
+    struct SpriteValue { float4 placement; float4 appearance; };
+    vertex Sprite dustVertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant Uniforms &u [[buffer(0)]], device const SpriteValue *sprites [[buffer(2)]]) {
+        SpriteValue sprite = sprites[iid];
         float2 corner = float2(vid & 1, (vid >> 1) & 1) * 2.0 - 1.0;
-        float radius = (0.22 + r * 0.48) * (0.85 + 0.15 * sin(age * 19.0 + seed));
-        float2 point = origin + motion + corner * radius;
+        float2 point = u.track.xy + sprite.placement.xy + corner * sprite.placement.z;
         Sprite out;
         out.position = float4(point / u.view.xy * 2.0 - 1.0, 0, 1);
         out.local = corner;
         float boundaryFade = smoothstep(4.0, 20.0, point.x) * smoothstep(4.0, 20.0, u.view.x - point.x) * smoothstep(4.0, 28.0, point.y) * smoothstep(8.0, 40.0, u.view.y - point.y);
-        out.alpha = restoreFade * boundaryFade * birth.w * (1.0 - births[0].w) * step(float(iid % 64), 23.0 + birth.z * 40.0) * (1.0 - smoothstep(0.15, life, age)) * (0.55 + 0.45 * sin(age * 23.0 + seed) * sin(age * 23.0 + seed));
-        out.shade = 0.55 + r * 0.35;
+        out.alpha = sprite.placement.w * boundaryFade;
+        out.shade = sprite.appearance.x;
         return out;
     }
     fragment float4 dustFragment(Sprite in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
@@ -170,29 +149,33 @@ final class ConfirmationParticleRenderer {
         captionRect = rect
     }
 
-    func encode(_ frame: [SIMD4<Float>], size: CGSize, scale: CGFloat, background: PlatformColor, texture: MTLTexture, command: MTLCommandBuffer, canvasSize: CGSize? = nil, trackOrigin: CGPoint = CGPoint(x: 0, y: ConfirmationParticles.overflow), drawsTrack: Bool = true, drawsAsh: Bool = true) {
+    func encode(_ frame: ConfirmationParticleFrame, size: CGSize, scale: CGFloat, background: PlatformColor, texture: MTLTexture, command: MTLCommandBuffer, canvasSize: CGSize? = nil, trackOrigin: CGPoint = CGPoint(x: 0, y: ConfirmationParticles.overflow), drawsTrack: Bool = true, drawsAsh: Bool = true) {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = texture
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].storeAction = .store
         pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
-        if !frame.isEmpty {
+        if !frame.values.isEmpty {
             let rgb = background.sRGB
             let canvas = canvasSize ?? CGSize(width: size.width, height: size.height + ConfirmationParticles.overflow * 2)
             var uniforms = (SIMD4<Float>(Float(rgb.redComponent), Float(rgb.greenComponent), Float(rgb.blueComponent), 1), SIMD4(Float(canvas.width), Float(canvas.height), Float(scale), Float(ProcessInfo.processInfo.systemUptime.truncatingRemainder(dividingBy: 1.6))), SIMD4(Float(captionRect.minX), Float(captionRect.minY), Float(captionRect.width), Float(captionRect.height)), SIMD4(Float(trackOrigin.x), Float(trackOrigin.y), Float(size.width), Float(size.height)))
+            let values = frame.values.map { SIMD4<Float>($0.x, $0.y, $0.z, $0.w) }
             encoder.setVertexBytes(&uniforms, length: MemoryLayout.size(ofValue: uniforms), index: 0)
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout.size(ofValue: uniforms), index: 0)
-            encoder.setVertexBytes(frame, length: frame.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
-            encoder.setFragmentBytes(frame, length: frame.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
+            encoder.setFragmentBytes(values, length: values.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
             encoder.setFragmentTexture(captionTexture, index: 0)
             if drawsTrack {
                 encoder.setRenderPipelineState(trackPipeline)
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             }
-            if drawsAsh {
-                encoder.setRenderPipelineState(pipeline)
-                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: ConfirmationParticles.instanceCount)
+            if drawsAsh, !frame.sprites.isEmpty {
+                let sprites = frame.spriteBuffer
+                if let buffer = device.makeBuffer(bytes: sprites, length: sprites.count * MemoryLayout<Float>.stride, options: .storageModeShared) {
+                    encoder.setRenderPipelineState(pipeline)
+                    encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+                    encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: min(frame.sprites.count, ConfirmationParticles.instanceCount))
+                }
             }
         }
         encoder.endEncoding()

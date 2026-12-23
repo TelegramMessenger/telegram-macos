@@ -31,7 +31,6 @@ final class BoostGiveawayScreenTests: XCTestCase {
     override func setUp() {
         super.setUp()
         FeatureScreensTestTheme.install()
-        BoostLoomScreens.register()
         calls = []
     }
 

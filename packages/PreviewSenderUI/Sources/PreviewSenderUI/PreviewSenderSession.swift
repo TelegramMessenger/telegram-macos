@@ -396,7 +396,7 @@ final class PreviewSenderCaptionControl: LoomHostProvider {
         guard let document = Self.document, let surface = textView.makeLoomSurface(document: document) else {
             preconditionFailure("Preview sender caption document is missing")
         }
-        self.nativeHost = surface
+        nativeHost = surface
         surface.onFrameSizeChange = { [weak surface] _, _ in surface?.needsLayout = true }
         surface.onHostLayout = { [weak self] in self?.layoutCaption() }
         surface.onWindowChange = { [weak self] change in
@@ -755,8 +755,6 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         return control
     }
 
-    private var captionAnchor: ScrollView { textView.scrollView }
-
     func updateHelperLayout() {
         if let view = loomView, let box = view.element(id: "composerBox") {
             let anchor = ensureHelperAnchor(in: view)
@@ -831,13 +829,13 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         guard let emojies else { return }
         emojies.update(chatSession.peerId, { [weak self] emoji, _ in
             self?.chatSession.appendContextText(Updated_ChatTextInputState(string: emoji))
-            if let window = self?.captionAnchor.window ?? self?.hostModal?.window {
+            if let window = self?.textView.scrollView.window ?? self?.hostModal?.window {
                 _ = window.makeFirstResponder(self?.textView.responder)
             }
         }, { [weak self] sticker, _, _, _, _ in
             let text = (sticker.file._parse().customEmojiText ?? sticker.file._parse().stickerText ?? clown).fixed
             self?.chatSession.appendContextText(.animated(sticker.file._parse(), text: text))
-            if let window = self?.captionAnchor.window ?? self?.hostModal?.window {
+            if let window = self?.textView.scrollView.window ?? self?.hostModal?.window {
                 _ = window.makeFirstResponder(self?.textView.responder)
             }
         }, chatSession.contextUnderlyingObject)
@@ -1985,14 +1983,14 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
 
         if let slowMode, slowMode.hasLocked {
             analyticsMediaJourney?.submissionBlocked(.slowMode)
-            captionAnchor.shake()
+            textView.scrollView.shake()
             call.send(event, [.string("blocked"), .string("")])
             return
         }
         if (!canHaveCaption || medias.count > 10) && slowMode != nil && inputState.length > 0 {
             analyticsMediaJourney?.submissionBlocked(.slowMode)
             textView.selectAll()
-            captionAnchor.shake()
+            textView.scrollView.shake()
             call.send(event, [.string("slowModeMultiple"), .string("")])
             return
         }
@@ -2026,7 +2024,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
             if i != -1 {
                 shakeRow(at: i)
             } else {
-                captionAnchor.shake(beep: true)
+                textView.scrollView.shake(beep: true)
             }
         }
 
@@ -2189,7 +2187,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         if selectAll {
             textView.selectAll()
         }
-        captionAnchor.shake()
+        textView.scrollView.shake()
     }
 
     func openCaptionLimitPremium(length: Int) {
@@ -2491,7 +2489,7 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
                 current = existing
                 isNew = false
             } else {
-                current = InputSwapSuggestionsPanel(inputView: textView, anchorView: captionAnchor, relativeView: view, context: context, presentation: resolvedTheme, highlightRect: { [weak self] range, whole in
+                current = InputSwapSuggestionsPanel(inputView: textView, anchorView: textView.scrollView, relativeView: view, context: context, presentation: resolvedTheme, highlightRect: { [weak self] range, whole in
                     self?.textView.highlight(for: range, whole: whole) ?? .zero
                 })
                 textInputSuggestionsView = current

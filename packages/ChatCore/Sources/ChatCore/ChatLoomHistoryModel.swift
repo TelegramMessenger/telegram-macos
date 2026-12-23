@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import HostedRows
 import InputDataUI
 import PlatformServices; import FoundationUtils
@@ -904,7 +903,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
 
     private func beginMotion(removing: Set<AnyHashable> = [], capture: Bool = true, reshaping: Set<AnyHashable> = []) {
         motionAnchor = nil
-        LayerBatch.begin()
+        Platform.current.compositor.begin(animated: nil)
         surface?.surfaceBeginMotion(list, range: capture ? motionRange : NSRange(location: 0, length: 0), removing: removing, reshaping: capture ? reshaping : [])
     }
 
@@ -914,7 +913,7 @@ public final class ChatLoomHistoryModel: NSObject, HostedRowOwner, InteractionCo
         motionAnchor = nil
         surface?.surfaceEndMotion(motion, items: list, range: motionRange)
         follow?()
-        LayerBatch.commit()
+        Platform.current.compositor.commit()
     }
 
     private func withMotion(_ enabled: Bool, _ motion: ChatLoomHistoryMotion, _ body: () -> Void) {

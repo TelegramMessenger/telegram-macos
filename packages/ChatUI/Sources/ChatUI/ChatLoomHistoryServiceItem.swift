@@ -17,8 +17,7 @@ import HostedRows
 import InlineStickerLayer
 import InputTextView
 import LocalAnimations
-import LoomAppKit; import FoundationUtils; import Colors
-import Foundation
+import Foundation; import FoundationUtils; import Colors
 
 protocol ChatHistoryServiceRow: ChatHistoryMessageRow {
     func serviceLayout(width: CGFloat, textSize: CGSize) -> LoomRecord
@@ -464,12 +463,12 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         return ChatHistoryRowActions.performQuickReaction(for: message, entry: entry, interaction: chatInteraction)
     }
 
-    override var menuAdditionView: Signal<Window?, NoError> {
+    override var menuAdditionView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }
         return ChatHistoryRowActions.reactionMenu(for: message, entry: entry, interaction: chatInteraction)
     }
 
-    override var menuSideView: Signal<Window?, NoError> {
+    override var menuSideView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
     }

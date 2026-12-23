@@ -12,6 +12,17 @@ final class ChatListTextTests: XCTestCase {
         XCTAssertEqual(chatListMediaLabelLength("Self-destructing photo", caption: "secret"), 0)
     }
 
+    func testPreviewPrefixDoesNotChangeWhichEmojiOverlapsASpoiler() {
+        var preview = ChatListPreviewText("📎 😀 ⠁⠂")
+        preview.embedEmoji([
+            .init(range: 0..<2, type: .CustomEmoji(stickerPack: nil, fileId: 1)),
+            .init(range: 3..<5, type: .CustomEmoji(stickerPack: nil, fileId: 2)),
+            .init(range: 3..<5, type: .Spoiler)
+        ], associatedMedia: [:], ignoreSpoiler: true, offset: "📎 ".utf16.count)
+        XCTAssertEqual(preview.text, "📎 \(ChatListPreviewText.clown) ⠁⠂")
+        XCTAssertEqual(preview.marks, [.init(location: 3, length: 2, style: .emoji(fileId: 1, text: "😀", file: nil))])
+    }
+
     private func styles(_ text: ChatListPreviewText, at index: Int) -> [ChatListPreviewText.Style] {
         text.marks.filter { $0.location <= index && index < $0.location + $0.length }.map(\.style)
     }

@@ -67,6 +67,69 @@ final class CryptoVectorTests: XCTestCase {
         XCTAssertEqual(Data(output), hexData("601ec313775789a5b7a7f504bbf3d228f443e3ca4d62b59aca84e990cacaf5c5"))
     }
 
+    func testAES256FIPS197Vector() throws {
+        let key = [UInt8](0 ..< 32)
+        let block = hexData("00112233445566778899aabbccddeeff")
+        var output = [UInt8](repeating: 0, count: 16)
+        AES256(key: key).applyCounterMode(counter: [UInt8](block), input: output, output: &output)
+        XCTAssertEqual(Data(output), hexData("8ea2b7ca516745bfeafc49904b496089"))
+    }
+
+    func testByteSubstitutionMatchesItsDefinition() {
+        func multiply(_ lhs: UInt8, _ rhs: UInt8) -> UInt8 {
+            var lhs = lhs, product: UInt8 = 0
+            for bit in 0 ..< 8 {
+                if rhs >> UInt8(bit) & 1 == 1 { product ^= lhs }
+                lhs = (lhs << 1) ^ (lhs >> 7 == 1 ? 0x1b : 0)
+            }
+            return product
+        }
+        for start in stride(from: 0, to: 256, by: BitSlicedBlocks.byteCount) {
+            let input = (start ..< start + BitSlicedBlocks.byteCount).map { UInt8($0) }
+            var output = input
+            var blocks = BitSlicedBlocks(bytes: input)
+            blocks.substituteBytes()
+            blocks.write(to: &output)
+            let expected = input.map { byte -> UInt8 in
+                let inverse = (1 ... 255).map { UInt8($0) }.first { multiply(byte, $0) == 1 } ?? 0
+                return (0 ..< 5).reduce(0x63) { $0 ^ (inverse << UInt8($1) | UInt8(truncatingIfNeeded: UInt16(inverse) >> UInt16(8 - $1))) }
+            }
+            XCTAssertEqual(output, expected)
+        }
+    }
+
+    func testAES256CTRCarriesThroughTheLastEightCounterBytesLikeCommonCrypto() {
+        let cipher = AES256(key: [UInt8](0 ..< 32))
+        let zeros = [UInt8](repeating: 0, count: 96)
+        var stream = zeros
+        cipher.applyCounterMode(counter: [UInt8](repeating: 0xff, count: 15) + [0xfe], input: zeros, output: &stream)
+        var wrapped = [UInt8](repeating: 0, count: 64)
+        cipher.applyCounterMode(counter: [UInt8](repeating: 0xff, count: 8) + [UInt8](repeating: 0, count: 8), input: Array(zeros.prefix(64)), output: &wrapped)
+        XCTAssertEqual(Array(stream.suffix(64)), wrapped)
+    }
+
+    func testPortableAES256MatchesThePlatformCipher() throws {
+        for length in Array(0 ... 130) + [4096, 65537] {
+            var key = [UInt8](repeating: 0, count: 32), counter = [UInt8](repeating: 0, count: 16), input = [UInt8](repeating: 0, count: length)
+            try HiddenSpaceCrypto.fillRandom(&key)
+            try HiddenSpaceCrypto.fillRandom(&counter)
+            try HiddenSpaceCrypto.fillRandom(&input)
+            if length % 2 == 0 { counter.replaceSubrange(4 ..< 16, with: repeatElement(0xff, count: 12)) }
+            var platform = [UInt8](repeating: 0, count: length + 3), portable = platform
+            try HiddenSpaceCrypto.aes256CTR(key: key, counter: counter, input: input, output: &platform)
+            AES256(key: key).applyCounterMode(counter: counter, input: input, output: &portable)
+            XCTAssertEqual(portable, platform, "length \(length)")
+        }
+    }
+
+    func testAES256CTRRejectsWrongSizes() {
+        var output = [UInt8](repeating: 0, count: 4)
+        let key = [UInt8](repeating: 0, count: 32), counter = [UInt8](repeating: 0, count: 16)
+        XCTAssertThrowsError(try HiddenSpaceCrypto.aes256CTR(key: Array(key.dropLast()), counter: counter, input: [1], output: &output))
+        XCTAssertThrowsError(try HiddenSpaceCrypto.aes256CTR(key: key, counter: [1], input: [1], output: &output))
+        XCTAssertThrowsError(try HiddenSpaceCrypto.aes256CTR(key: key, counter: counter, input: [1, 2, 3, 4, 5], output: &output))
+    }
+
     func testConstantTimeEqual() {
         let a: [UInt8] = [1, 2, 3]
         XCTAssertTrue(HiddenSpaceCrypto.constantTimeEqual(a, a))

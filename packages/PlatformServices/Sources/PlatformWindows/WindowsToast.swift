@@ -54,7 +54,7 @@ public struct WindowsToast: Equatable {
     public let group: String
     public let xml: String
 
-    init(_ request: PlatformNotificationRequest, reply: PlatformNotificationReplyAction?, picture: URL?, tag: String, group: String) {
+    init(_ request: PlatformNotificationRequest, reply: PlatformNotificationReplyAction?, picture: URL?, tag: String, group: String, packagedSounds: [String: String]) {
         func arguments(_ action: WindowsToastAction) -> String { WindowsToastArguments(group: group, tag: tag, action: action).text }
         func button(_ title: String, _ action: WindowsToastAction, _ hint: String = "") -> String {
             "<action content=\"\(Self.escaped(title, limit: FieldLimit.control))\" arguments=\"\(arguments(action))\" activationType=\"background\"\(hint)/>"
@@ -71,10 +71,26 @@ public struct WindowsToast: Equatable {
         if let title = request.dismissButtonTitle { actions.append(button(title, .dismiss)) }
         self.tag = tag
         self.group = group
-        xml = "<toast launch=\"\(arguments(.open))\"><visual><binding template=\"ToastGeneric\">\(texts.joined())\(logo)</binding></visual>"
+        let content = "<toast launch=\"\(arguments(.open))\"><visual><binding template=\"ToastGeneric\">\(texts.joined())\(logo)</binding></visual>"
             + (actions.isEmpty ? "" : "<actions>\(actions.joined())</actions>")
-            + (request.soundName == nil ? "<audio silent=\"true\"/>" : "<audio src=\"ms-winsoundevent:Notification.IM\"/>")
-            + "</toast>"
+        let audio = Self.audio(request.soundName, packagedSounds: packagedSounds, budget: Self.sizeLimit - content.utf8.count - "</toast>".utf8.count)
+        xml = content + audio + "</toast>"
+    }
+
+    private static func audio(_ name: String?, packagedSounds: [String: String], budget: Int) -> String {
+        guard let name else { return "<audio silent=\"true\"/>" }
+        if name == PlatformNotificationRequest.defaultSoundName {
+            return "<audio src=\"ms-winsoundevent:Notification.Default\"/>"
+        }
+        let fallback = "<audio src=\"ms-winsoundevent:Notification.IM\"/>"
+        guard !name.isEmpty, let path = packagedSounds[name], path.utf8.count <= budget,
+              !path.contains(where: { $0 == "\\" || $0 == ":" }),
+              path.rangeOfCharacter(from: .controlCharacters) == nil,
+              path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && !$0.hasSuffix(".") && !$0.hasSuffix(" ") }),
+              ["aac", "flac", "m4a", "mp3", "wav", "wma"].contains((path as NSString).pathExtension.lowercased()),
+              let encoded = path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")) else { return fallback }
+        let audio = "<audio src=\"ms-appx:///\(encoded)\"/>"
+        return audio.utf8.count <= budget ? audio : fallback
     }
 
     static func source(_ picture: URL) -> String? {

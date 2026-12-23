@@ -1,6 +1,6 @@
 import ChatCore
 import Strings
-import Cocoa
+import Foundation
 import FoundationUtils
 import HostedRows
 import LoomAppKit; import Colors
@@ -75,7 +75,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
 
     func captureAnalyticsContext() -> AnalyticsContext { Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: getAnalyticsContext()) }
 
-    func openQrStudio(from control: NSView) {
+    func openQrStudio(from control: LoomHost) {
         PeerInfoAppActions.openQrStudioObserved(context, peerId, { [weak control] in control }, analyticsContext: captureAnalyticsContext())
     }
 
@@ -1423,9 +1423,9 @@ enum PeerInfoBirthdayFlight {
     static let source = LoomScreenSource.bundled(id: "peer.info.birthday", bundle: .module)
     private static let digitSize: CGFloat = 80
 
-    private final class Digit: LoomHostedLayer {
+    private final class Digit: LoomLayerProvider {
         let sticker: InlineStickerItemLayer
-        var layer: CALayer { sticker }
+        var nativeContent: LoomHostLayer { sticker }
 
         init(account: Account, file: TelegramMediaFile) {
             sticker = InlineStickerItemLayer(account: account, file: file, size: NSMakeSize(PeerInfoBirthdayFlight.digitSize, PeerInfoBirthdayFlight.digitSize))

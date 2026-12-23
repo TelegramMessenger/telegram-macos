@@ -923,11 +923,10 @@ private final class NewsFeedGalleryTransition: InteractionContentViewProtocol {
     private let source: (Int) -> LoomHost?
     private let ids: [AnyHashable]
     init(source: @escaping (Int) -> LoomHost?, ids: [AnyHashable]) { self.source = source; self.ids = ids }
-    func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView? { ids.firstIndex(of: stableId).flatMap(source)?.appKitView }
+    func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? { ids.firstIndex(of: stableId).flatMap(source).map(InteractionContentAnchor.init(host:)) }
     func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {
         if newsFeedGalleryTransition === self { newsFeedGalleryTransition = nil }
     }
-    func addAccesoryOnCopiedView(for stableId: AnyHashable, view: NSView) {}
 }
 
 private func installPremiumAppActions() {
@@ -965,7 +964,7 @@ private func installSettingsAppActions() {
     }
     AppActions.register(.settingsHasWallet, AppActionHandlers.hasWallet)
     registerForAccount(.settingsShowWallet) { context, input in
-        if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: context.walletContext, for: input.0, morphRegion: input.1.map { source in { source().map { .init(view: $0, rect: $0.bounds) } } }) }
+        if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: context.walletContext, for: input.0, morphRegion: input.1.map { source in { source()?.appKitView.map { .init(view: $0, rect: $0.bounds) } } }) }
     }
     AppActions.register(.settingsWalletBalance) { context, _ in
         guard #available(macOS 10.15, *), let walletContext = (context as! AccountContext).walletContext else { return .single(nil) }
@@ -978,11 +977,11 @@ private func installSettingsAppActions() {
     AppActions.register(.settingsPrefetchQrStudio) { context, _ in LoomShareArtwork.preload(context.engine) }
     registerForConcreteAccount(.settingsShowStarsList) { context, input in
         let controller = input.0 == .ton ? LoomScreens.modal("stars.list", context: context, native: ["currency": CurrencyAmount.Currency.ton, "source": Star_ListScreenSource.account]) : LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.account])
-        _ = LoomModalMorphContext.withSource(input.1 ?? LoomModalMorphContext.current) {
+        _ = LoomModalMorphContext.withSource(input.1.map { source in { source()?.appKitView } } ?? LoomModalMorphContext.current) {
             LoomScreens.present(controller, for: context.window)
         }
     }
-    AppActions.register(.settingsShowPremiumBoarding) { prem(with: LoomScreens.controller("premium.boarding", context: $0, state: ["sourceName": .string($1.0.rawValue), "openFeatures": .bool($1.1)]), for: $1.2, morphSource: $1.3) }
+    AppActions.register(.settingsShowPremiumBoarding) { prem(with: LoomScreens.controller("premium.boarding", context: $0, state: ["sourceName": .string($1.0.rawValue), "openFeatures": .bool($1.1)]), for: $1.2, morphSource: $1.3.map { source in { source()?.appKitView } }) }
     AppActions.register(.settingsShowPhotosGallery) { showPhotosGallery(context: $0, peerId: $1.0, firstStableId: $1.1, $1.2, nil) }
     AppActions.register(.settingsOpenWebBot) { openWebBot($1.0, context: $0, analyticsContext: $1.1) }
     AppActions.register(.settingsOpenInstantView) { BrowserStateContext.get($0).open(tab: .instantView(url: $1.0, webPage: $1.1, anchor: $1.2)) }

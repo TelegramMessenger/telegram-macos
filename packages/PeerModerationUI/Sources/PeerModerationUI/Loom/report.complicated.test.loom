@@ -4,17 +4,97 @@ test "send with an empty required comment shakes the field" {
     expectCall("ui.done", count: 0)
 }
 
+test "a comment page reports the details screen" {
+    handle("appear")
+    expectCall("app.analyticsScreen", args: ["report.details"], count: 1)
+}
+
+test "an optional comment may be empty" {
+    set(page: ["kind": "comment", "id": "c1", "optional": true])
+    tap("send")
+    expectCall("ui.shake", count: 0)
+    expectCall("ui.done", args: [["id": "c1", "text": ""]], count: 1)
+}
+
 test "send returns the typed comment once" {
     type("comment", "Spam everywhere")
     tap("send")
-    expectCall("ui.done", args: ["Spam everywhere"], count: 1)
+    expectCall("ui.done", args: [["id": "c1", "text": "Spam everywhere"]], count: 1)
     tap("send")
+    handle("primary")
     expectCall("ui.done", count: 1)
 }
 
-test "a list option becomes the choice" {
+test "a comment holds 128 UTF-16 units" {
+    set(comment: "👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍a")
+    expect(utf16(comment) == 129)
+    tap("send")
+    expectCall("ui.shake", args: ["comment"], count: 1)
+    expectCall("ui.done", count: 0)
+    set(comment: "👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍")
+    expect(utf16(comment) == 128)
+    tap("send")
+    expectCall("ui.shake", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "an option is sent once and opens the nested options" {
     scenario("list")
+    handle("appear")
+    expectCall("app.analyticsScreen", count: 0)
     expect(!element("send").exists)
     tap("option.1")
-    expectCall("ui.request", args: [["choose", 1]], count: 1)
+    tap("option.0")
+    expectCall("ui.request", args: [["choose", ["text": "Fake account"]]], count: 1)
+    expectCall("ui.request", count: 1)
+    advance(50)
+    expectCall("ui.push", args: ["report.complicated", ["nested": true, "title": "Fake account", "heading": "Fake account", "info": "Your report is anonymous. Moderators review it within a day.", "page": ["kind": "list", "title": "Fake account", "options": [["id": "o2", "text": "Impersonation"]]]], "finish"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "back or no reply leaves the options ready until a report is accepted" {
+    scenario("list")
+    tap("option.1")
+    advance(50)
+    tap("option.0")
+    advance(50)
+    expectCall("ui.push", count: 1)
+    expectCall("ui.done", count: 0)
+    tap("option.2")
+    advance(50)
+    expectCall("ui.done", args: [nil], count: 1)
+    tap("option.0")
+    expectCall("ui.request", count: 3)
+}
+
+test "a late reply after the report has finished does nothing" {
+    scenario("list")
+    tap("option.1")
+    handle("finish", args: [["id": "c1", "text": "Spam"]])
+    handle("finish", args: [nil])
+    advance(50)
+    expectCall("ui.done", args: [["id": "c1", "text": "Spam"]], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.push", count: 0)
+}
+
+test "nested options report their own screen and hand the report back once" {
+    scenario("list")
+    set(nested: true)
+    handle("appear")
+    expectCall("app.analyticsScreen", args: ["report.option"], count: 1)
+    handle("finish", args: [nil])
+    handle("finish", args: [nil])
+    expectCall("ui.publish", args: [nil], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a nested comment reports its own screen and is handed back once" {
+    set(nested: true, comment: "Spam")
+    handle("appear")
+    expectCall("app.analyticsScreen", args: ["report.details"], count: 1)
+    tap("send")
+    tap("send")
+    expectCall("ui.publish", args: [["id": "c1", "text": "Spam"]], count: 1)
+    expectCall("ui.done", count: 0)
 }

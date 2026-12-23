@@ -43,15 +43,15 @@ public extension AppAction where Input == ([MessageId], () -> Void), Output == V
     static var newsForward: Self { .init("news.forward") }
 }
 
-public extension AppAction where Input == ([ContextReaction], (MessageReaction.Reaction, CGRect?) -> Void), Output == LoomMenuPresenter.TopPanel? {
+public extension AppAction where Input == ([ContextReaction], (MessageReaction.Reaction, NSRect?) -> Void), Output == LoomMenuPresenter.TopPanel? {
     static var newsReactionsPanel: Self { .init("news.reactionsPanel") }
 }
 
 public struct NewsReactionLanding {
     public let window: PlatformWindow
     public let reaction: MessageReaction.Reaction
-    public let icon: CGRect
-    public let from: CGRect?
+    public let icon: NSRect
+    public let from: NSRect?
     public let conceal: (Bool) -> Void
     public let landed: () -> Void
 }

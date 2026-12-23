@@ -1,6 +1,6 @@
 import Colors
 import TelegramMediaImages
-import Cocoa
+import Foundation
 import TelegramCore
 import LoomUI
 

@@ -115,7 +115,7 @@ def package(folder):
     return json.loads(pack(folder))
 
 
-def scan(text):
+def scan(text, comments=None):
     depths = []
     depth = 0
     index = 0
@@ -161,11 +161,23 @@ def scan(text):
             line_start = True
             index += 1
         elif text.startswith("//", index):
+            start = index
             end = text.find("\n", index)
             index = length if end < 0 else end
+            if comments is not None:
+                comments.append((start, index))
         elif text.startswith("/*", index):
+            start = index
             end = text.find("*/", index + 2)
             index = length if end < 0 else end + 2
+            if comments is not None:
+                comments.append((start, index))
+            newlines = text.count("\n", start, index)
+            depths.extend([None] * newlines)
+            if newlines and end >= 0:
+                eol = text.find("\n", index)
+                if text[index:length if eol < 0 else eol].strip():
+                    depths[-1] = depth
         elif character == '"':
             start = index
             index = skip_string(index)
@@ -178,6 +190,11 @@ def scan(text):
                 depth -= 1
             index += 1
     return depths
+
+
+def after_comment(line):
+    code = line.lstrip("\0")
+    return code.lstrip(" ") if len(code) < len(line) else code
 
 
 def format_problems(path, text, component):
@@ -199,7 +216,8 @@ def format_problems(path, text, component):
     body = text.rstrip("\n")
     if len(body) > maximum_line and "\n" not in body:
         problems.append(f"split the {len(body)}-character one-line source over several lines")
-    depths = scan(text)
+    comments = []
+    depths = scan(text, comments)
     for number, (line, depth) in enumerate(zip(lines, depths), 1):
         stripped = line.lstrip(" ")
         if not stripped or depth is None:
@@ -209,7 +227,15 @@ def format_problems(path, text, component):
             problems.append(f"indent line {number} by at least {4 * expected} spaces")
             break
     if component:
-        declarations = [line for line, depth in zip(lines, depths) if line and depth == 0 and line[0] not in ")]}"]
+        code = list(text)
+        for start, end in comments:
+            code[start:end] = [character if character == "\n" else "\0" for character in text[start:end]]
+        code_lines = "".join(code).split("\n")
+        declarations = [
+            line
+            for line in (after_comment(code_line).replace("\0", " ") for code_line, depth in zip(code_lines, depths) if depth == 0)
+            if line.strip() and line[0] not in ")]}"
+        ]
         names = [match.group(1) for line in declarations for match in [re.match(r"component\s+(\w+)\s*\(", line)] if match]
         if names != [path.stem] or len(declarations) != 1:
             problems.append(f"declare exactly one component named {path.stem}")

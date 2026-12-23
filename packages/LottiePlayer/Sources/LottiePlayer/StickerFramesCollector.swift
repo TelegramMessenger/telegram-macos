@@ -1,19 +1,19 @@
-import AppKit
+import Foundation
+import LoomUI
 import Postbox
-import QuartzCore
 
 public struct StickerFrame {
     public let fileId: MediaId
-    public let layer: CALayer
+    public let layer: SimpleLayer
     public let playback: (any LottieFramePlayback)?
 
-    public init(fileId: MediaId, layer: CALayer, player: LottiePlayerView? = nil) {
+    public init(fileId: MediaId, layer: SimpleLayer, player: LottiePlayerView? = nil) {
         self.fileId = fileId
         self.layer = layer
         self.playback = player
     }
 
-    public init(fileId: MediaId, layer: CALayer, playback: LottieLayerPlayer) {
+    public init(fileId: MediaId, layer: SimpleLayer, playback: LottieLayerPlayer) {
         self.fileId = fileId
         self.layer = layer
         self.playback = playback
@@ -21,12 +21,12 @@ public struct StickerFrame {
 }
 
 public struct StickerFrameSource {
-    public let view: NSView
+    public let view: LoomHost
     public let rowY: CGFloat?
     public let collect: () -> [StickerFrame]
     public let revealDidStart: () -> Void
 
-    public init(view: NSView, rowY: CGFloat?, collect: @escaping () -> [StickerFrame], revealDidStart: @escaping () -> Void) {
+    public init(view: LoomHost, rowY: CGFloat?, collect: @escaping () -> [StickerFrame], revealDidStart: @escaping () -> Void) {
         self.view = view
         self.rowY = rowY
         self.collect = collect

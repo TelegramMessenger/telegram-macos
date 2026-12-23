@@ -10,7 +10,6 @@ enum ModelPreviewImportError: Error {
     case tooLarge
     case emptyModel
     case tooComplex
-    case notSandboxed
     case failed
 }
 

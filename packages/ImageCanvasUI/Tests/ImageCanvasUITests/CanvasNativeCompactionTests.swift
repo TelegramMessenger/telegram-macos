@@ -112,7 +112,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
 
     func testCancellingOrConfirmingUnchangedTextPreservesRedo() throws {
         let image = try XCTUnwrap(bitmap(800, 600).makeImage())
-        let session = canvasFixture(image, []).session
+        let session = canvasFixture(image, [])
         session.addText()
         session.updateEditorText("First")
         session.finishTextEditing(commit: true)
@@ -135,7 +135,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
 
     func testClearingExistingTextIsOneUndoableDeletion() throws {
         let image = try XCTUnwrap(bitmap(800, 600).makeImage())
-        let session = canvasFixture(image, []).session
+        let session = canvasFixture(image, [])
         session.addText()
         session.updateEditorText("First")
         session.finishTextEditing(commit: true)
@@ -153,7 +153,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
 
     func testTextHistoryKeepsIndependentCanvasEdits() throws {
         let image = try XCTUnwrap(bitmap(800, 600).makeImage())
-        let session = canvasFixture(image, []).session
+        let session = canvasFixture(image, [])
         session.addSticker(image)
         let sticker = try XCTUnwrap(session.state.selectedEntityId)
         session.addText()

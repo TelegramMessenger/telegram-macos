@@ -36,9 +36,15 @@ public protocol PlatformSound: AnyObject {
     @discardableResult func stop() -> Bool
 }
 
+public enum PlatformSoundOutput: Hashable {
+    case system, playback
+}
+
 public protocol PlatformSounds: AnyObject {
+    func isAudible(_ output: PlatformSoundOutput) -> Bool
     var outputLatency: TimeInterval { get }
     func beep()
+    func playSystemSound(contentsOf url: URL) -> Bool
     func sound(named name: String) -> PlatformSound?
     func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound?
     func sound(data: Data) -> PlatformSound?
@@ -46,4 +52,14 @@ public protocol PlatformSounds: AnyObject {
 
 public extension PlatformSounds {
     var outputLatency: TimeInterval { 0 }
+
+    func playInterfaceEffect(contentsOf url: URL) {
+        guard isAudible(.system), !playSystemSound(contentsOf: url), isAudible(.playback) else { return }
+        sound(contentsOf: url, byReference: true)?.play()
+    }
+
+    func playInterfaceBeep() {
+        guard isAudible(.system) else { return }
+        beep()
+    }
 }

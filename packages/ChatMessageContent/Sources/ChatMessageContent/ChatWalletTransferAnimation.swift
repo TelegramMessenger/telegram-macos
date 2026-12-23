@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import ChatWalletTransferMotion
 import LoomAppKit
 import ChatCore
 import PlatformServices; import FoundationUtils
@@ -40,7 +40,7 @@ public final class ChatWalletTransferAnimation {
     private let findTransferViews: (PlatformHost, Bool) -> [ChatWalletTransferSurface]
     enum ArrivalState {
         case queued(rise: Bool)
-        case playing(startTime: CFTimeInterval, rise: Bool)
+        case playing(startTime: TimeInterval, rise: Bool)
         case finished
     }
 
@@ -48,7 +48,7 @@ public final class ChatWalletTransferAnimation {
         let id: MessageId
         let index: MessageIndex
         let rise: Bool
-        var startTime: CFTimeInterval?
+        var startTime: TimeInterval?
         weak var target: ChatWalletTransferSurface?
 
         init(id: MessageId, index: MessageIndex, rise: Bool) {
@@ -63,8 +63,8 @@ public final class ChatWalletTransferAnimation {
         let operationId: String
         var source: ChatWalletTransferFlightSource?
         var overlay: LoomPresentationHost?
-        var createdAt: CFTimeInterval
-        var startedAt: CFTimeInterval?
+        var createdAt: TimeInterval
+        var startedAt: TimeInterval?
         var stableId: UInt32?
         var transactionHash: Data?
         weak var target: ChatWalletTransferSurface?
@@ -111,7 +111,7 @@ public final class ChatWalletTransferAnimation {
     private var arrivals: [MessageId: Arrival] = [:]
     private var seenArrivals = Set<MessageId>()
     private var openReadStates: [PeerId: CombinedPeerReadState]?
-    private var lastArrivalStartTime: CFTimeInterval?
+    private var lastArrivalStartTime: TimeInterval?
     private let openTimestamp: Int32
     private var link: LoomFrameLink?
     private var scrollListener: TableScrollListener?
@@ -213,7 +213,7 @@ public final class ChatWalletTransferAnimation {
         self.stopLinkIfIdle()
     }
 
-    private func updateArrivals(at now: CFTimeInterval, views: [ChatWalletTransferSurface]) {
+    private func updateArrivals(at now: TimeInterval, views: [ChatWalletTransferSurface]) {
         for arrival in self.arrivals.values.sorted(by: { $0.index < $1.index }) {
             let id = arrival.id
             guard !self.reduceMotion, let view = views.first(where: { $0.messageId == id && $0.canPlayIncomingTransferAnimation }) else {

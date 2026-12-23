@@ -1,5 +1,6 @@
 import PlatformMac; import PlatformServices
-import Cocoa
+import Foundation
+import LoomAppKit
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -38,7 +39,7 @@ public final class DatabaseUpgradeOverlay {
         screen.onEvent = { [weak self] name, _ in if name == "dismissed" { self?.remove() } }
     }
     deinit { if let backingObserver { NotificationCenter.default.removeObserver(backingObserver) } }
-    public func show(in window: NSWindow, behindContent: Bool = false) {
+    public func show(in window: Window, behindContent: Bool = false) {
         guard let content = window.contentView else { return }
         content.addSubview(screen.view, positioned: behindContent ? .below : .above, relativeTo: behindContent ? content.subviews.first : nil)
         if !DatabaseUpgradeOverlay.shown.contains(where: { $0 === self }) { DatabaseUpgradeOverlay.shown.append(self) }

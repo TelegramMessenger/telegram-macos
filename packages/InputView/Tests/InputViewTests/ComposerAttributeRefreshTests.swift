@@ -402,7 +402,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
 
     func testEditableEmojiLayersStayAboveTextWithoutAnOverlayView() throws {
         final class Attachment: InputEmojiLayerAttachment {
-            let attachmentLayer = CALayer()
+            let attachmentLayer = SimpleLayer()
             let renderSize = CGSize(width: 22, height: 22)
             weak var host: PlatformHost? { didSet { hostUpdates.append(host != nil) } }
             var hostUpdates: [Bool] = []
@@ -463,7 +463,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
     }
 
     private final class TestEmojiOverlay: InputEmojiLayerAttachment {
-        let attachmentLayer: CALayer = CALayer()
+        let attachmentLayer = SimpleLayer()
         let renderSize: CGSize
         var frameUpdates = 0
         init(size: CGSize) { renderSize = size }

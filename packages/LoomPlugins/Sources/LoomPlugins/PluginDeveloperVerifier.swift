@@ -1,7 +1,10 @@
 import ContentDigest
 import Foundation
+import IsolatedXPC
+import LoomAssetHelper
 import LoomAssetWire
 import PlatformMac
+import PlatformServices
 import Security
 
 enum LoomPluginDeveloperVerifier {
@@ -44,6 +47,15 @@ enum LoomPluginDeveloperVerifier {
 
     private static let identity = authenticatedIdentity()
 
+    @available(macOS 10.15, *)
+    private static let verifier: IsolatedService? = identity.map { identity in
+        IsolatedTransport(helper: .cmsVerifier, backend: XPCIsolatedBackend { _ in
+            let connection = NSXPCConnection(serviceName: identity.bundleID)
+            if #available(macOS 13.0, *) { connection.setCodeSigningRequirement(identity.requirement) }
+            return connection
+        })
+    }
+
     private static func signingInfo(_ code: SecStaticCode) -> [String: Any]? {
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess else { return nil }
@@ -85,25 +97,11 @@ enum LoomPluginDeveloperVerifier {
     static func verify(_ signature: LoomPluginSignature, _ digest: Data) throws -> String {
         let verifiedKey = Data(SHA256Digest.hash(signature.signature + digest))
         if let identity, verified.contains(verifiedKey) { return identity.name }
-        guard !Thread.isMainThread, let identity,
-              LoomCMSVerifierInterface.acceptable(signature.signature, digest: digest, certificate: identity.certificate) else {
+        guard !Thread.isMainThread, let identity, let verifier,
+              let request = LoomCMSRequest(signature: signature.signature, digest: digest, certificate: identity.certificate),
+              let record = verifier.signerRecord(request), accepts(record, digest: digest, key: identity.key) else {
             throw LoomPluginInstallFailure.localSignature
         }
-        let connection = NSXPCConnection(serviceName: identity.bundleID)
-        if #available(macOS 13.0, *) { connection.setCodeSigningRequirement(identity.requirement) }
-        connection.remoteObjectInterface = LoomCMSVerifierInterface.make()
-        let result = Verification()
-        let fail = { result.set(nil) }
-        connection.invalidationHandler = fail
-        connection.interruptionHandler = fail
-        connection.resume()
-        defer { connection.invalidate() }
-        guard let verifier = connection.remoteObjectProxyWithErrorHandler({ _ in fail() }) as? LoomCMSVerifierProtocol else {
-            throw LoomPluginInstallFailure.localSignature
-        }
-        verifier.verify(signature.signature, digest: digest, certificate: identity.certificate, reply: result.set)
-        guard let reply = result.wait(), let record = LoomCMSSignerRecord.decode(reply),
-              accepts(record, digest: digest, key: identity.key) else { throw LoomPluginInstallFailure.localSignature }
         verified.insert(verifiedKey)
         return identity.name
     }
@@ -126,29 +124,6 @@ enum LoomPluginDeveloperVerifier {
             guard !keys.contains(key) else { return }
             keys.append(key)
             if keys.count > 32 { keys.removeFirst(keys.count - 32) }
-        }
-    }
-
-    private final class Verification {
-        private let lock = NSLock()
-        private let done = DispatchSemaphore(value: 0)
-        private var resolved = false
-        private var record: Data?
-
-        func set(_ value: Data?) {
-            lock.lock()
-            guard !resolved else { lock.unlock(); return }
-            resolved = true
-            record = value
-            lock.unlock()
-            done.signal()
-        }
-
-        func wait() -> Data? {
-            guard done.wait(timeout: .now() + LoomCMSVerifierInterface.clientTimeout) == .success else { return nil }
-            lock.lock()
-            defer { lock.unlock() }
-            return record
         }
     }
 }

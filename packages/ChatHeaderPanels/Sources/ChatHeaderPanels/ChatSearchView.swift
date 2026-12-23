@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ColorPalette
 import Strings
 import ChatCore
@@ -36,7 +36,7 @@ final class ChatSearchView: NSObject {
     }
     var state: SearchFieldState { field.state == .focus ? .Focus : .None }
     var query: String { field.query }
-    var window: NSWindow? { field.window }
+    var window: Window? { field.window as? Window }
     var isLoading: Bool { get { field.isLoading } set { field.isLoading = newValue } }
     var placeholderTextInset: CGFloat { startTextInset + tokensWidth }
 
@@ -74,10 +74,10 @@ final class ChatSearchView: NSObject {
             self.searchInteractions?.responderModified(SearchState(state: self.state, request: self.query, responder: responder))
             if responder { self.installHandlers() } else { self.removeHandlers() }
         }
-        field.onCommand = { [weak self] selector in
+        field.onEditCommand = { [weak self] edit in
             guard let self else { return false }
-            if selector == #selector(NSResponder.cancelOperation(_:)) { return self.escape() }
-            guard selector == #selector(NSResponder.deleteBackward(_:)) else { return false }
+            if edit == .cancel { return self.escape() }
+            guard edit == .deleteBackward else { return false }
             let command = self.searchPolicy("fieldCommand", [.bool(true), .string(self.query), .string(self.tokenMode)])?.asString
             if command == "cancel" { self.cancelSearch() }
             return command == "cancel" || command == "swallow"

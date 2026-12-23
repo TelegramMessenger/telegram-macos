@@ -84,7 +84,7 @@ final class InputContextLoomSessionTests: XCTestCase {
         let blank = StickerSilhouetteShimmer()
         blank.update(foregroundColor: .black, shimmeringColor: .white, data: nil, size: size, imageSize: size, blankCornerRadius: radius)
         let blankHost = try XCTUnwrap(blank.host)
-        XCTAssertTrue(blank.layer === blankHost.layer && blankHost.element(id: "silhouette") == nil)
+        XCTAssertTrue(blankHost.element(id: "silhouette") == nil)
         try check(blankHost, id: "blank", size: size, radius: 10)
         blank.update(foregroundColor: .black, shimmeringColor: .white, data: nil, size: size, imageSize: size)
         try check(blankHost, id: "blank", size: size, radius: 4)

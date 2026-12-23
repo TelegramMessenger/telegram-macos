@@ -1,3 +1,3 @@
-import LoomCMSVerifierServer
+import LoomCMSHelperServer
 
-LoomCMSVerifier.run()
+LoomCMSHelperService.run()

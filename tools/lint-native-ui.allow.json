@@ -23,7 +23,6 @@
     {"path": "packages/InputView/Sources/InputView/ComposerEditor.swift", "patterns": ["appkit-import"], "reason": "the composer's NSTextView editor that the Loom input slot hosts"},
     {"path": "packages/InputView/Sources/InputView/ComposerLoomEditor.swift", "patterns": ["appkit-import"], "reason": "the composer's NSTextView editor that the Loom input slot hosts"},
     {"path": "packages/InputTextView/Sources/InputTextView/InputEditingSession+TextEffects.swift", "patterns": ["appkit-import"], "reason": "glyph rects and appearance of the NSTextView rich input for its text effects"},
-    {"path": "packages/LocalAnimations/Sources/LocalAnimations/MenuIconFrames.swift", "patterns": ["appkit-import", "cg-drawing"], "reason": "animated icon frames of native NSMenu items: registers the named NSImages the menus draw"},
     {"path": "packages/TelegramTheme/Sources/TelegramTheme/TelegramVectorIcons.swift", "patterns": ["appkit-import"], "reason": "theme icon renderer: rasterises the vector icon table into the NSImages theme.icons hands to native views"},
     {"class": "LoomPluginOverlayView", "patterns": ["view-subclass"], "reason": "input sandbox over untrusted plugin overlay documents: AppKit hit-testing admits only small, still, painted interactive elements and passes the rest to Telegram"},
     {"path": "TelegramShare/SELottiePlayer.swift", "reason": "the share extension's Lottie player"},

@@ -25,6 +25,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let filePanels: PlatformFilePanels = MacFilePanels()
     public let sharing: PlatformSharing = MacSharing()
     public let mediaControls: PlatformMediaControls = MacMediaControls()
+    public let capturePermissions: PlatformCapturePermissions = MacCapturePermissions()
     public let location: PlatformLocation = MacLocation()
     public let userVerification: PlatformUserVerification = MacUserVerification()
     public var application: PlatformApplication { macApplication }
@@ -80,7 +81,6 @@ extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
     public var visibleScreenFrame: CGRect? { screen?.visibleFrame }
     public var contentHost: PlatformHost? { contentView }
     public var isExposed: Bool { isVisible && occlusionState.contains(.visible) }
-    public var isOccluded: Bool { !occlusionState.contains(.visible) }
     public func hasFocus(in host: PlatformHost) -> Bool {
         (firstResponder as? PlatformHost)?.isWithin(host) == true
     }
@@ -156,6 +156,14 @@ extension NSView: @retroactive PlatformHost, MacSnapshotHost {
     public func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {
         if let sibling { nativeHost(slot).map { addSubview($0, positioned: .below, relativeTo: nativeHost(sibling)) } }
         else { nativeHost(slot).map(addSubview) }
+    }
+    public func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
+        let center = NotificationCenter.default, clip = enclosingScrollView?.contentView
+        let hosts = [self, superview, clip].compactMap { $0 }
+        hosts.forEach { $0.postsFrameChangedNotifications = true }
+        let sources = hosts.map { (Self.frameDidChangeNotification, $0) } + (clip.map { [(Self.boundsDidChangeNotification, $0)] } ?? [])
+        let tokens = sources.map { name, host in center.addObserver(forName: name, object: host, queue: .main) { _ in changed() } }
+        return PlatformBlockObservation { tokens.forEach(center.removeObserver) }
     }
 }
 

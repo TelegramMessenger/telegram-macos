@@ -190,6 +190,30 @@ def summary(rows):
     }
 
 
+class TgdocsLibraryDeclarationTests(unittest.TestCase):
+    def test_only_declaration_names_supply_catalog_lines(self):
+        import tgdocs_modules as modules
+
+        catalog = r"""[{
+  "metadata": [{"name": "library", "functions": [{"name": "first"}]}],
+  "functions": [
+    {"name": "first", "kind": "source", "access": "user", "summary": "Café: \"name\" and ]",
+     "rules": {"name": "second"}},
+    {"kind": "action", "access": "user", "summary": "update",
+     "name": "second"}
+  ],
+  "summary": "test",
+  "name": "library"
+}]"""
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / modules.LIBRARIES_PATH
+            path.parent.mkdir(parents=True)
+            path.write_text(catalog, encoding="utf-8")
+            library = modules.library_declarations(root)["library"]
+        self.assertEqual(library["line"], 10)
+        self.assertEqual([(f[0], f[5]) for f in library["functions"]], [("first", 4), ("second", 7)])
+
+
 class TgdocsRecipeRankingTests(unittest.TestCase):
     def test_matching_recipe_survives_the_general_candidate_limit(self):
         def section(doc_id, kind, title, text):
@@ -635,6 +659,32 @@ class TgdocsCommandTests(unittest.TestCase):
             self.assertEqual(result[0]["lines"], [path + ":1:enum LocalText {"])
             self.assertIn("module Example", result[1]["lines"][0])
             self.assertEqual(tgdocs_where.accessor_usages(root, "Page.Title"), [(path, "LocalText.title")])
+
+    def test_where_finds_localization_accessors_in_share_and_checked_out_harness(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as tmp:
+            root, harness = Path(tmp, "main"), Path(tmp, "harness")
+            for repo in (root, harness):
+                subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            package = Path("Packages/Example/Sources/Example")
+            for directory, target in ((root / "TelegramShare", "TelegramShare"), (harness / package, "Example")):
+                directory.mkdir(parents=True)
+                (directory / ("Strings+" + target + ".swift")).write_text(
+                    'enum L {\n    enum page {\n        static var title: String { lookup(key: "Page.Title") }\n    }\n}\n',
+                    encoding="utf-8")
+                (directory / "View.swift").write_text("print(L.page.title)\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(harness), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(harness), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+                            "commit", "-qm", "fixture"], check=True)
+            subprocess.run(["git", "-C", str(root), "add", "TelegramShare"], check=True)
+            subprocess.run(["git", "-C", str(root), "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+                            str(harness), "tools/agent-harness"], check=True)
+            sections = {s["title"]: s["lines"] for s in tgdocs_where.key_result(str(root), "Page.Title", "Title")}
+            lines = sections.get("Swift accessors and usages", [])
+            for path, target in (("TelegramShare", "TelegramShare"), ("tools/agent-harness/" + package.as_posix(), "Example")):
+                with self.subTest(path=path):
+                    self.assertIn(f"L.page.title  (generated in {path}/Strings+{target}.swift)", lines)
+                    self.assertIn(f"    {path}/View.swift:1:print(L.page.title)", lines)
 
     def test_where_matches_whole_swift_accessors_before_limiting_usages(self):
         import tgdocs_where

@@ -115,3 +115,73 @@ test "community search preserves all eligible child IDs and hidden selections" {
     expect(listRows()[1].peerId == "21" && listRows()[2].peerId == "22")
     expect(selectedPeerIds == ["21"] && isPicked(listRows()[1]))
 }
+
+test "zero accounts hide the switcher" {
+    scenario("none")
+    expect(!element("accountButton").exists)
+    expect(!element("accountMenu").exists)
+    expect(count(accountRecords()) == 0)
+    handle("switchAccount", args: ["1"])
+    expectCall("shareExtension.switchAccount", count: 0)
+}
+
+test "one account hides the switcher" {
+    scenario("one")
+    expect(!element("accountButton").exists)
+    expect(selectedAccount().id == "1")
+    expect(selectedAvatar() == "account:1")
+    expect(selectedTitle() == "Personal")
+}
+
+test "several accounts derive the header, checkmark and switch from the primary id" {
+    expect(element("accountButton").exists)
+    expect(selectedAvatar() == "account:1")
+    expect(selectedTitle() == "Personal")
+    tap("accountButton")
+    expect(element("accountMenu").exists)
+    expect(element("account:1").exists)
+    expect(element("account:2").exists)
+    expect(accountSelected(["id": "1"]))
+    expect(!accountSelected(["id": "2"]))
+    tap("account:2")
+    expectCall("shareExtension.switchAccount", args: ["2"], count: 1)
+    expect(!element("accountMenu").exists)
+}
+
+test "a removed primary falls back without a checkmark" {
+    scenario("removedPrimary")
+    expect(element("accountButton").exists)
+    expect(selectedAccount() == nil)
+    expect(selectedAvatar() == "")
+    expect(selectedTitle() == "Profile Photo")
+    tap("accountButton")
+    expect(!accountSelected(["id": "1"]))
+    expect(!accountSelected(["id": "2"]))
+}
+
+test "a live switch moves the avatar, accessible name and checkmark together" {
+    expect(selectedAvatar() == "account:1")
+    expect(selectedTitle() == "Personal")
+    set(accountsData: ["primary": "2", "accounts": [
+        ["id": "1", "title": "Personal", "avatar": "account:1"],
+        ["id": "2", "title": "Work", "avatar": "account:2"]
+    ]])
+    expect(selectedAccount().id == "2")
+    expect(selectedAvatar() == "account:2")
+    expect(selectedTitle() == "Work")
+    tap("accountButton")
+    expect(accountSelected(["id": "2"]))
+    expect(!accountSelected(["id": "1"]))
+}
+
+test "a stale account id cannot switch accounts" {
+    tap("accountButton")
+    set(accountsData: ["primary": "1", "accounts": [
+        ["id": "1", "title": "Personal", "avatar": "account:1"],
+        ["id": "3", "title": "Other", "avatar": "account:3"]
+    ]])
+    handle("switchAccount", args: ["2"])
+    expectCall("shareExtension.switchAccount", count: 0)
+    handle("switchAccount", args: ["3"])
+    expectCall("shareExtension.switchAccount", args: ["3"], count: 1)
+}

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 import Metal
 import MetalEngine
@@ -9,7 +9,7 @@ import LoomUI
 import SceneEffects
 
 @available(macOS 10.15, *)
-final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnimatedControl {
+final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnimatedControl, LoomHostProvider {
     private var diamondWidth: CGFloat = 0
     private var openingScale: CGFloat = 1
     private var stillSide: CGFloat = 0
@@ -47,7 +47,7 @@ final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnima
         #endif
     }
 
-    var view: NSView {
+    var nativeHost: LoomHost {
         #if arch(arm64)
         return diamondView.slot.view
         #else

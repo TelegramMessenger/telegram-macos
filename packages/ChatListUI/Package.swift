@@ -35,7 +35,7 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ],
     targets: [
         .target(name: "StoryStripInput"),
@@ -63,6 +63,7 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "TelegramCoreBackend", package: "TelegramCoreBackend"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
                 .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil),

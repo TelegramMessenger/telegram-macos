@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import LoomUI
 import LoomAppKit; import FoundationUtils
 import SwiftSignalKit
 import ChatModeTypes
@@ -293,7 +294,7 @@ final class AIAssistantShortcuts {
         }
     }
 
-    func edit(_ shortcut: AIShortcut?, window: Window? = nil, from source: NSView? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) {
+    func edit(_ shortcut: AIShortcut?, window: Window? = nil, from source: LoomHost? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) {
         guard let chats else {
             return
         }
@@ -310,10 +311,10 @@ final class AIAssistantShortcuts {
             return
         }
         screens.append(Weak(controller))
-        LoomScreens.present(controller, for: window, source: morphRegion.map(LoomModalSource.region) ?? source.map { view in .region { [weak view] in view.map { .init(view: $0, rect: $0.bounds) } } } ?? .automatic)
+        LoomScreens.present(controller, for: window, source: morphRegion.map(LoomModalSource.region) ?? source.map { view in .region { [weak view] in view.map { .init(host: $0, rect: $0.bounds) } } } ?? .automatic)
     }
 
-    func openLibrary(contents: AIAssistantChatContents?, from source: NSView? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) {
+    func openLibrary(contents: AIAssistantChatContents?, from source: LoomHost? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) {
         guard let chats else {
             return
         }
@@ -322,7 +323,7 @@ final class AIAssistantShortcuts {
             return
         }
         screens.append(Weak(controller))
-        LoomScreens.present(controller, for: window, source: morphRegion.map(LoomModalSource.region) ?? source.map { view in .region { [weak view] in view.map { .init(view: $0, rect: $0.bounds) } } } ?? .automatic)
+        LoomScreens.present(controller, for: window, source: morphRegion.map(LoomModalSource.region) ?? source.map { view in .region { [weak view] in view.map { .init(host: $0, rect: $0.bounds) } } } ?? .automatic)
     }
 
     func closeScreens() -> Int {
@@ -429,7 +430,7 @@ final class AIAssistantShortcutHost: AIShortcutHost {
 }
 
 public extension AIAssistantChats {
-    static var pickEmoji: ((any AccountContextProtocol, NSView, @escaping (String, Int64?) -> Void) -> Void)?
+    static var pickEmoji: ((any AccountContextProtocol, LoomHost, @escaping (String, Int64?) -> Void) -> Void)?
 
     static func shortcutLibrary(context: any AccountContextProtocol) -> (store: AIShortcutStore, changed: () -> Void) {
         let shortcuts = shared(context: context).shortcuts

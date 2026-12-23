@@ -1,5 +1,6 @@
 import PlatformMac
-import AppKit
+import Foundation
+import PlatformServices
 import LoomCompilerXPC
 import LoomCore
 import LoomStore
@@ -74,7 +75,7 @@ public final class LoomPluginRuntime {
     public var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     public weak var hostImageProvider: LoomPluginHostImageProvider?
     public var composerBackend: (() -> LoomPluginComposerBackend?)?
-    public var currentEvent: () -> NSEvent? = { Platform.current.input.nativeEvent }
+    public var currentEvent: () -> PlatformInputEvent? = { Platform.current.input.currentEvent }
     var composerLayoutChanged: (() -> Void)?
     public var inputCaptureHint: String?
     public var nowProvider: () -> Date = Date.init
@@ -519,7 +520,7 @@ public final class LoomPluginRuntime {
         }
     }
 
-    func composerFrames(in window: NSWindow) -> [NSRect] {
+    func composerFrames(in window: PlatformWindow) -> [NSRect] {
         sessions.flatMap { item -> [NSRect] in
             var frames: [NSRect] = []
             if let chrome = item.value?.hostChrome, chrome.badge.window === window { frames.append(contentsOf: chrome.controlFrames) }
@@ -530,14 +531,13 @@ public final class LoomPluginRuntime {
         }
     }
 
-    static func isComposerFocusGesture(_ event: NSEvent?, window: NSWindow?) -> Bool {
-        guard let event, let window, event.windowNumber == window.windowNumber else { return false }
-        switch event.type {
-        case .leftMouseDown, .leftMouseUp:
+    static func isComposerFocusGesture(_ event: PlatformInputEvent?, window: PlatformWindow?) -> Bool {
+        guard let event, let window, event.hostWindow?.windowNumber == window.windowNumber else { return false }
+        switch event.kind {
+        case .mouseDown, .mouseUp:
             return true
         case .keyDown:
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
-            return flags == .control && event.charactersIgnoringModifiers?.lowercased() == "j" && !event.isARepeat
+            return event.modifiers.intersection([.shift, .control, .option, .command]) == .control && event.charactersIgnoringModifiers?.lowercased() == "j" && !event.isARepeat
         default:
             return false
         }

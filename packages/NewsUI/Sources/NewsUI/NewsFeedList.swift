@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import LoomAppKit
 import LoomCore
 import LoomUI

@@ -143,7 +143,9 @@ def owner(data, path):
 
 
 def accessor_usages(root, key):
-    lines, _ = grep(root, ["-F", 'key: "%s"' % key], ["packages/*/Strings+*.swift", "Telegram-Mac/Strings+Telegram.swift", "packages/*/Sources/*/Strings+*.swift"], limit=20)
+    paths = ["packages/*/Strings+*.swift", "Telegram-Mac/Strings+Telegram.swift",
+             "TelegramShare/Strings+TelegramShare.swift", "tools/agent-harness/Packages/*/Strings+*.swift"]
+    lines, _ = grep(root, ["--recurse-submodules", "-F", 'key: "%s"' % key], paths, limit=20)
     results = []
     for line in lines:
         path, number = line.split(":", 2)[:2]
@@ -297,7 +299,7 @@ def key_result(root, key, value):
     accessor_lines = []
     for path, accessor in accessor_usages(root, key)[:6]:
         target_dir = os.path.dirname(path)
-        usages, more = grep(root, ["-F", "-w", "L.%s" % accessor], [target_dir], limit=5)
+        usages, more = grep(root, ["--recurse-submodules", "-F", "-w", "L.%s" % accessor], [target_dir], limit=5)
         accessor_lines.append("L.%s  (generated in %s)" % (accessor, path))
         accessor_lines.extend("    " + usage for usage in usages)
     if accessor_lines:

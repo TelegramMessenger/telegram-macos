@@ -5,13 +5,6 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasListReturnTests: AppKitTestCase {
-    private func host(_ blocks: [ParagraphBlock]) -> (DocumentCanvasSession, NSWindow) {
-        let v = DocumentCanvasSession()
-        v.setBlocks(blocks.map { .paragraph($0) }, width: 400)
-        let win = hostInWindow(v)
-        v.layoutSubtreeIfNeeded()
-        return (v, win)
-    }
     private func listBoxes(_ v: DocumentCanvasSession) -> [BlockBox] { v.boxes.compactMap { $0 as? BlockBox } }
 
     func test_enterInListItem_addsNewListItem() {

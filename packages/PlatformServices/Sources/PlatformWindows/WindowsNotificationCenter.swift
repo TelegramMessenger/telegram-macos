@@ -39,6 +39,7 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     public weak var delegate: PlatformNotificationsDelegate?
 
     private let bus: WindowsToastBus
+    private let packagedSounds: [String: String]
     private let pictures: WindowsToastPictures
     private let isolate: (@escaping () -> Void) -> Void
     private let deliver: (@escaping () -> Void) -> Void
@@ -50,10 +51,11 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     private var records: [Key: Record] = [:]
     private var lastNumber: UInt64 = 0
 
-    public init(bus: WindowsToastBus, pictures: URL? = nil, isolate: ((@escaping () -> Void) -> Void)? = nil,
+    public init(bus: WindowsToastBus, packagedSounds: [String: String] = [:], pictures: URL? = nil, isolate: ((@escaping () -> Void) -> Void)? = nil,
                 deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         let queue = DispatchQueue(label: "org.telegram.windows-notifications")
         self.bus = bus
+        self.packagedSounds = packagedSounds
         self.pictures = WindowsToastPictures(folder: pictures)
         self.isolate = isolate ?? { queue.async(execute: $0) }
         self.deliver = deliver
@@ -159,7 +161,7 @@ public final class WindowsNotificationCenter: PlatformNotifications {
                             canReply: reply != nil, canDismiss: request.dismissButtonTitle != nil,
                             picture: request.image.flatMap { pictures.save($0, name: "\(session)-\(lastNumber)") })
         do {
-            try bus.show(WindowsToast(request, reply: reply, picture: record.picture, tag: record.tag, group: session))
+            try bus.show(WindowsToast(request, reply: reply, picture: record.picture, tag: record.tag, group: session, packagedSounds: packagedSounds))
         } catch {
             pictures.remove(record.picture)
             throw error

@@ -1,5 +1,5 @@
 import ChatCore
-import LoomAppKit
+import Foundation; import LoomUI; import PlatformServices
 import Postbox
 import SwiftSignalKit
 import LockdownDialogs

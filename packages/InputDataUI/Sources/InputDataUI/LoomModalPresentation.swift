@@ -1,7 +1,7 @@
 import SwiftSignalKit
 import ColorPalette
 import AppAnalytics
-import Cocoa
+import Foundation
 import LoomCore
 import LoomUI
 import LoomAppKit; import Colors; import FoundationUtils; import TelegramTheme
@@ -52,7 +52,7 @@ public func withLoomSpinner<T, E>(_ signal: Signal<T, E>, progress: LoomSpinnerB
 }
 public func pendingToast<T, E>(_ signal: Signal<T, E>, for window: PlatformWindow, delay: Double = LoomSpinnerBinding.control, cancellable: Bool = true, shouldPresent: @escaping () -> Bool = { true }) -> Signal<T, E> {
     delayedProgress(signal, after: delay) { [weak window] cancel in
-        guard let window = window as? NSWindow, shouldPresent(), let close = LoomSpinnerBinding.presentToast?(window, cancellable, cancel) else { return nil }
+        guard let window = window as? Window, shouldPresent(), let close = LoomSpinnerBinding.presentToast?(window, cancellable, cancel) else { return nil }
         return ActionDisposable { if Thread.isMainThread { close() } else { Queue.mainQueue().async(close) } }
     }
 }
@@ -171,7 +171,7 @@ public enum LoomModals {
     }
     public static func closeAll(in window: PlatformWindow? = nil) {
         for modal in LoomDocumentModal.presented where (modal.content as? ModalPresentable)?.closable == true {
-            if window.map({ ($0 as? NSWindow).map(modal.isPresented(in:)) ?? false }) ?? true { modal.close() }
+            if window.map({ ($0 as? Window).map(modal.isPresented(in:)) ?? false }) ?? true { modal.close() }
         }
     }
 }
@@ -407,14 +407,6 @@ enum ModalChromeState {
             "footerView": .bool(interactions.footerView != nil), "footerWidth": .double(Double(footerSize.width)), "footerHeight": .double(Double(footerSize.height)),
         ])]))
     }
-    static func transitionCurve(_ name: String) -> CAMediaTimingFunctionName {
-        switch name {
-        case "easeInOut": return .easeInEaseOut
-        case "linear": return .linear
-        case "spring": return .spring
-        default: return .easeOut
-        }
-    }
     static func keyResult(_ result: KeyHandlerResult) -> LoomDocumentModal.KeyResult {
         switch result { case .invoked: .invoked; case .rejected: .rejected; case .invokeNext: .invokeNext }
     }
@@ -541,7 +533,7 @@ extension LoomNavigationHost: ModalPresentable {
     public func modalMeasure(_ size: NSSize) { if dynamicSize { modal?.resize(to: size, animated: false) } }
     public func modalFirstResponder() -> LoomFocusTarget? { controller.firstResponder() }
     public func modalLayout(_ frame: NSRect, duration: Double?, curve: String) {
-        updateFrame(frame, transition: duration.map { .animated(duration: $0, curve: ModalChromeState.transitionCurve(curve)) } ?? .immediate)
+        updateFrame(frame, transition: ContainedViewLayoutTransition.named(curve, duration: duration))
     }
 }
 

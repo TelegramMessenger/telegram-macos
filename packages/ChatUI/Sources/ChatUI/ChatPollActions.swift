@@ -73,7 +73,7 @@ enum ChatPollActions {
             chatInteraction.vote(state.message.id, state.identifiers, true)
         } else {
             if !state.isBotQuiz, let totalVoters = state.poll.results.totalVoters, totalVoters > 0 {
-                ChatNavigationHooks.shared.showPollResult(context, state.message, fromOption, context.window)
+                ChatNavigationHooks.shared.showPollResult(context, state.message, fromOption)
             }
         }
     }

@@ -831,28 +831,31 @@ extension ChatCompactChrome {
 
     public static func addHeader(_ ink: HeaderInk, badgeRegion: Bool, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
         let header = ink.header
-        func add(_ suffix: String, _ text: ChatHostSelectableText, at origin: CGPoint, region: ChatLoomTextBubble.Region? = nil) -> CGRect? {
-            guard let used = ChatLoomTextBubble.textFamilies(text) else { return nil }
-            let rect = CGRect(origin: origin, size: text.layoutSize)
-            guard ChatLoomTextBubble.valid(rect) else { return nil }
-            chrome.families.formUnion(used)
-            chrome.parts.append(ChatLoomTextBubble.Part(suffix: suffix, text: ChatLoomTextBubble.Text(text, drawingSize: text.layoutSize, origin: origin), region: region))
-            return rect
-        }
         if let name = ink.name {
-            guard add("n", header.author, at: name.origin, region: .senderName) != nil else { return false }
+            guard chrome.add("n", header.author, at: name.origin, region: .senderName) != nil else { return false }
         }
         var boostMarks: [ChatLoomTextBubble.Check] = []
-        guard ink.addBoost(marks: &boostMarks, add: { add("bb", $0, at: $1) }) else { return false }
+        guard ink.addBoost(marks: &boostMarks, add: { chrome.add("bb", $0, at: $1) }) else { return false }
         chrome.marks += boostMarks
         if let badge = header.badge, let frame = ink.badge {
             if let color = header.badgeBox {
                 guard let box = ink.badgeBox(color: color) else { return false }
                 chrome.boxes.append(box)
             }
-            guard add("b", badge, at: frame.origin, region: badgeRegion ? .adminBadge : nil) != nil else { return false }
+            guard chrome.add("b", badge, at: frame.origin, region: badgeRegion ? .adminBadge : nil) != nil else { return false }
         }
         return true
+    }
+}
+
+extension ChatLoomDrawnRowChrome {
+    public mutating func add(_ suffix: String, _ text: ChatHostSelectableText, at origin: CGPoint, region: ChatLoomTextBubble.Region? = nil) -> CGRect? {
+        guard let used = ChatLoomTextBubble.textFamilies(text) else { return nil }
+        let rect = CGRect(origin: origin, size: text.layoutSize)
+        guard ChatLoomTextBubble.valid(rect) else { return nil }
+        families.formUnion(used)
+        parts.append(ChatLoomTextBubble.Part(suffix: suffix, text: ChatLoomTextBubble.Text(text, drawingSize: text.layoutSize, origin: origin), region: region))
+        return rect
     }
 }
 

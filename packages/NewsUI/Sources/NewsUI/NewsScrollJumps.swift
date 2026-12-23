@@ -1,4 +1,4 @@
-import Cocoa; import PlatformServices
+import LoomAppKit; import PlatformServices
 import LoomCore
 import LoomUI
 import PlatformMac
@@ -235,13 +235,11 @@ final class NewsScrollJumpProbe {
     }
 
     private static func glideShownY(_ content: CALayer, keys: [String], at time: CFTimeInterval) -> CGFloat? {
-        guard keys == [LoomView.glideAnimationKey], let glide = content.animation(forKey: LoomView.glideAnimationKey) as? CAKeyframeAnimation,
-              glide.isAdditive, glide.calculationMode == .discrete, glide.duration > 0,
-              let values = glide.values?.compactMap({ ($0 as? NSValue)?.pointValue.y }), let keyTimes = glide.keyTimes, keyTimes.count >= values.count, !values.isEmpty else { return nil }
-        let progress = min(max((content.convertTime(time, from: nil) - glide.beginTime) / glide.duration, 0), 1)
+        guard keys == [LoomView.glideAnimationKey], let glide = content.glide, glide.isAdditive, glide.duration > 0 else { return nil }
+        let progress = min(max((content.convertTime(time, from: nil) - glide.begin) / glide.duration, 0), 1)
         var index = 0
-        while index + 1 < values.count, keyTimes[index + 1].doubleValue <= progress { index += 1 }
-        return content.position.y + values[index]
+        while index + 1 < glide.offsets.count, glide.times[index + 1] <= progress { index += 1 }
+        return content.position.y + glide.offsets[index]
     }
 
     private static func offset(_ path: LoomGlidePath, at time: CFTimeInterval) -> CGFloat {

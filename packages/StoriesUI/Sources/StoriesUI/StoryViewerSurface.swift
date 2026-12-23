@@ -1,4 +1,4 @@
-import Cocoa; import ChatCore; import PlatformServices
+import Foundation; import ChatCore; import PlatformServices
 import ChatPermissions
 import Strings
 import LoomAppKit; import Colors

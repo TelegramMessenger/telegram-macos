@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatCore
 import FeatureNavigation
 import InlineStickerLayer
@@ -324,7 +324,7 @@ final class ChatEmptyPeerOverlay {
     }
 }
 
-private final class EmptyPeerStickerLayer: LoomHostedLayer {
+private final class EmptyPeerStickerLayer: LoomLayerProvider {
     private let sticker: InlineStickerItemLayer
     private weak var context: (any AccountContextProtocol)?
 
@@ -336,11 +336,11 @@ private final class EmptyPeerStickerLayer: LoomHostedLayer {
 
     deinit { sticker.isPlayable = false }
 
-    var layer: CALayer { sticker }
+    var nativeContent: LoomHostLayer { sticker }
     var playsMedia: Bool { true }
 
-    func hosted(in view: NSView?) {
-        sticker.superview = view
+    func attached(to view: LoomHost?) {
+        sticker.superview = view as? PlatformHost
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}

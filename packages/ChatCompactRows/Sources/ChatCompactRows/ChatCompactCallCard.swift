@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomAppKit
+import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import ChatModeTypes
 
 public struct ChatCompactCallCard {

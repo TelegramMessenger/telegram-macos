@@ -1,9 +1,9 @@
+import LoomAppKit
 import Foundation
 import PlatformServices
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit
 
 final class ChatFloatingAvatarSurface {
     struct Placement {

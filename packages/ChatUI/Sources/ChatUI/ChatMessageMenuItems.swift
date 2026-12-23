@@ -581,7 +581,7 @@ func buildChatMenuItems(
             }
             ChatNavigationHooks.shared.reportSponsoredAd(context, adAttribute.opaqueId, {
                 chatInteraction.removeAd(adAttribute.opaqueId)
-            }, context.window)
+            })
         }
         actions["adWhat"] = {
             let link = L.chat.messageAdUrl
@@ -736,7 +736,7 @@ private func buildChatMenuGeneralFacts(
         }
         actions["todoEdit"] = { [weak chatInteraction] in
             if let chatInteraction {
-                ChatNavigationHooks.shared.showNewTodo(chatInteraction, .edit(message, taskId: taskId), context.window, nil)
+                ChatNavigationHooks.shared.showNewTodo(chatInteraction, .edit(message, taskId: taskId), nil)
             }
         }
         actions["todoDelete"] = {
@@ -801,7 +801,7 @@ private func buildChatMenuGeneralFacts(
         facts["repliesAuthor"] = .string(author.isUser ? "user" : "group")
         actions["blockAuthor"] = {
             let spec = messageMenuPresentation(["kind": .string("blockAuthor"), "user": .bool(author.isUser), "name": .string(author.displayTitle)])
-            ChatSendPresentation.present(spec, for: context.window) { answer in
+            ChatSendPresentation.present(spec, in: context) { answer in
                 if answer.selected[0] == true {
                     let block: Signal<Never, NoError> = context.blockedPeersContext.add(peerId: author.id) |> `catch` { _ in return .complete() }
                     _ = data.chatInteraction.messageWait(combineLatest(context.engine.peers.reportPeerMessages(messageIds: [messageId], reason: .spam, message: ""), block), on: messageId)?.start()
@@ -814,7 +814,7 @@ private func buildChatMenuGeneralFacts(
 
     actions["sendNow"] = {
         if data.message.pendingProcessingAttribute != nil {
-            ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), for: context.window) { _ in
+            ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), in: context) { _ in
                 _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start()
             }
         } else {
@@ -884,7 +884,7 @@ private func buildChatMenuGeneralFacts(
         }
         actions["stopPoll"] = { [weak chatInteraction] in
             let spec = messageMenuPresentation(["kind": .string("stopPoll"), "quiz": .bool(poll.isQuiz)])
-            ChatSendPresentation.present(spec, for: context.window) { [weak chatInteraction] _ in
+            ChatSendPresentation.present(spec, in: context) { [weak chatInteraction] _ in
                 chatInteraction?.closePoll(messageId)
             }
         }
@@ -1311,7 +1311,7 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
             data.chatInteraction.updatePinned(messageId, unpin, plan["silent"] == .bool(true), false)
             return
         }
-        ChatSendPresentation.present(plan["spec"], for: context.window) { response in
+        ChatSendPresentation.present(plan["spec"], in: context) { response in
             let key = response.selected[0] == true ? "checked" : "unchecked"
             guard case let .record(choice)? = plan[key] else { return }
             data.chatInteraction.updatePinned(messageId, unpin, choice["silent"] == .bool(true), choice["peerOnly"] == .bool(true))

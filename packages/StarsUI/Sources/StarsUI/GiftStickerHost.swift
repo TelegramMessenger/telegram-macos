@@ -1,6 +1,6 @@
 import InputDataUI
 import LoomAppKit
-import Cocoa
+import Foundation
 import PlatformServices; import FoundationUtils
 import TelegramCore
 import Postbox
@@ -242,7 +242,7 @@ final class GiftLoomImages<Owner: AnyObject>: LoomImageSource {
     }
 }
 
-public final class GiftStickerHost: LoomHostedPlaybackLayer {
+public final class GiftStickerHost: LoomHostedPlaybackLayer, LoomLayerProvider {
     static func layers(_ context: (any AccountContextProtocol)?, file: @escaping (String) -> TelegramMediaFile?) -> LoomHostedLayerFactory {
         { [weak context] element in
             let name = element.style.image
@@ -254,7 +254,7 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer {
         }
     }
 
-    public let layer = CALayer()
+    public let nativeContent: LoomHostLayer = SimpleLayer()
     private let account: Account
     private var file: TelegramMediaFile?
     private let playPolicy: LottiePlayPolicy
@@ -266,7 +266,7 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer {
     private var reportsLoaded = false
     public var onPlaybackEvent: ((Value) -> Void)?
 
-    public func hosted(in view: NSView?) { self.view = view }
+    public func attached(to view: LoomHost?) { self.view = view as? PlatformHost }
 
     public init(account: Account, file: TelegramMediaFile?, playPolicy: LottiePlayPolicy) {
         self.account = account
@@ -295,7 +295,7 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer {
         guard !sameFile || sticker?.frame.size != size else { return }
         sticker?.removeFromSuperlayer()
         let current = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, shimmerColor: .init(color: .clear, circle: false))
-        current.superview = view
+        current.superview = view as? PlatformHost
         didReportReady = false
         current.triggerNextState = { [weak current, weak self] state in
             current?.ignorePreview = true
@@ -337,7 +337,7 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer {
     private func showPlaceholder(file: TelegramMediaFile, size: CGSize) {
         let current = placeholder ?? StickerShimmer()
         current.update(backgroundColor: nil, data: file.immediateThumbnailData, size: size, imageSize: CGSize(width: 512, height: 512), gift: true)
-        if let shimmer = current.layer {
+        if let shimmer = current.host?.layer {
             withoutLayerActions {
                 if shimmer.superlayer !== layer { layer.insertSublayer(shimmer, at: 0) }
                 shimmer.position = .zero

@@ -1,5 +1,5 @@
 import ChatCore
-import Cocoa
+import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -13,7 +13,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import PlatformServices
 
 public final class ChatCompactLoomWidgetItem: HostedRowItem {
@@ -233,17 +233,16 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem {
 }
 
 public final class ChatCompactLoomWidgetMount {
-    private final class WidgetControl: LoomNativePlaybackControl {
+    public static let focusedEventRoute = { (view: LoomView) in LoomWidgetHostView.router(for: view)?.route ?? view.routeCapturedPointer }
+
+    private final class WidgetControl: LoomHostedControl, LoomNativePlaybackControl {
         let container: LoomWidgetHostView
-        let game: LoomView
-        var view: NSView { game }
 
         init(_ container: LoomWidgetHostView, _ game: LoomView) {
             self.container = container
-            self.game = game
+            super.init(game)
         }
 
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
         func setPlayable(_ playable: Bool) { container.setPlayable(playable) }
     }
 
@@ -408,9 +407,3 @@ private enum ChatCompactWidgetLayout {
     }
 }
 
-extension LoomView: WindowFocusedEventResponder {
-    public func routeFocusedEvent(_ event: NSEvent) -> Bool {
-        if let host = LoomWidgetHostView.router(for: self) { return host.route(event) }
-        return routeCapturedPointer(event)
-    }
-}

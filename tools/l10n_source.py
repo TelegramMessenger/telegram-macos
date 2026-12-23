@@ -695,9 +695,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                     if not any(t.kind == "symbol" and t.text in ("?", ":", "??", "+") for t in (previous, current)):
                         break
                 end = balanced.get(end, end) + 1
-            if end == start + 1 and tokens[start].kind == "word":
-                return scopes[-1].get(tokens[start].text, [])
-            return _static_keys(tokens, start, end, balanced)
+            return _static_keys(tokens, start, end, balanced, scopes[-1])
 
         interesting = SWIFT_INTERESTING_WORDS
         tokens_len = len(tokens)
@@ -745,7 +743,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                     scopes[-1].pop(name, None)
                     if text == "let" and _words(tokens, index + 2, "="):
                         if keys := loom_binding_keys(index + 3):
-                            scopes[-1][name] = keys
+                            scopes[-1][name] = list(dict.fromkeys(keys))
                 if text in LOOM_CALLS:
                     qualified = _words(tokens, index - 1, ".") or _words(tokens, index - 1, "?.")
                     if not qualified and _words(tokens, index + 1, "(") and index + 1 in balanced:

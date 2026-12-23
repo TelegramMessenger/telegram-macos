@@ -15,26 +15,12 @@ import CoreMedia
 public protocol LottieRendererBridge: NSObject {
     var hasTerminalFailure: Bool { get }
     var terminalFailureCheck: () -> Bool { get }
-    func renderFrame(with index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32)
-    func renderFrameIfPossible(with index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32) -> Bool
-    func renderFrameWaiting(with index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval) -> Bool
+    func renderFrameIfPossible(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32) -> Bool
+    func renderFrameWaiting(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval) -> Bool
     func startFrame() -> Int32
     func endFrame() -> Int32
     func fps() -> Int32
     func setColor(_ color: PlatformColor, forKeyPath keyPath: String)
-}
-
-public extension LottieRendererBridge {
-    var hasTerminalFailure: Bool { return false }
-    var terminalFailureCheck: () -> Bool { return { [weak self] in self?.hasTerminalFailure ?? false } }
-    func renderFrameIfPossible(with index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32) -> Bool {
-        renderFrame(with: index, into: buffer, width: width, height: height, bytesPerRow: bytesPerRow)
-        return true
-    }
-
-    func renderFrameWaiting(with index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval) -> Bool {
-        return renderFrameIfPossible(with: index, into: buffer, width: width, height: height, bytesPerRow: bytesPerRow)
-    }
 }
 
 public var makeLottieRenderer:((Data, PlatformColor?, Int32?)->LottieRendererBridge?)? = nil
@@ -1871,9 +1857,9 @@ private final class LottieRenderer : RenderContainer {
                 }
                 let result: Bool
                 if let timeout = timeout {
-                    result = bridge.renderFrameWaiting(with: frame, into: &pixels, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow), timeout: timeout)
+                    result = bridge.renderFrameWaiting(with: frame, pixels: &pixels, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow), timeout: timeout)
                 } else {
-                    result = bridge.renderFrameIfPossible(with: frame, into: &pixels, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow))
+                    result = bridge.renderFrameIfPossible(with: frame, pixels: &pixels, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow))
                 }
                 guard result else {
                     LottieFrameBufferPool.shared.give(pixels, size: bufferSize)

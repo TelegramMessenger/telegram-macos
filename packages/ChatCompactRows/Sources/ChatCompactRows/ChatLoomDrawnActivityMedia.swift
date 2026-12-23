@@ -1,5 +1,5 @@
 import Colors
-import Cocoa; import TelegramTheme
+import Foundation; import PlatformServices; import TelegramTheme
 import ChatDrawnRows
 import HostedRows
 import InputDataUI
@@ -20,10 +20,9 @@ public enum ChatLoomDrawnActivityMedia {
         return ChatLoomDrawnActivityBlackHole(item: item, size: size)
     }
 
-    fileprivate static func mount(_ part: ChatLoomDrawnActivityMotion.Part, id: MessageId, layer: @autoclosure () -> CALayer?, fadeIn: Double) {
+    fileprivate static func mount(_ part: ChatLoomDrawnActivityMotion.Part, id: MessageId) -> Bool {
         ChatLoomDrawnActivityMotion.add(part, id)
-        guard ChatLoomDrawnActivityMotion.consumeFade(part, id) else { return }
-        LoomHostMotion.host.play("fade", [.double(0), .double(1), .double(fadeIn)], [.play("fade", on: layer())])
+        return ChatLoomDrawnActivityMotion.consumeFade(part, id)
     }
 }
 
@@ -73,7 +72,9 @@ private final class ChatLoomDrawnActivitySpinner: LoomHostedArtwork {
         layer.addSublayer(surface.layer)
         spinner = surface
         updatePlayback()
-        ChatLoomDrawnActivityMedia.mount(.spinner, id: id, layer: surface.layer, fadeIn: 0.2)
+        if ChatLoomDrawnActivityMedia.mount(.spinner, id: id) {
+            LoomHostMotion.host.play("fade", [.double(0), .double(1), .double(0.2)], [.play("fade", on: surface.layer)])
+        }
         return surface
     }
 

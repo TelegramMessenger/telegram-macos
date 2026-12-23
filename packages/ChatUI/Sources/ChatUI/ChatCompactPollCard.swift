@@ -609,7 +609,7 @@ struct ChatCompactPollCard {
             let message = source.message
             if message.flags.contains(.Failed) || message.flags.contains(.Unsent) || message.flags.contains(.Sending) { return true }
             let existing = source.poll.options.map { $0.text }
-            ChatNavigationHooks.shared.showNewPoll(interaction, .addOption(messageId: message.id, existingOptions: existing), interaction.interactionContext.window, nil)
+            ChatNavigationHooks.shared.showNewPoll(interaction, .addOption(messageId: message.id, existingOptions: existing), nil)
             return true
         default:
             return false

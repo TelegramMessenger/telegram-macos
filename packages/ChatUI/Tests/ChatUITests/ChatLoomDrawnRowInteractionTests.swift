@@ -114,7 +114,7 @@ final class ChatLoomDrawnRowInteractionTests: XCTestCase {
         let installed = try XCTUnwrap(interaction.tooltip)
         XCTAssertEqual(installed.key, 7)
         XCTAssertEqual(installed.tips, Array(tips.prefix(2)))
-        XCTAssertEqual(installed.shown.text(), "date 7")
+        XCTAssertEqual((installed.shown as? HoverTooltip)?.text(), "date 7")
         XCTAssertTrue(installed.shown.responds(to: NSSelectorFromString("view:stringForToolTip:point:userData:")))
         interaction.hover(key: 7, tips: tips, in: host)
         XCTAssertTrue(interaction.tooltip?.shown === installed.shown)

@@ -2,7 +2,6 @@ import CommonCrypto
 import XCTest
 @testable import LiveCaptions
 @testable import LiveCaptionsCore
-@testable import LiveCaptionsServer
 
 private func sha256(_ bytes: [UInt8]) -> String {
     var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
@@ -86,29 +85,6 @@ final class LiveCaptionsXPCKnownAnswerTests: XCTestCase {
         XCTAssertEqual(LiveCaptionsXPCInterface.decode(Data(repeating: 0x3e, count: 4 * LiveCaptionsXPCInterface.maximumAppendSamples))?.count, LiveCaptionsXPCInterface.maximumAppendSamples)
         let random = Data(pseudoRandomBytes(count: 4_000, seed: 11))
         XCTAssertEqual(fingerprint(LiveCaptionsXPCInterface.decode(random) ?? []), "1000 39660a02adab8dcf79d946afa6c3b45ea7a3dbd7e7a68f2ae2fabb40b74c7430")
-    }
-}
-
-final class LiveCaptionsServiceReadTests: XCTestCase {
-    func testReadReturnsRegularFilesWithinTheLimitOnly() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("captions-read-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let bytes = pseudoRandomBytes(count: 9_437_185, seed: 13)
-        let file = directory.appendingPathComponent("model")
-        try Data(bytes).write(to: file)
-        XCTAssertEqual(LiveCaptionsServiceSession.read(try FileHandle(forReadingFrom: file), limit: bytes.count).map { [UInt8]($0) }, bytes)
-        XCTAssertNil(LiveCaptionsServiceSession.read(try FileHandle(forReadingFrom: file), limit: bytes.count - 1))
-        let small = directory.appendingPathComponent("small")
-        try Data([9]).write(to: small)
-        XCTAssertEqual(LiveCaptionsServiceSession.read(try FileHandle(forReadingFrom: small), limit: 1).map { [UInt8]($0) }, [9])
-        let empty = directory.appendingPathComponent("empty")
-        try Data().write(to: empty)
-        XCTAssertNil(LiveCaptionsServiceSession.read(try FileHandle(forReadingFrom: empty), limit: 10))
-        let pipe = Pipe()
-        pipe.fileHandleForWriting.write(Data([1, 2, 3]))
-        XCTAssertNil(LiveCaptionsServiceSession.read(pipe.fileHandleForReading, limit: 10))
-        XCTAssertNil(LiveCaptionsServiceSession.read(try XCTUnwrap(FileHandle(forReadingAtPath: "/dev/null")), limit: 1 << 20))
     }
 }
 

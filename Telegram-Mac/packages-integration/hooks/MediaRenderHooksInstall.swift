@@ -39,7 +39,8 @@ func installMediaRenderHooks() {
     }, alert: { window, info in
         LoomAppUI.info(info, for: window as! Window)
     }, toast: { window, text, button, callback in
-        LoomAppUI.toast(text, button: button, for: window as! Window, callback: callback.map { action in { _ in action() } })
+        guard let window = window as? Window else { return }
+        LoomAppUI.toast(text, button: button, for: window, callback: callback.map { action in { _ in action() } })
     }, fetchArchiveMediaResource: { resource in
         return Signal { subscriber in
             subscriber.putNext(.reset)

@@ -1,4 +1,5 @@
 import Foundation
+import HiddenSpaceArgon2
 
 final class SecretBytes {
     let count: Int
@@ -49,6 +50,6 @@ final class SecretBytes {
         guard count > 0 else {
             return
         }
-        _ = memset_s(&bytes, count, 0, count)
+        hidden_space_wipe(&bytes, count)
     }
 }

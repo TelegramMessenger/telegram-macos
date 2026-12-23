@@ -1,4 +1,4 @@
-import Foundation; import CoreGraphics
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel

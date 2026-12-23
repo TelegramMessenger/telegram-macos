@@ -1,6 +1,6 @@
-import Foundation
-import LoomCore
+import Cocoa
 import InputDataUI
+import LoomUI
 import XCTest
 import Postbox
 import TelegramContext

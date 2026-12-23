@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomAppKit; import LoomCore
 import PlatformServices
 import LoomUI
 import SwiftSignalKit
@@ -108,7 +108,7 @@ final class NewsReadingChannel {
     private var motionTime: TimeInterval = 0
     private var followDirection: CGFloat = 0
     private var directionAnchor: CGFloat?
-    private let motionFrames = NewsDisplayLink()
+    private let motionFrames = DisplayTicker(beforeTick: NewsViewUpdates.joinRunLoopCommit)
     private var userInputUntil: TimeInterval = 0
     private var geometry: Geometry?
     private var updatingHome = false

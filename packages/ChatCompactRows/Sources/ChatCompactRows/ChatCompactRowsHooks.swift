@@ -1,3 +1,4 @@
+import InputDataUI
 import LoomCore; import Foundation
 import AppAnalytics
 import ChatCore
@@ -46,6 +47,7 @@ public struct ChatCompactRowsHooks {
     public var scrambleSymbols: [String] = []
     public var scrambleAllSymbols: [String] = []
     public var scrambleDuration: Double = 0.25
+    public var presentModal: (LoomScreenModal, PlatformWindow) -> Void = { _, _ in }
     public var symbolImage: (String, PlatformColor, CGFloat, LoomFontWeight) -> LoomPixelImage? = { _, _, _, _ in nil }
 
     public init() {}

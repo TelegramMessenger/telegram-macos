@@ -308,37 +308,20 @@ public func generateTextEntities(_ text: String, enabledTypes: EnabledEntityType
     return entities
 }
 
-private func scanTimecodeSignals(in utf16: String.UTF16View, detectTimecodes: Bool) -> (hasDigits: Bool, hasColons: Bool) {
-    var hasDigits = false
-    var hasColons = false
-    for codeUnit in utf16 {
-        if isAsciiDigit(codeUnit) {
-            hasDigits = true
-            if !detectTimecodes || hasColons {
-                break
-            }
-        } else if codeUnit == 0x3A {
-            hasColons = true
-            if hasDigits {
-                break
-            }
-        }
-    }
-    return (hasDigits, hasColons)
-}
-
 public func addLocallyGeneratedEntities(_ text: String, enabledTypes: EnabledEntityTypes, entities: [MessageTextEntity], mediaDuration: Double? = nil) -> [MessageTextEntity]? {
     let detectPhoneNumbers = enabledTypes.contains(.phoneNumber)
-    let detectTimecodes = enabledTypes.contains(.timecode)
-    guard detectPhoneNumbers || detectTimecodes else {
-        return nil
-    }
+    let detectTimecodes = mediaDuration != nil && enabledTypes.contains(.timecode)
+    guard detectPhoneNumbers || detectTimecodes else { return nil }
 
     let utf16 = text.utf16
-    let signals = scanTimecodeSignals(in: utf16, detectTimecodes: detectTimecodes)
-    guard signals.hasDigits else {
-        return nil
+    var hasDigits = false
+    var hasColons = false
+    for unit in utf16 {
+        if isAsciiDigit(unit) { hasDigits = true }
+        if unit == 0x3A { hasColons = true }
+        if hasDigits && (!detectTimecodes || hasColons) { break }
     }
+    guard hasDigits else { return nil }
 
     var resultEntities = entities
 
@@ -350,7 +333,7 @@ public func addLocallyGeneratedEntities(_ text: String, enabledTypes: EnabledEnt
         }
     }
 
-    if signals.hasColons && detectTimecodes {
+    if hasColons && detectTimecodes {
         var index = utf16.startIndex
         var offset = 0
         var activeEntity: ActiveEntity?

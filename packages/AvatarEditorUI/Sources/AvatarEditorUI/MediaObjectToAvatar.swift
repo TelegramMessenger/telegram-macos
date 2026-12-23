@@ -127,12 +127,7 @@ private final class StickerToMp4Context {
             self.finish(path: nil)
             return
         }
-        guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: thumbPath) as CFURL, kUTTypeJPEG, 1, nil) else {
-            self.finish(path: nil)
-            return
-        }
-        CGImageDestinationAddImage(destination, thumbnail, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else {
+        guard writeCachedImage(thumbnail, to: URL(fileURLWithPath: thumbPath), quality: 0.6) else {
             self.finish(path: nil)
             return
         }
@@ -228,37 +223,6 @@ private final class StickerToMp4 {
     }
 }
 
-
-private final class FetchVideoToFile {
-    private let statusValue = ValuePromise<Result<AvatarPreparedVideo, AvatarMediaPreparationError>>()
-    var status: Signal<Result<AvatarPreparedVideo, AvatarMediaPreparationError>, NoError> {
-        self.statusValue.get() |> take(1)
-    }
-    private let context: any AccountContextProtocol
-    private let file: TelegramMediaFile
-    private let disposable = MetaDisposable()
-    private var started = false
-
-    init(context: any AccountContextProtocol, file: TelegramMediaFile) {
-        self.context = context
-        self.file = file
-    }
-
-    deinit {
-        self.disposable.dispose()
-    }
-
-    func start() {
-        guard !self.started else { return }
-        self.started = true
-        self.disposable.set((avatarMediaResourcePath(context: self.context, fileReference: .standalone(media: self.file)) |> deliverOn(StickerToMp4Context.queue)).start(next: { [weak self] path in
-            guard let self else { return }
-            self.statusValue.set(AvatarPreparedVideo.prepare(path: path))
-        }, error: { [weak self] _ in
-            self?.statusValue.set(.failure(.generic))
-        }))
-    }
-}
 
 private final class FetchStickerToImage {
     private let statusValue = ValuePromise<Result<CGImage, AvatarMediaPreparationError>>()
@@ -364,7 +328,6 @@ public final class MediaObjectToAvatar {
     
     private var animated_c:StickerToMp4?
 
-    private var fetch_v: FetchVideoToFile?
     private var fetch_i: FetchStickerToImage?
 
     public let object: Object
@@ -455,18 +418,15 @@ public final class MediaObjectToAvatar {
             }
             
         case let .gif(file):
-            let fetch_v = FetchVideoToFile(context: context, file: file)
-            self.fetch_v = fetch_v
-            signal = fetch_v.status |> map { result in
-                switch result {
-                case let .success(video):
-                    let files = video.takeFiles()
-                    return .init(status: nil, result: .video(files.video, files.thumbnail))
-                case .failure:
-                    return .init(status: .failed, result: nil)
+            let queue = StickerToMp4Context.queue
+            signal = avatarMediaResourcePath(context: context, fileReference: .standalone(media: file))
+                |> deliverOn(queue)
+                |> mapToSignal { path in AvatarVideoFiles.prepare(path: path, identity: file.resource.id.stringRepresentation, queue: queue) }
+                |> map { files -> Result in
+                    files.transfer()
+                    return .init(status: nil, result: .video(files.videoPath, files.thumbnailPath))
                 }
-            }
-            fetch_v.start()
+                |> `catch` { _ in .single(.init(status: .failed, result: nil)) }
         case let .sticker(file):
             let fetch_i = FetchStickerToImage(context: context, background: background, zoom: object.foreground.zoom, offset: object.foreground.offset, file: file)
             self.fetch_i = fetch_i

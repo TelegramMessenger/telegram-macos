@@ -38,10 +38,7 @@ final class DesktopCaptureSession {
     private let disposables = DisposableSet()
     private let visibility = ValuePromise<Bool>(false, ignoreRepeated: true)
 
-    private static var cameraAuthorized: Bool {
-        if #available(macOS 10.14, *) { return AVCaptureDevice.authorizationStatus(for: .video) == .authorized }
-        return true
-    }
+    private static var cameraAuthorized: Bool { Platform.current.capturePermissions.status(of: .video) == .granted }
 
     init(devices: DevicesContext, mode: VideoSourceMacMode) {
         self.devices = devices
@@ -77,7 +74,7 @@ final class DesktopCaptureSession {
     }
 
     private func subscribe() {
-        if #available(macOS 10.14, *), mode == .video, AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+        if mode == .video, Platform.current.capturePermissions.status(of: .video) == .undetermined {
             disposables.add((requestCameraPermission() |> deliverOnMainQueue).start(next: { [weak self] granted in
                 guard let self else { return }
                 access = Access(sharing: access.sharing, camera: granted)

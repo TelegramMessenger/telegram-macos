@@ -1,5 +1,5 @@
 import LoomUI
-import Foundation; import LoomAppKit
+import LoomCore; import Foundation
 import PlatformServices
 import InputView
 import SwiftSignalKit
@@ -89,7 +89,8 @@ public final class ChatLoomDrawnRowInteraction: NSObject {
 
     public private(set) var hostsAllRows: Bool
     private var assistiveTechnologyObservation: PlatformObservation?
-    public private(set) var tooltip: (key: Int, tips: [CGRect], shown: HoverTooltip)?
+    public private(set) var tooltip: (key: Int, tips: [CGRect], shown: AnyObject)?
+    private weak var tooltipHost: LoomView?
     private var longHover: LongHover?
 
     public static var assistiveTechnologyRunning: Bool {
@@ -136,8 +137,11 @@ public final class ChatLoomDrawnRowInteraction: NSObject {
             removeTooltip()
             return
         }
-        if let tooltip, tooltip.key == key, tooltip.tips == tips, tooltip.shown.host === host { return }
-        tooltip = (key, tips, HoverTooltip(tips, in: host) { [weak self] in self?.tooltipText?(key) ?? "" })
+        if let tooltip, tooltip.key == key, tooltip.tips == tips, tooltipHost === host { return }
+        tooltip = nil
+        guard let shown = ChatDrawnRowsHooks.shared.makeTooltip(tips, host, { [weak self] in self?.tooltipText?(key) ?? "" }) else { return }
+        tooltip = (key, tips, shown)
+        tooltipHost = host
     }
 
     public func removeTooltip() {

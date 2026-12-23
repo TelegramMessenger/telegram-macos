@@ -34,6 +34,24 @@
          let engine = self.engine
          let accountManager = self.accountManager
          let getCountries = hooks.languageCode |> mapToSignal { langCode in
+--- a/Sources/ClientApp/Desktop/Images.swift
++++ b/Sources/ClientApp/Desktop/Images.swift
+@@ -42,6 +42,15 @@
+     private var paths: [String: LoomVector?] = [:]
+     let bitmapScale = 2.0
+ 
++    private static var known: [[URL?]: Images] = [:]
++
++    static func cached(icons: URL?, media: URL?) throws -> Images {
++        if let made = known[[icons, media]] { return made }
++        let made = try Images(icons: icons, media: media)
++        known[[icons, media]] = made
++        return made
++    }
++
+     init(icons folder: URL?, media: URL?) throws {
+         self.folder = folder
+         let index = folder?.appendingPathComponent("icons.json")
 --- a/Sources/ClientApp/Desktop/Options.swift
 +++ b/Sources/ClientApp/Desktop/Options.swift
 @@ -8,13 +8,13 @@
@@ -139,7 +157,21 @@
              c.fill(CGRect(x: rect.minX + CGFloat(i) * 4, y: rect.maxY - height, width: 2, height: height), Radii(1), Double(i) < played ? on : off)
 --- a/Sources/ClientApp/Desktop/Prelude.swift
 +++ b/Sources/ClientApp/Desktop/Prelude.swift
-@@ -137,7 +137,7 @@
+@@ -110,10 +110,12 @@
+ final class Environment: LoomEnvironment {
+     var strings: [String: String] = [:]
+     var sizes: (String) -> CGSize? = { _ in nil }
++    private static var known: [URL: [String: String]] = [:]
+ 
+     init(_ file: URL?) throws {
+         guard let file else { return }
+-        strings = try Self.parse(String(contentsOf: file, encoding: .utf8))
++        strings = try Self.known[file] ?? Self.parse(String(contentsOf: file, encoding: .utf8))
++        Self.known[file] = strings
+     }
+ 
+     static func parse(_ text: String) throws -> [String: String] {
+@@ -137,7 +139,7 @@
  
      func formatted(_ key: String, _ args: [Value]) -> String? {
          let count = args.first?.asInt
@@ -176,7 +208,52 @@
      let title: String
      let initialSize: CGSize
  
-@@ -106,6 +111,8 @@
+@@ -58,18 +63,10 @@
+         var themeName = options.themeName
+         if scenario.theme == "dark" { themeName = "Night" }
+         var palette = try Palette(file: options.theme, name: themeName)
+-        images = try Images(icons: options.icons, media: options.media)
++        images = try Images.cached(icons: options.icons, media: options.media)
+         environment = try Environment(options.strings)
+         for (key, value) in scenario.strings { environment.strings[key] = value.text }
+-        let source = try String(contentsOf: options.screen, encoding: .utf8)
+-        let file = options.screen.standardizedFileURL.resolvingSymlinksInPath()
+-        let folder = file.deletingLastPathComponent()
+-        do {
+-            document = try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: prelude.libraries,
+-                                                resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
+-        } catch let error as CompileError {
+-            throw Failure("\(error.file ?? file.path):\(error.line):\(error.column): \(error.message)")
+-        }
++        document = try Self.compiled(options.screen, prelude)
+         palette.apply(tokens: document.meta["tokens"])
+         clock = Clock()
+         mock = Mock(scenario.libraries, clock: clock)
+@@ -88,6 +85,23 @@
+         size = initialSize
+     }
+ 
++    private static var documents: [URL: Document] = [:]
++
++    private static func compiled(_ screen: URL, _ prelude: Prelude) throws -> Document {
++        if let known = documents[screen] { return known }
++        let source = try String(contentsOf: screen, encoding: .utf8)
++        let file = screen.standardizedFileURL.resolvingSymlinksInPath()
++        let folder = file.deletingLastPathComponent()
++        do {
++            let document = try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: prelude.libraries,
++                                                    resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
++            documents[screen] = document
++            return document
++        } catch let error as CompileError {
++            throw Failure("\(error.file ?? file.path):\(error.line):\(error.column): \(error.message)")
++        }
++    }
++
+     init(document: Document, title: String, size: CGSize, state: [String: Value]) throws {
+         let palette = try Palette(file: nil, name: "Day")
+         images = try Images(icons: nil, media: nil)
+@@ -106,6 +120,8 @@
          body(runtime)
      }
  
@@ -185,7 +262,7 @@
      func count(_ slot: String) -> Int { runtime.value(of: slot)?.asList?.count ?? 0 }
  
      func repaint(dark: Bool) {
-@@ -153,16 +160,18 @@
+@@ -153,16 +169,18 @@
          clock.advance(to: time)
          type.sweep()
          session.engine.scale = CGFloat(scale)
@@ -205,7 +282,7 @@
          if let pointer, session.rowGeneration != rowGeneration { hover(pointer) }
          if let field = painter.field {
              if field.element?.parent == nil || field.element?.style.disabled == true {
-@@ -363,6 +372,10 @@
+@@ -363,6 +381,10 @@
          hoveredChild?.exit()
          hoveredChild = nil
          if held, let e = drag { slide(e, p) }
@@ -216,7 +293,7 @@
          if held, selecting, let field = painter.field, let e = field.element {
              field.place(spot(e, field, p), extending: true)
              reveal(field)
-@@ -396,6 +409,11 @@
+@@ -396,6 +418,11 @@
          guard button == 0 else { return }
          release()
          pressStart = p
@@ -228,7 +305,7 @@
          guard let (e, local) = hit(p, Self.interactive) else {
              focus(nil)
              return
-@@ -454,10 +472,14 @@
+@@ -454,10 +481,14 @@
          let pressed = painter.pressed
          painter.pressed = nil
          release()
@@ -243,7 +320,7 @@
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider else { return }
          guard !e.style.tapOnPress, let (now, local) = hit(p, { $0 === e }), now === e else { return }
          if clicks == 2, let action = e.style.onDoubleTap {
-@@ -500,6 +522,27 @@
+@@ -500,6 +531,27 @@
          loom_host_redraw()
      }
  
@@ -271,7 +348,7 @@
      private func slide(_ e: Element, _ p: CGPoint) {
          guard !e.style.disabled else { return }
          guard let local = window(e).inverse?.apply(p) else { return }
-@@ -757,6 +800,10 @@
+@@ -757,6 +809,10 @@
      }
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
@@ -293,6 +370,24 @@
          colors["overlay"] = Ink(rgb: 0, dark ? 0.6 : 0.4)
          fonts = ["largeTitle": (26, "bold"), "title": (20, "semibold"), "title2": (17, "semibold"), "headline": (15, "semibold"), "body": (13, "regular"),
                   "callout": (12, "regular"), "subheadline": (12, "regular"), "caption": (11, "regular"), "footnote": (10, "regular")]
+@@ -234,6 +236,7 @@
+ 
+ enum Log {
+     static var verbose = false
++    static var record: ((String) -> Void)?
+     private static var seen = Set<String>()
+ 
+     static func missing(_ kind: String, _ name: String) { note("missing \(kind): \(name)") }
+@@ -243,5 +246,8 @@
+         warn(text)
+     }
+ 
+-    static func warn(_ text: String) { FileHandle.standardError.write(Data(("LoomDesktop: " + text + "\n").utf8)) }
++    static func warn(_ text: String) {
++        record?(text)
++        try? FileHandle.standardError.write(contentsOf: Data(("LoomDesktop: " + text + "\n").utf8))
++    }
+ }
 --- a/Sources/ClientApp/Desktop/Window.swift
 +++ b/Sources/ClientApp/Desktop/Window.swift
 @@ -88,6 +88,8 @@

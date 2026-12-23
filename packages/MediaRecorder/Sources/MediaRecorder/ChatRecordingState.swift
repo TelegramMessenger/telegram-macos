@@ -1,4 +1,4 @@
-import AppAnalytics; import Foundation; import Strings; import FoundationUtils
+import AppAnalytics; import Foundation; import LoomGeometry; import Strings; import FoundationUtils
 import SwiftSignalKit
 import TelegramTheme
 import TelegramCore

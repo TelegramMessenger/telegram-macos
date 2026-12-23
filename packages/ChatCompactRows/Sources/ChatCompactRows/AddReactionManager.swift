@@ -1,5 +1,4 @@
-import LoomAppKit; import Colors; import FoundationUtils
-import AppKit
+import Foundation; import PlatformServices; import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -141,7 +140,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         }
 
         private var hostLoomView: LoomView? {
-            var current: CALayer? = layer
+            var current = Optional(layer)
             while let candidate = current {
                 if let view = (candidate.delegate as AnyObject?) as? LoomView { return view }
                 current = candidate.superlayer
@@ -377,7 +376,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                             addLarge: ((MessageReaction.Reaction, NSRect?) -> Void)? = nil, canSendReactions: @escaping () -> Bool = { true },
                             revealReactions: ((StickerFrameSource) -> Void)? = nil, prepareReveal: (() -> Void)? = nil,
                             presentation: TelegramPresentationTheme = theme, hasBubble: Bool = true,
-                            aboveText: LoomAttributedText? = nil, message: Message? = nil, parentWindow: Window? = nil) -> LoomView {
+                            aboveText: LoomAttributedText? = nil, message: Message? = nil, parentWindow: PlatformWindow? = nil) -> LoomView {
         let view = LoomView(document: panelDocument, frame: frame, trust: .app, rendersInitially: false)
         view.backgroundToken = "clear"
         view.acceptsFocus = false
@@ -392,7 +391,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         return view
     }
 
-    public static func owner(of responder: NSResponder) -> ContextAddReactionsListView? {
+    public static func owner(of responder: AnyObject) -> ContextAddReactionsListView? {
         guard let view = responder as? LoomView else { return nil }
         return LoomMenuOptions.cursorAppearance(for: view) as? ContextAddReactionsListView
     }
@@ -412,7 +411,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                  add: @escaping (MessageReaction.Reaction, Bool, NSRect?) -> Void,
                  addLarge: ((MessageReaction.Reaction, NSRect?) -> Void)?, canSendReactions: @escaping () -> Bool,
                  revealReactions: ((StickerFrameSource) -> Void)?, prepareReveal: (() -> Void)?, presentation: TelegramPresentationTheme,
-                 hasBubble: Bool, aboveText: LoomAttributedText?, message: Message?, parentWindow: Window?) {
+                 hasBubble: Bool, aboveText: LoomAttributedText?, message: Message?, parentWindow: PlatformWindow?) {
         panelView = view
         let frameRect = view.frame
         self.prepareReveal = prepareReveal
@@ -455,7 +454,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             self?.updateLayout(size: panel.frame.size, transition: .immediate)
         }
 
-        let getWindow: () -> Window = { parentWindow ?? context.window }
+        let getWindow: () -> PlatformWindow = { parentWindow ?? context.window }
         let windowRect: (String) -> NSRect? = { [weak view] key in
             guard let view, let window = view.window, let element = view.element(id: "reaction-" + key) else { return nil }
             return getWindow().convertFromScreen(window.convertToScreen(view.convert(view.rect(of: element), to: nil)))
@@ -487,7 +486,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             case "stars":
                 guard let message else { return }
                 if canSendReactions(), let controller = LoomScreens.modal("stars.reaction", context: context, native: ["message": message]) {
-                    LoomScreens.present(controller, for: getWindow())
+                    ChatCompactRowsHooks.shared.presentModal(controller, getWindow())
                 }
                 LoomMenuPresenter.closeAll()
             case "prepareReveal":

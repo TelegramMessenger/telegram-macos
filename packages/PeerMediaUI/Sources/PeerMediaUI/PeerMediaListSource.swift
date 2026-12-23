@@ -3,7 +3,7 @@ import AVFoundation
 import TelegramMedia
 import ChatHistoryModel
 import ChatModeTypes
-import Cocoa
+import Foundation
 import InAppSettings
 import InputDataUI
 import LoomCore

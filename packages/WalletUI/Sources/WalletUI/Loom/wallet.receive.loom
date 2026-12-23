@@ -63,13 +63,25 @@ func qrGeometry(q) {
     ]
 }
 
-func qrDark(q, g, x, y) = x >= 0 && x < g.n && y >= 0 && y < g.n
-    && !(x > g.cut0 && x < g.cut1 && y > g.cut0 && y < g.cut1)
-    && q.rows[y][x] == 1
+func qrCellDark(q, g, x, y) = x >= 0 && x < g.n && y >= 0 && y < g.n && q.rows[y][x] == 1
+
+func qrDark(q, g, x, y) = !(x > g.cut0 && x < g.cut1 && y > g.cut0 && y < g.cut1) && qrCellDark(q, g, x, y)
+
+func qrFinderExpected(dx, dy, ms) = dx == 0 || dy == 0 || dx == ms - 1 || dy == ms - 1
+    || (dx >= 2 && dx <= ms - 3 && dy >= 2 && dy <= ms - 3)
+
+func qrFinderMatches(q, g, ox, oy, ms) = !qrCellDark(q, g, ox + 1, oy + 1)
+    && qrCellDark(q, g, ox + ms - 1, oy + 1)
+    && all(range(0, ms), dy => all(range(0, ms), dx => qrCellDark(q, g, ox + dx, oy + dy) == qrFinderExpected(dx, dy, ms)))
 
 func qrMarkerSize(q, g) {
-    let gap = first(range(1, g.n), i => !qrDark(q, g, i, 1))
-    return gap == nil ? 0 : gap - 1
+    let maxSize = floor((g.n - 2) / 2)
+    let found = g.n < 12 || q.rows == nil || count(q.rows) < g.n ? nil
+        : first(range(5, maxSize + 1), ms => ms % 2 == 1
+            && qrFinderMatches(q, g, 1, 1, ms)
+            && qrFinderMatches(q, g, g.n - 1 - ms, 1, ms)
+            && qrFinderMatches(q, g, 1, g.n - 1 - ms, ms))
+    return found ?? 0
 }
 
 func qrSkipped(g, ms, x, y) = (y < ms + 1 && (x < ms + 1 || x > g.n - ms - 2)) || (y > g.n - ms - 2 && x < ms + 1)

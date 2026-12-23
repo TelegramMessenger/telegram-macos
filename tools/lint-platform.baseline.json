@@ -11,6 +11,7 @@
     "file-panels": 0,
     "sharing": 0,
     "media-controls": 0,
+    "capture-permissions": 0,
     "location": 0,
     "network": 0,
     "application": 0,

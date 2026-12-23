@@ -82,7 +82,6 @@ final class AIDuckRig {
     init() {
         layer.isOpaque = false
         layer.needsDisplayOnBoundsChange = false
-        layer.actions = ["contents": NSNull()]
     }
 
     deinit {

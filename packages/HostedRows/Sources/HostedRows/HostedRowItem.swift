@@ -1,4 +1,4 @@
-import ColorPalette
+import PlatformServices; import ColorPalette
 import Foundation
 import LoomAppKit
 import TelegramTheme
@@ -95,11 +95,11 @@ open class HostedRowItem: NSObject {
 
     public var menuPresentation: ColorPalette { presentation.colors }
 
-    open var menuAdditionView: Signal<Window?, NoError> {
+    open var menuAdditionView: Signal<PlatformWindow?, NoError> {
         return .single(nil)
     }
 
-    open var menuSideView: Signal<Window?, NoError> {
+    open var menuSideView: Signal<PlatformWindow?, NoError> {
         return .single(nil)
     }
 
