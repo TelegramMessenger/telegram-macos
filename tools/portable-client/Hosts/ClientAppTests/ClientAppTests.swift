@@ -300,6 +300,17 @@ final class ClientAppTests: XCTestCase {
         XCTAssertFalse([IsolatedServiceError.unavailable, .invalidRequest, .invalidReply].contains(where: \.mayPass))
     }
 
+    func testMixedGroupActivitiesShowBothShortNamesInOrder() throws {
+        let labels = try labels()
+        let alice = SamplePeers.user(2).withUpdatedNames(firstName: "Alice", lastName: "Smith")
+        let bob = SamplePeers.user(3).withUpdatedNames(firstName: nil, lastName: "Bob")
+        XCTAssertEqual(labels.activity([(alice, .typingText), (bob, .choosingSticker)], group: true), "Alice, Bob")
+        XCTAssertEqual(labels.activity([(bob, .choosingSticker), (alice, .typingText)], group: true), "Bob, Alice")
+        XCTAssertEqual(labels.activity([(alice, .typingText), (bob, .typingText)], group: true), labels.text("Peer.Activity.Chat.Multi.TypingText1", "Alice Smith", "1"))
+        XCTAssertEqual(labels.activity([(alice, .typingText)], group: true), "Alice Smith is typing")
+        XCTAssertEqual(labels.activity([(alice, .typingText), (bob, .choosingSticker)], group: false), "typing")
+    }
+
     func testLengthTakesAnyNumber() throws {
         let labels = try labels()
         XCTAssertEqual(labels.length(65.4), "1:05")

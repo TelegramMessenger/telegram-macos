@@ -15,6 +15,10 @@ private final class TestCamera: AVCaptureDevice {
 }
 
 final class DesktopCapturerSessionTests: XCTestCase {
+    func testSettingsPreviewNeedsAKnownCamera() {
+        XCTAssertNil(DesktopCaptureCameraLayer(settingsDeviceID: "missing-\(UUID().uuidString)"))
+    }
+
     func testTheCallCameraWaitsUntilThePickerPreviewHasStopped() {
         let folder = NSTemporaryDirectory() + UUID().uuidString
         defer { try? FileManager.default.removeItem(atPath: folder) }

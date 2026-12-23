@@ -209,6 +209,12 @@ final class ClientLabels {
     func activity(_ active: [(Peer?, PeerInputActivity)], group: Bool) -> String {
         guard let (peer, first) = active.first(where: { Self.verb($0.1) != nil }), let verb = Self.verb(first) else { return "" }
         guard group else { return text("Peer.Activity.User." + verb) }
+        if active.count == 2, let other = Self.verb(active[1].1), other != verb {
+            return active.map { peer, _ in
+                if let name = (peer as? TelegramUser)?.firstName, !name.isEmpty { return name }
+                return person(peer)
+            }.joined(separator: ", ")
+        }
         let others = active.count - 1
         return others > 0 ? text("Peer.Activity.Chat.Multi.\(verb)1", person(peer), String(others)) : text("Peer.Activity.Chat." + verb, person(peer))
     }

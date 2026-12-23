@@ -2,13 +2,13 @@
 
 import PackageDescription
 
-#if os(Linux)
+#if !os(macOS)
 let package = Package(
     name: "FoundationUtils",
     products: [.library(name: "FoundationUtils", targets: ["FoundationUtils"])],
     targets: [
-        .target(name: "FoundationUtils", exclude: ["FileDownloadSignal.swift", "ResourcesQueue.swift", "TextLanguageDetector.swift"]),
-        .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils"], exclude: ["TextLanguageDetectorTests.swift"]),
+        .target(name: "FoundationUtils", exclude: ["FileDownloadSignal.swift", "ResourcesQueue.swift"]),
+        .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils"]),
     ]
 )
 #else
@@ -42,11 +42,6 @@ let package = Package(
             name: "FoundationUtilsTests",
             dependencies: ["FoundationUtils"],
             path: "Tests/FoundationUtilsTests"),
-        .testTarget(
-            name: "ObjcUtilsTests",
-            dependencies: ["ObjcUtils"],
-            path: "Tests/ObjcUtilsTests",
-            resources: [.copy("Fixtures")]),
     ]
 )
 #endif

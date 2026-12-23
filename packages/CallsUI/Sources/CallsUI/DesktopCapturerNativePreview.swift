@@ -8,21 +8,28 @@ import TelegramMediaResources
 import TelegramUtils
 import TgVoipWebrtc
 
-final class DesktopCaptureCameraLayer: LoomHostedLayer {
+final class DesktopCaptureCameraLayer: LoomLayerProvider {
     private let capture: DesktopCaptureCameraPreview
-    private let gate: DesktopCaptureGate
-    var layer: CALayer { capture.layer }
-    var playsMedia: Bool { true }
-    var playsInBackgroundWindow: Bool { true }
+    private let gate: DesktopCaptureGate?
+    var nativeContent: LoomHostLayer { capture.layer }
+    var playsMedia: Bool { gate != nil }
+    var playsInBackgroundWindow: Bool { gate != nil }
+
+    init?(settingsDeviceID: String) {
+        guard let device = AVCaptureDevice(uniqueID: settingsDeviceID) else { return nil }
+        capture = DesktopCaptureCameraPreview(device, isMirrored: true, gravity: .resizeAspectFill)
+        gate = nil
+        capture.setRunning(true)
+    }
 
     init(_ camera: CameraCaptureDevice, gravity: AVLayerVideoGravity, visibility: Signal<Bool, NoError>, startDelay: Double) {
-        let capture = DesktopCaptureCameraPreview(camera, gravity: gravity)
+        let capture = DesktopCaptureCameraPreview(camera.device, isMirrored: shouldBeMirrored(camera.device), gravity: gravity)
         self.capture = capture
         gate = DesktopCaptureGate(window: visibility, startDelay: startDelay, start: { capture.setRunning(true) }, stop: { capture.setRunning(false) })
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
-    func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }
+    func setPlayable(_ playable: Bool) { gate?.setPlayable(playable) }
 }
 
 final class DesktopCapturerNativePreview: LoomNativePlaybackControl {
@@ -48,12 +55,8 @@ final class DesktopCaptureCameraPreview {
     private let wantsCapture = Atomic(value: false)
     let layer: AVCaptureVideoPreviewLayer
 
-    convenience init(_ camera: CameraCaptureDevice, gravity: AVLayerVideoGravity) {
-        self.init(
-            input: try? AVCaptureDeviceInput(device: camera.device),
-            isMirrored: shouldBeMirrored(camera.device),
-            gravity: gravity
-        )
+    convenience init(_ device: AVCaptureDevice, isMirrored: Bool, gravity: AVLayerVideoGravity) {
+        self.init(input: try? AVCaptureDeviceInput(device: device), isMirrored: isMirrored, gravity: gravity)
     }
 
     init(input: AVCaptureInput?, isMirrored: Bool, gravity: AVLayerVideoGravity) {

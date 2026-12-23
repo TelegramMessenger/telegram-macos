@@ -134,7 +134,11 @@ final class MediaDecodeAssetTests: XCTestCase {
             let result = try XCTUnwrap(MediaDecodeMetadataProbe(file: FileHandle(forReadingFrom: url), fileExtension: "m4a"))
             XCTAssertEqual(result.title, "Metadata Test")
             XCTAssertEqual(result.performer, "Test Artist")
-            XCTAssertEqual(Double(bitPattern: UInt64(bitPattern: result.values[0])), AVURLAsset(url: url).duration.seconds)
+            let asset = AVURLAsset(url: url)
+            let identifiers = asset.metadata(forFormat: .iTunesMetadata).compactMap { $0.identifier }
+            XCTAssertTrue(identifiers.contains(.iTunesMetadataArtist))
+            XCTAssertEqual(identifiers.contains(.iTunesMetadataAlbumArtist), name == "artist-and-album-artist")
+            XCTAssertEqual(Double(bitPattern: UInt64(bitPattern: result.values[0])), asset.duration.seconds)
             XCTAssertEqual(result.values[7], 0); XCTAssertEqual(result.values[8], 1)
         }
 

@@ -108,7 +108,7 @@ class RuntimeTests(unittest.TestCase):
         finder = self.root / "Microsoft Visual Studio/Installer/vswhere.exe"
         finder.parent.mkdir(parents=True)
         finder.touch()
-        with patch.dict(os.environ, {"ProgramFiles(x86)": str(self.root), "SYSTEMROOT": str(self.root), "VCToolsRedistDir": ""}), patch.object(package, "run") as run:
+        with patch.object(os, "environ", {"ProgramFiles(x86)": str(self.root), "SYSTEMROOT": str(self.root), "VCToolsRedistDir": ""}), patch.object(package, "run") as run:
             run.return_value.stdout = f"{installation}\n"
             folders = package.visual_cpp_folders("arm64")
         self.assertEqual([folder.relative_to(self.root).as_posix() for folder in folders],
@@ -194,7 +194,7 @@ class PictureTests(unittest.TestCase):
 
 class CleanPathTests(unittest.TestCase):
     def test_windows_package_starts_with_only_system_folders_on_path(self):
-        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "SYSTEM", "Windows"), patch.dict(os.environ, {"SYSTEMROOT": scratch}), patch("subprocess.run") as run:
+        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "SYSTEM", "Windows"), patch.object(os, "environ", {"SYSTEMROOT": scratch}), patch("subprocess.run") as run:
             run.return_value.returncode = 1
             Path(scratch, "Telegram-test").mkdir()
             with self.assertRaises(SystemExit):
