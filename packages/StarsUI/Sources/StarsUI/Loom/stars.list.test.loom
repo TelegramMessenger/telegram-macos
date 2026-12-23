@@ -105,3 +105,10 @@ test "paid media takes precedence over a photo or avatar" {
     expect(thumbnailKind(["avatar": "peer:3"]) == "avatar")
     expect(thumbnailKind([:]) == "icon")
 }
+
+test "a tiny TON balance is not shown as whole dollars" {
+    expect(usdText(10000, 3) == "0" && usdText(21700, 3) == "0" && usdText(3400000, 3) == "0.01")
+    set(data: ["currency": "ton", "source": "account", "balance": 10000, "subscriptions": [], "transactions": [], "overviewAvailable": ["ton": 10000, "rate": 3], "overviewTotal": ["ton": 21700, "rate": 3]])
+    expect(element("balance-info").text == "~0$")
+    expect(contains(element("overview-available").text, "≈$0 ") && contains(element("overview-total").text, "≈$0 "))
+}

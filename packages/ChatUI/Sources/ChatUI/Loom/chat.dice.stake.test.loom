@@ -173,7 +173,7 @@ test "the dollar estimate keeps two significant cents of the printed double" {
     expect(usdLabel("0.1") == "0.3")
     expect(usdLabel("10") == "30")
     expect(usdLabel("0.01") == "0.03")
-    expect(usdLabel("0.001") == "0")
+    expect(usdLabel("0.001") == "0" && usdLabel("0.00001") == "0")
     expect(trimCents("1.05") == "1.05")
     expect(trimCents("1.5e-05") == "1.5e")
     expect(trimCents("1e+16") == "1e+16")
