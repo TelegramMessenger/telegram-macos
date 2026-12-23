@@ -51,8 +51,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@yakushevhk](https://github.com/yakushevhk) | 1180 | Legend | 65 | 5 | 243 |
 | 15 | [@Alkury](https://github.com/Alkury) | 1129 | Legend | 43 | 4 | 108 |
 | 16 | [@Asofwar](https://github.com/Asofwar) | 1064 | Legend | 27 | 6 | 227 |
-| 17 | [@scarexx](https://github.com/scarexx) | 974 | Legend | 22 | 10 | 154 |
-| 18 | [@lincoln-study](https://github.com/lincoln-study) | 964 | Legend | 21 | 10 | 50 |
+| 17 | [@lincoln-study](https://github.com/lincoln-study) | 1039 | Legend | 22 | 11 | 50 |
+| 18 | [@scarexx](https://github.com/scarexx) | 974 | Legend | 22 | 10 | 154 |
 | 19 | [@Devilumen](https://github.com/Devilumen) | 812 | Legend | 18 | 8 | 3 |
 | 20 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 21 | [@null00x](https://github.com/null00x) | 712 | Legend | 13 | 4 | 353 |
