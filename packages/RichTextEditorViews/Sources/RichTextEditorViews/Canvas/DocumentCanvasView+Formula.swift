@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -27,7 +27,7 @@ extension DocumentCanvasSession {
         return formulaLatex(atGlobal: head - 1) ?? formulaLatex(atGlobal: head)
     }
 
-    func formulaAtomRange(atCanvasPoint p: NSPoint) -> (Int, Int)? {
+    func formulaAtomRange(atCanvasPoint p: CGPoint) -> (Int, Int)? {
         let pos = closestGlobalPosition(to: p)
         for atomStart in [pos, pos - 1] where atomStart >= 0 {
             guard formulaLatex(atGlobal: atomStart) != nil else { continue }
@@ -55,9 +55,11 @@ extension DocumentCanvasSession {
         return nil
     }
 
+    private func typed<T>(_ value: Any?, or fallback: T) -> T { value as? T ?? fallback }
+
     private func formulaAttributes(latex: String, basedOn attrs: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
-        let font = (attrs[.font] as? NSFont) ?? mapper.styleSheet.font(for: .body, attributes: .plain)
-        let color = (attrs[.foregroundColor] as? NSColor) ?? editorAppearance.defaultForeground
+        let font = typed(attrs[.font], or: mapper.styleSheet.font(for: .body, attributes: .plain))
+        let color = typed(attrs[.foregroundColor], or: editorAppearance.defaultForeground)
         var fragAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .rtFormula: latex]
         if let att = FormulaTextAttachment(latex: latex, fontSize: font.pointSize, color: color) { fragAttrs[.attachment] = att }
         if let ps = attrs[.paragraphStyle] { fragAttrs[.paragraphStyle] = ps }
