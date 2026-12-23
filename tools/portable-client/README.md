@@ -40,6 +40,16 @@ ClientApp --root <folder> --sample    # a made-up local database, no network
 
 `ClientApp` looks for the `app` folder of the staged tree beside itself or above it; `--documents <tree>/app/fixtures` points at it. The LoomDesktop options `--size`, `--theme Night`, `--shot out.png`, `--click x,y`, `--type text`, `--key enter`, `--pull x,y,x2,y2` (a mouse drag) and `--wait seconds` work too.
 
+`--walk 20` opens the first 20 chats one after another in the real window, scrolls each back a few pages and quits. It marks nothing as read and logs only row counts, times and the longest stall of the main thread, so it is the way to check a build on a real account.
+
+Warnings go to `<root>/logs` and to the error output if there is one: a windowed program started from Explorer or a scheduled task has none.
+
+## Test
+
+`swift test` in the tree, with the same variables as `swift build`, runs `ClientAppTests` and `ClientDownloadsTests` on Windows and Linux. On Windows put `host/gpui/target/release` on the `PATH` first.
+
+A real window drains only the main dispatch queue, not the run loop, so use `ClientTimer` and never `Foundation.Timer`. `--shot` pumps the run loop too and hides the difference.
+
 ## Parts
 
 | Path | What it is |
@@ -50,6 +60,7 @@ ClientApp --root <folder> --sample    # a made-up local database, no network
 | `native/` | One Rust library: the MTProto engine, the CommonCrypto functions we use, gzip, big numbers and sound output |
 | `Hosts/ClientSession` | Account manager, storage key and sign-in |
 | `Hosts/ClientApp` | The window: hosts the Loom documents, binds their library functions to the engine, runs search, settings and the message and chat menus from their own documents and draws nothing itself except the QR code and media |
+| `Hosts/ClientDownloads` | Received files: safe file names, download states over `MediaBox`, copies in the download folder, Save As and Show Folder through `Platform.current` |
 | `Loom/client.window.loom` | The window's own layout: chat list, chat, composer, pages, dialogs and menus |
 | `Loom/client.profile.loom` | The profile of a person, group or channel, built from the info card of `peer.info.card.loom` |
 | `Hosts/ImageDecodeHelper`, `Hosts/CLoomMedia` | The sandboxed image decoder: [ImageDecodePortable](../../packages/ImageDecodePortable) over `loom_media` |
@@ -73,11 +84,12 @@ python3 -B tools/portable-client/stage.py <folder>
 - Traffic goes over TCP, directly or through a SOCKS5 or MTProxy server. Set one up in Settings (Edit, then Proxy) or, when Telegram can't be reached, with the button on the sign-in page. Web proxies and the TLS and HTTP carriers are off.
 - The storage key is protected with DPAPI on Windows. On Linux and macOS it is a file only the user can read.
 - Media bytes are decoded only in two helper processes that `ProcessIsolatedBackend` starts in the platform sandbox (seccomp and Landlock on Linux, an AppContainer on Windows). `ImageDecodeHelper` turns photos, stickers and thumbnails into RGBA of at most 2048 pixels per edge. `MediaPlaybackHelper` returns frames and samples of animated stickers, custom emoji, GIFs, videos, round videos, voice messages and music. Keep both beside `ClientApp`.
-- On Windows the first helper launch lets application packages read the helper and the DLLs beside it, so the app runs from any folder its user owns. In a session without a visible desktop, such as SSH, it also lets them read the attributes of that session's window station, which Windows needs to load `user32.dll`. If the user can't change the folder's permissions and packages can't read it (Program Files is fine), media stays unavailable.
+- On Windows the first helper launch lets application packages read the helper and the DLLs beside it, so the app runs from any folder its user owns. In a session without a visible desktop, such as SSH, it also lets them read the attributes of that session's window station, which Windows needs to load `user32.dll`. If the user can't change the folder's permissions and packages can't read it (Program Files is fine), media stays unavailable. This happens when an administrator unpacked the folder for another user; there run `icacls <folder> /grant *S-1-15-2-1:(OI)(CI)(RX)` once as administrator. The log then says `unavailable` for every picture.
 - At most 16 animations are open at once, each closes a second after it leaves the screen, and decoded pictures stay under 96 MB. VP9 video stickers show their thumbnail. Single-colour custom emoji keep the file's colour. Videos play inside the chat: the gallery and the player bar are not connected. Without a sound device playback follows the clock.
-- Message rows are laid out in `ClientBubble.swift` for the shared row painter: text with entities, replies, forwards, quotes, code, service messages, photos, videos, stickers, voice and music. Other media, plain files included, shows as a label. This file goes away when `ChatDrawnRows` builds without AppKit.
+- Message rows are laid out in `ClientBubble.swift` for the shared row painter: text with entities, replies, forwards, quotes, code, service messages, photos, videos, stickers, voice, music and files. Other media shows as a label. This file goes away when `ChatDrawnRows` builds without AppKit.
+- A click on a received file downloads it, a second click stops it, and the finished file is copied to the download folder. Save As in the message menu works for every photo and file that isn't copy protected. Until a platform with file panels and a file manager is installed ([#2155](https://github.com/TelegramMessenger/telegram-macos/issues/2155)), Save As uses the download folder and Show Folder tells the path. File rows have no thumbnails, files are never opened from the chat, and sending files is not connected.
 - Search finds chats, people and messages. Its media, links, files and music tabs, and the filters by date and sender, are not connected.
 - Settings has Privacy and Security with its rules, Active Sessions, Blocked Users and Notifications. `ClientAccount.swift` answers their typed bindings from the engine and `ClientPages.swift` keeps the open pages. Exceptions to privacy rules, two-step verification, passcode, hidden chats, lockdown mode, editing the profile and the per-category notification pages answer "Unavailable". The switches under "On this device" stay off, because the client shows no notifications yet.
 - A profile shows the facts, the main actions and up to 64 members. Shared media, gifts, stories, editing and administration are missing: `peer.info.page.loom` expects its header and media rows from the Mac host.
-- Sending, read marks and typing use the engine, but nobody has signed in on a real account with this client yet: the test servers refuse the codes of the public test numbers.
+- Sending, read marks and typing use the engine but haven't been checked against the servers: a real account was only used to restore the session, load the chat list and open and scroll chats.
 - Passkey sign-in is off.

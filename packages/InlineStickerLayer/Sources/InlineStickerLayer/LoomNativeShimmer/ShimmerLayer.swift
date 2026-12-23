@@ -43,7 +43,6 @@ public protocol StickerPlaceholder: AnyObject {
 }
 
 public extension StickerPlaceholder {
-    var layer: CALayer? { host?.layer }
 
     func place(in parent: SimpleLayer, at origin: CGPoint) {
         guard let layer = host?.layer else { return }

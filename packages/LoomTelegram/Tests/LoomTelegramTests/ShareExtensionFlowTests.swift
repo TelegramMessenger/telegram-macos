@@ -127,10 +127,8 @@ final class ShareExtensionFlowTests: XCTestCase {
         var calls: [String] = []
         var accounts: Value = .record([
             "primary": .string("1"),
-            "avatar": .string("account:1"),
-            "title": .string("Primary"),
             "accounts": .list([
-                .record(["id": .string("1"), "title": .string("Primary"), "avatar": .string("account:1"), "selected": .bool(true)]),
+                .record(["id": .string("1"), "title": .string("Primary"), "avatar": .string("account:1")]),
             ]),
         ])
         var folders = ShareExtensionFlowTests.folders(nil, 2)
@@ -383,11 +381,9 @@ final class ShareExtensionFlowTests: XCTestCase {
         let stub = StubState()
         stub.accounts = .record([
             "primary": .string("1"),
-            "avatar": .string("account:1"),
-            "title": .string("Personal"),
             "accounts": .list([
-                .record(["id": .string("1"), "title": .string("Personal"), "avatar": .string("account:1"), "selected": .bool(true)]),
-                .record(["id": .string("2"), "title": .string("Work"), "avatar": .string("account:2"), "selected": .bool(false)]),
+                .record(["id": .string("1"), "title": .string("Personal"), "avatar": .string("account:1")]),
+                .record(["id": .string("2"), "title": .string("Work"), "avatar": .string("account:2")]),
             ]),
         ])
         stub.itemsProvider = { _, _, _ in
@@ -396,12 +392,14 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         let runtime = try makeScreen(stub)
         XCTAssertNotNil(find(runtime, "accountButton"))
+        XCTAssertEqual(try XCTUnwrap(find(runtime, "accountButton")).style.accessibilityLabel, "Personal")
         XCTAssertNil(find(runtime, "accountMenu"))
 
         try tap(runtime, "accountButton")
         XCTAssertNotNil(find(runtime, "accountMenu"))
         XCTAssertNotNil(find(runtime, "account:1"))
         XCTAssertNotNil(find(runtime, "account:2"))
+        XCTAssertEqual(try XCTUnwrap(find(runtime, "account:1")).style.accessibilityValue, .string("VoiceOver.Common.Selected"))
 
         runtime.handle("escapePressed")
         realizeLists(runtime)
@@ -412,6 +410,8 @@ final class ShareExtensionFlowTests: XCTestCase {
         try tap(runtime, "account:2")
         XCTAssertNil(find(runtime, "accountMenu"))
         XCTAssertTrue(stub.calls.contains("switchAccount 2"))
+        runtime.handle("switchAccount", [.string("9")])
+        XCTAssertEqual(stub.calls.filter { $0.hasPrefix("switchAccount ") }.count, 1)
 
         try tap(runtime, "peer:10")
         runtime.writeBinding(try XCTUnwrap(find(runtime, "comment")), .string("draft"))

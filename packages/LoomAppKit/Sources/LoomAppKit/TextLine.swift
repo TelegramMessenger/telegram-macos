@@ -18,12 +18,7 @@ public extension CATransform3D { static let identity = CATransform3DIdentity }
 public extension NSAttributedString.Key { static let runDelegate = Self(kCTRunDelegateAttributeName as String) }
 public extension CGColorSpace { static let device = CGColorSpaceCreateDeviceRGB() }
 
-public struct TextLineMetrics: Equatable {
-    public let width: CGFloat
-    public let ascent: CGFloat
-    public let descent: CGFloat
-    public let leading: CGFloat
-}
+extension CTLine: @retroactive PlatformTextLine {}
 
 public extension CTLine {
     var metrics: TextLineMetrics {

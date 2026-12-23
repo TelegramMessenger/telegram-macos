@@ -1,14 +1,14 @@
-import QuartzCore
+import Foundation
 import LoomCore
 import LoomUI
 
-public final class InteractiveDiamondHostedLayer: LoomHostedLayer {
+public final class InteractiveDiamondHostedLayer: LoomLayerProvider {
     private let diamond = InteractiveDiamondLayer()
     private var dragTranslation: CGPoint = .zero
 
     public init() {}
 
-    public var layer: CALayer { diamond }
+    public var nativeContent: LoomHostLayer { diamond }
     public var playsMedia: Bool { true }
 
     public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {

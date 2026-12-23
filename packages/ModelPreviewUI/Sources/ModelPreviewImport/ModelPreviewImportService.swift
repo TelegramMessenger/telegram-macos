@@ -1,137 +1,28 @@
 import Foundation
-import LoomPayloadTransport
+import IsolatedXPC
 import ModelPreviewCore
-import ServiceSandbox
+import PlatformServices
 
-public final class ModelPreviewImportService: NSObject, NSXPCListenerDelegate, ModelPreviewServiceProtocol {
+public enum ModelPreviewImportService {
+    private static let workDirectory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("model-preview-import", isDirectory: true)
 
-    private static let admission = ModelPreviewAdmission()
-    private let connectionsLock = NSLock()
-    private var connections: [ObjectIdentifier: NSXPCConnection] = [:]
-    private let pages = LoomPayloadPages.Store(maximumBytes: ModelPreviewServiceInterface.maximumReplyBytes,
-                                               maximumTransfers: ModelPreviewServiceInterface.maximumRequests)
-    private let queue = DispatchQueue(label: "org.telegram.modelpreview.import")
-    private let watchdogQueue = DispatchQueue(label: "org.telegram.modelpreview.watchdog")
-    private let timeout: TimeInterval
-    private let limits: ModelPreviewLimits
-    private let workDirectory: URL
-
-    public init(timeout: TimeInterval = ModelPreviewServiceInterface.serviceTimeout, limits: ModelPreviewLimits = .standard) {
-        self.timeout = timeout
-        self.limits = limits
-        self.workDirectory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("model-preview-import", isDirectory: true)
-        super.init()
-        try? FileManager.default.removeItem(at: workDirectory)
+    public static func run() -> Never {
+        XPCIsolatedHelper.run(.modelPreview, prepare: { try? FileManager.default.removeItem(at: workDirectory) }, messageWork: answer)
     }
 
-    public static func run(timeout: TimeInterval = ModelPreviewServiceInterface.serviceTimeout) -> Never {
-        let service = ModelPreviewImportService(timeout: timeout)
-        let listener = NSXPCListener.service()
-        listener.delegate = service
-        withExtendedLifetime(service) { listener.resume() }
-        _exit(EXIT_FAILURE)
+    static func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<IsolatedMessage, IsolatedFailureCode> {
+        guard let trust = ModelPreviewTrust(request.operation), let format = trust.format(of: request.message) else { return .failure(.malformedInput) }
+        return payload(of: request.attachments.files[0], format: format, limits: trust.limits)
+            .mapError(\.failureCode)
+            .flatMap { IsolatedMessage(bulk: $0).map(Result.success) ?? .failure(.resourceLimit) }
     }
 
-    public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        connectionsLock.lock()
-        guard connections.count < 16 else { connectionsLock.unlock(); return false }
-        let key = ObjectIdentifier(connection)
-        connections[key] = connection
-        pages.add(key)
-        connectionsLock.unlock()
-        connection.invalidationHandler = { [weak self] in
-            guard let self else { return }
-            self.connectionsLock.lock()
-            self.connections.removeValue(forKey: key)
-            self.pages.remove(key)
-            self.connectionsLock.unlock()
-        }
-        connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
-        connection.exportedInterface = ModelPreviewServiceInterface.make()
-        connection.exportedObject = self
-        connection.resume()
-        return true
-    }
-
-    public func ping(reply: @escaping () -> Void) { queue.async(execute: reply) }
-
-    public func readPayloadPage(_ request: String, index: Int32, reply: @escaping (Int32, Data?) -> Void) {
-        guard let connection = NSXPCConnection.current() else { reply(index, nil); return }
-        reply(index, pages.page(request, index: index, owner: ObjectIdentifier(connection)))
-    }
-
-    public func discardPayload(_ request: String) {
-        guard let connection = NSXPCConnection.current() else { return }
-        pages.discard(request, owner: ObjectIdentifier(connection))
-    }
-
-    public func importModel(_ file: FileHandle, fileExtension: String, request: String, policy: Int32,
-                            reply: @escaping (Data?, String?) -> Void) {
-        guard #available(macOS 10.15, *), request.utf8.count == 36,
-              let connection = NSXPCConnection.current(), let policy = ModelPreviewServiceInterface.Policy(rawValue: policy) else {
-            file.closeFile()
-            reply(nil, "invalid request")
-            return
-        }
-        if policy == .plugin, fileExtension.utf8.count > 16 || !ModelPreviewLimits.pluginExtensions.contains(fileExtension.lowercased()) {
-            file.closeFile()
-            reply(nil, "unsupported plugin format")
-            return
-        }
-        let owner = ObjectIdentifier(connection)
-        let expiry = DispatchTime.now() + ModelPreviewServiceInterface.clientTimeout
-        importModel(file, fileExtension: fileExtension, limits: policy == .plugin ? .plugin : limits) { data, error in
-            guard let data else { reply(nil, error); return }
-            let header = self.pages.offer(data, request: request, kind: policy.rawValue, owner: owner, deadline: expiry)
-            reply(header, header == nil ? "busy" : nil)
-        }
-    }
-
-    func importModel(_ file: FileHandle, fileExtension: String, reply: @escaping (Data?, String?) -> Void) {
-        importModel(file, fileExtension: fileExtension, limits: limits, reply: reply)
-    }
-
-    private func importModel(_ file: FileHandle, fileExtension: String, limits: ModelPreviewLimits, reply: @escaping (Data?, String?) -> Void) {
-        guard let ticket = Self.admission.take() else {
-            file.closeFile()
-            reply(nil, "busy")
-            return
-        }
-        let watchdog = DispatchWorkItem { _exit(EXIT_FAILURE) }
-        watchdogQueue.asyncAfter(deadline: .now() + timeout, execute: watchdog)
-        guard fileExtension.utf8.count <= 16, ModelPreviewFileDescriptor.acceptable(file.fileDescriptor, maximumSize: limits.maxFileSize) else {
-            watchdog.cancel()
-            file.closeFile()
-            ticket.finish()
-            reply(nil, "invalid input descriptor")
-            return
-        }
-        queue.async {
-            defer { watchdog.cancel(); ticket.finish() }
-            let result = self.perform(file, fileExtension: fileExtension, limits: limits)
-            file.closeFile()
-            switch result {
-            case let .success(data):
-                reply(data, nil)
-            case let .failure(error):
-                reply(nil, "\(error)")
-            }
-        }
-    }
-
-    private func perform(_ file: FileHandle, fileExtension: String, limits: ModelPreviewLimits) -> Result<Data, ModelPreviewImportError> {
-        guard ServiceSandbox.isActive else {
-            return .failure(.notSandboxed)
-        }
-        let ext = fileExtension.lowercased()
-        guard ModelPreviewFormat.importExtensions.contains(ext) else {
-            return .failure(.unsupportedFormat)
-        }
+    static func payload(of file: FileHandle, format: String, limits: ModelPreviewLimits) -> Result<Data, ModelPreviewImportError> {
         let directory = workDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer {
             try? FileManager.default.removeItem(at: directory)
         }
-        let url = directory.appendingPathComponent("model").appendingPathExtension(ext)
+        let url = directory.appendingPathComponent("model").appendingPathExtension(format)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
             try copy(file, to: url, maximumSize: limits.maxFileSize)
@@ -147,7 +38,7 @@ public final class ModelPreviewImportService: NSObject, NSXPCListenerDelegate, M
             }
             try payload.validate(limits: limits)
             let data = payload.encoded()
-            let maxBytes = min(limits.maxPayloadBytes, ModelPreviewServiceInterface.maximumReplyBytesPerRequest)
+            let maxBytes = min(limits.maxPayloadBytes, ModelPreviewAdmission.maximumReplyBytesPerRequest)
             guard data.count <= maxBytes else { return .failure(.tooComplex) }
             return .success(data)
         } catch let error as ModelPreviewImportError {
@@ -159,7 +50,7 @@ public final class ModelPreviewImportService: NSObject, NSXPCListenerDelegate, M
         }
     }
 
-    private func copy(_ file: FileHandle, to url: URL, maximumSize: Int64) throws {
+    private static func copy(_ file: FileHandle, to url: URL, maximumSize: Int64) throws {
         guard ModelPreviewFileDescriptor.acceptable(file.fileDescriptor, maximumSize: maximumSize) else {
             throw ModelPreviewImportError.failed
         }
@@ -187,6 +78,16 @@ public final class ModelPreviewImportService: NSObject, NSXPCListenerDelegate, M
             if done {
                 break
             }
+        }
+    }
+}
+
+private extension ModelPreviewImportError {
+    var failureCode: IsolatedFailureCode {
+        switch self {
+        case .unsupportedFormat: return .unsupportedInput
+        case .tooLarge, .tooComplex: return .resourceLimit
+        case .emptyModel, .failed: return .malformedInput
         }
     }
 }

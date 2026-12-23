@@ -1,11 +1,11 @@
-import AppKit
+import Foundation
 import InputDataUI
 import LoomUI
 import TelegramContext
 
 class GalleryBadge {
     let screen: LoomEmbeddedScreen
-    var view: NSView { screen.view }
+    var view: LoomView { screen.view }
     var onActivate: (() -> Void)?
 
     init?(context: any AccountContextProtocol, id: String, event: String,

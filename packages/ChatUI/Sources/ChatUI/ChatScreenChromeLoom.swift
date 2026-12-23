@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import TelegramContext
 import TelegramMedia
 import TelegramTheme
@@ -64,7 +63,7 @@ final class ChatScreenChromeHost {
     deinit { wake?.cancel() }
 
     func send(_ name: String, _ arguments: [Value], motion: Motion? = nil) {
-        withoutLayerActions(unless: motion?.isAnimated == true) {
+        Platform.current.compositor.batch(animated: motion?.isAnimated == true) {
             _ = screen.handle(name, arguments + (motion.map { [.double($0.isAnimated ? $0.duration : 0), .string($0.curve)] } ?? []))
         }
     }

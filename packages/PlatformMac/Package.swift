@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
     ],
     dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
@@ -21,7 +22,11 @@ let package = Package(
         .target(name: "PlatformMacSystem"),
         .target(
             name: "IsolatedXPC",
-            dependencies: ["ServiceSandbox", .product(name: "PlatformServices", package: "PlatformServices")]),
+            dependencies: [
+                "ServiceSandbox",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
         .target(
             name: "PlatformFormulaMac",
             dependencies: [
@@ -55,6 +60,7 @@ let package = Package(
             name: "IsolatedXPCTests",
             dependencies: [
                 "IsolatedXPC",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ]),

@@ -111,7 +111,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         return !view.visibleRect.isEmpty
     }
 
-    var widgetHostView: NSView { view }
+    var widgetHostView: LoomView { view }
 
     func releaseRenderer(snapshot: HTMLTwidgetSnapshot?) {
         setRenderer(nil)

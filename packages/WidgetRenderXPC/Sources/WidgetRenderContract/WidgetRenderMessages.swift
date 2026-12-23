@@ -575,10 +575,6 @@ public struct WidgetClientFrames: Equatable {
 
     public init() {}
 
-    public var ownedSlotCount: Int {
-        return slots.count
-    }
-
     public mutating func resetSlots() {
         slots.removeAll()
         canvas = nil

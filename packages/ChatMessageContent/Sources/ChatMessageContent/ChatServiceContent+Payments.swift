@@ -59,7 +59,7 @@ extension ChatServiceContent {
                         })
                         
                     } else {
-                        ChatNavigationHooks.shared.showPaymentsReceipt(context, message.id, media, context.window, nil)
+                        ChatNavigationHooks.shared.showPaymentsReceipt(context, message.id, media, nil)
                     }
                 }), for: composer.range, color: grayTextColor)
             }

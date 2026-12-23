@@ -1,7 +1,8 @@
 import Foundation
-import AVFoundation
+import LottiePlayer
+import MediaDecodeXPC
 import Postbox
-import ImageIO
+import TelegramMedia
 import TelegramCore
 import TelegramContext
 import SwiftSignalKit
@@ -10,59 +11,50 @@ enum AvatarMediaPreparationError: Error, Equatable {
     case generic
 }
 
-final class AvatarPreparedVideo: Equatable {
-    static func == (lhs: AvatarPreparedVideo, rhs: AvatarPreparedVideo) -> Bool {
-        lhs === rhs
-    }
-
-    let videoPath: String
-    let thumbnailPath: String
-
+final class AvatarVideoFiles {
+    let videoPath = NSTemporaryDirectory() + "avatar_\(UUID().uuidString).mp4"
+    let thumbnailPath = NSTemporaryDirectory() + "avatar_\(UUID().uuidString).jpg"
     private let transferred = Atomic(value: false)
 
-    private init(videoPath: String, thumbnailPath: String) {
-        self.videoPath = videoPath
-        self.thumbnailPath = thumbnailPath
+    func transfer() {
+        _ = self.transferred.swap(true)
     }
 
-    func takeFiles() -> (video: String, thumbnail: String) {
-        _ = self.transferred.swap(true)
-        return (self.videoPath, self.thumbnailPath)
+    func removeUnclaimed() {
+        guard !self.transferred.with({ $0 }) else { return }
+        try? FileManager.default.removeItem(atPath: self.videoPath)
+        try? FileManager.default.removeItem(atPath: self.thumbnailPath)
     }
 
     deinit {
-        if !self.transferred.with({ $0 }) {
-            try? FileManager.default.removeItem(atPath: self.videoPath)
-            try? FileManager.default.removeItem(atPath: self.thumbnailPath)
-        }
+        self.removeUnclaimed()
     }
 
-    static func prepare(path: String) -> Result<AvatarPreparedVideo, AvatarMediaPreparationError> {
-        let videoPath = NSTemporaryDirectory() + "tgs_\(UUID().uuidString).mp4"
-        let thumbnailPath = NSTemporaryDirectory() + "tgs_\(UUID().uuidString).jpg"
-        var succeeded = false
-        defer {
-            if !succeeded {
-                try? FileManager.default.removeItem(atPath: videoPath)
-                try? FileManager.default.removeItem(atPath: thumbnailPath)
-            }
-        }
+    static func prepare(path: String, identity: String, queue: Queue) -> Signal<AvatarVideoFiles, AvatarMediaPreparationError> {
+        let files = AvatarVideoFiles()
         do {
-            try FileManager.default.copyItem(atPath: path, toPath: videoPath)
-            let asset = AVURLAsset(url: URL(fileURLWithPath: videoPath))
-            let duration = asset.duration.seconds
-            guard duration.isFinite, duration > 0, !asset.tracks(withMediaType: .video).isEmpty else { return .failure(.generic) }
-            let generator = AVAssetImageGenerator(asset: asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 640, height: 640)
-            let image = try generator.copyCGImage(at: .zero, actualTime: nil)
-            guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: thumbnailPath) as CFURL, "public.jpeg" as CFString, 1, nil) else { return .failure(.generic) }
-            CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
-            guard CGImageDestinationFinalize(destination) else { return .failure(.generic) }
-            succeeded = true
-            return .success(AvatarPreparedVideo(videoPath: videoPath, thumbnailPath: thumbnailPath))
+            try FileManager.default.copyItem(atPath: path, toPath: files.videoPath)
         } catch {
-            return .failure(.generic)
+            return .fail(.generic)
+        }
+        let checked = Signal<Void, AvatarMediaPreparationError> { subscriber in
+            MediaDecodeClient.shared.metadata(path: files.videoPath) { result in
+                guard case let .success(metadata) = result, metadata.duration.isFinite, metadata.duration > 0, metadata.hasVideo else {
+                    subscriber.putError(.generic)
+                    return
+                }
+                subscriber.putNext(())
+                subscriber.putCompletion()
+            }
+            return EmptyDisposable
+        }
+        return checked |> deliverOn(queue) |> mapToSignal { _ in
+            isolatedMediaThumbnail(path: files.videoPath, maximumSize: CGSize(width: 640, height: 640), identity: identity)
+                |> deliverOn(queue)
+                |> mapToSignalPromotingError { image -> Signal<AvatarVideoFiles, AvatarMediaPreparationError> in
+                    guard let image, writeCachedImage(image, to: URL(fileURLWithPath: files.thumbnailPath), quality: 0.6) else { return .fail(.generic) }
+                    return .single(files)
+                }
         }
     }
 }

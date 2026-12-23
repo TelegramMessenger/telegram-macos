@@ -2146,15 +2146,15 @@ AudioDecodeService uses AudioToolbox. Task 17 ([#639](https://github.com/Telegra
 
 LottieRenderService can drive tlottie without exposing an IOSurface to the portable renderer.
 
-**Files** [`packages/TelegramXPC/Sources/LottieRenderCore/LottiePayload.swift`](../packages/TelegramXPC/Sources/LottieRenderCore/LottiePayload.swift), [`packages/TelegramXPC/Sources/LottieRenderCore/LottieIsolatedService.swift`](../packages/TelegramXPC/Sources/LottieRenderCore/LottieIsolatedService.swift), [`packages/TelegramXPC/Sources/LottieRenderCore/LottieIsolatedClient.swift`](../packages/TelegramXPC/Sources/LottieRenderCore/LottieIsolatedClient.swift), [`packages/TelegramXPC/Sources/LottieRenderHelper/LottieHelperCore.swift`](../packages/TelegramXPC/Sources/LottieRenderHelper/LottieHelperCore.swift), [`packages/TelegramXPC/Sources/LottieRenderServer/LottieHelperRenderer.swift`](../packages/TelegramXPC/Sources/LottieRenderServer/LottieHelperRenderer.swift)
+**Files** [`packages/TelegramXPC/Sources/LottieRenderCore/LottiePayload.swift`](../packages/TelegramXPC/Sources/LottieRenderCore/LottiePayload.swift), [`packages/TelegramXPC/Sources/LottieRenderCore/LottieIsolatedService.swift`](../packages/TelegramXPC/Sources/LottieRenderCore/LottieIsolatedService.swift), [`packages/TelegramXPC/Sources/LottieRenderCore/LottieIsolatedClient.swift`](../packages/TelegramXPC/Sources/LottieRenderCore/LottieIsolatedClient.swift), [`packages/TelegramXPC/Sources/LottieRenderHelper/LottieHelperCore.swift`](../packages/TelegramXPC/Sources/LottieRenderHelper/LottieHelperCore.swift), [`packages/TelegramXPC/Sources/LottieRenderServer/LottieRenderService.swift`](../packages/TelegramXPC/Sources/LottieRenderServer/LottieRenderService.swift)
 
 **Acceptance criteria**
 
 - [x] Extract bounded input preparation, animation lifetime and frame rendering into a helper core. Keep instance limits, the watchdog and per-batch byte budgets.
-- [x] Encode open, color change, render and close operations. Validate timing, frame range, step, count, stride and returned byte length. Bind each animation ID to its connection.
+- [x] Encode open, render (with its colors) and close operations. Validate timing, frame range, step, count, stride and returned byte length. Bind each animation ID to its connection.
 - [x] Compare a reference animation at two frames. Reject malformed JSON, an excessive batch and a stale handle after close. Confirm that a failed batch publishes no partial frame.
 
-A render reply carries the frames and the render time, so the client still flags slow animations. A batch whose reply would not fit one isolated frame (64 MiB) is refused before it is sent. The helper core and the client run over any IsolatedService backend; macOS keeps its IOSurface service, and a helper executable ships with each platform's tlottie build.
+A render reply carries the frames and the render time, so the client still flags slow animations. A batch whose reply would not fit one isolated frame (64 MiB) is refused before it is sent. The helper core and the client run over any IsolatedService backend; macOS runs the same core in LottieRenderService and draws into one IOSurface the app attaches, and a helper executable ships with each platform's tlottie build.
 
 <a id="task-129"></a>
 
@@ -2260,7 +2260,7 @@ LoomAssetService lives in TelegramMessenger/Loom. Claim here and send the engine
 
 ModelPreviewService can use LoomGLTF independently of SceneKit and ModelIO.
 
-**Files** [`packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewImporter.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewImporter.swift), [`packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewServiceProtocol.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewServiceProtocol.swift), [`packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewRemote.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewRemote.swift)
+**Files** [`packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewImporter.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewImporter.swift), [`packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewHelper.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewHelper.swift), [`packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewRemote.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewRemote.swift)
 
 **Acceptance criteria**
 
@@ -2274,7 +2274,7 @@ ModelPreviewService can use LoomGLTF independently of SceneKit and ModelIO.
 
 LiveCaptionsService needs a portable recognizer session independent of XPC file handles.
 
-**Files** [`packages/LiveCaptions/Sources/LiveCaptionsServer/LiveCaptionsService.swift`](../packages/LiveCaptions/Sources/LiveCaptionsServer/LiveCaptionsService.swift), [`packages/LiveCaptions/Sources/LiveCaptionsCore/CaptionRecognizer.swift`](../packages/LiveCaptions/Sources/LiveCaptionsCore/CaptionRecognizer.swift), [`packages/LiveCaptions/Sources/LiveCaptions/LiveCaptionsXPCProtocols.swift`](../packages/LiveCaptions/Sources/LiveCaptions/LiveCaptionsXPCProtocols.swift), [`packages/LiveCaptions/Sources/LiveCaptions/LiveCaptionsClient.swift`](../packages/LiveCaptions/Sources/LiveCaptions/LiveCaptionsClient.swift)
+**Files** [`packages/LiveCaptions/Sources/LiveCaptionsServer/LiveCaptionsService.swift`](../packages/LiveCaptions/Sources/LiveCaptionsServer/LiveCaptionsService.swift), [`packages/LiveCaptions/Sources/LiveCaptionsCore/CaptionRecognizer.swift`](../packages/LiveCaptions/Sources/LiveCaptionsCore/CaptionRecognizer.swift), [`packages/LiveCaptions/Sources/LiveCaptionsContract/CaptionService.swift`](../packages/LiveCaptions/Sources/LiveCaptionsContract/CaptionService.swift), [`packages/LiveCaptions/Sources/LiveCaptions/LiveCaptionsClient.swift`](../packages/LiveCaptions/Sources/LiveCaptions/LiveCaptionsClient.swift)
 
 **Acceptance criteria**
 
@@ -2288,7 +2288,7 @@ LiveCaptionsService needs a portable recognizer session independent of XPC file 
 
 Pin the existing frame rules before task 128 moves them. This is a test-only good first issue.
 
-**Files** [`packages/TelegramXPC/Sources/LottieRenderXPC/LottieRenderXPCProtocols.swift`](../packages/TelegramXPC/Sources/LottieRenderXPC/LottieRenderXPCProtocols.swift), [`packages/TelegramXPC/Tests/LottieRenderXPCTests/LottieRenderXPCTests.swift`](../packages/TelegramXPC/Tests/LottieRenderXPCTests/LottieRenderXPCTests.swift)
+**Files** [`packages/TelegramXPC/Sources/LottieRenderCore/LottieRenderLimits.swift`](../packages/TelegramXPC/Sources/LottieRenderCore/LottieRenderLimits.swift), [`packages/TelegramXPC/Tests/LottieRenderCoreTests/LottieRenderLimitTests.swift`](../packages/TelegramXPC/Tests/LottieRenderCoreTests/LottieRenderLimitTests.swift)
 
 **Acceptance criteria**
 
@@ -2302,13 +2302,13 @@ Pin the existing frame rules before task 128 moves them. This is a test-only goo
 
 Pin the caption sample format before task 137. This is a test-only good first issue.
 
-**Files** [`packages/LiveCaptions/Sources/LiveCaptions/LiveCaptionsXPCProtocols.swift`](../packages/LiveCaptions/Sources/LiveCaptions/LiveCaptionsXPCProtocols.swift), [`packages/LiveCaptions/Tests/LiveCaptionsCoreTests/LiveCaptionsXPCTests.swift`](../packages/LiveCaptions/Tests/LiveCaptionsCoreTests/LiveCaptionsXPCTests.swift)
+**Files** [`packages/LiveCaptions/Sources/LiveCaptionsContract/LiveCaptionsInterface.swift`](../packages/LiveCaptions/Sources/LiveCaptionsContract/LiveCaptionsInterface.swift), [`packages/LiveCaptions/Tests/LiveCaptionsStreamsTests/CaptionMessagesTests.swift`](../packages/LiveCaptions/Tests/LiveCaptionsStreamsTests/CaptionMessagesTests.swift)
 
 **Acceptance criteria**
 
 - [ ] Use a small, explicit little-endian Float32 fixture. Check known values, clipping above and below the signal range and conversion of nonfinite samples to zero.
 - [ ] Reject one, two and three trailing bytes. Accept exactly `maximumAppendSamples` and reject one extra sample. Check decoded values and counts.
-- [ ] Run the focused LiveCaptionsCoreTests cases without a model, microphone or service. Use deterministic bytes so the fixtures can run unchanged on other platforms.
+- [ ] Run the focused LiveCaptionsStreamsTests cases without a model, microphone or service. Use deterministic bytes so the fixtures can run unchanged on other platforms.
 
 <a id="task-140"></a>
 

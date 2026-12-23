@@ -74,7 +74,7 @@ DOCUMENTS = {
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
 }
 ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_SettingsNotify{name}.svg"} for name in "PrivateChats GroupChats Channels Stories Reactions".split()},
-         **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check"}.items()},
+         **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check", "file": "MessageFile"}.items()},
          "eye.slash.fill": {"file": "Icon_Eye_Off.svg", "tint": "#ffffff"},
          "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"}}
 ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty",
@@ -282,7 +282,7 @@ def build_app(base, cache):
     sample.mkdir(parents=True, exist_ok=True)
     for name, source in {"photo.png": REPO / "images/tg.png", "photo.jpg": REPO / "Resources/premium/flecks.jpg", "sticker.webp": loom / "Devkit/media/fixtures/sample.webp", "sticker.tgs": REPO / "Resources/tgs/duck_empty.tgs",
                          "thumbsup.tgs": REPO / "Resources/tgs/thumbsup.tgs", "diamond.tgs": REPO / "Resources/tgs/diamond.tgs", "video.jpg": clips / "tone.jpg", **{f"{name}.mp4": clips / "tone.mp4" for name in ("video", "round", "animation")},
-                         "animation.gif": clips / "count.gif", "voice.ogg": clips / "voice.ogg", "music.mp3": clips / "tone.mp3"}.items():
+                         "animation.gif": clips / "count.gif", "voice.ogg": clips / "voice.ogg", "notes.txt": REPO / "LICENSE", "music.mp3": clips / "tone.mp3"}.items():
         shutil.copy2(source, sample / name)
 
 

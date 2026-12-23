@@ -1,4 +1,4 @@
-import AppKit; import PlatformServices
+import Foundation; import LoomAppKit; import PlatformServices
 import InputDataUI
 import SceneEffects
 import TelegramContext
@@ -16,12 +16,12 @@ public final class HiddenSpaceRevealTransition {
     private let cover: LoomEmbeddedScreen
     private var state: State = .covering
 
-    public init?(context: any AccountContextProtocol, window: NSWindow, origin: PlatformHost) {
-        guard let host = window.contentView, origin.hostWindow === window,
+    public init?(context: any AccountContextProtocol, window: PlatformWindow, origin: PlatformHost) {
+        guard let host = (window.contentHost as? LoomHost)?.appKitView, origin.hostWindow === window,
               let environment = (context as? LoomUIContextProviding)?.loomUI else {
             return nil
         }
-        let point = origin.point(NSPoint(x: origin.bounds.midX, y: origin.bounds.midY), toHost: host)
+        let point = origin.point(CGPoint(x: origin.bounds.midX, y: origin.bounds.midY), toHost: host)
         let effect = RadialDustView(panel: host, host: host, originView: host, origin: point, cellSize: Self.fullWindowCellSize)
         let snapshot: CGImage? = effect.snapshot
         let images = LoomChainedImageSource(.exact("hidden-space.snapshot"), fallback: nil) { _, _, _, _, update in

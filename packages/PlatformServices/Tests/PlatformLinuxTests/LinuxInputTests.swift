@@ -5,6 +5,7 @@ import XCTest
 
 final class LinuxInputTests: XCTestCase {
     private final class FakeWindow: PlatformWindow {
+        let frame = CGRect.zero
         let isKeyWindow = true
         let canBecomeKey = true
         let windowNumber = 7

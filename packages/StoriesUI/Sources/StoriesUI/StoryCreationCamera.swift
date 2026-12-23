@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import PlatformServices
 import SwiftSignalKit
 import TelegramUtils
 
@@ -108,28 +109,6 @@ final class StoryCreationCamera: NSObject {
 
     deinit {
         if let runtimeObserver { NotificationCenter.default.removeObserver(runtimeObserver) }
-    }
-
-    static func isAuthorized(for mediaType: AVMediaType) -> Bool {
-        if #available(macOS 10.14, *) {
-            return AVCaptureDevice.authorizationStatus(for: mediaType) == .authorized
-        }
-        return true
-    }
-
-    static func needsPermission(for mediaType: AVMediaType) -> Bool {
-        if #available(macOS 10.14, *) {
-            return AVCaptureDevice.authorizationStatus(for: mediaType) == .notDetermined
-        }
-        return false
-    }
-
-    static func requestAccess(for mediaType: AVMediaType, completionHandler: @escaping @Sendable (Bool) -> Void) {
-        if #available(macOS 10.14, *) {
-            AVCaptureDevice.requestAccess(for: mediaType, completionHandler: completionHandler)
-        } else {
-            completionHandler(true)
-        }
     }
 
     func start() {
@@ -273,7 +252,7 @@ final class StoryCreationCamera: NSObject {
     }
 
     private func makeAudioInput() -> AVCaptureDeviceInput? {
-        guard allowsAudio, Self.isAuthorized(for: .audio),
+        guard allowsAudio, Platform.current.capturePermissions.status(of: .audio) == .granted,
               !session.inputs.contains(where: { $0.ports.contains(where: { $0.mediaType == .audio }) }),
               let device = defaultAudioCaptureDevice() else { return nil }
         return try? AVCaptureDeviceInput(device: device)

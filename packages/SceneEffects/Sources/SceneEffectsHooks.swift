@@ -1,6 +1,5 @@
 import Foundation
 import LoomAppKit
-import QuartzCore
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -10,13 +9,13 @@ import LottiePlayer
 public struct SceneEffectsHooks {
     public let customReactionFallbackData: () -> Data?
     public let loadCustomReactionFileAndAnimation: (any AccountContextProtocol, Int64, CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError>
-    public let makeInlineStickerLayer: (any AccountContextProtocol, Int64, TelegramMediaFile?, CGSize) -> CALayer
+    public let makeInlineStickerLayer: (any AccountContextProtocol, Int64, TelegramMediaFile?, CGSize) -> SimpleLayer
     public let isDefaultStatusesPack: (TelegramMediaFile) -> Bool
 
     public init(
         customReactionFallbackData: @escaping () -> Data? = { nil },
         loadCustomReactionFileAndAnimation: @escaping (any AccountContextProtocol, Int64, CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError> = { _, _, _ in .single((nil, nil)) },
-        makeInlineStickerLayer: @escaping (any AccountContextProtocol, Int64, TelegramMediaFile?, CGSize) -> CALayer = { _, _, _, _ in CALayer() },
+        makeInlineStickerLayer: @escaping (any AccountContextProtocol, Int64, TelegramMediaFile?, CGSize) -> SimpleLayer = { _, _, _, _ in SimpleLayer() },
         isDefaultStatusesPack: @escaping (TelegramMediaFile) -> Bool = { _ in false }
     ) {
         self.customReactionFallbackData = customReactionFallbackData

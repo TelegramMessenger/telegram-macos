@@ -22,7 +22,6 @@ final class LoomNativeShimmerTests: XCTestCase {
         XCTAssertEqual(field(shimmer, "background")?.text, "")
         XCTAssertEqual(field(shimmer, "silhouette")?.text, "")
         XCTAssertEqual(host.layer.bounds.size, size)
-        XCTAssertTrue(layer.layer === host.layer)
     }
 
     func testAGiftPlaceholderAsksTheDocumentForTheGiftSweep() throws {

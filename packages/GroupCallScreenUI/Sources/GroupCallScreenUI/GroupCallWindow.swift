@@ -71,8 +71,7 @@ public final class GroupCallContext {
             navigation.viewWillAppear(false)
             self.navigation = navigation
             window.animationBehavior = .none
-            let content = navigation.view
-            if window.isVisible { attachContent(content) }
+            if window.isVisible { attachContent(navigation) }
             self.window.navigation = navigation
             navigation.viewDidAppear(false)
         } else {
@@ -108,7 +107,8 @@ public final class GroupCallContext {
         }))
     }
 
-    private func attachContent(_ newView: NSView) {
+    private func attachContent(_ screen: LoomScreenHost) {
+        let newView = screen.view
         let window = self.window.window
         newView.layer?.cornerRadius = 20
         if #available(macOS 10.15, *) { newView.layer?.cornerCurve = .continuous }
@@ -166,7 +166,7 @@ public final class GroupCallContext {
         if content.window !== window { self.source = source }
         window.alphaValue = 1
         presentTransition = CallWindowTransition.present(window: window, content: content, source: source, cornerRadius: 20, attach: { [weak self] in
-            self?.attachContent(content)
+            self?.attachContent(navigation)
         }, completion: { [weak self] in
             self?.presentTransition = nil
         })

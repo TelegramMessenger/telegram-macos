@@ -18,6 +18,14 @@ public final class CaptionHelperSession {
 
         var isComplete: Bool { recognizer.count == recognizerBytes && voiceDetector.count == voiceDetectorBytes }
 
+        init(recognizerBytes: Int, voiceDetectorBytes: Int, threads: Int32) {
+            self.recognizerBytes = recognizerBytes
+            self.voiceDetectorBytes = voiceDetectorBytes
+            self.threads = threads
+            recognizer.reserveCapacity(recognizerBytes)
+            voiceDetector.reserveCapacity(voiceDetectorBytes)
+        }
+
         private static func add(_ bytes: Data, at offset: Int, to model: inout [UInt8], limit: Int) -> Bool {
             guard offset == model.count, bytes.count <= limit - offset else { return false }
             model.append(contentsOf: bytes)
@@ -35,7 +43,7 @@ public final class CaptionHelperSession {
     private var state = State.idle
     private var sequences: [Int64: UInt32] = [:]
 
-    public init(streams: CaptionStreams, loading: DispatchQueue = .global(qos: .userInitiated)) {
+    public init(streams: CaptionStreams, loading: DispatchQueue = DispatchQueue(label: "CaptionHelperSession.loading", qos: .userInitiated)) {
         self.streams = streams
         self.loading = loading
     }
@@ -43,12 +51,16 @@ public final class CaptionHelperSession {
     deinit { streams.closeAll() }
 
     public func receive(_ operation: UInt16, _ data: Data, reply: @escaping (Data) -> Void) {
+        guard let request = CaptionOperation(rawValue: operation).flatMap({ CaptionRequest($0, data) }) else {
+            CaptionReply.refused(.malformed).encode().map(reply)
+            return
+        }
+        receive(request, reply: reply)
+    }
+
+    public func receive(_ request: CaptionRequest, reply: @escaping (Data) -> Void) {
         let send: (CaptionReply) -> Void = { answer in
             if let data = answer.encode() ?? CaptionReply.refused(.resultTooLarge).encode() { reply(data) }
-        }
-        guard let request = CaptionOperation(rawValue: operation).flatMap({ CaptionRequest($0, data) }) else {
-            send(.refused(.malformed))
-            return
         }
         lock.lock()
         defer { lock.unlock() }
@@ -69,6 +81,9 @@ public final class CaptionHelperSession {
         case let .close(stream):
             sequences.removeValue(forKey: stream)
             streams.close(stream) { send(.accepted) }
+        case .release:
+            disconnect()
+            send(.accepted)
         }
     }
 

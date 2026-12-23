@@ -4,13 +4,13 @@ import InAppSettings
 import InputDataUI
 import InputView
 import ObjcUtils
-import LoomAppKit; import TelegramTheme
+import Foundation; import LoomUI; import PlatformServices; import TelegramTheme
 import TelegramContext
 import TelegramCore
 import TelegramUtils
 import LoomCore
 
-public func verifyChatSendPayment(for window: Window, header: String, information: String, ok: String, option: String?, analyticsContext: AnalyticsContext, successHandler: @escaping (ConfirmResult) -> Void, cancelHandler: @escaping () -> Void = {}, dismissed: @escaping () -> Void = {}) {
+public func verifyChatSendPayment(for window: PlatformWindow, header: String, information: String, ok: String, option: String?, analyticsContext: AnalyticsContext, successHandler: @escaping (ConfirmResult) -> Void, cancelHandler: @escaping () -> Void = {}, dismissed: @escaping () -> Void = {}) {
     let lifetime = analyticsContext.beginPresentation()
     var resolved = false
     LoomAppUI.ask(information, title: header, ok: ok, option: option, for: window, closed: {

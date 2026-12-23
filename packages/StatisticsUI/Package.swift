@@ -2,13 +2,24 @@
 
 import PackageDescription
 
+#if !os(macOS)
+let package = Package(
+    name: "StatisticsUI",
+    dependencies: [.package(path: "../Loom")],
+    targets: [
+        .target(name: "StatisticsUI", dependencies: [.product(name: "LoomCore", package: "Loom")],
+                path: "Sources/StatisticsUI/Charts"),
+        .testTarget(name: "StatisticsUITests", dependencies: ["StatisticsUI", .product(name: "LoomCore", package: "Loom")],
+                    path: "Tests/StatisticsUITests/Charts"),
+    ]
+)
+#else
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("GraphCore", "../../submodules/telegram-ios/submodules/GraphCore"),
     ("ChatModeTypes", "../ChatModeTypes"),
 ]
 
@@ -44,3 +55,4 @@ let package = Package(
             ]),
     ]
 )
+#endif

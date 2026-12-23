@@ -7,6 +7,9 @@ let package = Package(
     products: [
         .library(name: "LoomCompilerXPC", targets: ["LoomCompilerXPC"]),
         .library(name: "LoomCompilerServer", targets: ["LoomCompilerServer"]),
+        .library(name: "LoomAssetHelper", targets: ["LoomAssetHelper"]),
+        .library(name: "LoomAssetHelperServer", targets: ["LoomAssetHelperServer"]),
+        .library(name: "LoomCMSHelperServer", targets: ["LoomCMSHelperServer"]),
         .library(name: "LoomTelegramAddons", targets: ["LoomTelegramAddons"]),
     ],
     dependencies: [
@@ -65,6 +68,39 @@ let package = Package(
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LoomCompilerServer"),
+        .target(
+            name: "LoomAssetHelper",
+            dependencies: [
+                .product(name: "LoomAssetClient", package: "Loom"),
+                .product(name: "LoomAssetWire", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .target(
+            name: "LoomAssetHelperServer",
+            dependencies: [
+                "LoomAssetHelper",
+                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "LoomAssetCore", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .target(
+            name: "LoomCMSHelperServer",
+            dependencies: [
+                "LoomAssetHelper",
+                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "LoomCMSVerifierServer", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .testTarget(
+            name: "LoomAssetHelperTests",
+            dependencies: [
+                "LoomAssetHelper",
+                "LoomAssetHelperServer",
+                "LoomCMSHelperServer",
+                .product(name: "LoomAssetClient", package: "Loom"),
+                .product(name: "LoomAssetWire", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
         .testTarget(
             name: "LoomCompilerCoreTests",
             dependencies: [

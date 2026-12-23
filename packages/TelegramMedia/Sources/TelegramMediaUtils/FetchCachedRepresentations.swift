@@ -36,7 +36,7 @@ internal func renderLottieFrameImage(renderer: MediaLottieRenderer, frame: Int32
     return LoomBitmap.image(pixels, width: width, height: height, bytesPerRow: bytesPerRow, space: deviceColorSpace)
 }
 
-internal func writeCachedImage(_ image: CGImage, to url: URL, type: CFString, quality: Float, properties: CFDictionary? = [:] as CFDictionary) -> Bool {
+public func writeCachedImage(_ image: CGImage, to url: URL, type: CFString = kUTTypeJPEG, quality: Float, properties: CFDictionary? = [:] as CFDictionary) -> Bool {
     guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type, 1, nil) else {
         return false
     }

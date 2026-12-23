@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import LoomAppKit; import FoundationUtils; import Colors
 import SwiftSignalKit
 import LoomCore
@@ -17,7 +17,7 @@ public protocol LoomSectionsBarContent: AnyObject {
     func searchBandFrame(_ strip: NSRect) -> NSRect?
     func attach(sections: LoomView?)
     func barDidLayout(_ frame: NSRect)
-    func barScrollWheel(_ event: NSEvent) -> Bool
+    func barScrollWheel(_ event: PlatformInputEvent) -> Bool
     var drawsOutsideBar: Bool { get }
 }
 
@@ -194,7 +194,7 @@ public final class ScreenSections {
         send("visible", nil, animated)
         window = pager.view.window as? Window
         window?.set(handler: { [weak self] _ in self?.send("tab", nil, true); return self == nil ? .rejected : .invoked }, with: pager.view, for: .Tab, priority: .high)
-        window?.set(mouseHandler: { [weak pager] in ($0 as? NSEvent).flatMap { pager?.handleScrollEvent($0) } == true ? .invoked : .rejected }, with: pager.view, for: .scroll, priority: .modal)
+        window?.set(mouseHandler: { [weak pager] in pager?.handleScrollEvent($0) == true ? .invoked : .rejected }, with: pager.view, for: .scroll, priority: .modal)
     }
 
     public func leave(_ animated: Bool) {

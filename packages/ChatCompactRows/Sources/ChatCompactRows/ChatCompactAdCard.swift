@@ -1,4 +1,4 @@
-import LoomAppKit
+import LoomCore
 import Foundation
 import ChatCore
 import ChatDrawnRows

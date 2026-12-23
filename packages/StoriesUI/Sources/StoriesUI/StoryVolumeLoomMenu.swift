@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -50,10 +50,7 @@ public enum StoryVolumeLoomMenu {
         }
         presenter.announceAccessibility = { view in
             guard Platform.accessibilityTreeEnabled, Platform.current.accessibility.voiceOverEnabled else { return }
-            DispatchQueue.main.async { [weak view] in
-                guard let view, view.window?.isVisible == true, let slider = view.accessibilityChildren()?.first else { return }
-                NSAccessibility.post(element: view, notification: .layoutChanged, userInfo: [.uiElements: [slider]])
-            }
+            view.announceLayoutChange(focusingFirst: true)
         }
         Platform.current.cursor.set(.arrow)
         active = presenter

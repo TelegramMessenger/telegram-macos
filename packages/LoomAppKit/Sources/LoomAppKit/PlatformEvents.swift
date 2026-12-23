@@ -17,10 +17,10 @@ public extension LoomView {
 
     static func keyModifiers(_ flags: PlatformModifierFlags) -> Value { keyModifiers(NSEvent.ModifierFlags(rawValue: flags.rawValue)) }
 
-    static func keyName(_ event: PlatformInputEvent) -> String? { (event as? NSEvent).flatMap { keyName($0) } }
+    @_disfavoredOverload static func keyName(_ event: PlatformInputEvent) -> String? { (event as? LoomInputEvent).flatMap { keyName($0) } }
 
     func scroll(_ event: PlatformInputEvent, in scroll: Element) { (event as? NSEvent).map { scrollWheel(with: $0, scrolling: scroll) } }
-    func autoscroll(_ scroll: Element, with event: PlatformInputEvent) { (event as? NSEvent).map { autoscroll(scroll, with: $0) } }
+    @_disfavoredOverload func autoscroll(_ scroll: Element, with event: PlatformInputEvent) { (event as? LoomInputEvent).map { autoscroll(scroll, with: $0) } }
     func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool { (event as? NSEvent).map { handleRevealScrollWheel($0, at: point) } ?? false }
 }
 
@@ -60,15 +60,11 @@ public extension PlatformCurve {
 }
 
 public extension CAMediaTimingFunction {
-    static func curve(_ curve: PlatformCurve) -> CAMediaTimingFunction {
-        switch curve {
-        case .linear: return CAMediaTimingFunction(name: .linear)
-        case .easeIn: return CAMediaTimingFunction(name: .easeIn)
-        case .easeOut: return CAMediaTimingFunction(name: .easeOut)
-        case .easeInOut: return CAMediaTimingFunction(name: .easeInEaseOut)
-        case .spring: return LoomView.scrollTimingFunction
-        }
-    }
+    static func curve(_ curve: PlatformCurve) -> CAMediaTimingFunction { LoomTiming.curve(curve).function }
+}
+
+public extension LoomTiming {
+    static func curve(_ curve: PlatformCurve) -> LoomTiming { curve == .spring ? LoomView.scrollTiming : .named(curve.rawValue) }
 }
 
 public func symbolImage(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight = .medium) -> CGImage? {

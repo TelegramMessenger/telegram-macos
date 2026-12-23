@@ -162,7 +162,6 @@ let package = Package(
             linkerSettings: [
                 .unsafeFlags(["-L\(tlottieLibrary)"]),
                 .linkedLibrary("tlottie"),
-                .linkedFramework("AppKit"),
                 .linkedFramework("IOSurface"),
             ]),
         .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
@@ -170,7 +169,11 @@ let package = Package(
         .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(
             name: "LottieRenderXPC",
-            dependencies: ["LottieRenderCore", .product(name: "BoundedMemory", package: "BoundedInflate")],
+            dependencies: [
+                "LottieRenderCore",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ],
             path: "Sources/LottieRenderXPC"),
         .target(
             name: "LottieRenderBootstrap",
@@ -178,14 +181,13 @@ let package = Package(
         .target(
             name: "LottieRenderServer",
             dependencies: [
-                "LottieRenderXPC",
                 "LottieRenderCore",
                 "LottieRenderHelper",
                 "LottieRenderBootstrap",
                 "TLottie",
                 .product(name: "BoundedInflateNative", package: "BoundedInflate"),
-                .product(name: "BoundedMemory", package: "BoundedInflate"),
-                .product(name: "ServiceSandbox", package: "PlatformMac"),
+                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LottieRenderServer"),
         .testTarget(

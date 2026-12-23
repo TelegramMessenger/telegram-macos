@@ -249,4 +249,23 @@ final class LinuxStatusItemTests: XCTestCase {
         XCTAssertEqual(bus.registrations.count, 1)
         XCTAssertTrue(bus.updates.isEmpty)
     }
+
+    func testClicksArePartOfThePlatformItem() {
+        let bus = Bus()
+        let item: PlatformStatusItem = LinuxStatusItem(bus: bus, id: "telegram", title: "Telegram")
+        var ran: [String] = []
+        item.onActivate = { ran.append("activate") }
+        item.onMenuAction = { ran.append($0) }
+        item.setMenu(menu())
+        bus.acceptLast()
+        XCTAssertEqual(bus.updates.map(\.menu), [menu()])
+        bus.send(.activated)
+        bus.send(.menuItem("open"))
+        bus.send(.menuItem("disabled"))
+        XCTAssertEqual(ran, ["activate", "open"])
+        item.remove()
+        bus.send(.activated)
+        XCTAssertEqual(ran, ["activate", "open"])
+        XCTAssertEqual(bus.removes, 1)
+    }
 }

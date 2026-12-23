@@ -1,5 +1,5 @@
 import Colors
-import AppKit
+import Foundation
 import LoomCore
 import LoomUI
 import SceneEffects
@@ -9,13 +9,13 @@ public enum StarsMedia {
     public static func make(_ element: Element) -> LoomNativeControl? { element.style.image == "affiliate:coin" ? AffiliateCoinMedia() : StarsSceneView.media(element) }
 }
 
-final class StarsSceneView: LoomNativeControl {
+final class StarsSceneView: LoomHostProvider {
     let scene: PremiumRotatingSceneView
     private let interactive: Bool
     private var appliedStar: Bool?
     private var appliedBackground: CGColor?
 
-    var view: NSView { scene.sceneView }
+    var nativeHost: LoomHost { scene.sceneView }
     var hitPolicy: LoomNativeHitPolicy { interactive ? .view : .none }
 
     static func media(_ element: Element) -> LoomNativeControl? {

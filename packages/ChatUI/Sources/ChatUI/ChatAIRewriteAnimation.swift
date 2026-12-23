@@ -1,4 +1,4 @@
-import LoomAppKit
+import Foundation
 import LoomCore
 import LoomUI
 import InputDataUI
@@ -130,7 +130,7 @@ final class ChatAIRewriteAnimation {
         hideCaretIndicators()
         let now = PlatformClock.now
         let reveal = revealStart.map { now - $0 }
-        withoutLayerActions {
+        Platform.current.compositor.batch(animated: false) {
             place(light, field.frame, [.double(Double(field.layer?.cornerRadius ?? 20))])
             if let rect = sendRect() { place(plane, rect) }
             if let reveal {

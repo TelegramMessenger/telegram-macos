@@ -1,6 +1,9 @@
+import InputDataUI
+import LoomAppKit
 import Foundation
 import TelegramMedia
 import ChatCore
+import ColorPalette
 import ChatDrawnRows
 import ChatHistoryModel
 import PlatformServices
@@ -8,7 +11,7 @@ import HostedRows
 import InputTextView
 import LoomUI
 import Postbox
-import LoomAppKit; import Colors
+import LoomCore; import Colors
 import TelegramContext
 import TelegramCore
 import TelegramMediaPlayer
@@ -98,6 +101,19 @@ private let installChatDrawnRowsHooksOnce: Void = {
         guard let sticker = item as? ChatCompactStickerLocationRow else { return nil }
         return (sticker.stamp.maxX, sticker.contentTop)
     }
+    hooks.modalBlocksContent = { window in (window as? Window).map(LoomModals.blocksContent) ?? false }
+    hooks.beginFileDrag = { owner, path, root, event, frame, image, ended in
+        let session = DragSession(owner: owner, leavesApp: true) { _, _ in ended() }
+        session.begin(.file(path), from: root, event: event, frame: frame, image: image, size: frame.size)
+        return session
+    }
+    hooks.pointerPlugin = ChatPointerPlugin.init(handler:)
+    hooks.makeTooltip = HoverTooltip.init(_:in:text:)
+    hooks.attachMenuWindows = { menu, top, side in
+        menu.options.topWindow = top as? Window
+        menu.options.sideWindow = side as? Window
+    }
+    hooks.nativeSlot = { LoomNativeSlots.slot($0, ()) }
     hooks.selectManagerIsEmpty = { selectManager.isEmpty }
     hooks.selectManagerRemoveAll = { selectManager.removeAll() }
     hooks.isSelectManagerFirstResponder = { root in
@@ -187,6 +203,19 @@ private let installChatDrawnRowsHooksOnce: Void = {
     }
     ChatDrawnRowsHooks.shared = hooks
 }()
+
+private final class ChatPointerPlugin: PointerPlugin {
+    private let handler: ChatPointerHandler
+
+    init(handler: ChatPointerHandler) { self.handler = handler }
+
+    override func didRender(_ view: LoomView) { handler.didRender(view) }
+    override func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool { handler.pressed(view, at: point, event: event) }
+    override func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool { handler.mouseDragged(view, at: point) }
+    override func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool { handler.mouseUp(view, at: point) }
+    override func windowChanged(_ view: LoomView) { handler.windowChanged(view) }
+    override func detach(_ view: LoomView) { handler.detach(view) }
+}
 
 func installChatDrawnRowsHooksIfNeeded() {
     _ = installChatDrawnRowsHooksOnce
@@ -361,5 +390,12 @@ extension ChatLoomHistoryList {
             ChatSelectionCopyHeader($0, timeDifference: target.item.context.timeDifference, threadId: target.item.chatInteraction.chatLocation.threadId)
         }
         return (.mixed(texts.map { .drawn($0) }), header)
+    }
+}
+
+extension LoomView {
+    func showRowMenu(_ items: [ContextMenuItem], event: PlatformInputEvent, appearance: ColorPalette?,
+                     top: PlatformWindow?, side: PlatformWindow?, onClose: (() -> Void)? = nil) {
+        showMenu(items, event: event, appearance: appearance, topWindow: top as? Window, sideWindow: side as? Window, onClose: onClose)
     }
 }

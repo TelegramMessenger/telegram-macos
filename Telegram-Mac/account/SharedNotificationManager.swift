@@ -37,10 +37,8 @@ struct LockNotificationsData : Equatable {
 
 final class SharedNotificationBindings {
     let navigate: (AccountRecordId, LaunchNavigation) -> Void
-    let applyMaxReadIndexInteractively:(MessageIndex)->Void
-    init(navigate: @escaping (AccountRecordId, LaunchNavigation) -> Void, applyMaxReadIndexInteractively: @escaping (MessageIndex) -> Void) {
+    init(navigate: @escaping (AccountRecordId, LaunchNavigation) -> Void) {
         self.navigate = navigate
-        self.applyMaxReadIndexInteractively = applyMaxReadIndexInteractively
     }
 }
 

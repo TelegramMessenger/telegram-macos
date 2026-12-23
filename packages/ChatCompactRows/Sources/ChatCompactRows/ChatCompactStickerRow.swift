@@ -12,7 +12,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomCore; import PlatformServices; import Colors; import FoundationUtils
 
 enum ChatServiceClockIcons {
     private static let lock = NSLock()
@@ -276,8 +276,8 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
     public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         ChatCompactRowsHooks.shared.chatMenuItems(parent, entry, (menuText, nil), chatInteraction)
     }
-    public override var menuAdditionView: Signal<Window?, NoError> { historyRowActions.menuAdditionView() }
-    public override var menuSideView: Signal<Window?, NoError> { historyRowActions.menuSideView() }
+    public override var menuAdditionView: Signal<PlatformWindow?, NoError> { historyRowActions.menuAdditionView() }
+    public override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }
 
     public var leftInset: CGFloat { ChatCompactRowGeometry.leftInset + (mediaChrome?.monoforumInset ?? 0) }
     public var nameHide: String? { nil }
@@ -308,16 +308,5 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
         }
         return activateMedia()
     }
-    public override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
-        guard chatInteraction.presentation.selectionState == nil else { return nil }
-        var actions = [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
-            self?.view?.accessibilityPerformShowMenu() ?? false
-        }]
-        if chatInteraction.presentation.canReplyInRestrictedMode, ChatMessageEligibility.allowsPrivateReply(parent, accountPeerId: context.peerId) {
-            actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextReply) { [weak self] in
-                self?.historyRowActions.reply() ?? false
-            })
-        }
-        return actions
-    }
+    public override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions }
 }

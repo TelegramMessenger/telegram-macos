@@ -46,15 +46,16 @@ final class LottieIsolatedHelperTests: XCTestCase {
         let animation = try wait { client.open(compressed, completion: $0) }.get()
         XCTAssertEqual([animation.start, animation.end, animation.fps], [local.startFrame(), local.endFrame(), local.fps()])
         let w: Int32 = 48, h: Int32 = 40, bpr: Int32 = 208
+        let batch = { LottieFrameBatch(frame: $0, count: $1, step: $2, width: w, height: h, bytesPerRow: bpr)! }
         let middle = (animation.start + animation.end) / 2
-        let first = try wait { client.render(animation, frame: animation.start, count: 1, step: 1, width: w, height: h, bytesPerRow: bpr, completion: $0) }.get()
-        let pair = try wait { client.render(animation, frame: middle, count: 2, step: 2, width: w, height: h, bytesPerRow: bpr, completion: $0) }.get()
+        let first = try wait { client.render(animation, batch(animation.start, 1, 1), completion: $0) }.get()
+        let pair = try wait { client.render(animation, batch(middle, 2, 2), completion: $0) }.get()
         XCTAssertEqual(first.frames, [try localFrame(local, animation.start, w, h, bpr)])
         XCTAssertEqual(pair.frames, [try localFrame(local, middle, w, h, bpr), try localFrame(local, middle + 2, w, h, bpr)])
         XCTAssertNotEqual(first.frames[0], pair.frames[0])
         XCTAssertTrue(first.duration >= 0 && first.duration < LottieRenderLimits.renderWatchdog)
-        XCTAssertNoThrow(try wait { client.setColor(animation, keyPath: "**", red: 1, green: 0, blue: 0, completion: $0) }.get())
-        let recolored = try wait { client.render(animation, frame: middle, count: 1, step: 1, width: w, height: h, bytesPerRow: bpr, completion: $0) }.get()
+        let red = try XCTUnwrap(LottieColorValue(keyPath: "**", red: 1, green: 0, blue: 0))
+        let recolored = try wait { client.render(animation, batch(middle, 1, 1), colors: [red], completion: $0) }.get()
         XCTAssertNotEqual(recolored.frames, [pair.frames[0]])
         XCTAssertNoThrow(try wait { client.close(animation, completion: $0) }.get())
         XCTAssertEqual(cores.first?.instanceCount, 0)

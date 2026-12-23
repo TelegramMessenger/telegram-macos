@@ -1,6 +1,6 @@
 import Foundation
 import AVFoundation
-import ImageIO
+import TelegramMedia
 import SwiftSignalKit
 
 struct EditedAvatarVideoRange {
@@ -22,30 +22,10 @@ struct EditedAvatarVideoRange {
     }
 }
 
-private final class EditedAvatarVideoFiles {
-    let videoPath = NSTemporaryDirectory() + "avatar_\(UUID().uuidString).mp4"
-    let thumbnailPath = NSTemporaryDirectory() + "avatar_\(UUID().uuidString).jpg"
-    private let transferred = Atomic(value: false)
-
-    func transfer() {
-        _ = self.transferred.swap(true)
-    }
-
-    func removeUnclaimed() {
-        guard !self.transferred.with({ $0 }) else { return }
-        try? FileManager.default.removeItem(atPath: self.videoPath)
-        try? FileManager.default.removeItem(atPath: self.thumbnailPath)
-    }
-
-    deinit {
-        self.removeUnclaimed()
-    }
-}
-
 private final class EditedAvatarVideoExport {
     static let queue = Queue(name: "org.telegram.edited-avatar-export")
     private let cancelled = Atomic(value: false)
-    private let files = EditedAvatarVideoFiles()
+    private let files = AvatarVideoFiles()
     private let subscriber: Subscriber<VideoAvatarGeneratorState, NoError>
     private var exportSession: AVAssetExportSession?
     private var timer: SwiftSignalKit.Timer?
@@ -84,12 +64,8 @@ private final class EditedAvatarVideoExport {
         imageGenerator.requestedTimeToleranceBefore = .zero
         imageGenerator.requestedTimeToleranceAfter = .zero
         imageGenerator.videoComposition = composition
-        guard let image = try? imageGenerator.copyCGImage(at: range.thumbnailTime, actualTime: nil), let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: self.files.thumbnailPath) as CFURL, "public.jpeg" as CFString, 1, nil) else {
-            self.finish(keyFrame: nil, succeeded: false)
-            return
-        }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.3] as CFDictionary)
-        guard CGImageDestinationFinalize(destination), !self.cancelled.with({ $0 }) else {
+        guard let image = try? imageGenerator.copyCGImage(at: range.thumbnailTime, actualTime: nil),
+              writeCachedImage(image, to: URL(fileURLWithPath: self.files.thumbnailPath), quality: 0.3), !self.cancelled.with({ $0 }) else {
             self.finish(keyFrame: nil, succeeded: false)
             return
         }

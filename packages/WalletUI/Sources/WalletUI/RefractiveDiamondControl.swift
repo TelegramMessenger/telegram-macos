@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 import PlatformServices
 import LoomCore
@@ -9,8 +9,8 @@ import MetalEngine
 import SceneEffects
 
 #if arch(arm64)
-private final class RefractiveVisualLayer: LoomHostedLayer {
-    let layer: CALayer = SimpleLayer()
+private final class RefractiveVisualLayer: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     let diamondContainer = SimpleLayer()
 
     init() {
@@ -35,7 +35,7 @@ final class RefractiveVisuals {
     }
 }
 
-private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, LoomNativeAnimatedControl, LoomNativeSnapshotControl {
+private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, LoomNativeAnimatedControl, LoomNativeSnapshotControl, LoomHostProvider {
     private let visuals: RefractiveVisuals
     private let diamond = InteractiveDiamondView(frame: NSZeroRect)
     private weak var container: RefractiveVisualLayer?
@@ -66,7 +66,7 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
         diamond.setRenderingContainer(nil)
     }
 
-    var view: NSView { diamond.slot.view }
+    var nativeHost: LoomHost { diamond.slot.view }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard case let .record(fields) = element.style.playback else {

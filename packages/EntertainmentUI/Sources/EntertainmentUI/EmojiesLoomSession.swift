@@ -607,7 +607,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         #if DEBUG
         logPlayerChurn()
         #endif
-        if let pooled = hostedPool[key], pooled.playback.poolKey == playback.poolKey, !isLive(pooled.layer) {
+        if let pooled = hostedPool[key], pooled.playback.poolKey == playback.poolKey, !isLive(pooled) {
             if pooled.layer.superlayer != nil {
                 pooled.layer.removeFromSuperlayer()
                 pooled.setPlayable(false)
@@ -647,7 +647,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         var index = hostedEvictionCursor < count ? hostedEvictionCursor : 0
         for _ in 0 ..< count {
             let candidate = hostedPoolOrder[index]
-            if candidate != key, let pooled = hostedPool[candidate], !isLive(pooled.layer) {
+            if candidate != key, let pooled = hostedPool[candidate], !isLive(pooled) {
                 hostedPool.removeValue(forKey: hostedPoolOrder.remove(at: index))
                 hostedEvictionCursor = index
                 return
@@ -661,8 +661,8 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     private var liveAncestors = Set<ObjectIdentifier>()
     private var liveAncestorsResetScheduled = false
 
-    private func isLive(_ layer: CALayer) -> Bool {
-        guard let host = layer.superlayer, var current = host.superlayer else { return false }
+    private func isLive(_ hosted: LoomLayerProvider) -> Bool {
+        guard let host = hosted.layer.superlayer, var current = host.superlayer else { return false }
         let root = view?.layer
         var visited: [ObjectIdentifier] = []
         while true {
@@ -1114,7 +1114,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
             rootLayer = carried
             self.sticker = inline
             carriedInlineSticker = true
-            inline.superview = view
+            inline.superview = view as? PlatformHost
             DispatchQueue.main.async { [weak self, weak inline] in
                 guard let self, let inline, self.sticker === inline else { return }
                 inline.isPlayable = self.playback.visibility(self.playable).layerPlayable(carriedInline: true)
@@ -1231,7 +1231,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
     }
 
     private func attach(_ current: InlineStickerItemLayer, size: CGSize) {
-        current.superview = view
+        current.superview = view as? PlatformHost
         current.frame = CGRect(origin: .zero, size: size)
         current.masksToBounds = true
         current.isVisibleForFetching = true

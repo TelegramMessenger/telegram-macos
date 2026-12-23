@@ -29,7 +29,7 @@ public final class CallCaptionsService {
     }
 
     public static var isAvailable: Bool {
-        return LiveCaptionsXPCInterface.embeddedServiceName(bundle: .main) != nil
+        return LiveCaptionsClient.isEmbedded()
     }
 
     static var threads: Int {

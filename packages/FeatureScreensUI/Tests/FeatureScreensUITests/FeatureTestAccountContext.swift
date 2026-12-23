@@ -22,7 +22,7 @@ final class FeatureTestSharedContext: SharedAccountContextProtocol {
 
 final class FeatureTestAccountContext: AccountContextProtocol {
     var premium = false; let sharedContext = FeatureTestSharedContext(); let cancelGlobalSearch = ValuePromise<Bool>(false, ignoreRepeated: true); let globalPeerHandler = Promise<ChatLocation?>(nil); let globalForumId = ValuePromise<PeerId?>(nil, ignoreRepeated: true)
-    var account: Account { fatalError() }; var hostWindow: PlatformWindow { fatalError() }; var engine: TelegramEngine { fatalError() }; var bindings: AccountContextBindings { fatalError() }
+    var account: Account { fatalError() }; lazy var hostWindow: PlatformWindow = Window(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: .titled, backing: .buffered, defer: true); var engine: TelegramEngine { fatalError() }; var bindings: AccountContextBindings { fatalError() }
     var peerId: PeerId { testPeerId(Namespaces.Peer.CloudUser, 1) }; var myPeer: Peer? { nil }; var isPremium: Bool { premium }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isCurrent: Bool { true }; var isFrozen: Bool { false }; var debug: Bool { false }
     var timeDifference: TimeInterval { 0 }; var timestamp: Int32 { 0 }; var tonBalance: Int64 { 0 }; var isInGlobalSearch = false; var appConfiguration: AppConfiguration { .defaultValue }; var limitConfiguration: LimitsConfiguration { .defaultValue }; var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "https://t.me/" }; var meUrlDisplayPrefix: String { "t.me/" }; var meUrlHost: String { "t.me" }; var layout: SplitViewState { .dual }; var layoutValue: Signal<SplitViewState, NoError> { .single(.dual) }

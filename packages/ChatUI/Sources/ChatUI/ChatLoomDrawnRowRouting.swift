@@ -4,7 +4,7 @@ import ChatHistoryModel
 import LoomUI
 import Postbox
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import LoomCore; import FoundationUtils
 
 enum ChatLoomDrawnRegionActions {
     @discardableResult
@@ -14,7 +14,7 @@ enum ChatLoomDrawnRegionActions {
             return true
         }
         if let run = target.textRuns.last(where: { $0.region == region && $0.frame.contains(local) }) {
-            return run.perform(item: target.item, window: root.hostWindow as? Window)
+            return run.perform(item: target.item, window: root.hostWindow)
         }
         if region == .reply, let reply = target.item.compactReply {
             ChatCompactReply.activate(target.item, model: reply.model)

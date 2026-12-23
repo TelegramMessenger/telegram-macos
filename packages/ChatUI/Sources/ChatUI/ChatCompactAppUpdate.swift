@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomAppKit; import PlatformServices
+import Colors; import Foundation; import PlatformServices
 import InputDataUI
 import Localization
 import LoomCore

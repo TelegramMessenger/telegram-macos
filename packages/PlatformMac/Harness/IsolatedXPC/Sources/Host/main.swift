@@ -5,8 +5,15 @@ import Foundation
 import IsolatedServiceChecks
 import IsolatedServiceProbes
 import IsolatedXPC
+import LiveCaptions
+import LoomAssetClient
+import LoomAssetHelper
+import LoomAssetWire
 import LoomCompilerXPC
 import LoomCore
+import LottieRenderCore
+import LottieRenderXPC
+import ModelPreviewCore
 import PlatformMac
 
 typealias Outcome = Result<Data, IsolatedServiceError>
@@ -197,6 +204,203 @@ func sharing(_ client: LoomCompilerClient) {
     check(background.wait(queued, seconds: 60).filter { $0 }.count == queued, "LoomCompileService: the background screens finish")
 }
 
+func assets() {
+    IsolatedLoomAssets.install()
+    let client = LoomAssetClient.shared, object = Data("{\"a\": [1, 2, 3]}".utf8)
+    func onThread<T>(_ body: @escaping () -> T) -> T? {
+        let answers = Answers<T>()
+        DispatchQueue.global(qos: .userInitiated).async { answers.add(body()) }
+        return answers.wait(1, seconds: 30).first
+    }
+    func value(_ data: Data) -> Result<LoomAssetValue, LoomAssetClient.Failure> {
+        onThread { Result { try client.value(data, operation: .json) }.mapError { $0 as? LoomAssetClient.Failure ?? .unavailable } } ?? .failure(.unavailable)
+    }
+    check(value(object) == .success(.record(["a": .list([.int(1), .int(2), .int(3)])])), "LoomAssetService: reads an object")
+    check(value(Data("{".utf8)) == .failure(.malformed), "LoomAssetService: refuses malformed JSON")
+    let junk = onThread { Result { try client.files(Data(repeating: 0x50, count: 1 << 20), operation: .archive) }.mapError { $0 as? LoomAssetClient.Failure ?? .unavailable } }
+    check(junk == .failure(.malformed), "LoomAssetService: refuses a megabyte that is not an archive")
+    let seconds = onThread { () -> Double in
+        let started = Date()
+        for _ in 0 ..< 200 { _ = try? client.value(object, operation: .json) }
+        return Date().timeIntervalSince(started)
+    }
+    print(String(format: "     LoomAssetService: %.3f ms per small object", (seconds ?? 0) * 5))
+    let slots = IsolatedHelper.loomAssets.maximumConcurrentRequests, first = Answers<Bool>(), next = Answers<Bool>()
+    func start(_ answers: Answers<Bool>) {
+        DispatchQueue.global().async { answers.add((try? client.value(object, operation: .json)) != nil) }
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+    killMidRequest("LoomAssetService", warmUp: { (try? value(object).get()) != nil }, first: { for _ in 0 ..< slots { start(first) } }, next: { start(next) },
+                   results: { (first.wait(slots), next.wait(1)) })
+}
+
+func signer(_ folder: URL) {
+    func file(_ name: String) -> Data { (try? Data(contentsOf: folder.appendingPathComponent(name))) ?? Data() }
+    let service = Platform.current.isolatedService(.cmsVerifier), signature = file("signature.cms"), digest = file("digest"), certificate = file("cert.der")
+    guard let good = LoomCMSRequest(signature: signature, digest: digest, certificate: certificate),
+          let otherDigest = LoomCMSRequest(signature: signature, digest: Data(count: 32), certificate: certificate),
+          let otherSigner = LoomCMSRequest(signature: signature, digest: digest, certificate: Data(certificate.reversed())),
+          let truncated = LoomCMSRequest(signature: signature.dropLast(9), digest: digest, certificate: certificate) else { return check(false, "LoomCMSVerifier: the fixtures") }
+    if #available(macOS 13.0, *) {
+        for (identifier, isRight) in [(Bundle.main.bundleIdentifier! + ".LoomCMSVerifier", true), ("org.telegram.lab.other", false)] {
+            let pinned = IsolatedTransport(helper: .cmsVerifier, backend: XPCIsolatedBackend { name in
+                let connection = XPCIsolatedBackend.embeddedService(name)
+                connection?.setCodeSigningRequirement("identifier \"\(identifier)\"")
+                return connection
+            })
+            check((pinned.signerRecord(good) != nil) == isRight, "LoomCMSVerifier: \(isRight ? "accepts its own" : "refuses another") code signature")
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+    }
+    check(service.signerRecord(good)?.signedAttributes?.range(of: Data([0x04, 0x20])) != nil, "LoomCMSVerifier: returns the signer of a good signature")
+    for (name, request) in [("another digest", otherDigest), ("another certificate", otherSigner), ("a truncated signature", truncated)] {
+        let answers = Answers<Outcome>()
+        service.submit(.cmsVerify, payload: request.encoded, timeout: 3, completion: answers.add)
+        check(answers.wait(1).first == .failure(.rejected(.unsupportedInput)), "LoomCMSVerifier: refuses \(name)")
+    }
+    let first = Answers<Bool>(), next = Answers<Bool>()
+    func start(_ answers: Answers<Bool>) {
+        DispatchQueue.global().async { answers.add(service.signerRecord(good) != nil) }
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+    killMidRequest("LoomCMSVerifier", warmUp: { service.signerRecord(good) != nil }, first: { start(first) }, next: { start(next) }, results: { (first.wait(1), next.wait(1)) })
+}
+
+func models() {
+    let remote = ModelPreviewRemote(), folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    typealias Model = Result<Data, ModelPreviewRemoteError>
+    func start(_ text: String, _ format: String, _ trust: ModelPreviewTrust = .standard, _ answers: Answers<Model>) {
+        let file = folder.appendingPathComponent(UUID().uuidString)
+        try? Data((text + "\n# " + file.lastPathComponent + "\n").utf8).write(to: file)
+        remote.importModel(path: file.path, fileExtension: format, trust: trust) { result, release in
+            answers.add(result)
+            release()
+        }
+    }
+    func model(_ text: String, _ format: String = "obj", _ trust: ModelPreviewTrust = .standard) -> Model? {
+        let answers = Answers<Model>()
+        start(text, format, trust, answers)
+        return answers.wait(1, seconds: 40).first
+    }
+    func vertices(_ result: Model?, _ limits: ModelPreviewLimits = .standard) -> Int {
+        guard case let .success(data)? = result, let payload = try? ModelPreviewPayload.decode(data, limits: limits) else { return 0 }
+        return payload.meshes.reduce(0) { $0 + $1.positions.count / 3 }
+    }
+    func grid(_ side: Int) -> String {
+        let points = (0 ... side).flatMap { y in (0 ... side).map { x in "v \(x) \(y) \((x * y) % 7)" } }
+        let faces = (0 ..< side).flatMap { y in (0 ..< side).map { x -> String in
+            let corner = y * (side + 1) + x + 1
+            return "f \(corner) \(corner + 1) \(corner + side + 2) \(corner + side + 1)"
+        } }
+        return (points + faces).joined(separator: "\n")
+    }
+    let triangle = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3"
+    check(remote.isAvailable, "ModelPreviewService: is embedded")
+    for trust in ModelPreviewTrust.allCases { check(vertices(model(triangle, "obj", trust), trust.limits) == 3, "ModelPreviewService: imports a triangle (\(trust))") }
+    let started = Date(), large = model(grid(400))
+    let bytes = (try? large?.get().count) ?? 0
+    check(vertices(large) >= 401 * 401 && bytes > 1 << 20, String(format: "ModelPreviewService: %d bytes of a large model arrive in %.0f ms", bytes, Date().timeIntervalSince(started) * 1000))
+    for (name, format) in [("obj", "obj"), ("usdz", "usdz"), ("glb", "glb")] {
+        guard case .failure(.service)? = model("not a model", format) else { check(false, "ModelPreviewService: refuses a malformed \(name)"); continue }
+        check(true, "ModelPreviewService: refuses a malformed \(name)")
+    }
+    let first = Answers<Model>(), next = Answers<Model>()
+    killMidRequest("ModelPreviewService", warmUp: { vertices(model(triangle)) == 3 }, first: { start(triangle, "obj", .standard, first) },
+                   next: { start(triangle, "obj", .standard, next) },
+                   results: { (first.wait(1).map { vertices($0) == 3 }, next.wait(1, seconds: 40).map { vertices($0) == 3 }) })
+}
+
+func captions(_ speech: URL) {
+    guard let resources = Bundle.main.resourceURL, let client = LiveCaptionsClient.embedded(), let sound = try? Data(contentsOf: speech),
+          let mark = sound.range(of: Data("data".utf8)) else { return check(false, "LiveCaptionsService: is embedded and has speech") }
+    let recognizer = resources.appendingPathComponent("en-ru-uk.tzf"), voiceDetector = resources.appendingPathComponent("silero_vad.onnx")
+    let samples = sound.dropFirst(mark.upperBound - sound.startIndex + 4)
+    let pcm = stride(from: samples.startIndex, to: samples.endIndex - 3, by: 4).map { at in
+        Float(bitPattern: (0 ..< 4).reduce(UInt32(0)) { $0 | UInt32(samples[at + $1]) << UInt32($1 * 8) })
+    } + [Float](repeating: 0, count: 32_000)
+    func load(_ client: LiveCaptionsClient, _ recognizer: URL) -> Result<[String], LiveCaptionsClientError>? {
+        let answers = Answers<Result<[String], LiveCaptionsClientError>>()
+        client.load(recognizer: recognizer, voiceDetector: voiceDetector, threads: 4, completion: answers.add)
+        return answers.wait(1, seconds: 60).first
+    }
+    func words(_ events: [CaptionEvent]) -> String {
+        var text = ""
+        for case let .commit(words) in events { CaptionText.append(words, to: &text) }
+        return text.lowercased()
+    }
+    func batch(_ index: Int) -> [Float] { Array(pcm[min(index * 1600, pcm.count) ..< min((index + 1) * 1600, pcm.count)]) }
+    func transcript(_ stream: LiveCaptionsOrderedStream) -> (text: String, slowest: Double) {
+        var events: [CaptionEvent] = [], slowest = 0.0
+        for index in 0 ..< pcm.count / 1600 {
+            let answers = Answers<[CaptionEvent]?>(), started = Date()
+            stream.decode(batch(index), completion: answers.add)
+            events += (answers.wait(1).first ?? nil) ?? []
+            slowest = max(slowest, Date().timeIntervalSince(started) * 1000)
+        }
+        let answers = Answers<[CaptionEvent]?>()
+        stream.finish(answers.add)
+        return (words(events + ((answers.wait(1).first ?? nil) ?? [])), slowest)
+    }
+    let started = Date()
+    check((try? load(client, recognizer)?.get()) == ["en", "ru", "uk"], String(format: "LiveCaptionsService: loads a model in %.0f ms", Date().timeIntervalSince(started) * 1000))
+    let broken = LiveCaptionsClient.embedded()
+    if case .failure(.loadFailed)? = broken.flatMap({ load($0, voiceDetector) }) { check(true, "LiveCaptionsService: refuses a file that is not a recognizer") }
+    else { check(false, "LiveCaptionsService: refuses a file that is not a recognizer") }
+    broken?.invalidate()
+    let states = Answers<LiveCaptionsOrderedState>(), stream = client.openOrderedStream(languages: ["en"], state: states.add)
+    check(states.wait(1) == [.ready], "LiveCaptionsService: opens a stream")
+    let (text, slowest) = transcript(stream)
+    check(text.contains("weather"), String(format: "LiveCaptionsService: hears \"%@\", slowest 100 ms part %.1f ms", text, slowest))
+    let reopened = Answers<LiveCaptionsOrderedState>(), first = Answers<Bool>(), next = Answers<Bool>()
+    let crashing = client.openOrderedStream(languages: ["en"], state: reopened.add)
+    killMidRequest("LiveCaptionsService", warmUp: { reopened.wait(1) == [.ready] }, first: { crashing.decode(batch(0)) { first.add($0 != nil) } }, next: {
+        DispatchQueue.global().async { next.add(reopened.wait(3, seconds: 40) == [.ready, .suspended, .reconnected] && transcript(crashing).text == text) }
+    }, results: { (first.wait(1), next.wait(1, seconds: 60)) })
+    client.invalidate()
+}
+
+func lottie() {
+    let name = "LottieRenderService", side: Int32 = 128
+    guard let url = Bundle.main.url(forResource: "menu_bookmark", withExtension: "tgs"), let data = try? Data(contentsOf: url) else { return check(false, "\(name): the animation is bundled") }
+    let pool = LottieRenderPool.install { print("     " + $0) }
+    func pixels(_ renderer: LottieRemoteRenderer, _ frame: Int32) -> [UInt8]? {
+        var pixels = [UInt8](repeating: 0, count: Int(side * side * 4))
+        return renderer.renderFrameWaiting(with: frame, pixels: &pixels, width: side, height: side, bytesPerRow: side * 4, timeout: 10) ? pixels : nil
+    }
+    let client = LottieIsolatedClient(), opened = Answers<LottieIsolatedAnimation?>(), drawn = Answers<Bool>(), first = Answers<Bool>(), lost = Answers<Bool>(), next = Answers<Bool>()
+    let batch = LottieFrameBatch(frame: 0, count: 1, step: 1, width: side, height: side, bytesPerRow: side * 4)!
+    var renderer: LottieRemoteRenderer?, before: [[UInt8]?] = []
+    let ready = Answers<Bool>()
+    DispatchQueue.global().async {
+        renderer = pool.makeRenderer(data: data)
+        before = renderer.map { renderer in (0 ..< 12).map { pixels(renderer, $0) } } ?? []
+        ready.add(true)
+    }
+    check(ready.wait(1) == [true] && before.count == 12 && before.allSatisfy { $0?.contains { $0 != 0 } == true }, "\(name): draws 12 frames of a real animation")
+    guard let renderer else { return }
+    client.open(data) { opened.add(try? $0.get()) }
+    guard let animation = opened.wait(1).first ?? nil else { return check(false, "\(name): opens an animation") }
+    killMidRequest(name, warmUp: {
+        client.render(animation, batch) { drawn.add((try? $0.get()) != nil) }
+        return drawn.wait(1) == [true]
+    }, first: {
+        client.render(animation, batch) {
+            first.add((try? $0.get()) != nil)
+            lost.add(true)
+        }
+    }, next: {
+        DispatchQueue.global().async {
+            _ = lost.wait(1)
+            next.add((0 ..< 12).map { pixels(renderer, $0) } == before)
+        }
+    }, results: { (first.wait(1), next.wait(1, seconds: 30)) })
+    client.render(animation, batch) { drawn.add((try? $0.get()) != nil) }
+    client.open(data) { opened.add(try? $0.get()) }
+    check(drawn.wait(2) == [true, false] && opened.wait(2).last.flatMap { $0 } != nil, "\(name): the old handle is stale and the animation opens again")
+}
+
 func checkRejected(_ client: AudioDecodeClient, _ data: Data) {
     do {
         _ = try client.decodeSync(data, fileExtension: "m4a")
@@ -207,7 +411,7 @@ func checkRejected(_ client: AudioDecodeClient, _ data: Data) {
 }
 
 func backend() {
-    let backend = XPCIsolatedBackend(), checks = IsolatedBackendChecks(backend)
+    let backend = XPCIsolatedBackend(), checks = IsolatedBackendChecks(backend, blamesCrashes: true)
     let failures = checks.runAll()
     check(failures.isEmpty, "shared backend checks \(failures)")
     let service = checks.makeService(), file = CommandLine.arguments[1]
@@ -273,6 +477,11 @@ DispatchQueue.global().asyncAfter(deadline: .now() + 240) {
 highlighting()
 audio()
 compiler()
+assets()
+models()
+captions(URL(fileURLWithPath: CommandLine.arguments[3]).appendingPathComponent("speech.wav"))
+lottie()
+signer(URL(fileURLWithPath: CommandLine.arguments[3]))
 backend()
 print(failed == 0 ? "RESULT PASS" : "RESULT FAIL \(failed)")
 exit(failed == 0 ? 0 : 1)

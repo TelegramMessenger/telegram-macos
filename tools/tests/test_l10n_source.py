@@ -268,6 +268,26 @@ Column {
             (1, "Error.Limit"), (2, "Error.Admin"), (3, "Error.Generic"), (6, "Error.Other"),
         ])
 
+    def test_loom_key_expressions_keep_earlier_bindings(self):
+        source = '''let action = enabled ? "Disable" : "Enable"
+let label = "Button." + action
+let key = ["button": label, "link": label][kind] ?? "Button.Default"
+Text(l10n(key))
+Column {
+    let action = state.dynamic
+    let dynamic = "Button." + action
+    Text(l10n(dynamic))
+}
+let title = compact ? "Compact" : action
+Text(l10nPlural("Menu." + title, count))
+'''
+        references = scan_source(Path("view.loom"), source)
+        self.assertEqual([(ref.line, ref.spelling) for ref in references], [
+            (1, "Button.Disable"), (1, "Menu.Disable_other"),
+            (1, "Button.Enable"), (1, "Menu.Enable_other"),
+            (3, "Button.Default"), (10, "Menu.Compact_other"),
+        ])
+
     def test_loom_metadata_keys_are_localized(self):
         source = '''meta button = "Example.Button"
 meta cancelButton = "Example.Cancel"

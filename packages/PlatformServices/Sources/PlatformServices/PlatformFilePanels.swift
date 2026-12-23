@@ -3,6 +3,7 @@ import Foundation
 public enum PlatformPanelHost {
     case sheet(window: AnyObject)
     case floating
+    case above(window: AnyObject)
     case modal
 }
 
@@ -16,15 +17,15 @@ public struct PlatformOpenPanelRequest {
     public var directoryURL: URL?
     public var message: String?
     public var prompt: String?
-    public var appearanceName: String?
+    public var appearance: PlatformAppearance?
 
     public init(canChooseFiles: Bool = true, canChooseDirectories: Bool = false, canCreateDirectories: Bool? = nil, allowsMultipleSelection: Bool = false,
                 allowedFileExtensions: [String]? = nil, allowedContentTypeIdentifiers: [String]? = nil, directoryURL: URL? = nil,
-                message: String? = nil, prompt: String? = nil, appearanceName: String? = nil) {
+                message: String? = nil, prompt: String? = nil, appearance: PlatformAppearance? = nil) {
         (self.canChooseFiles, self.canChooseDirectories) = (canChooseFiles, canChooseDirectories)
         (self.canCreateDirectories, self.allowsMultipleSelection) = (canCreateDirectories, allowsMultipleSelection)
         (self.allowedFileExtensions, self.allowedContentTypeIdentifiers) = (allowedFileExtensions, allowedContentTypeIdentifiers)
-        (self.directoryURL, self.message, self.prompt, self.appearanceName) = (directoryURL, message, prompt, appearanceName)
+        (self.directoryURL, self.message, self.prompt, self.appearance) = (directoryURL, message, prompt, appearance)
     }
 }
 
@@ -47,6 +48,45 @@ public struct PlatformSavePanelRequest {
         }
         (self.allowedFileExtensions, self.canCreateDirectories) = (allowedFileExtensions, canCreateDirectories)
         (self.directoryURL, self.message, self.prompt, self.appearanceName) = (directoryURL, message, prompt, appearanceName)
+    }
+}
+
+public extension PlatformSavePanelRequest {
+    enum ComponentLimit {
+        case linux, windows
+
+        private func units(_ text: String) -> Int {
+            switch self {
+            case .linux: return text.utf8.count
+            case .windows: return text.utf16.count
+            }
+        }
+
+        public func suggestion(_ name: String, extensions: [String]) -> String? {
+            guard units(name) > 255 else { return name }
+            let matched = extensions.compactMap {
+                name.range(of: "." + $0, options: [.caseInsensitive, .backwards, .anchored])?.lowerBound
+            }.min()
+            let split: String.Index
+            if let matched {
+                split = matched
+            } else if let dot = name.lastIndex(of: "."), dot != name.startIndex, name.index(after: dot) != name.endIndex {
+                split = dot
+            } else {
+                split = name.endIndex
+            }
+            let suffix = String(name[split...])
+            var remaining = 255 - units(suffix)
+            var stem = ""
+            for character in name[..<split] {
+                remaining -= units(String(character))
+                guard remaining >= 0 else { break }
+                stem.append(character)
+            }
+            guard !stem.isEmpty else { return nil }
+            let result = stem + suffix
+            return result == "." || result == ".." ? nil : result
+        }
     }
 }
 

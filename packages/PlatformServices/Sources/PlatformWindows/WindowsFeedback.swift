@@ -59,6 +59,7 @@ public protocol WindowsSoundPlayback: AnyObject {
 }
 
 public protocol WindowsSoundHost: AnyObject {
+    func isAudible(_ output: PlatformSoundOutput) -> Bool
     func beep()
     func playSystemSound(fileURL: URL) -> Bool
     func makeSound(named name: String) -> WindowsSoundPlayback?
@@ -185,6 +186,10 @@ public final class WindowsFeedback: PlatformCursor, PlatformHaptics, PlatformSou
 
     public func perform(_ pattern: PlatformHapticPattern, performanceTime: PlatformHapticTime) {
         hapticsHost?.trigger(pattern, performanceTime: performanceTime)
+    }
+
+    public func isAudible(_ output: PlatformSoundOutput) -> Bool {
+        soundHost.isAudible(output)
     }
 
     public func beep() {

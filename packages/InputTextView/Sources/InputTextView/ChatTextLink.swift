@@ -1,6 +1,6 @@
+import PlatformServices
 import LoomUI
 import Foundation
-import LoomAppKit
 import SwiftSignalKit
 import InputView
 
@@ -65,12 +65,13 @@ public final class ChatTextLinkHover {
     }
 }
 
-public final class ChatTextLinkElement: NSAccessibilityElement {
+public final class ChatTextLinkElement: PlatformAccessibilityNode {
+    public private(set) lazy var exposed = Platform.current.accessibility.element(for: self)
     private weak var text: SelectableChatText?
     private let link: Any
-    private let label: String
-    private let parent: () -> Any?
-    private let screenFrame: () -> NSRect
+    public let label: String?
+    private let ancestor: () -> Any?
+    private let frame: () -> NSRect
     private let isActive: () -> Bool
 
     public static func elements(of text: SelectableChatText, parent: @escaping () -> Any?, isActive: @escaping () -> Bool,
@@ -90,28 +91,26 @@ public final class ChatTextLinkElement: NSAccessibilityElement {
         self.text = text
         self.link = link
         self.label = label
-        self.parent = parent
+        ancestor = parent
         self.isActive = isActive
-        self.screenFrame = screenFrame
-        super.init()
+        frame = screenFrame
     }
 
-    public override func isAccessibilityElement() -> Bool { true }
-    public override func accessibilityRole() -> NSAccessibility.Role? { .link }
-    public override func accessibilityLabel() -> String? { label }
-    public override func accessibilityParent() -> Any? { parent() }
-    public override func accessibilityFrame() -> NSRect { text == nil ? .zero : screenFrame() }
-    public override func isAccessibilityEnabled() -> Bool { isActive() }
+    public var role: PlatformAccessibilityRole { .link }
+    public var parent: Any? { ancestor() }
+    public var screenFrame: CGRect { text == nil ? .zero : frame() }
+    public var isEnabled: Bool { isActive() }
+    public var commands: [PlatformAccessibilityCommand] { [.press] }
 
-    public override func accessibilityPerformPress() -> Bool {
-        guard let text, isActive() else { return false }
+    public func perform(_ command: PlatformAccessibilityCommand) -> Bool {
+        guard command == .press, let text, isActive() else { return false }
         text.interactions.processURL(link)
         return true
     }
 }
 
 public enum ChatTextLinkGeometry {
-    public static func frame(of range: NSRange, lines: [TextLine], origins: [CGPoint], lineHeight: CGFloat) -> CGRect? {
+    public static func frame(of range: NSRange, lines: [some PlatformTextLine], origins: [CGPoint], lineHeight: CGFloat) -> CGRect? {
         var frame: CGRect?
         for (line, origin) in zip(lines, origins) {
             guard let part = range.intersection(line.stringRange), part.length > 0 else { continue }

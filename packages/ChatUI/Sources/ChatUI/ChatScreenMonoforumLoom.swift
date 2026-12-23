@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import PlatformServices
 import ChatCore
 import ChatHeaderPanels
 import TelegramCore
@@ -132,6 +132,6 @@ final class ChatScreenMonoforumHost {
     }
 
     private func send(_ name: String, _ arguments: [Value], animated: Bool) {
-        withoutLayerActions(unless: animated) { _ = screen.handle(name, arguments) }
+        Platform.current.compositor.batch(animated: animated) { _ = screen.handle(name, arguments) }
     }
 }

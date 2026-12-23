@@ -12,6 +12,7 @@ final class IsolatedSessionTests: XCTestCase {
         var sent: [Data] = []
         var launched: [UInt64] = []
         var terminated: [UInt64] = []
+        var lost: [UInt64] = []
 
         init(concurrency: Int = 1, _ change: (inout IsolatedLimits) -> Void = { _ in }) {
             var limits = IsolatedLimits()
@@ -23,24 +24,25 @@ final class IsolatedSessionTests: XCTestCase {
             for effect in session.takeEffects() {
                 switch effect {
                 case let .launch(generation): launched.append(generation)
-                case let .send(frame, _): sent.append(frame)
+                case let .send(frame, _): sent.append(frame.data)
                 case let .terminate(generation): terminated.append(generation)
-                case let .complete(id, result): results[id, default: []].append(result)
+                case let .complete(id, result): results[id, default: []].append(result.map(\.data))
+                case let .lost(lease): lost.append(lease)
                 }
             }
         }
 
         mutating func submit(_ payload: Data = Golden.payload, timeout: TimeInterval = .infinity, priority: IsolatedRequestPriority = .user) -> UInt64 {
             defer { collect() }
-            return session.submit(.echo, payload: payload, timeout: timeout, priority: priority, now: now)
+            return session.submit(.echo, message: IsolatedMessage(payload), timeout: timeout, priority: priority, now: now)
         }
 
-        mutating func cancel(_ id: UInt64) { session.cancel(id, now: now); collect() }
-        mutating func disconnect(_ generation: UInt64) { session.disconnect(generation: generation, now: now); collect() }
+        mutating func cancel(_ id: UInt64, onlyWaiting: Bool = false) { session.cancel(id, onlyWaiting: onlyWaiting, now: now); collect() }
+        mutating func disconnect(_ generation: UInt64, culprits: Set<UInt64> = []) { session.disconnect(generation: generation, culprits: culprits, now: now); collect() }
         mutating func advance(_ interval: TimeInterval) { now += interval; session.tick(now: now); collect() }
 
         mutating func receive(_ bytes: Data, _ generation: UInt64 = 1) {
-            session.receive(bytes, generation: generation, now: now)
+            session.receive(IsolatedMessage(bytes), generation: generation, now: now)
             while let candidate = session.nextCandidate(generation: generation, now: now) {
                 session.settle(candidate, isValid: candidate.operation.accepts(reply: candidate.reply, to: candidate.request), now: now)
             }
@@ -84,6 +86,54 @@ final class IsolatedSessionTests: XCTestCase {
         _ = harness.submit()
         harness.ready()
         return harness
+    }
+
+    func testALeaseKeepsAnIdleHelperAndEndsWithIt() {
+        var harness = Harness()
+        let lease = harness.session.lease(now: harness.now)
+        XCTAssertNil(harness.session.nextWake)
+        _ = harness.submit()
+        harness.ready()
+        harness.reply(1)
+        harness.advance(10_000)
+        XCTAssertEqual(harness.terminated, [])
+        XCTAssertNil(harness.session.nextWake)
+        let other = harness.session.lease(now: harness.now)
+        harness.session.release(other, now: harness.now)
+        XCTAssertNil(harness.session.nextWake)
+        harness.disconnect(1)
+        XCTAssertEqual(harness.lost, [lease])
+        harness.disconnect(1)
+        XCTAssertEqual(harness.lost, [lease])
+        _ = harness.submit()
+        harness.advance(1)
+        harness.ready()
+        XCTAssertEqual(harness.launched, [1, 2])
+        let next = harness.session.lease(now: harness.now)
+        harness.reply(2)
+        harness.advance(10_000)
+        XCTAssertEqual(harness.terminated, [1])
+        harness.session.release(next, now: harness.now)
+        harness.advance(91)
+        XCTAssertEqual(harness.terminated, [1, 2])
+        XCTAssertEqual(harness.lost, [lease])
+        let last = harness.session.lease(now: harness.now)
+        harness.session.invalidate()
+        harness.collect()
+        XCTAssertEqual(harness.lost, [lease, last])
+    }
+
+    func testWithdrawingLeavesARunningRequestAlone() {
+        var harness = started()
+        let waiting = harness.submit()
+        harness.cancel(1, onlyWaiting: true)
+        harness.cancel(waiting, onlyWaiting: true)
+        XCTAssertEqual(harness.error(waiting), .cancelled)
+        XCTAssertNil(harness.results[1])
+        harness.reply(1)
+        XCTAssertTrue(harness.succeeded(1))
+        XCTAssertEqual(harness.requestIDs, [1])
+        XCTAssertTrue(harness.isReleased)
     }
 
     func testAnExchangeMatchesTheGoldenBytes() {
@@ -386,6 +436,41 @@ final class IsolatedSessionTests: XCTestCase {
             XCTAssertTrue(harness.succeeded(id))
         }
         XCTAssertEqual(harness.requestIDs, [1, 2, 3, 4, 5, 6])
+    }
+
+    func testOnlyTheRunningRequestsAHelperNamesAreBlamedForItsCrash() {
+        for (culprits, expected) in [([3, 9], [nil, nil, 3]), ([2], [nil, nil, nil]), ([1, 3], [1, nil, 3])] as [(Set<UInt64>, [UInt64?])] {
+            var harness = shared(3)
+            harness.cancel(2)
+            harness.disconnect(1, culprits: culprits)
+            for id in 1...3 as ClosedRange<UInt64> {
+                XCTAssertEqual(harness.error(id), id == 2 ? .cancelled : expected.contains(id) ? .crashed : .connectionLost)
+            }
+        }
+    }
+
+    func testAHelperThatKeepsEndingWaitsOutTheMinute() {
+        var harness = Harness { $0.maximumLossesPerMinute = 3 }
+        for generation in 1...3 as ClosedRange<UInt64> {
+            harness.now += 5
+            let id = harness.submit()
+            XCTAssertEqual(harness.launched.count, Int(generation))
+            harness.ready()
+            harness.reply(harness.requests.last?.header.requestID ?? 0)
+            XCTAssertTrue(harness.succeeded(id))
+            harness.disconnect(generation)
+        }
+        let waiting = harness.submit(timeout: 200)
+        harness.advance(29)
+        XCTAssertEqual(harness.launched.count, 3)
+        XCTAssertNil(harness.results[waiting])
+        harness.advance(22)
+        XCTAssertEqual(harness.error(waiting), .deadlineExceeded)
+        let next = harness.submit()
+        XCTAssertEqual(harness.launched.count, 4)
+        harness.ready()
+        harness.reply(harness.requests.last?.header.requestID ?? 0)
+        XCTAssertTrue(harness.succeeded(next))
     }
 
     func testAnInvalidReplyAndAnExpiredTimeLimitBlameTheirOwnRequest() {

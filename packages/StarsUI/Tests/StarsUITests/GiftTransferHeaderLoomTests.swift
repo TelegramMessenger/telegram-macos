@@ -22,12 +22,11 @@ final class GiftTransferHeaderLoomTests: XCTestCase {
         }
     }
 
-    private func runtime(_ header: Value) throws -> LoomRuntime {
+    private func runtime(_ header: Value, libraries: LoomLibraries = LoomTelegramLibraries.registry()) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { root.deleteLastPathComponent() }
         let path = root.appendingPathComponent("Sources/StarsUI/Loom/stars.gift.transfer.header.loom")
         let source = try String(contentsOf: path, encoding: .utf8)
-        let libraries = LoomTelegramLibraries.registry()
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: document, environment: Strings(), initialState: ["header": header], libraries: libraries, trust: .app)
         runtime.activateSources()
@@ -80,6 +79,22 @@ final class GiftTransferHeaderLoomTests: XCTestCase {
         let onlyTon = try runtime(header(["kind": "buy", "tonOnly": true]))
         XCTAssertEqual(element(onlyTon, "header.onlyTon")?.style.text, "Only TON")
         XCTAssertNil(element(onlyTon, "buy.stars"))
+    }
+
+    func testSwitchingToStarsShowsTheTonTooltip() throws {
+        let libraries = LoomTelegramLibraries.registry()
+        var tooltips: [[Value]] = []
+        libraries.implementAction("ui.tooltip") { args, _ in tooltips.append(args) }
+        let runtime = try runtime(header(["kind": "buy", "currency": "ton"]), libraries: libraries)
+        runtime.set("header", header(["kind": "buy", "currency": "ton", "peerTitle": "Bob"]))
+        _ = runtime.flush()
+        XCTAssertTrue(tooltips.isEmpty)
+        runtime.set("header", header(["kind": "buy", "currency": "stars"]))
+        _ = runtime.flush()
+        XCTAssertEqual(tooltips, [["buy.ton", "Star.Sell.Ton.Tooltip"]])
+        runtime.set("header", header(["kind": "buy", "currency": "ton"]))
+        _ = runtime.flush()
+        XCTAssertEqual(tooltips.count, 1)
     }
 
     func testOnchainHeaderDrawsRibbonOnTheLargeArtworkWithoutAvatarAndChevron() throws {

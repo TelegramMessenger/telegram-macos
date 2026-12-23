@@ -2,11 +2,18 @@ import Foundation
 
 public protocol IsolatedService: AnyObject {
     @discardableResult
-    func submit(_ operation: IsolatedOperationID, payload: Data, timeout: TimeInterval, priority: IsolatedRequestPriority,
-                completion: @escaping (Result<Data, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle
+    func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
+                completion: @escaping (Result<IsolatedMessage, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle
+    func lease(onLoss: @escaping () -> Void) -> IsolatedLease
 }
 
 public extension IsolatedService {
+    @discardableResult
+    func submit(_ operation: IsolatedOperationID, payload: Data, timeout: TimeInterval, priority: IsolatedRequestPriority,
+                completion: @escaping (Result<Data, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle {
+        submit(operation, message: IsolatedMessage(payload), timeout: timeout, priority: priority) { completion($0.map(\.data)) }
+    }
+
     @discardableResult
     func submit(_ operation: IsolatedOperationID, payload: Data, timeout: TimeInterval,
                 completion: @escaping (Result<Data, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle {
@@ -41,14 +48,23 @@ public enum IsolatedRequestPriority {
 
 public final class IsolatedRequestHandle {
     public let id: UInt64
-    private let onCancel: () -> Void
+    private let onCancel: (_ onlyWaiting: Bool) -> Void
 
-    init(id: UInt64, onCancel: @escaping () -> Void) {
+    init(id: UInt64, onCancel: @escaping (_ onlyWaiting: Bool) -> Void) {
         self.id = id
         self.onCancel = onCancel
     }
 
-    public func cancel() { onCancel() }
+    public func cancel() { onCancel(false) }
+    public func cancelIfWaiting() { onCancel(true) }
+}
+
+public final class IsolatedLease {
+    private let onEnd: () -> Void
+
+    init(onEnd: @escaping () -> Void) { self.onEnd = onEnd }
+
+    deinit { onEnd() }
 }
 
 public enum IsolatedServiceError: Error, Equatable {
@@ -60,6 +76,7 @@ public enum IsolatedServiceError: Error, Equatable {
     case deadlineExceeded
     case timeLimitExceeded
     case connectionLost
+    case crashed
     case protocolViolation(IsolatedFrameError)
     case invalidReply
     case rejected(IsolatedFailureCode)
@@ -88,25 +105,40 @@ public struct IsolatedOperation {
     public let maximumRequestBytes: Int
     public let maximumReplyBytes: Int
     public let timeLimit: TimeInterval
-    private let validateRequest: (Data) -> Bool
-    private let validateReply: (_ reply: Data, _ request: Data) -> Bool
+    public let requestAttachments: IsolatedAttachmentCount
+    public let replyAttachments: IsolatedAttachmentCount
+    private let validateRequest: (IsolatedMessage) -> Bool
+    private let validateReply: (_ reply: IsolatedMessage, _ request: IsolatedMessage) -> Bool
 
     public init(id: IsolatedOperationID, maximumRequestBytes: Int, maximumReplyBytes: Int, timeLimit: TimeInterval,
                 validateRequest: @escaping (Data) -> Bool, validateReply: @escaping (_ reply: Data, _ request: Data) -> Bool) {
+        self.init(id: id, maximumRequestBytes: maximumRequestBytes, maximumReplyBytes: maximumReplyBytes, timeLimit: timeLimit,
+                  requestAttachments: .none, replyAttachments: .none, validateRequest: { validateRequest($0.data) },
+                  validateReply: { validateReply($0.data, $1.data) })
+    }
+
+    public init(id: IsolatedOperationID, maximumRequestBytes: Int, maximumReplyBytes: Int, timeLimit: TimeInterval,
+                requestAttachments: IsolatedAttachmentCount, replyAttachments: IsolatedAttachmentCount,
+                validateRequest: @escaping (IsolatedMessage) -> Bool,
+                validateReply: @escaping (_ reply: IsolatedMessage, _ request: IsolatedMessage) -> Bool) {
         self.id = id
         self.maximumRequestBytes = min(max(0, maximumRequestBytes), IsolatedFrame.maximumPayloadBytes)
         self.maximumReplyBytes = min(max(0, maximumReplyBytes), IsolatedFrame.maximumPayloadBytes)
         self.timeLimit = min(max(0.001, timeLimit), Self.maximumTimeLimit)
+        self.requestAttachments = requestAttachments
+        self.replyAttachments = replyAttachments
         self.validateRequest = validateRequest
         self.validateReply = validateReply
     }
 
-    func accepts(request: Data) -> Bool {
-        request.count <= maximumRequestBytes && validateRequest(request)
+    var needsAttachments: Bool { !requestAttachments.isNone || !replyAttachments.isNone }
+
+    func accepts(request: IsolatedMessage) -> Bool {
+        request.data.count <= maximumRequestBytes && requestAttachments.matches(request.attachments) && validateRequest(request)
     }
 
-    func accepts(reply: Data, to request: Data) -> Bool {
-        reply.count <= maximumReplyBytes && validateReply(reply, request)
+    func accepts(reply: IsolatedMessage, to request: IsolatedMessage) -> Bool {
+        reply.data.count <= maximumReplyBytes && (reply.attachments.isEmpty || replyAttachments.matches(reply.attachments)) && validateReply(reply, request)
     }
 }
 
@@ -114,11 +146,18 @@ public struct IsolatedHelper {
     public static let concurrentRequestCeiling = 16
     public let name: String
     public let maximumConcurrentRequests: Int
+    public let limits: IsolatedLimits
+    public let blamesCrashes: Bool
+    public let completesInOrder: Bool
     let operations: [IsolatedOperationID: IsolatedOperation]
 
-    public init(name: String, operations: [IsolatedOperation], maximumConcurrentRequests: Int = 1) {
+    public init(name: String, operations: [IsolatedOperation], maximumConcurrentRequests: Int = 1, limits: IsolatedLimits = IsolatedLimits(),
+                blamesCrashes: Bool = false, completesInOrder: Bool = false) {
         precondition(operations.allSatisfy { $0.id.rawValue != 0 })
         self.name = name
+        self.limits = limits
+        self.blamesCrashes = blamesCrashes
+        self.completesInOrder = completesInOrder
         self.maximumConcurrentRequests = min(max(1, maximumConcurrentRequests), Self.concurrentRequestCeiling)
         self.operations = Dictionary(uniqueKeysWithValues: operations.map { ($0.id, $0) })
     }
@@ -134,6 +173,7 @@ public struct IsolatedLimits {
     public var cancellationGrace: TimeInterval = 0.25
     public var relaunchDelay: TimeInterval = 0.25
     public var maximumRelaunchDelay: TimeInterval = 2
+    public var maximumLossesPerMinute = Int.max
     public var idleTime: TimeInterval = 90
     public var userRequestsAheadOfBackground = 8
 
@@ -141,9 +181,11 @@ public struct IsolatedLimits {
 }
 
 final class UnavailableIsolatedService: IsolatedService {
-    func submit(_ operation: IsolatedOperationID, payload: Data, timeout: TimeInterval, priority: IsolatedRequestPriority,
-                completion: @escaping (Result<Data, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle {
+    func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
+                completion: @escaping (Result<IsolatedMessage, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle {
         DispatchQueue.global(qos: .userInitiated).async { completion(.failure(.unavailable)) }
-        return IsolatedRequestHandle(id: 0, onCancel: {})
+        return IsolatedRequestHandle(id: 0, onCancel: { _ in })
     }
+
+    func lease(onLoss: @escaping () -> Void) -> IsolatedLease { IsolatedLease(onEnd: {}) }
 }

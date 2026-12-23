@@ -512,29 +512,20 @@ final class ShareExtensionLoomLibrary {
             guard let self else { return }
             self.images.updateAccounts(result.accounts)
             var recordIds: [String: AccountRecordId] = [:]
-            let primaryId = result.primary.map { String($0.int64) } ?? ""
-            var primaryTitle = ""
-            let list: [Value] = result.accounts.map { info in
+            let accounts: [Value] = result.accounts.map { info in
                 let id = String(info.account.id.int64)
                 recordIds[id] = info.account.id
-                let isSelected = info.account.id == result.primary
-                if isSelected {
-                    primaryTitle = info.peer.displayTitle
-                }
-                return .record([
-                    "id": .string(id),
-                    "title": .string(info.peer.displayTitle),
-                    "avatar": .string(ShareExtensionImages.accountName(id)),
-                    "selected": .bool(isSelected),
-                ])
+                return [
+                    "id": id,
+                    "title": info.peer.displayTitle,
+                    "avatar": ShareExtensionImages.accountName(id),
+                ].loomValue
             }
             self.accountRecordIds = recordIds
-            update(.record([
-                "primary": .string(primaryId),
-                "avatar": .string(primaryId.isEmpty ? "" : ShareExtensionImages.accountName(primaryId)),
-                "title": .string(primaryTitle),
-                "accounts": .list(list),
-            ]))
+            update([
+                "primary": .string(result.primary.map { String($0.int64) } ?? ""),
+                "accounts": accounts.loomValue,
+            ].loomValue)
         })
         return { disposable.dispose() }
     }

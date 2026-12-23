@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import HostedRows
 import LoomAppKit; import FoundationUtils
 import LoomCore
@@ -321,7 +321,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         fadingProfilePattern = nil
     }
 
-    func installCover(pattern: CALayer) { coverPattern = PeerInfoHeaderBlockLayer(layer: pattern, source: "peerHeader:profilePattern") }
+    func installCover(pattern: SimpleLayer) { coverPattern = PeerInfoHeaderBlockLayer(layer: pattern, source: "peerHeader:profilePattern") }
 
     func setProfileCover(stops: [String]?, outerSize: CGSize, pattern: Bool, nativeLighting: Bool) {
         let next: Value

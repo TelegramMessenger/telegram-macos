@@ -1,4 +1,4 @@
-import Cocoa; import PlatformServices
+import Foundation; import PlatformServices
 import LoomAppKit; import Colors
 import SwiftSignalKit
 import TelegramCore
@@ -75,7 +75,7 @@ final class StoryListView {
     var storyId: AnyHashable? { entry?.item.storyItem.id }
     var story: StoryContentItem? { entry?.item }
     var id: PeerId? { entry?.peer.id }
-    var textResponder: NSResponder? { inputView?.input }
+    var textResponder: LoomFocusTarget? { inputView?.input }
     var inputTextView: InputEditingSession? { inputView?.text }
     var hasInput: Bool { textResponder != nil }
 

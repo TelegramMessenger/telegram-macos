@@ -293,7 +293,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
             }
         case .peek:
             guard let view = call.origin as? LoomView, let window = view.window as? Window else { return }
-            let preview = PickerPressPreview(view: view, picker: .grid, cell: { [weak self] name in self?.cells[name]?.value?.anchor() }) { [weak self] name in
+            let preview = PickerPressPreview(view: view, picker: .grid, cell: { [weak self] name in self?.cells[name]?.value?.anchor() as? PlatformHost }) { [weak self] name in
                 self?.file(media: name)
             }
             guard let name = preview.media(at: window.mouseLocationOutsideOfEventStream) else { return }
@@ -387,7 +387,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
 
     func send(_ file: TelegramMediaFile, name: String, packId: String, silent: Bool, schedule: Bool) {
         if let slowMode = chat.chatInteraction?.presentationSlowMode, slowMode.hasLocked {
-            if let anchor = cells[name]?.value?.anchor() { showSlowModeTimeoutTooltip(slowMode, at: .init(view: anchor, rect: anchor.bounds)) }
+            if let anchor = cells[name]?.value?.anchor() { showSlowModeTimeoutTooltip(slowMode, at: .init(host: anchor, rect: anchor.bounds)) }
             return
         }
         if !schedule, let chatInteraction = chat.chatInteraction, let layer = cells[name]?.value?.sticker, let anchor = cells[name]?.value?.anchor() {
@@ -485,7 +485,7 @@ private struct StickerPanelPlayback {
 }
 
 private final class StickersPanelCell: LoomLayerProvider {
-    let nativeContent: LoomHostLayer = CALayer()
+    let nativeContent: LoomHostLayer = SimpleLayer()
     var playsMedia: Bool { true }
     private(set) var sticker: InlineStickerItemLayer?
     private weak var view: LoomView?
@@ -564,7 +564,7 @@ private final class StickersPanelCell: LoomLayerProvider {
         case let .category(group):
             layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: group.id, file: nil, emoji: ""), size: size, playPolicy: playback.animation, getColors: { _ in tint.map { [LottieColor(keyPath: "", cgColor: $0)] } ?? [] }, ignorePreview: true)
         }
-        layer.superview = view
+        layer.superview = view as? PlatformHost
         layer.frame = size.bounds
         self.layer.addSublayer(layer)
         sticker = layer

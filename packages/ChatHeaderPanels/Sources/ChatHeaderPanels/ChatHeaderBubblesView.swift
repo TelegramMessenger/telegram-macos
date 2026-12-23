@@ -1,4 +1,4 @@
-import Cocoa; import PlatformServices
+import Foundation; import PlatformServices
 import ChatCore
 import LoomCore
 import LoomTelegram
@@ -89,7 +89,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     private var titleLoom: ChatHeaderTitleLoomView?
-    private var pluginHeader: NSView?
+    private var pluginHeader: LoomHost?
     private var pluginHeaderKnowsPeer = false
     var loomTitleView: ChatHeaderTitleLoomView? { titleLoom }
     private var measuredTitle: String?
@@ -113,7 +113,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         headerDocument != nil
     }
 
-    private var menuAnchor: NSView {
+    private var menuAnchor: PlatformHost {
         if let headerDocument {
             return headerDocument.anchor(for: "cluster|menu", slot: "menu") ?? headerDocument.view
         }
@@ -225,15 +225,13 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         return false
     }
 
-    public func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView? {
+    public func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
         if chatInteraction.presentation.mainPeer?.largeProfileImage?.resource.id.stringRepresentation == stableId.base as? String {
-            return titleLoom?.avatarImageInteractionView
+            return titleLoom?.avatarImageInteractionView.map(InteractionContentAnchor.init(host:))
         }
         return nil
     }
     public func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {
-    }
-    public func addAccesoryOnCopiedView(for stableId: AnyHashable, view: NSView) {
     }
 
     private var peerView: PeerView?
@@ -702,7 +700,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     private func invalidateHostLayout() {
-        (view.nextResponder as? NSView ?? view.superview)?.needsLayout = true
+        (view.nextResponder as? LoomHost ?? view.superview)?.appKitView?.needsLayout = true
     }
 
     public func batchHeaderDocument(_ body: () -> Void) {
@@ -739,7 +737,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         appliedPlan = plan
         if let pluginHeader {
             pluginHeader.isHidden = plan.plugin == nil
-            if let frame = plan.plugin {
+            if let frame = plan.plugin, let pluginHeader = pluginHeader.appKitView {
                 transition.updateFrame(view: pluginHeader, frame: frame)
             }
         }

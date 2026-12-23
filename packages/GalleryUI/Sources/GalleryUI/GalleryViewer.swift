@@ -1,5 +1,5 @@
 import ImageDecodeXPC; import PlatformServices
-import Cocoa
+import Foundation
 import LockdownDialogs
 import SwiftSignalKit
 import LoomAppKit; import Colors
@@ -209,7 +209,7 @@ fileprivate func galleryTransition(to: [ChatHistoryEntry], context: any AccountC
     }
 }
 
-public class GalleryViewer: NSResponder {
+public class GalleryViewer {
     public let window: Window
     private var controls: GalleryControls!
     private var controlsController: LoomScreenHost?
@@ -234,7 +234,6 @@ public class GalleryViewer: NSResponder {
     public var cachedPeerData: CachedPeerData?
     private var captureExclusionRemover: (() -> Void)?
     fileprivate var firstStableId: AnyHashable? = nil
-    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     public let type: GalleryAppearType
     public let chatMode: ChatMode?
     public let chatLocation: ChatLocation?
@@ -274,7 +273,6 @@ public class GalleryViewer: NSResponder {
         if #available(macOS 12.0, *) { topInset = screen?.safeAreaInsets.top ?? 0 }
         self.pager = GalleryPageController(frame: bounds, contentInset: PlatformEdgeInsets(top: topInset, left: 0, bottom: chrome.bottom, right: 0), interactions: interactions, window: window, reversed: reversed)
 
-        super.init()
 
         interactions.close = { [weak self] in
             guard let pager = self?.pager else { return }
@@ -370,16 +368,22 @@ public class GalleryViewer: NSResponder {
         }
     }
 
-    @objc open func windowDidResignKey() {
+    private var keyObservers: [NSObjectProtocol] = []
+
+    public func windowDidResignKey() {
         if Self.keyOwner(for: window) === window { window.makeKeyAndOrderFront(self) }
     }
 
-    @objc open func applicationDidBecomeActive() {
-        Self.keyOwner(for: window).makeKeyAndOrderFront(self)
+    private func observeKeyWindow() {
+        keyObservers = [
+            NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: window, queue: nil) { [weak self] _ in self?.windowDidResignKey() },
+            NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: nil) { [weak self] _ in
+                if let self { Self.keyOwner(for: self.window).makeKeyAndOrderFront(self) }
+            }]
     }
 
-    static func keyOwner(for window: NSWindow) -> NSWindow {
-        Platform.current.application.competingWindow(excluding: window) as? NSWindow ?? window
+    static func keyOwner(for window: LoomHostWindow) -> LoomHostWindow {
+        Platform.current.application.competingWindow(excluding: window) as? LoomHostWindow ?? window
     }
 
     public var pagerSize: NSSize {
@@ -1020,7 +1024,10 @@ public class GalleryViewer: NSResponder {
                         showInFinder(file, account: context.account)
                         self?.close(false)
                     }
-                    _ = (copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true) |> map { _ in } |> deliverOnMainQueue |> take(1) |> then(showSaveModal(for: self.window, context: context, animation: LocalAnimatedSticker.success_saved, shouldBlur: false, kind: kind, onReveal: reveal, delay: 3.0))).start()
+                    let window = self.window
+                    _ = saveNotice(after: copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, shouldBlur: false, kind: kind, onReveal: reveal, delay: 3.0), failure: {
+                        LoomAppUI.toast(L.unscoped.unknownError, for: window)
+                    }).start()
                     return
                 }
             }
@@ -1079,7 +1086,7 @@ public class GalleryViewer: NSResponder {
         }
     }
 
-    @objc public func copy(_: Any? = nil) {
+    public func copy(_: Any? = nil) {
         if pager.selectedItem.map(isItemProtected) != true, pager.copySelectedText() { return }
         authorizeFileExport(for: pager.selectedItem) { [weak self] in self?.copyAuthorizedMedia() }
     }
@@ -1114,8 +1121,7 @@ public class GalleryViewer: NSResponder {
     private func interactionSourceAnchor(for stableId: AnyHashable, ignore ignoreStableId: AnyHashable? = nil, animateIn: Bool) -> InteractionContentAnchor? {
         if let firstStableId, let innerIndex = stableId.base as? Int {
             if let ignore = ignoreStableId?.base as? Int, ignore == innerIndex { return nil }
-            guard let view = delegate?.contentInteractionView(for: firstStableId, animateIn: false), view.subviews.indices.contains(innerIndex) else { return nil }
-            return InteractionContentAnchor(view: view.subviews[innerIndex])
+            return delegate?.contentInteractionAnchor(for: firstStableId, animateIn: false)?.child(innerIndex)
         }
         return ignoreStableId != stableId ? delegate?.contentInteractionAnchor(for: stableId, animateIn: animateIn) : nil
     }
@@ -1133,8 +1139,7 @@ public class GalleryViewer: NSResponder {
                   self.chrome.height > 0, self.chrome.alpha > 0, self.backdrop.superlayer != nil else { return self.close() }
             if let startTime = self.contentInteractions?.timeCodeInitializer { (self.pager.selectedItem as? MGalleryVideoItem)?.startTime = startTime }
             self.updateCaptureExclusion()
-            NotificationCenter.default.addObserver(self, selector: #selector(windowDidResignKey), name: Platform.current.application.notification(.windowDidResignKey), object: self.window)
-            NotificationCenter.default.addObserver(self, selector: #selector(applicationDidBecomeActive), name: Platform.current.application.notification(.didBecomeActive), object: nil)
+            self.observeKeyWindow()
             self.context.window.resignFirstResponder()
             self.backdrop.removeAnimation(forKey: "opacity")
             self.backdrop.opacity = 0
@@ -1158,10 +1163,13 @@ public class GalleryViewer: NSResponder {
         Analytics.shared.screens.hideStandalone(owner: self)
         disposable.dispose()
         readyDispose.set(nil)
-        NotificationCenter.default.removeObserver(self)
+        keyObservers.forEach(NotificationCenter.default.removeObserver)
         window.ignoresMouseEvents = true
         pager.prepareForClose()
-        (pager.selectedItem as? MGalleryVideoItem)?.deactivateMediaControls()
+        if let item = pager.selectedItem as? MGalleryVideoItem {
+            endFullScreenPlayback(isFullscreen: item.isFullscreen, exit: item.toggleFullScreen, pause: item.pause)
+            item.deactivateMediaControls()
+        }
         if animated && !direct && window.isVisible && !pager.lockedTransition {
             let presentationGeneration = self.presentationGeneration
             ContainedViewLayoutTransition.animated(duration: chrome.fade, curve: .easeOut).updateAlpha(layer: backdrop, alpha: 0)
@@ -1221,6 +1229,12 @@ public class GalleryViewer: NSResponder {
         captureExclusionRemover?()
         captureExclusionRemover = nil
     }
+}
+
+func endFullScreenPlayback(isFullscreen: Bool, exit: () -> Void, pause: () -> Void) {
+    guard isFullscreen else { return }
+    exit()
+    pause()
 }
 
 public func closeGalleryViewer(_ animated: Bool) {

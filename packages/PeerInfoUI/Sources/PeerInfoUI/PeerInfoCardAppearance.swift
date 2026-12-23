@@ -1,6 +1,5 @@
 import LoomUI
 import LoomTelegram
-import QuartzCore
 import HostedRows
 import InputDataUI
 import PlatformServices
@@ -19,12 +18,11 @@ enum PeerInfoNavigationFade {
 }
 
 enum PeerInfoAvatarScale {
-    static func transform(_ scale: CGFloat, size: CGSize, anchorPoint: CGPoint) -> CATransform3D {
-        guard scale != 1 else { return CATransform3DIdentity }
+    static func transform(_ scale: CGFloat, size: CGSize, anchorPoint: CGPoint) -> CGAffineTransform {
+        guard scale != 1 else { return .identity }
         let dx = (0.5 - anchorPoint.x) * size.width
         let dy = (0.5 - anchorPoint.y) * size.height
-        let scaled = CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), scale, scale, 1)
-        return CATransform3DTranslate(scaled, -dx, -dy, 0)
+        return CGAffineTransform(translationX: dx, y: dy).scaledBy(x: scale, y: scale).translatedBy(x: -dx, y: -dy)
     }
 }
 
