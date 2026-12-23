@@ -1,5 +1,4 @@
 import AudioToolbox
-import AVFoundation
 import OpusBinding
 import Foundation
 import SwiftSignalKit
