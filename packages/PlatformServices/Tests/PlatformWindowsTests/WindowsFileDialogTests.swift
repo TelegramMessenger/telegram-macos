@@ -117,6 +117,16 @@ final class WindowsFileDialogTests: XCTestCase {
         XCTAssertEqual(unknown.filters, [])
     }
 
+    func testExtensionStartingWithCombiningMarkKeepsOneSeparator() {
+        let extensions = [".\u{301}txt", "\u{301}txt"]
+        let save = WindowsFileDialogRequest(save: PlatformSavePanelRequest(
+            nameFieldStringValue: "note", allowedFileExtensions: extensions
+        ), host: .modal)
+        XCTAssertEqual(save.defaultExtension, "\u{301}txt")
+        XCTAssertEqual(save.fileName, "note.\u{301}txt")
+        XCTAssertEqual(save.filters.map(\.pattern), ["*.\u{301}txt"])
+    }
+
     func testTrailingDotsInExtensionsCannotReappearInSaveNames() {
         let extensions = [".zip.", "tar.gz", "txt.."]
         let save = WindowsFileDialogRequest(save: PlatformSavePanelRequest(
