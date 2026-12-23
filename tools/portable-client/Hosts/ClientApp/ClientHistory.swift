@@ -417,7 +417,11 @@ final class ClientHistory {
     }
 
     private func settle() -> Bool {
-        guard let list, !rows.isEmpty, list.contentSize.height > 0 else { return false }
+        guard let list, rows.isEmpty || list.contentSize.height > 0 else { return false }
+        if rows.isEmpty {
+            look(list)
+            return false
+        }
         let moved = pursue(list)
         look(list)
         return moved
@@ -466,13 +470,16 @@ final class ClientHistory {
     }
 
     private func look(_ list: Element) {
-        var y = top(list), last: MessageId?
+        var y = top(list), last: MessageId?, reachesEnd = later == nil
         for row in rows {
             y += row.height.rounded(.up)
-            if y > list.frame.height + 8 { break }
+            if y > list.frame.height + 8 {
+                reachesEnd = false
+                break
+            }
             last = row.tiles.last?.id ?? messages[row.key] ?? last
         }
-        if let last, let index = entries.last(where: { $0.message.id == last })?.index { markRead(index) }
+        if let index = reachesEnd ? entries.last?.index : entries.last(where: { $0.message.id == last })?.index { markRead(index) }
         guard !loading else { return }
         if earlier != nil, list.scrollOffset.y < 600, let first = entries.first?.index {
             loading = true

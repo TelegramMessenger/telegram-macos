@@ -7,6 +7,7 @@ import TelegramCore
 
 final class ClientEvents {
     private let shared, own: LoomDocumentEvaluator
+    let fractions: [String: Int]
 
     init(_ strings: Environment, folder: URL) throws {
         func evaluator(_ id: String) throws -> LoomDocumentEvaluator {
@@ -15,6 +16,7 @@ final class ClientEvents {
         }
         shared = try evaluator("chat.service.presentation")
         own = try evaluator("client.service")
+        fractions = try JSONDecoder().decode([String: Int].self, from: Data(contentsOf: folder.deletingLastPathComponent().appendingPathComponent("assets/currencies.json")))
     }
 
     func shared(_ handler: String, _ facts: [String: Value]) -> Value? { value(shared, handler, facts) }
@@ -38,6 +40,12 @@ struct ClientEvent {
             text = text.replacingOccurrences(of: "~~\(icon)~~", with: ClientRun.object)
         }
         self.text = text.replacingOccurrences(of: "**", with: "")
+    }
+
+    var runs: [Value]? {
+        guard let icon else { return nil }
+        let marker: Value = ["text": "🤡", "emoji": .string(String(icon))]
+        return Array(text.components(separatedBy: ClientRun.object).flatMap { [["text": .string($0)], marker] }.dropLast())
     }
 
     var line: String { text.replacingOccurrences(of: ClientRun.object, with: "").trimmingCharacters(in: .whitespaces) }
@@ -158,8 +166,8 @@ extension ClientLabels {
             return own("gift", ["saved": .bool(saved), "price": .int(Int(gift.price)), "upgrade": number(upgrade), "prepaid": .bool(prepaid), "separate": .bool(separate), "auction": .bool(auction),
                                 "sender": known(sender), "senderIsAccount": .bool(sender == account), "recipient": known(recipient)])
         case let .starGiftUnique(gift, upgraded, transferred, _, _, _, _, prepaid, _, sender, _, resale, _, _, _, assigned, fromOffer, _, crafted, _, _, _):
-            let grams = assigned && !fromOffer && resale?.currency == .ton
-            return own("uniqueGift", ["gift": optional(name(gift)), "sender": known(sender), "saved": .bool(saved), "price": optional(resale.map { grams ? self.grams($0.amount.value) : price($0) }), "fromOffer": .bool(fromOffer),
+            let grams = assigned && (saved || !fromOffer) && resale?.currency == .ton
+            return own("uniqueGift", ["gift": optional(name(gift)), "sender": known(sender), "saved": .bool(saved), "price": optional(resale.map { grams ? self.grams($0.amount.value) : price($0) }), "fromOffer": .bool(fromOffer && !grams),
                                       "upgraded": .bool(upgraded), "prepaid": .bool(prepaid), "transferred": .bool(transferred), "crafted": .bool(crafted)])
         case let .starGiftPurchaseOffer(gift, amount, _, _, _): return name(gift).flatMap { own("giftOffer", ["gift": .string($0), "price": .string(price(amount))]) }
         case let .starGiftPurchaseOfferDeclined(gift, amount, expired): return name(gift).flatMap { own("giftOfferEnded", ["gift": .string($0), "price": .string(price(amount)), "expired": .bool(expired)]) }

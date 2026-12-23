@@ -168,10 +168,10 @@ extension PeerAndThreadId {
 
 extension ClientLabels {
     func line(_ message: Message?, group: Bool) -> [String: Value] {
-        let incoming = message?.effectivelyIncoming(account) ?? true, isService = message.map { service($0) != nil } ?? false
+        let incoming = message?.effectivelyIncoming(account) ?? true, event = message.flatMap { self.event($0) }, isService = event != nil
         let sender = !group || isService ? "" : incoming ? message?.author.map(title) ?? "" : text("ChatList.You")
         var line: [String: Value] = ["date": .string(message.map { brief($0.timestamp) } ?? ""), "senderName": .string(sender), "senderAvatar": "", "failed": .bool(message?.flags.contains(.Failed) == true),
-                                     "text": [["text": .string(message.map { preview($0).replacingOccurrences(of: "\n", with: " ") } ?? "")]]]
+                                     "text": event?.runs.map(Value.list) ?? [["text": .string(message.map { preview($0).replacingOccurrences(of: "\n", with: " ") } ?? "")]]]
         if let message, !incoming, !isService, message.id.peerId != account { line["sending"] = .bool(message.flags.contains(.Unsent) || message.flags.contains(.Sending)) }
         return line
     }

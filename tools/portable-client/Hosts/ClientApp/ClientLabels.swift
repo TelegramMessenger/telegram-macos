@@ -106,7 +106,8 @@ final class ClientLabels {
         if currency == "XTR" { return counted("Star.List.Item.Count", Int(amount)) }
         if currency == "TON" { return formatTonAmountText(amount) + " TON" }
         cash.currencyCode = currency
-        let digits = (cash.string(from: 1)?.filter(\.isNumber).count ?? 1) - 1
+        let digits = events.fractions[currency] ?? 2
+        (cash.minimumFractionDigits, cash.maximumFractionDigits) = (digits, digits)
         return cash.string(from: NSDecimalNumber(mantissa: amount.magnitude, exponent: Int16(-digits), isNegative: amount < 0)) ?? "\(amount) \(currency)"
     }
 

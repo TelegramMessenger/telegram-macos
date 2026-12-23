@@ -66,7 +66,7 @@ final class ClientAccountSwitchTests: XCTestCase {
         let settings = try XCTUnwrap(sample.app.screens["settings"])
         XCTAssertTrue(settings.send("open", ["headerMenu"]))
         try sample.settle("account actions") { sample.shows("Log Out") }
-        XCTAssertEqual(window.value("menu").asList?.compactMap { $0.fields?["id"]?.asString }, ["addAccount", "headerLogout"])
+        XCTAssertEqual(window.value("menu").asList?.compactMap { $0.fields?["id"]?.asString }, ["addAccount", "headerEdit", "headerLogout"])
         _ = window.emitted?("menuClosed", [])
         try sample.settle("closed") { window.value("menu") == .null }
         try sample.tap(account, button: 1)

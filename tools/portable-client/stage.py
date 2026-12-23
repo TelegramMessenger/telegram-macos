@@ -354,6 +354,8 @@ def build_app(base, cache):
     table = read(REPO / "Telegram-Mac/en.lproj/Localizable.strings", "utf-16")
     lines = (re.sub(r'"\s*=\s*"', '" = "', line.strip(), count=1) for line in table.splitlines())
     write(output / "assets/Localizable.strings", "\n".join(line for line in lines if re.fullmatch(r'".+" = ".*";', line)) + "\n")
+    currencies = json.loads(read(PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/Resources/currencies.json"))
+    write(output / "assets/currencies.json", json.dumps({code: entry["decimalDigits"] for code, entry in currencies.items()}))
     icons = output / "assets/icons"
     copy(HERE / "Loom/families", output / "assets/prelude/families")
     for icon in ICONS.values():
