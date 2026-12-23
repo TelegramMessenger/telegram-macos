@@ -65,9 +65,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
 | 29 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 30 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
-| 31 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 463 | Core | 14 | 1 | 77 |
-| 32 | [@TheStalin1](https://github.com/TheStalin1) | 458 | Core | 57 | 1 | 45 |
-| 33 | [@zetgame123](https://github.com/zetgame123) | 456 | Core | 25 | 2 | 143 |
+| 31 | [@zetgame123](https://github.com/zetgame123) | 481 | Core | 26 | 2 | 143 |
+| 32 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 463 | Core | 14 | 1 | 77 |
+| 33 | [@TheStalin1](https://github.com/TheStalin1) | 458 | Core | 57 | 1 | 45 |
 | 34 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
 | 35 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
 | 36 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
