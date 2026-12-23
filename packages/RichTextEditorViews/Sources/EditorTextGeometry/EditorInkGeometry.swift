@@ -15,6 +15,6 @@ public enum EditorInkGeometry {
     }
 
     public static func tableCanvasSize(width: CGFloat, height: CGFloat) -> CGSize {
-        CGSize(width: ceil(width) + 1, height: ceil(height) + 1)
+        CGSize(width: width.rounded(.up) + 1, height: height.rounded(.up) + 1)
     }
 }

@@ -10,7 +10,9 @@ struct EditorInkGeometryTests {
     }
 
     @Test func tableCanvasSizeCeilsAndAddsOnePointMargin() {
-        #expect(EditorInkGeometry.tableCanvasSize(width: 100, height: 40) == CGSize(width: 101, height: 41))
-        #expect(EditorInkGeometry.tableCanvasSize(width: 100.2, height: 40.8) == CGSize(width: 102, height: 42))
+        let exact = EditorInkGeometry.tableCanvasSize(width: 100, height: 40)
+        #expect(exact.width == 101 && exact.height == 41)
+        let fractional = EditorInkGeometry.tableCanvasSize(width: 100.2, height: 40.8)
+        #expect(fractional.width == 102 && fractional.height == 42)
     }
 }

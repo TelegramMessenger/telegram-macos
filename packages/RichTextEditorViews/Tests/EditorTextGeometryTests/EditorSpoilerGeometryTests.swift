@@ -40,23 +40,42 @@ struct EditorSpoilerGeometryTests {
         #expect(interval.stableCaretRange == nil)
     }
 
+    private func makeRect(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> CGRect {
+        CGRect(origin: CGPoint(x: x, y: y), size: CGSize(width: width, height: height))
+    }
+
+    private func components(_ rect: CGRect) -> [CGFloat] {
+        [rect.origin.x, rect.origin.y, rect.size.width, rect.size.height]
+    }
+
     @Test func coverLayoutOffsetsInsetsUnionsAndLocalizesLines() {
         #expect(EditorSpoilerCoverLayout(canvasLineRects: []) == nil)
 
         let lines = EditorSpoilerCoverLayout.canvasLines(
-            [CGRect(x: 10, y: 0, width: 40, height: 18), CGRect(x: 0, y: 20, width: 30, height: 18)],
+            [makeRect(10, 0, 40, 18), makeRect(0, 20, 30, 18)],
             origin: CGPoint(x: 5, y: 10)
         )
-        #expect(lines == [
-            CGRect(x: 16, y: 11, width: 38, height: 16),
-            CGRect(x: 6, y: 31, width: 28, height: 16),
+        #expect(lines.map(components) == [
+            [16, 11, 38, 16],
+            [6, 31, 28, 16],
         ])
 
         let layout = EditorSpoilerCoverLayout(canvasLineRects: lines)
-        #expect(layout?.canvasFrame == CGRect(x: 6, y: 11, width: 48, height: 36))
-        #expect(layout?.localLines == [
-            CGRect(x: 10, y: 0, width: 38, height: 16),
-            CGRect(x: 0, y: 20, width: 28, height: 16),
-        ])
+        #expect(layout != nil)
+        if let layout {
+            #expect(components(layout.canvasFrame) == [6, 11, 48, 36])
+            #expect(layout.localLines.map(components) == [
+                [10, 0, 38, 16],
+                [0, 20, 28, 16],
+            ])
+            #expect(layout == EditorSpoilerCoverLayout(canvasLineRects: lines))
+            #expect(layout != EditorSpoilerCoverLayout(canvasLineRects: [makeRect(6, 11, 38, 16)]))
+        }
+
+        let reversed = EditorSpoilerCoverLayout.canvasLines(
+            [makeRect(50, 18, -40, -18)],
+            origin: CGPoint(x: 5, y: 10)
+        )
+        #expect(reversed.map(components) == [[16, 11, 38, 16]])
     }
 }

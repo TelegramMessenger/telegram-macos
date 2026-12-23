@@ -40,30 +40,64 @@ public struct EditorSpoilerCoverLayout: Equatable {
     public let canvasFrame: CGRect
     public let localLines: [CGRect]
 
+    private static func bounds(of rect: CGRect) -> (minX: CGFloat, minY: CGFloat, maxX: CGFloat, maxY: CGFloat) {
+        (
+            min(rect.origin.x, rect.origin.x + rect.size.width),
+            min(rect.origin.y, rect.origin.y + rect.size.height),
+            max(rect.origin.x, rect.origin.x + rect.size.width),
+            max(rect.origin.y, rect.origin.y + rect.size.height)
+        )
+    }
+
+    private static func rectsEqual(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
+        lhs.origin.x == rhs.origin.x
+            && lhs.origin.y == rhs.origin.y
+            && lhs.size.width == rhs.size.width
+            && lhs.size.height == rhs.size.height
+    }
+
+    public static func == (lhs: EditorSpoilerCoverLayout, rhs: EditorSpoilerCoverLayout) -> Bool {
+        rectsEqual(lhs.canvasFrame, rhs.canvasFrame)
+            && lhs.localLines.count == rhs.localLines.count
+            && zip(lhs.localLines, rhs.localLines).allSatisfy(rectsEqual)
+    }
+
     public static func canvasLines(_ rects: [CGRect], origin: CGPoint, inset: CGFloat = rectInset) -> [CGRect] {
         rects.map { rect in
-            let width = max(0, (rect.right - rect.left) - inset * 2)
-            let height = max(0, (rect.bottom - rect.top) - inset * 2)
-            return CGRect(x: rect.left + origin.x + inset, y: rect.top + origin.y + inset, width: width, height: height)
+            let box = bounds(of: rect)
+            let width = max(0, (box.maxX - box.minX) - inset * 2)
+            let height = max(0, (box.maxY - box.minY) - inset * 2)
+            return CGRect(
+                origin: CGPoint(x: box.minX + origin.x + inset, y: box.minY + origin.y + inset),
+                size: CGSize(width: width, height: height)
+            )
         }
     }
 
     public init?(canvasLineRects: [CGRect]) {
         guard let first = canvasLineRects.first else { return nil }
-        var minX = first.left
-        var minY = first.top
-        var maxX = first.right
-        var maxY = first.bottom
+        let initial = Self.bounds(of: first)
+        var minX = initial.minX
+        var minY = initial.minY
+        var maxX = initial.maxX
+        var maxY = initial.maxY
         for rect in canvasLineRects.dropFirst() {
-            minX = min(minX, rect.left)
-            minY = min(minY, rect.top)
-            maxX = max(maxX, rect.right)
-            maxY = max(maxY, rect.bottom)
+            let box = Self.bounds(of: rect)
+            minX = min(minX, box.minX)
+            minY = min(minY, box.minY)
+            maxX = max(maxX, box.maxX)
+            maxY = max(maxY, box.maxY)
         }
-        let bounding = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-        canvasFrame = bounding
+        canvasFrame = CGRect(
+            origin: CGPoint(x: minX, y: minY),
+            size: CGSize(width: maxX - minX, height: maxY - minY)
+        )
         localLines = canvasLineRects.map { rect in
-            CGRect(x: rect.left - minX, y: rect.top - minY, width: rect.right - rect.left, height: rect.bottom - rect.top)
+            let box = Self.bounds(of: rect)
+            return CGRect(
+                origin: CGPoint(x: box.minX - minX, y: box.minY - minY),
+                size: CGSize(width: box.maxX - box.minX, height: box.maxY - box.minY)
+            )
         }
     }
 }
