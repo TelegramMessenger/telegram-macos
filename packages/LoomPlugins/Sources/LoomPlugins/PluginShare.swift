@@ -1,5 +1,4 @@
 import PlatformServices
-import CoreGraphics
 import Foundation
 import ImageIO
 @_spi(LoomTools) import Loom3D

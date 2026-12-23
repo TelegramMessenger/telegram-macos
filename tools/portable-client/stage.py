@@ -40,11 +40,13 @@ TREES = {
     "Sources/LeanMimalloc": IOS / "third-party/lean-runtime/mimalloc",
     "Sources/LeanRuntime": IOS / "third-party/lean-runtime/lean",
     "engine": IOS / "third-party/mtproto-engine",
+    **{f"libvpx/{name}": IOS / "third-party/libvpx/libvpx" / name for name in "vp9 vpx vpx_dsp vpx_mem vpx_ports vpx_scale vpx_util".split()},
 }
 
 FILES = {
     "Sources/MTProtoEngineFFI/include/mtproto_engine.h": IOS / "third-party/mtproto-engine/crates/mtproto-ffi/include/mtproto_engine.h",
     "Sources/WebProxyTransport/WebProxyConfiguration.swift": SUB / "WebProxyTransport/Sources/WebProxyConfiguration.swift",
+    "libvpx/LICENSE": IOS / "third-party/libvpx/libvpx/LICENSE",
 }
 
 PACKAGES = REPO / "packages"
@@ -80,6 +82,12 @@ DOCUMENTS = {
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
+    "peer.info.member-rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
+    "channel.admin.labels": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
+    "channel.visibility": "packages/ChannelSettingsUI/Sources/ChannelSettingsUI/Loom",
+    "client.peer.edit": "tools/portable-client/Loom",
+    **{f"peermedia.{name}": "packages/PeerMediaUI/Sources/PeerMediaUI/Loom" for name in ("window", "track")},
+    **{f"settings.{name}": "packages/SettingsUI/Sources/SettingsUI/Loom" for name in ("editAccountInfo", "username")},
 }
 ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_SettingsNotify{name}.svg"} for name in "PrivateChats GroupChats Channels Stories Reactions".split()},
          **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check", "file": "MessageFile", "remove": "CompactStreamingFetchingCancel"}.items()},
@@ -97,6 +105,7 @@ EXCLUDED = {
 
 DROPPED = [
     "Sources/Postbox/MappedFile.swift",
+    "Sources/MTProtoRustEngine/RustCarrierStreams.swift",
     "Sources/MTProtoRustEngine/RustStreamHost.swift",
     "Sources/MTProtoRustEngine/RustNetworkIdentity.swift",
 ]
@@ -321,7 +330,7 @@ def build_app(base, cache):
     write(media / "media.json", json.dumps(names, indent=1))
     sample, clips = output / "assets/sample", HERE / "playback/tests/media"
     for name, source in {"photo.png": REPO / "images/tg.png", "photo.jpg": REPO / "Resources/premium/flecks.jpg", "sticker.webp": loom / "Devkit/media/fixtures/sample.webp", "sticker.tgs": REPO / "Resources/tgs/duck_empty.tgs",
-                         "thumbsup.tgs": REPO / "Resources/tgs/thumbsup.tgs", "diamond.tgs": REPO / "Resources/tgs/diamond.tgs", "video.jpg": clips / "tone.jpg", **{f"{name}.mp4": clips / "tone.mp4" for name in ("video", "round", "animation")},
+                         "sticker.webm": clips / "sticker.webm", "emoji.webm": clips / "emoji.webm", "thumbsup.tgs": REPO / "Resources/tgs/thumbsup.tgs", "diamond.tgs": REPO / "Resources/tgs/diamond.tgs", "video.jpg": clips / "tone.jpg", **{f"{name}.mp4": clips / "tone.mp4" for name in ("video", "round", "animation")},
                          "animation.gif": clips / "count.gif", "voice.ogg": clips / "voice.ogg", "notes.txt": REPO / "LICENSE", "music.mp3": clips / "tone.mp3"}.items():
         copy(source, sample / name)
 

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatHistoryModel
 import LoomUI
 import Postbox

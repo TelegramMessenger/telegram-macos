@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatHistoryModel
 import FoundationUtils
 import InAppSettings

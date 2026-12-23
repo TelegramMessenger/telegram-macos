@@ -2,6 +2,11 @@
 
 import PackageDescription
 
+let recognition: [Target] = [
+    .target(name: "GalleryRecognitionModel"),
+    .testTarget(name: "GalleryRecognitionModelTests", dependencies: ["GalleryRecognitionModel"]),
+]
+
 #if os(macOS)
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
@@ -38,16 +43,18 @@ let package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: recognition + [
         .target(
             name: "GalleryUI",
             dependencies: [
+                "GalleryRecognitionModel",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomGeometry", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                "FilePreviewRules",
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/GalleryUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -66,12 +73,16 @@ let package = Package(
                 .product(name: "LoomGeometry", package: "Loom"),
             ],
             path: "Tests/GalleryUITests"),
+        .target(name: "FilePreviewRules"),
+        .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
     ]
 )
 #else
-let package = Package(name: "GalleryUI", targets: [
+let package = Package(name: "GalleryUI", targets: recognition + [
     .target(name: "GalleryUI", path: "Sources/GalleryUI/VideoCaptions",
             exclude: ["VideoCaptionTiming.swift", "VideoCaptionsAudioSource.swift", "VideoCaptionsController.swift"]),
     .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests/VideoCaptions"),
+    .target(name: "FilePreviewRules"),
+    .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ])
 #endif

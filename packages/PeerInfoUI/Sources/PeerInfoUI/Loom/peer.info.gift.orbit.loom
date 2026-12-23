@@ -15,7 +15,7 @@ state probe = nil
 state ready = false
 state gate = ["shows": false, "cancels": true, "music": false, "runs": false, "freezes": false, "reduce": false, "cruise": 0.35, "lens": true]
 state reduced = false
-state morphable = false
+state morphFrame = nil
 state takes = false
 state touch = nil
 state lights = []
@@ -68,7 +68,8 @@ on facts(shown, transition, scheduled, avatarW, avatarH, areaW, areaH, sprites, 
 
 on morph(id, live) {
     let g = find(placements, p => p.id == id)
-    morphable = ready && g != nil && g.drawn && g.opacity > 0.3 && (held == nil || held == id) && live
+    morphFrame = ready && g != nil && g.drawn && g.opacity > 0.3 && (held == nil || held == id) && live
+        ? ["x": g.x - g.radius, "y": g.y - g.radius, "w": g.radius * 2, "h": g.radius * 2] : nil
 }
 
 func glint(stars, i) {
@@ -565,19 +566,32 @@ func bubbleSpec(g, look, glints) {
     ]
 }
 
-component OrbitGlass(g, hidden) {
-    let radius = g.radius
+component OrbitLayer(part, id, size, pose = nil) {
+    Media("giftOrbit:" + part + ":" + id).frame(width: size, height: size).rotation(pose == nil ? 0 : degrees(pose.angle))
+        .offset(x: pose == nil ? 0 : pose.x - size / 2, y: pose == nil ? 0 : pose.y - size / 2).pixelSnap(false).accessibility(role: "none").id("giftOrbit:" + part + ":" + id)
+}
+
+component OrbitGift(g, hidden) {
+    let size = g.radius * 2
     if g.plain && g.tint != nil && !hidden {
-        let size = look.plain.sticker
-        StarsGlow(colors: [color(g.tint, g.opacity), color(g.tint, 0)], width: size * 2, height: size * 2, x: g.x - size, y: g.y - size)
+        let glow = look.plain.sticker
+        StarsGlow(colors: [color(g.tint, g.opacity), color(g.tint, 0)], width: glow * 2, height: glow * 2, x: g.x - glow, y: g.y - glow)
     }
-    Media((g.plain ? "giftOrbit:sticker:" : "giftOrbit:glass:") + g.id).frame(width: radius * 2, height: radius * 2).opacity(hidden ? 0 : g.opacity).zIndex(g.z)
-        .offset(x: g.x - radius, y: g.y - radius).pixelSnap(false).accessibility(role: "none").id("giftOrbit:" + g.id)
+    ZStack(alignment: .topLeading) {
+        if g.plain {
+            OrbitLayer(part: "sticker", id: g.id, size: size)
+        } else {
+            OrbitLayer(part: "glass", id: g.id, size: size)
+            OrbitLayer(part: "sticker", id: g.id, size: g.sticker.size, pose: g.sticker)
+            OrbitLayer(part: "front", id: g.id, size: size)
+        }
+    }.frame(width: size, height: size).opacity(hidden ? 0 : g.opacity).zIndex(g.z)
+        .offset(x: g.x - g.radius, y: g.y - g.radius).pixelSnap(false).accessibility(role: "none").id("giftOrbit:" + g.id)
 }
 
 component OrbitSprite(g, hidden) {
     if g.glass || g.plain {
-        OrbitGlass(g: g, hidden: hidden)
+        OrbitGift(g: g, hidden: hidden)
     } else {
         let spec = bubbleSpec(g, look, spriteGlints(g.id))
         ProfileGiftBubble(b: hidden ? [...spec, "opacity": 0] : spec)

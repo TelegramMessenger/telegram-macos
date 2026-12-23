@@ -8,12 +8,22 @@ final class WindowsSessionEventsTests: XCTestCase {
     private let bus = FakeSessionBus()
     private var received: [PlatformWorkspaceEvent] = []
     private var observations: [PlatformObservation] = []
+    private let lockEvents = [PlatformWorkspaceEvent.screenDidLock, .screenDidUnlock]
     private lazy var events = WindowsSessionEvents(bus: bus, deliver: { $0() })
 
     override func setUp() {
-        observations = PlatformWorkspaceEvent.allCases.map { event in
+        observations = PlatformWorkspaceEvent.allCases.filter { !lockEvents.contains($0) }.map { event in
             events.observe(event) { [weak self] in self?.received.append(event) }
         }
+    }
+
+    func testTheScreenLockIsReportedBesideTheSession() {
+        observations += lockEvents.map { event in events.observe(event) { [weak self] in self?.received.append(event) } }
+        send(.sessionLocked(true), .sessionLocked(true), .sessionConnected(false), .sessionLocked(false), .sessionConnected(true))
+        XCTAssertEqual(received, [.screenDidLock, .sessionDidResignActive, .screenDidUnlock, .sessionDidBecomeActive])
+        received = []
+        send(.sessionConnected(false), .sessionLocked(true), .sessionConnected(true), .notificationLost, .sessionLocked(false))
+        XCTAssertEqual(received, [.sessionDidResignActive, .screenDidLock])
     }
 
     func testWin32MessageDecodingMatchesPowerAndSessionConstants() {

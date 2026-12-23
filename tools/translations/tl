@@ -187,7 +187,8 @@ def command_jobs(options):
         plan = read_json(path('lang', code, 'items.json'))
         if not plan:
             continue
-        done = translated_keys(code) - set(read_json(path('lang', code, 'check.json'), {}).get('errors', {}))
+        current_hashes = job_item_hashes(plan['items'])
+        done = translated_keys(code, current_hashes) - set(read_json(path('lang', code, 'check.json'), {}).get('errors', {}))
         items = [item for item in plan['items'] if item['k'] not in done]
         chunks = []
         current = []
@@ -207,12 +208,22 @@ def command_jobs(options):
             if not os.path.exists(path('out', code, name)):
                 os.remove(os.path.join(folder, name))
         stamp = time.strftime('%m%d%H%M')
-        for index, chunk in enumerate(chunks, 1):
+        used = set()
+        for folder in (path('jobs', code), path('out', code)):
+            if os.path.isdir(folder):
+                used.update(name[:-5] for name in os.listdir(folder) if name.endswith('.json'))
+        index = 1
+        for chunk in chunks:
+            while '{}-{}-{:03d}'.format(code, stamp, index) in used:
+                index += 1
+            job_id = '{}-{}-{:03d}'.format(code, stamp, index)
+            used.add(job_id)
+            index += 1
             english_texts = [t for item in chunk for t in (item['en'].values() if isinstance(item['en'], dict) else [item['en']])]
-            job = {'id': '{}-{}-{:03d}'.format(code, stamp, index), 'lang': code, 'language': plan['language'],
+            job = {'id': job_id, 'lang': code, 'language': plan['language'],
                    'pluralForms': plan['pluralForms'], 'rtl': plan['rtl'], 'alwaysOn': plan['alwaysOn'],
                    'glossary': tl_plan.glossary_for(glossary, english_texts),
-                   'items': [{k: v for k, v in item.items() if k != 'hash'} for item in chunk]}
+                   'items': chunk}
             write_json(path('jobs', code, job['id'] + '.json'), job)
         total += len(chunks)
         print('{:<8} {:>5} items in {:>3} jobs'.format(code, len(items), len(chunks)))
@@ -220,13 +231,38 @@ def command_jobs(options):
     return 0
 
 
-def translated_keys(code):
+def job_item_hashes(items):
+    hashes = {}
+    for item in items:
+        key = item.get('k')
+        source = item.get('hash')
+        if not source and 'en' in item:
+            source = tl_plan.english_hash(item['en'])
+        if key and source:
+            hashes[key] = source
+    return hashes
+
+
+def result_source_hashes(code, name):
+    result = read_json(path('out', code, name), {})
+    job = read_json(path('jobs', code, name), {})
+    hashes = job_item_hashes(job.get('items', []))
+    recorded = result.get('hashes')
+    if isinstance(recorded, dict):
+        hashes.update({key: value for key, value in recorded.items() if isinstance(key, str) and isinstance(value, str)})
+    return hashes
+
+
+def translated_keys(code, expected):
     keys = set()
     folder = path('out', code)
     if os.path.isdir(folder):
         for name in os.listdir(folder):
             result = read_json(os.path.join(folder, name), {})
-            keys.update(result.get('translations', {}))
+            hashes = result_source_hashes(code, name)
+            for key in result.get('translations', {}):
+                if hashes.get(key) == expected.get(key):
+                    keys.add(key)
     return keys
 
 
@@ -370,14 +406,15 @@ def command_farm(options):
 def merged(code):
     reuse = read_json(path('lang', code, 'reuse.json'), {})
     plan = read_json(path('lang', code, 'items.json'), {'items': []})
-    hashes = {item['k']: item['hash'] for item in plan['items']}
+    hashes = job_item_hashes(plan['items'])
     values = {key: {'value': entry['value'], 'source': entry['source'], 'en': entry['en']} for key, entry in reuse.items()}
     folder = path('out', code)
     if os.path.isdir(folder):
         for name in sorted(os.listdir(folder)):
             result = read_json(os.path.join(folder, name), {})
+            source_hashes = result_source_hashes(code, name)
             for key, value in result.get('translations', {}).items():
-                if key in hashes:
+                if key in hashes and source_hashes.get(key) == hashes[key]:
                     values[key] = {'value': value, 'source': 'model', 'en': hashes[key]}
     return values, plan
 
@@ -488,7 +525,7 @@ def command_status(options):
         jobs = len(os.listdir(path('jobs', code))) if os.path.isdir(path('jobs', code)) else 0
         outs = len(os.listdir(path('out', code))) if os.path.isdir(path('out', code)) else 0
         print('{:<8} {:>7} {:>6} {:>6} {:>6} {:>7}'.format(code, len(plan['items']) + len(reuse), len(reuse), jobs, outs,
-                                                          len(translated_keys(code))))
+                                                          len(translated_keys(code, job_item_hashes(plan['items'])))))
     return 0
 
 

@@ -71,6 +71,17 @@ final class WindowsInputTests: XCTestCase {
         XCTAssertEqual(copy.buttonCount, 1)
     }
 
+    func testEventCopyRemovesOnlyRequestedPlatformModifiers() {
+        let original = WindowsInputEvent(typeMask: keyDown, kind: .mouseDown, clickCount: 2, modifiers: [.shift, .control, .alt, .windows, .extended], location: CGPoint(x: 1, y: 2), buttonCount: 1)
+        let copied = original.copy(removing: [.control, .command]) as? WindowsInputEvent
+        XCTAssertEqual(copied?.windowsModifiers, [.shift, .alt, .extended])
+        XCTAssertEqual(copied?.modifiers, [.shift, .option])
+        XCTAssertEqual(copied?.kind, .mouseDown)
+        XCTAssertEqual(copied?.clickCount, 2)
+        XCTAssertEqual(copied?.locationInWindow, CGPoint(x: 1, y: 2))
+        XCTAssertEqual(copied?.buttonCount, 1)
+    }
+
     func testEventCarriesPlatformMetadata() {
         let window = FakeWindow()
         let event = WindowsInputEvent(typeMask: keyDown, kind: .keyDown, timestamp: 12.5, hostWindow: window, clickCount: -1, stage: -2, isARepeat: true, characters: "\r", charactersIgnoringModifiers: "\r", scrollingDeltaX: .nan, scrollingDeltaY: 2.5, hasPreciseScrollingDeltas: true, keyCode: 28, keyPress: 0x24, modifiers: .control, location: CGPoint(x: 3, y: 4), buttonCount: 1, scrollPhase: .began, momentumScrollPhase: .ended, deltaX: .infinity, deltaY: -4)

@@ -99,7 +99,8 @@ public final class PlatformMediaCommandHandlers {
     }
 
     private func remove(_ id: Int) {
-        _ = lock.withLock { handlers.removeValue(forKey: id) }
+        let removed = lock.withLock { handlers.removeValue(forKey: id) }
+        withExtendedLifetime(removed) {}
     }
 }
 

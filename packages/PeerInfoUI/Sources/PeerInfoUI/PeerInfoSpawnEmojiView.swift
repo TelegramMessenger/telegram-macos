@@ -1,51 +1,43 @@
-import Foundation
 import FoundationUtils
 import InlineStickerLayer
+import LoomCore
 import LoomUI
+import PeerInfoLayout
 
-extension PeerInfoSpawnEmojiPattern {
+final class PeerInfoPatternMount: LoomLayerProvider {
+    private let host = SimpleLayer()
+    private var hostSize: CGSize = .zero
+    private(set) var pattern: PeerInfoSpawnEmojiPattern?
+    let source: String
+
+    init(source: String) {
+        self.source = source
+    }
+
+    var nativeContent: LoomHostLayer { host }
+
     @discardableResult
-    func placeProfilePattern(in host: SimpleLayer) -> Bool {
-        let bounds = host.bounds.size
-        let resized = size != bounds
-        if resized {
-            size = bounds
-        }
-        guard patternLayer.superlayer !== host else {
-            if resized {
-                updateLayout(size: bounds, transition: .immediate)
-            }
-            return false
-        }
-        patternLayer.removeAllAnimations()
-        patternLayer.removeFromSuperlayer()
-        for stale in host.sublayers ?? [] { stale.removeFromSuperlayer() }
-        host.addSublayer(patternLayer)
-        updateLayout(size: bounds, transition: .immediate)
+    func show(_ next: PeerInfoSpawnEmojiPattern?) -> Bool {
+        guard pattern !== next else { return false }
+        pattern?.patternLayer.removeFromSuperlayer()
+        pattern = next
+        guard let next else { return true }
+        next.patternLayer.removeAllAnimations()
+        host.addSublayer(next.patternLayer)
+        if hostSize != .zero { next.updateLayout(size: hostSize, transition: .immediate) }
         return true
     }
 
-    func restoreOwnPattern(in own: SimpleLayer, size: NSSize) {
-        let resized = self.size != size
-        guard patternLayer.superlayer !== own else {
-            if resized {
-                updateLayout(size: size, transition: .immediate)
-            }
-            return
-        }
-        patternLayer.removeAllAnimations()
-        patternLayer.removeFromSuperlayer()
-        own.addSublayer(patternLayer)
-        updateLayout(size: size, transition: .immediate)
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        guard hostSize != size else { return }
+        hostSize = size
+        pattern?.updateLayout(size: size, transition: .immediate)
     }
+}
 
-    func hostedProfilePattern(own: SimpleLayer) -> SimpleLayer? {
-        guard let host = patternLayer.superlayer, host !== own else { return nil }
-        return patternLayer
-    }
-
+extension PeerInfoSpawnEmojiPattern {
     func updateProfilePattern(center: CGPoint, scrollOffset: CGFloat, headerHeight: CGFloat) {
         patternCenter = center
-        fraction = min(1, 0.341 + max(0, scrollOffset) / headerHeight)
+        fraction = PeerInfoCoverGeometry.patternFraction(scrollOffset: scrollOffset, headerHeight: headerHeight)
     }
 }

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -10,7 +10,7 @@ final class NewsReaderPreparerTests: XCTestCase {
     private final class FixedRow: NewsRow {
         let fixedHeight: CGFloat
 
-        init(_ size: NSSize, stableId: AnyHashable, height: CGFloat) {
+        init(_ size: CGSize, stableId: AnyHashable, height: CGFloat) {
             self.fixedHeight = height
             super.init(size, stableId: stableId)
         }
@@ -51,7 +51,7 @@ final class NewsReaderPreparerTests: XCTestCase {
         })
     }
 
-    private static let size = NSSize(width: 500, height: 0)
+    private static let size = CGSize(width: 500, height: 0)
 
     func testPostEntryEqualityUsesContentButIgnoresIndex() {
         let post = Self.post(1)

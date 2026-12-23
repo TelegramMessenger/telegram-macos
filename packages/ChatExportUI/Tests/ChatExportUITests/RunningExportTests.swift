@@ -42,6 +42,20 @@ final class RunningExportTests: XCTestCase {
         XCTAssertTrue(running.session === first)
     }
 
+    func testPreparationHoldsTheSlotUntilTheExportStarts() {
+        let running = RunningExport()
+        let preparation = RunningExport.Preparation()
+        XCTAssertTrue(running.claim(preparation))
+        XCTAssertFalse(running.claim(RunningExport.Preparation()))
+        running.release(RunningExport.Preparation())
+        XCTAssertTrue(running.session === preparation)
+        running.release(preparation)
+        let started = Session()
+        XCTAssertTrue(running.claim(started))
+        running.release(preparation)
+        XCTAssertTrue(running.session === started)
+    }
+
     func testBannerOpensTheExportAfterItFinished() {
         let running = RunningExport()
         weak var session: Session?

@@ -1,4 +1,6 @@
-import Cocoa
+import Foundation
+import SceneSimulation
+import LoomAppKit
 import Metal
 import MetalEngine
 import FoundationUtils; import TelegramTheme
@@ -97,7 +99,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
     public var lightBackground = false
     var interactionScale: Float = 1
     var starOffset: CGPoint = .zero
-    var refractionSource: InteractiveDiamondView.RefractionSource?
+    var refractionSource: LoomTextureRegion?
     var refractionStrength: Float = 0
     var highlightBoost: Float = 0
     private var appliedHighlightBoost: Float = 0
@@ -146,7 +148,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
     }
 
     var hasStarBursts: Bool {
-        return !self.reduceMotion && !self.starBursts.isEmpty
+        return !self.reduceMotion && !bursts.items.isEmpty
     }
 
     var animationState: (time: Float, transferEnergy: Float?)? {
@@ -158,7 +160,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
 
     private var effectiveStyle: DiamondStyle {
         var style = self.diamondStyle
-        if !self.reduceMotion && self.starBursts.contains(where: { $0.isFromTap }) {
+        if !self.reduceMotion && bursts.items.contains(where: { $0.isFromTap }) {
             style.backgroundStars = true
             style.steadyStars = false
         }
@@ -191,25 +193,20 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
     }
 
     var pose: DiamondPose {
-        return DiamondPose(yaw: self.motion.renderedYaw, grow: self.grow * self.interactionScale)
+        return DiamondPose(yaw: self.motion.renderedYaw, grow: growth.scale * self.interactionScale)
     }
 
     private var renderTargets: RenderTargets?
     private var motion = DiamondMotion()
-    private var grow: Float = 1
-    private var growVelocity: Float = 0
-    var isGrowthAnimating: Bool {
-        return self.grow != 1 || self.growVelocity != 0
-    }
+    private var growth = DiamondGrowth()
+    private var bursts = DiamondBursts()
+    var isGrowthAnimating: Bool { growth.active }
 
     func resetGrowth() {
-        self.grow = self.motion.isDragging ? self.diamondStyle.dragGrow : 1
-        self.growVelocity = 0
+        growth.reset(dragging: motion.isDragging, style: diamondStyle)
         self.setNeedsUpdate()
     }
 
-    private var starBursts: [DiamondStarBurst] = []
-    private var nextBurstSeed: UInt32 = 1
     private var tapStreak = 0
     private var lastTapTime: CFTimeInterval?
     private var elapsed: Float = 0
@@ -229,9 +226,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         super.init()
 
         self.isOpaque = false
-        if self.diamondStyle.backgroundStars && self.diamondStyle.animationMode == .entrance {
-            self.starBursts.append(DiamondStarBurst(startTime: 0, seed: 0))
-        }
+        bursts = DiamondBursts(style: style)
         self.didEnterHierarchy = { [weak self] in
             self?.updateAnimationState()
         }
@@ -247,8 +242,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
             self.isSendingTransfer = layer.isSendingTransfer
             self.transferAnimation = layer.transferAnimation
             self.motion = layer.motion
-            self.grow = layer.grow
-            self.growVelocity = layer.growVelocity
+            growth = layer.growth
             self.interactionScale = layer.interactionScale
             self.starOffset = layer.starOffset
             self.refractionSource = layer.refractionSource
@@ -259,8 +253,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
             self.usesHighFrameRate = layer.usesHighFrameRate
             self.renderSize = layer.renderSize
             self.isRenderingEnabled = layer.isRenderingEnabled
-            self.starBursts = layer.starBursts
-            self.nextBurstSeed = layer.nextBurstSeed
+            bursts = layer.bursts
             self.tapStreak = layer.tapStreak
             self.lastTapTime = layer.lastTapTime
             self.elapsed = layer.elapsed
@@ -289,9 +282,9 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
             self.cancelTapSpin()
         }
         if style.starOpacity <= 0.001 {
-            self.starBursts.removeAll()
+            bursts.clear()
         } else if !style.backgroundStars && !self.isCompletingTransfer {
-            self.starBursts.removeAll(where: { !$0.isFromTap })
+            bursts.clear(taps: false)
         }
         let modeChanged = previous.animationMode != style.animationMode || previous.referenceAnimationLoops != style.referenceAnimationLoops
         if modeChanged && !preservingMotion {
@@ -325,13 +318,10 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         self.motion = DiamondMotion()
         self.motion.externalYaw = externalYaw
         self.updateMotionStyle()
-        self.grow = 1
-        self.growVelocity = 0
+        growth = DiamondGrowth()
         self.elapsed = 0
         self.lastTime = nil
-        self.starBursts = self.diamondStyle.backgroundStars && self.diamondStyle.animationMode == .entrance
-            ? [DiamondStarBurst(startTime: 0, seed: 0)] : []
-        self.nextBurstSeed = 1
+        bursts = DiamondBursts(style: diamondStyle, reduced: reduceMotion)
         if wasDragging { self.onHold?(false) }
         self.onPoseUpdated?(self.pose)
         self.updateAnimationState()
@@ -397,7 +387,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         if diamondFrameTime() - receiving.startTime >= Double(receiving.completionDelay + DiamondTransferAnimation.completionDuration) {
             self.receivingTransfer = nil
             self.transferAnimation = nil
-            self.starBursts.removeAll(where: { !$0.isFromTap })
+            bursts.clear(taps: false)
         } else {
             self.cancelTransferCompletion()
         }
@@ -409,13 +399,17 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         guard self.transferAnimation?.phase == .completion || self.receivingTransfer != nil else { return }
         self.receivingTransfer = nil
         self.transferAnimation = nil
-        self.starBursts.removeAll()
+        bursts.clear()
         self.motion.stopSpin()
     }
 
     func setReduceMotion(_ enabled: Bool) {
         guard self.reduceMotion != enabled else { return }
         self.reduceMotion = enabled
+        if enabled {
+            bursts.clear()
+            growth.reset(dragging: motion.isDragging, style: diamondStyle)
+        }
         self.motion.step(dt: 0, speed: self.diamondStyle.rotationSpeed, reduceMotion: self.reduceMotion, mode: self.diamondStyle.animationMode, time: self.elapsed, appearance: self.diamondStyle.appearance)
         self.updateAnimationState()
     }
@@ -481,7 +475,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
             if completionTime >= DiamondTransferAnimation.completionDuration {
                 self.receivingTransfer = nil
                 self.transferAnimation = nil
-                self.starBursts.removeAll(where: { !$0.isFromTap })
+                bursts.clear(taps: false)
             } else {
                 let phase: DiamondTransferAnimation.Phase = completionTime >= 0 ? .completion : .receiving
                 let didComplete = phase == .completion && self.transferAnimation?.phase != .completion
@@ -495,9 +489,9 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         if let animation = self.transferAnimation, animation.phase == .completion,
            self.elapsed - animation.startTime >= DiamondTransferAnimation.completionDuration {
             self.transferAnimation = nil
-            self.starBursts.removeAll(where: { !$0.isFromTap })
+            bursts.clear(taps: false)
         }
-        self.starBursts.removeAll(where: { self.elapsed - $0.startTime >= DiamondStarBurst.lifetime })
+        bursts.expire(at: elapsed)
         let style = self.effectiveStyle
         self.motion.swayScale = style.swayScale
         self.motion.tilt = style.tilt
@@ -506,34 +500,13 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         if dt > animationDt {
             self.motion.step(dt: dt - animationDt, speed: 0, reduceMotion: self.reduceMotion, mode: style.animationMode, time: self.elapsed, appearance: style.appearance)
         }
-        if self.reduceMotion {
-            self.grow = self.motion.isDragging ? self.diamondStyle.dragGrow : 1
-            self.growVelocity = 0
-        } else if self.diamondStyle.dragGrow != 1 || self.grow != 1 || self.growVelocity != 0 {
-            let target: Float = self.motion.isDragging ? self.diamondStyle.dragGrow : 1
-            var remaining = dt
-            while remaining > 0 {
-                let step = min(remaining, 1 / Float(240))
-                self.growVelocity += ((target - self.grow) * 196 - 2 * self.diamondStyle.growDamping * 14 * self.growVelocity) * step
-                self.grow += self.growVelocity * step
-                remaining = max(0, remaining - step)
-            }
-            if abs(self.grow - target) < 0.0001 && abs(self.growVelocity) < 0.0001 {
-                self.grow = target
-                self.growVelocity = 0
-            }
-        }
+        growth.advance(dt, dragging: motion.isDragging, style: diamondStyle, reduced: reduceMotion)
         self.onPoseUpdated?(self.pose)
         let boostTarget = self.highlightBoost * self.refractionStrength
         self.appliedHighlightBoost += (boostTarget - self.appliedHighlightBoost) * (1 - exp(-dt / 0.25))
         if abs(self.appliedHighlightBoost - boostTarget) < 0.001 {
             self.appliedHighlightBoost = boostTarget
         }
-    }
-
-    @objc public func handleTap(_ gesture: NSClickGestureRecognizer) {
-        guard gesture.state == .ended, let view = gesture.view else { return }
-        self.tap(horizontalOffset: gesture.location(in: view).x - view.bounds.midX)
     }
 
     public func tap(horizontalOffset: CGFloat) {
@@ -556,13 +529,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
     }
 
     private func addStarBurst(at time: Float? = nil, isFromTap: Bool = false) {
-        guard self.diamondStyle.starOpacity > 0.001 else { return }
-        guard self.diamondStyle.backgroundStars || self.isCompletingTransfer || (isFromTap && self.diamondStyle.tapToSpin) else { return }
-        if self.starBursts.count >= 3 {
-            self.starBursts.removeFirst()
-        }
-        self.starBursts.append(DiamondStarBurst(startTime: time ?? self.elapsed, seed: self.nextBurstSeed, isFromTap: isFromTap))
-        self.nextBurstSeed = (self.nextBurstSeed + 1) % 65536
+        bursts.emit(at: time ?? elapsed, tap: isFromTap, style: diamondStyle, completing: isCompletingTransfer, reduced: reduceMotion)
     }
 
     private func tapSpin(direction: Float, at time: CFTimeInterval) {
@@ -585,27 +552,11 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         }
         self.tapStreak = 0
         self.lastTapTime = nil
-        self.starBursts.removeAll(where: { $0.isFromTap })
+        bursts.clear(taps: true)
     }
 
-    @objc public func handlePan(_ gesture: NSPanGestureRecognizer) {
-        guard self.isInHierarchy && self.isRenderingEnabled else { return }
-        self.pan(state: gesture.state, translation: gesture.translation(in: gesture.view), velocity: gesture.velocity(in: gesture.view))
-        switch gesture.state {
-        case .began, .changed, .ended:
-            gesture.setTranslation(.zero, in: gesture.view)
-        default:
-            break
-        }
-    }
-
-    public func pan(state: NSGestureRecognizer.State, translation: CGPoint, velocity: CGPoint) {
-        guard self.isInHierarchy && self.isRenderingEnabled else { return }
-        self.updateDrag(state: state, translation: translation, velocity: velocity, scale: min(self.bounds.width, self.bounds.height))
-    }
-
-    func updateDrag(state: NSGestureRecognizer.State, translation: CGPoint = .zero, velocity: CGPoint = .zero, scale: CGFloat = 100.0, releaseImpulse: Float? = nil, allowsFlingBurst: Bool = false, tapSpinDirection: Float? = nil) {
-        if state != .cancelled && state != .failed {
+    func updateDrag(state: DiamondDragPhase, translation: CGPoint = .zero, velocity: CGPoint = .zero, scale: CGFloat = 100.0, releaseImpulse: Float? = nil, allowsFlingBurst: Bool = false, tapSpinDirection: Float? = nil) {
+        if state != .cancelled {
             guard self.isInHierarchy && self.isRenderingEnabled else { return }
         }
         let now = diamondFrameTime()
@@ -631,13 +582,11 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
                 }
                 self.onHold?(false)
             }
-        case .cancelled, .failed:
+        case .cancelled:
             if self.motion.isDragging {
                 self.motion.end(at: now, cancelled: true)
                 self.onHold?(false)
             }
-        default:
-            break
         }
         self.motion.step(dt: 0, speed: self.diamondStyle.rotationSpeed, reduceMotion: self.reduceMotion, mode: self.diamondStyle.animationMode, time: self.elapsed, appearance: self.diamondStyle.appearance)
         self.onPoseUpdated?(self.pose)
@@ -657,17 +606,19 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
 
     public func update(context: MetalEngineSubjectContext) {
         let canvasSize = self.renderSize ?? self.bounds.size
-        guard self.isInHierarchy, self.isRenderingEnabled, canvasSize.width > 0.0, canvasSize.height > 0.0 else { return }
         let pixelsPerPoint = System.backingScale
-        let size = RenderSize(width: Int(ceil(canvasSize.width * pixelsPerPoint)), height: Int(ceil(canvasSize.height * pixelsPerPoint)))
+        let edgeInset = 2
+        guard self.isInHierarchy, self.isRenderingEnabled,
+              let pixels = EffectPixelSize(Double(canvasSize.width), Double(canvasSize.height), scale: Double(pixelsPerPoint), rounding: .up, inset: edgeInset) else { return }
+        let size = RenderSize(width: pixels.width, height: pixels.height)
         let motion = self.motion
         let time = self.elapsed
-        let starBursts = self.starBursts
+        let starBursts = bursts.items
         let starOffset = self.starOffset
         let reduceMotion = self.reduceMotion
         let lightBackground = self.lightBackground
         let style = self.effectiveStyle
-        let grow = self.grow * self.interactionScale
+        let grow = growth.scale * self.interactionScale
         let refractionSource = self.refractionSource
         let refractionStrength = self.refractionStrength
         let highlightBoost = reduceMotion ? self.highlightBoost * refractionStrength : self.appliedHighlightBoost
@@ -708,7 +659,6 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
             return targets.color
         })
 
-        let edgeInset = 2
         context.renderToLayer(spec: RenderLayerSpec(size: size, edgeInset: edgeInset, pixelFormat: highDynamicRange ? .rgba16Float : .bgra8Unorm), state: CompositeState.self, layer: self, inputs: frame, commands: { [weak self] encoder, placement, texture in
             guard let texture else { return }
             if let self, self.renderSize != nil, self.bounds.size != canvasSize {

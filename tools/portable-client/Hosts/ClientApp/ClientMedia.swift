@@ -36,6 +36,11 @@ struct ClientItem {
     var isCard: Bool { isAudio || kind == .file }
     var isLooping: Bool { kind == .animation || kind == .sticker || kind == .round }
 
+    mutating func shrink(to width: CGFloat) {
+        guard size.width > width else { return }
+        size = CGSize(width: width, height: max(40, (size.height * width / size.width).rounded()))
+    }
+
     static func peaks(_ data: Data?) -> [Int] {
         let bytes = [UInt8](data ?? Data())
         return (0 ..< bytes.count * 8 / 5).map { index in
@@ -140,7 +145,7 @@ final class ClientMedia {
         item.still = isPicture ? source(file.resource, .sticker) : preview.map { source($0.resource, .image) }
         item.bytes = file.size ?? 0
         item.original = source(file.resource, isSticker ? .sticker : item.isAudio ? .audio : kind == .file ? .file : .video)
-        if kind != .file, !isSticker || isTGS { item.motion = item.original }
+        if kind != .file, !isPicture || isTGS { item.motion = item.original }
         item.fileName = file.fileName ?? Self.unnamed(item.isAudio ? "audio" : kind == .file ? "file" : "video", file.mimeType, message)
         for attribute in file.attributes {
             switch attribute {

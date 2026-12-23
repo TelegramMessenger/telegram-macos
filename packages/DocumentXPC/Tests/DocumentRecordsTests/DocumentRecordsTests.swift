@@ -22,25 +22,24 @@ final class DocumentRecordsTests: XCTestCase {
     }
 
     func testValidVCardKeepsDisplayedFields() throws {
-        let data = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;Jane;Dr.;Jr.\r\nFN:Dr. Alice Jane Example Jr.\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL;TYPE=HOME:alice@example.org\r\nADR;TYPE=HOME:;;1 Main St;London;;SW1;UK\r\nORG:Example\r\nTITLE:Engineer\r\nBDAY:1985-04-12\r\nURL;TYPE=HOME:https://example.org\r\nEND:VCARD\r\n".utf8)
-        let contact = try XCTUnwrap(DocumentVCardParser.contact(data) { $0 })
-        XCTAssertTrue(contact.isValid)
-        XCTAssertEqual(contact.givenName, "Alice")
-        XCTAssertEqual(contact.familyName, "Example")
-        XCTAssertEqual(contact.middleName, "Jane")
-        XCTAssertEqual(contact.namePrefix, "Dr.")
-        XCTAssertEqual(contact.nameSuffix, "Jr.")
-        XCTAssertEqual(contact.organizationName, "Example")
-        XCTAssertEqual(contact.jobTitle, "Engineer")
-        XCTAssertEqual(contact.birthday?.year, 1985)
-        XCTAssertEqual(contact.birthday?.month, 4)
-        XCTAssertEqual(contact.birthday?.day, 12)
-        XCTAssertEqual(contact.fields.map(\.kind), [.phone, .email, .url, .postal])
-        XCTAssertEqual(contact.fields[0].label, "_$!<Mobile>!$_")
-        XCTAssertEqual(contact.fields[0].value, "+14155552671")
-        XCTAssertEqual(contact.fields[1].value, "alice@example.org")
-        XCTAssertEqual(contact.fields[2].label, "_$!<Home>!$_")
-        XCTAssertEqual(contact.fields[3].value, "1 Main St\nLondon\nUK")
+        for (version, homePreference, mobilePreference) in [("3.0", "", ",PREF"), ("4.0", ";PREF=100", ";PREF=1")] {
+            let data = Data("BEGIN:VCARD\r\nVERSION:\(version)\r\nN:Example;Alice;Jane;Dr.;Jr.\r\nFN:Dr. Alice Jane Example Jr.\r\nTEL;TYPE=HOME\(homePreference):+442079460000\r\nTEL;TYPE=CELL\(mobilePreference):+14155552671\r\nEMAIL;TYPE=HOME:alice@example.org\r\nADR;TYPE=HOME:;;1 Main St;London;;SW1;UK\r\nORG:Example\r\nTITLE:Engineer\r\nBDAY:1985-04-12\r\nURL;TYPE=HOME:https://example.org\r\nEND:VCARD\r\n".utf8)
+            let contact = try XCTUnwrap(DocumentVCardParser.contact(data) { $0 })
+            XCTAssertTrue(contact.isValid)
+            XCTAssertEqual(contact.givenName, "Alice")
+            XCTAssertEqual(contact.familyName, "Example")
+            XCTAssertEqual(contact.middleName, "Jane")
+            XCTAssertEqual(contact.namePrefix, "Dr.")
+            XCTAssertEqual(contact.nameSuffix, "Jr.")
+            XCTAssertEqual(contact.organizationName, "Example")
+            XCTAssertEqual(contact.jobTitle, "Engineer")
+            XCTAssertEqual(contact.birthday, DateComponents(year: 1985, month: 4, day: 12))
+            XCTAssertEqual(contact.fields.map(\.kind), [.phone, .phone, .email, .url, .postal])
+            XCTAssertEqual(contact.fields.map(\.identifier), ["phone-1", "phone-0", "email-0", "url-0", "postal-0"])
+            XCTAssertEqual(contact.fields.map(\.value), ["+14155552671", "+442079460000", "alice@example.org", "https://example.org", "1 Main St\nLondon\nUK"])
+            XCTAssertEqual(contact.fields[0].label, "_$!<Mobile>!$_")
+            XCTAssertEqual(contact.fields[3].label, "_$!<Home>!$_")
+        }
     }
 
     func testValidVCardAcceptsLineEndingsFoldingEscapesAndFormattedName() throws {

@@ -10,7 +10,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--configuration', choices=['debug', 'release'], default='debug')
 args = parser.parse_args()
 source_root = root / 'packages/WebAppUI/Sources/WebAppUI'
-sources = ['WebAppKeychain.swift', 'WebAppBiometricTokenStore.swift', 'WebAppBiometricOperation.swift', 'WebAppSecureStorageTransfer.swift', 'WebAppBridgeSecurity.swift']
+sources = ['WebAppBiometricTokenStore.swift', 'WebAppBiometricOperation.swift', 'WebAppSecureStorageTransfer.swift', 'WebAppBridgeSecurity.swift']
 with tempfile.TemporaryDirectory(prefix='web-app-security-') as directory:
     directory = Path(directory)
     (directory / 'Sources/WebAppUI').mkdir(parents=True)
@@ -18,9 +18,11 @@ with tempfile.TemporaryDirectory(prefix='web-app-security-') as directory:
     for source in sources:
         shutil.copy2(source_root / source, directory / 'Sources/WebAppUI' / source)
     shutil.copy2(root / 'packages/WebAppUI/Tests/WebAppUITests/WebAppSecurityTests.swift', directory / 'Tests/WebAppUITests')
-    (directory / 'Package.swift').write_text('''// swift-tools-version:5.9
+    services = root / 'packages/PlatformServices'
+    (directory / 'Package.swift').write_text(f'''// swift-tools-version:5.9
 import PackageDescription
-let package = Package(name: "WebAppSecurity", platforms: [.macOS(.v10_13)], targets: [.target(name: "WebAppUI"), .testTarget(name: "WebAppUITests", dependencies: ["WebAppUI"])])
+let services = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
+let package = Package(name: "WebAppSecurity", platforms: [.macOS(.v10_13)], dependencies: [.package(path: "{services}")], targets: [.target(name: "WebAppUI", dependencies: [services]), .testTarget(name: "WebAppUITests", dependencies: ["WebAppUI", services])])
 ''')
     environment = os.environ.copy()
     environment['CLANG_MODULE_CACHE_PATH'] = str(directory / 'ModuleCache')

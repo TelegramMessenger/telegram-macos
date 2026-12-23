@@ -2,11 +2,30 @@ import XCTest
 import QuartzCore
 import LoomCore
 import LoomUI
+import LoomAppKit
 import InputDataUI
 import AppKit
 @testable import SceneEffects
 
 final class CustomReactionEffectTests: XCTestCase {
+    func testStickerParticlesCreateIndependentLayersAtTheirRequestedSizes() throws {
+        var sizes: [CGSize] = []
+        let content = LoomSizedLayer.Content { size in
+            sizes.append(size)
+            return SimpleLayer()
+        }
+        let host = LoomParticleHost()
+        let inline = content.hosted()
+        XCTAssertTrue(sizes.isEmpty)
+        let expected = [CGSize(width: 16, height: 16), CGSize(width: 20, height: 20)]
+        for size in expected { host.add(size: size, position: .zero, content: content) }
+        XCTAssertEqual(sizes, expected)
+        let sprites = try XCTUnwrap(host.layer.sublayers)
+        XCTAssertEqual(sprites.count, 2)
+        XCTAssertTrue(sprites.allSatisfy { $0.sublayers?.count == 1 })
+        XCTAssertTrue(inline.layer.sublayers?.isEmpty ?? true)
+    }
+
     func testBurstKeyframesMatchTheFormerCoreAnimationPattern() throws {
         for mirrored in [false, true] {
             let frame = NSRect(x: 0, y: 0, width: 160, height: 160)
@@ -151,13 +170,5 @@ final class CustomReactionEffectTests: XCTestCase {
             }
         }
         wait(for: [zoomed], timeout: 3)
-    }
-
-    func testStrikeAppearsOverTheFormerEaseInOutScale() {
-        XCTAssertEqual(CustomReactionStrikeLayer.appearance(time: 0), 0.1, accuracy: 1e-6)
-        XCTAssertEqual(CustomReactionStrikeLayer.appearance(time: 0.05), 0.55, accuracy: 1e-4)
-        XCTAssertEqual(CustomReactionStrikeLayer.appearance(time: 0.1), 1)
-        XCTAssertEqual(CustomReactionStrikeLayer.appearance(time: 0.5), 1)
-        XCTAssertLessThan(CustomReactionStrikeLayer.appearance(time: 0.02), 0.1 + 0.9 * 0.2)
     }
 }

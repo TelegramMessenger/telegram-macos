@@ -1,5 +1,5 @@
 import LoomCore; import Colors
-import Cocoa
+import Foundation
 import XCTest
 import Postbox
 import TelegramCore

@@ -86,6 +86,9 @@ struct WindowsSessionState {
         if areDisplaysAsleep != previous.areDisplaysAsleep {
             emitted.append(areDisplaysAsleep ? .screensDidSleep : .screensDidWake)
         }
+        if isLocked != previous.isLocked {
+            emitted.append(isLocked ? .screenDidLock : .screenDidUnlock)
+        }
         if isAvailable != previous.isAvailable {
             emitted.append(isAvailable ? .sessionDidBecomeActive : .sessionDidResignActive)
         }
@@ -131,7 +134,8 @@ public final class WindowsSessionEvents {
     }
 
     private func remove(_ id: UInt64) {
-        _ = lock.withLock { observers.removeValue(forKey: id) }
+        let removed = lock.withLock { observers.removeValue(forKey: id) }
+        withExtendedLifetime(removed) {}
     }
 
     private func receive(_ signal: WindowsSessionSignal, handled: @escaping () -> Void) {

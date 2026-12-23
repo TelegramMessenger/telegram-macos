@@ -60,6 +60,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 name = "client-playback"
 version = "0.1.0"
 dependencies = [
+ "client-vp9",
  "flate2",
  "image",
  "openh264",
@@ -68,6 +69,13 @@ dependencies = [
  "safer-ffi",
  "symphonia",
  "tlottie",
+]
+
+[[package]]
+name = "client-vp9"
+version = "0.1.0"
+dependencies = [
+ "cc",
 ]
 
 [[package]]

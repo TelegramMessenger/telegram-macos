@@ -6,6 +6,7 @@
 
 #include "ClientSound.h"
 
+struct MTEngine;
 struct pc_hash;
 struct pc_bytes;
 
@@ -26,3 +27,7 @@ void pc_bytes_take(struct pc_bytes *_Nonnull bytes, uint8_t *_Nonnull out, size_
 uint32_t pc_crc32(const uint8_t *_Nullable data, size_t count);
 bool pc_random(uint8_t *_Nonnull out, size_t count);
 int32_t pc_qr_encode(const uint8_t *_Nonnull text, size_t count, uint8_t *_Nonnull out, size_t capacity);
+void pc_carriers_attach(struct MTEngine *_Nonnull engine);
+void pc_web_proxy_set(const uint8_t *_Nonnull address, size_t count);
+void pc_web_proxy_want(bool wanted);
+int32_t pc_proxy_check(int32_t kind, const uint8_t *_Nonnull place, size_t place_length, uint16_t port, const uint8_t *_Nonnull user, size_t user_length, const uint8_t *_Nonnull key, size_t key_length, int16_t datacenter, const uint8_t *_Nonnull address, size_t address_length);

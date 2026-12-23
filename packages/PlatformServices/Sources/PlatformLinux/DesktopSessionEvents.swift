@@ -24,9 +24,10 @@ struct DesktopSessionState {
     private var isScreenSaverActive = false
     private var areDisplaysAsleep = false
 
-    var isAvailable: Bool { isActive && !isLocked && !isScreenSaverActive }
+    private var isScreenLocked: Bool { isLocked || isScreenSaverActive }
+    var isAvailable: Bool { isActive && !isScreenLocked }
 
-    mutating func receive(_ signal: DesktopSessionSignal) -> PlatformWorkspaceEvent? {
+    mutating func receive(_ signal: DesktopSessionSignal) -> [PlatformWorkspaceEvent] {
         let previous = self
         switch signal {
         case let .sleeping(value):
@@ -49,10 +50,12 @@ struct DesktopSessionState {
         case .displayServiceLost:
             areDisplaysAsleep = false
         }
-        if isSleeping != previous.isSleeping { return isSleeping ? .willSleep : .didWake }
-        if areDisplaysAsleep != previous.areDisplaysAsleep { return areDisplaysAsleep ? .screensDidSleep : .screensDidWake }
-        if isAvailable != previous.isAvailable { return isAvailable ? .sessionDidBecomeActive : .sessionDidResignActive }
-        return nil
+        var events: [PlatformWorkspaceEvent] = []
+        if isSleeping != previous.isSleeping { events.append(isSleeping ? .willSleep : .didWake) }
+        if areDisplaysAsleep != previous.areDisplaysAsleep { events.append(areDisplaysAsleep ? .screensDidSleep : .screensDidWake) }
+        if isScreenLocked != previous.isScreenLocked { events.append(isScreenLocked ? .screenDidLock : .screenDidUnlock) }
+        if isAvailable != previous.isAvailable { events.append(isAvailable ? .sessionDidBecomeActive : .sessionDidResignActive) }
+        return events
     }
 }
 
@@ -94,15 +97,15 @@ public final class DesktopSessionEvents {
     }
 
     private func remove(_ id: UInt64) {
-        _ = lock.withLock { observers.removeValue(forKey: id) }
+        let removed = lock.withLock { observers.removeValue(forKey: id) }
+        withExtendedLifetime(removed) {}
     }
 
     private func receive(_ signal: DesktopSessionSignal, handled: @escaping () -> Void) {
         receiving.lock()
         defer { receiving.unlock() }
         let ids: [UInt64] = lock.withLock {
-            guard let event = state.receive(signal) else { return [] }
-            return observers.filter { $0.value.event == event }.keys.sorted()
+            state.receive(signal).flatMap { event in observers.filter { $0.value.event == event }.keys.sorted() }
         }
         guard !ids.isEmpty else { return handled() }
         deliver { [weak self] in

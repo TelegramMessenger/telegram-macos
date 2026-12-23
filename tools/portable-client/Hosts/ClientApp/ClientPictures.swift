@@ -9,11 +9,12 @@ import TelegramCore
 final class ClientImage {
     private let id = loom_image_create()
     private(set) var bytes = 0
+    private(set) var size = CGSize.zero
 
     deinit { loom_image_close(id) }
 
     func show(_ width: Int, _ height: Int, _ pixels: [UInt8]) {
-        if loom_image_show(id, UInt32(width), UInt32(height), pixels, pixels.count) { bytes = pixels.count }
+        if loom_image_show(id, UInt32(width), UInt32(height), pixels, pixels.count) { (bytes, size) = (pixels.count, CGSize(width: width, height: height)) }
     }
 
     func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii(), picture: CGRect? = nil) { _ = canvas.image(id, rect, picture: picture ?? rect, radii, time: 0, tint: nil) }

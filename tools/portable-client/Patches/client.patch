@@ -121,7 +121,25 @@
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          guard name.contains("avatar") || name.contains("photo") || name.contains("peer") else {
              if name.hasPrefix("icon.") { return }
-@@ -486,12 +497,38 @@
+@@ -372,6 +383,8 @@
+ 
+     static func source(_ e: Element) -> String { e.style.image.isEmpty ? e.style.text : e.style.image }
+ 
++    static func takesColor(_ name: String) -> Bool { name.hasPrefix("lottie:") && name.split(separator: ":").dropFirst(2).contains { $0 == "menu" || $0 == "tint" } }
++
+     private func media(_ e: Element, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
+         let name = Self.source(e)
+         if embed?(name, c, rect, radii) == true || art?(name, c, rect) == true { return }
+@@ -386,7 +399,7 @@
+             return
+         }
+         let size = CGSize(width: Double(loom_image_width(id)), height: Double(loom_image_height(id)))
+-        if !c.image(id, rect, picture: Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode), radii, time: time, tint: palette.ink(e.style.tint)) {
++        if !c.image(id, rect, picture: Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode), radii, time: time, tint: palette.ink(e.style.tint ?? (Self.takesColor(name) ? e.style.foreground : nil))) {
+             placeholder(name, c, rect, radii)
+         }
+         if loom_image_duration(id) > 0 { again(1.0 / 60) }
+@@ -486,12 +499,38 @@
      }
  
      private func ring(_ e: Element, _ c: Canvas, _ rect: CGRect) {
@@ -166,7 +184,7 @@
      }
  
      private func waveform(_ e: Element, _ c: Canvas, _ rect: CGRect) {
-@@ -499,7 +536,7 @@
+@@ -499,7 +538,7 @@
          guard !peaks.isEmpty else { return }
          let count = max(1, min(peaks.count, Int(rect.width / 4)))
          let played = Double(Self.fraction(e)) * Double(count)
@@ -210,6 +228,15 @@
      private let mock: Mock
      private let environment: Environment
      private let type: Typesetter
+@@ -18,7 +19,7 @@
+     private var background: Ink
+     private var updates: [String: Value]
+     private var known: [ObjectIdentifier: Element] = [:]
+-    private var size: CGSize
++    private(set) var size: CGSize
+     private var pointer: CGPoint?
+     private var hoverTarget: Element?
+     var files: [String] = []
 @@ -26,6 +27,7 @@
      private var pressStart = CGPoint.zero
      private(set) var pressedAt = CGPoint.zero
@@ -368,17 +395,35 @@
      private func slide(_ e: Element, _ p: CGPoint) {
          guard !e.style.disabled else { return }
          guard let local = window(e).inverse?.apply(p) else { return }
-@@ -757,6 +809,10 @@
-     }
+@@ -758,6 +810,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
-+
+ 
 +    func portrait(_ title: String, _ canvas: Canvas, _ rect: CGRect) { painter.portrait(title, canvas, rect) }
 +
 +    func symbol(_ name: String, _ canvas: Canvas, _ rect: CGRect) { painter.symbol(name, canvas, rect, side: Double(rect.width) * 0.45) }
- 
++
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
+     }
+@@ -930,6 +986,8 @@
+ 
+     var editing: Bool { painter.field?.element != nil || nested.values.contains(where: \.editing) }
+ 
++    var composing: Bool { painter.field?.edit.marked != nil || nested.values.contains(where: \.composing) }
++
+     func show(_ values: [String: Value]) {
+         updates.merge(values) { $1 }
+         loom_host_redraw()
+@@ -973,7 +1031,7 @@
+         switch name {
+         case "enter":
+             if e.kind == .codeField || !e.style.secretField.isEmpty { return submit(e, edit.text) }
+-            if let action = e.style.onTap {
++            if let action = e.style.onTap, !extending || !Field.multiline(e) {
+                 if !isBusy(e) { runtime.perform(action: action, on: e, arguments: [.string(edit.text)], directInput: true) }
+                 return
+             }
 --- a/Sources/ClientApp/Desktop/Theme.swift
 +++ b/Sources/ClientApp/Desktop/Theme.swift
 @@ -138,6 +138,8 @@
@@ -410,7 +455,24 @@
  }
 --- a/Sources/ClientApp/Desktop/Window.swift
 +++ b/Sources/ClientApp/Desktop/Window.swift
-@@ -88,6 +88,8 @@
+@@ -6,6 +6,7 @@
+     static var steps: [Options.Step] = []
+     static var ahead = 0.0
+     static var back: (() -> Bool)?
++    static var taken: ((String) -> Bool)?
+     static var draw: ((Double) -> Void)?
+     static var pause: ((Double) -> Void)?
+ 
+@@ -55,7 +56,7 @@
+ func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
+     if kind == 0, Int(code) < Screen.keys.count {
+         let name = Screen.keys[Int(code)]
+-        if name == "escape", Desktop.screen?.editing != true, Desktop.back?() == true { return }
++        if Desktop.screen?.composing != true, (name == "escape" ? Desktop.back?() : Desktop.taken?(name)) == true { return }
+         Desktop.screen?.key(name, modifiers: modifiers)
+     }
+ }
+@@ -88,6 +89,8 @@
      }
      switch step {
      case let .click(x, y): press(x, y, false)
@@ -594,7 +656,8 @@
          self.flags = raw.flags
 --- a/Sources/MTProtoRustEngine/RustEngineRuntime.swift
 +++ b/Sources/MTProtoRustEngine/RustEngineRuntime.swift
-@@ -1,7 +1,4 @@
+@@ -1,7 +1,5 @@
++import ClientNative
  import Foundation
 -#if canImport(AppKit) && !targetEnvironment(macCatalyst)
 -import AppKit
@@ -602,24 +665,27 @@
  import SwiftSignalKit
  import NetworkPrimitives
  import TelegramCore
-@@ -153,7 +150,6 @@
+@@ -153,9 +151,6 @@
      private var isNetworkAvailableValue: Bool = true
      private let networkQueue = DispatchQueue(label: "org.telegram.MTProtoRust.network")
      private var networkWatcher: RustNetworkWatcher?
 -    private var streamHost: AnyObject?
-     private var carrierStreams: RustCarrierStreams?
-     private var carrierStreamIds = Set<UInt64>()
+-    private var carrierStreams: RustCarrierStreams?
+-    private var carrierStreamIds = Set<UInt64>()
      private var networkKey: Data?
-@@ -195,26 +191,9 @@
+     private var unresolvedRoutersSince: [String: Double] = [:]
+     private static let routerResolveWait: Double = 2.0
+@@ -195,26 +190,9 @@
          }
          networkWatcher.start()
          if let engine = self.engine {
 -            if #available(macOS 10.14, iOS 12.0, *) {
 -                self.streamHost = RustStreamHost(engine: engine)
 -            }
-             self.carrierStreams = RustCarrierStreams(engine: engine)
+-            self.carrierStreams = RustCarrierStreams(engine: engine)
 -            var callbacks = rustStreamHostCallbacks()
 -            mt_engine_set_stream_host(engine, &callbacks)
++            pc_carriers_attach(engine)
          }
          self.networkAvailability = MTNetworkAvailability(delegate: self)
 -        #if canImport(AppKit) && !targetEnvironment(macCatalyst)
@@ -637,42 +703,66 @@
      }
  
      var isNetworkAvailable: Bool {
-@@ -273,8 +252,6 @@
-             self.carrierStreamIds.insert(stream)
-             self.lock.unlock()
-             carrierStreams.open(stream: stream)
+@@ -256,57 +234,7 @@
+ 
+     /// WEB proxies go over the WEB proxy carrier, which this engine drives itself.
+     var carriesWebProxy: Bool {
+-        return self.carrierStreams != nil
+-    }
+-
+-    private func isCarrierStream(_ stream: UInt64) -> Bool {
+-        self.lock.lock()
+-        defer {
+-            self.lock.unlock()
+-        }
+-        return self.carrierStreamIds.contains(stream)
+-    }
+-
+-    func openStream(_ stream: UInt64, host: String, port: UInt16, serverName: String?, alpn: [String], carrier: Bool) {
+-        if carrier, let carrierStreams = self.carrierStreams {
+-            self.lock.lock()
+-            self.carrierStreamIds.insert(stream)
+-            self.lock.unlock()
+-            carrierStreams.open(stream: stream)
 -        } else if !carrier, #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
 -            streamHost.open(stream: stream, host: host, port: port, serverName: serverName, alpn: alpn)
-         } else if let engine = self.engine {
-             "unavailable".withCString { pointer in
-                 mt_stream_closed(engine, stream, MTString(data: pointer, length: strlen(pointer)))
-@@ -285,8 +262,6 @@
-     func writeStream(_ stream: UInt64, data: Data) {
-         if self.isCarrierStream(stream) {
-             self.carrierStreams?.write(stream: stream, data: data)
+-        } else if let engine = self.engine {
+-            "unavailable".withCString { pointer in
+-                mt_stream_closed(engine, stream, MTString(data: pointer, length: strlen(pointer)))
+-            }
+-        }
+-    }
+-
+-    func writeStream(_ stream: UInt64, data: Data) {
+-        if self.isCarrierStream(stream) {
+-            self.carrierStreams?.write(stream: stream, data: data)
 -        } else if #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
 -            streamHost.write(stream: stream, data: data)
-         }
-     }
- 
-@@ -296,16 +271,12 @@
-         self.lock.unlock()
-         if carrier {
-             self.carrierStreams?.close(stream: stream)
+-        }
+-    }
+-
+-    func closeStream(_ stream: UInt64) {
+-        self.lock.lock()
+-        let carrier = self.carrierStreamIds.remove(stream) != nil
+-        self.lock.unlock()
+-        if carrier {
+-            self.carrierStreams?.close(stream: stream)
 -        } else if #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
 -            streamHost.close(stream: stream)
-         }
-     }
- 
-     func resumeStream(_ stream: UInt64) {
-         if self.isCarrierStream(stream) {
-             self.carrierStreams?.resume(stream: stream)
+-        }
+-    }
+-
+-    func resumeStream(_ stream: UInt64) {
+-        if self.isCarrierStream(stream) {
+-            self.carrierStreams?.resume(stream: stream)
 -        } else if #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
 -            streamHost.resume(stream: stream)
-         }
+-        }
++        return self.engine != nil
      }
  
-@@ -344,27 +315,7 @@
+     fileprivate func dispatch(handle: MTSessionHandle, event: RustEngineEvent) {
+@@ -344,27 +272,7 @@
      }
  
      private func networkIdentityComplete() -> Bool {
@@ -700,7 +790,7 @@
      }
  
      func networkAvailabilityChanged(_ networkAvailability: MTNetworkAvailability!, networkIsAvailable: Bool) {
-@@ -408,12 +359,4 @@
+@@ -408,12 +316,4 @@
      assert(RustEngineAuthKeyCreatedFlags.permanent == UInt32(MTAuthKeyCreatedPermanent))
      assert(RustEngineVerificationKind.apns.rawValue == Int32(MTVerificationKindApns))
      assert(RustEngineVerificationKind.recaptcha.rawValue == Int32(MTVerificationKindRecaptcha))

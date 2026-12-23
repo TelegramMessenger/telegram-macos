@@ -4,6 +4,7 @@ import InputDataUI
 import PlatformServices
 import LoomCore
 import LoomUI
+import PeerInfoLayout
 
 final class PeerInfoPageMediaPaneControl: LoomHostProvider {
     private let paneScreen: LoomScreenController
@@ -93,17 +94,10 @@ final class PeerInfoPageMediaPaneControl: LoomHostProvider {
         table?.pageExternalScroll = { [weak self, weak table] event in
             guard let self, let page = self.page, let block = self.block else { return false }
             let inner = table.map { $0.pageOffset.y + $0.pageInsets.top } ?? 0
-            if self.isPinned || inner > 0 {
-                if event.scrollingDeltaY > 0, inner <= 0, !block.unableToHide {
-                    self.scrollingInner = false
-                    self.pin()
-                    page.peerInfoScrollWheel(event)
-                    return true
-                }
-                self.scrollingInner = true
-                return false
-            }
-            self.scrollingInner = false
+            let scroll = PeerMediaPaneScroll(isPinned: self.isPinned, innerOffset: inner, delta: event.scrollingDeltaY, holdsPane: block.unableToHide)
+            self.scrollingInner = scroll.target == .inner
+            guard scroll.target == .outer else { return false }
+            if scroll.pinsOuter { self.pin() }
             page.peerInfoScrollWheel(event)
             return true
         }

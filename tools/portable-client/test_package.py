@@ -178,6 +178,14 @@ class PictureTests(unittest.TestCase):
         width, height, pixels = package.picture(png(2, 5, 2, b"".join(rows)))
         self.assertEqual((width, height, sorted(pixels.elements())), (2, 5, sorted(line[start:start + 3] for line in plain for start in (0, 3))))
 
+    def test_invisible_rgb_does_not_make_a_blank_screenshot_colourful(self):
+        for alpha, colours in ((0, 1), (128, 64), (255, 64)):
+            with self.subTest(alpha=alpha):
+                rows = b"".join(b"\0" + b"".join(bytes((x, y, 0, alpha)) for x in range(8)) for y in range(8))
+                _, _, pixels = package.picture(png(8, 8, 6, rows))
+                self.assertEqual(len(pixels), colours)
+                self.assertEqual(sum(pixels.values()), 64)
+
     def test_other_files_are_refused(self):
         for data in (b"JFIF", png(1, 1, 0, b"\0\0")):
             with self.assertRaises(ValueError):

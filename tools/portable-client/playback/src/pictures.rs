@@ -18,6 +18,15 @@ pub fn fit(width: u32, height: u32, edge: u32) -> (u32, u32) {
     (scaled(width), scaled(height))
 }
 
+pub fn premultiply(pixels: &mut [u8]) {
+    for pixel in pixels.chunks_exact_mut(4) {
+        let alpha = u16::from(pixel[3]);
+        for channel in &mut pixel[..3] {
+            *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+        }
+    }
+}
+
 pub struct Sticker {
     composition: Arc<Composition>,
     pub size: (u32, u32),
@@ -92,12 +101,7 @@ impl Gif {
             let Ok(frame) = frame else { break };
             let (delay, unit) = frame.delay().numer_denom_ms();
             let mut pixels = scale(frame.buffer(), (width, height), size);
-            for pixel in pixels.chunks_exact_mut(4) {
-                let alpha = u16::from(pixel[3]);
-                for channel in &mut pixel[..3] {
-                    *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
-                }
-            }
+            premultiply(&mut pixels);
             stored += pixels.len();
             if frames.len() >= MAX_FRAMES || stored > MAX_STORED {
                 break;

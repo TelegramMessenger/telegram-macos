@@ -245,7 +245,7 @@ component GiftOrbitPlane(plane) {
         .layoutDirection(.leftToRight).accessibility(role: "none").id("peerHeader:giftOrbit:" + plane)
 }
 
-component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays, busy = "", pending = -1, colored = false, giftOrbit = false, dropping = false, photoHovered = false, release = nil, morph = nil, corners = nil, presentation = nil, balanceLifted = false) {
+component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays, busy = "", pending = -1, colored = false, giftOrbit = false, dropping = false, photoHovered = false, release = nil, morph = nil, corners = nil, presentation = nil, balanceLifted = false, avatarLight = nil) {
     ProfileIdentityAlignment {
         slot align(options) {
             let d = headerPresentedActions(row, presentation ?? options)
@@ -269,7 +269,7 @@ component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays, bu
                         if shown.expandedPhoto != nil && shown.expanded == true {
                             HeaderExpandedPhoto(d: shown, morph: morph, corners: corners)
                         }
-                        HeaderAvatar(d: avatar, release: release, morph: morph)
+                        HeaderAvatar(d: avatar, release: release, morph: morph, light: avatarLight)
                     }
                     if giftOrbit {
                         GiftOrbitPlane(plane: "back").frame(height: row.height).fillWidth()
@@ -682,7 +682,7 @@ component HeaderExpandedPhoto(d, morph, corners = nil) {
     }.margin(leading: d.x, top: d.y).transition("none").accessibility(role: "none").id("peerHeader:expandedPhoto:group")
 }
 
-component HeaderAvatar(d, release = nil, morph = nil) {
+component HeaderAvatar(d, release = nil, morph = nil, light = nil) {
     let photo = d.frame
     let video = d.videoFrame
     let topic = d.topicFrame
@@ -690,22 +690,28 @@ component HeaderAvatar(d, release = nil, morph = nil) {
     let move = d.move == true ? 0.2 : 0
     ZStack(alignment: .topLeading) {
         ProfileAvatarFrame(width: d.w, height: d.h, move: move, interactive: d.expanded != true && d.editing != true) {
-            if headerAvatarPictureShown(d, morph) {
-                Avatar(image: headerAvatarImage(d), size: photo[2], shape: .image)
-                    .margin(leading: photo[0], top: photo[1]).animation(duration: move, curve: "easeOut").transition("none")
-                    .accessibility(role: "none").id("peerHeader:avatar:picture")
-            }
-            if d.video != nil && d.expanded != true && morph.closing != true {
-                ProfileAvatarVideo(source: "peerHeader:avatarVideo:" + d.video, side: video[2], radius: headerAvatarVideoRadius(d))
-                    .margin(leading: video[0], top: video[1]).animation(duration: move, curve: "easeOut")
-                    .accessibility(role: "none").id("peerHeader:avatar:video")
-            }
-            if d.topicIcon != nil {
-                Media(d.topicIcon).frame(width: topic[2], height: topic[3]).margin(leading: topic[0], top: topic[1])
-                    .animation(duration: move, curve: "easeOut")
-                    .pressScale(d.editing == true ? 1 : 1.03).pressOpacity(1).onTap { if d.editing != true { emit("headerAvatarTopic") } }
-                    .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button").id("peerHeader:avatar:topic")
-            }
+            ZStack(alignment: .topLeading) {
+                if headerAvatarPictureShown(d, morph) {
+                    Avatar(image: headerAvatarImage(d), size: photo[2], shape: .image)
+                        .margin(leading: photo[0], top: photo[1]).animation(duration: move, curve: "easeOut").transition("none")
+                        .accessibility(role: "none").id("peerHeader:avatar:picture")
+                }
+                if d.video != nil && d.expanded != true && morph.closing != true {
+                    ProfileAvatarVideo(source: "peerHeader:avatarVideo:" + d.video, side: video[2], radius: headerAvatarVideoRadius(d))
+                        .margin(leading: video[0], top: video[1]).animation(duration: move, curve: "easeOut")
+                        .accessibility(role: "none").id("peerHeader:avatar:video")
+                }
+                if d.topicIcon != nil {
+                    Media(d.topicIcon).frame(width: topic[2], height: topic[3]).margin(leading: topic[0], top: topic[1])
+                        .animation(duration: move, curve: "easeOut")
+                        .pressScale(d.editing == true ? 1 : 1.03).pressOpacity(1).onTap { if d.editing != true { emit("headerAvatarTopic") } }
+                        .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button").id("peerHeader:avatar:topic")
+                }
+                if light != nil && light.rim != nil {
+                    Media("peerHeader:giftOrbit:rim").frame(width: light.rim[2], height: light.rim[3]).offset(x: light.rim[0], y: light.rim[1])
+                        .hitThrough().zIndex(1).transition("none").accessibility(role: "none").id("peerHeader:avatar:rim")
+                }
+            }.frame(width: d.w, height: d.h).scale(light.scale ?? 1).transition("none").id("peerHeader:avatar:beat")
         }
             .onTap { if tap != "" { emit("headerAvatarTap", tap) } }
             .onMenu { if d.stories == true && d.editing != true { emit("headerAvatarMenu") } }
@@ -738,7 +744,7 @@ component ProfileViewportBackdrop(d, fade = nil) {
             ProfileBackdrop(colors: d.colors, width: d.w, height: height)
                 .id("peerHeader:profileGradient")
         }
-        if d.pattern && (d.hasPatternLayer ?? true) {
+        if d.pattern {
             Media("peerHeader:profilePattern").frame(width: d.w, height: d.h)
                 .opacity(fade == nil || fade.shown ? 1 : 0)
                 .keyframes(opacity: fade != nil && fade.at != nil ? (fade.shown ? [0, 1] : [1, 0]) : [], duration: 0.2, curve: "easeOut", since: fade != nil ? fade.at : nil)

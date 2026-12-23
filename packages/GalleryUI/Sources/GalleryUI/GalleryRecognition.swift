@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import GalleryRecognitionModel
 import InputDataUI
 import LoomCore
 import OnDeviceSpeech
@@ -34,7 +35,7 @@ public final class GalleryRecognition {
     private let images = LoomPickedImages(limit: 1)
     private let screen: LoomEmbeddedScreen
 
-    public var view: NSView { screen.view }
+    public var view: LoomView { screen.view }
 
     public init?(_ item: MGalleryItem) {
         guard #available(macOS 10.15, *), let item = item as? MGalleryPhotoItem else {
@@ -155,7 +156,7 @@ public final class GalleryRecognition {
     }
     
     @available(macOS 14.0, *)
-    private func liftSubject(at windowPoint: NSPoint?, completion: @escaping (TextRecognizing.Subject) -> Void) {
+    private func liftSubject(at windowPoint: CGPoint?, completion: @escaping (TextRecognizing.Subject) -> Void) {
         let point = windowPoint.flatMap { normalizedPoint(fromWindow: $0) }
         let signal = item.image.get()
         |> take(1)
@@ -180,28 +181,19 @@ public final class GalleryRecognition {
         }))
     }
     
-    public func copySubject(at windowPoint: NSPoint?) {
+    public func copySubject(at windowPoint: CGPoint?) {
         guard #available(macOS 14.0, *) else {
             return
         }
         liftSubject(at: windowPoint, completion: { [weak self] subject in
-            let representation = NSBitmapImageRep(cgImage: subject.image)
-            guard let png = representation.representation(using: .png, properties: [:]) else {
-                return
-            }
-            let pasteboard = Platform.current.pasteboard
-            pasteboard.clearContents()
-            pasteboard.setData(png, forType: .png)
-            if let tiff = representation.tiffRepresentation {
-                pasteboard.setData(tiff, forType: .tiff)
-            }
+            guard Platform.current.pasteboard.copyImage(PlatformImage(subject.image)) else { return }
             if let window = self?.view.window as? Window {
                 LoomAppUI.toast(L.context.alertCopied, for: window)
             }
         })
     }
     
-    public func sendSubjectAsSticker(at windowPoint: NSPoint?, send: @escaping (String) -> Void) {
+    public func sendSubjectAsSticker(at windowPoint: CGPoint?, send: @escaping (String) -> Void) {
         guard #available(macOS 14.0, *) else {
             return
         }
@@ -251,16 +243,11 @@ public final class GalleryRecognition {
 
         if case let .finish(image, text, _) = result {
             let toLang = Translate.normalizeLanguageCode(appAppearance.languageCode)
-            var length = 0
-            var currentText = ""
-            let entities = text.map { detected -> MessageTextEntity in
-                let range = length ..< length + detected.text.length
-                length = range.upperBound
-                currentText += detected.text
-                return .init(range: range, type: .BlockQuote(isCollapsed: false))
-            }
+            let blocks = text.map(\.text)
+            let request = RecognitionOverlay.request(blocks)
+            let entities = request.ranges.map { MessageTextEntity(range: $0, type: .BlockQuote(isCollapsed: false)) }
             let signal: Signal<(result: String, entities: [MessageTextEntity])?, TranslationError>
-            signal = item.context.engine.messages.translate(text: currentText, toLang: toLang, entities: entities) |> mapToSignal { value in
+            signal = item.context.engine.messages.translate(text: request.text, toLang: toLang, entities: entities) |> mapToSignal { value in
                 .single(value.map { result in
                     (result.0, result.1.filter { entity in
                         if case .BlockQuote = entity.type { return true }
@@ -270,28 +257,14 @@ public final class GalleryRecognition {
             } |> deliverOnMainQueue
 
             translateDisposable.set(signal.startStrict(next: { [weak self] translated in
-                var toRemove: [Int] = []
-                var filtered = text
-                let texts: [TextRecognizing.TranslateResult.Value] = translated.map { translated in
-                    translated.entities.enumerated().compactMap { index, entity in
-                        let range = NSMakeRange(entity.range.lowerBound, entity.range.upperBound - entity.range.lowerBound)
-                        let value = translated.result.nsstring.substring(with: range)
-                        let detected = text[index]
-                        if detected.text != value, !detected.text.trimmingCharacters(in: .decimalDigits).isEmpty {
-                            return .init(text: value, detected: detected)
-                        }
-                        toRemove.append(index)
-                        return nil
-                    }
-                } ?? []
-                for index in toRemove.reversed() {
-                    filtered.remove(at: index)
-                }
-                if let translated, !translated.result.isEmpty, !translated.entities.isEmpty {
-                    self?.applyResult(result, translate: .success(translated: texts, original: .finish(image: image, text: filtered, barcodes: [])))
-                } else {
+                guard let translated,
+                      let items = RecognitionOverlay.translations(of: blocks, result: translated.result, ranges: translated.entities.map(\.range)) else {
                     self?.applyResult(result)
+                    return
                 }
+                let texts = items.map { TextRecognizing.TranslateResult.Value(text: $0.text, detected: text[$0.index]) }
+                let filtered = items.map { text[$0.index] } + text.dropFirst(translated.entities.count)
+                self?.applyResult(result, translate: .success(translated: texts, original: .finish(image: image, text: filtered, barcodes: [])))
             }, error: { [weak self] _ in
                 self?.applyResult(result)
             }))
@@ -316,17 +289,11 @@ public final class GalleryRecognition {
         }
     }
     
-    private func normalizedPoint(fromWindow windowPoint: NSPoint) -> CGPoint? {
-        let point = view.convert(windowPoint, from: nil)
-        let size = view.bounds.size
-        guard size.width > 0, size.height > 0, NSPointInRect(point, view.bounds) else {
-            return nil
-        }
-        let y = view.isFlipped ? size.height - point.y : point.y
-        return CGPoint(x: point.x / size.width, y: y / size.height)
+    private func normalizedPoint(fromWindow windowPoint: CGPoint) -> CGPoint? {
+        RecognitionOverlay.normalizedPoint(view.convert(windowPoint, from: nil), in: view.bounds, flipped: view.isFlipped)
     }
 
-    public func hitsControl(at windowPoint: NSPoint) -> Bool {
+    public func hitsControl(at windowPoint: CGPoint) -> Bool {
         return screen.view.interactiveElement(at: screen.view.convert(windowPoint, from: nil)) != nil
     }
 

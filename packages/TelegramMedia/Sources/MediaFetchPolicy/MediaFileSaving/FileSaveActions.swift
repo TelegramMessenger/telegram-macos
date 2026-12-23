@@ -7,16 +7,17 @@ import LoomAppKit
 import TelegramTheme
 import TelegramUtils
 import TelegramContext
+import PlatformServices
 
 public func saveAs(_ file: TelegramMediaFile, account: Account) {
     let name = account.postbox.mediaBox.resourceData(file.resource) |> take(1) |> mapToSignal { data -> Signal<(String, String), NoError> in
         guard data.complete else {
             return .complete()
         }
-        if let ext = file.fileName?.nsstring.pathExtension {
+        if let ext = file.fileName?.portablePathExtension {
             return .single((data.storagePath, ext))
         }
-        let ext = data.storagePath.nsstring.pathExtension
+        let ext = data.storagePath.portablePathExtension
         return resourceType(mimeType: file.mimeType) |> map { type in
             return (data.storagePath, type == "*" || type == nil ? (ext.isEmpty ? "file" : ext) : type!)
         }
@@ -34,7 +35,7 @@ public func saveAs(_ file: TelegramMediaFile, account: Account) {
 
 public func saveAs(_ file: TelegramMediaFile, context: any AccountContextProtocol, message: Message) {
     let extSignal: Signal<String, NoError>
-    if let ext = file.fileName?.nsstring.pathExtension, !ext.isEmpty {
+    if let ext = file.fileName?.portablePathExtension, !ext.isEmpty {
         extSignal = .single(ext)
     } else {
         extSignal = resourceType(mimeType: file.mimeType) |> map { type in

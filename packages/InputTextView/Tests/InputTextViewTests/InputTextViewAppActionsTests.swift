@@ -1,4 +1,3 @@
-import Cocoa
 import XCTest
 import AppAnalytics
 import InputView

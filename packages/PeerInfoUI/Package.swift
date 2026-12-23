@@ -58,6 +58,7 @@ let package = Package(
             dependencies: [
                 "PeerInfoUI",
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
+                .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "HostedRows", package: "HostedRows"),
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
                 .product(name: "InputDataUI", package: "InputDataUI"),

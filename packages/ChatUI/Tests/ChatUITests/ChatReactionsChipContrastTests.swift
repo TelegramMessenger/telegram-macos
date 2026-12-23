@@ -1,6 +1,6 @@
 import Colors
 import XCTest
-import AppKit
+import Foundation
 import ColorPalette
 import Strings
 import TelegramTheme
@@ -78,7 +78,7 @@ final class ChatReactionsChipContrastTests: XCTestCase {
                     let chip = ChatReactionsLayout.Theme.Current(theme: theme, renderType: render, isIncoming: incoming, isOutOfBounds: outside, hasWallpaper: wallpaper, isStars: stars)
                     XCTAssertEqual([chip.bgColor, chip.textColor, chip.selectedColor, chip.textSelectedColor],
                                    [background, text, selection, selectedText])
-                    XCTAssertEqual(chip.reactionSize, NSSize(width: 16, height: 16))
+                    XCTAssertEqual(chip.reactionSize, CGSize(width: 16, height: 16))
                     XCTAssertEqual(chip.overlay, render == .bubble && outside && wallpaper)
                 }
             }

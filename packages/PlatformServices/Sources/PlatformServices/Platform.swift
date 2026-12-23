@@ -12,6 +12,7 @@ public protocol PlatformServicing: AnyObject {
     var notifications: PlatformNotifications { get }
     var mapSnapshots: PlatformMapSnapshots { get }
     var filePanels: PlatformFilePanels { get }
+    var filePreviews: PlatformFilePreviews? { get }
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
     var capturePermissions: PlatformCapturePermissions { get }
@@ -32,9 +33,13 @@ public protocol PlatformServicing: AnyObject {
     var geocoder: PlatformGeocoder { get }
     var biometricsAvailable: Bool { get }
     var passkeys: PlatformPasskeys { get }
+    var store: PlatformStore? { get }
     var network: PlatformNetwork { get }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage?
     var languageRecognition: PlatformLanguageRecognition { get }
+    var secrets: PlatformSecrets { get }
+    var verifiedSecrets: PlatformVerifiedSecrets { get }
+    var processUsage: PlatformProcessUsage { get }
 }
 
 public extension PlatformServicing {
@@ -43,8 +48,11 @@ public extension PlatformServicing {
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var biometricsAvailable: Bool { false }
+    var filePreviews: PlatformFilePreviews? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
+    var store: PlatformStore? { nil }
     var network: PlatformNetwork { UnknownNetwork() }
+    var processUsage: PlatformProcessUsage { UnknownProcessUsage() }
     var captureProtection: PlatformCaptureProtection { UnavailableCaptureProtection() }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
     func distanceString(meters: Double) -> String {

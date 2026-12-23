@@ -105,6 +105,11 @@ public struct ReactionBurstPattern {
              opacity: [Keyframe(50, [100], fadeEasing), Keyframe(60, [0])]),
     ]
 
+    static let tracks: [[Sample]] = (0 ..< copyCount).map { copy in
+        let steps = Int(ceil(duration * 120))
+        return (0 ... steps).map { sample(copy: copy, frame: frameCount * CGFloat($0) / CGFloat(steps)) }
+    }
+
     public static func sample(copy index: Int, frame: CGFloat) -> Sample {
         let copy = self.copies[index]
         let local = value(of: copy.position, at: frame, spatial: true)

@@ -1,11 +1,13 @@
 import Foundation
 import SwiftSignalKit
+import PlatformServices
 
 private struct MimeTables {
     let byExtension: [String: String]
     let byMimeType: [String: String]
 }
 
+private let unknownMimeType = "application/octet-stream"
 private let _mimeTypesFileURL = Atomic<URL?>(value: nil)
 private let _mimeTables = Atomic<MimeTables?>(value: nil)
 
@@ -60,10 +62,9 @@ public func resourceType(mimeType: String) -> Signal<String?, NoError> {
 }
 
 public func MIMEType(_ path: String, isExt: Bool = false) -> String {
-    let fileExtension = isExt ? path.lowercased() : path.nsstring.pathExtension.lowercased()
-    let fallback = "application/octet-stream"
+    let fileExtension = isExt ? path.lowercased() : path.portablePathExtension.lowercased()
     guard !fileExtension.isEmpty else {
-        return !isExt && path.isDirectory ? "application/zip" : fallback
+        return !isExt && path.isDirectory ? "application/zip" : unknownMimeType
     }
     if let type = mimeTables().byExtension[fileExtension] {
         return type
@@ -71,13 +72,13 @@ public func MIMEType(_ path: String, isExt: Bool = false) -> String {
     let identifier = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, fileExtension as CFString, nil)
     guard let uti = identifier?.takeRetainedValue(),
           let mimeType = UTTypeCopyPreferredTagWithClass(uti, kUTTagClassMIMEType)?.takeRetainedValue() else {
-        return fallback
+        return unknownMimeType
     }
     return mimeType as String
 }
 
 public func fileExt(_ mimeType: String) -> String? {
-    return mimeTables().byMimeType[mimeType]
+    return mimeType == unknownMimeType ? nil : mimeTables().byMimeType[mimeType]
 }
 
 public let voiceMime = "audio/ogg"

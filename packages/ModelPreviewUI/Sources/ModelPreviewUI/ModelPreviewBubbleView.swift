@@ -1,30 +1,29 @@
-import PlatformServices; import SceneKit
-import InputDataUI
+import Foundation
 import FoundationUtils
+import InputDataUI
+import LoomAppKit
+import LoomCore
 import LoomUI
 import ModelPreviewCore
+import PlatformServices
 
 final class ModelPreviewLivePool {
     static let shared = ModelPreviewLivePool()
 
     private var view: ModelPreviewSceneView?
-    private weak var owner: ModelPreviewBubbleView?
+    private let owner = ModelPreviewLiveOwner<ModelPreviewBubbleView>()
 
     func acquire(for owner: ModelPreviewBubbleView) -> ModelPreviewSceneView {
-        if let current = self.owner, current !== owner {
-            current.detachLiveView(keepSnapshot: true)
-        }
+        self.owner.transfer(to: owner) { $0.detachLiveView(keepSnapshot: true) }
         let view = self.view ?? ModelPreviewSceneView(frame: .zero)
         self.view = view
-        self.owner = owner
         return view
     }
 
     func release(_ view: ModelPreviewSceneView, from owner: ModelPreviewBubbleView) {
-        guard self.owner === owner, self.view === view else {
+        guard self.view === view, self.owner.release(owner) else {
             return
         }
-        self.owner = nil
         view.onClick = nil
         view.onInteraction = nil
         view.removeFromSuperview()
@@ -40,15 +39,16 @@ public final class ModelPreviewBubbleView {
 
     private var screen: LoomEmbeddedScreen!
     public var view: LoomView { screen.view }
-    private var snapshot: CGImage?
+    private var snapshot: LoomPixelImage?
     private var snapshotRevision = 0
     private var source: ModelPreviewSource?
     private var model: ModelPreviewModel?
     private var orbit: ModelPreviewOrbit?, attachedOrbit: ModelPreviewOrbit?
-    private var failed = false, isDark = false, mouseIsInside = false
+    private var failed = false, isDark = false
+    private var hover = ModelPreviewHover()
     private var isLoading: Bool { source != nil && model == nil && !failed }
     private var task: ModelPreviewTask?
-    private var renderedSize: NSSize = .zero
+    private var renderedSize: CGSize = .zero
     private var liveView: ModelPreviewSceneView?
 
     public init() {
@@ -65,15 +65,15 @@ public final class ModelPreviewBubbleView {
                                     automaticallyUpdatesAppearance: false, prefetchImages: false)
         view.autoresizingMask = []
         screen.onEvent = { [weak self] name, arguments in
-            guard name == "hover", let hovering = arguments.first?.isTruthy else { return }
-            if hovering { self?.mouseEntered() } else { self?.mouseExited() }
+            guard let self, name == "hover", let hovering = arguments.first?.isTruthy else { return }
+            self.updateHover(hovering ? .entered : .exited(interacting: self.liveView?.isInteracting == true))
         }
         view.onFrameSizeChange = { [weak self] _, _ in self?.layout() }
         view.onWindowChange = { [weak self] change in
             if case .attachment = change { self?.windowChanged() }
         }
-        view.onHostPrimaryPointer = { [weak self] event, _ in self?.pointer(event) ?? false }
-        view.onHostMagnify = { [weak self] event in self?.magnify(event) ?? false }
+        view.onHostPrimaryPointer = { [weak self] event, _ in self?.handle(event) ?? false }
+        view.onHostMagnify = { [weak self] event in self?.handle(event) ?? false }
         view.onHostScrollWheel = { [weak view] event in
             view?.nextResponder?.scrollWheel(with: event)
             return true
@@ -116,7 +116,7 @@ public final class ModelPreviewBubbleView {
         setSnapshot(nil)
     }
 
-    private func setSnapshot(_ image: CGImage?) {
+    private func setSnapshot(_ image: LoomPixelImage?) {
         snapshot = image
         snapshotRevision += 1
         view.publish("snapshot", .string(image == nil ? "" : Self.snapshotPrefix + "\(snapshotRevision)"))
@@ -129,7 +129,7 @@ public final class ModelPreviewBubbleView {
 
     private func requestSnapshot() {
         let frame = view.frame
-        guard let source = source, frame.width >= 1, frame.height >= 1, let window = view.window else {
+        guard let source = source, frame.width >= 1, frame.height >= 1, let window = view.hostWindow else {
             return
         }
         let size = frame.size
@@ -147,7 +147,7 @@ public final class ModelPreviewBubbleView {
                     self.setSnapshot(image?._cgImage)
                     self.orbit = nil
                 }
-                if self.mouseIsInside {
+                if self.hover.isInside {
                     self.attachLiveView()
                 }
             }
@@ -162,11 +162,10 @@ public final class ModelPreviewBubbleView {
     }
 
     private func windowChanged() {
-        if view.window == nil {
+        if view.hostWindow == nil {
             task?.cancel()
             task = nil
-            detachLiveView(keepSnapshot: true)
-            mouseIsInside = false
+            updateHover(.windowDetached)
             if isLoading {
                 renderedSize = .zero
             }
@@ -175,23 +174,20 @@ public final class ModelPreviewBubbleView {
         }
     }
 
-    private func mouseEntered() {
-        mouseIsInside = true
-        if isLoading, task == nil {
-            requestSnapshot()
-        }
-        attachLiveView()
-    }
-
-    private func mouseExited() {
-        mouseIsInside = false
-        if liveView?.isInteracting != true {
+    private func updateHover(_ event: ModelPreviewHover.Event) {
+        switch hover.update(event) {
+        case .attach:
+            if isLoading, task == nil { requestSnapshot() }
+            attachLiveView()
+        case .detach:
             detachLiveView(keepSnapshot: true)
+        case .keep:
+            break
         }
     }
 
     private func attachLiveView() {
-        guard liveView == nil, let model = model, !failed, view.window != nil else {
+        guard liveView == nil, let model = model, !failed, view.hostWindow != nil else {
             return
         }
         let live = ModelPreviewLivePool.shared.acquire(for: self)
@@ -199,12 +195,7 @@ public final class ModelPreviewBubbleView {
             self?.openHandler?()
         }
         live.onInteraction = { [weak self] interacting in
-            guard let self = self, !interacting else {
-                return
-            }
-            if !self.mouseIsInside {
-                self.detachLiveView(keepSnapshot: true)
-            }
+            if !interacting { self?.updateHover(.interactionEnded) }
         }
         live.layer?.opacity = 0
         liveView = live
@@ -235,33 +226,29 @@ public final class ModelPreviewBubbleView {
         ModelPreviewLivePool.shared.release(live, from: self)
     }
 
-    private func pointer(_ event: NSEvent) -> Bool {
-        switch event.type {
-        case .leftMouseDown:
-            guard !event.modifierFlags.contains(.control) else { return false }
-            attachLiveView()
-            if !failed, let liveView = liveView, liveView.orbit != nil {
-                liveView.mouseDown(with: event)
-            }
-            return true
-        case .leftMouseUp:
-            guard event.clickCount <= 1, !event.modifierFlags.contains(.control) else { return false }
-            if source == nil {
-                fetchHandler?()
-            } else if failed {
-                fallbackHandler?()
-            }
-            return true
+    private func handle(_ event: PlatformInputEvent) -> Bool {
+        let input: ModelPreviewBubbleInput
+        switch event.kind {
+        case .mouseDown:
+            input = .press(control: event.modifiers.contains(.control))
+        case .mouseUp:
+            input = .release(control: event.modifiers.contains(.control), clickCount: event.clickCount)
+        case .magnify:
+            input = .magnify
         default:
             return false
         }
-    }
-
-    private func magnify(_ event: NSEvent) -> Bool {
-        guard event.type == .magnify else { return false }
-        attachLiveView()
-        guard let liveView = liveView, liveView.orbit != nil else { return false }
-        liveView.magnify(with: event)
+        let action = input.action(hasSource: source != nil, failed: failed) {
+            attachLiveView()
+            return liveView?.orbit != nil
+        }
+        switch action {
+        case .passThrough: return false
+        case .consume: break
+        case .deliver: liveView?.deliver(event)
+        case .fetch: fetchHandler?()
+        case .fallback: fallbackHandler?()
+        }
         return true
     }
 }

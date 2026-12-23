@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import InputDataUI
 import LoomCore
@@ -15,12 +15,12 @@ final class LoomScreenResizeTests: XCTestCase {
         )
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let screen = try LoomScreenController(.binary(document.encoded()), environment: environment)
-        screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 400))
+        screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
         let view = try XCTUnwrap(screen.loomView)
         XCTAssertEqual(view.runtime.value(of: "viewportWidth"), .int(300))
         XCTAssertEqual(view.runtime.value(of: "viewportHeight"), .int(400))
         let passes = view.runtime.stats.flushes
-        let size = NSSize(width: 420.75, height: 520.75)
+        let size = CGSize(width: 420.75, height: 520.75)
 
         screen.viewDidResized(size)
 

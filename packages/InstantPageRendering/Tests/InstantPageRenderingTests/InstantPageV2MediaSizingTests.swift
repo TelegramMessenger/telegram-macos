@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InAppSettings
 import Postbox
 import TelegramCore

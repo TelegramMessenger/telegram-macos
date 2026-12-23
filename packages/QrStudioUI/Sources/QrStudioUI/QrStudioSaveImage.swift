@@ -1,15 +1,13 @@
 import Foundation
 import AppAnalytics
-import ImageIO
 import LoomAppKit
 import FeatureNavigation
 
 func qrStudioWriteTemporaryImage(_ image: CGImage, name: String = "qr-code.jpg") -> URL? {
     let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
     try? FileManager.default.removeItem(at: url)
-    guard let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil) else { return nil }
-    CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality as String: 0.92] as CFDictionary)
-    return CGImageDestinationFinalize(destination) ? url : nil
+    guard let data = Platform.current.jpegData(image, quality: 0.92), (try? data.write(to: url, options: .atomic)) != nil else { return nil }
+    return url
 }
 
 func qrStudioSaveImage(_ image: CGImage, window: PlatformWindow, suggestedName: String, analyticsContext: AnalyticsContext, completion: @escaping (Bool) -> Void) {

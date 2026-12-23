@@ -57,7 +57,7 @@ final class QrStudioBackgroundStage {
         }
         let reveal = QrStudioAppearanceReveal(center: revealCenter, size: size, startTime: CACurrentMediaTime())
         content.beginReveal(at: QrStudioClock.now)
-        self.runReveal(on: content.layer, id: id, reveal: reveal)
+        self.runReveal(on: content, id: id, reveal: reveal)
     }
 
     func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {
@@ -80,18 +80,17 @@ final class QrStudioBackgroundStage {
         }
     }
 
-    private func runReveal(on viewLayer: CALayer, id: Int, reveal: QrStudioAppearanceReveal) {
-        let ring = CAGradientLayer()
+    private func runReveal(on content: QrStudioBackgroundContent, id: Int, reveal: QrStudioAppearanceReveal) {
         self.activeReveals += 1
         qrStudioNoActions {
-            CATransaction.setCompletionBlock { [weak self, weak viewLayer, weak ring] in
+            CATransaction.setCompletionBlock { [weak self, weak viewLayer = content.layer, weak ring = reveal.ring] in
                 viewLayer?.mask = nil
                 ring?.removeFromSuperlayer()
                 guard let self else { return }
                 self.activeReveals -= 1
                 self.revealCompleted(id: id)
             }
-            viewLayer.mask = reveal.install(ring: ring, above: viewLayer, in: self.layer)
+            reveal.install(over: content)
         }
     }
 }

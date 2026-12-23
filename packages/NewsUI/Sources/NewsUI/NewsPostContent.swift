@@ -178,7 +178,7 @@ final class NewsPostContentCache {
         return message.withUpdatedText(translation.text).withUpdatedAttributes(attributes)
     }
 
-    private final class Entry: NSObject {
+    private final class Entry {
         let post: NewsPost
         let appearance = appAppearance
         let column: CGFloat
@@ -204,8 +204,7 @@ final class NewsPostContentCache {
     static let hostTextLimit = 400
     static let hostTextByteLimit = 8 * 1024 * 1024
 
-    private let entriesLock = NSLock()
-    private let entries = NSMapTable<NSString, Entry>.strongToWeakObjects()
+    private let entries = NewsWeakCache<Entry>()
     let hostText = LoomHostText(limit: NewsPostContentCache.hostTextLimit, costLimit: NewsPostContentCache.hostTextByteLimit)
 
     private func registered(_ content: NewsNativePostContent?) -> NewsNativePostContent? {
@@ -226,11 +225,7 @@ final class NewsPostContentCache {
     }
 
     func content(context: any AccountContextProtocol, post: NewsPost, column: CGFloat, fontSize: CGFloat) -> (body: NewsNativePostContent?, preview: NewsNativePostContent?, owner: AnyObject?) {
-        let key = post.identity as NSString
-        entriesLock.lock()
-        let cached = entries.object(forKey: key)
-        entriesLock.unlock()
-        if let entry = cached, entry.matches(post, column: column, fontSize: fontSize) {
+        if let entry = entries[post.identity], entry.matches(post, column: column, fontSize: fontSize) {
             return (entry.body, entry.preview, entry)
         }
         let pages = post.message.media.filter { $0 is TelegramMediaWebpage }
@@ -262,9 +257,7 @@ final class NewsPostContentCache {
             NewsFeedTrace.log("content \(post.identity) main \(Thread.isMainThread) drawn \(body?.drawn != nil) total \(NewsFeedTrace.ms(from: bodyStarted, to: previewEnded, digits: 2)) ms body \(NewsFeedTrace.ms(from: bodyStarted, to: previewStarted, digits: 2)) ms [\(body?.timings ?? "")] preview \(NewsFeedTrace.ms(from: previewStarted, to: previewEnded, digits: 2)) ms previewDrawn \(preview?.drawnPreview != nil) {\(preview?.timings ?? "")}\(previewEnded - bodyStarted > NewsPostContentCache.slowContent ? " slow" : "") text \(message.text.count) entities \(message.textEntitiesAttribute?.entities.count ?? 0) media \(post.message.media.map { String(describing: type(of: $0)) }.joined(separator: ","))")
         }
         let entry = Entry(post: post, column: column, fontSize: fontSize, body: body, preview: preview)
-        entriesLock.lock()
-        entries.setObject(entry, forKey: key)
-        entriesLock.unlock()
+        entries[post.identity] = entry
         return (body, preview, entry)
     }
 

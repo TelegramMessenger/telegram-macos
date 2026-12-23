@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import HostedRows
 import LoomAppKit; import FoundationUtils; import Colors
 import LoomUI
@@ -29,7 +29,7 @@ final class BotProfileWidgetHeightTests: XCTestCase {
         init(_ id: Int, source: Content) {
             content = BotProfileWidgetHeight(layout: { [weak source] _ in source?.height ?? 0 },
                                              observe: { [weak source] handler in source?.observe(handler) ?? EmptyDisposable })
-            super.init(NSMakeSize(400, 0), stableId: AnyHashable(id))
+            super.init(CGSize(width: 400, height: 0), stableId: AnyHashable(id))
         }
         override var height: CGFloat { max(content.value, 1) }
         override func ownerDidUpdate() { super.ownerDidUpdate(); if owner != nil { content.attach(self) } }
@@ -43,23 +43,23 @@ final class BotProfileWidgetHeightTests: XCTestCase {
     }
 
     func testContentHeightChangeRemeasuresTheRowAndRelaysOutThePage() {
-        let page = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 600))
+        let page = PeerInfoLoomPage(frame: CGRect(x: 0, y: 0, width: 400, height: 600))
         let source = Content()
         let header = StubHostedRow(1, height: 200)
         let widget = WidgetRow(2, source: source)
         let footer = StubHostedRow(3, height: 96)
         page.peerInfoMerge(peerInfoInsert([header, widget, footer]))
         XCTAssertEqual(source.observers, 1)
-        XCTAssertEqual(page.rectOf(item: widget), NSMakeRect(0, 200, 400, 300))
+        XCTAssertEqual(page.rectOf(item: widget), CGRect(x: 0, y: 200, width: 400, height: 300))
         XCTAssertEqual(page.rectOf(item: footer).minY, 500)
 
         var scrolls = 0
         page.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false) { _ in scrolls += 1 })
         source.change(to: 460)
         XCTAssertEqual(widget.height, 460)
-        XCTAssertEqual(page.rectOf(item: widget), NSMakeRect(0, 200, 400, 460))
+        XCTAssertEqual(page.rectOf(item: widget), CGRect(x: 0, y: 200, width: 400, height: 460))
         XCTAssertEqual(page.rectOf(item: footer).minY, 660)
-        XCTAssertEqual(page.rectOf(item: header), NSMakeRect(0, 0, 400, 200))
+        XCTAssertEqual(page.rectOf(item: header), CGRect(x: 0, y: 0, width: 400, height: 200))
         XCTAssertEqual(widget.refreshes, 1)
         XCTAssertGreaterThan(scrolls, 0)
 
@@ -80,7 +80,7 @@ final class BotProfileWidgetHeightTests: XCTestCase {
         widget.content.contentDidChange()
         XCTAssertEqual(widget.height, 300)
 
-        let page = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 600))
+        let page = PeerInfoLoomPage(frame: CGRect(x: 0, y: 0, width: 400, height: 600))
         let footer = StubHostedRow(3, height: 96)
         page.peerInfoMerge(peerInfoInsert([widget, footer]))
         page.peerInfoMerge(PeerInfoTransition(deleted: [], inserted: [], updated: [(0, widget)]))
@@ -94,7 +94,7 @@ final class BotProfileWidgetHeightTests: XCTestCase {
         XCTAssertEqual(page.rectOf(item: footer).minY, 0)
 
         let releasedSource = Content()
-        let releasedPage = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 600))
+        let releasedPage = PeerInfoLoomPage(frame: CGRect(x: 0, y: 0, width: 400, height: 600))
         autoreleasepool {
             let row = WidgetRow(2, source: releasedSource)
             releasedPage.peerInfoMerge(peerInfoInsert([row]))

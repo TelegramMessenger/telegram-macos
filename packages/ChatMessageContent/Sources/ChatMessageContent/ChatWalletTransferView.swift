@@ -133,7 +133,6 @@ public final class ChatWalletTransferSurface {
     public var view: LoomView { screen.view }
     public var openTransfer: ((Bool) -> Void)?
     private var window: PlatformWindow? { view.hostWindow }
-    private var layer: CALayer? { view.layer }
     private var frame: CGRect { view.frame }
 
     private var walletContext: (any ChatWalletContext)?
@@ -464,7 +463,7 @@ public final class ChatWalletTransferSurface {
             stopCardMotion()
             cardView.prepareIncomingTransferAnimation()
             badge.arrival = -1
-            layer?.opacity = rise ? 0 : 1
+            view.layer?.opacity = rise ? 0 : 1
         }
     }
 
@@ -481,9 +480,9 @@ public final class ChatWalletTransferSurface {
             prepareIncomingTransferAnimation(rise: rise)
             let finish = cardView.updateIncomingTransferAnimation(startTime: startTime, at: timestamp)
             let motion = ChatWalletTransferArrivalMotion.card(time: max(0, timestamp - startTime), finish: finish, rise: rise, height: frame.height)
-            layer?.opacity = Float(motion.opacity)
+            view.layer?.opacity = Float(motion.opacity)
             let center = NSMakePoint(frame.width / 2, frame.height / 2)
-            layer?.transform = Self.cardTransform(center: center, offset: motion.offset, scale: motion.scale)
+            view.layer?.transform = Self.cardTransform(center: center, offset: motion.offset, scale: motion.scale)
             if finish >= 0, badge.arrival <= 0 {
                 badge.arrival = timestamp - finish
             }
@@ -511,8 +510,8 @@ public final class ChatWalletTransferSurface {
         arrivalDidGlint = false
         withoutLayerActions {
             cardView.finishIncomingTransferAnimation()
-            layer?.opacity = 1
-            layer?.transform = CATransform3DIdentity
+            view.layer?.opacity = 1
+            view.layer?.transform = CATransform3DIdentity
             view.superview?.layer?.masksToBounds = true
             view.superview?.layer?.zPosition = 0
             var next = badge

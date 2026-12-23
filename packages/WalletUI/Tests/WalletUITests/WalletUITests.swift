@@ -1,5 +1,4 @@
 import XCTest
-import Cocoa
 import WalletContext
 import TelegramCore
 import Postbox

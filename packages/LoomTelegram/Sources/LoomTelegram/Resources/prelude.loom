@@ -2090,6 +2090,7 @@ component PaidStarsBadge(text) {
         }.frame(height: 16).background("accent").cornerRadius(8)
     }.padding(1).background("card").cornerRadius(9).accessibility(role: "none")
 }
+let peerRowHover = ""
 component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false) {
     HStack(spacing: 0) {
         if select == "left" { ZStack(alignment: .leading) { Checkbox(selected: picked).opacity(enabled ? 1 : 0.8).transition("bounce") }.frame(width: 34) }
@@ -2144,7 +2145,7 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
         } else if pending && select != "right" {
             HStack(spacing: 0) { RowSpinner() }.padding(leading: 10)
         }
-    }.padding(leading: inset, top: 2, trailing: count(actions) > 0 || button != "" ? 10 : inset).frame(height: height - 1).fillWidth().pressColor("#00000000").disabled(!enabled).busy(pending)
+    }.padding(leading: inset, top: 2, trailing: count(actions) > 0 || button != "" ? 10 : inset).frame(height: height - 1).fillWidth().hoverColor(enabled ? peerRowHover : "").pressColor("#00000000").disabled(!enabled).busy(pending)
         .onTap { if !enabled { emit("disabled", id) } else if select == "right" || (select == "left" && passLeft) { emit("pick", id) } else if deleting && deletable { } else if switchable { emit("toggle", id) } else { emit("open", id) } }
         .onMenu { emit("menu", id) }.id(id)
         .accessibilityAction(deleting && deletable && enabled ? l10n("VoiceOver.Common.Remove") : (button != "" ? button : "")) { if deleting && deletable { emit("remove", id) } else { emit("button", id) } }

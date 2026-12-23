@@ -106,9 +106,10 @@ NSApplication.shared.postEvent(down, atStart: true)
 let name = NSApplication.didBecomeActiveNotification
 NSApp?.mainMenu = menu
 let process = NSRunningApplication.current
+let center = DistributedNotificationCenter.default()
 let text = sender.draggingPasteboard.string(forType: .string)
 """)
-        self.assertEqual(lint.counts_of(lint.scan(self.root))[path], {"input": 4, "application": 2, "workspace": 1, "pasteboard": 1})
+        self.assertEqual(lint.counts_of(lint.scan(self.root))[path], {"input": 4, "application": 2, "workspace": 1, "pasteboard": 1, "distributed-notifications": 1})
 
     def test_growth_fails_and_the_baseline_only_shrinks(self):
         self.assertEqual(self.run_lint("--update-baseline")[0], 0)
