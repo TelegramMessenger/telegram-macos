@@ -3,6 +3,16 @@
 import PackageDescription
 import Foundation
 
+#if !os(macOS)
+let package = Package(
+    name: "StoriesUI",
+    products: [.library(name: "StoriesUI", targets: ["StoriesUI"])],
+    targets: [
+        .target(name: "StoriesUI", path: "Sources/StoriesUI/VideoNote"),
+        .testTarget(name: "StoriesUITests", dependencies: ["StoriesUI"], path: "Tests/StoriesUITests/VideoNote"),
+    ]
+)
+#else
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
@@ -67,3 +77,4 @@ let package = Package(
             path: "Tests/StoriesUITests"),
     ]
 )
+#endif

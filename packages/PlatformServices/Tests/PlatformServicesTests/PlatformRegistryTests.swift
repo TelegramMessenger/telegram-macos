@@ -24,6 +24,7 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertEqual(recognition.hypotheses(for: "The weather is nice today.", maximum: 1).keys.map(\.rawValue), ["en"])
         XCTAssertNil(Platform.current.jpegData(NSObject(), quality: 1))
         XCTAssertNil(Platform.current.pngData(NSObject()))
+        XCTAssertNil(Platform.current.imageData(NSObject(), typeIdentifier: "public.png"))
         XCTAssertNil(Platform.current.tiffData(NSObject()))
         Platform.current.application.showDefinition("word", at: .zero, in: NSObject())
         let factory = Platform.current.glass
@@ -33,6 +34,7 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertNil(factory.makeGroup(flipped: true, spacing: 5))
         XCTAssertNil(Platform.headless().modelPreview)
         XCTAssertNil(Platform.headless().cameraVideoRecorder(queue: .main))
+        XCTAssertNil(Platform.headless().displayClock(display: nil) { _ in })
     }
 
     func testConcurrentCallersShareOneProviderAndItsNamedPasteboards() {
@@ -67,6 +69,12 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertEqual(style(0.5), style(0.5))
         XCTAssertNotEqual(style(0.5), style(0))
         XCTAssertNil(platform.glass.makeSurface(style(0.5)))
+    }
+
+    func testAPlatformWithoutAWebViewHostsNoEmbedAndRunsNoneOfIt() {
+        let embed = PlatformWebEmbed(url: "https://example.com", html: "<p></p>", scrolls: true, restrict: { _ in XCTFail() },
+                                     decide: { _, _ in XCTFail() }, receive: { _, _ in XCTFail() })
+        XCTAssertNil(HeadlessPlatform().webHost(embed))
     }
 
     func testImagesKeepPixelsScaleAndRejectWrongSizes() throws {

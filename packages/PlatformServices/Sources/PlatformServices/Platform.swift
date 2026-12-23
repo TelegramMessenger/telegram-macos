@@ -26,6 +26,7 @@ public protocol PlatformServicing: AnyObject {
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder?
+    func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock?
     var fonts: PlatformFonts { get }
     var formulaFonts: PlatformFormulaFonts { get }
     var textStyles: PlatformTextStyles { get }
@@ -33,9 +34,12 @@ public protocol PlatformServicing: AnyObject {
     var pictures: PlatformPictures { get }
     func tiffData(_ nativeImage: AnyObject) -> Data?
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
+    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data?
     func pngData(_ nativeImage: AnyObject) -> Data?
+    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
+    func webHost(_ embed: PlatformWebEmbed) -> PlatformHost?
     func distanceString(meters: Double) -> String
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor?
@@ -47,6 +51,7 @@ public protocol PlatformServicing: AnyObject {
     var store: PlatformStore? { get }
     var network: PlatformNetwork { get }
     var power: PlatformPower { get }
+    var memoryPressure: PlatformMemoryPressure { get }
     var searchIndex: PlatformSearchIndex { get }
 
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage?
@@ -61,8 +66,11 @@ public extension PlatformServicing {
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
     func tiffData(_ nativeImage: AnyObject) -> Data? { nil }
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
+    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data? { nil }
     func pngData(_ nativeImage: AnyObject) -> Data? { nil }
+    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
+    func webHost(_ embed: PlatformWebEmbed) -> PlatformHost? { nil }
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool { false }
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? { nil }
     func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
@@ -76,6 +84,7 @@ public extension PlatformServicing {
     var store: PlatformStore? { nil }
     var network: PlatformNetwork { UnknownNetwork() }
     var power: PlatformPower { UnknownPower() }
+    var memoryPressure: PlatformMemoryPressure { UnknownMemoryPressure() }
     var searchIndex: PlatformSearchIndex { UnavailableSearchIndex() }
     var processUsage: PlatformProcessUsage { UnknownProcessUsage() }
     var captureProtection: PlatformCaptureProtection { UnavailableCaptureProtection() }
@@ -93,6 +102,7 @@ public extension PlatformServicing {
     }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
     var modelPreview: PlatformModelPreview? { nil }
+    func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { nil }
 }
 
 public protocol PlatformServicesProvider: AnyObject {
@@ -130,8 +140,12 @@ public enum Platform {
 
     public static func headless(windows: HeadlessWindows = HeadlessWindows(),
                                 isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(),
-                                speech: PlatformSpeech = HeadlessSpeech()) -> PlatformServicing {
-        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech)
+                                speech: PlatformSpeech = HeadlessSpeech(),
+                                workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
+                                notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil,
+                                appearance: PlatformAppearanceSource? = nil) -> PlatformServicing {
+        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, workspace: workspace, pasteboard: pasteboard, screens: screens,
+                         notifications: notifications, filePanels: filePanels, appearance: appearance)
     }
 
     public static func install(_ services: PlatformServicing) {

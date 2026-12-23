@@ -1,10 +1,11 @@
 import CoreVideo
 import Foundation
+import PlatformServices
 
-public final class LoomDisplayClock {
+final class MacDisplayClock: PlatformDisplayClock {
     private let link: CVDisplayLink
 
-    public init?(display: UInt32?, frame: @escaping (Double) -> Void) {
+    init?(display: UInt32?, frame: @escaping (Double) -> Void) {
         var created: CVDisplayLink?
         guard CVDisplayLinkCreateWithActiveCGDisplays(&created) == kCVReturnSuccess, let link = created else { return nil }
         if let display { CVDisplayLinkSetCurrentCGDisplay(link, display) }
@@ -16,9 +17,9 @@ public final class LoomDisplayClock {
         self.link = link
     }
 
-    public func start() -> Bool { CVDisplayLinkStart(link) == kCVReturnSuccess }
+    func start() -> Bool { CVDisplayLinkStart(link) == kCVReturnSuccess }
 
-    public func stop() {
+    func stop() {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             CVDisplayLinkStop(link)
             DispatchQueue.main.async { withExtendedLifetime(self) {} }

@@ -1299,6 +1299,23 @@ Regression harness: `python3 tools/tests/dice-cache/run.py --scratch <directory>
 
 Regression harness: `python3 tools/tests/avatar-clip-cache/run.py --scratch-path <directory>`.
 
+### Memory shortages (`PlatformMemoryPressure`)
+
+`Platform.current.memoryPressure` reports a warning or critical level to `MemoryPressureMonitor`, `DocumentMemoryPressure` and the widget feeds. `MacMemoryPressure` passes on every event of a `DispatchSource`. `LinuxMemoryPressure` listens to the `LowMemoryWarning` signal of the `MemoryMonitor` portal (50–254 warning, 255 critical) and reads the `avg10` stalls of `/proc/pressure/memory` and of the app's control group every 10 s (`some` at 5 % warning, `full` at 5 % critical). Stalls of the whole system count only while at most half of the memory is available. `WindowsMemoryPressure` reads the status at the low-memory notification and every 10 s: low physical memory or less than 10 % of the commit limit left is a warning, less than 5 % is critical. On Linux and Windows each observer has a `PlatformMemoryShortages`, so that one long shortage does not empty the caches again and again:
+
+| State | Event | Guard | Transition |
+|---|---|---|---|
+| Calm | A level is read | — | Report it; the shortage starts |
+| Shortage | A level is read | Above the reported level | Report it |
+| Shortage | A level is read | Not above the reported level | Report nothing; the calm time starts over |
+| Shortage | Enough memory is read, or a portal warning was handled | — | The calm time starts unless it runs already |
+| Shortage | A level is read | 60 s of calm have passed | Report it as a new shortage |
+| Any | Missing or malformed files or status | — | No change |
+| Any | Another level while a report waits for the observer's queue | — | Deliver one report with the worse level |
+| Any | Observation cancelled or released | — | Stop the sources; a report on its way is dropped |
+
+The D-Bus and Win32 hosts are not part of the app yet. Regression: `PlatformMemoryPressureTests`, `LinuxMemoryPressureTests`, `WindowsMemoryPressureTests`, `MacMemoryPressureTests`.
+
 ### Unused-app release (`MemoryPressureMonitor`)
 
 `Telegram-Mac/utils/MemoryPressureMonitor.swift` owns two timers. The 20-second allocator trim is armed by `didResignActive` and cancelled by `didBecomeActive`. The 3-minute unused release runs only while the app is unused: inactive and with no main-capable window visible on screen (hidden, minimized, closed or fully covered; status-item and panel windows do not count). It is re-evaluated on activation, hide/unhide, app and window occlusion changes, miniaturize and window close, and at creation, so an app launched hidden is covered too. The release drops only what nothing on screen holds, so showing the app again needs no reload: `LoomScopedImageCache.removeUnusedFromAll()` turns unheld images that qualify for purgeable storage into volatile entries and drops the rest (small emoji, sample-buffer entries, caches without volatile storage), keeping every image a view or layer retains; `UniqueGiftPatternGlyphs` and `ModelPreviewStore` drop entries that visible views keep their own references to; `AIAssistantChats.releaseUnused()` releases AI chat contents that nothing shows or uses (see Assistant chat contents); and `Postbox.clearCaches()` (every active account, inside a Postbox transaction, as iOS does on every backgrounding) drops decoded table rows that views already copied. One release per unused period.
@@ -1312,7 +1329,7 @@ Regression harness: `python3 tools/tests/avatar-clip-cache/run.py --scratch-path
 | Any | Memory pressure warning or critical | — | Release idle AI chat contents; purge every image cache, the clip, gift and 3D caches, `URLCache`, Postbox table caches; trim the allocator |
 | Any | Monitor deinit | — | Invalidate both timers; a pending trim log is skipped |
 
-Regression lab: a scratch package that compiles the real `MemoryPressureMonitor.swift` against stub modules (`MonitorTests`, nine cases). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftGlyphTests` (UniqueGiftRenderer).
+Regression lab: a scratch package that compiles the real `MemoryPressureMonitor.swift` against stub modules (`MonitorTests`, nine cases). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftCacheTests` (UniqueGiftRenderer).
 
 ### 3D preview and gift glyph caches
 

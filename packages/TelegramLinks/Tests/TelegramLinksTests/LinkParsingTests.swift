@@ -662,6 +662,9 @@ final class LinkParsingTests: XCTestCase {
             ("t.me/bg/abcdef0-123456?rotation=315&intensity=invalid", nil, [0xffabcdef, 0xff123456], [0xffabcdef, 0xff123456], nil, nil, false),
             ("tg://bg?bg_color=12345678~fEdCbA&rotation=45&mode=blur&intensity=20", 0, [0x78123456, 0xfffedcba], [], 45, nil, false),
             ("tg://bg?bg_color=123456", 0, [0xff123456], [], nil, nil, false),
+            ("tg://bg?color=abcdef&bg_color=fedcba", 0, [0xffabcdef], [], nil, nil, false),
+            ("tg://bg?gradient=abcdef-123456&rotation=135", 0, [0xffabcdef, 0xff123456], [], 135, nil, false),
+            ("tg://bg?gradient=abcdef~123456~fedcba", 0, [0xffabcdef, 0xff123456, 0xfffedcba], [], nil, nil, false),
         ]
         for (url, id, colors, settingsColors, rotation, intensity, blur) in cases {
             guard case let .wallpaper(link, .gradient(actualId, actualColors, settings)) = parse(url) else {
@@ -685,7 +688,6 @@ final class LinkParsingTests: XCTestCase {
             ("https://t.me/bg/abcdef?bg_color=not-a-color", "", [], 80),
             ("tg://bg?slug=pattern&bg_color=012345~abcdef&intensity=32", "pattern", [0xff012345, 0xffabcdef], 32),
             ("tg://bg?slug=pattern&bg_color=111111-222222-333333", "pattern", [], 80),
-            ("tg://bg?color=abcdef&bg_color=fedcba", "abcdef", [], nil),
         ]
         for (url, slug, colors, intensity) in cases {
             guard case let .wallpaper(link, .slug(actualSlug, settings)) = parse(url) else {
@@ -926,6 +928,7 @@ final class LinkParsingTests: XCTestCase {
         assertPeerById("tg://user?id=42", namespace: Namespaces.Peer.CloudUser, id: 42, openChat: false)
         assertPeerById("tg://user?id=7000000001", namespace: Namespaces.Peer.CloudUser, id: 7000000001, openChat: false)
         assertPeerById("tg://user/?id=42", namespace: Namespaces.Peer.CloudUser, id: 42, openChat: false)
+        assertPeerById("tg://user?id=42#top", namespace: Namespaces.Peer.CloudUser, id: 42, openChat: false)
         assertPeerById("tg://openmessage?user_id=42", namespace: Namespaces.Peer.CloudUser, id: 42, openChat: true)
         assertPeerById("tg://openmessage?user_id=7000000001&message_id=15", namespace: Namespaces.Peer.CloudUser, id: 7000000001, message: 15, openChat: true)
         assertPeerById("tg://openmessage?chat_id=4001", namespace: Namespaces.Peer.CloudGroup, id: 4001, openChat: true)
@@ -934,6 +937,45 @@ final class LinkParsingTests: XCTestCase {
             return XCTFail("The scheme is not case sensitive")
         }
         XCTAssertEqual(peerId.namespace, Namespaces.Peer.CloudUser)
+    }
+
+    func testSchemeLinksWithoutSlashesOpenInTheApp() {
+        assertPeer("tg:resolve?domain=alice&post=42", username: "alice", post: 42)
+        assertPeer("TG:resolve?domain=alice", username: "alice")
+        guard case let .settings(link, .general) = parse("tg:settings") else { return XCTFail("Expected settings") }
+        XCTAssertEqual(link, "tg://settings")
+    }
+
+    func testSchemeLinksIgnoreTheirFragment() {
+        assertPeer("tg://resolve?domain=alice#top", username: "alice")
+        assertPeer("tg://resolve?domain=alice&start=abc#top", username: "alice", action: .start(parameter: "abc", behavior: .none))
+        guard case .settings(_, .general) = parse("tg://settings#top") else { return XCTFail("Expected settings") }
+        guard case .shareUrl(_, "https://example.com/#part", "Hi") = parse("tg://msg_url?url=https://example.com/#part&text=Hi") else {
+            return XCTFail("Shared addresses keep their fragment")
+        }
+    }
+
+    func testPollOptionsUseTheURLAlphabet() {
+        for link in ["https://t.me/alice/42?option=-_-_", "https://t.me/c/123/42?option=-_-_", "tg://resolve?domain=alice&post=42&option=-_-_", "https://t.me/alice/42?option=%2B/%2B/"] {
+            guard case let .followResolvedName(_, _, _, _, action) = parse(link) else {
+                XCTFail("Expected a message: \(link)")
+                continue
+            }
+            XCTAssertEqual(action, .pollOption(Data([0xfb, 0xff, 0xbf])), link)
+        }
+    }
+
+    func testReservedSubdomainsAreNotUsernames() {
+        for link in ["https://web.t.me/k/", "https://k.t.me/", "https://a.t.me?start=1", "https://auth.t.me/page"] {
+            guard case let .external(value, _) = parse(link) else {
+                XCTFail("Expected an external link: \(link)")
+                continue
+            }
+            XCTAssertEqual(value, link)
+        }
+        assertPeer("https://www.t.me/alice/42", username: "alice", post: 42)
+        assertPeer("www.t.me/alice?start=abc", username: "alice", action: .start(parameter: "abc", behavior: .none))
+        assertPeer("https://webmaster.t.me", username: "webmaster")
     }
 
     func testPeerByIdLinksNeedNavigation() {
@@ -950,7 +992,7 @@ final class LinkParsingTests: XCTestCase {
     func testMalformedPeerByIdLinksDoNothing() {
         let malformed = [
             "tg://user", "tg://user?id=", "tg://user?id=0", "tg://user?id=-5", "tg://user?id=+5", "tg://user?id=abc", "tg://user?id=4x", "tg://user?id=4.2",
-            "tg://user?id=4503599627370496", "tg://user?id=99999999999999999999999999", "tg://user?id=٤٢", "tg://user?user_id=42", "tg://user?id=42#top",
+            "tg://user?id=4503599627370496", "tg://user?id=99999999999999999999999999", "tg://user?id=٤٢", "tg://user?user_id=42",
             "tg://openmessage", "tg://openmessage?user_id=0", "tg://openmessage?user_id=-1", "tg://openmessage?chat_id=abc", "tg://openmessage?id=42",
             "tg://openmessage?user_id=42&chat_id=4001", "tg://openmessage?user_id=42&message_id=0", "tg://openmessage?user_id=42&message_id=-3",
             "tg://openmessage?user_id=42&message_id=abc", "tg://openmessage?user_id=42&message_id=2147483648", "tg://openmessage?chat_id=4503599627370496",

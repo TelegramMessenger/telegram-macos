@@ -20,9 +20,11 @@ private struct DesktopSessionState {
     private var awaitsUnlock = false
     private var isScreenSaverActive = false
     private var areDisplaysAsleep = false
+    private var inputGeneration: UInt64 = 0
 
     private var isScreenLocked: Bool { isLocked || isScreenSaverActive }
     var isAvailable: Bool { isActive && !isScreenLocked }
+    var activeInputSession: UInt64? { isAvailable && !isSleeping && !areDisplaysAsleep ? inputGeneration : nil }
 
     mutating func receive(_ change: DesktopSessionChange) -> [PlatformWorkspaceEvent] {
         let previous = self
@@ -51,6 +53,7 @@ private struct DesktopSessionState {
             areDisplaysAsleep = false
             awaitsUnlock = isLocked
         }
+        if previous.activeInputSession != nil && activeInputSession == nil { inputGeneration &+= 1 }
         var events: [PlatformWorkspaceEvent] = []
         if isSleeping != previous.isSleeping { events.append(isSleeping ? .willSleep : .didWake) }
         if areDisplaysAsleep != previous.areDisplaysAsleep { events.append(areDisplaysAsleep ? .screensDidSleep : .screensDidWake) }
@@ -92,6 +95,7 @@ public final class DesktopSessionEventStream<Signal> {
     deinit { observation?.cancel() }
 
     public var isSessionAvailable: Bool { lock.withLock { state.isAvailable } }
+    public var activeInputSession: UInt64? { lock.withLock { state.activeInputSession } }
 
     public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
         let id: UInt64 = lock.withLock {

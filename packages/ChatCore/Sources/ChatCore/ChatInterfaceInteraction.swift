@@ -3,7 +3,6 @@ import Postbox
 import TelegramCore
 import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
-import MapKit
 import InputView
 import CurrencyFormat
 import TelegramTheme
@@ -687,7 +686,7 @@ public final class ChatInteraction {
         onRecordingStart(locked, dictate, via)
     }
     public var openProxySettings: ()->Void = {}
-    public var sendLocation: (CLLocationCoordinate2D, MapVenue?) -> Void = {_, _ in}
+    public var sendLocation: (PlatformCoordinate, MapVenue?) -> Void = {_, _ in}
     public var clearMentions:()->Void = {}
     public var reactionPressed:()->Void = {}
     public var pollVotePressed:()->Void = {}

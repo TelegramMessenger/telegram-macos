@@ -107,6 +107,70 @@ final class PlatformFormulaFontsTests: XCTestCase {
         check(font.metrics(of: " 1( ", size: 20), 1553, [421, -248, 1164, 748], scale: 0.02, " 1( ")
     }
 
+    func testFormulaRulesClipAndKeepPremultipliedCoverage() throws {
+        let font = try font()
+        let ink = PlatformColor(red: 1, green: 0.5, blue: 0, alpha: 0.5)
+        func pixels(_ marks: [PlatformFormulaMark]) throws -> [UInt8] {
+            let drawing = PlatformFormulaDrawing(font: font, size: CGSize(width: 4, height: 2), marks: marks)
+            return Array(try XCTUnwrap(drawing.raster(scale: 1, color: ink)?.pixels?.premultipliedRGBA))
+        }
+        let rule = PlatformFormulaMark.line(from: CGPoint(x: -1, y: 1.5), to: CGPoint(x: 2.5, y: 1.5), thickness: 1, round: false)
+        let expected: [UInt8] = [128, 64, 0, 128, 128, 64, 0, 128, 64, 32, 0, 64] + Array(repeating: 0, count: 20)
+        XCTAssertEqual(try pixels([rule]), expected)
+        XCTAssertEqual(try pixels([rule, rule]), expected)
+        let cap = PlatformFormulaMark.line(from: CGPoint(x: 1, y: 0.5), to: CGPoint(x: 3, y: 0.5), thickness: 1, round: true)
+        let rounded = try pixels([cap])
+        XCTAssertEqual(rounded[19], rounded[31])
+        XCTAssertTrue((1..<128).contains(rounded[19]))
+        XCTAssertEqual(rounded[23], 128)
+        XCTAssertEqual(rounded[27], 128)
+    }
+
+    func testFormulaGlyphsUseStretchedOffsetsAndCloseEachContour() throws {
+        let square = try XCTUnwrap(font([139, 139, 21, 141, 141, 137, 6, 14]))
+        let pair = PlatformFormulaMark.glyphs([0, 0], offsets: [.zero, CGPoint(x: 3, y: 1)], size: 1000, stretch: 2, at: CGPoint(x: 1, y: 0))
+        let drawing = PlatformFormulaDrawing(font: square, size: CGSize(width: 12, height: 3), marks: [pair])
+        let image = try XCTUnwrap(drawing.raster(scale: 1, color: PlatformColor(red: 1, green: 1, blue: 1)))
+        let pixels = try XCTUnwrap(image.pixels?.premultipliedRGBA)
+        for y in 0..<3 {
+            for x in 0..<12 {
+                let filled = y > 0 && (1..<5).contains(x) || y < 2 && (7..<11).contains(x)
+                XCTAssertEqual(pixels[(y * 12 + x) * 4 + 3], filled ? 255 : 0)
+            }
+        }
+    }
+
+    func testFormulaRasterRejectsInvalidSizesAndMarks() throws {
+        let font = try font()
+        func render(_ marks: [PlatformFormulaMark] = [], _ scale: CGFloat = 1, _ color: PlatformColor = .init(red: 0, green: 0, blue: 0)) -> PlatformImage? {
+            PlatformFormulaDrawing(font: font, size: CGSize(width: 8, height: 4), marks: marks).raster(scale: scale, color: color)
+        }
+        for size in [CGFloat.nan, .infinity, -.infinity, 0, -1, 10000] { XCTAssertNil(render([], size)) }
+        XCTAssertNil(render([], 1, .init(red: .nan, green: 0, blue: 1)))
+        XCTAssertNil(render([.glyphs([.max], offsets: [.zero], size: 16, stretch: 1, at: .zero)]))
+        XCTAssertNil(render([.glyphs([1], offsets: [], size: 16, stretch: 1, at: .zero)]))
+        XCTAssertNil(render([.text("x", size: .infinity, at: .zero, origin: .zero)]))
+        XCTAssertNil(render([.line(from: .zero, to: CGPoint(x: CGFloat.nan, y: 2), thickness: 1, round: false)]))
+        XCTAssertNil(render([.line(from: .zero, to: .zero, thickness: -1, round: true)]))
+        XCTAssertNil(render([], 1, .init(space: .sRGB, components: [1, 1])))
+    }
+
+    func testLargeRoundDotStillCoversTheCanvas() throws {
+        let point = CGPoint(x: 2, y: -9e199)
+        let dot = PlatformFormulaMark.line(from: point, to: point, thickness: 2e200, round: true)
+        let drawing = PlatformFormulaDrawing(font: try font(), size: CGSize(width: 4, height: 4), marks: [dot])
+        let image = try XCTUnwrap(drawing.raster(scale: 1, color: PlatformColor(red: 1, green: 1, blue: 1)))
+        XCTAssertEqual(image.pixels?.premultipliedRGBA, Data(repeating: 255, count: 64))
+    }
+
+    func testFormulaRasterBoundsWorkEvenForClippedCaps() throws {
+        let point = CGPoint(x: -100_000, y: 0)
+        let dot = PlatformFormulaMark.line(from: point, to: point, thickness: 32_768, round: true)
+        let size = CGSize(width: 1, height: 16_384)
+        let drawing = PlatformFormulaDrawing(font: try font(), size: size, marks: Array(repeating: dot, count: 17))
+        XCTAssertNil(drawing.raster(scale: 1, color: PlatformColor(red: 0, green: 0, blue: 0)))
+    }
+
     func testADamagedFontIsRejected() throws {
         let small = file([32, 10, 14], subroutines: [[11]], characters: [(0x41, 0x41, 0)])
         XCTAssertNotNil(OpenTypeFormulaFont(small))
@@ -198,8 +262,13 @@ final class PlatformFormulaFontsTests: XCTestCase {
         let offset = { (value: Int) -> [UInt8] in [29] + number(value, 4) }
         let programs = index(Array(repeating: charstring, count: glyphs)), charset = [2] + (glyphs > 1 ? number(1, 2) + number(glyphs - 2, 2) : []), body = 38
         let area = area ?? [2, body + charset.count + programs.count]
-        let top = offset(body) + [15] + offset(body + charset.count) + [17] + area.flatMap(offset) + [18]
-        let outlines = [1, 0, 4, 4] + index([]) + index([top]) + index([]) + charset + programs + [141, 19] + index(subroutines)
+        var top = offset(body) + [15]
+        top += offset(body + charset.count) + [17]
+        top += area.flatMap(offset) + [18]
+        var outlines: [UInt8] = [1, 0, 4, 4]
+        outlines += index([]) + index([top]) + index([])
+        outlines += charset + programs
+        outlines += [141, 19] + index(subroutines)
         let groups = characters.flatMap { number($0.0, 4) + number($0.1, 4) + number($0.2, 4) }
         let tables: [(String, [UInt8])] = [
             ("head", number(1000, 20)), ("hhea", number(1, 36)), ("hmtx", number(500, 2) + number(0, 2)), ("maxp", number(glyphs, 6)),

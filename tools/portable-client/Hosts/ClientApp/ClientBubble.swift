@@ -54,7 +54,9 @@ struct ClientRow {
     var tiles: [(frame: CGRect, id: MessageId)] = []
 
     func tile(at point: CGPoint) -> MessageId? {
-        tiles.first { $0.frame.contains(point) }?.id ?? tiles.first { $0.frame.insetBy(dx: -20, dy: 0).contains(point) }?.id
+        if let hit = tiles.first(where: { $0.frame.contains(point) }) { return hit.id }
+        guard tiles.reduce(CGRect.null, { $0.union($1.frame) }).contains(point) else { return nil }
+        return tiles.first { $0.frame.insetBy(dx: -20, dy: 0).contains(point) }?.id
     }
 }
 
@@ -68,6 +70,7 @@ struct ClientBubble {
     let width: CGFloat
     let media: ClientMedia
     let avatars: ClientAvatars
+    var hidesIncomingLinks = false
 
     static func color(_ peer: Peer?) -> String {
         var index = Int(abs(peer?.id.id._internalGetInt64Value() ?? 0) % 7)
@@ -152,9 +155,10 @@ struct ClientBubble {
 
         let entities = message.textEntitiesAttribute?.entities ?? []
         for case let .CustomEmoji(_, id) in entities.map(\.type) { media.custom(id, message) }
-        var paragraphs = ClientParagraph.read(message.text, entities, side: side)
-        let label = item != nil ? nil : labels.media(message) ?? (message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
-        if let label { paragraphs.insert(ClientParagraph(runs: [ClientRun(text: label, weight: "medium", color: "palette.textBubble_" + side)]), at: 0) }
+        let allowsLinks = !incoming || !hidesIncomingLinks
+        var paragraphs = ClientParagraph.read(message, side: side, allowsLinks: allowsLinks)
+        let label = item != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
+        if let label { paragraphs.insert(ClientParagraph.media(label, message: message, side: side, allowsLinks: allowsLinks), at: 0) }
         let blocks = paragraphs.map { $0.measure(screen, $0.kind == .plain ? limit : limit - 24) }
 
         let stamp = ClientRun(text: labels.clock(message.timestamp), size: 11, color: "palette.grayTextBubble_" + side), clock = ceil(size(stamp).width)

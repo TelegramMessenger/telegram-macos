@@ -27,6 +27,7 @@ public protocol AboutInAppLink {
 
 public enum AppearanceInAppLink {
     case wallpaperSlug(String, WallpaperSettings)
+    case wallpaperGradient([UInt32], rotation: Int32?)
     case other
 }
 

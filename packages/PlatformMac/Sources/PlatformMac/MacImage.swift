@@ -1,6 +1,26 @@
+import Accelerate
 import AppKit
 import ImageIO
 import PlatformServices
+
+extension MacPlatform: PlatformBoxBlurring {
+    public func boxBlurredImage<Image: AnyObject>(_ nativeImage: Image, boxSize: UInt32, iterations: Int) -> Image? {
+        guard #available(macOS 10.15, *), boxSize % 2 == 1, iterations > 0,
+              CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
+        let image = nativeImage as! CGImage
+        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, let colorSpace = image.colorSpace,
+              let format = vImage_CGImageFormat(bitsPerComponent: image.bitsPerComponent, bitsPerPixel: 32, colorSpace: colorSpace, bitmapInfo: image.bitmapInfo, renderingIntent: image.renderingIntent),
+              var source = try? vImage_Buffer(cgImage: image, format: format) else { return nil }
+        defer { source.free() }
+        guard var target = try? vImage_Buffer(width: Int(source.width), height: Int(source.height), bitsPerPixel: format.bitsPerPixel) else { return nil }
+        defer { target.free() }
+        for _ in 0 ..< iterations {
+            guard vImageBoxConvolve_ARGB8888(&source, &target, nil, 0, 0, boxSize, boxSize, nil, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else { return nil }
+            swap(&source, &target)
+        }
+        return (try? source.createCGImage(format: format)) as? Image
+    }
+}
 
 private final class MacImage: PlatformImageStorage {
     let image: CGImage
@@ -55,33 +75,29 @@ public extension MacPlatform {
 
     static var compressJPEG: ((CGImage, Int32) -> Data?)?
 
-    func tiffData(_ nativeImage: AnyObject) -> Data? {
+    private func imageData(_ nativeImage: AnyObject, type: String, options: CFDictionary? = nil) -> Data? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.tiff" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, nativeImage as! CGImage, nil)
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, type as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, nativeImage as! CGImage, options)
         guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
         return data as Data
     }
+
+    func tiffData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, type: "public.tiff") }
+    func pngData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, type: "public.png") }
+    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { imageData(nativeImage, type: typeIdentifier) }
 
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
-        let image = nativeImage as! CGImage
-        if let result = MacPlatform.compressJPEG?(image, Int32(quality * 100.0)) { return result }
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
-        guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
-        return data as Data
+        if let result = MacPlatform.compressJPEG?(nativeImage as! CGImage, Int32(quality * 100.0)) { return result }
+        return imageData(nativeImage, type: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
     }
 
-    func pngData(_ nativeImage: AnyObject) -> Data? {
-        guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.png" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, nativeImage as! CGImage, nil)
-        guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
-        return data as Data
+    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data? {
+        guard maximumPixelSize > 0, (0...1).contains(quality) else { return nil }
+        let options: [CFString: NSNumber] = [kCGImageDestinationImageMaxPixelSize: maximumPixelSize as NSNumber, kCGImageDestinationLossyCompressionQuality: quality as NSNumber]
+        return imageData(nativeImage, type: "public.jpeg", options: options as CFDictionary)
     }
 }
 

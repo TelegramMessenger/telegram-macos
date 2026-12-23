@@ -90,6 +90,7 @@ func groupedExceptionValue(users, premiumUsers, bots) {
 func exceptionValue(users, premiumUsers, bots) = groupedExceptions ? groupedExceptionValue(users, premiumUsers, bots) : users == 0
     ? (bots ? l10n("PrivacySettings.Gifts.EnableForBots") : premiumUsers ? l10n("PrivacySettings.PremiumUsers") : l10n("PrivacySettingsController.AddUsers"))
     : l10n("PrivacySettingsController.UserCount_other", users) + (premiumUsers ? ", " + l10n("PrivacySettings.PremiumUsers") : "")
+        + (bots ? ", " + l10n("PrivacySettings.Gifts.EnableForBots") : "")
 
 func allGiftsDisallowed(g) = g.unlimited && g.limited && g.unique && g.premium && !g.channel
 func modesEnabled() = !(data.kind == "gifts" && allGiftsDisallowed(gifts))

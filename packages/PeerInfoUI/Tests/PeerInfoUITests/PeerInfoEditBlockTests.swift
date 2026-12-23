@@ -1,10 +1,10 @@
-import AppKit
+import Colors
+import Foundation
 import HostedRows
 import InputDataUI
 import InputView
 import LoomCore
-import LoomAppKit; import FoundationUtils; import Colors
-import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -27,7 +27,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
         var stableId: AnyHashable { AnyHashable(index) }
         func isEqual(to entry: PeerInfoEntry) -> Bool { entry.stableId == stableId }
         func isOrderedBefore(_ entry: PeerInfoEntry) -> Bool { index < ((entry as? Row)?.index ?? Int.max) }
-        func item<Context: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<Context>) -> HostedRowItem { HostedRowItem(initialSize, stableId: index) }
+        func item<Context: AccountContextProtocol>(initialSize: CGSize, arguments: PeerInfoArguments<Context>) -> HostedRowItem { HostedRowItem(initialSize, stableId: index) }
     }
 
     private func editUser(bot: Bool = false, canEdit: Bool = true, coloured: Bool = false) -> TelegramUser {
@@ -259,14 +259,24 @@ final class PeerInfoEditBlockTests: XCTestCase {
     }
 
     func testRecoveryKeepsAnInterveningNonTextResponder() {
-        UITestBootstrap.install()
-        final class FocusableButton: NSButton { override var acceptsFirstResponder: Bool { true } }
-        let window = NSWindow(contentRect: NSMakeRect(-12000, -12000, 120, 80), styleMask: [.borderless], backing: .buffered, defer: false)
-        let button = FocusableButton(frame: NSMakeRect(0, 0, 50, 25))
-        window.contentView?.addSubview(button)
-        let origin = PeerInfoEditFocusOrigin(window)
-        XCTAssertTrue(origin.matches(window))
-        XCTAssertTrue(window.makeFirstResponder(button) && window.firstResponder === button)
-        XCTAssertFalse(origin.matches(window))
+        final class Button: LoomFocusTarget {}
+        final class FocusWindow: LoomHostWindow {
+            let frame = CGRect.zero, backingScaleFactor: CGFloat = 1
+            let windowNumber = 1, isKeyWindow = true
+            var focusTarget: LoomFocusTarget?
+            init(_ target: LoomFocusTarget?) { focusTarget = target }
+            func convertPoint(toScreen point: CGPoint) -> CGPoint { point }
+            func convertPoint(fromScreen point: CGPoint) -> CGPoint { point }
+            func makeKeyAndOrderFront(_ sender: Any?) {}
+        }
+        for initial in [nil, Button()] {
+            let window = FocusWindow(initial), button = Button()
+            let origin = PeerInfoEditFocusOrigin(window)
+            XCTAssertTrue(origin.matches(window))
+            XCTAssertFalse(origin.matches(FocusWindow(initial)))
+            window.focusTarget = button
+            XCTAssertFalse(origin.matches(window))
+            XCTAssertTrue(window.focusTarget === button)
+        }
     }
 }

@@ -9,7 +9,7 @@ public struct DocumentLiftedSubject {
 
 public enum DocumentSubjectWire {
     public static let maximumSide = DocumentLimits.maximumSubjectSide
-    public static let maximumColorSpaceBytes = 1024 * 1024
+    public static let maximumColorSpaceBytes = DocumentLimits.maximumColorSpaceBytes
     private static let device: UInt8 = 0
     private static let named: UInt8 = 1
     private static let icc: UInt8 = 2
@@ -59,7 +59,7 @@ public enum DocumentSubjectWire {
     }
 
     public static func validInput(width: Int, height: Int) -> Bool {
-        width > 0 && height > 0 && width <= maximumSide && height <= maximumSide
+        DocumentLimits.validDimensions(width: width, height: height, maximumSide: maximumSide)
     }
 
     static func validPoint(_ point: CGPoint) -> CGPoint? { (0 ... 1).contains(point.x) && (0 ... 1).contains(point.y) ? point : nil }

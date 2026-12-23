@@ -4,6 +4,27 @@ import XCTest
 @testable import PlatformMac
 
 final class MacImageEncodingTests: XCTestCase {
+    func testBoxBlurExtendsTheEdgesAndPreservesAlpha() throws {
+        guard #available(macOS 10.15, *) else { return }
+        let bytes = Data([0, 0, 0, 255, 30, 30, 30, 255, 90, 90, 90, 255])
+        let provider = try XCTUnwrap(CGDataProvider(data: bytes as CFData))
+        let backend = MacPlatform()
+        let cases: [(UInt32, Int, [UInt8])] = [(3, 1, [10, 40, 70]), (3, 3, [27, 40, 53]), (9, 3, [43, 43, 43]),
+                                               (15, 1, [38, 44, 50]), (71, 3, [45, 45, 45])]
+        for info in [CGImageAlphaInfo.premultipliedLast.rawValue, CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue] {
+            let image = try XCTUnwrap(CGImage(width: 3, height: 1, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 12,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: info),
+                                              provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+            for (size, iterations, expected) in cases {
+                let blurred = try XCTUnwrap(backend.boxBlurredImage(image, boxSize: size, iterations: iterations))
+                let pixels = try XCTUnwrap(blurred.dataProvider?.data as Data?)
+                XCTAssertEqual(Array(pixels.prefix(12)), expected.flatMap { [$0, $0, $0, 255] })
+            }
+            XCTAssertNil(backend.boxBlurredImage(image, boxSize: 2, iterations: 1))
+            XCTAssertNil(backend.boxBlurredImage(image, boxSize: 3, iterations: -1))
+        }
+    }
+
     func testTheInstalledCompressorIsAskedFirstAndImageIOEncodesTheRest() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
@@ -21,6 +42,11 @@ final class MacImageEncodingTests: XCTestCase {
         let decoded = try XCTUnwrap(NSBitmapImageRep(data: encoded))
         XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [8, 4])
         XCTAssertNil(services.jpegData(NSObject(), quality: 1))
+        let preview = try XCTUnwrap(services.jpegThumbnail(image, maximumPixelSize: 4, quality: 0.75))
+        let small = try XCTUnwrap(NSBitmapImageRep(data: preview))
+        XCTAssertEqual([small.pixelsWide, small.pixelsHigh], [4, 2])
+        XCTAssertNil(services.jpegThumbnail(image, maximumPixelSize: 0, quality: 0.1))
+        XCTAssertNil(services.jpegThumbnail(NSObject(), maximumPixelSize: 4, quality: 0.1))
         XCTAssertEqual(asked, [75, 20])
     }
 
@@ -33,6 +59,20 @@ final class MacImageEncodingTests: XCTestCase {
         XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [8, 4])
         XCTAssertNil(services.pngData(NSObject()))
         XCTAssertNil(Platform.headless().pngData(image))
+    }
+
+    func testImageDataEncodesRequestedTypesAndRejectsOtherObjects() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
+        let png = try XCTUnwrap(services.imageData(image, typeIdentifier: "public.png"))
+        XCTAssertEqual(Array(png.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+        let pngRep = try XCTUnwrap(NSBitmapImageRep(data: png))
+        XCTAssertEqual([pngRep.pixelsWide, pngRep.pixelsHigh], [8, 4])
+        let tiff = try XCTUnwrap(services.imageData(image, typeIdentifier: "public.tiff"))
+        let tiffRep = try XCTUnwrap(NSBitmapImageRep(data: tiff))
+        XCTAssertEqual([tiffRep.pixelsWide, tiffRep.pixelsHigh], [8, 4])
+        XCTAssertNil(services.imageData(NSObject(), typeIdentifier: "public.png"))
+        XCTAssertNil(Platform.headless().imageData(image, typeIdentifier: "public.png"))
     }
 
     @MainActor

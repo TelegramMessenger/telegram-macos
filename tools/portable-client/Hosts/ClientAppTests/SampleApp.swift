@@ -1,4 +1,5 @@
 @testable import ClientApp
+import ClientTestSupport
 import ClientSession
 import Foundation
 import LoomCore
@@ -8,14 +9,6 @@ import XCTest
 
 final class SampleApp {
     private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("search", "found"), ("history", "history")]
-    private static let logs: URL = {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-logs")
-        try? FileManager.default.removeItem(at: folder)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        Logger.setSharedLogger(Logger(rootPath: folder.path, basePath: folder.path))
-        Logger.shared.logToConsole = false
-        return folder
-    }()
 
     let app: ClientApp
     let account: Account
@@ -23,14 +16,15 @@ final class SampleApp {
     private let size = CGSize(width: 1100, height: 1600)
     private var time = 0.0
 
-    init(_ test: XCTestCase, _ options: [String] = []) throws {
-        _ = Self.logs
+    init(_ test: XCTestCase, _ options: [String] = [], opensSettings: Bool = true) throws {
+        _ = clientTestLogs
         root = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-" + UUID().uuidString)
         let documents = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/fixtures").standardized
         app = try ClientApp(ClientOptions(["--root", root.path, "--documents", documents.path, "--sample"] + options))
         app.start()
         guard case let .ready(account)? = test.first(app.session.state.get(), where: { if case .ready = $0 { true } else { false } }) else { throw Failure("no sample account") }
         self.account = account
+        guard opensSettings else { return }
         try tap("settings-open")
         try settle("settings") { shows("privacy") }
     }
@@ -44,7 +38,7 @@ final class SampleApp {
 
     private func shown(_ part: String, _ name: String) -> String { app.window?.value(part).fields?[name]?.asString ?? "" }
 
-    private func draw() {
+    func draw() {
         app.window?.frame(size, scale: 1, time: time)
         time += 0.1
         RunLoop.main.run(until: Date().addingTimeInterval(0.005))
@@ -129,7 +123,7 @@ final class SampleApp {
 
     func written() throws -> [(name: String, data: Data)] {
         Logger.shared.sync()
-        return try [root, Self.logs].flatMap { folder in
+        return try [root, clientTestLogs].flatMap { folder in
             try FileManager.default.subpathsOfDirectory(atPath: folder.path).map(folder.appendingPathComponent).filter { !$0.hasDirectoryPath }.compactMap { file in
                 (try? Data(contentsOf: file)).map { (file.path, $0) }
             }

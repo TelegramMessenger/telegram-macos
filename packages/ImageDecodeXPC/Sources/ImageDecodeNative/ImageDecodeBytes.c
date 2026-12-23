@@ -8,7 +8,7 @@
 
 typedef void (^ImageDecodePDFEntryBody)(CFDataRef key, CGPDFObjectRef object);
 
-vImageConverterRef ImageDecodeCreateDisplayConverter(CGColorSpaceRef source, CGColorSpaceRef destination) {
+CFTypeRef ImageDecodeCreateDisplayConverter(CGColorSpaceRef source, CGColorSpaceRef destination) {
     CGBitmapInfo info = (CGBitmapInfo)kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little;
     vImage_CGImageFormat sourceFormat = { 8, 32, source, info, 0, NULL, kCGRenderingIntentDefault };
     vImage_CGImageFormat destinationFormat = { 8, 32, destination, info, 0, NULL, kCGRenderingIntentDefault };
@@ -21,7 +21,8 @@ vImageConverterRef ImageDecodeCreateDisplayConverter(CGColorSpaceRef source, CGC
     return converter;
 }
 
-bool ImageDecodeConvertBitmapContextInPlace(vImageConverterRef converter, CGContextRef context) {
+bool ImageDecodeConvertBitmapContextInPlace(CFTypeRef displayConverter, CGContextRef context) {
+    vImageConverterRef converter = (vImageConverterRef)displayConverter;
     void *data = CGBitmapContextGetData(context);
     size_t width = CGBitmapContextGetWidth(context);
     size_t height = CGBitmapContextGetHeight(context);

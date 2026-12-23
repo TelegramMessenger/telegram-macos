@@ -1,12 +1,10 @@
 {
-  "total": 34,
+  "total": 32,
   "packages": {
     "AIAssistantUI": 2,
     "CallVideoLayer": 3,
     "DocumentXPC": 1,
     "ImageCanvasUI": 2,
-    "InstantPageRendering": 1,
-    "InstantPageUI": 1,
     "LockdownMode": 1,
     "LoomPlugins": 6,
     "QrStudioUI": 1,
@@ -24,8 +22,6 @@
     "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift": ["AppKit"],
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasRenderer.swift": ["Cocoa"],
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasView.swift": ["Cocoa"],
-    "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextItem.swift": ["Cocoa"],
-    "packages/InstantPageUI/Sources/InstantPageUI/instantPageWebEmbedView.swift": ["WebKit"],
     "packages/LockdownMode/Sources/LockdownDialogs/LockdownParticleField.swift": ["Cocoa"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginComposer.swift": ["AppKit"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginConfirmationField.swift": ["AppKit"],
@@ -51,7 +47,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit"]
   },
-  "drawing_total": 203,
+  "drawing_total": 198,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -80,9 +76,7 @@
     "packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeEngine.swift": {"types": 2},
     "packages/ImageDecodeXPC/Sources/ImageDecodeXPC/ImageDecodeDisplayColorSpace.swift": {"CoreGraphics": 1},
     "packages/InputTextView/Sources/InputTextView/LoomInputControl.swift": {"types": 1},
-    "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextItem.swift": {"types": 3},
     "packages/LockdownMode/Sources/LockdownDialogs/LockdownParticleField.swift": {"types": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginGallery.swift": {"CoreGraphics": 1, "types": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginImages.swift": {"CoreGraphics": 1, "types": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginOverlays.swift": {"types": 8},
     "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeImages.swift": {"CoreImage": 1, "types": 9},
@@ -122,7 +116,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": {"types": 8},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"types": 8}
   },
-  "objc_total": 75,
+  "objc_total": 71,
   "objc": {
     "AIAssistantUI": 1,
     "ChatListUI": 7,
@@ -135,8 +129,6 @@
     "InputDataUI": 6,
     "InputTextView": 3,
     "InputView": 10,
-    "InstantPageRendering": 2,
-    "InstantPageUI": 2,
     "LoomPlugins": 5,
     "LottiePlayer": 1,
     "MediaDecodeXPC": 2,

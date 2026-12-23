@@ -1,5 +1,11 @@
 import Foundation
 
+enum FormulaOutlineElement {
+    case move(CGPoint)
+    case line(CGPoint)
+    case curve(CGPoint, CGPoint, CGPoint)
+}
+
 final class OpenTypeFormulaFonts: PlatformFormulaFonts {
     private static let maximumBytes = 1 << 20
     private let lock = NSLock()
@@ -24,6 +30,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     private let characters: [UInt32: UInt16]
     private let advances: [Int]
     private let boxes: [CGRect]
+    private let outlines: GlyphOutlines
 
     init?(_ bytes: [UInt8]) {
         let file = FontBytes(bytes: bytes)
@@ -40,6 +47,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
         names = outlines.names
         glyphs = Dictionary(names.enumerated().map { ($1, UInt16($0)) }, uniquingKeysWith: { first, _ in first })
         self.characters = characters
+        self.outlines = outlines
     }
 
     private static func tables(_ file: FontBytes) -> [String: Int]? {
@@ -72,9 +80,17 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
 
     func name(of glyph: UInt16) -> String { Int(glyph) < names.count ? names[Int(glyph)] : "" }
 
+    func glyphIndex(for scalar: Unicode.Scalar) -> UInt16 { characters[scalar.value] ?? 0 }
+
     func glyph(for character: Character) -> UInt16 {
-        let glyphs = character.unicodeScalars.map { characters[$0.value] ?? 0 }
+        let glyphs = character.unicodeScalars.map(glyphIndex(for:))
         return glyphs.contains(0) ? 0 : glyphs[0]
+    }
+
+    func advance(of glyph: UInt16) -> Int? { advances.indices.contains(Int(glyph)) ? advances[Int(glyph)] : nil }
+
+    func outline(of glyph: UInt16, steps: inout Int) -> [FormulaOutlineElement]? {
+        outlines.outline(of: glyph, steps: &steps)
     }
 
     func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics {
@@ -82,7 +98,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     }
 
     func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
-        metrics(of: text.unicodeScalars.map { characters[$0.value] ?? 0 }, size: size)
+        metrics(of: text.unicodeScalars.map(glyphIndex(for:)), size: size)
     }
 
     private func metrics(of glyphs: [UInt16], size: CGFloat) -> PlatformGlyphMetrics {
@@ -191,12 +207,24 @@ private struct GlyphOutlines {
         return run(charstring, pen: &pen, depth: 0, steps: &steps) ? pen.box : nil
     }
 
+    func outline(of glyph: UInt16, steps: inout Int) -> [FormulaOutlineElement]? {
+        let index = Int(glyph)
+        guard charstrings.indices.contains(index) else { return nil }
+        var pen = OutlinePen(elements: [])
+        guard run(charstrings[index], pen: &pen, depth: 0, steps: &steps), let elements = pen.elements else { return nil }
+        let isEmpty = elements.allSatisfy {
+            if case .move = $0 { return true }
+            return false
+        }
+        return isEmpty ? [] : elements
+    }
+
     private func run(_ range: Range<Int>, pen: inout OutlinePen, depth: Int, steps: inout Int) -> Bool {
-        guard depth <= 10 else { return false }
+        guard depth <= 10, steps >= 0 else { return false }
         var at = range.lowerBound
         while at < range.upperBound {
+            guard steps < Self.maximumSteps else { return false }
             steps += 1
-            guard steps <= Self.maximumSteps else { return false }
             let command = file.bytes[at]
             switch command {
             case 28, 32...254:
@@ -220,38 +248,63 @@ private struct GlyphOutlines {
 private struct OutlinePen {
     var stack: [Int] = []
     private(set) var box = CGRect.null
+    private(set) var elements: [FormulaOutlineElement]?
     private var x = 0
     private var y = 0
+
+    init(elements: [FormulaOutlineElement]? = nil) { self.elements = elements }
 
     mutating func draw(_ command: UInt8) -> Bool {
         let s = stack
         stack = []
         switch command {
-        case 4 where s.count >= 1: y += s[s.count - 1]
-        case 21 where s.count >= 2: (x, y) = (x + s[s.count - 2], y + s[s.count - 1])
-        case 22 where s.count >= 1: x += s[s.count - 1]
+        case 4 where s.count >= 1: move(0, s[s.count - 1])
+        case 21 where s.count >= 2: move(s[s.count - 2], s[s.count - 1])
+        case 22 where s.count >= 1: move(s[s.count - 1], 0)
         case 5 where s.count % 2 == 0:
             for i in stride(from: 0, to: s.count, by: 2) { line(s[i], s[i + 1]) }
         case 6, 7:
             for (i, length) in s.enumerated() { (command == 6) == (i % 2 == 0) ? line(length, 0) : line(0, length) }
         case 8 where s.count % 6 == 0:
-            for i in stride(from: 0, to: s.count, by: 6) { curve(Array(s[i..<i + 6])) }
+            for i in stride(from: 0, to: s.count, by: 6) { curve(s[i], s[i + 1], s[i + 2], s[i + 3], s[i + 4], s[i + 5]) }
         case 30 where s.count % 4 < 2, 31 where s.count % 4 < 2:
             for i in stride(from: 0, to: s.count - 3, by: 4) {
                 let last = s.count - i == 5 ? s[i + 4] : 0
-                curve((command == 31) == (i % 8 == 0) ? [s[i], 0, s[i + 1], s[i + 2], last, s[i + 3]] : [0, s[i], s[i + 1], s[i + 2], s[i + 3], last])
+                if (command == 31) == (i % 8 == 0) {
+                    curve(s[i], 0, s[i + 1], s[i + 2], last, s[i + 3])
+                } else {
+                    curve(0, s[i], s[i + 1], s[i + 2], s[i + 3], last)
+                }
             }
         default: return false
         }
         return true
     }
 
-    private mutating func line(_ dx: Int, _ dy: Int) { curve([0, 0, dx, dy, 0, 0]) }
+    private mutating func move(_ dx: Int, _ dy: Int) {
+        (x, y) = (x + dx, y + dy)
+        elements?.append(.move(CGPoint(x: x, y: y)))
+    }
 
-    private mutating func curve(_ steps: [Int]) {
-        let xs = Self.span(x, steps[0], steps[2], steps[4]), ys = Self.span(y, steps[1], steps[3], steps[5])
-        box = box.union(CGRect(x: xs.low, y: ys.low, width: xs.high - xs.low, height: ys.high - ys.low))
-        (x, y) = (x + steps[0] + steps[2] + steps[4], y + steps[1] + steps[3] + steps[5])
+    private mutating func line(_ dx: Int, _ dy: Int) {
+        if elements == nil {
+            curve(0, 0, dx, dy, 0, 0)
+        } else {
+            (x, y) = (x + dx, y + dy)
+            elements?.append(.line(CGPoint(x: x, y: y)))
+        }
+    }
+
+    private mutating func curve(_ dx1: Int, _ dy1: Int, _ dx2: Int, _ dy2: Int, _ dx3: Int, _ dy3: Int) {
+        let x1 = x + dx1, y1 = y + dy1, x2 = x1 + dx2, y2 = y1 + dy2
+        let x3 = x2 + dx3, y3 = y2 + dy3
+        if elements == nil {
+            let xs = Self.span(x, dx1, dx2, dx3), ys = Self.span(y, dy1, dy2, dy3)
+            box = box.union(CGRect(x: xs.low, y: ys.low, width: xs.high - xs.low, height: ys.high - ys.low))
+        } else {
+            elements?.append(.curve(CGPoint(x: x1, y: y1), CGPoint(x: x2, y: y2), CGPoint(x: x3, y: y3)))
+        }
+        (x, y) = (x3, y3)
     }
 
     private static func span(_ start: Int, _ first: Int, _ second: Int, _ third: Int) -> (low: Double, high: Double) {

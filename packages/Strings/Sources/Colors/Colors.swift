@@ -67,16 +67,17 @@ public extension PlatformColor {
     var argb: UInt32 { byte(alpha) << 24 | rgb }
     var rgb: UInt32 { sRGB.channels.reduce(0) { $0 << 8 | byte($1) } }
     private func byte(_ value: CGFloat) -> UInt32 { UInt32(max(0, min(255, value * 255))) }
+    private static func hexByte(_ value: CGFloat) -> String { String(format: "%02X", UInt32((max(0, min(1, value)) * 255).rounded())) }
 
     var hexString: String {
-        let rgb = sRGB.channels.map { String(format: "%02X", Int(($0 * 255).rounded())) }.joined()
-        return alpha < 1 ? "#\(rgb):\(String(format: "%.2f", Double(alpha)))" : "#" + rgb
+        let rgb = sRGB.channels.map(Self.hexByte).joined()
+        return alpha < 1 ? "#\(rgb):\(String(format: "%.2f", max(Double(alpha), 0)))" : "#" + rgb
     }
 
     var loomSRGBHex: String { loomSRGBHex() }
 
     func loomSRGBHex(uppercase: Bool = true) -> String {
-        let hex = sRGB.components.map { String(format: "%02X", Int((max(0, min(1, $0)) * 255).rounded())) }.joined()
+        let hex = sRGB.components.map(Self.hexByte).joined()
         return "#" + (uppercase ? hex : hex.lowercased())
     }
 

@@ -44,14 +44,14 @@ public final class HiddenSpaceSlot {
         plaintext.append(data)
         plaintext.append(try HiddenSpaceCrypto.randomData(count: bucket - plaintext.count))
         let sealed = try self.seal(plaintext, label: label)
-        try HiddenSpaceStore.withExclusiveLock(at: self.lockURL) {
+        try HiddenSpaceFiles.withExclusiveLock(at: self.lockURL) {
             try HiddenSpaceStore.replaceFile(at: self.directory.appendingPathComponent(name, isDirectory: false), with: sealed)
         }
     }
 
     public func scrubFile(name: String) throws {
         let url = self.directory.appendingPathComponent(name, isDirectory: false)
-        try HiddenSpaceStore.withExclusiveLock(at: self.lockURL) {
+        try HiddenSpaceFiles.withExclusiveLock(at: self.lockURL) {
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = (attributes[.size] as? NSNumber)?.intValue else {
                 return
             }
@@ -140,7 +140,7 @@ public final class HiddenSpaceSlot {
 
     private func readSealedBytes(name: String, label: String) -> [UInt8]? {
         let url = self.directory.appendingPathComponent(name, isDirectory: false)
-        guard let sealed = try? Data(contentsOf: url) else {
+        guard let sealed = HiddenSpaceFiles.read(url) else {
             return nil
         }
         return self.openBytes(sealed, label: label)
@@ -268,7 +268,7 @@ public final class HiddenSpaceStore {
                 }
                 for name in names.sorted() where !name.hasPrefix(".") {
                     let url = directory.appendingPathComponent(name, isDirectory: false)
-                    guard let data = try? Data(contentsOf: url, options: [.uncached]) else {
+                    guard let data = HiddenSpaceFiles.read(url) else {
                         continue
                     }
                     try HiddenSpaceStore.replaceFile(at: url, with: data)
@@ -279,35 +279,8 @@ public final class HiddenSpaceStore {
         }
     }
 
-    static func writeAllAndSync(_ descriptor: Int32, _ data: Data) -> Bool {
-        var remaining = [UInt8](data)
-        while !remaining.isEmpty {
-            let result = write(descriptor, remaining, remaining.count)
-            if result > 0 {
-                remaining.removeFirst(Swift.min(result, remaining.count))
-            } else if result < 0 && errno == EINTR {
-                continue
-            } else {
-                return false
-            }
-        }
-        #if canImport(Darwin)
-        return fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0
-        #else
-        return fsync(descriptor) == 0
-        #endif
-    }
-
     static func replaceFile(at url: URL, with data: Data) throws {
-        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent)-\(UUID().uuidString)", isDirectory: false)
-        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
-        guard descriptor >= 0 else {
-            throw HiddenSpaceError.cipherFailed
-        }
-        let complete = HiddenSpaceStore.writeAllAndSync(descriptor, data)
-        close(descriptor)
-        guard complete, rename(temporary.path, url.path) == 0 else {
-            unlink(temporary.path)
+        guard HiddenSpaceFiles.replace(url, with: data) else {
             throw HiddenSpaceError.cipherFailed
         }
     }
@@ -456,7 +429,7 @@ public final class HiddenSpaceStore {
     }
 
     func readHeader() -> HiddenSpaceHeader? {
-        guard let data = try? Data(contentsOf: self.headerURL, options: [.uncached]) else {
+        guard let data = HiddenSpaceFiles.read(self.headerURL) else {
             return nil
         }
         return HiddenSpaceHeader(bytes: data)
@@ -504,45 +477,14 @@ public final class HiddenSpaceStore {
     }
 
     private func withExclusiveLock<R>(_ body: () throws -> R) throws -> R {
-        return try HiddenSpaceStore.withExclusiveLock(at: self.lockURL, body)
-    }
-
-    static func withExclusiveLock<R>(at lockURL: URL, _ body: () throws -> R) throws -> R {
-        let descriptor = open(lockURL.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
-        guard descriptor >= 0 else {
-            throw HiddenSpaceError.lockUnavailable
-        }
-        defer {
-            close(descriptor)
-        }
-        while flock(descriptor, LOCK_EX) != 0 {
-            guard errno == EINTR else {
-                throw HiddenSpaceError.lockUnavailable
-            }
-        }
-        defer {
-            _ = flock(descriptor, LOCK_UN)
-        }
-        return try body()
+        return try HiddenSpaceFiles.withExclusiveLock(at: self.lockURL, body)
     }
 
     private func writeHeader(_ header: HiddenSpaceHeader) throws {
-        let temporary = self.directory.appendingPathComponent(".header-\(UUID().uuidString)", isDirectory: false)
-        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
-        guard descriptor >= 0 else {
+        guard HiddenSpaceFiles.replace(self.headerURL, with: header.bytes) else {
             throw HiddenSpaceError.headerUnavailable
         }
-        let complete = HiddenSpaceStore.writeAllAndSync(descriptor, header.bytes)
-        close(descriptor)
-        guard complete, rename(temporary.path, self.headerURL.path) == 0 else {
-            unlink(temporary.path)
-            throw HiddenSpaceError.headerUnavailable
-        }
-        let directoryDescriptor = open(self.directory.path, O_RDONLY | O_CLOEXEC)
-        if directoryDescriptor >= 0 {
-            _ = fsync(directoryDescriptor)
-            close(directoryDescriptor)
-        }
+        HiddenSpaceFiles.syncDirectory(self.directory)
     }
 
     private func isEmptyDirectory(_ url: URL) -> Bool {

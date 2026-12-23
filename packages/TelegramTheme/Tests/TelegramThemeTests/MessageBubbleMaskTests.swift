@@ -1,6 +1,7 @@
-import AppKit
+import Colors
+import Foundation
+import LoomUI
 import TelegramTheme
-import LoomAppKit; import Colors; import FoundationUtils
 import XCTest
 
 final class MessageBubbleMaskTests: XCTestCase {
@@ -21,15 +22,13 @@ final class MessageBubbleMaskTests: XCTestCase {
                     XCTAssertEqual(caps.right, incoming ? 16 : 21)
                     XCTAssertEqual(caps.top, 16)
                     XCTAssertEqual(caps.bottom, 15)
-                    let pixels = NSBitmapImageRep(cgImage: mask)
-                    let color = NSBitmapImageRep(cgImage: tinted)
+                    let pixels = LoomImage(mask).pixels, color = LoomImage(tinted).pixels
                     let tailX = incoming ? 5 : 32
                     let hasTail = neighbors == .none || neighbors == .bottom
                     for (x, y, alpha) in [(19, 16, 1.0), (tailX, 30, hasTail ? 1.0 : 0.0), (tailX, 1, 0.0)] {
-                        let px = x * Int(scale)
-                        let py = y * Int(scale)
-                        XCTAssertEqual(pixels.colorAt(x: px, y: py)?.alphaComponent ?? -1, CGFloat(alpha), accuracy: 0.01)
-                        XCTAssertEqual(color.colorAt(x: px, y: py)?.alphaComponent ?? -1, CGFloat(alpha / 2), accuracy: 0.01)
+                        let px = x * Int(scale), py = y * Int(scale)
+                        XCTAssertEqual(pixels?[px, py]?.alpha ?? -1, CGFloat(alpha), accuracy: 0.01)
+                        XCTAssertEqual(color?[px, py]?.alpha ?? -1, CGFloat(alpha / 2), accuracy: 0.01)
                     }
                 }
             }
@@ -53,18 +52,16 @@ final class MessageBubbleMaskTests: XCTestCase {
             XCTAssertEqual(mask.height, 32)
             XCTAssertEqual(caps.top, 16)
             XCTAssertEqual(caps.left, incoming ? 21 : 16)
-            let pixels = NSBitmapImageRep(cgImage: mask)
-            func alpha(_ x: Int, _ y: Int) -> CGFloat {
-                pixels.colorAt(x: incoming ? 37 - x : x, y: y)?.alphaComponent ?? -1
-            }
+            let pixels = LoomImage(mask).pixels
+            func alpha(_ x: Int, _ y: Int) -> CGFloat { pixels?[incoming ? 37 - x : x, y]?.alpha ?? -1 }
             XCTAssertEqual(alpha(31, 31), 1, accuracy: 0.01)
             XCTAssertEqual(alpha(36, 31), 1, accuracy: 0.01)
             XCTAssertEqual(alpha(35, 23), 0, accuracy: 0.01)
             XCTAssertEqual(alpha(33, 20), 0, accuracy: 0.01)
             XCTAssertEqual(alpha(0, 0), 0, accuracy: 0.01)
-            let attached = NSBitmapImageRep(cgImage: messageBubbleMaskImage(incoming: incoming, neighbors: .both).0)
-            XCTAssertEqual(attached.colorAt(x: incoming ? 37 - 31 : 31, y: 31)?.alphaComponent ?? -1, 0, accuracy: 0.01)
-            XCTAssertEqual(attached.colorAt(x: incoming ? 37 - 34 : 34, y: 31)?.alphaComponent ?? -1, 0, accuracy: 0.01)
+            let attached = LoomImage(messageBubbleMaskImage(incoming: incoming, neighbors: .both).0).pixels
+            XCTAssertEqual(attached?[incoming ? 37 - 31 : 31, 31]?.alpha ?? -1, 0, accuracy: 0.01)
+            XCTAssertEqual(attached?[incoming ? 37 - 34 : 34, 31]?.alpha ?? -1, 0, accuracy: 0.01)
         }
         let corners = messageBubbleCorners(incoming: false, neighbors: .none, inset: 1)
         XCTAssertEqual(corners.bottomRight, 0)
@@ -73,13 +70,13 @@ final class MessageBubbleMaskTests: XCTestCase {
         let (taillessMask, taillessCaps) = messageBubbleMaskImage(incoming: false, neighbors: .none)
         XCTAssertEqual([taillessMask.width, taillessMask.height], [30, 24])
         XCTAssertEqual(taillessCaps.top, 12)
-        let tailless = NSBitmapImageRep(cgImage: taillessMask)
-        XCTAssertEqual(tailless.colorAt(x: 28, y: 23)?.alphaComponent ?? -1, 0, accuracy: 0.01)
-        XCTAssertEqual(tailless.colorAt(x: 12, y: 12)?.alphaComponent ?? -1, 1, accuracy: 0.01)
+        let tailless = LoomImage(taillessMask).pixels
+        XCTAssertEqual(tailless?[28, 23]?.alpha ?? -1, 0, accuracy: 0.01)
+        XCTAssertEqual(tailless?[12, 12]?.alpha ?? -1, 1, accuracy: 0.01)
         let generation = MessageBubbleStyle.generation
         MessageBubbleStyle.apply(.standard)
         XCTAssertEqual(MessageBubbleStyle.generation, generation + 1)
-        let restored = NSBitmapImageRep(cgImage: messageBubbleMaskImage(incoming: false, neighbors: .none).0)
-        XCTAssertEqual(restored.colorAt(x: 32, y: 30)?.alphaComponent ?? -1, 1, accuracy: 0.01)
+        let restored = LoomImage(messageBubbleMaskImage(incoming: false, neighbors: .none).0).pixels
+        XCTAssertEqual(restored?[32, 30]?.alpha ?? -1, 1, accuracy: 0.01)
     }
 }

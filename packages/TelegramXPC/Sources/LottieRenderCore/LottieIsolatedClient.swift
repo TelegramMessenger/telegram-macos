@@ -21,6 +21,7 @@ public final class LottieIsolatedClient {
 
     private static let timeout: TimeInterval = 30
     public let policy = LottieRenderPolicy()
+    package var frameSurface: IsolatedFrameSurface.Type? { service().frameSurface }
     private let service: () -> IsolatedService
     private let lock = NSLock()
     private var live: Set<LottieIsolatedAnimation> = []

@@ -1,40 +1,33 @@
-import AppKit
+import ChatCore
+import Colors
+import Foundation
 import InlineStickerLayer
+import InputTextView
 import InputView
-import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore; import LoomUI
 import XCTest
 @testable import ChatDrawnRows
-@testable import ChatUI
 
 final class ChatLoomDrawnRowChromeTests: XCTestCase {
+    private let imageSize = CGSize(width: 24, height: 24)
+
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
     }
 
     private func text(_ string: String) -> TelegramTextLayout {
-        TelegramTextLayout(NSAttributedString(string: string, attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]), width: 200)
-    }
-
-    private func image(color: CGFloat = 1) throws -> CGImage {
-        try makeChatTestImage(CGSize(width: 24, height: 24), gray: color)
-    }
-
-    private func bubble(mask: CGImage) -> ChatLoomTextBubble {
-        let body = text("Body"), time = text("14:30")
-        return ChatLoomTextBubble(backdrop: ChatLoomBubbleBackdrop(frame: CGRect(x: 20, y: 3, width: 130, height: 48), fill: mask, mask: mask, slice: "slice 12 13 12 12", assetScale: 1),
-                                  body: .init(body, drawingSize: body.layoutSize, origin: CGPoint(x: 28, y: 8)),
-                                  time: .init(time, drawingSize: time.layoutSize, origin: CGPoint(x: 102, y: 31)), edit: nil, state: nil, read: nil)
+        TelegramTextLayout(LoomCoreTextBackend.Label(string, font: .systemFont(ofSize: 13), color: LoomTheme.rgb(0)), width: 200)
     }
 
     private func chrome() throws -> ChatLoomDrawnRowChrome {
         var chrome = ChatLoomDrawnRowChrome()
         let title = text("12 comments")
         chrome.parts = [.init(suffix: "cc0", text: .init(title, drawingSize: title.layoutSize, origin: CGPoint(x: 60, y: 60)))]
-        chrome.marks = [.init(image: try image(color: 0.2), frame: CGRect(x: 100, y: 31, width: 12, height: 12))]
-        chrome.clock = (frame: CGRect(x: 120, y: 31, width: 12, height: 12), face: try image(color: 0.3), hour: try image(color: 0.4), minute: try image(color: 0.5))
-        chrome.share = (frame: CGRect(x: 160, y: 20, width: 31, height: 31), icon: try image(color: 0.6), fill: .black, blur: nil, radius: 15.5)
+        chrome.marks = [.init(image: try makeChatTestImage(imageSize, gray: 0.2), frame: CGRect(x: 100, y: 31, width: 12, height: 12))]
+        chrome.clock = (frame: CGRect(x: 120, y: 31, width: 12, height: 12), face: try makeChatTestImage(imageSize, gray: 0.3),
+                        hour: try makeChatTestImage(imageSize, gray: 0.4), minute: try makeChatTestImage(imageSize, gray: 0.5))
+        chrome.share = (frame: CGRect(x: 160, y: 20, width: 31, height: 31), icon: try makeChatTestImage(imageSize, gray: 0.6), fill: .black, blur: nil, radius: 15.5)
         chrome.hostedAvatars = [CGRect(x: 70, y: 4, width: 16, height: 16)]
         chrome.boxes = [.init(frame: CGRect(x: 20, y: 51, width: 130, height: 0.5), color: PlatformColor(white: 0.5, alpha: 1), radius: 0, bar: nil)]
         chrome.families = [.sending, .share, .authorStatus, .comments]; return chrome
@@ -50,8 +43,8 @@ final class ChatLoomDrawnRowChromeTests: XCTestCase {
             chrome.parts = [.init(suffix: "n", text: .init(name, drawingSize: name.layoutSize, origin: CGPoint(x: 52, y: 15)), region: .senderName),
                             .init(suffix: "b", text: .init(badge, drawingSize: badge.layoutSize, origin: CGPoint(x: 200, y: 15)), region: .adminBadge)]
             XCTAssertTrue(chrome.addComments(data, bubble: bubble, incoming: incoming) && chrome.regions.isEmpty)
-            chrome.addShare((frame: share, icon: try image(), fill: .black, blur: nil, radius: 15.5))
-            view.runtime.set("c", chrome.value(key: 7, spans: [name, badge].map { [["text": .string($0.attributedString.string)]] }, names: ArraySlice(chrome.pictures.map { _ in "" })))
+            chrome.addShare((frame: share, icon: try makeChatTestImage(imageSize, gray: 1), fill: .black, blur: nil, radius: 15.5))
+            view.runtime.set("c", chrome.value(key: 7, spans: [name, badge].map { [["text": .string($0.value.string)]] }, names: ArraySlice(chrome.pictures.map { _ in "" })))
             func regions(hovered: Bool) -> [ChatLoomTextBubble.Region: CGRect] {
                 view.runtime.set("h", .bool(hovered)); view.updateNow()
                 var found: [ChatLoomTextBubble.Region: CGRect] = [:]
@@ -73,7 +66,7 @@ final class ChatLoomDrawnRowChromeTests: XCTestCase {
         var chrome = try self.chrome()
         let overlay = CGRect(x: 13, y: 14, width: 15, height: 16)
         chrome.overlaySpinner = (frame: overlay, color: PlatformColor(0x00ff00))
-        chrome.under = [.init(image: try image(color: 0.7), frame: CGRect(x: 110, y: 9, width: 18, height: 18))]
+        chrome.under = [.init(image: try makeChatTestImage(imageSize, gray: 0.7), frame: CGRect(x: 110, y: 9, width: 18, height: 18))]
         let author = text("Alice")
         chrome.parts.append(.init(suffix: "n", text: .init(author, drawingSize: author.layoutSize, origin: CGPoint(x: 30, y: 8)), region: .senderName))
         XCTAssertTrue(chrome.pictures[1] === chrome.under[0].image)
@@ -101,10 +94,13 @@ final class ChatLoomDrawnRowChromeTests: XCTestCase {
         let palette = LoomTheme.light.identity
         let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true))
         let token = NSObject()
-        var candidate = bubble(mask: try image())
+        let mask = try makeChatTestImage(imageSize, gray: 1)
+        let body = text("Body"), time = text("14:30")
         let built = try chrome()
-        candidate.chrome = built
-        candidate.families = built.families
+        let candidate = ChatLoomTextBubble(backdrop: .init(frame: CGRect(x: 20, y: 3, width: 130, height: 48), fill: mask, mask: mask, slice: "slice 12 13 12 12", assetScale: 1),
+                                           body: .init(body, drawingSize: body.layoutSize, origin: CGPoint(x: 28, y: 8)),
+                                           time: .init(time, drawingSize: time.layoutSize, origin: CGPoint(x: 102, y: 31)),
+                                           edit: nil, state: nil, read: nil, families: built.families, chrome: built)
         scope.begin(token, key: 5, revision: 1, palette: palette, candidate: .bubble(candidate))
         let row = try XCTUnwrap(scope.registration(for: 5))
         XCTAssertEqual(row.registrations.map { $0.id.components(separatedBy: ".").last }, ["t", "d", "cc0"])
@@ -118,8 +114,10 @@ final class ChatLoomDrawnRowChromeTests: XCTestCase {
         XCTAssertTrue(scope.images.image(icon) === built.share?.icon)
         XCTAssertEqual(avatar["s"], .string("chatchrome:avatar:5"))
         XCTAssertEqual(scope.registry.count, 3)
+        XCTAssertTrue([markName, hour, icon].allSatisfy(scope.images.isReferenced))
         scope.end(token)
         XCTAssertEqual(scope.registry.count, 0)
+        XCTAssertEqual(scope.images.referenced, 0)
 
         let restricted = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true, families: ChatLoomBubbleFamilies.all.subtracting(.sending)))
         let rejectedToken = NSObject()
@@ -136,7 +134,7 @@ final class ChatLoomDrawnRowChromeTests: XCTestCase {
         XCTAssertTrue(ChatLoomDrawnInlineEmoji.isRegistered(try XCTUnwrap(badge["emoji"]?.asString)))
         XCTAssertEqual(vRec["media"]?.asList?.count, 0)
         for source in ["chatreactions:4", "chatchrome:status:4", "chatchrome:verify:4", "chatchrome:effect:4"] {
-            XCTAssertNil(ChatLoomDrawnRowChrome.control(source: source, owner: scope, size: NSMakeSize(16, 16)))
+            XCTAssertNil(ChatLoomDrawnRowChrome.control(source: source, owner: scope, size: CGSize(width: 16, height: 16)))
         }
         XCTAssertEqual(ChatLoomDrawnRowChrome.pressId(.effect, key: 9), "badge-effect-9")
         XCTAssertEqual(ChatLoomDrawnRowChrome.source("avatar", key: 9), "chatchrome:avatar:9")

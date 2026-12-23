@@ -205,9 +205,10 @@ public final class DocumentClient {
 
     private func submit<Value>(_ kind: DocumentRequest.Kind, data: Data = Data(), image: CGImage? = nil, space: CGColorSpace = CGColorSpaceCreateDeviceRGB(), to worker: Worker, within budget: DocumentBudget? = nil,
                                progress: ((Double) -> Void)? = nil, decode: @escaping (IsolatedMessage) -> Reply<Value>, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
+        guard kind.accepts(bytes: data.count, image: image.map { ($0.width, $0.height) }),
+              image.map({ DocumentLimits.validPixels(width: $0.width, height: $0.height, bytesPerRow: IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, $0.width * 4)) }) != false else { return deliver(nil, to: completion) }
         let budget = budget ?? requests, cost = data.count + (image.map(Self.pixelCost) ?? 0)
-        guard image != nil || DocumentRequest(kind, data: data).isValid, image.map({ DocumentLimits.validPixels(width: $0.width, height: $0.height, bytesPerRow: IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, $0.width * 4)) }) != false,
-              budget.reserve(cost) else { return deliver(nil, to: completion) }
+        guard budget.reserve(cost) else { return deliver(nil, to: completion) }
         let cancellation = DocumentCancellation(), poison = self.poison, name = self.name
         let finish: (Value?) -> Void = { value in
             budget.release(cost)
@@ -223,7 +224,7 @@ public final class DocumentClient {
             guard !cancellation.isCancelled, !poison.denies(identity) else { return abandon() }
             let surface = image.flatMap { Self.surface($0, space: space) }
             guard image == nil || surface != nil, let message = DocumentRequest(kind, data: data, surface: surface).message else { return abandon() }
-            let operation = DocumentRequest(kind).operation
+            let operation = kind.operation
             let handle = worker.service().submit(operation.id, message: message, timeout: .infinity, priority: .user, progress: progress.map { progress in
                 { if !cancellation.isCancelled { progress($0) } }
             }) { result in
@@ -287,15 +288,10 @@ private extension IsolatedServiceError {
 }
 
 enum DocumentMemoryPressure {
-    private static let source: DispatchSourceMemoryPressure = {
-        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global(qos: .utility))
-        source.setEventHandler {
-            DocumentClient.shared.trimForMemoryPressure()
-            DocumentClient.fast.trimForMemoryPressure()
-        }
-        source.resume()
-        return source
-    }()
+    private static let observation = Platform.current.memoryPressure.observe(on: .global(qos: .utility)) { _ in
+        DocumentClient.shared.trimForMemoryPressure()
+        DocumentClient.fast.trimForMemoryPressure()
+    }
 
-    static func install() { _ = source }
+    static func install() { _ = observation }
 }

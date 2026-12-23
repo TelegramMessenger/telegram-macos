@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
@@ -9,7 +9,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore; import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
 
@@ -90,7 +90,7 @@ extension ChatHistoryMediaModeTests {
         }
         if expectBox { XCTAssertFalse(record["boxes"]?.asList?.isEmpty ?? true, label) }
         if let expectedAuthor {
-            let header = try XCTUnwrap(registered.texts.first { $0.role == .forward }, label).layout.attributedString.string
+            let header = try XCTUnwrap(registered.texts.first { $0.role == .forward }, label).layout.value.string
             let range = (header as NSString).range(of: expectedAuthor)
             XCTAssertTrue(header.hasPrefix("Forwarded from:") && range.location != NSNotFound && registered.links.values.contains { $0.range == range }, label)
         }
@@ -118,8 +118,8 @@ extension ChatHistoryMediaModeTests {
 
             let stickerRow = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: bubbleTestEntry(bubbleMessage(id: 3, flags: [.Incoming], peer: peer, author: peer, media: [stickerFile(11, "webp", "image/webp")], forwardInfo: userFwd)), interaction: interaction, presentation: theme))
             _ = stickerRow.makeSize(460, oldWidth: 0)
-            let accessory = try XCTUnwrap(stickerRow.bubbleForward).attributedString
-            XCTAssertTrue(stickerRow.bubbleForwardPhoto != nil && accessory.string.contains("Alice") && (accessory.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == theme.colors.grayText.nsColor)
+            let accessory = try XCTUnwrap(stickerRow.bubbleForward).value
+            XCTAssertTrue(stickerRow.bubbleForwardPhoto != nil && accessory.string.contains("Alice") && accessory.color(at: 0) == theme.colors.grayText)
 
             let music = localTestFile(12, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
             XCTAssertNil(try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: bubbleTestEntry(bubbleMessage(id: 4, flags: [.Incoming], peer: peer, author: peer, media: [music], forwardInfo: userFwd)), interaction: interaction, presentation: theme)).forwardHeader)
@@ -176,8 +176,8 @@ extension ChatHistoryMediaModeTests {
                     let header = try XCTUnwrap(reg.texts.first { $0.role == .forward })
                     let name = try XCTUnwrap(reg.regions.first { $0.region == .forwardName }?.frame)
                     let photo = try XCTUnwrap(reg.regions.first { $0.region == .forwardPhoto }?.frame)
-                    XCTAssertTrue(drawn.kind == .round && header.layout.attributedString.string == "Forwarded from:## Alice" && drawn.chrome?.avatars.first { $0.frame == photo }?.peer.id == alice.id)
-                    XCTAssertTrue(reg.links["round.c.cf#0"]?.range == (header.layout.attributedString.string as NSString).range(of: "Alice") && name.contains(header.frame) && name.contains(photo))
+                    XCTAssertTrue(drawn.kind == .round && header.layout.value.string == "Forwarded from:## Alice" && drawn.chrome?.avatars.first { $0.frame == photo }?.peer.id == alice.id)
+                    XCTAssertTrue(reg.links["round.c.cf#0"]?.range == (header.layout.value.string as NSString).range(of: "Alice") && name.contains(header.frame) && name.contains(photo))
                     XCTAssertTrue(CGRect(x: 0, y: 0, width: width, height: row.height).contains(name) && (incoming ? name.minX >= drawn.content.maxX : name.maxX <= drawn.content.minX))
                 }
             }

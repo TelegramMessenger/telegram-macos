@@ -5,17 +5,15 @@ import XCTest
 
 final class DesktopTrashTests: XCTestCase {
     private let files = FileManager.default
-    private var root = ""
-    private var data = ""
+    private let root = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+        .appendingPathComponent("desktop-trash-\(UUID().uuidString)").path
+    private var data: String { root + "/data" }
     private lazy var trash = DesktopTrash(dataDirectory: data, userID: UInt32(getuid()))
     private var volumes: [String] = []
-    private var volumeTop = ""
+    private let volumeTop = "/dev/shm"
     private var createdTrash: [String] = []
 
     override func setUpWithError() throws {
-        root = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
-            .appendingPathComponent("desktop-trash-\(UUID().uuidString)").path
-        data = root + "/data"
         try files.createDirectory(atPath: root + "/home", withIntermediateDirectories: true)
     }
 
@@ -35,34 +33,26 @@ final class DesktopTrashTests: XCTestCase {
         (try? files.attributesOfItem(atPath: path)) != nil
     }
 
-    private func recycle(_ paths: [String]) -> (moved: [URL: URL], error: Error?) {
-        var result: [URL: URL] = [:]
-        var failure: Error?
-        trash.recycle(paths.map { URL(fileURLWithPath: $0) }) { moved, error in
-            result = moved
-            failure = error
-        }
-        return (result, failure)
+    private func recycle(_ paths: [String] = [], urls: [URL] = []) -> (moved: [URL: URL], error: Error?) {
+        var result: ([URL: URL], Error?) = ([:], nil)
+        trash.recycle(paths.map { URL(fileURLWithPath: $0) } + urls) { result = ($0, $1) }
+        return result
     }
 
     private func info(_ directory: String, _ name: String) throws -> [String: String] {
         let text = try String(contentsOfFile: directory + "/info/" + name + ".trashinfo", encoding: .utf8)
         let lines = text.split(separator: "\n").map(String.init)
         XCTAssertEqual(lines.first, "[Trash Info]")
-        var values: [String: String] = [:]
-        for line in lines.dropFirst() {
-            if let separator = line.firstIndex(of: "=") {
-                values[String(line[..<separator])] = String(line[line.index(after: separator)...])
-            }
+        return lines.dropFirst().reduce(into: [:]) { values, line in
+            guard let separator = line.firstIndex(of: "=") else { return }
+            values[String(line[..<separator])] = String(line[line.index(after: separator)...])
         }
-        return values
     }
 
     private func mountVolume() throws -> String {
         #if os(macOS)
         throw XCTSkip("A separate writable volume, /dev/shm, is used on Linux")
         #else
-        volumeTop = "/dev/shm"
         let volume = volumeTop + "/" + (root as NSString).lastPathComponent
         try files.createDirectory(atPath: volume, withIntermediateDirectories: true)
         volumes.append(volume)
@@ -124,6 +114,21 @@ final class DesktopTrashTests: XCTestCase {
         XCTAssertEqual(permissions?.intValue, 0o700)
     }
 
+    func testRecycleResolvesParentLinksButMovesTheFinalLink() throws {
+        let original = root + "/home/same.txt"
+        try write(original)
+        try files.createSymbolicLink(atPath: root + "/home/link", withDestinationPath: ".")
+        let path = "link/../same.txt"
+        XCTAssertNotNil(recycle([root + "/home/" + path]).error)
+        XCTAssertTrue(exists(original))
+        try files.createSymbolicLink(atPath: root + "/same.txt", withDestinationPath: original)
+        let base = URL(fileURLWithPath: root + "/home", isDirectory: true)
+        XCTAssertNil(recycle(urls: [URL(fileURLWithPath: path, relativeTo: base)]).error)
+        XCTAssertTrue(exists(original))
+        XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: data + "/Trash/files/same.txt"), original)
+        XCTAssertEqual(try info(data + "/Trash", "same.txt")["Path"]?.removingPercentEncoding, root + "/same.txt")
+    }
+
     func testEqualNamesNeverReplaceEachOther() throws {
         let first = root + "/home/a/report.txt"
         let second = root + "/home/b/report.txt"
@@ -179,16 +184,11 @@ final class DesktopTrashTests: XCTestCase {
     func testPartialFailureKeepsSuccessfulMovesAndRejectsOtherInputs() throws {
         let path = root + "/home/ok.txt"
         try write(path)
-        var moved: [URL: URL] = [:]
-        var failure: Error?
         let remote = try XCTUnwrap(URL(string: "file://remote/home/file.txt"))
         let web = try XCTUnwrap(URL(string: "https://example.org/file.txt"))
-        trash.recycle([URL(fileURLWithPath: path), URL(fileURLWithPath: root + "/home/missing"), remote, web, URL(fileURLWithPath: "/")]) { result, error in
-            moved = result
-            failure = error
-        }
-        XCTAssertNotNil(failure)
-        XCTAssertEqual(Array(moved.keys), [URL(fileURLWithPath: path)])
+        let result = recycle([path, root + "/home/missing", "/"], urls: [remote, web])
+        XCTAssertNotNil(result.error)
+        XCTAssertEqual(Array(result.moved.keys), [URL(fileURLWithPath: path)])
         XCTAssertTrue(exists(data + "/Trash/files/ok.txt"))
         var calls = 0
         trash.recycle([]) { result, error in

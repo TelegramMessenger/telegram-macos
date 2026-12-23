@@ -17,7 +17,7 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import Colors; import FoundationUtils
-import InstantPageRendering
+import InstantPageRendering; import InstantPageState
 
 public typealias ArticleBinding = (key: String, close: () -> Void, appearance: Signal<InstantViewAppearance, NoError>,
     stored: (TelegramMediaWebpage) -> Signal<InstantPageStoredState?, NoError>, actualize: (TelegramMediaWebpage) -> Signal<TelegramMediaWebpage, NoError>)
@@ -138,21 +138,6 @@ enum ArticleIdentifiers {
     }
 }
 
-private final class InstantPageGalleryInteractive: InteractionContentViewProtocol {
-    private let lookup: (AnyHashable) -> LoomHost?
-
-    init(_ lookup: @escaping (AnyHashable) -> LoomHost?) {
-        self.lookup = lookup
-    }
-
-    func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
-        lookup(stableId).map(InteractionContentAnchor.init(host:))
-    }
-
-    func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {}
-
-}
-
 final class InstantPageSession {
     private static let itemPrefix = "instant-page-item:"
 
@@ -172,9 +157,7 @@ final class InstantPageSession {
     private(set) var instantPage: InstantPage?
     private var appearance: InstantViewAppearance = .defaultSettings
     private var currentTheme: TelegramPresentationTheme = theme
-    private var storedDetails: [Int: Bool] = [:]
-    private var readPosition: Value = .null
-    private var hasReceivedAppearance = false
+    private var reading = InstantPageReading()
     private var codeHighlightRefreshPending = false
 
     let coverImages: LoomMediaImages
@@ -183,7 +166,7 @@ final class InstantPageSession {
     private var source: InstantPageSource?
     private var tables: (widths: Value, update: (Value) -> Void)?
     let audioPlayback: InstantPageAudioPlayback
-    private var interactiveGallery: InstantPageGalleryInteractive?
+    private var interactiveGallery: InteractionContentViewProtocol?
 
     private var codeHighlights: [InstantPageCodeHighlight] = [] {
         didSet {
@@ -253,7 +236,7 @@ final class InstantPageSession {
     var mediaFactory: LoomNativeControlFactory {
         return { [weak self] element, changed in
             guard let key = Self.itemKey(from: element.style.image), let embed = self?.source?.embeds[key] else { return nil }
-            return InstantPageHostedControl(embed: embed, changed: changed)
+            return embed.control(changed)
         }
     }
 
@@ -296,17 +279,14 @@ final class InstantPageSession {
 
         appearanceDisposable.set((binding.appearance |> deliverOnMainQueue).start(next: { [weak self] appearance in
             guard let self else { return }
-            if !self.hasReceivedAppearance, let id = self.webPage.id, let state = appearance.state[id] {
-                self.readPosition = .record(["block": .int(Int(state.blockId)), "offset": .double(Double(state.blockOffset))])
-            }
-            self.hasReceivedAppearance = true
+            self.reading.open(at: self.webPage.id.flatMap { appearance.state[$0] }.map { (Int($0.blockId), Double($0.blockOffset)) })
             self.appearance = appearance
             self.publishDocument()
         }))
 
         loadStoredStateDisposable.set((binding.stored(webPage) |> deliverOnMainQueue).start(next: { [weak self] state in
             guard let self else { return }
-            self.restoreDetails(state)
+            self.reading.restore(state?.details.map { (Int(clamping: $0.index), $0.expanded) } ?? [])
             self.publishDocument()
         }))
 
@@ -341,13 +321,6 @@ final class InstantPageSession {
         tables.update(source.layout(tables.widths, theme: currentPageTheme()))
     }
 
-    private func restoreDetails(_ state: InstantPageStoredState?) {
-        guard let state else { return }
-        for detail in state.details {
-            storedDetails[Int(clamping: detail.index)] = detail.expanded
-        }
-    }
-
     private func updateWebPage(_ next: TelegramMediaWebpage) {
         guard webPage != next else { return }
         webPage = next
@@ -370,11 +343,8 @@ final class InstantPageSession {
 
     func openMedia(_ index: Int) {
         guard let gallery = source?.gallery, gallery.indices.contains(index) else { return }
-        let interactive = InstantPageGalleryInteractive { [weak self] stableId in
-            (stableId.base as? Int).flatMap { self?.screen?.loomView?.interactionView(id: "media_\($0)") }
-        }
-        interactiveGallery = interactive
-        AppActions.perform(.instantPageShowGallery, context, (gallery, index, interactive))
+        interactiveGallery = screen?.interactionContent { ($0.base as? Int).map { "media_\($0)" } }
+        AppActions.perform(.instantPageShowGallery, context, (gallery, index, interactiveGallery))
     }
 
     func toggleAudio(audioId: String) {
@@ -418,9 +388,9 @@ final class InstantPageSession {
         guard let source else { return }
         documentPromise.set(.record(LoomRecord(source.document(theme: currentPageTheme(), ring: currentTheme.colors.blackTransparent).merging([
             "ready": true,
-            "storedDetails": .record(LoomRecord(Dictionary(uniqueKeysWithValues: storedDetails.map { ("\($0)", .bool($1)) }))),
+            "storedDetails": .record(LoomRecord(Dictionary(uniqueKeysWithValues: reading.details.map { ("\($0)", .bool($1)) }))),
             "anchor": .string(anchor ?? ""),
-            "read": readPosition,
+            "read": reading.position.map { .record(["block": .int($0.block), "offset": .double($0.offset)]) } ?? .null,
         ]) { $1 })))
         publishTables()
     }

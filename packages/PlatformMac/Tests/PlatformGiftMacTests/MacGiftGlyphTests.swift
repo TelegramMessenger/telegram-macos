@@ -1,8 +1,9 @@
 import XCTest
 import CoreGraphics
-@testable import UniqueGiftRenderer
+@testable import PlatformGiftMac
+import UniqueGiftRenderer
 
-extension UniqueGiftBackgroundRenderer {
+extension MacGiftBackgroundRenderer {
     static func makeGlyphTemplate(from image: CGImage) -> CGImage? {
         let width = image.width
         let height = image.height
@@ -31,10 +32,10 @@ extension UniqueGiftBackgroundRenderer {
 
 private func makeStickerLikeImage(seed: Int) -> CGImage {
     let size = UniqueGiftBackgroundRenderer.glyphPixelSize
-    let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: UniqueGiftBackgroundRenderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-    context.setFillColor(UniqueGiftBackgroundRenderer.color(0x204080 + UInt32(seed), alpha: 0.85))
+    let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: MacGiftBackgroundRenderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    context.setFillColor(MacGiftBackgroundRenderer.color(0x204080 + UInt32(seed), alpha: 0.85))
     context.fillEllipse(in: CGRect(x: 6 + seed % 5, y: 9, width: size - 20, height: size - 24))
-    context.setFillColor(UniqueGiftBackgroundRenderer.color(0xf0c030, alpha: 0.4))
+    context.setFillColor(MacGiftBackgroundRenderer.color(0xf0c030, alpha: 0.4))
     context.fill(CGRect(x: 20, y: 30, width: 40, height: 12))
     return context.makeImage()!
 }
@@ -42,7 +43,7 @@ private func makeStickerLikeImage(seed: Int) -> CGImage {
 private func pixels(_ image: CGImage) -> [UInt8] {
     let width = image.width
     let height = image.height
-    let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: UniqueGiftBackgroundRenderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: MacGiftBackgroundRenderer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
     context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
     return [UInt8](context.makeImage()!.dataProvider!.data! as Data)
 }
@@ -61,9 +62,9 @@ private func footprint() -> Int {
     return Int(UInt64(UInt32(bitPattern: words[index])) | UInt64(UInt32(bitPattern: words[index + 1])) << 32)
 }
 
-final class UniqueGiftGlyphTests: XCTestCase {
+final class MacGiftGlyphTests: XCTestCase {
     func testGlyphFromAnImageKeepsOnlyTheMaskUntilTheTemplateIsAsked() {
-        let glyph = UniqueGiftGlyph(image: makeStickerLikeImage(seed: 0))!
+        let glyph = MacGiftGlyph(image: makeStickerLikeImage(seed: 0))!
         let size = UniqueGiftBackgroundRenderer.glyphPixelSize
         XCTAssertFalse(glyph.hasTemplate)
         XCTAssertEqual(glyph.byteCost, glyph.mask.bytesPerRow * size)
@@ -74,7 +75,7 @@ final class UniqueGiftGlyphTests: XCTestCase {
     }
 
     func testGlyphMaskMatchesTheWhiteTemplateForEveryAlphaValue() throws {
-        let rgb = UniqueGiftBackgroundRenderer.colorSpace
+        let rgb = MacGiftBackgroundRenderer.colorSpace
         let gray = CGColorSpaceCreateDeviceGray()
         let p3 = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
         let formats: [(CGColorSpace, Int, UInt32)] = [
@@ -85,9 +86,9 @@ final class UniqueGiftGlyphTests: XCTestCase {
             (rgb, 8, CGImageAlphaInfo.noneSkipLast.rawValue),
         ]
         func check(_ image: CGImage) throws {
-            let template = try XCTUnwrap(UniqueGiftBackgroundRenderer.makeGlyphTemplate(from: image))
-            let reference = try XCTUnwrap(UniqueGiftBackgroundRenderer.makeGlyphMask(from: template))
-            let glyph = try XCTUnwrap(UniqueGiftGlyph(image: image))
+            let template = try XCTUnwrap(MacGiftBackgroundRenderer.makeGlyphTemplate(from: image))
+            let reference = try XCTUnwrap(MacGiftBackgroundRenderer.makeGlyphMask(from: template))
+            let glyph = try XCTUnwrap(MacGiftGlyph(image: image))
             let actual = pixels(glyph.mask)
             let expected = pixels(reference)
             let differences = zip(actual, expected).filter { $0 != $1 }
@@ -98,7 +99,7 @@ final class UniqueGiftGlyphTests: XCTestCase {
             for column in 0 ..< 256 {
                 for row in 0 ..< 4 {
                     let component = min(65535, column * 257 + row * 43)
-                    context.setFillColor(UniqueGiftBackgroundRenderer.color(0x984abd, alpha: CGFloat(component) / 65535.0))
+                    context.setFillColor(MacGiftBackgroundRenderer.color(0x984abd, alpha: CGFloat(component) / 65535.0))
                     context.fill(CGRect(x: CGFloat(column), y: CGFloat(row), width: 1.0, height: 1.0))
                 }
             }
@@ -112,8 +113,8 @@ final class UniqueGiftGlyphTests: XCTestCase {
     func testTemplateBuiltFromTheMaskMatchesTheEagerTemplate() {
         for seed in 0 ..< 4 {
             let image = makeStickerLikeImage(seed: seed)
-            let eager = UniqueGiftBackgroundRenderer.makeGlyphTemplate(from: image)!
-            let lazy = UniqueGiftGlyph(image: image)!.template
+            let eager = MacGiftBackgroundRenderer.makeGlyphTemplate(from: image)!
+            let lazy = MacGiftGlyph(image: image)!.template
             XCTAssertEqual(lazy.width, eager.width)
             XCTAssertEqual(lazy.height, eager.height)
             XCTAssertEqual(lazy.alphaInfo, eager.alphaInfo)
@@ -128,8 +129,8 @@ final class UniqueGiftGlyphTests: XCTestCase {
     }
 
     func testMaskFromTheLazyTemplateRoundTrips() {
-        let glyph = UniqueGiftGlyph(image: makeStickerLikeImage(seed: 2))!
-        let mask = UniqueGiftBackgroundRenderer.makeGlyphMask(from: glyph.template)!
+        let glyph = MacGiftGlyph(image: makeStickerLikeImage(seed: 2))!
+        let mask = MacGiftBackgroundRenderer.makeGlyphMask(from: glyph.template)!
         let a = pixels(glyph.mask)
         let b = pixels(mask)
         var maxDelta = 0
@@ -140,7 +141,7 @@ final class UniqueGiftGlyphTests: XCTestCase {
     }
 
     func testTemplateIsBuiltOnceUnderConcurrentAccess() {
-        let glyph = UniqueGiftGlyph(image: makeStickerLikeImage(seed: 1))!
+        let glyph = MacGiftGlyph(image: makeStickerLikeImage(seed: 1))!
         var seen = [ObjectIdentifier](repeating: ObjectIdentifier(glyph.mask), count: 16)
         let lock = NSLock()
         DispatchQueue.concurrentPerform(iterations: 16) { index in
@@ -152,49 +153,33 @@ final class UniqueGiftGlyphTests: XCTestCase {
         XCTAssertEqual(Set(seen).count, 1)
     }
 
-    func testCacheEvictsTheLeastRecentlyUsedBeyondCapacity() {
-        let cache = UniqueGiftGlyphCache(capacity: 3, idleTimeout: .infinity)
-        let glyph = UniqueGiftGlyph(image: makeStickerLikeImage(seed: 0))!
-        cache.set(glyph, for: 1)
-        cache.set(glyph, for: 2)
-        cache.set(glyph, for: 3)
-        XCTAssertNotNil(cache.glyph(for: 1))
-        cache.set(glyph, for: 4)
-        XCTAssertEqual(cache.count, 3)
-        XCTAssertNotNil(cache.glyph(for: 1))
-        XCTAssertNil(cache.glyph(for: 2))
-        XCTAssertNotNil(cache.glyph(for: 3))
-        XCTAssertNotNil(cache.glyph(for: 4))
-        XCTAssertFalse(cache.isSweeping)
-    }
-
     func testSixtyFourGlyphsCostAFifthOfTheEagerLayout() {
         let images = (0 ..< 64).map { makeStickerLikeImage(seed: $0) }
         var eager: [CGImage] = []
-        var lazy: [UniqueGiftGlyph] = []
+        var lazy: [MacGiftGlyph] = []
         let start = footprint()
         for image in images {
-            let template = UniqueGiftBackgroundRenderer.makeGlyphTemplate(from: image)!
+            let template = MacGiftBackgroundRenderer.makeGlyphTemplate(from: image)!
             eager.append(template)
-            eager.append(UniqueGiftBackgroundRenderer.makeGlyphMask(from: template)!)
+            eager.append(MacGiftBackgroundRenderer.makeGlyphMask(from: template)!)
         }
         let afterEager = footprint()
         for image in images {
-            lazy.append(UniqueGiftGlyph(image: image)!)
+            lazy.append(MacGiftGlyph(image: image)!)
         }
         let afterLazy = footprint()
         let eagerBytes = eager.reduce(0) { $0 + $1.bytesPerRow * $1.height }
         let lazyBytes = lazy.reduce(0) { $0 + $1.byteCost }
-        print("UniqueGiftGlyph x64: eager \(eagerBytes >> 10) KB (footprint +\((afterEager - start) >> 10) KB), mask-only \(lazyBytes >> 10) KB (footprint +\((afterLazy - afterEager) >> 10) KB)")
+        print("MacGiftGlyph x64: eager \(eagerBytes >> 10) KB (footprint +\((afterEager - start) >> 10) KB), mask-only \(lazyBytes >> 10) KB (footprint +\((afterLazy - afterEager) >> 10) KB)")
         XCTAssertEqual(lazyBytes * 5, eagerBytes)
 
-        let timing = UniqueGiftGlyph(image: images[0])!
+        let timing = MacGiftGlyph(image: images[0])!
         let clock = CFAbsoluteTimeGetCurrent()
         for _ in 0 ..< 200 {
-            _ = UniqueGiftBackgroundRenderer.makeGlyphTemplate(fromMask: timing.mask)
+            _ = MacGiftBackgroundRenderer.makeGlyphTemplate(fromMask: timing.mask)
         }
         let perTemplate = (CFAbsoluteTimeGetCurrent() - clock) / 200
-        print("UniqueGiftGlyph template from mask: \(String(format: "%.1f", perTemplate * 1e6)) us")
+        print("MacGiftGlyph template from mask: \(String(format: "%.1f", perTemplate * 1e6)) us")
         XCTAssertLessThan(perTemplate, 0.005)
         withExtendedLifetime((eager, lazy)) {}
     }

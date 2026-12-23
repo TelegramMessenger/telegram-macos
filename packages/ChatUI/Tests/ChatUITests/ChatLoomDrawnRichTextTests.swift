@@ -1,13 +1,13 @@
+import Colors
+import Foundation
 import InlineStickerLayer
-import AppKit
-import XCTest
+import InputView
 import InstantPageRendering
-import LoomUI
+import LoomCore; import LoomUI
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
-import InputView
+import XCTest
 @testable import ChatDrawnRows
 @testable import ChatUI
 
@@ -60,10 +60,9 @@ final class ChatLoomDrawnRichTextTests: XCTestCase {
         }
     }
 
-    private func plainEntry(_ text: String, y: CGFloat = 14) -> ChatLoomDrawnRichTextHost.Entry {
-        let label = LoomCoreTextBackend.Label(text, font: .systemFont(ofSize: 13), color: .black)
-        return ChatLoomDrawnRichTextHost.Entry(origins: [CGPoint(x: 0, y: y)],
-                                               size: CGSize(width: 120, height: 18), lineHeight: 16, label: label)
+    private func textEntry(_ text: String, y: CGFloat = 14, width: CGFloat = 120, links: [(NSRange, InstantPageUrlItem)] = []) -> ChatLoomDrawnRichTextHost.Entry {
+        let label = LoomCoreTextBackend.Label(text, font: .systemFont(ofSize: 13), color: PlatformColor.black.cgColor)
+        return .init(origins: [CGPoint(x: 0, y: y)], size: CGSize(width: width, height: 18), lineHeight: 16, label: label, links: links)
     }
 
     func testDrawingSourcePrebuiltLinksIndependenceAndBlankReuse() throws {
@@ -74,9 +73,7 @@ final class ChatLoomDrawnRichTextTests: XCTestCase {
         XCTAssertEqual(entry.links.map(\.range), [NSRange(location: prefix.utf16.count, length: url.utf16.count)])
         XCTAssertEqual(entry.links.map(\.value.url), [url])
 
-        let label = LoomCoreTextBackend.Label("Link", font: .systemFont(ofSize: 13), color: .black)
-        let linked = ChatLoomDrawnRichTextHost.Entry(origins: [CGPoint(x: 0, y: 14)], size: CGSize(width: 40, height: 18),
-                                                     lineHeight: 16, label: label, links: [(NSRange(location: 0, length: 4), InstantPageUrlItem(url: url, webpageId: nil))])
+        let linked = textEntry("Link", width: 40, links: [(NSRange(location: 0, length: 4), InstantPageUrlItem(url: url, webpageId: nil))])
         let source = try XCTUnwrap(linked.drawingSource())
         let prebuilt = try XCTUnwrap(ChatLoomDrawnRichTextHost.prebuilt(source, id: "row.rt1", palette: 7))
         XCTAssertEqual(prebuilt.layout.paletteIdentity, 7)
@@ -85,8 +82,8 @@ final class ChatLoomDrawnRichTextTests: XCTestCase {
         XCTAssertTrue(prebuilt.links["row.rt1#0"]?.layout === source && source.host.links.isEmpty)
         XCTAssertNil(ChatLoomDrawnRichTextHost.prebuilt(TelegramTextLayout(NSAttributedString(string: "\u{200B}"), lineLimit: 1), id: "row.s", palette: 1))
 
-        let heading = try XCTUnwrap(plainEntry("Heading", y: 14).drawingSource())
-        let cell = try XCTUnwrap(plainEntry("44", y: 15).drawingSource())
+        let heading = try XCTUnwrap(textEntry("Heading", y: 14).drawingSource())
+        let cell = try XCTUnwrap(textEntry("44", y: 15).drawingSource())
         XCTAssertFalse(heading === cell)
         XCTAssertEqual(heading.host.string as String, "Heading")
         XCTAssertEqual(cell.host.string as String, "44")
@@ -215,7 +212,7 @@ final class ChatLoomDrawnRichTextTests: XCTestCase {
     }
 
     func testRichTextSelectionEligibilityListMarkersAndCursorExclusions() throws {
-        let entry = plainEntry("Memory in idle: 526 to 120 MB")
+        let entry = textEntry("Memory in idle: 526 to 120 MB")
         let source = try XCTUnwrap(entry.drawingSource())
         let block = ChatHostSelectableText(host: source.host.withLinks(entry.linkRanges(id: "selectable"), paletteIdentity: 0), label: entry.label, interactions: TextViewInteractions(), alwaysStaticItems: true)
         block.selectAll(at: CGPoint(x: 10, y: 8))

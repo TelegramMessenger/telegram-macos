@@ -46,6 +46,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let store: PlatformStore? = MacStore()
     public let network: PlatformNetwork = MacNetwork()
     public let power: PlatformPower = MacPower()
+    public let memoryPressure: PlatformMemoryPressure = MacMemoryPressure()
     public let searchIndex: PlatformSearchIndex = MacSearchIndex()
     public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     public let compositor: PlatformCompositor = MacCompositor()
@@ -63,16 +64,19 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public func isolatedService(_ helper: IsolatedHelper) -> IsolatedService {
         isolatedLock.withLock {
             if let service = isolatedServices[helper.name] { return service }
-            let service = IsolatedTransport(helper: helper, backend: isolatedBackend)
+            let service = IsolatedTransport(helper: helper, backend: isolatedBackend, frameSurface: XPCFrameSurface.self)
             isolatedServices[helper.name] = service
             return service
         }
     }
 
+    public func webHost(_ embed: PlatformWebEmbed) -> PlatformHost? { InstantPageWebEmbed(embed).webView }
+
     private static let distanceFormatter: MKDistanceFormatter = { let formatter = MKDistanceFormatter(); formatter.unitStyle = .full; return formatter }()
     public func distanceString(meters: Double) -> String { MacPlatform.distanceFormatter.string(fromDistance: meters) }
 
     public func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { MacStoryCameraRecorder(queue: queue) }
+    public func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { MacDisplayClock(display: display, frame: frame) }
 
     public static func makePlatformServices() -> PlatformServicing {
         return MacPlatform()

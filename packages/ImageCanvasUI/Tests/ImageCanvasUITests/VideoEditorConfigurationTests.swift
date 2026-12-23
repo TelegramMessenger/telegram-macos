@@ -1,7 +1,8 @@
-import AppKit
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
+import LoomUI
 import XCTest
 @testable import ImageCanvasUI
 
@@ -9,7 +10,8 @@ final class VideoEditorConfigurationTests: XCTestCase {
     private let url = URL(fileURLWithPath: "/unused-video-fixture.mp4")
 
     func testCropAndToolsDeliverNativeResults() throws {
-        let still = try XCTUnwrap(CGContext(data: nil, width: 40, height: 24, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let pixels = [UInt8](repeating: 0, count: 40 * 24 * 4)
+        let still = try XCTUnwrap(LoomBitmap.image(pixels, width: 40, height: 24, bytesPerRow: 160, space: LoomRasterSpace.sRGB))
         let crop = CGRect(x: 0.1, y: 0.2, width: 0.6, height: 0.5)
         let orientation = EditVideoOrientation(degrees: 90, mirrored: true)
         var result: (EditVideoOrientation, CGRect?)?
@@ -30,10 +32,9 @@ final class VideoEditorConfigurationTests: XCTestCase {
         let images = tools.images
         XCTAssertTrue(images.handles("videoTools:preview:0"))
         XCTAssertFalse(images.handles("other:preview"))
-        var delivered: CGImage?
-        _ = images.loadImage("videoTools:preview:0", size: CGSize(width: 40, height: 24), scale: 1) { image, _ in delivered = image }
-        XCTAssertEqual(delivered?.width, 40)
-        XCTAssertEqual(delivered?.height, 24)
+        var delivered: [CGSize?] = []
+        _ = images.loadImage("videoTools:preview:0", size: CGSize(width: 40, height: 24), scale: 1) { image, _ in delivered.append(image?.pixelSize) }
+        XCTAssertEqual(delivered, [CGSize(width: 40, height: 24)])
         tools.finish(["tools": ["contrast": 12, "fade": 0, "unknown": 99], "tint": ["shadowsColor": "a4edae"]])
         XCTAssertEqual(toolsResult?.0, [.contrast: 12])
         XCTAssertEqual(toolsResult?.1, EditVideoTint(shadowsColor: 0xa4edae))

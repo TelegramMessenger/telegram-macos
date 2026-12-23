@@ -1,6 +1,7 @@
 import AppKit
 import BoundedMemory
 import IOSurface
+import IsolatedBulk
 @testable import LottieRenderCore
 @testable import LottieRenderHelper
 @testable import LottieRenderServer
@@ -44,7 +45,7 @@ final class LottieRenderXPCTests: XCTestCase {
                 }
             }
         }
-        let service = IsolatedTransport(helper: .lottieRender, backend: helpers)
+        let service = IsolatedTransport(helper: .lottieRender, backend: helpers, frameSurface: XPCFrameSurface.self)
         let pool = LottieRenderPool(client: LottieIsolatedClient { service })
         pool.isMainThread = { false }
         return pool
@@ -64,7 +65,8 @@ final class LottieRenderXPCTests: XCTestCase {
     func testSurfaceBoundsAndFrameCopyValidation() throws {
         let bridge = try XCTUnwrap(TLottieBridge(json: try LottieTestAssets.animation("fragment_username")))
         let w: Int32 = 30, h: Int32 = 20, bpr: Int32 = 136, frameBytes = Int(h) * Int(bpr)
-        let surface = try XCTUnwrap(LottieRemoteRenderer.makeSurface(byteCount: frameBytes * 2, rowBytes: Int(bpr)))
+        let shared = try XCTUnwrap(XPCFrameSurface(byteCount: frameBytes * 2, rowBytes: Int(bpr)))
+        let surface = try XCTUnwrap(shared.attachment as? IOSurface)
         let size = surface.allocationSize
         XCTAssertEqual(surface.lock(options: [], seed: nil), kIOReturnSuccess)
         defer { surface.unlock(options: [], seed: nil) }
@@ -78,14 +80,15 @@ final class LottieRenderXPCTests: XCTestCase {
         ] { XCTAssertFalse(bridge.renderFrame(index: 0, surface: surface as IOSurfaceRef, offset: o, width: rw, height: rh, bytesPerRow: rbpr)) }
         XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: frameBytes), Data(repeating: 0x7f, count: frameBytes))
 
-        let small = try XCTUnwrap(IOSurface(properties: [.width: 16, .height: 16, .bytesPerElement: 4, .bytesPerRow: 64])), smallSize = small.allocationSize
+        let target = try XCTUnwrap(XPCFrameSurface(byteCount: 16 * 64, rowBytes: 64))
+        let small = try XCTUnwrap(target.attachment as? IOSurface), smallSize = target.allocationSize
         var pixels = [UInt8](repeating: 0, count: smallSize * 2)
         for (offset, count) in [(-1, 1), (0, 0), (0, -1), (smallSize, 1), (smallSize - 3, 4), (0, smallSize + 1), (Int.max, Int.max)] {
-            XCTAssertFalse(LottieRemoteRenderer.copy(from: small, offset: offset, count: count, into: &pixels))
+            XCTAssertFalse(target.copy(offset: offset, count: count, into: &pixels))
         }
-        XCTAssertTrue(LottieRemoteRenderer.copy(from: small, offset: smallSize - 4, count: 4, into: &pixels))
+        XCTAssertTrue(target.copy(offset: smallSize - 4, count: 4, into: &pixels))
         var short = [UInt8](repeating: 0, count: 3)
-        XCTAssertFalse(LottieRemoteRenderer.copy(from: small, offset: 0, count: 4, into: &short))
+        XCTAssertFalse(target.copy(offset: 0, count: 4, into: &short))
 
         let batch = try XCTUnwrap(LottieFrameBatch(frame: 0, count: 2, step: 1, width: w, height: h, bytesPerRow: bpr))
         XCTAssertTrue(bridge.draw(batch, onto: surface))
@@ -93,7 +96,7 @@ final class LottieRenderXPCTests: XCTestCase {
         XCTAssertGreaterThan(tooLarge.byteCount, smallSize)
         XCTAssertFalse(bridge.draw(tooLarge, onto: small))
         XCTAssertFalse(bridge.draw(batch, onto: NSObject()))
-        let square = try XCTUnwrap(LottieRemoteRenderer.makeSurface(byteCount: 32 * 128, rowBytes: 128)), tall = try XCTUnwrap(LottieRemoteRenderer.makeSurface(byteCount: 4 * 100 * 400, rowBytes: 400))
+        let square = try XCTUnwrap(XPCFrameSurface(byteCount: 32 * 128, rowBytes: 128)), tall = try XCTUnwrap(XPCFrameSurface(byteCount: 4 * 100 * 400, rowBytes: 400))
         XCTAssertTrue((32 * 128 ..< 65536).contains(square.allocationSize) && (4 * 100 * 400 ..< 4 * 100 * 400 + 65536).contains(tall.allocationSize))
     }
 

@@ -1,10 +1,4 @@
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#elseif canImport(ucrt)
-import ucrt
-#endif
+import Foundation
 import XCTest
 import RingBuffer
 
@@ -18,7 +12,7 @@ final class RingBufferTests: XCTestCase {
         TPCircularBufferCleanup(&buffer)
     }
 
-    func testMirroredMemoryKeepsWrappedDataContiguous() {
+    func testMirroredMemoryKeepsWrappedDataContiguous() throws {
         var buffer = TPCircularBuffer()
         XCTAssertTrue(TPCircularBufferInit(&buffer, 128))
         defer { TPCircularBufferCleanup(&buffer) }
@@ -32,14 +26,20 @@ final class RingBufferTests: XCTestCase {
         XCTAssertTrue(TPCircularBufferProduceBytes(&buffer, crossing, Int32(crossing.count)))
 
         var available: Int32 = 0
-        guard let tail = TPCircularBufferTail(&buffer, &available) else {
-            return XCTFail("produced bytes must be readable")
-        }
+        let tail = try XCTUnwrap(TPCircularBufferTail(&buffer, &available))
         XCTAssertEqual(available, 40)
-        var output = [UInt8](repeating: 0, count: Int(available))
-        memcpy(&output, tail, output.count)
-        XCTAssertEqual(Array(output.prefix(8)), [UInt8](repeating: 7, count: 8))
-        XCTAssertEqual(Array(output.dropFirst(8)), crossing)
+        XCTAssertEqual(Data(bytes: tail, count: Int(available)), Data(first.suffix(8)) + Data(crossing))
+
+        TPCircularBufferConsume(&buffer, 16)
+        let wrapped = try XCTUnwrap(TPCircularBufferTail(&buffer, &available))
+        XCTAssertEqual(wrapped, buffer.buffer)
+        XCTAssertEqual(available, 24)
+        XCTAssertEqual(Data(bytes: wrapped, count: Int(available)), Data(crossing.dropFirst(8)))
+
+        TPCircularBufferConsume(&buffer, available)
+        XCTAssertNil(TPCircularBufferTail(&buffer, &available))
+        XCTAssertEqual(available, 0)
+        XCTAssertEqual(buffer.fillCount, 0)
     }
 
     func testProduceBytesRejectsInsufficientSpace() {

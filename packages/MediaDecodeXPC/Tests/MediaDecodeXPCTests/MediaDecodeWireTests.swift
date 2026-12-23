@@ -23,19 +23,44 @@ final class MediaDecodeWireTests: XCTestCase {
         let words: [Int64] = [0x0102030405060708, -1]
         XCTAssertEqual(MediaDecodeWire.encode(words), bytes)
         XCTAssertEqual(MediaDecodeWire.decode((Data([0]) + bytes).dropFirst(), count: 2), words)
+        XCTAssertEqual(MediaDecodeWire.decode(MediaDecodeWire.encode([.min, .max]), count: 2), [.min, .max])
         XCTAssertNil(MediaDecodeWire.decode(bytes.dropLast(), count: 2))
+        XCTAssertNil(MediaDecodeWire.decode(bytes + Data([0]), count: 2))
         XCTAssertNil(MediaDecodeWire.decode(Data(count: 17 * 8), count: 17))
     }
 
     func testAudioBootstrapAndVideoFrameRate() {
-        let aspect = Int64(bitPattern: 1.0.bitPattern)
-        let padding = [Int64](repeating: 0, count: 7)
-        let audio: [Int64] = [0, 0, 44_100, 2, 1, 1, 0, aspect] + padding + [32768]
-        let video: [Int64] = [1920, 1080, 0, 0, 1, 1, 0, aspect] + padding
-        XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode(audio))?.frameRate, 0)
-        let rate = Int64(bitPattern: 29.97.bitPattern)
-        XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode(video + [rate]))?.frameRate, 29.97)
-        XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(video + [Int64(bitPattern: Double.nan.bitPattern)])))
+        let fields: [Int64] = [1, 1, 0, MediaDecodeWire.word(1)] + Array(repeating: 0, count: 7)
+        for bootstrap: Int64 in [0, 32768] {
+            let info = MediaDecodeInfo(wire: MediaDecodeWire.encode([0, 0, 44_100, 2] + fields + [bootstrap]))
+            XCTAssertEqual(info?.frameRate, 0)
+            XCTAssertEqual(info?.sampleRate, 44_100)
+            XCTAssertEqual(info?.channels, 2)
+        }
+        let video = [1920, 1080, 0, 0] + fields
+        for rate in [0, 7.5, 24, 29.97, 30, 1000] {
+            XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode(video + [MediaDecodeWire.word(rate)]))?.frameRate, rate)
+        }
+        for rate in [Double.nan, .infinity, -.infinity, -1, 1001] {
+            XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(video + [MediaDecodeWire.word(rate)])))
+        }
+    }
+
+    func testStreamInfoBounds() throws {
+        let aspect = MediaDecodeWire.word(1)
+        XCTAssertNil(MediaDecodeInfo(wire: Data()))
+        for track: [Int64] in [[16385, 1080, 0, 0], [0, 0, 192001, 2], [0, 0, 48000, 3]] {
+            XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(track + [1, 1, 0, aspect])))
+        }
+        let limit = Int64(Int32.max) * 1000
+        for track: [Int64] in [[1920, 1080, 0, 0], [0, 0, 48000, 2]] {
+            let info = try XCTUnwrap(MediaDecodeInfo(wire: MediaDecodeWire.encode(track + [limit, 1000, 0, aspect])))
+            XCTAssertEqual(info.durationValue, limit)
+            XCTAssertEqual(info.durationTimescale, 1000)
+            for duration: [Int64] in [[1, 0], [-1, 1], [.max, 1], [Int64(Int32.max) + 1, 1], [limit + 1, 1000]] {
+                XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(track + duration + [0, aspect])))
+            }
+        }
     }
 
     func testStreamDurationAndDisplayMatrix() throws {

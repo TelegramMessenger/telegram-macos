@@ -1,4 +1,5 @@
 import ClientSession
+import ClientTestSupport
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -6,23 +7,13 @@ import TelegramCore
 import XCTest
 
 final class ClientSessionTests: XCTestCase {
-    private static let logs = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private var session: ClientSession!
     private var postboxes: [Postbox] = []
 
     override class func setUp() {
         super.setUp()
-        let logger = Logger(rootPath: logs.path, basePath: logs.path)
-        logger.logToConsole = false
-        logger.logToFile = false
-        Logger.setSharedLogger(logger)
-    }
-
-    override class func tearDown() {
-        Logger.shared.sync()
-        try? FileManager.default.removeItem(at: logs)
-        super.tearDown()
+        _ = clientTestLogs
     }
 
     override func setUpWithError() throws {
@@ -35,10 +26,14 @@ final class ClientSessionTests: XCTestCase {
         postboxes.removeAll()
         Postbox.sharedQueue.sync {}
         AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        do {
-            try FileManager.default.removeItem(at: root)
-        } catch CocoaError.fileNoSuchFile {
-            try FileManager.default.removeItem(at: root)
+        let deadline = Date().addingTimeInterval(2)
+        while true {
+            do {
+                return try FileManager.default.removeItem(at: root)
+            } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileWriteNoPermission {
+                guard Date() < deadline else { throw error }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
         }
     }
 

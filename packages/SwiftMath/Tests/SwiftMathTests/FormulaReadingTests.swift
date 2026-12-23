@@ -65,6 +65,7 @@ final class FormulaReadingTests: XCTestCase {
     }
 
     func testAStarredMatrixAlignsItsColumns() throws {
+        XCTAssertEqual(try line("\\begin{matrix*}[2]\\end{matrix*}"), "[2]")
         func edges(_ argument: String) throws -> (left: CGFloat, right: CGFloat) {
             let cells = try texts("\\begin{pmatrix*}\(argument)1\\\\222\\end{pmatrix*}")
             XCTAssertEqual(cells.map(\.text), ["1", "222"])

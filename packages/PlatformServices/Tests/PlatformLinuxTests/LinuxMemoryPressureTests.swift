@@ -1,0 +1,185 @@
+import PlatformLinux
+import PlatformServices
+import XCTest
+
+final class LinuxMemoryPressureTests: XCTestCase {
+    private final class FakeBus: PortalMemoryBus {
+        var warn: ((UInt8) -> Void)?
+
+        func onLowMemoryWarning(_ handler: @escaping (UInt8) -> Void) -> PlatformObservation {
+            warn = handler
+            return PlatformBlockObservation { [weak self] in self?.warn = nil }
+        }
+    }
+
+    private static let system = "/proc/pressure/memory", app = "/sys/fs/cgroup/user.slice/app-telegram.scope/memory.pressure"
+    private let bus = FakeBus()
+    private let queue = DispatchQueue(label: "linux-memory")
+    private var files: [String: String] = [:]
+    private var now: TimeInterval = 0
+    private var poll: (() -> Void)?
+    private var levels: [PlatformMemoryPressureLevel] = []
+    private var observation: PlatformObservation?
+
+    override func setUp() { observe() }
+
+    private func observe(withPortal: Bool = true) {
+        observation = nil
+        levels = []
+        files = [
+            "/proc/self/cgroup": "0::/user.slice/app-telegram.scope\n",
+            "/proc/meminfo": "MemTotal:       16000000 kB\nMemFree:          200000 kB\nMemAvailable:    1000000 kB\n",
+            Self.system: stall(some: "0.00", full: "0.00"),
+            Self.app: stall(some: "0.00", full: "0.00"),
+        ]
+        observation = LinuxMemoryPressure(bus: withPortal ? bus : nil, readFile: { [unowned self] in self.files[$0].map { Data($0.utf8) } }, clock: { [unowned self] in self.now }) { [unowned self] action in
+            self.poll = action
+            return PlatformBlockObservation { self.poll = nil }
+        }.observe(on: queue) { [unowned self] in self.levels.append($0) }
+    }
+
+    private func stall(some: String, full: String) -> String {
+        "some avg10=\(some) avg60=0.00 avg300=0.00 total=1\nfull avg10=\(full) avg60=0.00 avg300=0.00 total=1\n"
+    }
+
+    private func reported() -> [PlatformMemoryPressureLevel] { queue.sync { levels } }
+
+    private func read(_ text: String?) -> [PlatformMemoryPressureLevel] { read(Self.system, text) }
+
+    private func read(_ path: String, _ text: String?) -> [PlatformMemoryPressureLevel] {
+        files[path] = text
+        now += 10
+        poll?()
+        return reported()
+    }
+
+    func testStallsHaveALevel() {
+        for path in [Self.system, Self.app] {
+            for (some, full, expected) in [("0.00", "0.00", []), ("4.99", "4.99", []), ("5.00", "0.00", [.warning]), ("80.25", "4.99", [.warning]), ("5.00", "5.00", [.critical]), ("100.00", "100.00", [.critical])] as [(String, String, [PlatformMemoryPressureLevel])] {
+                observe()
+                XCTAssertEqual(read(path, stall(some: some, full: full)), expected, "\(path) \(some) \(full)")
+            }
+        }
+    }
+
+    func testTheWorseOfTheSystemAndTheAppCounts() {
+        files[Self.system] = stall(some: "9.00", full: "0.00")
+        XCTAssertEqual(read(Self.app, stall(some: "30.00", full: "20.00")), [.critical])
+        observe()
+        files[Self.system] = stall(some: "30.00", full: "20.00")
+        XCTAssertEqual(read(Self.app, stall(some: "9.00", full: "0.00")), [.critical])
+    }
+
+    func testAStallOfAnotherProgramDoesNotCountWhileHalfOfTheMemoryIsAvailable() {
+        files["/proc/meminfo"] = "MemTotal: 16000 kB\nMemAvailable: 8001 kB\n"
+        XCTAssertEqual(read(stall(some: "90.00", full: "90.00")), [])
+        XCTAssertEqual(read("/proc/meminfo", "MemTotal: 16000 kB\nMemAvailable: 8000 kB\n"), [.critical])
+    }
+
+    func testTheLimitOfTheAppCountsEvenWhenTheSystemHasMemory() {
+        files["/proc/meminfo"] = "MemTotal: 16000 kB\nMemAvailable: 15000 kB\n"
+        XCTAssertEqual(read(Self.app, stall(some: "20.00", full: "0.00")), [.warning])
+    }
+
+    func testAnUnreadableAmountOfMemoryDoesNotHideAStall() {
+        for text in [nil, "", "MemTotal: 16000 kB\n", "MemAvailable: 9 kB\n", "MemTotal: x kB\nMemAvailable: 9 kB\n", "MemTotal: 0 kB\nMemAvailable: 0 kB\n"] {
+            observe()
+            files["/proc/meminfo"] = text
+            XCTAssertEqual(read(stall(some: "20.00", full: "0.00")), [.warning], text ?? "missing")
+        }
+    }
+
+    func testMalformedStallsChangeNothing() {
+        for text in [nil, "", "\n\n", "some", "some avg10", "some avg10=", "some avg10=x", "some avg10=nan full", "some avg10=inf", "some avg10=-20.00", "some avg10=100.01", "some avg60=90.00", "full avg10=90.00", "none avg10=90.00", "\u{0}\u{1}"] {
+            observe()
+            files[Self.app] = nil
+            XCTAssertEqual(read(text), [], text ?? "missing")
+        }
+    }
+
+    func testAMalformedFileDoesNotEndAShortage() {
+        files[Self.app] = nil
+        XCTAssertEqual(read(stall(some: "20.00", full: "0.00")), [.warning])
+        for _ in 0 ..< 20 { XCTAssertEqual(read("some avg10=x"), [.warning]) }
+        XCTAssertEqual(read(stall(some: "20.00", full: "0.00")), [.warning])
+    }
+
+    func testTheRootGroupHoldsTheStallsOfEveryProgram() {
+        files["/proc/self/cgroup"] = "0::/\n"
+        files["/proc/meminfo"] = "MemTotal: 16000 kB\nMemAvailable: 15000 kB\n"
+        XCTAssertEqual(read("/sys/fs/cgroup/memory.pressure", stall(some: "90.00", full: "90.00")), [])
+    }
+
+    func testTheGroupOfTheAppIsFoundOnlyInsideTheControlGroups() {
+        for (group, path) in [("0::/\n", "/sys/fs/cgroup/memory.pressure"), ("12:cpu:/old\n0::/a b/c:d\n", "/sys/fs/cgroup/a b/c:d/memory.pressure")] {
+            observe()
+            files["/proc/self/cgroup"] = group
+            XCTAssertEqual(read(path, stall(some: "20.00", full: "0.00")), [.warning], group)
+        }
+        for (group, path) in [("0::/../../etc\n", "/sys/fs/cgroup/../../etc/memory.pressure"), ("0::etc\n", "/sys/fs/cgroupetc/memory.pressure"), ("4:memory:/old\n", "/sys/fs/cgroup/old/memory.pressure"), ("", "/sys/fs/cgroup/memory.pressure")] {
+            observe()
+            files["/proc/self/cgroup"] = group
+            XCTAssertEqual(read(path, stall(some: "20.00", full: "0.00")), [], group)
+        }
+    }
+
+    func testPortalWarningsHaveALevel() {
+        for (value, expected) in [(0, []), (49, []), (50, [.warning]), (100, [.warning]), (254, [.warning]), (255, [.critical])] as [(UInt8, [PlatformMemoryPressureLevel])] {
+            observe()
+            bus.warn?(value)
+            XCTAssertEqual(reported(), expected, "\(value)")
+        }
+    }
+
+    func testRepeatedPortalWarningsAreOneShortage() {
+        for _ in 0 ..< 50 {
+            now += 15
+            bus.warn?(100)
+            XCTAssertEqual(reported(), [.warning])
+        }
+        now += 15
+        bus.warn?(255)
+        XCTAssertEqual(reported(), [.warning, .critical])
+        now += 60
+        bus.warn?(50)
+        XCTAssertEqual(reported(), [.warning, .critical, .warning])
+    }
+
+    func testThePortalAndTheFilesReportTheSameShortageOnce() {
+        bus.warn?(100)
+        for _ in 0 ..< 20 { XCTAssertEqual(read(stall(some: "20.00", full: "0.00")), [.warning]) }
+        bus.warn?(100)
+        XCTAssertEqual(reported(), [.warning])
+    }
+
+    func testWithoutAPortalTheFilesAreRead() {
+        observe(withPortal: false)
+        XCTAssertEqual(read(stall(some: "20.00", full: "20.00")), [.critical])
+    }
+
+    func testCancellingStopsListening() {
+        let warn = bus.warn, poll = self.poll
+        observation?.cancel()
+        XCTAssertNil(bus.warn)
+        XCTAssertNil(self.poll)
+        warn?(255)
+        files[Self.system] = stall(some: "20.00", full: "20.00")
+        poll?()
+        XCTAssertEqual(reported(), [])
+    }
+
+    #if os(Linux)
+    func testTheFilesOfThisComputerAreReadable() {
+        let read = expectation(description: "read")
+        var isRead = false
+        let observation = LinuxMemoryPressure(bus: nil) { action in
+            action()
+            if !isRead { read.fulfill() }
+            isRead = true
+            return PlatformBlockObservation {}
+        }.observe(on: queue) { _ in }
+        wait(for: [read], timeout: 1)
+        observation.cancel()
+    }
+    #endif
+}

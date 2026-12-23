@@ -32,7 +32,7 @@ enum ClientPhone {
 
     static func values(_ countries: [Country], anonymous: String) -> Value {
         self.countries = countries
-        let locale = Locale(identifier: "en")
+        let locale = ClientLanguage.system.locale
         return .list(countries.map { country in
             let test = country.countryCodes.first?.code == "999"
             let name = test ? country.name : country.id == "FT" ? anonymous : locale.localizedString(forRegionCode: country.id) ?? country.name
@@ -63,7 +63,7 @@ final class ClientAuth {
         self.account = account
         let anonymous = app.strings.localized("Login.AnonymousNumbers"), secrets = ClientSecrets()
         let hooks = LoomAppDataAuthHooks(
-            apiId: app.session.apiId, apiHash: app.session.apiHash, appName: "Telegram", languageCode: .single("en"), currentLanguage: { "en" }, formatPhone: ClientPhone.format,
+            apiId: app.session.apiId, apiHash: app.session.apiHash, appName: "Telegram", languageCode: .single(ClientLanguage.system.code), currentLanguage: { ClientLanguage.system.code }, formatPhone: ClientPhone.format,
             openProxy: { [weak app] _, _ in app?.proxies?.show() }, pickPhoto: { _, _ in }, removePhoto: {}, presentationAnchor: { nil },
             bindSecret: { key, _, submit, _ in secrets.bind(key, submit) }, countries: { ClientPhone.values($0, anonymous: anonymous) })
         let backend = LoomAppDataAuthBackend(account: account, accountManager: app.session.manager, activeAccounts: app.session.activeAccounts,
