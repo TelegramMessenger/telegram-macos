@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(simd)
+import simd
+#endif
 @testable import SceneEffects
 
 final class DiamondGeometryTests: XCTestCase {
@@ -49,6 +52,29 @@ final class DiamondGeometryTests: XCTestCase {
         let restored = matrix.transpose * (matrix * point)
         for index in 0 ..< 4 { XCTAssertEqual(restored[index], point[index], accuracy: 0.00001) }
     }
+
+    #if canImport(simd)
+    func testMatricesMatchAppleSIMD() {
+        func check(_ matrix: DiamondMatrix, _ apple: simd_float4x4, line: UInt = #line) {
+            let ours = [matrix.columns.0, matrix.columns.1, matrix.columns.2, matrix.columns.3]
+            let theirs = [apple.columns.0, apple.columns.1, apple.columns.2, apple.columns.3]
+            for (a, b) in zip(ours, theirs) {
+                for index in 0 ..< 4 { XCTAssertEqual(a[index], b[index], accuracy: 1e-6, line: line) }
+            }
+        }
+        let point = SIMD4<Float>(0.3, -0.7, 0.2, 1)
+        for x in stride(from: -Float.pi, through: .pi, by: .pi / 12) {
+            for y in stride(from: -Float.pi, through: .pi, by: .pi / 12) {
+                let ours = DiamondMath.rotation(x: x, y: y)
+                let apple = simd_float4x4(simd_quatf(angle: x, axis: SIMD3(1, 0, 0)) * simd_quatf(angle: y, axis: SIMD3(0, 1, 0)))
+                check(ours, apple)
+                check(ours.transpose, apple.transpose)
+                let (a, b) = (ours * point, apple * point)
+                for index in 0 ..< 4 { XCTAssertEqual(a[index], b[index], accuracy: 1e-6) }
+            }
+        }
+    }
+    #endif
 
     func testCameraRayMeetsTheProjectedPoint() {
         let point = SIMD2<Float>(0.35, -0.6)
