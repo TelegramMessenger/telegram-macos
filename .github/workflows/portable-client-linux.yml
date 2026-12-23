@@ -1,0 +1,125 @@
+name: Portable client on Linux
+
+# Runs untrusted pull request code: hosted runner, no secrets, read-only token,
+# no persisted credentials. Pull requests read the build cache and only loom writes
+# it. tools/portable-client/test_workflow.py checks that the paths cover the sources
+# stage.py copies.
+on:
+  pull_request:
+    branches: [loom]
+    paths: &paths
+      - 'packages/*/Sources/*/Loom/*.loom'
+      - 'packages/ApiCredentials/**'
+      - 'packages/ChatCore/**'
+      - 'packages/CurrencyFormat/**'
+      - 'packages/EntertainmentUI/**'
+      - 'packages/FoundationUtils/**'
+      - 'packages/ImageDecodePortable/**'
+      - 'packages/InAppSettings/**'
+      - 'packages/InputView/**'
+      - 'packages/LocalAnimations/**'
+      - 'packages/LoomTelegram/**'
+      - 'packages/LoomTelegramAPI/**'
+      - 'packages/OnDeviceSpeech/**'
+      - 'packages/PlatformIsolation/**'
+      - 'packages/PlatformServices/**'
+      - 'packages/Strings/**'
+      - 'packages/TelegramCoreBackend/**'
+      - 'packages/TelegramLinks/**'
+      - 'packages/TelegramTheme/**'
+      - 'packages/TelegramUtils/**'
+      - 'packages/ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift'
+      - '.github/workflows/portable-client-linux.yml'
+      - 'Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift'
+      - 'tools/loom-bindings'
+      - 'tools/loom_app_data.py'
+      - 'tools/portable-client/**'
+  push:
+    branches: [loom]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portable-client-linux-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests, package]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the scripts
+        run: python3 -B -m unittest discover -s tools/portable-client -p 'test_*.py'
+      - name: Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends build-essential pkg-config libasound2-dev libcurl4-openssl-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev libxml2-dev mesa-vulkan-drivers
+      - name: Public sources
+        run: |
+          git config submodule.packages/Loom.url https://github.com/TelegramMessenger/Loom.git
+          git submodule update --init -- packages/Loom
+          git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
+          git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine third-party/libvpx/libvpx
+      - name: Cache key
+        id: key
+        run: echo "tools=$ImageOS-$(swiftc --version 2>/dev/null | grep -o 'Swift version [0-9.]*' | cut -d ' ' -f 3)-$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - name: Restore the build folders
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &folders |
+            ~/client/tree
+            ~/client/cache
+            !~/client/cache/lean-*
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: &key portable-client-${{ matrix.part }}-${{ steps.key.outputs.tools }}-${{ hashFiles('tools/portable-client/stage.py', 'tools/portable-client/Package.swift', 'tools/portable-client/**/Cargo.lock') }}
+          restore-keys: portable-client-${{ matrix.part }}-${{ steps.key.outputs.tools }}-
+      - name: Stage the tree
+        run: python3 -B tools/portable-client/stage.py ~/client
+      - name: Build the Rust libraries
+        if: matrix.part == 'tests'
+        working-directory: /home/runner/client/tree
+        run: |
+          cargo build --release --manifest-path native/Cargo.toml
+          cargo build --release --lib --manifest-path host/media/Cargo.toml
+          cargo build --release --lib --manifest-path playback/Cargo.toml
+          (cd host/gpui && cargo rustc --locked --release --lib --crate-type cdylib --features capture)
+          {
+            echo "CLIENT_NATIVE_LIBRARY=$PWD/native/target/release"
+            echo "LOOM_HOST_LIBRARY=$PWD/host/gpui/target/release"
+            echo "CLIENT_MEDIA_LIBRARY=$PWD/host/media/target/release"
+            echo "CLIENT_PLAYBACK_LIBRARY=$PWD/playback/target/release"
+          } >> "$GITHUB_ENV"
+      - name: Build the client and its tests
+        if: matrix.part == 'tests'
+        working-directory: /home/runner/client/tree
+        run: swift build --build-tests
+      - name: Test
+        if: matrix.part == 'tests'
+        timeout-minutes: 15
+        working-directory: /home/runner/client/tree
+        run: swift test --skip-build
+      - name: Package and smoke test
+        if: matrix.part == 'package'
+        working-directory: /home/runner/client/tree
+        run: python3 -B package.py ~/client/Telegram-linux-x64 --smoke
+      - name: Sizes
+        if: always()
+        run: df -h /; du -sh ~/client/* ~/client/tree/.build ~/client/tree/*/target ~/client/tree/*/*/target ~/.cargo || true
+      - name: Save the build folders
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *folders
+          key: *key
