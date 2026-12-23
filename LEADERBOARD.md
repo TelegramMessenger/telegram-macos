@@ -35,7 +35,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5172 | Legend | 265 | 14 | 30 |
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5197 | Legend | 266 | 14 | 30 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1719 | Legend | 23 | 9 | 1098 |
@@ -43,7 +43,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 8 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 9 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 619 | Legend | 13 | 3 | 301 |
+| 9 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 622 | Legend | 13 | 3 | 304 |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 572 | Core | 44 | 1 | 162 |
 | 11 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 12 | [@akamevsworld](https://github.com/akamevsworld) | 457 | Core | 21 | 0 | 175 |
@@ -61,7 +61,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 25 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 26 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 194 | Regular | 31 | 1 | 3 |
+| 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 197 | Regular | 32 | 1 | 3 |
 | 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
 | 29 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 30 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
@@ -91,14 +91,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 54 | [@waitmyhomie](https://github.com/waitmyhomie) | 85 | Contributor | 3 | 0 | 25 |
 | 55 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 56 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
-| 57 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 58 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
-| 59 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
-| 60 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 61 | [@Zeosp](https://github.com/Zeosp) | 65 | Contributor | 6 | 1 | – |
-| 62 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
-| 63 | [@markovvii](https://github.com/markovvii) | 59 | Contributor | 3 | 0 | 28 |
-| 64 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 53 | Contributor | 2 | 0 | 3 |
+| 57 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 81 | Contributor | 3 | 0 | 6 |
+| 58 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
+| 59 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
+| 60 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
+| 61 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
+| 62 | [@Zeosp](https://github.com/Zeosp) | 65 | Contributor | 6 | 1 | – |
+| 63 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
+| 64 | [@markovvii](https://github.com/markovvii) | 59 | Contributor | 3 | 0 | 28 |
 | 65 | [@savvax](https://github.com/savvax) | 52 | Contributor | 2 | 0 | 39 |
 | 66 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 67 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
