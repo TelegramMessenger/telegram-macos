@@ -734,7 +734,7 @@ public final class ChatLoomDrawnAudioImages: LoomImageSource {
             }
             LoomImagePipeline.background {
                 let image = spec.glyph.data.flatMap { makeLottieImage(from: $0, key: spec.glyph.rawValue, size: size, scale: scale) }
-                deliver(image.map { LoomImage($0).precomposed(spec.color?.cgColor, scale: scale) }, true)
+                deliver(image.map { $0.precomposed(spec.color?.cgColor, scale: scale) }, true)
             }
             return nil
         }

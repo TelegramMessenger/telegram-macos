@@ -1,5 +1,5 @@
 {
-  "total": 120,
+  "total": 119,
   "packages": {
     "AIAssistantUI": 3,
     "AuthUI": 2,
@@ -24,7 +24,6 @@
     "QrStudioUI": 8,
     "RichTextEditorViews": 32,
     "StoriesUI": 2,
-    "TelegramMedia": 1,
     "TelegramXPC": 1,
     "WebAppUI": 8,
     "WidgetRenderXPC": 5
@@ -135,7 +134,6 @@
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/SyntaxHighlighting.swift": ["AppKit"],
     "packages/StoriesUI/Sources/StoriesUI/StoryCreationSession.swift": ["AppKit"],
     "packages/StoriesUI/Sources/StoriesUI/StoryMorphTransition.swift": ["Cocoa"],
-    "packages/TelegramMedia/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift": ["Cocoa"],
     "packages/TelegramXPC/Sources/LottieRenderXPC/LottieRemoteRenderer.swift": ["AppKit"],
     "packages/WebAppUI/Sources/WebAppUI/InstantViewPage.swift": ["WebKit"],
     "packages/WebAppUI/Sources/WebAppUI/MiniAppAgentBridge.swift": ["WebKit"],
