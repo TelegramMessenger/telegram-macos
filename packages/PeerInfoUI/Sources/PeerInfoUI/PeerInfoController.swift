@@ -6,6 +6,7 @@ import HostedRows
 import LoomAppKit; import Colors
 import FeatureNavigation
 import InputDataUI
+import PlatformServices
 import LoomCore
 import LoomUI
 import TelegramCore
@@ -489,7 +490,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     }
 
     private func updateProfileCards() {
-        let fill: (CGFloat) -> CGColor = { [weak self] y in
+        let fill: (CGFloat) -> LoomColor = { [weak self] y in
             (self?.profileBackdrop.profileGradientColor(at: y, sample: "sampleCard") ?? .clear).cgColor
         }
         list.peerInfoUpdateEditCards(appearance: isEditingContact ? bodyCardAppearance : nil, fill: fill)
@@ -568,15 +569,15 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     private(set) var cardInset: CGFloat = 0
 
     func setCard(inset: CGFloat, cornerRadius: CGFloat, transition: ContainedViewLayoutTransition = .immediate) {
-        guard cardInset != inset || list.layer?.cornerRadius != cornerRadius else { return }
+        guard cardInset != inset || list.screen?.view.layer?.cornerRadius != cornerRadius else { return }
         cardInset = inset
         list.setCardRadius(cornerRadius)
-        if let layer = list.layer {
+        if let listView = list.screen?.view, let layer = listView.layer {
             let previous = layer.cornerRadius
             layer.cornerRadius = cornerRadius
             if #available(macOS 10.15, *) { layer.cornerCurve = .continuous }
             if case let .animated(duration, _) = transition, previous != cornerRadius,
-               let listView = list.screen?.view, let motion = list.screen?.loomView, motion.handle("cardCorner", [.double(Double(previous)), .double(Double(cornerRadius)), .double(duration)]) {
+               let motion = list.screen?.loomView, motion.handle("cardCorner", [.double(Double(previous)), .double(Double(cornerRadius)), .double(duration)]) {
                 motion.mirrorKeyframes(of: "page.card-corner", onto: listView)
             }
         }
@@ -624,7 +625,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     }
 }
 
-public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
+public final class PeerInfoSession<Context: AccountContextProtocol> {
     let context: Context
     public private(set) weak var page: LoomScreenController?
     let surface: PeerInfoView<Context>
@@ -931,7 +932,6 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
         self.mediaPeerId = linkedBotChannelId ?? peerId
         self.context = context
         surface = PeerInfoView(frame: .zero, environment: (context as? LoomUIContextProviding)?.loomUI)
-        super.init()
         self.analyticsContext = origin
         if (peer.isGroup || peer.isSupergroup), threadInfo == nil, mediaMode == nil, LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1 {
             let list = ProfileMemberList(context: context, peerId: peerId, origin: origin, editing: .single(false), colors: .single(nil))
@@ -1167,7 +1167,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
         _userArguments.openedFromChat = PeerInfoUIHooks.shared.isChatControllerForPeer(navigationController?.controller, peerId, true)
         surface.updateScrollState(scrollState, animated: false)
         if threadInfo == nil, state == .Normal { requestUpdateCenterBar() }
-        page?.view.layer?.masksToBounds = false
+        page?.clipsContent = false
         surface.list.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false) { [weak self] _ in
             self?.updateProfileAppearance()
             self?.updateProfileScrollState(animated: true)
@@ -1394,8 +1394,8 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
 
     func releaseLoomEditFocus(for session: PeerInfoEditSession) {
         defer { surface.list.screen?.set("editSaving", .bool(session.hasPendingLoomSubmission)) }
-        guard let window = surface.list.window, let editor = window.firstResponder,
-              surface.list.peerInfoEditInputViews.contains(where: { $0 === editor || window.fieldEditor(false, for: $0) === editor }), window.makeFirstResponder(nil) else { return }
+        guard let window = surface.list.window,
+              surface.list.peerInfoEditInputViews.contains(where: window.hasFocus(in:)), window.makeFirstResponder(nil) else { return }
         session.focusOriginAfterRelease = PeerInfoEditFocusOrigin(window)
     }
 
@@ -1429,7 +1429,7 @@ enum PeerInfoBirthdayFlight {
             sticker = InlineStickerItemLayer(account: account, file: file, size: NSMakeSize(PeerInfoBirthdayFlight.digitSize, PeerInfoBirthdayFlight.digitSize))
         }
 
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+        func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
     }
 
     static func present(digits files: [TelegramMediaFile], account: Account, from row: LoomView, over presenter: LoomView) {

@@ -95,7 +95,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
     var profileNameInteractions = TextViewInteractions()
     var result: PeerStatusStringResult { didSet { if oldValue.title != result.title { profileNameInteractions = LinkHooks.shared.globalLinkExecutor() } } }
 
-    var usesCompactDetachedHeader: Bool { model["detached"]?.isTruthy == true && scrollHost?.window?.styleMask.contains(.fullScreen) != true && width < 650 }
+    var usesCompactDetachedHeader: Bool { model["detached"]?.isTruthy == true && scrollHost?.window?.isFullScreen != true && width < 650 }
     override var inset: PlatformEdgeInsets { usesCompactDetachedHeader ? PlatformEdgeInsets() : super.inset }
     override var blockWidth: CGFloat { usesCompactDetachedHeader ? width : super.blockWidth }
     override var height: CGFloat { layout.dimension("height") }
@@ -238,7 +238,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
     }
 }
 
-final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, PeerInfoHeaderBindingHost {
+final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHeaderBindingHost {
     static var patternSource: String { "peerHeader:emojiPattern" }
     private weak var page: PeerInfoLoomPage?
     private(set) weak var boundItem: HostedRowItem?
@@ -256,7 +256,6 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
 
     init(page: PeerInfoLoomPage) {
         self.page = page
-        super.init()
         giftOrbit.attachSticker = { [weak self] in $0.superview = self?.page?.screen?.view }
         giftOrbit.musicLighting = { [weak self] night, avatar, pulse, lights in
             guard let self, let page = self.page, let view = page.profileOwner as? PeerInfoView<Context>, let root = view.page?.view, let pageView = page.screen?.view else { return }
@@ -264,7 +263,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
             view.setProfileMusicLighting(night: night, avatar: avatar == .zero ? .zero : avatar.offsetBy(dx: origin.x, dy: origin.y), pulse: pulse, lights: ProfileGiftOrbitGeometry.moved(lights, x: origin.x, y: origin.y))
         }
         giftOrbit.openGift = { [weak self] context, peer, _, gift, giftsContext, morph in
-            guard let self, let page = self.page, let window = page.window as? Window,
+            guard let self, let page = self.page, let window = page.window,
                   let controller = LoomScreens.modal("stars.gift.nft", context: context, native: ["peer": peer, "profileGift": gift, "giftsContext": giftsContext as Any]) else { return }
             LoomScreens.present(controller, for: window, source: .region { [weak page] in
                 guard let page, let pageView = page.screen?.view else { return nil }
@@ -505,7 +504,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: NSObject, Pe
         let card = PeerInfoCardAppearance.cardLayout
         func axis(_ s: CGFloat) -> Value { let f = LoomFont.semibold(s); return number(f.ascender + f.descender) }
         return .record(["music": music ?? .null, "balance": balance ?? .null, "style": .record([
-            "glass": .string(String(describing: theme.colors.appearance.nsAppearance.glassAppearance)), "background": item.model["background"] ?? .null,
+            "glass": .string(theme.colors.appearance == .dark ? "forceDark" : "forceLight"), "background": item.model["background"] ?? .null,
             "band": number(item.profileBandWidth), "cardMax": number(card.maxWidth), "cardInset": number(card.horizontalInset), "axis": .list([axis(.short), axis(.text)])
         ])])
     }
