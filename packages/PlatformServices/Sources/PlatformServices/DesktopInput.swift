@@ -87,33 +87,7 @@ public final class DesktopInputEvent: PlatformInputEvent {
         return copy(modifiers: kept)
     }
 
-    public static func mask(for kind: PlatformEventKind) -> UInt64 {
-        let type: UInt64
-        switch kind {
-        case .mouseDown: type = 1
-        case .mouseUp: type = 2
-        case .rightMouseDown: type = 3
-        case .rightMouseUp: type = 4
-        case .mouseMoved: type = 5
-        case .mouseDragged: type = 6
-        case .rightMouseDragged: type = 7
-        case .mouseEntered: type = 8
-        case .mouseExited: type = 9
-        case .keyDown: type = 10
-        case .keyUp: type = 11
-        case .modifiersChanged: type = 12
-        case .rotate: type = 18
-        case .scroll: type = 22
-        case .otherMouseDown: type = 25
-        case .otherMouseUp: type = 26
-        case .otherMouseDragged: type = 27
-        case .magnify: type = 30
-        case .swipe: type = 31
-        case .pressure: type = 34
-        case .other: return 0
-        }
-        return 1 << type
-    }
+    public static func mask(for kind: PlatformEventKind) -> UInt64 { kind.mask }
 
     public func copy(typeMask: UInt64? = nil, kind: PlatformEventKind? = nil, timestamp: TimeInterval? = nil, hostWindow: PlatformWindow? = nil, clickCount: Int? = nil, stage: Int? = nil, isARepeat: Bool? = nil, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat? = nil, scrollingDeltaY: CGFloat? = nil, hasPreciseScrollingDeltas: Bool? = nil, keyCode: UInt32? = nil, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers? = nil, location: CGPoint? = nil, buttonCount: Int? = nil, scrollPhase: PlatformScrollPhase? = nil, momentumScrollPhase: PlatformScrollPhase? = nil, deltaX: CGFloat? = nil, deltaY: CGFloat? = nil) -> DesktopInputEvent {
         DesktopInputEvent(

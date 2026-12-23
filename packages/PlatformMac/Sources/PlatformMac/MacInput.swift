@@ -14,6 +14,19 @@ extension NSEvent: PlatformInputEvent {
     public var scrollPhase: PlatformScrollPhase { hasGesturePhase ? PlatformScrollPhase(phase) : .none }
     public var momentumScrollPhase: PlatformScrollPhase { hasGesturePhase ? PlatformScrollPhase(momentumPhase) : .none }
     private var hasGesturePhase: Bool { [.scrollWheel, .magnify, .rotate, .swipe].contains(type) }
+    public var displayLocation: CGPoint? { cgEvent?.location }
+
+    public func moved(to point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? {
+        NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifierFlags, timestamp: timestamp, windowNumber: window.windowNumber,
+                           context: nil, eventNumber: eventNumber, clickCount: clickCount, pressure: pressure)
+    }
+
+    public func replayed(as kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? {
+        NSEvent.EventType(kind).flatMap {
+            NSEvent.mouseEvent(with: $0, location: point, modifierFlags: modifierFlags, timestamp: PlatformClock.now, windowNumber: window.windowNumber,
+                               context: nil, eventNumber: eventNumber, clickCount: max(1, clickCount), pressure: 1)
+        }
+    }
 }
 
 public extension PlatformInputEvent {

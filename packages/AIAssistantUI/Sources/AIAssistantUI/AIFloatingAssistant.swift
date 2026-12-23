@@ -1,4 +1,4 @@
-import Cocoa; import PlatformServices
+import Foundation; import PlatformServices
 import LoomAppKit; import FoundationUtils; import Colors
 import TelegramContext
 import TelegramTheme
@@ -27,11 +27,11 @@ func floatDebug(_ text: String) {
 }
 #endif
 
-func peerAvatarImageSignal(account: Account, peer: Peer, side: CGFloat, font: LoomFont, synchronousLoad: Bool) -> Signal<(CGImage?, Bool), NoError> {
+func peerAvatarImageSignal(account: Account, peer: Peer, side: CGFloat, font: LoomFont, synchronousLoad: Bool) -> Signal<(LoomPixelImage?, Bool), NoError> {
     peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil), displayDimensions: NSMakeSize(side * System.backingScale, side * System.backingScale), font: font, genCap: true, synchronousLoad: synchronousLoad)
 }
 
-func peerAvatarImageSignal(account: Account, peerId: Int64, side: CGFloat, font: LoomFont, synchronousLoad: Bool) -> Signal<(CGImage?, Bool), NoError> {
+func peerAvatarImageSignal(account: Account, peerId: Int64, side: CGFloat, font: LoomFont, synchronousLoad: Bool) -> Signal<(LoomPixelImage?, Bool), NoError> {
     account.postbox.transaction { $0.getPeer(PeerId(peerId)) } |> mapToSignal { peer in
         guard let peer else { return .single((nil, false)) }
         return peerAvatarImageSignal(account: account, peer: peer, side: side, font: font, synchronousLoad: synchronousLoad)
@@ -62,11 +62,11 @@ private enum HoverTarget {
         }
     }
 
-    var window: NSWindow? {
+    var window: PlatformWindow? {
         switch self {
-        case let .message(target): return target.view.hostWindow as? NSWindow
-        case let .peer(target): return target.view.hostWindow as? NSWindow
-        case let .window(target): return target.view.hostWindow as? NSWindow
+        case let .message(target): return target.view.hostWindow
+        case let .peer(target): return target.view.hostWindow
+        case let .window(target): return target.view.hostWindow
         case .external: return nil
         }
     }
@@ -99,10 +99,10 @@ public struct AIFloatingPeerDropMatch {
 public final class AIFloatingAssistant {
     public static var currentChat: ((any AccountContextProtocol) -> (peer: Peer, title: String, place: String)?)?
     public static var messageTarget: ((any AccountContextProtocol, NSPoint) -> AIFloatingMessageTarget?)?
-    public static var peerDropTarget: ((NSWindow, NSPoint) -> AIFloatingPeerDropMatch?)?
+    public static var peerDropTarget: ((PlatformWindow, NSPoint) -> AIFloatingPeerDropMatch?)?
     public static var navigationChanges: ((any AccountContextProtocol) -> Signal<Void, NoError>)?
     public static var selectedMessages: ((any AccountContextProtocol) -> (peer: Peer, ids: [MessageId], clear: () -> Void)?)?
-    public static var windowTargets: [(any AccountContextProtocol, NSWindow, NSPoint) -> AIFloatingWindowTarget?] = []
+    public static var windowTargets: [(any AccountContextProtocol, PlatformWindow, NSPoint) -> AIFloatingWindowTarget?] = []
     public static var contextTargetAdapter: ((any AccountContextProtocol, AssistantDropTarget) -> AIFloatingWindowTarget?)?
     private static let hoverSlack: CGFloat = 16
 
@@ -196,7 +196,7 @@ public final class AIFloatingAssistant {
 
     private let context: any AccountContextProtocol
     private weak var window: Window?
-    private var overlay: Window?
+    private var overlay: PassThroughWindow?
     private var passThroughTimer: Foundation.Timer?
     private var viewSubscriptions: [Disposable] = []
     private var refreshSubscriptions: [Disposable] = []
@@ -206,8 +206,8 @@ public final class AIFloatingAssistant {
         didSet { viewportStateChanged() }
     }
     private var selectionTimer: Foundation.Timer?
-    private var lastTick: CFTimeInterval = 0
-    private var lastDrag: CFTimeInterval = 0
+    private var lastTick: TimeInterval = 0
+    private var lastDrag: TimeInterval = 0
     private var pressPoint: NSPoint? {
         didSet { viewportStateChanged() }
     }
@@ -238,13 +238,13 @@ public final class AIFloatingAssistant {
     private var resizePress: (cursor: PlatformCursorShape, right: Bool, top: Bool)? {
         didSet { viewportStateChanged() }
     }
-    private var releasedSince: CFTimeInterval?
+    private var releasedSince: TimeInterval?
     private static let headerHeight: CGFloat = 56
     private var chat: LoomScreenHost?
     private var plan: AIFloatingMorphPlan? {
         didSet { viewportStateChanged() }
     }
-    private var planStart: CFTimeInterval = 0
+    private var planStart: TimeInterval = 0
     private var generation = 0
     private var contents: AIAssistantChatContents? {
         didSet { scheduleRefresh() }
@@ -272,10 +272,10 @@ public final class AIFloatingAssistant {
     private var finishSwap: (() -> Void)?
     private var swapTimeline: LoomEmbeddedScreen?
     private var refreshScheduled = false
-    private var avatarCache: [Int64: CGImage] = [:]
+    private var avatarCache: [Int64: LoomPixelImage] = [:]
     private var duckSlot: (content: LoomView, renderer: AIDuckChatBubbleRenderer)?
     private var duckBubbleTimer: Foundation.Timer?
-    private var duckBubbleTick: CFTimeInterval = 0
+    private var duckBubbleTick: TimeInterval = 0
     private var duckBubblePacer = AIDuckBubblePacer()
     private var activationObservers: [NSObjectProtocol] = []
     private var duckBubbleKey: [Int64]?
@@ -284,7 +284,7 @@ public final class AIFloatingAssistant {
     }
     private var overlaySpace: NSRect = .zero
     private var viewportRect: NSRect?
-    private var compactSince: CFTimeInterval?
+    private var compactSince: TimeInterval?
     private var lastGazePoint: NSPoint?
     private var duckFlightLive = false
     private var duckHeader: HeaderAvatars?
@@ -294,7 +294,7 @@ public final class AIFloatingAssistant {
     private var moveMonitor: PlatformObservation?
     private var globalMoveMonitor: PlatformObservation?
     private var forwardingPress = false
-    private var scrollPassUntil: CFTimeInterval?
+    private var scrollPassUntil: TimeInterval?
     private var scrollMonitor: PlatformObservation?
     private var globalScrollMonitor: PlatformObservation?
     private static let shortcutKeyCode: UInt16 = 38
@@ -333,11 +333,11 @@ public final class AIFloatingAssistant {
             }
         }
         bubble.onAccessibilityMenu = { [weak self] in
-            guard let self, let host = self.host, let window = host.window, self.bubble.isAttached else {
+            guard let self, let host = self.host, let window = host.hostWindow, self.bubble.isAttached else {
                 return
             }
-            let point = host.convert(NSMakePoint(self.bubble.frame.midX, self.bubble.frame.midY), to: nil)
-            if let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+            let point = host.point(NSMakePoint(self.bubble.frame.midX, self.bubble.frame.midY), toHost: nil)
+            if let event = Platform.current.input.pointerEvent(.rightMouseDown, at: point, in: window) {
                 self.showBubbleMenu(event)
             }
         }
@@ -348,9 +348,9 @@ public final class AIFloatingAssistant {
             guard let host = self.host else {
                 return nil
             }
-            let frame = overlay.convertToScreen(host.convert(self.bubble.frame, to: nil))
+            let frame = overlay.convertToScreen(host.rect(self.bubble.frame, toHost: nil))
             let mouse = Platform.current.input.mouseLocation
-            let vector = CGVector(dx: mouse.x - frame.midX, dy: mouse.y - frame.midY)
+            let vector = AIFloatingPhysics.Vector(dx: mouse.x - frame.midX, dy: mouse.y - frame.midY)
             return hypot(vector.dx, vector.dy) < 900 ? vector : nil
         }
         let resizeObserver = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didChangeScreenParameters), object: nil, queue: .main) { [weak self] _ in
@@ -362,12 +362,12 @@ public final class AIFloatingAssistant {
             }
         }
         let themeObservation = (themeSignal |> deliverOnMainQueue).start(next: { [weak self] theme in
-            self?.overlay?.appearance = theme.colors.appearance.nsAppearance
+            self?.overlay?.follow(theme.colors.appearance)
             self?.bubble.apply(theme: theme)
         })
         updateVisibility()
-        shortcutMonitor = Platform.current.input.monitorLocal(matching: .keyDown) { [weak self] event in
-            guard let self, event.window === self.window || (event.window != nil && event.window === self.overlay), event.keyCode == AIFloatingAssistant.shortcutKeyCode, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, self.window.map({ !LoomModals.has(in: $0) }) ?? true else {
+        shortcutMonitor = Platform.current.input.monitorLocal([.keyDown]) { [weak self] event in
+            guard let self, event.hostWindow === self.window || (event.hostWindow != nil && event.hostWindow === self.overlay), event.keyPress == AIFloatingAssistant.shortcutKeyCode, event.modifiers == .command, self.window.map({ !LoomModals.has(in: $0) }) ?? true else {
                 return event
             }
             self.toggle()
@@ -408,7 +408,7 @@ public final class AIFloatingAssistant {
             }
         }
         activationObservers.append(NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidChangeOcclusion), object: nil, queue: .main) { [weak self] notification in
-            self?.occlusionChanged(notification.object as? NSWindow)
+            self?.occlusionChanged(notification.object as? PlatformWindow)
         })
         refreshState()
         refreshSelection()
@@ -466,12 +466,12 @@ public final class AIFloatingAssistant {
         panel?.content.removeFromSuperview()
         closingPanel?.content.removeFromSuperview()
         parkedPanel?.content.removeFromSuperview()
-        (overlay as? AIFloatingOverlayWindow)?.closeRequest = nil
+        overlay?.closeRequest = nil
         overlay?.orderOut(nil)
         overlay?.close()
     }
 
-    private var host: NSView? { overlay?.contentView }
+    private var host: PlatformHost? { overlay?.contentHost }
     private var fullSpace: NSRect { NSRect(origin: .zero, size: overlaySpace.size) }
 
     private var viewportAnimating: Bool {
@@ -485,7 +485,7 @@ public final class AIFloatingAssistant {
         applyViewport(fullSpace)
     }
 
-    private func updateViewport(now: CFTimeInterval) {
+    private func updateViewport(now: TimeInterval) {
         guard overlay != nil, host != nil, !overlaySpace.isEmpty else { return }
         guard !viewportAnimating else {
             compactSince = nil
@@ -507,8 +507,7 @@ public final class AIFloatingAssistant {
         guard let overlay, let host, !overlaySpace.isEmpty, !rect.isEmpty, viewportRect != rect else { return }
         viewportRect = rect
         withoutLayerActions {
-            overlay.setFrame(AIFloatingViewport.screenFrame(rect, space: overlaySpace, flipped: host.isFlipped), display: false)
-            host.setBoundsOrigin(rect.origin)
+            overlay.place(AIFloatingViewport.screenFrame(rect, space: overlaySpace, flipped: host.isFlipped), contentOrigin: rect.origin, display: false)
         }
     }
 
@@ -516,7 +515,7 @@ public final class AIFloatingAssistant {
         guard let host, let local = fromScreen(screenPoint) else { return true }
         if bubble.frame.contains(local) { return false }
         if let panel = panel ?? closingPanel, panel.frame.contains(local) { return false }
-        if let (slot, renderer) = duckSlot, renderer.contains(slot.convert(local, from: host)) { return false }
+        if let (slot, renderer) = duckSlot, renderer.contains(slot.point(local, fromHost: host)) { return false }
         return true
     }
 
@@ -525,8 +524,7 @@ public final class AIFloatingAssistant {
         compactSince = nil
         viewportRect = NSRect(origin: .zero, size: frame.size)
         withoutLayerActions {
-            overlay?.setFrame(frame, display: display)
-            host?.setBoundsOrigin(.zero)
+            overlay?.place(frame, contentOrigin: .zero, display: display)
         }
     }
 
@@ -535,29 +533,13 @@ public final class AIFloatingAssistant {
         return AIFloatingPlacement.screen(in: Platform.current.screens, saved: stored?.uint32Value, near: window?.frame)
     }
 
-    private func makeOverlay(on screen: PlatformScreen) -> Window {
+    private func makeOverlay(on screen: PlatformScreen) -> PassThroughWindow {
         let rect = AIFloatingPlacement.space(on: screen)
-        let overlay = AIFloatingOverlayWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
+        let overlay = PassThroughWindow(frame: rect, title: AIAssistantChatContents.title)
         overlay.closeRequest = { [weak self] in self?.close(animated: true, reason: "window close request") }
         overlay.passesAccessibility = { [weak self] point in self?.accessibilityPasses(at: point) ?? true }
         overlay.scrollRoute = { [weak self] event in self?.routeScroll(event) ?? false }
-        overlay.isOpaque = false
-        overlay.backgroundColor = .clear
-        overlay.hasShadow = false
-        overlay.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
-        overlay.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        overlay.isReleasedWhenClosed = false
-        overlay.hidesOnDeactivate = false
-        overlay.canHide = false
-        overlay.isMovable = false
-        overlay.isExcludedFromWindowsMenu = true
-        overlay.title = AIAssistantChatContents.title
-        overlay._canBecomeKey = false
-        overlay._canBecomeMain = false
-        overlay.ignoresMouseEvents = true
-        overlay.appearance = theme.colors.appearance.nsAppearance
-        overlay.contentView?.wantsLayer = true
-        overlay.setFrame(rect, display: false)
+        overlay.follow(theme.colors.appearance)
         setOverlaySpace(rect, display: false)
         return overlay
     }
@@ -574,7 +556,7 @@ public final class AIFloatingAssistant {
             let overlay = self.overlay ?? makeOverlay(on: screen)
             self.overlay = overlay
             guard let host, let content = bubble.content else { return }
-            host.addSubview(content)
+            host.attachSlot(content, below: nil)
             bubble.attached()
             let stored = UserDefaults.standard.array(forKey: AIFloatingAssistant.positionKey) as? [Double]
             physics = AIFloatingPhysics(position: AIFloatingPlacement.restored(stored, in: fullSpace, size: AIFloatingBubbleView.size, flipped: bubble.content?.superview?.isFlipped == true))
@@ -595,7 +577,7 @@ public final class AIFloatingAssistant {
         }
     }
 
-    private func occlusionChanged(_ changed: NSWindow?) {
+    private func occlusionChanged(_ changed: PlatformWindow?) {
         guard let changed else { return }
         if changed === overlay {
             updatePassThroughTimer()
@@ -614,7 +596,7 @@ public final class AIFloatingAssistant {
     }
 
     private func updateSelectionTimer() {
-        let windowVisible = window.map { $0.occlusionState.contains(.visible) } ?? true
+        let windowVisible = window.map { Platform.current.application.windowState($0).isVisible } ?? true
         guard bubble.isAttached, Platform.current.application.isActive, !Platform.current.application.isHidden, windowVisible else {
             selectionTimer?.invalidate()
             selectionTimer = nil
@@ -628,8 +610,8 @@ public final class AIFloatingAssistant {
     }
 
     private func startPassThrough() {
-        if #available(macOS 12.0, *), let screen = overlay?.screen {
-            bubble.setDuckDisplayRate(Double(max(60, screen.maximumFramesPerSecond)))
+        if let rate = overlay?.displayRate {
+            bubble.setDuckDisplayRate(Double(max(60, rate)))
         }
         guard passThroughTimer == nil else { return }
         let timer = Foundation.Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.updatePassThrough() }
@@ -659,10 +641,10 @@ public final class AIFloatingAssistant {
         }
         if forwardingPress, Platform.current.input.pressedMouseButtons & 1 == 0 { forwardingPress = false }
         let point = overlay.convertPoint(fromScreen: Platform.current.input.mouseLocation)
-        let hit = host.hitTest(point)
+        let hit = overlay.host(at: point)
         var ignores = hit == nil || hit === host
         if ignores, let panel {
-            let local = host.convert(point, from: nil)
+            let local = host.point(point, fromHost: nil)
             if panelShield(panel).contains(where: { $0.contains(local) }) { ignores = false }
         }
         if AIFloatingScrollPolicy.holding(until: scrollPassUntil, now: ProcessInfo.processInfo.systemUptime) {
@@ -674,9 +656,9 @@ public final class AIFloatingAssistant {
         armForClick(hovering: !ignores)
         bubble.setDuckPaused(!duckVisible || (panel != nil && plan == nil))
         updateDuckBubblePace()
-        let local = host.convert(point, from: nil)
+        let local = host.point(point, fromHost: nil)
         let center = NSPoint(x: bubble.frame.midX, y: bubble.frame.midY)
-        let vector = CGVector(dx: local.x - center.x, dy: local.y - center.y)
+        let vector = AIFloatingPhysics.Vector(dx: local.x - center.x, dy: local.y - center.y)
         let near = Platform.current.application.isActive && panel == nil && closingPanel == nil && hypot(vector.dx, vector.dy) < 900
         bubble.duckLook(toward: near ? vector : nil, moved: lastGazePoint.map { hypot($0.x - local.x, $0.y - local.y) > 0.5 } ?? true)
         lastGazePoint = local
@@ -764,7 +746,7 @@ public final class AIFloatingAssistant {
         }))
     }
 
-    private func applyBubbleAvatar(_ image: CGImage?) {
+    private func applyBubbleAvatar(_ image: LoomPixelImage?) {
         bubble.setAvatar(image)
         if let peer = shownBubblePeer, duckBubbleKey?.first == peer {
             duckSlot?.renderer.showImage(for: peer)
@@ -812,15 +794,15 @@ public final class AIFloatingAssistant {
             self?.panel == nil && self?.duckBubbleKey != nil && renderer?.contains(point) == true ? slot : nil
         }
         slot.onHostPrimaryPointer = { [weak self] event, _ in
-            switch event.type {
-            case .leftMouseDown: self?.press(event)
-            case .leftMouseDragged: self?.drag(event)
-            case .leftMouseUp: self?.release(event)
+            switch event.kind {
+            case .mouseDown: self?.press(event)
+            case .mouseDragged: self?.drag(event)
+            case .mouseUp: self?.release(event)
             default: return false
             }
             return true
         }
-        host.addSubview(slot, positioned: .below, relativeTo: content)
+        host.attachSlot(slot, below: content)
         duckSlot = (slot, renderer)
         return duckSlot
     }
@@ -886,12 +868,12 @@ public final class AIFloatingAssistant {
     }
 
     private func duckBubbleCenter(in slot: LoomView) -> CGPoint {
-        let center = slot.convert(NSPoint(x: bubble.frame.midX, y: bubble.frame.midY), from: host)
+        let center = slot.point(NSPoint(x: bubble.frame.midX, y: bubble.frame.midY), fromHost: host)
         return CGPoint(x: center.x, y: slot.bounds.maxY - center.y)
     }
 
     private var duckBubbleOpacity: Double? {
-        (duckSlot?.content.element(id: "chat")?.renderObject as? CALayer)?.presentation().map { Double($0.opacity) }
+        (duckSlot?.content.element(id: "chat")?.renderObject as? LoomHostLayer)?.appKitLayer?.presentation().map { Double($0.opacity) }
     }
 
     private func startDuckBubble() {
@@ -918,9 +900,7 @@ public final class AIFloatingAssistant {
 
     private func scheduleDuckBubble(_ pace: AIDuckBubblePace, resume: Bool, immediate: Bool) {
         stopDuckBubbleTimer()
-        var fps: Int?
-        if #available(macOS 12.0, *), let screen = overlay?.screen { fps = screen.maximumFramesPerSecond }
-        guard let interval = AIDuckBubblePace.interval(pace, displayRate: AIDuckBubblePace.displayRate(fps)) else { return }
+        guard let interval = AIDuckBubblePace.interval(pace, displayRate: AIDuckBubblePace.displayRate(overlay?.displayRate)) else { return }
         if resume { duckBubbleTick = ProcessInfo.processInfo.systemUptime - interval }
         let timer = Foundation.Timer(fire: immediate ? Date() : Date(timeIntervalSinceNow: interval), interval: interval, repeats: true) { [weak self] _ in self?.tickDuckBubble() }
         RunLoop.main.add(timer, forMode: .common)
@@ -928,7 +908,7 @@ public final class AIFloatingAssistant {
     }
 
     private var duckVisible: Bool {
-        overlay.map { $0.isVisible && $0.occlusionState.contains(.visible) } ?? false
+        overlay?.isExposed ?? false
     }
 
     private func tickDuckBubble() {
@@ -1008,8 +988,8 @@ public final class AIFloatingAssistant {
         let shape = physics.deformation
         bubble.deform(shape)
         bubble.setDeforming(shape.along > 1.012)
-        if let content = bubble.content, let superview = content.superview, superview.subviews.last !== content, panel == nil, closingPanel == nil {
-            superview.addSubview(content)
+        if let content = bubble.content, let superview = content.parentHost, superview.subhosts.last !== content, panel == nil, closingPanel == nil {
+            superview.attachSlot(content, below: nil)
             bubble.attached()
         }
         updateFacing(settled: timer == nil && pressPoint == nil)
@@ -1050,18 +1030,18 @@ public final class AIFloatingAssistant {
     }
 
     private func point(_ event: PlatformInputEvent) -> NSPoint? {
-        host.map { $0.convert(event.locationInWindow, from: nil) }
+        host.map { $0.point(event.locationInWindow, fromHost: nil) }
     }
 
     private func screenPoint(_ event: PlatformInputEvent) -> NSPoint {
         event.hostWindow?.convertToScreen(CGRect(origin: event.locationInWindow, size: .zero)).origin ?? Platform.current.input.mouseLocation
     }
 
-    static func placed(_ event: NSEvent, in window: NSWindow) -> NSEvent {
-        guard [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type), let quartz = event.cgEvent?.location, let primary = Platform.current.screens.primary else { return event }
+    static func placed(_ event: PlatformInputEvent, in window: PlatformWindow) -> PlatformInputEvent {
+        guard [.mouseDown, .mouseDragged, .mouseUp].contains(event.kind), let quartz = event.displayLocation, let primary = Platform.current.screens.primary else { return event }
         let screen = AIFloatingClickPolicy.screenPoint(quartz: quartz, primaryHeight: primary.frame.maxY)
         guard let location = AIFloatingClickPolicy.movedLocation(stored: event.locationInWindow, screen: screen, frame: window.frame) else { return event }
-        return NSEvent.mouseEvent(with: event.type, location: location, modifierFlags: event.modifierFlags, timestamp: event.timestamp, windowNumber: window.windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: event.pressure) ?? event
+        return event.moved(to: location, in: window) ?? event
     }
 
     private func armForClick(hovering: Bool) {
@@ -1175,8 +1155,8 @@ public final class AIFloatingAssistant {
             return adapted
         }
         let key = dropTarget.id
-        let hostView = dropTarget.view ?? dropTarget.window?.contentView ?? host ?? NSView()
-        let rect = dropTarget.highlightRectInWindow.isEmpty ? hostView.convert(hostView.bounds, to: nil) : dropTarget.highlightRectInWindow
+        let hostView: PlatformHost = dropTarget.view ?? dropTarget.window?.contentHost ?? host ?? View(frame: .zero)
+        let rect = dropTarget.highlightRectInWindow.isEmpty ? hostView.rect(hostView.bounds, toHost: nil) : dropTarget.highlightRectInWindow
         return AIFloatingWindowTarget(
             key: key,
             peer: nil,
@@ -1213,8 +1193,8 @@ public final class AIFloatingAssistant {
         )
     }
 
-    private func dropTarget(in window: NSWindow, at point: NSPoint) -> HoverTarget? {
-        guard let target = AIFloatingAssistant.peerDropTarget?(window, point), let content = window.contentView else {
+    private func dropTarget(in window: PlatformWindow, at point: NSPoint) -> HoverTarget? {
+        guard let target = AIFloatingAssistant.peerDropTarget?(window, point), let content = window.contentHost else {
             return nil
         }
         switch target.item {
@@ -1225,7 +1205,7 @@ public final class AIFloatingAssistant {
         }
     }
 
-    private func windowTarget(in window: NSWindow, at point: NSPoint) -> HoverTarget? {
+    private func windowTarget(in window: PlatformWindow, at point: NSPoint) -> HoverTarget? {
         if let screenTarget = topModalScreenTarget(in: window, at: point) {
             return .window(makeFloatingWindowTarget(from: screenTarget))
         }
@@ -1240,7 +1220,7 @@ public final class AIFloatingAssistant {
         return nil
     }
 
-    private func topModalScreenTarget(in window: NSWindow, at point: NSPoint) -> AssistantDropTarget? {
+    private func topModalScreenTarget(in window: PlatformWindow, at point: NSPoint) -> AssistantDropTarget? {
         guard !AIFloatingAssistant.isLocked, let window = window as? Window,
               let provider = LoomModals.controllers(in: window).last as? AssistantContextProviding else {
             return nil
@@ -1248,7 +1228,7 @@ public final class AIFloatingAssistant {
         return provider.assistantContextTarget(atWindowPoint: point)
     }
 
-    private func keepsCurrentHover(_ current: HoverTarget, over target: HoverTarget?, in hovered: NSWindow, at point: NSPoint) -> Bool {
+    private func keepsCurrentHover(_ current: HoverTarget, over target: HoverTarget?, in hovered: PlatformWindow, at point: NSPoint) -> Bool {
         guard current.window === hovered else { return false }
         let slack = AIFloatingAssistant.hoverSlack
         guard current.rect.insetBy(dx: -slack, dy: -slack).contains(point) else { return false }
@@ -1261,17 +1241,18 @@ public final class AIFloatingAssistant {
             endHover()
             return
         }
-        let number = NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: overlay.windowNumber)
-        let ours = number == window.windowNumber ? window : NSApp.window(withWindowNumber: number)
-        if ours == nil {
+        let application = Platform.current.application
+        let number = application.windowNumber(at: screenPoint, below: overlay.windowNumber)
+        guard let hovered = number == window.windowNumber ? window : application.window(number: number) else {
             advanceHover(externalTarget(number: number), at: screenPoint)
             return
         }
-        guard let hovered = ours, hovered.isVisible, !hovered.isMiniaturized else {
+        let state = application.windowState(hovered)
+        guard state.isOrderedIn, !state.isMinimized else {
             endHover()
             return
         }
-        let windowPoint = hovered.convertPoint(fromScreen: screenPoint)
+        let windowPoint = hovered.convertFromScreen(CGRect(origin: screenPoint, size: .zero)).origin
         var target: HoverTarget?
         if hovered !== window {
             target = windowTarget(in: hovered, at: windowPoint)
@@ -1541,14 +1522,14 @@ public final class AIFloatingAssistant {
             panel.content.layoutSubtreeIfNeeded()
         }
 
-        private static func walk(_ view: NSView, _ visit: (LoomView) -> Void) {
+        private static func walk(_ view: PlatformHost, _ visit: (LoomView) -> Void) {
             if let loom = view as? LoomView { visit(loom) }
-            for child in view.subviews where !child.isHidden && child.alphaValue > 0 {
+            for child in view.subhosts where !child.isHidden && child.alphaValue > 0 {
                 walk(child, visit)
             }
         }
 
-        func landing(_ index: Int, in target: NSView) -> CGRect? {
+        func landing(_ index: Int, in target: PlatformHost) -> CGRect? {
             if index < members.count, let companion = headerElement(["companion:\(members[index])", "title|companion:\(members[index])"], leftmost: false, in: target) {
                 return companion
             }
@@ -1558,11 +1539,11 @@ public final class AIFloatingAssistant {
             return primaryFrame(in: target)
         }
 
-        func primaryFrame(in target: NSView) -> CGRect? {
+        func primaryFrame(in target: PlatformHost) -> CGRect? {
             headerElement(["avatar.image"], leftmost: true, in: target)
         }
 
-        private func headerElement(_ ids: [String], leftmost: Bool, in target: NSView) -> CGRect? {
+        private func headerElement(_ ids: [String], leftmost: Bool, in target: PlatformHost) -> CGRect? {
             guard let host = panel?.sheets, host.window != nil else { return nil }
             var best: CGRect?
             Self.walk(host) { loom in
@@ -1577,7 +1558,7 @@ public final class AIFloatingAssistant {
                     best = inHost
                 }
             }
-            return best.map { host.convert($0, to: target) }
+            return best.map { host.rect($0, toHost: target) }
         }
     }
 
@@ -1592,17 +1573,17 @@ public final class AIFloatingAssistant {
 
     private static var reducesMotion: Bool { Platform.current.accessibility.reduceMotion }
 
-    private func headerCapsule(_ header: HeaderAvatars, count: Int, in view: NSView) -> CGRect? {
+    private func headerCapsule(_ header: HeaderAvatars, count: Int, in view: PlatformHost) -> CGRect? {
         let frames = (0 ..< max(1, count)).compactMap { header.landing($0, in: view) }
         return frames.first.map { first in frames.dropFirst().reduce(first) { $0.union($1) } }
     }
 
-    private func headerCorner(of panel: AIFloatingPanelView, in view: NSView) -> CGRect? {
+    private func headerCorner(of panel: AIFloatingPanelView, in view: PlatformHost) -> CGRect? {
         let surface = panel.sheets
-        guard surface.window != nil, surface.window === view.window, surface.bounds.width > 80, surface.bounds.height > 80 else { return nil }
+        guard surface.window != nil, surface.window === view.hostWindow, surface.bounds.width > 80, surface.bounds.height > 80 else { return nil }
         let side: CGFloat = 20
         let center = CGPoint(x: surface.bounds.maxX - 48, y: surface.isFlipped ? 32 : surface.bounds.maxY - 32)
-        return surface.convert(CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side), to: view)
+        return surface.rect(CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side), toHost: view)
     }
 
     private func flyDuckBubble(into panel: AIFloatingPanelView) {
@@ -1616,7 +1597,7 @@ public final class AIFloatingAssistant {
         let frames = renderer.avatarFrames()
         let header = HeaderAvatars(panel: panel, members: members)
         duckHeader = header
-        let fallback = header.primaryFrame(in: slot) ?? headerCorner(of: panel, in: slot) ?? slot.convert(duckMorphRect.insetBy(dx: duckMorphRect.width * 0.3, dy: duckMorphRect.height * 0.3), from: host)
+        let fallback = header.primaryFrame(in: slot) ?? headerCorner(of: panel, in: slot) ?? slot.rect(duckMorphRect.insetBy(dx: duckMorphRect.width * 0.3, dy: duckMorphRect.height * 0.3), fromHost: host)
         duckBubbleKey = nil
         let token = duckFlights.begin()
         duckFlightLive = false
@@ -1666,7 +1647,7 @@ public final class AIFloatingAssistant {
         duckFlightLive = true
         let header = HeaderAvatars(panel: panel, members: members)
         let landing = renderer.avatarFrames()
-        let fallback = slot.convert(duckMorphRect, from: host)
+        let fallback = slot.rect(duckMorphRect, fromHost: host)
         let duration = 0.46
         let capsule = headerCapsule(header, count: members.count, in: slot) ?? fallback
         let now = ProcessInfo.processInfo.systemUptime
@@ -1738,8 +1719,8 @@ public final class AIFloatingAssistant {
             .double(plan.duration), .double(now), .list(final.values.map(Value.double)),
             size(panel.content.bounds.size), point(panel.content.layer?.anchorPoint), point(panel.content.layer?.position),
             point(bubble.pivot), .bool(duckMode), .bool(opening))
-        func play(_ name: String, _ layer: CALayer?, _ key: String = "morph") {
-            guard let layer, let track = motion[name] else { return }
+        func play(_ name: String, _ layer: LoomHostLayer?, _ key: String = "morph") {
+            guard let layer = layer?.appKitLayer, let track = motion[name] else { return }
             LoomHostedKeyframes.run(track, on: layer, key: key)
         }
         withoutLayerActions {
@@ -1795,16 +1776,16 @@ public final class AIFloatingAssistant {
         updateHints()
     }
 
-    private func presentPanel(_ panel: AIFloatingPanelView, overlay: Window, host: NSView?, chat: LoomScreenHost?, embedding: NSView? = nil) {
+    private func presentPanel(_ panel: AIFloatingPanelView, overlay: Window, host: PlatformHost?, chat: LoomScreenHost?, embedding: PlatformHost? = nil) {
         self.panel = panel
         contents?.floatingWindow = overlay
         contents?.screenContext = { LocalAgentActionService.shared.screenContext() }
         chat?.viewWillAppear(true)
-        if let embedding { panel.sheets.addSubview(embedding, positioned: .below, relativeTo: nil) }
+        if let embedding { panel.sheets.attachSlot(embedding, below: panel.sheets.subhosts.first) }
         if let host {
-            host.addSubview(panel.content, positioned: .below, relativeTo: bubble.content)
+            host.attachSlot(panel.content, below: bubble.content ?? host.subhosts.first)
             if let content = bubble.content {
-                host.addSubview(content)
+                host.attachSlot(content, below: nil)
                 bubble.attached()
             }
             panel.content.layoutSubtreeIfNeeded()
@@ -1850,7 +1831,7 @@ public final class AIFloatingAssistant {
                 keepSpare(currentContents, current)
                 chat = incoming
                 contents = target
-                parked.sheets.addSubview(incoming.view, positioned: .below, relativeTo: nil)
+                parked.sheets.attachSlot(incoming.view, below: parked.sheets.subhosts.first)
             } else {
                 target.floatingWindow = nil
                 currentContents.setParked(false, viewed: false)
@@ -2214,10 +2195,10 @@ public final class AIFloatingAssistant {
     }
 
     public func hideForCapture() -> () -> Void {
-        let views: [NSView] = [bubble.content, panel?.content, closingPanel?.content].compactMap { $0 }
+        let views = [bubble.content, panel?.content, closingPanel?.content].compactMap { $0 }
         let previous = views.map(\.alphaValue)
         withoutLayerActions { views.forEach { $0.alphaValue = 0 } }
-        CATransaction.flush()
+        Platform.current.compositor.flush()
         return { withoutLayerActions { zip(views, previous).forEach { $0.alphaValue = $1 } } }
     }
 
@@ -2229,7 +2210,7 @@ public final class AIFloatingAssistant {
     private static let navigationKeys: Set<UInt16> = [115, 116, 119, 121, 123, 124]
 
     private func modalWindow(for window: Window) -> Window {
-        guard panel != nil, let overlay, overlay.isVisible, window === self.window, overlay.isKeyWindow || NSApp.keyWindow === overlay else { return window }
+        guard panel != nil, let overlay, overlay.isVisible, window === self.window, overlay.isKeyWindow || Platform.current.application.keyWindow === overlay else { return window }
         return overlay
     }
 
@@ -2244,7 +2225,7 @@ public final class AIFloatingAssistant {
             guard let self, let panel = self.panel, panel.isAttached, window === self.overlay else { return nil }
             return panel.sheets
         }
-        outsideMonitor = Platform.current.input.monitorGlobal(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+        outsideMonitor = Platform.current.input.monitorGlobal([.mouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             guard let self, self.panel != nil, let overlay = self.overlay else {
                 return
             }
@@ -2252,46 +2233,46 @@ public final class AIFloatingAssistant {
             let modal = !overlay.sheets.isEmpty || LoomModals.has(in: overlay)
             _ = self.apply(self.decide(.otherApp, at: point, hitsPanel: false, modal: modal), source: .otherApp, event: event, point: point)
         }
-        moveMonitor = Platform.current.input.monitorLocal(matching: [.mouseMoved]) { [weak self] event in
+        moveMonitor = Platform.current.input.monitorLocal([.mouseMoved]) { [weak self] event in
             self?.shieldPassThrough()
             return event
         }
-        globalMoveMonitor = Platform.current.input.monitorGlobal(matching: [.mouseMoved]) { [weak self] _ in
+        globalMoveMonitor = Platform.current.input.monitorGlobal([.mouseMoved]) { [weak self] _ in
             self?.shieldPassThrough()
         }
-        monitor = Platform.current.input.monitorLocal(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .keyDown]) { [weak self] event in
+        monitor = Platform.current.input.monitorLocal([.mouseDown, .mouseDragged, .mouseUp, .keyDown]) { [weak self] event in
             guard let self, let panel = self.panel, let overlay = self.overlay else {
                 return event
             }
-            if let window = self.window, event.window === window {
-                if self.forwardingPress, event.type == .leftMouseDragged || event.type == .leftMouseUp {
+            if let window = self.window, event.hostWindow === window {
+                if self.forwardingPress, event.kind == .mouseDragged || event.kind == .mouseUp {
                     self.forward(event, from: window, panel: panel)
                     return nil
                 }
-                guard event.type == .leftMouseDown else {
+                guard event.kind == .mouseDown else {
                     return event
                 }
                 let point = window.convertPoint(toScreen: event.locationInWindow)
-                let modal = !window.sheets.isEmpty || LoomModals.has(in: window) || NSApp.modalWindow != nil
+                let modal = !window.sheets.isEmpty || LoomModals.has(in: window) || Platform.current.application.hasModalWindow
                 return self.apply(self.decide(.mainWindow, at: point, hitsPanel: false, modal: modal), source: .mainWindow, event: event, point: point)
             }
-            guard event.window === overlay else {
+            guard event.hostWindow === overlay else {
                 return event
             }
             let event = AIFloatingAssistant.placed(event, in: overlay)
-            if event.type == .leftMouseDragged || event.type == .leftMouseUp {
+            if event.kind == .mouseDragged || event.kind == .mouseUp {
                 if self.resizePress != nil {
                     return self.handleResize(event, panel: panel)
                 }
                 return self.handleHeaderDrag(event, panel: panel)
             }
-            if event.type == .leftMouseDown {
+            if event.kind == .mouseDown {
                 if self.beginResize(event, panel: panel) {
                     return nil
                 }
                 self.beginHeaderPress(event, panel: panel)
             }
-            if event.type == .keyDown, event.keyCode == 53 {
+            if event.kind == .keyDown, event.keyPress == 53 {
                 if !overlay.sheets.isEmpty || LoomModals.has(in: overlay) {
                     return event
                 }
@@ -2306,12 +2287,12 @@ public final class AIFloatingAssistant {
                     return nil
                 }
             }
-            if event.type == .keyDown, AIFloatingAssistant.navigationKeys.contains(event.keyCode), overlay.sheets.isEmpty, !LoomModals.has(in: overlay), let responder = overlay.firstResponder, overlay.hasFocus(in: panel.content) {
+            if event.kind == .keyDown, let key = event.keyPress, AIFloatingAssistant.navigationKeys.contains(key), overlay.sheets.isEmpty, !LoomModals.has(in: overlay), let responder = overlay.firstResponder, overlay.hasFocus(in: panel.content) {
                 responder.keyDown(with: event)
                 return nil
             }
-            if event.type == .leftMouseDown, let host = self.host {
-                let local = host.convert(event.locationInWindow, from: nil)
+            if event.kind == .mouseDown, let host = self.host {
+                let local = host.point(event.locationInWindow, fromHost: nil)
                 let inside = overlay.contentView?.superview?.hitTest(event.locationInWindow)?.isDescendant(of: panel.content) ?? false
                 let point = overlay.convertPoint(toScreen: event.locationInWindow)
                 let modal = !overlay.sheets.isEmpty || LoomModals.has(in: overlay)
@@ -2322,13 +2303,13 @@ public final class AIFloatingAssistant {
     }
 
     private func reportDuckForDictation() {
-        guard let overlay, overlay.isVisible, let screen = overlay.screen, bubble.isAttached, let rect = bubbleScreenRect else {
+        guard let overlay, overlay.isVisible, let screen = overlay.displayFrame, bubble.isAttached, let rect = bubbleScreenRect else {
             AIDuckDictationReporter.shared.update(self, nil)
             return
         }
         let beak = bubble.duckBeak
         let open = panel != nil || closingPanel != nil || plan != nil
-        AIDuckDictationReporter.shared.update(self, AIDuckDictationReporter.State(shown: true, open: open, mouth: CGPoint(x: rect.midX + beak.dx, y: rect.midY + beak.dy), screen: screen.frame, tint: AIFloatingBubbleView.usesDuck ? bubble.duckTint : []))
+        AIDuckDictationReporter.shared.update(self, AIDuckDictationReporter.State(shown: true, open: open, mouth: CGPoint(x: rect.midX + beak.dx, y: rect.midY + beak.dy), screen: screen, tint: AIFloatingBubbleView.usesDuck ? bubble.duckTint : []))
     }
 
     static func deliverDuckCue(_ cue: AIDuckDictationReporter.Cue) {
@@ -2348,14 +2329,14 @@ public final class AIFloatingAssistant {
         guard let overlay, let host, bubble.content?.window === overlay else {
             return nil
         }
-        return overlay.convertToScreen(host.convert(bubble.frame, to: nil))
+        return overlay.convertToScreen(host.rect(bubble.frame, toHost: nil))
     }
 
     private func screenRect(of panel: AIFloatingPanelView) -> NSRect? {
         guard let overlay, let host, panel.content.window === overlay else {
             return nil
         }
-        return overlay.convertToScreen(host.convert(panel.frame, to: nil))
+        return overlay.convertToScreen(host.rect(panel.frame, toHost: nil))
     }
 
     private func shieldRects() -> [NSRect] {
@@ -2366,30 +2347,18 @@ public final class AIFloatingAssistant {
         if isOpening, let panel {
             rects.append(panel.frame.union(bubbleRect))
         }
-        return rects.map { overlay.convertToScreen(host.convert($0, to: nil)) }
+        return rects.map { overlay.convertToScreen(host.rect($0, toHost: nil)) }
     }
 
-    private func windowsAbove() -> [NSWindow] {
+    private func windowsAbove() -> [PlatformWindow] {
         guard let overlay else {
             return []
         }
-        return NSApp.windows.filter { $0 !== overlay && $0 !== window && $0.isVisible && $0.level.rawValue > overlay.level.rawValue }
-    }
-
-    private static func menuRects(in window: NSWindow) -> [NSRect] {
-        guard let content = window.contentView else {
-            return []
-        }
-        return content.subviews.compactMap { view in
-            guard view.subviews.first?.identifier == LoomMenuPanel.identifier else {
-                return nil
-            }
-            return window.convertToScreen(view.convert(view.bounds, to: nil))
-        }
+        return Platform.current.application.windows(above: overlay).filter { $0 !== window }
     }
 
     private func popupRects() -> [NSRect] {
-        return windowsAbove().flatMap(AIFloatingAssistant.menuRects(in:))
+        return windowsAbove().flatMap { $0.openMenuFrames }
     }
 
     private func decide(_ source: AIFloatingClickPolicy.Source, at point: NSPoint, hitsPanel: Bool, modal: Bool) -> AIFloatingClickPolicy.Decision {
@@ -2397,7 +2366,7 @@ public final class AIFloatingAssistant {
         return AIFloatingClickPolicy.decide(context)
     }
 
-    private func apply(_ decision: AIFloatingClickPolicy.Decision, source: AIFloatingClickPolicy.Source, event: NSEvent, point: NSPoint) -> NSEvent? {
+    private func apply(_ decision: AIFloatingClickPolicy.Decision, source: AIFloatingClickPolicy.Source, event: PlatformInputEvent, point: NSPoint) -> PlatformInputEvent? {
         switch decision {
         case .pass:
             return event
@@ -2426,16 +2395,16 @@ public final class AIFloatingAssistant {
         func text(_ rect: NSRect?) -> String {
             return rect.map { "(\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height)))" } ?? "none"
         }
-        let hit = overlay.flatMap { overlay in host?.hitTest(overlay.convertPoint(fromScreen: point)) }.map { String(describing: type(of: $0)) } ?? "nil"
+        let hit = overlay.flatMap { $0.host(at: $0.convertPoint(fromScreen: point)) }.map { String(describing: type(of: $0)) } ?? "nil"
         let target = panel ?? closingPanel
-        return "point=(\(Int(point.x)),\(Int(point.y))) panel=\(text(target.flatMap(screenRect(of:)))) bubble=\(text(bubbleScreenRect)) ignores=\(overlay?.ignoresMouseEvents ?? true) hit=\(hit) opening=\(isOpening) active=\(Platform.current.application.isActive) key=\(overlay?.isKeyWindow ?? false) popups=\(popupRects().count) above=\(windowsAbove().map { NSStringFromClass(type(of: $0)) })"
+        return "point=(\(Int(point.x)),\(Int(point.y))) panel=\(text(target.flatMap(screenRect(of:)))) bubble=\(text(bubbleScreenRect)) ignores=\(overlay?.ignoresMouseEvents ?? true) hit=\(hit) opening=\(isOpening) active=\(Platform.current.application.isActive) key=\(overlay?.isKeyWindow ?? false) popups=\(popupRects().count) above=\(windowsAbove().map { NSStringFromClass(type(of: $0 as AnyObject)) })"
     }
 
     private func shieldPassThrough() {
         guard let overlay, overlay.ignoresMouseEvents, let host, let panel, !AIFloatingScrollPolicy.holding(until: scrollPassUntil, now: ProcessInfo.processInfo.systemUptime) else {
             return
         }
-        let local = host.convert(overlay.convertPoint(fromScreen: Platform.current.input.mouseLocation), from: nil)
+        let local = host.point(overlay.convertPoint(fromScreen: Platform.current.input.mouseLocation), fromHost: nil)
         if panelShield(panel).contains(where: { $0.contains(local) }) {
             overlay.ignoresMouseEvents = false
         }
@@ -2445,20 +2414,18 @@ public final class AIFloatingAssistant {
         guard let overlay, let host else {
             return false
         }
-        let local = host.convert(event.locationInWindow, from: nil)
+        let local = host.point(event.locationInWindow, fromHost: nil)
         let slack = AIFloatingClickPolicy.slack
         let overPanel = panel.map { $0.frame.insetBy(dx: -slack, dy: -slack).contains(local) } ?? false
         let pressing = pressPoint != nil || headerPress != nil || draggingPanel || resizePress != nil
         let point = overlay.convertPoint(toScreen: event.locationInWindow)
-        let below = AIFloatingAssistant.window(below: overlay, at: point)
+        let below = Platform.current.application.receiver(at: point, below: overlay)
         switch AIFloatingScrollPolicy.route(overPanel: overPanel, pressing: pressing, ownWindowBelow: below != nil) {
         case .keep:
             return false
         case .forward:
             holdScrollPass()
-            if let below, let event = event as? NSEvent {
-                AIFloatingAssistant.deliverScroll(event, to: below, at: point)
-            }
+            below?.deliverScroll(event, at: point)
             return true
         case .passThrough:
             holdScrollPass()
@@ -2472,11 +2439,11 @@ public final class AIFloatingAssistant {
         guard scrollMonitor == nil else {
             return
         }
-        scrollMonitor = Platform.current.input.monitorLocal(matching: .scrollWheel) { [weak self] event in
+        scrollMonitor = Platform.current.input.monitorLocal([.scroll]) { [weak self] event in
             self?.extendScrollPass()
             return event
         }
-        globalScrollMonitor = Platform.current.input.monitorGlobal(matching: .scrollWheel) { [weak self] _ in
+        globalScrollMonitor = Platform.current.input.monitorGlobal([.scroll]) { [weak self] _ in
             self?.extendScrollPass()
         }
     }
@@ -2491,30 +2458,6 @@ public final class AIFloatingAssistant {
         Self.removeEventMonitor(&globalScrollMonitor)
     }
 
-    static func window(below overlay: NSWindow, at point: NSPoint) -> NSWindow? {
-        var number = overlay.windowNumber
-        for _ in 0 ..< 8 {
-            number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: number)
-            guard number > 0, let window = NSApp.window(withWindowNumber: number) else { return nil }
-            if window !== overlay, window.isVisible, !window.ignoresMouseEvents { return window }
-        }
-        return nil
-    }
-
-    static func deliverScroll(_ event: NSEvent, to window: NSWindow, at point: NSPoint) {
-        if let copy = event.cgEvent?.copy() {
-            copy.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
-            copy.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
-            if let forwarded = NSEvent(cgEvent: copy), forwarded.window === window {
-                window.sendEvent(forwarded)
-                return
-            }
-        }
-        let local = window.convertPoint(fromScreen: point)
-        let target = window.contentView?.superview?.hitTest(local) ?? window.contentView?.hitTest(local)
-        target?.scrollWheel(with: event)
-    }
-
     private func panelShield(_ panel: AIFloatingPanelView) -> [NSRect] {
         let slack = AIFloatingClickPolicy.slack
         var rects = [panel.frame.insetBy(dx: -slack, dy: -slack), bubble.frame]
@@ -2522,36 +2465,36 @@ public final class AIFloatingAssistant {
         return rects
     }
 
-    private func redispatch(_ event: NSEvent, at point: NSPoint, follow: Bool) {
+    private func redispatch(_ event: PlatformInputEvent, at point: NSPoint, follow: Bool) {
         guard let overlay, let panel else { return }
         if !Platform.current.application.isActive { Platform.current.application.activateCooperatively() }
         if !overlay.isKeyWindow { overlay.makeKey() }
-        let up: NSEvent.EventType = event.type == .rightMouseDown ? .rightMouseUp : event.type == .otherMouseDown ? .otherMouseUp : .leftMouseUp
-        let make = { (type: NSEvent.EventType) -> NSEvent? in
-            NSEvent.mouseEvent(with: type, location: overlay.convertPoint(fromScreen: point), modifierFlags: event.modifierFlags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: overlay.windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: max(1, event.clickCount), pressure: 1)
+        let up: PlatformEventKind = event.kind == .rightMouseDown ? .rightMouseUp : event.kind == .otherMouseDown ? .otherMouseUp : .mouseUp
+        let make = { (kind: PlatformEventKind) -> PlatformInputEvent? in
+            event.replayed(as: kind, at: overlay.convertPoint(fromScreen: point), in: overlay)
         }
         forwardingPress = follow
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.panel === panel, let down = make(event.type) else {
+            guard let self, self.panel === panel, let down = make(event.kind) else {
                 self?.forwardingPress = false
                 return
             }
-            if down.type == .leftMouseDown { self.beginHeaderPress(down, panel: panel) }
+            if down.kind == .mouseDown { self.beginHeaderPress(down, panel: panel) }
             overlay.sendEvent(down)
             if !follow, let release = make(up) { overlay.sendEvent(release) }
         }
     }
 
-    private func forward(_ event: NSEvent, from window: NSWindow, panel: AIFloatingPanelView) {
+    private func forward(_ event: PlatformInputEvent, from window: Window, panel: AIFloatingPanelView) {
         guard let overlay else {
             forwardingPress = false
             return
         }
-        if event.type == .leftMouseUp { forwardingPress = false }
+        if event.kind == .mouseUp { forwardingPress = false }
         let point = window.convertPoint(toScreen: event.locationInWindow)
         DispatchQueue.main.async { [weak self] in
             guard let self, self.panel === panel else { return }
-            guard let copy = NSEvent.mouseEvent(with: event.type, location: overlay.convertPoint(fromScreen: point), modifierFlags: event.modifierFlags, timestamp: event.timestamp, windowNumber: overlay.windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: event.pressure) else { return }
+            guard let copy = event.moved(to: overlay.convertPoint(fromScreen: point), in: overlay) else { return }
             guard self.handleHeaderDrag(copy, panel: panel) != nil else { return }
             overlay.sendEvent(copy)
         }
@@ -2559,14 +2502,14 @@ public final class AIFloatingAssistant {
 
     private func swallowRestOfPress() {
         Self.removeEventMonitor(&swallowMonitor)
-        swallowMonitor = Platform.current.input.monitorLocal(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self] event in
-            guard let self, event.window === self.window || (event.window != nil && event.window === self.overlay) else { return event }
-            if event.type == .leftMouseUp { Self.removeEventMonitor(&self.swallowMonitor) }
+        swallowMonitor = Platform.current.input.monitorLocal([.mouseDragged, .mouseUp]) { [weak self] event in
+            guard let self, event.hostWindow === self.window || (event.hostWindow != nil && event.hostWindow === self.overlay) else { return event }
+            if event.kind == .mouseUp { Self.removeEventMonitor(&self.swallowMonitor) }
             return nil
         }
     }
 
-    private func beginHeaderPress(_ event: NSEvent, panel: AIFloatingPanelView) {
+    private func beginHeaderPress(_ event: PlatformInputEvent, panel: AIFloatingPanelView) {
         headerPress = nil
         draggingPanel = false
         guard plan == nil, let host, let point = point(event), panel.frame.contains(point), !isOverlayAbove(panel, at: point) else { return }
@@ -2576,10 +2519,10 @@ public final class AIFloatingAssistant {
         headerPress = (point, panel.frame, center.x > panel.frame.midX, center.y > panel.frame.midY)
     }
 
-    private func handleHeaderDrag(_ event: NSEvent, panel: AIFloatingPanelView) -> NSEvent? {
+    private func handleHeaderDrag(_ event: PlatformInputEvent, panel: AIFloatingPanelView) -> PlatformInputEvent? {
         guard let press = headerPress, host != nil, let point = point(event) else { return event }
         let bounds = fullSpace
-        if event.type == .leftMouseUp {
+        if event.kind == .mouseUp {
             headerPress = nil
             guard draggingPanel else { return event }
             draggingPanel = false
@@ -2593,7 +2536,7 @@ public final class AIFloatingAssistant {
         return nil
     }
 
-    private func beginResize(_ event: NSEvent, panel: AIFloatingPanelView) -> Bool {
+    private func beginResize(_ event: PlatformInputEvent, panel: AIFloatingPanelView) -> Bool {
         resizePress = nil
         guard plan == nil, let host, let point = point(event), !isOverlayAbove(panel, at: point) else { return false }
         guard let cursor = panel.grab(at: point, slack: AIFloatingClickPolicy.slack, flipped: host.isFlipped) else { return false }
@@ -2605,12 +2548,12 @@ public final class AIFloatingAssistant {
         return true
     }
 
-    private func handleResize(_ event: NSEvent, panel: AIFloatingPanelView) -> NSEvent? {
+    private func handleResize(_ event: PlatformInputEvent, panel: AIFloatingPanelView) -> PlatformInputEvent? {
         guard let press = resizePress, host != nil, let point = point(event) else {
             interruptResize()
             return event
         }
-        if event.type == .leftMouseUp {
+        if event.kind == .mouseUp {
             finishResize(panel)
             return nil
         }
@@ -2651,8 +2594,8 @@ public final class AIFloatingAssistant {
     }
 
     private func isOverlayAbove(_ panel: AIFloatingPanelView, at point: NSPoint) -> Bool {
-        guard let host, let index = host.subviews.firstIndex(of: panel.content), let hit = host.hitTest(point) else { return false }
-        return host.subviews[(index + 1)...].contains { $0 !== bubble.content && hit.isDescendant(of: $0) }
+        guard let hosts = host?.subhosts, let index = hosts.firstIndex(where: { $0 === panel.content }), let hit = overlay?.host(at: point) else { return false }
+        return hosts[(index + 1)...].contains { $0 !== bubble.content && hit.isWithin($0) }
     }
 
     private func removeMonitor() {

@@ -125,6 +125,21 @@ final class DesktopInputTests: XCTestCase {
         XCTAssertEqual(DesktopInputEvent.mask(for: .other), 0)
     }
 
+    func testMonitorsOfSeveralKindsSeeOnlyThoseKinds() {
+        let input = DesktopInput(host: FakeHost())
+        var local: [PlatformEventKind] = [], global: [PlatformEventKind] = []
+        let monitors = [input.monitorLocal([.keyDown, .scroll]) { local.append($0.kind); return $0 }, input.monitorGlobal([.mouseDown]) { global.append($0.kind) }]
+        for kind in [PlatformEventKind.keyDown, .mouseDown, .scroll, .keyUp] {
+            let event = DesktopInputEvent(typeMask: kind.mask, kind: kind, location: .zero)
+            _ = input.dispatchLocal(event)
+            input.dispatchGlobal(event)
+        }
+        XCTAssertEqual(local, [.keyDown, .scroll])
+        XCTAssertEqual(global, [.mouseDown])
+        XCTAssertNil(input.monitorLocal([]) { $0 })
+        withExtendedLifetime(monitors) {}
+    }
+
     func testKeyboardAndIdlePropertiesForwardToHost() {
         let host = FakeHost()
         let input = DesktopInput(host: host)

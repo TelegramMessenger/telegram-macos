@@ -145,6 +145,11 @@ public protocol PlatformWindow: AnyObject {
     var pointerLocation: CGPoint { get }
     var isExposed: Bool { get }
     func host(at point: CGPoint) -> PlatformHost?
+    func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint)
+}
+
+public extension PlatformWindow {
+    func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint) {}
 }
 
 public protocol PlatformHost: AnyObject {
@@ -156,7 +161,9 @@ public protocol PlatformHost: AnyObject {
     var hostWindow: PlatformWindow? { get }
     func isWithin(_ ancestor: PlatformHost) -> Bool
     var parentHost: PlatformHost? { get }
+    var subhosts: [PlatformHost] { get }
     var isHidden: Bool { get set }
+    var alphaValue: CGFloat { get set }
     func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint
     func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint
     func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect

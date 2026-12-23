@@ -14,7 +14,7 @@ final class AIDuckRig {
     private(set) var hasContent = false
     private(set) var dimmed = false
     private(set) var shownPosition: AIDuckPosition?
-    var cursor: (() -> CGVector?)?
+    var cursor: (() -> AIFloatingPhysics.Vector?)?
     var displayRate: Double = 60
 
     private var program = AIDuckProgram(runs: [], loop: [])
@@ -26,7 +26,7 @@ final class AIDuckRig {
     private var lastTick: CFTimeInterval = 0
     private var eyes = (x: CGFloat(0), y: CGFloat(0), vx: CGFloat(0), vy: CGFloat(0))
     private var following = false
-    private var lastCursor: CGVector?
+    private var lastCursor: AIFloatingPhysics.Vector?
     private var lastMove: CFTimeInterval = -10
     private var blinkTimer: Timer?
     private var blinkStart: CFTimeInterval?
@@ -189,7 +189,7 @@ final class AIDuckRig {
         return abs(eyes.x) < 0.05 && abs(eyes.y) < 0.05 && abs(eyes.vx) < 0.5 && abs(eyes.vy) < 0.5
     }
 
-    func look(toward vector: CGVector?, moved: Bool) {
+    func look(toward vector: AIFloatingPhysics.Vector?, moved: Bool) {
         let now = ProcessInfo.processInfo.systemUptime
         if moved {
             lastMove = now
@@ -207,7 +207,7 @@ final class AIDuckRig {
         }
     }
 
-    static func eyeOffset(toward vector: CGVector) -> CGVector {
+    static func eyeOffset(toward vector: AIFloatingPhysics.Vector) -> AIFloatingPhysics.Vector {
         var x = CGFloat(tanh(Double(vector.dx / 160)))
         var y = CGFloat(tanh(Double(vector.dy / 140)))
         let length = (x * x + y * y).squareRoot()
@@ -215,7 +215,7 @@ final class AIDuckRig {
             x /= length
             y /= length
         }
-        return CGVector(dx: x * reach.width, dy: y * reach.height)
+        return AIFloatingPhysics.Vector(dx: x * reach.width, dy: y * reach.height)
     }
 
     func speak(words count: Int, every spacing: CFTimeInterval, after delay: CFTimeInterval) {
@@ -240,11 +240,11 @@ final class AIDuckRig {
         wake()
     }
 
-    func beakOffset() -> CGVector? {
+    func beakOffset() -> AIFloatingPhysics.Vector? {
         guard let anchor = beak else {
             return nil
         }
-        return CGVector(dx: CGFloat(anchor.x) * (mirrored ? -1 : 1) * layer.bounds.width / 2, dy: CGFloat(anchor.y) * layer.bounds.height / 2)
+        return AIFloatingPhysics.Vector(dx: CGFloat(anchor.x) * (mirrored ? -1 : 1) * layer.bounds.width / 2, dy: CGFloat(anchor.y) * layer.bounds.height / 2)
     }
 
     private func wake() {
@@ -337,14 +337,14 @@ final class AIDuckRig {
         guard following || !eyesCentered else {
             return false
         }
-        var target = CGVector.zero
+        var target = AIFloatingPhysics.Vector.zero
         if eyesAllowed, !AIDuckRig.reducesMotion(), let vector = cursor?() {
             if let lastCursor, hypot(vector.dx - lastCursor.dx, vector.dy - lastCursor.dy) > 0.5 {
                 lastMove = now
             }
             lastCursor = vector
             if now - lastMove < 2 {
-                target = AIDuckRig.eyeOffset(toward: mirrored ? CGVector(dx: -vector.dx, dy: vector.dy) : vector)
+                target = AIDuckRig.eyeOffset(toward: mirrored ? AIFloatingPhysics.Vector(dx: -vector.dx, dy: vector.dy) : vector)
             }
         }
         let steps = max(1, Int((dt * 240).rounded(.up)))

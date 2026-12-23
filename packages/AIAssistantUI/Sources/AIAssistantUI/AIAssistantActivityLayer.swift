@@ -10,7 +10,7 @@ final class AIAssistantActivityLayer: LoomLayerProvider {
     let playsMedia = true
     let playsInBackgroundWindow = true
 
-    init(image: CGImage? = nil) {
+    init(image: LoomPixelImage? = nil) {
         if let image {
             let mosaic = ChatNeuralMosaicSurface(image: image)
             self.mosaic = mosaic
@@ -29,12 +29,12 @@ final class AIAssistantActivityLayer: LoomLayerProvider {
         mosaic?.setPlaying(playable)
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         activity?.update(size: size, scale: scale, tint: theme.color(element.style.foreground, default: "text"), space: space)
         mosaic?.update(size: size, scale: scale, space: space)
     }
 
-    func finish(mark: CGImage?, markSize: CGSize, completion: @escaping () -> Void) {
+    func finish(mark: LoomPixelImage?, markSize: CGSize, completion: @escaping () -> Void) {
         if let mosaic {
             mosaic.settle(completion: completion)
         } else if let activity, let mark {

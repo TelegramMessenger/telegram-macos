@@ -7,7 +7,7 @@ enum AIFloatingScrollPolicy {
         case passThrough
     }
 
-    static let hold: CFTimeInterval = 0.35
+    static let hold: TimeInterval = 0.35
 
     static func route(overPanel: Bool, pressing: Bool, ownWindowBelow: Bool) -> Route {
         if overPanel || pressing {
@@ -16,14 +16,14 @@ enum AIFloatingScrollPolicy {
         return ownWindowBelow ? .forward : .passThrough
     }
 
-    static func holding(until: CFTimeInterval?, now: CFTimeInterval) -> Bool {
+    static func holding(until: TimeInterval?, now: TimeInterval) -> Bool {
         guard let until else {
             return false
         }
         return now < until
     }
 
-    static func extended(until: CFTimeInterval?, now: CFTimeInterval) -> CFTimeInterval? {
+    static func extended(until: TimeInterval?, now: TimeInterval) -> TimeInterval? {
         guard holding(until: until, now: now) else {
             return until
         }

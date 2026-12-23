@@ -29,8 +29,8 @@ final class AIFloatingBubbleView {
         }
     }
     private let source = AIFloatingBubbleSource()
-    private(set) var avatarImage: CGImage?
-    private var mark: CGImage?
+    private(set) var avatarImage: LoomPixelImage?
+    private var mark: LoomPixelImage?
     private let avatarHost = AIFloatingAvatarHost()
     private let duck: AIDuckRig
     private let duckHost: AIFloatingDuckHost
@@ -230,7 +230,7 @@ final class AIFloatingBubbleView {
         source.update { $0.deform = value }
     }
 
-    func setAvatar(_ image: CGImage?) {
+    func setAvatar(_ image: LoomPixelImage?) {
         let changed = avatarImage !== image
         avatarImage = image
         avatarHost.set(image)
@@ -266,7 +266,7 @@ final class AIFloatingBubbleView {
         guard let indicator = busy else {
             return
         }
-        let mark: CGImage? = avatarImage == nil ? self.mark : nil
+        let mark: LoomPixelImage? = avatarImage == nil ? self.mark : nil
         let generation = busyGeneration
         finishing = true
         indicator.finish(mark: mark, markSize: mark?.backingSize ?? .zero) { [weak self] in
@@ -339,7 +339,7 @@ final class AIFloatingBubbleView {
         }
     }
 
-    var duckBeak: CGVector {
+    var duckBeak: AIFloatingPhysics.Vector {
         guard AIFloatingBubbleView.usesDuck else {
             return .zero
         }
@@ -370,14 +370,14 @@ final class AIFloatingBubbleView {
         }
     }
 
-    func duckLook(toward vector: CGVector?, moved: Bool) {
+    func duckLook(toward vector: AIFloatingPhysics.Vector?, moved: Bool) {
         guard AIFloatingBubbleView.usesDuck else {
             return
         }
         duck.look(toward: vector, moved: moved)
     }
 
-    func setDuckCursor(_ cursor: @escaping () -> CGVector?) {
+    func setDuckCursor(_ cursor: @escaping () -> AIFloatingPhysics.Vector?) {
         duck.cursor = cursor
     }
 
@@ -495,14 +495,16 @@ final class AIFloatingBubbleView {
     }
 }
 
-final class AIFloatingAvatarHost: LoomHostedLayer {
-    let layer = CALayer()
+final class AIFloatingAvatarHost: LoomHostedArtwork {
+    init() {
+        super.init(playsMedia: false)
+    }
 
-    func set(_ image: CGImage?) {
+    func set(_ image: LoomPixelImage?) {
         withoutLayerActions { layer.contents = image }
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if layer.contentsScale != scale {
             layer.contentsScale = scale
         }
@@ -523,7 +525,7 @@ final class AIFloatingDuckHost: LoomLayerProvider {
         refresh()
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         refresh()
     }
 

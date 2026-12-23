@@ -1669,12 +1669,12 @@ func observeAIAssistantGroupCall(_ value: GroupCallContext?) {
     })
 }
 
-private func aiAssistantGroupCallTarget(_ context: any AccountContextProtocol, _ window: NSWindow, _ _: NSPoint) -> AIFloatingWindowTarget? {
-    guard let value = aiAssistantGroupCall, let key = aiAssistantGroupCallKey, value.window.window === window, value.call.accountContext.peerId == context.peerId, let content = window.contentView else {
+private func aiAssistantGroupCallTarget(_ context: any AccountContextProtocol, _ window: PlatformWindow, _ _: NSPoint) -> AIFloatingWindowTarget? {
+    guard let value = aiAssistantGroupCall, let key = aiAssistantGroupCallKey, value.window.window === window, value.call.accountContext.peerId == context.peerId, let content = window.contentHost else {
         return nil
     }
     let title = aiAssistantGroupCallTitle ?? value.call.peer?.displayTitle ?? L.localAgent.hooksInstallGroupCall
-    let rect = content.convert(content.bounds, to: nil).insetBy(dx: 10, dy: 10)
+    let rect = content.rect(content.bounds, toHost: nil).insetBy(dx: 10, dy: 10)
     let conversationKey = value.call.callId.map { "group-call-\($0)" }
     return AIFloatingWindowTarget(key: key, peer: value.call.peer, title: title, place: L.localAgent.hooksInstallGroupCall, rect: rect, view: content, cornerRadius: 20, conversationKey: conversationKey, attach: { contents in
         AIAssistantLiveTranscript.start(key: key, title: title, isGroup: true, contents: contents)
@@ -1695,8 +1695,8 @@ private func aiAssistantMiniAppContext(_ app: MiniAppAgentInfo) -> String {
     }
 }
 
-private func aiAssistantMiniAppTarget(_ _: any AccountContextProtocol, _ window: NSWindow, _ point: NSPoint) -> AIFloatingWindowTarget? {
-    guard let shown = MiniAppAgentBridge.shown(in: window) else {
+private func aiAssistantMiniAppTarget(_ _: any AccountContextProtocol, _ window: PlatformWindow, _ point: NSPoint) -> AIFloatingWindowTarget? {
+    guard let window = window as? NSWindow, let shown = MiniAppAgentBridge.shown(in: window) else {
         return nil
     }
     let rect = shown.view.convert(shown.view.bounds, to: nil)
@@ -1772,7 +1772,7 @@ private func aiAssistantModalContext(title: String, kind: String, isTop: Bool) -
     return "[The user attached you to the “\(title)” window (\(kind)) open in Telegram. Requests are about this window unless they clearly are not. \(placement) Look at it with ui_snapshot first, then act in it with ui_press, ui_set_value, ui_scroll and ui_action using ids from the latest snapshot, and prefer a dedicated action when one exists. Anything that sends, pays, deletes or confirms asks the user first.]"
 }
 
-private func aiAssistantModalTarget(_ _: any AccountContextProtocol, _ window: NSWindow, _ point: NSPoint) -> AIFloatingWindowTarget? {
+private func aiAssistantModalTarget(_ _: any AccountContextProtocol, _ window: PlatformWindow, _ point: NSPoint) -> AIFloatingWindowTarget? {
     guard let window = window as? Window, !AIFloatingAssistant.isLocked else {
         return nil
     }

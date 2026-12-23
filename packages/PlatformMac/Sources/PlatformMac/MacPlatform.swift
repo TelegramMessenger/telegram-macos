@@ -96,6 +96,16 @@ extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
     public var pointerLocation: CGPoint { mouseLocationOutsideOfEventStream }
     public func host(at point: CGPoint) -> PlatformHost? { contentView?.hitTest(point) }
     @discardableResult public func setCaptureExclusion(_ rect: CGRect?) -> Bool { MacSystem.setCaptureExclusion(rect ?? .null, windowNumber: windowNumber) }
+    public func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint) {
+        guard let event = event as? NSEvent else { return }
+        if let copy = event.cgEvent?.copy() {
+            copy.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(windowNumber))
+            copy.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(windowNumber))
+            if let forwarded = NSEvent(cgEvent: copy), forwarded.window === self { return sendEvent(forwarded) }
+        }
+        let point = convertPoint(fromScreen: screenPoint)
+        (contentView?.superview?.hitTest(point) ?? contentView?.hitTest(point))?.scrollWheel(with: event)
+    }
 }
 
 public protocol MacSnapshotHost: PlatformHost {
@@ -158,6 +168,7 @@ extension NSView: @retroactive PlatformHost, MacSnapshotHost {
     public var isConcealed: Bool { isHiddenOrHasHiddenAncestor }
     public func isWithin(_ ancestor: PlatformHost) -> Bool { nativeHost(ancestor).map(isDescendant(of:)) ?? false }
     public var parentHost: PlatformHost? { superview }
+    public var subhosts: [PlatformHost] { subviews }
     public func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { convert(point, to: nativeHost(target)) }
     public func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { convert(point, from: nativeHost(source)) }
     public func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { convert(rect, to: nativeHost(target)) }

@@ -24,6 +24,12 @@ public extension LoomView {
     func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool { (event as? NSEvent).map { handleRevealScrollWheel($0, at: point) } ?? false }
 }
 
+public extension AssistantContextResolver {
+    static func resolve(in window: PlatformWindow, atWindowPoint point: CGPoint) -> AssistantDropTarget? {
+        (window as? NSWindow).flatMap { resolve(in: $0, atWindowPoint: point) }
+    }
+}
+
 public extension PlatformResponder {
     func keyDown(with event: PlatformInputEvent) { (event as? NSEvent).map { keyDown(with: $0) } }
     func rightMouseDown(with event: PlatformInputEvent) { (event as? NSEvent).map { rightMouseDown(with: $0) } }
