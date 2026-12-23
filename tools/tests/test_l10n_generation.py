@@ -368,6 +368,29 @@ class LocalizationGeneratorTests(unittest.TestCase):
                 self.assertTrue(other.is_file())
                 self.run_tool("gen", "--check")
 
+    def test_pre_commit_reads_linked_sources_from_the_index(self):
+        self.catalog('"Common.Title" = "Title";\n')
+        main = self.target("Main")
+        share = self.target("Share")
+        source = main / "View.swift"
+        source.write_text("let title = L.common.title\n")
+        self.checkout_link(share / "SharedView.swift", "../../../Main/Sources/Main/View.swift")
+        self.run_tool("gen")
+        hooks = self.root / ".githooks"
+        hooks.mkdir()
+        shutil.copy2(TOOLS.parent / ".githooks/pre-commit", hooks)
+        git = ["git", "-c", "core.symlinks=false", "-c", "core.hooksPath=.githooks"]
+        subprocess.run([*git, "add", "--", "."], cwd=self.root, check=True, capture_output=True)
+        source.write_text("let title = 0\n")
+        command = [*git, "hook", "run", "pre-commit"]
+        result = subprocess.run(command, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        subprocess.run([*git, "add", "--", str(source)], cwd=self.root, check=True)
+        result = subprocess.run(command, cwd=self.root, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Strings+Main.swift: generated output is stale", result.stderr)
+        self.assertIn("Strings+Share.swift: generated output is stale", result.stderr)
+
     def test_unresolved_text_link_preserves_generated_output(self):
         self.catalog('"Common.Title" = "Title";\n')
         share = self.target("Share")

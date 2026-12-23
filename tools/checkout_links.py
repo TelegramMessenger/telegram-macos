@@ -4,11 +4,11 @@ import re
 import subprocess
 
 
-def checkout_links(root, *, include_submodules=False):
-    if not os.path.exists(os.path.join(root, ".git")):
+def checkout_links(root, *, include_submodules=False, index_root=None):
+    if index_root is None and not os.path.exists(os.path.join(root, ".git")):
         return {}
     try:
-        index = subprocess.check_output(["git", "ls-files", "--stage", "-z", "--", "packages"], cwd=root)
+        index = subprocess.check_output(["git", "ls-files", "--stage", "-z", "--", "packages"], cwd=index_root or root)
     except (OSError, subprocess.CalledProcessError) as error:
         raise ValueError(f"cannot identify source links: {error}") from error
     packages_root = os.path.realpath(os.path.join(root, "packages"))

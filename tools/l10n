@@ -228,7 +228,7 @@ def main(argv=None):
             for target in targets:
                 print(f"{target.package_dir.relative_to(root).as_posix()}:{target.name}\t{output_for(target).relative_to(root).as_posix()}")
             return 0
-        links = checkout_links(root, include_submodules=True)
+        links = checkout_links(root, include_submodules=True, index_root=os.environ.get("TG_L10N_INDEX_ROOT"))
         catalog = Catalog.load(root / ENGLISH_CATALOG)
         accessors, used_keys, references = collect(targets, catalog, root, links)
         if args.command == "lint":
