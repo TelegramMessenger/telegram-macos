@@ -65,7 +65,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
 | 29 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 296 | Regular | 8 | 1 | 71 |
 | 30 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
-| 31 | [@markovvii](https://github.com/markovvii) | 287 | Regular | 11 | 1 | 112 |
+| 31 | [@markovvii](https://github.com/markovvii) | 290 | Regular | 11 | 1 | 115 |
 | 32 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
 | 33 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 34 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
@@ -102,10 +102,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 65 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 66 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
 | 67 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 100 | Contributor | 8 | 0 | 25 |
-| 68 | [@ZHURIk29](https://github.com/ZHURIk29) | 90 | Contributor | 5 | 0 | 31 |
-| 69 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
-| 70 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
-| 71 | [@sashcheka](https://github.com/sashcheka) | 81 | Contributor | 8 | 0 | 3 |
+| 68 | [@sashcheka](https://github.com/sashcheka) | 91 | Contributor | 9 | 0 | 3 |
+| 69 | [@ZHURIk29](https://github.com/ZHURIk29) | 90 | Contributor | 5 | 0 | 31 |
+| 70 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
+| 71 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 72 | [@weeik28](https://github.com/weeik28) | 81 | Contributor | 3 | 0 | 28 |
 | 73 | [@Jevga22](https://github.com/Jevga22) | 78 | Contributor | 8 | 0 | 54 |
 | 74 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
