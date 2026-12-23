@@ -1,6 +1,9 @@
 import Foundation
 import LiveCaptionsContract
 import PlatformServices
+#if os(Windows)
+import WinSDK
+#endif
 
 public enum LiveCaptionsClientError: Error, Equatable {
     case serviceMissing
@@ -27,6 +30,9 @@ struct CaptionModel {
 
     static func size(of file: FileHandle) -> Int {
         reading.withLock {
+            #if os(Windows)
+            guard GetFileType(file._handle) == FILE_TYPE_DISK else { return 0 }
+            #endif
             guard #available(macOS 10.15.4, *) else { return Int(clamping: file.seekToEndOfFile()) }
             return (try? file.seekToEnd()).map { Int(clamping: $0) } ?? 0
         }
