@@ -6,10 +6,7 @@ import TelegramCore
 import XCTest
 
 final class ClientLabelsTests: XCTestCase {
-    private func labels(_ locale: String = "en_US") throws -> ClientLabels {
-        let strings = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/Localizable.strings").standardized
-        return ClientLabels(try Environment(strings), account: SamplePeers.id(1), locale: Locale(identifier: locale))
-    }
+    private func labels(_ locale: String = "en_US") throws -> ClientLabels { try SamplePeers.labels(locale) }
 
     func testCountsOfMembersHaveSeparators() throws {
         let sample = try SampleApp(self), postbox = sample.account.postbox

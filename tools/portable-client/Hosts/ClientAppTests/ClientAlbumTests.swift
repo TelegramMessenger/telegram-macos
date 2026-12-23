@@ -186,7 +186,7 @@ final class ClientAlbumTests: XCTestCase {
         XCTAssertEqual(group["al"]?.asString, sample.app.strings.formatted("PeerInfo.MediaList.Videos", [2]))
         XCTAssertEqual(group["aa"]?.asList, [.string(label + " 1"), .string(label + " 2")])
 
-        let account = sample.account, pictures = ClientPictures(account), labels = ClientLabels(sample.app.strings, account: account.peerId)
+        let account = sample.account, pictures = ClientPictures(account), labels = ClientLabels(sample.app.strings, events: sample.app.events, account: account.peerId)
         let media = ClientMedia(account, engine: TelegramEngine(account: account), pictures: pictures)
         let entries = messages.map { MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false)) }
         let album = try XCTUnwrap(ClientAlbum(entries[...], media: media))

@@ -88,10 +88,16 @@ struct ClientBubble {
 
     private func size(_ run: ClientRun, _ limit: CGFloat = .infinity) -> CGSize { screen.text([run.span(screen)], width: Double(limit)).size }
 
-    func service(_ text: String, key: Int, kind: String) -> ClientRow {
-        let paragraph = ClientParagraph(runs: [ClientRun(text: text, size: 12, weight: "medium", color: "#ffffff")]), block = paragraph.measure(screen, max(80, width - 60))
+    func service(_ event: ClientEvent, key: Int, kind: String) -> ClientRow {
+        let plain = ClientRun(text: event.text, size: 12, weight: "medium", color: "#ffffff")
+        var paragraph = ClientParagraph(runs: [plain])
+        if let icon = event.icon {
+            let runs = event.text.components(separatedBy: ClientRun.object).flatMap { part in [(part, ""), (ClientRun.object, ClientMedia.emoji + String(icon))] }.dropLast()
+            paragraph.runs = runs.filter { !$0.0.isEmpty }.map { ClientRun(text: $0, size: plain.size, weight: plain.weight, image: $1, color: plain.color) }
+        }
+        let block = paragraph.measure(screen, max(80, width - 60))
         let plate = CGRect(x: ((width - block.size.width - 18) / 2).rounded(), y: 4, width: ceil(block.size.width) + 18, height: ceil(block.size.height) + 7)
-        return ClientRow(key: key, data: ["svc": true, "kind": .string(kind), "label": .string(text), "layers": [
+        return ClientRow(key: key, data: ["svc": true, "kind": .string(kind), "label": .string(event.line), "layers": [
             placed(plate, ["k": "fill.0", "t": "fill", "c": "#00000033", "r": number(min(11, plate.height / 2))]),
             ["k": "text.0", "t": "text", "x": number(plate.minX + 9), "y": number(plate.minY + 3), "s": paragraph.spans(block)],
         ]], height: plate.maxY + 4)

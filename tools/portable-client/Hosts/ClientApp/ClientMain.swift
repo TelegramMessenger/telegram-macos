@@ -57,7 +57,7 @@ final class ClientMain {
         self.app = app
         self.account = account
         engine = TelegramEngine(account: account)
-        labels = ClientLabels(app.strings, account: account.peerId)
+        labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
         menus = ClientMenus(app)
         let pictures = ClientPictures(account)
         avatars = ClientAvatars(labels, pictures: pictures)
