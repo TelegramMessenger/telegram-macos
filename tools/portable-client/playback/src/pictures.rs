@@ -72,7 +72,6 @@ pub fn premultiply(pixels: &mut [u8]) {
 pub struct Sticker {
     token: Arc<()>,
     composition: Arc<Composition>,
-    words: Vec<u32>,
     pub size: (u32, u32),
     rate: f64,
     count: u32,
@@ -105,7 +104,7 @@ impl Sticker {
         let scaled = |side: u32| ((u64::from(side) * u64::from(edge.min(1024)) / u64::from(longest)) as u32).max(1);
         let size = (scaled(composition.width), scaled(composition.height));
         let step = (rate / f64::from(fps.max(1))).ceil().max(1.) as u32;
-        Some(Self { token: Arc::new(()), composition: Arc::new(composition), words: Vec::new(), size, rate, count, step })
+        Some(Self { token: Arc::new(()), composition: Arc::new(composition), size, rate, count, step })
     }
 
     pub fn duration(&self) -> u64 {
@@ -116,7 +115,21 @@ impl Sticker {
         (f64::from(index) / self.rate * SECOND).round() as u64
     }
 
-    pub fn write_frames(&mut self, from: u64, count: usize) -> Option<Vec<u8>> {
+    fn render_frame(&self, renderer: &mut CPURenderer, index: u32, frame: &mut [u8], scratch: &mut Vec<u32>) -> Option<()> {
+        let mut draw = |pixels: &mut [u32]| renderer.render(index as f32, pixels, self.size.0, self.size.1, Default::default()).ok();
+        if cfg!(target_endian = "little") && let Ok(pixels) = bytemuck::try_cast_slice_mut(frame) {
+            return draw(pixels);
+        }
+        let pixels = frame.as_chunks_mut::<4>().0;
+        scratch.resize(pixels.len(), 0);
+        draw(scratch)?;
+        for (pixel, word) in pixels.iter_mut().zip(scratch) {
+            *pixel = word.to_le_bytes();
+        }
+        Some(())
+    }
+
+    pub fn write_frames(&self, from: u64, count: usize) -> Option<Vec<u8>> {
         let mut index = (from as f64 / SECOND * self.rate).floor() as u32 / self.step * self.step;
         while index < self.count && self.start(index) < from {
             index += self.step;
@@ -124,8 +137,7 @@ impl Sticker {
         let available = if index < self.count { ((self.count - 1 - index) / self.step + 1) as usize } else { 0 };
         let found = count.min(available);
         let ended = found == available;
-        let pixel_count = self.size.0 as usize * self.size.1 as usize;
-        let frame_bytes = pixel_count * 4;
+        let frame_bytes = self.size.0 as usize * self.size.1 as usize * 4;
         let mut out = start_reply(16 + found * (frame_bytes + 8));
         put(&mut out, ended.into());
         put(&mut out, found as u64);
@@ -143,13 +155,11 @@ impl Sticker {
                 cache.iter().position(|entry| entry.token.as_ptr() == key).map(|pos| cache.remove(pos).renderer)
             })
             .unwrap_or_else(|| CPURenderer::from_shared(Arc::clone(&self.composition)));
-        if self.words.len() != pixel_count {
-            self.words.resize(pixel_count, 0);
-        }
+        let mut scratch = Vec::new();
         for offset in 0..found {
-            let frame_index = index + offset as u32 * self.step;
-            renderer.render(frame_index as f32, &mut self.words, self.size.0, self.size.1, Default::default()).ok()?;
-            out.extend(self.words.iter().flat_map(|word| word.to_le_bytes()));
+            let start = out.len();
+            out.resize(start + frame_bytes, 0);
+            self.render_frame(&mut renderer, index + offset as u32 * self.step, &mut out[start..], &mut scratch)?;
         }
         RENDERERS.with(|cache| {
             let mut cache = cache.borrow_mut();
@@ -235,6 +245,33 @@ fn scale_and_premultiply(source: &[u8], src_width: usize, x_indices: &[usize], y
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sticker_frame_matches_little_endian_words_at_every_alignment() {
+        let data = include_bytes!("../../../../Resources/tgs/duck_empty.tgs");
+        let sticker = Sticker::open(data, 47, 30).unwrap();
+        let (width, height) = sticker.size;
+        let index = sticker.count / 2;
+        let mut words = vec![0; (width * height) as usize];
+        CPURenderer::from_shared(Arc::clone(&sticker.composition))
+            .render(index as f32, &mut words, width, height, Default::default()).unwrap();
+        let expected: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+        let mut renderer = CPURenderer::from_shared(Arc::clone(&sticker.composition));
+        let mut scratch = Vec::new();
+        let mut storage = vec![0u32; words.len() + 3];
+        let bytes: &mut [u8] = bytemuck::cast_slice_mut(&mut storage);
+        for start in 4..8 {
+            bytes.fill(0xa5);
+            let end = start + expected.len();
+            sticker.render_frame(&mut renderer, index, &mut bytes[start..end], &mut scratch).unwrap();
+            if start == 4 && cfg!(target_endian = "little") {
+                assert_eq!(scratch.capacity(), 0);
+            }
+            assert!(bytes[..start].iter().all(|&b| b == 0xa5));
+            assert_eq!(&bytes[start..end], expected);
+            assert!(bytes[end..].iter().all(|&b| b == 0xa5));
+        }
+    }
 
     #[test]
     fn premultiply_matches_reference_for_all_pairs() {
