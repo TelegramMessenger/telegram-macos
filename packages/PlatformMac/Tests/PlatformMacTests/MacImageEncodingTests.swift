@@ -104,4 +104,22 @@ final class MacImageEncodingTests: XCTestCase {
         XCTAssertNil(tile.superlayer)
         XCTAssertEqual(target.sublayers?.count, 1)
     }
+    func testWallpaperJPEGKeepsItsDisplayP3ProfileWithoutUsingTheFastCompressor() throws {
+        let p3 = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+                                               space: p3, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 1, green: 0.1, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 4))
+        let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
+        let oldCompressor = MacPlatform.compressJPEG
+        defer { MacPlatform.compressJPEG = oldCompressor }
+        MacPlatform.compressJPEG = { _, _ in XCTFail("Wallpaper was sent through the profile-discarding compressor"); return nil }
+        let bitmap = try XCTUnwrap(services.image(image))
+        let data = try XCTUnwrap(services.jpegData(bitmap.storage.identity, quality: 0.7, preservingColorProfile: true))
+        let decoded = try XCTUnwrap(NSBitmapImageRep(data: data)?.cgImage)
+        XCTAssertEqual([decoded.width, decoded.height], [8, 4])
+        XCTAssertNotNil(data.range(of: Data("ICC_PROFILE\0".utf8)))
+        XCTAssertEqual(decoded.colorSpace?.name, p3.name)
+    }
+
 }

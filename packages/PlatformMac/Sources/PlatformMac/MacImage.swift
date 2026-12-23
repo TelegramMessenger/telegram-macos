@@ -28,6 +28,34 @@ private final class MacImage: PlatformImageStorage {
 
     init(_ image: CGImage) { self.image = image }
 
+    var hasFloatingPointComponents: Bool { image.bitmapInfo.contains(.floatComponents) }
+
+    func eightBitChannels() -> PlatformImage? {
+        guard image.bitsPerComponent > 8, !hasFloatingPointComponents else { return nil }
+        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil) ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage().map { PlatformImage($0) }
+    }
+
+    func blackOverlay(opacity: CGFloat, asMask: Bool) -> PlatformImage? {
+        let space = image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent, bytesPerRow: 0, space: space, bitmapInfo: image.bitmapInfo.rawValue) else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        context.clear(bounds)
+        if asMask {
+            context.setFillColor(PlatformColor(red: 0, green: 0, blue: 0, alpha: 1).cgColor)
+            context.fill(bounds)
+            context.clip(to: bounds, mask: image)
+            context.clear(bounds)
+        } else {
+            context.draw(image, in: bounds)
+        }
+        context.setFillColor(PlatformColor(red: 0, green: 0, blue: 0, alpha: opacity).cgColor)
+        context.fill(bounds)
+        return context.makeImage().map { PlatformImage($0) }
+    }
+
     func pixels() -> PlatformPixels? { pixels(width: image.width, height: image.height, colorSpace: nil) }
 
     func pixels(width: Int, height: Int, colorSpace: PlatformColorSpace?) -> PlatformPixels? {
@@ -75,6 +103,11 @@ public extension MacPlatform {
 
     static var compressJPEG: ((CGImage, Int32) -> Data?)?
 
+    func image(_ nativeImage: AnyObject) -> PlatformImage? {
+        guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
+        return PlatformImage(nativeImage as! CGImage)
+    }
+
     private func imageData(_ nativeImage: AnyObject, type: String, options: CFDictionary? = nil) -> Data? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
         let data = NSMutableData()
@@ -91,6 +124,11 @@ public extension MacPlatform {
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
         if let result = MacPlatform.compressJPEG?(nativeImage as! CGImage, Int32(quality * 100.0)) { return result }
+        return imageData(nativeImage, type: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
+    }
+
+    func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
+        guard preservingColorProfile else { return jpegData(nativeImage, quality: quality) }
         return imageData(nativeImage, type: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
     }
 

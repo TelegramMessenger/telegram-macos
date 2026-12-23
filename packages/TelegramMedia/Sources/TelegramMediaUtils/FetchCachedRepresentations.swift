@@ -12,6 +12,7 @@ import FoundationUtils
 import TelegramMediaResources
 import TelegramUtils
 import TelegramTheme
+import PlatformServices
 
 internal func renderLottieFrameImage(renderer: MediaLottieRenderer, frame: Int32, size: CGSize, scale: CGFloat) -> CGImage? {
     guard size.width > 0, size.height > 0, scale > 0 else {
@@ -204,6 +205,13 @@ public func fetchCachedSharedResourceRepresentation(accountManager: AccountManag
     fatalError()
 }
 
+
+// The SVG mask generator writes the PNG directly to its temporary URL.
+func imageWithEightBitChannels(_ image: CGImage) -> CGImage? {
+    guard let bitmap = Platform.current.image(image)?.storage.eightBitChannels()?.storage.identity,
+          CFGetTypeID(bitmap) == CGImage.typeID else { return nil }
+    return (bitmap as! CGImage)
+}
 
 private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: MediaResourceData, representation: CachedPatternWallpaperMaskRepresentation, patternData: MediaResourceData?) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return Signal { subscriber in

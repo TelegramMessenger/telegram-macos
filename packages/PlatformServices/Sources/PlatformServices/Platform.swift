@@ -33,7 +33,9 @@ public protocol PlatformServicing: AnyObject {
     var compositor: PlatformCompositor { get }
     var pictures: PlatformPictures { get }
     func tiffData(_ nativeImage: AnyObject) -> Data?
+    func image(_ nativeImage: AnyObject) -> PlatformImage?
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
+    func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data?
     func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data?
     func pngData(_ nativeImage: AnyObject) -> Data?
     func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data?
@@ -65,7 +67,11 @@ public protocol PlatformServicing: AnyObject {
 public extension PlatformServicing {
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
     func tiffData(_ nativeImage: AnyObject) -> Data? { nil }
+    func image(_ nativeImage: AnyObject) -> PlatformImage? { nil }
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
+    func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
+        preservingColorProfile ? nil : jpegData(nativeImage, quality: quality)
+    }
     func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data? { nil }
     func pngData(_ nativeImage: AnyObject) -> Data? { nil }
     func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { nil }

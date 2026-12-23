@@ -34,12 +34,18 @@ private extension PlatformPixels {
 
 public protocol PlatformImageStorage: AnyObject {
     var identity: AnyObject { get }
+    var hasFloatingPointComponents: Bool { get }
+    func eightBitChannels() -> PlatformImage?
+    func blackOverlay(opacity: CGFloat, asMask: Bool) -> PlatformImage?
     func pixels() -> PlatformPixels?
     func pixels(width: Int, height: Int, colorSpace: PlatformColorSpace?) -> PlatformPixels?
 }
 
 public extension PlatformImageStorage {
     var identity: AnyObject { self }
+    var hasFloatingPointComponents: Bool { false }
+    func eightBitChannels() -> PlatformImage? { nil }
+    func blackOverlay(opacity: CGFloat, asMask: Bool) -> PlatformImage? { nil }
     func pixels(width: Int, height: Int, colorSpace: PlatformColorSpace?) -> PlatformPixels? { nil }
 }
 

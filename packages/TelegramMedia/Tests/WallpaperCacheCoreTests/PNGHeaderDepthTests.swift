@@ -1,5 +1,6 @@
 import XCTest
-@testable import TelegramMedia
+import Foundation
+import WallpaperCacheCore
 
 final class PNGHeaderDepthTests: XCTestCase {
     private func header(depth: UInt8) -> Data {
