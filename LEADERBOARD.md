@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@null00x](https://github.com/null00x) | 587 | Core | 11 | 2 | 353 |
 | 26 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 27 | [@Jiniys05](https://github.com/Jiniys05) | 516 | Core | 18 | 1 | – |
-| 28 | [@markovvii](https://github.com/markovvii) | 497 | Core | 19 | 1 | 118 |
+| 28 | [@markovvii](https://github.com/markovvii) | 500 | Core | 20 | 1 | 118 |
 | 29 | [@MrJackcall](https://github.com/MrJackcall) | 482 | Core | 31 | 1 | 18 |
 | 30 | [@Sspozi](https://github.com/Sspozi) | 459 | Core | 15 | 3 | – |
 | 31 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
