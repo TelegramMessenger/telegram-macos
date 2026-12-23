@@ -6,6 +6,17 @@ import XCTest
 final class WindowsWorkspaceTests: XCTestCase {
     private let shell = FakeShellBus()
 
+    func testRevealKeepsDistinctUnicodeSpellingsOfFilesAndFolders() throws {
+        let paths = ["C:\\docs\\\u{e9}.txt", "C:\\docs\\e\u{301}.txt",
+                     "C:\\\u{e9}\\a.txt", "C:\\e\u{301}\\b.txt"]
+        let request = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)
+        let urls = try XCTUnwrap(WindowsFileDialogResponse.chosen(paths).files(for: request).value)
+        workspace.activateFileViewerSelecting(urls)
+        XCTAssertEqual(shell.revealed.map { Array($0.folder.utf16) },
+                       ["C:\\docs", "C:\\\u{e9}", "C:\\e\u{301}"].map { Array($0.utf16) })
+        XCTAssertEqual(shell.revealed.flatMap(\.paths).map { Array($0.utf16) }, paths.map { Array($0.utf16) })
+    }
+
     func testSelectedFilesOpenAndRevealInTheirExactParentFolders() throws {
         let paths = ["C:\\\u{301}a.txt", "D:\\album\\\u{308}b.txt", "\\\\server\\\u{301}share\\\u{FE0F}c.txt"]
         let request = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)

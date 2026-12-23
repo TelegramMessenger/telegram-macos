@@ -74,20 +74,22 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     public func activateFileViewerSelecting(_ urls: [URL]) {
-        var folderOrder: [String] = []
-        var canonicalFolders: [String: String] = [:]
-        var grouped: [String: [String]] = [:]
-        var seenFiles: [String: Set<String>] = [:]
+        // Windows can store both composed and decomposed names that Swift strings compare as equal.
+        typealias PathKey = [UInt16]
+        var folderOrder: [PathKey] = []
+        var canonicalFolders: [PathKey: String] = [:]
+        var grouped: [PathKey: [String]] = [:]
+        var seenFiles: [PathKey: Set<PathKey>] = [:]
 
         for url in urls {
             guard let path = WindowsFilePath.windowsPath(from: url),
                   let folder = Self.parentFolder(of: path) else { continue }
-            let folderKey = folder.lowercased()
+            let folderKey = PathKey(folder.lowercased().utf16)
             if canonicalFolders[folderKey] == nil {
                 canonicalFolders[folderKey] = folder
                 folderOrder.append(folderKey)
             }
-            let fileKey = path.lowercased()
+            let fileKey = PathKey(path.lowercased().utf16)
             if seenFiles[folderKey, default: []].insert(fileKey).inserted {
                 grouped[folderKey, default: []].append(path)
             }
