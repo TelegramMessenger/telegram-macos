@@ -6,7 +6,7 @@ import LoomAppKit
 import LoomCore
 import LoomTelegram
 import LoomUI
-import Metal
+import PlatformServices
 import FoundationUtils; import Colors
 import InlineStickerLayer
 import TelegramCore
@@ -23,8 +23,8 @@ enum WalletCardAssets {
     private static var patternCount = 0
 
     static let shadersRegistered: Bool = {
-        guard LoomShaders.isAvailable, let library = try? MTLCreateSystemDefaultDevice()?.makeDefaultLibrary(bundle: .module),
-              library.functionNames.contains("walletCardTexture") else { return false }
+        guard LoomShaders.isAvailable,
+              Platform.current.shaderLibraryContains("walletCardTexture", in: .module) else { return false }
         LoomShaders.register(bundle: .module)
         return true
     }()
