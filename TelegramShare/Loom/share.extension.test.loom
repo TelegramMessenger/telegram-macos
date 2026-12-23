@@ -49,6 +49,7 @@ test "monoforum search keeps its section when no peer matches" {
 }
 
 test "back from an empty forum hides its empty state while root folders load" {
+    scenario("pendingRoot")
     set(destinations: [["kind": "forum", "peerId": "300"]])
     set(items: ["mode": "forum", "id": "300", "title": "Garden", "ready": true, "loading": false, "rows": []])
     expect(element("empty").exists)
@@ -62,6 +63,7 @@ test "back from an empty forum hides its empty state while root folders load" {
 }
 
 test "empty search waits for results and counts Saved Messages as a recipient" {
+    scenario("pendingRoot")
     set(searchFocused: true, items: ["mode": "search", "query": "", "ready": false, "loading": false, "rows": []])
     expect(!element("empty").exists)
     set(items: ["mode": "search", "query": "", "ready": true, "loading": true, "rows": []])
