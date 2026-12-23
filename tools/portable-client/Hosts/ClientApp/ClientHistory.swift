@@ -151,6 +151,7 @@ final class ClientHistory {
             if let start = view.maxReadIndex, entries.contains(where: { $0.index > start && $0.message.effectivelyIncoming(account.peerId) }) { unread = start }
         }
         layout()
+        advance()
     }
 
     func send(_ text: String, reply: MessageId?) {

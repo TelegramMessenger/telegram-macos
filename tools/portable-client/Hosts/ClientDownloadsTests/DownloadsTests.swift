@@ -80,6 +80,27 @@ final class DownloadsTests: XCTestCase {
         XCTAssertTrue(notices.isEmpty)
     }
 
+    func testADownloadWhoseCacheIsRemovedStartsAgainAndStillReports() {
+        let target = root.appendingPathComponent("chosen.pdf")
+        desktop.answer = .chosen(target)
+        saver.saveAs(source)
+        wait("the server is asked") { server.active == 1 }
+        server.send(content.prefix(1000), at: 0)
+        wait("progress is shown") { downloads.state(report) == .fetching(0.25) }
+        let _ = box.removeCachedResources([report.id], force: true).start()
+        wait("the server is asked again") { server.requests == 2 && server.active == 1 }
+        server.fail()
+        wait("the failure is reported") { failures.first is Downloads.Interrupted }
+        XCTAssertEqual(downloads.state(report), .remote)
+        saver.saveAs(source)
+        wait("the server is asked once more") { server.requests == 3 && server.active == 1 }
+        let _ = box.removeCachedResources([report.id], force: true).start()
+        wait("the server is asked for the rest") { server.requests == 4 && server.active == 1 }
+        server.send(content, at: 0, end: true)
+        wait("the file is written") { bytes(target) == content }
+        XCTAssertEqual(notices.count, 1)
+    }
+
     func testAFailedDownloadIsReportedAndCanBeRepeated() {
         begin()
         server.fail()
