@@ -23,15 +23,14 @@ final class BlurredImageTests: XCTestCase {
         return (context.makeImage()?.dataProvider?.data as Data?).map { [UInt8]($0) }
     }
 
-    func testPortableBlurMatchesAcceleratedBlur() {
+    func testPortableBlurMatchesTheInstalledBackend() throws {
         for bitmapInfo in [CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue, CGImageAlphaInfo.noneSkipLast.rawValue] {
             for (width, height) in [(1, 1), (7, 3), (40, 29)] {
                 for radius in [CGFloat(3), 8, 70] {
                     let image = makeImage(width: width, height: height, bitmapInfo: bitmapInfo)
-                    let boxSize = Int(radius) % 2 == 0 ? Int(radius) + 1 : Int(radius)
-                    let portable = portableBoxBlurredImage(image, colorSpace: image.colorSpace!, boxSize: boxSize, iterations: 3)
-                    XCTAssertNotNil(portable)
-                    XCTAssertEqual(decodedPixels(portable), decodedPixels(blurredImage(image, radius: radius)), "\(width)x\(height) r\(radius)")
+                    let portable = try XCTUnwrap(blurredImage(image, radius: radius, iterations: 3, accelerator: nil))
+                    let native = try XCTUnwrap(blurredImage(image, radius: radius))
+                    XCTAssertEqual(decodedPixels(portable), decodedPixels(native), "\(width)x\(height) r\(radius)")
                 }
             }
         }
@@ -43,11 +42,14 @@ final class BlurredImageTests: XCTestCase {
         context.fill(CGRect(x: 0, y: 0, width: 3, height: 4))
         let image = context.makeImage()!
         XCTAssertNil(blurredImage(image, radius: 3))
-        XCTAssertNil(portableBoxBlurredImage(image, colorSpace: image.colorSpace!, boxSize: 3, iterations: 1))
+        XCTAssertNil(blurredImage(image, radius: 3, iterations: 1, accelerator: nil))
     }
 
     func testZeroRadiusReturnsTheSourceImage() {
         let image = makeImage(width: 5, height: 5, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         XCTAssertTrue(blurredImage(image, radius: 0) === image)
+        XCTAssertTrue(blurredImage(image, radius: 3, iterations: 0) === image)
+        XCTAssertNil(blurredImage(image, radius: .nan))
+        XCTAssertNil(blurredImage(image, radius: 3, iterations: -1))
     }
 }

@@ -3,6 +3,21 @@ import XCTest
 @testable import PlatformMac
 
 final class MacImageEncodingTests: XCTestCase {
+    func testBoxBlurExtendsTheEdgesAndPreservesAlpha() throws {
+        guard #available(macOS 10.15, *) else { return }
+        let bytes = Data([0, 0, 0, 255, 30, 30, 30, 255, 90, 90, 90, 255])
+        let provider = try XCTUnwrap(CGDataProvider(data: bytes as CFData))
+        let image = try XCTUnwrap(CGImage(width: 3, height: 1, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 12,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                          provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        let backend = MacPlatform()
+        let blurred = try XCTUnwrap(backend.boxBlurredImage(image, boxSize: 3, iterations: 1))
+        let pixels = try XCTUnwrap(blurred.dataProvider?.data as Data?)
+        XCTAssertEqual(Array(pixels.prefix(12)), [10, 10, 10, 255, 40, 40, 40, 255, 70, 70, 70, 255])
+        XCTAssertNil(backend.boxBlurredImage(image, boxSize: 2, iterations: 1))
+        XCTAssertNil(backend.boxBlurredImage(image, boxSize: 3, iterations: -1))
+    }
+
     func testTheInstalledCompressorIsAskedFirstAndImageIOEncodesTheRest() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
