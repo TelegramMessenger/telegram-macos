@@ -1,5 +1,4 @@
 import XCTest
-import AppKit
 @testable import DocumentXPC
 @testable import DocumentServer
 @testable import DocumentTextCore
@@ -95,7 +94,7 @@ final class DocumentExternalPreviewTests: XCTestCase {
     }
 
     func testWallpaperBitmapSharesDocumentBoundary() throws {
-        let data = try XCTUnwrap(NSBitmapImageRep(cgImage: try makeTestImage(width: 4, height: 4)).representation(using: .png, properties: [:]))
+        let data = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR42mP4z8AARwzEcQCukw/xOF6MEQAAAABJRU5ErkJggg=="))
         let result = try XCTUnwrap(DocumentParser.wallpaperSVG(.init(data: data, size: CGSize(width: 4, height: 4), pattern: nil, render: true)))
         XCTAssertEqual(result.image?.width, 4)
     }

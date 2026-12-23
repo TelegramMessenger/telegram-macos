@@ -51,6 +51,7 @@ FILES = {
 
 PACKAGES = REPO / "packages"
 PORTABLE = {
+    "AlbumGeometry": PACKAGES / "ChatCore/Sources/AlbumGeometry",
     "PlatformServices": PACKAGES / "PlatformServices/Sources/PlatformServices",
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",

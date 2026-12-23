@@ -1,11 +1,14 @@
 import Foundation
+import MediaDecodeTransport
 
 public struct MediaDecodeMetadata {
-    public let duration: Double
-    public let audioDuration: Double
-    public let hasVideo: Bool
+    public let duration, audioDuration: Double
+    public let hasVideo, hasAudio: Bool
+    public let videoSize: CGSize
+    public let title, performer: String?
+    public let artwork: CGImage?
 
-    init?(wire: Data, title: String?, performer: String?) {
+    init?(wire: Data, title: String?, performer: String?, artwork: IOSurface? = nil) {
         guard let values = MediaDecodeWire.decode(wire, count: 9),
               title.map({ $0.utf8.count <= 4096 }) ?? true,
               performer.map({ $0.utf8.count <= 4096 }) ?? true else { return nil }
@@ -14,9 +17,22 @@ public struct MediaDecodeMetadata {
               numbers[0] >= 0, numbers[1] >= 0, numbers[3] >= 0, numbers[4] >= 0,
               numbers[3] <= 32768, numbers[4] <= 32768, (0 ... 1000).contains(numbers[5]),
               (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]) else { return nil }
-        self.duration = numbers[0]
-        self.audioDuration = numbers[1]
-        self.hasVideo = values[7] == 1
+        duration = numbers[0]
+        audioDuration = numbers[1]
+        videoSize = CGSize(width: numbers[3], height: numbers[4])
+        hasVideo = values[7] == 1
+        hasAudio = values[8] == 1
+        self.title = title
+        self.performer = performer
+        if let artwork {
+            guard artwork.width <= 320, artwork.height <= 320, artwork.pixelFormat == kCVPixelFormatType_32BGRA,
+                  let buffer = MediaDecodeLimits.pixelBuffer(artwork), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+            CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, space, .shouldPropagate)
+            guard let image = MediaDecodeImages.thumbnailImage(buffer) else { return nil }
+            self.artwork = image
+        } else {
+            self.artwork = nil
+        }
     }
 }
 

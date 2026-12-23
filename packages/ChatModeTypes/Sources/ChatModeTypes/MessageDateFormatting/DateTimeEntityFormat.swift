@@ -88,8 +88,8 @@ private struct ShortDateFormatLayout {
     let template: String?
     let separator: String
     let suffix: String
-    let requiresFullYear: Bool
     let monthFirst: Bool
+    let yearFirst: Bool
 }
 
 private final class ShortDateFormatCache {
@@ -106,7 +106,6 @@ private final class ShortDateFormatCache {
 
         var separator = "/"
         var suffix = ""
-        var requiresFullYear = false
         var monthFirst = false
         if let format = template {
             for candidate in [". ", ".", "/", "-"] {
@@ -114,7 +113,6 @@ private final class ShortDateFormatCache {
                     if candidate == ". " {
                         suffix = "."
                         separator = "."
-                        requiresFullYear = true
                     } else {
                         separator = candidate
                     }
@@ -127,8 +125,8 @@ private final class ShortDateFormatCache {
             template: template,
             separator: separator,
             suffix: suffix,
-            requiresFullYear: requiresFullYear,
-            monthFirst: monthFirst
+            monthFirst: monthFirst,
+            yearFirst: template?.prefix { $0 != "M" && $0 != "d" }.contains("Y") == true
         )
         lock.lock()
         cached = result
@@ -154,28 +152,21 @@ private func appendPaddedInt(_ value: Int, to output: inout String) {
     }
 }
 
-private func stringForEntityShortDate(timeinfo: tm) -> String {
-    let layout = shortDateFormatCache.layout(for: FormatterCache.dateFormat(fromTemplate: "MdY"))
+func stringForEntityShortDate(timeinfo: tm, template: String? = FormatterCache.dateFormat(fromTemplate: "MdY")) -> String {
+    let layout = shortDateFormatCache.layout(for: template)
     let day = Int(timeinfo.tm_mday)
     let month = Int(timeinfo.tm_mon + 1)
     let fullYear = Int(timeinfo.tm_year) + 1900
-    let year = layout.requiresFullYear ? fullYear : ((fullYear % 100) + 100) % 100
+    let year = layout.yearFirst || !layout.suffix.isEmpty ? fullYear : ((fullYear % 100) + 100) % 100
     var output = ""
     output.reserveCapacity(12)
-    if layout.monthFirst {
-        appendPaddedInt(month, to: &output)
-        output += layout.separator
-        appendPaddedInt(day, to: &output)
-    } else {
-        appendPaddedInt(day, to: &output)
-        output += layout.separator
-        appendPaddedInt(month, to: &output)
-    }
+    let (first, second, third) = layout.yearFirst ? (year, month, day) : layout.monthFirst ? (month, day, year) : (day, month, year)
+    appendPaddedInt(first, to: &output)
     output += layout.separator
-    appendPaddedInt(year, to: &output)
-    if !layout.suffix.isEmpty {
-        output += layout.suffix
-    }
+    appendPaddedInt(second, to: &output)
+    output += layout.separator
+    appendPaddedInt(third, to: &output)
+    output += layout.suffix
     return output
 }
 

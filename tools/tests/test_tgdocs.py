@@ -351,11 +351,21 @@ class TgdocsPipeTests(unittest.TestCase):
 
 
 class TgdocsMcpServerTests(unittest.TestCase):
-    def session(self, *messages):
+    def session(self, *messages, env=None):
         config = json.loads((ROOT / ".mcp.json").read_text())["mcpServers"]["tgdocs"]
         data = "".join(json.dumps(message) + "\n" for message in messages).encode()
-        result = subprocess.run([config["command"]] + config["args"], input=data, stdout=subprocess.PIPE, cwd=str(ROOT / "packages"), timeout=120)
+        result = subprocess.run([config["command"]] + config["args"], input=data, stdout=subprocess.PIPE, cwd=str(ROOT / "packages"), env=env, timeout=120)
         return {reply.get("id"): reply for reply in map(json.loads, result.stdout.decode().splitlines())}
+
+    def test_config_skips_a_python3_that_cannot_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, script in (("python3", "exit 49"), ("python", 'exec "%s" "$@"' % Path(sys.executable).as_posix())):
+                launcher = Path(folder, name)
+                launcher.write_text("#!/bin/sh\n" + script + "\n", encoding="utf-8", newline="\n")
+                launcher.chmod(0o755)
+            env = dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"])
+            replies = self.session({"jsonrpc": "2.0", "id": 1, "method": "ping"}, env=env)
+        self.assertEqual(replies, {1: {"jsonrpc": "2.0", "id": 1, "result": {}}})
 
     def test_ping_requires_object_params_when_present(self):
         ping = {"jsonrpc": "2.0", "method": "ping"}
@@ -665,7 +675,7 @@ class TgdocsCommandTests(unittest.TestCase):
             except (OSError, NotImplementedError) as error:
                 self.skipTest(str(error))
             data = {"modules": {"Loom": {"path": "packages/Loom"}}}
-            for path in ("packages/Loom/Example.swift", str(Path(root, "packages/Loom/Example.swift"))):
+            for path in ("packages/Loom/Example.swift", os.path.join("packages", "Loom", "Example.swift"), str(Path(root, "packages/Loom/Example.swift"))):
                 with self.subTest(path=path):
                     lines = tgdocs_where.where(root, path, data)["sections"][0]["lines"]
                     self.assertEqual(lines, [path + "  (module Loom; tgdocs module Loom)"])

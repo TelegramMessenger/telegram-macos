@@ -14,12 +14,6 @@ public final class VideoTrimTimeline {
         let hold: Double
     }
 
-    private struct Observer {
-        let generation: Int
-        let index: Int
-        let update: (PlatformImage?) -> Void
-    }
-
     public let id: String
     private var model = VideoTrimModel()
     private let statePromise = ValuePromise<Value>(.null, ignoreRepeated: true)
@@ -29,7 +23,7 @@ public final class VideoTrimTimeline {
     private var waveform: [Double] = []
     private var thumbnailWidth: CGFloat?
     private var thumbnailGeneration = 0
-    private var observers: [Int: Observer] = [:]
+    private var observers: [Int: [Int: (PlatformImage?) -> Void]] = [:]
     private var observerCounter = 0
     private let thumbnailsDisposable = MetaDisposable()
     private var requestedThumbnails: (count: Int, size: CGSize)?
@@ -248,29 +242,30 @@ public final class VideoTrimTimeline {
     }
 
     func observeThumbnail(generation: Int, index: Int, update: @escaping (PlatformImage?) -> Void) -> () -> Void {
-        if generation == thumbnailGeneration, thumbnails.indices.contains(index) {
-            update(thumbnails[index])
-        }
+        guard generation == thumbnailGeneration, thumbnails.indices.contains(index) else { return {} }
         observerCounter += 1
         let token = observerCounter
-        observers[token] = Observer(generation: generation, index: index, update: update)
-        return { [weak self] in
-            self?.observers[token] = nil
-        }
+        observers[index, default: [:]][token] = update
+        update(thumbnails[index])
+        return { [weak self] in self?.observers[index]?[token] = nil }
     }
 
     func applyThumbnails(_ images: [PlatformImage], width: CGFloat?, replacing: Bool) {
-        if replacing || images.count != thumbnails.count {
+        let previous = thumbnails
+        thumbnails = images
+        if replacing || images.count != previous.count {
             thumbnailGeneration += 1
-            thumbnails = images
             thumbnailWidth = width
+            observers.removeAll()
             publish()
             return
         }
-        for (index, image) in images.enumerated() where thumbnails[index] != image {
-            thumbnails[index] = image
-            for observer in observers.values where observer.generation == thumbnailGeneration && observer.index == index {
-                observer.update(image)
+        let generation = thumbnailGeneration
+        let snapshot = observers
+        for (index, image) in images.enumerated() where previous[index] != image {
+            for token in snapshot[index, default: [:]].keys {
+                guard generation == thumbnailGeneration else { return }
+                if thumbnails[index] == image { observers[index]?[token]?(image) }
             }
         }
     }

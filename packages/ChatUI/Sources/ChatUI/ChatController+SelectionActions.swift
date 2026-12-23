@@ -28,7 +28,7 @@ extension ChatController {
             guard let self, !self.chatInteraction.disableSelectAbility else { return }
             let previous = self.chatInteraction.presentation.selectionState?.selectedIds
             self.chatInteraction.update(update)
-            guard Platform.current.input.nativeEvent?.modifierFlags.contains(.shift) == true, self.mode.customChatContents == nil,
+            guard Platform.current.input.currentEvent?.modifiers.contains(.shift) == true, self.mode.customChatContents == nil,
                   let previous, let selection = self.chatInteraction.presentation.selectionState,
                   let first = selection.lastSelectedId, let last = selection.selectedIds.subtracting(previous).first else { return }
             let thread = self.chatLocation.threadId

@@ -69,20 +69,8 @@ public final class CodeSyntax {
     }
 
     static func tokens(code: String, spans: [CodeHighlightSpan]) -> [CodeSyntaxToken] {
-        let length = (code as NSString).length
-        guard spans.count <= CodeHighlightLimits.maximumSpans else { return [] }
-        var tokens: [CodeSyntaxToken] = []
-        tokens.reserveCapacity(spans.count)
-        var previousEnd = 0
-        for span in spans {
-            let range = span.range
-            guard range.location >= previousEnd, range.length > 0, range.location <= length, range.length <= length - range.location else {
-                return []
-            }
-            previousEnd = range.location + range.length
-            tokens.append(CodeSyntaxToken(offset: range.location, length: range.length, key: span.kind.themeKey))
-        }
-        return tokens
+        guard CodeHighlightLimits.validateRanges(in: code, count: spans.count, rangeAt: { spans[$0].range }) else { return [] }
+        return spans.map { CodeSyntaxToken(offset: $0.range.location, length: $0.range.length, key: $0.kind.themeKey) }
     }
 
     private static func cachedSpans(code: String, language: String) -> [CodeHighlightSpan]? {
@@ -141,16 +129,10 @@ public final class CodeSyntax {
     }
 
     static func highlight(code: String, spans: [CodeHighlightSpan], theme: SyntaxterTheme) -> Highlight {
-        guard spans.count <= CodeHighlightLimits.maximumSpans else { return (code, []) }
+        guard CodeHighlightLimits.validateRanges(in: code, count: spans.count, rangeAt: { spans[$0].range }) else { return (code, []) }
         var colors: [(range: NSRange, color: PlatformColor)] = []
-        let length = code.utf16.count
-        var previousEnd = 0
         for span in spans {
             let range = span.range
-            guard range.location >= previousEnd, range.length > 0, range.location <= length, range.length <= length - range.location else {
-                return (code, [])
-            }
-            previousEnd = NSMaxRange(range)
             guard let color = theme.color(for: span.kind) else { continue }
             if let last = colors.last, last.color == color, NSMaxRange(last.range) == range.location {
                 colors[colors.count - 1].range.length += range.length
@@ -165,15 +147,9 @@ public final class CodeSyntax {
 
     @discardableResult
     public static func apply(_ highlight: Highlight, to text: String, offset: Int, _ paint: (NSRange, PlatformColor) -> Void) -> Bool {
-        let length = highlight.string.utf16.count
-        let source = text as NSString
-        guard offset >= 0, offset <= source.length, length <= source.length - offset,
-              source.substring(with: NSRange(location: offset, length: length)).utf16.elementsEqual(highlight.string.utf16) else { return false }
-        var end = 0
-        for (range, _) in highlight.spans {
-            guard range.location >= end, range.location <= length, range.length > 0, range.length <= length - range.location else { return false }
-            end = NSMaxRange(range)
-        }
+        let source = text.utf16
+        guard offset >= 0, offset <= source.count, source.dropFirst(offset).starts(with: highlight.string.utf16),
+              CodeHighlightLimits.validateRanges(in: highlight.string, count: highlight.spans.count, rangeAt: { highlight.spans[$0].range }) else { return false }
         for (range, color) in highlight.spans {
             paint(NSRange(location: range.location + offset, length: range.length), color)
         }

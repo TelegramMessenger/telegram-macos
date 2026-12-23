@@ -4,9 +4,7 @@ import XCTest
 final class HLSPlaybackControllerFailureTests: XCTestCase {
     func testFailedLoadRetriesWithBackoff() {
         let h = ControllerHarness()
-        h.environment.failingLoads = 5
-        h.setPlaylists()
-        h.controller.start()
+        h.start(failingLoads: 5)
         h.environment.advance(by: 30.0)
         
         // Each failure lands 0.05 s after its load starts; retries wait 1, 2, 4, 8, then 8 s.
@@ -22,9 +20,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
     
     func testRetryClockPausesWhileNetworkUnavailable() {
         let h = ControllerHarness()
-        h.environment.failingLoads = 1
-        h.setPlaylists()
-        h.controller.start()
+        h.start(failingLoads: 1)
         h.environment.advance(by: 0.5)
         h.controller.setNetworkAvailable(false)
         h.environment.advance(by: 4.5)
@@ -48,8 +44,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         let failingRange = h.playlists[2].segments[1].byteRange
         h.environment.failingLoads = 6
         h.environment.failingLoadFilter = { level, range in level == 2 && range == failingRange }
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         h.environment.advance(by: 60.0)
         
         XCTAssertEqual(h.appendedKeys.first, HLSSegmentKey(level: 2, index: 0))
@@ -65,9 +60,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         let initRange = h.playlists[2].initSegment
         h.environment.failingLoads = 1
         h.environment.failingLoadFilter = { level, range in level == 2 && range == initRange }
-        h.controller.seek(to: 32.0)
-        h.setPlaylists()
-        h.controller.start()
+        h.start(seekTo: 32.0)
         h.environment.advance(by: 5.0)
         
         let initLoads = h.environment.loads.filter { $0.level == 2 && $0.range == initRange }
@@ -96,8 +89,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
             failures[range] = count + 1
             return true
         }
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         h.environment.advance(by: 80.0)
         
         XCTAssertEqual(h.environment.loads.filter({ $0.failed }).count, 10)
@@ -115,8 +107,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         let firstFailing = h.playlists[2].segments[1].byteRange.lowerBound
         h.environment.failingLoads = Int.max
         h.environment.failingLoadFilter = { level, range in level == 2 && range.lowerBound >= firstFailing }
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         h.play(to: 200.0)
         
         // A failure lands 0.05 s after its load starts.
@@ -140,8 +131,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         let firstFailing = h.playlists[2].segments[1].byteRange.lowerBound
         h.environment.failingLoads = Int.max
         h.environment.failingLoadFilter = { level, range in level == 2 && range.lowerBound >= firstFailing }
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         h.play(to: 30.0)
         h.controller.setNetworkAvailable(false)
         h.environment.advance(by: 100.0)
@@ -161,9 +151,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         let h = ControllerHarness()
         h.environment.bandwidth = 4_000_000.0
         h.environment.failingAppends = 6
-        h.cache(level: 2, seconds: 20.0)
-        h.setPlaylists()
-        h.controller.start()
+        h.start(cache: (level: 2, seconds: 20.0))
         h.environment.advance(by: 30.0)
         
         XCTAssertEqual(h.environment.appends.prefix(6).map(\.request.key), Array(repeating: HLSSegmentKey(level: 2, index: 0), count: 6))
@@ -179,9 +167,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         let h = ControllerHarness()
         h.environment.markOnDisk(level: 2, range: h.playlists[2].segments[6].byteRange)
         h.environment.stalledLoadIndices = [0]
-        h.controller.seek(to: 32.0)
-        h.setPlaylists()
-        h.controller.start()
+        h.start(seekTo: 32.0)
         h.environment.advance(by: 600.0)
         
         let initLoads = h.environment.loads.filter { $0.level == 2 && $0.range == h.playlists[2].initSegment }
@@ -199,9 +185,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         let initRange = h.playlists[2].initSegment
         h.environment.failingLoads = 1
         h.environment.failingLoadFilter = { level, range in level == 2 && range == initRange }
-        h.controller.seek(to: 32.0)
-        h.setPlaylists()
-        h.controller.start()
+        h.start(seekTo: 32.0)
         h.controller.seek(to: 0.0)
         XCTAssertEqual(h.segmentLoads.last?.range.lowerBound, 0)
         h.environment.advance(by: 3.0)
@@ -216,9 +200,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
     func testFailedAppendRetries() {
         let h = ControllerHarness()
         h.environment.failingAppends = 1
-        h.cache(level: 2, seconds: 5.0)
-        h.setPlaylists()
-        h.controller.start()
+        h.start(cache: (level: 2, seconds: 5.0))
         XCTAssertEqual(h.environment.appends.count, 1)
         h.environment.advance(by: 0.5)
         XCTAssertEqual(h.environment.appends.count, 1)
@@ -235,8 +217,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         let h = ControllerHarness()
         h.environment.bandwidth = 20_000_000.0
         h.environment.stalledLoadIndices = [1]
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         h.environment.advance(by: 0.4)
         XCTAssertEqual(h.appendedKeys.count, 1)
         let stalled = h.environment.loads[1]
@@ -255,8 +236,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         let h = ControllerHarness()
         h.environment.bandwidth = 300_000.0
         h.controller.updatePlayback(position: 0.0, isPlaying: true, rate: 1.0)
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         h.environment.advance(by: 25.0)
         
         XCTAssertFalse(h.segmentLoads[0].cancelled)
@@ -269,15 +249,12 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
     // before the buffer runs out. D6: the replacement is a lower level cached at that position.
     private func climbedToSlowTopLevel(cacheLevelOne: Bool) -> ControllerHarness {
         let h = ControllerHarness()
-        h.environment.bandwidth = 20_000_000.0
-        h.environment.bandwidthForLevel = [3: 300_000.0]
-        h.environment.progressChunk = 65_536
+        h.configureNetwork(bandwidth: 20_000_000.0, bandwidthForLevel: [3: 300_000.0], progressChunk: 65_536)
         if cacheLevelOne {
             h.environment.markOnDisk(level: 1, range: h.playlists[1].initSegment)
             h.environment.markOnDisk(level: 1, range: h.playlists[1].segments[1].byteRange)
         }
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         h.environment.advance(by: 0.4)
         XCTAssertEqual(h.appendedKeys, [HLSSegmentKey(level: 2, index: 0)])
         XCTAssertEqual(h.segmentLoads.last?.level, 3)
@@ -328,14 +305,11 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
     // back in Auto, level 3's slow load is abandoned towards level 0, and the replacement goes to level 1 instead.
     func testTheForcedLevelAfterAnAbandonAvoidsAnErroredLevel() {
         let h = ControllerHarness()
-        h.environment.bandwidth = 20_000_000.0
-        h.environment.bandwidthForLevel = [3: 300_000.0]
-        h.environment.progressChunk = 65_536
+        h.configureNetwork(bandwidth: 20_000_000.0, bandwidthForLevel: [3: 300_000.0], progressChunk: 65_536)
         h.environment.failingLoads = 6
         h.environment.failingLoadFilter = { level, _ in level == 0 }
         h.controller.setManualLevel(0)
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         h.environment.advance(by: 40.0)
         XCTAssertTrue(h.logLines.contains(where: { $0.contains("level 360 errored") }))
         XCTAssertEqual(h.appendedKeys.first?.level, 0)
@@ -365,13 +339,10 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
             TestStreams.uniform(level: levels[3], seconds: 60.0, segmentDuration: 3.0),
         ]
         let h = ControllerHarness(playlists: playlists)
-        h.environment.bandwidth = 20_000_000.0
-        h.environment.bandwidthForLevel = [3: 300_000.0]
-        h.environment.progressChunk = 65_536
+        h.configureNetwork(bandwidth: 20_000_000.0, bandwidthForLevel: [3: 300_000.0], progressChunk: 65_536)
         h.environment.markOnDisk(level: 1, range: playlists[1].initSegment)
         h.environment.markOnDisk(level: 1, range: playlists[1].segments[1].byteRange)
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         h.environment.advance(by: 0.4)
         XCTAssertEqual(h.segmentLoads.last?.level, 3)
         XCTAssertEqual(h.segmentLoads.last?.range, playlists[3].segments[1].byteRange)
@@ -386,12 +357,9 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
     // An abandon's level without a playlist becomes the nearest level with one. Level 0's playlist never arrives.
     func testAbandonToALevelWithoutAPlaylistTakesTheNearestWithOne() {
         let h = ControllerHarness()
-        h.environment.bandwidth = 20_000_000.0
-        h.environment.bandwidthForLevel = [3: 300_000.0, 1: 300_000.0]
-        h.environment.progressChunk = 65_536
+        h.configureNetwork(bandwidth: 20_000_000.0, bandwidthForLevel: [3: 300_000.0, 1: 300_000.0], progressChunk: 65_536)
         h.controller.setPlaylistUnavailable(level: 0)
-        h.setPlaylists(except: [0])
-        h.controller.start()
+        h.start(except: [0])
         h.environment.advance(by: 0.4)
         XCTAssertEqual(h.segmentLoads.last?.level, 3)
         h.play(to: 3.5, step: 0.1)
@@ -406,14 +374,11 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
     // started with. The opening and level 1's replacement are on disk, so no network sample comes in between.
     func testThePickAfterTheForcedOneUsesTheResetEstimate() {
         let h = ControllerHarness(priorEstimate: 5_000_000.0)
-        h.environment.bandwidth = 20_000_000.0
-        h.environment.bandwidthForLevel = [3: 300_000.0]
-        h.environment.progressChunk = 65_536
+        h.configureNetwork(bandwidth: 20_000_000.0, bandwidthForLevel: [3: 300_000.0], progressChunk: 65_536)
         h.cache(level: 2, seconds: 5.0)
         h.environment.markOnDisk(level: 1, range: h.playlists[1].initSegment)
         h.environment.markOnDisk(level: 1, range: h.playlists[1].segments[1].byteRange)
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         XCTAssertEqual(h.appendedKeys, [HLSSegmentKey(level: 2, index: 0)])
         XCTAssertEqual(h.segmentLoads.last?.level, 3)
         h.play(to: 3.5, step: 0.1)
@@ -432,9 +397,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
     // append then fails while the init leaves the disk.
     func testAFailedAppendWhoseInitLeftTheDiskLoadsTheInitAgain() {
         let h = ControllerHarness()
-        h.environment.bandwidth = 2_000_000.0
-        h.setPlaylists()
-        h.controller.start()
+        h.start(bandwidth: 2_000_000.0)
         h.environment.advance(by: 3.5)
         XCTAssertEqual(h.appendedKeys, [HLSSegmentKey(level: 2, index: 0)])
         let initRange = h.playlists[2].initSegment
@@ -492,9 +455,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         h.environment.markOnDisk(level: 1, range: h.playlists[1].initSegment)
         h.environment.markOnDisk(level: 1, range: h.playlists[1].segments[4].byteRange)
         h.controller.seek(to: 20.0)
-        h.setPlaylists()
-        h.controller.setManualLevel(1)
-        h.controller.start()
+        h.start(manualLevel: 1)
         XCTAssertEqual(h.appendedKeys, [HLSSegmentKey(level: 1, index: 4)])
 
         h.controller.seek(to: 0.0)
@@ -522,8 +483,7 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         h.environment.failingLoads = 4
         h.environment.failingLoadFilter = { level, range in level == 2 && range == failingRange }
         h.environment.markOnDisk(level: 2, range: h.playlists[2].segments[6].byteRange)
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         h.environment.advance(by: 8.0)
         XCTAssertEqual(h.environment.loads.filter { $0.failed }.count, 4)
 

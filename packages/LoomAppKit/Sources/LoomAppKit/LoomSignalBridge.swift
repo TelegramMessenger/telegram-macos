@@ -78,6 +78,76 @@ public extension LoomView {
 public extension LoomSections {
     func handleScrollEvent(_ event: PlatformInputEvent) -> Bool { (event as? NSEvent).map { handleScrollEvent($0) } == true }
 }
+public protocol HostedPage: AnyObject {
+    var pageHost: LoomHost { get }
+}
+
+public protocol PageStripSource: AnyObject {
+    func pageIdentifier(for object: Any) -> String
+    func pageFrame(for object: Any) -> CGRect
+    func makePage(for identifier: String) -> HostedPage
+    func prepare(_ page: HostedPage, for object: Any)
+    func pageTransitionBegan()
+    func pageSelectionChanged(to index: Int)
+    func pageTransitionEnded()
+}
+
+public final class HostedPageStrip: NSPageController, NSPageControllerDelegate {
+    private weak var source: PageStripSource?
+    private let cache = NSCache<NSString, NSViewController>()
+    private let pages = NSMapTable<NSViewController, AnyObject>.weakToStrongObjects()
+    public var selectedPage: HostedPage? { pages.object(forKey: selectedViewController) as? HostedPage }
+
+    public func install(in slot: LoomLayerSlot, source: PageStripSource, cacheLimit: Int) {
+        self.source = source
+        view = slot.view
+        cache.countLimit = cacheLimit
+        transitionStyle = .horizontalStrip
+        delegate = self
+    }
+
+    public func invalidatePage(_ identifier: String) { cache.removeObject(forKey: identifier as NSString) }
+
+    public func animateSelection(to index: Int) {
+        NSAnimationContext.runAnimationGroup({ _ in self.animator().selectedIndex = index }) { [weak self] in
+            self?.source?.pageTransitionEnded()
+        }
+    }
+
+    public func pageController(_ sender: NSPageController, identifierFor object: Any) -> String {
+        source?.pageIdentifier(for: object) ?? ""
+    }
+
+    public func pageController(_ sender: NSPageController, viewControllerForIdentifier identifier: String) -> NSViewController {
+        if let page = cache.object(forKey: identifier as NSString) { return page }
+        let page = NSViewController()
+        guard let content = source?.makePage(for: identifier), let host = content.pageHost.appKitView else { return page }
+        page.view = host
+        pages.setObject(content, forKey: page)
+        cache.setObject(page, forKey: identifier as NSString)
+        return page
+    }
+
+    public func pageController(_ sender: NSPageController, prepare page: NSViewController, with object: Any?) {
+        guard let object, let content = pages.object(forKey: page) as? HostedPage else { return }
+        source?.prepare(content, for: object)
+    }
+
+    public func pageController(_ sender: NSPageController, frameFor object: Any?) -> CGRect {
+        object.flatMap { source?.pageFrame(for: $0) } ?? view.bounds
+    }
+
+    public func pageControllerWillStartLiveTransition(_ sender: NSPageController) { source?.pageTransitionBegan() }
+    public func pageController(_ sender: NSPageController, didTransitionTo object: Any) {
+        if arrangedObjects.indices.contains(selectedIndex) { source?.pageSelectionChanged(to: selectedIndex) }
+    }
+    public func pageControllerDidEndLiveTransition(_ sender: NSPageController) { source?.pageTransitionEnded() }
+
+    #if !APP_STORE
+    @objc(_updateTemplateImageCache) func skipTemplateImageCache() {}
+    #endif
+}
+
 public protocol LoomPageFocusing: AnyObject { func firstResponder() -> NSResponder? }
 public extension LoomController {
     subscript<Key: LoomControllerAttachmentKey>(attachment key: Key.Type) -> Key.Value? {

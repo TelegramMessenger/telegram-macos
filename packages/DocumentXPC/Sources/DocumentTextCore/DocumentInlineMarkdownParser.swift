@@ -1,5 +1,6 @@
 import Foundation
 import DocumentRecords
+import TextDetection
 
 public enum DocumentInlineMarkdownParser {
     private typealias Entity = DocumentInlineMarkdown.Entity
@@ -147,21 +148,17 @@ public enum DocumentInlineMarkdownParser {
         }
 
         let text = String(utf16CodeUnits: out, count: out.count)
-        #if canImport(Darwin)
-        if let detector = linkDetector {
-            let taken = entities.map(\.range)
-            for match in detector.matches(in: text, options: [], range: NSRange(location: 0, length: out.count)) {
-                let range = match.range.location..<(match.range.location + match.range.length)
-                guard !overlaps(taken, range), let url = match.url?.absoluteString, let safe = translatedLink(url) else { continue }
-                if arriving, safe.lowercased().hasPrefix("tg:"), range.upperBound == out.count { continue }
-                if arriving, url.lowercased().hasPrefix("tg:"), range.lowerBound >= 2,
-                   out[range.lowerBound - 2] == 93, out[range.lowerBound - 1] == 40,
-                   !out[range.upperBound...].contains(41) { continue }
-                entities.append(Entity(range: range, type: .TextUrl(url: safe)))
-                guard entities.count <= DocumentTextPolicy.maximumRuns else { return nil }
-            }
+        let taken = entities.map(\.range)
+        for match in TextDetector.matches(in: text, links: true, phoneNumbers: false) {
+            let range = match.range
+            guard !overlaps(taken, range), let url = match.url, let safe = translatedLink(url) else { continue }
+            if arriving, safe.lowercased().hasPrefix("tg:"), range.upperBound == out.count { continue }
+            if arriving, url.lowercased().hasPrefix("tg:"), range.lowerBound >= 2,
+               out[range.lowerBound - 2] == 93, out[range.lowerBound - 1] == 40,
+               !out[range.upperBound...].contains(41) { continue }
+            entities.append(Entity(range: range, type: .TextUrl(url: safe)))
+            guard entities.count <= DocumentTextPolicy.maximumRuns else { return nil }
         }
-        #endif
         if lockdown != nil {
             entities.removeAll { if case .TextUrl = $0.type { return true }; return false }
         }
@@ -385,10 +382,6 @@ public enum DocumentInlineMarkdownParser {
     private static func isBareUrl(_ text: String) -> Bool {
         return (text.hasPrefix("http://") || text.hasPrefix("https://")) && text.count > 8 && !text.contains(where: { $0.isWhitespace })
     }
-
-    #if canImport(Darwin)
-    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-    #endif
 
     private static let newline: UInt16 = 10
     private static let tab: UInt16 = 9

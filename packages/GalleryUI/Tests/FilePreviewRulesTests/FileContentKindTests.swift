@@ -17,15 +17,15 @@ final class FileContentKindTests: XCTestCase {
 
     func testANameThatHidesTheContentIsReported() throws {
         XCTAssertEqual(try mismatch(program, named: "photo.jpg"), .executable)
-        XCTAssertEqual(try mismatch(Array("MZ\0\0".utf8), named: "report.docx"), .executable)
+        for name in ["report.docx", "map.xmind"] { XCTAssertEqual(try mismatch(Array("MZ\0\0".utf8), named: name), .executable, name) }
         XCTAssertEqual(try mismatch(Array("#!/bin/sh".utf8), named: "notes.TXT"), .script)
-        XCTAssertEqual(try mismatch(archive, named: "photo.jpg"), .archive)
+        for name in ["photo.jpg", "map.xmind.jpg", "invoice.pdf", "macros.dotm"] { XCTAssertEqual(try mismatch(archive, named: name), .archive, name) }
         XCTAssertEqual(try mismatch(document, named: "photo.jpg", saved: "photo.pdf"), .pdf)
     }
 
     func testAnHonestNameIsNot() throws {
         XCTAssertNil(try mismatch(Array("MZ\0\0".utf8), named: "setup.EXE", allowed: ["exe"]))
-        for name in ["report.docx", "boarding.pkpass", "slides.ppsx", "drawing.odg", "comic.cbz"] { XCTAssertNil(try mismatch(archive, named: name), name) }
+        for name in ["report.docx", "boarding.pkpass", "slides.ppsx", "drawing.odg", "comic.cbz", "map.xmind", "page.fig", "app.xd", "book.idml", "part.3mf", "print.xps", "print.oxps", "art.procreate", "art.kra", "art.ora"] { XCTAssertNil(try mismatch(archive, named: name), name) }
         XCTAssertNil(try mismatch(document, named: "a//report.pdf", saved: "report.pdf"))
         XCTAssertNil(try mismatch(Array("plain text".utf8), named: "photo.jpg"))
         XCTAssertNil(try mismatch([0x4d, 0x5a], named: "photo.jpg"))

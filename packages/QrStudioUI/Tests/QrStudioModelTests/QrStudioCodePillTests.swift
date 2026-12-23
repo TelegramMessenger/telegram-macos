@@ -1,5 +1,6 @@
+import Foundation
+import QrStudioModel
 import XCTest
-@testable import QrStudioUI
 
 final class QrStudioCodePillTests: XCTestCase {
     private func freeExpiring(at time: Double) -> QrStudioCodeState {

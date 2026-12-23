@@ -8,6 +8,7 @@ import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TextDetection
 
 public struct LoomAppTheme: Equatable {
     public let plainBackground: Bool, dark: Bool, monochrome: Bool, name: String, accent: String, bubbles: Bool, fontSize: Double
@@ -334,12 +335,9 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
 }
 
 extension LoomAppDataAppBackend {
-    private static let pasteboardURLDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-
     private static func urlFromPasteboard() -> String? {
         guard let value = Platform.current.pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
-        let range = NSRange(value.startIndex..., in: value)
-        guard pasteboardURLDetector?.firstMatch(in: value, options: [], range: range)?.range == range else { return nil }
+        guard TextDetector.firstLink(in: value) == 0 ..< value.utf16.count else { return nil }
         return value
     }
 

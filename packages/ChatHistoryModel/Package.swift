@@ -11,6 +11,8 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LottiePlayer", path: "../LottiePlayer"),
+        .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
@@ -27,6 +29,8 @@ let package = Package(
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LottiePlayer", package: "LottiePlayer"),
+                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "SharedCore", package: "SharedCore"),

@@ -167,7 +167,7 @@ final class ClientMain {
     private func obstacle(_ caption: String, _ peerId: PeerId) -> String? {
         let files = attachments.items(peerId).compactMap(\.ready)
         if files.isEmpty { return nil }
-        if header.isSlow, files.count + (drafts[peerId]?.forward.count ?? 0) > 1 { return labels.text("SlowMode.Multiple.Error") }
+        if header.isSlow, Attachments.exceedsSlowMode(files, forwards: drafts[peerId]?.forward.count ?? 0) { return labels.text("SlowMode.Multiple.Error") }
         if caption.utf16.count > Int(limits.maxCaptionLength) { return labels.text("Premium.Limit.Locked.Caption.Info", String(limits.maxCaptionLength)).replacingOccurrences(of: "**", with: "") }
         if header.photosBanned, files.contains(where: { $0.photo != nil }) { return labels.text("Channel.Persmission.Denied.SendPhoto.DefaultRestrictedText") }
         if header.filesBanned, files.contains(where: { $0.photo == nil }) { return labels.text("Channel.Persmission.Denied.SendFile.DefaultRestrictedText") }

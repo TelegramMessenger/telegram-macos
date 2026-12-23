@@ -1,5 +1,5 @@
 {
-  "total": 118,
+  "total": 116,
   "packages": {
     "AIAssistantUI": 3,
     "AuthUI": 2,
@@ -7,7 +7,6 @@
     "CallVideoLayer": 3,
     "ChatHeaderPanels": 1,
     "DocumentXPC": 6,
-    "EntertainmentUI": 2,
     "GalleryUI": 8,
     "HTMLBubbles": 5,
     "ImageCanvasUI": 4,
@@ -44,8 +43,6 @@
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentAttributedText.swift": ["AppKit"],
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentFormulaRaster.swift": ["AppKit"],
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentImageImport.swift": ["AppKit"],
-    "packages/EntertainmentUI/Sources/EntertainmentUI/ReactionPickerReveal.swift": ["AppKit", "QuartzCore"],
-    "packages/EntertainmentUI/Sources/EntertainmentUI/ReactionsWindowController.swift": ["Cocoa"],
     "packages/GalleryUI/Sources/GalleryUI/GalleryPageController.swift": ["AVKit", "Cocoa"],
     "packages/GalleryUI/Sources/GalleryUI/GalleryRecognition.swift": ["AppKit"],
     "packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift": ["AppKit"],
@@ -147,7 +144,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"]
   },
-  "drawing_total": 542,
+  "drawing_total": 537,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -192,7 +189,7 @@
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentRecognitionPixels.swift": {"CoreGraphics": 1},
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentSubjectWire.swift": {"CoreGraphics": 1, "types": 1},
     "packages/EntertainmentUI/Sources/EntertainmentUI/EmojiesLoomSession.swift": {"types": 6},
-    "packages/EntertainmentUI/Sources/EntertainmentUI/ReactionPickerReveal.swift": {"QuartzCore": 1, "types": 5},
+    "packages/EntertainmentUI/Sources/EntertainmentUI/ReactionPickerReveal.swift": {"types": 1},
     "packages/EntertainmentUI/Sources/EntertainmentUI/ReactionsWindowController.swift": {"types": 4},
     "packages/EntertainmentUI/Sources/PickerHitTest/PickerHitTest.swift": {"CoreGraphics": 1},
     "packages/FeatureScreensUI/Sources/FeatureScreensUI/LocationUI/LocationPinAnnotationView.swift": {"types": 4},

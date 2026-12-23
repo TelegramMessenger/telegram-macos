@@ -32,7 +32,11 @@ class MGalleryVideoItem: MGalleryItem {
         rotateDisposable.set((rotate.get() |> deliverOnMainQueue).start(next: { [weak self] orientation in
             guard let self, orientation != nil || self.playback.isLoaded else { return }
             let view = self.playback.view
-            self.applyMediaRotation(orientation, to: view) { view.rotation = $0 }
+            self.applyMediaRotation(orientation, to: view) { turn in
+                view.rotation = GalleryVideoRotation(degrees: turn?.viewRotationDegrees ?? 0) { image in
+                    turn.flatMap { LoomImageTransform.undoOrientation($0, of: image) } ?? image
+                }
+            }
         }))
 
         playback.togglePictureInPictureImpl = { [weak self] enter, control in

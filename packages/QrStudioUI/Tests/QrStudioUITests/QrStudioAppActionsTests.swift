@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices
 import XCTest
 import TelegramContext
 import TelegramCore
@@ -13,7 +13,7 @@ final class QrStudioAppActionsTests: XCTestCase {
     }
 
     func testQrStudioAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<(String, String, NSWindow), Void>.qrStudioShareImage.name, "qrStudio.shareImage")
+        XCTAssertEqual(AppAction<(String, String, PlatformWindow), Void>.qrStudioShareImage.name, "qrStudio.shareImage")
         XCTAssertEqual(AppAction<(TelegramPresentationTheme, (String) -> Bool, (TelegramMediaFile?, String?) -> Void), QrStudioEmojiPicker?>.qrStudioMakeEmojiPicker.name, "qrStudio.makeEmojiPicker")
         AppActions.register(.qrStudioShareImage) { _, _ in }
         AppActions.register(.qrStudioMakeEmojiPicker) { _, _ in nil }

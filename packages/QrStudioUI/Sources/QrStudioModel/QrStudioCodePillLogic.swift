@@ -1,32 +1,35 @@
 import Foundation
+import LoomGeometry
 
-enum QrStudioCodeAction: String, Hashable {
+package enum QrStudioCodeAction: String, Hashable {
     case expire, permanent, restore, renew
 
-    func constrained(toTemporary temporary: Bool) -> QrStudioCodeAction {
+    package func constrained(toTemporary temporary: Bool) -> QrStudioCodeAction {
         temporary && self == .permanent ? .expire : self
     }
 }
 
-struct QrStudioCodeState: Equatable {
-    static let lifetime: Double = 60.0
-    static let refreshLead: Double = 20.0
+package struct QrStudioCodeState: Equatable {
+    package static let lifetime: Double = 60.0
+    package static let refreshLead: Double = 20.0
 
-    var removeFee = false
-    var expires = false
-    var issuedAt: Double = -100.0
-    var pourFrom: Double = 0.0
-    var lifetime: Double = QrStudioCodeState.lifetime
+    package var removeFee = false
+    package var expires = false
+    package var issuedAt: Double = -100.0
+    package var pourFrom: Double = 0.0
+    package var lifetime: Double = QrStudioCodeState.lifetime
 
-    func remaining(at time: Double) -> Double {
+    package init() {}
+
+    package func remaining(at time: Double) -> Double {
         max(0.0, self.lifetime - (time - self.issuedAt))
     }
 
-    func needsNextCode(at time: Double) -> Bool {
+    package func needsNextCode(at time: Double) -> Bool {
         self.removeFee && self.expires && self.remaining(at: time) <= Self.refreshLead
     }
 
-    mutating func perform(_ action: QrStudioCodeAction, at time: Double) {
+    package mutating func perform(_ action: QrStudioCodeAction, at time: Double) {
         let wasExpiring = self.expires
         switch action {
         case .expire: self.removeFee = true; self.expires = true
@@ -38,7 +41,7 @@ struct QrStudioCodeState: Equatable {
         self.issuedAt = time
     }
 
-    mutating func adopt(deadline: Double, at time: Double) {
+    package mutating func adopt(deadline: Double, at time: Double) {
         if time - self.issuedAt < QrStudioBurn.refill {
             self.lifetime = max(1.0, deadline - self.issuedAt)
         } else {
@@ -49,69 +52,71 @@ struct QrStudioCodeState: Equatable {
     }
 }
 
-struct QrStudioShatter: Equatable {
-    static let duration: Double = 0.75
+package struct QrStudioShatter: Equatable {
+    package static let duration: Double = 0.75
 
-    var at: Double
-    var width: CGFloat
-    var level: Double
+    package var at: Double
+    package var width: CGFloat
+    package var level: Double
 
-    var front: CGFloat { min(self.width, CGFloat(self.level) * (self.width + QrStudioBurn.band)) }
+    package init(at: Double, width: CGFloat, level: Double) { (self.at, self.width, self.level) = (at, width, level) }
+
+    package var front: CGFloat { min(self.width, CGFloat(self.level) * (self.width + QrStudioBurn.band)) }
 }
 
-struct QrStudioParticle {
-    var x: CGFloat
-    var y: CGFloat
-    var radius: CGFloat
-    var alpha: Double
-    var heat: Double
-    var halo: Bool
+package struct QrStudioParticle {
+    package var x: CGFloat
+    package var y: CGFloat
+    package var radius: CGFloat
+    package var alpha: Double
+    package var heat: Double
+    package var halo: Bool
 }
 
-enum QrStudioBurn {
-    static let band: CGFloat = 10.0
-    static let edge: CGFloat = 4.0
-    static let refill: Double = 0.36
-    static let dustRate: Double = 90.0
-    static let dustLongest: Double = 2.2
+package enum QrStudioBurn {
+    package static let band: CGFloat = 10.0
+    package static let edge: CGFloat = 4.0
+    package static let refill: Double = 0.36
+    package static let dustRate: Double = 90.0
+    package static let dustLongest: Double = 2.2
 
-    static func shatters(_ state: QrStudioCodeState, action: QrStudioCodeAction) -> Bool {
+    package static func shatters(_ state: QrStudioCodeState, action: QrStudioCodeAction) -> Bool {
         state.expires && (action == .restore || action == .permanent)
     }
 
-    static func pour(_ state: QrStudioCodeState, at time: Double) -> Double {
+    package static func pour(_ state: QrStudioCodeState, at time: Double) -> Double {
         let x = QrStudioCurve.clamp01((time - state.issuedAt) / self.refill)
         return state.pourFrom + (1.0 - state.pourFrom) * (0.55 * x + 0.45 * x * x)
     }
 
-    static func level(_ state: QrStudioCodeState, at time: Double) -> Double {
+    package static func level(_ state: QrStudioCodeState, at time: Double) -> Double {
         guard state.removeFee, state.expires else { return 0.0 }
         return min(state.remaining(at: time) / state.lifetime, self.pour(state, at: time))
     }
 
-    static func front(_ state: QrStudioCodeState, width: CGFloat, at time: Double) -> CGFloat {
+    package static func front(_ state: QrStudioCodeState, width: CGFloat, at time: Double) -> CGFloat {
         (width + self.band) * CGFloat(self.level(state, at: time))
     }
 
-    static func liquid(_ state: QrStudioCodeState, at time: Double) -> CGFloat {
+    package static func liquid(_ state: QrStudioCodeState, at time: Double) -> CGFloat {
         state.expires ? CGFloat(1.0 - QrStudioCurve.smooth(QrStudioCurve.clamp01((time - state.issuedAt - self.refill) / 0.15))) : 0.0
     }
 
-    static func isPouring(_ state: QrStudioCodeState, at time: Double) -> Bool {
+    package static func isPouring(_ state: QrStudioCodeState, at time: Double) -> Bool {
         let since = time - state.issuedAt
         return state.expires && since >= -0.05 && since < self.refill + 0.5
     }
 
-    static func ragged(_ y: CGFloat, _ time: Double) -> CGFloat {
+    package static func ragged(_ y: CGFloat, _ time: Double) -> CGFloat {
         CGFloat(0.55 * QrStudioSweep.noise(Double(y) / 2.6 + 11.0, time * 0.7) + 0.45 * QrStudioSweep.noise(Double(y) / 0.9 + 3.0, time * 1.6))
     }
 
-    static func meniscus(_ y: CGFloat, height: CGFloat, time: Double) -> CGFloat {
+    package static func meniscus(_ y: CGFloat, height: CGFloat, time: Double) -> CGFloat {
         let u = (y - height / 2.0) / (height / 2.0)
         return 7.0 * u * u + CGFloat(0.9 * sin(Double(y) * 0.7 + time * 16.0))
     }
 
-    static func flash(_ state: QrStudioCodeState, at time: Double) -> Double {
+    package static func flash(_ state: QrStudioCodeState, at time: Double) -> Double {
         guard state.expires else { return 0.0 }
         let s = time - state.issuedAt - self.refill
         guard s > -0.03, s < 0.3 else { return 0.0 }
@@ -123,15 +128,15 @@ enum QrStudioBurn {
         return max(0.0, r * r - dy * dy).squareRoot()
     }
 
-    static func capsuleRight(_ y: CGFloat, pill: CGSize) -> CGFloat {
+    package static func capsuleRight(_ y: CGFloat, pill: CGSize) -> CGFloat {
         pill.width - pill.height / 2.0 + self.capsuleChord(y, height: pill.height)
     }
 
-    static func capsuleLeft(_ y: CGFloat, height: CGFloat) -> CGFloat {
+    package static func capsuleLeft(_ y: CGFloat, height: CGFloat) -> CGFloat {
         height / 2.0 - self.capsuleChord(y, height: height)
     }
 
-    static func cutOutline(front: CGFloat, rect: CGRect, time: Double, liquid: CGFloat) -> [CGPoint] {
+    package static func cutOutline(front: CGFloat, rect: CGRect, time: Double, liquid: CGFloat) -> [CGPoint] {
         if front >= rect.maxX + self.band {
             return [CGPoint(x: rect.minX - 2.0, y: rect.minY - 2.0), CGPoint(x: rect.maxX + 2.0, y: rect.minY - 2.0), CGPoint(x: rect.maxX + 2.0, y: rect.maxY + 2.0), CGPoint(x: rect.minX - 2.0, y: rect.maxY + 2.0)]
         }
@@ -144,7 +149,7 @@ enum QrStudioBurn {
         return [CGPoint(x: rect.minX - 2.0, y: rect.minY - 2.0)] + edge + [CGPoint(x: rect.minX - 2.0, y: rect.maxY + 2.0)]
     }
 
-    static func timerParticles(_ state: QrStudioCodeState, pill: CGSize, at time: Double) -> [QrStudioParticle] {
+    package static func timerParticles(_ state: QrStudioCodeState, pill: CGSize, at time: Double) -> [QrStudioParticle] {
         guard state.removeFee, state.expires, pill.width > 0.0 else { return [] }
         var result: [QrStudioParticle] = []
         self.pourParticles(state, pill: pill, at: time, into: &result)
@@ -223,7 +228,7 @@ enum QrStudioBurn {
         }
     }
 
-    static func shatterParticles(_ shatter: QrStudioShatter, at time: Double) -> [QrStudioParticle] {
+    package static func shatterParticles(_ shatter: QrStudioShatter, at time: Double) -> [QrStudioParticle] {
         let since = time - shatter.at, front = shatter.front
         guard since >= 0.0, since < QrStudioShatter.duration, front > 1.0 else { return [] }
         let height: CGFloat = 24.0, pill = CGSize(width: shatter.width, height: height)

@@ -45,6 +45,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let compositor: PlatformCompositor = MacCompositor()
 
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
+    public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
 
     public func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { PaymentWebControl(setup) }
 
@@ -112,7 +113,9 @@ public protocol MacSnapshotHost: PlatformHost {
                                             prepareFallback: (() -> Void)?) -> CGImage?
 }
 
-extension NSView: @retroactive PlatformHost, MacSnapshotHost {
+extension NSScrollView: @retroactive PlatformScrollBoundary {}
+
+extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, MacSnapshotHost {
     public var snapshotScale: CGFloat { window?.backingScaleFactor ?? 2 }
     public func attachSnapshotLayer(_ overlay: CALayer) {
         wantsLayer = true
@@ -169,6 +172,12 @@ extension NSView: @retroactive PlatformHost, MacSnapshotHost {
     public func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {
         if let sibling { nativeHost(slot).map { addSubview($0, positioned: .below, relativeTo: nativeHost(sibling)) } }
         else { nativeHost(slot).map(addSubview) }
+    }
+    public func observeOwnBounds(_ changed: @escaping () -> Void) -> PlatformObservation {
+        postsBoundsChangedNotifications = true
+        let center = NotificationCenter.default
+        let token = center.addObserver(forName: Self.boundsDidChangeNotification, object: self, queue: nil) { _ in changed() }
+        return PlatformBlockObservation { center.removeObserver(token) }
     }
     public func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
         let center = NotificationCenter.default, clip = enclosingScrollView?.contentView

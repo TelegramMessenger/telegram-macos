@@ -14,6 +14,7 @@ public protocol PlatformServicing: AnyObject {
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
+    func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
     var capturePermissions: PlatformCapturePermissions { get }
@@ -53,6 +54,7 @@ public extension PlatformServicing {
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
+    func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }
     var network: PlatformNetwork { UnknownNetwork() }
@@ -151,6 +153,12 @@ public protocol PlatformWindow: AnyObject {
     var pointerLocation: CGPoint { get }
     var isExposed: Bool { get }
     func host(at point: CGPoint) -> PlatformHost?
+}
+
+public protocol PlatformScrollBoundary: PlatformHost {}
+
+public protocol PlatformBoundsSource: AnyObject {
+    func observeOwnBounds(_ changed: @escaping () -> Void) -> PlatformObservation
 }
 
 public protocol PlatformHost: AnyObject {

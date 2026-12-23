@@ -8,26 +8,27 @@ import MediaDecodeTransport
 final class MediaDecodeClientTests: XCTestCase {
     func testConcurrentMetadataCallsCoalesceToOneXPCRoundTrip() throws {
         try withFileHostClient(data: Data([1, 2, 3, 4]), ext: "mp4") { url, host, client in
-            let lock = NSLock()
+            let lock = NSLock(), ready = (0 ..< 4).map { _ in expectation(description: "metadata") }
+            let pixel = try makePixelBuffer(width: 8, height: 6)
             var rpcCount = 0
             host.metadataReply = { _, board, slot, _, reply in
                 lock.lock(); rpcCount += 1; lock.unlock()
                 DispatchQueue.global().asyncAfter(deadline: .now() + 0.08) {
                     MediaDecodeLimits.writeMetadata(([2.0, 2, 0, 640, 360, 30, 0] as [Double]).map { Int64(bitPattern: $0.bitPattern) } + [1, 1], board: board, slot: slot)
-                    reply(true, "Song", "Artist", nil)
+                    reply(true, "Song", "Artist", CVPixelBufferGetIOSurface(pixel)?.takeUnretainedValue())
                 }
             }
-            let group = DispatchGroup()
-            var durations: [Double] = []
-            for _ in 0 ..< 4 {
-                group.enter()
+            for done in ready {
                 client.metadata(path: url.path) { result in
-                    if case let .success(value) = result { lock.lock(); durations.append(value.duration); lock.unlock() }
-                    group.leave()
+                    let value = try? result.get()
+                    XCTAssertEqual(value?.duration, 2); XCTAssertEqual(value?.hasAudio, true)
+                    XCTAssertEqual(value?.videoSize, CGSize(width: 640, height: 360))
+                    XCTAssertEqual(value?.title, "Song"); XCTAssertEqual(value?.performer, "Artist")
+                    XCTAssertEqual(value?.artwork?.width, 8); XCTAssertEqual(value?.artwork?.height, 6)
+                    done.fulfill()
                 }
             }
-            XCTAssertEqual(group.wait(timeout: .now() + 5), .success)
-            XCTAssertEqual(durations, [2, 2, 2, 2])
+            wait(for: ready, timeout: 5)
             XCTAssertEqual(rpcCount, 1)
         }
     }

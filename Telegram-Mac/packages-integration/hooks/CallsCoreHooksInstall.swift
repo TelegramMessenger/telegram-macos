@@ -32,7 +32,7 @@ func installCallsCoreUIHooks() {
     }, isCallVideoOptimized: {
         CallVideoTuning.isOptimized
     }, makeMetalVideoSource: { stream in
-        MetalVideoMakeSource(videoStreamSignal: stream)
+        isMetalVideoRenderingAvailable || isNativeCallVideoRenderingAvailable ? MetalVideoMakeSource(videoStreamSignal: stream) : nil
     }))
 }
 

@@ -68,6 +68,17 @@ final class TimerTextTests: XCTestCase {
         XCTAssertEqual(timerText(Int.min, addminus: false), interval)
     }
 
+    func testAutoRemoveShowsWholeYearsFromAYear() {
+        defer { install([]) }
+        install(["Weeks", "Months", "Years"].map { unit in
+            .pluralizedString(key: "Timer." + unit, zero: nil, one: "%d " + unit, two: nil, few: nil, many: nil, other: "%d " + unit)
+        })
+        for (days, expected) in [(31, "1 Months"), (91, "3 Months"), (182, "6 Months"), (365, "1 Years"), (730, "2 Years")] {
+            XCTAssertEqual(autoremoveLocalized(days * 86400), expected, "\(days) days")
+        }
+        XCTAssertEqual(autoremoveLocalized(365 * 86400, roundToCeil: true), "53 Weeks")
+    }
+
     func testAutoRemoveUsesFourWeekMonthsAndRetainsNegativeSeconds() {
         defer { install([]) }
         install(["Seconds", "Minutes", "Hours", "Days", "Weeks", "Months"].map { unit in

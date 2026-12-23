@@ -3,11 +3,17 @@ import XCTest
 @testable import LoomCore
 @testable import LoomUI
 
-func mountTestView(_ view: LoomView, windows: inout [NSWindow], sRGB: Bool = false) -> LoomView {
-    let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+enum OffscreenWindow {
+    case hidden, orderedFront
+}
+
+func mountTestView(_ view: LoomView, windows: inout [NSWindow], sRGB: Bool = false, offscreen: OffscreenWindow? = nil) -> LoomView {
+    let frame = offscreen == nil ? view.frame : CGRect(origin: CGPoint(x: -12000, y: -12000), size: view.bounds.size)
+    let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: offscreen == nil)
     window.isReleasedWhenClosed = false
     if sRGB { window.colorSpace = .sRGB }
     window.contentView = view
+    if offscreen == .orderedFront { window.orderFrontRegardless() }
     windows.append(window)
     view.updateNow()
     return view

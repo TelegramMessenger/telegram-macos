@@ -1,20 +1,21 @@
 import Foundation
+import LoomGeometry
 
-enum QrStudioCurve {
-    static func smooth(_ x: Double) -> Double { x * x * (3.0 - 2.0 * x) }
+package enum QrStudioCurve {
+    package static func smooth(_ x: Double) -> Double { x * x * (3.0 - 2.0 * x) }
 
-    static func backOut(_ x: Double) -> Double {
+    package static func backOut(_ x: Double) -> Double {
         let c1 = 1.70158, c3 = c1 + 1.0, u = x - 1.0
         return 1.0 + c3 * u * u * u + c1 * u * u
     }
 
-    static func clamp01(_ x: Double) -> Double { min(1.0, max(0.0, x)) }
+    package static func clamp01(_ x: Double) -> Double { min(1.0, max(0.0, x)) }
 }
 
-func qrStudioFract(_ x: Double) -> Double { x - floor(x) }
+package func qrStudioFract(_ x: Double) -> Double { x - floor(x) }
 
-final class QrStudioPan {
-    static let glide: Double = 0.35
+package final class QrStudioPan {
+    package static let glide: Double = 0.35
     private static let velocityLimit: CGFloat = 2600.0
     private static let settleDuration: Double = 1.6
 
@@ -24,9 +25,11 @@ final class QrStudioPan {
     private var releaseStretch = CGSize.zero
     private var stretchBase = CGSize.zero
     private var releasedAt: Double = -10.0
-    private(set) var isDragging = false
+    package private(set) var isDragging = false
 
-    func begin(at t: Double) {
+    package init() {}
+
+    package func begin(at t: Double) {
         guard !self.isDragging else { return }
         self.base = self.offset(at: t)
         self.stretchBase = self.stretch(at: t)
@@ -35,11 +38,11 @@ final class QrStudioPan {
         self.isDragging = true
     }
 
-    func update(translation: CGSize) {
+    package func update(translation: CGSize) {
         if self.isDragging { self.translation = translation }
     }
 
-    func end(translation: CGSize, velocity: CGSize, at t: Double) {
+    package func end(translation: CGSize, velocity: CGSize, at t: Double) {
         guard self.isDragging else { return }
         self.base = CGSize(width: self.base.width + translation.width, height: self.base.height + translation.height)
         self.releaseStretch = CGSize(width: self.stretchBase.width + translation.width, height: self.stretchBase.height + translation.height)
@@ -50,7 +53,7 @@ final class QrStudioPan {
         self.releasedAt = t
     }
 
-    func offset(at t: Double) -> CGSize {
+    package func offset(at t: Double) -> CGSize {
         if self.isDragging {
             return CGSize(width: self.base.width + self.translation.width, height: self.base.height + self.translation.height)
         }
@@ -58,7 +61,7 @@ final class QrStudioPan {
         return CGSize(width: self.base.width + self.velocity.width * k, height: self.base.height + self.velocity.height * k)
     }
 
-    func stretch(at t: Double) -> CGSize {
+    package func stretch(at t: Double) -> CGSize {
         if self.isDragging {
             return CGSize(width: self.stretchBase.width + self.translation.width, height: self.stretchBase.height + self.translation.height)
         }
@@ -67,23 +70,24 @@ final class QrStudioPan {
         return CGSize(width: self.releaseStretch.width * k, height: self.releaseStretch.height * k)
     }
 
-    func isActive(at t: Double) -> Bool {
+    package func isActive(at t: Double) -> Bool {
         self.isDragging || t - self.releasedAt < Self.settleDuration
     }
 }
 
-struct QrStudioEdgeSqueeze {
-    var size: CGSize
-    var band: CGFloat = 90.0
-    var margin: CGFloat { self.band * 1.3 }
+package struct QrStudioEdgeSqueeze {
+    package var size: CGSize
+    package var band: CGFloat = 90.0
+    package init(size: CGSize) { self.size = size }
+    package var margin: CGFloat { self.band * 1.3 }
 
-    func apply(_ p: CGPoint) -> (point: CGPoint, scale: CGFloat) {
+    package func apply(_ p: CGPoint) -> (point: CGPoint, scale: CGFloat) {
         let (x, sx) = self.axis(p.x, self.size.width)
         let (y, sy) = self.axis(p.y, self.size.height)
         return (CGPoint(x: x, y: y), min(sx, sy))
     }
 
-    func alpha(_ scale: CGFloat) -> Double {
+    package func alpha(_ scale: CGFloat) -> Double {
         QrStudioCurve.smooth(QrStudioCurve.clamp01(Double((scale - 0.08) / 0.17)))
     }
 
@@ -101,25 +105,25 @@ struct QrStudioEdgeSqueeze {
     }
 }
 
-enum QrStudioReveal {
-    static let frontSpeed: Double = 620.0
+package enum QrStudioReveal {
+    package static let frontSpeed: Double = 620.0
 
-    static func entrance(_ p: CGPoint, center: CGPoint, since: Double) -> Double {
+    package static func entrance(_ p: CGPoint, center: CGPoint, since: Double) -> Double {
         let local = (since - Double(hypot(p.x - center.x, p.y - center.y)) / self.frontSpeed) / 0.45
         return local >= 1.0 ? 1.0 : (local <= 0.0 ? 0.0 : QrStudioCurve.backOut(local))
     }
 
-    static func flash(_ p: CGPoint, center: CGPoint, since: Double) -> Double {
+    package static func flash(_ p: CGPoint, center: CGPoint, since: Double) -> Double {
         let u = (since - Double(hypot(p.x - center.x, p.y - center.y)) / self.frontSpeed - 0.18) / 0.14
         return exp(-u * u)
     }
 }
 
-final class QrStudioDrift {
-    struct Sample {
-        var t: Double
-        var w: SIMD2<Double>
-        var flow: SIMD2<Double>
+package final class QrStudioDrift {
+    package struct Sample {
+        package var t: Double
+        package var w: SIMD2<Double>
+        package var flow: SIMD2<Double>
     }
 
     private static let flowGain: Double = 120.0
@@ -130,11 +134,13 @@ final class QrStudioDrift {
     private var flowTime: Double?
     private var flowPoint = SIMD2<Double>(0.0, 0.0)
 
-    static func heading(_ t: Double) -> Double {
+    package init() {}
+
+    package static func heading(_ t: Double) -> Double {
         1.2 * sin(0.025 * t) + 0.6 * sin(0.016 * t + 1.0)
     }
 
-    func path(at target: Double) -> SIMD2<Double> {
+    package func path(at target: Double) -> SIMD2<Double> {
         var remaining = target - self.pathTime
         if abs(remaining) > 600.0 {
             self.pathTime = target
@@ -150,14 +156,14 @@ final class QrStudioDrift {
         return self.pathPoint
     }
 
-    func flow(at target: Double, tilt: SIMD2<Double>) -> SIMD2<Double> {
+    package func flow(at target: Double, tilt: SIMD2<Double>) -> SIMD2<Double> {
         defer { self.flowTime = max(self.flowTime ?? target, target) }
         guard let last = self.flowTime, target > last, target - last < 0.5 else { return self.flowPoint }
         self.flowPoint += SIMD2(tilt.x, -tilt.y) * Self.flowGain * (target - last)
         return self.flowPoint
     }
 
-    func record(_ t: Double, _ w: SIMD2<Double>, _ flow: SIMD2<Double>) {
+    package func record(_ t: Double, _ w: SIMD2<Double>, _ flow: SIMD2<Double>) {
         if let last = self.samples.last, t <= last.t { return }
         self.samples.append(Sample(t: t, w: w, flow: flow))
         if let first = self.samples.first, t - first.t > 0.6 {
@@ -165,7 +171,7 @@ final class QrStudioDrift {
         }
     }
 
-    func sample(at t: Double) -> Sample {
+    package func sample(at t: Double) -> Sample {
         guard let last = self.samples.last else { return Sample(t: t, w: .zero, flow: .zero) }
         if t >= last.t { return last }
         if t <= self.samples[0].t { return self.samples[0] }
@@ -180,20 +186,24 @@ final class QrStudioDrift {
     }
 }
 
-struct QrStudioLattice {
-    struct Cell {
-        var r: Int
-        var c: Int
-        var point: CGPoint
-        var hash: Double
-        var key: Int64 { (Int64(self.r) << 32) | Int64(UInt32(truncatingIfNeeded: self.c)) }
+package struct QrStudioLattice {
+    package struct Cell {
+        package var r: Int
+        package var c: Int
+        package var point: CGPoint
+        package var hash: Double
+        package var key: Int64 { (Int64(self.r) << 32) | Int64(UInt32(truncatingIfNeeded: self.c)) }
     }
 
-    var dx: CGFloat
-    var dy: CGFloat
-    var velocity: SIMD2<Double>
-    var lag: ClosedRange<Double>
-    var orbit: ClosedRange<CGFloat>
+    package var dx: CGFloat
+    package var dy: CGFloat
+    package var velocity: SIMD2<Double>
+    package var lag: ClosedRange<Double>
+    package var orbit: ClosedRange<CGFloat>
+
+    package init(dx: CGFloat, dy: CGFloat, velocity: SIMD2<Double>, lag: ClosedRange<Double>, orbit: ClosedRange<CGFloat>) {
+        (self.dx, self.dy, self.velocity, self.lag, self.orbit) = (dx, dy, velocity, lag, orbit)
+    }
 
     private func shift(_ w: SIMD2<Double>, _ flow: SIMD2<Double>, _ pan: CGSize) -> CGPoint {
         let speed = hypot(self.velocity.x, self.velocity.y)
@@ -204,7 +214,7 @@ struct QrStudioLattice {
         )
     }
 
-    func cells(in size: CGSize, at t: Double, offset: CGSize, margin: CGFloat, drift: QrStudioDrift, tilt: SIMD2<Double>) -> [Cell] {
+    package func cells(in size: CGSize, at t: Double, offset: CGSize, margin: CGFloat, drift: QrStudioDrift, tilt: SIMD2<Double>) -> [Cell] {
         let w = drift.path(at: t), flow = drift.flow(at: t, tilt: tilt)
         drift.record(t, w, flow)
         let now = self.shift(w, flow, offset)
@@ -233,7 +243,7 @@ struct QrStudioLattice {
         return cells
     }
 
-    static func hash(_ r: Int, _ c: Int) -> Double {
+    package static func hash(_ r: Int, _ c: Int) -> Double {
         var h = UInt64(bitPattern: Int64(r)) &* 0x9E37_79B9_7F4A_7C15 ^ UInt64(bitPattern: Int64(c)) &* 0xC2B2_AE3D_27D4_EB4F
         h ^= h >> 31; h &*= 0xBF58_476D_1CE4_E5B9
         h ^= h >> 27; h &*= 0x94D0_49BB_1331_11EB
@@ -242,8 +252,8 @@ struct QrStudioLattice {
     }
 }
 
-enum QrStudioMesh {
-    static func points(at time: Double, pull: SIMD2<Double>) -> [SIMD2<Float>] {
+package enum QrStudioMesh {
+    package static func points(at time: Double, pull: SIMD2<Double>) -> [SIMD2<Float>] {
         let px = 0.32 * tanh(pull.x * 2.5), py = 0.32 * tanh(pull.y * 2.5), t = time * 0.6
         func p(_ x: Double, _ y: Double) -> SIMD2<Float> { SIMD2(Float(x), Float(y)) }
         func inner(_ v: Double) -> Double {
@@ -258,27 +268,29 @@ enum QrStudioMesh {
     }
 }
 
-func qrStudioEmojiIndex(r: Int, c: Int, count: Int) -> Int {
+package func qrStudioEmojiIndex(r: Int, c: Int, count: Int) -> Int {
     guard count > 0 else { return 0 }
     let value = (c - (r - (r & 1)) / 2 - r) % count
     return value < 0 ? value + count : value
 }
 
-func qrStudioPhaseGroup(hash: Double) -> Int {
+package func qrStudioPhaseGroup(hash: Double) -> Int {
     min(5, max(0, Int(hash * 6.0)))
 }
 
-struct QrStudioStageStack<Item> {
-    private(set) var layers: [(id: Int, item: Item)] = []
+package struct QrStudioStageStack<Item> {
+    package private(set) var layers: [(id: Int, item: Item)] = []
     private var serial = 0
 
-    mutating func push(_ item: Item) -> Int {
+    package init() {}
+
+    package mutating func push(_ item: Item) -> Int {
         self.serial += 1
         self.layers.append((self.serial, item))
         return self.serial
     }
 
-    mutating func revealCompleted(id: Int) -> [Item] {
+    package mutating func revealCompleted(id: Int) -> [Item] {
         guard let index = self.layers.firstIndex(where: { $0.id == id }) else { return [] }
         let removed = self.layers.prefix(index).map(\.item)
         self.layers.removeFirst(index)
@@ -286,14 +298,14 @@ struct QrStudioStageStack<Item> {
     }
 }
 
-enum QrStudioSweep {
-    static func hash(_ x: Int32, _ y: Int32) -> Double {
+package enum QrStudioSweep {
+    package static func hash(_ x: Int32, _ y: Int32) -> Double {
         var h = UInt32(bitPattern: x) &* 0x8DA6_B343 ^ UInt32(bitPattern: y) &* 0xD816_3841
         h ^= h >> 13; h = h &* 0x5BD1_E995; h ^= h >> 15
         return Double(h & 0xFFFF) / 65535.0
     }
 
-    static func noise(_ x: Double, _ y: Double) -> Double {
+    package static func noise(_ x: Double, _ y: Double) -> Double {
         let ix = floor(x), iy = floor(y), ux = QrStudioCurve.smooth(x - ix), uy = QrStudioCurve.smooth(y - iy)
         let i = Int32(ix), j = Int32(iy)
         let a = self.hash(i, j), b = self.hash(i &+ 1, j), c = self.hash(i, j &+ 1), d = self.hash(i &+ 1, j &+ 1)

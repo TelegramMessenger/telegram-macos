@@ -26,7 +26,7 @@ extension LiteHTMLWidgetRenderer: TwidgetRendering {
     }
 
     public func captureSnapshot() -> (snapshot: AnyObject, bytes: Int)? {
-        return HTMLTwidgetSnapshot.capture(view)
+        return snapshot().flatMap { HTMLTwidgetSnapshot.capture($0) }
     }
 }
 

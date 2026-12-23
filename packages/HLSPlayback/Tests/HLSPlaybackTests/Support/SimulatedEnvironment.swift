@@ -470,6 +470,49 @@ final class ControllerHarness {
         }
     }
     
+    func configureNetwork(bandwidth: Double, bandwidthForLevel: [Int: Double]? = nil, progressChunk: Int64? = nil) {
+        self.environment.bandwidth = bandwidth
+        if let bandwidthForLevel {
+            self.environment.bandwidthForLevel = bandwidthForLevel
+        }
+        self.environment.progressChunk = progressChunk
+    }
+
+    func start(bandwidth: Double? = nil, cache: (level: Int, seconds: Double)? = nil, failingLoads: Int? = nil, except missing: Set<Int> = [], manualLevel: Int? = nil, progressChunk: Int64? = nil, bandwidthForLevel: [Int: Double]? = nil, seekTo: Double? = nil, playback: (position: Double, isPlaying: Bool, rate: Double)? = nil) {
+        if let bandwidth {
+            self.environment.bandwidth = bandwidth
+        }
+        if let failingLoads {
+            self.environment.failingLoads = failingLoads
+        }
+        if let cache {
+            self.cache(level: cache.level, seconds: cache.seconds)
+        }
+        if let progressChunk {
+            self.environment.progressChunk = progressChunk
+        }
+        if let bandwidthForLevel {
+            self.environment.bandwidthForLevel = bandwidthForLevel
+        }
+        if let seekTo {
+            self.controller.seek(to: seekTo)
+        }
+        if let playback {
+            self.controller.updatePlayback(position: playback.position, isPlaying: playback.isPlaying, rate: playback.rate)
+        }
+        if let manualLevel {
+            self.controller.setManualLevel(manualLevel)
+        }
+        self.setPlaylists(except: missing)
+        self.controller.start()
+    }
+
+    func setPlaylists(_ levels: Int...) {
+        for level in levels {
+            self.controller.setPlaylist(self.playlists[level], level: level)
+        }
+    }
+
     func setPlaylists(except missing: Set<Int> = []) {
         for (level, playlist) in self.playlists.enumerated() where !missing.contains(level) {
             self.controller.setPlaylist(playlist, level: level)

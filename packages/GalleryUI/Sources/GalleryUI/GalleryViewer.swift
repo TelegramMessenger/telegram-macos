@@ -1185,7 +1185,7 @@ public class GalleryViewer {
                 viewer = nil
                 playPipIfNeeded()
             }, addAccesoryOnCopiedView: { [weak self] stableId, view in
-                if let stableId { self?.delegate?.addAccesoryOnCopiedView(for: stableId, view: view) }
+                if let stableId, let native = view.appKitView { self?.delegate?.addAccesoryOnCopiedView(for: stableId, view: native) }
             })
         } else {
             window.orderOut(nil)
