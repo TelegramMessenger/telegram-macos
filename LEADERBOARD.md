@@ -133,9 +133,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 96 | [@githuber632](https://github.com/githuber632) | 21 | Newcomer | 7 | 0 | – |
 | 97 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
 | 98 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
-| 99 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 20 | Newcomer | 2 | 0 | – |
-| 100 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 19 | Newcomer | 4 | 0 | – |
-| 101 | [@escloseeysss](https://github.com/escloseeysss) | 18 | Newcomer | 4 | 0 | 6 |
+| 99 | [@escloseeysss](https://github.com/escloseeysss) | 21 | Newcomer | 5 | 0 | 6 |
+| 100 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 20 | Newcomer | 2 | 0 | – |
+| 101 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 19 | Newcomer | 4 | 0 | – |
 | 102 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
 | 103 | [@kellodori1](https://github.com/kellodori1) | 16 | Newcomer | 2 | 0 | 3 |
 | 104 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
