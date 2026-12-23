@@ -42,8 +42,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 987 | Legend | 16 | 5 | 544 |
-| 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 9 | [@akamevsworld](https://github.com/akamevsworld) | 730 | Legend | 24 | 0 | 373 |
+| 8 | [@akamevsworld](https://github.com/akamevsworld) | 758 | Legend | 24 | 0 | 401 |
+| 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 601 | Legend | 47 | 1 | 168 |
 | 12 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
@@ -57,8 +57,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@Asofwar](https://github.com/Asofwar) | 321 | Core | 10 | 0 | 115 |
 | 21 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
 | 22 | [@atvrd](https://github.com/atvrd) | 293 | Regular | 24 | 0 | 27 |
-| 23 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
-| 24 | [@set-night](https://github.com/set-night) | 234 | Regular | 14 | 0 | 25 |
+| 23 | [@set-night](https://github.com/set-night) | 259 | Regular | 15 | 0 | 25 |
+| 24 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 25 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 26 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 27 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
@@ -104,9 +104,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 67 | [@savvax](https://github.com/savvax) | 58 | Contributor | 3 | 0 | 42 |
 | 68 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 69 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 70 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 71 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
-| 72 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 44 | Newcomer | 3 | 0 | 13 |
+| 70 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 47 | Newcomer | 4 | 0 | 13 |
+| 71 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
+| 72 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
 | 73 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
 | 74 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
 | 75 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
