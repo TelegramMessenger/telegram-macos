@@ -132,6 +132,9 @@ final class LocationMapControl: LoomHostedControl {
         guard parts.count == 6, let pinY = Double(parts[4]), let style = PlatformMapStyle(rawValue: parts[2]) else { return }
         (map.style, mode, self.pinY) = (style, parts[0], pinY)
         installHandlers(map.host.hostWindow as? Window)
+        (map.host.parentHost as? LoomView)?.onWindowChange = { [weak self] change in
+            if case let .attachment(window) = change { self?.installHandlers(window as? Window) }
+        }
     }
     private func installHandlers(_ window: Window?) {
         if handlerWindow === window { return }

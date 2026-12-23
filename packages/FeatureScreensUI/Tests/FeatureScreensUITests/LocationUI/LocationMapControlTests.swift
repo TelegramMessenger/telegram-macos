@@ -1,4 +1,5 @@
 import AppKit
+import InputDataUI
 import LoomAppKit
 import LoomCompiler
 import LoomCore
@@ -29,7 +30,7 @@ final class LocationMapControlTests: XCTestCase {
     }
 
     private let map = FakeMap(), onMap = CGPoint(x: 40, y: 150), onPin = CGPoint(x: 180, y: 90), onButton = CGPoint(x: 330, y: 170), onRow = CGPoint(x: 180, y: 280)
-    private var previous: PlatformServicing!, window: Window?, view: LoomView?, control: LocationMapControl?, records: [Value] = []
+    private var previous: PlatformServicing!, window: Window?, screen: LoomScreenController?, control: LocationMapControl?, records: [Value] = []
 
     override func setUp() {
         super.setUp()
@@ -39,7 +40,7 @@ final class LocationMapControlTests: XCTestCase {
 
     override func tearDown() {
         window?.close()
-        (window, view, control) = (nil, nil, nil)
+        (window, screen, control) = (nil, nil, nil)
         Platform.install(previous)
         super.tearDown()
     }
@@ -56,21 +57,21 @@ final class LocationMapControlTests: XCTestCase {
             Rect().frame(height: 100).fillWidth().background("#eeeeee").onTap { emit("send") }.id("row")
         }.frame(width: 360, height: 300)
         """)
-        let view = LoomView(document: try Document(data: document.encoded()), frame: NSRect(origin: .zero, size: size), trust: .app)
-        view.media = { [unowned self] _, _ in
+        let made = LoomScreens.make(.binary(document.encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, account: nil, media: { [unowned self] _, _ in
             control = LocationMapControl(map) { [unowned self] in records.append($0) }
             return control
-        }
+        })
+        let screen = try XCTUnwrap(made as? LoomScreenController)
+        screen.barHeight = 0
+        screen.loadViewIfNeeded(NSRect(origin: .zero, size: size))
+        XCTAssertNotNil(control)
+        XCTAssertNil(map.surface.window)
         let window = Window(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.contentView = view
-        (self.view, self.window) = (view, window)
-        view.updateNow()
-        CATransaction.flush()
+        window.contentView = screen.view
+        (self.screen, self.window) = (screen, window)
         XCTAssertTrue(map.surface.window === window)
         XCTAssertEqual(map.surface.frame.size, NSSize(width: 360, height: 200))
-        map.surface.frame.size.height = 199
-        map.surface.frame.size.height = 200
         settle()
     }
 
