@@ -170,6 +170,7 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         renderer.endRequestingFrames()
         renderer.flushBuffers(at: 30) {}
         settle(renderer)
+        XCTAssertEqual(try output().resets, 1)
         XCTAssertEqual(renderer.clock.seconds, 30, accuracy: 0.0001)
         XCTAssertEqual(try render(64), [Int16](repeating: 0, count: 64))
         XCTAssertEqual(renderer.clock.seconds, 30 + 64.0 / 44100, accuracy: 0.0001)
@@ -231,6 +232,18 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         time.advance(1)
         XCTAssertEqual(renderer.clock.seconds, 1 + 1024.0 / 44100, accuracy: 0.0001)
         XCTAssertEqual(updates, 1)
+    }
+
+    func testRenderReportsHowManyBytesAreSamples() throws {
+        let renderer = makeRenderer()
+        play(renderer)
+        feed(renderer, Frames(chunks(from: 0, count: 882), endsStream: false))
+        _ = try render(441)
+        XCTAssertEqual(try output().filled, 441 * PCMAudioChunk.bytesPerFrame)
+        _ = try render(1024)
+        XCTAssertEqual(try output().filled, 441 * PCMAudioChunk.bytesPerFrame)
+        _ = try render(64)
+        XCTAssertEqual(try output().filled, 0)
     }
 
     func testUnderrunHoldsTheClockAtTheBufferedEndUntilSamplesArrive() throws {

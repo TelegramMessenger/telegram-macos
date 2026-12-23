@@ -181,7 +181,7 @@ private func macAudioRender(refCon: UnsafeMutableRawPointer, ioActionFlags _: Un
         var offset = 0
         while offset < size {
             let count = min(size - offset, state.bytes.count)
-            state.source.render(into: &state.bytes, count: count)
+            _ = state.source.render(into: &state.bytes, count: count)
             state.bytes.withUnsafeBytes { bytes in
                 if let base = bytes.baseAddress {
                     data.advanced(by: offset).copyMemory(from: base, byteCount: count)

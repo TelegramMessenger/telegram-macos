@@ -45,7 +45,7 @@ final class AudioPlayerRendererBufferContext: PlatformPCMSource {
         return body(&value)
     }
 
-    func render(into bytes: inout [UInt8], count: Int) {
+    func render(into bytes: inout [UInt8], count: Int) -> Int {
         var filled = 0
         var notifyLowWater: (() -> Void)?
         var updatedRate: (() -> Void)?
@@ -100,6 +100,7 @@ final class AudioPlayerRendererBufferContext: PlatformPCMSource {
 
         notifyLowWater?()
         updatedRate?()
+        return filled
     }
 
     var unreadSamples: (bytes: Data?, end: Int64, overflow: Data) {

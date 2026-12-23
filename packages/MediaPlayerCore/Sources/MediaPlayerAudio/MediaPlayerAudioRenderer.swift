@@ -180,24 +180,31 @@ private final class AudioPlayerRendererContext {
         assert(audioPlayerRendererQueue.isCurrent)
         restartAudioFeatures = true
         
-        self.bufferContext.with { context in
-            context.reachedAudioEnd = false
-            context.buffer.clear()
-            context.bufferMaxChannelSampleIndex = 0
-            context.notifiedLowWater = false
-            context.overflowData = Data()
-            context.overflowDataMaxChannelSampleIndex = 0
-            if self.isOutputStarted, case .paused = context.state, context.clock.rate != 0 {
-                context.clock.setRate(0)
-            }
-            context.clock.setTime(timestamp)
+        func reposition() {
+            self.bufferContext.with { context in
+                context.reachedAudioEnd = false
+                context.buffer.clear()
+                context.bufferMaxChannelSampleIndex = 0
+                context.notifiedLowWater = false
+                context.overflowData = Data()
+                context.overflowDataMaxChannelSampleIndex = 0
+                if self.isOutputStarted, case .paused = context.state, context.clock.rate != 0 {
+                    context.clock.setRate(0)
+                }
+                context.clock.setTime(timestamp)
             
-            switch context.state {
-            case let .playing(rate, _):
-                context.state = .playing(rate: rate, didSetRate: false)
-            case .paused:
-                break
+                switch context.state {
+                case let .playing(rate, _):
+                    context.state = .playing(rate: rate, didSetRate: false)
+                case .paused:
+                    break
+                }
             }
+        }
+        if let output = self.output {
+            output.reset(reposition)
+        } else {
+            reposition()
         }
         
         completion()

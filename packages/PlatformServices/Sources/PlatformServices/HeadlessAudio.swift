@@ -51,6 +51,8 @@ public final class HeadlessPCMOutput: PlatformPCMOutput {
     private var currentSpeed: Double
     private var currentGain: Float
     private var bytes: [UInt8] = []
+    private var lastFilled = 0
+    private var resetCount = 0
 
     init(format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource, canStart: @escaping () -> Bool) {
         self.format = format
@@ -64,6 +66,8 @@ public final class HeadlessPCMOutput: PlatformPCMOutput {
     public var isClosed: Bool { lock.withLock { closed } }
     public var speed: Double { lock.withLock { currentSpeed } }
     public var gain: Float { lock.withLock { currentGain } }
+    public var filled: Int { lock.withLock { lastFilled } }
+    public var resets: Int { lock.withLock { resetCount } }
 
     public func start() -> Bool {
         let starts = canStart()
@@ -92,12 +96,19 @@ public final class HeadlessPCMOutput: PlatformPCMOutput {
         lock.withLock { currentGain = gain }
     }
 
+    public func reset(_ reposition: () -> Void) {
+        lock.withLock {
+            resetCount += 1
+            reposition()
+        }
+    }
+
     public func render(frames: Int) -> [UInt8] {
         lock.withLock {
             guard running, frames > 0 else { return [] }
             let count = frames * format.bytesPerFrame
             if bytes.count < count { bytes = [UInt8](repeating: 0, count: count) }
-            source.render(into: &bytes, count: count)
+            lastFilled = source.render(into: &bytes, count: count)
             return Array(bytes[0 ..< count])
         }
     }

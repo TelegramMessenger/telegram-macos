@@ -13,7 +13,7 @@ public struct PlatformPCMFormat: Equatable {
 }
 
 public protocol PlatformPCMSource: AnyObject {
-    func render(into bytes: inout [UInt8], count: Int)
+    func render(into bytes: inout [UInt8], count: Int) -> Int
 }
 
 public protocol PlatformMediaClock: AnyObject {
@@ -32,6 +32,13 @@ public protocol PlatformPCMOutput: AnyObject {
     func close()
     func setSpeed(_ speed: Double)
     func setVolume(_ gain: Float)
+    func reset(_ reposition: () -> Void)
+}
+
+public extension PlatformPCMOutput {
+    func reset(_ reposition: () -> Void) {
+        reposition()
+    }
 }
 
 public protocol PlatformAudio: AnyObject {
