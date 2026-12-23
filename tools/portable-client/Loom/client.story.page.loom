@@ -1,0 +1,23 @@
+title "Story"
+meta background = "clear"
+meta acceptsFocus = false
+
+import ui
+
+state box = nil
+state drag = 0
+state settles = false
+
+on key(name, modifiers, repeats) {
+    if name == "escape" { ui.pass() } else { emit("storyKey", name, repeats) }
+}
+
+ZStack(alignment: .topLeading) {
+    Rect().fill(.clear).fillWidth().fillHeight().id("story-outside").onHover { emit("outsideHover", hovering) }.onTap { emit("outside") }
+    if box != nil {
+        ZStack(alignment: .topLeading) {
+            Media("client-story:media").frame(width: box.w, height: box.h).id("story-media")
+            Media("screen:chrome").frame(width: box.w, height: box.h).id("story-chrome")
+        }.frame(width: box.w, height: box.h).margin(leading: box.x, top: box.y).offset(y: drag).animation(duration: settles ? 0.2 : 0, curve: "easeOut").id("story")
+    }
+}.fillWidth().fillHeight()

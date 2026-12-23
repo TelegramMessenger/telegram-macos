@@ -325,10 +325,9 @@ final class ClientMedia {
     func toggle(_ item: ClientItem) {
         guard let message = item.message, let motion = item.motion else { return }
         if let player, player.key == item.key, player.message == message { return player.toggle() }
-        let edge = Double(max(item.size.width, item.size.height)) * Screen.scale, path = account.postbox.mediaBox.completedResourcePath(motion.resource)
-        guard let session = path.map({ Self.session($0, edge: edge) }) ?? stream(motion, item.bytes, edge: edge) else { return }
+        guard let session = session(motion, item.bytes, edge: Double(max(item.size.width, item.size.height)) * Screen.scale) else { return }
         player = nil
-        player = ClientPlayer(session, item: item, message: message, changed: { [weak self] in self?.advanced?() }, ended: { [weak self] in self?.stop() })
+        player = ClientPlayer(session, key: item.key, name: item.name, message: message, duration: item.duration, changed: { [weak self] in self?.advanced?() }, ended: { [weak self] in self?.stop() })
         if item.kind == .voice || item.kind == .round { let _ = engine.messages.markMessageContentAsConsumedInteractively(messageId: message).start() }
         changed?()
     }
@@ -338,6 +337,11 @@ final class ClientMedia {
         player = nil
         changed?()
         loom_host_redraw()
+    }
+
+    func session(_ source: ClientResource, _ size: Int64, edge: Double) -> PlaybackSession? {
+        let path = account.postbox.mediaBox.completedResourcePath(source.resource)
+        return path.map { Self.session($0, edge: edge) } ?? stream(source, size, edge: edge)
     }
 
     private func stream(_ source: ClientResource, _ size: Int64, edge: Double) -> PlaybackSession? {

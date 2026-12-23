@@ -41,7 +41,7 @@ final class ClientFilm {
         (frames, shown, next, isEnded, isAsking) = ([], nil, position, false, false)
     }
 
-    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii, at position: Int64? = nil) -> Bool {
+    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii, at position: Int64? = nil, fills: Bool = false) -> Bool {
         used = ClientPictures.now
         guard let info = session.info, info.hasPicture, !hasFailed else { return false }
         var time = position ?? Int64((used - origin) * 1_000_000)
@@ -59,7 +59,7 @@ final class ClientFilm {
             let later = index + 1 < frames.count ? frames[index + 1].start : isWhole ? length : nil
             if let later { loom_host_wake(Double(max(1000, later - time)) / 1_000_000) }
         }
-        return shown != nil && surface.draw(canvas, rect, radii)
+        return shown != nil && surface.draw(canvas, rect, radii, fills: fills)
     }
 
     private func fill(_ info: PlaybackInfo) {
@@ -138,14 +138,14 @@ final class ClientVideoSurface: PlatformVideoSurface {
         if let frame = PlatformVideoFrame(width: info.width, height: info.height, look: look, planes: pixels) { show(frame) }
     }
 
-    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii) -> Bool {
+    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii, fills: Bool = false) -> Bool {
         let (frame, isCleared) = lock.withLock {
             defer { waiting = nil }
             return (waiting, self.isCleared)
         }
         if let frame { image.show(frame) }
         guard !isCleared, image.bytes > 0 else { return false }
-        image.draw(canvas, rect, radii)
+        fills ? image.fill(canvas, rect, radii) : image.draw(canvas, rect, radii)
         return true
     }
 }

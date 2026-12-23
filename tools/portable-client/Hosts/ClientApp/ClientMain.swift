@@ -44,6 +44,7 @@ final class ClientMain {
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
     private(set) var history: ClientHistory?
+    private(set) var stories: ClientStories?
     private var header = ClientChatHeader()
     private var drafts: [PeerAndThreadId: Draft] = [:]
     private var later: [PeerAndThreadId: Draft] = [:]
@@ -101,6 +102,9 @@ final class ClientMain {
         let chats = try ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) })
         self.chats = chats
         connect(chats)
+        stories = try ClientStories(app, account: account, engine: engine, media: media, labels: labels, avatars: avatars, chat: { [weak self] in self?.open($0) }, profile: { [weak self] in self?.pages.profile($0) },
+                                    save: { [weak self] in self?.saver.saveAs($0) })
+        chats.moved = { [weak self] in self?.stories?.show($0) }
         attachments.changed = { [weak self] in if $0 == self?.shelf { self?.showFiles() } }
         attachments.refused = { [weak self] in self?.refused($0, $1) }
         let data = engine.data
@@ -130,6 +134,7 @@ final class ClientMain {
         draftWatch.dispose()
         draftReplyLookup.dispose()
         history?.type(false)
+        stories?.shutdown()
         media.stop()
         resolving.dispose()
         exporting.dispose()
@@ -542,6 +547,8 @@ final class ClientMain {
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
         case "chatTopics": if let peerId { header.topics == .chat ? open(PeerAndThreadId(peerId: peerId, threadId: nil)) : chats?.enter(.forum(peerId)) }
         case "placeBack": chats?.back()
+        case "storiesEnd": stories?.more()
+        case "storyEscape": stories?.viewer?.escape()
         default: return pages.handle(name)
         }
         return true

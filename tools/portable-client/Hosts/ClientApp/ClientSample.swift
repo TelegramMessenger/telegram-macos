@@ -234,6 +234,7 @@ enum ClientSample {
         ClientSampleChannels.fill(transaction, now: now)
         sort(transaction, now, own: own.peer.id)
         fillInteractive(transaction, own: own.peer, people: people.map(\.peer), now: now)
+        ClientSampleStories.fill(transaction, own: own.peer.id, people: people.map(\.peer), now: now)
     }
 
     static func call(_ id: MessageId, from author: PeerId, incoming: Bool, at time: Int32, _ action: TelegramMediaActionType) -> StoreMessage {
@@ -300,7 +301,7 @@ enum ClientSample {
             files.append((Int64(9000 + index), attachments[index].file))
             if attachments[index].file.hasPrefix("video") { files.append((Int64(9100 + index), "video.jpg")) }
         }
-        files += ClientSampleChannels.files
+        files += ClientSampleChannels.files + ClientSampleStories.files
         for (id, file) in files {
             if let data = sample(file) { account.postbox.mediaBox.storeResourceData(LocalFileMediaResource(fileId: id).id, data: data, synchronous: true) }
         }

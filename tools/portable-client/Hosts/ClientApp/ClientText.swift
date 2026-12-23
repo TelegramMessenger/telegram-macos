@@ -3,7 +3,7 @@ import LoomCore
 import Postbox
 import TelegramCore
 
-struct ClientRun {
+struct ClientRun: Equatable {
     static let object = "\u{fffc}"
 
     static func side(_ size: CGFloat) -> Double { Double((size * 1.25).rounded(.up)) }
@@ -151,8 +151,9 @@ struct ClientParagraph {
 
     func measure(_ screen: Screen, _ width: CGFloat) -> TextBlock { screen.text(runs.map { $0.span(screen) }, width: Double(width)) }
 
-    func spans(_ block: TextBlock) -> Value {
-        let starts = Set((0 ..< block.lines).dropFirst().map(block.start))
+    func spans(_ block: TextBlock) -> Value { spans(breakingAt: Set((0 ..< block.lines).dropFirst().map(block.start))) }
+
+    func spans(breakingAt starts: Set<Int>) -> Value {
         var offset = 0, last: UInt8 = 0, lines: [[UInt8]] = []
         for run in runs {
             var line: [UInt8] = []

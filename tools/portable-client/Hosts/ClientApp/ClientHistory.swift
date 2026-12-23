@@ -419,7 +419,7 @@ final class ClientHistory {
         if rings != self.rings { layout() }
         self.rings = rings
         var live: [ClientItem] = rows.compactMap(\.file)
-        if let player = media.player, let item = message(player.message).flatMap(media.item) {
+        if let player = media.player, let item = player.message.flatMap(message).flatMap(media.item) {
             if item.kind == .video {
                 let clock = "\(player.state) \(labels.length(player.duration - player.position))"
                 if clock != self.clock { layout() }

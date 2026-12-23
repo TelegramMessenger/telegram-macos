@@ -11,7 +11,7 @@ final class ClientPlayer {
 
     let key: String
     let name: String
-    let message: MessageId
+    let message: MessageId?
     let film: ClientFilm
     private(set) var state = State.fetching
     private(set) var duration: Double
@@ -24,17 +24,19 @@ final class ClientPlayer {
     private var isAsking = false
     private var isDrained = true
     private var isAudible = false
+    private var isMuted = false
     private var hasStarted = false
     private var generation = 0
 
-    init(_ session: PlaybackSession, item: ClientItem, message: MessageId, changed: @escaping () -> Void, ended: @escaping () -> Void) {
-        (key, name, self.message, duration, self.changed, self.ended) = (item.key, item.name, message, item.duration, changed, ended)
+    init(_ session: PlaybackSession, key: String, name: String, message: MessageId? = nil, duration: Double, changed: @escaping () -> Void, ended: @escaping () -> Void) {
+        (self.key, self.name, self.message, self.duration, self.changed, self.ended) = (key, name, message, duration, changed, ended)
         film = ClientFilm(session, loops: false)
         session.open { [weak self] info in
             guard let self else { return }
             guard let info else { return self.finish() }
             if info.duration > 0 { self.duration = Double(info.duration) / 1_000_000 }
-            (self.isAudible, self.isDrained) = (info.hasAudio, !info.hasAudio)
+            let isAudible = info.hasAudio && !self.isMuted
+            (self.isAudible, self.isDrained) = (isAudible, !isAudible)
             if self.state == .fetching { self.state = .playing }
             self.timer = ClientTimer(0.05, repeats: true) { [weak self] in self?.tick() }
             self.tick()
@@ -48,7 +50,7 @@ final class ClientPlayer {
         return min(duration, base + (since.map { ClientPictures.now - $0 } ?? 0))
     }
 
-    var progress: Double { duration > 0 ? position / duration : 0 }
+    var progress: Double { progress(at: position) }
 
     func toggle() {
         guard state != .fetching else { return }
@@ -71,6 +73,18 @@ final class ClientPlayer {
         film.rewind(to: next)
         tick()
     }
+
+    func mute(_ muted: Bool) {
+        guard muted != isMuted else { return }
+        isMuted = muted
+        guard state != .fetching, film.session.info?.hasAudio == true else { return }
+        if muted { return goSilent() }
+        let position = position
+        (isAudible, hasStarted) = (true, false)
+        seek(progress(at: position))
+    }
+
+    private func progress(at position: Double) -> Double { duration > 0 ? position / duration : 0 }
 
     private func finish() {
         timer = nil

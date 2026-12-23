@@ -25,6 +25,9 @@ state finding = false
 state settings = false
 state page = nil
 state modal = nil
+state stories = nil
+state storiesOffset = 0
+state story = nil
 state reactions = []
 state keyboard = nil
 state topics = false
@@ -36,7 +39,7 @@ func reactionsHeight() = count(reactions) > 0 ? 50 : 0
 func menuHeight() = min(reduce(menu ?? [], count(menu ?? []) > 0 ? 12 : 0, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16 - reactionsHeight())
 func menuTop() = max(8 + reactionsHeight(), min(menuAt.y, viewport.height - menuHeight() - 8))
 func keyboardHeight() = min(keyboard.height, 197)
-func covered() = menu != nil || dialog != nil || modal != nil
+func covered() = menu != nil || dialog != nil || modal != nil || story != nil
 func chatStatus() = (chat.connection ?? "") == "" ? chat.status : lower(l10n("Chat.ConnectingStatus." + chat.connection))
 func forwards() = quote != nil && quote.forward == true
 func carried() = sharing != "" ? sharing : forwarding
@@ -68,6 +71,8 @@ on escape() {
         emit("menuClosed")
     } else if modal != nil {
         emit("modalClosed")
+    } else if story != nil {
+        emit("storyEscape")
     } else if searching && finding {
         leaveSearch()
         emit("escapeUnused")
@@ -222,6 +227,12 @@ ZStack(alignment: .topLeading) {
                             .onTap { emit("settings") }
                     }
                 }.padding(h: 10).frame(height: 50).fillWidth().id("top")
+                if stories != nil && !searching {
+                    ScrollView(.horizontal, offset: $storiesOffset) {
+                        Media("screen:stories").frame(width: stories.width, height: stories.height + 9)
+                    }.scrollIndicators(false).onChange { if storiesOffset > stories.width - 370 { emit("storiesEnd") } }
+                        .frame(height: stories.height + 9).fillWidth().id("stories")
+                }
                 if folders && !searching { Media("screen:folders").frame(height: 40).fillWidth().id("folders") }
                 }
                 if searching {
@@ -351,6 +362,9 @@ ZStack(alignment: .topLeading) {
         VStack(alignment: .center) {
             Toast(title: "", text: toast).id("toast")
         }.padding(leading: 301, bottom: 72 + (chat != nil && keyboard != nil && keyboard.shown ? keyboardHeight() + 10 : 0)).justify(.end).fillWidth().fillHeight().disabled(true)
+    }
+    if story != nil {
+        Media("screen:story").fillWidth().fillHeight().id("story")
     }
     if modal != nil {
         ZStack {

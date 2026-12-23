@@ -78,7 +78,7 @@ final class ClientApp {
 
     private func scroll(_ name: String) -> Bool {
         guard ["pageup", "pagedown"].contains(name), let window, let history = screens["history"], !screens.values.contains(where: \.editing) else { return false }
-        guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) else { return false }
+        guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "modal", "story"].allSatisfy({ window.value($0) == .null }) else { return false }
         history.key(name, modifiers: 0)
         return true
     }
@@ -149,12 +149,13 @@ final class ClientApp {
         main = nil
         art = nil
         wanted = nil
+        window?.keyScreen = nil
         dialogs.removeAll()
         picked = nil
         levels.removeAll()
         toasting = nil
         window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "", "sharing": "",
-                      "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null,
+                      "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null, "stories": .null, "story": .null,
                       "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": ""])
     }
 

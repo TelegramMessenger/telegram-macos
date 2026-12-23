@@ -261,7 +261,7 @@ class StoryLayoutView {
         
     }
     
-    static var size: NSSize = NSMakeSize(9 * 40, 16 * 40)
+    static var size: NSSize { StoryStagePlacement.mediaSize }
     
     static func makeView(for story: EngineStoryItem, isHighQuality: Bool, peerId: PeerId, peer: Peer?, context: any AccountContextProtocol, frame: NSRect, arguments: StoryArguments?) -> StoryLayoutView {
         let view: StoryLayoutView

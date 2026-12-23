@@ -30,6 +30,7 @@ final class ClientChats {
     private var chosen: ((Value) -> Void)?
     private let forumMenu: ClientForumMenu
     var command: (PeerId, String) -> Void = { _, _ in }
+    var moved: (ClientPlace) -> Void = { _ in }
 
     init(_ app: ClientApp, account: Account, media: ClientMedia, avatars: ClientAvatars, open: @escaping (PeerAndThreadId, _ isForum: Bool) -> Void, menu: @escaping (PeerAndThreadId) -> Void, folderMenu: @escaping (ChatListFilter) -> Void) throws {
         (self.app, self.account, self.avatars) = (app, account, avatars)
@@ -139,6 +140,7 @@ final class ClientChats {
     private func go(_ change: (inout ClientPlaces) -> Void) {
         if filled == places.current, let list = screen.scroller { places.spot.offset = Double(list.scrollOffset.y) }
         change(&places)
+        moved(places.current)
         folders.select(places.folder)
         present()
         load()

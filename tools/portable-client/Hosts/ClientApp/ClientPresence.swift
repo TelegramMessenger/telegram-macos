@@ -60,6 +60,7 @@ final class ClientPresence {
     private var timer: AnyObject?
     private(set) var isUsed: Bool
     var changes: Signal<Bool, NoError> { used.get() }
+    static var isWindowActive: Bool { followed == nil || isActive }
 
     init(isUsed: Bool = false, ask: @escaping Ask = ClientPresence.system(), wait: @escaping Wait = { ClientTimer($0, repeats: false, $1) }) {
         (self.isUsed, self.ask, self.wait) = (isUsed, ask, wait)

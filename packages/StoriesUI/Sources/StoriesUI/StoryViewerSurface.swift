@@ -200,7 +200,6 @@ final class StoryInteraction {
 
     func updateMagnify(_ value: CGFloat) { update { $0.magnified = value != 1.0 } }
     func resetRecording() { update { $0.inputRecording = nil } }
-    func canBeMuted(_ story: EngineStoryItem) -> Bool { story.media._asMedia() is TelegramMediaFile }
     func hasNoSound(_ story: EngineStoryItem) -> Bool { (story.media._asMedia() as? TelegramMediaFile)?.hasNoSound ?? true }
 
     func toggleMuted() {
@@ -357,7 +356,7 @@ enum StoryViewerLoomLibrary {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: initialId?.peerId ?? context.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        let storyContent = StoryContentContextImpl(context: context, isHidden: isHidden, focusedPeerId: initialId?.peerId, singlePeer: singlePeer)
+        let storyContent = StoryContentContextImpl(source: StoryContentSource(context), order: StorySubscriptionOrder(fixedSubscriptionOrder: []), isHidden: isHidden, focusedPeerId: initialId?.peerId, singlePeer: singlePeer)
 
         let signal = origin.preservingPresentation(origin.preservingPresentation(storyContent.state
         |> deliverOn(prepareQueue)
