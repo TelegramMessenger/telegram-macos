@@ -3,6 +3,7 @@ import IOSurface
 import Metal
 import QuartzCore
 import WidgetRenderCore
+import WidgetRenderNative
 import WidgetRenderXPC
 
 final class WidgetFrameRing {
@@ -52,7 +53,7 @@ final class WidgetFrameRing {
         self.queue = shared.queue
     }
 
-    var colorMatrix: [Double]?
+    var colorMatrix: WidgetColorMatrix?
 
     var nextFrameTime: CFTimeInterval {
         return renderer?.nextFrameTime() ?? .infinity
@@ -257,9 +258,7 @@ final class WidgetFrameRing {
                 blit.endEncoding()
             }
             fence.addCompletedHandler { _ in
-                if let matrix {
-                    WidgetColorMatrix.apply(matrix, to: surface)
-                }
+                matrix?.apply(to: surface)
                 DispatchQueue.main.async {
                     completion(rendered)
                 }
@@ -268,11 +267,17 @@ final class WidgetFrameRing {
         } else {
             surface.lock(options: .readOnly, seed: nil)
             surface.unlock(options: .readOnly, seed: nil)
-            if let matrix {
-                WidgetColorMatrix.apply(matrix, to: surface)
-            }
+            matrix?.apply(to: surface)
             completion(rendered)
         }
         return .rendered
+    }
+}
+
+extension WidgetColorMatrix {
+    func apply(to surface: IOSurface) {
+        guard WidgetSurfaceAllocation.acceptable(surface), surface.lock(options: [], seed: nil) == KERN_SUCCESS else { return }
+        defer { surface.unlock(options: [], seed: nil) }
+        _ = WRSurfaceApplyColorMatrix(surface as IOSurfaceRef, coefficients, coefficients.count, Self.divisor)
     }
 }
