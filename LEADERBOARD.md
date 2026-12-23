@@ -40,7 +40,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3264 | Legend | 36 | 18 | 2130 |
 | 4 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
-| 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 2063 | Legend | 27 | 11 | 1261 |
+| 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 2073 | Legend | 28 | 11 | 1261 |
 | 7 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 9 | [@vedma1337](https://github.com/vedma1337) | 1286 | Legend | 34 | 5 | 615 |
@@ -106,8 +106,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 69 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 70 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 71 | [@sashcheka](https://github.com/sashcheka) | 81 | Contributor | 8 | 0 | 3 |
-| 72 | [@Jevga22](https://github.com/Jevga22) | 78 | Contributor | 8 | 0 | 54 |
-| 73 | [@weeik28](https://github.com/weeik28) | 78 | Contributor | 3 | 0 | 25 |
+| 72 | [@weeik28](https://github.com/weeik28) | 81 | Contributor | 3 | 0 | 28 |
+| 73 | [@Jevga22](https://github.com/Jevga22) | 78 | Contributor | 8 | 0 | 54 |
 | 74 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 75 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
 | 76 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
