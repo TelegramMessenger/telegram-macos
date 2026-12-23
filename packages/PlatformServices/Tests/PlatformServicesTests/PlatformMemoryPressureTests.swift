@@ -92,7 +92,7 @@ final class PlatformMemoryPressureTests: XCTestCase {
 
     func testReportsFromSeveralThreadsAreOneShortage() {
         for _ in 0 ..< 200 {
-            queue.sync { levels = [] }
+            queue.sync { self.levels = [] }
             let shortages = PlatformMemoryShortages(queue: queue) { [unowned self] in self.levels.append($0) }
             DispatchQueue.concurrentPerform(iterations: 8) { shortages.report($0 == 5 ? .critical : .warning) }
             let levels = reported()
