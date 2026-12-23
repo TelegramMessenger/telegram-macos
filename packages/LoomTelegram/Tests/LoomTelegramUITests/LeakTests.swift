@@ -2,7 +2,7 @@ import AppKit
 import CoreText
 import XCTest
 @testable import LoomCompiler
-import LoomCore
+@testable import LoomCore
 @testable import LoomUI
 @testable import LoomTools
 import LoomTelegram

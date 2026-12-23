@@ -140,6 +140,13 @@ final class ShareExtensionFlowTests: XCTestCase {
 
     private func makeScreen(_ stub: StubState, itemsSource: ((String, Int64, String, LoomEmit) -> () -> Void)? = nil) throws -> LoomRuntime {
         let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension, LoomTelegramLibraries.ui]).merged(with: .standard)
+        #if os(Linux)
+        libraries.implement("text.ink") { args in
+            guard let letter = args.first?.asString, !letter.isEmpty else { return .null }
+            return .list([0, -8, 7, 8])
+        }
+        libraries.implement("text.lines") { _ in .list([.record(["baseline": 10])]) }
+        #endif
         libraries.implementSource("shareExtension.accounts") { _, _, update in
             update(stub.accounts)
             return {}
