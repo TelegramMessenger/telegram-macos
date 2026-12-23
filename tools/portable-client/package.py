@@ -18,6 +18,7 @@ LIBRARY = {"Windows": "loom_gpui.dll", "Darwin": "libloom_gpui.dylib"}.get(SYSTE
 LINK = {"Darwin": ["--", "-C", f"link-arg=-Wl,-install_name,@rpath/{LIBRARY}"], "Linux": ["--", "-C", f"link-arg=-Wl,-soname,{LIBRARY}"]}.get(SYSTEM, [])
 STRIP = {"Windows": ["llvm-strip", "--strip-debug"], "Darwin": ["strip", "-x"]}.get(SYSTEM, ["strip"])
 PROGRAMS = [name + (".exe" if SYSTEM == "Windows" else "") for name in ("ClientApp", "ImageDecodeHelper", "MediaPlaybackHelper")]
+LAUNCHED = "Telegram" if SYSTEM == "Linux" else PROGRAMS[0]
 TOOLS = {
     "swift": "install Swift 6.2 or newer from swift.org and open a new terminal",
     "cargo": "install Rust from rustup.rs and open a new terminal",
@@ -200,7 +201,7 @@ def smoke(package):
             shutil.copytree(package, folder / package.name)
         else:
             shutil.unpack_archive(package, folder)
-        program = next(folder.iterdir()) / ("Telegram" if SYSTEM == "Linux" else PROGRAMS[0])
+        program = next(folder.iterdir()) / LAUNCHED
         environment = dict(os.environ)
         if SYSTEM == "Windows":
             environment["PATH"] = os.pathsep.join(map(str, (system_folder(), system_folder().parent)))
@@ -261,6 +262,7 @@ def main():
         collect_runtime(output, architecture, [*swift_folders, *paths], visual_cpp_folders(architecture), system_folder())
     if SYSTEM == "Linux":
         collect_libraries(output)
+    run(output / LAUNCHED, "--compile", output / "app")
     kind = {"Windows": "zip", "Linux": "gztar"}.get(SYSTEM)
     package = Path(shutil.make_archive(str(output), kind, output.parent, output.name)) if kind else output
     print(package)

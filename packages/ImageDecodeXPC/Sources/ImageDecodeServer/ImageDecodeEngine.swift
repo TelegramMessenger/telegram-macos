@@ -1,5 +1,4 @@
 import Foundation
-import Accelerate
 import ImageIO
 import IOSurface
 import ImageDecodeCore
@@ -594,7 +593,7 @@ public enum ImageDecodeEngine {
         let drawSpace = staged?.source ?? colorSpace
         if bytesPerPixel == 4, surfacesAvailable, let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: rowBytes, .pixelFormat: 0x42475241]), ImageDecodeLimits.validSurface(surface), surface.lock(options: [], seed: nil) == kIOReturnSuccess {
             defer { surface.unlock(options: [], seed: nil) }
-            func draw(_ space: CGColorSpace, convertingWith converter: vImageConverter?) -> Bool {
+            func draw(_ space: CGColorSpace, convertingWith converter: CFTypeRef?) -> Bool {
                 guard let context = SurfaceBytes.context(surface, width: width, height: height, bytesPerRow: surface.bytesPerRow, space: space, bitmapInfo: ImageDecodeLimits.bitmapInfo) else { return false }
                 context.setBlendMode(.copy)
                 context.interpolationQuality = .high
@@ -612,7 +611,7 @@ public enum ImageDecodeEngine {
             return (surface, nil, width, height, surface.bytesPerRow)
         }
         guard height > 0, rowBytes <= ImageDecodeLimits.maximumOutputBytes / height else { return nil }
-        func render(_ space: CGColorSpace, convertingWith converter: vImageConverter?) -> Data? {
+        func render(_ space: CGColorSpace, convertingWith converter: CFTypeRef?) -> Data? {
             HeapBytes.render(width: width, height: height, bitsPerComponent: namedColorSpace?.bitsPerComponent ?? 8, bytesPerRow: rowBytes, space: space, bitmapInfo: namedColorSpace?.bitmapInfo ?? ImageDecodeLimits.bitmapInfo, limit: ImageDecodeLimits.maximumOutputBytes) { context in
                 context.interpolationQuality = .high
                 context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
@@ -628,9 +627,9 @@ public enum ImageDecodeEngine {
 
 enum ImageDecodeDisplayConversion {
     private static let lock = NSLock()
-    private static var converters: [(source: CGColorSpace, destination: CGColorSpace, converter: vImageConverter)] = []
+    private static var converters: [(source: CGColorSpace, destination: CGColorSpace, converter: CFTypeRef)] = []
 
-    static func converter(source image: CGImage, destination: CGColorSpace) -> (source: CGColorSpace, converter: vImageConverter)? {
+    static func converter(source image: CGImage, destination: CGColorSpace) -> (source: CGColorSpace, converter: CFTypeRef)? {
         switch image.alphaInfo {
         case .none, .noneSkipFirst, .noneSkipLast:
             break
@@ -656,7 +655,7 @@ enum ImageDecodeDisplayConversion {
         return space.model == .rgb && space.numberOfComponents == 3 && !CGColorSpaceUsesExtendedRange(space)
     }
 
-    static func convert(_ converter: vImageConverter, context: CGContext) -> Bool {
+    static func convert(_ converter: CFTypeRef, context: CGContext) -> Bool {
         ImageDecodeConvertBitmapContextInPlace(converter, context)
     }
 }

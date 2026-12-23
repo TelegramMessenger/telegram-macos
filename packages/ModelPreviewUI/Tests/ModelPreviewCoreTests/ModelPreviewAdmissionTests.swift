@@ -1,5 +1,4 @@
 import XCTest
-import Darwin
 @testable import ModelPreviewCore
 @testable import ModelPreviewImport
 

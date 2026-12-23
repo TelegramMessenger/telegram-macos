@@ -9,8 +9,21 @@ public enum WidgetRenderLimits {
     public static let windowThreshold: Double = 1536
     public static let maxPayloadBytes = 4 * 1024 * 1024
     public static let maxMessageBytes = 4 << 20
+    public static let maxSelectedText = 1 << 20
+    public static let maxRegions = 256
+    public static let maxSurfaces = 8
     public static let maxPendingPayloads = 64
     public static let maxPendingPayloadBytes = 64 * 1024 * 1024
+
+    public static func boundedText(_ text: String, bytes: Int) -> String {
+        guard bytes > 0 else { return "" }
+        guard text.utf8.count > bytes else { return text }
+        var end = text.utf8.index(text.utf8.startIndex, offsetBy: bytes)
+        while end.samePosition(in: text.unicodeScalars) == nil {
+            text.utf8.formIndex(before: &end)
+        }
+        return String(text[..<end])
+    }
 
     public static func accepts(slot: Int) -> Bool {
         return slot >= 0 && slot < slots

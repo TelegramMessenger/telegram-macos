@@ -1,6 +1,5 @@
 import DocumentRecords
 import Foundation
-import IOSurface
 @testable import PlatformServices
 import XCTest
 @testable import DocumentXPC

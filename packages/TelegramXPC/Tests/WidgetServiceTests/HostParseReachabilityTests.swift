@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 import WidgetSandbox
 import WidgetSandboxProtocol
@@ -76,7 +75,7 @@ final class HostParseReachabilityTests: XCTestCase {
             let made = RemoteWidgetRenderer(theme: theme, width: width)!; renderer = made; return made
         })
         defer { prod.destroy() }
-        drive(prod); prod.view.frame = NSRect(x: 0, y: 0, width: 320, height: 300); window.contentView?.addSubview(prod.view)
+        drive(prod); prod.view.frame = CGRect(x: 0, y: 0, width: 320, height: 300); window.contentView?.addSubview(prod.view)
         pumpWidgetMain(15) { prod.diagnostics.dead != nil || prod.diagnostics.logs.contains { $0.1 == "done" } }
         pumpWidgetMain(1) { false }
         XCTAssertNil(prod.diagnostics.dead, "\(prod.diagnostics.diags)")
@@ -109,8 +108,8 @@ final class HostParseReachabilityTests: XCTestCase {
     func testManyConcurrentWidgetsKeepTheMainThreadResponsiveAndParseNothingInTheHost() throws {
         let count = 24
         var hosts: [WidgetHost] = [], probes: [ParsedProbe] = []
-        var longestGap: TimeInterval = 0, last = CACurrentMediaTime()
-        let timer = Timer(timeInterval: 0.002, repeats: true) { _ in let now = CACurrentMediaTime(); longestGap = max(longestGap, now - last); last = now }
+        var longestGap: TimeInterval = 0, last = ProcessInfo.processInfo.systemUptime
+        let timer = Timer(timeInterval: 0.002, repeats: true) { _ in let now = ProcessInfo.processInfo.systemUptime; longestGap = max(longestGap, now - last); last = now }
         RunLoop.main.add(timer, forMode: .common); defer { timer.invalidate() }
         for _ in 0 ..< count {
             let probe = ParsedProbe(); probes.append(probe)
@@ -118,7 +117,7 @@ final class HostParseReachabilityTests: XCTestCase {
             drive(host); hosts.append(host)
         }
         defer { hosts.forEach { $0.destroy() } }
-        last = CACurrentMediaTime(); longestGap = 0
+        last = ProcessInfo.processInfo.systemUptime; longestGap = 0
         pumpWidgetMain(60) { hosts.allSatisfy { $0.diagnostics.dead != nil || $0.diagnostics.logs.contains { $0.1 == "done" } } }
         XCTAssertEqual(hosts.filter { $0.diagnostics.logs.contains { $0.1 == "done" } }.count, count, "\(hosts.compactMap { $0.diagnostics.dead })")
         XCTAssertLessThan(longestGap, 0.25); XCTAssertEqual(hits.host, [:])

@@ -1063,7 +1063,7 @@ private func buildChatMenuTranslationFacts(
     if case let .complete(toLang) = entry?.additionalData.translate {
         muteTranslate = message.translationAttribute(toLang: toLang) != nil
     }
-    let untranslatedLanguages = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode])
+    let untranslatedLanguages = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode]).map(Translate.canonicalLanguageCode)
     facts["muteTranslate"] = .bool(muteTranslate)
     facts["translateEnabled"] = .bool(translateConfig.canTranslate)
     facts["untranslated"] = .list(untranslatedLanguages.sorted().map(Value.string))
@@ -1071,7 +1071,7 @@ private func buildChatMenuTranslationFacts(
     var translations: [String: Value] = [:]
     func candidate(_ key: String, text: String, entities: [MessageTextEntity], source: ChatHistoryTranslationSource) {
         let language = Translate.detectLanguage(for: text)
-        translations[key] = .record(["lang": language.map(Value.string) ?? .null])
+        translations[key] = .record(["lang": language.map { .string(Translate.canonicalLanguageCode($0)) } ?? .null])
         actions["translate:" + key] = {
             let translationContext = messageTranslationAnalyticsContext(data.message, chatInteraction: data.chatInteraction, inherited: translationOrigin)
             let presentation = translationContext.beginPresentation()

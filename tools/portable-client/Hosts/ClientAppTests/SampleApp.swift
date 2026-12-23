@@ -16,7 +16,7 @@ final class SampleApp {
     private let size = CGSize(width: 1100, height: 1600)
     private var time = 0.0
 
-    init(_ test: XCTestCase, _ options: [String] = []) throws {
+    init(_ test: XCTestCase, _ options: [String] = [], opensSettings: Bool = true) throws {
         _ = clientTestLogs
         root = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-" + UUID().uuidString)
         let documents = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/fixtures").standardized
@@ -24,6 +24,7 @@ final class SampleApp {
         app.start()
         guard case let .ready(account)? = test.first(app.session.state.get(), where: { if case .ready = $0 { true } else { false } }) else { throw Failure("no sample account") }
         self.account = account
+        guard opensSettings else { return }
         try tap("settings-open")
         try settle("settings") { shows("privacy") }
     }

@@ -32,6 +32,10 @@ final class IsolatedProcessTests: XCTestCase {
     #else
     private static let program = IsolatedFixture.name
     private static let directory = build
+    private static let pretender: String = {
+        let ready = "\\000\\000\\000\\040TGIS\\000\\001\\002\\000" + String(repeating: "\\000", count: 7) + "\\001" + String(repeating: "\\000", count: 16)
+        return "#!/bin/sh\nprintf '\(ready)' >&3\nexec sleep 30\n"
+    }()
     #endif
     private var scratch = URL(fileURLWithPath: "")
 
@@ -138,8 +142,7 @@ final class IsolatedProcessTests: XCTestCase {
         let programs = [nil, "not a program"]
         XCTAssertEqual(refusal(), .failure(.unavailable), "unreadable for the container")
         #else
-        let ready = "\\000\\000\\000\\040TGIS\\000\\001\\002\\000" + String(repeating: "\\000", count: 7) + "\\001" + String(repeating: "\\000", count: 16)
-        let programs = ["#!/bin/sh\nprintf '\(ready)' >&3\nexec sleep 30\n", "#!/bin/sh\nexit 1\n", "#!/bin/sh\nexec 3>&-\nexec sleep 30\n", "not a program", nil]
+        let programs = [Self.pretender, "#!/bin/sh\nexit 1\n", "#!/bin/sh\nexec 3>&-\nexec sleep 30\n", "not a program", nil]
         #endif
         for contents in programs {
             try? FileManager.default.removeItem(at: program)
@@ -164,6 +167,16 @@ final class IsolatedProcessTests: XCTestCase {
     }
 
     #if os(Linux)
+    func testAFilterOfTheAppDoesNotCountAsIsolation() throws {
+        XCTAssertEqual(isolated_probe_filter(), 0)
+        let program = scratch.appendingPathComponent(Self.program)
+        try Data(Self.pretender.utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        XCTAssertEqual(refusal(), .failure(.unavailable))
+        let checks = self.checks()
+        XCTAssertEqual(checks.outcome(checks.makeService()), .success(Data([1])))
+    }
+
     func testTheInstalledPlatformParsesInTheSandbox() {
         let previous = Platform.current
         defer { Platform.install(previous) }

@@ -236,16 +236,6 @@ public final class MTDatacenterAuthInfo: NSObject, NSCoding {
     }
 }
 
-public final class MTDatacenterVerificationData: NSObject {
-    public let datacenterId: Int
-    public let isTestingEnvironment: Bool
-
-    public init(datacenterId: Int, isTestingEnvironment: Bool) {
-        self.datacenterId = datacenterId
-        self.isTestingEnvironment = isTestingEnvironment
-    }
-}
-
 public final class MTExportedAuthorizationData: NSObject {
     public let authorizationBytes: Data!
     public let authorizationId: Int64

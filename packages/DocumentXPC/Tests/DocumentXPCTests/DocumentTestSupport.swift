@@ -1,6 +1,5 @@
 import XCTest
 import AppKit
-import IOSurface
 import SQLite3
 @testable import DocumentXPC
 @testable import DocumentServer

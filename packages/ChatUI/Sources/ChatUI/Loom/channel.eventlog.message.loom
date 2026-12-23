@@ -17,7 +17,9 @@ func banOrder() = [
 
 func adminOrder() = [
     [1, "ChangeInfo"], [2, "PostMessages"], [131072, "ManageDirect"], [4, "EditMessages"], [8, "DeleteMessages"], [16, "BanUsers"],
-    [32, "AddUsers"], [128, "PinMessages"], [8192, "Topics"], [2048, "Calls"], [512, "AddNewAdmins"], [1024, "RemainAnonymous"]
+    [32, "AddUsers"], [128, "PinMessages"], [8192, "Topics"], [2048, "Calls"], [512, "AddNewAdmins"], [1024, "RemainAnonymous"],
+    [16384, "Channel.EditAdmin.PostStories"], [32768, "Channel.EditAdmin.EditStories"], [65536, "Channel.EditAdmin.DeleteStories"],
+    [1048576, "Channel.EditAdmin.Permission.ManageWelcomeMessages"]
 ]
 
 func rightName(key, ban) = key == "" ? "" : key == "Topics" || key == "Calls" ? l10n("Channel.AdminLog.CanManage" + key)

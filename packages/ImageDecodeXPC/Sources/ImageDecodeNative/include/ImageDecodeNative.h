@@ -1,11 +1,10 @@
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
-#import <Accelerate/Accelerate.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
-vImageConverterRef _Nullable ImageDecodeCreateDisplayConverter(CGColorSpaceRef source, CGColorSpaceRef destination) CF_RETURNS_RETAINED;
-bool ImageDecodeConvertBitmapContextInPlace(vImageConverterRef converter, CGContextRef context);
+CFTypeRef _Nullable ImageDecodeCreateDisplayConverter(CGColorSpaceRef source, CGColorSpaceRef destination) CF_RETURNS_RETAINED;
+bool ImageDecodeConvertBitmapContextInPlace(CFTypeRef converter, CGContextRef context);
 
 CFDataRef _Nullable ImageDecodePDFDictionaryCopyName(CGPDFDictionaryRef dictionary, const char *key) CF_RETURNS_RETAINED;
 CFDataRef _Nullable ImageDecodePDFArrayCopyName(CGPDFArrayRef array, size_t index) CF_RETURNS_RETAINED;

@@ -2,15 +2,16 @@ import Foundation
 import WidgetEngineContract
 
 package final class WidgetCallbackOutbox {
-    private let condition: NSCondition
+    private let condition: WidgetHelperCondition
     private var records: [Data] = []
     private var bytes = 0
     private var sent = 0
-    private var isClosed = false
+    private var isClosed = false { didSet { if isClosed { question?.signal() } } }
     private var lastQuery = 0
+    private var question: DispatchSemaphore?
     private var answer: String?
 
-    init(_ condition: NSCondition) { self.condition = condition }
+    init(_ condition: WidgetHelperCondition) { self.condition = condition }
 
     package func emit(_ callback: WidgetEngineCallback) {
         let callback = callback.admitted, record = callback.record
@@ -21,22 +22,26 @@ package final class WidgetCallbackOutbox {
     }
 
     package func query(_ json: String) -> String {
-        condition.withLock {
+        let answered = DispatchSemaphore(value: 0)
+        let isAsked = condition.withLock { () -> Bool in
             let record = WidgetEngineCallback.query(id: lastQuery + 1, json).record
-            guard WidgetEngineCallback(record) != nil else { return "{\"error\":\"invalid query\"}" }
+            guard WidgetEngineCallback(record) != nil else { return false }
             lastQuery += 1
-            answer = nil
+            (question, answer) = (answered, nil)
             append(record)
-            while answer == nil, !isClosed { condition.wait() }
-            return answer ?? "{\"error\":\"dead\"}"
+            if isClosed { answered.signal() }
+            return true
         }
+        guard isAsked else { return "{\"error\":\"invalid query\"}" }
+        answered.wait()
+        return condition.withLock { answer } ?? "{\"error\":\"dead\"}"
     }
 
     func answer(_ query: Int, _ json: String) {
         condition.withLock {
             guard query == lastQuery else { return }
             answer = json
-            condition.broadcast()
+            question?.signal()
         }
     }
 

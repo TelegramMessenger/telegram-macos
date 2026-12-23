@@ -196,12 +196,10 @@ public final class MTApiEnvironment: NSObject {
     public var langPack: String?
     public private(set) var langPackCode: String?
     public var disableUpdates = false
-    public var tcpPayloadPrefix: Data?
     public var datacenterAddressOverrides: [AnyHashable: Any]?
     public var accessHostOverride: String?
     public private(set) var socksProxySettings: MTSocksProxySettings?
     public private(set) var networkSettings: MTNetworkSettings?
-    public var passwordInputHandler: (() -> Void)?
 
     public init(deviceModelName: String?) {
         #if os(Windows)
@@ -246,12 +244,10 @@ public final class MTApiEnvironment: NSObject {
         result.langPack = self.langPack
         result.langPackCode = self.langPackCode
         result.disableUpdates = self.disableUpdates
-        result.tcpPayloadPrefix = self.tcpPayloadPrefix
         result.datacenterAddressOverrides = self.datacenterAddressOverrides
         result.accessHostOverride = self.accessHostOverride
         result.socksProxySettings = self.socksProxySettings
         result.networkSettings = self.networkSettings
-        result.passwordInputHandler = self.passwordInputHandler
         change(result)
         return result
     }

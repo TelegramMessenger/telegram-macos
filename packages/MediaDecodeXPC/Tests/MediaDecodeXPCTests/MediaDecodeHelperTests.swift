@@ -1,7 +1,6 @@
 import AVFoundation
 import CoreMedia
 import CoreVideo
-import IOSurface
 import XCTest
 @testable import MediaDecodeServer
 @testable import MediaDecodeXPC

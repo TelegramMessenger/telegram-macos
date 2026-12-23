@@ -82,6 +82,9 @@ fn system_trust() -> Option<Arc<ClientConfig>> {
 }
 
 fn dial(host: &str, port: u16, until: Instant) -> Result<TcpStream, Failure> {
+    if host.trim_end_matches('.').rsplit('.').next().is_some_and(|label| label.eq_ignore_ascii_case("invalid")) {
+        return Err(Failure::Name);
+    }
     let mut addresses: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|_| Failure::Name)?.collect();
     addresses.sort_by_key(SocketAddr::is_ipv6);
     let mut failure = Failure::Name;

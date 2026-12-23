@@ -1,6 +1,6 @@
 import AppKit
-import Carbon
 import LoomAppKit; import Colors
+import Strings
 import XCTest
 @testable import SettingsUI
 
@@ -41,7 +41,7 @@ final class SettingsSearchKeyboardTests: XCTestCase {
         try press(inputs[1], expecting: ["navigation Escape"])
         window.removeAllHandlers(for: self)
         XCTAssertTrue(window.firstResponder === inputs[1])
-        try send(kVK_Escape, characters: "\u{1B}", in: window)
+        try send(Int(KeyboardKey.Escape.rawValue), characters: "\u{1B}", in: window)
         XCTAssertEqual(log, ["navigation Escape", "reactivated"])
 
         window.set(escape: { _ in keyboard.deactivate(); return .rejected }, with: navigation, priority: .supreme)
@@ -79,22 +79,22 @@ final class SettingsSearchKeyboardTests: XCTestCase {
             _ = window?.makeFirstResponder(nil)
             keyboard?.deactivate()
         }
-        try send(kVK_LeftArrow, characters: "\u{F702}", in: window)
+        try send(Int(KeyboardKey.LeftArrow.rawValue), characters: "\u{F702}", in: window)
         XCTAssertEqual(input.selectedRange(), NSRange(location: 2, length: 0))
-        try send(kVK_RightArrow, characters: "\u{F703}", in: window)
+        try send(Int(KeyboardKey.RightArrow.rawValue), characters: "\u{F703}", in: window)
         XCTAssertEqual(input.selectedRange(), NSRange(location: 3, length: 0))
-        try send(kVK_LeftArrow, characters: "\u{F702}", modifiers: .shift, in: window)
+        try send(Int(KeyboardKey.LeftArrow.rawValue), characters: "\u{F702}", modifiers: .shift, in: window)
         XCTAssertEqual(input.selectedRange(), NSRange(location: 2, length: 1))
 
-        try send(kVK_Escape, characters: "\u{1B}", in: window)
+        try send(Int(KeyboardKey.Escape.rawValue), characters: "\u{1B}", in: window)
         XCTAssertEqual(input.string, "")
         XCTAssertFalse(window.firstResponder === input)
         XCTAssertEqual(dismissedQueries, ["privacy"])
         XCTAssertTrue(navigationKeys.isEmpty)
 
-        try send(kVK_Escape, characters: "\u{1B}", in: window)
+        try send(Int(KeyboardKey.Escape.rawValue), characters: "\u{1B}", in: window)
         XCTAssertEqual(dismissedQueries, ["privacy"])
-        XCTAssertEqual(navigationKeys, [UInt16(kVK_Escape)])
+        XCTAssertEqual(navigationKeys, [KeyboardKey.Escape.rawValue])
     }
 
     func testMenuPasteStaysInSearchUntilItsResponderRegistrationEnds() {

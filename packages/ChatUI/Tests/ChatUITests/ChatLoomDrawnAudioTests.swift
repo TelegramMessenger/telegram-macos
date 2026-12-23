@@ -1,10 +1,9 @@
-import AppKit
+import Colors
+import Foundation
 import InlineStickerLayer
-import XCTest
-import LoomCore
-import LoomUI
+import LoomCore; import LoomUI
 import TelegramMedia
-import LoomAppKit; import FoundationUtils; import Colors
+import XCTest
 @testable import ChatDrawnRows
 @testable import ChatUI
 
@@ -15,7 +14,7 @@ final class ChatLoomDrawnAudioTests: XCTestCase {
     }
 
     private func text(_ string: String) -> TelegramTextLayout {
-        TelegramTextLayout(NSAttributedString(string: string, attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black]), width: 200)
+        TelegramTextLayout(.initialize(string: string, color: .black, font: .systemFont(ofSize: 13)), width: 200)
     }
 
     private func drawn(kind: ChatLoomDrawnAudio.Kind = .voice) -> ChatLoomDrawnAudio {
