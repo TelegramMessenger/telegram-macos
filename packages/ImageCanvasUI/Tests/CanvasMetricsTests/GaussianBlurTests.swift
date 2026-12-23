@@ -50,6 +50,27 @@ final class GaussianBlurTests: XCTestCase {
         assertEqual(blur.apply(to: pixels, width: 1, height: 3), expected, "column")
     }
 
+    func testEveryPixelIsTheWeightedSumOfItsClampedNeighbours() throws {
+        for (width, height, sigma) in [(1, 1, 8), (9, 1, 0.5), (1, 9, 0.5), (13, 11, 2), (5, 7, 8)] as [(Int, Int, Double)] {
+            let blur = try XCTUnwrap(GaussianBlur(sigma: sigma))
+            let r = blur.radius
+            let pixels = (0 ..< width * height * 4).map { Float(($0 * 7919) % 251) / 250 }
+            let expected = image(width: width, height: height) { x, y in
+                (0 ..< 4).map { channel in
+                    var sum = 0.0
+                    for dy in -r ... r {
+                        for dx in -r ... r {
+                            let index = (min(height - 1, max(0, y + dy)) * width + min(width - 1, max(0, x + dx))) * 4 + channel
+                            sum += Double(blur.kernel[dx + r]) * Double(blur.kernel[dy + r]) * Double(pixels[index])
+                        }
+                    }
+                    return Float(sum)
+                }
+            }
+            assertEqual(blur.apply(to: pixels, width: width, height: height), expected, "\(width)x\(height), sigma \(sigma)")
+        }
+    }
+
     func testInvalidInputIsRejected() throws {
         for sigma in [0, -1, .nan, .infinity, -.infinity, GaussianBlur.maximumSigma.nextUp] as [Double] {
             XCTAssertNil(GaussianBlur(sigma: sigma), "\(sigma)")
