@@ -112,7 +112,18 @@ public struct WindowsFileDialogRequest: Equatable {
             self.ownerWindowHandle = nil
         }
         self.title = Self.nonEmpty(title)
-        self.okButtonLabel = Self.nonEmpty(prompt)?.replacingOccurrences(of: "&", with: "&&")
+        self.okButtonLabel = Self.nonEmpty(prompt).map { value in
+            var escaped = ""
+            escaped.reserveCapacity(value.utf8.count)
+            for scalar in value.unicodeScalars {
+                if scalar == "&" {
+                    escaped.append("&&")
+                } else {
+                    escaped.unicodeScalars.append(scalar)
+                }
+            }
+            return escaped
+        }
         self.initialDirectory = directoryURL.flatMap(WindowsFilePath.windowsPath(from:))
         self.fileName = fileName
         self.defaultExtension = defaultExtension
@@ -121,7 +132,7 @@ public struct WindowsFileDialogRequest: Equatable {
     }
 
     private static func nonEmpty(_ text: String?) -> String? {
-        guard let text, !text.isEmpty, !text.contains("\0") else { return nil }
+        guard let text, !text.isEmpty, !text.utf8.contains(0) else { return nil }
         return text
     }
 
@@ -263,17 +274,25 @@ enum WindowsFilePath {
 }
 
 extension WindowsFilePath {
+    private static let illegalItemScalars = Set("<>:\"|?*".unicodeScalars)
+    private static let reservedDeviceNames: Set<String> = [
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "COM¹", "COM²", "COM³",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³",
+    ]
+
     static func isLocalItem(_ path: String) -> Bool {
         guard !path.hasPrefix("\\") else { return false }
         if path.count == 3 { return true }
-        let components = path.dropFirst(3).split(separator: "\\", omittingEmptySubsequences: false)
+        let components = path.unicodeScalars.dropFirst(3).split(separator: "\\", omittingEmptySubsequences: false)
         for component in components {
             guard !component.isEmpty, component.last != ".", component.last != " ",
-                  !component.contains(where: { "<>:\"|?*".contains($0) }) else { return false }
-            let stem = component.prefix { $0 != "." }.trimmingCharacters(in: .whitespaces).uppercased()
-            if ["CON", "PRN", "AUX", "NUL"].contains(stem) { return false }
-            if stem.count == 4, stem.hasPrefix("COM") || stem.hasPrefix("LPT"),
-               stem.last?.isNumber == true { return false }
+                  !component.contains(where: { Self.illegalItemScalars.contains($0) }) else { return false }
+            var stem = component.prefix { $0 != "." }
+            while stem.last == " " { stem = stem.dropLast() }
+            if Self.reservedDeviceNames.contains(String(String.UnicodeScalarView(stem)).uppercased()) {
+                return false
+            }
         }
         return true
     }

@@ -68,7 +68,7 @@ public final class DesktopFeedback<Cursor: Equatable>: PlatformCursor, PlatformH
         makeNamedSound: @escaping (String) -> PlatformSound?,
         makeFileSound: @escaping (URL, Bool) -> PlatformSound?,
         makeDataSound: @escaping (Data) -> PlatformSound?,
-        validateSoundName: @escaping (String) -> Bool = { !$0.isEmpty && !$0.contains("\0") },
+        validateSoundName: @escaping (String) -> Bool = { !$0.isEmpty && !$0.utf8.contains(0) },
         validateSoundURL: @escaping (URL) -> Bool = { $0.isFileURL },
         maxSoundDataBytes: Int = defaultMaxSoundDataBytes
     ) {

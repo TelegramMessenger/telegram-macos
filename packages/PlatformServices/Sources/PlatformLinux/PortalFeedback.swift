@@ -93,7 +93,7 @@ public extension DesktopFeedback where Cursor == LinuxCursorName {
             makeNamedSound: soundHost.makeSound(named:),
             makeFileSound: soundHost.makeSound(fileURL:byReference:),
             makeDataSound: soundHost.makeSound(data:),
-            validateSoundName: { !$0.isEmpty && !$0.contains("\0") && !$0.contains("/") },
+            validateSoundName: { !$0.isEmpty && !$0.utf8.contains(0) && !$0.utf8.contains(47) },
             validateSoundURL: Self.isLocalSoundFile,
             maxSoundDataBytes: maxSoundDataBytes
         )
@@ -102,6 +102,6 @@ public extension DesktopFeedback where Cursor == LinuxCursorName {
     private static func isLocalSoundFile(_ url: URL) -> Bool {
         url.isFileURL && ["", "localhost"].contains(url.host?.lowercased() ?? "")
             && url.user == nil && url.password == nil && url.port == nil
-            && url.path.hasPrefix("/") && !url.path.contains("\0") && !url.absoluteString.contains("%00")
+            && url.path.unicodeScalars.first == "/" && !url.path.utf8.contains(0) && !url.absoluteString.contains("%00")
     }
 }

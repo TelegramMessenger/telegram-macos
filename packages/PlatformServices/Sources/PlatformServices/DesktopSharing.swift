@@ -165,7 +165,7 @@ public final class DesktopSharing: PlatformSharing {
             guard result.count < maxItems else { break }
             switch item {
             case let .text(text):
-                let cleaned = text.replacingOccurrences(of: "\0", with: "")
+                let cleaned = String(String.UnicodeScalarView(text.unicodeScalars.filter { $0.value != 0 }))
                 guard !cleaned.isEmpty else { continue }
                 result.append(.text(cleaned))
             case let .url(url):
@@ -199,8 +199,8 @@ public final class DesktopSharing: PlatformSharing {
             return false
         }
         #if !os(Windows)
-        guard url.path.hasPrefix("/") else { return false }
+        guard url.path.unicodeScalars.first == "/" else { return false }
         #endif
-        return !url.path.isEmpty && !url.path.contains("\0") && !url.absoluteString.contains("%00")
+        return !url.path.isEmpty && !url.path.utf8.contains(0) && !url.absoluteString.contains("%00")
     }
 }

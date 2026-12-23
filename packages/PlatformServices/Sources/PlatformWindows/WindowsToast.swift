@@ -84,9 +84,9 @@ public struct WindowsToast: Equatable {
         }
         let fallback = "<audio src=\"ms-winsoundevent:Notification.IM\"/>"
         guard !name.isEmpty, let path = packagedSounds[name], path.utf8.count <= budget,
-              !path.contains(where: { $0 == "\\" || $0 == ":" }),
+              !path.unicodeScalars.contains(where: { $0 == "\\" || $0 == ":" }),
               path.rangeOfCharacter(from: .controlCharacters) == nil,
-              path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && !$0.hasSuffix(".") && !$0.hasSuffix(" ") }),
+              path.unicodeScalars.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && $0.last != "." && $0.last != " " }),
               ["aac", "flac", "m4a", "mp3", "wav", "wma"].contains((path as NSString).pathExtension.lowercased()),
               let encoded = path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~/")) else { return fallback }
         let audio = "<audio src=\"ms-appx:///\(encoded)\"/>"

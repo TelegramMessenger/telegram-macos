@@ -24,7 +24,7 @@ enum LinuxFileIcons {
             let name: String
             switch self {
             case let .path(path):
-                guard !path.contains("\0") else { return [] }
+                guard !path.utf8.contains(0) else { return [] }
                 if path.isEmpty { return ["unknown"] }
                 var directory = ObjCBool(false)
                 if FileManager.default.fileExists(atPath: path, isDirectory: &directory), directory.boolValue {
@@ -34,7 +34,7 @@ enum LinuxFileIcons {
             case let .fileExtension(value):
                 let ext = value.hasPrefix(".") ? String(value.dropFirst()) : value
                 if ext.isEmpty { return ["unknown"] }
-                guard ext.utf8.count <= 255, !ext.contains(where: { "/\\\0".contains($0) }) else { return [] }
+                guard ext.utf8.count <= 255, !ext.unicodeScalars.contains(where: { $0 == "/" || $0 == "\\" || $0.value == 0 }) else { return [] }
                 name = "file." + ext
             }
             guard let mime = theme.mimeType(forFileName: name)?.lowercased(), mime.utf8.count <= 255 else { return ["unknown"] }

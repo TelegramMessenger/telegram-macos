@@ -205,7 +205,9 @@ public final class MprisMediaControls: PlatformMediaControls {
         return available.allows(command) ? command : nil
     }
 
-    private static func text(_ value: String) -> String { value.replacingOccurrences(of: "\0", with: "") }
+    private static func text(_ value: String) -> String {
+        String(String.UnicodeScalarView(value.unicodeScalars.filter { $0.value != 0 }))
+    }
 
     private static func microseconds(_ seconds: Double) -> Int64 {
         Int64(exactly: (seconds * 1_000_000).rounded()) ?? .max

@@ -255,7 +255,9 @@ public final class WindowsMediaControls: PlatformMediaControls {
         return available.allows(command) ? command : nil
     }
 
-    private static func text(_ value: String) -> String { value.replacingOccurrences(of: "\0", with: "") }
+    private static func text(_ value: String) -> String {
+        String(String.UnicodeScalarView(value.unicodeScalars.filter { $0.value != 0 }))
+    }
 
     private static func ticks(_ seconds: Double) -> Int64 {
         Int64(exactly: (seconds * WindowsMediaTimeline.ticksPerSecond).rounded()) ?? .max
