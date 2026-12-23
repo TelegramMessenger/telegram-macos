@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
-| 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1894 | Legend | 26 | 11 | 1163 |
+| 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1950 | Legend | 26 | 11 | 1219 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
@@ -99,7 +99,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 62 | [@Zeosp](https://github.com/Zeosp) | 65 | Contributor | 6 | 1 | – |
 | 63 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 64 | [@markovvii](https://github.com/markovvii) | 59 | Contributor | 3 | 0 | 28 |
-| 65 | [@savvax](https://github.com/savvax) | 52 | Contributor | 2 | 0 | 39 |
+| 65 | [@savvax](https://github.com/savvax) | 55 | Contributor | 3 | 0 | 39 |
 | 66 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 67 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 68 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
