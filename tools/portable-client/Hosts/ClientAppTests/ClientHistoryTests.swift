@@ -125,6 +125,19 @@ final class ClientHistoryTests: XCTestCase {
         try sample.settle("message of the other topic") { sample.history?.place.threadId == 4 && (try? isVisible(sample, original)) == true }
     }
 
+    func testAJumpReplacesTheOneThatIsStillLoading() throws {
+        let sample = try SampleApp(self, opensSettings: false), far = id(1, in: readers), near = id(215, in: readers), last = id(220, in: readers)
+        fill(sample, last.id, "The end", reply: far)
+        try open(sample, readers)
+        try sample.settle("newest message") { (try? isVisible(sample, last)) == true }
+        XCTAssertNil(try row(sample, far))
+        sample.history?.reveal(far)
+        sample.history?.reveal(near)
+        try sample.settle("end of the loading") { sample.history?.isLoading == false }
+        sample.draw()
+        XCTAssertTrue(try isVisible(sample, near))
+    }
+
     func testTheEndOfALoadedPartDoesNotRunToTheNewestMessage() throws {
         let sample = try SampleApp(self, opensSettings: false), start = id(16, in: review)
         try open(sample, review)

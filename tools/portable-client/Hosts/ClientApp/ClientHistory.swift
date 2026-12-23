@@ -350,7 +350,8 @@ final class ClientHistory {
 
     func reveal(_ id: MessageId) {
         goal = .message(id)
-        if message(id) != nil {
+        if let known = message(id) {
+            if loading { load(around: .message(known.index)) }
             loom_host_redraw()
         } else {
             load(account.viewTracker.aroundIdMessageHistoryViewForLocation(place.location, count: Self.page, ignoreRelatedChats: false, messageId: id))
