@@ -65,7 +65,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
 | 29 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 296 | Regular | 8 | 1 | 71 |
 | 30 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
-| 31 | [@markovvii](https://github.com/markovvii) | 284 | Regular | 10 | 1 | 112 |
+| 31 | [@markovvii](https://github.com/markovvii) | 293 | Regular | 10 | 1 | 121 |
 | 32 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
 | 33 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 34 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
@@ -166,3 +166,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 129 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
 | 130 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
 | 131 | [@AlDtoll](https://github.com/AlDtoll) | 3 | Newcomer | 1 | 0 | – |
+| 132 | [@maximlafe](https://github.com/maximlafe) | 3 | Newcomer | 1 | 0 | – |
