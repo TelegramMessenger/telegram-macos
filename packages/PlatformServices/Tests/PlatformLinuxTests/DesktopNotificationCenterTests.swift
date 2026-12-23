@@ -13,13 +13,16 @@ final class DesktopNotificationCenterTests: XCTestCase {
         return center
     }()
 
-    func testPostReplaceAndRemove() {
-        post("m1", title: "one")
-        post("m1", title: "two")
+    func testPostReplaceAndRemove() throws {
+        let first = try postPicture("m1", title: "one")
+        let second = try postPicture("m1", title: "two")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.path))
         post("m2")
+        XCTAssertNil(daemon.calls.last?.hints["image-path"])
         XCTAssertEqual(daemon.shown, [1: "two", 2: "m2"])
         XCTAssertEqual(delivered(), ["m1/1", "m2/1"])
         center.removeDelivered(identifiers: ["m1", "missing"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: second.path))
         XCTAssertEqual(daemon.shown, [2: "m2"])
         XCTAssertEqual(delivered(), ["m2/1"])
         XCTAssertEqual(delegate.log, ["delivered m1/1", "delivered m1/1", "delivered m2/1"])
@@ -61,11 +64,12 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(delivered(), ["m1/2", "m1/1"])
     }
 
-    func testRemovalBeforeTheAcknowledgementClosesTheAlert() {
+    func testRemovalBeforeTheAcknowledgementClosesTheAlert() throws {
         daemon.holdsReplies = true
-        post("m1")
+        let file = try postPicture("m1")
         XCTAssertEqual(pending(), ["m1/1"])
         center.removePending(identifiers: ["m1"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         XCTAssertEqual(results, ["m1 cancelled"])
         center.removePending(identifiers: ["m1"])
         daemon.answer(0)
@@ -136,14 +140,15 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(delegate.log, ["delivered m1/1"])
     }
 
-    func testRestartForgetsOldAlertsAndPostsUnansweredOnesForTheNewServer() {
-        post("old")
+    func testRestartForgetsOldAlertsAndPostsUnansweredOnesForTheNewServer() throws {
+        let file = try postPicture("old")
         daemon.holdsReplies = true
         post("new", body: "1 < 2")
         XCTAssertEqual(daemon.calls.last?.body, "1 &lt; 2")
         daemon.holdsReplies = false
         daemon.names = ["body"]
         daemon.restart()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         XCTAssertEqual(daemon.calls.last?.body, "1 < 2")
         XCTAssertEqual(daemon.calls.last?.actions, [])
         XCTAssertEqual(daemon.shown, [1: "new"])
@@ -182,8 +187,19 @@ final class DesktopNotificationCenterTests: XCTestCase {
         center.authorizationStatus { status.append($0) }
         XCTAssertEqual(status, [.unsupported, .authorized])
         XCTAssertTrue(center.isSupported)
-        post("m2")
+        post("m2", image: PlatformImage(width: 0, height: 1, storage: PlatformImage.empty.storage))
+        XCTAssertNil(daemon.calls.last?.hints["image-path"])
         XCTAssertEqual(delivered(), ["m2/1"])
+    }
+
+    func testARejectedReplacementKeepsTheOriginalPicture() throws {
+        let original = try postPicture("m")
+        daemon.holdsReplies = true
+        daemon.rejects = true
+        let refused = try postPicture("m")
+        daemon.answer(0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: refused.path))
     }
 
     func testARejectedPostLeavesNoRecord() {
@@ -243,9 +259,10 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(delegate.log.filter { $0 == "opened m/1" }.count, 1)
     }
 
-    func testAnAlertClosedByTheUserLeavesNoRecord() {
-        post("m1")
+    func testAnAlertClosedByTheUserLeavesNoRecord() throws {
+        let file = try postPicture("m1")
         daemon.emit(.closed(1))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         XCTAssertEqual(delivered(), [])
         XCTAssertEqual(delegate.log, ["delivered m1/1"])
     }
@@ -353,9 +370,22 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(daemon.shown.count, 20)
     }
 
-    private func post(_ identifier: String, account: Int64 = 1, title: String? = nil, body: String = "", category: String? = nil) {
+    private func postPicture(_ identifier: String, title: String? = nil) throws -> URL {
+        let image = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([1, 2, 3, 255]))))
+        post(identifier, title: title, image: image)
+        let hint = try XCTUnwrap(daemon.calls.last?.hints["image-path"], "Missing sender picture")
+        guard case let .string(uri) = hint else { throw DesktopNotificationError.rejected }
+        let file = try XCTUnwrap(URL(string: uri))
+        XCTAssertTrue(file.isFileURL)
+        let folder = try FileManager.default.attributesOfItem(atPath: file.deletingLastPathComponent().path)
+        XCTAssertEqual((folder[.posixPermissions] as? NSNumber)?.intValue, 0o700)
+        XCTAssertTrue(try Data(contentsOf: file).starts(with: [137, 80, 78, 71, 13, 10, 26, 10]))
+        return file
+    }
+
+    private func post(_ identifier: String, account: Int64 = 1, title: String? = nil, body: String = "", category: String? = nil, image: PlatformImage? = nil) {
         let request = PlatformNotificationRequest(identifier: identifier, title: title ?? identifier, body: body, categoryIdentifier: category,
-                                                  userInfo: ["accountId": account])
+                                                  userInfo: ["accountId": account], image: image)
         center.post(request) { [self] error in results.append("\(identifier) \(error.map { "\($0)" } ?? "ok")") }
     }
 
@@ -417,18 +447,11 @@ private final class FakeDaemon: DesktopNotificationBus {
 
     func notify(_ call: DesktopNotificationCall, replaces: UInt32, reply: @escaping (UInt32?) -> Void) {
         calls.append(call)
-        if rejects {
-            guard holdsReplies else { return reply(nil) }
-            answers[heldAnswers] = { reply(nil) }
-            heldAnswers += 1
-            return
-        }
-        var id = replaces
-        if shown[replaces] == nil {
-            lastID += 1
-            id = lastID
-        }
-        shown[id] = call.summary
+        let id: UInt32?
+        if rejects { id = nil }
+        else if shown[replaces] != nil { id = replaces }
+        else { lastID += 1; id = lastID }
+        if let id { shown[id] = call.summary }
         guard holdsReplies else { return reply(id) }
         answers[heldAnswers] = { reply(id) }
         heldAnswers += 1

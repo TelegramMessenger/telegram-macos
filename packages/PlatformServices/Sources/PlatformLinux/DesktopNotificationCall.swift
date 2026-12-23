@@ -32,7 +32,7 @@ public struct DesktopNotificationCall: Equatable {
     public let summary: String
     public let body: String
     public let actions: [String]
-    public let hints: [String: Hint]
+    public internal(set) var hints: [String: Hint]
 
     public init(_ request: PlatformNotificationRequest, reply: PlatformNotificationReplyAction?, capabilities: DesktopNotificationCapabilities) {
         func busText(_ value: String) -> String {
