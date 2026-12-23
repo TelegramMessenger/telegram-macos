@@ -835,20 +835,33 @@ def command_show(args, as_json):
     if target.startswith("module/"):
         return command_module([target[7:]], as_json)
     found = resolve_show(index, target)
-    if found is not None and page > 1:
-        base = index.sections[found][0].split("~")[0]
-        paged = index.section("%s~%d" % (base, page))
-        if paged is None:
-            sys.stderr.write("%s has no page %d\n" % (base, page))
-            return 1
-        found = paged
     if found is None:
         hits, _ = score_sections(index, target.replace("/", " ").replace("-", " "), limit=5)
         sys.stderr.write("Unknown id %r.%s\n" % (target, (" Closest: " + ", ".join(index.sections[d][0] for _, d in hits)) if hits else ""))
         return 1
     section = index.sections[found]
-    base = section[0].split("~")[0]
-    next_page = index.section("%s~%d" % (base, (int(section[0].split("~")[1]) if "~" in section[0] else 1) + 1))
+    base = section[0]
+    current = 1
+    stem, _, suffix = base.rpartition("~")
+    if suffix.isdecimal():
+        first = index.section(stem)
+        if first is not None and index.sections[first][2] == section[2]:
+            base, current = stem, int(suffix)
+
+    def page_index(number):
+        position = index.section("%s~%d" % (base, number))
+        if position is not None and index.sections[position][2] == section[2]:
+            return position
+        return None
+
+    if page > 1:
+        paged = page_index(page)
+        if paged is None:
+            sys.stderr.write("%s has no page %d\n" % (base, page))
+            return 1
+        section = index.sections[paged]
+        current = page
+    next_page = page_index(current + 1)
     if as_json:
         emit_json({"id": section[0], "title": section[1], "path": section[2], "line": section[3], "text": section[6],
                    "next": index.sections[next_page][0] if next_page is not None else None})
