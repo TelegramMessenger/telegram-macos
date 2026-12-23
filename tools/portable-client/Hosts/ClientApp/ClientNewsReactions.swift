@@ -16,17 +16,7 @@ struct ClientNewsReactions {
         return combineLatest(data, engine.stickers.availableReactions()) |> deliverOnMainQueue |> map { [engine, media] data, catalog in
             let (current, access, account, limits) = data
             guard let post = current?._asMessage() else { return State(nil) }
-            let enabled = catalog?.reactions.filter(\.isEnabled) ?? []
-            let options: [Reaction]
-            switch access.knownValue ?? .all {
-            case .all:
-                options = enabled.filter { !$0.isPremium }.map(\.value)
-            case let .limited(list):
-                options = list.filter { value in
-                    if case .custom = value { return true }
-                    return enabled.contains { $0.value == value }
-                }
-            case .empty:
+            guard let options = Self.options(access.knownValue ?? .all, catalog: catalog?.reactions ?? []) else {
                 return State(post, media: media)
             }
             let limit = account?.isPremium == true ? Int(limits.maxReactionsPerMessage) : 1
@@ -36,10 +26,27 @@ struct ClientNewsReactions {
         }
     }
 
+    static func options(_ access: PeerAllowedReactions, catalog: [AvailableReactions.Reaction]) -> [Reaction]? {
+        let enabled = catalog.filter { $0.isEnabled && $0.value != .stars }
+        switch access {
+        case .all:
+            return enabled.filter { !$0.isPremium }.map(\.value)
+        case let .limited(list):
+            let available = Set(enabled.map(\.value))
+            return list.filter { value in
+                if case .custom = value { return true }
+                return available.contains(value)
+            }
+        case .empty:
+            return nil
+        }
+    }
+
     struct State {
         let chips: [Value]
         let allowed: [Value]
         let canReact: Bool
+        private let canTapChips: Bool
         private let change: (String) -> Bool
 
         init(_ message: Message?, media: ClientMedia? = nil, options: [Reaction] = [], limit: Int = 1, send: (([UpdateMessageReaction]) -> Void)? = nil) {
@@ -49,7 +56,9 @@ struct ClientNewsReactions {
             func file(_ id: Int64) -> TelegramMediaFile? {
                 message?.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: id)] as? TelegramMediaFile
             }
+            let permitted = Set(options).union(selected)
             var actions: [String: Reaction] = [:]
+            var allEnabled = true
             func chip(_ value: Reaction, count: String) -> Value? {
                 let id: String
                 var emoji = Value.null, icon = Value.null
@@ -59,21 +68,23 @@ struct ClientNewsReactions {
                     emoji = .string(text)
                 case let .custom(number):
                     id = "c:\(number)"
-                    if let file = file(number), let alt = TelegramMediaFile.Accessor(file).customEmojiAlt { emoji = .string(alt) }
+                    let alt = file(number).flatMap { TelegramMediaFile.Accessor($0).customEmojiAlt }
+                    if let alt { emoji = .string(alt) }
                     if let media {
                         media.custom(number, message)
-                        icon = .string(ClientMedia.emoji + String(number))
+                        icon = .string(ClientMedia.emoji + String(number) + (alt.map { ":" + $0 } ?? ""))
                     } else if emoji == .null { return nil }
                 case .stars:
                     return nil
                 }
                 let chosen = selected.contains(value)
-                if chosen || options.contains(value) { actions[id] = value }
+                if permitted.contains(value) { actions[id] = value } else { allEnabled = false }
                 return ["id": .string(id), "emoji": emoji, "file": icon, "stars": false, "count": .string(count), "chosen": .bool(chosen)]
             }
             chips = reactions.sorted { $0.count > $1.count }.compactMap { chip($0.value, count: String($0.count)) }
             allowed = options.compactMap { chip($0, count: "") }
             canReact = send != nil && !actions.isEmpty
+            canTapChips = canReact && allEnabled
             change = { id in
                 guard let send, let value = actions[id] else { return false }
                 var values = selected
@@ -96,7 +107,7 @@ struct ClientNewsReactions {
 
         func record(y: Double = 0) -> Value {
             guard !chips.isEmpty else { return .null }
-            return ["y": .double(y), "chips": .list(chips), "canReact": .bool(canReact), "motion": false, "pulse": .null]
+            return ["y": .double(y), "chips": .list(chips), "canReact": .bool(canTapChips), "motion": false, "pulse": .null]
         }
 
         @discardableResult

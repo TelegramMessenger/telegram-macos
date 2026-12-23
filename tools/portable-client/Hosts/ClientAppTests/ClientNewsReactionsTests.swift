@@ -54,6 +54,26 @@ final class ClientNewsReactionsTests: XCTestCase {
         XCTAssertEqual(state(post([.init(value: .builtin("👍"), count: 1, chosenOrder: 0)], pending: [])).record(), .null)
     }
 
+    func testChannelOptionsRespectCatalogAndKeepForbiddenCountsReadOnly() throws {
+        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1),
+                                     previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
+        func item(_ emoji: String, enabled: Bool = true, premium: Bool = false) -> AvailableReactions.Reaction {
+            .init(isEnabled: enabled, isPremium: premium, value: .builtin(emoji), title: emoji, staticIcon: file, appearAnimation: file, selectAnimation: file,
+                  activateAnimation: file, effectAnimation: file, aroundAnimation: nil, centerAnimation: nil)
+        }
+        let catalog = [item("👍"), item("🔥", premium: true), item("👏", enabled: false)]
+        XCTAssertNil(ClientNewsReactions.options(.empty, catalog: catalog))
+        XCTAssertEqual(ClientNewsReactions.options(.all, catalog: catalog), [.builtin("👍")])
+        let access = PeerAllowedReactions.limited([.custom(88), .builtin("🔥"), .builtin("👏"), .stars])
+        let options = try XCTUnwrap(ClientNewsReactions.options(access, catalog: catalog))
+        XCTAssertEqual(options, [.custom(88), .builtin("🔥")])
+        let state = State(post([.init(value: .builtin("👍"), count: 5, chosenOrder: nil)]), options: options) { _ in XCTFail() }
+        XCTAssertTrue(state.canReact)
+        XCTAssertEqual(state.record().fields?["canReact"], false)
+        XCTAssertEqual(state.chips.first?.fields?["count"], "5")
+        XCTAssertFalse(state.toggle("b:👍"))
+    }
+
     func testLimitEvictsOldestSelectionWithoutSendingStars() {
         let message = post([.init(value: .custom(88), count: 3, chosenOrder: 2), .init(value: .builtin("👍"), count: 1, chosenOrder: 1),
                             .init(value: .stars, count: 8, chosenOrder: 0)])

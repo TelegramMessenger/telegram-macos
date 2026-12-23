@@ -308,9 +308,7 @@ final class ClientMain {
                 if let news {
                     news.resume()
                 } else {
-                    news = try ClientNews(app, account: account, engine: engine, labels: labels, avatars: avatars, media: media, access: newsAccess.get()) { [weak self] id in
-                        self?.open(PeerAndThreadId(peerId: id.peerId, threadId: nil), message: id)
-                    }
+                    news = try ClientNews(app, main: self, avatars: avatars, media: media, access: newsAccess.get())
                 }
                 pages.clear()
                 history?.type(false)
@@ -426,7 +424,9 @@ extension ClientMain: ClientHistoryDelegate {
         if self.history === history { close() }
     }
 
-    func history(_ history: ClientHistory, visit link: String) {
+    func history(_ history: ClientHistory, visit link: String) { visit(link) }
+
+    func visit(_ link: String) {
         if link.hasPrefix(ClientLink.masked) {
             let target = String(link.dropFirst(ClientLink.masked.count))
             guard case .web = ClientRoute(target) else { return app.visit(target) }
@@ -471,9 +471,13 @@ extension ClientMain: ClientHistoryDelegate {
     func history(_ history: ClientHistory, press file: ClientItem) {
         if file.isUploading, let message = file.message.flatMap(history.message) {
             delete(message, .forLocalPeer)
-        } else if let source = media.source(file) {
-            saver.press(source)
+        } else {
+            press(file)
         }
+    }
+
+    func press(_ file: ClientItem) {
+        if let source = media.source(file) { saver.press(source) }
     }
 
     func history(_ history: ClientHistory, menu message: Message, asGroup: Bool) {

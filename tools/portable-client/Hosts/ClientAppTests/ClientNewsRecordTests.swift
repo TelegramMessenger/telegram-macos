@@ -19,7 +19,7 @@ final class ClientNewsRecordTests: XCTestCase {
     }
 
     private func post(_ message: Message, album: [Message] = []) -> ClientNews.Post {
-        ClientNews.Post(key: "article", channel: channel, target: album.first?.id ?? message.id, body: message, messages: album, date: 99)
+        ClientNews.Post(key: "article", channel: channel, target: album.first?.id ?? message.id, body: message, messages: album.isEmpty ? [message] : album, date: 99)
     }
 
     func testReaderUsesPostIdentityAndMeasuredTextWithoutExposingSpoilers() throws {

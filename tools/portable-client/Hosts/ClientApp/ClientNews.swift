@@ -40,6 +40,7 @@ final class ClientNews {
         let loading: Bool
         let failed: Bool
         let more: Bool
+        var newer = false
     }
 
     let screen: Screen
@@ -50,9 +51,10 @@ final class ClientNews {
     private let reactions: ClientNewsReactions
     private let sample: Postbox?
     private let hidden: Signal<Set<PeerId>, NoError>
-    private let open: (MessageId) -> Void
+    private unowned let main: ClientMain
     private let rows = [ClientSource([]), ClientSource([])]
     private let matches = ClientSource(.null)
+    private let pill = ClientSource(["unreadAbove": .null, "phase": "idle", "animated": false])
     private let access = MetaDisposable()
     private let content = MetaDisposable()
     private let opening = MetaDisposable()
@@ -72,32 +74,37 @@ final class ClientNews {
     private var focused: Int?
     private var target: Int?
     private var active: ClientNewsReactions.State?
+    private var observed: MessageId?
+    private var waitingForMenu = false
+    private var offer = false
+    private var toTop = false
+    private var loadingAfter: String?
     private var width: CGFloat = 600
     private var height: CGFloat = 440
     private var tab: Int { added ? 1 : 0 }
 
-    init(_ app: ClientApp, account: Account, engine: TelegramEngine, labels: ClientLabels, avatars: ClientAvatars, media: ClientMedia,
-         access state: Signal<NewsFeedAvailability, NoError>, open: @escaping (MessageId) -> Void) throws {
-        (self.app, self.engine, self.labels, self.open) = (app, engine, labels, open)
+    init(_ app: ClientApp, main: ClientMain, avatars: ClientAvatars, media: ClientMedia, access state: Signal<NewsFeedAvailability, NoError>) throws {
+        (self.app, self.main, engine, labels) = (app, main, main.engine, main.labels)
+        let account = main.account
         reactions = ClientNewsReactions(engine: engine, media: media)
         sample = app.sample ? account.postbox : nil
         hidden = HiddenChatsStorage.settings(postbox: account.postbox, userId: account.peerId, accountManager: app.session.manager)
             |> map { Set($0.peerIds) } |> distinctUntilChanged
         var perform: (String, [Value]) -> Void = { _, _ in }
-        screen = try app.screen("news.reader", background: "background") { [rows, matches] libraries in
+        screen = try app.screen("news.reader", background: "background") { [rows, matches, pill] libraries in
             libraries.implementSource("newsList.rows") { args, _, emit in rows[args.first?.asInt == 1 ? 1 : 0].attach(emit) }
             libraries.implementSource("newsHome.readerMatches") { _, _, emit in matches.attach(emit) }
+            libraries.implementSource("newsList.pill") { _, _, emit in pill.attach(emit) }
             let defaults: [String: Value] = [
                 "app.locale": ["language": .string(ClientLanguage.system.code)],
                 "newsList.avatars": [],
                 "newsList.chrome": ["top": 0, "bottom": 0, "blur": false, "jump": .null, "fades": [], "offset": 0],
-                "newsList.pill": ["unreadAbove": .null, "phase": "idle", "animated": false],
                 "newsList.edge": ["distance": 0, "previous": 0, "extent": 20, "canAnimate": false],
                 "newsList.refresh": ["phase": "idle", "gap": 0, "at": 0]
             ]
             for (name, value) in defaults { libraries.implementSource(name) { _, _, emit in emit(value); return {} } }
             for name in ["newsHome.selectTab", "newsHome.setMode", "newsHome.search", "newsList.open", "newsList.openPeer",
-                         "newsList.openTile", "newsList.menuPick", "newsList.rowAction"] {
+                         "newsList.openTile", "newsList.menuPick", "newsList.rowAction", "newsList.openNewPosts"] {
                 libraries.implementAction(name) { args, _ in perform(name, args) }
             }
         }
@@ -149,13 +156,13 @@ final class ClientNews {
 
     func pause() {
         visible = false
-        stopReading()
+        if available { stopReading() }
     }
 
     func resume() {
         guard !visible else { return }
         visible = true
-        if available { select(added: added) }
+        if available { select(added: added, query: query) }
     }
 
     private func stopReading() {
@@ -165,7 +172,12 @@ final class ClientNews {
         if !added, query.isEmpty, !posts.isEmpty { recommended?.noteShown(at: Date().timeIntervalSince1970) }
         focused = nil
         target = nil
+        observed = nil
         active = nil
+        waitingForMenu = false
+        loadingAfter = nil
+        offer = false
+        newPosts(false)
         page = nil
         posts.removeAll()
         rows[tab].send([])
@@ -189,6 +201,13 @@ final class ClientNews {
         case "newsHome.search":
             let text = args.first?.asString ?? ""
             if text != query { select(added: added, query: text) }
+        case "newsList.openNewPosts":
+            guard args.first?.asInt == tab, query.isEmpty else { return }
+            if added {
+                subscriptions?.jumpToNewest { [weak self] success in self?.jump(success, added: true) }
+            } else {
+                recommended?.refreshReplacing { [weak self] result in self?.jump(result == .replaced, added: false) }
+            }
         case "newsList.rowAction":
             guard page?.failed == true else { return }
             if !query.isEmpty || sample != nil { select(added: added, query: query) }
@@ -202,17 +221,40 @@ final class ClientNews {
             case "newsList.menuPick":
                 guard args.count > 1, let choice = args[1].asString else { return }
                 if choice == "showMenu" {
-                    menu(post, key: key)
+                    observe(post, key: key)
+                    if active != nil || sample != nil { menu(post, key: key) } else { waitingForMenu = true }
                 } else if choice.hasPrefix("react:"), focused == key {
                     active?.toggle(String(choice.dropFirst(6)))
-                } else if choice.hasPrefix("link:") || choice.hasPrefix("file:") {
-                    open(post.target)
+                } else if choice.hasPrefix("link:") {
+                    let link = String(choice.dropFirst(5))
+                    if !link.hasPrefix(ClientLink.command) { main.visit(link) }
+                } else if choice.hasPrefix("file:"), let index = Int(choice.dropFirst(5)) {
+                    let files = record.items(post).filter(\.isCard)
+                    if files.indices.contains(index) { main.press(files[index]) }
                 }
-            case "newsList.openPeer", "newsList.openTile":
+            case "newsList.openPeer":
                 open(post.target)
+            case "newsList.openTile":
+                let gallery = record.items(post).filter { $0.kind == .photo || $0.kind == .video }
+                if args.count == 2, let index = args[1].asInt, gallery.indices.contains(index), let id = gallery[index].message { open(id) }
             default: break
             }
         }
+    }
+
+    private func newPosts(_ show: Bool) {
+        pill.send(["unreadAbove": show ? 0 : .null, "phase": "idle", "animated": true])
+    }
+
+    private func jump(_ success: Bool, added: Bool) {
+        guard success, visible, available, self.added == added, query.isEmpty else { return }
+        offer = false
+        toTop = true
+        newPosts(false)
+    }
+
+    private func open(_ id: MessageId) {
+        main.open(PeerAndThreadId(peerId: id.peerId, threadId: nil), message: id)
     }
 
     private func focus(_ post: Post, key: Int) {
@@ -224,19 +266,24 @@ final class ClientNews {
     }
 
     private func observe(_ post: Post, key: Int) {
-        guard focused != key else { return }
+        guard focused != key || observed != post.target else { return }
         focused = key
+        observed = post.target
         active = nil
+        waitingForMenu = false
         guard sample == nil, let first = post.messages.first else { return }
         observing.set(reactions.observe(first).start(next: { [weak self] value in
-            guard let self, self.focused == key else { return }
+            guard let self, self.focused == key, self.observed == post.target else { return }
             self.active = value
+            if self.waitingForMenu {
+                self.waitingForMenu = false
+                self.menu(post, key: key)
+            }
             self.render()
         }))
     }
 
     private func menu(_ post: Post, key: Int) {
-        observe(post, key: key)
         var items: [Value] = [["id": "open", "title": .string(labels.text("News.PostRowItem.ShowInChat"))]]
         if let active, active.canReact {
             items += active.allowed.compactMap { chip -> Value? in
@@ -245,7 +292,7 @@ final class ClientNews {
             }
         }
         app.choose(items) { [weak self] choice in
-            guard let self, self.visible, self.focused == key, let id = choice.asString else { return }
+            guard let self, self.visible, self.focused == key, self.observed == post.target, let id = choice.asString else { return }
             if id == "open" { self.open(post.target) } else { self.active?.toggle(id) }
         }
     }
@@ -264,9 +311,9 @@ final class ClientNews {
             }
         }
         if !query.isEmpty {
-            return engine.feed.searchForYouPosts(query: query, limit: 50)
+            return Signal<String, NoError>.single(query) |> delay(0.25, queue: .mainQueue())
+                |> mapToSignal { [engine] in engine.feed.searchForYouPosts(query: $0, limit: 50) }
                 |> map { Page(entries: $0 ?? [], loading: false, failed: $0 == nil, more: false) }
-                |> delay(0.25, queue: Queue.mainQueue())
         }
         if added {
             subscriptions?.revalidate()
@@ -274,18 +321,21 @@ final class ClientNews {
             subscriptions = feed
             return feed.state |> map { state in
                 Page(entries: state.entries, loading: state.isLoadingInitial || state.isLoadingNewer || state.isLoadingOlder,
-                     failed: state.hasError, more: state.hasOlder)
+                     failed: state.hasError, more: state.hasOlder, newer: state.hasNewer)
             }
         }
         let feed = recommended ?? engine.feed.forYouFeedContext(requestsHeld: false)
         recommended = feed
         let snapshot = feed.state |> filter { $0.didLoadSnapshot } |> take(1) |> deliverOnMainQueue
-        opening.set(snapshot.start(next: { [weak feed] _ in
-            guard let feed else { return }
-            let state = feed.currentState
-            guard state.items.contains(where: { if case .post = $0 { return true } else { return false } }),
-                  case .replace = NewsForYouOpening.action(lastShown: state.lastShownTime, now: Date().timeIntervalSince1970, returning: false) else { return }
-            feed.refreshReplacing { _ in }
+        opening.set(snapshot.start(next: { [weak self, weak feed] state in
+            guard let self, let feed, state.items.contains(where: { if case .post = $0 { return true } else { return false } }) else { return }
+            switch NewsForYouOpening.action(lastShown: state.lastShownTime, now: Date().timeIntervalSince1970, returning: false) {
+            case .replace: feed.refreshReplacing { _ in }
+            case .offer:
+                self.offer = true
+                self.newPosts(true)
+            case .keep: break
+            }
         }))
         return feed.state |> map { state in
             let entries = state.items.compactMap { item -> EngineFeedEntry? in
@@ -299,6 +349,7 @@ final class ClientNews {
 
     private func select(added: Bool, query: String = "") {
         let switched = added != self.added
+        toTop = query != self.query || switched
         stopReading()
         self.added = added
         self.query = query
@@ -325,11 +376,16 @@ final class ClientNews {
                 self.keys[post.key] = self.nextKey
                 self.nextKey += 1
             }
-            if let key = self.focused, !self.keys.values.contains(key) {
+            if let key = self.focused, let current = posts.first(where: { self.keys[$0.key] == key }) {
+                self.observe(current, key: key)
+            } else {
                 self.focused = nil
+                self.observed = nil
                 self.observing.set(nil)
                 self.active = nil
+                self.waitingForMenu = false
             }
+            self.newPosts(query.isEmpty && (page.newer || self.offer))
             if !query.isEmpty {
                 self.matches.send([.string(query), page.failed ? .null : .int(posts.count)])
             }
@@ -347,8 +403,9 @@ final class ClientNews {
         guard visible, available, let page else { return }
         var values = posts.compactMap { post -> Value? in
             guard let key = keys[post.key] else { return nil }
-            let state = (key == focused ? active : nil) ?? ClientNewsReactions.State(post.messages.first)
-            return record.row(post, key: key, width: width, expanded: expanded, reactions: state.record())
+            let state = key == focused ? active : nil
+            let chips = expanded ? (state ?? ClientNewsReactions.State(post.messages.first, media: reactions.media)).record() : .null
+            return record.row(post, key: key, width: width, expanded: expanded, reactions: chips)
         }
         if query.isEmpty {
             if page.failed {
@@ -367,6 +424,12 @@ final class ClientNews {
         var list: Element?
         screen.root.forEachDescendant { if $0.style.id == "feed\(tab)" { list = $0 } }
         guard let list else { return false }
+        if toTop, !posts.isEmpty {
+            toTop = false
+            list.scrollOffset.y = 0
+            list.sticksToBottom = false
+            return true
+        }
         if let key = target {
             target = nil
             let values = screen.value(added ? "rows1" : "rows").asList ?? []
@@ -378,7 +441,9 @@ final class ClientNews {
                 return true
             }
         }
-        if page.more, !page.loading, !page.failed, list.maxScrollOffset - list.scrollOffset.y < 500 {
+        if page.more, !page.loading, !page.failed, list.maxScrollOffset - list.scrollOffset.y < 500,
+           let last = page.entries.last.map(newsPostIdentity), loadingAfter != last {
+            loadingAfter = last
             if added { subscriptions?.loadOlder() } else { recommended?.loadMore() }
         }
         return false

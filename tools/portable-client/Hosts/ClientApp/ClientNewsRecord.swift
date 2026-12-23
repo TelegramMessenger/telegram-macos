@@ -67,15 +67,19 @@ struct ClientNewsRecord {
          "thumb": "", "progress": -1]
     }
 
-    func row(_ post: ClientNews.Post, key: Int, width: CGFloat, expanded: Bool, reactions: Value = .null) -> Value {
-        let message = post.body, channel = post.channel
-        let name = labels.title(channel), preview = labels.preview(message)
-        let status = channel.isScam ? "scam" : channel.isFake ? "fake" : channel.isVerified ? "verified" : ""
-        let items = (post.messages.isEmpty ? [message] : post.messages).compactMap { part -> ClientItem? in
+    func items(_ post: ClientNews.Post) -> [ClientItem] {
+        post.messages.compactMap { part -> ClientItem? in
             guard !part.media.isEmpty, !part.containsSecretMedia, part.paidContent == nil,
                   !part.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) else { return nil }
             return media.item(part)
         }
+    }
+
+    func row(_ post: ClientNews.Post, key: Int, width: CGFloat, expanded: Bool, reactions: Value = .null) -> Value {
+        let message = post.body, channel = post.channel
+        let name = labels.title(channel), preview = labels.preview(message)
+        let status = channel.isScam ? "scam" : channel.isFake ? "fake" : channel.isVerified ? "verified" : ""
+        let items = items(post)
         let gallery = items.filter { $0.kind == .photo || $0.kind == .video }
         let files = items.filter(\.isCard).prefix(10).enumerated().map { file($0.element, id: $0.offset) }
         let text = spans(message, fallback: gallery.isEmpty && files.isEmpty ? preview : "", expanded: expanded)
@@ -91,7 +95,6 @@ struct ClientNewsRecord {
             let height = screen.type.loomSpanTextSize(text, style: Style(), maxWidth: column, lineLimit: nil)?.size.height ?? 0
             let body: Value = height > 0 ? number(height + 8) : .null
             let sizes: [Value] = gallery.map { ["w": number($0.size.width), "h": number($0.size.height)] }
-            // Match NewsPostReactionsLayout: 9 + 20pt icon + 6 + count + 11.
             let chips = (reactions.fields?["chips"]?.asList ?? []).map { chip -> Value in
                 var fields = chip.fields ?? [:]
                 fields["w"] = number((size(fields["count"]?.asString ?? "", 13).width + 46).rounded(.up))
