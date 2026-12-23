@@ -26,6 +26,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, header: ClientChatHeader)
     func history(_ history: ClientHistory, newest unread: Int?)
     func history(_ history: ClientHistory, open peerId: PeerId)
+    func history(_ history: ClientHistory, show id: MessageId)
     func history(_ history: ClientHistory, menu message: Message, asGroup: Bool)
     func history(_ history: ClientHistory, press file: ClientItem)
     func history(_ history: ClientHistory, toggle item: ClientTodo.Item, in id: MessageId)
@@ -577,7 +578,8 @@ final class ClientHistory {
     }
 
     private func openReply(_ id: MessageId) {
-        id.peerId == peerId ? reveal(id) : delegate?.history(self, open: id.peerId)
+        let topic = place.threadId.map { topic in entries.lazy.compactMap { $0.message.associatedMessages[id]?.threadId }.first ?? topic }
+        id.peerId == peerId && topic == place.threadId ? reveal(id) : delegate?.history(self, show: id)
     }
 
     private func tap(_ point: CGPoint) {

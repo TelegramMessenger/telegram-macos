@@ -543,6 +543,8 @@ extension ClientMain: ClientHistoryDelegate {
 
     func history(_ history: ClientHistory, open peerId: PeerId) { open(peerId) }
 
+    func history(_ history: ClientHistory, show id: MessageId) { reveal(id) }
+
     func history(_ history: ClientHistory, command text: String) { history.send(text, reply: nil) }
 
     func historyRemoved(_ history: ClientHistory) {

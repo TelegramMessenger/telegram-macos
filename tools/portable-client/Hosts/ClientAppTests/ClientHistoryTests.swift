@@ -10,6 +10,7 @@ final class ClientHistoryTests: XCTestCase {
     private let mira = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(2))
     private let tomas = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(3))
 
+    private let review = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7))
     private let readers = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(77))
 
     private func id(_ value: Int32, in peer: PeerId) -> MessageId { MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: value) }
@@ -97,5 +98,30 @@ final class ClientHistoryTests: XCTestCase {
         XCTAssertFalse(try isVisible(sample, pinned))
         history.opened?(try XCTUnwrap(links.last).target)
         try sample.settle("pinned message") { (try? isVisible(sample, pinned)) == true }
+    }
+
+    func testAReplyToAnotherChatGoesToItsMessage() throws {
+        let sample = try SampleApp(self, opensSettings: false), answer = id(4, in: readers), original = id(16, in: review)
+        fill(sample, answer.id, "As agreed there", reply: original)
+        try open(sample, readers)
+        try sample.settle("reply") { (try? isVisible(sample, answer)) == true }
+        let place = try XCTUnwrap(row(sample, answer))
+        sample.app.screens["history"]?.tapped?(CGPoint(x: 70, y: place.minY + 28))
+        try sample.settle("message of the other chat") { (try? isVisible(sample, original)) == true }
+    }
+
+    func testAReplyToAnotherTopicOpensThatTopic() throws {
+        let sample = try SampleApp(self, opensSettings: false), forum = ClientSample.forum.id, original = id(16, in: forum), answer = id(300, in: forum), author = tomas
+        _ = first(sample.account.postbox.transaction { transaction in
+            _ = transaction.addMessages([StoreMessage(id: answer, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: 3, timestamp: Int32(Date().timeIntervalSince1970) - 43 * 60, flags: [.Incoming], tags: [],
+                                                      globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: "As agreed there",
+                                                      attributes: [ReplyMessageAttribute(messageId: original, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)], media: [])], location: .UpperHistoryBlock)
+            for thread in [nil, 3] as [Int64?] { transaction.closeHistoryRange(peerId: forum, threadId: thread, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1) }
+        })
+        sample.app.main?.open(PeerAndThreadId(peerId: forum, threadId: 3))
+        try sample.settle("reply") { (try? isVisible(sample, answer)) == true }
+        let place = try XCTUnwrap(row(sample, answer))
+        sample.app.screens["history"]?.tapped?(CGPoint(x: 70, y: place.minY + 28))
+        try sample.settle("message of the other topic") { sample.history?.place.threadId == 4 && (try? isVisible(sample, original)) == true }
     }
 }
