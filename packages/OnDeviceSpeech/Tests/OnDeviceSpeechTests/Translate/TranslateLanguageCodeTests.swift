@@ -74,5 +74,6 @@ final class TranslateLanguageCodeTests: XCTestCase {
         XCTAssertEqual(Translate.find("pt-br")?.code, ["pt"])
         XCTAssertEqual(Translate.find("nb")?.code, ["no"])
         XCTAssertEqual(Translate.find("zh-TW")?.code, ["zh-TW"])
+        XCTAssertEqual(Translate.find("fil")?.language, "Tagalog (Filipino)")
     }
 }

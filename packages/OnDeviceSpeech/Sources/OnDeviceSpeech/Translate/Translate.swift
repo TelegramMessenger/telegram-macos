@@ -143,7 +143,7 @@ public struct Translate {
         values.append(.init(language: "Sundanese", code: ["su"]))
         values.append(.init(language: "Swahili", code: ["sw"]))
         values.append(.init(language: "Swedish", code: ["sv"]))
-        values.append(.init(language: "Tagalog (Filipino)", code: ["tl"]))
+        values.append(.init(language: "Tagalog (Filipino)", code: ["tl", "fil"]))
         values.append(.init(language: "Tajik", code: ["tg"]))
         values.append(.init(language: "Tamil", code: ["ta"]))
         values.append(.init(language: "Tatar", code: ["tt"]))
