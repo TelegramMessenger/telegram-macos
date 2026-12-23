@@ -1,4 +1,6 @@
 {
+  "MediaPlayerAudio -> PlatformServices": "Plays PCM through the platform audio protocols so the target builds and is tested on Linux",
+  "MediaPlayerCore -> small package": "The audio renderer moved to the portable MediaPlayerAudio target of the same package, which leaves the players just under the limit",
   "LoomWidgets -> PlatformServices": "Routes captured keys and gestures as portable input events instead of NSEvent",
   "BoundedInflateNative -> Zlib": "Imports the Linux zlib shim only inside the non-macOS branch",
   "BoundedInflateTests -> Zlib": "Uses the Linux zlib reference shim only inside the non-macOS branch",
