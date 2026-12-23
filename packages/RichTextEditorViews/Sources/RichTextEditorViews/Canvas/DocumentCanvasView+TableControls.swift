@@ -1,7 +1,10 @@
-import AppKit
+import Foundation
+import PlatformServices
 import LoomCore
 import LoomUI
 import RichTextEditorCore
+
+extension PlatformSystemColor { var ink: LoomColor { Platform.current.application.systemColor(self, appearance: nil).cgColor } }
 
 @available(macOS 12, *)
 enum TableStructuralSelection: Equatable {
@@ -154,7 +157,7 @@ extension DocumentCanvasSession {
             ink.prepare(outline: outline, range: selection.kind.range, isColumn: isColumn,
                         count: isColumn ? active.box.columnCount : active.box.rowCount,
                         knobCenters: tableResizeKnobs().map { CGPoint(x: $0.rect.midX, y: $0.rect.midY) },
-                        radius: TableBlockBox.outerCornerRadius, size: bounds.size, accent: NSColor.systemBlue.cgColor)
+                        radius: TableBlockBox.outerCornerRadius, size: bounds.size, accent: PlatformSystemColor.blue.ink)
         }
         tableSelectionInk = ink
     }
@@ -165,8 +168,8 @@ extension DocumentCanvasSession {
         let handles = tableHandles()
         guard !handles.isEmpty else { return nil }
         tableHandleInk.prepare(handles.map { .init(rect: $0.rect, active: tableSelection?.kind == $0.kind, column: $0.kind.isColumn) },
-                               size: bounds.size, accent: NSColor.systemBlue.cgColor,
-                               dot: NSColor.secondaryLabelColor.cgColor, activeDot: NSColor.textBackgroundColor.cgColor)
+                               size: bounds.size, accent: PlatformSystemColor.blue.ink,
+                               dot: PlatformSystemColor.secondaryLabel.ink, activeDot: PlatformSystemColor.textBackground.ink)
         return tableHandleInk.paint
     }
 
