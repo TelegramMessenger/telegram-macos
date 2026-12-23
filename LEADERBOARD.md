@@ -46,8 +46,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@farmneft](https://github.com/farmneft) | 2368 | Legend | 50 | 20 | 346 |
 | 10 | [@Stognushenko12](https://github.com/Stognushenko12) | 2147 | Legend | 60 | 21 | – |
 | 11 | [@set-night](https://github.com/set-night) | 1698 | Legend | 48 | 9 | 334 |
-| 12 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
-| 13 | [@lincoln-study](https://github.com/lincoln-study) | 1514 | Legend | 29 | 17 | 50 |
+| 12 | [@lincoln-study](https://github.com/lincoln-study) | 1589 | Legend | 30 | 18 | 50 |
+| 13 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
 | 14 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 15 | [@Alkury](https://github.com/Alkury) | 1317 | Legend | 46 | 6 | 108 |
 | 16 | [@yakushevhk](https://github.com/yakushevhk) | 1180 | Legend | 65 | 5 | 243 |
