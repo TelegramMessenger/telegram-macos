@@ -4,12 +4,13 @@ package struct DissolvePacing {
     private var mainFree = false
     private var inFlight = 0
     package private(set) var presented = false
-    package var canSubmit: Bool { inFlight < 2 }
+    package private(set) var finished = false
+    package var canSubmit: Bool { !finished && inFlight < 2 }
 
     package init() {}
 
     package mutating func signal(_ event: Event, now: Double) -> Bool {
-        guard start == nil, now.isFinite else { return false }
+        guard !finished, start == nil, now.isFinite else { return false }
         switch event {
         case .mainFree: mainFree = true
         case .presented: presented = true
@@ -25,6 +26,12 @@ package struct DissolvePacing {
         guard elapsed <= duration else { return nil }
         inFlight += 1
         return Float(elapsed)
+    }
+
+    package mutating func finish() -> Bool {
+        guard !finished else { return false }
+        finished = true
+        return true
     }
 
     package mutating func complete() { inFlight = max(0, inFlight - 1) }

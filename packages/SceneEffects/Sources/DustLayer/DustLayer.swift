@@ -28,24 +28,6 @@ func sceneEffectsResourceBundle() -> Bundle? {
     return nil
 }
 
-func makeBlendedRenderPipeline(device: MTLDevice, library: MTLLibrary, vertex: String, fragment: String, destinationAlpha: MTLBlendFactor) -> MTLRenderPipelineState? {
-    guard let vertexFunction = library.makeFunction(name: vertex), let fragmentFunction = library.makeFunction(name: fragment) else {
-        return nil
-    }
-    let descriptor = MTLRenderPipelineDescriptor()
-    descriptor.vertexFunction = vertexFunction
-    descriptor.fragmentFunction = fragmentFunction
-    descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-    descriptor.colorAttachments[0].isBlendingEnabled = true
-    descriptor.colorAttachments[0].rgbBlendOperation = .add
-    descriptor.colorAttachments[0].alphaBlendOperation = .add
-    descriptor.colorAttachments[0].sourceRGBBlendFactor = .one
-    descriptor.colorAttachments[0].sourceAlphaBlendFactor = .one
-    descriptor.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-    descriptor.colorAttachments[0].destinationAlphaBlendFactor = destinationAlpha
-    return try? device.makeRenderPipelineState(descriptor: descriptor)
-}
-
 private var metalLibraryValue: MTLLibrary?
 func metalLibrary(device: MTLDevice) -> MTLLibrary? {
     if let metalLibraryValue {
@@ -87,7 +69,7 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         let pipelineState: MTLRenderPipelineState
 
         init?(device: MTLDevice) {
-            guard let library = metalLibrary(device: device), let pipelineState = makeBlendedRenderPipeline(device: device, library: library, vertex: "dustEffectVertex", fragment: "dustEffectFragment", destinationAlpha: .one) else {
+            guard let library = metalLibrary(device: device), let pipelineState = LoomSnapshotPipeline.blended(library: library, vertex: "dustEffectVertex", fragment: "dustEffectFragment", destinationAlpha: .one) else {
                 return nil
             }
             self.pipelineState = pipelineState

@@ -55,17 +55,7 @@ open class LoomSnapshotTransition<Program: LoomSnapshotProgram> {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
               let texture = try? MTKTextureLoader(device: device).newTexture(cgImage: image, options: [.SRGB: false, .origin: MTKTextureLoader.Origin.topLeft]) else { return }
         guard let library = try? device.makeLibrary(source: Program.source, options: nil) else { return }
-        let render = MTLRenderPipelineDescriptor()
-        render.vertexFunction = library.makeFunction(name: Program.vertex)
-        render.fragmentFunction = library.makeFunction(name: Program.fragment)
-        let color = render.colorAttachments[0]!
-        color.pixelFormat = .bgra8Unorm
-        color.isBlendingEnabled = true
-        color.sourceRGBBlendFactor = .one
-        color.sourceAlphaBlendFactor = .one
-        color.destinationRGBBlendFactor = .oneMinusSourceAlpha
-        color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-        guard let pipeline = try? device.makeRenderPipelineState(descriptor: render) else { return }
+        guard let pipeline = LoomSnapshotPipeline.blended(library: library, vertex: Program.vertex, fragment: Program.fragment) else { return }
         self.texture = texture
         self.pipeline = pipeline
         self.queue = queue

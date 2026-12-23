@@ -1,7 +1,7 @@
 import Foundation
 import SceneSimulation
 
-struct ThemeDissolveUniforms {
+struct ThemeDissolveUniforms: Equatable {
     var viewWidth: Float
     var viewHeight: Float
     var columns: Float
@@ -70,5 +70,27 @@ public struct ThemeDissolveStyle {
 
     func uniforms(size: CGSize, block: CGFloat, columns: Int, rows: Int, time: Float, seed: Float, mirrored: Bool) -> ThemeDissolveUniforms {
         return ThemeDissolveUniforms(viewWidth: Float(size.width), viewHeight: Float(size.height), columns: Float(columns), rows: Float(rows), block: Float(block), time: time, sweep: sweep, jitter: jitter, ragged: ragged, drag: drag, kick: kick, lifeMin: lifeMin, lifeMax: lifeMax, seed: seed, windX: windX, windY: windY, speckFraction: speckFraction, vanish: vanish, mirror: mirrored ? 1 : 0, radial: radial ? 1 : 0, originX: Float(size.width / 2), originY: Float(size.height / 2))
+    }
+}
+
+struct ThemeDissolvePlan {
+    let duration: Double
+    let instances: Int
+    private let initial: ThemeDissolveUniforms
+    var mirrored: Bool { initial.mirror != 0 }
+
+    init(style: ThemeDissolveStyle, size: CGSize, intoDark: Bool, bubbled: Bool?) {
+        let grid = style.grid(for: size)
+        instances = grid.columns * grid.rows
+        let seed = (grid.columns * 257 + grid.rows * 131) % 60_000
+        duration = style.duration
+        initial = style.uniforms(size: size, block: grid.block, columns: grid.columns, rows: grid.rows,
+                                 time: 0, seed: Float(seed), mirrored: bubbled ?? !intoDark)
+    }
+
+    func frame(at time: Float) -> ThemeDissolveUniforms {
+        var frame = initial
+        frame.time = time
+        return frame
     }
 }

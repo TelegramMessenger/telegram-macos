@@ -1,87 +1,36 @@
 import LoomAppKit
 import SceneSimulation
-import Metal
 import Foundation
 import PlatformServices
 
-final class ThemeDissolveRenderer {
-    static let shared: ThemeDissolveRenderer? = ThemeDissolveRenderer()
-
-    let device: MTLDevice
-    let queue: MTLCommandQueue
-    let pipeline: MTLRenderPipelineState
-
-    private init?() {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(), let library = ThemeDissolveRenderer.library(device), let pipeline = makeBlendedRenderPipeline(device: device, library: library, vertex: "themeDissolveVertex", fragment: "themeDissolveFragment", destinationAlpha: .oneMinusSourceAlpha) else {
-            return nil
-        }
-        self.device = device
-        self.queue = queue
-        self.pipeline = pipeline
-    }
-
-    static func library(_ device: MTLDevice) -> MTLLibrary? {
-        guard let bundle = sceneEffectsResourceBundle(), let library = try? device.makeDefaultLibrary(bundle: bundle), library.functionNames.contains("themeDissolveVertex") else {
-            return nil
-        }
-        return library
-    }
-
-    func texture(_ image: LoomTextureSource) -> MTLTexture? {
-        image.upload(to: device, privateStorage: true)
-    }
-
-    func encode(_ buffer: MTLCommandBuffer, target: MTLTexture, snapshot: MTLTexture, uniforms: ThemeDissolveUniforms) {
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = target
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        pass.colorAttachments[0].storeAction = .store
-        guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else {
-            return
-        }
-        var values = uniforms
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setVertexBytes(&values, length: MemoryLayout<ThemeDissolveUniforms>.stride, index: 0)
-        encoder.setFragmentTexture(snapshot, index: 0)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: Int(values.columns) * Int(values.rows))
-        encoder.endEncoding()
-    }
+enum ThemeDissolveRenderer {
+    static let shared = LoomSnapshotPipeline(bundle: sceneEffectsResourceBundle(), vertex: "themeDissolveVertex", fragment: "themeDissolveFragment")
 }
 
 final class ThemeDissolveRun {
     private static var active: [ObjectIdentifier: ThemeDissolveRun] = [:]
 
-    private enum Source {
-        case snapshot(LoomTextureSource)
-        case metal(ThemeDissolveRenderer, MTLTexture)
-    }
-
     let view: LoomSnapshotSurface
     private let snapshot: LoomTextureSource
-    private var source: Source
-    private let style: ThemeDissolveStyle
-    private let size: CGSize
-    private let grid: (block: CGFloat, columns: Int, rows: Int)
-    private let seed: Float
-    let mirrored: Bool
+    private var draw: LoomSnapshotDraw?
+    private let plan: ThemeDissolvePlan
+    var mirrored: Bool { plan.mirrored }
     private let windowID: ObjectIdentifier
     private let lock = NSLock()
     private var link: LoomDisplayClock?
     private var pacing = DissolvePacing()
-    private var finished = false
+    private var finished: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return pacing.finished
+    }
     private var observers: [NSObjectProtocol] = []
 
     init(window: MacSnapshotWindow, contentView: MacSnapshotHost, image: LoomTextureSource, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) {
         let scale = window.backingScaleFactor, size = contentView.frame.size
         self.windowID = ObjectIdentifier(window)
-        self.mirrored = bubbled ?? !intoDark
         self.snapshot = image
-        self.source = .snapshot(image)
-        self.style = style
-        self.size = size
-        self.grid = style.grid(for: size)
-        self.seed = Float(UInt32.random(in: 0 ..< 60_000))
+        self.plan = ThemeDissolvePlan(style: style, size: size, intoDark: intoDark, bubbled: bubbled)
         self.view = LoomSnapshotSurface(frame: contentView.bounds, image: image, scale: scale, drawableSize: CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded()))
     }
 
@@ -98,7 +47,7 @@ final class ThemeDissolveRun {
     }
 
     fileprivate static func make(in window: MacSnapshotWindow, snapshot: LoomTextureSource, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) -> ThemeDissolveRun? {
-        guard ThemeDissolve.isAvailable, let contentView = window.contentHost as? MacSnapshotHost, !contentView.bounds.isEmpty else { return nil }
+        guard ThemeDissolve.isAvailable, style.duration.isFinite, style.duration > 0, let contentView = window.contentHost as? MacSnapshotHost, !contentView.bounds.isEmpty else { return nil }
         return ThemeDissolveRun(window: window, contentView: contentView, image: snapshot, style: style, intoDark: intoDark, bubbled: bubbled)
     }
 
@@ -114,7 +63,8 @@ final class ThemeDissolveRun {
 
     fileprivate func start(in window: MacSnapshotWindow) -> Bool {
         assert(Thread.isMainThread)
-        guard let contentView = window.contentHost as? MacSnapshotHost, Self.alignedSnapshot(snapshot, for: window) != nil else { return false }
+        guard !Platform.current.accessibility.reduceMotion, let contentView = window.contentHost as? MacSnapshotHost,
+              Self.alignedSnapshot(snapshot, for: window) != nil else { return false }
         _ = Self.cancel(in: window)
         guard startLink(display: Platform.current.screens.screen(for: window.frame)?.displayID) else { return false }
         attach(to: contentView, in: window)
@@ -145,7 +95,7 @@ final class ThemeDissolveRun {
         DispatchQueue.main.async { [weak self] in
             self?.signal(.mainFree)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + style.duration) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + plan.duration) { [weak self] in
             self?.finish()
         }
     }
@@ -164,7 +114,7 @@ final class ThemeDissolveRun {
 
     private func signal(_ event: DissolvePacing.Event) {
         lock.lock()
-        let ready = !finished && pacing.signal(event, now: ProcessInfo.processInfo.systemUptime)
+        let ready = pacing.signal(event, now: ProcessInfo.processInfo.systemUptime)
         lock.unlock()
         if ready {
             if Thread.isMainThread { hideSnapshot() }
@@ -173,36 +123,28 @@ final class ThemeDissolveRun {
     }
 
     private func hideSnapshot() {
-        guard !finished else {
-            return
-        }
+        guard !finished else { return }
         view.hideSnapshot()
     }
 
     private func tick(now: Double) {
         lock.lock()
-        if finished || link == nil || !pacing.canSubmit {
+        if link == nil || !pacing.canSubmit {
             lock.unlock()
             return
         }
-        if case let .snapshot(image) = source {
+        if draw == nil {
             lock.unlock()
-            guard let renderer = ThemeDissolveRenderer.shared, let texture = renderer.texture(image) else {
-                DispatchQueue.main.async { [weak self] in
-                    self?.fallBack()
-                }
+            guard let prepared = ThemeDissolveRenderer.shared?.prepare(snapshot) else {
+                DispatchQueue.main.async { [weak self] in self?.fallBack() }
                 stopLink()
                 return
             }
             lock.lock()
-            guard !finished else {
-                lock.unlock()
-                return
-            }
-            source = .metal(renderer, texture)
+            guard !pacing.finished, link != nil else { lock.unlock(); return }
+            draw = prepared
         }
-        guard case let .metal(renderer, texture) = source,
-              let time = pacing.submit(now: now, duration: style.duration) else {
+        guard let draw, let time = pacing.submit(now: now, duration: plan.duration) else {
             lock.unlock()
             stopLink()
             return
@@ -210,15 +152,14 @@ final class ThemeDissolveRun {
         let announce = !pacing.presented
         lock.unlock()
 
-        let uniforms = style.uniforms(size: size, block: grid.block, columns: grid.columns, rows: grid.rows, time: time, seed: seed, mirrored: mirrored)
         let presented: (() -> Void)? = announce ? { [weak self] in self?.signal(.presented) } : nil
-        view.submit(queue: renderer.queue, encode: { buffer, target in
-            renderer.encode(buffer, target: target, snapshot: texture, uniforms: uniforms)
-        }, presented: presented) { [weak self] in
-            guard let self else { return }
-            self.lock.lock()
-            self.pacing.complete()
-            self.lock.unlock()
+        withUnsafeBytes(of: plan.frame(at: time)) { bytes in
+            draw.submit(to: view, uniforms: bytes, instances: plan.instances, presented: presented) { [weak self] in
+                guard let self else { return }
+                self.lock.lock()
+                self.pacing.complete()
+                self.lock.unlock()
+            }
         }
     }
 
@@ -231,21 +172,16 @@ final class ThemeDissolveRun {
     }
 
     private func fallBack() {
-        guard !finished else {
-            return
-        }
+        guard !finished else { return }
         view.hideRenderer()
         view.fade(0.2) { [weak self] in self?.finish() }
     }
 
     private func finish() {
         lock.lock()
-        guard !finished else {
-            lock.unlock()
-            return
-        }
-        finished = true
+        let first = pacing.finish()
         lock.unlock()
+        guard first else { return }
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -263,7 +199,7 @@ public enum ThemeDissolve {
 
     public static var isAvailable: Bool {
         #if arch(arm64)
-        return !Platform.current.accessibility.reduceMotion && MTLCreateSystemDefaultDevice() != nil
+        return !Platform.current.accessibility.reduceMotion && LoomSnapshotPipeline.available
         #else
         return false
         #endif

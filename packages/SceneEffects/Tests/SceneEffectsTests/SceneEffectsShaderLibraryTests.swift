@@ -10,7 +10,7 @@ final class SceneEffectsShaderLibraryTests: XCTestCase {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
         let names = Set(try XCTUnwrap(metalLibrary(device: device)).functionNames)
         XCTAssertEqual(Self.dustFunctions.union(Self.themeDissolveFunctions).union(Self.diamondFunctions).subtracting(names), [])
-        let theme = try XCTUnwrap(ThemeDissolveRenderer.library(device))
+        let theme = try XCTUnwrap(ThemeDissolveRenderer.shared).library
         XCTAssertEqual(Self.themeDissolveFunctions.subtracting(theme.functionNames), [])
         XCTAssertNotNil(ThemeDissolveRenderer.shared)
         let compiled = names.contains("dustEffectUpdateParticle")

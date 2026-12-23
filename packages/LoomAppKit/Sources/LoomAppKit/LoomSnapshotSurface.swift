@@ -65,13 +65,13 @@ public final class LoomSnapshotSurface {
     public func hideSnapshot() { snapshotLayer.contents = nil }
     public func hideRenderer() { metalLayer.isHidden = true }
 
-    public func submit(queue: MTLCommandQueue, encode: (MTLCommandBuffer, MTLTexture) -> Void,
+    fileprivate func submit(queue: MTLCommandQueue, encode: (MTLCommandBuffer, MTLTexture) -> Bool,
                        presented: (() -> Void)?, completed: @escaping () -> Void) {
         guard let drawable = metalLayer.nextDrawable(), let buffer = queue.makeCommandBuffer() else {
             completed()
             return
         }
-        encode(buffer, drawable.texture)
+        guard encode(buffer, drawable.texture) else { completed(); return }
         if let presented {
             if #available(macOS 10.15.4, *) {
                 drawable.addPresentedHandler { _ in presented() }
@@ -92,4 +92,73 @@ public final class LoomSnapshotSurface {
         Platform.current.compositor.commit()
     }
 
+}
+
+public final class LoomSnapshotPipeline {
+    public static var available: Bool { MTLCreateSystemDefaultDevice() != nil }
+    public let library: MTLLibrary
+    public let queue: MTLCommandQueue
+    public var device: MTLDevice { queue.device }
+    private let state: MTLRenderPipelineState
+
+    public static func blended(library: MTLLibrary, vertex: String, fragment: String,
+                               destinationAlpha: MTLBlendFactor = .oneMinusSourceAlpha) -> MTLRenderPipelineState? {
+        guard let vertices = library.makeFunction(name: vertex), let fragments = library.makeFunction(name: fragment) else { return nil }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = vertices
+        descriptor.fragmentFunction = fragments
+        let color = descriptor.colorAttachments[0]!
+        color.pixelFormat = .bgra8Unorm
+        color.isBlendingEnabled = true
+        color.sourceRGBBlendFactor = .one
+        color.sourceAlphaBlendFactor = .one
+        color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        color.destinationAlphaBlendFactor = destinationAlpha
+        return try? library.device.makeRenderPipelineState(descriptor: descriptor)
+    }
+
+    public init?(bundle: Bundle?, vertex: String, fragment: String) {
+        guard let bundle, let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
+              let library = try? device.makeDefaultLibrary(bundle: bundle),
+              let state = Self.blended(library: library, vertex: vertex, fragment: fragment) else { return nil }
+        self.library = library
+        self.queue = queue
+        self.state = state
+    }
+
+    public func prepare(_ image: LoomTextureSource) -> LoomSnapshotDraw? {
+        guard let texture = image.upload(to: device, privateStorage: true) else { return nil }
+        return LoomSnapshotDraw(queue: queue, state: state, texture: texture)
+    }
+}
+
+public struct LoomSnapshotDraw {
+    fileprivate let queue: MTLCommandQueue
+    fileprivate let state: MTLRenderPipelineState
+    fileprivate let texture: MTLTexture
+
+    public func submit(to surface: LoomSnapshotSurface, uniforms: UnsafeRawBufferPointer, instances: Int,
+                       presented: (() -> Void)?, completed: @escaping () -> Void) {
+        surface.submit(queue: queue, encode: { buffer, target in
+            encode(buffer, target: target, uniforms: uniforms, instances: instances)
+        }, presented: presented, completed: completed)
+    }
+
+    public func encode(_ buffer: MTLCommandBuffer, target: MTLTexture, uniforms: UnsafeRawBufferPointer, instances: Int) -> Bool {
+        guard let bytes = uniforms.baseAddress, uniforms.count <= 4096, uniforms.count > 0,
+              (1...4_194_304).contains(instances) else { return false }
+        let pass = MTLRenderPassDescriptor()
+        let color = pass.colorAttachments[0]!
+        color.texture = target
+        color.loadAction = .clear
+        color.clearColor = MTLClearColorMake(0, 0, 0, 0)
+        color.storeAction = .store
+        guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        encoder.setRenderPipelineState(state)
+        encoder.setVertexBytes(bytes, length: uniforms.count, index: 0)
+        encoder.setFragmentTexture(texture, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: instances)
+        encoder.endEncoding()
+        return true
+    }
 }

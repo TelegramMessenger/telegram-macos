@@ -53,7 +53,7 @@ final class ThemeDissolveTests: XCTestCase {
         let width = 320, height = 200, style = ThemeDissolveStyle()
         let size = CGSize(width: width, height: height), total = width * height
         let grid = style.grid(for: size)
-        let texture = try XCTUnwrap(renderer.texture(dissolveImage(width, height)))
+        let draw = try XCTUnwrap(renderer.prepare(dissolveImage(width, height)))
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .shared
@@ -61,7 +61,9 @@ final class ThemeDissolveTests: XCTestCase {
         func frame(_ time: Float, mirrored: Bool = false) throws -> (opaque: Int, clear: Int, translucent: Int, swept: Int) {
             let buffer = try XCTUnwrap(renderer.queue.makeCommandBuffer())
             let uniforms = style.uniforms(size: size, block: grid.block, columns: grid.columns, rows: grid.rows, time: time, seed: 1337, mirrored: mirrored)
-            renderer.encode(buffer, target: target, snapshot: texture, uniforms: uniforms)
+            XCTAssertTrue(withUnsafeBytes(of: uniforms) {
+                draw.encode(buffer, target: target, uniforms: $0, instances: grid.columns * grid.rows)
+            })
             buffer.commit()
             buffer.waitUntilCompleted()
             XCTAssertEqual(buffer.status, .completed)

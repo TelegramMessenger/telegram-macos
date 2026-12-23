@@ -1,5 +1,6 @@
 import XCTest
 import SceneSimulation
+@testable import SceneEffects
 
 final class DissolvePacingTests: XCTestCase {
     func testReadinessOrderAndDelay() {
@@ -26,5 +27,43 @@ final class DissolvePacingTests: XCTestCase {
         clock.complete()
         XCTAssertTrue(clock.canSubmit)
         XCTAssertNotNil(clock.submit(now: 2, duration: 1))
+    }
+
+    func testFinishRejectsLateCallbacks() {
+        var clock = DissolvePacing()
+        XCTAssertNotNil(clock.submit(now: 0, duration: 1))
+        XCTAssertFalse(clock.signal(.mainFree, now: 0))
+        XCTAssertTrue(clock.finish())
+        clock.complete()
+        XCTAssertFalse(clock.signal(.presented, now: 0.1))
+        XCTAssertFalse(clock.canSubmit)
+        XCTAssertNil(clock.submit(now: 0.2, duration: 1))
+        XCTAssertFalse(clock.finish())
+    }
+
+    func testPlanReplaysTheSameUniformsInBothPalettes() {
+        let size = CGSize(width: 320, height: 200)
+        for dark in [false, true] {
+            for bubble: Bool? in [true, false, nil] {
+                let plan = ThemeDissolvePlan(style: .init(), size: size, intoDark: dark, bubbled: bubble)
+                let replay = ThemeDissolvePlan(style: .init(), size: size, intoDark: dark, bubbled: bubble)
+                XCTAssertEqual(plan.mirrored, bubble ?? !dark)
+                XCTAssertEqual(plan.instances, 160 * 100)
+                XCTAssertEqual(plan.frame(at: 0.25), replay.frame(at: 0.25))
+                XCTAssertEqual(plan.frame(at: 0).seed, plan.frame(at: 0.25).seed)
+            }
+        }
+    }
+
+    func testRadialUniformLayoutAndBudget() {
+        var style = ThemeDissolveStyle.radialFromCenter
+        style.maxBlocks = 9
+        let plan = ThemeDissolvePlan(style: style, size: CGSize(width: 300, height: 300), intoDark: true, bubbled: nil)
+        XCTAssertEqual(plan.instances, 9)
+        let frame = plan.frame(at: 0.125)
+        let values = withUnsafeBytes(of: frame) { Array($0.bindMemory(to: Float.self)) }
+        XCTAssertEqual(values.count, 22)
+        XCTAssertEqual(Array(values.prefix(6)), [300, 300, 3, 3, 100, 0.125])
+        XCTAssertEqual(Array(values.suffix(4)), [0, 1, 150, 150])
     }
 }
