@@ -28,7 +28,7 @@ final class LocationMapControlTests: XCTestCase {
         }
     }
 
-    private let map = FakeMap(), onMap = CGPoint(x: 40, y: 150), onPin = CGPoint(x: 180, y: 90), onRow = CGPoint(x: 180, y: 280)
+    private let map = FakeMap(), onMap = CGPoint(x: 40, y: 150), onPin = CGPoint(x: 180, y: 90), onButton = CGPoint(x: 330, y: 170), onRow = CGPoint(x: 180, y: 280)
     private var previous: PlatformServicing!, window: Window?, view: LoomView?, control: LocationMapControl?, records: [Value] = []
 
     override func setUp() {
@@ -101,6 +101,18 @@ final class LocationMapControlTests: XCTestCase {
         try open()
         XCTAssertEqual(try press(onMap, dragTo: CGPoint(x: 90, y: 120)), ["drag"])
         XCTAssertEqual(try press(onMap, dragTo: CGPoint(x: 90, y: 280)), ["drag"])
+    }
+
+    func testADragCountsOnlyWhenThePressStartsOnTheMap() throws {
+        try open()
+        XCTAssertEqual(try press(onRow, dragTo: CGPoint(x: 183, y: 281)), [])
+        XCTAssertEqual(try press(onRow, dragTo: onMap), [])
+        XCTAssertEqual(try press(onButton, dragTo: onMap), [])
+        XCTAssertEqual(try press(onPin, dragTo: CGPoint(x: 120, y: 60)), ["drag"])
+        XCTAssertEqual(try press(onMap, dragTo: onRow), ["drag"])
+        try send(.leftMouseDown, at: onMap)
+        try send(.leftMouseUp, at: onMap)
+        XCTAssertEqual(try press(onRow, dragTo: onMap), [])
     }
 
     func testAPressOnAnExpandedMapCollapsesTheList() throws {

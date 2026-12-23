@@ -110,7 +110,7 @@ final class LocationMapControl: LoomHostedControl {
     static let prefix = "locationPicker:"
     private let map: PlatformMapView, changed: (Value) -> Void, requestDisposable = MetaDisposable()
     private weak var handlerWindow: Window?
-    private var mode: String?, pinY: CGFloat = 0, dragReported = false, pendingFocus: Focus?, layout: PlatformObservation?
+    private var mode: String?, pinY: CGFloat = 0, dragStartsOnMap = false, pendingFocus: Focus?, layout: PlatformObservation?
 
     init?(_ map: PlatformMapView, focus: Focus? = nil, changed: @escaping (Value) -> Void) {
         guard let host = map.host as? LoomHost else { return nil }
@@ -138,12 +138,12 @@ final class LocationMapControl: LoomHostedControl {
         handlerWindow?.removeAllHandlers(for: self); handlerWindow = window
         guard let window else { return }
         window.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
-            guard let self, !self.dragReported else { return .rejected }
-            self.dragReported = true; self.report("drag"); return .rejected
+            guard let self, self.dragStartsOnMap else { return .rejected }
+            self.dragStartsOnMap = false; self.report("drag"); return .rejected
         }, with: self, for: .mouseDragged, priority: .modal)
         let collapse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
             guard let self else { return .rejected }
-            if event.kind == .mouseDown { self.dragReported = false }
+            if event.kind == .mouseDown { self.dragStartsOnMap = self.contains(event) }
             if self.mode == "expanded", self.contains(event) { self.report("collapse", pin: true) }
             return .rejected
         }
