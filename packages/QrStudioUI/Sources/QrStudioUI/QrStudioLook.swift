@@ -1,5 +1,4 @@
-import CoreGraphics; import Foundation
-import LoomUI
+import Foundation
 import TelegramCore
 
 enum QrStudioClock {

@@ -201,6 +201,39 @@ let text = sender.draggingPasteboard.string(forType: .string)
         self.assertEqual(selected, [feature])
         self.assertEqual(lint.scan(self.root, selected), lint.scan(self.root))
 
+    def test_path_filter_matches_windows_extended_drive_and_unc_paths(self):
+        feature = "packages/Feature/Sources/Feature/Feature.swift"
+        fake_os = SimpleNamespace(name="nt", path=ntpath, sep=ntpath.sep)
+        for root in (r"C:\repo", r"\\server\share\repo"):
+            absolute = ntpath.join(root, feature.replace("/", "\\"))
+            extended_root = "\\\\?\\" + root if root[1:2] == ":" else "\\\\?\\UNC\\" + root[2:]
+            extended = ntpath.join(extended_root, feature.replace("/", "\\"))
+            with self.subTest(root=root), patch.object(lint, "os", fake_os):
+                self.assertEqual(lint.selected_paths(root, [extended]), [feature])
+                self.assertEqual(lint.selected_paths(extended_root, [absolute]), [feature])
+                self.assertEqual(lint.selected_paths(root, [extended, absolute]), [feature])
+                self.assertEqual(lint.selected_paths(extended_root, [absolute, extended]), [feature])
+                self.assertEqual(lint.selected_paths(root, [r"\\?\Z:\Outside.swift", r"\\?\UNC\other\share\Outside.swift"]), [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows extended paths")
+    def test_extended_windows_paths_preserve_findings_and_baseline(self):
+        feature = "packages/Feature/Sources/Feature/Feature.swift"
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        self.write(feature, FEATURE + "NSSound.beep()\n")
+        code, output = self.run_lint("--json")
+        full = json.loads(output)
+        self.assertEqual(code, 1)
+        absolute = os.path.normpath(os.path.join(self.root, feature))
+        extended = "\\\\?\\" + absolute
+        self.assertTrue(os.path.isfile(extended))
+        for root, path in ((self.root, extended), ("\\\\?\\" + self.root, absolute)):
+            with self.subTest(root=root, path=path):
+                result, output = self.run_lint("--root", root, "--json", "--paths", path)
+                self.assertEqual(result, code)
+                selected = json.loads(output)
+                for key in ("total", "ceiling", "new", "fixed"):
+                    self.assertEqual(selected[key], full[key])
+
     def test_path_filter_counts_only_selected_baseline_entries(self):
         deleted = "packages/Feature/Sources/Feature/Deleted.swift"
         added = "packages/Feature/Sources/Feature/Added.swift"

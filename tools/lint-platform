@@ -126,8 +126,19 @@ def counted(path):
     return "/Tests/" not in path and not path.endswith("Tests.swift")
 
 
+def windows_path(path):
+    if os.name == "nt":
+        path = os.path.normpath(path)
+        if path[:8].upper() == "\\\\?\\UNC\\":
+            return "\\\\" + path[8:]
+        if path.startswith("\\\\?\\") and path[5:7] == ":\\":
+            return path[4:]
+    return path
+
+
 def repo_path(root, path):
-    absolute = path if os.path.isabs(path) else os.path.join(root, path)
+    root = windows_path(root)
+    absolute = windows_path(path if os.path.isabs(path) else os.path.join(root, path))
     try:
         relative = os.path.relpath(os.path.normpath(absolute), root).replace(os.sep, "/")
     except ValueError:
@@ -308,7 +319,7 @@ def main(argv):
     parser.add_argument("--accept-new", action="store_true", help="with --update-baseline: also record moved uses; never lets a service's total grow")
     parser.add_argument("--paths", nargs="+", metavar="FILE", help="scan only these source files in a local run")
     args = parser.parse_args(argv)
-    root = os.path.abspath(args.root)
+    root = windows_path(os.path.abspath(args.root))
     if args.paths is not None and (args.ci or args.update_baseline or args.accept_new):
         print("error: --paths is a local scan; --ci and --update-baseline use the full scan")
         return 1
