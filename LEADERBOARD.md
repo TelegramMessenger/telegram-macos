@@ -87,10 +87,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 50 | [@LDY55](https://github.com/LDY55) | 299 | Regular | 17 | 1 | 84 |
 | 51 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
 | 52 | [@larrymandes](https://github.com/larrymandes) | 264 | Regular | 18 | 1 | 26 |
-| 53 | [@BayDACK777](https://github.com/BayDACK777) | 226 | Regular | 7 | 4 | 3 |
-| 54 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
-| 55 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 56 | [@waitmyhomie](https://github.com/waitmyhomie) | 216 | Regular | 7 | 1 | 31 |
+| 53 | [@waitmyhomie](https://github.com/waitmyhomie) | 241 | Regular | 8 | 1 | 31 |
+| 54 | [@BayDACK777](https://github.com/BayDACK777) | 226 | Regular | 7 | 4 | 3 |
+| 55 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
+| 56 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 57 | [@tazhate](https://github.com/tazhate) | 205 | Regular | 57 | 0 | 12 |
 | 58 | [@viteax](https://github.com/viteax) | 199 | Regular | 10 | 1 | 10 |
 | 59 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
