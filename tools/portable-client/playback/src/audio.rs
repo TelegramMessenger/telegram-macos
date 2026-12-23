@@ -1,10 +1,10 @@
 use crate::{
     edits::edited,
+    opus::{self, Opus},
     put, start_reply,
     store::{Reader, Store},
     video::micros,
 };
-use opus_decoder::OpusDecoder;
 use re_mp4::{Mp4, Sample, StsdBoxContent};
 use symphonia::core::{
     audio::{Channels, Position as Speaker},
@@ -19,8 +19,6 @@ use std::f32::consts::FRAC_1_SQRT_2;
 
 const MP3_PREROLL: u64 = 250_000;
 const READ_AHEAD: u64 = 128 << 10;
-const OPUS_RATE: u32 = 48_000;
-const OPUS_FRAME: usize = 5760;
 const MAX_SAMPLE: u64 = 1 << 20;
 const COMPACT_THRESHOLD: usize = 4096;
 const MAX_GAP: i64 = 60_000_000;
@@ -42,7 +40,7 @@ enum Input {
 
 enum Coder {
     Plain(Box<dyn AudioDecoder>, Vec<i16>),
-    Opus(Box<OpusDecoder>, usize, Vec<i16>),
+    Opus(Opus),
 }
 
 enum Position {
@@ -95,8 +93,7 @@ impl Audio {
         let params = track.codec_params.as_ref()?.audio()?;
         let base = track.time_base?;
         let coder = if params.codec == well_known::CODEC_ID_OPUS {
-            let channels = params.channels.as_ref().map_or(1, |channels| channels.count()).clamp(1, 2);
-            Coder::Opus(Box::new(OpusDecoder::new(OPUS_RATE, channels).ok()?), channels, vec![0; OPUS_FRAME * channels])
+            Coder::Opus(Opus::open(params.extra_data.as_deref()?)?)
         } else {
             Coder::Plain(symphonia::default::get_codecs().make_audio_decoder(params, &Default::default()).ok()?, Vec::new())
         };
@@ -108,7 +105,7 @@ impl Audio {
 
     fn new(input: Input, coder: Coder, duration: u64) -> Self {
         let position = if matches!(input, Input::Samples { .. }) { Position::Unknown } else { Position::Playing(0) };
-        Self { input, coder, duration, position, pending: Vec::new(), offset: 0, rate: OPUS_RATE, channels: 1, ended: false }
+        Self { input, coder, duration, position, pending: Vec::new(), offset: 0, rate: opus::RATE, channels: 1, ended: false }
     }
 
     fn available(&self) -> usize {
@@ -124,7 +121,7 @@ impl Audio {
         self.ended = false;
         match &mut self.coder {
             Coder::Plain(decoder, _) => decoder.reset(),
-            Coder::Opus(decoder, _, _) => decoder.reset(),
+            Coder::Opus(decoder) => decoder.reset(),
         }
         match &mut self.input {
             Input::Samples { samples, next, .. } => {
@@ -251,12 +248,11 @@ impl Audio {
     fn decode_packet(&mut self, packet: &Packet, time: i64) {
         let begin = if let Input::Samples { begin, .. } = self.input { Some(begin) } else { None };
         match &mut self.coder {
-            Coder::Opus(decoder, channels, scratch) => {
-                let ch = *channels;
-                let count = decoder.decode(&packet.data, scratch, false).unwrap_or(0);
-                let trimmed = (packet.trim_start.get() as usize).min(count);
-                (self.rate, self.channels) = (OPUS_RATE, ch);
-                append_decoded(&mut self.pending, &mut self.position, self.rate, ch, &scratch[trimmed * ch..count * ch], time, begin);
+            Coder::Opus(decoder) => {
+                decoder.decode(&packet.data);
+                let trimmed = (packet.trim_start.get() as usize * decoder.channels).min(decoder.samples.len());
+                (self.rate, self.channels) = (opus::RATE, decoder.channels);
+                append_decoded(&mut self.pending, &mut self.position, self.rate, self.channels, &decoder.samples[trimmed..], time, begin);
             }
             Coder::Plain(decoder, scratch) => {
                 let Ok(buffer) = decoder.decode(packet) else { return };
@@ -276,7 +272,10 @@ impl Audio {
                 buffer.copy_to_vec_interleaved(scratch);
                 if raw_channels > 2 {
                     let frame_count = scratch.len() / raw_channels;
-                    let weights = stereo_weights(buffer.spec().channels());
+                    let weights = match buffer.spec().channels() {
+                        Channels::Positioned(speakers) => stereo_weights(speakers.iter()),
+                        _ => vec![[1., 0.], [0., 1.]],
+                    };
                     for index in 0..frame_count {
                         let frame = &scratch[index * raw_channels..][..raw_channels];
                         let mixed = [0, 1].map(|side| frame.iter().zip(&weights).map(|(sample, weight)| f32::from(*sample) * weight[side]).sum::<f32>().round() as i16);
@@ -290,9 +289,8 @@ impl Audio {
     }
 }
 
-fn stereo_weights(channels: &Channels) -> Vec<[f32; 2]> {
-    let Channels::Positioned(speakers) = channels else { return vec![[1., 0.], [0., 1.]] };
-    let mut weights: Vec<[f32; 2]> = speakers.iter().map(|speaker| match speaker {
+pub fn stereo_weights(speakers: impl Iterator<Item = Speaker>) -> Vec<[f32; 2]> {
+    let mut weights: Vec<[f32; 2]> = speakers.map(|speaker| match speaker {
         Speaker::FRONT_LEFT => [1., 0.],
         Speaker::FRONT_RIGHT => [0., 1.],
         Speaker::FRONT_CENTER => [FRAC_1_SQRT_2; 2],

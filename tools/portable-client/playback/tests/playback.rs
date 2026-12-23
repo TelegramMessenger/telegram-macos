@@ -693,6 +693,23 @@ fn surround_sound_is_mixed_into_two_channels() {
 }
 
 #[test]
+fn surround_opus_is_mixed_into_two_channels() {
+    let data = include_bytes!("media/surround.opus");
+    assert_eq!(open(data, 670, 1), Some([0, 0, 806_500, 1]));
+    let (_, rate, channels, pcm) = decode_all_audio(data, 670, 0, 9600);
+    assert_eq!((rate, channels), (48_000, 2));
+    let samples: Vec<f64> = pcm.chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]).into()).collect();
+    let loudness = |side: usize, from: usize| {
+        let part = samples[from * 2..][..9600].iter().skip(side).step_by(2);
+        (part.map(|sample| sample * sample).sum::<f64>() / 4800.).sqrt()
+    };
+    for (from, left, right) in [(2400, 4800., 0.), (12_000, 0., 3394.), (21_600, 3394., 3394.), (31_200, 0., 0.)] {
+        assert!((loudness(0, from) - left).abs() < 60., "left at {from}: {}", loudness(0, from));
+        assert!((loudness(1, from) - right).abs() < 60., "right at {from}: {}", loudness(1, from));
+    }
+}
+
+#[test]
 fn sticker_renderer_reuse_is_exact_across_batches_seeks_and_loops() {
     let cases: &[(&[u8], u64, u32)] = &[
         (include_bytes!("../../../../Resources/tgs/birthday_cake.tgs"), 1001, 128),
