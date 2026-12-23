@@ -51,6 +51,12 @@ final class MacCaptureDevices: PlatformCaptureDevices {
         return microphones.first { $0.uniqueID == defaultID } ?? microphones.first
     }
 
+    func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ receive: @escaping ([UInt8]) -> Void) -> PlatformMicrophone? {
+        (uniqueID.map(AVCaptureDevice.init(uniqueID:)) ?? defaultMicrophone as? AVCaptureDevice).flatMap {
+            MacMicrophone(device: $0, queue: queue, receive: receive)
+        }
+    }
+
     var audioOutputs: [PlatformAudioOutput] {
         MacAudioObject.allDevices().filter {
             MacAudioObject.isOutputDevice($0) && !MacAudioObject.isPrivateAggregateDevice($0)
