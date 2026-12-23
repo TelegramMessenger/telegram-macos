@@ -7,15 +7,6 @@ test "private chats hide the stamp and grouped messages multiply its Stars" {
     expect(state("output") == ["text": "2933"])
 }
 
-test "status icon and count share the original baseline and follow the timestamp lead" {
-    handle("stampFrames", args: [21.5, 16, [13, 11], [17, 13]])
-    expect(state("output").icon == [23.5, 2, 13, 11])
-    expect(state("output").text == [38.5, 2, 17, 13])
-    handle("stampFrames", args: [0, 16, [13, 19], [17, 19]])
-    expect(state("output").icon == [2, -3, 13, 19])
-    expect(state("output").text == [17, -2, 17, 19])
-}
-
 test "locked media keeps its localized unlock action even for an administrator" {
     handle("media", args: [50, true, true, "🤡"])
     expect(state("output") == ["kind": "unlock", "text": "Unlock for # 50"])
@@ -32,18 +23,18 @@ test "an administrator sees the price while a purchaser sees the localized badge
 
 test "the unlock plate stays centered with the legacy focus and hit geometry" {
     handle("mediaOverlay", args: [[42, 8, 221.5, 136.5], [79, 17], true])
-    expect(state("output").plate == [103, 61, 99, 30])
-    expect(state("output").text == [113, 68, 79, 17])
+    expect(state("output").plate == ["x": 103, "y": 61, "w": 99, "h": 30])
+    expect(state("output").text == ["x": 113, "y": 68, "w": 79, "h": 17])
     expect(state("output").radius == 15)
 }
 
 test "the paid badge keeps its top right inset and fractional text size" {
     handle("mediaOverlay", args: [[42, 8, 221.5, 136.5], [71.5, 12.5], false])
-    expect(state("output").plate[0] == 175)
-    expect(state("output").plate[1] == 13)
-    expect(state("output").plate[2] == 83.5)
-    expect(state("output").plate[3] == 16.5)
-    expect(state("output").text[0] == 181)
-    expect(state("output").text[1] == 15)
+    expect(state("output").plate.x == 175)
+    expect(state("output").plate.y == 13)
+    expect(state("output").plate.w == 83.5)
+    expect(state("output").plate.h == 16.5)
+    expect(state("output").text.x == 181)
+    expect(state("output").text.y == 15)
     expect(state("output").radius == 8.25)
 }

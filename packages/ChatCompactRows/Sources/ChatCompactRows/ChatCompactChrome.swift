@@ -338,18 +338,12 @@ extension ChatCompactChrome {
         }
         public var reviewsShare = false
         public var source: MessageId? = nil
-        public var pin: (icon: LoomPixelImage, frame: CGRect)? = nil
         public var botShare = false
         public var markupInset = ChatCompactChrome.markupInset
-        private var storedEdit: Storage<Edit>?
-        public var edit: Edit? {
-            get { storedEdit?.value }
-            set { storedEdit = newValue.map(Storage.init) }
-        }
-        private var storedPaid: Storage<Paid>?
-        public var paid: Paid? {
-            get { storedPaid?.value }
-            set { storedPaid = newValue.map(Storage.init) }
+        private var storedMarks: Storage<Stamp>?
+        public var marks: Stamp? {
+            get { storedMarks?.value }
+            set { storedMarks = newValue.map(Storage.init) }
         }
         public var monoforumInset: CGFloat = 0
         public var centeredThread = false
@@ -365,18 +359,11 @@ extension ChatCompactChrome {
 
         public var insets: ChatCompactCardGeometry.Chrome {
             ChatCompactCardGeometry.Chrome(avatarInset: avatarInset + monoforumInset, headerHeight: header?.height ?? 0, nameWidth: header?.nameWidth ?? 0,
-                                           sideButtons: channel?.share == true || forwardShare || reviewsShare || source != nil || botShare ? 1 : 0, rightLead: paid?.lead ?? edit?.lead ?? ((channel?.rightLead ?? 0) + (pin?.frame.maxX ?? 0)),
+                                           sideButtons: channel?.share == true || forwardShare || reviewsShare || source != nil || botShare ? 1 : 0, rightLead: marks?.lead ?? 0,
                                            forwardInset: forward == nil ? 0 : ChatCompactForward.contentInset, forwardTrailingInset: forwardHasTrailingInset ? ChatCompactForward.contentInset : 0,
                                            bottomHeight: markup.map { $0.height + markupInset } ?? 0,
                                            commentsWidth: comments?.width ?? 0, commentsHeight: comments == nil ? 0 : Comments.height, centeredThread: centeredThread,
                                            wideAvatarInset: avatarInset == 0 && !centeredThread ? ChatCompactChrome.wideAvatarColumn(chat) : 0)
-        }
-
-        public mutating func attachEdit(_ messages: [Message], interaction: ChatInteraction, look: ChatHistoryStatus.Look) -> Bool {
-            guard let message = messages.first else { return true }
-            guard let edit = ChatCompactChrome.edit(message, interaction: interaction, look: look, lead: insets.rightLead, group: messages) else { return false }
-            self.edit = edit
-            return true
         }
 
         public func showsWideAvatar(rowWidth: CGFloat) -> Bool {
@@ -425,9 +412,9 @@ extension ChatCompactChrome {
     }
 
     public static func layout(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-                       isIncoming: Bool, showsAuthor: Bool = true, overlay: Bool = false, interactiveMedia: Bool = false, chatKind: Chat? = nil, text: Bool = false, lead: CGFloat = 0) -> Layout? {
+                       isIncoming: Bool, showsAuthor: Bool = true, overlay: Bool = false, interactiveMedia: Bool = false, chatKind: Chat? = nil, text: Bool = false) -> Layout? {
         guard var layout = historyLayout(message, itemType: itemType, interaction: interaction, presentation: presentation, isIncoming: isIncoming, showsAuthor: showsAuthor,
-                                         overlay: overlay, interactiveMedia: interactiveMedia, chatKind: chatKind, text: text, lead: lead) else { return nil }
+                                         overlay: overlay, interactiveMedia: interactiveMedia, chatKind: chatKind, text: text) else { return nil }
         if isThreadRoot(message, interaction: interaction) {
             layout.avatarInset = 0
             layout.centeredThread = true
@@ -436,7 +423,7 @@ extension ChatCompactChrome {
     }
 
     private static func historyLayout(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-                                      isIncoming: Bool, showsAuthor: Bool, overlay: Bool, interactiveMedia: Bool, chatKind: Chat?, text: Bool, lead: CGFloat) -> Layout? {
+                                      isIncoming: Bool, showsAuthor: Bool, overlay: Bool, interactiveMedia: Bool, chatKind: Chat?, text: Bool) -> Layout? {
         guard let chat = chatKind ?? chat(message, interaction: interaction, text: text) else { return nil }
         let context = interaction.interactionContext
         let peer = message.chatPeer(context.peerId)
@@ -445,7 +432,7 @@ extension ChatCompactChrome {
         }
         if chat == .channel {
             let profiles = hasProfiles(message)
-            let channel = channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, overlay: overlay, interactiveMedia: interactiveMedia, profiles: profiles, lead: lead)
+            let channel = channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, overlay: overlay, interactiveMedia: interactiveMedia, profiles: profiles)
             if channel == nil, message.attributes.contains(where: { $0 is ViewCountMessageAttribute }) { return nil }
             if profiles, let author = message.author, author.id != message.id.peerId {
                 let header = showsAuthor && fillsName(itemType) ? authorHeader(author, interaction: interaction, presentation: presentation, isIncoming: isIncoming, itemType: itemType) : nil

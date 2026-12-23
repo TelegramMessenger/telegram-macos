@@ -2888,7 +2888,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                 setOnFirstFrameReceived: view.setOnFirstFrameReceived,
                 getOrientation: { [weak view] in view.map { PresentationCallVideoView.Orientation($0.getOrientation()) } ?? .rotation0 },
                 getAspect: { [weak view] in view?.getAspect() ?? 0 },
-                setVideoContentMode: { [weak view] in view?.setVideoContentMode($0) },
+                setVideoContentMode: { [weak view] in view?.setVideoContentMode($0 == .resizeAspectFill ? .resizeAspectFill : .resizeAspect) },
                 setOnOrientationUpdated: { handler in
                     setOnOrientationUpdated { handler?(PresentationCallVideoView.Orientation($0), $1) }
                 },

@@ -8,10 +8,6 @@ open class ChatHistoryStickItem: HostedRowItem {
         return _stableId
     }
 
-    open override func isEqual(_ object: Any?) -> Bool {
-        return self === object as? ChatHistoryStickItem
-    }
-
     open override var height: CGFloat {
         return 30.0
     }

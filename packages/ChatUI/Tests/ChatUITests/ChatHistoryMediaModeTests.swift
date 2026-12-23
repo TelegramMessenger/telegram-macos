@@ -145,7 +145,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
             XCTAssertEqual(ph.author.attributedString, nh.author.attributedString); XCTAssertEqual(ph.badge?.attributedString, nh.badge?.attributedString)
             XCTAssertTrue(ph.badge != nil && previewRow.edit?.label != nil && previewRow.dateText?.string == normalRow.dateText?.string && previewRow.peer?.id == author.id && previewRow.geometry?.contentFrame == normalRow.geometry?.contentFrame)
             if render == .bubble {
-                XCTAssertTrue(previewRow.canHasFloatingPhoto && previewRow.chrome.avatarInset > 0 && previewRow.chrome.avatarInset == normalRow.chrome.avatarInset && ChatFloatingAvatarRuns.row(previewRow) == ChatFloatingAvatarRuns.row(normalRow))
+                XCTAssertTrue(previewRow.canHasFloatingPhoto && previewRow.chrome.avatarInset > 0 && previewRow.chrome.avatarInset == normalRow.chrome.avatarInset && previewRow.leftInset == normalRow.leftInset)
             } else {
                 XCTAssertEqual(try XCTUnwrap(previewRow.textRowLayout(width: previewRow.width, textOffset: 0)).chrome?.avatars.map(\.peer.id), [author.id])
             }
@@ -182,7 +182,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
             for rows in [prepareRows(entries, interaction: interaction), prepareRows(entries, interaction: interaction, visibleRows: NSRange(location: 0, length: entries.count))] {
                 let messages = rows.compactMap { $0 as? ChatCompactTextItem }, services = rows.compactMap { $0 as? ChatLoomHistoryServiceItem }
                 XCTAssertEqual(services.map { $0.serviceText.attributedString.string }, notice.map { [$0] } ?? [])
-                if let service = services.first { XCTAssertEqual(ChatLoomDrawnService.make(service, width: service.width)?.kind, .service) }
+                if let service = services.first { XCTAssertEqual(ChatLoomDrawnService.service(service, width: service.width)?.kind, .service) }
                 let row = try XCTUnwrap(messages.first)
                 let dateStr = try XCTUnwrap(row.date).attributedString.string
                 XCTAssertTrue(row.message?.text == body && row.foldedBody != nil && !dateStr.isEmpty && row.edit?.label != nil)
@@ -215,7 +215,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
             XCTAssertNil(plain.reactionsLayout)
             let reactedHeight = try XCTUnwrap(reacted.reactionsLayout).size.height
             XCTAssertEqual(reacted.height, plain.height + reactedHeight)
-            let drawn = try XCTUnwrap(ChatLoomDrawnService.make(reacted, width: width))
+            let drawn = try XCTUnwrap(ChatLoomDrawnService.service(reacted, width: width))
             XCTAssertEqual(try XCTUnwrap(drawn.regions.first { $0.region == .text }?.frame).midX, width / 2, accuracy: 0.5)
             let card = try XCTUnwrap(drawn.layers.compactMap { if case let .walletTransfer(f) = $0 { return f }; return nil }.first)
             XCTAssertEqual(card.midX, width / 2, accuracy: 0.5)
@@ -293,7 +293,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         flightList.set(newestFirst: [confirmed], animated: false)
         func flightLayers() throws -> [CALayer] {
             let row = try XCTUnwrap(flightList.realizedRowElement(key: fKey))
-            guard case let .record(rec)? = flightList.drawnRows?.registration(for: fKey)?.value else { return [] }
+            guard case let .record(rec)? = flightList.drawnRows.registration(for: fKey)?.value else { return [] }
             let sent = try XCTUnwrap(rec["state"]?.asString), read = try XCTUnwrap(rec["read"]?.asString)
             var found: [String: CALayer] = [:]
             row.forEachDescendant { part in

@@ -1,7 +1,7 @@
 test "Dates floor center the pill and cap the list column" {
     handle("date", args: [
         ["w": 1600, "h": 30, "text": ["w": 81, "h": 17], "list": true, "floating": false, "expanded": false],
-        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
+        ["verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
     ])
     expect(state("layout").pill == [351, 3, 97, 23])
     expect(state("layout").text == [8, 3, 81, 17])
@@ -12,12 +12,12 @@ test "Dates floor center the pill and cap the list column" {
 test "A pill top token pins the date pill below the top of its row" {
     handle("date", args: [
         ["w": 600, "h": 37, "text": ["w": 81, "h": 17], "list": false, "floating": true, "expanded": false],
-        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6]
+        ["verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6]
     ])
     expect(state("layout").pill == [247, 10, 105, 23])
     handle("date", args: [
         ["w": 600, "h": 37, "text": ["w": 81, "h": 17], "list": false, "floating": true, "expanded": false],
-        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 12, "pillY": 3, "pillTop": 0, "counterGap": 6]
+        ["verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 12, "pillY": 3, "pillTop": 0, "counterGap": 6]
     ])
     expect(state("layout").pill[1] == 7)
 }
@@ -25,7 +25,7 @@ test "A pill top token pins the date pill below the top of its row" {
 test "An inline vertical date rejects truncation even when only its counter exceeds the width" {
     handle("date", args: [
         ["w": 400, "h": 30, "text": ["w": 260, "h": 18], "count": ["w": 15, "h": 16], "vertical": true, "floating": false],
-        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
+        ["verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
     ])
     expect(state("layout") == nil)
 }
@@ -33,7 +33,7 @@ test "An inline vertical date rejects truncation even when only its counter exce
 test "The floating date clips the title before adding the expanded counter" {
     handle("date", args: [
         ["w": 400, "h": 30, "text": ["w": 300, "h": 18], "count": ["w": 15, "h": 16], "vertical": true, "floating": true, "expanded": true],
-        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
+        ["verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
     ])
     expect(state("layout").pill == [81, 3, 317, 24])
     expect(state("layout").text == [8, 3, 280, 18])
@@ -44,7 +44,7 @@ test "The floating date clips the title before adding the expanded counter" {
 test "The collapsed floating date excludes the counter but keeps its animation origin" {
     handle("date", args: [
         ["w": 400, "h": 30, "text": ["w": 80, "h": 18], "count": ["w": 15, "h": 16], "vertical": false, "floating": true, "expanded": false],
-        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
+        ["verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6]
     ])
     expect(state("layout").pill == [152, 3, 96, 24])
     expect(state("layout").count == [94, 11, 15, 16])
@@ -87,7 +87,7 @@ test "Peer topics use the taller pill and shared monoforum offset" {
 test "A wide history centres dates, the unread plate, comments and topics in its leading column" {
     handle("date", args: [
         ["w": 1000, "h": 30, "text": ["w": 81, "h": 17], "list": false, "floating": false, "expanded": false],
-        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6, "wideWidth": 880, "column": 542]
+        ["verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6, "wideWidth": 880, "column": 542]
     ])
     expect(state("layout").pill == [222, 3, 97, 23])
     handle("unread", args: [["w": 1000, "h": 32, "text": ["w": 100, "h": 16], "offset": 0], ["x": 10, "y": 6, "wideWidth": 880, "column": 542]])
@@ -106,7 +106,7 @@ test "A wide history centres dates, the unread plate, comments and topics in its
 test "Below the wide width, or with no column, separators centre in the whole row" {
     handle("date", args: [
         ["w": 800, "h": 30, "text": ["w": 81, "h": 17], "list": false, "floating": false, "expanded": false],
-        ["listWidth": 800, "verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6, "wideWidth": 880, "column": 542]
+        ["verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6, "wideWidth": 880, "column": 542]
     ])
     expect(state("layout").pill == [351, 3, 97, 23])
     handle("unread", args: [["w": 1000, "h": 32, "text": ["w": 100, "h": 16], "offset": 0], ["x": 10, "y": 6, "wideWidth": 0, "column": 542]])
@@ -195,10 +195,10 @@ test "Drawn topics use the same vector and blur policy as floating topics" {
 }
 
 test "A full-width date stays centered in the viewport when messages use a narrow column" {
-    handle("date", args: [["w": 1123, "h": 37, "text": ["w": 83, "h": 19], "floating": false, "expanded": false], ["fullWidth": true, "wideWidth": 880, "column": 542, "listWidth": 800, "verticalOffset": 40, "dateInset": 40, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6]])
+    handle("date", args: [["w": 1123, "h": 37, "text": ["w": 83, "h": 19], "floating": false, "expanded": false], ["fullWidth": true, "wideWidth": 880, "column": 542, "verticalOffset": 40, "dateInset": 40, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6]])
     expect(state("layout").pill == [508, 10, 107, 25])
-    handle("date", args: [mergeRecord(["w": 1123, "h": 37, "text": ["w": 83, "h": 19], "floating": false, "expanded": false], ["list": true, "floating": true, "expanded": true, "count": ["w": 54, "h": 19]]), ["fullWidth": true, "wideWidth": 880, "column": 542, "listWidth": 800, "verticalOffset": 40, "dateInset": 40, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6]])
+    handle("date", args: [mergeRecord(["w": 1123, "h": 37, "text": ["w": 83, "h": 19], "floating": false, "expanded": false], ["list": true, "floating": true, "expanded": true, "count": ["w": 54, "h": 19]]), ["fullWidth": true, "wideWidth": 880, "column": 542, "verticalOffset": 40, "dateInset": 40, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6]])
     expect(state("layout").pill == [478, 10, 167, 25])
-    handle("date", args: [["w": 1123, "h": 37, "text": ["w": 83, "h": 19], "floating": false, "expanded": false], mergeRecord(["fullWidth": true, "wideWidth": 880, "column": 542, "listWidth": 800, "verticalOffset": 40, "dateInset": 40, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6], ["fullWidth": false])])
+    handle("date", args: [["w": 1123, "h": 37, "text": ["w": 83, "h": 19], "floating": false, "expanded": false], mergeRecord(["fullWidth": true, "wideWidth": 880, "column": 542, "verticalOffset": 40, "dateInset": 40, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6], ["fullWidth": false])])
     expect(state("layout").pill == [217, 10, 107, 25])
 }

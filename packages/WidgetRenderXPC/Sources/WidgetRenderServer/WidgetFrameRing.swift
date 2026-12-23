@@ -1,7 +1,7 @@
 import BoundedMemory
 import IOSurface
 import Metal
-import QuartzCore
+import PlatformMac
 import WidgetRenderCore
 import WidgetRenderNative
 import WidgetRenderXPC
@@ -27,7 +27,7 @@ final class WidgetFrameRing {
 
     private let device: MTLDevice
     private let queue: MTLCommandQueue
-    private var renderer: CARenderer?
+    private var renderer: MacLayerRenderer?
     private(set) var slots: [Slot] = []
     private(set) var pixelWidth = 0
     private(set) var pixelHeight = 0
@@ -56,7 +56,7 @@ final class WidgetFrameRing {
     var colorMatrix: WidgetColorMatrix?
 
     var nextFrameTime: CFTimeInterval {
-        return renderer?.nextFrameTime() ?? .infinity
+        return renderer?.nextFrameTime ?? .infinity
     }
 
     private static let colorSpace: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
@@ -109,7 +109,7 @@ final class WidgetFrameRing {
         frames.reset(count: made.count)
         needsFull = true
         if let renderer = renderer, let first = made.first {
-            renderer.setDestination(first.texture)
+            renderer.target(first.texture)
         }
         return made.enumerated().map { ($0.offset, $0.element.surface) }
     }
@@ -129,14 +129,14 @@ final class WidgetFrameRing {
         let kept = slots[shown]
         slots = [kept]
         if let placeholder = placeholder {
-            renderer?.setDestination(placeholder)
+            renderer?.target(placeholder)
         }
         return (0, kept.surface)
     }
 
     func release() {
         if let placeholder = placeholder {
-            renderer?.setDestination(placeholder)
+            renderer?.target(placeholder)
         } else {
             renderer = nil
         }
@@ -166,16 +166,6 @@ final class WidgetFrameRing {
         return device.makeTexture(descriptor: descriptor)
     }()
 
-    private func makeRenderer(_ texture: MTLTexture, root: CALayer) -> CARenderer {
-        var options: [AnyHashable: Any] = [kCARendererColorSpace: CGColorSpace(name: CGColorSpace.sRGB) as Any]
-        if #available(macOS 10.14, *) {
-            options[kCARendererMetalCommandQueue] = queue
-        }
-        let renderer = CARenderer(mtlTexture: texture, options: options)
-        renderer.layer = root
-        return renderer
-    }
-
     private func clear(_ slot: Slot) {
         if #available(macOS 10.14, *) {
             let pass = MTLRenderPassDescriptor()
@@ -199,42 +189,36 @@ final class WidgetFrameRing {
         return needsFull
     }
 
-    func render(root: CALayer, beforeRender: () -> (() -> Void) = { {} }, completion: @escaping (Rendered) -> Void) -> Outcome {
+    func render(root: AnyObject, beforeRender: () -> (() -> Void) = { {} }, completion: @escaping (Rendered) -> Void) -> Outcome {
         guard !slots.isEmpty else {
             return .idle
         }
         let free = freeSlot()
-        let renderer: CARenderer
+        let renderer: MacLayerRenderer
         if let existing = self.renderer {
             renderer = existing
         } else {
             guard let free = free else {
                 return .blocked
             }
-            renderer = makeRenderer(placeholder ?? slots[free].texture, root: root)
+            renderer = MacLayerRenderer(root: root, texture: placeholder ?? slots[free].texture, queue: queue)
             self.renderer = renderer
         }
-        if renderer.layer !== root {
-            renderer.layer = root
-            needsFull = true
-        }
         let bounds = CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight)
-        if renderer.bounds != bounds {
-            renderer.bounds = bounds
+        if renderer.place(root, in: bounds) {
             needsFull = true
         }
         if let free = free {
-            renderer.setDestination(slots[free].texture)
+            renderer.target(slots[free].texture)
         }
         WidgetFrameRing.beginFrameCalls += 1
-        renderer.beginFrame(atTime: CACurrentMediaTime(), timeStamp: nil)
-        let changed = !renderer.updateBounds().isEmpty || needsFull
+        let changed = renderer.begin() || needsFull
         guard changed else {
-            renderer.endFrame()
+            renderer.end()
             return .unchanged
         }
         guard let slot = free else {
-            renderer.endFrame()
+            renderer.end()
             needsFull = true
             skipped += 1
             return .blocked
@@ -242,9 +226,7 @@ final class WidgetFrameRing {
         let finish = beforeRender()
         defer { finish() }
         clear(slots[slot])
-        renderer.addUpdate(bounds)
-        renderer.render()
-        renderer.endFrame()
+        renderer.end(drawing: bounds)
 
         needsFull = false
         rendered += 1

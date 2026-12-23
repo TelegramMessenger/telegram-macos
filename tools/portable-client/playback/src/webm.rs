@@ -1,9 +1,6 @@
-use crate::{
-    pictures::{fit, premultiply},
-    video::{Frame, average, convert},
-};
+use crate::{pictures::fit, video::convert};
 use client_vp9::{Decoder, Picture};
-use openh264::formats::YUVSource;
+use std::ops::Range;
 
 pub const MAX_FILE: u64 = 4 << 20;
 const MAX_EDGE: u64 = 512;
@@ -100,21 +97,15 @@ fn alpha(mut additions: &[u8]) -> Option<&[u8]> {
     }
 }
 
-fn split(packet: &[u8]) -> Option<Vec<&[u8]>> {
+fn index(packet: &[u8]) -> Option<(usize, usize, usize)> {
     let last = *packet.last()?;
     let (width, count) = (usize::from(last >> 3 & 3) + 1, usize::from(last & 7) + 1);
-    let Some(end) = packet.len().checked_sub(2 + width * count).filter(|end| last & 0xe0 == 0xc0 && packet[*end] == last) else {
-        return Some(vec![packet]);
-    };
-    let (mut frames, index) = packet.split_at(end);
-    index[1..=width * count]
-        .chunks_exact(width)
-        .map(|size| {
-            let (frame, rest) = frames.split_at_checked(size.iter().rfold(0, |sum, byte| sum << 8 | usize::from(*byte)))?;
-            frames = rest;
-            Some(frame)
-        })
-        .collect()
+    let end = packet.len().checked_sub(2 + width * count)?;
+    (last & 0xe0 == 0xc0 && packet[end] == last).then_some((end, width, count))
+}
+
+fn length(bytes: &[u8]) -> usize {
+    bytes.iter().rfold(0, |sum, byte| sum << 8 | usize::from(*byte))
 }
 
 struct Bits<'a>(&'a [u8], usize);
@@ -167,28 +158,55 @@ struct Budget {
     left: u64,
 }
 
+#[derive(Default)]
+struct Arena {
+    data: Vec<u8>,
+    frames: Vec<Range<usize>>,
+}
+
+impl Arena {
+    fn decode(&self, decoder: &mut Decoder, range: Range<usize>) -> Option<Option<Picture>> {
+        self.frames[range].iter().try_fold(None, |last, frame| Some(decoder.decode_frame(&self.data[frame.clone()]).ok()?.or(last)))
+    }
+}
+
 impl Budget {
-    fn frames(&mut self, packet: &[u8]) -> Option<Vec<Vec<u8>>> {
+    fn frames(&mut self, packet: &[u8], arena: &mut Arena) -> Option<Range<usize>> {
         if packet.len() > MAX_PACKET {
             return None;
         }
-        let mut frames = Vec::new();
-        for frame in split(packet)? {
+        let start = arena.frames.len();
+        let mut push = |frame: &[u8]| {
             self.largest = self.largest.max(declared_pixels(frame)?);
             self.left = self.left.checked_sub(self.largest)?;
-            if split(frame)?.len() != 1 {
-                return None;
+            let at = arena.data.len();
+            arena.data.extend_from_slice(if is_repeat(frame) { &frame[..1] } else { frame });
+            arena.frames.push(at..arena.data.len());
+            Some(())
+        };
+        if let Some((end, width, count)) = index(packet) {
+            let mut frames = &packet[..end];
+            for size in packet[end + 1..][..width * count].chunks_exact(width) {
+                let (frame, rest) = frames.split_at_checked(length(size))?;
+                if let Some((body, step, nested)) = index(frame)
+                    && (nested != 1 || length(&frame[body + 1..][..step]) > body)
+                {
+                    return None;
+                }
+                push(frame)?;
+                frames = rest;
             }
-            frames.push(if is_repeat(frame) { frame[..1].to_vec() } else { frame.to_vec() });
+        } else {
+            push(packet)?;
         }
-        Some(frames)
+        Some(start..arena.frames.len())
     }
 }
 
 struct Packet {
     start: u64,
-    colour: Vec<Vec<u8>>,
-    alpha: Vec<Vec<u8>>,
+    colour: Range<usize>,
+    alpha: Range<usize>,
 }
 
 pub struct Webm {
@@ -197,7 +215,8 @@ pub struct Webm {
     interval: u64,
     packets: Vec<Packet>,
     colour: Decoder,
-    alpha: Decoder,
+    alpha: Option<Decoder>,
+    arena: Arena,
     next: usize,
     shown: Option<u64>,
 }
@@ -206,6 +225,7 @@ impl Webm {
     pub fn open(mut data: &[u8], edge: u32, fps: u32) -> Option<Self> {
         let (mut scale, mut ticks, mut time, mut track) = (1_000_000, None, 0, None);
         let (mut colours, mut alphas) = (Budget { largest: 0, left: MAX_PIXELS }, Budget { largest: 0, left: MAX_PIXELS });
+        let mut arena = Arena::default();
         let mut packets: Vec<Packet> = Vec::new();
         while !data.is_empty() {
             let (id, body) = element(&mut data)?;
@@ -237,7 +257,7 @@ impl Webm {
             if flags & 6 != 0 || pause > MAX_PAUSE || packets.len() == MAX_PACKETS {
                 return None;
             }
-            packets.push(Packet { start, colour: colours.frames(picture)?, alpha: extra.map_or(Some(Vec::new()), |extra| alphas.frames(extra))? });
+            packets.push(Packet { start, colour: colours.frames(picture, &mut arena)?, alpha: extra.map_or(Some(0..0), |extra| alphas.frames(extra, &mut arena))? });
         }
         let (track, last) = (track?, packets.last()?.start);
         if packets.iter().any(|packet| packet.alpha.is_empty() != packets[0].alpha.is_empty()) {
@@ -253,75 +273,39 @@ impl Webm {
             size: fit(track.size.0, track.size.1, edge),
             duration,
             interval,
-            packets,
             colour: Decoder::new()?,
-            alpha: Decoder::new()?,
+            alpha: if packets[0].alpha.is_empty() { None } else { Some(Decoder::new()?) },
+            packets,
+            arena,
             next: 0,
             shown: None,
         })
     }
 
-    pub fn frames(&mut self, from: u64, count: usize) -> Option<(Vec<Frame>, bool)> {
+    pub fn write_frames(&mut self, from: u64, mut batch: crate::Batch) -> Option<Vec<u8>> {
         if self.next > 0 && from <= self.packets[self.next - 1].start {
-            (self.colour, self.alpha) = (Decoder::new()?, Decoder::new()?);
+            (self.colour, self.alpha) = (Decoder::new()?, if self.alpha.is_some() { Some(Decoder::new()?) } else { None });
             (self.next, self.shown) = (0, None);
         }
-        let mut frames = Vec::new();
-        while frames.len() < count
+        while batch.count < batch.limit
             && let Some(packet) = self.packets.get(self.next)
         {
             self.next += 1;
-            let (colour, alpha) = (decode(&mut self.colour, &packet.colour)?, decode(&mut self.alpha, &packet.alpha)?);
+            let colour = self.arena.decode(&mut self.colour, packet.colour.clone())?;
+            let alpha = match &mut self.alpha {
+                Some(decoder) => self.arena.decode(decoder, packet.alpha.clone())?,
+                None => None,
+            };
             let is_due = packet.start >= from && self.shown.is_none_or(|shown| packet.start + 2000 >= shown + self.interval);
             if is_due
                 && let Some(colour) = colour
                 && (alpha.is_some() || packet.alpha.is_empty())
             {
-                frames.push(Frame { start: packet.start, pixels: paint(&colour, alpha.as_ref(), self.size)? });
+                convert(&colour, alpha.as_ref(), self.size, batch.push(packet.start))?;
                 self.shown = Some(packet.start);
             }
         }
         let has_ended = self.next == self.packets.len();
-        (self.shown.is_some() || !has_ended).then_some((frames, has_ended))
-    }
-}
-
-fn decode(decoder: &mut Decoder, frames: &[Vec<u8>]) -> Option<Option<Picture>> {
-    frames.iter().try_fold(None, |last, frame| Some(decoder.decode_frame(frame).ok()?.or(last)))
-}
-
-fn paint(colour: &Picture, alpha: Option<&Picture>, size: (u32, u32)) -> Option<Vec<u8>> {
-    let mut pixels = convert(&Planes(colour), size, colour.is_bt709, colour.is_full_range)?;
-    if let Some(alpha) = alpha.map(Planes) {
-        let mask = average(alpha.y(), alpha.strides().0, alpha.dimensions(), size)?;
-        for (pixel, value) in pixels.chunks_exact_mut(4).zip(mask) {
-            pixel[3] = value;
-        }
-        premultiply(&mut pixels);
-    }
-    Some(pixels)
-}
-
-struct Planes<'a>(&'a Picture);
-
-impl YUVSource for Planes<'_> {
-    fn dimensions(&self) -> (usize, usize) {
-        (self.0.width, self.0.height)
-    }
-
-    fn strides(&self) -> (usize, usize, usize) {
-        self.0.strides.into()
-    }
-
-    fn y(&self) -> &[u8] {
-        &self.0.planes[0]
-    }
-
-    fn u(&self) -> &[u8] {
-        &self.0.planes[1]
-    }
-
-    fn v(&self) -> &[u8] {
-        &self.0.planes[2]
+        (self.shown.is_some() || !has_ended).then(|| batch.finish(has_ended))
     }
 }

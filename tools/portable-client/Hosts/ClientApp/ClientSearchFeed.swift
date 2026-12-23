@@ -28,7 +28,7 @@ final class ClientSearchFeed {
 
     deinit { loading.dispose() }
 
-    var messages: [Message] { page?.messages.filter { query.accepts(author: $0.author?.id) } ?? [] }
+    var messages: [Message] { page?.messages ?? [] }
 
     var canContinue: Bool { !isSearching && !isPaging && page?.next != nil }
 

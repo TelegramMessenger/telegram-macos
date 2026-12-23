@@ -14,9 +14,9 @@ public final class GifPlayerBuffer {
     let thumbnailLayer = LoomImageLoad()
     private var videoLayer: (SoftwareVideoLayerFrameManager, SampleBufferLayer)?
     private var imageHolder: CGImage?
-    private static let players = NSMapTable<CALayer, GifPlayerBuffer>.weakToWeakObjects()
+    private static let players = NSMapTable<AnyObject, GifPlayerBuffer>.weakToWeakObjects()
 
-    public static func snapshot(for layer: CALayer?) -> CGImage? {
+    public static func snapshot(for layer: LoomHostLayer?) -> CGImage? {
         guard let layer, let player = players.object(forKey: layer) else { return nil }
         return player.image ?? player.imageHolder
     }

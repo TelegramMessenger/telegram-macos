@@ -555,7 +555,7 @@ component HeaderStoryRing(d) {
     ZStack(alignment: .center) {
         StoryRing(count: story.count ?? 0.0, unseen: story.unseen ?? 0.0, active: story.active, close: story.close, live: story.live,
                   rounded: story.rounded, colors: palette.basic, closeColors: palette.close, liveColors: palette.live,
-                  seen: palette.seen, lineWidth: story.lineWidth, seenWidth: story.seenWidth, loading: ring.loading)
+                  seen: palette.seen, lineWidth: story.lineWidth, seenWidth: story.seenWidth, loading: ring.loading, size: headerRingSize(ring))
             .frame(width: headerRingSize(ring), height: headerRingSize(ring))
             .transition(ring.animated ? "softGrow/0.2|fade" : "")
             .animation(duration: 0.2, curve: "easeOut")

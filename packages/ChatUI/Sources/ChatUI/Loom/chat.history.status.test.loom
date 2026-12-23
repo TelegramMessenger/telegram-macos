@@ -18,30 +18,27 @@ test "Delivery marks prefer sending, failure, incoming and logs to a receipt" {
 }
 
 test "The overlapping check pair reverses within the same stamp width in RTL" {
-    expect(listStampFrames(["date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16]) ==
+    expect(statusFrames(["list": true, "date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16]) ==
         ["date": ["x": 20, "y": 2, "w": 30, "h": 12], "state": ["x": 2, "y": 3, "w": 12, "h": 10],
          "read": ["x": 6, "y": 3, "w": 12, "h": 10], "sending": nil, "failed": nil, "effect": nil, "width": 51])
-    expect(listStampFrames(["date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16, "rtl": true]) ==
+    expect(statusFrames(["list": true, "date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16, "rtl": true]) ==
         ["date": ["x": 20, "y": 2, "w": 30, "h": 12], "state": ["x": 6, "y": 3, "w": 12, "h": 10],
          "read": ["x": 2, "y": 3, "w": 12, "h": 10], "sending": nil, "failed": nil, "effect": nil, "width": 51])
 }
 
 test "Sending and failure retain measured frames when the date is hidden" {
-    expect(listStampFrames(["date": [30, 12], "sending": true, "hidesDate": true, "height": 16]) ==
+    expect(statusFrames(["list": true, "date": [30, 12], "sending": true, "hidesDate": true, "height": 16]) ==
         ["date": nil, "state": nil, "read": nil, "sending": ["x": 2, "y": 2, "w": 12, "h": 12], "failed": nil, "effect": nil, "width": 19])
-    expect(listStampFrames(["date": [30, 12], "failed": [11, 11], "hidesDate": true, "height": 16]).width == 14)
-    expect(listStampFrames(["failed": [11, 11], "height": 16]).width == 1)
-    expect(listStampFrames(["date": [30, 12], "hidesDate": true, "height": 16]).width == 0)
+    expect(statusFrames(["list": true, "date": [30, 12], "failed": [11, 11], "hidesDate": true, "height": 16]).width == 14)
+    expect(statusFrames(["list": true, "failed": [11, 11], "height": 16]).width == 1)
+    expect(statusFrames(["list": true, "date": [30, 12], "hidesDate": true, "height": 16]).width == 0)
 }
 
-test "Channel spacing shifts only the unadorned timestamp and paid spacing leads the pair" {
-    expect(listStampFrames(["date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16, "channelLead": 20]).date.x == 40)
-    expect(listStampFrames(["date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16, "channelLead": 20]).state.x == 2)
-    expect(listStampFrames(["date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16, "channelLead": 20]).width == 71)
-    expect(listStampFrames(["date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16,
-        "channelLead": 20, "hasEdit": true, "editLead": 33, "paidLead": 44]).date.x == 64)
-    expect(listStampFrames(["date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16,
-        "channelLead": 20, "hasEdit": true, "editLead": 33, "paidLead": 44]).state.x == 46)
+test "Everything before the time pushes the whole pair along in a list" {
+    expect(statusFrames(["list": true, "date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16, "leading": 44]).state.x == 46)
+    expect(statusFrames(["list": true, "date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16, "leading": 44]).date.x == 64)
+    expect(statusFrames(["list": true, "date": [30, 12], "height": 16, "leading": 20]).date.x == 22)
+    expect(statusFrames(["list": true, "date": [30, 12], "height": 16, "leading": 20]).width == 53)
 }
 
 test "Bubble receipts obey delivery, direction, logs and text drafts" {
@@ -88,26 +85,41 @@ test "Outgoing bubbles lead with the time and lists keep it last" {
 test "Status gaps come from the metrics a skin may set" {
     expect(statusFrames(["date": [30, 12], "state": [12, 10], "height": 16, "m": ["statusGap": 5, "statusIconGap": 4, "statusViewsGap": 6, "statusIconRise": 2]]).state.x == 40)
     expect(statusFrames(["date": [30, 12], "state": [12, 10], "height": 16, "m": ["statusGap": 5, "statusIconGap": 4, "statusViewsGap": 6, "statusIconRise": 2]]).date.x == 5)
-    expect(editPart(["label": [40, 12], "lead": 10, "height": 16, "m": ["statusGap": 5, "statusIconGap": 4, "statusViewsGap": 6, "statusIconRise": 2]]) == ["label": ["x": 15, "y": 2, "w": 40, "h": 12], "lead": 55])
-    expect(channelParts(["icon": [15, 15], "views": [20, 12], "height": 16, "m": ["statusGap": 5, "statusIconGap": 4, "statusViewsGap": 6, "statusIconRise": 2]]).icon == ["x": 5, "y": -1, "w": 15, "h": 15])
-    expect(channelParts(["icon": [15, 15], "views": [20, 12], "height": 16, "m": ["statusGap": 5, "statusIconGap": 4, "statusViewsGap": 6, "statusIconRise": 2]]).views.x == 24)
-    expect(channelParts(["icon": [15, 15], "views": [20, 12], "height": 16, "m": ["statusGap": 5, "statusIconGap": 4, "statusViewsGap": 6, "statusIconRise": 2]]).lead == 50)
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "m": ["statusGap": 5, "statusIconGap": 4, "statusViewsGap": 6, "statusIconRise": 2]]).viewsIcon == ["x": 5, "y": -1, "w": 15, "h": 15])
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "m": ["statusGap": 5, "statusIconGap": 4, "statusViewsGap": 6, "statusIconRise": 2]]).views.x == 24)
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "m": ["statusGap": 5, "statusIconGap": 4, "statusViewsGap": 6, "statusIconRise": 2]]).edit.x == 55)
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "m": ["statusGap": 5, "statusIconGap": 4, "statusViewsGap": 6, "statusIconRise": 2]]).lead == 95)
 }
 
 test "Channel views centre the eye and count and lead past the signature" {
-    expect(channelParts(["icon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).icon == ["x": 2, "y": 1, "w": 15, "h": 15])
-    expect(channelParts(["icon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).views == ["x": 19, "y": 2, "w": 20, "h": 12])
-    expect(channelParts(["icon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).signature == ["x": 41, "y": 2, "w": 30, "h": 12])
-    expect(channelParts(["icon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).lead == 71)
-    expect(channelParts(["icon": [15, 15], "views": [20, 12], "height": 16, "lead": 10]).icon.x == 12)
-    expect(channelParts(["icon": [15, 15], "views": [20, 12], "height": 16, "overlay": true]).icon.x == 6)
-    expect(channelParts(["icon": [15, 15], "views": [20, 12], "height": 16, "overlay": true]).lead == 39)
-    expect(channelParts(["icon": [15, 15], "views": [20, 12], "height": 16]).signature == nil)
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).viewsIcon == ["x": 2, "y": 1, "w": 15, "h": 15])
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).views == ["x": 19, "y": 2, "w": 20, "h": 12])
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).signature == ["x": 41, "y": 2, "w": 30, "h": 12])
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).lead == 71)
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "height": 16]).signature == nil)
+    expect(leadingParts(["viewsIcon": [15, 15], "signature": [30, 12], "height": 16]).lead == 0)
 }
 
-test "The edited label follows the lead it is given" {
-    expect(editPart(["label": [40, 12], "lead": 10, "height": 16]) == ["label": ["x": 12, "y": 2, "w": 40, "h": 12], "lead": 52])
-    expect(editPart(["label": [40, 13], "height": 16]).label.y == 2)
+test "Pin, views, edited label and stars follow each other without touching" {
+    expect(leadingParts(["pin": [14, 15], "viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "paidIcon": [13, 11], "paid": [17, 13], "height": 16]) ==
+        ["pin": ["x": 2, "y": 1, "w": 14, "h": 15], "viewsIcon": ["x": 18, "y": 1, "w": 15, "h": 15], "views": ["x": 35, "y": 2, "w": 20, "h": 12],
+         "signature": nil, "edit": ["x": 57, "y": 2, "w": 40, "h": 12], "paidIcon": ["x": 99, "y": 2, "w": 13, "h": 11],
+         "paid": ["x": 114, "y": 2, "w": 17, "h": 13], "pinLead": 16, "lead": 131])
+    expect(leadingParts(["pin": [14, 15], "paidIcon": [13, 11], "paid": [17, 13], "height": 16]).paidIcon.x == 18)
+    expect(leadingParts(["height": 16]).lead == 0)
+}
+
+test "A message effect keeps its slot in front of the pin and the edited label" {
+    expect(leadingParts(["effect": true, "pin": [14, 15], "height": 16]).pin.x == 18)
+    expect(leadingParts(["effect": true, "edit": [40, 12], "height": 16]).edit.x == 18)
+    expect(leadingParts(["effect": true, "edit": [40, 12], "height": 16]).lead == 58)
+}
+
+test "A plate insets its marks and keeps the lead free of the inset" {
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "overlay": true]).viewsIcon.x == 6)
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "overlay": true]).edit.x == 45)
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "overlay": true]).lead == 81)
+    expect(leadingParts(["pin": [14, 15], "height": 16, "overlay": true]).pin.x == 6)
 }
 
 test "A sticker stamp keeps the time after its marks and the stake last" {
@@ -120,19 +132,16 @@ test "A sticker stamp keeps the time after its marks and the stake last" {
     expect(stickerParts(["date": [30, 12], "stateIsEnd": true, "overlay": true, "height": 16]).width == 40)
 }
 
-test "A sticker stamp lifts the paid and stake icons and drops the effect" {
-    expect(stickerParts(["date": [30, 12], "effect": true, "paidIcon": [10, 10], "paid": [8, 12], "height": 16]).effect == ["x": 2, "y": 2, "w": 14, "h": 14])
-    expect(stickerParts(["date": [30, 12], "effect": true, "paidIcon": [10, 10], "paid": [8, 12], "height": 16]).paidIcon == ["x": 18, "y": 2, "w": 10, "h": 10])
-    expect(stickerParts(["date": [30, 12], "effect": true, "paidIcon": [10, 10], "paid": [8, 12], "height": 16]).paid.x == 30)
+test "A sticker stamp lifts the stake icon, drops the effect and follows its lead" {
+    expect(stickerParts(["date": [30, 12], "effect": true, "height": 16]).effect == ["x": 2, "y": 2, "w": 14, "h": 14])
+    expect(stickerParts(["date": [30, 12], "effect": true, "height": 16]).date.x == 18)
+    expect(stickerParts(["date": [30, 12], "effect": true, "lead": 40, "height": 16]).date.x == 42)
+    expect(stickerParts(["date": [30, 12], "lead": 40, "overlay": true, "height": 16]).date.x == 46)
+    expect(stickerParts(["date": [30, 12], "stakeIcon": [10, 10], "stake": [8, 12], "height": 16]).stakeIcon.y == 2)
     expect(stickerParts(["date": [30, 12], "stakeIcon": [10, 10], "stake": [8, 12], "height": 16]).stake.x == 44)
-    expect(stickerParts(["height": 16]) == ["date": nil, "effect": nil, "edit": nil, "paidIcon": nil, "paid": nil, "failed": nil, "sending": nil,
+    expect(stickerParts(["height": 16]) == ["date": nil, "effect": nil, "failed": nil, "sending": nil,
         "state": nil, "read": nil, "stakeIcon": nil, "stake": nil, "width": 0, "height": 0])
     expect(stickerParts(["sending": true, "height": 16]).width == 15)
-}
-
-test "The pin mark opens the status line one gap in, centred" {
-    expect(pinPart(["icon": [14, 15], "height": 16]).icon == ["x": 2, "y": 1, "w": 14, "h": 15])
-    expect(pinPart(["icon": [14, 15], "height": 16, "m": ["statusGap": 6, "statusIconGap": 2, "statusViewsGap": 0, "statusIconRise": 0]]).icon.x == 6)
 }
 
 test "The comments button is as wide as its counter, its leading icon or userpics, the arrow and the unread dot" {
@@ -178,7 +187,6 @@ test "Channel views abbreviate the count and shorten long signatures" {
     expect(channelLabels(["count": 5, "signature": "Editorial Desk"]).signature == "Editorial ...")
     expect(channelLabels(["count": 5, "signature": "Editor Desk"]).signature == "Editor Desk")
     expect(channelLabels(["count": 5]).signature == nil)
-    expect(channelParts(["views": [61, 12], "icon": [16, 10], "height": 16]) == nil)
 }
 
 test "The comment overlay counts replies on the service plate when the chat has a wallpaper" {
@@ -302,7 +310,7 @@ test "Landscape, portrait, placeholder and animated media agree with the prepare
 test "Text columns reserve avatars and forward margins before constraining a web preview" {
     expect(textColumn(["m": ["historyWideWidth": 880, "historyInset": 10, "bubblePadding": 11, "rowTopOffset": 10, "bubbleMaxWidth": 430],
         "width": 940, "avatar": 0, "wideAvatar": 48, "buttons": 0, "forward": 6, "after": 4, "webpage": true]) ==
-        ["lead": true, "left": 58, "forum": 0, "inner": 28, "top": 10, "block": 330, "available": 426, "page": 340, "preview": 340])
+        ["leading": true, "left": 58, "inner": 28, "top": 10, "block": 330, "available": 426, "page": 340, "preview": 340])
     expect(textColumn(["m": ["historyWideWidth": 0, "historyInset": 13, "bubblePadding": 11, "rowTopOffset": 10, "bubbleMaxWidth": 450],
         "width": 400, "list": true, "avatarColumn": true, "buttons": 0, "date": 24, "right": 32, "forward": 6, "after": 4]).block == 263)
 }
@@ -320,9 +328,16 @@ test "Text and reactions wrap a stamp on the boundary selected by the skin" {
 test "Document height, visibility slot and stamp share the same text row bounds" {
     expect(textRow(["m": ["historyInset": 13, "bubblePadding": 11, "timestampBottomInset": 6], "width": 400,
         "header": 0, "badge": [140, 30], "comments": 0, "bottom": 0, "delta": 0, "stamp": [40, 16]],
-        ["lead": false, "top": 10, "forum": 0], ["width": 188, "w": 160, "h": 32, "extra": 0], nil, 0) ==
+        ["leading": false, "top": 10], ["width": 188, "w": 160, "h": 32, "extra": 0], nil, 0) ==
         ["height": 82, "bubble": ["x": 199, "y": 2, "w": 188, "h": 78], "content": ["x": 210, "y": 40, "w": 160, "h": 32],
-         "stamp": ["x": 330, "y": 58, "w": 40, "h": 16], "header": 30, "badge": ["x": 210, "y": 10, "w": 140, "h": 30]])
+         "stamp": ["x": 330, "y": 58, "w": 40, "h": 16], "header": 30, "badge": ["x": 210, "y": 10, "w": 140, "h": 30], "fact": nil, "reactions": nil])
+}
+
+test "A fact check and the reactions stack under a message's text" {
+    expect(textRow(["m": ["historyInset": 13, "bubblePadding": 11, "timestampBottomInset": 6], "width": 400, "header": 0, "comments": 0, "bottom": 0, "delta": 0, "stamp": [40, 16],
+        "fact": [150, 40], "reactions": [90, 22]], ["leading": false, "top": 10], ["width": 188, "w": 160, "h": 32, "extra": 0], nil, 0).reactions == ["x": 210, "y": 96, "w": 90, "h": 22])
+    expect(textRow(["m": ["historyInset": 13, "bubblePadding": 11, "timestampBottomInset": 6], "width": 400, "header": 0, "comments": 0, "bottom": 0, "delta": 0, "stamp": [40, 16],
+        "fact": [150, 40]], ["leading": false, "top": 10], ["width": 188, "w": 160, "h": 32, "extra": 0], nil, 0).fact == ["x": 210, "y": 49, "w": 150, "h": 40])
 }
 
 test "poll card size and answer hit frames share caption and media offsets" {
@@ -494,4 +509,72 @@ test "Flush photos end at the bubble edge with no caption gap below the image" {
         "incoming": false, "width": 980, "reactions": [120, 26]]])
     expect(state("plan").bubble.h == 101 && state("plan").media.x == 56)
     expect(state("plan").reactions.y == 107)
+}
+
+test "A forward header starts at the bubble's content and rises when no author is above it" {
+    handle("forwardHeader", args: [["m": ["historyInset": 13, "rowTopOffset": 10, "bubblePadding": 11], "list": false, "lead": 0, "bubble": 59,
+        "incoming": true, "author": 17, "name": [120, 30], "photo": [64, 15], "height": 0]])
+    expect(plan.name == ["x": 76, "y": 27, "w": 120, "h": 30] && plan.photo == ["x": 140, "y": 42, "w": 14, "h": 14])
+    expect(plan.heading == nil && plan.line == nil)
+    handle("forwardHeader", args: [["m": ["historyInset": 13, "rowTopOffset": 10, "bubblePadding": 11], "list": false, "lead": 0, "bubble": 200,
+        "incoming": false, "name": [120, 30], "height": 0]])
+    expect(plan.name == ["x": 211, "y": 7, "w": 120, "h": 30] && plan.photo == nil)
+}
+
+test "A plain forward header sets its title over the name and a line beside the run" {
+    handle("forwardHeader", args: [["m": ["historyInset": 13], "list": true, "lead": 0, "bubble": 0, "author": 17, "heading": [150, 16], "name": [90, 16], "line": "full", "height": 99.5]])
+    expect(plan.heading == ["x": 59, "y": 24, "w": 150, "h": 16] && plan.name == ["x": 69, "y": 47, "w": 90, "h": 16])
+    expect(plan.line == ["x": 59, "y": 47, "w": 2, "h": 53, "corners": [1, 1, 0, 1]])
+    handle("forwardHeader", args: [["m": ["historyInset": 13], "list": true, "lead": 89, "bubble": 0, "author": 17, "heading": [150, 16], "name": [90, 16], "line": "short", "height": 100]])
+    expect(plan.line == ["x": 148, "y": 47, "w": 2, "h": 47, "corners": [1, 1, 0, 0]])
+    handle("forwardHeader", args: [["m": ["historyInset": 13], "list": true, "lead": 0, "bubble": 0, "name": [90, 16], "line": "inside", "height": 100]])
+    expect(plan.name.y == 4 && plan.line == ["x": 59, "y": 0, "w": 2, "h": 100, "corners": [0, 0, 0, 0]])
+    handle("forwardHeader", args: [["m": ["historyInset": 13], "list": true, "lead": 0, "bubble": 0, "name": [90, 16], "line": "bottom", "height": 100]])
+    expect(plan.line == ["x": 59, "y": 0, "w": 2, "h": 94, "corners": [0, 0, 1, 1]])
+}
+
+test "A column can be measured with its own padding" {
+    expect(textColumn(["m": ["historyInset": 13, "bubblePadding": 11, "bubbleMaxWidth": 450], "width": 400, "incoming": true, "avatar": 46, "buttons": 1, "forward": 0, "after": 0]).block == 222)
+    expect(textColumn(["m": ["historyInset": 13, "bubblePadding": 11, "bubbleMaxWidth": 450], "width": 400, "incoming": true, "avatar": 46, "buttons": 1, "forward": 0, "after": 0, "padding": 1]).block == 242)
+}
+
+test "Captions between grouped tracks push the later tracks down" {
+    expect(captionedTracks(["tracks": [mediaRect(0, 0, 200, 40), mediaRect(0, 42, 200, 40), mediaRect(0, 84, 200, 40)], "height": 124, "gap": 7,
+        "captions": [["track": 0, "w": 80, "h": 16], ["track": 2, "w": 120, "h": 32]]]) ==
+        ["tracks": [mediaRect(0, 0, 200, 40), mediaRect(0, 64, 200, 40), mediaRect(0, 106, 200, 40)], "height": 184,
+         "captions": [mediaRect(0, 47, 80, 16), mediaRect(0, 153, 120, 32)]])
+}
+
+test "A forward header beside a bare sticker or round video hangs on its open side" {
+    expect(forwardSide(["x": 60, "width": 200, "y": 9, "leading": true, "name": [90, 30], "photo": [50, 15]]) ==
+        ["frame": forwardRect(260, 9, 100, 40), "name": forwardRect(265, 14, 90, 30), "photo": forwardRect(315, 29, 14, 14)])
+    expect(forwardSide(["x": 160, "width": 200, "y": 9, "reply": 40, "leading": false, "name": [90, 30]]) ==
+        ["frame": forwardRect(60, 47, 100, 40), "name": forwardRect(65, 52, 90, 30), "photo": nil])
+}
+
+test "The comments bar closes a bubble and hangs under a list message" {
+    handle("commentsBar", args: [["bubble": mediaRect(40, 10, 320, 140), "leading": true, "bar": [150, 42]]])
+    expect(plan == ["frame": mediaRect(40, 108, 320, 42), "leading": 6, "trailing": 0])
+    handle("commentsBar", args: [["bubble": mediaRect(40, 10, 320, 140), "leading": false, "bar": [150, 42]]])
+    expect(plan.leading == 0 && plan.trailing == 6)
+    handle("commentsBar", args: [["content": mediaRect(59, 26, 120, 40), "height": 114, "bar": [150, 42]]])
+    expect(plan == ["frame": mediaRect(59, 70, 160, 42), "leading": 0, "trailing": 0])
+    handle("commentsBar", args: [["content": mediaRect(59, 26, 220, 40), "height": 114, "bar": [150, 42]]])
+    expect(plan.frame.w == 220)
+}
+
+test "Keyboard buttons share a row on whole pixels and the last one takes the rest" {
+    handle("keyboardText", args: [["width": 281, "scale": 2, "rows": [1, 3, 2]]])
+    expect(plan == ["height": 106, "widths": [273, 84, 131.5]])
+    handle("keyboard", args: [["box": mediaRect(40, 10, 287, 90), "above": [nil], "gap": 4, "leading": true, "list": false, "width": 281, "scale": 2,
+        "rows": [[["text": [50, 16], "icon": [10, 10]]], [["text": [40, 16]], ["text": [41, 16]], ["text": [60, 16]]]]]])
+    expect(count(plan.rows) == 2 && plan.rows[0] == [["frame": mediaRect(46, 104, 281, 34), "leading": 5, "trailing": 5, "text": [116, 9], "icon": mediaRect(266, 5, 10, 10)]])
+    expect(plan.rows[1][0].frame == mediaRect(46, 140, 92, 34) && plan.rows[1][1].frame == mediaRect(140, 140, 92, 34) && plan.rows[1][2].frame == mediaRect(234, 140, 93, 34))
+    expect(plan.rows[1][0].leading == 12 && plan.rows[1][0].trailing == 5 && plan.rows[1][1].leading == 5 && plan.rows[1][1].trailing == 5)
+    expect(plan.rows[1][2].leading == 5 && plan.rows[1][2].trailing == 12 && plan.rows[1][2].icon == nil)
+}
+
+test "A keyboard starts under everything above it" {
+    expect(keyboardOrigin(["box": mediaRect(40, 10, 287, 90), "above": [nil, mediaRect(50, 104, 80, 22)], "gap": 4, "leading": false, "list": false]) == [40, 130])
+    expect(keyboardOrigin(["box": mediaRect(59, 26, 200, 40), "above": [mediaRect(59, 73, 90, 32), nil], "gap": 7, "leading": false, "list": true]) == [59, 112])
 }

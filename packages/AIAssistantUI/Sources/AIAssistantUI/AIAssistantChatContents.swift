@@ -178,7 +178,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private var failureCards: [Int32: AIAssistantFailureCard] = [:]
     private var failureRetries: [Int32: (@escaping () -> Void) -> Void] = [:]
     private var failureRuns: [Int32: FailureRun] = [:]
-    private let designKeyToken = NSObject()
     private weak var designKeyWindow: Window?
     private var oldestShown: Int32?
     private let service: AIAssistantService
@@ -2815,11 +2814,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private func updateDesignKeys() {
         guard history.records.contains(where: { $0.design != nil }), let window = window(), designKeyWindow !== window else { return }
-        designKeyWindow?.remove(object: designKeyToken, for: .Z, modifierFlags: [.command], forceCheckFlags: true)
-        designKeyWindow?.remove(object: designKeyToken, for: .Z, modifierFlags: [.command, .shift], forceCheckFlags: true)
+        designKeyWindow?.remove(object: self, for: .Z, modifierFlags: [.command], forceCheckFlags: true)
+        designKeyWindow?.remove(object: self, for: .Z, modifierFlags: [.command, .shift], forceCheckFlags: true)
         designKeyWindow = window
-        window.set(handler: { [weak self] _ in self?.designKey("keyUndo") ?? .rejected }, with: designKeyToken, for: .Z, priority: .high, modifierFlags: [.command])
-        window.set(handler: { [weak self] _ in self?.designKey("keyRedo") ?? .rejected }, with: designKeyToken, for: .Z, priority: .high, modifierFlags: [.command, .shift])
+        window.set(handler: { [weak self] _ in self?.designKey("keyUndo") ?? .rejected }, with: self, for: .Z, priority: .high, modifierFlags: [.command])
+        window.set(handler: { [weak self] _ in self?.designKey("keyRedo") ?? .rejected }, with: self, for: .Z, priority: .high, modifierFlags: [.command, .shift])
     }
 
     private func designKey(_ name: String) -> KeyHandlerResult {

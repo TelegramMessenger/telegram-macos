@@ -140,32 +140,33 @@ final class PluginOverlayTests: XCTestCase {
         XCTAssertNil(interface.overlays.attach(.screen("settings.privacy"), to: container))
 
         try registry.install(registry.prepare(LoomPluginPackage(files: files("state context = [:]\nText(\"one\").id(\"label\")"))), consent: ["ui.overlay"])
-        let overlay = try XCTUnwrap(container.subviews.last as? LoomPluginOverlayView)
+        let overlay = try XCTUnwrap(interface.overlays.attach(.screen("audio.profileplayer"), to: container))
+        XCTAssertTrue(container.subviews.last === overlay.host)
         XCTAssertEqual(overlay.items.first?.view.element(id: "label")?.style.text, "one")
         XCTAssertTrue(interface.overlays.attach(.screen("audio.profileplayer"), to: container) === overlay)
         container.setFrameSize(NSSize(width: 320, height: 500))
-        XCTAssertEqual(overlay.frame.size, NSSize(width: 320, height: 500))
+        XCTAssertEqual(overlay.host.frame.size, NSSize(width: 320, height: 500))
 
         try registry.install(registry.prepare(LoomPluginPackage(files: files("state context = [:]\nText(\"two\").id(\"label\")", version: "1.0.1"))), consent: ["ui.overlay"])
-        XCTAssertTrue(container.subviews.last === overlay)
+        XCTAssertTrue(container.subviews.last === overlay.host)
         XCTAssertEqual(overlay.items.first?.view.element(id: "label")?.style.text, "two")
         XCTAssertEqual(runtime.sessions(plugin: pluginID).count, 1)
 
         try registry.setEnabled(false, plugin: pluginID)
-        XCTAssertNil(overlay.superview)
+        XCTAssertNil(overlay.host.superview)
         XCTAssertTrue(runtime.sessions(plugin: pluginID).isEmpty)
         try registry.setEnabled(true, plugin: pluginID)
-        XCTAssertTrue(overlay.superview === container)
+        XCTAssertTrue(overlay.host.superview === container)
         try registry.revoke("ui.overlay", plugin: pluginID)
-        XCTAssertNil(overlay.superview)
+        XCTAssertNil(overlay.host.superview)
         try runtime.grantFromSettings("ui.overlay", record: try XCTUnwrap(registry.record(pluginID)))
         try registry.setEnabled(true, plugin: pluginID)
-        XCTAssertTrue(overlay.superview === container)
+        XCTAssertTrue(overlay.host.superview === container)
         interface.overlays.visibleTargets = { [] }
         container.removeFromSuperview()
         interface.overlays.refresh()
         XCTAssertTrue(runtime.sessions(plugin: pluginID).isEmpty)
-        XCTAssertNil(overlay.superview)
+        XCTAssertNil(overlay.host.superview)
         try registry.remove(pluginID)
     }
 
@@ -175,13 +176,13 @@ final class PluginOverlayTests: XCTestCase {
         overlays.configure = { $0.reducesMotion = { reduced }; $0.windowVisible = { _ in visible } }
         let (window, container, _) = screen()
         let overlay = try XCTUnwrap(overlays.attach(.screen("audio.profileplayer"), to: container))
-        XCTAssertTrue(overlay.window === window && !overlay.paused && !overlay.isHidden && overlay.layer?.speed == 1)
+        XCTAssertTrue(overlay.host.window === window && !overlay.paused && !overlay.host.isHidden && overlay.host.layer?.speed == 1)
         visible = false; overlay.updateActivity()
-        XCTAssertTrue(overlay.paused && !overlay.isHidden && overlay.layer?.speed == 0)
+        XCTAssertTrue(overlay.paused && !overlay.host.isHidden && overlay.host.layer?.speed == 0)
         visible = true; overlay.updateActivity()
-        XCTAssertTrue(!overlay.paused && overlay.layer?.speed == 1)
+        XCTAssertTrue(!overlay.paused && overlay.host.layer?.speed == 1)
         reduced = true; overlay.updateActivity()
-        XCTAssertTrue(overlay.paused && overlay.isHidden && overlay.hitTest(NSPoint(x: 10, y: 10)) == nil)
+        XCTAssertTrue(overlay.paused && overlay.host.isHidden && overlay.host.hitTest(NSPoint(x: 10, y: 10)) == nil)
         overlays.detach(from: container)
 
         weak var released: NSView?
@@ -230,7 +231,7 @@ final class PluginOverlayTests: XCTestCase {
         XCTAssertEqual(plugin.element(id: "title")?.style.text, "Spring")
         XCTAssertTrue(overlay.items.first?.view === plugin)
         XCTAssertNil(overlays.attach(.screen("settings.privacy"), to: container))
-        XCTAssertNil(overlay.superview)
+        XCTAssertNil(overlay.host.superview)
     }
 
     private func signalPackage(handler: String, withOverlay: Bool = true) throws -> LoomPluginPackage {
@@ -291,6 +292,52 @@ final class PluginOverlayTests: XCTestCase {
         return NSPoint(x: frame.midX, y: frame.midY)
     }
 
+    func testAnExcludedAreaIsClearAndUntouchableWhereTheUserSeesIt() throws {
+        let source = """
+        state context = [:]
+        ZStack(alignment: .topLeading) {
+            Rectangle().frame(width: 120, height: 80).background("#ff8800").onTap { }.id("top")
+            Rectangle().frame(width: 120, height: 80).margin(top: 520).background("#ff8800").onTap { }.id("bottom")
+        }.fillWidth().fillHeight()
+        """
+        for isFlipped in [false, true] {
+            let (_, _, overlays) = try harness(source)
+            let (window, plain, _) = screen()
+            let frame = try XCTUnwrap(window.contentView?.superview)
+            frame.wantsLayer = true
+            var container = plain
+            if isFlipped {
+                container = LoomPluginInterface.overlay(theme: .light)
+                container.frame = plain.frame
+                window.contentView?.addSubview(container)
+            }
+            XCTAssertEqual(container.isFlipped, isFlipped)
+            let overlay = try XCTUnwrap(overlays.attach(.screen("audio.profileplayer"), to: container)), host = overlay.host
+            let hole = CGRect(x: 20, y: 10, width: 60, height: 40)
+            let inside = CGPoint(x: hole.midX, y: hole.midY), mirror = CGPoint(x: hole.midX, y: host.bounds.height - hole.midY)
+            func hit(_ point: CGPoint) -> Bool { host.hitTest(host.convert(point, to: container)) != nil }
+            func painted(_ point: CGPoint) throws -> Bool {
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+                XCTAssertNotNil(host.layer?.superlayer)
+                let width = Int(frame.bounds.width), height = Int(frame.bounds.height)
+                let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                try XCTUnwrap(frame.layer).render(in: context)
+                let pixels = [UInt8](try XCTUnwrap(context.makeImage()?.dataProvider?.data) as Data)
+                let seen = host.convert(point, to: nil), start = ((height - 1 - Int(seen.y)) * width + Int(seen.x)) * 4
+                return pixels[start] > 200 && pixels[start + 2] < 90
+            }
+            XCTAssertEqual([hit(inside), hit(mirror)], [true, true])
+            XCTAssertEqual([try painted(inside), try painted(mirror)], [true, true])
+            overlay.exclude([hole])
+            XCTAssertGreaterThan(host.convert(inside, to: nil).y, host.convert(mirror, to: nil).y)
+            XCTAssertEqual([hit(inside), hit(mirror)], [false, true])
+            XCTAssertEqual([try painted(inside), try painted(mirror)], [false, true])
+            XCTAssertTrue(hit(CGPoint(x: 100, y: hole.midY)))
+            XCTAssertTrue(try painted(CGPoint(x: 100, y: hole.midY)))
+        }
+    }
+
     func testInteractivePartsTakeTheMouseOnlyWhereTheyArePaintedAndSmall() throws {
         let source = """
         state context = [:]
@@ -304,11 +351,11 @@ final class PluginOverlayTests: XCTestCase {
         let (_, _, overlays) = try harness(source)
         let (_, container, below) = screen()
         let overlay = try XCTUnwrap(overlays.attach(.screen("audio.profileplayer"), to: container))
-        XCTAssertFalse(overlay.isAccessibilityElement() || overlay.acceptsFirstResponder)
-        XCTAssertEqual(overlay.accessibilityChildren()?.count, 0)
+        XCTAssertFalse(overlay.host.isAccessibilityElement() || overlay.host.acceptsFirstResponder)
+        XCTAssertEqual(overlay.host.accessibilityChildren()?.count, 0)
         let plugin = try XCTUnwrap(overlay.items.first?.view)
         XCTAssertFalse(plugin.acceptsFocus)
-        XCTAssertTrue(container.hitTest(try center("solid", plugin, in: container))?.isDescendant(of: overlay) == true)
+        XCTAssertTrue(container.hitTest(try center("solid", plugin, in: container))?.isDescendant(of: overlay.host) == true)
         XCTAssertTrue(container.hitTest(try center("clear", plugin, in: container)) === below)
         XCTAssertTrue(container.hitTest(try center("faint", plugin, in: container)) === below)
         XCTAssertTrue(container.hitTest(NSPoint(x: 300, y: 300)) === below)
@@ -318,7 +365,7 @@ final class PluginOverlayTests: XCTestCase {
         solid.add(slide, forKey: "slide")
         XCTAssertTrue(container.hitTest(try center("solid", plugin, in: container)) === below, "a moving element doesn't take a click meant for Telegram")
         solid.removeAnimation(forKey: "slide")
-        XCTAssertTrue(container.hitTest(try center("solid", plugin, in: container))?.isDescendant(of: overlay) == true)
+        XCTAssertTrue(container.hitTest(try center("solid", plugin, in: container))?.isDescendant(of: overlay.host) == true)
 
         for (src, id) in [
             ("state context = [:]\nRectangle().frame(width: 380, height: 120).background(\"#ff8800\").onTap { }.id(\"wide\")", "wide"),

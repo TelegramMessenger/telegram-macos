@@ -22,6 +22,14 @@ final class PeerInfoLayoutTests: XCTestCase {
         XCTAssertEqual(PeerInfoRowMetrics.blockWidth(totalWidth: 400, outerHorizontalInset: 40, isLegacy: false, cardLayout: nil), 360)
     }
 
+    func testBlockWidthNeverBecomesNegativeWithoutCardLayout() {
+        for (width, expected) in [(39, 0), (40, 0), (400, 360)] as [(CGFloat, CGFloat)] {
+            for isLegacy in [true, false] {
+                XCTAssertEqual(PeerInfoRowMetrics.blockWidth(totalWidth: width, outerHorizontalInset: 40, isLegacy: isLegacy, cardLayout: nil), expected)
+            }
+        }
+    }
+
     func testActionRowHeight() {
         XCTAssertEqual(PeerInfoRowMetrics.actionRowHeight(baseHeight: 0, isLegacy: true, verticalInsets: 24, titleHeight: 16), 40)
         XCTAssertEqual(PeerInfoRowMetrics.actionRowHeight(baseHeight: 8, isLegacy: true, verticalInsets: 24, titleHeight: 16), 48)

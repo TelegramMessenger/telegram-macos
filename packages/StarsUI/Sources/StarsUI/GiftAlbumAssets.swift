@@ -1,3 +1,4 @@
+import Colors
 import Foundation
 import InlineStickerLayer
 import FeatureNavigation
@@ -132,10 +133,10 @@ public final class GiftAlbumAssets: LoomBoundLibrary {
         chipImages.update(collections: items)
         giftCards.keep(keys)
         return ["linkPrefix": .string(context.meUrlPrefix), "inProfile": .bool(embedded), "liquidGlass": .bool(System.liquidGlass),
-                "profileCardColor": surface.map(LoomColorComponents.srgbaRecord) ?? .null,
-                "profileLabelColor": label.map(LoomColorComponents.srgbaRecord) ?? .null,
-                "accentColor": LoomColorComponents.srgbaRecord(theme.colors.accent.cgColor),
-                "themeTextColor": LoomColorComponents.srgbaRecord(theme.colors.text.cgColor)]
+                "profileCardColor": surface.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
+                "profileLabelColor": label.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
+                "accentColor": LoomColorComponents.rgbaRecord(theme.colors.accent.sRGB),
+                "themeTextColor": LoomColorComponents.rgbaRecord(theme.colors.text.sRGB)]
     }
 
     private struct GiftCardInput: Equatable {

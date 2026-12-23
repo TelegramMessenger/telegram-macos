@@ -42,29 +42,36 @@ public final class LoomAppDataInviteLinkStore {
         guard case let .link(link, title, isPermanent, requestApproval, _, adminId, date, startDate, expireDate, usageLimit, count, requestedCount, _) = invitation else { return invitation }
         return .link(link: link, title: title, isPermanent: isPermanent, requestApproval: requestApproval, isRevoked: true, adminId: adminId, date: date, startDate: startDate, expireDate: expireDate, usageLimit: usageLimit, count: count, requestedCount: requestedCount, pricing: nil)
     }
-    static func applying(_ result: RevokeExportedInvitationResult?, to state: State) -> State {
+    static func applyingUpdate(_ invitation: ExportedInvitation, to state: State) -> State {
         var state = state
         state.list = state.list ?? []
-        switch result {
-        case let .update(invitation)?:
-            if isLink(invitation) {
-                state.revokedList = state.revokedList ?? []
-                state.list?.removeAll { $0.link == invitation.link }
-                state.revokedList?.append(invitation)
-                state.revokedList?.sort { ($0.date ?? 0) > ($1.date ?? 0) }
-                state.totalCount -= 1
-            }
-        case let .replace(previous, new)?:
-            if isLink(previous), isLink(new) {
-                state.revokedList = state.revokedList ?? []
-                state.list?.removeAll { $0.link == previous.link }
-                state.list?.insert(new, at: 0)
-                state.revokedList?.insert(revoked(previous), at: 0)
-                state.revokedList?.sort { ($0.date ?? 0) > ($1.date ?? 0) }
-            }
-        case nil: break
+        if isLink(invitation) {
+            state.revokedList = state.revokedList ?? []
+            state.list?.removeAll { $0.link == invitation.link }
+            state.revokedList?.append(invitation)
+            state.revokedList?.sort { ($0.date ?? 0) > ($1.date ?? 0) }
+            state.totalCount -= 1
         }
         return state
+    }
+    static func applyingReplace(_ previous: ExportedInvitation, with new: ExportedInvitation, to state: State) -> State {
+        var state = state
+        state.list = state.list ?? []
+        if isLink(previous), isLink(new) {
+            state.revokedList = state.revokedList ?? []
+            state.list?.removeAll { $0.link == previous.link }
+            state.list?.insert(new, at: 0)
+            state.revokedList?.insert(revoked(previous), at: 0)
+            state.revokedList?.sort { ($0.date ?? 0) > ($1.date ?? 0) }
+        }
+        return state
+    }
+    static func applying(_ result: RevokeExportedInvitationResult?, to state: State) -> State {
+        switch result {
+        case let .update(invitation)?: return applyingUpdate(invitation, to: state)
+        case let .replace(previous, new)?: return applyingReplace(previous, with: new, to: state)
+        case nil: return state
+        }
     }
     private func update(_ f: (State) -> State) { statePromise.set(stateValue.modify(f)) }
     public func importers(for invitation: ExportedInvitation) -> (joined: PeerInvitationImportersContext, requested: PeerInvitationImportersContext) {

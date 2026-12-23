@@ -1,4 +1,3 @@
-import AppKit
 import FeatureNavigation
 import Foundation
 import ImageDecodeServer
@@ -79,13 +78,12 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         user.updateContactPhoto(nil, event: nil, type: .suggest)
         user.updateContactPhoto(nil, event: nil, type: .set)
         XCTAssertEqual(selected, 4)
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         let service = ImageDecodeService.headless(), decoder = ImageDecodeClient.shared
         ImageDecodeClient.install(ImageDecodeClient { service })
         defer { ImageDecodeClient.install(decoder) }
         let opened = expectation(description: "The dropped photo opens in the editor")
         let editor = testUserArgs(context: AvatarEditorTestContext { opened.fulfill() }, peerId: peer)
-        editor.updateContactPhoto(try XCTUnwrap(rep.cgImage), event: nil, type: .set)
+        editor.updateContactPhoto(try XCTUnwrap(PlatformImage.empty.cgImage), event: nil, type: .set)
         withExtendedLifetime(editor) { wait(for: [opened], timeout: 5) }
         XCTAssertEqual(selected, 4)
     }

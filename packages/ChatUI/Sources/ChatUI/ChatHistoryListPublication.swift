@@ -37,6 +37,7 @@ extension ChatLoomHistoryList {
         let width: DrawnWidth
         var measurement: Bool
         var selection: Bool
+        var visibleRange: NSRange?
         var forced: Set<Int> = []
         var inserted: Set<AnyHashable> = []
         var morphing: Set<AnyHashable> = []
@@ -53,7 +54,7 @@ extension ChatLoomHistoryList {
         for index in 0 ..< count where list[index] !== lastList[index] { return false }
         for index in 0 ..< count {
             let value = rows[count - 1 - index]
-            guard (drawnRows == nil ? LoomTableRow.hostedHeight(value) : LoomTableRow.height(value)) == rowHeight(list[index]) else { return false }
+            guard LoomTableRow.height(value) == rowHeight(list[index]) else { return false }
         }
         return true
     }
@@ -63,37 +64,18 @@ extension ChatLoomHistoryList {
         return key(for: item)
     }
 
-    func set(newestFirst source: [HostedRowItem], animated: Bool, drawnWidth: DrawnWidth? = nil, measurement: Bool = false, selection: Bool = false, inserted: Set<AnyHashable> = [], morphing: Set<AnyHashable> = []) {
+    func set(newestFirst source: [HostedRowItem], animated: Bool, drawnWidth: DrawnWidth? = nil, measurement: Bool = false, selection: Bool = false, visibleRange: NSRange? = nil, inserted: Set<AnyHashable> = [], morphing: Set<AnyHashable> = []) {
         let list = withRefusalFallbacks(source, width: drawnWidth)
-        if let drawnRows {
-            let width = drawnWidth ?? delivery.pendingDrawnPublication?.width ?? self.drawnWidth
-                ?? DrawnWidth(points: root.bounds.width, epoch: 0, isSettled: true)
-            delivery.pendingDrawnPublication = DrawnPublication(list: list, animated: animated, width: width,
-                                                      measurement: measurement || delivery.pendingDrawnPublication?.measurement == true,
-                                                      selection: selection || delivery.pendingDrawnPublication?.selection == true,
-                                                      forced: delivery.pendingDrawnPublication?.forced ?? [],
-                                                      inserted: inserted.union(delivery.pendingDrawnPublication?.inserted ?? []),
-                                                      morphing: morphing.union(delivery.pendingDrawnPublication?.morphing ?? []))
-            drainDrawnPublications(drawnRows)
-            return
-        }
-        if unchanged(list) { return }
-        var changed: [Int] = []
-        let batch = LoomReversedTableBatch(count: list.count, order: order, rows: rows) { index in
-            let item = list[index]
-            let key = rowKey(for: item, at: index)
-            let previousIndex = self.positions[key]
-            if let previousIndex, lastList[previousIndex] !== item { changed.append(key) }
-            let height = rowHeight(item)
-            if let previousIndex {
-                let cached = rows[rows.count - 1 - previousIndex]
-                if LoomTableRow.hostedHeight(cached) == height { return (key, cached) }
-            }
-            return (key, LoomTableRow.hosted(height: height, key: key))
-        }
-        batch.install(order: &order, positions: &positions)
-        lastList = list
-        publish(batch, animated: animated, changed: changed, list: list)
+        let width = drawnWidth ?? delivery.pendingDrawnPublication?.width ?? self.drawnWidth
+            ?? DrawnWidth(points: root.bounds.width, epoch: 0, isSettled: true)
+        delivery.pendingDrawnPublication = DrawnPublication(list: list, animated: animated, width: width,
+                                                  measurement: measurement || delivery.pendingDrawnPublication?.measurement == true,
+                                                  selection: selection || delivery.pendingDrawnPublication?.selection == true,
+                                                  visibleRange: visibleRange,
+                                                  forced: delivery.pendingDrawnPublication?.forced ?? [],
+                                                  inserted: inserted.union(delivery.pendingDrawnPublication?.inserted ?? []),
+                                                  morphing: morphing.union(delivery.pendingDrawnPublication?.morphing ?? []))
+        drainDrawnPublications(drawnRows)
     }
 
     private func drainDrawnPublications(_ owner: ChatLoomDrawnRows) {
@@ -112,8 +94,8 @@ extension ChatLoomHistoryList {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.delivery.scheduledCapacityRetry = false
-            guard let owner = self.drawnRows, owner.availability != self.delivery.drawnAvailability,
-                  !owner.capacityRejectedKeys.isEmpty else { return }
+            guard self.drawnRows.availability != self.delivery.drawnAvailability,
+                  !self.drawnRows.capacityRejectedKeys.isEmpty else { return }
             self.set(newestFirst: self.lastList, animated: false)
         }
     }
@@ -122,15 +104,19 @@ extension ChatLoomHistoryList {
         let list = publication.list
         let width = publication.width
         let palette = root.theme.identity
-        let hostsAll = interaction?.hostsAllRows ?? false
+        let hostsAll = interaction.hostsAllRows
         let gradientSize = list.lazy.compactMap { $0 as? ChatHistoryMessageRow }.first?.chatInteraction.getGradientOffsetRect().size
-        let contextChanged = drawnWidth?.epoch != width.epoch || drawnWidth?.points != width.points || delivery.drawnPalette != palette
+        let settlingWidth = drawnWidth?.isSettled == false && width.isSettled
+        let widthChanged = drawnWidth?.epoch != width.epoch || drawnWidth?.points != width.points || settlingWidth
+        let nonWidthContextChanged = delivery.drawnPalette != palette
             || delivery.drawnHostsAll != hostsAll || (gradientSize != nil && delivery.drawnGradientSize != gradientSize)
+        let contextChanged = widthChanged || nonWidthContextChanged
         let selection = ChatHistoryPublicationPolicy.selection(previous: delivery.drawnSelection, isEmpty: list.isEmpty,
                                                               refresh: publication.selection, animated: publication.animated) {
             list.lazy.compactMap { $0 as? ChatHistoryMessageRow }.first.map { $0.chatInteraction.presentation.selectionState != nil }
         }
         let selectionChanged = selection.directive.contains(.changed)
+        let liveWidthOnly = widthChanged && !settlingWidth && !nonWidthContextChanged && !width.isSettled && !selectionChanged
         delivery.drawnSelection = selection.value
         delivery.drawnHostsAll = hostsAll
         if let gradientSize { delivery.drawnGradientSize = gradientSize }
@@ -156,10 +142,10 @@ extension ChatLoomHistoryList {
             return
         }
 
+        let liveKeys: Set<Int>? = liveWidthOnly ? (publication.visibleRange.map { visibleKeys(in: $0, list: list) } ?? realizedKeys(owner: owner)) : nil
         let candidateLimit = ChatLoomDrawnRows.candidateLimit
         let previousCandidates = delivery.drawnCandidateKeys
         var candidates: Set<Int>? = list.count > candidateLimit ? [] : nil
-        var changed: [Int] = []
         var updated: [(key: Int, revision: Int?)] = []
         delivery.lastDrawnRevision += 1
         let revision = delivery.lastDrawnRevision
@@ -173,7 +159,6 @@ extension ChatLoomHistoryList {
             let eligible = index < candidateLimit || Self.isCompactMessageRow(item)
             if eligible { candidates?.insert(key) }
             let eligibilityChanged = eligible != (previousCandidates?.contains(key) ?? true)
-            if modelChanged, previousIndex != nil { changed.append(key) }
 
             let height = rowHeight(item)
             let cached = previousIndex.map { self.rows[self.rows.count - 1 - $0] }
@@ -184,10 +169,11 @@ extension ChatLoomHistoryList {
                 if owner.token(for: key) != nil { updated.append((key, nil)) }
                 return (key, LoomTableRow.spacer(height: height, key: key))
             }
+            let rowContextChanged = liveKeys.map { $0.contains(key) } ?? contextChanged
             let dirtyPresentation = modelChanged || eligibilityChanged || cached.flatMap(LoomTableRow.height) != height
-                || (contextChanged && (owner.showsHostedBackdrops && item is ChatHistoryMessageRow || item is ChatCompactMediaHostedRow))
-                || ((contextChanged || selectionChanged) && (eligible || item is ChatLoomHistoryServiceItem || item is ChatHistoryContentFallbackItem) && (item is ChatCompactTextItem || item is ChatCompactAttachmentItem || item is ChatCompactMediaHostedRow || item is ChatCompactServiceCardItem || item is ChatHistoryContentFallbackItem || ChatLoomDrawnService.handles(item) || ChatLoomVisualBubble.isCandidate(item) || ChatLoomDrawnSticker.candidate(item) || item is ChatCompactCardItem || ChatLoomDrawnCard.handles(item)))
-                || (contextChanged && Self.isUnsupportedWarning(item) && owner.token(for: key) != nil)
+                || (rowContextChanged && (owner.showsHostedBackdrops && item is ChatHistoryMessageRow || item is ChatCompactMediaHostedRow))
+                || ((rowContextChanged || selectionChanged) && (eligible || item is ChatLoomHistoryServiceItem || item is ChatHistoryContentFallbackItem || item is ChatSurfaceRow) && (item is ChatCompactTextItem || item is ChatCompactAttachmentItem || item is ChatCompactMediaHostedRow || item is ChatCompactServiceCardItem || item is ChatHistoryContentFallbackItem || ChatLoomDrawnService.handles(item) || ChatLoomVisualBubble.isCandidate(item) || ChatLoomDrawnSticker.candidate(item) || item is ChatCompactCardItem || ChatLoomDrawnCard.handles(item)))
+                || (rowContextChanged && Self.isUnsupportedWarning(item) && owner.token(for: key) != nil)
                 || (stale.contains(key) && item.oldWidth == width.points) || retry.contains(key) || forced.contains(key)
             let signal = hasNewSignals
                 ? ChatHistoryPublicationPolicy.signal(flightReturned: false, inserted: publication.inserted.contains(item.stableId),
@@ -224,7 +210,7 @@ extension ChatLoomHistoryList {
             return (key, value)
         }
         let fastPlan: LoomListChange? = {
-            guard !contextChanged, !selectionChanged, stale.isEmpty, retry.isEmpty,
+            guard (!contextChanged || liveWidthOnly), !selectionChanged, stale.isEmpty, retry.isEmpty,
                   lastList.count == self.order.count, lastList.count == self.rows.count,
                   (previousCandidates == nil) == (list.count <= candidateLimit) else { return nil }
             var invalidated = Set<Int>()
@@ -234,6 +220,11 @@ extension ChatLoomHistoryList {
             for key in previousSignals.union(forced) {
                 guard let index = self.positions[key] else { return nil }
                 invalidated.insert(index)
+            }
+            if let liveKeys {
+                for key in liveKeys {
+                    if let index = self.positions[key] { invalidated.insert(index) }
+                }
             }
             return LoomListChange(from: lastList.count, to: list.count, prefixLimit: candidateLimit, invalidated: invalidated,
                 sameKey: { current, previous in
@@ -259,9 +250,37 @@ extension ChatLoomHistoryList {
             let item = self.positions[key].map { list[$0] }
             return self.drawnCandidate(for: key, item: item)
         }
-        publish(batch, animated: publication.animated, changed: changed, list: list)
+        publish(batch, animated: publication.animated, list: list)
         owner.finishPublication(previousCount: count, previousCost: cost)
-        interaction?.native?.didPublish(list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.chatInteraction }.first, animated: selection.directive.contains(.animates))
+        interaction.native?.didPublish(list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.chatInteraction }.first, animated: selection.directive.contains(.animates))
+    }
+
+    private func visibleKeys(in range: NSRange, list: [HostedRowItem]) -> Set<Int> {
+        let lower = max(0, range.min)
+        let upper = min(range.max, list.count)
+        guard lower < upper else { return [] }
+        var result = Set<Int>()
+        result.reserveCapacity(upper - lower)
+        for index in lower ..< upper {
+            result.insert(rowKey(for: list[index], at: index))
+        }
+        return result
+    }
+
+    private func realizedKeys(owner: ChatLoomDrawnRows) -> Set<Int> {
+        var result = Set(owner.realizedKeyView)
+        if let lazyForEach = root.runtime.lazyForEaches.first,
+           let lazy = lazyForEach.lazyRows,
+           let span = lazyForEach.realizedSpan {
+            let lower = max(0, span.lowerBound)
+            let upper = min(span.upperBound, min(lazy.count, order.count) - 1)
+            if lower <= upper {
+                for index in lower ... upper where lazy[index] != nil {
+                    result.insert(order[index])
+                }
+            }
+        }
+        return result
     }
 
     private func preparePublication(_ list: [HostedRowItem]) {
@@ -284,24 +303,13 @@ extension ChatLoomHistoryList {
         if !animated { root.structuralAnimation = structural }
     }
 
-    private func finishPublication(changed: [Int], list: [HostedRowItem]) {
-        if controls.count != 0 {
-            for key in changed {
-                controls.object(forKey: NSNumber(value: key))?.refresh()
-            }
-        }
+    private func finishPublication(_ list: [HostedRowItem]) {
         if !opened && !list.isEmpty {
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.opened = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + ChatHistoryPublicationPolicy.prewarmDelay) { [weak self] in
-                    self?.prewarmAfterOpen()
-                }
-            }
+            DispatchQueue.main.async { [weak self] in self?.opened = true }
         }
     }
 
-    private func publish(_ batch: LoomReversedTableBatch, animated: Bool, changed: [Int], list: [HostedRowItem]) {
+    private func publish(_ batch: LoomReversedTableBatch, animated: Bool, list: [HostedRowItem]) {
         preparePublication(list)
         let runtime = root.runtime
         let synchronized = runtime.value(of: "rows")?.asList?.count == batch.previousCount
@@ -318,7 +326,7 @@ extension ChatLoomHistoryList {
                 }
             }
         }
-        finishPublication(changed: changed, list: list)
+        finishPublication(list)
     }
 
     static func publishRows(to runtime: LoomRuntime, updates: [LoomListOp]?, expectedCount: Int, fallback: () -> [Value]) -> [Value] {
@@ -333,14 +341,12 @@ extension ChatLoomHistoryList {
             guard let self else { return }
             self.delivery.scheduledInsertClear = false
             guard !self.delivery.insertSignalled.isEmpty else { return }
-            let owner = self.drawnRows
             let width = self.drawnWidth
             if ChatHistoryPublicationPolicy.clearsNow(hasPendingPublication: self.delivery.pendingDrawnPublication != nil,
-                                                     hasOwner: owner != nil, hasWidth: width != nil),
-               let owner, let width {
+                                                     hasWidth: width != nil), let width {
                 self.delivery.pendingDrawnPublication = DrawnPublication(list: self.lastList, animated: false, width: width,
                                                                measurement: false, selection: false, clearsSignalsOnly: true)
-                self.drainDrawnPublications(owner)
+                self.drainDrawnPublications(self.drawnRows)
             } else {
                 self.republish(forced: [])
             }
@@ -388,20 +394,20 @@ extension ChatLoomHistoryList {
             }
         }
         owner.finishPublication(previousCount: count, previousCost: cost)
-        interaction?.native?.didPublish(list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.chatInteraction }.first, animated: false)
+        interaction.native?.didPublish(list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.chatInteraction }.first, animated: false)
         return true
     }
 
     func republishDrawn(keys: Set<Int>) { republish(forced: keys) }
 
     func republish(forced: Set<Int>) {
-        guard let owner = drawnRows, let width = delivery.pendingDrawnPublication?.width ?? drawnWidth else { return }
+        guard let width = delivery.pendingDrawnPublication?.width ?? drawnWidth else { return }
         let pending = delivery.pendingDrawnPublication
         delivery.pendingDrawnPublication = DrawnPublication(list: pending?.list ?? lastList, animated: pending?.animated ?? false, width: width,
                                                    measurement: pending?.measurement ?? false, selection: pending?.selection ?? false,
                                                    forced: forced.union(pending?.forced ?? []),
                                                    inserted: pending?.inserted ?? [],
                                                    morphing: pending?.morphing ?? [])
-        drainDrawnPublications(owner)
+        drainDrawnPublications(drawnRows)
     }
 }

@@ -35,14 +35,14 @@ final class ChatLoomDrawnRowChromeTests: XCTestCase {
 
     func testRegionsFollowTheDrawnChromeInBothDirectionsAndAfterResizing() throws {
         let tail = ChatCompactRowGeometry.additionInset, name = text("Alice"), badge = text("admin")
-        let data: ChatLoomDrawnRowChrome.Comments = (widths: [], titleSize: CGSize(width: 80, height: 16), peers: [], hasUnread: false, isLoading: false, drawBorder: true, bubbleMode: true, text: "2 Comments")
+        let data: ChatLoomDrawnRowChrome.Comments = (widths: [], titleSize: CGSize(width: 80, height: 16), peers: [], hasUnread: false, isLoading: false, drawBorder: true, bubbleMode: true, text: "2 Comments", width: 80)
         let view = try ChatDecorationProbe.view("state c = nil\nstate h = false\nZStack(alignment: .topLeading) { BubbleChrome(c: c, hovered: h) }")
         for (incoming, width) in [(true, 300.0), (true, 220), (false, 300)] {
             let bubble = CGRect(x: 40, y: 10, width: width, height: 120), share = CGRect(x: bubble.maxX + 10, y: 90, width: 31, height: 31)
             var chrome = ChatLoomDrawnRowChrome()
             chrome.parts = [.init(suffix: "n", text: .init(name, drawingSize: name.layoutSize, origin: CGPoint(x: 52, y: 15)), region: .senderName),
                             .init(suffix: "b", text: .init(badge, drawingSize: badge.layoutSize, origin: CGPoint(x: 200, y: 15)), region: .adminBadge)]
-            XCTAssertTrue(chrome.addComments(data, bubble: bubble, incoming: incoming) && chrome.regions.isEmpty)
+            XCTAssertTrue(chrome.addComments(data, bubble: bubble, leading: incoming) && chrome.regions.isEmpty)
             chrome.addShare((frame: share, icon: try makeChatTestImage(imageSize, gray: 1), fill: .black, blur: nil, radius: 15.5))
             view.runtime.set("c", chrome.value(key: 7, spans: [name, badge].map { [["text": .string($0.value.string)]] }, names: ArraySlice(chrome.pictures.map { _ in "" })))
             func regions(hovered: Bool) -> [ChatLoomTextBubble.Region: CGRect] {
@@ -100,7 +100,7 @@ final class ChatLoomDrawnRowChromeTests: XCTestCase {
         let candidate = ChatLoomTextBubble(backdrop: .init(frame: CGRect(x: 20, y: 3, width: 130, height: 48), fill: mask, mask: mask, slice: "slice 12 13 12 12", assetScale: 1),
                                            body: .init(body, drawingSize: body.layoutSize, origin: CGPoint(x: 28, y: 8)),
                                            time: .init(time, drawingSize: time.layoutSize, origin: CGPoint(x: 102, y: 31)),
-                                           edit: nil, state: nil, read: nil, families: built.families, chrome: built)
+                                           state: nil, read: nil, families: built.families, chrome: built)
         scope.begin(token, key: 5, revision: 1, palette: palette, candidate: .bubble(candidate))
         let row = try XCTUnwrap(scope.registration(for: 5))
         XCTAssertEqual(row.registrations.map { $0.id.components(separatedBy: ".").last }, ["t", "d", "cc0"])

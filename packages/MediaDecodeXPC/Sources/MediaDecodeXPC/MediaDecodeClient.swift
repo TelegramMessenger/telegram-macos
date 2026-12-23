@@ -908,7 +908,7 @@ struct MediaDecodeRecoveryBudget {
     }
 }
 
-private final class MediaDecodeFrameLease: NSObject {
+private final class MediaDecodeFrameLease {
     let client: MediaDecodeClient
     let token: UUID
     let id: Int64

@@ -1,11 +1,11 @@
-import Foundation
 import CallVideoLayer
+import Foundation
 import LoomCore
 import LoomUI
 
-final class PeerCallVideoFrames {
+final class PeerCallVideoFrames: LoomImageSource {
     struct Video {
-        let view: CallVideo
+        let view: CallVideoPictures
         let isIncoming: Bool
     }
 
@@ -13,47 +13,48 @@ final class PeerCallVideoFrames {
         struct Resolution: Encodable {
             let width, height: CGFloat
         }
-        let id: String
-        let incoming, fromLibrary: Bool
+        let id, source: String
+        let incoming, mirrored: Bool
+        let turns: Int
         let resolution: Resolution
     }
 
+    private static let prefix = "peerCall:video:"
+
+    private let photos: (any LoomImageSource)?
     private var ids: [ObjectIdentifier: String] = [:]
-    private var videos: [String: CallVideo] = [:]
+    private var streams: [String: CallVideoPictures] = [:]
     private var nextId = 0
 
-    private func video(_ element: Element) -> CallVideo? {
-        let prefix = "peerCall:video:"
-        guard element.style.image.hasPrefix(prefix) else { return nil }
-        return videos[String(element.style.image.dropFirst(prefix.count))]
+    init(photos: (any LoomImageSource)?) { self.photos = photos }
+
+    func handles(_ name: String) -> Bool { name.hasPrefix(Self.prefix) || photos?.handles(name) == true }
+
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        guard name.hasPrefix(Self.prefix) else { return photos?.loadImage(name, size: size, scale: scale, update: update) }
+        return streams[name].map { stream in
+            LoomImageRequest(cancel: stream.watch(size: CGSize(width: size.width * scale, height: size.height * scale)) { [weak self] picture in
+                if self?.streams[name] === stream { update(picture, false) }
+            })
+        }
     }
 
-    func control(for element: Element) -> LoomNativeControl? {
-        guard let video = video(element) as? NativeCallVideo else { return nil }
-        let slot = LoomViewSlot(video.video.view, owner: video)
-        slot.hitPolicy = .none
-        return LoomNativeContainer.wrapping(slot)
-    }
-
-    func layer(for element: Element) -> LoomHostedLayer? { video(element) as? LoomHostedLayer }
-
-    func bind(_ streams: [Video]) -> [Frame] {
-        var next: [String: CallVideo] = [:]
-        var frames: [Frame] = []
-        for stream in streams {
-            guard let resolution = stream.view.videoMetrics?.displayResolution else { continue }
-            let key = ObjectIdentifier(stream.view)
+    func bind(_ videos: [Video]) -> [Frame] {
+        streams = [:]
+        let shown = videos.filter { $0.view.videoMetrics != nil }
+        ids = ids.filter { id in shown.contains { ObjectIdentifier($0.view) == id.key } }
+        return shown.compactMap { video in
+            guard let metrics = video.view.videoMetrics else { return nil }
+            let key = ObjectIdentifier(video.view)
             if ids[key] == nil {
                 nextId += 1
                 ids[key] = "v\(nextId)"
             }
-            guard let id = ids[key] else { continue }
-            next[id] = stream.view
-            frames.append(Frame(id: id, incoming: stream.isIncoming, fromLibrary: stream.view is NativeCallVideo,
-                                resolution: .init(width: resolution.width, height: resolution.height)))
+            guard let id = ids[key] else { return nil }
+            let source = "\(Self.prefix)\(id):\(metrics.turns)\(metrics.isMirrored ? "m" : "")", size = metrics.displayResolution
+            streams[source] = video.view
+            return Frame(id: id, source: source, incoming: video.isIncoming, mirrored: metrics.isMirrored, turns: metrics.turns,
+                         resolution: .init(width: size.width, height: size.height))
         }
-        ids = ids.filter { next[$0.value] != nil }
-        videos = next
-        return frames
     }
 }

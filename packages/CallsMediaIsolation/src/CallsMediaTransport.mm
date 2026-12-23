@@ -1,6 +1,5 @@
 #include "CallsMediaTransport.hpp"
 #import <Foundation/Foundation.h>
-#include <CoreVideo/CoreVideo.h>
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -98,6 +97,7 @@ TransportStatus AudioConsumer::pop(AudioBlock &block) {
 
 static constexpr size_t maximumSurfaceDimension = 8192;
 static constexpr size_t maximumSurfaceBytes = 128 * 1024 * 1024;
+static constexpr uint32_t planarPixelFormat = 0x79343230;
 
 struct SurfaceLayout {
     size_t width[3] = {};
@@ -163,7 +163,7 @@ I420Surface I420Surface::create(size_t width, size_t height) {
     NSDictionary *properties = @{
         (__bridge NSString *)kIOSurfaceWidth: @(width),
         (__bridge NSString *)kIOSurfaceHeight: @(height),
-        (__bridge NSString *)kIOSurfacePixelFormat: @(kCVPixelFormatType_420YpCbCr8Planar),
+        (__bridge NSString *)kIOSurfacePixelFormat: @(planarPixelFormat),
         (__bridge NSString *)kIOSurfaceAllocSize: @(layout.allocation),
         (__bridge NSString *)kIOSurfacePlaneInfo: planes
     };
@@ -183,7 +183,7 @@ I420Surface I420Surface::fromMachPort(mach_port_t port, size_t width, size_t hei
 bool I420Surface::validate() const {
     SurfaceLayout layout;
     if (!surface_ || !surfaceLayout(width_, height_, layout)) return false;
-    if (IOSurfaceGetWidth(surface_) != width_ || IOSurfaceGetHeight(surface_) != height_ || IOSurfaceGetPixelFormat(surface_) != kCVPixelFormatType_420YpCbCr8Planar || IOSurfaceGetPlaneCount(surface_) != 3 || IOSurfaceGetAllocSize(surface_) != layout.allocation) return false;
+    if (IOSurfaceGetWidth(surface_) != width_ || IOSurfaceGetHeight(surface_) != height_ || IOSurfaceGetPixelFormat(surface_) != planarPixelFormat || IOSurfaceGetPlaneCount(surface_) != 3 || IOSurfaceGetAllocSize(surface_) != layout.allocation) return false;
     for (size_t plane = 0; plane < 3; ++plane) {
         if (IOSurfaceGetWidthOfPlane(surface_, plane) != layout.width[plane] || IOSurfaceGetHeightOfPlane(surface_, plane) != layout.height[plane] || IOSurfaceGetBytesPerRowOfPlane(surface_, plane) != layout.stride[plane] || IOSurfaceGetBytesPerElementOfPlane(surface_, plane) != 1) return false;
         auto base = reinterpret_cast<uintptr_t>(IOSurfaceGetBaseAddress(surface_));

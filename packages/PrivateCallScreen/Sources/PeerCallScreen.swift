@@ -44,8 +44,6 @@ public final class PeerCallScreen {
         stateDisposable.set(nil)
         peerDisposable.set(nil)
         presenter.disconnectCaptions()
-        nativeVideoRequests.cancel(isIncoming: true)
-        nativeVideoRequests.cancel(isIncoming: false)
         videoViewState.incomingView?.videoMetricsDidUpdate = nil
         videoViewState.outgoingView?.videoMetricsDidUpdate = nil
         videoViewState = .init()
@@ -189,59 +187,24 @@ public final class PeerCallScreen {
         return .rejected
     }
 
-    private var nativeVideoRequests = PeerCallVideoRequests()
-
-    private func configureVideoView(_ view: CallVideo, arguments: Arguments, animated: Bool) {
-        view.videoMetricsDidUpdate = { [weak self] _ in
-            guard let self else {
-                return
-            }
-            self.applyState(self.stateValue.with { $0 }, arguments: arguments, animated: animated)
-        }
-    }
-
-    private func makeVideoView(isIncoming: Bool, arguments: Arguments, animated: Bool) -> CallVideo? {
-        if isMetalVideoRenderingAvailable {
-            guard let video = external.video(isIncoming) else {
-                return nil
-            }
-            let view = MetalVideoMakeVideo(videoSource: video)
-            self.configureVideoView(view, arguments: arguments, animated: animated)
-            return view
-        }
-        if let request = self.nativeVideoRequests.begin(isIncoming: isIncoming) {
-            external.nativeVideo(isIncoming, { [weak self] view in
-                guard let self, self.nativeVideoRequests.complete(isIncoming: isIncoming, token: request) else {
-                    return
-                }
-                guard let view else {
-                    return
-                }
-                self.configureVideoView(view, arguments: arguments, animated: true)
-                if isIncoming {
-                    self.videoViewState.incomingView = view
-                } else {
-                    self.videoViewState.outgoingView = view
-                }
-                self.applyState(self.stateValue.with { $0 }, arguments: arguments, animated: true)
-            })
-        }
-        return nil
-    }
-
     private func updateWindowVisibility() {
         self.presenter.setWindowVisible(self.isHostedInTransition || self.screen.occlusionState.contains(.visible))
     }
 
     private func applyState(_ state: PeerCallState, arguments: Arguments, animated: Bool) {
         let external = state.externalState
-        func stream(_ current: CallVideo?, incoming: Bool, active: Bool) -> CallVideo? {
+        func stream(_ current: CallVideoPictures?, incoming: Bool, active: Bool) -> CallVideoPictures? {
             guard active && !external.finished else {
-                nativeVideoRequests.cancel(isIncoming: incoming)
                 current?.videoMetricsDidUpdate = nil
                 return nil
             }
-            return current ?? makeVideoView(isIncoming: incoming, arguments: arguments, animated: animated)
+            if let current { return current }
+            let video = self.external.video(incoming)
+            video?.videoMetricsDidUpdate = { [weak self] _ in
+                guard let self else { return }
+                self.applyState(self.stateValue.with { $0 }, arguments: arguments, animated: true)
+            }
+            return video
         }
         let sending = external.videoState == .active(true) || (external.isScreenCapture && external.videoState == .active(false))
         videoViewState.incomingView = stream(videoViewState.incomingView, incoming: true, active: external.remoteVideoState == .active)
@@ -359,8 +322,8 @@ public final class PeerCallScreen {
 }
 
 struct PeerCallVideoViewState {
-    var incomingView: CallVideo?
-    var outgoingView: CallVideo?
+    var incomingView: CallVideoPictures?
+    var outgoingView: CallVideoPictures?
 }
 
 final class PeerCallPresenter {
@@ -431,7 +394,7 @@ final class PeerCallPresenter {
 
         surface.resize(to: size)
 
-        func video(_ view: CallVideo?) -> PeerCallVideoFrames.Video? {
+        func video(_ view: CallVideoPictures?) -> PeerCallVideoFrames.Video? {
             guard let view else { return nil }
             return .init(view: view, isIncoming: view === videoViewState.incomingView)
         }

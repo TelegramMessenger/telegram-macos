@@ -55,7 +55,7 @@ extension ChatLoomDrawnService {
     public static var dateMetrics: [String: Value] {
         let metrics = ChatHistoryMetrics.current
         return [
-            "listWidth": .double(ChatCompactRowGeometry.listColumnMaxWidth), "verticalOffset": .double(metrics.serviceVerticalTopicOffset),
+            "verticalOffset": .double(metrics.serviceVerticalTopicOffset),
             "dateInset": .double(metrics.datePillMaximumWidthInset), "verticalDateInset": .double(metrics.datePillVerticalTopicWidthInset),
             "pillX": .double(metrics.servicePillHorizontalInset), "pillY": .double(metrics.servicePillVerticalInset), "pillTop": .double(metrics.datePillTop),
             "counterGap": .double(metrics.dateCounterGap), "fullWidth": .bool(metrics.datePillFullWidth)

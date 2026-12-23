@@ -122,7 +122,7 @@ component VoicePlayback() {
                       size: 1.5, scale: 0.9333, colors: sparkFade(), shape: "rectangle", x: (1 + waveformRemaining()) / waveformWidth, y: 0.825,
                       width: 0, height: 0.25, playing: countdown != nil && !closing)
                 .frame(width: waveformWidth, height: 20).offset(x: 60, y: 10).accessibility(role: "none").id("voice.sparks")
-            Waveform(map(waveform, peak => barPeak(peak)), from: 0, to: waveformWidth, progress: waveformRemaining(),
+            Waveform(map(waveform, peak => barPeak(peak)), width: waveformWidth, height: 20, from: 0, to: waveformWidth, progress: waveformRemaining(),
                 color: "clear", outside: "clear", played: fill, bars: ["width": 2, "gap": 2, "min": 2, "max": 10, "radius": 1, "alignment": "bottom"])
                 .frame(width: waveformWidth, height: 20).offset(x: 60, y: 10).accessibility(role: "none").id("voice.waveform")
         }

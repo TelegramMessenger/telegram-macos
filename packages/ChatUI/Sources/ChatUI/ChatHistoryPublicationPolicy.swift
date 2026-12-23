@@ -22,7 +22,6 @@ enum ChatHistoryPublicationPolicy {
         fileprivate static let readsMorph = Self(rawValue: 8)
     }
 
-    static let prewarmDelay = document.meta["prewarmDelay"]?.asFiniteDouble ?? 0
     static let createMargin = document.meta.dimension("createMargin")
     static let keepMargin = document.meta.dimension("keepMargin")
 
@@ -37,7 +36,7 @@ enum ChatHistoryPublicationPolicy {
     private static let selections = table("selectionDirectives", count: 18) { $0.asInt.map(Selection.init(rawValue:)) }
     private static let routes = table("publicationDirectives", count: 32) { $0.asInt.map(Route.init(rawValue:)) }
     private static let signals = table("rowSignalDirectives", count: 8) { $0.asInt.map(Signal.init(rawValue:)) }
-    private static let clears = table("clearDirectives", count: 8) { $0.isTruthy }
+    private static let clears = table("clearDirectives", count: 4) { $0.isTruthy }
 
     private static func table<Element>(_ name: String, count: Int, decode: (Value) -> Element?) -> [Element] {
         let values = document.state.first { $0.name == name }?.initial.asList?.compactMap(decode) ?? []
@@ -73,7 +72,7 @@ enum ChatHistoryPublicationPolicy {
         return directive
     }
 
-    static func clearsNow(hasPendingPublication: Bool, hasOwner: Bool, hasWidth: Bool) -> Bool {
-        clears[(hasPendingPublication ? 1 : 0) | (hasOwner ? 2 : 0) | (hasWidth ? 4 : 0)]
+    static func clearsNow(hasPendingPublication: Bool, hasWidth: Bool) -> Bool {
+        clears[(hasPendingPublication ? 1 : 0) | (hasWidth ? 2 : 0)]
     }
 }

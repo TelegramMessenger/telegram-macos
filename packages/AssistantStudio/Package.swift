@@ -24,6 +24,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(path: "../Loom"),
         .package(path: "../LoomStore"),
         .package(path: "../LoomPlugins"),
@@ -63,6 +64,7 @@ let package = Package(
             .product(name: "LoomStore", package: "LoomStore"),
             .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
+            .product(name: "PlatformMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices")
         ])
     ]

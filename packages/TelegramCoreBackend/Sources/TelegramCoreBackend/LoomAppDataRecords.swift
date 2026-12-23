@@ -56,27 +56,8 @@ struct LoomAppDataRecords {
             rightToLeftLanguage: catalog.rtl, rightToLeftInterface: rtl, ignoredCodes: settings.doNotTranslate.sorted(),
             translationLanguages: catalog.translations.map { LoomAppData.translationLanguage(language: $0.0, codes: $0.1, localizationKey: $0.2) })
     }
-    func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { Self.peerName(peer, id: id, avatar: avatarName(peer.id), fields: fields) }
-    static func name(_ peer: EnginePeer?) -> Value { peer.map { peerName($0, id: $0.id.toInt64(), avatar: nil, fields: [:]) } ?? .null }
-    private static func peerName(_ peer: EnginePeer, id: Int64, avatar: String?, fields: [String: Value]) -> Value {
-        var result = fields
-        result["id"] = .string(String(id))
-        if let avatar { result["avatar"] = .string(avatar) }
-        switch peer {
-        case let .user(user):
-            let details: [String: Value] = ["firstName": .optionalString(user.firstName), "lastName": .optionalString(user.lastName),
-                                            "phone": .optionalString(user.phone), "anonymous": .bool(user.id.isAnonymousSavedMessages)]
-            if avatar != nil { result["user"] = .record(details) } else {
-                result["user"] = true
-                result.merge(details) { _, value in value }
-            }
-        case let .channel(channel): result["title"] = .string(channel.title)
-        case let .legacyGroup(group): result["title"] = .string(group.title)
-        case let .community(community): result["title"] = .string(community.title)
-        case .secretChat: break
-        }
-        return .record(result)
-    }
+    func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { LoomAppDataInviteRecords.peerName(peer, id: id, avatar: avatarName(peer.id), fields: fields) }
+    static func name(_ peer: EnginePeer?) -> Value { peer.map { LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: nil, fields: [:]) } ?? .null }
     func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, contact: Bool = false, enrich: (inout LoomRecord) -> Void = { _ in }) -> Value {
         var kind = "user", firstName = "", lastName = "", title = "", phone = "", isUser = false, directMessages = false, paidMessageStars: Value = .null
         var monoforumId: Value = .null
@@ -326,24 +307,10 @@ struct LoomAppDataRecords {
             })])
     }
     static func stickerPackThumbnail(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, preview: Bool = false) -> TelegramMediaFile? {
-        guard let thumbnail = info.thumbnail else { return topItem?.file._parse() }
-        return TelegramMediaFile(fileId: MediaId(namespace: 0, id: info.id.id), partialReference: nil, resource: thumbnail.resource,
-            previewRepresentations: [thumbnail], videoThumbnails: [], immediateThumbnailData: preview ? info.immediateThumbnailData : nil,
-            mimeType: thumbnail.typeHint == .video ? "video/webm" : "application/x-tgsticker", size: nil,
-            attributes: [.FileName(fileName: preview && thumbnail.typeHint == .video ? "webm-preview" : "sticker.tgs"), .Sticker(displayText: "", packReference: .id(id: info.id.id, accessHash: info.accessHash), maskData: nil)],
-            alternativeRepresentations: [])
+        LoomStickerPackRecords.thumbnail(info, topItem: topItem, preview: preview)
     }
     static func stickerPack(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, stored: Int32, installed: Bool?, name: (TelegramMediaFile) -> String, files: inout [TelegramMediaFile]) -> Value {
-        var thumbnail = ""
-        if let file = stickerPackThumbnail(info, topItem: topItem) {
-            files.append(file)
-            thumbnail = name(file)
-        }
-        var fields: [String: Value] = ["id": .string(String(info.id.id)), "title": .string(info.title), "shortName": .string(info.shortName),
-            "count": .int(Int(info.count == 0 ? stored : info.count)), "stored": .int(Int(stored)), "thumbnail": .string(thumbnail),
-            "official": .bool(info.flags.contains(.isOfficial))]
-        if let installed { fields["installed"] = .bool(installed) }
-        return .record(fields)
+        LoomStickerPackRecords.pack(info, topItem: topItem, stored: stored, installed: installed, name: name, files: &files)
     }
     static func json(_ value: Any?, depth: Int) -> Value {
         guard depth < 8, let value else { return .null }

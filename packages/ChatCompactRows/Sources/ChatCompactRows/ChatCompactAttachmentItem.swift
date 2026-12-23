@@ -132,7 +132,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     public var fullDate: String {
         ChatMessageFullDate(attachment, timeDifference: context.timeDifference, untilOnline: .replacesText,
                             signature: (listChrome?.channel ?? mediaChrome?.channel)?.signatureName,
-                            editDate: (listChrome?.edit ?? mediaChrome?.edit)?.date).text
+                            editDate: (listChrome?.marks ?? mediaChrome?.marks)?.edit?.date).text
     }
 
     private enum Media {
@@ -162,7 +162,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
             return nil
         }
         guard !file.isMusic, !file.isVideo, !file.isAnimated, !ChatCompactChrome.showsSticker(file, in: message),
-              !(file.resource is LocalFileArchiveMediaResource), !ChatModelPreviewHooks.canPreview(file),
+              !(file.resource is LocalFileArchiveMediaResource),
               HTMLDocumentBubbles.document(in: message) == nil,
               file.fileName?.isEmpty != true else { return nil }
         return .file
@@ -254,10 +254,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
                                                         isIncoming: incoming) else { return nil }
             chrome.forward = ChatCompactForward.source(attachment, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming)
             chrome.forwardHasTrailingInset = ChatCompactForward.hasTrailingInset(entry)
-            chrome.pin = ChatCompactRowHelpers.pin([attachment], look: statusLook)
-            guard chrome.attachEdit([attachment], interaction: interaction, look: statusLook),
-                  let paid = ChatCompactChrome.paid(attachment, presentation: presentation, isIncoming: incoming, lead: chrome.insets.rightLead) else { return nil }
-            chrome.paid = paid
+            chrome.marks = .init([attachment], channel: chrome.channel, interaction: interaction, look: statusLook)
             chrome.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: incoming, isList: false)
             self.mediaChrome = chrome
             self.listChrome = nil
@@ -498,16 +495,9 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
             return nil
         }
         guard drawn.addReactions(layout.reactions) else { return nil }
-        if let markup = layout.markup {
-            let origin: CGPoint
-            if isBubbled {
-                origin = CGPoint(x: layout.bubble.minX + (leading ? ChatCompactRowGeometry.additionInset : 0), y: layout.bubble.maxY + ChatCompactChrome.markupInset)
-            } else {
-                let bottom = max(layout.content.maxY, layout.captionFrame?.maxY ?? 0, layout.reactions?.maxY ?? 0)
-                origin = CGPoint(x: layout.content.minX, y: bottom + ChatHistoryMetrics.defaultContentInnerInset)
-            }
-            drawn.addMarkup(markup, origin: origin, outer: isBubbled ? 12 : .cornerRadius)
-        }
+        if let markup = layout.markup { 
+            drawn.addMarkup(markup, bubble: isBubbled ? layout.bubble : nil, content: layout.content, above: [layout.captionFrame, layout.reactions], leading: leading)
+         }
         drawn.addSingleTrack(self, message: attachment, file: file, parameters: parameters)
         return drawn
     }

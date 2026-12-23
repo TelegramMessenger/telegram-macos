@@ -39,7 +39,7 @@ private final class FlowSurface: ChatHistoryTestSurface {
     var presented: [[AnyHashable]] = [], motionDepth = 0, animations: [(distance: CGFloat, from: CGFloat?)] = []
     var distancesBeforeAnimations: [CGFloat] = [], animationDurations: [Double] = [], completesScrollAnimations = true
     var holds: [(id: AnyHashable, top: CGFloat)] = [], measured: [CGFloat] = [], surfaceChanges = 0, reloaded: [AnyHashable] = []
-    var nativeRows: [AnyHashable: HostedRowView] = [:], log: [String] = [], playedFocus: [(id: AnyHashable, text: String?, range: NSRange?)] = []
+    var log: [String] = [], playedFocus: [(id: AnyHashable, text: String?, range: NSRange?)] = []
     var playsFocus = false, morphSignals: [Set<AnyHashable>] = []
 
     override func surfacePresent(_ items: [HostedRowItem], animated: Bool, hold: (item: HostedRowItem, rowTop: CGFloat)?, inserted: Set<AnyHashable>, morphing: Set<AnyHashable>) {
@@ -66,7 +66,6 @@ private final class FlowSurface: ChatHistoryTestSurface {
     override func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange) {
         motionDepth -= 1; super.surfaceEndMotion(motion, items: items, range: range); log.append(motion.isEmpty ? "end" : "end+motion")
     }
-    override func surfaceRowView(for item: HostedRowItem) -> HostedRowView? { nativeRows[item.stableId] }
     override func surfaceReload(_ item: HostedRowItem) { reloaded.append(item.stableId) }
     override func surfaceDidChange() { surfaceChanges += 1 }
     override func surfaceDidMeasure(width: CGFloat) { measured.append(width) }
@@ -136,10 +135,6 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         pipSurface.userScroll(toDistance: 75); XCTAssertTrue(pipModel.visibleRect(of: row).height == 25 && show(msg))
         pipSurface.userScroll(toDistance: 110); XCTAssertTrue(pipModel.visibleRect(of: row) == .zero && show(msg))
         pipSurface.userScroll(toDistance: 0); drawsRoundVideo = false; XCTAssertTrue(show(msg))
-        let nativeRow = try XCTUnwrap(HostedRowView(frame: NSMakeRect(0, 0, 400, 50))); nativeRow.set(item: row, animated: false)
-        pipSurface.nativeRows[row.stableId] = nativeRow; XCTAssertFalse(show(msg))
-        let narrowWin = NSWindow(contentRect: NSMakeRect(0, 0, 399, 50), styleMask: .borderless, backing: .buffered, defer: true)
-        narrowWin.contentView?.addSubview(nativeRow.view); XCTAssertTrue(show(msg))
 
         let (model, surface) = makeModel(rows: 40), item = model.item(at: 4)
         XCTAssertTrue(model.count == 40 && model.documentSize.height == 2000 && model.isAtBottom && model.visibleRows() == NSMakeRange(0, 8) && surface.distance == 0)

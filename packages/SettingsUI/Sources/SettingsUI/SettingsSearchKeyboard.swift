@@ -1,7 +1,7 @@
 import Foundation
 import LoomAppKit
 
-final class SettingsSearchKeyboard: NSObject {
+final class SettingsSearchKeyboard {
     private weak var window: Window?
     private weak var input: LoomHost?
     private var generation = 0

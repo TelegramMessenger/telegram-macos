@@ -103,12 +103,12 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
 
     private func metrics(of glyphs: [UInt16], size: CGFloat) -> PlatformGlyphMetrics {
         let unit = size / CGFloat(unitsPerEm)
-        var advance = 0, box = CGRect.null
+        var advance = 0, box = CGRect.missing
         for glyph in glyphs.map(Int.init) {
-            box = box.union(boxes[glyph].offsetBy(dx: CGFloat(advance), dy: 0))
+            box = box.combined(with: NSOffsetRect(boxes[glyph], CGFloat(advance), 0))
             advance += advances[glyph]
         }
-        let bounds = box.isNull ? .zero : CGRect(x: box.minX * unit, y: box.minY * unit, width: box.width * unit, height: box.height * unit)
+        let bounds = box.isMissing ? CGRect() : NSMakeRect(box.origin.x * unit, box.origin.y * unit, box.size.width * unit, box.size.height * unit)
         return PlatformGlyphMetrics(advance: CGFloat(advance) * unit, bounds: bounds)
     }
 }
@@ -247,7 +247,7 @@ private struct GlyphOutlines {
 
 private struct OutlinePen {
     var stack: [Int] = []
-    private(set) var box = CGRect.null
+    private(set) var box = CGRect.missing
     private(set) var elements: [FormulaOutlineElement]?
     private var x = 0
     private var y = 0
@@ -281,9 +281,11 @@ private struct OutlinePen {
         return true
     }
 
+    private static func point(_ x: Int, _ y: Int) -> CGPoint { NSMakePoint(CGFloat(x), CGFloat(y)) }
+
     private mutating func move(_ dx: Int, _ dy: Int) {
         (x, y) = (x + dx, y + dy)
-        elements?.append(.move(CGPoint(x: x, y: y)))
+        elements?.append(.move(Self.point(x, y)))
     }
 
     private mutating func line(_ dx: Int, _ dy: Int) {
@@ -291,7 +293,7 @@ private struct OutlinePen {
             curve(0, 0, dx, dy, 0, 0)
         } else {
             (x, y) = (x + dx, y + dy)
-            elements?.append(.line(CGPoint(x: x, y: y)))
+            elements?.append(.line(Self.point(x, y)))
         }
     }
 
@@ -300,9 +302,9 @@ private struct OutlinePen {
         let x3 = x2 + dx3, y3 = y2 + dy3
         if elements == nil {
             let xs = Self.span(x, dx1, dx2, dx3), ys = Self.span(y, dy1, dy2, dy3)
-            box = box.union(CGRect(x: xs.low, y: ys.low, width: xs.high - xs.low, height: ys.high - ys.low))
+            box = box.combined(with: NSMakeRect(xs.low, ys.low, xs.high - xs.low, ys.high - ys.low))
         } else {
-            elements?.append(.curve(CGPoint(x: x1, y: y1), CGPoint(x: x2, y: y2), CGPoint(x: x3, y: y3)))
+            elements?.append(.curve(Self.point(x1, y1), Self.point(x2, y2), Self.point(x3, y3)))
         }
         (x, y) = (x3, y3)
     }

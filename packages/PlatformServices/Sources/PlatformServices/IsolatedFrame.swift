@@ -86,18 +86,24 @@ public struct IsolatedFrame: Equatable {
 struct IsolatedFrameDecoder {
     private var buffer = Data()
     private var position = 0
+    private var arriving: (header: IsolatedFrame.Header, payload: Data)?
     private var attachments = IsolatedAttachments()
     private var isMixed = false
 
     private var available: Int { buffer.count - position }
 
     mutating func append(_ message: IsolatedMessage) {
-        isMixed = isMixed || !attachments.isEmpty || (!message.attachments.isEmpty && available > 0)
+        isMixed = isMixed || !attachments.isEmpty || (!message.attachments.isEmpty && (available > 0 || arriving != nil))
         attachments = message.attachments
         append(message.data)
     }
 
     mutating func append(_ bytes: Data) {
+        var bytes = bytes
+        if let missing = arriving.map({ $0.header.payloadBytes - $0.payload.count }) {
+            arriving?.payload.append(bytes.prefix(missing))
+            bytes = bytes.dropFirst(missing)
+        }
         if available == 0, bytes.startIndex == 0 {
             buffer = bytes
             position = 0
@@ -117,6 +123,11 @@ struct IsolatedFrameDecoder {
     }
 
     private mutating func nextFrame(admit: (IsolatedFrame.Header) throws -> Void) throws -> IsolatedFrame? {
+        if let (header, payload) = arriving {
+            guard payload.count == header.payloadBytes else { return nil }
+            arriving = nil
+            return IsolatedFrame(header, payload: payload)
+        }
         guard available >= IsolatedFrame.lengthBytes else { return nil }
         let length = Int(read(0, as: UInt32.self))
         guard length >= IsolatedFrame.headerBytes else { throw IsolatedFrameError.shortLength }
@@ -124,10 +135,9 @@ struct IsolatedFrameDecoder {
         guard available >= IsolatedFrame.lengthBytes + IsolatedFrame.headerBytes else { return nil }
         let header = try readHeader(payloadBytes: length - IsolatedFrame.headerBytes)
         try admit(header)
-        guard available >= IsolatedFrame.lengthBytes + length else { return nil }
-        let end = position + IsolatedFrame.lengthBytes + length
-        let payload = buffer.subdata(in: end - header.payloadBytes..<end)
-        position = end
+        let start = position + IsolatedFrame.lengthBytes + IsolatedFrame.headerBytes
+        position = min(start + header.payloadBytes, buffer.count)
+        var payload = buffer.subdata(in: start..<position)
         if available == 0 {
             buffer = Data()
             position = 0
@@ -135,11 +145,14 @@ struct IsolatedFrameDecoder {
             buffer = buffer.subdata(in: position..<buffer.count)
             position = 0
         }
-        return IsolatedFrame(header, payload: payload)
+        guard payload.count < header.payloadBytes else { return IsolatedFrame(header, payload: payload) }
+        payload.reserveCapacity(header.payloadBytes)
+        arriving = (header, payload)
+        return nil
     }
 
     func finish() throws {
-        if available > 0 { throw IsolatedFrameError.truncated }
+        if available > 0 || arriving != nil { throw IsolatedFrameError.truncated }
     }
 
     private func readHeader(payloadBytes: Int) throws -> IsolatedFrame.Header {

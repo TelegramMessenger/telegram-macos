@@ -10,11 +10,6 @@ extension ChatLoomDrawnGiveaway {
     static let giftCornerRadius: CGFloat = 10
     private static let badges = ChatLoomDrawnCache<String, BadgeArtwork>(limit: 64)
 
-    static func giftContainer(rowWidth: CGFloat, rowHeight: CGFloat, contentSize: NSSize) -> CGRect {
-        let size = NSMakeSize(contentSize.width + 20, contentSize.height)
-        return CGRect(x: CGFloat(round((rowWidth - size.width) / 2.0)), y: CGFloat(round((rowHeight - size.height) / 2.0)), width: size.width, height: size.height)
-    }
-
     final class BadgeArtwork {
         let width: CGFloat
         let height: CGFloat

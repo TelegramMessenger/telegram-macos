@@ -180,9 +180,4 @@ public final class ChatCompactAssistantWidgetItem: HostedRowItem {
         }
         cardSize = CGSize(width: width, height: y + padding)
     }
-
-    public override func isEqual(_ object: Any?) -> Bool {
-        guard let object = object as? ChatCompactAssistantWidgetItem else { return false }
-        return entry == object.entry
-    }
 }

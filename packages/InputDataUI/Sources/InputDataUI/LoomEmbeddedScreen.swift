@@ -159,13 +159,14 @@ public final class LoomEmbeddedScreen {
 
     static func releaseUnusedOverrideContext() {
         guard overrideCache != nil else { return }
-        if let presentation = overridePresentation, live.allObjects.contains(where: { $0.presentationOverride === presentation }) { return }
+        if let presentation = overridePresentation,
+           live.allObjects.contains(where: { $0.presentationOverride === presentation }) || LoomScreenController.live.allObjects.contains(where: { $0.presentationOverride === presentation }) { return }
         overridePresentation = nil
         overrideLanguage = nil
         overrideCache = nil
     }
 
-    private static func overrideContext(_ presentation: TelegramPresentationTheme, language: AnyObject) -> LoomUIContext? {
+    static func overrideContext(_ presentation: TelegramPresentationTheme, language: AnyObject) -> LoomUIContext? {
         if overridePresentation === presentation, overrideLanguage === language, let cached = overrideCache { return cached }
         guard let context = InputDataUIHooks.shared.loomEnvironment(presentation)?.context else { return nil }
         overridePresentation = presentation

@@ -1354,12 +1354,52 @@ component ReactionChip(chip, row, selecting, tip = "", label = "", value = "", i
         .transition(ins ? "|shrink@0.1/0.2" : "springGrow@0.2/0.2|shrink@0.1/0.2").animation(upd)
         .id("reaction-" + chip.id)
 }
+component Waveform(peaks, width = 200, height = 34, from = 0, to = nil, progress = 0, color = "accent", outside = nil, played = nil, bars = nil) {
+    let metrics = bars ?? ["width": 2]
+    let bar = max(0.5, metrics.width ?? 2)
+    let gap = max(0, metrics.gap ?? 1)
+    let shortest = max(0, metrics.min ?? 2)
+    let tallest = max(0, metrics.max ?? 11)
+    let radius = max(0, metrics.radius ?? 1)
+    let bottom = metrics.alignment == "bottom"
+    let step = bar + gap
+    let slots = max(0, min(count(peaks), floor((width + gap) / step)))
+    let every = to == nil || (from == 0 && to == 0)
+    let heights = map(range(slots), i => min(tallest, max(shortest, clamp(peaks[i] ?? 0, 0, 1) * tallest)))
+    let tops = map(heights, h => bottom ? height - h : (height - h) / 2)
+    let line = radius <= 0 || (radius >= bar / 2 && min(shortest, tallest) >= bar)
+    let inset = radius <= 0 ? 0 : bar / 2
+    let corners = line ? [] : map(heights, h => min(radius, bar / 2, h / 2))
+    let inside = filter(range(slots), i => every || (i * step + bar / 2 >= from && i * step + bar / 2 < to))
+    let outer = every ? [] : filter(range(slots), i => !(i * step + bar / 2 >= from && i * step + bar / 2 < to))
+    let insidePath = line ? join(map(inside, i => "M\(i * step + bar / 2) \(tops[i] + inset)v\(heights[i] - 2 * inset)"), "") : join(map(inside, i => "M\(i * step + corners[i]) \(tops[i])h\(bar - 2 * corners[i])a\(corners[i]) \(corners[i]) 0 0 1 \(corners[i]) \(corners[i])v\(heights[i] - 2 * corners[i])a\(corners[i]) \(corners[i]) 0 0 1 \(-corners[i]) \(corners[i])h\(2 * corners[i] - bar)a\(corners[i]) \(corners[i]) 0 0 1 \(-corners[i]) \(-corners[i])v\(2 * corners[i] - heights[i])a\(corners[i]) \(corners[i]) 0 0 1 \(corners[i]) \(-corners[i])z"), "")
+    let outerPath = line ? join(map(outer, i => "M\(i * step + bar / 2) \(tops[i] + inset)v\(heights[i] - 2 * inset)"), "") : join(map(outer, i => "M\(i * step + corners[i]) \(tops[i])h\(bar - 2 * corners[i])a\(corners[i]) \(corners[i]) 0 0 1 \(corners[i]) \(corners[i])v\(heights[i] - 2 * corners[i])a\(corners[i]) \(corners[i]) 0 0 1 \(-corners[i]) \(corners[i])h\(2 * corners[i] - bar)a\(corners[i]) \(corners[i]) 0 0 1 \(-corners[i]) \(-corners[i])v\(2 * corners[i] - heights[i])a\(corners[i]) \(corners[i]) 0 0 1 \(corners[i]) \(-corners[i])z"), "")
+    let start = every ? 0 : from
+    let shown = max(0, min(progress, every ? width : to) - start)
+    let cap = radius <= 0 ? "butt" : "round"
+    ZStack(alignment: .topLeading) {
+        if outerPath != "" {
+            if line { Path(outerPath).contentMode("original").border(outside ?? color, bar).lineCap(cap).frame(width: width, height: height) }
+            else { Path(outerPath).contentMode("original").fill(outside ?? color).frame(width: width, height: height) }
+        }
+        if insidePath != "" {
+            if line { Path(insidePath).contentMode("original").border(color, bar).lineCap(cap).frame(width: width, height: height) }
+            else { Path(insidePath).contentMode("original").fill(color).frame(width: width, height: height) }
+        }
+        if insidePath != "" && shown > 0 {
+            ZStack(alignment: .topLeading) {
+                if line { Path(insidePath).contentMode("original").border(played ?? color, bar).lineCap(cap).frame(width: width, height: height).offset(x: -start) }
+                else { Path(insidePath).contentMode("original").fill(played ?? color).frame(width: width, height: height).offset(x: -start) }
+            }.frame(width: shown, height: height).clip().offset(x: start)
+        }
+    }.frame(width: width, height: height)
+}
 component VoiceWaveformInk(a, bars, color) {
     ZStack(alignment: .topLeading) {
         if bars == nil {
             Rect().background(color).frame(width: a.ww, height: 2).cornerRadius(1).offset(y: a.wh - 2)
         } else {
-            Waveform(bars, color: color, bars: ["width": 2, "gap": 2, "min": 2, "max": 10, "radius": 1, "alignment": "bottom"])
+            Waveform(bars, width: a.ww, height: a.wh, color: color, bars: ["width": 2, "gap": 2, "min": 2, "max": 10, "radius": 1, "alignment": "bottom"])
                 .frame(width: a.ww, height: a.wh)
         }
     }.frame(width: a.ww, height: a.wh)
@@ -2889,7 +2929,7 @@ component ChatInputRecordingTrim(key, st) {
                 .id(idp + "selection")
         }
         if t.wave {
-            Waveform(t.peaks, from: t.lo, to: t.hi, progress: progress, color: t.unplayed, outside: t.outside, played: t.played)
+            Waveform(t.peaks, width: t.waveW, height: t.h, from: t.lo, to: t.hi, progress: progress, color: t.unplayed, outside: t.outside, played: t.played)
                 .frame(width: t.waveW, height: t.h)
                 .margin(leading: t.waveX)
                 .animation(m)
@@ -4545,10 +4585,10 @@ component DatePill(row, f, counter, motion, glass) {
             Rect().frame(width: f.pill[2], height: f.pill[3]).background(row.serviceColor)
                 .cornerRadius(f.radius).id("date-service")
         }
-        Text(spans: row.spans).frame(width: f.text[2], height: f.text[3]).clip()
+        Text(spans: row.spans).font(design: "app").frame(width: f.text[2], height: f.text[3]).clip()
             .offset(x: f.text[0], y: f.text[1]).accessibility(role: "none")
         if counter != nil && f.count != nil {
-            Text(spans: counter.spans).offset(x: f.count[0], y: f.count[1]).opacity(f.countAlpha)
+            Text(spans: counter.spans).font(design: "app").offset(x: f.count[0], y: f.count[1]).opacity(f.countAlpha)
                 .accessibility(role: "none").id("date-count")
         }
     }.frame(width: f.pill[2], height: f.pill[3])
@@ -4559,7 +4599,7 @@ component EmptyChatGlass(width, height, radius, tint, assistant) {
         .glass(radius: radius, tint: tint, tintAlpha: assistant ? 0.4 : nil, shadow: assistant, border: assistant)
 }
 component ServiceText(spans, x, y) {
-    Text(spans: spans).offset(x: x, y: y)
+    Text(spans: spans).font(design: "app").offset(x: x, y: y)
 }
 component TextFlightInk(spans, smooth) {
     Text(spans: spans).smoothFonts(smooth)

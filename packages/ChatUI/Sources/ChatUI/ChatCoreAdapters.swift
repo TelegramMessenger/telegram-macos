@@ -162,7 +162,7 @@ extension ChatLoomHistoryListHost {
     }
 
     public func surfaceHistoryDetached() {
-        list.interaction?.native?.historyDetached()
+        list.interaction.native?.historyDetached()
     }
 
     public func surfaceUpdateStickInset(_ inset: CGFloat, animated: Bool) {

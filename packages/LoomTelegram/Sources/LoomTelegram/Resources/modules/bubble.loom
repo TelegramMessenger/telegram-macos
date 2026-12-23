@@ -1,0 +1,13 @@
+func bubbleSide(m, row, incoming, avatar, wideAvatar) {
+    let wide = m.historyWideWidth > 0 && row >= m.historyWideWidth
+    return ["leading": incoming || wide, "left": m.historyInset + avatar + (wide ? wideAvatar : 0)]
+}
+
+func bubbleInner(padding) = padding * 2 + 6
+
+func bubbleX(m, row, side, width, centered) = centered ? round((row - (width + m.centeredThreadTailInset)) / 2)
+    : side.leading ? side.left : row - width - m.historyInset
+
+func bubbleContentX(x, side, padding) = x + padding + (side.leading ? 6 : 0)
+
+func bubbleStampX(x, width, side, stamp, padding) = x + width - stamp - padding - (side.leading ? 0 : 6)

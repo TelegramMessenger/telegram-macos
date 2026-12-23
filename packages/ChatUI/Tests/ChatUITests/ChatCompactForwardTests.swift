@@ -53,7 +53,7 @@ final class ChatCompactForwardPhotoTests: XCTestCase {
         func makeDrawnChrome() throws -> ChatLoomDrawnChrome {
             .init(rowItem: nil, rowContext: nil, width: 300, textOffset: 0, backdrop: try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 300, height: 80)),
                   content: CGRect(x: 10, y: 10, width: 200, height: 40), stamp: CGRect(x: 250, y: 60, width: 40, height: 14),
-                  time: nil, edit: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
+                  time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
         }
         var cardChrome = try makeDrawnChrome()
         cardChrome.addForward(withPhoto, message: msg, account: nil, author: nil, bubble: bubble, incoming: true, suffix: "f")
@@ -118,8 +118,8 @@ extension ChatHistoryMediaModeTests {
 
             let stickerRow = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: bubbleTestEntry(bubbleMessage(id: 3, flags: [.Incoming], peer: peer, author: peer, media: [stickerFile(11, "webp", "image/webp")], forwardInfo: userFwd)), interaction: interaction, presentation: theme))
             _ = stickerRow.makeSize(460, oldWidth: 0)
-            let accessory = try XCTUnwrap(stickerRow.bubbleForward).value
-            XCTAssertTrue(stickerRow.bubbleForwardPhoto != nil && accessory.string.contains("Alice") && accessory.color(at: 0) == theme.colors.grayText)
+            let accessory = try XCTUnwrap(stickerRow.bubbleForward).text.value
+            XCTAssertTrue(stickerRow.bubbleForward?.photoOffset != nil && accessory.string.contains("Alice") && accessory.color(at: 0) == theme.colors.grayText)
 
             let music = localTestFile(12, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
             XCTAssertNil(try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: bubbleTestEntry(bubbleMessage(id: 4, flags: [.Incoming], peer: peer, author: peer, media: [music], forwardInfo: userFwd)), interaction: interaction, presentation: theme)).forwardHeader)
@@ -160,7 +160,7 @@ extension ChatHistoryMediaModeTests {
                 for (msg, chatInt, w, render, expectBox, tag) in [(savedMsg, savedInt, CGFloat(460), ChatItemRenderType.bubble, true, "Saved"), (profileMsg, channelInt, 460, .bubble, true, "Profile"), (narrowMsg, interaction, 280, .bubble, false, "Narrow"), (narrowMsg, interaction, 460, .list, false, "List"), (srcOnlyMsg, interaction, 460, .bubble, true, "SrcOnly"), (scamMsg, interaction, 460, .bubble, true, "Scam"), (privMsg, interaction, 460, .bubble, true, "Private")] {
                     let rows = prepareRows([.MessageEntry(msg, msg.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), .ShortHeader, .init())], interaction: chatInt, width: w)
                     try assertStickerAdmitted(rows, key: Int(msg.stableId), ext: ext, expectBox: expectBox, label: "\(tag) .\(ext)")
-                    if tag == "Private" { XCTAssertEqual((rows.compactMap { $0 as? ChatCompactStickerItem }.first)?.bubbleForwardPhoto?.peer.id, privateChannel.id) }
+                    if tag == "Private" { XCTAssertEqual((rows.compactMap { $0 as? ChatCompactStickerItem }.first)?.bubbleForward?.source.photo?.peer.id, privateChannel.id) }
                 }
             }
 

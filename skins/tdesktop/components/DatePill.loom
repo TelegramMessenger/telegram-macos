@@ -19,7 +19,7 @@ component DatePill(row, f, counter, motion, glass) {
                 }.frame(width: f.text[0] * 2 + f.text[2], height: f.pill[3])
                     .accessibility(role: "none")
                 if counter != nil && f.count != nil {
-                    Text(spans: counter.spans).offset(x: f.count[0], y: f.count[1]).opacity(f.countAlpha)
+                    Text(spans: counter.spans).font(design: "app").offset(x: f.count[0], y: f.count[1]).opacity(f.countAlpha)
                         .accessibility(role: "none").id("date-count")
                 }
             }.frame(width: f.pill[2], height: f.pill[3])

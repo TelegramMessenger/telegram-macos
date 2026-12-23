@@ -51,7 +51,7 @@ extension LoomAppDataAccountBackend {
         }
     }
     private static func inviteLinkStoreKey(_ id: PeerId, adminId: PeerId?) -> String {
-        "\(id.toInt64())|\(adminId?.toInt64() ?? 0)"
+        LoomAppDataInviteRecords.storeKey(id, adminId: adminId)
     }
     public func inviteLinkStore(_ id: PeerId, adminId: PeerId?) -> LoomAppDataInviteLinkStore {
         let key = Self.inviteLinkStoreKey(id, adminId: adminId)
@@ -66,38 +66,20 @@ extension LoomAppDataAccountBackend {
         for entry in inviteLinkStores.values { if let store = entry.store, store.peerId == id, let invitation = store.current.invitation(link) { return (store, invitation) } }
         return nil
     }
-    static func inviteLinkRecord(_ invitation: ExportedInvitation) -> Value {
-        guard case let .link(link, title, isPermanent, requestApproval, isRevoked, _, date, startDate, expireDate, usageLimit, count, requestedCount, pricing) = invitation else { return .null }
-        return ["url": .string(link), "title": .optionalString(title), "permanent": .bool(isPermanent), "revoked": .bool(isRevoked),
-            "approval": .bool(requestApproval), "paid": .bool(pricing != nil),
-            "price": pricing.map { .record(["stars": .integer($0.amount.value), "nanos": .integer($0.amount.nanos)]) } ?? .null,
-            "expires": .optionalInt(expireDate), "start": .int(Int(startDate ?? date)),
-            "limit": .optionalInt(usageLimit), "joined": .optionalInt(count), "requested": .optionalInt(requestedCount)]
-    }
+    static func inviteLinkRecord(_ invitation: ExportedInvitation) -> Value { LoomAppDataInviteRecords.link(invitation) }
     func inviteLinks(_ id: PeerId, admin: PeerId?, _ records: LoomAppDataRecords) -> AppDataSignal {
         let store = inviteLinkStore(id, adminId: admin), chat = engine.data.subscribe(EngineItem.Peer.Peer(id: id))
         let creator = admin.map { engine.data.subscribe(EngineItem.Peer.Peer(id: $0)) } ?? .single(nil)
         return combineLatest(store.state, chat, creator) |> mapToSignal { [prefix = hooks.context?.meUrlPrefix ?? "https://t.me/"] state, chat, creator -> AppDataSignal in
             guard let chat else { return .complete() }
             let isAdmin = admin != nil, permanent = isAdmin || chat.addressName == nil ? state.list?.first(where: \.isPermanent) : nil
-            let joined: Signal<[EnginePeer], NoError> = permanent.map { permanent in
-                store.importers(for: permanent).joined.state |> map { $0.importers.prefix(3).compactMap { $0.peer.peer.map(EnginePeer.init) } }
+            let joined: Signal<[Peer], NoError> = permanent.map { permanent in
+                store.importers(for: permanent).joined.state |> map { $0.importers.prefix(3).compactMap(\.peer.peer) }
             } ?? .single([])
-            var broadcast = false
-            if case let .channel(channel) = chat, case .broadcast = channel.info { broadcast = true }
-            var bot = false
-            if case let .user(user)? = creator { bot = user.botInfo != nil }
-            let creators = (state.creators ?? []).compactMap { creator in creator.peer.peer.map { (EnginePeer($0), creator.count) } }
+            let creators = (state.creators ?? []).compactMap { creator in creator.peer.peer.map { LoomAppDataInviteRecords.Creator(peer: $0, count: creator.count) } }
             return joined |> map { joined in
-                LoomAppDataUpdate([ "ready": true, "isAdmin": .bool(isAdmin), "isChannel": .bool(broadcast), "peer": records.namedPeer(chat, id: chat.id.toInt64()),
-                    "admin": creator.map { records.namedPeer($0, id: $0.id.toInt64(), fields: ["bot": .bool(bot)]) } ?? .null,
-                    "totalCount": .integer(state.totalCount), "primary": permanent.map(Self.inviteLinkRecord) ?? .null,
-                    "publicURL": isAdmin ? .null : chat.addressName.map { .string(prefix + $0) } ?? .null,
-                    "active": state.list.map { list in .list(list.filter { $0.link != permanent?.link }.map(Self.inviteLinkRecord)) } ?? .null,
-                    "revoked": .list((state.revokedList ?? []).map(Self.inviteLinkRecord)),
-                    "creators": .list(creators.map { peer, count in records.namedPeer(peer, id: peer.id.toInt64(), fields: ["count": .int(Int(count))]) }),
-                    "joined": .list(joined.map { .record(["key": .peerKey($0.id)]) }), "canLoadMore": .bool(state.canLoadMore),
-                ], native: (joined + creators.map(\.0)).map { $0._asPeer() })
+                let value = LoomAppDataInviteRecords.inviteLinks(state: state, chat: chat._asPeer(), creator: creator?._asPeer(), isAdmin: isAdmin, joined: joined, creators: creators, prefix: prefix, avatar: { records.avatarName($0.id) })
+                return LoomAppDataUpdate(value, native: joined + creators.map(\.peer))
             }
         }
     }
@@ -110,29 +92,16 @@ extension LoomAppDataAccountBackend {
             }
         }
         return source |> mapToSignal { [weak self] found -> AppDataSignal in
-            guard let self, let (store, invitation) = found, case let .link(_, title, isPermanent, requestApproval, isRevoked, adminId, date, _, expireDate, usageLimit, count, _, pricing) = invitation else {
-                return .single(.emptyUpdate)
-            }
+            guard let self, let (store, invitation) = found else { return .single(.emptyUpdate) }
+            guard case let .link(_, _, _, _, _, adminId, _, _, _, _, _, _, _) = invitation else { return .single(.emptyUpdate) }
             let importers = store.importers(for: invitation), admin = self.engine.data.get(EngineItem.Peer.Peer(id: adminId))
             return combineLatest(admin, importers.joined.state, importers.requested.state, self.hooks.visibility) |> map { admin, joined, requested, visibility in
-                func people(_ state: PeerInvitationImportersState) -> [(EnginePeer, PeerInvitationImportersState.Importer)] {
-                    state.importers.compactMap { importer in importer.peer.peer.flatMap { visibility.isVisible($0.id) ? (EnginePeer($0), importer) : nil } }
+                func pack(_ state: PeerInvitationImportersState) -> LoomAppDataInviteRecords.Importers {
+                    let items = state.importers.compactMap { importer in importer.peer.peer.map { LoomAppDataInviteRecords.Importer(peer: $0, date: importer.date, viaFolder: importer.joinedViaFolderLink) } }
+                    return LoomAppDataInviteRecords.Importers(count: state.count, canLoadMore: state.canLoadMore, items: items)
                 }
-                func list(_ people: [(EnginePeer, PeerInvitationImportersState.Importer)]) -> Value {
-                    .list(people.map { peer, importer in
-                        records.namedPeer(peer, id: peer.id.toInt64(), fields: ["date": .integer(importer.date), "viaFolder": .bool(importer.joinedViaFolderLink)])
-                    })
-                }
-                let joinedPeople = people(joined), requestedPeople = people(requested)
-                var bot = false
-                if case let .user(user)? = admin { bot = user.botInfo != nil }
-                return LoomAppDataUpdate(["link": .string(url), "title": .optionalString(title), "revoked": .bool(isRevoked), "permanent": .bool(isPermanent),
-                    "approval": .bool(requestApproval), "expiresAt": .optionalInt(expireDate), "usageLimit": .optionalInt(usageLimit),
-                    "usedCount": .optionalInt(count), "pricing": pricing.map { .record(["stars": .integer($0.amount.value), "nanos": .integer($0.amount.nanos)]) } ?? .null,
-                    "admin": admin.map { records.namedPeer($0, id: $0.id.toInt64(), fields: ["date": .int(Int(date)), "bot": .bool(bot)]) } ?? .null,
-                    "joinedCount": .integer(joined.count), "joined": list(joinedPeople), "moreJoined": .bool(joined.canLoadMore),
-                    "requestedCount": .integer(requested.count), "requested": list(requestedPeople), "moreRequested": .bool(requested.canLoadMore),
-                ], native: ([admin].compactMap { $0 } + joinedPeople.map(\.0) + requestedPeople.map(\.0)).map { $0._asPeer() })
+                let projected = LoomAppDataInviteRecords.inviteLinkDetails(url: url, invitation: invitation, admin: admin?._asPeer(), joined: pack(joined), requested: pack(requested), isVisible: visibility.isVisible, avatar: { records.avatarName($0.id) })
+                return LoomAppDataUpdate(projected.value, native: projected.native)
             }
         }
     }
@@ -167,17 +136,18 @@ extension LoomAppDataAccountBackend {
             guard store.current.revokedList?.isEmpty == false else { return call.fail("failed") }
             complete(call, store.deleteAllRevoked())
         case .createInviteLink(_, let spec):
-            let pricing = spec["stars"]?.asInt.map { StarsSubscriptionPricing(period: Self.inviteLinkSubscriptionPeriod, amount: StarsAmount(value: Int64($0), nanos: 0)) }
-            let create = inviteLinkStore(id, adminId: nil).create(title: spec["title"]?.asString, expireDate: spec["expireDate"]?.asInt.map { Int32(clamping: $0) },
-                usageLimit: spec["usageLimit"]?.asInt.map { Int32(clamping: $0) }, requestNeeded: spec["requestNeeded"]?.isTruthy ?? false, pricing: pricing)
+            let parsed = LoomAppDataInviteRecords.createSpec(spec)
+            let create = inviteLinkStore(id, adminId: nil).create(title: parsed.title, expireDate: parsed.expireDate,
+                usageLimit: parsed.usageLimit, requestNeeded: parsed.requestNeeded, pricing: parsed.pricing)
             complete(call, create |> castError(Int.self) |> mapToSignal { invitation -> Signal<String, Int> in
                 guard let link = invitation?.link else { return .fail(0) }
                 return .single(link)
             }, value: { .string($0) })
         case .editInviteLink(_, let link, let spec):
+            let parsed = LoomAppDataInviteRecords.editSpec(spec)
             let edit: (LoomAppDataInviteLinkStore) -> Signal<Never, EditPeerExportedInvitationError> = { store in
-                store.edit(link: link, title: spec["title"]?.asString, expireDate: spec["expireDate"]?.asInt.map { Int32(clamping: $0) },
-                           usageLimit: spec["usageLimit"]?.asInt.map { Int32(clamping: $0) }, requestNeeded: spec["requestNeeded"].flatMap { $0 == .null ? nil : $0.isTruthy })
+                store.edit(link: link, title: parsed.title, expireDate: parsed.expireDate,
+                           usageLimit: parsed.usageLimit, requestNeeded: parsed.requestNeeded)
             }
             guard let (store, _) = inviteLinkStore(id, holding: link) else { return call.fail("failed") }
             complete(call, edit(store) |> map { _ in true } |> then(.single(true)) |> take(1), value: { .bool($0) })
@@ -185,11 +155,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    #if DEBUG
-    static let inviteLinkSubscriptionPeriod: Int32 = 300
-    #else
-    static let inviteLinkSubscriptionPeriod: Int32 = 2592000
-    #endif
+    static let inviteLinkSubscriptionPeriod: Int32 = LoomAppDataInviteRecords.subscriptionPeriod
     func sendInviteLink(_ requestAction: LoomActionRequest) {
         guard case .sendInviteLink(let inputId, let inputRecipients) = requestAction.fields else { return }
         guard let id = Int64(inputId.text).map(PeerId.init) else { return }

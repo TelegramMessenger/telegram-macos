@@ -1,5 +1,8 @@
 import XCTest
 import WidgetRenderContract
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 final class WidgetRemoteMessagesTests: XCTestCase {
     func testSurfacePlacementsFromTheServiceAreBounded() {
@@ -18,6 +21,43 @@ final class WidgetRemoteMessagesTests: XCTestCase {
         state = state.bounded
         XCTAssertEqual(state.selectedText?.utf8.count, WidgetRenderLimits.maxSelectedText)
         XCTAssertEqual(state.horizontalScrollRegions.count, WidgetRenderLimits.maxRegions)
+    }
+
+    func testReversedSurfaceKeepsAtLeastOneVisiblePixel() {
+        let visible = WidgetRemoteSurface(token: "1", rect: NSMakeRect(1, 3, -5, -3), active: true)
+        let partial = WidgetRemoteSurface(token: "2", rect: NSMakeRect(0.5, 3, -5, -3), active: true)
+        XCTAssertTrue(NSEqualRects(visible.rect, NSMakeRect(-4, 0, 5, 3)))
+        XCTAssertEqual(WidgetRemoteSurface.bounded([partial, visible], within: CGSize(width: 10, height: 10)), [visible])
+    }
+
+    func testScrollRegionsKeepNativeRectangleEncoding() throws {
+        struct NativeState: Codable {
+            let hasSelection: Bool
+            let horizontalScrollRegions: [CGRect]
+            let verticalScrollRegions: [CGRect]
+        }
+        let frames = [NSMakeRect(1.25, -3.5, -15, 48), CGRect()]
+        let native = NativeState(hasSelection: true, horizontalScrollRegions: frames, verticalScrollRegions: [])
+        let state = WidgetRenderState(hasSelection: true, horizontalScrollRegions: frames)
+        let json = try JSONDecoder().decode(NativeState.self, from: JSONEncoder().encode(state))
+        let plist = try PropertyListDecoder().decode(NativeState.self, from: PropertyListEncoder().encode(state))
+        for decoded in [json, plist] {
+            XCTAssertTrue(decoded.horizontalScrollRegions.elementsEqual(frames, by: NSEqualRects))
+            XCTAssertTrue(decoded.verticalScrollRegions.isEmpty)
+        }
+        XCTAssertEqual(try JSONDecoder().decode(WidgetRenderState.self, from: JSONEncoder().encode(native)), state)
+        XCTAssertEqual(try PropertyListDecoder().decode(WidgetRenderState.self, from: PropertyListEncoder().encode(native)), state)
+    }
+
+    func testScrollRegionsRequireBothPairsAndIgnoreTrailingValues() throws {
+        func decode(_ region: String) throws -> WidgetRenderState {
+            let json = #"{"hasSelection":false,"horizontalScrollRegions":[],"verticalScrollRegions":[\#(region)]}"#
+            return try JSONDecoder().decode(WidgetRenderState.self, from: Data(json.utf8))
+        }
+        for region in ["[[0],[1,2]]", "[[0,0],[1]]", "[0,0,1,2]", "[[1,2],[null,4]]"] {
+            XCTAssertThrowsError(try decode(region))
+        }
+        XCTAssertEqual(try decode("[[0,0,3],[1,2,4],[5,6]]"), try decode("[[0,0],[1,2]]"))
     }
 
     func testSelectionStopsAtTheLastCompleteScalarWithinItsByteLimit() {

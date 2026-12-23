@@ -38,7 +38,7 @@ extension MTTypesetter {
 
         // Phase 3: Generate displays from fitted lines
         let generator = MTDisplayGenerator(font: font, style: style)
-        let displays = generator.generateDisplays(from: fittedLines, startPosition: CGPoint.zero)
+        let displays = generator.generateDisplays(from: fittedLines, startPosition: CGPoint())
 
         // Determine range from atoms
         let range: NSRange

@@ -9,7 +9,6 @@ final class ClientSampleSearchTests: XCTestCase {
     private var folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("client-search-\(UUID().uuidString)")
     private var postbox: Postbox!
     private let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7))
-    private let mira = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(2))
 
     override func setUpWithError() throws {
         initializeAccountManagement()
@@ -76,20 +75,12 @@ final class ClientSampleSearchTests: XCTestCase {
 
     func testFiltersNarrowTheResults() throws {
         let links = find { $0.tab = .links }
-        let sent = find {
+        let limited = find {
             $0.tab = .links
-            $0.limit(to: group, sender: mira)
+            $0.limit(to: group)
         }
-        XCTAssertEqual(sent.map(\.id), links.filter { $0.id.peerId == group && $0.author?.id == mira }.map(\.id))
-        XCTAssertTrue(!sent.isEmpty && sent.count < links.count)
-        let oldest = try XCTUnwrap(links.last)
-        let dates = ClientSearchDates(day: Date(timeIntervalSince1970: Double(oldest.timestamp)))
-        let dated = find {
-            $0.tab = .links
-            $0.dates = dates
-        }
-        XCTAssertEqual(dated.map(\.id), links.filter { $0.timestamp >= dates.first! && $0.timestamp <= dates.end()! }.map(\.id))
-        XCTAssertTrue(dated.contains { $0.id == oldest.id })
+        XCTAssertEqual(limited.map(\.id), links.filter { $0.id.peerId == group }.map(\.id))
+        XCTAssertTrue(!limited.isEmpty && limited.count < links.count)
         XCTAssertTrue(find {
             $0.tab = .links
             $0.source = "privateChats"

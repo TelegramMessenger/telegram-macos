@@ -131,7 +131,7 @@ int32_t posix_open(const char *path, int32_t flags, uint32_t mode) {
     return descriptor;
 }
 
-int32_t posix_close(int32_t fd) {
+int32_t portable_close(int32_t fd) {
     _invalid_parameter_handler previous = _set_thread_local_invalid_parameter_handler(keep_errno);
     int32_t result = _close(fd);
     _set_thread_local_invalid_parameter_handler(previous);

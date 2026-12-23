@@ -1,16 +1,18 @@
 meta background = "clear"
 meta acceptsFocus = false
 
+import "telegram:bubble"
+
 state plan = nil
 
 func box(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
 
-func stickerStamp(f, bubble, content, leading) {
+func stickerStamp(f, bubble, content, side) {
     let m = f.m
     let w = f.stamp[0]
     let h = f.stamp[1]
     let end = f.map ? bubble.x + bubble.w : content.x + content.w
-    let x = end - w - f.inset - (leading ? 0 : 6)
+    let x = bubbleStampX(0, end, side, w, f.inset)
     let bottom = bubble.y + bubble.h - h - f.comments
     let y = bottom - m.timestampBottomInset - (f.overlay && !f.map ? m.timestampBareOverlayInset : 0)
     let left = f.overlay ? max(m.timestampOverlayMinimumX, x + m.timestampOverlayTrailingOffset) : x
@@ -20,8 +22,8 @@ func stickerStamp(f, bubble, content, leading) {
 
 func stickerLayout(f) {
     let m = f.m
-    let wide = f.bubbled && m.historyWideWidth > 0 && f.width >= m.historyWideWidth
-    let leading = f.incoming || wide
+    let side = bubbleSide(f.bubbled ? m : [...m, "historyWideWidth": 0], f.width, f.incoming, f.left - m.historyInset, f.wide)
+    let leading = side.leading
     let full = f.full
     let extra = f.map ? (f.live ? (f.bubbled ? 46 : 40) : f.bubbled && f.venue && f.stamp[0] > f.size[0] - 70 ? f.stamp[1] : 0)
         : f.bubbled && !f.sticker ? f.stamp[1] : !f.bubbled && f.emoji && f.avatar ? 2 : 0
@@ -37,11 +39,9 @@ func stickerLayout(f) {
     let mapWidth = f.map ? max(f.size[0], max(f.name, f.bubbled ? max(f.forward, max(f.reactions[0] ?? 0, f.replyWidth)) : 0)) : 0
     let width = 6 + (f.map ? (full ? f.size[0] + 2 * f.corner : mapWidth + 2 * f.inset)
         : f.size[0] + (!f.bubbled && f.sticker ? 2 * f.inset : 0))
-    let left = f.left + (wide ? f.wide : 0)
-    let x = f.centered ? round((f.width - (width + m.centeredThreadTailInset)) / 2)
-        : leading ? left - f.shift : f.width - width - m.historyInset
+    let x = bubbleX(m, f.width, [...side, "left": side.left - f.shift], width, f.centered)
     let bubble = box(x, 2, width, height - 4 - outsideHeight)
-    let base = f.bubbled ? x + f.inset + (leading ? 6 : 0) : left
+    let base = f.bubbled ? bubbleContentX(x, side, f.inset) : side.left
     let adjust = full || (f.bubbled && !f.map && !f.emoji)
     let cx = base + (full ? f.corner : 0) - (adjust ? f.inset : 0)
     let content = box(cx, top, f.size[0], f.size[1])
@@ -50,7 +50,7 @@ func stickerLayout(f) {
     let labelX = cx + (full ? f.inset : 0)
     let labelY = top + content.h + 7
     return ["height": height, "leading": leading, "bubble": bubble, "content": content,
-        "stamp": stickerStamp(f, bubble, content, leading), "measure": base - (adjust && !leading ? 2 * f.inset : 0),
+        "stamp": stickerStamp(f, bubble, content, side), "measure": base - (adjust && !leading ? 2 * f.inset : 0),
         "reactions": f.reactions == nil ? nil : box(rx, ry, f.reactions[0], f.reactions[1]),
         "title": f.live ? box(labelX, labelY, f.title[0], f.title[1]) : nil,
         "updated": f.live ? box(labelX, labelY + f.title[1], f.updated[0], f.updated[1]) : nil,

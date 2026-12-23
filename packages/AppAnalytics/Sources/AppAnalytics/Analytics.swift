@@ -1,8 +1,6 @@
 import Foundation
 import TelegramCore
 import Postbox
-import LoomUI
-import LoomAppKit
 
 public final class Analytics {
     public typealias Sink = (_ type: String, _ data: JSON) -> Void
@@ -130,7 +128,7 @@ public final class Analytics {
 }
 
 public final class AnalyticsScreenTracker {
-    private struct Visible {
+    struct Visible {
         let screen: AnalyticsScreen
         let start: TimeInterval
         let scope: AnalyticsScope
@@ -138,10 +136,10 @@ public final class AnalyticsScreenTracker {
 
     weak var analytics: Analytics?
     private let clock: () -> TimeInterval
-    private var visible: [ObjectIdentifier: Visible] = [:]
-    private var order: [ObjectIdentifier] = []
-    private var presenting = Set<ObjectIdentifier>()
-    private var contexts: [ObjectIdentifier: AnalyticsContext] = [:]
+    var visible: [ObjectIdentifier: Visible] = [:]
+    var order: [ObjectIdentifier] = []
+    var presenting = Set<ObjectIdentifier>()
+    var contexts: [ObjectIdentifier: AnalyticsContext] = [:]
 
     init(clock: @escaping () -> TimeInterval) {
         self.clock = clock
@@ -151,63 +149,6 @@ public final class AnalyticsScreenTracker {
         return analytics?.policy.sync {
             order.last.flatMap { visible[$0]?.screen }
         }
-    }
-
-    public static func screen(for controller: LoomController) -> AnalyticsScreen? {
-        if let id = controller.analyticsScreenId {
-            return AnalyticsScreen(rawValue: id)
-        }
-        var name = String(describing: type(of: controller))
-        if let generic = name.firstIndex(of: "<") {
-            name = String(name[..<generic])
-        }
-        return AnalyticsCoverage.screenForClass[name]
-    }
-
-    public func willAppear(_ controller: LoomController) {
-        guard let analytics = analytics else { return }
-        analytics.policy.sync {
-            prepareContext(controller)
-            presenting.insert(ObjectIdentifier(controller))
-        }
-    }
-
-    func contextChanged(_ controller: LoomController) {
-        guard let analytics = analytics else { return }
-        analytics.policy.sync {
-            let id = ObjectIdentifier(controller)
-            guard presenting.contains(id) else { return }
-            prepareContext(controller)
-            visible.removeValue(forKey: id)
-            order.removeAll { $0 == id }
-        }
-    }
-
-    private func prepareContext(_ controller: LoomController) {
-        guard let analytics = analytics else { return }
-        if controller.analyticsContext == nil, controller.analyticsScope == nil, analytics.policy.hasExclusions {
-            controller.analyticsContext = analytics.excludedContext()
-        }
-        let id = ObjectIdentifier(controller)
-        let context = controller.analyticsContext
-        contexts[id] = context
-        let excluded = context.map { $0.isExcluded || $0.policy !== analytics.policy } ?? false
-        analytics.policy.setExcluded(excluded || controller.analyticsPeer == .secretChat || Self.screen(for: controller)?.isAnalyticsExcluded == true, owner: id)
-    }
-
-    public func didAppear(_ controller: LoomController) {
-        willAppear(controller)
-        let peerType = controller.analyticsPeerType.flatMap(AnalyticsValues.PeerType.init(rawValue:))
-        if peerType == .secretChat {
-            analytics?.setExcluded(true, owner: controller)
-            return
-        }
-        guard let screen = AnalyticsScreenTracker.screen(for: controller) else { return }
-        show(ObjectIdentifier(controller), screen: screen, peerType: peerType, scope: controller.analyticsScope, context: controller.analyticsContext)
-    }
-
-    public func didDisappear(_ controller: LoomController) {
-        hide(ObjectIdentifier(controller))
     }
 
     public func didDeinit(_ id: ObjectIdentifier) {
@@ -286,33 +227,6 @@ extension AnalyticsScreen {
     }
 }
 
-private enum AnalyticsScopeKey: LoomControllerAttachmentKey { typealias Value = AnalyticsScope }
-
-public extension LoomController {
-    var analyticsScope: AnalyticsScope? {
-        get { self[attachment: AnalyticsScopeKey.self] }
-        set { self[attachment: AnalyticsScopeKey.self] = newValue }
-    }
-
-    var analyticsScreen: AnalyticsScreen? {
-        get {
-            return analyticsScreenId.flatMap(AnalyticsScreen.init(rawValue:))
-        }
-        set {
-            analyticsScreenId = newValue?.rawValue
-        }
-    }
-
-    var analyticsPeer: AnalyticsValues.PeerType? {
-        get {
-            return analyticsPeerType.flatMap(AnalyticsValues.PeerType.init(rawValue:))
-        }
-        set {
-            analyticsPeerType = newValue?.rawValue
-        }
-    }
-}
-
 public extension AnalyticsValues.PeerType {
     init(peer: Peer, accountPeerId: PeerId? = nil) {
         if let accountPeerId = accountPeerId, peer.id == accountPeerId {
@@ -331,23 +245,6 @@ public extension AnalyticsValues.PeerType {
             }
         } else {
             self = .group
-        }
-    }
-}
-
-public enum AnalyticsLifecycle {
-    public static func install() {
-        ViewControllerLifecycleHooks.willAppear = { controller in
-            Analytics.shared.screens.willAppear(controller)
-        }
-        ViewControllerLifecycleHooks.didAppear = { controller in
-            Analytics.shared.screens.didAppear(controller)
-        }
-        ViewControllerLifecycleHooks.didDisappear = { controller in
-            Analytics.shared.screens.didDisappear(controller)
-        }
-        ViewControllerLifecycleHooks.didDeinit = { id in
-            Analytics.shared.screens.didDeinit(id)
         }
     }
 }

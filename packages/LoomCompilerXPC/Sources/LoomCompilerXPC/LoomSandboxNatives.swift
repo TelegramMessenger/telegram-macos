@@ -1,3 +1,4 @@
+#if os(macOS)
 import LoomUI
 
 public struct LoomSandboxNatives {
@@ -20,3 +21,4 @@ public struct LoomSandboxNatives {
         context.makeGlassGroup = makeGlassGroup
     }
 }
+#endif

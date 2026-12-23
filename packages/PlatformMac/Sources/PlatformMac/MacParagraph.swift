@@ -16,6 +16,11 @@ public extension PlatformTextAlignment {
 final class MacTextStyles: PlatformTextStyles {
     func native(_ image: PlatformImage) -> AnyObject? { image.cgImage }
     func ink(_ color: PlatformColor) -> AnyObject { color.nsColor }
+    func shadow(_ value: PlatformTextShadow) -> AnyObject {
+        let shadow = NSShadow()
+        (shadow.shadowColor, shadow.shadowOffset, shadow.shadowBlurRadius) = (value.color.nsColor, value.offset, value.blur)
+        return shadow
+    }
     func color(of ink: Any?) -> PlatformColor? { (ink as? NSColor).map { PlatformColor($0) } }
 
     func paragraph(_ value: PlatformParagraph) -> AnyObject {

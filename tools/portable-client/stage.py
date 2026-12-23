@@ -53,6 +53,7 @@ PACKAGES = REPO / "packages"
 PORTABLE = {
     "AlbumGeometry": PACKAGES / "ChatCore/Sources/AlbumGeometry",
     "ClientDownloads/ChatPhotoBatchWriter.swift": PACKAGES / "ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift",
+    "ClientApp/PercentCounter.swift": PACKAGES / "FoundationUtils/Sources/FoundationUtils/PercentCounter.swift",
     **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("PlatformServices", "PlatformLinux", "PlatformWindows")},
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
@@ -72,10 +73,17 @@ APP = {
     "Account/LoomAppDataAuth.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataAuth.swift",
     "Account/LoomAppDataSessions.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataSessions.swift",
     "Account/LoomPasswordFlow.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomPasswordFlow.swift",
+    "Account/TextLanguageDetector.swift": PACKAGES / "OnDeviceSpeech/Sources/OnDeviceSpeech/Translate/TextLanguageDetector.swift",
+    "Account/Translate.swift": PACKAGES / "OnDeviceSpeech/Sources/OnDeviceSpeech/Translate/Translate.swift",
+    "Account/TelegramEngine+LoomStickers.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/TelegramEngine+LoomStickers.swift",
+    "Account/LoomAppDataStickerRecords.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataStickerRecords.swift",
     "Account/UnauthorizedConfiguration.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/UnauthorizedConfiguration.swift",
+    "Account/StickerSettings.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/StickerSettings.swift",
+    "Account/AutoplayPreferences.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/AutoplayPreferences.swift",
     **{f"Composer/{name}.swift": PACKAGES / f"InputView/Sources/InputView/{name}.swift" for name in "ChatTextInputFormat ChatTextInputState ChatTextInputValues ComposerMarkdownScanner UpdatedChatTextInputState Portable/DateExtraction Portable/TextInputAttributes".split()},
     **{f"Composer/{name}.swift": PACKAGES / f"Strings/Sources/IdentifiedEquatable/{name}.swift" for name in ("ValueComparable", "ValueEquatable")},
     **{f"Folders/{name}.swift": PACKAGES / f"TelegramCoreBackend/Sources/TelegramCoreBackend/{name}.swift" for name in ("LoomAppDataFolders", "LoomAppDataFolderSharing", "LoomTelegramReadVisibility")},
+    **{f"Invites/{name}.swift": PACKAGES / f"TelegramCoreBackend/Sources/TelegramCoreBackend/{name}.swift" for name in ("LoomAppDataInviteLinkStore", "LoomAppDataInviteRecords")},
     **{f"Folders/{name}.swift": PACKAGES / f"InAppSettings/Sources/InAppSettings/{name}.swift" for name in ("ApplicationSpecificPreferencesKeys", "ChatListFoldersSettings")},
     "Folders/FolderIcons.swift": PACKAGES / "LocalAnimations/Sources/LocalAnimations/FolderIcons.swift",
     "Folders/ChatListFilterBadgeCounts.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/ChatListFilterBadgeCounts.swift",
@@ -83,12 +91,12 @@ APP = {
     "TonAmountFormat.swift": PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/TonAmountFormat.swift",
     **{f"{name}.swift": PACKAGES / f"FoundationUtils/Sources/FoundationUtils/{name}.swift" for name in ("DateAndTextExtensions", "LoginCodes")},
 }
-APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|InAppSettings|InputDataUI|Localization|Strings|TelegramHelpers|TelegramUtils|ThemeSettings)\n", re.M)
+APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|FoundationUtils|InAppSettings|InputDataUI|Localization|Strings|TelegramHelpers|TelegramUtils|ThemeSettings)\n", re.M)
 
 AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 DOCUMENTS = {
-    **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "search", "service")},
+    **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "service")},
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
     **{f"folder.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("sharelink", "sharing")},
@@ -96,49 +104,45 @@ DOCUMENTS = {
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
     "chat.call.presentation": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
-    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.general settings.litemode settings.shortcuts settings.appearance settings.skins settings.language stickers.installed settings.privacy settings.privacy.selective settings.privacy.exceptions settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound sessions.session proxy.list proxy.edit".split()},
-    "settings.data_storage": "packages/DataUsageUI/Sources/DataUsageUI/Loom",
-    **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "calendar.picker settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
-    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu".split()},
+    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit settings.logout settings.about".split()},
+    **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
+    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu input.keyboard input.keyboard.view".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
     "peer.info.member-rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "channel.admin.labels": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     "channel.visibility": "packages/ChannelSettingsUI/Sources/ChannelSettingsUI/Loom",
+    **{f"invite.{name}": "packages/InviteLinksUI/Sources/InviteLinksUI/Loom" for name in ("links", "edit", "details")},
     "client.peer.edit": "tools/portable-client/Loom",
     **{f"peermedia.{name}": "packages/PeerMediaUI/Sources/PeerMediaUI/Loom" for name in ("window", "track")},
-    **{f"settings.{name}": "packages/SettingsUI/Sources/SettingsUI/Loom" for name in ("editAccountInfo", "username")},
+    "chat.reactions.bar": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
+    **{f"settings.{name}": "packages/SettingsUI/Sources/SettingsUI/Loom" for name in ("editAccountInfo", "username", "phone.intro")},
 }
 ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_SettingsNotify{name}.svg"} for name in "PrivateChats GroupChats Channels Stories Reactions".split()},
          **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"call": "callNavigationHeader", "videoCall": "VideoCall", "callIn": "MessageCallIncoming", "callOut": "MessageCallOutgoing", "play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check", "archive": "ArchiveAvatar", "file": "MessageFile", "remove": "CompactStreamingFetchingCancel"}.items()},
+         **{f"client.poll.{name}.{side}": {"file": f"Icon_{file}.svg", "tint": "#ffffff" if side == "incoming" and color != "webPreviewActivityBubble" else f"palette.bubbleBackground_{side}", "plate": f"{shape}:palette.{color}_{side}:0:20"}
+            for side in ("incoming", "outgoing")
+            for name, file, shape, color in (("chosen", "PollSelected", "circle", "webPreviewActivityBubble"), ("checked", "PollSelected", "round", "webPreviewActivityBubble"), ("correct", "PollSelected", "circle", "greenBubble"), ("incorrect", "PollSelectedIncorrect", "circle", "redBubble"))},
+         **{f"client.key.{name}": {"file": f"Icon_InlineBot{file}.svg"} for name, file in {"url": "Url", "share": "Share", "profile": "Profile", "webapp": "Web", "copy": "Copy"}.items()},
          "eye.slash.fill": {"file": "Icon_Eye_Off.svg", "tint": "#ffffff"},
          **{f"client.{name}": {"file": f"Icon_{file}.svg", "tint": "#ffffff", "plate": "round:#976fff:0:24"} for name, file in {"premiumUsers": "Peer_Premium", "miniApps": "FilterBots"}.items()},
+         "icon.chatNavigation.scroller": {"file": "Icon_ChatNavigationScroller.svg", "tint": "palette.text"},
          **{f"client.folder.{name}": {"file": f"Icon_Filter{name}.svg"} for name in "PrivateChats NonContacts LargeGroups Channels Bots Muted Read Archive".split()},
          **{f"theme:Icon_Sidebar_{name}:grayIcon": {"file": f"Icon_Sidebar_{name}.svg", "tint": "grayIcon"} for name in sorted(file.stem.removeprefix("Icon_Sidebar_") for file in (PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons").glob("Icon_Sidebar_*.svg"))},
          "theme:Icon_SharedFolder": {"file": "Icon_SharedFolder.svg"},
+         "theme:Icon_InviteLink_Subscription": {"file": "Icon_InviteLink_Subscription.svg"},
          **{f"icon.folderShare{name}": {"file": "Icon_InviteViaLink.svg", "plate": f"circle:{color}:0:35", "tint": "accentText"} for name, color in {"Link": "accent", "RevokedLink": "palette.redUI"}.items()},
          "theme:Icon_Pip_Close:white": {"file": "Icon_Pip_Close.svg", "tint": "#ffffff"},
          "icon.deleteItem": {"file": "Icon_Editor_Delete.svg", "tint": "palette.redUI"},
          "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"},
-         "icon.privacy.loginEmail": {"file": "Icon_PrivacySettings_Email.svg", "plate": "square:#ffffff:3:24"},
-         "icon.privacy.passkey": {"file": "Icon_Passkey_Settings.svg", "plate": "square:#ffffff:3:24"},
-         "icon.privacy.sessions": {"file": "Icon_PrivacySettings_ActiveSessions.svg", "plate": "square:#ffffff:3:24"},
-         "icon.privacy.webSessions": {"file": "Icon_PrivacySettings_ActiveSessions.svg", "plate": "square:#ffffff:3:24"},
-         "icon.dataStorageUsage": {"file": "Icon_StorageUsage.svg"},
-         "icon.dataNetworkUsage": {"file": "Icon_NetworkUsage.svg"},
-         "icon.settingsMoney": {"file": "Icon_SettingsMoney.svg"},
-         "icon.notify.add": {"file": "Icon_Notification_Add.svg", "tint": "palette.accent"},
-         "icon.notify.deleteAll": {"file": "menu_delete_cell.svg", "tint": "palette.redUI"},
-         "icon.notify.sound": {"file": "Icon_EditVideoSound.svg", "tint": "palette.accent"},
-         "symbol:eye:16:gray": {"file": "Icon_Eye_On.svg", "tint": "palette.grayIcon"},
-         "symbol:textformat:16:gray": {"file": "Icon_EditImageTextDefault.svg", "tint": "palette.grayIcon"},
-         "symbol:plus:20:accent": {"file": "Icon_Notification_Add.svg", "tint": "palette.accent"},
-         "symbol:square.and.arrow.down:20:accent": {"file": "Icon_MediaDownload.svg", "tint": "palette.accent"}}
-ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty",
-              **{f"lottie:{name}*": name for name in ("folder", "folder_empty", "new_folder", "share_folder", "chiken_born")},
+         **{f"icon.liteMode.{name}": {"file": f"Icon_LiteMode_{file}.svg"} for name, file in {"video": "Videos", "gif": "Gifs", "stickers": "Stickers", "emoji": "Emoji", "emoji_effects": "Emoji_Effects", "animations": "Effects", "blur": "Blur", "menu_animations": "Menu"}.items()},
+         "icon.messagePriceStar": {"file": "Icon_Star_Currency.svg", "zoom": 0.75}}
+ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty", "lottie:change_sim*": "change_sim",
+              **{f"lottie:{name}*": name for name in ("folder", "folder_empty", "new_folder", "share_folder", "chiken_born", "global_autoremove")},
               **{f"lottie:{name}:*": name for name in sorted(file.stem for file in (REPO / "Resources/tgs").glob("device_*.tgs"))},
-              **{f"lottie:{name}:*": f"menu/{name}" for name in sorted(file.stem for file in (REPO / "Resources/tgs/menu").glob("menu_*.tgs"))}}
+              **{f"lottie:{name}:*": f"menu/{name}" for name in sorted(file.stem for file in (REPO / "Resources/tgs/menu").glob("menu_*.tgs"))},
+              "lottie:star_currency_new*": "star_currency_new"}
 
 EXCLUDED = {
     "mtproto-engine": ["bench", "docs", "fuzz", "security", "scripts"],
@@ -170,6 +174,7 @@ RENAMES = [
 ]
 
 COMMON_RENAMES = [
+    (re.compile(r"\blet thread = pthread_self\(\)"), "let thread: pthread_t! = pthread_self()"),
     (re.compile(r"\bclock_gettime_nsec_np\((CLOCK_\w+)\)"), r"posix_clock_nanoseconds(POSIX_\1)"),
     (re.compile(r"\bNSMutableString\(\)"), "NSMutableString(capacity: 0)"),
     (re.compile(r"(?<=options: )\.mappedRead\b"), ".mappedIfSafe"),
@@ -188,6 +193,11 @@ def run_script(script, *arguments):
 
 def copy(source, target):
     files.copy(source, target, EXCLUDED.get(source.name, ()), LINKED)
+
+
+def drawing(file):
+    own = HERE / "Loom/icons" / file
+    return own if own.is_file() else PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons" / file
 
 
 def reduced_lean_io(source):
@@ -314,6 +324,17 @@ def build_base(base, cache):
                 write(path, changed)
 
 
+def app_colors(themes):
+    gradient = re.search(r"premiumGradient = \[(.*?)\]", read(PACKAGES / "TelegramTheme/Sources/TelegramTheme/GradientDrawing.swift"))[1]
+    stops = [f"#{value.lower()}ff" for value in re.findall(r"rgb: 0x(\w{6})", gradient)]
+    keys = {key: stops[int(index)] for key, index in re.findall(r'"(\w+)": premiumGradient\[(\d)\]', read(REPO / "Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift"))}
+    found = json.loads(read(themes))
+    for theme in found.values():
+        if isinstance(theme, dict):
+            theme["colors"] = {**keys, **theme["colors"]}
+    write(themes, json.dumps(found, indent=1))
+
+
 def loom_source(cache):
     source = cache / f"loom-{LOOM_COMMIT}"
     if source.exists():
@@ -352,23 +373,23 @@ def build_app(base, cache):
     output = base / "app"
     run_script(desktop / "sync-fixtures.py", REPO, output, *(f"{name}={folder}" for name, folder in DOCUMENTS.items()))
     copy(HERE / "Loom/client.profile.loom", output / "fixtures/client.profile.loom")
+    app_colors(output / "assets/theme/themes.json")
     for mock in (output / "fixtures").glob("*.mock.json"):
         mock.unlink()
     files.use_unix_newlines(output)
     copy(desktop / "windows/LoomDesktop.exe.manifest", output / "ClientApp.exe.manifest")
+    copy(REPO / "Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png", output / "icon.png")
     table = read(REPO / "Telegram-Mac/en.lproj/Localizable.strings", "utf-16")
     lines = (re.sub(r'"\s*=\s*"', '" = "', line.strip(), count=1) for line in table.splitlines())
     write(output / "assets/Localizable.strings", "\n".join(line for line in lines if re.fullmatch(r'".+" = ".*";', line)) + "\n")
+    currencies = json.loads(read(PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/Resources/currencies.json"))
+    write(output / "assets/currencies.json", json.dumps({code: entry["decimalDigits"] for code, entry in currencies.items()}))
     icons = output / "assets/icons"
     copy(HERE / "Loom/families", output / "assets/prelude/families")
     for icon in ICONS.values():
-        copy(PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons" / icon["file"], icons / icon["file"])
+        copy(drawing(icon["file"]), icons / icon["file"])
+    write(icons / "client.poll.unchecked.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 19 19"><rect x="1" y="1" width="17" height="17" rx="4" fill="none" stroke="black"/></svg>')
     write(icons / "icons.json", json.dumps({**json.loads(read(icons / "icons.json")), **ICONS}, indent=1))
-    skins = output / "assets/skins"
-    skins.mkdir(parents=True, exist_ok=True)
-    for folder in (REPO / "skins/desktop-base", REPO / "skins/tdesktop", REPO / "skins/examples/adaptive"):
-        if folder.is_dir():
-            run_script(REPO / "skins/pack.py", folder, "--output", skins / f"{folder.name}.tgskin")
     media = output / "assets/media"
     names = json.loads(read(media / "media.json"))
     names = {name: file for name, file in names.items() if name.startswith("bubble.")}

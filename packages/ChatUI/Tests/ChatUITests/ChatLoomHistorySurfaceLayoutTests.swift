@@ -88,7 +88,7 @@ extension ChatHistoryMediaModeTests {
             view.updateNow()
             XCTAssertTrue(rows.elementsEqual(host.model.list, by: { $0 === $1 }))
             XCTAssertEqual(host.list.drawnKeys.count, 4)
-            for key in host.list.drawnKeys { XCTAssertFalse(host.list.drawnRows?.registration(for: key)?.texts.isEmpty ?? true) }
+            for key in host.list.drawnKeys { XCTAssertFalse(host.list.drawnRows.registration(for: key)?.texts.isEmpty ?? true) }
             XCTAssertNotNil(view.renderedImage(of: view.bounds, scale: density))
         }
     }
@@ -121,61 +121,19 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(view.renderPasses, passes)
     }
 
-    func testSeparatorGlassAndServiceItemResizeStayInSyncWithoutStalling() throws {
+    func testServiceItemResizeStaysInSyncWithoutStalling() throws {
         applyMacEnglishStrings()
         ChatMediaUIHooks.install(.placeholder)
         let context = try sharedCardAccount()
         let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))
         let peer = makeChatTestChannel(id: peerId, title: "Service Layout", info: .group(.init(flags: [])))
         let interaction = ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .history)
-        let longTitle = "Very Long Forum Topic Title That Definitely Truncates On Narrow Windows"
 
         func runOffMain(_ work: @escaping () -> Void) {
             let done = DispatchSemaphore(value: 0)
             DispatchQueue.global(qos: .userInitiated).async { work(); done.signal() }
             done.wait()
         }
-        func drainPreparationQueue() {
-            for _ in 0 ..< 4 {
-                let done = expectation(description: "drain")
-                ChatLoomHistorySeparatorItem.preparationQueue.async { DispatchQueue.main.async { done.fulfill() } }
-                wait(for: [done], timeout: 15.0)
-            }
-        }
-
-        let topicIndex = MessageIndex(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_001)
-        let topicEntry = ChatHistoryEntry.topicSeparator(topicIndex, .topic(1, .init(title: longTitle, icon: nil, iconColor: 0, isClosed: false)), .bubble, ChatHistoryEntryData())
-        let sep = try XCTUnwrap(ChatLoomHistorySeparatorItem.make(NSSize(width: 300, height: 30), entry: topicEntry, interaction: interaction, presentation: theme))
-        _ = sep.label(glass: true, ready: {})
-        drainPreparationQueue()
-        XCTAssertNotNil(sep.label(glass: true, ready: {}))
-
-        let gate = DispatchSemaphore(value: 0)
-        ChatLoomHistorySeparatorItem.preparationQueue.async { gate.wait() }
-        runOffMain { _ = sep.makeSize(250, oldWidth: sep.oldWidth) }
-        XCTAssertNotNil(sep.label(glass: true, ready: {}))
-        runOffMain { _ = sep.makeSize(210, oldWidth: sep.oldWidth) }
-        var ready2 = 0
-        XCTAssertNotNil(sep.label(glass: true, ready: { ready2 += 1 }))
-        gate.signal()
-        drainPreparationQueue()
-        XCTAssertGreaterThan(ready2, 0)
-        let settled = sep.label(glass: true, ready: {})
-        let ref = TextSystem.prepareSingleLine(.initialize(string: longTitle, color: theme.colors.text, font: .medium(theme.fontSize)), maxWidth: sep.kind.size(210, metrics: .current).dimension("text"))
-        XCTAssertTrue(settled?.size == ref?.size && settled?.origins == ref?.origins)
-
-        let dateEntry = ChatHistoryEntry.DateEntry(MessageIndex(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2), timestamp: 1_800_000_000), .bubble, theme, ChatHistoryEntryData())
-        let dateItem = try XCTUnwrap(ChatLoomHistorySeparatorItem.make(NSSize(width: 600, height: 30), entry: dateEntry, interaction: interaction, presentation: theme))
-        _ = dateItem.label(glass: true, ready: {})
-        drainPreparationQueue()
-        let initialRev = dateItem.layoutRevision
-        for width in stride(from: CGFloat(420), through: 900, by: 20) {
-            _ = dateItem.makeSize(width, oldWidth: dateItem.oldWidth)
-            XCTAssertNotNil(dateItem.label(glass: true, ready: {}))
-        }
-        drainPreparationQueue()
-        XCTAssertEqual(dateItem.layoutRevision, initialRev)
-
         func makeServiceOffMain(_ text: String, id: Int32, width: CGFloat, renderType: ChatItemRenderType) -> ChatLoomHistoryServiceItem? {
             var item: ChatLoomHistoryServiceItem?
             let action = TelegramMediaAction(action: .customText(text: text, entities: [], additionalAttributes: nil))
@@ -206,5 +164,106 @@ extension ChatHistoryMediaModeTests {
                 }
             }
         }
+    }
+
+    func testSidebarLiveResizeOnlyMeasuresVisibleRowsPreservesAnchorAndSettlesFinalLayout() throws {
+        applyMacEnglishStrings()
+        let initialWidth: CGFloat = 600
+        let finalWidth: CGFloat = 480
+        let height: CGFloat = 500
+        let count = 160
+        let frame = NSMakeRect(0, 0, initialWidth, height)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        let group = try resizeConversation(id: 873, title: "Live Resize")
+        let host = try historyHost(in: window, interaction: group.interaction)
+        let model = host.model
+        let view = try XCTUnwrap(host.list.loomView)
+        let presentation = theme.new()
+
+        let messages: [Message] = (1 ... count).reversed().map { id in
+            let text: String
+            switch id % 4 {
+            case 0:
+                text = "Message \(id) quick check."
+            case 1:
+                text = "Message \(id) discussing the sidebar resize layout behavior across multiple lines when the chat pane narrows."
+            case 2:
+                text = "Message \(id) with a longer paragraph that definitely wraps differently at six hundred points compared to four hundred eighty points, exercising text measurement, bubble height reflow, and scroll anchor stability during a live drag."
+            default:
+                text = "Message \(id) containing an extended multi-sentence explanation of how compact chat bubbles recalculate line breaks as the split view divider moves smoothly from six hundred down to four hundred eighty points without stalling the main thread or measuring off-screen history rows until the resize gesture completes."
+            }
+            return group.message(Int32(id), incoming: id % 3 != 0, text: text)
+        }
+
+        let rows = try messages.map { message -> ChatCompactTextItem in
+            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: cardEntry(message), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
+            _ = item.makeSize(initialWidth)
+            return item
+        }
+        let initialHeights = rows.map(\.height)
+        model.merge(with: ChatHistoryTransition(deleted: [], inserted: rows.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
+        view.updateNow()
+
+        let anchorIndex = 48
+        let anchor = model.list[anchorIndex]
+        model.scroll(to: .center(id: anchor.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0))
+        view.updateNow()
+
+        let initialVisible = model.visibleRows()
+        XCTAssertTrue(NSLocationInRange(anchorIndex, initialVisible))
+        XCTAssertGreaterThan(initialVisible.location, 10)
+        XCTAssertLessThan(initialVisible.max, 120)
+        let initialAnchorY = model.clipBounds.maxY - model.rectOf(item: anchor).maxY
+
+        view.viewWillStartLiveResize()
+        XCTAssertTrue(model.isLiveResizing)
+
+        var maxRenderPassDelta = 0
+
+        for step in 1 ... 120 {
+            let width = initialWidth - CGFloat(step)
+            let passesBefore = view.renderPasses
+            view.setFrameSize(NSSize(width: width, height: height))
+            maxRenderPassDelta = max(maxRenderPassDelta, view.renderPasses - passesBefore)
+
+            if step == 60 {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.15))
+                XCTAssertTrue(host.hasPendingDrawnResizeRefresh)
+                for index in 120 ..< count {
+                    XCTAssertEqual(model.list[index].oldWidth, initialWidth)
+                }
+                let midVisible = model.visibleRows()
+                XCTAssertGreaterThan(midVisible.length, 0)
+                for index in midVisible.min ..< midVisible.max {
+                    XCTAssertEqual(model.list[index].oldWidth, width)
+                }
+                XCTAssertEqual(model.clipBounds.maxY - model.rectOf(item: anchor).maxY, initialAnchorY, accuracy: 2.0)
+                XCTAssertLessThanOrEqual(maxRenderPassDelta, 1)
+            }
+        }
+
+        XCTAssertLessThanOrEqual(maxRenderPassDelta, 1)
+
+        view.viewDidEndLiveResize()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.15))
+
+        XCTAssertFalse(model.isLiveResizing)
+        XCTAssertFalse(host.hasPendingDrawnResizeRefresh)
+
+        var changedHeights = 0
+        for (index, item) in model.list.enumerated() {
+            XCTAssertEqual(item.oldWidth, finalWidth)
+            let fresh = try XCTUnwrap(ChatCompactTextItem(NSSize(width: finalWidth, height: height), entry: cardEntry(messages[index]), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
+            _ = fresh.makeSize(finalWidth)
+            XCTAssertEqual(item.height, fresh.height, accuracy: 0.01)
+            if abs(item.height - initialHeights[index]) > 0.5 {
+                changedHeights += 1
+            }
+        }
+        XCTAssertGreaterThan(changedHeights, 40)
+        XCTAssertEqual(model.clipBounds.maxY - model.rectOf(item: anchor).maxY, initialAnchorY, accuracy: 2.0)
     }
 }

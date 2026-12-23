@@ -55,26 +55,34 @@ public func formatCurrencyAmount(_ amount: Int64, currency: String) -> String {
 
     var integerPart = amount.magnitude
     var fractional: [Character] = []
-    for _ in 0 ..< entry.decimalDigits {
-        let part = integerPart % 10
-        integerPart /= 10
-        if let scalar = UnicodeScalar(UInt32(part + 48)) {
-            fractional.append(Character(scalar))
+    if entry.decimalDigits > 0 {
+        fractional.reserveCapacity(entry.decimalDigits)
+        for _ in 0 ..< entry.decimalDigits {
+            let part = integerPart % 10
+            integerPart /= 10
+            if let scalar = UnicodeScalar(UInt32(part + 48)) {
+                fractional.append(Character(scalar))
+            }
         }
     }
 
-    let integerString = "\(integerPart)"
-    var formattedInteger = ""
+    var reversedInteger: [Character] = []
+    reversedInteger.reserveCapacity(26)
+    let reversedSeparator = entry.thousandsSeparator.reversed()
     var count = 0
-    for digit in integerString.reversed() {
+    repeat {
         if count > 0 && count % 3 == 0 {
-            formattedInteger = entry.thousandsSeparator + formattedInteger
+            reversedInteger.append(contentsOf: reversedSeparator)
         }
-        formattedInteger = String(digit) + formattedInteger
+        let digit = integerPart % 10
+        integerPart /= 10
+        if let scalar = UnicodeScalar(UInt32(digit + 48)) {
+            reversedInteger.append(Character(scalar))
+        }
         count += 1
-    }
+    } while integerPart > 0
 
-    result.append(formattedInteger)
+    result.append(contentsOf: reversedInteger.reversed())
     if !fractional.isEmpty {
         result.append(entry.decimalSeparator)
     }

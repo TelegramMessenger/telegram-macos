@@ -17,11 +17,17 @@ enum ClientServices {
     }
 
     #if os(Linux)
+    static var secrets: PlatformSecrets? { HostSecretBus.connect().map { SecretServiceSecrets(bus: $0) } ?? UnavailableSecrets() }
     static let idle = LinuxIdleTime(isWaylandSession: isWaylandSession(ProcessInfo.processInfo.environment), mutter: { UInt64(exactly: loom_idle_mutter()) },
                                     screenSaver: { UInt32(exactly: loom_idle_screen_saver()) })
 
+    static func links(_ program: String) -> DesktopLinkHandler {
+        let icon = URL(fileURLWithPath: program).deletingLastPathComponent().appendingPathComponent("app/icon.png").path
+        return DesktopLinkHandler(executable: program, menuIcon: FileManager.default.fileExists(atPath: icon) ? icon : nil)
+    }
+
     static func install() {
-        let links = program().map { DesktopLinkHandler(executable: $0) }
+        let links = program().map(links)
         ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links, idle: idle) }
     }
 
@@ -40,6 +46,7 @@ enum ClientServices {
                                  appearance: settings.map { PortalAppearance(bus: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) })
     }
     #elseif os(Windows)
+    static let secrets: PlatformSecrets? = nil
     static let idle = WindowsIdleTime(lastInput: { UInt32(exactly: loom_idle_last_input()) }, ticks: { loom_idle_ticks() })
 
     static func install() {
@@ -59,6 +66,8 @@ enum ClientServices {
                                  appearance: settings.map { WindowsAppearanceCenter(source: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) })
     }
     #else
+    static let secrets: PlatformSecrets? = nil
+
     static func install() {}
     static func inputReceived() {}
     #endif

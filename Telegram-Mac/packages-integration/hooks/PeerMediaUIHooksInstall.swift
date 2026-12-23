@@ -80,8 +80,6 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
     private let interaction: ChatInteraction
     private let rows: LoomChatRows
     private var selectText: ChatSelectText?
-    private var reactionEffects: EmojiScreenEffect?
-    private var reactionScroll: AnyObject?
 
     init(context: any AccountContextProtocol, chatLocation: ChatLocation, mode: ChatMode, isPeerSavedMessages: Bool, origin: AnalyticsContext) {
         self.context = context
@@ -119,24 +117,12 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
         window: Window,
         vote: @escaping (MessageId, [Data], Bool) -> Void,
         closePoll: @escaping (MessageId) -> Void,
-        revealMedia: @escaping (Message) -> Void,
-        takeReactionEntry: ((MessageId) -> ChatHistoryEntry?)?
+        revealMedia: @escaping (Message) -> Void
     ) {
         rows.setActive(true)
         let selectText = ChatSelectText(source: rows)
         selectText.initializeHandlers(for: window, chatInteraction: interaction)
         self.selectText = selectText
-        if let takeReactionEntry {
-            let effects = EmojiScreenEffect(context: context, takeTableItem: { [weak rows] id in
-                takeReactionEntry(id).flatMap { rows?.rowView($0)?.item }
-            })
-            self.reactionEffects = effects
-            self.reactionScroll = rows.selectionAddScrollListener { [weak effects] in effects?.scrollUpdater.handler(ScrollPosition()) }
-            interaction.runReactionEffect = { [weak effects, weak window] value, messageId, isLarge in
-                guard let window, let contentView = window.contentView else { return }
-                effects?.addReactionAnimation(value, index: nil, messageId: messageId, animationSize: NSMakeSize(80, 80), isLarge: isLarge, viewFrame: window.bounds, for: contentView)
-            }
-        }
         interaction.vote = vote
         interaction.closePoll = closePoll
         interaction.revealMedia = revealMedia
@@ -145,10 +131,6 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
     func detach(window: Window?) {
         if let window { selectText?.removeHandlers(for: window) }
         selectText = nil
-        if let token = reactionScroll { rows.selectionRemoveScrollListener(token) }
-        reactionScroll = nil
-        reactionEffects = nil
-        interaction.runReactionEffect = { _, _, _ in }
         interaction.vote = { _, _, _ in }
         interaction.closePoll = { _ in }
         interaction.revealMedia = { _ in }

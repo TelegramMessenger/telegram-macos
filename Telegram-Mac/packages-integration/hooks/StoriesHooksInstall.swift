@@ -245,10 +245,8 @@ private final class StoryChatSessionAdapter: StoryChatSession {
         InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: chatInteraction, window: window)
     }
 
-    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool, updatedSize: @escaping (NSSize, Bool) -> Void, onDisappear: @escaping () -> Void) {
-        inputContextHelper.updatedSize = updatedSize
+    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool) {
         inputContextHelper.getHeight = { 150 }
-        inputContextHelper.onDisappear = onDisappear
         inputContextHelper.context(with: chatInteraction.presentation.inputQueryResult, for: container, relativeView: relativeView, position: .above, animated: animated)
     }
 }

@@ -4,7 +4,7 @@ import LoomUI
 import LottiePlayer
 
 final class ChatListLoomRevealIcon {
-    private let layer = CALayer()
+    private let layer = SimpleLayer()
     private let animation: LottieAnimation
     private var player: AnimationPlayerContext?
     private var generation = 0
@@ -29,8 +29,6 @@ final class ChatListLoomRevealIcon {
     private init(animation: LottieAnimation, size: CGSize, flipped: Bool) {
         self.animation = animation
         layer.frame = CGRect(origin: .zero, size: size)
-        layer.contentsGravity = .resize
-        layer.actions = ["contents": NSNull()]
         if flipped { layer.setAffineTransform(CGAffineTransform(scaleX: 1, y: -1)) }
         setPlaying(false)
     }

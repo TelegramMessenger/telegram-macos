@@ -1,8 +1,6 @@
 import Foundation
 import Postbox
 import TelegramCore
-import LoomUI
-import LoomAppKit
 import SwiftSignalKit
 
 public final class AnalyticsContext {
@@ -132,21 +130,5 @@ extension Analytics {
 
     func excludedContext() -> AnalyticsContext {
         return AnalyticsContext(analytics: self, privacy: .excluded, scope: nil)
-    }
-}
-
-private enum AnalyticsContextKey: LoomControllerAttachmentKey { typealias Value = AnalyticsContext }
-
-public extension LoomController {
-    var analyticsContext: AnalyticsContext? {
-        get { self[attachment: AnalyticsContextKey.self] }
-        set {
-            let previous = analyticsContext
-            self[attachment: AnalyticsContextKey.self] = newValue
-            previous?.analytics?.screens.contextChanged(self)
-            if previous?.analytics !== newValue?.analytics {
-                newValue?.analytics?.screens.contextChanged(self)
-            }
-        }
     }
 }

@@ -19,6 +19,11 @@ public struct KeyboardShortcut: Hashable {
         self.init(key, modifiers)
     }
 
+    public init?(event: PlatformInputEvent) {
+        guard let key = event.keyPress else { return nil }
+        self.init(keyCode: key, modifiers: event.modifiers)
+    }
+
     public init?(_ text: String) {
         var parts = text.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
         guard let last = parts.popLast(), let key = KeyboardShortcut.keysByName[last] else { return nil }
@@ -40,18 +45,7 @@ public struct KeyboardShortcut: Hashable {
         !modifiers.isDisjoint(with: [.command, .control, .option])
     }
 
-    public var menuKeyEquivalent: String? {
-        KeyboardShortcut.menuCharacters[key]
-    }
-
-    public static func == (lhs: KeyboardShortcut, rhs: KeyboardShortcut) -> Bool {
-        lhs.key == rhs.key && lhs.modifiers.rawValue == rhs.modifiers.rawValue
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(key.rawValue)
-        hasher.combine(modifiers.rawValue)
-    }
+    public var menuKeyEquivalent: String? { Self.menuCharacters[key] }
 
     static let modifierNames: [(flag: PlatformModifierFlags, name: String)] = [
         (.control, "ctrl"), (.option, "opt"), (.shift, "shift"), (.command, "cmd"),
@@ -93,13 +87,9 @@ public struct KeyboardShortcut: Hashable {
 
     static let keyNames: [KeyboardKey: String] = Dictionary(uniqueKeysWithValues: supportedKeys.map { ($0.key, $0.name) })
     static let keysByName: [String: KeyboardKey] = Dictionary(uniqueKeysWithValues: supportedKeys.map { ($0.name, $0.key) })
-    static let menuCharacters: [KeyboardKey: String] = {
-        var out: [KeyboardKey: String] = [:]
-        for entry in supportedKeys {
-            if let character = entry.character { out[entry.key] = character }
-        }
-        return out
-    }()
+    static let menuCharacters = Dictionary(uniqueKeysWithValues: supportedKeys.compactMap { entry in
+        entry.character.map { (entry.key, $0) }
+    })
 }
 
 public struct ShortcutAction: Equatable {
@@ -296,6 +286,16 @@ public final class Shortcuts {
     public func shortcuts(for command: String) -> [KeyboardShortcut] {
         _ = resolvedIndex()
         return bound[command] ?? []
+    }
+
+    public func menuShortcut(for command: String) -> KeyboardShortcut? { shortcuts(for: command).first { $0.menuKeyEquivalent != nil } }
+    public func menuAction(for command: String) -> String? { catalog.action(command)?.menu ?? commands.first { $0.id == command }?.menu }
+
+    public func menuCommands<Key: Hashable>(keyedBy key: (String) -> Key) -> [Key: String] {
+        var targets: [Key: String] = [:]
+        for action in catalog.actions { if let name = action.menu { targets[key(name)] = action.id } }
+        for command in commands { if let name = command.menu { targets[key(name)] = command.id } }
+        return targets
     }
 
     public func commands(for shortcut: KeyboardShortcut) -> [String] {

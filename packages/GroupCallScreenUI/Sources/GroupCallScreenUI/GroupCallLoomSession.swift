@@ -75,10 +75,10 @@ private final class GroupCallImageSource: LoomImageSource {
     }
 }
 
-private final class GroupCallOverlaySticker: LoomOverlayEffect {
+private final class GroupCallOverlaySticker: LoomOverlayEffect, LoomNativeContentProvider {
     private let sticker: InlineStickerItemLayer
     private let playsOnce: Bool
-    var layer: CALayer { sticker }
+    var nativeContent: LoomHostLayer { sticker }
 
     init(_ sticker: InlineStickerItemLayer, playsOnce: Bool) {
         self.sticker = sticker
@@ -107,12 +107,13 @@ private final class GroupCallVideoControl: LoomNativeControl {
     }
 }
 
-public final class GroupCallLoomSession: NSObject, LoomScreenLibrary {
+public final class GroupCallLoomSession: LoomScreenLibrary {
     public let data: GroupCallUIController.UIData
     public var disableSounds: Bool = false
 
     weak var window: Window?
     private weak var originView: NSView?
+    private var cancelFrameObserver = {}
     private let avatars: any LoomPeerAvatarSource
     private let imageSource: GroupCallImageSource
     private let displayAwake = PlatformDisplayAwake(reason: "Group Call")
@@ -173,7 +174,6 @@ public final class GroupCallLoomSession: NSObject, LoomScreenLibrary {
         self.window = window
         self.avatars = LoomPeerAvatars.make(account: data.call.account, fallback: images)
         self.imageSource = GroupCallImageSource(avatars: avatars, context: context, fallback: images)
-        super.init()
     }
 
     private var room: CallRoomBinding?
@@ -466,7 +466,7 @@ public final class GroupCallLoomSession: NSObject, LoomScreenLibrary {
         if pushToTalkIsActive { data.call.setIsMuted(action: .muted(isPushToTalkActive: false)) }
         displayAwake.hold(false)
         window?.removeAllHandlers(for: self)
-        NotificationCenter.default.removeObserver(self)
+        cancelFrameObserver()
     }
 
     private func setupCaptions() {
@@ -703,7 +703,7 @@ public final class GroupCallLoomSession: NSObject, LoomScreenLibrary {
     private func setupWindowHandlers() {
         if let originView {
             originView.postsFrameChangedNotifications = true
-            NotificationCenter.default.addObserver(self, selector: #selector(handleFrameChanged(_:)), name: NSView.frameDidChangeNotification, object: originView)
+            cancelFrameObserver = originView.observeFrame { [weak self] in if let self, let view = self.originView { updateSize(view.frame.size) } }
             updateSize(originView.frame.size)
         }
         guard let window = resolvedWindow() else { return }
@@ -756,10 +756,6 @@ public final class GroupCallLoomSession: NSObject, LoomScreenLibrary {
             self.handle("typingStarted")
             return (self.originView as? LoomView)?.textInputResponder(id: "message-input")
         }, with: self, priority: .modal)
-    }
-
-    @objc private func handleFrameChanged(_ notification: Notification) {
-        if let view = notification.object as? NSView { updateSize(view.frame.size) }
     }
 
     private func updateSize(_ newSize: NSSize) {

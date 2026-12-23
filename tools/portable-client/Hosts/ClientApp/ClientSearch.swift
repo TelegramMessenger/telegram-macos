@@ -19,9 +19,8 @@ final class ClientSearch {
         var global: [Hit]?
     }
 
-    var screen: Screen { filters.screen }
-    private let results: Screen
-    private let filters: ClientSearchFilters
+    let tabs: Screen
+    let results: Screen
     private let feed: ClientSearchFeed
     private let account: Account
     private let engine: TelegramEngine
@@ -49,11 +48,16 @@ final class ClientSearch {
             if case let .server(shown)? = cursor { state = shown }
             return engine.messages.searchMessages(location: query.location, query: query.text, state: state, limit: 40) |> map { ClientSearchPage(messages: $0.messages, readStates: $0.readStates, next: $0.completed ? nil : .server($1)) }
         }
-        var content: (String) -> Value = { _ in .null }, change: ClientSearchFilters.Change = { _ in }
+        var content: (String) -> Value = { _ in .null }
         results = try app.screen("chatlist.search", background: "card", libraries: { $0.implement("app.rowContent") { content($0.first?.asString ?? "") } })
-        filters = try ClientSearchFilters(app, account: account, engine: engine, labels: labels, results: results) { change($0) }
+        tabs = try app.screen("chatlist.search-tabs", background: "card", libraries: { _ in })
         content = { [weak self] in self?.shown[$0]?.row ?? .null }
-        change = { [weak self] in self?.change($0) }
+        tabs.emitted = { [weak self] name, arguments in
+            guard name == "selectTab", let tab = arguments.first?.asString.flatMap(ClientSearchTab.init) else { return false }
+            self?.change { $0.tab = tab }
+            return true
+        }
+        showTabs()
         feed.changed = { [weak self] in self?.showFound() }
         avatars.attach(results)
         results.emitted = { [weak self, weak app] name, arguments in
@@ -80,7 +84,7 @@ final class ClientSearch {
     private func change(_ edit: (inout ClientSearchQuery) -> Void) {
         let old = query
         edit(&query)
-        filters.show(query)
+        showTabs()
         guard query != old else { return }
         let searches = DisposableSet(), postbox = account.postbox, typed = query.isRetyped(from: old)
         if !typed { results.send("invalidate", [false]) }
@@ -108,6 +112,8 @@ final class ClientSearch {
             self.showFound()
         }))
     }
+
+    private func showTabs() { tabs.send("configureTabs", [["selected": .string(query.tab.rawValue), "isCommunity": true, "hasPeerTag": .bool(query.chat != nil)]]) }
 
     private static func hits(_ postbox: Postbox, _ peers: [(Peer, Int32?)]) -> Signal<[Hit], NoError> {
         postbox.transaction { transaction in
@@ -187,8 +193,11 @@ final class ClientSearch {
                 let _ = engine.peers.removeRecentlySearchedPeer(peerId: peer).start()
                 return true
             }
-            if let hit = [found.local, found.known, found.global].lazy.compactMap({ $0?.first { $0.peer.id == peer } }).first {
-                filters.limit(to: hit.peer, text: "")
+            if [found.local, found.known, found.global].contains(where: { $0?.contains { $0.peer.id == peer } == true }) {
+                change {
+                    $0.text = ""
+                    $0.limit(to: peer)
+                }
                 app.show(["search": ""])
             }
         case "separator":

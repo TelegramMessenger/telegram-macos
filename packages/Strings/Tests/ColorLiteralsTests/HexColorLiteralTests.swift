@@ -29,6 +29,15 @@ final class HexColorLiteralTests: XCTestCase {
 }
 
 final class PlatformColorTests: XCTestCase {
+    func testDisplayP3ChannelsConvertWithoutAPlatformProvider() {
+        let rgb = PlatformColor(space: .displayP3, components: [0.65, 0.45, 0.25, 0.75]).sRGB
+        XCTAssertEqual(rgb.space, .sRGB)
+        XCTAssertEqual(rgb.redComponent, 0.685172, accuracy: 0.0005)
+        XCTAssertEqual(rgb.greenComponent, 0.438972, accuracy: 0.0005)
+        XCTAssertEqual(rgb.blueComponent, 0.205964, accuracy: 0.0005)
+        XCTAssertEqual(rgb.alpha, 0.75)
+    }
+
     func testHexStringsAndChannels() throws {
         let color = try XCTUnwrap(PlatformColor(hexString: "#ff800040"))
         XCTAssertEqual([color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent], [1, 128.0 / 255, 0, 64.0 / 255])

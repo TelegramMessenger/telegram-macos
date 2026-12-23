@@ -82,7 +82,7 @@ component MemberStory(row, opacity) {
         StoryRing(count: story.count, unseen: story.unseen, active: story.active, close: story.close, live: story.live, rounded: story.rounded,
                   colors: storyColors(mono, ["accent", "darkGrayText"]), closeColors: storyColors(mono, ["darkGrayText", "accent"]),
                   liveColors: storyColors(mono, ["accent", "accent"]), lineWidth: 2, seenWidth: 1, spacing: 1,
-                  loading: storyLoadingShown == row.id, loadingColors: story.live || story.active ? storyActiveColors(story, mono) : nil)
+                  loading: storyLoadingShown == row.id, loadingColors: story.live || story.active ? storyActiveColors(story, mono) : nil, size: 36)
             .frame(width: 36, height: 36).accessibility(role: "none")
         Avatar(image: row.avatar + ":letters:10.8333", size: 30).margin(leading: 3, top: 3).id("storyAvatar:" + row.id)
     }.frame(width: 36, height: 36).opacity(opacity).pressScale(1.03)

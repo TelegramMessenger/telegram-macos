@@ -64,6 +64,14 @@ final class ClientLabels {
         (strings.formatted(key, [.int(count)]) ?? "").replacingOccurrences(of: String(count), with: grouped.string(from: NSNumber(value: count)) ?? String(count))
     }
 
+    func brief(_ count: Int) -> String {
+        guard count >= 1000 else { return String(count) }
+        let (size, unit): (Int, String) = count >= 1_000_000 ? (1_000_000, "M") : (1000, "K"), tenths = count * 10 / size
+        return tenths % 10 == 0 || tenths >= 1000 ? "\(tenths / 10)\(unit)" : "\(tenths / 10).\(tenths % 10)\(unit)"
+    }
+
+    func votes(_ poll: ClientPoll) -> String { poll.total > 0 ? counted(poll.totalKey, poll.total) : text(poll.totalKey) }
+
     func clock(_ timestamp: Int32) -> String { time.string(from: date(timestamp)) }
 
     func brief(_ timestamp: Int32) -> String {
@@ -109,7 +117,8 @@ final class ClientLabels {
         if currency == "XTR" { return counted("Star.List.Item.Count", Int(amount)) }
         if currency == "TON" { return formatTonAmountText(amount) + " TON" }
         cash.currencyCode = currency
-        let digits = (cash.string(from: 1)?.filter(\.isNumber).count ?? 1) - 1
+        let digits = events.fractions[currency] ?? 2
+        (cash.minimumFractionDigits, cash.maximumFractionDigits) = (digits, digits)
         return cash.string(from: NSDecimalNumber(mantissa: amount.magnitude, exponent: Int16(-digits), isNegative: amount < 0)) ?? "\(amount) \(currency)"
     }
 

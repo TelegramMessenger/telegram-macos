@@ -18,7 +18,6 @@ public protocol ChatCompactMediaChromeRow: ChatFloatingAvatarRow, ChatCompactVer
     var forwardHeader: ChatCompactForward.Header? { get }
     var mediaHeader: ChatCompactChrome.Header? { get }
     var delivery: ChatCompactChrome.Delivery? { get }
-    var chromeStampLeading: CGFloat { get }
     var comments: ChatCompactChrome.Comments? { get }
     var commentsBorder: Bool { get }
     var commentsOverlay: Bool { get }
@@ -104,7 +103,6 @@ extension ChatCompactMediaChromeRow {
     public var mediaHeader: ChatCompactChrome.Header? { mediaChrome?.header }
     public var chromeHeaderLeading: CGFloat { 0 }
     public var delivery: ChatCompactChrome.Delivery? { nil }
-    public var chromeStampLeading: CGFloat { 0 }
     public var commentsBorder: Bool { true }
     public var commentsOverlay: Bool { false }
     public var commentsOverlayRound: Bool { false }
@@ -189,38 +187,14 @@ extension ChatCompactMediaChromeRow {
             forwardHeader.append(message: message, authorHeight: mediaHeader?.height, bubble: chromeBubble, rowHeight: height,
                                  incoming: isIncoming, suffix: "cf", to: &chrome)
         }
-        let pinLead = mediaChrome.pin?.frame.maxX ?? 0
-        if let channel = mediaChrome.channel {
-            func place(_ frame: CGRect) -> CGRect { frame.offsetBy(dx: chromeStamp.minX + pinLead, dy: chromeStamp.minY) }
-            _ = add("lv", channel.views, at: place(channel.viewsFrame).origin)
-            chrome.marks.append(.init(image: channel.viewsIcon, frame: place(channel.viewsImageFrame)))
-            if let signature = channel.signature, let frame = channel.signatureFrame {
-                _ = add("lp", signature, at: place(frame).origin)
-            }
-            chrome.families.insert(.status)
-        }
+        mediaChrome.marks?.append(to: &chrome, at: chromeStamp)
         ChatCompactChrome.shareButton(bubble: chromeBubble, stamp: chromeStamp, presentation: presentation, scale: presentation.scaleFactor,
                                       shares: isSharable, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming).map { chrome.addShare($0) }
-        if let edit = mediaChrome.edit, let label = edit.label, let frame = edit.frame {
-            _ = add("le", label, at: frame.offsetBy(dx: chromeStamp.minX + chromeStampLeading, dy: chromeStamp.minY).origin)
-            chrome.families.insert(.status)
-        }
-        if let paid = mediaChrome.paid {
-            let shift = CGPoint(x: chromeStamp.minX + chromeStampLeading, y: chromeStamp.minY)
-            let origin = paid.countFrame.offsetBy(dx: shift.x, dy: shift.y).origin
-            chrome.parts.append(.init(suffix: "$", text: .init(paid.count, drawingSize: paid.count.layoutSize, origin: origin)))
-            chrome.marks.append(.init(image: paid.icon, frame: paid.iconFrame.offsetBy(dx: shift.x, dy: shift.y)))
-            chrome.families.insert(.status)
-        }
-        if let pin = mediaChrome.pin {
-            chrome.marks.append(.init(image: pin.icon, frame: pin.frame.offsetBy(dx: chromeStamp.minX + chromeStampLeading, dy: chromeStamp.minY)))
-            chrome.families.insert(.status)
-        }
         if isBubbled, let comments {
             if commentsOverlay {
                 _ = ChatCompactChrome.addOverlay(comments, stamp: chromeStamp, round: commentsOverlayRound, presentation: presentation, into: &chrome)
             } else {
-                _ = chrome.addComments(comments.drawn(bubbleMode: true, drawBorder: commentsBorder), bubble: chromeBubble, incoming: isIncoming)
+                _ = chrome.addComments(comments.drawn(bubbleMode: true, drawBorder: commentsBorder), bubble: chromeBubble, leading: isIncoming)
             }
         }
         appendLogAvatar(to: &chrome)

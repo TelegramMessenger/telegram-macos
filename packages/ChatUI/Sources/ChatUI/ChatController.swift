@@ -352,7 +352,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             peer.isGroup || peer.isChannel || peer.isSupergroup || peer.id == context.peerId || peer.id == repliesPeerId || peer.id == verifyCodePeerId || mode.isSavedMessagesThread
                 || peer is TelegramUser && ChatHistoryMetrics.current.wideAvatarsInPrivateChats
         }
-        genericView.loomHistoryList.floatingAvatars.isEnabled = theme.bubbled && showsAuthors ?? false
+        genericView.loomHistoryList.photos.isEnabled = theme.bubbled && showsAuthors ?? false
     }
 
     func updateHistoryEmptyItem() {
@@ -360,7 +360,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     public func pageResized(_ size: NSSize) {
-        chatView?.loomHistoryList.floatingAvatars.invalidate(animated: false)
+        chatView?.loomHistoryList.photos.layout()
     }
 
     public func pageLoaded() {
@@ -1153,7 +1153,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     var tempImportersContext: PeerInvitationImportersContext? = nil
 
     func relayoutForSelectionColumn(animated: Bool) {
-        genericView.updateFloatingColumn(transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
+        genericView.syncScreenChrome(transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
     }
 
     func playUnseenReactions(_ messageIds: Set<MessageId>, checkUnseen: Bool = false) {
@@ -1172,12 +1172,12 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     func moveSwipeReveal(_ view: ChatSwipeReveal, delta: CGFloat) {
         view.moveReveal(delta: delta)
-        genericView.loomHistoryList.floatingAvatars.invalidate(animated: false)
+        genericView.loomHistoryList.photos.reveal()
     }
 
     func endSwipeReveal(_ view: ChatSwipeReveal) {
         view.completeReveal()
-        genericView.loomHistoryList.floatingAvatars.revealReleased()
+        genericView.loomHistoryList.photos.reveal(released: true)
     }
 
     public func focusExistingMessage(_ message: Message) -> Void {

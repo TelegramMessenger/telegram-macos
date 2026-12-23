@@ -32,7 +32,7 @@ component ChatInputRecordingTrim(key, st) {
                 .id(idp + "selection")
         }
         if t.wave {
-            Waveform(t.peaks, from: t.lo, to: t.hi, progress: progress, color: t.unplayed, outside: t.outside, played: t.played)
+            Waveform(t.peaks, width: t.waveW, height: t.h, from: t.lo, to: t.hi, progress: progress, color: t.unplayed, outside: t.outside, played: t.played)
                 .frame(width: t.waveW, height: t.h)
                 .margin(leading: t.waveX)
                 .animation(m)

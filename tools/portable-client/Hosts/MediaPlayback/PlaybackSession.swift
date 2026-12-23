@@ -5,16 +5,15 @@ public final class PlaybackSession {
     public typealias Source = (_ range: Range<Int64>, _ completion: @escaping (Data?) -> Void) -> Void
 
     private static let maximumRounds = 400
-    private static let lock = NSLock()
-    private static var last: Int64 = 0
 
     private let service: IsolatedService
     private let size: Int64
-    private let edge: Int
-    private let rate: Int
+    private let edge: Int, rate: Int
     private let source: Source
-    private var id = PlaybackSession.next()
-    private var reopened = false
+    private var id: Int64 = 0
+    private var lease: IsolatedLease?
+    private var waiting: [(PlaybackInfo?) -> Void]?
+    private var reads: [UUID: (Data?) -> Void] = [:]
     private var closed = false
     public private(set) var info: PlaybackInfo?
 
@@ -27,13 +26,6 @@ public final class PlaybackSession {
     }
 
     deinit { close() }
-
-    private static func next() -> Int64 {
-        lock.withLock {
-            last += 1
-            return last
-        }
-    }
 
     public static func file(_ path: String) -> Source {
         { range, completion in
@@ -51,62 +43,104 @@ public final class PlaybackSession {
     }
 
     public func open(_ completion: @escaping (PlaybackInfo?) -> Void) {
-        ask(.open, { PlaybackRequest(.open, $0, [self.size], [Int32(self.edge), Int32(self.rate)]) }) { [weak self] reader in
-            guard let self else { return completion(nil) }
+        guard !closed else { return completion(nil) }
+        if waiting != nil { waiting?.append(completion); return }
+        waiting = [completion]
+        startDecoder(retried: false)
+    }
+
+    private func startDecoder(retried: Bool) {
+        releaseDecoder()
+        id = Int64.random(in: 1 ... .max)
+        lease = service.lease { [weak self, id] in
+            DispatchQueue.main.async { if self?.id == id { self?.lease = nil } }
+        }
+        ask({ [size, edge, rate] in PlaybackRequest(.open, $0, [size], [Int32(edge), Int32(rate)]) }, retried: retried) { [weak self, id] reader in
+            guard let self, !self.closed, self.id == id else { return }
             self.info = reader.flatMap { PlaybackInfo($0, edge: self.edge) }
-            completion(self.info)
+            if self.info == nil { self.releaseDecoder() }
+            self.finishOpen(self.info)
         }
     }
 
     public func frames(from: Int64, count: Int, _ completion: @escaping ((frames: [PlaybackFrame], ended: Bool)?) -> Void) {
-        ask(.frames, { PlaybackRequest(.frames, $0, [from], [Int32(count)]) }) { [weak self] reader in completion(reader.flatMap { self?.info?.frames($0) }) }
+        ask({ PlaybackRequest(.frames, $0, [from], [Int32(count)]) }) { [weak self] reader in completion(reader.flatMap { self?.info?.frames($0) }) }
     }
 
     public func sound(from: Int64, count: Int, _ completion: @escaping (PlaybackSound?) -> Void) {
-        ask(.sound, { PlaybackRequest(.sound, $0, [from], [Int32(count)]) }) { completion($0.flatMap { PlaybackSound($0) }) }
+        ask({ PlaybackRequest(.sound, $0, [from], [Int32(count)]) }) { completion($0.flatMap { PlaybackSound($0) }) }
     }
 
     public func close() {
-        guard !closed else { return }
         closed = true
-        service.submit(.mediaPlayback, payload: PlaybackRequest(.close, id).body, timeout: 10) { _ in }
+        releaseDecoder()
+        finishOpen(nil)
+        let pending = reads.values
+        reads.removeAll()
+        pending.forEach { $0(nil) }
     }
 
-    private func ask(_ command: PlaybackRequest.Command, _ request: @escaping (Int64) -> PlaybackRequest, rounds: Int = 0, _ completion: @escaping (PlaybackReader?) -> Void) {
+    private func finishOpen(_ result: PlaybackInfo?) {
+        let pending = waiting
+        waiting = nil
+        pending?.forEach { $0(closed ? nil : result) }
+    }
+
+    private func releaseDecoder() {
+        guard id != 0 else { return }
+        service.submit(.mediaPlayback, payload: PlaybackRequest(.close, id).body, timeout: 10) { _ in }
+        id = 0
+        lease = nil
+    }
+
+    private func ask(_ request: @escaping (Int64) -> PlaybackRequest, rounds: Int = 0, retried: Bool = false,
+                     provide: PlaybackRequest? = nil, _ completion: @escaping (PlaybackReader?) -> Void) {
         guard !closed, rounds < Self.maximumRounds else { return completion(nil) }
-        let id = id, sent = command == .open && rounds > 0 ? PlaybackRequest(.info, id) : request(id)
-        submit(sent) { [weak self] reply in
+        let id = id, original = request(id), opening = original.command == .open
+        let resume: (PlaybackInfo?) -> Void = { [weak self] info in
+            guard let self, info != nil else { return completion(nil) }
+            self.ask(request, rounds: rounds + 1, retried: true, completion)
+        }
+        if !opening, waiting != nil { waiting?.append(resume); return }
+        let recover = { [weak self] in
+            guard let self, !self.closed, !retried else { return completion(nil) }
+            if !opening {
+                if self.waiting != nil { self.waiting?.append(resume); return }
+                guard self.id == id else { return resume(self.info) }
+                self.waiting = [resume]
+            }
+            self.startDecoder(retried: true)
+        }
+        let sent = provide ?? (opening && rounds > 0 ? PlaybackRequest(.info, id) : original)
+        submit(sent) { [weak self, providing = provide != nil] reply in
             guard let self, !self.closed else { return completion(nil) }
+            if opening, case .failure = reply { return completion(nil) }
+            guard self.id == id, self.lease != nil else { return recover() }
             switch reply {
             case let .success(.done(reader)):
-                self.reopened = false
-                completion(reader)
+                guard providing else { return completion(reader) }
+                guard reader.rest.isEmpty else { return completion(nil) }
+                self.ask(request, rounds: rounds + 1, retried: retried, completion)
             case let .success(.missing(range)):
-                guard range.upperBound <= self.size else { return completion(nil) }
+                guard !providing, range.upperBound <= self.size else { return completion(nil) }
+                let token = UUID()
+                self.reads[token] = { [weak self] data in
+                    guard let self, !self.closed else { return completion(nil) }
+                    guard self.id == id, self.lease != nil else { return recover() }
+                    guard let data, data.count == range.count else { return completion(nil) }
+                    let bytes = PlaybackRequest(.provide, id, [range.lowerBound], bytes: data)
+                    self.ask(request, rounds: rounds, retried: retried, provide: bytes, completion)
+                }
                 self.source(range) { [weak self] data in
-                    DispatchQueue.main.async {
-                        guard let self, let data, data.count == range.count else { return completion(nil) }
-                        self.submit(PlaybackRequest(.provide, id, [range.lowerBound], bytes: data)) { [weak self] _ in
-                            guard let self else { return completion(nil) }
-                            self.ask(command, request, rounds: rounds + 1, completion)
-                        }
-                    }
+                    DispatchQueue.main.async { self?.reads.removeValue(forKey: token)?(data) }
                 }
-            case .failure:
-                guard command != .open, !self.reopened, self.id == id || self.info != nil else { return completion(nil) }
-                self.reopened = true
-                self.service.submit(.mediaPlayback, payload: PlaybackRequest(.close, id).body, timeout: 10) { _ in }
-                self.id = Self.next()
-                self.open { [weak self] info in
-                    guard let self, info != nil else { return completion(nil) }
-                    self.reopened = true
-                    self.ask(command, request, rounds: rounds + 1, completion)
-                }
+            case .failure: recover()
             }
         }
     }
 
     private func submit(_ request: PlaybackRequest, _ completion: @escaping (Result<PlaybackReply, IsolatedServiceError>) -> Void) {
+        guard lease != nil else { return completion(.failure(.connectionLost)) }
         service.submit(.mediaPlayback, payload: request.body, timeout: 20) { result in
             let reply = result.flatMap { PlaybackReply($0).map { .success($0) } ?? .failure(.invalidReply) }
             DispatchQueue.main.async { completion(reply) }

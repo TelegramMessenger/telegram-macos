@@ -71,7 +71,7 @@ public struct PeerMediaInAppLink {
 public protocol PeerMediaChatRowsHost: AnyObject {
     var referencePresentation: TelegramPresentationTheme? { get set }
     var configuration: LoomScreenConfiguration? { get }
-    func attach(window: Window, vote: @escaping (MessageId, [Data], Bool) -> Void, closePoll: @escaping (MessageId) -> Void, revealMedia: @escaping (Message) -> Void, takeReactionEntry: ((MessageId) -> ChatHistoryEntry?)?)
+    func attach(window: Window, vote: @escaping (MessageId, [Data], Bool) -> Void, closePoll: @escaping (MessageId) -> Void, revealMedia: @escaping (Message) -> Void)
     func detach(window: Window?)
     func updateMainPeer(_ peer: Peer?)
     func update(_ entries: [ChatHistoryEntry]) -> [Value]
@@ -83,7 +83,7 @@ private final class PlaceholderPeerMediaChatRowsHost: PeerMediaChatRowsHost {
     var referencePresentation: TelegramPresentationTheme?
     var configuration: LoomScreenConfiguration? { nil }
 
-    func attach(window: Window, vote: @escaping (MessageId, [Data], Bool) -> Void, closePoll: @escaping (MessageId) -> Void, revealMedia: @escaping (Message) -> Void, takeReactionEntry: ((MessageId) -> ChatHistoryEntry?)?) {}
+    func attach(window: Window, vote: @escaping (MessageId, [Data], Bool) -> Void, closePoll: @escaping (MessageId) -> Void, revealMedia: @escaping (Message) -> Void) {}
     func detach(window: Window?) {}
     func updateMainPeer(_ peer: Peer?) {}
     func update(_ entries: [ChatHistoryEntry]) -> [Value] { [] }

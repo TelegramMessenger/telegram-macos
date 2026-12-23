@@ -1,9 +1,0 @@
-{
-  "tokens": {
-    "bubbleRadius": 12,
-    "cardCornerRadius": 12,
-    "pageInset": 16,
-    "rowInset": 16,
-    "sectionGap": 16
-  }
-}

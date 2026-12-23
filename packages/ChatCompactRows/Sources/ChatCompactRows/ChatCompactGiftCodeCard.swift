@@ -123,14 +123,7 @@ public struct ChatCompactGiftCodeCard {
 
 extension ChatCompactCardGeometry {
     public static func gift(_ card: ChatCompactGiftCodeCard, rowWidth: CGFloat, isIncoming: Bool) -> Self {
-        let content = card.contentSize
-        let height = content.height + 5
-        let layout = CGRect(x: Row.leftInset, y: 2, width: content.width + Row.innerInset, height: height - 4)
-        let bubble = ChatRowGeometry.bubbleFrame(.init(rowWidth: rowWidth, layoutFrame: layout, leftInset: isIncoming ? 0 : Row.leftInset,
-                                                      isIncoming: isIncoming, isCenteredThread: false))
-        let container = ChatLoomDrawnGiveaway.giftContainer(rowWidth: rowWidth, rowHeight: height, contentSize: content)
-        return Self(rowWidth: rowWidth, blockWidth: blockWidth(rowWidth: rowWidth), contentSize: content, rightFrames: nil, rightSize: .zero, height: height,
-                    bubbleFrame: bubble, contentFrame: container, stampFrame: .zero, drawable: true)
+        Self("gift", row: rowWidth, incoming: isIncoming, size: card.contentSize)
     }
 }
 
@@ -178,6 +171,6 @@ extension ChatLoomDrawnGiveaway {
         let backdrop = ChatLoomBubbleBackdrop(frame: CGRect(origin: container.origin, size: .zero), fill: fill, mask: fill, slice: "slice 0 0 0 0", assetScale: 1)
         return ChatLoomTextBubble(backdrop: backdrop, body: ChatLoomTextBubble.Text(card.header, drawingSize: card.header.layoutSize, origin: header.origin),
                                   time: ChatLoomTextBubble.Text(card.info, drawingSize: card.info.layoutSize, origin: info.origin),
-                                  edit: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, extras: extras, families: families)
+                                  state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, extras: extras, families: families)
     }
 }

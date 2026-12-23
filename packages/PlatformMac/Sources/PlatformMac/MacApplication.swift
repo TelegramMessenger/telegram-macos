@@ -172,6 +172,10 @@ final class MacApplication: PlatformApplication, PlatformInput {
         UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, fileExtension as CFString, nil)?.takeRetainedValue() as String?
     }
 
+    func preferredFilenameExtension(forTypeIdentifier type: String) -> String? {
+        UTTypeCopyPreferredTagWithClass(type as CFString, kUTTagClassFilenameExtension)?.takeRetainedValue() as String?
+    }
+
     func typeIdentifier(_ type: String, conformsTo parent: String) -> Bool {
         UTTypeConformsTo(type as CFString, parent as CFString)
     }
@@ -311,6 +315,14 @@ final class MacApplication: PlatformApplication, PlatformInput {
     }
 
     var signingCertificateDigest: String? { MacCodeSignature.certificateDigest(of: Bundle.main.bundleURL) }
+
+    func makeAuxiliaryWindow(_ kind: PlatformAuxiliaryWindowKind, contentRect: CGRect, title: String) -> PlatformAuxiliaryWindow? {
+        MacAuxiliaryWindow.make(kind, contentRect: contentRect, title: title)
+    }
+
+    func makeTypedField(label: String, rule: PlatformTypedTextRule, changed: @escaping (String) -> Void) -> PlatformTypedField? {
+        LoomPluginConfirmationField.make(label: label, rule: rule, changed: changed)
+    }
 
     func hasWindow(named name: String) -> Bool {
         application?.windows.contains { ($0 as? PlatformNamedWindow)?.name == name } == true

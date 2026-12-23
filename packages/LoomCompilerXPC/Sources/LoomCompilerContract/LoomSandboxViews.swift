@@ -22,7 +22,7 @@ public enum LoomSandboxViews {
         "Button", "Toggle", "TextField", "SearchField", "TokenField", "TimePicker", "ColorPicker",
         "Slider", "StepSlider", "Segments", "Progress", "RadialProgress", "InfiniteProgress", "Spinner",
         "ScrollView", "Pager", "List", "LazyGrid", "HList", "Grid", "Wrap", "ViewThatFits",
-        "PieChart", "Chart", "ChartPreview", "ChartLegend", "Waveform", "VoiceBlob", "FireTimer", "StoryRing"
+        "PieChart", "Chart", "ChartPreview", "ChartLegend", "VoiceBlob", "FireTimer"
     ]
 
     public static let foregroundViews: [String] = ["Scene3D", "Particles"]
@@ -31,7 +31,7 @@ public enum LoomSandboxViews {
 
     public static let overlayViews: [String] = [
         "VStack", "HStack", "ZStack", "Group", "Spacer", "Text", "Image", "Rectangle", "Circle", "Button",
-        "Grid", "Wrap", "Waveform", "VoiceBlob", "Scene3D", "Particles"
+        "Grid", "Wrap", "VoiceBlob", "Scene3D", "Particles"
     ]
 
     public static let surfaces: [String] = [".glass(…)", ".glassGroup(spacing:)", ".backdrop(material:)"]

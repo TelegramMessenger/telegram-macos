@@ -60,11 +60,7 @@ final class ChatInputBotMenuModel {
         }
         screen.role = "botmenu"
         off = true
-        push(LoomRecord([
-            "w": .int(40), "h": .int(40), "fill": .string(ChatTextSpans.loomColor(.clear)),
-            "title": .string(""), "fg": .string(ChatTextSpans.loomColor(.clear)), "lottie": .bool(false),
-            "label": .null,
-        ]), transition: .immediate)
+        push(LoomRecord(["w": .int(40), "h": .int(40), "title": .string(""), "lottie": .bool(false), "label": .null]), transition: .immediate)
     }
 
     func performMenuAction() {

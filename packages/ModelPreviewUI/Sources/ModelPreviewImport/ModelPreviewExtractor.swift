@@ -3,6 +3,8 @@ import SceneKit
 import ModelIO
 import ModelPreviewCore
 import LoomWireBytes
+import PlatformModelMac
+import PlatformRasterMac
 
 enum ModelPreviewExtractor {
 
@@ -1158,25 +1160,25 @@ private struct SceneKitRigBuilder {
                 throw ModelPreviewImportError.tooComplex
             }
             let scnAnim = entry.player.animation
-            let ca = CAAnimation(scnAnimation: scnAnim)
-            if let group = ca as? CAAnimationGroup {
+            let animation = SceneAnimation(scnAnim)
+            if let members = animation.members {
                 var channels: [Int: RawChannel] = [:]
-                let groupDuration = Float(max(0, group.duration > 0 ? group.duration : scnAnim.duration))
+                let groupDuration = Float(max(0, animation.duration > 0 ? animation.duration : scnAnim.duration))
                 var maxDuration = groupDuration
-                for sub in group.animations ?? [] {
+                for sub in members {
                     let subDur = Float(sub.duration > 0 ? sub.duration : Double(groupDuration))
                     maxDuration = max(maxDuration, subDur)
                     try collectPropertyAnimation(sub, ownerNode: entry.node, fallbackDuration: subDur, into: &channels, remainingSamples: &remainingSamples)
                 }
                 try appendClip(name: entry.key, channels: channels, duration: maxDuration)
             } else if boneIndexByObject[ObjectIdentifier(entry.node)] != nil {
-                let dur = Float(ca.duration > 0 ? ca.duration : scnAnim.duration)
+                let dur = Float(animation.duration > 0 ? animation.duration : scnAnim.duration)
                 directBoneDuration = max(directBoneDuration, dur)
-                try collectPropertyAnimation(ca, ownerNode: entry.node, fallbackDuration: dur, into: &directBoneChannels, remainingSamples: &remainingSamples)
+                try collectPropertyAnimation(animation, ownerNode: entry.node, fallbackDuration: dur, into: &directBoneChannels, remainingSamples: &remainingSamples)
             } else {
                 var channels: [Int: RawChannel] = [:]
-                let dur = Float(ca.duration > 0 ? ca.duration : scnAnim.duration)
-                try collectPropertyAnimation(ca, ownerNode: entry.node, fallbackDuration: dur, into: &channels, remainingSamples: &remainingSamples)
+                let dur = Float(animation.duration > 0 ? animation.duration : scnAnim.duration)
+                try collectPropertyAnimation(animation, ownerNode: entry.node, fallbackDuration: dur, into: &channels, remainingSamples: &remainingSamples)
                 try appendClip(name: entry.key, channels: channels, duration: dur)
             }
         }
@@ -1191,16 +1193,16 @@ private struct SceneKitRigBuilder {
         return clips
     }
 
-    private func collectPropertyAnimation(_ anim: CAAnimation, ownerNode: SCNNode, fallbackDuration: Float, into channels: inout [Int: RawChannel], remainingSamples: inout Int, depth: Int = 0) throws {
-        if let group = anim as? CAAnimationGroup {
+    private func collectPropertyAnimation(_ animation: SceneAnimation, ownerNode: SCNNode, fallbackDuration: Float, into channels: inout [Int: RawChannel], remainingSamples: inout Int, depth: Int = 0) throws {
+        if let members = animation.members {
             guard depth < 32 else { throw ModelPreviewImportError.tooComplex }
-            let d = Float(group.duration > 0 ? group.duration : Double(fallbackDuration))
-            for sub in group.animations ?? [] {
+            let d = Float(animation.duration > 0 ? animation.duration : Double(fallbackDuration))
+            for sub in members {
                 try collectPropertyAnimation(sub, ownerNode: ownerNode, fallbackDuration: d, into: &channels, remainingSamples: &remainingSamples, depth: depth + 1)
             }
             return
         }
-        guard let propAnim = anim as? CAPropertyAnimation, let rawKeyPath = propAnim.keyPath else {
+        guard let rawKeyPath = animation.keyPath else {
             return
         }
         let targetPath: String
@@ -1215,36 +1217,12 @@ private struct SceneKitRigBuilder {
         guard let jointIndex = resolveJointIndex(targetPath: targetPath, ownerNode: ownerNode) else {
             return
         }
-        let duration = Float(propAnim.duration > 0 ? propAnim.duration : Double(fallbackDuration))
+        let duration = Float(animation.duration > 0 ? animation.duration : Double(fallbackDuration))
         let safeDuration = duration.isFinite && duration >= 0 ? duration : 0
 
-        var samples: [(Float, Any)] = []
-        if let kf = propAnim as? CAKeyframeAnimation, let values = kf.values, !values.isEmpty {
-            guard values.count <= limits.maxKeyframesPerTrack, values.count <= remainingSamples else {
-                throw ModelPreviewImportError.tooComplex
-            }
-            remainingSamples -= values.count
-            let keyTimes = kf.keyTimes
-            for (i, value) in values.enumerated() {
-                let frac: Float
-                if let kt = keyTimes, i < kt.count {
-                    frac = kt[i].floatValue
-                } else {
-                    frac = values.count > 1 ? Float(i) / Float(values.count - 1) : 0
-                }
-                let time = max(0, frac.isFinite ? frac * safeDuration : 0)
-                samples.append((time, value))
-            }
-        } else if let basic = propAnim as? CABasicAnimation {
-            if let from = basic.fromValue {
-                samples.append((0, from))
-            }
-            if let to = basic.toValue {
-                samples.append((safeDuration, to))
-            }
-            guard samples.count <= remainingSamples else { throw ModelPreviewImportError.tooComplex }
-            remainingSamples -= samples.count
-        }
+        guard let values = animation.samples(maximum: min(limits.maxKeyframesPerTrack, remainingSamples)) else { throw ModelPreviewImportError.tooComplex }
+        remainingSamples -= values.count
+        let samples = values.map { (max(0, $0.fraction.isFinite ? $0.fraction * safeDuration : 0), $0.value) }
         guard !samples.isEmpty else { return }
 
         var channel = channels[jointIndex] ?? RawChannel()
@@ -1597,15 +1575,12 @@ struct TextureStore {
         let scale = min(1, Double(limits.maxTextureDimension) / Double(max(image.width, image.height)))
         let width = max(1, min(limits.maxTextureDimension, Int((Double(image.width) * scale).rounded())))
         let height = max(1, min(limits.maxTextureDimension, Int((Double(image.height) * scale).rounded())))
-        let count = width * height * 4
-        guard bytes + count <= limits.maxTextureBytes, let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let pointer = context.data else {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let pixels = image.bytes(in: space, size: (width, height), limit: limits.maxTextureBytes - bytes) else {
             return -1
         }
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         let index = Int32(textures.count)
-        textures.append(ModelPreviewPayload.Texture(width: width, height: height, pixels: Data(bytes: pointer, count: count)))
-        bytes += count
+        textures.append(ModelPreviewPayload.Texture(width: width, height: height, pixels: pixels))
+        bytes += pixels.count
         indices[key] = index
         return index
     }

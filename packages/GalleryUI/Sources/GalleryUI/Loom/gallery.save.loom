@@ -8,11 +8,9 @@ state animation = "success_saved"
 state kind = ""
 state dismissed = false
 
-func noticeText(kind) = kind == "image" ? l10n("GalleryView.FastSave.Image1")
-    : kind == "video" ? l10n("GalleryView.FastSave.Video1")
-    : kind == "gif" ? l10n("GalleryView.FastSave.Gif1")
-    : kind == "webPhoto" ? l10n("Webapp.Document.Download.Image")
-    : kind == "webVideo" ? l10n("Webapp.Document.Download.Video")
+func noticeText(kind) = kind == "image" || kind == "webPhoto" ? l10n("Webapp.Document.Download.Image")
+    : kind == "video" || kind == "webVideo" ? l10n("Webapp.Document.Download.Video")
+    : kind == "gif" ? l10n("GalleryView.FastSave.Gif2")
     : kind == "file" ? l10n("SavedAs.ModalOk") : ""
 
 func captionSpans(value) = reduce(markdown.spans(value, ["bold": [:], "link": ["color": "#2481cc"]]),

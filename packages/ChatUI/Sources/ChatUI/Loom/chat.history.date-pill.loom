@@ -1,4 +1,3 @@
-import "./chat.history.date-pill.layout.loom"
 import dates from "telegram:dates"
 
 meta background = "clear"
@@ -7,24 +6,6 @@ meta structuralAnimation = 0
 
 state output = nil
 
-func isBitSet(facts, bit) = floor(facts / bit) % 2 == 1
-
-func visibility(facts) {
-    let shown = isBitSet(facts, 2) || isBitSet(facts, 4)
-    return shown ? 1 : isBitSet(facts, 1) ? 0 : 2
-}
-
-state visibilityPlans = map(range(8), bits => visibility(bits))
-
-func countAction(facts) {
-    let active = facts.attached && facts.opaque && facts.sameLocation
-    let fresh = facts.elapsed != nil && facts.elapsed < 30
-    let admitted = facts.longHover ? active && facts.hovering && facts.canFetch : active
-    return !admitted ? nil : fresh ? "show" : facts.longHover ? "fetch" : nil
-}
-
-func countReply(facts) = facts.hovering && facts.count != nil && facts.count > 0
-func countAnimation(facts) = facts.animated && !facts.lite && !facts.reduceMotion ? 0.25 : 0
 func clickDirectly(facts) = facts.floating && !facts.visibleDate
 func dateAction(facts) = facts.direct ? "direct"
     : (facts.mode == "history" || facts.mode == "thread") && !facts.log && !facts.search ? "calendar" : "jump"
@@ -55,137 +36,7 @@ func dateTitle(facts) {
 }
 
 on title(facts) { output = dateTitle(facts) }
-on hover(facts) { output = countAction(facts) }
-on reply(facts) { output = countReply(facts) }
-on expansion(facts) { output = countAnimation(facts) }
 on click(facts) { output = clickDirectly(facts) }
 on activate(facts) { output = dateAction(facts) }
 
-state date = nil
-state pointer = nil
-state pointerNear = false
-state hovered = false
-state heldCount = nil
-state countText = nil
-state expanded = false
-state countJob = nil
-state fade = 0
-state countMotion = 0
-
-let datePointerSlopX = 12
-let datePointerSlopY = 6
-
-func dateVisibilityAnimation(row, animated) = animated && !row.lite && !row.reduceMotion ? 0.2 : 0
-func dateExpansionAnimation(row) = countAnimation(["animated": true, "lite": row.lite, "reduceMotion": row.reduceMotion])
-func datePillFrames(date, count, expanded) = dateLayout(mergeRecord(date, ["count": count, "floating": true, "expanded": expanded]), date.metrics)
-func datePointerNear(point, f, row) = row.pinned && point != nil && f != nil &&
-    point[0] >= max(0, f.pill[0] - datePointerSlopX) && point[0] <= min(row.w, f.pill[0] + f.pill[2] + datePointerSlopX) &&
-    point[1] >= max(0, f.pill[1] - datePointerSlopY) && point[1] <= min(row.h, f.pill[1] + f.pill[3] + datePointerSlopY)
-func datePillShown(row, near) = row != nil && (row.scrolling || near)
-func dateUsesGlass(row) = row.pinned && row.allowsBlur
-func dateCountAvailable(row) = max(0, row.w - (row.vertical ? row.metrics.verticalDateInset : row.metrics.dateInset))
-func dateCountWidth(row) = dateCountAvailable(row) - min(dateCountAvailable(row), row.text.w) - row.metrics.counterGap
-
-func requestDateCounter() {
-    emit("datePrepareCount", dateCountLabel(heldCount.value), dateCountWidth(date), dateUsesGlass(date))
-}
-
-func updateDatePointer() {
-    pointerNear = date != nil && datePointerNear(pointer, datePillFrames(date, countText, expanded), date)
-}
-
-func endDateHover() {
-    hovered = false
-    expanded = false
-    countJob.cancel()
-    countJob = nil
-    emit("dateCancelCount")
-}
-
-on dateUpdate(row, animated) {
-    if date != nil && date.generation != row.generation {
-        endDateHover()
-        heldCount = nil
-        countText = nil
-    }
-    let oldWidth = date == nil ? nil : date.w
-    let oldTitleWidth = date == nil ? nil : date.text.w
-    let oldGlass = date != nil && dateUsesGlass(date)
-    let oldInk = date == nil ? nil : date.inkVersion
-    date = row
-    updateDatePointer()
-    fade = dateVisibilityAnimation(row, animated)
-    if !datePillShown(date, pointerNear) && hovered {
-        endDateHover()
-    } else if expanded && heldCount && (oldWidth != row.w || oldTitleWidth != row.text.w || oldGlass != dateUsesGlass(row) || oldInk != row.inkVersion) {
-        requestDateCounter()
-    }
-}
-
-on datePointer(point) {
-    let shown = datePillShown(date, pointerNear)
-    pointer = point
-    updateDatePointer()
-    if date != nil && shown != datePillShown(date, pointerNear) {
-        fade = dateVisibilityAnimation(date, true)
-        if !datePillShown(date, pointerNear) && hovered { endDateHover() }
-    }
-}
-
-on dateHoverAt(over, now) {
-    if !over {
-        if hovered { endDateHover() }
-    } else if !hovered && date != nil && datePillShown(date, pointerNear) {
-        hovered = true
-        let elapsed = heldCount == nil ? nil : now - heldCount.at
-        if countAction(["attached": true, "opaque": true, "sameLocation": true, "elapsed": elapsed]) == "show" {
-            expanded = true
-            requestDateCounter()
-        } else if date.canFetch {
-            countJob = after(0.3) {
-                countJob = nil
-                if hovered && date.canFetch { emit("dateFetchCount") }
-            }
-        }
-    }
-    if date != nil { countMotion = dateExpansionAnimation(date) }
-}
-
-on dateReply(value, now) {
-    if countReply(["hovering": hovered, "count": value]) {
-        heldCount = ["value": value, "at": now]
-        expanded = true
-        requestDateCounter()
-    }
-}
-
-on dateCounter(text) {
-    countText = text
-    updateDatePointer()
-}
-on dateNavigation { if hovered { endDateHover() } }
-
-
-component DatePillInk(row, f, counter, motion) {
-    DatePill(row: row, f: f, counter: counter, motion: motion, glass: dateUsesGlass(row))
-}
-
-if date != nil {
-    let f = datePillFrames(date, countText, expanded)
-    let shown = datePillShown(date, pointerNear)
-    if f != nil {
-        ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                DatePillInk(row: date, f: f, counter: countText, motion: countMotion)
-                if shown && date.enabled && date.text.w > 0 {
-                    HitArea(width: f.pill[2], height: f.pill[3])
-                        .onHover { emit("dateHover", hovering) }
-                        .onTap { emit("datePress", false) }
-                        .onAccessibilityPress { emit("datePress", true) }
-                        .accessibility(date.title, role: "button").id("date-press")
-                }
-            }.frame(width: f.pill[2], height: f.pill[3]).offset(x: f.pill[0], y: f.pill[1])
-                .opacity(shown ? 1 : 0).animation(duration: shown && expanded ? countMotion : fade, curve: "easeOut")
-        }.frame(width: date.w, height: date.h)
-    }
-}
+Spacer()

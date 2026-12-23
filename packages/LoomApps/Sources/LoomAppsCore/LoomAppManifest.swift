@@ -92,7 +92,7 @@ public struct LoomAppManifest: Equatable {
         }
         func dimension(_ key: String, _ fallback: Int) throws -> Int {
             guard let value = object[key] else { return fallback }
-            guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+            guard let number = value as? NSNumber, String(cString: number.objCType) != "c",
                   number.doubleValue == number.doubleValue.rounded(), abs(number.doubleValue) < 100_000 else { throw Failure.invalidManifest }
             return number.intValue
         }

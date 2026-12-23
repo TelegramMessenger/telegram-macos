@@ -86,14 +86,13 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     let mediaChrome: ChatCompactChrome.Layout?
     var chromeHeaderLeading: CGFloat { ChatCompactMediaGeometry.headerLeading(hasBubble: hasBubble) }
     var isSharable: Bool { listChrome.map { $0.share } ?? (mediaChrome?.channel?.share == true || mediaChrome?.forwardShare == true || mediaChrome?.botShare == true) }
-    var chromeStampLeading: CGFloat { captionMessage == nil || (widgetContent != nil && Self.invertsMedia(captionMessage)) ? 4 : 0 }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != parent.id && !Namespaces.Message.allEphemeral.contains(parent.id.namespace) }
     override var height: CGFloat { geometry.height + bubbleGapDelta }
     override var backdorColor: PlatformColor { .clear }
     var fullDate: String {
         ChatMessageFullDate(parent, timeDifference: context.timeDifference, untilOnline: .replacesText,
                             signature: (listChrome?.channel ?? mediaChrome?.channel)?.signatureName,
-                            editDate: (listChrome?.edit ?? mediaChrome?.edit)?.date).text
+                            editDate: (listChrome?.marks ?? mediaChrome?.marks)?.edit?.date).text
     }
 
     static func invertsMedia(_ message: Message?) -> Bool {
@@ -241,20 +240,14 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
                 guard parent.forwardInfo == nil || layout.forward != nil else { return nil }
             layout.forwardShare = ChatCompactForward.canShare(parent, incoming: incoming, interaction: interaction)
             layout.forwardHasTrailingInset = ChatCompactForward.hasTrailingInset(first)
-            layout.pin = ChatCompactRowHelpers.pin(messages, look: look)
             layout.botShare = layout.channel == nil && !layout.forwardShare && ChatCompactChrome.mediaShares(parent, interaction: interaction, isIncoming: incoming, single: messages.count == 1)
             layout.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: incoming, isList: false)
             layout.markup = self.markupSource
+            layout.marks = .init(messages, channel: layout.channel, interaction: interaction, look: look, overlay: overlay)
             chrome = layout
         }
         let processing = parent.pendingProcessingAttribute
         let time = Date(timeIntervalSince1970: TimeInterval(processing?.approximateCompletionTime ?? parent.timestamp) - context.timeDifference)
-        guard chrome?.attachEdit(messages, interaction: interaction, look: look) != false else { return nil }
-        if chrome != nil {
-            guard let stars = ChatCompactChrome.paid(parent, presentation: presentation, isIncoming: incoming, lead: chrome?.insets.rightLead ?? 0,
-                                                     count: messages.count, overlay: overlay, interactiveMedia: true) else { return nil }
-            chrome?.paid = stars
-        }
         self.mediaChrome = chrome
         let dateText = processing == nil ? ChatCompactChrome.stampTime(parent, group: messages, interaction: interaction, date: time) : DateSelectorUtil.chatDateFormatter.string(from: time)
         let string = ChatTextSpans(processing == nil ? dateText : L.chat.videoProccessingMessageTime(dateText), color: look.ink, font: look.font)
@@ -508,15 +501,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         cache.markupScale = scale
     }
 
-    var markupOrigin: CGPoint {
-        if listChrome != nil {
-            return CGPoint(x: geometry.media.minX, y: max(geometry.media.maxY, geometry.caption?.maxY ?? 0) + ChatHistoryMetrics.defaultContentInnerInset)
-        }
-        var bottom = geometry.bubble.maxY
-        if let reactions = geometry.reactions, reactions.minY >= geometry.bubble.maxY - 1 { bottom = max(bottom, reactions.maxY) }
-        return CGPoint(x: geometry.bubble.minX + (leading ? ChatCompactRowGeometry.additionInset : 0), y: bottom + ChatCompactChrome.markupInset)
-    }
-
     func activate(_ anchor: String) -> Bool {
         ChatCompactChrome.activateMarkup(anchor, markup: markup, message: parent, interaction: chatInteraction) ?? false
     }
@@ -557,8 +541,9 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
 
     func addVisualMarkup(to bubble: inout ChatLoomVisualBubble) {
         guard let markup else { return }
-        _ = ChatCompactChrome.addMarkup(markup, origin: markupOrigin, outer: listChrome == nil ? 12 : .cornerRadius,
-                                        families: &bubble.families, extras: &bubble.extras, pressable: true)
+        _ = listChrome == nil
+            ? ChatCompactChrome.addMarkup(markup, bubble: geometry.bubble, above: [geometry.reactions], leading: leading, families: &bubble.families, extras: &bubble.extras, pressable: true)
+            : ChatCompactChrome.addMarkup(markup, content: geometry.media, above: [geometry.caption], families: &bubble.families, extras: &bubble.extras, pressable: true)
     }
 
     var paidLayout: ChatLoomVisualBubble.Paid? {

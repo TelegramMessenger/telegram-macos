@@ -20,14 +20,14 @@ public enum ChatCompactForward {
     public final class Source {
         public let text: ChatTextSpans
         public let photo: (peer: Peer, range: NSRange)?
-        public let line: ChatRowGeometry.ForwardLineKind?
+        public let line: String?
         public let heading: ChatHostSelectableText?
         public let lineColor: PlatformColor?
         public let isList: Bool
         public let hasLink: Bool
         public let psa: Bool
 
-        public init(text: ChatTextSpans, photo: (peer: Peer, range: NSRange)? = nil, line: ChatRowGeometry.ForwardLineKind? = nil,
+        public init(text: ChatTextSpans, photo: (peer: Peer, range: NSRange)? = nil, line: String? = nil,
              heading: ChatHostSelectableText? = nil, lineColor: PlatformColor? = nil, isList: Bool = false, hasLink: Bool = false, psa: Bool = false) {
             self.psa = psa
             self.text = text
@@ -59,37 +59,51 @@ public enum ChatCompactForward {
         }
 
         public func origin(authorHeight: CGFloat?, bubble: CGRect, incoming: Bool) -> CGPoint {
-            let row = ChatCompactRowGeometry.self
-            let top = source.isList ? row.listTopOffset + 1 : row.topOffset
-            return ChatRowGeometry.forwardNamePoint(.init(
-                inset: CGPoint(x: row.listLeftInset + leadingInset + contentInset, y: top + (authorHeight ?? 0) + headingHeight),
-                bubbleFrame: bubble, contentFrame: .zero, isBubbled: !source.isList, hasBubble: !source.isList,
-                isIncoming: incoming, bubbleInset: row.bubbleInset, additionInset: row.additionInset,
-                accessoryWidth: nil, hasAuthor: authorHeight != nil))
+            place(authorHeight: authorHeight, bubble: bubble, incoming: incoming).name.origin
         }
 
-        @discardableResult
-        public func appendPhoto(message: Message?, textOrigin: CGPoint, to chrome: inout ChatLoomDrawnRowChrome) -> CGRect? {
-            guard let photo = source.photo, let photoOffset else { return nil }
-            let frame = CGRect(origin: textOrigin.offsetBy(dx: photoOffset.x, dy: photoOffset.y).toScreenPixel, size: CGSize(width: 14, height: 14))
+        fileprivate func place(authorHeight: CGFloat?, bubble: CGRect, incoming: Bool, rowHeight: CGFloat = 0) -> (name: CGRect, photo: CGRect?, plan: LoomRecord) {
+            let size = ChatHistoryStatus.size
+            let plan = ChatHistoryStatus.plan("forwardHeader", [
+                "m": ChatHistoryMetrics.current.mediaLayout, "list": .bool(source.isList), "lead": .double(leadingInset), "bubble": .double(bubble.minX),
+                "incoming": .bool(incoming), "author": authorHeight.map { .double($0) } ?? .null, "name": size(text.layoutSize), "heading": size(source.heading?.layoutSize),
+                "photo": photoPoint,
+                "line": source.line.map { .string($0) } ?? .null, "height": .double(rowHeight)
+            ]) ?? LoomRecord()
+            return (ChatHistoryStatus.rect(plan["name"]) ?? .zero, ChatHistoryStatus.rect(plan["photo"])?.toScreenPixel, plan)
+        }
+
+        public func side(of content: CGRect, leading: Bool, y: CGFloat, reply: CGFloat? = nil) -> (frame: CGRect, name: CGRect, photo: CGRect?) {
+            let plan = ChatHistoryStatus.plan("forwardSide", [
+                "x": .double(content.minX), "width": .double(content.width), "y": .double(y), "reply": reply.map { .double($0) } ?? .null,
+                "leading": .bool(leading), "name": ChatHistoryStatus.size(text.layoutSize), "photo": photoPoint
+            ]) ?? LoomRecord()
+            return (ChatHistoryStatus.rect(plan["frame"]) ?? .zero, ChatHistoryStatus.rect(plan["name"]) ?? .zero, ChatHistoryStatus.rect(plan["photo"])?.toScreenPixel)
+        }
+
+        private var photoPoint: Value {
+            source.photo == nil ? .null : ChatHistoryStatus.size(photoOffset.map { CGSize(width: $0.x, height: $0.y) })
+        }
+
+        public func appendPhoto(_ frame: CGRect?, message: Message?, to chrome: inout ChatLoomDrawnRowChrome) {
+            guard let photo = source.photo, let frame else { return }
             chrome.avatars.append((peer: photo.peer, message: message, name: ChatLoomDrawnChromeAvatars.name(photo.peer, message: message),
                                         frame: frame))
             chrome.regions.append((.forwardPhoto, frame))
             chrome.families.insert(.avatars)
-            return frame
         }
 
         public func append(message: Message?, authorHeight: CGFloat?, bubble: CGRect, incoming: Bool, families: inout ChatLoomBubbleFamilies,
                     extras: inout ChatLoomTextBubble.Extras, chrome: inout ChatLoomDrawnRowChrome) -> Bool {
-            let point = origin(authorHeight: authorHeight, bubble: bubble, incoming: incoming)
-            let frame = CGRect(origin: point, size: text.layoutSize)
+            let (frame, photo, _) = place(authorHeight: authorHeight, bubble: bubble, incoming: incoming)
             guard ChatLoomTextBubble.valid(frame), let used = ChatLoomTextBubble.textFamilies(text) else { return false }
             families.formUnion(used)
             families.formUnion(source.psa ? .headers : [.headers, .links])
-            extras.parts.append(.init(suffix: "f", text: .init(text, drawingSize: frame.size, origin: point)))
+            extras.parts.append(.init(suffix: "f", text: .init(text, drawingSize: frame.size, origin: frame.origin)))
             extras.regions.append((.forwardName, frame))
-            if let frame = appendPhoto(message: message, textOrigin: point, to: &chrome) {
-                extras.regions.append((.forwardPhoto, frame))
+            appendPhoto(photo, message: message, to: &chrome)
+            if let photo {
+                extras.regions.append((.forwardPhoto, photo))
                 families.insert(.avatars)
             }
             return true
@@ -97,32 +111,34 @@ public enum ChatCompactForward {
 
         public func append(message: Message?, authorHeight: CGFloat?, bubble: CGRect, rowHeight: CGFloat, incoming: Bool, suffix: String,
                     to chrome: inout ChatLoomDrawnRowChrome) {
-            let point = origin(authorHeight: authorHeight, bubble: bubble, incoming: incoming)
-            let frame = CGRect(origin: point, size: text.layoutSize)
-            chrome.parts.append(.init(suffix: suffix, text: .init(text, drawingSize: frame.size, origin: point)))
+            let (frame, photo, plan) = place(authorHeight: authorHeight, bubble: bubble, incoming: incoming, rowHeight: rowHeight)
+            chrome.parts.append(.init(suffix: suffix, text: .init(text, drawingSize: frame.size, origin: frame.origin)))
             chrome.regions.append((.forwardName, frame))
             chrome.families.formUnion([.headers, .links])
-            appendPhoto(message: message, textOrigin: point, to: &chrome)
-            guard source.isList else { return }
-            let row = ChatCompactRowGeometry.self
-            let top = row.listTopOffset + 1 + (authorHeight ?? 0)
-            if let heading = source.heading {
-                let frame = ChatRowGeometry.forwardHeaderFrame(leftInset: row.listLeftInset + leadingInset, top: top, size: heading.layoutSize)
+            appendPhoto(photo, message: message, to: &chrome)
+            if let heading = source.heading, let frame = ChatHistoryStatus.rect(plan["heading"]) {
                 chrome.parts.append(.init(suffix: "lh", text: .init(heading, drawingSize: frame.size, origin: frame.origin)))
             }
-            if let kind = source.line, let color = source.lineColor {
-                let frame = ChatRowGeometry.forwardLineFrame(kind: kind, rowHeight: ceil(rowHeight), leftInset: row.listLeftInset + leadingInset,
-                                                             nameTop: top + headingHeight, topOffset: row.listTopOffset, isBubbled: false)
-                let r = frame.width / 2
-                let corners: (CGFloat, CGFloat, CGFloat, CGFloat)
-                switch kind {
-                case .full: corners = (r, r, 0, r)
-                case .short: corners = (r, r, 0, 0)
-                case .inside: corners = (0, 0, 0, 0)
-                case .bottom: corners = (0, 0, r, r)
-                }
-                chrome.lines.append((frame: frame, color: color, corners: corners))
+            if let color = source.lineColor, let frame = ChatHistoryStatus.rect(plan["line"]), case let .record(line)? = plan["line"],
+               let corners = line["corners"]?.asList?.compactMap(\.asFiniteDouble), corners.count == 4 {
+                chrome.lines.append((frame: frame, color: color, corners: (corners[0], corners[1], corners[2], corners[3])))
             }
+        }
+
+        fileprivate func append(message: Message?, account: Account?, author: ChatCompactChrome.Header?, bubble: CGRect, incoming: Bool, suffix: String,
+                                to card: inout ChatLoomDrawnChrome) {
+            let (frame, photo, _) = place(authorHeight: author?.height, bubble: bubble, incoming: incoming)
+            card.extras.parts.append(.init(suffix: suffix, text: .init(text, drawingSize: frame.size, origin: frame.origin)))
+            card.extras.regions.append((.forwardName, frame))
+            card.heads.append(.init(frame: frame, layout: text, role: .forward, selectable: false))
+            card.families.insert(.headers)
+            guard let photo else { return }
+            var row = card.rowChrome ?? ChatLoomDrawnRowChrome(stamp: card.stamp)
+            if row.account == nil { row.account = account }
+            appendPhoto(photo, message: message, to: &row)
+            card.rowChrome = row
+            card.extras.regions.append((.forwardPhoto, photo))
+            card.families.insert(.avatars)
         }
     }
 
@@ -209,15 +225,15 @@ public enum ChatCompactForward {
             }
         }
         if isList {
-            let kind: ChatRowGeometry.ForwardLineKind?
+            let kind: String?
             if case .Full = itemType {
-                kind = .full
+                kind = "full"
             } else {
                 switch forwardType {
-                case .FullHeader?: kind = .full
-                case .ShortHeader?: kind = .short
-                case .Inside?: kind = .inside
-                case .Bottom?: kind = .bottom
+                case .FullHeader?: kind = "full"
+                case .ShortHeader?: kind = "short"
+                case .Inside?: kind = "inside"
+                case .Bottom?: kind = "bottom"
                 case nil: kind = nil
                 }
             }
@@ -226,7 +242,7 @@ public enum ChatCompactForward {
                 .init(" ", font: .normal(.text)),
                 .init(DateUtils.string(forLastSeen: forward.date), color: presentation.colors.grayText, font: .normal(.short))
             ], color: linkColor, font: .normal(.text))
-            let heading = kind == .full || kind == .short
+            let heading = kind == "full" || kind == "short"
                 ? ChatCompactChrome.line(ChatTextSpans(L.messages.forwardHeader, color: presentation.colors.grayText, font: .normal(.text)), interactions: TextViewInteractions())
                 : nil
             return .init(text: text, line: kind, heading: heading, lineColor: linkColor, isList: true, hasLink: link != nil)
@@ -331,18 +347,6 @@ public enum ChatCompactForward {
 extension ChatLoomDrawnChrome {
     public mutating func addForward(_ header: ChatCompactForward.Header, message: Message?, account: Account?, author: ChatCompactChrome.Header?,
                              bubble: CGRect, incoming: Bool, suffix: String) {
-        let origin = header.origin(authorHeight: author?.height, bubble: bubble, incoming: incoming)
-        let frame = CGRect(origin: origin, size: header.text.layoutSize)
-        extras.parts.append(.init(suffix: suffix, text: .init(header.text, drawingSize: frame.size, origin: origin)))
-        extras.regions.append((.forwardName, frame))
-        heads.append(.init(frame: frame, layout: header.text, role: .forward, selectable: false))
-        families.insert(.headers)
-        var row = rowChrome ?? ChatLoomDrawnRowChrome()
-        if row.account == nil { row.account = account }
-        if rowChrome == nil { row.stamp = stamp }
-        guard let photo = header.appendPhoto(message: message, textOrigin: origin, to: &row) else { return }
-        rowChrome = row
-        extras.regions.append((.forwardPhoto, photo))
-        families.insert(.avatars)
+        header.append(message: message, account: account, author: author, bubble: bubble, incoming: incoming, suffix: suffix, to: &self)
     }
 }

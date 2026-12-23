@@ -25,15 +25,6 @@ final class ChatInputStagedFilesProvider {
 
         func handles(_ name: String) -> Bool { name.hasPrefix("chatStaged:") }
 
-        static func crop(_ image: CGImage, aspect size: CGSize) -> CGImage? {
-            guard size.width > 0, size.height > 0, image.width > 0, image.height > 0 else { return image }
-            let w = CGFloat(image.width), h = CGFloat(image.height)
-            let k = max(size.width / w, size.height / h)
-            let cw = min(w, (size.width / k).rounded()), ch = min(h, (size.height / k).rounded())
-            guard cw < w || ch < h else { return image }
-            return image.cropping(to: CGRect(x: ((w - cw) / 2).rounded(.down), y: ((h - ch) / 2).rounded(.down), width: cw, height: ch)) ?? image
-        }
-
         func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
             if name == "chatStaged:remove" { update(remove, false); return nil }
             let parts = name.split(separator: ":")
@@ -41,13 +32,11 @@ final class ChatInputStagedFilesProvider {
             let key = name + "@\(scale)"
             if let image = cache[key] { update(image, false); return nil }
             let side = file.isImage ? ChatInputStagedFilesView.tile : ChatInputStagedFilesView.icon
-            let fill = name.hasPrefix("chatStaged:thumb:")
             var cancelled = false
             let request = ChatInputStagedFilesView.thumbnail(file, size: side, scale: scale) { [weak self] thumbnail in
                 guard !cancelled else { return }
-                let image = fill ? thumbnail.flatMap { Images.crop($0, aspect: size) } : thumbnail
-                if let image { self?.cache[key] = image }
-                update(image, false)
+                if let thumbnail { self?.cache[key] = thumbnail }
+                update(thumbnail, false)
             }
             return LoomImageRequest {
                 cancelled = true
@@ -127,8 +116,6 @@ final class ChatInputStagedFilesProvider {
         let removeSize = images.remove?.systemSize ?? .zero
         return [
             "files": records.loomValue, "previousCount": .int(previousCount),
-            "bg": .string(ChatTextSpans.loomColor(theme.colors.grayText.withAlphaComponent(0.12))),
-            "infoColor": .string(ChatTextSpans.loomColor(theme.colors.grayText)),
             "remove": .string(images.remove == nil ? "" : "chatStaged:remove"),
             "removeW": loomD(removeSize.width), "removeH": loomD(removeSize.height)
         ]

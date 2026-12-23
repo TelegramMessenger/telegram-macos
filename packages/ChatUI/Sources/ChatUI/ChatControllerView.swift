@@ -13,15 +13,20 @@ import TelegramTheme
 import TelegramUtils
 
 extension ChatControllerView {
-    func syncScreenChrome(_ plan: LoomRecord? = nil, transition: ContainedViewLayoutTransition) {
-        guard let chrome = (plan ?? screenPlan())?["chrome"] else { return }
-        screenNavigationChrome?.send("screen", [chrome], motion: .init(transition))
+    func syncScreenChrome(transition: ContainedViewLayoutTransition) {
+        guard let plan = planScreen("chrome", transition) else { return }
+        moveFloatingColumn(plan, transition: transition)
     }
 
-    func updateFloatingColumn(_ plan: LoomRecord? = nil, transition: ContainedViewLayoutTransition) {
-        guard let plan = plan ?? screenPlan() else { return }
+    private func planScreen(_ name: String, _ transition: ContainedViewLayoutTransition) -> LoomRecord? {
+        let motion: [Value] = [.double(transition.duration), .string(transition.timingFunction.loomMotionCurve)]
+        guard let plan = screenLayout?.request(name, screenFacts + motion) else { return nil }
+        screenHost.flush()
+        return plan
+    }
+
+    private func moveFloatingColumn(_ plan: LoomRecord, transition: ContainedViewLayoutTransition) {
         inputView.updateFloatingColumnAnchor(plan["anchor"]?.asFiniteDouble.map { view.convert(NSPoint(x: 0, y: $0), to: nil) }, transition: transition)
-        syncScreenChrome(plan, transition: transition)
     }
 
     func show(unread: ChatUnreadCounts) {
@@ -38,7 +43,7 @@ extension ChatControllerView {
             .bool(Platform.current.input.pressedMouseButtons & 1 != 0), .bool(onlyIfVisibilityChanged)
         ]), plan.flag("apply") else { return }
         let duration = Double(plan.number("duration"))
-        updateFloatingColumn(transition: duration > 0 ? .animated(duration: duration, curve: .easeOut) : .immediate)
+        syncScreenChrome(transition: duration > 0 ? .animated(duration: duration, curve: .easeOut) : .immediate)
     }
 
     func panelTransition(animated: Bool) -> ContainedViewLayoutTransition {
@@ -64,7 +69,7 @@ extension ChatControllerView {
             inline: state.canDisplayInline ? fields(bubblesView.inlineHeaderFrame(for: width)) : nil,
             pinned: fields(bubblesView.inlinePinnedMessageFrame(for: width)),
             themeSelector: themeSelectorSlot != nil, hasHistory: (presentation.historyCount ?? 0) > 0,
-            vertical: monoforumColumn != nil, pinInline: state.canDisplayPinnedInline, search: search,
+            pinInline: state.canDisplayPinnedInline, search: search,
             composer: showsInput, selecting: presentation.state == .selecting,
             assistant: chatInteraction.assistantLayout && presentation.selectionState != nil, recording: presentation.recordingState != nil,
             blur: System.blurEnabled, serviceBlur: (chatTheme ?? theme).shouldBlurService && !TelegramUtilsHooks.shared.isLite(.blur),
@@ -84,23 +89,21 @@ public final class ChatControllerView: ChatInputDelegate {
     let history: ChatHistoryViewport
     let loomHistoryList: ChatLoomHistoryListHost
     let screenHost: ChatScreenLoomHost
-    var screenNavigationChrome: ChatScreenChromeHost? { screenHost.chrome }
     let screenLayout: ChatScreenLoomLayout?
     private var unread = ChatUnreadCounts()
     var noticeActions: [String: () -> Void] = [:]
 
-    private var accessibleSubviews: [PlatformHost] {
-        screenHost.slots.accessibleControls.map(\.view) + view.subviews.filter { !screenHost.slots.contains(ObjectIdentifier($0)) }
-    }
-
     private func accessibilityChildren(fallback: () -> [Any]?) -> [Any]? {
-        let access = Platform.current.accessibility, header = bubblesView.view, views = accessibleSubviews
+        let access = Platform.current.accessibility, header = bubblesView.view
         if let alert = screenHost.security?.view, !alert.isHidden { return access.exposed([alert]) }
         guard Platform.accessibilityTreeEnabled else { return fallback() }
-        let first = views.firstIndex { $0 === header } ?? views.count
-        let elements = views.enumerated().flatMap { index, view in
+        let loose = view.subviews.filter { $0 is LoomView && !screenHost.slots.contains(ObjectIdentifier($0)) }
+        let shown = (fallback() ?? []) + loose
+        let first = shown.firstIndex { ($0 as AnyObject) === header } ?? shown.count
+        let elements = shown.enumerated().flatMap { index, item -> [(element: Any, above: Bool)] in
+            guard let view = item as? PlatformHost else { return [(item, false)] }
             let above = index >= first && (view === header || view.frame.midY < frame.height / 2)
-            return access.exposed([view]).map { (element: $0, above: above) }
+            return access.exposed([view]).map { ($0, above) }
         }
         let row = header.isHidden ? nil : header.window?.convertToScreen(header.convert(bubblesView.barBounds, to: nil))
         let order = screenLayout?.request("readingOrder", [.list(elements.map {
@@ -129,7 +132,7 @@ public final class ChatControllerView: ChatInputDelegate {
     var historyState:ChatHistoryState?
     let chatInteraction: ChatInteraction
 
-    var monoforumColumn: ChatScreenMonoforumHost?
+    var topicTabs: ChatHeaderState.MonoforumData?
     var monoforumHorizontalData: ChatHeaderState.MonoforumData?
     var forumSidebarOpen = false {
         didSet {
@@ -155,7 +158,6 @@ public final class ChatControllerView: ChatInputDelegate {
 
     var themeSelectorSlot: LoomViewSlot?
 
-    let floatingPhotosView: FlippableView = FlippableView()
     var isCopyProtectionEnabled = false
 
     var backgroundMode: TableBackgroundMode?
@@ -165,7 +167,7 @@ public final class ChatControllerView: ChatInputDelegate {
         header = ChatHeaderController(chatInteraction)
         inputContextHelper = InputContextHelper(chatInteraction: chatInteraction)
 
-        guard let host = ChatScreenLoomHost(context: chatInteraction.interactionContext, frame: frameRect, chatTheme: theme, page: page), host.chrome != nil else {
+        guard let host = ChatScreenLoomHost(context: chatInteraction.interactionContext, frame: frameRect, chatTheme: theme, page: page) else {
             fatalError("chat screen did not open")
         }
         let layout = ChatScreenLoomLayout(view: host.view)
@@ -198,10 +200,15 @@ public final class ChatControllerView: ChatInputDelegate {
         view.autoresizesSubviews = false
         if #available(macOS 14.0, *) { view.clipsToBounds = false }
         view.layer?.masksToBounds = false
-        view.usesAppKitAccessibility = true
         view.hostAccessibilityChildren = { [weak self] fallback in
             guard let self else { return fallback() }
             return self.accessibilityChildren(fallback: fallback)
+        }
+        view.hostAccessibilityHitTest = { [weak self] point, fallback in
+            guard let self, let window = view.window else { return fallback() }
+            let local = view.convert(window.convertPoint(fromScreen: point), from: nil)
+            guard !screenHost.claims(local), let native = view.subviews.reversed().lazy.compactMap({ $0.hitTest(local) }).first else { return fallback() }
+            return native.accessibilityHitTest(point)
         }
         view.hostAccessibilityParent = { Platform.accessibilityTreeEnabled ? $0() : nil }
 
@@ -213,16 +220,11 @@ public final class ChatControllerView: ChatInputDelegate {
             LoomAppUI.ask(text, title: title, ok: button, destructive: true, for: window) { answer in if answer.ok { confirmed() } }
         })
         screenHost.slots.mount(LoomSplitSlot(history.view), slot: .history)
-        screenHost.slots.mount(LoomViewSlot(floatingPhotosView), slot: .history, placement: .fill)
         history.mountViewportAccessory = { [weak self] control, anchor in
             guard let self else { return }
             self.screenHost.slots.mountHistoryAccessory(control, above: anchor)
             control.view.protectFromCapture(self.isCopyProtectionEnabled)
         }
-
-        floatingPhotosView.flip = true
-        floatingPhotosView.isEventLess = true
-        loomHistoryList.floatingAvatars.pinnedContainer = floatingPhotosView
 
         inputView.hostHitViewport = { [weak slots = screenHost.slots] in slots?.viewportFrame }
         screenHost.slots.mount(LoomSplitSlot(inputView.view), slot: .input)
@@ -235,7 +237,12 @@ public final class ChatControllerView: ChatInputDelegate {
         }
         inputView.delegate = self
         history.view.autoresizingMask = []
-        screenNavigationChrome?.onTap = { [weak self, weak chatInteraction] action in
+        screenHost.onEvent = { [weak self, weak chatInteraction] name, args in
+            guard name == "tap" else {
+                self?.performTopics(name, args)
+                return
+            }
+            let action = args.first?.text ?? ""
             switch action {
             case "scroller": chatInteraction?.scrollToLatest(false)
             case "mentions": chatInteraction?.mentionPressed()
@@ -252,8 +259,6 @@ public final class ChatControllerView: ChatInputDelegate {
         view.onHostLayout = { [weak self] in
             self?.updateLayout(transition: .immediate)
         }
-
-        loomHistoryList.setStickClasses(primary: ChatLoomHistoryDateItem.self, secondary: ChatLoomHistoryTopicItem.self)
 
         history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
             guard let self = self else { return }
@@ -294,8 +299,7 @@ public final class ChatControllerView: ChatInputDelegate {
     private func applyLayout(_ transition: ContainedViewLayoutTransition) {
         hasLayout = true
         bubblesView.hasInlinePinnedMessage = header.state.canDisplayPinnedInline
-        guard let screen = screenLayout?.request("place", screenFacts + [.double(transition.duration), .string(transition.timingFunction.loomMotionCurve)]) else { return }
-        screenHost.flush()
+        guard let screen = planScreen("place", transition) else { return }
         let headerHeight = screen.number("panelsH")
         bubblesView.displaysInlineHeader = screen.flag("inline")
         bubblesView.extendedContentHeight = headerHeight
@@ -304,7 +308,7 @@ public final class ChatControllerView: ChatInputDelegate {
         mountHistory(screen, transition: transition)
         mountComposer(screen, transition: transition)
         if isCopyProtectionEnabled { protectHistory() }
-        updateFloatingColumn(screen, transition: transition)
+        moveFloatingColumn(screen, transition: transition)
         self.textInputSuggestionsView?.updateRect(transition: transition)
     }
 
@@ -322,9 +326,9 @@ public final class ChatControllerView: ChatInputDelegate {
         appliedChatTheme = chatTheme
 
         header.updateLocalizationAndTheme(theme: chatTheme)
-        monoforumColumn?.refreshTheme()
+        if let topicTabs { showTopics(topicTabs, animated: false) }
         loomHistoryList.list.updateTheme(chatTheme)
-        loomHistoryList.stickyHeaders.updateColors()
+        loomHistoryList.headers.update()
 
         bubblesView.updateLocalizationAndTheme(theme: chatTheme)
         bubblesView.updatePresentation(chatInteraction.presentation, force: true)

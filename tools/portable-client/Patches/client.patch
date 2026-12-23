@@ -223,7 +223,7 @@
      private weak var hostElement: Element?
      private var layoutOriginAtPaint = CGPoint.zero
      private var hoveredChild: Screen?
-@@ -123,10 +120,16 @@
+@@ -123,10 +120,14 @@
      var pressed: ((String, String, Range<Int>) -> Bool)?
      var submitted: ((String, String) -> Void)?
      var opened: ((String) -> Void)?
@@ -237,21 +237,18 @@
 +    var root: Element { runtime.root }
 +    private(set) static var scale = 1.0
 +    static var theme: String?
-+    static var skinTheme: URL?
 +    private var look: (theme: String, colors: URL?) = ("Day", nil)
-+    private let defaultColors: URL?
      let title: String
      let initialSize: CGSize
      private(set) var fixtureSteps: [Options.Step] = []
-@@ -137,20 +140,13 @@
+@@ -137,20 +138,12 @@
          guard let screenURL = options.screen else { throw Failure(Options.usage) }
          let prelude = try Prelude.cached(options.prelude)
          let scenario = try Scenario(options.mock, name: options.scenario)
 -        chosenTheme = { try Self.palette(options, mockTheme: scenario.theme) }
 -        theme = try Self.palette(options, mockTheme: scenario.theme)
 -        images = try Images(icons: options.icons, media: options.media)
-+        defaultColors = options.theme
-+        look = (Self.theme ?? options.resolvedTheme(mockTheme: scenario.theme), Self.skinTheme ?? options.theme)
++        look = (Self.theme ?? options.resolvedTheme(mockTheme: scenario.theme), options.theme)
 +        theme = try Palette(file: look.colors, name: look.theme)
 +        images = try Images.cached(icons: options.icons, media: options.media)
          environment = try Environment(options.strings)
@@ -269,13 +266,11 @@
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -176,7 +172,32 @@
+@@ -176,6 +169,28 @@
          dress(nil)
      }
  
 +    private static var documents: [URL: Document] = [:]
-+
-+    static func clearCompiledDocuments() { documents.removeAll() }
 +
 +    private static func compiled(_ screen: URL, _ prelude: Prelude) throws -> Document {
 +        if let known = documents[screen] { return known }
@@ -298,11 +293,9 @@
 +    }
 +
      init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
-+        defaultColors = nil
          theme = try Palette(file: nil, name: "Day")
          images = try Images(icons: nil, media: nil)
-         environment = try Environment(nil)
-@@ -215,8 +236,20 @@
+@@ -215,8 +230,19 @@
          loom_host_redraw()
      }
  
@@ -311,10 +304,9 @@
      func count(_ slot: String) -> Int { runtime.value(of: slot)?.asList?.count ?? 0 }
  
 +    private func repaint() {
-+        let name = Self.theme ?? look.theme, colors = Self.skinTheme ?? defaultColors
-+        guard name != look.theme || colors != look.colors else { return }
-+        look = (name, colors)
-+        guard let palette = try? Palette(file: colors, name: name) else { return }
++        guard let name = Self.theme, name != look.theme else { return }
++        look.theme = name
++        guard let palette = try? Palette(file: look.colors, name: name) else { return }
 +        theme = palette
 +        dress(tokenState)
 +        repainted?()
@@ -323,7 +315,7 @@
      private static func palette(_ options: Options, mockTheme: String?) throws -> Palette {
          if SystemTheme.isDark, let dark = try? Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme, systemIsDark: true)) { return dark }
          return try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme))
-@@ -283,6 +316,8 @@
+@@ -283,6 +309,8 @@
          let resumingFrames = frameRoot !== rootScreen || number &- frameNumber > 1
          frameRoot = rootScreen
          frameNumber = number
@@ -332,7 +324,7 @@
          if size != self.size || !shown { resized?(size) }
          if size != self.size {
              painter.hostMenu?.fit(in: size)
-@@ -358,6 +393,7 @@
+@@ -358,6 +386,7 @@
              wantedFocus = nil
              if focusField(wanted.id, selectAll: wanted.selectAll) { root = session.layout(in: size) }
          }
@@ -340,7 +332,7 @@
          if startSlides(at: time) { root = session.layout(in: size) }
          checkReorder()
          if let e = focused, !LoomFocusTraversal.isVisible(e, in: runtime, forTab: false) { focused = nil }
-@@ -434,9 +470,6 @@
+@@ -434,9 +463,6 @@
              loom_host_shield(showsGuarded)
              describe()
          }
@@ -350,7 +342,7 @@
          for e in painter.fireTimers { for event in FireTimer.of(e).events(e, at: painter.wall()) { if let action = e.style.onChange { runtime.perform(action: action, on: e, arguments: [.string(event.rawValue)]) } } }
          for (e, event) in painter.mediaPlayers.takeEvents() { if let action = e.style.onChange { runtime.perform(action: action, on: e, arguments: [event]) } }
          for then in overlayEffects.takeFinished() { then() }
-@@ -1344,6 +1377,7 @@
+@@ -1344,6 +1370,7 @@
              if hit.clears, over.clears { return remove(hit.token, from: e) }
              return keepsFocus ? () : choose(hit.token.part, of: e)
          }
@@ -358,7 +350,7 @@
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
          if e.kind == .segments {
              let picked = painter.releaseTitles(e, at: window(e).inverse?.apply(p))
-@@ -1466,6 +1500,8 @@
+@@ -1466,6 +1493,8 @@
          runtime.perform(action: action, on: e, arguments: [.bool(pressed), .double(Double(local.x)), .double(Double(local.y))], directInput: true)
      }
  
@@ -367,7 +359,7 @@
      func currentValue(_ style: ElementStyle) -> Double {
          guard let slot = style.binding, runtime.slots.indices.contains(Int(slot)) else { return style.value }
          return runtime.slots[Int(slot)].asDouble ?? 0
-@@ -1820,8 +1856,9 @@
+@@ -1820,8 +1849,9 @@
          onFieldSync?(field, true)
          let edit = field.edit
          var enabled: Set<EditMenu.Command> = [.paste]
@@ -379,7 +371,7 @@
          if !edit.selection.isEmpty { enabled.formUnion(Field.secret(e) ? [.delete] : [.cut, .copy, .delete]) }
          if edit.selection.count < edit.length { enabled.insert(.selectAll) }
          pressStart = p
-@@ -2328,9 +2365,41 @@
+@@ -2328,9 +2358,41 @@
          return field.element?.kind == .searchField && !LoomSearchFieldReplacement(text, range: selection, fieldIsEmpty: edit.text.isEmpty).isAccepted
      }
  
@@ -421,7 +413,7 @@
          if field.element?.kind == .codeField {
              let digits = Self.accepted(field.edit.text, to: field)
              if digits != field.edit.text { _ = field.editor.reset(text: digits) }
-@@ -2653,6 +2722,7 @@
+@@ -2653,6 +2715,7 @@
  
      private func publish() {
          if let entry = painter.timeEntry { return loom_host_field(entry.session, "", true, 0, 0, .max, .max, 0, 0, 0, 0) }
@@ -429,7 +421,7 @@
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
          let e = painter.field?.element, edit = painter.field?.edit, secure = e.map { Field.secret($0) || KeyEntry.holds($0) } ?? false
          let marked = edit?.marked, none = UInt32.max
-@@ -2998,6 +3068,7 @@
+@@ -2998,6 +3061,7 @@
          if name == "tab" { return tab(back: extending) }
          if operate(name) { return }
          guard let field = painter.field, let e = field.element else { return page(name, back: extending) }

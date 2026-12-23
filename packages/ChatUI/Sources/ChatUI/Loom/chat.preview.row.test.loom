@@ -44,7 +44,7 @@ test "preview link cancellation clears capture and a fresh click can reopen" {
 test "bubble preview binds its chrome and RTL status pair" {
     handle("bind", args: [["chrome": true, "bubbled": true, "floatingAvatar": true,
         "stampHeight": 16, "rtl": true, "state": [30, 2, 8, 10], "read": [36, 3, 7, 8]]])
-    expect(state("output") == ["author": "bubble", "badge": true, "avatar": true, "avatarVideo": false, "bubble": true, "stamp": true, "stampRadius": 8,
+    expect(state("output") == ["author": "bubble", "badge": true, "avatar": true, "bubble": true, "stamp": true, "stampRadius": 8,
         "state": [35, 2, 8, 10], "read": [30, 3, 7, 8]])
     handle("bind", args: [["chrome": true, "bubbled": true, "stampHeight": 16,
         "rtl": false, "state": [30, 2, 8, 10], "read": [36, 3, 7, 8]]])
@@ -56,10 +56,10 @@ test "bubble preview binds its chrome and RTL status pair" {
 test "list and cropped News previews retain their original chrome" {
     handle("bind", args: [["chrome": true, "list": true, "bubbled": false, "listHeader": true, "stampHeight": 16,
         "rtl": true, "read": [36, 3, 7, 8]]])
-    expect(state("output") == ["author": "list", "badge": true, "avatar": true, "avatarVideo": false, "bubble": false, "stamp": true, "stampRadius": 8,
+    expect(state("output") == ["author": "list", "badge": true, "avatar": true, "bubble": false, "stamp": true, "stampRadius": 8,
         "state": nil, "read": [36, 3, 7, 8]])
     handle("bind", args: [["chrome": false, "list": true, "listHeader": true, "stampHeight": 16]])
-    expect(state("output") == ["author": nil, "badge": false, "avatar": false, "avatarVideo": false, "bubble": false, "stamp": false, "stampRadius": 8,
+    expect(state("output") == ["author": nil, "badge": false, "avatar": false, "bubble": false, "stamp": false, "stampRadius": 8,
         "state": nil, "read": nil])
 }
 
@@ -103,16 +103,11 @@ test "gradient keeps the existing viewport relation and only animates while visi
 }
 
 
-test "Loom chooses premium video playback independently of avatar visibility" {
-    handle("bind", args: [["chrome": true, "listHeader": true, "premium": true, "video": true]])
+test "the row shows its photo in a list and beside a bubble" {
+    handle("bind", args: [["chrome": true, "listHeader": true]])
     expect(state("output").avatar)
-    expect(state("output").avatarVideo)
-    handle("bind", args: [["chrome": true, "listHeader": true, "premium": true, "video": true, "animationsLite": true]])
-    expect(state("output").avatar)
-    expect(!state("output").avatarVideo)
     handle("bind", args: [["chrome": true, "floatingAvatar": true, "stories": true]])
     expect(state("output").avatar)
-    expect(!state("output").avatarVideo)
 }
 
 test "story ring insets both the avatar and any video, while story click precedes selection" {
@@ -186,46 +181,6 @@ test "the reply button opens the source without exposing its painted text as a c
     expect(!element("preview-reply").exists)
 }
 
-test "floating avatars commit the first photo and defer ring changes during subscriptions" {
-    handle("showAvatar", args: [["title": "Sender", "storyStats": true, "hasMessage": true, "groupMessage": true], true])
-    expect(element("preview-avatar-image").frame.width == 36)
-    expect(!element("preview-avatar-ring").exists && !element("preview-avatar-video").exists)
-    handle("activateAvatar", args: [true])
-    expectEvent("openStories", count: 1)
-
-    handle("prepareFloatingAvatarVideo", args: ["cached", false, true])
-    expect(!avatarVideoNeedsPreparation)
-    handle("layoutFloatingAvatarVideo", args: ["cached", false])
-    expect(element("preview-avatar-image").frame.width == 30 && element("preview-avatar-video").frame.width == 30)
-    expect(element("preview-avatar-ring").exists && !avatarRingEntering && !avatarVideoAnimated)
-
-    handle("showAvatar", args: [["title": "Sender", "hasMessage": true], true])
-    expect(element("preview-avatar-ring").exists && avatarVideo == "cached")
-    handle("prepareFloatingAvatarVideo", args: [nil, false, true])
-    expect(avatarVideoNeedsPreparation && !avatarRingCanFade && element("preview-avatar-ring").exists)
-    handle("layoutFloatingAvatarVideo", args: [nil, false])
-    expect(!element("preview-avatar-ring").exists && !element("preview-avatar-video").exists)
-    expect(element("preview-avatar-image").frame.width == 36)
-}
-
-test "a refreshed floating video starts full size before moving to the current inset" {
-    handle("showAvatar", args: [["title": "Sender", "storyStats": true, "hasMessage": true, "groupMessage": true], true])
-    handle("prepareFloatingAvatarVideo", args: [nil, false, false])
-    handle("layoutFloatingAvatarVideo", args: [nil, false])
-    expect(element("preview-avatar-image").frame.width == 30 && !element("preview-avatar-video").exists)
-    handle("prepareFloatingAvatarVideo", args: ["new-photo", true, true])
-    expect(avatarVideoNeedsPreparation && !avatarVideoAnimated)
-    expect(element("preview-avatar-image").frame.width == 30 && element("preview-avatar-video").frame.width == 36)
-    handle("layoutFloatingAvatarVideo", args: ["new-photo", true])
-    expect(avatarVideoAnimated && element("preview-avatar-video").frame.width == 30)
-    expect(!avatarRingEntering && !avatarVideoNeedsPreparation)
-
-    handle("prepareFloatingAvatarVideo", args: ["new-photo", true, false])
-    expect(!avatarVideoNeedsPreparation && element("preview-avatar-video").frame.width == 30)
-    handle("layoutFloatingAvatarVideo", args: ["new-photo", true])
-    expect(avatarVideo == "new-photo")
-}
-
 test "inline avatar video respects premium and lite mode" {
     handle("deriveAvatarVideo", args: [["premium": true, "video": true, "animationsLite": false]])
     expect(state("avatarCanPlayVideo") == true)
@@ -235,23 +190,6 @@ test "inline avatar video respects premium and lite mode" {
     expect(state("avatarCanPlayVideo") == false)
     handle("deriveAvatarVideo", args: [["premium": true, "video": false, "animationsLite": false]])
     expect(state("avatarCanPlayVideo") == false)
-}
-
-test "floating avatars skip missing peers and share video eligibility" {
-    handle("planFloatingAvatar", args: [["hasPeer": false, "stories": true, "premium": true, "video": true]])
-    expect(state("floatingAvatarPresentation") == "none")
-    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": false]])
-    expect(state("floatingAvatarPresentation") == "node")
-    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": false, "premium": true, "video": true]])
-    expect(state("floatingAvatarPresentation") == "video")
-    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": true, "premium": true, "video": true]])
-    expect(state("floatingAvatarPresentation") == "video")
-    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": true, "premium": true, "video": true, "animationsLite": true]])
-    expect(state("floatingAvatarPresentation") == "story")
-    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": false, "premium": true, "video": true, "animationsLite": true]])
-    expect(state("floatingAvatarPresentation") == "node")
-    handle("planFloatingAvatar", args: [["hasPeer": true, "stories": false, "premium": false, "video": true]])
-    expect(state("floatingAvatarPresentation") == "node")
 }
 
 test "a passive admin badge mounts measured ink and its optional tint" {

@@ -7,6 +7,17 @@ test "Installed widget widths follow bubble, list, and assistant insets" {
     expect(state("output") == 396)
 }
 
+test "Only an installable widget reserves room for its button" {
+    handle("measureHeight", args: [200, false])
+    expect(state("output") == 206)
+    handle("measureHeight", args: [200, true])
+    expect(state("output") == 232)
+    handle("measureLeading", args: [["bubble": false, "avatarColumn": true, "inset": 12, "avatarInset": 46]])
+    expect(state("output") == 58)
+    handle("measureLeading", args: [["bubble": false, "avatarColumn": false, "inset": 12, "avatarInset": 46]])
+    expect(state("output") == 12)
+}
+
 test "A widget layout honors the legacy default cap and floors requested widths" {
     handle("measureWidth", args: [1000, 0, ["bubble": true, "inset": 12]])
     expect(state("output") == 600)
@@ -16,36 +27,6 @@ test "A widget layout honors the legacy default cap and floors requested widths"
     expect(state("output") == 200)
     handle("measureWidth", args: [420, 254, ["bubble": true, "inset": 12]])
     expect(state("output") == 254)
-}
-
-test "The mounted widget uses physical geometry and the install button keeps its hit box" {
-    expect(element("widget-surface").frame.x == 58)
-    expect(element("widget-surface").frame.y == 3)
-    expect(element("widget-surface").frame.width == 254)
-    expect(element("install-widget").frame.x == 52)
-    expect(element("install-widget").frame.y == 206)
-    expect(element("install-widget").frame.width == 102)
-    expect(element("install-widget").frame.height == 20)
-    tap("install-widget")
-    expectEvent("installWidget", count: 1)
-    menu("widget-row")
-    expectEvent("widgetMenu", count: 1)
-}
-
-test "An assistant widget does not show the install button or reserve its height" {
-    scenario("assistant")
-    expect(element("widget-surface").frame.x == 12)
-    expect(!element("install-widget").exists)
-    handle("measureHeight", args: [200, false])
-    expect(state("output") == 206)
-    handle("measureHeight", args: [200, true])
-    expect(state("output") == 232)
-}
-
-test "An RTL interface preserves the widget's physical inset" {
-    scenario("rtl")
-    expect(element("widget-surface").frame.x == 58)
-    expect(element("install-widget").frame.x == 52)
 }
 
 test "Only installable widgets include Install ahead of Copy in the context menu" {

@@ -84,8 +84,8 @@ final class StoryInputBar {
         self.screen = screen
         screen.view.layer?.masksToBounds = false
         screen.view.allowsHitTest = { [weak self] point in
-            guard let activeRect = self?.activeRect else { return true }
-            return activeRect.contains(point)
+            guard let self, let activeRect = self.activeRect else { return true }
+            return activeRect.contains(point) || self.composer?.contextContainer.hitTest(point) != nil
         }
         screen.view.onWindowChange = { [weak self] change in
             guard case let .attachment(window) = change, let self else { return }

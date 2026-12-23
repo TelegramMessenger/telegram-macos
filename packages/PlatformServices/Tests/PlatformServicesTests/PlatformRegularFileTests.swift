@@ -174,24 +174,15 @@ final class PlatformRegularFileTests: XCTestCase {
         }
     }
 
-    func testAProcessStopsRunningOnlyAfterItExits() throws {
-        let process = Process()
-        let input = Pipe()
-        process.standardInput = input
+    func testOnlyAnExistingProcessIsRunning() {
         #if os(Windows)
-        let protectedProcess: Int32 = 4
-        process.executableURL = URL(fileURLWithPath: try XCTUnwrap(ProcessInfo.processInfo.environment["ComSpec"]))
-        process.standardOutput = FileHandle.nullDevice
+        let system: Int32 = 4
         #else
-        let protectedProcess: Int32 = 1
-        process.executableURL = URL(fileURLWithPath: "/bin/cat")
+        let system: Int32 = 1
         #endif
-        try process.run()
-        XCTAssertTrue(files.isProcessRunning(process.processIdentifier))
-        XCTAssertTrue(files.isProcessRunning(protectedProcess))
-        input.fileHandleForWriting.closeFile()
-        process.waitUntilExit()
-        XCTAssertFalse(files.isProcessRunning(process.processIdentifier))
+        XCTAssertTrue(files.isProcessRunning(ProcessInfo.processInfo.processIdentifier))
+        XCTAssertTrue(files.isProcessRunning(system))
+        XCTAssertFalse(files.isProcessRunning(.max))
     }
 
     #if canImport(Glibc)

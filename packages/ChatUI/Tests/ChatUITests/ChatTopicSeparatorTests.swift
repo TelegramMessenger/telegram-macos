@@ -49,7 +49,7 @@ final class ChatTopicSeparatorTests: XCTestCase {
 }
 
 extension ChatHistoryMediaModeTests {
-    func testLoomTopicMountKeepsOnePressTargetAndStickyHeader() throws {
+    func testDrawnTopicKeepsOnePressTargetAndServiceRowsNeverMountViews() throws {
         UITestBootstrap.install()
         TelegramUtilsHooks.install(.init(isLite: { _ in false }, topicFile: { _, _, _ in
             makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_300_002), resource: LocalBundleResource(name: NSImage.addTemplateName, ext: "", color: nil), mimeType: "bundle/jpeg", size: nil, attributes: [])
@@ -58,39 +58,39 @@ extension ChatHistoryMediaModeTests {
         let interaction = ChatInteraction(chatLocation: .peer(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))), context: context, mode: .history)
         var opened: [Int64] = []
         interaction.updateChatLocationThread = { if let id = $0 { opened.append(id) } }
-        let frame = CGRect(x: 0, y: 0, width: 400, height: 34)
-        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame))
+        let frame = CGRect(x: 0, y: 0, width: 400, height: 200)
+        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
         func topic(_ title: String, _ id: Int64) throws -> ChatLoomHistoryTopicItem {
             try XCTUnwrap(ChatLoomHistorySeparatorItem.make(frame.size, entry: .topicSeparator(.absoluteLowerBound(), .topic(id, .init(title: title, icon: nil, iconColor: 0, isClosed: false)), .bubble, .init(nil, .init(monoforumState: .horizontal))), interaction: interaction, presentation: theme) as? ChatLoomHistoryTopicItem)
         }
         let item = try topic("Design Review", 17)
-        let mount = try XCTUnwrap(ChatLoomHistoryTopicMount(item: item, frame: frame, floating: false, list: list))
+        let service = try XCTUnwrap(ChatLoomHistoryServiceItem.make(frame.size, entry: cardEntry(cardMessage(id: 5, chat: user(context.peerId, name: "Alice"), media: [TelegramMediaAction(action: .historyScreenshot)])),
+                                                                    interaction: interaction, presentation: theme, anyAction: true))
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView = mount.view; defer { window.close() }
-        func button(_ title: String) throws -> NSAccessibilityElement {
-            try XCTUnwrap((mount.view.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement } ?? []).first { $0.accessibilityLabel() == title && $0.accessibilityRole() == .button })
+        window.isReleasedWhenClosed = false; window.contentView = list.view; defer { window.close() }
+        func publish(_ items: [HostedRowItem], width: CGFloat, settled: Bool) {
+            list.set(newestFirst: items, animated: false, drawnWidth: .init(points: width, epoch: Int(width), isSettled: settled))
+            list.view.updateNow()
         }
-        let designBtn = try button("Design Review")
-        XCTAssertTrue(item.viewClass() === LoomView.self && designBtn.accessibilityPerformPress() && opened == [17])
-        mount.setHidden(true)
-        XCTAssertTrue(mount.view.element(id: "topic-press") == nil && mount.view.element(id: "topic-line") != nil && (mount.view.accessibilityChildren() ?? []).isEmpty)
-        mount.update(item: try topic("Handoff", 23), hidden: false)
-        let handoffBtn = try button("Handoff")
-        XCTAssertTrue(handoffBtn.accessibilityPerformPress() && opened == [17, 23])
-
-        let headers = ChatLoomHistoryStickyHeaders()
-        headers.setClasses(primary: nil, secondary: ChatLoomHistoryTopicItem.self)
-        let viewport = View(frame: CGRect(x: 0, y: 0, width: frame.width, height: 120))
-        list.view.frame = viewport.bounds; viewport.addSubview(list.view)
-        let items = [HostedRowItem(frame.size), item]
-        let geo = ChatLoomHistoryRows(offsets: [0, item.height], heights: [item.height, 200], listTop: 0, scrollOffset: 20, viewportHeight: 120, maxScrollOffset: 100)
-        headers.layout(items: items, geometry: geo, list: list)
-        let floatingView = try XCTUnwrap(viewport.subviews.last as? LoomView)
-        XCTAssertTrue(viewport.subviews.count == 2 && floatingView !== list.view && list.hostedSeparatorIsHidden(item) && floatingView.element(id: "topic-glass") != nil && floatingView.element(id: "topic-line") == nil)
-        headers.layout(items: items, geometry: geo, list: list)
-        headers.updateWidth(440)
-        XCTAssertTrue(viewport.subviews.last === floatingView && floatingView.frame.width == 440)
-        headers.layout(items: items, geometry: ChatLoomHistoryRows(offsets: geo.offsets, heights: geo.heights, listTop: 0, scrollOffset: 0, viewportHeight: 120, maxScrollOffset: 100), list: list)
-        XCTAssertTrue(viewport.subviews == [list.view] && !list.hostedSeparatorIsHidden(item))
+        func press(_ row: ChatLoomHistoryTopicItem, _ title: String) -> Bool {
+            let shown = list.view.elements(where: { $0.style.accessibilityLabel == title && $0.style.accessibilityRole == "button" })
+            list.view.onEmit?("drawnTopic", [.int(list.key(for: row))])
+            return shown.count == 1
+        }
+        for (width, settled) in [(CGFloat(400), true), (300, false), (300, true)] {
+            publish([service, item], width: width, settled: settled)
+            for row in [service, item] as [HostedRowItem] {
+                XCTAssertNotNil(list.drawnRows.registration(for: list.key(for: row)))
+            }
+            XCTAssertTrue(list.view.subviews.isEmpty && list.view.elements(where: { $0.kind == .media }).isEmpty)
+        }
+        XCTAssertTrue(press(item, "Design Review") && opened == [17])
+        list.hideSeparators([list.key(for: item)])
+        list.view.updateNow()
+        XCTAssertTrue(!press(item, "Design Review") && opened == [17])
+        list.hideSeparators([])
+        let handoff = try topic("Handoff", 23)
+        publish([handoff], width: 300, settled: true)
+        XCTAssertTrue(press(handoff, "Handoff") && opened == [17, 23])
     }
 }

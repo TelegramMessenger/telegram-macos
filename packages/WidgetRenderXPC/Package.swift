@@ -36,6 +36,7 @@ let package = Package(
             name: "WidgetRenderXPC",
             dependencies: [
                 "WidgetRenderContract",
+                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "LoomAssetWire", package: "Loom"),

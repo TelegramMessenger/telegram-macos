@@ -1,5 +1,7 @@
 meta sensitive = true
 
+import "./chat.history.below-layout.loom"
+import "./chat.history.forward-layout.loom"
 import "./chat.history.media-layout.loom"
 import "./chat.history.poll-layout.loom"
 import "./chat.history.text-layout.loom"
@@ -88,14 +90,6 @@ func stampParts(f, leading, dateFirst) {
 
 func statusFrames(f) = stampParts(f, f.leading ?? 0, !f.list && !f.incoming)
 
-func listStampFrames(f) {
-    let leading = f.hidesDate || f.hasEdit || f.paidLead != nil ? f.paidLead ?? f.editLead ?? f.channelLead ?? 0 : 0
-    let frames = stampParts(f, leading, false)
-    let channelOffset = !f.hidesDate && !f.hasEdit && f.paidLead == nil ? f.channelLead ?? 0 : 0
-    return [...frames, "date": frames.date == nil ? nil : [...frames.date, "x": frames.date.x + channelOffset],
-            "width": frames.width + channelOffset]
-}
-
 func bubbleStampLabels(f) {
     let sent = !f.incoming && !f.sending && !f.failed && !f.typing && !f.log
     return ["sent": sent, "read": sent && f.read]
@@ -133,43 +127,38 @@ func factPanel(f) {
 
 on factCheck(f) { plan = factPanel(f) }
 
-func channelParts(f) = f.views == nil || f.views[0] > 60 ? nil : channelFrames(f)
-
-func channelFrames(f) {
-    let m = statusMetrics(f)
-    let inset = f.overlay ? 4 : 0
-    let icon = listStampPart(f.icon, inset + (f.lead ?? 0), m.statusGap, f.height)
-    let views = listStampPart(f.views, listStampEnd(icon), m.statusIconGap, f.height)
-    let signature = listStampPart(f.signature, listStampEnd(views), m.statusGap, f.height)
-    return ["icon": [...icon, "y": icon.y - m.statusIconRise], "views": views, "signature": signature,
-            "lead": listStampEnd(signature ?? views) + m.statusViewsGap - inset]
-}
-
-func pinPart(f) = ["icon": listStampPart(f.icon, 0, statusMetrics(f).statusGap, f.height)]
-
-func editPart(f) {
-    let label = listStampPart(f.label, f.lead ?? 0, statusMetrics(f).statusGap, f.height)
-    return ["label": label, "lead": listStampEnd(label)]
-}
-
 func statusAfter(part, cursor) = part == nil ? cursor : listStampEnd(part)
 
 func statusLowered(part, dy) = part == nil ? nil : [...part, "y": part.y + dy]
 
+func leadingParts(f) {
+    let m = statusMetrics(f)
+    let gap = m.statusGap
+    let h = f.height
+    let inset = f.overlay ? 4 : 0
+    let start = inset + (f.effect ? gap + 14 : 0)
+    let pin = listStampPart(f.pin, start, gap, h)
+    let afterPin = statusAfter(pin, start)
+    let eye = listStampPart(f.views == nil ? nil : f.viewsIcon, afterPin, gap, h)
+    let views = listStampPart(f.views, statusAfter(eye, afterPin), m.statusIconGap, h)
+    let signature = listStampPart(views == nil ? nil : f.signature, statusAfter(views, afterPin), gap, h)
+    let afterViews = views == nil ? afterPin : listStampEnd(signature ?? views) + m.statusViewsGap
+    let edit = listStampPart(f.edit, afterViews, gap, h)
+    let afterEdit = statusAfter(edit, afterViews)
+    let star = listStampPart(f.paid == nil ? nil : f.paidIcon, afterEdit, gap, h)
+    let paid = listStampPart(f.paid, statusAfter(star, afterEdit), gap, h)
+    return ["pin": pin, "viewsIcon": statusLowered(eye, -m.statusIconRise), "views": views, "signature": signature,
+            "edit": edit, "paidIcon": statusLowered(star, -1), "paid": paid, "pinLead": afterPin - inset, "lead": statusAfter(paid, afterEdit) - inset]
+}
+
 func stickerParts(f) {
     let gap = statusMetrics(f).statusGap
     let h = f.height
-    let origin = (f.overlay ? 4 : 0) + (f.lead ?? 0)
-    let effect = listStampPart(f.effect ? [14, 14] : nil, origin, gap, h)
-    let afterEffect = statusAfter(effect, origin)
-    let edit = listStampPart(f.edit, afterEffect, gap, h)
-    let afterEdit = statusAfter(edit, afterEffect)
-    let paidIcon = listStampPart(f.paidIcon, afterEdit, gap, h)
-    let afterPaidIcon = statusAfter(paidIcon, afterEdit)
-    let paid = listStampPart(f.paid, afterPaidIcon, gap, h)
-    let afterPaid = statusAfter(paid, afterPaidIcon)
-    let failed = listStampPart(f.failed, afterPaid, gap, h)
-    let afterFailed = statusAfter(failed, afterPaid)
+    let inset = f.overlay ? 4 : 0
+    let effect = listStampPart(f.effect ? [14, 14] : nil, inset, gap, h)
+    let origin = max(statusAfter(effect, inset), inset + (f.lead ?? 0))
+    let failed = listStampPart(f.failed, origin, gap, h)
+    let afterFailed = statusAfter(failed, origin)
     let leadingDate = f.stateIsEnd ? listStampPart(f.date, afterFailed, gap, h) : nil
     let afterLeading = statusAfter(leadingDate, afterFailed)
     let sending = listStampPart(f.sending ? [12, 12] : nil, afterLeading, gap, h)
@@ -184,13 +173,11 @@ func stickerParts(f) {
     let afterStakeIcon = statusAfter(stakeIcon, afterDate)
     let stake = listStampPart(f.stake, afterStakeIcon, 0, h)
     let cursor = statusAfter(stake, afterStakeIcon)
-    let trailing = max(max(max(statusAfter(date, 0), statusAfter(read, 0)), max(statusAfter(stake, 0), statusAfter(paid, 0))),
-        max(statusAfter(sending, 0), statusAfter(failed, 0)))
+    let trailing = max(max(statusAfter(date, 0), statusAfter(read, 0)), max(statusAfter(stake, 0), max(statusAfter(sending, 0), statusAfter(failed, 0))))
     let stateEnd = state == nil ? 0 : listStampEnd(state)
     let width = date != nil ? max(trailing, stateEnd >= trailing ? stateEnd + 4 : stateEnd) + (f.overlay ? 4 : 1) : cursor > 0 ? cursor + 1 : 0
-    return ["date": date, "effect": statusLowered(effect, 1), "edit": edit, "paidIcon": statusLowered(paidIcon, -1), "paid": paid,
-            "failed": failed, "sending": sending, "state": state, "read": read, "stakeIcon": statusLowered(stakeIcon, -1), "stake": stake,
-            "width": width, "height": date != nil || cursor > 0 ? h : 0]
+    return ["date": date, "effect": statusLowered(effect, 1), "failed": failed, "sending": sending, "state": state, "read": read,
+            "stakeIcon": statusLowered(stakeIcon, -1), "stake": stake, "width": width, "height": date != nil || cursor > 0 ? h : 0]
 }
 
 func commentsLead(f) = f.peers == 0 ? f.icon + 2 : f.peers == 1 ? f.m.commentsAvatar + 2 : f.m.commentsAvatar * f.peers
@@ -229,7 +216,12 @@ func commentsVisible(f) = !f.log && !f.root && (f.button ?? (!f.scheduled && f.e
 on shareButton(facts) { plan = shareButtonPlan(facts) }
 on authorVisible(facts) { plan = ["visible": authorVisible(facts)] }
 on commentsVisible(facts) { plan = ["visible": commentsVisible(facts)] }
+on commentsBar(facts) { plan = commentsBar(facts) }
+on keyboardText(facts) { plan = ["height": keyboardHeight(count(facts.rows)), "widths": map(facts.rows, n => keyWidth(facts, n) - 8)] }
+on keyboard(facts) { plan = ["rows": keyboardFrames(facts)] }
 on commentsOverlayFrames(facts) { plan = commentsOverlayFrames(facts) }
+on forwardHeader(f) { plan = forwardHeader(f) }
+on forwardSide(f) { plan = forwardSide(f) }
 on textColumn(f) { plan = textColumn(f) }
 on textBody(f) { plan = textBody(f.data, f.column, f.reply) }
 on textRow(f) { plan = textRow(f.data, f.column, f.body, f.reply, f.inset) }
@@ -246,6 +238,7 @@ on listContent(f) { plan = listContent(f) }
 on listStamp(f) { plan = ["frame": listStamp(f)] }
 on listHeight(f) { plan = ["height": listHeight(f, f.bottom, f.extra)] }
 on mediaDetails(f) { plan = mediaDetails(f.frame, f.caption, f.reactions, f.m.mediaCaptionGap) }
+on captionedTracks(f) { plan = captionedTracks(f) }
 on audioRow(f) { plan = audioRow(f, bubbleStampFrames(f)) }
 on mediaRow(f) { plan = mediaRow(f, bubbleStampFrames(f)) }
 
@@ -256,15 +249,12 @@ func commentsTexts(n) = n == 0 ? [l10n("Channel.Comments.LeaveComment")]
     : commentsSplit(replace(l10nPlural("Channel.Comments.Count", n), str(n), formatUnits(n, 0)), formatUnits(n, 0))
 
 on labels(facts) { plan = listStampLabels(facts) }
-on place(facts) { plan = listStampFrames(facts) }
 on bubbleLabels(facts) { plan = bubbleStampLabels(facts) }
 on frames(facts) { plan = statusFrames(facts) }
 on look(facts) { plan = statusLook(facts) }
 on channelLabels(facts) { plan = channelLabels(facts) }
 on commentsOverlay(facts) { plan = commentsOverlayLook(facts) }
-on channel(facts) { plan = channelParts(facts) }
-on edit(facts) { plan = editPart(facts) }
-on pin(facts) { plan = pinPart(facts) }
+on leadingParts(facts) { plan = leadingParts(facts) }
 on sticker(facts) { plan = stickerParts(facts) }
 on comments(facts) { plan = commentsParts(facts) }
 on commentsText(facts) {

@@ -31,9 +31,17 @@ public struct PlatformScreen: Equatable {
         self.colorSpace = colorSpace
     }
 
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.displayID == rhs.displayID && NSEqualRects(lhs.frame.normalized, rhs.frame.normalized)
+            && NSEqualRects(lhs.visibleFrame.normalized, rhs.visibleFrame.normalized)
+            && lhs.backingScaleFactor == rhs.backingScaleFactor && lhs.safeAreaInsets == rhs.safeAreaInsets
+            && lhs.maximumFramesPerSecond == rhs.maximumFramesPerSecond && lhs.colorSpace == rhs.colorSpace
+            && lhs.maximumPotentialExtendedDynamicRangeColorComponentValue == rhs.maximumPotentialExtendedDynamicRangeColorComponentValue
+    }
+
     public static func logicalFrame(left: CGFloat, bottom: CGFloat, width: CGFloat, height: CGFloat, topY: CGFloat,
-                                    origin: CGPoint = .zero, scale: CGFloat = 1) -> CGRect {
-        CGRect(x: origin.x + left / scale, y: topY - (origin.y + bottom / scale), width: width / scale, height: height / scale)
+                                    origin: CGPoint = CGPoint(), scale: CGFloat = 1) -> CGRect {
+        NSMakeRect(origin.x + left / scale, topY - (origin.y + bottom / scale), width / scale, height / scale)
     }
 }
 
@@ -51,18 +59,19 @@ public extension PlatformScreens {
     var primary: PlatformScreen? { all.first }
 
     func screen(containing point: CGPoint) -> PlatformScreen? {
-        return all.first(where: { $0.frame.contains(point) })
+        all.first { NSPointInRect(point, $0.frame.normalized) }
     }
 
     func screen(for frame: CGRect) -> PlatformScreen? {
-        guard !frame.isEmpty else {
+        let bounds = frame.normalized
+        guard !NSIsEmptyRect(bounds) else {
             return screen(containing: frame.origin)
         }
         var best: PlatformScreen?
         var bestArea: CGFloat = 0
         for screen in all {
-            let overlap = screen.frame.intersection(frame)
-            let area = overlap.isNull ? 0 : overlap.width * overlap.height
+            let overlap = NSIntersectionRect(screen.frame.normalized, bounds)
+            let area = overlap.size.width * overlap.size.height
             if area > bestArea {
                 best = screen
                 bestArea = area

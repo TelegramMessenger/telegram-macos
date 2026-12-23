@@ -1,14 +1,231 @@
 {
+  "builtin/chat.view_once/chat.view_once-default": {
+    "contrast/close": 1
+  },
+  "builtin/chat.view_once/chat.view_once-default-dark": {},
+  "builtin/chatlist.stories-strip/chatlist.stories-strip-default": {
+    "contrast/story-title-3": 1,
+    "truncation/story-title-3": 1
+  },
+  "builtin/chatlist.stories-strip/chatlist.stories-strip-default-dark": {
+    "truncation/story-title-3": 1
+  },
   "builtin/input.text/input.text-default": {
     "contrast/@0.0.0.0.0": 1
   },
   "builtin/input.text/input.text-default-dark": {},
+  "builtin/peerinfo.groupmembers/peerinfo.groupmembers-default": {
+    "contrast/@0.0.0.0.0.0.0.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.0.0.0.0.0.0.3.0.0.0.0.0": 1,
+    "contrast/@0.0.0.0.0.0.1.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.0.0.1.0.0.0.3.0.0.0.0.0": 1,
+    "contrast/@0.0.0.0.0.0.2.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.0.0.2.0.0.0.3.0.0.0.0.0": 1,
+    "contrast/@0.0.0.0.0.0.3.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.1.0.1": 1,
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0.0.0": 1,
+    "target/tag:5": 1
+  },
+  "builtin/peerinfo.groupmembers/peerinfo.groupmembers-default-dark": {
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0.0.0": 1,
+    "target/tag:5": 1
+  },
+  "builtin/settings.root/settings.root-default": {
+    "contrast/@0.1.0.0.0.0.0.1.11.6.3.0.0": 1,
+    "contrast/info-details": 1,
+    "spacing/@0.1.0.0.0.0.0.0.0.0.0.1": 1,
+    "target/about": 1
+  },
+  "builtin/settings.root/settings.root-default-dark": {
+    "spacing/@0.1.0.0.0.0.0.0.0.0.0.1": 1,
+    "target/about": 1
+  },
+  "builtin/statistics.message/statistics.message-default": {
+    "contrast/@0.0.0.1": 1,
+    "contrast/@0.0.0.2.0.0.0.0": 1,
+    "contrast/@0.0.0.2.0.1.0.0.0": 1,
+    "contrast/@0.0.0.2.0.2.0.0": 1,
+    "contrast/@0.0.0.3.0.0.1": 1,
+    "contrast/@0.0.0.3.1.0.1": 1,
+    "spacing/@0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.2.0.1.0.0": 1,
+    "spacing/@0.0.0.2.0.2.0": 1
+  },
+  "builtin/statistics.message/statistics.message-default-dark": {
+    "spacing/@0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.2.0.1.0.0": 1,
+    "spacing/@0.0.0.2.0.2.0": 1
+  },
+  "builtin/stories.viewers/stories.viewers-default": {
+    "target/close": 1
+  },
+  "builtin/stories.viewers/stories.viewers-default-dark": {
+    "target/close": 1
+  },
+  "desktop-base/chat.view_once/chat.view_once-default": {
+    "contrast/close": 1
+  },
+  "desktop-base/chat.view_once/chat.view_once-default-dark": {},
+  "desktop-base/chatlist.stories-strip/chatlist.stories-strip-default": {
+    "contrast/story-title-3": 1,
+    "truncation/story-title-3": 1
+  },
+  "desktop-base/chatlist.stories-strip/chatlist.stories-strip-default-dark": {
+    "truncation/story-title-3": 1
+  },
   "desktop-base/input.text/input.text-default": {
     "contrast/@0.0.0.0.0": 1
   },
   "desktop-base/input.text/input.text-default-dark": {},
+  "desktop-base/peerinfo.groupmembers/peerinfo.groupmembers-default": {
+    "contrast/@0.0.0.0.0.0.0.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.0.0.0.0.0.0.3.0.0.0.0.0": 1,
+    "contrast/@0.0.0.0.0.0.1.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.0.0.1.0.0.0.3.0.0.0.0.0": 1,
+    "contrast/@0.0.0.0.0.0.2.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.0.0.2.0.0.0.3.0.0.0.0.0": 1,
+    "contrast/@0.0.0.0.0.0.3.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.1.0.1": 1,
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0.0.0": 1,
+    "target/tag:5": 1
+  },
+  "desktop-base/peerinfo.groupmembers/peerinfo.groupmembers-default-dark": {
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0.0.0": 1,
+    "target/tag:5": 1
+  },
+  "desktop-base/settings.root/settings.root-default": {
+    "contrast/@0.1.0.0.0.0.0.1.11.6.3.0.0": 1,
+    "contrast/info-details": 1,
+    "spacing/@0.1.0.0.0.0.0.0.0.0.0.1": 1,
+    "target/about": 1
+  },
+  "desktop-base/settings.root/settings.root-default-dark": {
+    "spacing/@0.1.0.0.0.0.0.0.0.0.0.1": 1,
+    "target/about": 1
+  },
+  "desktop-base/statistics.message/statistics.message-default": {
+    "contrast/@0.0.0.1": 1,
+    "contrast/@0.0.0.2.0.0.0.0": 1,
+    "contrast/@0.0.0.2.0.1.0.0.0": 1,
+    "contrast/@0.0.0.2.0.2.0.0": 1,
+    "contrast/@0.0.0.3.0.0.1": 1,
+    "contrast/@0.0.0.3.1.0.1": 1,
+    "spacing/@0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.2.0.1.0.0": 1,
+    "spacing/@0.0.0.2.0.2.0": 1
+  },
+  "desktop-base/statistics.message/statistics.message-default-dark": {
+    "spacing/@0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.2.0.1.0.0": 1,
+    "spacing/@0.0.0.2.0.2.0": 1
+  },
+  "desktop-base/stories.viewers/stories.viewers-default": {
+    "target/close": 1
+  },
+  "desktop-base/stories.viewers/stories.viewers-default-dark": {
+    "target/close": 1
+  },
+  "tdesktop/chat.view_once/chat.view_once-default": {
+    "contrast/close": 1
+  },
+  "tdesktop/chat.view_once/chat.view_once-default-dark": {},
+  "tdesktop/chatlist.stories-strip/chatlist.stories-strip-default": {
+    "contrast/story-title-3": 1,
+    "truncation/story-title-3": 1
+  },
+  "tdesktop/chatlist.stories-strip/chatlist.stories-strip-default-dark": {
+    "truncation/story-title-3": 1
+  },
   "tdesktop/input.text/input.text-default": {
     "contrast/@0.0.0.0.0": 1
   },
-  "tdesktop/input.text/input.text-default-dark": {}
+  "tdesktop/input.text/input.text-default-dark": {},
+  "tdesktop/peerinfo.groupmembers/peerinfo.groupmembers-default": {
+    "contrast/@0.0.0.0.0.0.0.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.0.0.0.0.0.0.3.0.0.0.0.0.0": 1,
+    "contrast/@0.0.0.0.0.0.1.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.0.0.1.0.0.0.3.0.0.0.0.0.0": 1,
+    "contrast/@0.0.0.0.0.0.2.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.0.0.2.0.0.0.3.0.0.0.0.0": 1,
+    "contrast/@0.0.0.0.0.0.3.0.0.0.2.0.1": 1,
+    "contrast/@0.0.0.0.1.0.1": 1,
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0.0.0": 1,
+    "target/tag:5": 1
+  },
+  "tdesktop/peerinfo.groupmembers/peerinfo.groupmembers-default-dark": {
+    "contrast/@0.0.0.0.0.0.0.0.0.0.3.0.0.0.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.0.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.1.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.2.0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0": 1,
+    "spacing/@0.0.0.0.0.0.3.0.0.0.2.0.0.0": 1,
+    "target/tag:5": 1
+  },
+  "tdesktop/settings.root/settings.root-default": {
+    "contrast/@0.1.0.0.0.0.0.1.10.3.0.0": 1,
+    "spacing/info-details": 1
+  },
+  "tdesktop/settings.root/settings.root-default-dark": {
+    "spacing/info-details": 1
+  },
+  "tdesktop/statistics.message/statistics.message-default": {
+    "contrast/@0.0.0.1.0": 1,
+    "contrast/@0.0.0.2.0.0.0.0": 1,
+    "contrast/@0.0.0.2.0.1.0.0.0": 1,
+    "contrast/@0.0.0.2.0.2.0.0": 1,
+    "contrast/@0.0.0.3.0.0.1.0": 1,
+    "contrast/@0.0.0.3.1.0.1.0": 1,
+    "spacing/@0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.2.0.1.0.0": 1,
+    "spacing/@0.0.0.2.0.2.0": 1
+  },
+  "tdesktop/statistics.message/statistics.message-default-dark": {
+    "spacing/@0.0.0.2.0.0.0": 1,
+    "spacing/@0.0.0.2.0.1.0.0": 1,
+    "spacing/@0.0.0.2.0.2.0": 1
+  },
+  "tdesktop/stories.viewers/stories.viewers-default": {
+    "target/close": 1
+  },
+  "tdesktop/stories.viewers/stories.viewers-default-dark": {
+    "target/close": 1
+  }
 }

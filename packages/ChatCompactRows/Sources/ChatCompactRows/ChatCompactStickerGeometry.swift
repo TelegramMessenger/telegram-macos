@@ -14,19 +14,17 @@ public struct ChatCompactStickerStamp {
     public let effect: CGRect?
     public let marks: [Mark]
     public let stake: CGRect?
-    public let edit: CGRect?
-    public let paid: CGRect?
     public let sending: CGRect?
     public let failed: CGRect?
 
     public init(date: CGSize?, state: CGImage?, read: CGImage?, stateIsEnd: Bool, overlay: Bool, hasEffect: Bool, rightLead: CGFloat,
-         stake stakeParts: (icon: CGImage, text: CGSize)? = nil, edit: CGSize? = nil, paid paidParts: (icon: CGImage, text: CGSize)? = nil, sending: Bool = false, failed: CGSize? = nil) {
+         stake stakeParts: (icon: CGImage, text: CGSize)? = nil, sending: Bool = false, failed: CGSize? = nil) {
         let size = ChatHistoryStatus.size
         let facts: Value = [
             "date": size(date), "state": size(state?.backingSize), "read": size(read?.backingSize), "stateIsEnd": .bool(stateIsEnd),
             "overlay": .bool(overlay), "effect": .bool(hasEffect), "lead": .double(Double(rightLead)),
-            "stakeIcon": size(stakeParts?.icon.backingSize), "stake": size(stakeParts?.text), "edit": size(edit),
-            "paidIcon": size(paidParts?.icon.backingSize), "paid": size(paidParts?.text), "sending": .bool(sending), "failed": size(failed),
+            "stakeIcon": size(stakeParts?.icon.backingSize), "stake": size(stakeParts?.text),
+            "sending": .bool(sending), "failed": size(failed),
             "height": .double(Double(ChatCompactRowGeometry.rightHeight)), "m": ChatHistoryMetrics.current.status
         ]
         let plan = ChatHistoryStatus.plan("sticker", facts) ?? LoomRecord()
@@ -37,12 +35,10 @@ public struct ChatCompactStickerStamp {
         }
         self.date = frame("date")
         self.effect = frame("effect")
-        self.edit = frame("edit")
-        self.paid = frame("paid")
         self.failed = frame("failed")
         self.sending = frame("sending")
         self.stake = frame("stake")
-        self.marks = [mark(paidParts?.icon, "paidIcon"), mark(state, "state"), mark(read, "read"), mark(stakeParts?.icon, "stakeIcon")].compactMap { $0 }
+        self.marks = [mark(state, "state"), mark(read, "read"), mark(stakeParts?.icon, "stakeIcon")].compactMap { $0 }
         self.size = CGSize(width: plan["width"]?.asFiniteDouble ?? 0, height: plan["height"]?.asFiniteDouble ?? 0)
     }
 }

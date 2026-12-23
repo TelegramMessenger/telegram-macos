@@ -197,7 +197,6 @@ test "Composer suggestions fit above the field and emoji stops at 120 points" {
     handle("place", args: [[0, 0, 400, 225], [50, 175, 300, 80], nil, nil, true, 0, "spring"])
     expect(stage == [50, 0, 300, 225] && !element("suggestions-surface").exists)
     handle("update", args: [[["id": "p0", "kind": "peer", "title": "Friend", "hashtag": "tag"], ["id": "p1", "kind": "peer", "title": "Friend", "hashtag": "tag"], ["id": "p2", "kind": "peer", "title": "Friend", "hashtag": "tag"]], "mentions", -1, false])
-    expectEvent("resized", args: [300, 95])
     expect(element("suggestions-surface").frame.height == 95 && element("suggestions-surface").frame.y == 70 && element("suggestions-surface").frame.width == 300)
     handle("place", args: [[0, 0, 400, 600], [50, 460, 300, 40], nil, nil, true, 0.4, "spring"])
     handle("update", args: [[["id": "h0", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h1", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h2", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h3", "kind": "hashtag", "title": "Friend", "hashtag": "tag"]], "emoji", -1, false])

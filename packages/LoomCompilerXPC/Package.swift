@@ -50,7 +50,6 @@ let package = Package(
                 "LoomCompilerContract",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "IsolatedXPC", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LoomCompilerXPC"),

@@ -1,6 +1,7 @@
 import Foundation
 import ChatCore
 import ChatDrawnRows
+import LoomCore
 import LoomUI
 import ChatHistoryModel
 import ChatModeTypes
@@ -24,8 +25,10 @@ extension ChatCompactChrome {
 
         public let rows: [[Button]]
 
-        public var height: CGFloat {
-            CGFloat(rows.count) * ReplyMarkupNode.buttonHeight + CGFloat(rows.count - 1) * ReplyMarkupNode.buttonPadding
+        public var height: CGFloat { keyboard(width: 0, scale: 1)?["height"]?.asFiniteDouble ?? 0 }
+
+        func keyboard(width: CGFloat, scale: CGFloat) -> LoomRecord? {
+            ChatHistoryStatus.plan("keyboardText", ["width": .double(width), "scale": .double(scale), "rows": .list(rows.map { .int($0.count) })])
         }
     }
 
@@ -33,12 +36,20 @@ extension ChatCompactChrome {
         public struct Button {
             public let source: MarkupSource.Button
             public let text: ChatDrawnSelectableText
-            public let width: CGFloat
         }
 
         public let source: MarkupSource
         public let rows: [[Button]]
         public let width: CGFloat
+        let scale: CGFloat
+
+        func frames(_ box: CGRect, above: [CGRect?], gap: CGFloat, list: Bool, leading: Bool) -> [Value]? {
+            ChatHistoryStatus.plan("keyboard", [
+                "box": ChatLoomDrawnRecord.rect(box), "above": .list(above.map { $0.map(ChatLoomDrawnRecord.rect) ?? .null }), "gap": .double(gap),
+                "list": .bool(list), "leading": .bool(leading), "width": .double(width), "scale": .double(scale),
+                "rows": .list(rows.map { .list($0.map { ["text": ChatHistoryStatus.size($0.text.layoutSize), "icon": ChatHistoryStatus.size($0.source.icon?.backingSize)] }) })
+            ])?["rows"]?.asList
+        }
     }
 
     public static let markupInset: CGFloat = 4
@@ -140,66 +151,52 @@ extension ChatCompactChrome {
     }
 
     public static func markup(_ source: MarkupSource, width: CGFloat, scale: CGFloat) -> Markup? {
-        guard width.isFinite, width > 0 else { return nil }
+        guard width.isFinite, width > 0, let widths = source.keyboard(width: width, scale: scale)?["widths"]?.asList else { return nil }
         var rows: [[Markup.Button]] = []
-        for row in source.rows {
-            let count = CGFloat(row.count)
-            let single = floorToScreenPixels(scale, (width - ReplyMarkupNode.buttonPadding * (count - 1)) / count)
-            var buttons: [Markup.Button] = []
-            for button in row {
-                guard single - 8 > 0 else { return nil }
-                guard let text = singleLine(button.title, maxWidth: single - 8) else { return nil }
-                buttons.append(Markup.Button(source: button, text: text, width: single))
-            }
+        for (row, limit) in zip(source.rows, widths) {
+            guard let limit = limit.asFiniteDouble, limit > 0 else { return nil }
+            let buttons = row.compactMap { button in singleLine(button.title, maxWidth: limit).map { Markup.Button(source: button, text: $0) } }
+            guard buttons.count == row.count else { return nil }
             rows.append(buttons)
         }
-        return Markup(source: source, rows: rows, width: width)
+        return Markup(source: source, rows: rows, width: width, scale: scale)
     }
 
-    public static func addMarkup(_ markup: Markup, isIncoming: Bool, to chrome: inout ChatLoomDrawnChrome) -> Bool {
-        addMarkup(markup, frame: chrome.frame, isIncoming: isIncoming, families: &chrome.families, extras: &chrome.extras)
+    public static func addMarkup(_ markup: Markup, bubble: CGRect, above: [CGRect?] = [], leading: Bool, families: inout ChatLoomBubbleFamilies,
+                                 extras: inout ChatLoomTextBubble.Extras, pressable: Bool = false) -> Bool {
+        addMarkup(markup, frames: markup.frames(bubble, above: above, gap: markupInset, list: false, leading: leading), families: &families, extras: &extras, pressable: pressable)
     }
 
-    public static func addMarkup(_ markup: Markup, frame: CGRect, isIncoming: Bool, families: inout ChatLoomBubbleFamilies, extras: inout ChatLoomTextBubble.Extras) -> Bool {
-        let origin = CGPoint(x: frame.minX + (isIncoming ? ChatCompactRowGeometry.additionInset : 0), y: frame.maxY + markupInset)
-        return addMarkup(markup, origin: origin, outer: 12, families: &families, extras: &extras)
+    public static func addMarkup(_ markup: Markup, content: CGRect, above: [CGRect?] = [], extra: CGFloat = 0, families: inout ChatLoomBubbleFamilies,
+                                 extras: inout ChatLoomTextBubble.Extras, pressable: Bool = false) -> Bool {
+        addMarkup(markup, frames: markup.frames(content, above: above, gap: ChatHistoryMetrics.defaultContentInnerInset + extra, list: true, leading: false),
+                  families: &families, extras: &extras, pressable: pressable)
     }
 
-    public static func addMarkup(_ markup: Markup, origin: CGPoint, outer: CGFloat, families: inout ChatLoomBubbleFamilies, extras: inout ChatLoomTextBubble.Extras, pressable: Bool = false) -> Bool {
-        let lastRow = markup.rows.count - 1
-        let small: CGFloat = .cornerRadius
-        var y: CGFloat = 0
+    private static func addMarkup(_ markup: Markup, frames: [Value]?, families: inout ChatLoomBubbleFamilies, extras: inout ChatLoomTextBubble.Extras, pressable: Bool) -> Bool {
+        guard let frames, frames.count == markup.rows.count else { return false }
         for (rowIndex, row) in markup.rows.enumerated() {
-            var x: CGFloat = 0
-            let lastColumn = row.count - 1
             for (column, button) in row.enumerated() {
-                let w = column == lastColumn ? markup.width - x : button.width
-                let rect = CGRect(x: origin.x + x, y: origin.y + y, width: w, height: ReplyMarkupNode.buttonHeight)
-                guard ChatLoomDrawnChrome.valid(rect) else { return false }
-                var element = ChatLoomDrawnElement.rect("mk\(rowIndex)_\(column)", rect, color: .clear, radius: small)
+                guard case let .record(plan)? = frames[rowIndex].asList?[column], let rect = ChatHistoryStatus.rect(plan["frame"]), ChatLoomDrawnChrome.valid(rect),
+                      let leading = plan["leading"]?.asFiniteDouble, let trailing = plan["trailing"]?.asFiniteDouble,
+                      let tx = plan["text"]?.asList?.first?.asFiniteDouble, let ty = plan["text"]?.asList?.last?.asFiniteDouble else { return false }
+                let suffix = "mk\(rowIndex)_\(column)"
+                var element = ChatLoomDrawnElement.rect(suffix, rect, color: .clear, radius: .cornerRadius)
                 if let fill = button.source.fill {
                     element.color = fill
                 } else if let blur = button.source.blur {
                     element.material = blur
                 }
-                let bottomLeading = rowIndex == lastRow && column == 0 ? outer : small
-                let bottomTrailing = rowIndex == lastRow && column == lastColumn ? outer : small
-                if bottomLeading != small || bottomTrailing != small {
-                    element.corners = .init(small, small, bottomLeading, bottomTrailing)
+                if max(leading, trailing) > CGFloat.cornerRadius {
+                    element.corners = .init(.cornerRadius, .cornerRadius, leading, trailing)
                     element.continuous = false
                 }
-                let textSize = button.text.layoutSize
-                let textOrigin = CGPoint(x: rect.minX + round((rect.width - textSize.width) / 2), y: rect.minY + round((rect.height - textSize.height) / 2))
-                guard let used = ChatLoomTextBubble.textFamilies(button.text), ChatLoomDrawnChrome.valid(CGRect(origin: textOrigin, size: textSize)) else { return false }
+                let text = ChatLoomTextBubble.Text(button.text, drawingSize: button.text.layoutSize, origin: CGPoint(x: rect.minX + tx, y: rect.minY + ty))
+                guard let used = ChatLoomTextBubble.textFamilies(button.text), ChatLoomDrawnChrome.valid(CGRect(origin: text.origin, size: button.text.layoutSize)) else { return false }
                 families.formUnion(used)
-                let suffix = "mk\(rowIndex)_\(column)"
-                let text = ChatLoomTextBubble.Text(button.text, drawingSize: textSize, origin: textOrigin)
                 if pressable {
                     element.custom = "markupButton"
-                    element.extra = [
-                        "textIndex": .int(extras.parts.count),
-                        "tx": .double(textOrigin.x - rect.minX), "ty": .double(textOrigin.y - rect.minY)
-                    ]
+                    element.extra = ["textIndex": .int(extras.parts.count), "tx": .double(tx), "ty": .double(ty)]
                     if let icon = button.source.icon {
                         element.extra["icon"] = .string(ChatLoomDrawnGeneratedImages.name(icon))
                         element.extra["iw"] = .double(icon.backingSize.width)
@@ -209,18 +206,14 @@ extension ChatCompactChrome {
                 guard element.valid else { return false }
                 extras.rich.append(element)
                 extras.parts.append(.init(suffix: pressable ? "~" + suffix : suffix, text: text))
-                if !pressable, let icon = button.source.icon {
-                    let size = icon.backingSize
-                    var iconElement = ChatLoomDrawnGeneratedImages.element(suffix + ".icon", icon,
-                                                                           CGRect(x: rect.maxX - size.width - 5, y: rect.minY + 5, width: size.width, height: size.height))
+                if !pressable, let icon = button.source.icon, let frame = ChatHistoryStatus.rect(plan["icon"]) {
+                    var iconElement = ChatLoomDrawnGeneratedImages.element(suffix + ".icon", icon, frame.offsetBy(dx: rect.minX, dy: rect.minY))
                     iconElement.overlay = true
                     guard iconElement.valid else { return false }
                     extras.rich.append(iconElement)
                 }
                 extras.anchors.append(("markup:\(rowIndex):\(column)", rect))
-                x += w + ReplyMarkupNode.buttonPadding
             }
-            y += ReplyMarkupNode.rowHeight
         }
         families.insert(.markup)
         return true

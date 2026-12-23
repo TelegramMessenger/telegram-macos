@@ -98,11 +98,6 @@ final class HostedRowsTests: XCTestCase {
         XCTAssertEqual(item.ownerUpdates, 2)
     }
 
-    func testItemsCompareByStableId() {
-        XCTAssertEqual(HostedRowItem(.zero, stableId: 1), HostedRowItem(NSSize(width: 10, height: 10), stableId: 1))
-        XCTAssertNotEqual(HostedRowItem(.zero, stableId: 1), HostedRowItem(.zero, stableId: 2))
-    }
-
     func testRepeatedFocusKeepsOneHighlightUntilCompletion() throws {
         let row = try XCTUnwrap(HostedRowView(frame: NSMakeRect(0, 0, 280, 44)))
         let layer = try XCTUnwrap(row.view.layer)

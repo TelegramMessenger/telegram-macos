@@ -24,6 +24,6 @@ test "Flight return wins over insertion, insertion wins over morph, and only ord
     expect(state("rowSignalDirectives") == [8, 1, 5, 1, 6, 1, 5, 1])
 }
 
-test "A deferred clear shortcuts only with no queued publication and both row-publisher inputs" {
-    expect(state("clearDirectives") == [false, false, false, false, false, false, true, false])
+test "A deferred clear shortcuts only with no queued publication and a known row width" {
+    expect(state("clearDirectives") == [false, false, true, false])
 }

@@ -52,7 +52,7 @@ final class DocumentReceivedPDFSurfaceTests: XCTestCase {
 
         let adobe = try specimen(width: 8, height: 8, space: XCTUnwrap(CGColorSpace(name: CGColorSpace.adobeRGB1998)), half: false)
         let fallback = try XCTUnwrap(DocumentParser.receivedPDFSurface(metadata: metadata(adobe), image: adobe) { XCTFail("rejected") })
-        let natural = try XCTUnwrap(DocumentNaturalWire.encode(metadata: metadata(adobe)) { DocumentParser.copyNaturalRaster(adobe, to: $0); return true }.flatMap(DocumentNaturalWire.decode))
+        let natural = try XCTUnwrap(DocumentNaturalWire.encode(metadata: metadata(adobe), image: adobe).flatMap(DocumentNaturalWire.decode))
         try assertSame(XCTUnwrap(DocumentReceivedPDFWire.decode(metadata: fallback.metadata, surface: fallback.surface)).image, natural.image)
         var isRejected = false
         XCTAssertNil(DocumentParser.renderReceivedPDFSurface(data: Data("%PDF-broken".utf8)) { isRejected = true })

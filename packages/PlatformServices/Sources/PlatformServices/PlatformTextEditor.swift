@@ -20,7 +20,26 @@ public struct PlatformParagraph: Hashable {
     public var attribute: AnyObject { Platform.current.textStyles.paragraph(self) }
 }
 
+public struct PlatformTextShadow: Hashable {
+    public let color: PlatformColor
+    public let offset: CGSize
+    public let blur: CGFloat
+
+    public init(color: PlatformColor, offset: CGSize, blur: CGFloat) { (self.color, self.offset, self.blur) = (color, offset, blur) }
+    public var attribute: AnyObject { Platform.current.textStyles.shadow(self) }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.color == rhs.color && NSEqualSizes(lhs.offset, rhs.offset) && lhs.blur == rhs.blur }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(color)
+        hasher.combine(offset.width)
+        hasher.combine(offset.height)
+        hasher.combine(blur)
+    }
+}
+
 public protocol PlatformTextStyles: AnyObject {
+    func shadow(_ shadow: PlatformTextShadow) -> AnyObject
     func native(_ image: PlatformImage) -> AnyObject?
     func ink(_ color: PlatformColor) -> AnyObject
     func color(of ink: Any?) -> PlatformColor?
@@ -48,6 +67,7 @@ final class HeadlessTextStyles: PlatformTextStyles {
     }
 
     func ink(_ color: PlatformColor) -> AnyObject { Style(color) }
+    func shadow(_ shadow: PlatformTextShadow) -> AnyObject { Style(shadow) }
     func color(of ink: Any?) -> PlatformColor? { (ink as? Style<PlatformColor>)?.value }
     func paragraph(_ style: PlatformParagraph) -> AnyObject { Style(style) }
     func font(_ font: AnyObject, bold _: Bool?, italic _: Bool?, weight _: CGFloat?) -> AnyObject { font }
@@ -72,6 +92,7 @@ public struct PlatformTextFragment: Equatable {
     public let rect: CGRect
 
     public init(range: NSRange, rect: CGRect) { (self.range, self.rect) = (range, rect) }
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.range == rhs.range && NSEqualRects(lhs.rect.normalized, rhs.rect.normalized) }
 }
 
 public protocol PlatformTextLayout: AnyObject {
@@ -79,7 +100,8 @@ public protocol PlatformTextLayout: AnyObject {
     var size: CGSize { get set }
     var lineLimit: Int { get set }
     var truncatesTail: Bool { get set }
-    var linePadding: CGFloat { get }
+    var linePadding: CGFloat { get set }
+    var lineFragments: [(frame: CGRect, text: String)] { get }
     var usedRect: CGRect { get }
     var firstBaseline: CGPoint? { get }
     var lineCount: Int { get }
@@ -121,9 +143,9 @@ public struct PlatformTextMenu {
     public var insertions: [(index: Int, items: [PlatformTextMenuItem])] = []
     public var formats: PlatformTextMenuItem?
     public var translate: (item: PlatformTextMenuItem, replaced: Int?)?
-    public let settings: PlatformTextMenuItem
+    public let settings: PlatformTextMenuItem?
 
-    public init(settings: PlatformTextMenuItem) { self.settings = settings }
+    public init(settings: PlatformTextMenuItem? = nil) { self.settings = settings }
 }
 
 public protocol PlatformTextEditingHost: AnyObject {
@@ -154,6 +176,35 @@ public protocol PlatformTextEditorHost: PlatformTextEditingHost, PlatformTextLin
     func editorDidBeginEditing()
     func editorDidFinishEditing()
     func editorWillChangeResponder()
+}
+
+public extension PlatformTextEditorHost {
+    var acceptsPastedImages: Bool { false }
+    var allowsInputContextChanges: Bool { true }
+    func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
+    func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }
+    func allowsEditorChange(in range: NSRange, replacement: String) -> Bool { true }
+    func filterEditorSelection(_ proposed: NSRange, from current: NSRange) -> NSRange { proposed }
+    func editorTextChanged() {}
+    func editorSelectionChanged() {}
+    func editorHistoryApplied() {}
+    func insertFromInputContext(_ text: String, native: () -> Void) { native() }
+    func editorAcceptsFirstMouse(_ event: PlatformInputEvent) -> Bool { false }
+    func handleEditorPress(_ event: PlatformInputEvent, native: () -> Void) { native() }
+    func handleEditorKey(_ event: PlatformInputEvent, insertNewline: () -> Void) -> Bool { false }
+    func moveEditorCaret(native: () -> Void) { native() }
+    func copySelection(native: () -> Void) { native() }
+    func cutSelection(native: () -> Void) { native() }
+    func pasteSelection(native: () -> Void) { native() }
+    func readEditorSelection(from pasteboard: PlatformPasteboard) -> Bool? { nil }
+    func editorMenu(_ items: [PlatformTextMenuItem]) -> PlatformTextMenu? { PlatformTextMenu() }
+    func performEditorAction(_ action: String) {}
+    func editorDidProcessEditing(_ range: NSRange) {}
+    func editorLayoutInvalidated() {}
+    func editorLayoutCompleted() {}
+    func editorDidBeginEditing() {}
+    func editorDidFinishEditing() {}
+    func editorWillChangeResponder() {}
 }
 
 public protocol PlatformTextEditing: AnyObject {
@@ -199,6 +250,7 @@ public protocol PlatformTextEditor: PlatformTextEditing {
     func hideCaret() -> (() -> Void)?
     func redraw()
     func setAccessibilityLabel(_ label: String?)
+    func keepTextAsTyped()
 }
 
 public extension PlatformTextEditing {

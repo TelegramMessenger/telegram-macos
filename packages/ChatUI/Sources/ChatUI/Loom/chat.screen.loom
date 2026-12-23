@@ -1,4 +1,7 @@
 import "./chat.input.bar.loom"
+import "./chat.screen.chrome.view.loom"
+import "./chat.screen.topics.view.loom"
+import chats
 
 title "Telegram.ChatController"
 meta background = "clear"
@@ -7,6 +10,7 @@ meta structuralAnimation = 0
 meta containerCornerRadius = 0
 meta priority = "medium"
 meta column = true
+meta keepsTimers = true
 meta ready = "hostReady"
 meta readyWithoutTimeout = true
 meta navigationOptionsState = "navigation"
@@ -185,9 +189,30 @@ func topicPlan(f) {
     ]
 }
 
+state tabs = ["peerId": "", "scale": 1, "showToggle": true, "rows": []]
+state column = false
+state columnHeld = false
+state columnEnters = false
+
 on topics(f) {
-    emit("screenResult", topicPlan(f))
+    let plan = topicPlan(f)
+    if plan.column != column {
+        columnEnters = plan.column && plan.animate
+        columnHeld = plan.column || (plan.animate && plan.slideOut)
+        column = plan.column
+    }
+    emit("screenResult", plan)
 }
+
+on tabs(value, animated) {
+    if animated {
+        withAnimation(0.2) { tabs = topicTabs(value) }
+    } else {
+        tabs = topicTabs(value)
+    }
+}
+
+on pinTopics(ids) { chats.setPinnedTopics(tabs.peerId, ids) }
 
 on sidebar(open, dismiss) {
     emit("screenResult", ["open": !dismiss && !open])
@@ -218,6 +243,105 @@ func historySearchPlan(f) {
 
 on historySearch(f) {
     emit("screenResult", historySearchPlan(f))
+}
+
+state area = ["w": 0, "top": 0, "overflow": 0]
+state nav = []
+state spinner = nil
+state edges = []
+state edgeFacts = []
+state edgesSelecting = nil
+state noticeMotion = ["d": 0, "c": "easeOut"]
+state revision = 0
+state toast = nil
+state toastJob = nil
+state star = nil
+state starJob = nil
+state video = nil
+state videoJob = nil
+
+func toasts() = toast == nil ? [] : [toastPanel(toast, area)]
+func stars() = star == nil ? [] : [starPanel(star, area)]
+func videos() = video == nil ? [] : [videoPanel(video, area)]
+
+func track() {
+    emit("pointerRegions", hoverRegions(nav, stars() + videos()), pressRegions(stars() + videos()))
+}
+
+func paintEdges(next, selecting, duration, curve) {
+    let snap = edgesSelecting != nil && edgesSelecting != selecting
+    edgesSelecting = selecting
+    if next != edgeFacts {
+        edges = map(next, f => screenEdgeUpdate(
+            f, find(edgeFacts, old => old.id == f.id), find(edges, old => old.id == f.id),
+            snap ? 0 : duration, snap ? "easeOut" : curve
+        ))
+        edgeFacts = next
+    }
+}
+
+func paintChrome(next, duration, curve) {
+    nav = map(next.nav, b => [...b, "d": duration, "c": curve])
+    spinner = next.progress
+    paintEdges(next.edges, next.selecting, duration, curve)
+    if next.area != area {
+        area = next.area
+        noticeMotion = ["d": duration, "c": curve]
+    }
+    track()
+}
+
+on toast(value) {
+    toastJob.cancel()
+    revision += 1
+    toast = ["id": revision, "text": value]
+    toastJob = after(toastTimeout) { emit("hideToast") }
+}
+
+on hideToast() {
+    toastJob.cancel()
+    toast = nil
+}
+
+on star(key, count, accent) {
+    starJob.cancel()
+    revision += 1
+    noticeMotion = ["d": star == nil ? 0 : settle, "c": "easeOut"]
+    star = ["id": revision, "key": key, "count": star.key == key ? star.count + count : count, "accent": accent]
+    starJob = after(noticeTimeout) { emit("hideStar") }
+    track()
+}
+
+func closeStar() {
+    starJob.cancel()
+    star = nil
+    track()
+}
+
+on hideStar() { closeStar() }
+
+on video(published, forwarded) {
+    videoJob.cancel()
+    revision += 1
+    noticeMotion = ["d": video == nil ? 0 : settle, "c": "easeOut"]
+    video = ["id": video.id ?? revision, "published": published, "forwarded": forwarded]
+    videoJob = after(noticeTimeout) { emit("hideVideo") }
+    track()
+}
+
+func closeVideo() {
+    videoJob.cancel()
+    video = nil
+    track()
+}
+
+on hideVideo() { closeVideo() }
+
+on wake() {
+    toastJob.cancel()
+    toast = nil
+    closeStar()
+    closeVideo()
 }
 
 state historyLoading = false
@@ -440,7 +564,7 @@ func screenPlacement(g) {
 
 state panelGap = 12
 
-func resolved(facts, metrics) = [...facts, "stripMetrics": metrics, "ink": edgeInk(bg), "loading": historyLoading, "scrollerHidden": scroller.hidden ?? true, "fadesIn": scroller.fadesIn == true]
+func resolved(facts, metrics) = [...facts, "stripMetrics": metrics, "vertical": column, "ink": edgeInk(bg), "loading": historyLoading, "scrollerHidden": scroller.hidden ?? true, "fadesIn": scroller.fadesIn == true]
 
 func adoptMetrics(g) {
     panelGap = panelInset(g)
@@ -448,9 +572,15 @@ func adoptMetrics(g) {
 }
 
 on resolve(facts, metrics) {
+    emit("screenResult", screenPlacement(resolved(facts, metrics)))
+}
+
+on chrome(facts, metrics, d, c) {
     let g = resolved(facts, metrics)
     adoptMetrics(g)
-    emit("screenResult", screenPlacement(g))
+    let plan = screenPlacement(g)
+    paintChrome(plan.chrome, d, c)
+    emit("screenResult", plan)
 }
 
 state slide = ["y": 0, "d": 0, "c": "easeOut", "n": 0]
@@ -472,6 +602,7 @@ on place(facts, metrics, d, c) {
     topics = plan.monoforum ?? topics
     picksTheme = plan.selector != nil
     motion = ["d": d, "c": c]
+    paintChrome(plan.chrome, d, c)
     emit("screenResult", plan)
 }
 
@@ -485,14 +616,13 @@ on wallpaper(value) {
     bg = value
 }
 
-state slots = ["history": [], "monoforum": [], "input": [], "header": [], "overlay": []]
+state slots = ["history": [], "input": [], "header": [], "overlay": []]
 
 on slots(v) {
     slots = v
 }
 
 func memberFrame(kind) = kind == "fill" ? [0, 0, s.w, s.h]
-    : kind == "topics" ? topics
     : kind == "selector" ? [0, s.h - selectorHeight(), s.w, selectorHeight()]
     : [0, 0, 0, 0]
 
@@ -500,8 +630,7 @@ func topicsSlide() = "slideLeft@" + str(topics[0] + topics[2]) + "/" + str(panel
 func topicsEntry() = "slideLeftFade@" + str(topics[0] + topics[2]) + "/" + str(panelDuration()) + "/easeOut"
 func selectorSlide() = "slideBottom/" + str(panelDuration()) + "/easeOut"
 
-func memberTransition(m) = m.kind == "topics" ? (m.enters ? topicsEntry() : "none") + "|" + topicsSlide()
-    : m.kind == "selector" ? selectorSlide() + "|" + selectorSlide()
+func memberTransition(m) = m.kind == "selector" ? selectorSlide() + "|" + selectorSlide()
     : "none|"
 
 component Member(m) {
@@ -511,13 +640,8 @@ component Member(m) {
         .margin(leading: frame[0], top: frame[1])
         .transition(memberTransition(m))
         .animation(duration: motion.d, curve: motion.c)
+        .accessibility(role: m.silent ? "none" : "")
         .id(m.id)
-}
-
-component Slot(name) {
-    Media(name)
-        .frame(width: max(0, s.w), height: max(0, s.h))
-        .id(name)
 }
 
 ZStack(alignment: .topLeading) {
@@ -530,17 +654,28 @@ ZStack(alignment: .topLeading) {
         .layoutDirection(.leftToRight)
         .accessibility(role: "none")
         .hitThrough()
+        .belowNatives()
     ZStack(alignment: .topLeading) {
         for m in slice(slots.history, 0, 64) key m.id { Member(m: m) }
-        Slot(name: "screen:chrome")
-        for m in slice(slots.monoforum, 0, 64) key m.id { Member(m: m) }
+        ScreenChrome(nav: nav, spinner: spinner, edges: edges, toasts: toasts(), stars: stars(), videos: videos(), motion: noticeMotion)
+        if columnHeld {
+            ZStack(alignment: .topLeading) {
+                if column {
+                    ZStack(alignment: .topLeading) { TopicsColumn(m: [...tabs, "w": topics[2], "h": topics[3]]) }
+                        .frame(width: topics[2], height: topics[3])
+                        .margin(leading: topics[0], top: topics[1])
+                        .transition((columnEnters ? topicsEntry() : "none") + "|" + topicsSlide())
+                        .animation(duration: motion.d, curve: motion.c)
+                        .id("screen.topics")
+                }
+            }
+        }
         for m in slice(slots.input, 0, 64) key m.id { Member(m: m) }
         for m in slice(slots.header, 0, 64) key m.id { Member(m: m) }
         for m in slice(slots.overlay, 0, 64) key m.id { Member(m: m) }
     }
         .frame(width: max(0, s.w), height: max(0, s.h))
         .layoutDirection(.leftToRight)
-        .hitThrough()
     ZStack {
         if count(dropCards) > 0 {
             DropZones {
