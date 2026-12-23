@@ -236,7 +236,7 @@ extension ClientMain: ClientHistoryDelegate {
     private func messageFacts(_ message: Message, _ peer: Peer?) -> [String: Value] {
         let own = message.author?.id == account.peerId, cloud = message.id.namespace == Namespaces.Message.Cloud
         let service = labels.service(message) != nil, channel = peer as? TelegramChannel, post: Bool = { if case .broadcast? = channel?.info { return true } else { return false } }()
-        let guarded = message.isCopyProtected(), item = media.item(message)
+        let guarded = media.isProtected(message), item = media.item(message)
         let editable = cloud && !service && message.forwardInfo == nil && !message.text.isEmpty
             && (own || (post && channel?.hasPermission(.editAllMessages) == true)) && (post || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800)
         let pins = channel.map { $0.hasPermission(.pinMessages) } ?? (peer as? TelegramGroup).map { $0.role != .member || $0.defaultBannedRights?.flags.contains(.banPinMessages) != true } ?? true

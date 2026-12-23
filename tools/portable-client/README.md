@@ -14,6 +14,8 @@ cargo build --release --lib --manifest-path playback/Cargo.toml
 CLIENT_NATIVE_LIBRARY=$PWD/native/target/release LOOM_HOST_LIBRARY=$PWD/host/gpui/target/release CLIENT_MEDIA_LIBRARY=$PWD/host/media/target/release CLIENT_PLAYBACK_LIBRARY=$PWD/playback/target/release swift build
 ```
 
+To sign in, set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` before running `stage.py`. The sample run works without them.
+
 `host/gpui` is Loom's window library. On Windows also copy `loom_gpui.dll.lib` to `loom_gpui.lib` in its release folder, and put `loom_gpui.dll` next to `ClientApp.exe`.
 
 The Loom sources come from the commit in `LOOM_COMMIT` (`stage.py`), not from the `packages/Loom` checkout, so the client and the Mac app can move to a new Loom separately.
