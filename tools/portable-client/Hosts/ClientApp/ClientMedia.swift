@@ -202,6 +202,26 @@ final class ClientMedia {
         return Self.prefix + key
     }
 
+    func tile(_ media: Media, _ canvas: Canvas, _ rect: CGRect) -> Bool {
+        guard let id = media.id else { return false }
+        let key = "tile-\(id.namespace)-\(id.id)"
+        if items[key] == nil {
+            if let file = media as? TelegramMediaFile {
+                items[key] = item(file) { standalone($0, $1) }
+            } else if let image = media as? TelegramMediaImage {
+                let sizes = image.representations.sorted { Self.area($0.dimensions) < Self.area($1.dimensions) }
+                guard let chosen = sizes.first(where: { min($0.dimensions.width, $0.dimensions.height) >= 200 }) ?? sizes.last else { return false }
+                items[key] = ClientItem(kind: .photo, key: key, size: Self.fitted(chosen.dimensions, 300), still: standalone(chosen.resource, .image), tiny: image.immediateThumbnailData)
+            }
+        }
+        guard let item = items[key] else { return false }
+        guard item.kind != .sticker else { return draw(item, canvas, rect) }
+        let scale = max(rect.width / item.size.width, rect.height / item.size.height), size = CGSize(width: item.size.width * scale, height: item.size.height * scale)
+        var isDrawn = false
+        canvas.clipping(rect, Radii()) { isDrawn = draw(item, $0, CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)) }
+        return isDrawn
+    }
+
     func picture(_ file: URL) -> ClientImage? { pictures.image(file, edge: 300 * Screen.scale) }
 
     private func standalone(_ resource: TelegramMediaResource, _ type: MediaResourceUserContentType) -> ClientResource {

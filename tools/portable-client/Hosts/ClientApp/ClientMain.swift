@@ -111,7 +111,8 @@ final class ClientMain {
         app.art = { [weak self] in self?.thumbnail($0, $1, $2) ?? false }
         app.window?.editors[ClientComposer.field] = composer
         let suggestions = try ClientSuggestions(app, account: account, engine: engine, media: media, avatars: avatars, preferences: pages.account.preferences, actions: ClientSuggestions.Actions(
-            authors: { [weak self] in self?.history?.authors ?? [] }, replace: { [weak self] in self?.replaceDraft($0) }, command: { [weak self] in self?.post($0) }, sticker: { [weak self] in self?.post($0, silent: $1) }))
+            authors: { [weak self] in self?.history?.authors ?? [] }, replace: { [weak self] in self?.replaceDraft($0) }, command: { [weak self] in self?.post($0) }, sticker: { [weak self] in self?.post($0, silent: $1) },
+            result: { [weak self] in self?.post($0, from: $1) }, start: { [weak self] in self?.open($0, action: .start($1)) }))
         self.suggestions = suggestions
         app.place(suggestions.screen, ClientSuggestions.name)
         composer.edited = { [weak self] in self?.suggest() }
@@ -397,6 +398,14 @@ final class ClientMain {
         history?.send(command, reply: drafts[place]?.reply?.id)
         drafts[place] = nil
         showDraft()
+    }
+
+    private func post(_ result: ChatContextResult, from bot: PeerId) {
+        guard let place, let history else { return }
+        guard history.send(result, from: bot, reply: drafts[place]?.reply?.id) else { return failed() }
+        drafts[place] = nil
+        showDraft()
+        persistDraft()
     }
 
     private func post(_ file: TelegramMediaFile, silent: Bool) {

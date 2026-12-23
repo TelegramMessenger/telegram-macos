@@ -27,6 +27,10 @@ final class ClientSuggestions: LoomSuggestionTarget {
         case hashtag(String)
         case emoji([String], [TelegramMediaFile], Bool)
         case stickers([TelegramMediaFile], Int)
+        case result(ChatContextResult)
+        case tiles(ClientInlineResults.Tiles)
+        case start(ChatContextResultSwitchPeer)
+        case restricted(String)
 
         var peer: Peer? {
             switch self {
@@ -42,6 +46,10 @@ final class ClientSuggestions: LoomSuggestionTarget {
             case let .hashtag(tag): return "hashtag.\(tag)"
             case .emoji: return "emoji"
             case let .stickers(files, _): return "stickers.\(files.first?.fileId.id ?? 0)"
+            case let .result(result): return "result.\(result.id.hashValue)"
+            case let .tiles(tiles): return "tiles.\(tiles.results.first?.id.hashValue ?? 0)"
+            case .start: return "start"
+            case .restricted: return "restricted"
             }
         }
     }
@@ -51,26 +59,32 @@ final class ClientSuggestions: LoomSuggestionTarget {
         let replace: (Updated_ChatTextInputState) -> Void
         let command: (String) -> Void
         let sticker: (_ file: TelegramMediaFile, _ silent: Bool) -> Void
+        let result: (_ result: ChatContextResult, _ bot: PeerId) -> Void
+        let start: (_ bot: PeerId, _ parameter: String) -> Void
     }
 
     private struct Shown {
         let kind: String
         let entries: [Entry]
+        var isContinued = false
     }
 
     static let name = "suggestions"
     private static let inset: CGFloat = 12, gap: CGFloat = 10, shadow: CGFloat = 20, tile: CGFloat = 80
     private static let media = "inputContextMedia:", clue = "inputContextClue:"
 
-    private unowned let app: ClientApp
+    unowned let app: ClientApp
     private let account: Account
-    private let engine: TelegramEngine
+    let engine: TelegramEngine
     private let media: ClientMedia
     private let avatars: ClientAvatars
     private let suggests: Signal<Bool, NoError>
     private let actions: Actions
     private let records = LoomSuggestionCache<Entry, Value>()
     private let searching = MetaDisposable()
+    private let paging = MetaDisposable()
+    private var inline: ClientInlineResults?
+    private var isPaging = false
     private var query = ChatPresentationInputQuery.none
     private var input = ChatTextInputState()
     private var place: PeerAndThreadId?
@@ -94,17 +108,31 @@ final class ClientSuggestions: LoomSuggestionTarget {
         screen.resized = { [weak self] size in
             guard let self, isShown, let shown, abs(size.width + Self.inset * 2 - area.width) > 0.5 else { return }
             area.width = size.width + Self.inset * 2
-            DispatchQueue.main.async { [weak self] in if self?.isShown == true { self?.present(shown) } }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, isShown else { return }
+                present(shown.kind == "inline" && inline != nil ? Shown(kind: shown.kind, entries: listed()) : shown)
+            }
+        }
+        screen.settled = { [weak self] in
+            self?.loadMore()
+            return false
         }
         screen.draw { [weak self] in self?.draw($0, $1, $2) ?? false }
     }
 
-    deinit { searching.dispose() }
+    deinit {
+        searching.dispose()
+        paging.dispose()
+    }
 
     private func bind(_ libraries: LoomLibraries) {
         libraries.implementAction("ui.commitMedia") { [weak self] arguments, _ in
-            guard let self, arguments.count == 5, !arguments[4].isTruthy, let (entry, cell) = entry(arguments[1].text), case let .stickers(files, _) = entry, let cell, files.indices.contains(cell) else { return }
-            actions.sticker(files[cell], arguments[3].isTruthy)
+            guard let self, arguments.count == 5, !arguments[4].isTruthy, let (entry, cell) = entry(arguments[1].text), let cell else { return }
+            switch entry {
+            case let .stickers(files, _): if files.indices.contains(cell) { actions.sticker(files[cell], arguments[3].isTruthy) }
+            case let .tiles(tiles): if let inline, tiles.results.indices.contains(cell) { actions.result(tiles.results[cell], inline.bot) }
+            default: break
+            }
         }
         libraries.implementAction("ui.scrollTop") { [weak self] _, _ in self?.scroll { _, _ in 0 } }
         libraries.implementAction("ui.reveal") { [weak self] arguments, _ in self?.reveal(arguments.first?.text ?? "") }
@@ -113,12 +141,14 @@ final class ClientSuggestions: LoomSuggestionTarget {
 
     func show(_ composed: Updated_ChatTextInputState, in place: PeerAndThreadId?, isEditing: Bool, area: CGSize) {
         let input = composed.textInputState(), state = ChatPresentationInterfaceState(effectiveInput: input, state: isEditing ? .editing : .normal)
-        let query = place == nil ? .none : inputContextQueryForChatPresentationIntefaceState(state, includeContext: false)
+        let query = place == nil ? .none : inputContextQueryForChatPresentationIntefaceState(state, includeContext: !isEditing)
         self.area = area
         defer { self.input = input }
         guard query != self.query || place != self.place else { return }
         let isContinued = place == self.place && Self.kind(query) == Self.kind(self.query)
         (self.query, self.place) = (query, place)
+        paging.set(nil)
+        isPaging = false
         guard let place, let found = entries(query, place, composed) else {
             searching.set(nil)
             return hide()
@@ -144,7 +174,8 @@ final class ClientSuggestions: LoomSuggestionTarget {
 
     private static func kind(_ query: ChatPresentationInputQuery) -> String {
         switch query {
-        case .none, .contextRequest: return ""
+        case .none: return ""
+        case .contextRequest: return "inline"
         case .hashtag: return "hashtags"
         case .mention: return "mentions"
         case .command: return "commands"
@@ -167,7 +198,8 @@ final class ClientSuggestions: LoomSuggestionTarget {
     private func entries(_ query: ChatPresentationInputQuery, _ place: PeerAndThreadId, _ composed: Updated_ChatTextInputState) -> Signal<Shown, NoError>? {
         let kind = Self.kind(query), account = account, engine = engine
         switch query {
-        case .none, .contextRequest: return nil
+        case .none: return nil
+        case let .contextRequest(name, text): return search(name, text, place, composed)
         case let .hashtag(text):
             let wanted = text.lowercased()
             return engine.messages.recentlyUsedHashtags() |> map { tags in Shown(kind: kind, entries: tags.filter { $0.lowercased().hasPrefix(wanted) }.map(Entry.hashtag)) }
@@ -194,6 +226,40 @@ final class ClientSuggestions: LoomSuggestionTarget {
             }
         case let .emoji(text, isFirst): return emoji(text, isFirst, kind)
         }
+    }
+
+    private func search(_ name: String, _ text: String, _ place: PeerAndThreadId, _ composed: Updated_ChatTextInputState) -> Signal<Shown, NoError>? {
+        guard place.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
+        let state = ChatPresentationInterfaceState(effectiveInput: composed.textInputState(), state: .normal)
+        let plain = entries(inputContextQueryForChatPresentationIntefaceState(state, includeContext: false), place, composed) ?? .single(Shown(kind: "", entries: []))
+        let peer = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: place.peerId)), strings = app.strings
+        return combineLatest(bot(name), peer) |> deliverOnMainQueue |> mapToSignal { [weak self] bot, peer -> Signal<Shown, NoError> in
+            guard let self, let bot else { return plain }
+            if let ban = Self.banned(peer?._asPeer()) { return .single(Shown(kind: "inline", entries: [.restricted(strings.localized("Channel.Persmission.Denied.SendInline." + (ban.isPersonal ? "Forever" : "DefaultRestrictedText")))])) }
+            let found = page(bot.id, place.peerId, text, "") |> deliverOnMainQueue |> map { [weak self] page -> Shown in
+                self?.inline = page.map(ClientInlineResults.init)
+                return Shown(kind: "inline", entries: self?.listed() ?? [])
+            }
+            return found |> delay(app.sample ? 0 : 0.4, queue: .mainQueue())
+        }
+    }
+
+    private func listed() -> [Entry] {
+        guard let inline else { return [] }
+        let first = inline.switchPeer.map { [Entry.start($0)] } ?? []
+        return first + (inline.isGrid ? ClientInlineResults.tiles(inline.results, width: area.width - Self.inset * 2).map(Entry.tiles) : inline.results.map(Entry.result))
+    }
+
+    private func loadMore() {
+        guard isShown, !isPaging, let place, let inline, let next = inline.next, case let .contextRequest(_, text) = query, let scroller = screen.scroller,
+              scroller.scrollOffset.y > 0, scroller.scrollOffset.y > scroller.maxScrollOffset - scroller.frame.height / 2 else { return }
+        isPaging = true
+        paging.set((page(inline.bot, place.peerId, text, next) |> deliverOnMainQueue).start(next: { [weak self] page in
+            guard let self, isShown, let page else { return }
+            self.inline?.append(page)
+            isPaging = false
+            present(Shown(kind: "inline", entries: listed(), isContinued: true))
+        }))
     }
 
     private func emoji(_ text: String, _ isFirst: Bool, _ kind: String) -> Signal<Shown, NoError>? {
@@ -237,7 +303,7 @@ final class ClientSuggestions: LoomSuggestionTarget {
         }
         screen.show(["width": .double(width)])
         place(limit)
-        _ = screen.send("update", [.list(values), .string(shown.kind), -1, true, .string(input.inputText)])
+        _ = screen.send("update", [.list(values), .string(shown.kind), -1, .bool(!shown.isContinued), .string(input.inputText)])
         let rows = screen.value("rows").asList?.reduce(0) { $0 + ($1.fields?["height"]?.asDouble ?? 0) } ?? 0
         let height = min(CGFloat(rows), shown.kind == "emoji" ? min(limit, 120) : limit)
         place(height)
@@ -257,6 +323,14 @@ final class ClientSuggestions: LoomSuggestionTarget {
         case let .stickers(files, columns):
             let side = floor(width / Double(columns))
             return .grid(files.map { LoomSuggestion.cell(revision: Int(truncatingIfNeeded: $0.fileId.id), width: side, height: side, text: $0.emojiText) }, width, columns, Screen.scale)
+        case let .result(result): return .inline(result.title, result.description, ClientInlineResults.fallback(result), false, nil, String(result.id.hashValue))
+        case let .tiles(tiles):
+            return .grid(zip(tiles.results, tiles.widths).map { result, side in
+                let file = ClientInlineResults.media(result) as? TelegramMediaFile, isSticker = file?.isSticker == true || file?.isAnimatedSticker == true
+                return LoomSuggestion.cell(revision: result.id.hashValue, width: Double(side), height: Double(ClientInlineResults.rowHeight), gif: file != nil && !isSticker, text: isSticker ? file?.emojiText : nil, animated: isSticker ? file?.isAnimatedSticker : nil)
+            }, width, nil, Screen.scale)
+        case let .start(link): return .switchPeer(link.text)
+        case let .restricted(text): return .restricted(text)
         }
     }
 
@@ -265,6 +339,7 @@ final class ClientSuggestions: LoomSuggestionTarget {
     private func hide() {
         guard isShown else { return }
         (isShown, shown) = (false, nil)
+        paging.set(nil)
         rows = [:]
         records.reset()
         _ = screen.send("clear")
@@ -298,7 +373,10 @@ final class ClientSuggestions: LoomSuggestionTarget {
     private func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect) -> Bool {
         if avatars.draw(name, canvas, rect, on: screen) { return true }
         guard let prefix = [Self.media, Self.clue].first(where: name.hasPrefix) else { return false }
-        guard let (entry, cell) = entry(String(name.dropFirst(prefix.count).prefix { $0 != "@" })), let cell else { return true }
+        guard let (entry, cell) = entry(String(name.dropFirst(prefix.count).prefix { $0 != "@" })) else { return true }
+        if case let .result(result) = entry { return ClientInlineResults.thumbnail(result).map { media.tile($0, canvas, rect) } == true || shade(canvas, rect) }
+        guard let cell else { return true }
+        if case let .tiles(tiles) = entry { return tiles.results.indices.contains(cell) && ClientInlineResults.media(tiles.results[cell]).map { media.tile($0, canvas, rect) } == true || shade(canvas, rect) }
         let file: TelegramMediaFile?
         switch entry {
         case let .stickers(files, _): file = files.indices.contains(cell) ? files[cell] : nil
@@ -307,6 +385,11 @@ final class ClientSuggestions: LoomSuggestionTarget {
         }
         guard let file else { return true }
         return media.draw(media.sticker(file), canvas, rect, on: screen)
+    }
+
+    private func shade(_ canvas: Canvas, _ rect: CGRect) -> Bool {
+        canvas.fill(rect, screen.ink("surface"))
+        return true
     }
 
     func viewStickerSet(_ id: String) {}
@@ -334,6 +417,9 @@ final class ClientSuggestions: LoomSuggestionTarget {
                 let _ = saveUsedEmoji([text], postbox: account.postbox).startStandalone()
             }
         case let .stickers(files, _): if let cell, files.indices.contains(cell) { actions.sticker(files[cell], false) }
+        case let .result(result): if !completing, let inline { actions.result(result, inline.bot) }
+        case let .start(link): if let inline { actions.start(inline.bot, link.startParam) }
+        case .tiles, .restricted: break
         }
         return false
     }
@@ -351,7 +437,7 @@ final class ClientSuggestions: LoomSuggestionTarget {
     }
 }
 
-private extension TelegramMediaFile {
+extension TelegramMediaFile {
     var emojiText: String? {
         attributes.lazy.compactMap {
             switch $0 {

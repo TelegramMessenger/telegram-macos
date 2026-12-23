@@ -116,6 +116,27 @@ enum ClientSample {
         }
         let summary = StickerPackCollectionInfo(id: stickers, flags: [], accessHash: 0, title: "Good Job", shortName: "goodjob", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 1, count: Int32(files.count))
         transaction.replaceItemCollections(namespace: stickers.namespace, itemCollections: [(stickers, summary, files)])
+        transaction.updatePeersInternal([finder]) { $1 }
+    }
+
+    private static let finder = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(14)), accessHash: .personal(14), firstName: "Finder", lastName: nil, username: "find", phone: nil, photo: [],
+                                             botInfo: BotUserInfo(flags: [], inlinePlaceholder: "Search"), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil,
+                                             profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+
+    static func inlineBot(_ name: String) -> TelegramUser? { name.lowercased() == finder.addressName ? finder : nil }
+
+    static func inline(_ bot: PeerId, _ peer: PeerId, _ query: String, _ offset: String) -> ChatContextResultCollection {
+        let start = Int(offset) ?? 0, isGrid = !query.hasPrefix("article"), looks = attachments.indices.filter { attachments[$0].file.hasPrefix("animation") || attachments[$0].file == "photo.png" || attachments[$0].file == "photo.jpg" }
+        let results = (start ..< start + 20).map { index -> ChatContextResult in
+            let media = attachment(looks[index % looks.count]), file = media as? TelegramMediaFile
+            let copy = file.map { TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: Int64(9400 + index)), partialReference: nil, resource: $0.resource, previewRepresentations: $0.previewRepresentations, videoThumbnails: [], immediateThumbnailData: nil,
+                                                    mimeType: $0.mimeType, size: $0.size, attributes: $0.attributes, alternativeRepresentations: []) }
+            let message: ChatContextResultMessage = isGrid ? .auto(caption: "", entities: nil, replyMarkup: nil) : .text(text: "Article \(index + 1)", entities: nil, richText: nil, disableUrlPreview: true, previewParameters: nil, replyMarkup: nil)
+            return .internalReference(ChatContextResult.InternalReference(queryId: 1, id: "\(index)", type: isGrid ? file == nil ? "photo" : "gif" : "article", title: isGrid ? nil : "Article \(index + 1)", description: isGrid ? nil : "What the lake looks like in spring",
+                                                                          image: index % 3 == 2 && !isGrid ? nil : media as? TelegramMediaImage, file: isGrid ? copy : nil, message: message))
+        }
+        return ChatContextResultCollection(botId: bot, peerId: peer, query: query, geoPoint: nil, queryId: 1, nextOffset: start < 40 ? "\(start + 20)" : nil, presentation: isGrid ? .media : .list,
+                                           switchPeer: query.isEmpty ? try? JSONDecoder().decode(ChatContextResultSwitchPeer.self, from: Data(#"{"text":"Choose what to search","startParam":"settings"}"#.utf8)) : nil, webView: nil, results: results, cacheTimeout: 0)
     }
 
     static func user(_ id: Int64, _ name: String, phone: String? = nil, username: String? = nil, online: Bool = false, photo: Int64? = nil, isBot: Bool = false) -> (peer: TelegramUser, online: Bool) {

@@ -331,6 +331,16 @@ final class ClientHistory {
         send(messages)
     }
 
+    func send(_ result: ChatContextResult, from bot: PeerId, reply: MessageId?) -> Bool {
+        let subject = reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) }
+        guard TelegramEngine(account: account).messages.enqueueOutgoingMessageWithChatContextResult(to: peerId, threadId: place.threadId, botId: bot, result: result, replyToMessageId: subject, sendPaidMessageStars: nil) else { return false }
+        type(false)
+        unread = nil
+        goal = .bottom
+        if later != nil { load(around: .upperBound) }
+        return true
+    }
+
     func send(_ messages: [EnqueueMessage]) {
         type(false)
         unread = nil
