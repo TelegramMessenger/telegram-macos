@@ -23,20 +23,27 @@ extension XCTestCase {
         return directory
     }
 
-    func openPluginTestPage(_ runtime: LoomPluginRuntime, directoryPrefix: String, theme: LoomTheme,
-                            size: NSSize = NSSize(width: 700, height: 500),
-                            context: LoomPluginContext = .page(nil)) throws -> (LoomPluginInterface, LoomPluginPage, NSWindow) {
-        let window = pluginTestWindow(NSRect(origin: NSPoint(x: 40, y: 40), size: size))
+    func pluginTestInterface(_ runtime: LoomPluginRuntime, directoryPrefix: String, theme: LoomTheme = .light,
+                             size: CGSize = CGSize(width: 700, height: 500)) throws -> (interface: LoomPluginInterface, window: NSWindow) {
+        _ = NSApplication.shared
+        let window = pluginTestWindow(CGRect(origin: CGPoint(x: 40, y: 40), size: size))
         addTeardownBlock { window.close() }
         let directory = try pluginTestDirectory(prefix: directoryPrefix)
         let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: directory.appendingPathComponent("panels.json"),
                                             theme: { theme }, localize: { $0 }, dock: { _, _ in false })
         addTeardownBlock { interface.dismiss() }
+        return (interface, window)
+    }
+
+    func openPluginTestPage(_ runtime: LoomPluginRuntime, directoryPrefix: String, theme: LoomTheme,
+                            size: CGSize = CGSize(width: 700, height: 500),
+                            context: LoomPluginContext = .page(nil)) throws -> (LoomPluginInterface, LoomPluginPage, NSWindow) {
+        let (interface, window) = try pluginTestInterface(runtime, directoryPrefix: directoryPrefix, theme: theme, size: size)
         var pushed: LoomPluginPage?
         interface.pushPage = { pushed = $0; return true }
         interface.present(try XCTUnwrap(runtime.contributions(context.point).first), context: context)
         let page = try XCTUnwrap(pushed)
-        page.view.frame = NSRect(origin: .zero, size: size)
+        page.view.frame = CGRect(origin: .zero, size: size)
         window.contentView = page.view
         page.view.layoutSubtreeIfNeeded()
         return (interface, page, window)
@@ -53,7 +60,7 @@ extension LoomPluginRegistry {
     }
 }
 
-func pluginTestWindow(_ frame: NSRect, style: NSWindow.StyleMask = .titled) -> NSWindow {
+func pluginTestWindow(_ frame: CGRect, style: NSWindow.StyleMask = .titled) -> NSWindow {
     let window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     return window
