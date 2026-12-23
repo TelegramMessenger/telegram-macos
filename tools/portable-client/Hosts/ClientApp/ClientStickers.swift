@@ -6,50 +6,14 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientStickers {
-    struct Pack: Equatable {
-        let id: String
-        let title: String
-        let shortName: String
-        let count: Int
-        let stored: Int
-        let official: Bool
-        var installed: Bool?
+    struct SamplePack {
+        let info: StickerPackCollectionInfo
+        let topItem: StickerPackItem
+        let stored: Int32
         var unread: Bool?
-
-        var value: Value {
-            var fields: [String: Value] = [
-                "id": .string(id),
-                "title": .string(title),
-                "shortName": .string(shortName),
-                "count": .int(count),
-                "stored": .int(stored),
-                "thumbnail": "",
-                "official": .bool(official),
-            ]
-            if let installed { fields["installed"] = .bool(installed) }
-            if let unread { fields["unread"] = .bool(unread) }
-            return .record(LoomRecord(fields))
-        }
     }
 
-    static let sampleStickerPacks: [Pack] = [
-        Pack(id: "701", title: "Animated Ducks", shortName: "animated_ducks", count: 24, stored: 24, official: true),
-        Pack(id: "702", title: "Kite Club", shortName: "kite_club", count: 12, stored: 12, official: false),
-    ]
-
-    static let sampleEmojiPacks: [Pack] = [
-        Pack(id: "801", title: "Sample Emoji", shortName: "sample_emoji", count: 16, stored: 16, official: true),
-        Pack(id: "802", title: "Studio Icons", shortName: "studio_icons", count: 8, stored: 8, official: false),
-    ]
-
-    static let sampleFeaturedPacks: [Pack] = [
-        Pack(id: "901", title: "Trending Ducks", shortName: "trending_ducks", count: 30, stored: 30, official: true, installed: false, unread: true),
-        Pack(id: "701", title: "Animated Ducks", shortName: "animated_ducks", count: 24, stored: 24, official: true, installed: true, unread: false),
-    ]
-
-    static let sampleArchivedPacks: [Pack] = [
-        Pack(id: "951", title: "Old Classics", shortName: "old_classics", count: 18, stored: 18, official: false, installed: false),
-    ]
+    private static let suggestCustomEmojiKey = "suggestCustomEmoji"
 
     private static let suggestionModes: [String: EmojiStickerSuggestionMode] = [
         "none": .none,
@@ -57,27 +21,79 @@ final class ClientStickers {
         "installed": .installed,
     ]
 
+    private static func makeSamplePack(id: Int64, namespace: ItemCollectionId.Namespace, title: String, shortName: String, count: Int32, official: Bool, resourceId: Int64, mimeType: String, fileName: String, unread: Bool? = nil) -> SamplePack {
+        let info = StickerPackCollectionInfo(
+            id: ItemCollectionId(namespace: namespace, id: id),
+            flags: official ? [.isOfficial] : [],
+            accessHash: id,
+            title: title,
+            shortName: shortName,
+            thumbnail: nil,
+            thumbnailFileId: nil,
+            immediateThumbnailData: nil,
+            hash: Int32(id),
+            count: count
+        )
+        let file = TelegramMediaFile(
+            fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: resourceId),
+            partialReference: nil,
+            resource: LocalFileMediaResource(fileId: resourceId),
+            previewRepresentations: [],
+            videoThumbnails: [],
+            immediateThumbnailData: nil,
+            mimeType: mimeType,
+            size: nil,
+            attributes: [.FileName(fileName: fileName), .Sticker(displayText: "", packReference: .id(id: id, accessHash: id), maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))],
+            alternativeRepresentations: []
+        )
+        let topItem = StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: resourceId), file: file, indexKeys: [])
+        return SamplePack(info: info, topItem: topItem, stored: count, unread: unread)
+    }
+
+    static let sampleStickerPacks: [SamplePack] = [
+        makeSamplePack(id: 701, namespace: Namespaces.ItemCollection.CloudStickerPacks, title: "Animated Ducks", shortName: "animated_ducks", count: 24, official: true, resourceId: ClientSample.emoji + 1, mimeType: "application/x-tgsticker", fileName: "sticker.tgs"),
+        makeSamplePack(id: 702, namespace: Namespaces.ItemCollection.CloudStickerPacks, title: "Kite Club", shortName: "kite_club", count: 12, official: false, resourceId: ClientSample.emoji, mimeType: "application/x-tgsticker", fileName: "sticker.tgs"),
+    ]
+
+    static let sampleEmojiPacks: [SamplePack] = [
+        makeSamplePack(id: 801, namespace: Namespaces.ItemCollection.CloudEmojiPacks, title: "Sample Emoji", shortName: "sample_emoji", count: 16, official: true, resourceId: ClientSample.emoji, mimeType: "application/x-tgsticker", fileName: "sticker.tgs"),
+        makeSamplePack(id: 802, namespace: Namespaces.ItemCollection.CloudEmojiPacks, title: "Studio Icons", shortName: "studio_icons", count: 8, official: false, resourceId: ClientSample.emoji + 2, mimeType: "video/webm", fileName: "emoji.webm"),
+    ]
+
+    static let sampleFeaturedPacks: [SamplePack] = [
+        makeSamplePack(id: 901, namespace: Namespaces.ItemCollection.CloudStickerPacks, title: "Trending Ducks", shortName: "trending_ducks", count: 30, official: true, resourceId: ClientSample.emoji + 1, mimeType: "application/x-tgsticker", fileName: "sticker.tgs", unread: true),
+        makeSamplePack(id: 701, namespace: Namespaces.ItemCollection.CloudStickerPacks, title: "Animated Ducks", shortName: "animated_ducks", count: 24, official: true, resourceId: ClientSample.emoji + 1, mimeType: "application/x-tgsticker", fileName: "sticker.tgs", unread: false),
+    ]
+
+    static let sampleArchivedPacks: [SamplePack] = [
+        makeSamplePack(id: 951, namespace: Namespaces.ItemCollection.CloudStickerPacks, title: "Old Classics", shortName: "old_classics", count: 18, official: false, resourceId: ClientSample.emoji, mimeType: "application/x-tgsticker", fileName: "sticker.tgs"),
+    ]
+
     private let account: Account
     private let engine: TelegramEngine
     private let sample: Bool
+    private let preferencesURL: URL
 
-    private let suggestCustomEmoji = ValuePromise<Bool>(true, ignoreRepeated: true)
+    private let suggestCustomEmoji: ValuePromise<Bool>
 
-    private var sampleStickersList: [Pack]
-    private var sampleEmojiList: [Pack]
-    private var sampleArchivedList: [Pack]
-    private let sampleStickers: ValuePromise<[Pack]>
-    private let sampleEmoji: ValuePromise<[Pack]>
-    private let sampleArchived: ValuePromise<[Pack]>
+    private var sampleStickersList: [SamplePack]
+    private var sampleEmojiList: [SamplePack]
+    private var sampleArchivedList: [SamplePack]
+    private let sampleStickers: ValuePromise<[SamplePack]>
+    private let sampleEmoji: ValuePromise<[SamplePack]>
+    private let sampleArchived: ValuePromise<[SamplePack]>
 
     private let archivedInfos = Atomic<[Int64: StickerPackCollectionInfo]>(value: [:])
     private var archivedRevision = 0
     private let archivedRefresh = ValuePromise<Int>(0, ignoreRepeated: false)
 
-    init(account: Account, engine: TelegramEngine, sample: Bool) {
+    init(account: Account, engine: TelegramEngine, sample: Bool, preferencesURL: URL? = nil) {
         self.account = account
         self.engine = engine
         self.sample = sample
+        let url = preferencesURL ?? URL(fileURLWithPath: account.basePath).appendingPathComponent("client-preferences.json")
+        self.preferencesURL = url
+        self.suggestCustomEmoji = ValuePromise<Bool>(Self.loadSuggestCustomEmoji(from: url), ignoreRepeated: true)
         self.sampleStickersList = Self.sampleStickerPacks
         self.sampleEmojiList = Self.sampleEmojiPacks
         self.sampleArchivedList = Self.sampleArchivedPacks
@@ -93,17 +109,19 @@ final class ClientStickers {
             let disposable = (self.suggestCustomEmoji.get() |> map(Value.bool) |> deliverOnMainQueue).start(next: emit)
             return { disposable.dispose() }
         }, write: { [weak self] value in
-            if case let .bool(on) = value { self?.suggestCustomEmoji.set(on) }
+            guard let self, case let .bool(on) = value else { return }
+            Self.saveSuggestCustomEmoji(on, to: self.preferencesURL)
+            self.suggestCustomEmoji.set(on)
         })
     }
 
-    func read(_ fields: LoomReadRequest.Fields) -> Signal<Value, NoError>? {
+    func read(_ fields: LoomReadRequest.Fields) -> Signal<LoomAppDataUpdate, NoError>? {
         switch fields {
         case .stickerPreferences:
             let postbox = account.postbox
             return combineLatest(stickerSettings(postbox: postbox), autoplayMediaSettings(postbox: postbox)) |> map { settings, autoplay in
                 let mode = Self.suggestionModes.first { $0.value == settings.emojiStickerSuggestionMode }?.key ?? "all"
-                return ["suggest": .string(mode), "loop": .bool(autoplay.loopAnimatedStickers), "dynamicOrder": .bool(settings.dynamicPackOrder)]
+                return LoomAppDataUpdate(["suggest": .string(mode), "loop": .bool(autoplay.loopAnimatedStickers), "dynamicOrder": .bool(settings.dynamicPackOrder)])
             }
         case let .stickerPacks(kind):
             return packs(kind)
@@ -155,7 +173,7 @@ final class ClientStickers {
             return engine.loomReorderStickerPacks(namespace: namespace, ids: ids.compactMap(Int64.init)) |> castError(String.self)
         case let .removeArchivedStickerPack(kind, id):
             if sample {
-                sampleArchivedList.removeAll { $0.id == id }
+                sampleArchivedList.removeAll { String($0.info.id.id) == id }
                 sampleArchived.set(sampleArchivedList)
                 return .complete()
             }
@@ -186,52 +204,53 @@ final class ClientStickers {
         }
     }
 
-    private func packs(_ kind: String) -> Signal<Value, NoError>? {
+    private func packs(_ kind: String) -> Signal<LoomAppDataUpdate, NoError>? {
         if sample {
             switch kind {
-            case "stickers": return sampleStickers.get() |> map { .list($0.map(\.value)) }
-            case "emoji": return sampleEmoji.get() |> map { .list($0.map(\.value)) }
-            default: return .single(.list([]))
+            case "stickers": return sampleStickers.get() |> map { Self.sampleUpdate($0, installed: nil) }
+            case "emoji": return sampleEmoji.get() |> map { Self.sampleUpdate($0, installed: nil) }
+            default: return .single(LoomAppDataUpdate(.list([])))
             }
         }
         guard let namespace = Self.collectionNamespace(kind) else { return nil }
         return engine.data.subscribe(TelegramEngine.EngineData.Item.ItemCollections.InstalledPackInfos(namespace: namespace)) |> map { entries in
-            .list(entries.compactMap { entry -> Value? in
+            var files: [TelegramMediaFile] = []
+            let items = entries.compactMap { entry -> Value? in
                 guard let info = entry.info as? StickerPackCollectionInfo else { return nil }
-                return Self.packRecord(info, stored: entry.count, installed: nil, unread: nil)
-            })
+                return LoomStickerPackRecords.pack(info, topItem: entry.firstItem as? StickerPackItem, stored: entry.count, installed: nil, name: ClientMedia.stickerName, files: &files)
+            }
+            return LoomAppDataUpdate(.list(items), native: files)
         }
     }
 
-    private func featured() -> Signal<Value, NoError> {
+    private func featured() -> Signal<LoomAppDataUpdate, NoError> {
         if sample {
             return sampleStickers.get() |> map { installed in
-                let ids = Set(installed.map(\.id))
-                return .list(Self.sampleFeaturedPacks.map { pack in
-                    var item = pack
-                    item.installed = ids.contains(pack.id)
-                    return item.value
-                })
+                let ids = Set(installed.map(\.info.id.id))
+                return Self.sampleUpdate(Self.sampleFeaturedPacks, installed: ids)
             }
         }
         let installed = engine.loomReadInstalledPacks(namespace: Namespaces.ItemCollection.CloudStickerPacks) |> map { Set($0.map(\.id.id)) }
         return combineLatest(engine.loomReadSyncedFeaturedStickerPacks(), installed) |> map { items, installed in
-            .list(items.map { item in
+            var files: [TelegramMediaFile] = []
+            let values = items.map { item -> Value in
                 let info = item.info._parse()
-                return Self.packRecord(info, stored: info.count, installed: installed.contains(info.id.id), unread: item.unread)
-            })
+                var record = LoomStickerPackRecords.pack(info, topItem: item.topItems.first, stored: info.count, installed: installed.contains(info.id.id), name: ClientMedia.stickerName, files: &files)
+                if case var .record(fields) = record {
+                    fields["unread"] = .bool(item.unread)
+                    record = .record(fields)
+                }
+                return record
+            }
+            return LoomAppDataUpdate(.list(values), native: files)
         }
     }
 
-    private func archived(_ kind: String) -> Signal<Value, NoError>? {
+    private func archived(_ kind: String) -> Signal<LoomAppDataUpdate, NoError>? {
         if sample {
             return combineLatest(sampleArchived.get(), sampleStickers.get()) |> map { archived, installed in
-                let ids = Set(installed.map(\.id))
-                return .list(archived.map { pack in
-                    var item = pack
-                    item.installed = ids.contains(pack.id)
-                    return item.value
-                })
+                let ids = Set(installed.map(\.info.id.id))
+                return Self.sampleUpdate(archived, installed: ids)
             }
         }
         guard let namespace = Self.archivedNamespace(kind) else { return nil }
@@ -246,23 +265,37 @@ final class ClientStickers {
                 for pack in packs { next[pack.info.id.id] = pack.info }
                 return next
             }
-            return .list(packs.map { pack in
-                Self.packRecord(pack.info, stored: pack.info.count, installed: installed.contains(pack.info.id.id), unread: nil)
-            })
+            var files: [TelegramMediaFile] = []
+            let items = packs.map { pack in
+                LoomStickerPackRecords.pack(pack.info, topItem: pack.topItems.first, stored: pack.info.count, installed: installed.contains(pack.info.id.id), name: ClientMedia.stickerName, files: &files)
+            }
+            return LoomAppDataUpdate(.list(items), native: files)
         }
+    }
+
+    private static func sampleUpdate(_ packs: [SamplePack], installed: Set<Int64>?) -> LoomAppDataUpdate {
+        var files: [TelegramMediaFile] = []
+        let items = packs.map { pack -> Value in
+            var record = LoomStickerPackRecords.pack(pack.info, topItem: pack.topItem, stored: pack.stored, installed: installed.map { $0.contains(pack.info.id.id) }, name: ClientMedia.stickerName, files: &files)
+            if let unread = pack.unread, case var .record(fields) = record {
+                fields["unread"] = .bool(unread)
+                record = .record(fields)
+            }
+            return record
+        }
+        return LoomAppDataUpdate(.list(items), native: files)
     }
 
     private func removeSamplePack(kind: String, id: String, archive: Bool) {
         if kind == "emoji" {
-            sampleEmojiList.removeAll { $0.id == id }
+            sampleEmojiList.removeAll { String($0.info.id.id) == id }
             sampleEmoji.set(sampleEmojiList)
             return
         }
-        if let index = sampleStickersList.firstIndex(where: { $0.id == id }) {
-            var removed = sampleStickersList.remove(at: index)
+        if let index = sampleStickersList.firstIndex(where: { String($0.info.id.id) == id }) {
+            let removed = sampleStickersList.remove(at: index)
             sampleStickers.set(sampleStickersList)
-            if archive && !sampleArchivedList.contains(where: { $0.id == id }) {
-                removed.installed = false
+            if archive && !sampleArchivedList.contains(where: { $0.info.id.id == removed.info.id.id }) {
                 sampleArchivedList.insert(removed, at: 0)
                 sampleArchived.set(sampleArchivedList)
             }
@@ -271,10 +304,10 @@ final class ClientStickers {
 
     private func reorderSamplePacks(kind: String, ids: [String]) {
         let order = Dictionary(ids.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
-        func sort(_ list: [Pack]) -> [Pack] {
+        func sort(_ list: [SamplePack]) -> [SamplePack] {
             list.enumerated().sorted { lhs, rhs in
-                let left = order[lhs.element.id] ?? ids.count + lhs.offset
-                let right = order[rhs.element.id] ?? ids.count + rhs.offset
+                let left = order[String(lhs.element.info.id.id)] ?? ids.count + lhs.offset
+                let right = order[String(rhs.element.info.id.id)] ?? ids.count + rhs.offset
                 return left < right
             }.map(\.element)
         }
@@ -285,21 +318,6 @@ final class ClientStickers {
             sampleStickersList = sort(sampleStickersList)
             sampleStickers.set(sampleStickersList)
         }
-    }
-
-    static func packRecord(_ info: StickerPackCollectionInfo, stored: Int32, installed: Bool?, unread: Bool?) -> Value {
-        var fields: [String: Value] = [
-            "id": .string(String(info.id.id)),
-            "title": .string(info.title),
-            "shortName": .string(info.shortName),
-            "count": .int(Int(info.count == 0 ? stored : info.count)),
-            "stored": .int(Int(stored)),
-            "thumbnail": "",
-            "official": .bool(info.flags.contains(.isOfficial)),
-        ]
-        if let installed { fields["installed"] = .bool(installed) }
-        if let unread { fields["unread"] = .bool(unread) }
-        return .record(LoomRecord(fields))
     }
 
     private static func collectionNamespace(_ kind: String) -> ItemCollectionId.Namespace? {
@@ -326,5 +344,26 @@ final class ClientStickers {
         case .emoji: return Namespaces.ItemCollection.CloudEmojiPacks
         case .masks: return Namespaces.ItemCollection.CloudMaskPacks
         }
+    }
+
+    static func loadSuggestCustomEmoji(from url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let value = object[suggestCustomEmojiKey] as? Bool else {
+            return true
+        }
+        return value
+    }
+
+    static func saveSuggestCustomEmoji(_ value: Bool, to url: URL) {
+        var object: [String: Any] = [:]
+        if let data = try? Data(contentsOf: url),
+           let existing = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            object = existing
+        }
+        object[suggestCustomEmojiKey] = value
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
     }
 }

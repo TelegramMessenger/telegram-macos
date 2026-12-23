@@ -326,24 +326,10 @@ struct LoomAppDataRecords {
             })])
     }
     static func stickerPackThumbnail(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, preview: Bool = false) -> TelegramMediaFile? {
-        guard let thumbnail = info.thumbnail else { return topItem?.file._parse() }
-        return TelegramMediaFile(fileId: MediaId(namespace: 0, id: info.id.id), partialReference: nil, resource: thumbnail.resource,
-            previewRepresentations: [thumbnail], videoThumbnails: [], immediateThumbnailData: preview ? info.immediateThumbnailData : nil,
-            mimeType: thumbnail.typeHint == .video ? "video/webm" : "application/x-tgsticker", size: nil,
-            attributes: [.FileName(fileName: preview && thumbnail.typeHint == .video ? "webm-preview" : "sticker.tgs"), .Sticker(displayText: "", packReference: .id(id: info.id.id, accessHash: info.accessHash), maskData: nil)],
-            alternativeRepresentations: [])
+        LoomStickerPackRecords.thumbnail(info, topItem: topItem, preview: preview)
     }
     static func stickerPack(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, stored: Int32, installed: Bool?, name: (TelegramMediaFile) -> String, files: inout [TelegramMediaFile]) -> Value {
-        var thumbnail = ""
-        if let file = stickerPackThumbnail(info, topItem: topItem) {
-            files.append(file)
-            thumbnail = name(file)
-        }
-        var fields: [String: Value] = ["id": .string(String(info.id.id)), "title": .string(info.title), "shortName": .string(info.shortName),
-            "count": .int(Int(info.count == 0 ? stored : info.count)), "stored": .int(Int(stored)), "thumbnail": .string(thumbnail),
-            "official": .bool(info.flags.contains(.isOfficial))]
-        if let installed { fields["installed"] = .bool(installed) }
-        return .record(fields)
+        LoomStickerPackRecords.pack(info, topItem: topItem, stored: stored, installed: installed, name: name, files: &files)
     }
     static func json(_ value: Any?, depth: Int) -> Value {
         guard depth < 8, let value else { return .null }

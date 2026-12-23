@@ -71,7 +71,8 @@ final class ClientMain {
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), skins: app.skins), labels: labels, avatars: avatars)
-        pages.emoji = { [media] in media.custom($0, $1, $2, on: $3) }
+        pages.account.registerSticker = { [media] in media.sticker($0) }
+        pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
         pages.reveal = { [weak self] in self?.reveal($0) }
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }

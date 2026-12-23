@@ -72,6 +72,7 @@ APP = {
     "Account/LoomAppDataSessions.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataSessions.swift",
     "Account/LoomPasswordFlow.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomPasswordFlow.swift",
     "Account/TelegramEngine+LoomStickers.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/TelegramEngine+LoomStickers.swift",
+    "Account/LoomAppDataStickerRecords.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataStickerRecords.swift",
     "Account/UnauthorizedConfiguration.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/UnauthorizedConfiguration.swift",
     "Account/StickerSettings.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/StickerSettings.swift",
     "Account/AutoplayPreferences.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/AutoplayPreferences.swift",

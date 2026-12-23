@@ -5,11 +5,18 @@ import SwiftSignalKit
 import XCTest
 
 final class ClientStickersTests: XCTestCase {
-    func testStickersInstalledPreferencesPersistInPostboxAndRemovePack() throws {
+    func testStickersInstalledPreferencesPersistInPostboxAndHaveThumbnails() throws {
         let sample = try SampleApp(self)
         try sample.open("stickers", "Stickers and Emoji")
         XCTAssertEqual(sample.app.screens["settings"]?.value("selected").asString, "stickers")
         try sample.settle("sticker rows") { sample.shows("loopAnimatedStickers") && sample.shows("dynamicPackOrder") && sample.shows("pack-701") && sample.shows("pack-702") }
+
+        let packs = sample.page?.value("packs").asList ?? []
+        XCTAssertEqual(packs.count, 2)
+        for pack in packs {
+            let thumbnail = pack.fields?["thumbnail"]?.asString ?? ""
+            XCTAssertTrue(thumbnail.hasPrefix("media:sticker-"))
+        }
 
         try sample.tap("loopAnimatedStickers")
         try sample.settle("loop toggled") { sample.page?.value("data").fields?["loop"] == .bool(false) }
@@ -28,13 +35,14 @@ final class ClientStickersTests: XCTestCase {
         XCTAssertEqual(storedAutoplay?.loopAnimatedStickers, false)
     }
 
-    func testArchivedTrendingAndCustomEmojiSubscreens() throws {
+    func testArchivedTrendingAndCustomEmojiSubscreensPersistSuggestCustomEmoji() throws {
         let sample = try SampleApp(self)
         try sample.open("stickers", "Stickers and Emoji")
         try sample.settle("subscreen rows") { sample.shows("trending") && sample.shows("archived") && sample.shows("customEmoji") }
 
         try sample.open("trending", "Trending Stickers")
         try sample.settle("featured packs") { sample.shows("pack-901") && sample.shows("pack-701") }
+        XCTAssertTrue((sample.page?.value("packs").asList?.first?.fields?["thumbnail"]?.asString ?? "").hasPrefix("media:sticker-"))
         try sample.back("Stickers and Emoji")
 
         try sample.open("archived", "Archived Stickers")
@@ -49,5 +57,8 @@ final class ClientStickersTests: XCTestCase {
         try sample.settle("custom emoji packs") { sample.shows("pack-801") && sample.shows("pack-802") }
         try sample.tap("suggest")
         try sample.settle("suggest toggled") { sample.page?.value("suggest") == .bool(false) }
+
+        let preferencesURL = URL(fileURLWithPath: sample.account.basePath).appendingPathComponent("client-preferences.json")
+        XCTAssertFalse(ClientStickers.loadSuggestCustomEmoji(from: preferencesURL))
     }
 }

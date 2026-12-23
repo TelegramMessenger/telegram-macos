@@ -10,6 +10,7 @@ final class ClientAccount: LoomAppDataBackend {
     let hub = LoomAppDataHub()
     let engine: TelegramEngine
     weak var pages: ClientPages? { didSet { folders.pages = pages } }
+    var registerSticker: ((TelegramMediaFile) -> String)?
     let account: Account
     private let accounts: Signal<[ClientSession.AccountInfo], NoError>
     private let labels: ClientLabels
@@ -60,7 +61,13 @@ final class ClientAccount: LoomAppDataBackend {
 
     func setting(_ key: String) -> LoomAppSetting? { stickers.setting(key) ?? settings.setting(key) }
 
-    func present(_ native: Any, for call: LoomCall) { for peer in native as? [Peer] ?? [] { _ = avatars.name(peer) } }
+    func present(_ native: Any, for call: LoomCall) {
+        if let peers = native as? [Peer] {
+            for peer in peers { _ = avatars.name(peer) }
+        } else if let files = native as? [TelegramMediaFile] {
+            for file in files { _ = registerSticker?(file) }
+        }
+    }
 
     private func refreshTwoStep() {
         twoStep.set(passwords.twoStepVerificationConfiguration() |> map { configuration in
@@ -70,6 +77,10 @@ final class ClientAccount: LoomAppDataBackend {
     }
 
     func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+        if let updates = stickers.read(request.fields) {
+            let disposable = (updates |> deliverOnMainQueue).start(next: emit)
+            return { disposable.dispose() }
+        }
         guard let values = read(request.fields) else { return {} }
         let disposable = (values |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate($0)) })
         return { disposable.dispose() }
@@ -109,7 +120,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .notificationPreferences: return notifications()
         case let .config(key): return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?[key] as? Bool).map { .bool($0) } ?? .null }
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
-        default: return stickers.read(fields) ?? settings.read(fields) ?? contacts.read(fields) ?? categories.read(fields)
+        default: return settings.read(fields) ?? contacts.read(fields) ?? categories.read(fields)
         }
     }
 

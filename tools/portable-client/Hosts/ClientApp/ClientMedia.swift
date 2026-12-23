@@ -190,6 +190,17 @@ final class ClientMedia {
 
     private static func plain(_ emoji: String) -> String { String(String.UnicodeScalarView(emoji.unicodeScalars.filter { $0 != "\u{fe0f}" })) }
 
+    static func stickerName(_ file: TelegramMediaFile) -> String {
+        Self.prefix + "sticker-\(file.fileId.namespace)-\(file.fileId.id)"
+    }
+
+    @discardableResult
+    func sticker(_ file: TelegramMediaFile) -> String {
+        let key = "sticker-\(file.fileId.namespace)-\(file.fileId.id)"
+        if items[key] == nil { items[key] = item(file, side: 70) { standalone($0, $1) } }
+        return Self.prefix + key
+    }
+
     func picture(_ file: URL) -> ClientImage? { pictures.image(file, edge: 300 * Screen.scale) }
 
     private func standalone(_ resource: TelegramMediaResource, _ type: MediaResourceUserContentType) -> ClientResource {
