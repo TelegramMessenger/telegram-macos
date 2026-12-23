@@ -1,8 +1,7 @@
-import PlatformServices
-import Cocoa
+import Foundation
+import HTMLBubblePolicy
 import HostedRows
-import LoomAppKit
-import LoomUI
+import PlatformServices
 import SwiftSignalKit
 import WidgetSandbox
 
@@ -16,7 +15,7 @@ let pauseWhileScrollingKey = "HTMLBubbles.pauseWidgetsWhileScrolling"
 
 public enum HTMLTwidgetViewportSource {
     case changes(Signal<Void, NoError>)
-    case control(LoomNativeControl)
+    case control(PlatformBoundsSource)
 }
 
 public protocol HTMLTwidgetHistory: AnyObject {
@@ -31,28 +30,16 @@ public protocol HTMLTwidgetHistory: AnyObject {
 }
 
 public enum HTMLTwidgetHistories {
-    public static var resolve: ((NSView) -> HTMLTwidgetHistory?)?
-    private static let anchored = NSMapTable<AnyObject, AnyObject>.weakToWeakObjects()
+    public static var resolve: ((PlatformHost) -> HTMLTwidgetHistory?)?
+    private static let index = HTMLFeedHistoryIndex()
 
     public static func anchor(_ history: HTMLTwidgetHistory, at anchor: AnyObject) {
-        anchored.setObject(history, forKey: anchor)
+        index.anchor(history, at: anchor)
     }
 
-    static func history(of view: NSView) -> HTMLTwidgetHistory? {
-        if let history = anchored.object(forKey: view) as? HTMLTwidgetHistory {
-            return history
-        }
-        var current = view.superview
-        while let ancestor = current {
-            if let history = ancestor as? HTMLTwidgetHistory ?? anchored.object(forKey: ancestor) as? HTMLTwidgetHistory {
-                return history
-            }
-            if ancestor is NSScrollView {
-                break
-            }
-            current = ancestor.superview
-        }
-        return resolve?(view)
+    static func history(of view: PlatformHost) -> HTMLTwidgetHistory? {
+        index.history(of: view, parent: { $0.parentHost }, owner: { $0 as? HTMLTwidgetHistory },
+                      isScrollBoundary: { $0 is PlatformScrollBoundary }, fallback: { resolve?($0) })
     }
 }
 
@@ -101,10 +88,8 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
         case let .changes(changes):
             observer = changes.start(next: { [feed] _ in feed.setNeedsUpdate() })
         case let .control(control):
-            let clip = control.view
-            clip.postsBoundsChangedNotifications = true
-            let token = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { [feed] _ in feed.setNeedsUpdate() }
-            observer = ActionDisposable { NotificationCenter.default.removeObserver(token) }
+            let observation = control.observeOwnBounds { [feed] in feed.setNeedsUpdate() }
+            observer = ActionDisposable { observation.cancel() }
         }
     }
 
@@ -119,20 +104,11 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
     }
 
     func feedSlots(in rect: CGRect) -> [WidgetFeedSlot] {
-        guard let table = table, table.twidgetCount > 0 else {
-            return []
-        }
-        let viewport = table.twidgetViewport
-        let inset = max(0, viewport.minY - rect.minY, rect.maxY - viewport.maxY)
-        let range = table.twidgetVisibleRows(inset)
-        guard range.location != NSNotFound, range.length > 0 else {
-            return []
-        }
+        guard let table else { return [] }
+        let rows = HTMLTwidgetFeedWindow.rows(in: rect, viewport: table.twidgetViewport, count: table.twidgetCount,
+                                              visibleRows: table.twidgetVisibleRows)
         var slots: [WidgetFeedSlot] = []
-        let end = min(table.twidgetCount, range.location + range.length)
-        let start = max(0, range.location)
-        guard start < end else { return [] }
-        for index in start..<end {
+        for index in rows {
             let item = table.twidgetItem(at: index)
             guard let row = item as? HTMLTwidgetRow else { continue }
             let state = row.htmlTwidgetState
@@ -155,49 +131,10 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
     }
 }
 
-final class HTMLTwidgetSnapshot {
-    private let tiles: [(frame: CGRect, contents: Any, scale: CGFloat)]
+typealias HTMLTwidgetSnapshot = PlatformBitmapSnapshot
 
-    private init(tiles: [(frame: CGRect, contents: Any, scale: CGFloat)]) {
-        self.tiles = tiles
-    }
-
-    static func capture(_ view: NSView) -> (snapshot: AnyObject, bytes: Int)? {
-        guard let window = view.window, let layer = view.layer else {
-            return nil
-        }
-        CATransaction.lock()
-        let layers = (layer.sublayers ?? []).flatMap { $0.delegate == nil ? ($0.sublayers ?? []) : [$0] }.filter { $0.delegate != nil && !($0.delegate is NSView) }
-        CATransaction.unlock()
-        guard !layers.isEmpty, layers.allSatisfy({ $0.contents != nil }) else {
-            return nil
-        }
-        let scale = window.backingScaleFactor
-        let bytes = layers.reduce(0) { $0 + Int($1.bounds.width * scale) * Int($1.bounds.height * scale) * 4 }
-        return (HTMLTwidgetSnapshot(tiles: layers.map { ($0.frame, $0.contents!, $0.contentsScale) }), bytes)
-    }
-
-    static func capture(_ image: NSImage) -> (snapshot: AnyObject, bytes: Int)? {
-        guard image.size.width > 0, image.size.height > 0,
-              let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return nil
-        }
-        let tile = (CGRect(origin: .zero, size: image.size), bitmap as Any, CGFloat(bitmap.width) / image.size.width)
-        return (HTMLTwidgetSnapshot(tiles: [tile]), bitmap.bytesPerRow * bitmap.height)
-    }
-
-    func install(in host: CALayer) {
-        withoutLayerActions {
-            host.sublayers?.forEach { $0.removeFromSuperlayer() }
-            for tile in tiles {
-                let layer = CALayer()
-                layer.anchorPoint = .zero
-                layer.contentsGravity = .topLeft
-                layer.frame = tile.frame
-                layer.contentsScale = tile.scale
-                layer.contents = tile.contents
-                host.addSublayer(layer)
-            }
-        }
+extension HTMLTwidgetSnapshot {
+    static func capture(_ source: PlatformBitmapSnapshotSource) -> (snapshot: AnyObject, bytes: Int)? {
+        source.frozenBitmap.map { ($0, $0.byteCount) }
     }
 }

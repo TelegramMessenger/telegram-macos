@@ -63,3 +63,27 @@ public extension PlatformImage {
                        decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
+
+extension NSImage: @retroactive PlatformBitmapSnapshotSource {
+    public var frozenBitmap: PlatformBitmapSnapshot? {
+        guard size.width > 0, size.height > 0,
+              let bitmap = cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return PlatformBitmapSnapshot(image: PlatformImage(bitmap, scale: CGFloat(bitmap.width) / size.width),
+                                      size: size, bytesPerRow: bitmap.bytesPerRow)
+    }
+}
+
+public extension PlatformBitmapSnapshot {
+    func install(in host: CALayer) {
+        Platform.current.compositor.batch(animated: false) {
+            host.sublayers?.forEach { $0.removeFromSuperlayer() }
+            let tile = CALayer()
+            tile.anchorPoint = .zero
+            tile.contentsGravity = .topLeft
+            tile.frame = CGRect(origin: .zero, size: size)
+            tile.contentsScale = image.scale
+            tile.contents = image.cgImage
+            host.addSublayer(tile)
+        }
+    }
+}
