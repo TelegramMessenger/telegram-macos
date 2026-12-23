@@ -245,6 +245,11 @@ final class ClientAppTests: XCTestCase {
         XCTAssertEqual(window.value("draft").asString, "half")
     }
 
+    func testOnlyMarkedAnimationsTakeTheTextColor() {
+        XCTAssertTrue(["lottie:menu_reply:menu", "lottie:menu_reply:menu:hot", "lottie:ton_logo:tint:loop"].allSatisfy(Painter.takesColor))
+        XCTAssertFalse(["lottie:menu", "lottie:duck_empty", "lottie:menu_add:still", "gif:sample:menu"].contains(where: Painter.takesColor))
+    }
+
     func testWarningSurvivesWithoutErrorOutput() {
         var recorded: [String] = []
         Log.record = { recorded.append($0) }

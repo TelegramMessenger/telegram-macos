@@ -121,7 +121,25 @@
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          guard name.contains("avatar") || name.contains("photo") || name.contains("peer") else {
              if name.hasPrefix("icon.") { return }
-@@ -486,12 +497,38 @@
+@@ -372,6 +383,8 @@
+ 
+     static func source(_ e: Element) -> String { e.style.image.isEmpty ? e.style.text : e.style.image }
+ 
++    static func takesColor(_ name: String) -> Bool { name.hasPrefix("lottie:") && name.split(separator: ":").dropFirst(2).contains { $0 == "menu" || $0 == "tint" } }
++
+     private func media(_ e: Element, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
+         let name = Self.source(e)
+         if embed?(name, c, rect, radii) == true || art?(name, c, rect) == true { return }
+@@ -386,7 +399,7 @@
+             return
+         }
+         let size = CGSize(width: Double(loom_image_width(id)), height: Double(loom_image_height(id)))
+-        if !c.image(id, rect, picture: Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode), radii, time: time, tint: palette.ink(e.style.tint)) {
++        if !c.image(id, rect, picture: Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode), radii, time: time, tint: palette.ink(e.style.tint ?? (Self.takesColor(name) ? e.style.foreground : nil))) {
+             placeholder(name, c, rect, radii)
+         }
+         if loom_image_duration(id) > 0 { again(1.0 / 60) }
+@@ -486,12 +499,38 @@
      }
  
      private func ring(_ e: Element, _ c: Canvas, _ rect: CGRect) {
@@ -166,7 +184,7 @@
      }
  
      private func waveform(_ e: Element, _ c: Canvas, _ rect: CGRect) {
-@@ -499,7 +536,7 @@
+@@ -499,7 +538,7 @@
          guard !peaks.isEmpty else { return }
          let count = max(1, min(peaks.count, Int(rect.width / 4)))
          let played = Double(Self.fraction(e)) * Double(count)
