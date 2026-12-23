@@ -19,10 +19,6 @@ func isChipM2OrHigher() -> Bool {
     return generation >= 2
 }
 
-private let preferredRenderScale: CGFloat = 3.0
-private let maxRenderWidth: CGFloat = 8192.0
-private let maxRenderHeight: CGFloat = 16384.0
-
 func sceneEffectsResourceBundle() -> Bundle? {
     for candidate in [Bundle.main.resourceURL, Bundle(for: DustLayer.self).resourceURL, Bundle.main.bundleURL] {
         if let url = candidate?.appendingPathComponent("SceneEffects_SceneEffects.bundle"), let bundle = Bundle(url: url) {
@@ -76,26 +72,17 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
 
     public var internalData: MetalEngineSubjectInternalData?
     
-    private final class Item {
-        let frame: CGRect
-        let allocation: DustAllocation
+    private final class Resources {
         let texture: MTLTexture
-        
-        var phase: Float = 0.35
-        var particleBufferIsInitialized: Bool = false
+        var particleBufferIsInitialized = false
         var particleBuffer: SharedBuffer?
-        
-        init?(frame: CGRect, image: LoomTextureSource, allocation: DustAllocation) {
-            self.allocation = allocation
-            self.frame = frame
-            
-            guard let texture = image.upload(to: MetalEngine.shared.device, privateStorage: false) else {
-                return nil
-            }
+
+        init?(image: LoomTextureSource) {
+            guard let texture = image.upload(to: MetalEngine.shared.device, privateStorage: false) else { return nil }
             self.texture = texture
         }
     }
-    
+
     private final class RenderState: RenderToLayerState {
         let pipelineState: MTLRenderPipelineState
 
@@ -121,9 +108,7 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     }
 
     private var updateLink: LoomFrameLink?
-    private var items: [Item] = []
-    private var lastTimeStep: Double = 0.02
-    
+    private var batch = DustBatch<Resources>()
     public var animationSpeed: Float = 1.0
     
     public var becameEmpty: (() -> Void)?
@@ -150,31 +135,15 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         fatalError("init(coder:) has not been implemented")
     }
     
-    private var clock = DustClock()
-    
     private func updateItems(deltaTime: Double) {
-        let deltaTimeValue = clock.step(now: ProcessInfo.processInfo.systemUptime, fallback: deltaTime)
-        let reduced = Platform.current.accessibility.reduceMotion
-        self.lastTimeStep = deltaTimeValue
-        
-        var didRemoveItems = false
-        for i in (0 ..< self.items.count).reversed() {
-            self.items[i].phase += Float(deltaTimeValue) * self.animationSpeed
-            
-            if reduced || self.items[i].phase >= 3.0 {
-                self.items.remove(at: i)
-                didRemoveItems = true
-            }
-        }
-        self.updateNeedsAnimation()
-        
-        if didRemoveItems && self.items.isEmpty {
-            self.becameEmpty?()
-        }
+        let emptied = batch.advance(now: ProcessInfo.processInfo.systemUptime, fallback: deltaTime,
+                                    speed: animationSpeed, reduced: Platform.current.accessibility.reduceMotion)
+        updateNeedsAnimation()
+        if emptied { becameEmpty?() }
     }
-    
+
     private func updateNeedsAnimation() {
-        if !self.items.isEmpty && self.isInHierarchy {
+        if !self.batch.items.isEmpty && self.isInHierarchy {
             if self.updateLink == nil {
                 self.updateLink = LoomScreenFrames.shared.link(maxFps: 0, { [weak self] deltaTime in
                     guard let self else {
@@ -187,109 +156,63 @@ public final class DustLayer: MetalEngineSubjectLayer, MetalEngineSubject {
             }
         } else {
             self.updateLink = nil
-            clock = DustClock()
+            batch.pause()
         }
     }
     
     @discardableResult
     public func addItem(frame: CGRect, image: LoomTextureSource) -> Bool {
-        guard Self.isAvailable, !Platform.current.accessibility.reduceMotion, items.count < 128 else { return false }
-        let available = items.reduce(DustAllocation.capacity) { $0 - $1.allocation.slots }
-        guard let allocation = DustAllocation(size: frame.size, available: available),
-              let item = Item(frame: frame, image: image, allocation: allocation) else { return false }
-        self.items.append(item)
+        guard Self.isAvailable, batch.add(frame: frame, reduced: Platform.current.accessibility.reduceMotion,
+                                          resource: { Resources(image: image) }) else { return false }
         self.updateNeedsAnimation()
         self.setNeedsUpdate()
         return true
     }
     
     public func update(context: MetalEngineSubjectContext) {
-        if self.bounds.isEmpty || self.items.isEmpty {
-            return
+        guard !batch.items.isEmpty, let surface = DustSurface(bounds.size) else { return }
+        for item in batch.items where item.resource.particleBuffer == nil {
+            item.resource.particleBuffer = MetalEngine.shared.sharedBuffer(spec: BufferSpec(length: item.allocation.bytes))
         }
-        
-        let containerSize = self.bounds.size
-        
-        for item in self.items where item.particleBuffer == nil {
-            item.particleBuffer = MetalEngine.shared.sharedBuffer(spec: BufferSpec(length: item.allocation.bytes))
-        }
-        
-        let lastTimeStep = self.lastTimeStep
-        self.lastTimeStep = 0.0
-        
+        let lastTimeStep = batch.takeStep()
+
         let _ = context.compute(state: DustComputeState.self, commands: { [weak self] commandBuffer, state in
-            guard let self else {
-                return
-            }
-            guard let computeEncoder = commandBuffer.makeComputeCommandEncoder() else {
-                return
-            }
-            
-            for item in self.items {
-                guard let particleBuffer = item.particleBuffer else {
-                    continue
-                }
-                
+            guard let self, let computeEncoder = commandBuffer.makeComputeCommandEncoder() else { return }
+            for item in self.batch.items {
+                guard let particleBuffer = item.resource.particleBuffer else { continue }
                 let threadgroupSize = MTLSize(width: DustAllocation.groupWidth, height: 1, depth: 1)
                 let threadgroupCount = MTLSize(width: item.allocation.groups, height: 1, depth: 1)
                 computeEncoder.setBuffer(particleBuffer.buffer, offset: 0, index: 0)
-                
-                if !item.particleBufferIsInitialized {
-                    item.particleBufferIsInitialized = true
+                if !item.resource.particleBufferIsInitialized {
+                    item.resource.particleBufferIsInitialized = true
                     computeEncoder.setComputePipelineState(state.computePipelineStateInitializeParticle)
                     computeEncoder.dispatchThreadgroups(threadgroupCount, threadsPerThreadgroup: threadgroupSize)
                 }
-                
                 if lastTimeStep != 0.0 {
                     computeEncoder.setComputePipelineState(state.computePipelineStateUpdateParticle)
                     var particleCount = item.allocation.resolution
                     computeEncoder.setBytes(&particleCount, length: 4 * 2, index: 1)
                     var phase = item.phase
                     computeEncoder.setBytes(&phase, length: 4, index: 2)
-                    var timeStep: Float = Float(lastTimeStep)
-                    timeStep *= 2.0
+                    var timeStep = lastTimeStep
                     computeEncoder.setBytes(&timeStep, length: 4, index: 3)
                     computeEncoder.dispatchThreadgroups(threadgroupCount, threadsPerThreadgroup: threadgroupSize)
                 }
             }
-            
             computeEncoder.endEncoding()
         })
-        
-        let renderScale = min(preferredRenderScale, maxRenderWidth / self.bounds.width, maxRenderHeight / self.bounds.height)
-        context.renderToLayer(spec: RenderLayerSpec(size: RenderSize(width: Int(self.bounds.width * renderScale), height: Int(self.bounds.height * renderScale))), state: RenderState.self, layer: self, commands: { [weak self] encoder, placement in
-            guard let self else {
-                return
-            }
-            
-            for item in self.items {
-                guard let particleBuffer = item.particleBuffer else {
-                    continue
-                }
-                
-                var itemFrame = item.frame
-                itemFrame.origin.y = containerSize.height - itemFrame.maxY
-                
-                var effectiveRect = placement.effectiveRect
-                effectiveRect.origin.x += itemFrame.minX / containerSize.width * effectiveRect.width
-                effectiveRect.origin.y += itemFrame.minY / containerSize.height * effectiveRect.height
-                effectiveRect.size.width = itemFrame.width / containerSize.width * effectiveRect.width
-                effectiveRect.size.height = itemFrame.height / containerSize.height * effectiveRect.height
-                
-                var rect = SIMD4<Float>(Float(effectiveRect.minX), Float(effectiveRect.minY), Float(effectiveRect.width), Float(effectiveRect.height))
+        context.renderToLayer(spec: RenderLayerSpec(size: RenderSize(width: surface.width, height: surface.height)), state: RenderState.self, layer: self, commands: { [weak self] encoder, placement in
+            guard let self else { return }
+            for item in self.batch.items {
+                guard let particleBuffer = item.resource.particleBuffer else { continue }
+                guard var rect = surface.rect(for: item.frame, in: placement.effectiveRect) else { continue }
                 encoder.setVertexBytes(&rect, length: 4 * 4, index: 0)
-                
-                var size = SIMD2<Float>(Float(itemFrame.width), Float(itemFrame.height))
+                var size = SIMD2<Float>(Float(item.frame.width), Float(item.frame.height))
                 encoder.setVertexBytes(&size, length: 4 * 2, index: 1)
-                
                 var particleResolution = item.allocation.resolution
                 encoder.setVertexBytes(&particleResolution, length: 4 * 2, index: 2)
-                
                 encoder.setVertexBuffer(particleBuffer.buffer, offset: 0, index: 3)
-                
-                encoder.setFragmentTexture(item.texture, index: 0)
-                
-                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+                encoder.setFragmentTexture(item.resource.texture, index: 0)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: item.allocation.count)
             }
         })
