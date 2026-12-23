@@ -197,7 +197,7 @@ final class ClientMain {
     func follow(_ target: ClientRoute.Target, message: Int32?, action: ClientRoute.Action? = nil) {
         let found: Signal<EnginePeer?, NoError>, missing: String
         switch target {
-        case let .peer(id): (found, missing) = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)), "Alert.PrivateChannel.AccessError")
+        case let .peer(id): (found, missing) = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)), id.namespace == Namespaces.Peer.CloudUser ? "Alert.UserDoesntExists" : "Alert.PrivateChannel.AccessError")
         case let .phone(number): (found, missing) = (engine.peers.resolvePeerByPhone(phone: number), "Alert.UserDoesntExists")
         case let .name(name):
             missing = "Alert.UserDoesntExists"
@@ -208,6 +208,11 @@ final class ClientMain {
         }
         resolving.set((found |> deliverOnMainQueue).start(next: { [weak self] peer in
             guard let peer else { return self?.notice(missing) ?? () }
+            if action == .profile {
+                self?.pages.clear()
+                self?.pages.profile(peer.id)
+                return
+            }
             guard let message else { return self?.open(peer.id, action: action) ?? () }
             self?.reveal(MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: message), action: action)
         }))
@@ -313,7 +318,7 @@ final class ClientMain {
         switch action {
         case let .write(text): added.append(text)
         case let .start(value): parameter = value
-        case nil: break
+        case .profile, nil: break
         }
         if isShown, arriving.isEmpty {
             added.forEach { drafts[place, default: Draft()].write($0) }

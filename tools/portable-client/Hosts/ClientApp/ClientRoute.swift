@@ -13,6 +13,7 @@ enum ClientRoute: Equatable {
     enum Action: Equatable {
         case start(String)
         case write(String)
+        case profile
 
         init?(_ action: ParsedChatLinkAction?) {
             switch action {
@@ -61,7 +62,7 @@ enum ClientRoute: Equatable {
 
     private static func telegram(_ link: String, web: URL?) -> ClientRoute {
         switch parseInAppLink(link as NSString, options: InAppLinkParsingOptions(hasContext: true, hasOpenInfo: true, hasApplyProxy: true)) {
-        case let .followResolvedName(_, name, message, _, action): return place(name, message, Action(action))
+        case let .followResolvedName(_, name, message, profile, action): return place(name, message, profile ? .profile : Action(action))
         case let .shareUrl(_, url, text): return url.hasPrefix("@") ? .rejected : draft([url, text ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")).map(ClientRoute.share) ?? .rejected
         case let .comments(_, name, thread, _): return place(name, thread)
         case let .topic(_, name, topic, message): return place(name, message ?? topic)
@@ -80,6 +81,10 @@ enum ClientRoute: Equatable {
         if name.hasPrefix(privateTelegramPeerPrefix) {
             guard let id = Int64(name.dropFirst(privateTelegramPeerPrefix.count)), id > 0, id < 1 << 52 else { return .rejected }
             return .chat(.peer(PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id))), message: message, action: action)
+        }
+        if name.hasPrefix("@id") {
+            guard let id = Int64(name.dropFirst(3)), id > 0, id < 1 << 52 else { return .rejected }
+            return .chat(.peer(PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id))), message: message, action: action)
         }
         let name = name.hasPrefix("+") ? String(name.dropFirst()) : name
         guard (3 ... 32).contains(name.count), name.allSatisfy(isPlain), !commands.contains(name.lowercased()) else { return .rejected }
