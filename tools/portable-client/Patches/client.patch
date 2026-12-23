@@ -1,14 +1,6 @@
 --- a/Sources/CLoomHost/include/loom_host.h
 +++ b/Sources/CLoomHost/include/loom_host.h
-@@ -2,6 +2,7 @@
- #define LOOM_HOST_H
- 
- #include <stdbool.h>
-+#include <stddef.h>
- #include <stdint.h>
- 
- #ifdef __ANDROID__
-@@ -59,6 +60,13 @@
+@@ -108,6 +108,13 @@
  uint32_t loom_image_width(uint32_t id);
  uint32_t loom_image_height(uint32_t id);
  double loom_image_duration(uint32_t id);
@@ -19,25 +11,25 @@
 +    return loom_image_push(id, width, height, (LoomImageBytes){rgba, length});
 +}
 +void loom_image_close(uint32_t id);
+ uint32_t loom_image_frame_count(uint32_t id);
  bool loom_image_paint(uint32_t id, double time, float x, float y, float w, float h, float ix, float iy, float iw, float ih, float tl, float tr, float br, float bl, uint32_t tint, float opacity);
- 
- bool loom_host_run(const char *_Nonnull title, float width, float height,
-@@ -87,6 +95,7 @@
+ bool loom_image_blur(uint32_t id, double time, float x, float y, float w, float h, float ix, float iy, float iw, float ih, float vx, float vy, float vw, float vh, float tl, float tr, float br, float bl, float sigma, uint32_t tint, float opacity);
+@@ -159,6 +166,7 @@
  void loom_access_node(uint64_t id, uint32_t part, LoomAccessNode node, const char *_Nonnull label, const char *_Nonnull value, const char *_Nonnull help);
  void loom_access_action(const char *_Nonnull name);
  void loom_host_redraw(void);
 +void loom_host_activate(void);
  bool loom_host_active(void);
  void loom_host_wake(double seconds);
- void loom_host_attend(void (*_Nonnull work)(void));
-@@ -141,6 +150,7 @@
+ void loom_host_shield(bool wanted);
+@@ -329,6 +337,7 @@
  } LoomMonitor;
  bool loom_monitors_observe(void (*_Nonnull changed)(void));
  void loom_monitors_list(void (*_Nonnull monitor)(const char *_Nonnull name, LoomMonitor monitor));
 +void loom_settings_follow(void (*_Nonnull changed)(uint32_t scheme));
- #endif
- void loom_host_on_drop(void (*_Nonnull path)(const char *_Nonnull path), void (*_Nonnull change)(uint32_t kind, float x, float y));
- void loom_host_on_pinch(void (*_Nonnull change)(uint32_t kind, float x, float y, float magnification));
+ void loom_input_observe(void (*_Nonnull received)(void));
+ int64_t loom_idle_mutter(void);
+ int64_t loom_idle_screen_saver(void);
 --- a/Sources/ClientApp/Account/LoomAppDataAuth.swift
 +++ b/Sources/ClientApp/Account/LoomAppDataAuth.swift
 @@ -449,9 +449,6 @@
@@ -52,7 +44,7 @@
          let getCountries = hooks.languageCode |> mapToSignal { langCode in
 --- a/Sources/ClientApp/Desktop/Images.swift
 +++ b/Sources/ClientApp/Desktop/Images.swift
-@@ -43,6 +43,15 @@
+@@ -44,6 +44,15 @@
      let bitmapScale = 2.0
      var probe: (UInt32) -> (state: UInt32, size: CGSize) = { (loom_image_state($0), CGSize(width: Double(loom_image_width($0)), height: Double(loom_image_height($0)))) }
  
@@ -65,37 +57,75 @@
 +        return made
 +    }
 +
-     init(icons folder: URL?, media: URL?) throws {
-         self.folder = folder
-         let index = folder?.appendingPathComponent("icons.json")
+     init(icons: URL?, media: URL?) throws {
+         let isSet = icons?.pathExtension.lowercased() == "lvt"
+         iconSet = isSet ? try icons.map(LoomIconCatalog.init(file:)) : nil
 --- a/Sources/ClientApp/Desktop/Painter.swift
 +++ b/Sources/ClientApp/Desktop/Painter.swift
-@@ -1,6 +1,7 @@
- import CLoomHost
- import Foundation
- import LoomCore
-+import LoomGeometry
- 
- final class Painter {
-     let type: Typesetter
-@@ -142,7 +143,7 @@
-         case .circle, .rect: return palette.ink(s.background ?? s.foreground)
-         case .textField: return palette.ink(s.background, "surface")
-         case .searchField: return palette.ink(s.background, "searchField")
--        case .divider, .slider, .progress, .toggle, .segments, .stepSlider: return nil
-+        case .divider, .slider, .progress, .toggle, .segments, .stepSlider, .radialProgress: return nil
-         default: return palette.ink(s.background)
+@@ -75,6 +75,7 @@
+     var lenses: [ObjectIdentifier: LensGlass] = [:]
+     var grouped: Set<ObjectIdentifier> = []
+     var flatPanels = 0
++    weak var tabBarLens: TabBarLens?
+     private(set) var showsGuarded = false
+     private var isGuarded = false
+     let clock: Clock
+@@ -268,6 +269,11 @@
+             if press.isMoving { again(1.0 / 60) }
          }
+         if let matrix = tilt?.matrix { c.t = matrix.then(c.t) }
++        if e.style.id == "liquid-tabbar", let state = tabBarLens?.state(at: GlassClock.now()), abs(state.capsuleScale - 1) > 1e-4 {
++            let x = Double(frame.width) / 2, y = Double(frame.height) / 2
++            c.t = Affine.translation(-x, -y).then(.scale(state.capsuleScale, state.capsuleScale)).then(.translation(x, y)).then(c.t)
++            c.pressFactor *= state.capsuleScale
++        }
+         let resting = c.t
+         if !swells.isEmpty, let press = pressState(e) { c.t = Self.swell(press.scale, frame.size).then(c.t) }
+         let bounds = CGRect(origin: .zero, size: frame.size)
+@@ -331,6 +337,14 @@
+                 particleOverlay(e, c, bounds)
+             }
+         }
++        let tabLens = e.style.id == "liquid-tabbar" ? tabBarLens?.state(at: GlassClock.now()) : nil
++        if let tabLens, tabLens.lift <= 0.001 {
++            if glass.enabled {
++                _ = glass.lens(e, rect: c.t.bounds(tabLens.restRect), progress: 0, dark: palette.isDark)
++            } else {
++                c.fill(tabLens.restRect, Radii(Double(tabLens.restRect.height) / 2), palette.ink(.token("text"), "text").faded(0.12))
++            }
++        }
+         if !leaf {
+             if look.groups, glass.enabled { group(e, c) }
+             let scrolls = e.kind.isScroll
+@@ -391,6 +405,16 @@
+             }
+             drawChildren(e, c, visible)
+         }
++        if let tabLens {
++            if tabLens.lift > 0.001 {
++                if glass.enabled {
++                    _ = glass.lens(e, rect: c.t.bounds(tabLens.dropletRect), progress: tabLens.lift, dark: palette.isDark)
++                } else {
++                    c.fill(tabLens.dropletRect, Radii(Double(tabLens.dropletRect.height) / 2), palette.ink(.token("text"), "text").faded(0.16))
++                }
++            }
++            if tabLens.animating { again(Painter.glassFrame) }
++        }
+         paintBorder?()
      }
-@@ -216,6 +217,7 @@
-         } else {
-             tint = palette.ink(.token("card"), "card").opaque(0.3)
+ 
+@@ -667,6 +691,10 @@
+             c.fill(bounds, radii, palette.ink(.token("elevatedBackground"), "card").faded(0.9))
+             return
          }
-+        if fields["material"]?.text == "window", tint.a < 1 { return c.fill(bounds, radii, tint.opaque(max(tint.a, 0.45))) }
-         let coat = alpha.map(tint.opaque) ?? tint
-         let base = dark ? Ink(0.17, 0.17, 0.18) : Ink(1, 1, 1)
-         let border = fields["border"]?.isTruthy ?? true
-@@ -444,6 +446,15 @@
++        if fields["material"]?.text == "window", let named = fields["tint"], named != .null {
++            let tint = palette.ink(ColorRef(named), "card")
++            if tint.a < 1 { return c.fill(bounds, radii, tint.opaque(max(tint.a, 0.45))) }
++        }
+         let coat = panel(fields)
+         if fields["shadow"]?.isTruthy ?? true { c.shadow(bounds, radii, dx: 0, dy: 1, blur: 6, Ink(0, 0, 0, 0.12)) }
+         c.fill(bounds, radii, coat.fill, border: coat.line == nil ? 0 : 0.5, borderInk: coat.line ?? Ink.clear)
+@@ -1064,6 +1092,15 @@
          return made
      }
  
@@ -111,7 +141,7 @@
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          switch stand(name) {
          case .empty: break
-@@ -459,6 +470,8 @@
+@@ -1079,6 +1116,8 @@
  
      static func source(_ e: Element) -> String { e.style.image.isEmpty ? e.style.text : e.style.image }
  
@@ -119,8 +149,8 @@
 +
      private func media(_ e: Element, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          let name = Self.source(e)
-         if embed?(name, c, rect, radii) == true || art?(name, c, rect) == true { return }
-@@ -473,7 +486,7 @@
+         if embed?(name, e, c, rect, radii) == true || art?(name, c, rect) == true { return }
+@@ -1093,7 +1132,7 @@
              return
          }
          let size = CGSize(width: Double(loom_image_width(id)), height: Double(loom_image_height(id)))
@@ -128,61 +158,16 @@
 +        if !c.image(id, rect, picture: Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode), radii, time: time, tint: palette.ink(e.style.tint ?? (Self.takesColor(name) ? e.style.foreground : nil))) {
              placeholder(name, c, rect, radii)
          }
-         if loom_image_duration(id) > 0 { again(1.0 / 60) }
-@@ -573,12 +586,38 @@
-     }
- 
-     private func ring(_ e: Element, _ c: Canvas, _ rect: CGRect) {
--        let side = Double(min(rect.width, rect.height)), width = Double(e.style.lineWidth ?? 2)
--        let center = CGPoint(x: rect.midX, y: rect.midY)
--        let f = Double(Self.fraction(e))
--        let ink = palette.ink(e.style.tint ?? e.effectiveForeground, "accent")
--        c.arc(center, side / 2 - width / 2, 0, 2 * .pi, width: width, ink.faded(0.2))
--        c.arc(center, side / 2 - width / 2, -.pi / 2, -.pi / 2 + 2 * .pi * max(0.02, f), width: width, ink)
-+        let s = e.style, side = Double(min(rect.width, rect.height)), width = Double(s.lineWidth ?? 2), center = CGPoint(x: rect.midX, y: rect.midY)
-+        let ink = palette.ink(s.tint ?? e.effectiveForeground, "accent"), f = Double(Self.fraction(e))
-+        func ring(_ radius: Double) { c.arc(center, radius, -.pi / 2, -.pi / 2 + 2 * .pi * max(0.02, f), width: width, ink) }
-+        guard e.kind == .radialProgress else {
-+            c.arc(center, side / 2 - width / 2, 0, 2 * .pi, width: width, ink.faded(0.2))
-+            return ring(side / 2 - width / 2)
-+        }
-+        let disc = CGRect(x: center.x - CGFloat(side) / 2, y: center.y - CGFloat(side) / 2, width: CGFloat(side), height: CGFloat(side))
-+        if s.text != "none" { c.fill(disc, Radii(side / 2), palette.ink(s.background)) }
-+        switch s.text {
-+        case "none": break
-+        case "fetching", "loading", "cancel":
-+            ring(side / 2 - width / 2 - 2)
-+            cross(c, disc, width: width, ink)
-+            again(1.0 / 30)
-+        case "icon", "play", "remote", "download", "success", "done", "check":
-+            let name = s.text == "icon" ? s.image : s.text == "play" ? "client.play" : s.text.hasPrefix("remote") || s.text == "download" ? "client.download" : "client.done"
-+            guard !name.isEmpty, case let .vector(vector, _)? = images.art(name) else { break }
-+            c.vector(vector, CGRect(x: center.x - vector.size.width / 2 + s.iconOffset.x, y: center.y - vector.size.height / 2 + s.iconOffset.y, width: vector.size.width, height: vector.size.height), current: ink, tint: ink)
-+        default: ring(side / 2 - width / 2)
-+        }
-+    }
-+
-+    private func cross(_ c: Canvas, _ rect: CGRect, width: Double, _ ink: Ink) {
-+        let inner = RadialProgressGlyphGeometry.ringInnerRadius(diameter: rect.width, lineWidth: CGFloat(width), twist: true)
-+        let glyph = RadialProgressGlyphGeometry.cross(diameter: rect.width, ringInnerRadius: inner)
-+        loom_path_begin()
-+        for part in [glyph.first, glyph.second] {
-+            c.move(Double(rect.minX + part.from.x), Double(rect.minY + part.from.y))
-+            c.line(Double(rect.minX + part.to.x), Double(rect.minY + part.to.y))
-+        }
-+        loom_path_stroke(ink.faded(c.alpha).packed, Float(Double(glyph.lineWidth) * c.t.magnitude), 1, 1)
-     }
- 
-     private func waveform(_ e: Element, _ c: Canvas, _ rect: CGRect) {
-@@ -586,7 +625,7 @@
-         guard !peaks.isEmpty else { return }
+         if loom_image_duration(id) > 0, loom_image_frame_count(id) > 1 { again(1.0 / 60) }
+@@ -1223,7 +1262,7 @@
+         guard let peaks = e.style.peaks.asList, !peaks.isEmpty else { return }
          let count = max(1, min(peaks.count, Int(rect.width / 4)))
          let played = Double(Self.fraction(e)) * Double(count)
 -        let on = palette.ink(e.style.tint, "accent"), off = palette.ink(e.style.offTint, "track")
 +        let off = palette.ink(e.style.offTint ?? e.effectiveForeground, "accent"), on = palette.ink(e.style.tint) ?? off
          for i in 0..<count {
-             let height = max(2, CGFloat(peaks[i * peaks.count / count]) * rect.height)
-             c.fill(CGRect(x: rect.minX + CGFloat(i) * 4, y: rect.maxY - height, width: 2, height: height), Radii(1), Double(i) < played ? on : off)
+             let peak = max(0, min(1, peaks[i * peaks.count / count].asDouble ?? 0))
+             let height = max(2, CGFloat(peak) * rect.height)
 --- a/Sources/ClientApp/Desktop/Prelude.swift
 +++ b/Sources/ClientApp/Desktop/Prelude.swift
 @@ -1,8 +1,9 @@
@@ -195,19 +180,22 @@
 +    private let file: URL?
 +    private var assembled: String?
      let libraries: LoomLibraries
+     let nativeControls: Set<NodeKind>
  
-     private static var known: [URL: Prelude] = [:]
-@@ -16,11 +17,17 @@
+@@ -17,12 +18,19 @@
      }
  
      init(_ file: URL?) throws {
 -        guard let file else {
 -            text = ""
 -            libraries = .standard
+-            nativeControls = []
 -            return
 -        }
 +        self.file = file
-+        libraries = try file.map { try Self.registry($0.deletingLastPathComponent().appendingPathComponent("TelegramLibraries.json")) } ?? .standard
++        let telegram = file?.deletingLastPathComponent().appendingPathComponent("TelegramLibraries.json")
++        libraries = try telegram.map(Self.registry) ?? .standard
++        nativeControls = telegram.map { FileManager.default.fileExists(atPath: $0.path) } == true ? [.textField] : []
 +    }
 +
 +    func text() throws -> String {
@@ -220,19 +208,21 @@
          let folder = file.deletingLastPathComponent()
          let core = try String(contentsOf: file, encoding: .utf8)
          let sources = { (name: String) -> [URL] in
-@@ -34,9 +41,8 @@
+@@ -36,11 +44,8 @@
              LoomPreludeBundle.Family(name: $0.deletingPathExtension().lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8))
          }
          let whole = families.isEmpty || LoomPreludeBundle(core) != nil ? core
 -            : LoomPreludeBundle(core: core + "\n" + (try Self.forwarding(folder.appendingPathComponent("contracts.json"))), families: families).text
 -        text = Self.expand(whole)
--        libraries = try Self.registry(folder.appendingPathComponent("TelegramLibraries.json"))
+-        let telegram = folder.appendingPathComponent("TelegramLibraries.json")
+-        libraries = try Self.registry(telegram)
+-        nativeControls = FileManager.default.fileExists(atPath: telegram.path) ? [.textField] : []
 +            : LoomPreludeBundle(core: core + "\n" + (try forwarding(folder.appendingPathComponent("contracts.json"))), families: families).text
 +        return expand(whole)
      }
  
      private struct Contracts: Decodable {
-@@ -114,10 +120,12 @@
+@@ -128,10 +133,12 @@
  final class Environment: LoomEnvironment {
      var strings: [String: String] = [:]
      var sizes: (String) -> CGSize? = { _ in nil }
@@ -246,20 +236,30 @@
      }
  
      static func parse(_ text: String) throws -> [String: String] {
-@@ -158,7 +166,7 @@
- 
-     func formatted(_ key: String, _ args: [Value]) -> String? {
-         let count = args.first?.asInt
--        guard let format = count.flatMap({ strings[key + ($0 == 1 ? "_one" : "_other")] ?? strings[key + "_countable"] }) ?? strings[key] else { return nil }
-+        guard let format = count.flatMap({ strings[key + ($0 == 1 ? "_one" : "_other")] ?? strings[key + "_other"] ?? strings[key + "_countable"] }) ?? strings[key] else { return nil }
+@@ -177,7 +184,7 @@
+             let base = String(key.dropLast("_other".count))
+             template = strings[base + (count.magnitude == 1 ? "_one" : "_other")] ?? strings[key] ?? strings[base + "_countable"]
+         } else {
+-            template = count.flatMap({ strings[key + ($0 == 1 ? "_one" : "_other")] ?? strings[key + "_countable"] }) ?? strings[key]
++            template = count.flatMap({ strings[key + ($0 == 1 ? "_one" : "_other")] ?? strings[key + "_other"] ?? strings[key + "_countable"] }) ?? strings[key]
+         }
+         guard let format = template else { return nil }
          var out = "", next = 0
-         var rest = format[...]
-         while let mark = rest.firstIndex(of: "%") {
 --- a/Sources/ClientApp/Desktop/Screen.swift
 +++ b/Sources/ClientApp/Desktop/Screen.swift
-@@ -11,6 +11,9 @@
+@@ -2,9 +2,6 @@
+ import Foundation
+ import LoomCompiler
+ import LoomCore
+-#if os(Linux) || os(Windows)
+-import LoomAudio
+-#endif
+ 
+ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
+     private lazy var session = open()
+@@ -15,6 +12,9 @@
      private let libraries: LoomLibraries
-     private let rightToLeft: Bool
+     let rightToLeft: Bool
      let clock: Clock
 +    private(set) static var scale = 1.0
 +    static var theme: String?
@@ -267,31 +267,28 @@
      private let mock: Mock
      private let environment: Environment
      let type: Typesetter
-@@ -21,7 +24,7 @@
-     private let shade: String?
-     private(set) var background = Ink.clear
-     private var updates: [String: Value]
--    private var size: CGSize
-+    private(set) var size: CGSize
-     private var pointer: CGPoint?
-     private var hoverTarget: Element?
-     private weak var pressedSpoiler: Element?
-@@ -62,6 +65,10 @@
+@@ -109,10 +109,13 @@
+     var pressed: ((String, String, Range<Int>) -> Bool)?
      var submitted: ((String, String) -> Void)?
      var opened: ((String) -> Void)?
+-    #if os(Linux) || os(Windows)
+-    private(set) lazy var sound = LoomAudioPlugin.applies(to: document) ? LoomAudioPlugin(view: self) : nil
+-    #endif
      var resized: ((CGSize) -> Void)?
 +    var tapped: ((CGPoint) -> Void)?
 +    var settled: (() -> Bool)?
 +    var repainted: (() -> Void)?
 +    var root: Element { runtime.root }
++    let tabBarLens = TabBarLens()
++    private weak var activeTabBar: Element?
      let title: String
      let initialSize: CGSize
  
-@@ -71,19 +78,12 @@
-         guard let screenURL = options.screen else { throw Failure(Options.usage) }
+@@ -123,24 +126,18 @@
          let prelude = try Prelude.cached(options.prelude)
          let scenario = try Scenario(options.mock, name: options.scenario)
--        theme = try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: scenario.theme))
+         chosenTheme = { try Self.palette(options, mockTheme: scenario.theme) }
+-        theme = try Self.palette(options, mockTheme: scenario.theme)
 -        images = try Images(icons: options.icons, media: options.media)
 +        look = (Self.theme ?? options.resolvedTheme(mockTheme: scenario.theme), options.theme)
 +        theme = try Palette(file: look.colors, name: look.theme)
@@ -303,7 +300,7 @@
 -        let folder = file.deletingLastPathComponent()
 -        do {
 -            document = try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: prelude.libraries,
--                                                resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
+-                                                resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: LoomScreenBuild.moduleRoot(from: folder)), sourceID: file.path)
 -        } catch let error as CompileError {
 -            throw Failure("\(error.file ?? file.path):\(error.line):\(error.column): \(error.message)")
 -        }
@@ -311,8 +308,22 @@
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -102,6 +102,28 @@
-         dress(nil)
+         type = Typesetter(palette: theme, images: images)
+         painter = Painter(type: type, images: images, clock: clock, document: document)
++        painter.tabBarLens = tabBarLens
+         let images = images
+         environment.sizes = { images.size($0) }
+         images.prepare(document.constantImageNames)
+@@ -166,6 +163,7 @@
+         mock = Mock([:], clock: clock)
+         type = Typesetter(palette: theme, images: images)
+         painter = Painter(type: type, images: images, clock: clock, document: document)
++        painter.tabBarLens = tabBarLens
+         shade = document.meta["background"]?.asString
+         (self.document, self.title, self.state, libraries, self.rightToLeft, updates) = (document, title, state, .standard, rightToLeft, [:])
+         (self.size, initialSize) = (size, size)
+@@ -188,6 +186,30 @@
+         loom_host_redraw()
      }
  
 +    private static var documents: [URL: Document] = [:]
@@ -329,7 +340,7 @@
 +        let folder = file.deletingLastPathComponent()
 +        do {
 +            let document = try LoomCompiler.compile(source, prelude: text.isEmpty ? nil : text, libraries: prelude.libraries,
-+                                                    resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
++                                                    resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: LoomScreenBuild.moduleRoot(from: folder)), sourceID: file.path)
 +            documents[screen] = document
 +            return document
 +        } catch let error as CompileError {
@@ -337,16 +348,14 @@
 +        }
 +    }
 +
-     init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
-         theme = try Palette(file: nil, name: "Day")
-         images = try Images(icons: nil, media: nil)
-@@ -122,8 +144,19 @@
-         body(runtime)
-     }
- 
 +    func value(_ slot: String) -> Value { runtime.value(of: slot) ?? .null }
 +
      func count(_ slot: String) -> Int { runtime.value(of: slot)?.asList?.count ?? 0 }
+ 
+     private static func palette(_ options: Options, mockTheme: String?) throws -> Palette {
+@@ -202,6 +224,15 @@
+         loom_host_redraw()
+     }
  
 +    private func repaint() {
 +        guard let name = Self.theme, name != look.theme else { return }
@@ -360,39 +369,121 @@
      func repaint(dark: Bool) {
          guard let palette = try? Palette(file: nil, name: dark ? "Night" : "Day") else { return }
          theme = palette
-@@ -159,6 +192,7 @@
-     func loomRuntimeWillScheduleActions(_ runtime: LoomRuntime) {}
+@@ -252,6 +283,7 @@
+     }
  
-     func frame(_ size: CGSize, scale: Double, time: Double, on canvas: Canvas = Canvas()) {
+     private func frame(_ size: CGSize, scale: Double, time: Double, on canvas: Canvas, rootScreen: Screen, number: UInt64) {
 +        repaint()
-         if size != self.size || !shown { resized?(size) }
-         self.size = size
-         shown = true
-@@ -179,6 +213,7 @@
+         let resumingFrames = frameRoot !== rootScreen || number &- frameNumber > 1
+         frameRoot = rootScreen
+         frameNumber = number
+@@ -285,6 +317,7 @@
          type.spoilers.time = time
          type.sweep()
          session.engine.scale = CGFloat(scale)
 +        Self.scale = scale
-         for (name, value) in updates { runtime.set(name, value) }
-         updates = [:]
-         let rowGeneration = session.rowGeneration
-@@ -189,6 +224,7 @@
+         painter.dustLimit = runtime.trust == .untrusted ? 300 : nil
+         painter.trusted = runtime.trust == .app
+         painter.scale = CGFloat(scale)
+@@ -313,6 +346,7 @@
              guard appeared || measured else { break }
              root = session.layout(in: size)
          }
 +        if settled?() == true { root = session.layout(in: size) }
-         if let e = drag, e.kind == .colorPicker, (e.parent == nil && e !== root) || e.style.disabled || isBusy(e) { drag = nil }
-         if let pressed = painter.pressed, pressed.kind == .button, pressed.style.disabled {
-             cancelLongPress()
-@@ -679,6 +715,7 @@
-             if clicks == 1 { open(e, target) }
-             return
+         if let field = leaving {
+             leaving = nil
+             if painter.field === field {
+@@ -363,6 +397,8 @@
+             GlassHost.size = size
+             GlassHost.scale = scale
+             GlassClock.frame(time)
++            let currentTab = value("settings").isTruthy ? "settings" : (value("activeTab").asString ?? "chats")
++            tabBarLens.syncSelected(currentTab, time: GlassClock.now())
+         }
+         painter.time = time
+         painter.reducesMotion = reducesMotion
+@@ -392,9 +428,6 @@
+             loom_host_shield(showsGuarded)
+             describe()
+         }
+-        #if os(Linux) || os(Windows)
+-        sound?.didRender()
+-        #endif
+         for e in painter.fireTimers { for event in FireTimer.of(e).events(e, at: painter.wall()) { if let action = e.style.onChange { runtime.perform(action: action, on: e, arguments: [.string(event.rawValue)]) } } }
+         loadMore.check(runtime) { _ = runtime.handle("loadMore", [.string($0)]) }
+         let due = clock.next.map { max(0, $0 - time) }
+@@ -592,7 +625,7 @@
+ 
+     func child(_ p: CGPoint, stoppingAt blocks: (Element) -> Bool = { Screen.interactive($0) || Screen.draggable($0) }) -> Screen? {
+         guard !nested.isEmpty, !files.isEmpty || painter.bar.target(at: p, in: self) == nil else { return nil }
+-        return hit(p) { blocks($0) || ($0.kind == .media && self.nested[Painter.source($0)] != nil) }.flatMap { nested[Painter.source($0.element)] }
++        return hit(p) { $0.style.id == "liquid-tabbar" || blocks($0) || ($0.kind == .media && self.nested[Painter.source($0)] != nil) }.flatMap { nested[Painter.source($0.element)] }
+     }
+ 
+     func local(_ p: CGPoint) -> CGPoint {
+@@ -707,6 +740,11 @@
+             painter.menu?.selected = menu.command(at: p)
+             return loom_host_redraw()
+         }
++        if held, let bar = activeTabBar, let local = window(bar).inverse?.apply(p) {
++            let preview = tabBarLens.drag(x: Double(local.x), time: GlassClock.now())
++            runtime.set("tabPreview", .string(TabBarLens.tabId(for: preview)))
++            return loom_host_redraw()
++        }
+         if let child = held ? pressedChild : child(p) {
+             enterChild(child, at: p)
+             return child.move(child.local(p), held: held, modifiers: modifiers)
+@@ -959,6 +997,11 @@
+         let scrubbing = scrubbed?.element
+         (scrubbed, painter.scrub, painter.leftPress) = (nil, nil, nil)
+         if let scrubbing { scrub(scrubbing, "end", nil) }
++        if activeTabBar != nil {
++            activeTabBar = nil
++            tabBarLens.cancel(time: GlassClock.now())
++            runtime.set("tabPreview", .string(""))
++        }
+         let child = pressedChild
+         pressedChild = nil
+         child?.settlePress()
+@@ -1027,6 +1070,12 @@
+         release(at: pressedPoint)
+         pressedPoint = p
+         pressStart = p
++        if let (bar, local) = hit(p, { $0.style.id == "liquid-tabbar" }) {
++            activeTabBar = bar
++            let preview = tabBarLens.down(x: Double(local.x), time: GlassClock.now())
++            runtime.set("tabPreview", .string(TabBarLens.tabId(for: preview)))
++            return loom_host_redraw()
++        }
+         pressGlass(p)
+         if let held = gesture?.last { drop(at: held, modifiers: modifiers) }
+         pressedSpoiler = spoiler(at: p)
+@@ -1195,6 +1244,16 @@
+         }
+         cancelLongPress()
+         if button == 0 { release(at: p) }
++        if button == 0, let bar = activeTabBar {
++            activeTabBar = nil
++            let local = window(bar).inverse?.apply(p) ?? .zero
++            let chosen = tabBarLens.up(x: Double(local.x), time: GlassClock.now())
++            let id = TabBarLens.tabId(for: chosen)
++            runtime.set("tabPreview", .string(""))
++            runtime.set("activeTab", .string(id))
++            loomRuntime(runtime, emitted: "tab", args: [.string(id)])
++            return loom_host_redraw()
++        }
+         if button == 0, releaseGlass(p, modifiers: modifiers) { return loom_host_redraw() }
+         guard button == 0 else { return loom_host_redraw() }
+         if let e = drag, e.kind == .colorPicker {
+@@ -1230,6 +1289,7 @@
+         if clicks == 2, let (double, doubleLocal) = hit(p, { $0.style.onDoubleTap != nil && !$0.style.disabled }), let action = double.style.onDoubleTap {
+             runtime.perform(action: action, on: double, arguments: [.double(Double(doubleLocal.x)), .double(Double(doubleLocal.y))], directInput: true)
          }
 +        if pressed == nil, hypot(p.x - pressStart.x, p.y - pressStart.y) < 4 { tapped?(p) }
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
-         if e.kind == .chart, hypot(p.x - pressStart.x, p.y - pressStart.y) >= 4 { return }
-         guard !e.style.tapOnPress, let (now, local) = hit(p, { $0 === e }), now === e else { return }
-@@ -1175,6 +1212,10 @@
+         if e.kind == .segments {
+             let picked = painter.releaseTitles(e, at: window(e).inverse?.apply(p))
+@@ -2219,6 +2279,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
  
@@ -403,17 +494,17 @@
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
      }
-@@ -1377,6 +1418,8 @@
-     var openMenu: EditMenu? { painter.menu }
-     var editing: Bool { painter.field?.element != nil || nested.values.contains(where: \.editing) }
+@@ -2532,6 +2596,8 @@
+ 
+     var editing: Bool { painter.field?.element != nil || painter.timeEntry?.element != nil || nested.values.contains(where: \.editing) }
  
 +    var composing: Bool { painter.field?.edit.marked != nil || nested.values.contains(where: \.composing) }
 +
      func show(_ values: [String: Value]) {
          updates.merge(values) { $1 }
          loom_host_redraw()
-@@ -1443,7 +1486,7 @@
-         switch name {
+@@ -2719,7 +2785,7 @@
+         case "enter" where addsLine(e): edited(field) { $0.replace(with: "\n") }
          case "enter":
              if e.kind == .codeField || !e.style.secretField.isEmpty { return submit(e, edit.text) }
 -            if let action = e.style.onTap {
@@ -423,15 +514,15 @@
              }
 --- a/Sources/ClientApp/Desktop/Theme.swift
 +++ b/Sources/ClientApp/Desktop/Theme.swift
-@@ -138,6 +138,8 @@
+@@ -129,6 +129,8 @@
          isDark = dark
          colors = Self.base.mapValues { Ink(rgb: dark ? $0.1 : $0.0) }
          colors["clear"] = .clear
 +        colors["emptyChatServiceText"] = Ink(1, 1, 1)
 +        colors["emptyChatService"] = Ink(rgb: 0, 0.4)
          colors["overlay"] = Ink(rgb: 0, dark ? 0.6 : 0.4)
-         fonts = ["largeTitle": (26, "bold"), "title": (20, "semibold"), "title2": (17, "semibold"), "headline": (15, "semibold"), "body": (13, "regular"),
-                  "callout": (12, "regular"), "subheadline": (12, "regular"), "caption": (11, "regular"), "footnote": (10, "regular")]
+         for (key, text) in entry?.colors ?? [:] {
+             guard text.hasPrefix("#"), let value = UInt32(text.dropFirst(), radix: 16) else { throw Failure("bad color \(text) for \(key)") }
 --- a/Sources/ClientApp/Desktop/Window.swift
 +++ b/Sources/ClientApp/Desktop/Window.swift
 @@ -6,6 +6,7 @@
@@ -441,11 +532,11 @@
 +    static var taken: ((String) -> Bool)?
      static var draw: ((Double) -> Void)?
      static var pause: ((Double) -> Void)?
- 
-@@ -55,9 +56,9 @@
- func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
+     static var problem: Error?
+@@ -63,9 +64,9 @@
      if kind == 0, Int(code) < Screen.keys.count {
          let name = Screen.keys[Int(code)]
+         if Desktop.screen?.takesShortcut(name, modifiers: modifiers) == true || Int(code) >= Screen.editKeys.count { return }
 -        if Desktop.screen?.editing != true {
 -            if Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
 -            if name == "escape", Desktop.back?() == true { return }
@@ -2140,13 +2231,13 @@
 @@ -2,7 +2,7 @@
  use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
  use gpui::{App, BgraImage, Bounds, Corners, ImageFrame, Pixels, RenderImage, Window};
- use loom_media::{loom_media_close, loom_media_duration, loom_media_frame_at, loom_media_height, loom_media_open_path, loom_media_width};
+ use loom_media::{loom_media_close, loom_media_duration, loom_media_frame_at, loom_media_frame_count, loom_media_height, loom_media_open_path, loom_media_take_still, loom_media_width};
 -use safer_ffi::prelude::*;
 +use safer_ffi::{prelude::*, slice};
  use std::{
      cell::RefCell,
      collections::{HashMap, HashSet},
-@@ -16,6 +16,8 @@
+@@ -21,6 +21,8 @@
  
  const WORKERS: usize = 4;
  const TICK: f64 = 1. / 60.;
@@ -2155,7 +2246,7 @@
  
  struct Pixmap {
      width: u32,
-@@ -173,6 +175,7 @@
+@@ -198,6 +200,7 @@
      items: Vec<Media>,
      paths: HashMap<String, u32>,
      retired: Vec<Arc<RenderImage>>,
@@ -2163,7 +2254,7 @@
  }
  
  thread_local! {
-@@ -222,11 +225,12 @@
+@@ -266,11 +269,12 @@
      STORE.with_borrow_mut(|s| {
          s.generation = next;
          for media in s.items.drain(..) {
@@ -2177,7 +2268,7 @@
          s.retired.clear();
      });
      let stale = POOL.done.lock().map(|mut s| std::mem::take(&mut s.1)).unwrap_or_default();
-@@ -380,6 +384,49 @@
+@@ -443,6 +447,49 @@
      open_path(path.to_str())
  }
  
@@ -2227,26 +2318,26 @@
  fn read<T: Default>(id: u32, f: impl FnOnce(&Media) -> T) -> T {
      STORE.with_borrow(|s| s.items.get(id.wrapping_sub(1) as usize).map_or_else(T::default, f))
  }
-@@ -431,7 +478,7 @@
+@@ -512,7 +559,7 @@
+             return None;
          }
-         let time = if media.duration > 0. && time.is_finite() { time.max(0.) % media.duration } else { 0. };
-         let tick = (time / TICK).floor() as i64;
+         let tick = playback_tick(time, media.duration);
 -        if media.wanted.is_none() && !media.failed && (media.pixels.is_none() || media.tick != tick) {
 +        if media.handle != PUSHED && media.wanted.is_none() && !media.failed && (media.pixels.is_none() || media.tick != tick) {
              media.wanted = Some(tick);
-             submit(Job::Frame(s.generation, index, media.handle, tick));
+             submit(Job::Frame(s.generation, index, media.handle, tick, media.softens));
          }
 --- a/host/gpui/src/desktop/mod.rs
 +++ b/host/gpui/src/desktop/mod.rs
-@@ -17,6 +17,8 @@
+@@ -42,6 +42,8 @@
  #[cfg(target_os = "linux")]
  mod portal;
  mod scroll;
 +#[cfg(target_os = "linux")]
 +mod settings;
- mod stage;
- mod surface;
- mod text;
+ mod shader;
+ mod shield;
+ #[cfg(target_os = "windows")]
 --- a/host/gpui/src/desktop/settings.rs
 +++ b/host/gpui/src/desktop/settings.rs
 @@ -0,0 +1,81 @@
@@ -2340,8 +2431,8 @@
 +    activate: bool,
      quit: bool,
      paste: bool,
-     wake: Option<f64>,
-@@ -178,6 +179,10 @@
+     paste_selection: bool,
+@@ -229,6 +230,10 @@
      if let Some(url) = pending.url {
          cx.open_url(&url);
      }
@@ -2349,10 +2440,10 @@
 +        cx.activate(true);
 +        window.activate_window();
 +    }
-     if pending.quit {
-         cx.quit();
+     if let Some(wanted) = pending.shield {
+         shield::settle(window, cx, wanted);
      }
-@@ -690,6 +695,11 @@
+@@ -819,6 +824,11 @@
      PENDING.with_borrow_mut(|p| p.redraw = true);
  }
  

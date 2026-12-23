@@ -50,6 +50,7 @@ final class ClientMain {
     private let exporting = MetaDisposable()
     private let facts = MetaDisposable()
     private let limiting = MetaDisposable()
+    private let selfPeer = MetaDisposable()
     private lazy var saver = FileSaver(media.downloads) { [weak self] in self?.saved($0) }
 
     init(_ app: ClientApp, account: Account) throws {
@@ -67,6 +68,9 @@ final class ClientMain {
         pages.reveal = { [weak self] in self?.open($0.peerId, message: $0) }
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
         let chats = try ClientChats(app, account: account, avatars: avatars, open: { [weak self] in self?.open($0) }, menu: { [weak self] id in self?.rowMenu(id) })
+        chats.onUnread = { [weak app] count in
+            app?.show(["tabBadge": .string(count > 0 ? (count > 99 ? "99+" : String(count)) : "")])
+        }
         self.chats = chats
         attachments.changed = { [weak self] in if $0 == self?.peerId { self?.showFiles() } }
         attachments.refused = { [weak self] in self?.refused($0, $1) }
@@ -77,9 +81,17 @@ final class ClientMain {
                 self?.limits = limits
                 self?.attachments.maximumBytes = Int64(limits.maxUploadFileParts) << 19
             }))
-        app.art = { [weak self] in self?.thumbnail($0, $1, $2) ?? false }
+        selfPeer.set((data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
+            |> deliverOnMainQueue).start(next: { [weak self] peer in
+                guard let self, let peer = peer?._asPeer() else { return }
+                self.app.show(["selfAvatar": .string(self.avatars.name(peer))])
+            }))
+        app.art = { [weak self] name, canvas, rect in
+            guard let self else { return false }
+            return self.thumbnail(name, canvas, rect) || self.avatars.draw(name, canvas, rect, on: self.app.window)
+        }
         app.place(chats.screen, "chats")
-        app.show(["stage": "main"])
+        app.show(["stage": "main", "activeTab": "chats"])
     }
 
     deinit {
@@ -89,6 +101,7 @@ final class ClientMain {
         exporting.dispose()
         facts.dispose()
         limiting.dispose()
+        selfPeer.dispose()
     }
 
     private var peerId: PeerId? { history?.peerId }
@@ -255,6 +268,13 @@ final class ClientMain {
         case "chatInfo": if let peerId { pages.profile(peerId) }
         case "chatMenu": chatMenu()
         case "chatMute": if let peerId { let _ = engine.peers.togglePeerMuted(peerId: peerId, threadId: nil).start() }
+        case "tab":
+            if value == "settings" {
+                pages.showSettings()
+            } else {
+                if app.screens["settings"] != nil { pages.leaveSettings() }
+                app.show(["activeTab": .string(value), "tabPreview": ""])
+            }
         default: return pages.handle(name)
         }
         return true

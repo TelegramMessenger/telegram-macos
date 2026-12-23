@@ -20,6 +20,7 @@ final class ClientChats {
     private let activity = MetaDisposable()
     private var supported: Set<String> = []
     private var chosen: ((Value) -> Void)?
+    var onUnread: ((Int) -> Void)?
 
     init(_ app: ClientApp, account: Account, avatars: ClientAvatars, open: @escaping (PeerId) -> Void, menu: @escaping (PeerId) -> Void) throws {
         (self.account, self.avatars) = (account, avatars)
@@ -105,9 +106,15 @@ final class ClientChats {
         loaded = view.entries.count
         latest = view
         var pinned: [[String: Value]] = [], rest: [[String: Value]] = []
+        var totalUnread = 0
         for entry in entries {
+            let count = Int(entry.readState?.state.count ?? 0)
+            if count > 0, !entry.isRemovedFromTotalUnreadCount {
+                totalUnread += count
+            }
             if entry.index.pinningIndex != nil { pinned.append(row(entry, pinned: true)) } else { rest.append(row(entry, pinned: false)) }
         }
+        onUnread?(totalUnread)
         func linked(_ rows: [[String: Value]]) -> Value {
             .list(rows.indices.map { index in
                 var row = rows[index]

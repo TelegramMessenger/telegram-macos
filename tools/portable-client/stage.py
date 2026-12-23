@@ -61,10 +61,10 @@ PORTABLE = {
     **{name: PACKAGES / "Strings/Sources" / name for name in ("ColorLiterals", "IdentifiedEquatable", "Strings")},
     "TelegramLinks": PACKAGES / "TelegramLinks/Sources/TelegramLinks",
 }
-LOOM_COMMIT = "dfecb2b4f14615c92c3f89aeea0068b0100ee5dc"
+LOOM_COMMIT = "c8e5debc26c0961d74d06e60548073476f0c1460"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
 LOOM_TARGETS = ("LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomTiledImport", "LoomCore", "LoomCompiler")
-DESKTOP_ONLY = {"main.swift", "Bench.swift", "Android.swift", "DemoScreens.swift", "LinuxPlatform.swift", "WindowsPlatform.swift", "WindowsScreens.swift", "WindowsWorkspace.swift"}
+DESKTOP_ONLY = {"main.swift", "Bench.swift", "Android.swift", "DemoScreens.swift", "DocumentAudio.swift", "LinuxPlatform.swift", "WindowsPlatform.swift", "WindowsScreens.swift", "WindowsWorkspace.swift"}
 DESKTOP_SYSTEMS = {"LinuxPortal": "Linux", "WindowsClipboard": "Windows"}
 
 APP = {
@@ -327,6 +327,8 @@ def build_app(base, cache):
     copy(HERE / "Loom/families", output / "assets/prelude/families")
     for icon in ICONS.values():
         copy(PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons" / icon["file"], icons / icon["file"])
+    for name in ("Icon_TabCalls.svg", "Icon_TabNews.svg"):
+        copy(HERE / "Loom" / name, icons / name)
     write(icons / "icons.json", json.dumps({**json.loads(read(icons / "icons.json")), **ICONS}, indent=1))
     media = output / "assets/media"
     names = json.loads(read(media / "media.json"))

@@ -44,14 +44,14 @@ final class ClientPages {
     func showSettings() {
         guard let root = make("settings.root") else { return }
         app.place(root, "settings")
-        app.show(["settings": true])
+        app.show(["settings": true, "activeTab": "settings", "tabPreview": ""])
     }
 
     func leaveSettings() {
         clear()
         avatars.setAccounts([])
         app.place(nil, "settings")
-        app.show(["settings": false])
+        app.show(["settings": false, "activeTab": "chats", "tabPreview": ""])
     }
 
     func section(_ id: String) {
