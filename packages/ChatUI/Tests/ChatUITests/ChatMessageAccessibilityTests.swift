@@ -1,5 +1,5 @@
 import XCTest
-import Foundation
+import AppKit
 import LoomAppKit; import Colors
 @testable import ChatUI
 

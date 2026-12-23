@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import InstantPageRendering
 @testable import ChatUI
