@@ -16,8 +16,6 @@ struct WebAppKeychain {
         SecItemUpdate($0 as CFDictionary, $1 as CFDictionary)
     }, delete: { SecItemDelete($0 as CFDictionary) })
 
-    static let lock = NSRecursiveLock()
-
     enum Store {
         case legacyShape
         case dataProtection
@@ -37,23 +35,6 @@ struct WebAppKeychain {
             query[kSecUseDataProtectionKeychain as String] = true
         }
         return query
-    }
-
-    func accounts(service: String) throws -> [String] {
-        let (status, result) = copy([
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecMatchLimit as String: kSecMatchLimitAll,
-            kSecReturnAttributes as String: true
-        ])
-        if status == errSecItemNotFound { return [] }
-        guard status == errSecSuccess, let items = result as? [[String: Any]] else {
-            throw Failure(status: status == errSecSuccess ? errSecDecode : status)
-        }
-        return try items.map {
-            guard let account = $0[kSecAttrAccount as String] as? String else { throw Failure(status: errSecDecode) }
-            return account
-        }
     }
 
     func read(service: String, account: String, store: Store = .legacyShape, authentication: LAContext? = nil) throws -> Data? {

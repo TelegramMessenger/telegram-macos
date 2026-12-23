@@ -2,6 +2,7 @@ import Foundation
 import Security
 import JavaScriptCore
 import LocalAuthentication
+import PlatformServices
 import XCTest
 @testable import WebAppUI
 
@@ -85,6 +86,41 @@ private final class TestKeychain {
     }
 }
 
+extension TestKeychain: PlatformSecrets {
+    private func check(_ status: OSStatus, allowsMissing: Bool = false) throws -> Bool {
+        if status == errSecSuccess { return true }
+        if status == errSecItemNotFound, allowsMissing { return false }
+        throw status == errSecDuplicateItem ? PlatformSecretsError.duplicate : PlatformSecretsError.failed
+    }
+
+    func accounts(service: String) throws -> [String] {
+        let (status, items) = adapter.copy([kSecAttrService as String: service, kSecReturnAttributes as String: true])
+        guard try check(status, allowsMissing: true) else { return [] }
+        return try XCTUnwrap(items as? [[String: Any]]).compactMap { $0[kSecAttrAccount as String] as? String }
+    }
+
+    func read(service: String, account: String) throws -> Data? {
+        var query = WebAppKeychain.query(service: service, account: account)
+        query[kSecReturnData as String] = true
+        let (status, data) = adapter.copy(query)
+        return try check(status, allowsMissing: true) ? data as? Data : nil
+    }
+
+    func add(_ secret: Data, service: String, account: String) throws {
+        var query = WebAppKeychain.query(service: service, account: account)
+        query[kSecValueData as String] = secret
+        _ = try check(adapter.add(query))
+    }
+
+    func replace(_ secret: Data, service: String, account: String) throws -> Bool {
+        try check(adapter.update(WebAppKeychain.query(service: service, account: account), [kSecValueData as String: secret]), allowsMissing: true)
+    }
+
+    func remove(service: String, account: String) throws {
+        _ = try check(adapter.delete(WebAppKeychain.query(service: service, account: account)), allowsMissing: true)
+    }
+}
+
 private func onOtherThread<T>(_ body: @escaping () -> T) -> T {
     var result: T?
     let done = DispatchSemaphore(value: 0)
@@ -135,7 +171,7 @@ final class WebAppSecurityTests: XCTestCase {
                 }
             }
         }
-        try WebAppSecureStorageTransfer(keychain: keychain.adapter).transfer(fromPrefix: source, toPrefix: target, activeUuids: [])
+        try WebAppSecureStorageTransfer(secrets: keychain).transfer(fromPrefix: source, toPrefix: target, activeUuids: [])
         for (key, value) in entries {
             XCTAssertNil(keychain.value(service, source + key))
             XCTAssertEqual(keychain.value(service, target + key), Data(value.utf8))
@@ -147,12 +183,12 @@ final class WebAppSecurityTests: XCTestCase {
 
     func testEveryTransferOperationFailurePreservesDataAndCanResume() throws {
         let reference = populatedKeychain()
-        try WebAppSecureStorageTransfer(keychain: reference.adapter).transfer(fromPrefix: source, toPrefix: target, activeUuids: [])
+        try WebAppSecureStorageTransfer(secrets: reference).transfer(fromPrefix: source, toPrefix: target, activeUuids: [])
         let firstDeletion = try XCTUnwrap(reference.operations.firstIndex { $0.kind == "delete" }) + 1
         for failure in 1...reference.operations.count {
             let keychain = populatedKeychain()
             keychain.failAt = failure
-            let transfer = WebAppSecureStorageTransfer(keychain: keychain.adapter)
+            let transfer = WebAppSecureStorageTransfer(secrets: keychain)
             XCTAssertThrowsError(try transfer.transfer(fromPrefix: source, toPrefix: target, activeUuids: []), "operation \(failure)")
             if failure <= firstDeletion { assertSourcePreserved(keychain) }
             assertNoDataLoss(keychain)
@@ -168,11 +204,11 @@ final class WebAppSecurityTests: XCTestCase {
 
     func testEveryCorruptDestinationReadPreservesAllSources() throws {
         let reference = populatedKeychain()
-        try WebAppSecureStorageTransfer(keychain: reference.adapter).transfer(fromPrefix: source, toPrefix: target, activeUuids: [])
+        try WebAppSecureStorageTransfer(secrets: reference).transfer(fromPrefix: source, toPrefix: target, activeUuids: [])
         for (index, operation) in reference.operations.enumerated() where operation.kind == "read" && operation.key.account.hasPrefix(target) && operation.key.service == service {
             let keychain = populatedKeychain()
             keychain.corruptAt = index + 1
-            let transfer = WebAppSecureStorageTransfer(keychain: keychain.adapter)
+            let transfer = WebAppSecureStorageTransfer(secrets: keychain)
             XCTAssertThrowsError(try transfer.transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
             assertSourcePreserved(keychain)
             keychain.corruptAt = nil
@@ -183,7 +219,7 @@ final class WebAppSecurityTests: XCTestCase {
     func testTransferNeverOverwritesExistingTargetEvenWhenItMatches() {
         let keychain = populatedKeychain()
         keychain.put(service, target + "a", "secret-a")
-        XCTAssertThrowsError(try WebAppSecureStorageTransfer(keychain: keychain.adapter).transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
+        XCTAssertThrowsError(try WebAppSecureStorageTransfer(secrets: keychain).transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
         assertSourcePreserved(keychain)
         XCTAssertNil(keychain.value(WebAppSecureStorageTransfer.journalService, target))
     }
@@ -192,7 +228,7 @@ final class WebAppSecurityTests: XCTestCase {
         let keychain = populatedKeychain()
         keychain.put(WebAppSecureStorageTransfer.journalService, target, source)
         keychain.put(service, target + "a", "different-secret")
-        let transfer = WebAppSecureStorageTransfer(keychain: keychain.adapter)
+        let transfer = WebAppSecureStorageTransfer(secrets: keychain)
         XCTAssertThrowsError(try transfer.transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
         XCTAssertEqual(keychain.value(service, source + "a"), Data("secret-a".utf8))
         XCTAssertEqual(keychain.value(service, target + "a"), Data("different-secret".utf8))
@@ -207,7 +243,7 @@ final class WebAppSecurityTests: XCTestCase {
     func testStaleJournalOfAnotherSourceDoesNotBlockRestoreForever() throws {
         let keychain = populatedKeychain()
         keychain.put(WebAppSecureStorageTransfer.journalService, target, "WebBot100U444Key_")
-        try WebAppSecureStorageTransfer(keychain: keychain.adapter).transfer(fromPrefix: source, toPrefix: target, activeUuids: [])
+        try WebAppSecureStorageTransfer(secrets: keychain).transfer(fromPrefix: source, toPrefix: target, activeUuids: [])
         for (key, value) in entries {
             XCTAssertEqual(keychain.value(service, target + key), Data(value.utf8))
         }
@@ -219,7 +255,7 @@ final class WebAppSecurityTests: XCTestCase {
         let keychain = populatedKeychain()
         keychain.put(service, "WebBot100U555Key_x", "earlier-x")
         keychain.put(WebAppSecureStorageTransfer.journalService, target, "WebBot100U555Key_")
-        XCTAssertThrowsError(try WebAppSecureStorageTransfer(keychain: keychain.adapter).transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
+        XCTAssertThrowsError(try WebAppSecureStorageTransfer(secrets: keychain).transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
         assertSourcePreserved(keychain)
         XCTAssertEqual(keychain.value(service, target + "x"), Data("earlier-x".utf8))
         XCTAssertNil(keychain.value(service, "WebBot100U555Key_x"))
@@ -233,7 +269,7 @@ final class WebAppSecurityTests: XCTestCase {
                 keychain.failAt = keychain.operations.count
             }
         }
-        let transfer = WebAppSecureStorageTransfer(keychain: keychain.adapter)
+        let transfer = WebAppSecureStorageTransfer(secrets: keychain)
         XCTAssertThrowsError(try transfer.transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
         keychain.beforeOperation = nil
         keychain.failAt = nil
@@ -251,7 +287,7 @@ final class WebAppSecurityTests: XCTestCase {
     func testPageWriteDuringResumedTransferKeepsBothValuesAndDropsJournal() throws {
         let keychain = populatedKeychain()
         keychain.failAt = 9
-        let transfer = WebAppSecureStorageTransfer(keychain: keychain.adapter)
+        let transfer = WebAppSecureStorageTransfer(secrets: keychain)
         XCTAssertThrowsError(try transfer.transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
         keychain.failAt = nil
         XCTAssertEqual(keychain.value(WebAppSecureStorageTransfer.journalService, target), Data(source.utf8))
@@ -271,7 +307,7 @@ final class WebAppSecurityTests: XCTestCase {
                 keychain.put(self.service, self.target + "b", "other-value")
             }
         }
-        XCTAssertThrowsError(try WebAppSecureStorageTransfer(keychain: keychain.adapter).transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
+        XCTAssertThrowsError(try WebAppSecureStorageTransfer(secrets: keychain).transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
         assertSourcePreserved(keychain)
         keychain.beforeOperation = nil
     }
@@ -283,7 +319,7 @@ final class WebAppSecurityTests: XCTestCase {
                 keychain.values.removeValue(forKey: operation.key)
             }
         }
-        XCTAssertThrowsError(try WebAppSecureStorageTransfer(keychain: keychain.adapter).transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
+        XCTAssertThrowsError(try WebAppSecureStorageTransfer(secrets: keychain).transfer(fromPrefix: source, toPrefix: target, activeUuids: []))
         XCTAssertEqual(keychain.value(service, source + "a"), Data("secret-a".utf8))
         XCTAssertEqual(keychain.value(service, source + "c"), Data("secret-c".utf8))
         XCTAssertFalse(keychain.operations.contains { $0.kind == "delete" })
@@ -292,7 +328,7 @@ final class WebAppSecurityTests: XCTestCase {
 
     func testEmptyOrIdenticalTransferPrefixesCannotDeleteData() {
         let keychain = populatedKeychain()
-        let transfer = WebAppSecureStorageTransfer(keychain: keychain.adapter)
+        let transfer = WebAppSecureStorageTransfer(secrets: keychain)
         XCTAssertThrowsError(try transfer.transfer(fromPrefix: source, toPrefix: source, activeUuids: []))
         XCTAssertThrowsError(try transfer.transfer(fromPrefix: "", toPrefix: target, activeUuids: []))
         XCTAssertThrowsError(try transfer.transfer(fromPrefix: source, toPrefix: "", activeUuids: []))
@@ -666,7 +702,7 @@ final class WebAppSecurityTests: XCTestCase {
         WebAppBiometricTokenStore.lock.lock()
         let secureStorage = populatedKeychain()
         secureStorageFreeDuringLegacyRead = onOtherThread {
-            (try? WebAppSecureStorageTransfer(keychain: secureStorage.adapter).transfer(fromPrefix: self.source, toPrefix: self.target, activeUuids: [])) != nil
+            (try? WebAppSecureStorageTransfer(secrets: secureStorage).transfer(fromPrefix: self.source, toPrefix: self.target, activeUuids: [])) != nil
         }
         WebAppBiometricTokenStore.lock.unlock()
         XCTAssertTrue(secureStorageFreeDuringLegacyRead)
@@ -761,7 +797,7 @@ final class WebAppSecurityTests: XCTestCase {
         let victim = WebAppSecureStorageKey.prefix(uuid: "111", botId: 999)
         let attacker = WebAppSecureStorageKey.prefix(uuid: "222", botId: 100)
         keychain.put(service, victim + "seed", "victim-seed")
-        let transfer = WebAppSecureStorageTransfer(keychain: keychain.adapter)
+        let transfer = WebAppSecureStorageTransfer(secrets: keychain)
         for planted in [victim, "WebBot", "WebBot100U2", "WebBot100UKey_", "WebBot100U222Key_", "WebBot100U01x1Key_", "WebBot0100U111Key_", "WebBot100U-1Key_"] {
             keychain.put(WebAppSecureStorageTransfer.journalService, attacker, planted)
             keychain.put(service, "WebBot100UKey_x", "wildcard")
@@ -786,7 +822,7 @@ final class WebAppSecurityTests: XCTestCase {
         let destination = WebAppSecureStorageKey.prefix(uuid: "222", botId: 100)
         keychain.put(service, active + "seed", "active-account-seed")
         keychain.put(WebAppSecureStorageTransfer.journalService, destination, active)
-        let transfer = WebAppSecureStorageTransfer(keychain: keychain.adapter)
+        let transfer = WebAppSecureStorageTransfer(secrets: keychain)
         XCTAssertNil(try transfer.recover(toPrefix: destination, activeUuids: ["111", "222"]))
         XCTAssertNil(keychain.value(WebAppSecureStorageTransfer.journalService, destination))
         XCTAssertEqual(keychain.value(service, active + "seed"), Data("active-account-seed".utf8))
