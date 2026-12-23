@@ -1,4 +1,4 @@
-import AppKit
+import BoundedMemory
 import DocumentRecords
 
 public struct DocumentFormulaRaster: Codable {
@@ -15,9 +15,13 @@ public struct DocumentFormulaRaster: Codable {
     }
 
     public var isValid: Bool {
-        return image.isValid && fontSize.isFinite && (1...256).contains(fontSize)
-            && ascent.isFinite && descent.isFinite && ascent >= 0 && descent >= 0
-            && ascent + descent <= Double(image.size.height) + 1
+        DocumentFormulaMetrics.isValid(
+            imageValid: image.isValid,
+            imageHeight: Double(image.size.height),
+            fontSize: fontSize,
+            ascent: ascent,
+            descent: descent
+        )
     }
 
     public struct Presentation {
@@ -28,14 +32,27 @@ public struct DocumentFormulaRaster: Codable {
     }
 
     public func presentation(fontSize: CGFloat, color: CGColor) -> Presentation? {
-        guard isValid, fontSize.isFinite, (1...256).contains(fontSize), let mask = image.makeImage(),
+        guard isValid,
+              let metrics = DocumentFormulaMetrics.presentationMetrics(
+                  targetFontSize: Double(fontSize),
+                  baseFontSize: self.fontSize,
+                  imageWidth: Double(image.size.width),
+                  imageHeight: Double(image.size.height),
+                  ascent: ascent,
+                  descent: descent
+              ),
+              let mask = image.makeImage(),
               let canvas = CGContext(data: nil, width: mask.width, height: mask.height, bitsPerComponent: 8, bytesPerRow: mask.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let rect = CGRect(x: 0, y: 0, width: mask.width, height: mask.height)
         canvas.clip(to: rect, mask: mask)
         canvas.setFillColor(color)
         canvas.fill(rect)
         guard let pixels = canvas.makeImage() else { return nil }
-        let scale = fontSize * 1.12 / CGFloat(self.fontSize)
-        return Presentation(image: pixels, size: CGSize(width: image.size.width * scale, height: image.size.height * scale), ascent: CGFloat(ascent) * scale, descent: CGFloat(descent) * scale)
+        return Presentation(
+            image: pixels,
+            size: CGSize(width: metrics.width, height: metrics.height),
+            ascent: CGFloat(metrics.ascent),
+            descent: CGFloat(metrics.descent)
+        )
     }
 }

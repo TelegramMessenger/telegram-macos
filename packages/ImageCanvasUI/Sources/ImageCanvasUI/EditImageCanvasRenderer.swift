@@ -20,7 +20,7 @@ extension EditImageCanvasEntity.TextAlignment {
 }
 
 func editImageCanvasBlurredImage(_ image: CGImage?, size: CGSize, colorSpace sourceSpace: CGColorSpace?) -> CGImage? {
-    let fitted = size.fitted(NSMakeSize(256, 256))
+    let fitted = size.fitted(CGSize(width: 256, height: 256))
     let width = max(1, Int(fitted.width))
     let height = max(1, Int(fitted.height))
     let colorSpace = sourceSpace?.model == .rgb ? sourceSpace! : CGColorSpace(name: CGColorSpace.displayP3)!
@@ -89,35 +89,17 @@ private func editImageCanvasAccelerateBlur(_ image: CGImage, colorSpace: CGColor
 }
 
 func editImageCanvasFloatPixels(_ image: CGImage) -> [Float]? {
-    let width = image.width
-    let height = image.height
-    let rowBytes = image.bytesPerRow
-    guard width > 0, height > 0, rowBytes >= width * 16, let data = image.dataProvider?.data as Data?, data.count >= rowBytes * (height - 1) + width * 16 else {
+    guard let data = image.dataProvider?.data as Data? else {
         return nil
     }
-    let bytes = [UInt8](data)
-    var pixels = [Float](repeating: 0, count: width * height * 4)
-    for y in 0 ..< height {
-        for x in 0 ..< width * 4 {
-            let offset = y * rowBytes + x * 4
-            pixels[y * width * 4 + x] = Float(bitPattern: UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24)
-        }
-    }
-    return pixels
+    return GaussianBlur.unpackFloatRGBA([UInt8](data), width: image.width, height: image.height, bytesPerRow: image.bytesPerRow)
 }
 
 func editImageCanvasPortableBlur(_ image: CGImage, colorSpace: CGColorSpace, blur: GaussianBlur) -> CGImage? {
     guard let pixels = editImageCanvasFloatPixels(image), let blurred = blur.apply(to: pixels, width: image.width, height: image.height) else {
         return nil
     }
-    var output = [UInt8](repeating: 0, count: blurred.count * 4)
-    for (index, value) in blurred.enumerated() {
-        let bits = value.bitPattern
-        output[index * 4] = UInt8(truncatingIfNeeded: bits)
-        output[index * 4 + 1] = UInt8(truncatingIfNeeded: bits >> 8)
-        output[index * 4 + 2] = UInt8(truncatingIfNeeded: bits >> 16)
-        output[index * 4 + 3] = UInt8(truncatingIfNeeded: bits >> 24)
-    }
+    let output = GaussianBlur.packFloatRGBA(blurred)
     guard let provider = CGDataProvider(data: Data(output) as CFData) else {
         return nil
     }
@@ -142,27 +124,16 @@ private func baseScale(_ context: CGContext) -> CGFloat {
     return sqrt(t.a * t.a + t.b * t.b)
 }
 
+private func canvasPoints(_ points: [CGPoint]) -> [CanvasPoint] {
+    points.map { CanvasPoint(x: Double($0.x), y: Double($0.y)) }
+}
+
+private func cgPoint(_ point: CanvasPoint) -> CGPoint {
+    CGPoint(x: CGFloat(point.x), y: CGFloat(point.y))
+}
+
 func editImageCanvasDensePoints(_ points: [CGPoint]) -> [CGPoint] {
-    guard points.count > 2 else {
-        return points
-    }
-    var result: [CGPoint] = [points[0]]
-    var current = points[0]
-    for i in 1 ..< points.count - 1 {
-        let control = points[i]
-        let end = CGPoint(x: (points[i].x + points[i + 1].x) / 2.0, y: (points[i].y + points[i + 1].y) / 2.0)
-        let length = hypot(control.x - current.x, control.y - current.y) + hypot(end.x - control.x, end.y - control.y)
-        let steps = max(2, min(48, Int(length / 2.0)))
-        for step in 1 ... steps {
-            let t = CGFloat(step) / CGFloat(steps)
-            let x = (1 - t) * (1 - t) * current.x + 2 * (1 - t) * t * control.x + t * t * end.x
-            let y = (1 - t) * (1 - t) * current.y + 2 * (1 - t) * t * control.y + t * t * end.y
-            result.append(CGPoint(x: x, y: y))
-        }
-        current = end
-    }
-    result.append(points[points.count - 1])
-    return result
+    CanvasStrokeGeometry.densePoints(canvasPoints(points)).map(cgPoint)
 }
 
 private func strokeShape(_ points: [CGPoint], lineWidth: CGFloat) -> CGPath {
@@ -181,27 +152,18 @@ private func strokeShape(_ points: [CGPoint], lineWidth: CGFloat) -> CGPath {
 }
 
 func editImageCanvasArrowHead(points: [CGPoint], lineWidth: CGFloat, canvasSize: CGSize) -> CGPath? {
-    let dense = editImageCanvasDensePoints(points)
-    guard dense.count > 4, let last = dense.last else {
+    guard let head = CanvasStrokeGeometry.arrowHead(
+        points: canvasPoints(points),
+        lineWidth: Double(lineWidth),
+        width: Double(canvasSize.width),
+        height: Double(canvasSize.height)
+    ) else {
         return nil
     }
-    let longSide = max(canvasSize.width, canvasSize.height)
-    let arrowLength = max(max(10.0, longSide * 0.02), lineWidth * 3.0)
-    var origin: CGPoint?
-    for point in dense.reversed().prefix(200) {
-        if hypot(point.x - last.x, point.y - last.y) > arrowLength * 0.5 {
-            origin = point
-            break
-        }
-    }
-    guard let origin = origin else {
-        return nil
-    }
-    let angle = atan2(last.y - origin.y, last.x - origin.x) + .pi
     let path = CGMutablePath()
-    path.move(to: CGPoint(x: last.x + arrowLength * cos(angle - 0.45), y: last.y + arrowLength * sin(angle - 0.45)))
-    path.addLine(to: last)
-    path.addLine(to: CGPoint(x: last.x + arrowLength * cos(angle + 0.45), y: last.y + arrowLength * sin(angle + 0.45)))
+    path.move(to: cgPoint(head.start))
+    path.addLine(to: cgPoint(head.tip))
+    path.addLine(to: cgPoint(head.end))
     return path
 }
 
@@ -225,18 +187,12 @@ private func stampMarker(_ points: [CGPoint], lineWidth: CGFloat, color: EditIma
         context.fillPath()
         return
     }
-    let step = max(1.0, lineWidth / 16.0)
-    let alpha = min(1.0, color.alpha / max(1.0, lineWidth / step) * 5.5)
+    let stamps = CanvasStrokeGeometry.markerStamps(points: canvasPoints(points), lineWidth: Double(lineWidth), alpha: Double(color.alpha))
     let rect = CGRect(x: -lineWidth / 2.0, y: -lineWidth / 2.0, width: lineWidth, height: lineWidth)
-    context.setAlpha(alpha)
-    var last: CGPoint?
-    for sample in editImageCanvasDensePoints(points) {
-        if let last, hypot(sample.x - last.x, sample.y - last.y) < step {
-            continue
-        }
-        last = sample
+    context.setAlpha(CGFloat(stamps.stampAlpha))
+    for sample in stamps.positions {
         context.saveGState()
-        context.translateBy(x: sample.x, y: sample.y)
+        context.translateBy(x: CGFloat(sample.x), y: CGFloat(sample.y))
         context.rotate(by: -0.55)
         context.draw(tinted, in: rect)
         context.restoreGState()
@@ -244,18 +200,18 @@ private func stampMarker(_ points: [CGPoint], lineWidth: CGFloat, color: EditIma
 }
 
 private func drawNeon(_ points: [CGPoint], lineWidth: CGFloat, color: EditImageCanvasColor, imageSize: CGSize, context: CGContext) {
-    let minDimension = min(imageSize.width, imageSize.height)
-    let strokeWidth = minDimension * 0.008
-    let shadowRadius = minDimension * 0.02
-    let corePath = strokeShape(points, lineWidth: lineWidth)
-    let glowPath = strokeShape(points, lineWidth: lineWidth * 2.0)
     var glowColor = color.withAlpha(1.0)
     var fillColor = EditImageCanvasColor.white
-    if glowColor.lightness < 0.01 {
+    let neon = CanvasStrokeGeometry.neonParameters(width: Double(imageSize.width), height: Double(imageSize.height), lightness: Double(glowColor.lightness))
+    let strokeWidth = CGFloat(neon.strokeWidth)
+    let shadowRadius = CGFloat(neon.shadowRadius)
+    let corePath = strokeShape(points, lineWidth: lineWidth)
+    let glowPath = strokeShape(points, lineWidth: lineWidth * 2.0)
+    if neon.usesDarkFallback {
         fillColor = glowColor
         glowColor = EditImageCanvasColor(rgb: 0x440881)
     }
-    let shift = max(imageSize.width, imageSize.height) * 2.0 + 1000.0
+    let shift = CGFloat(neon.shift)
     context.saveGState()
     context.translateBy(x: -shift, y: -shift)
     context.addPath(glowPath)
@@ -276,7 +232,7 @@ private func drawNeon(_ points: [CGPoint], lineWidth: CGFloat, color: EditImageC
     context.fillPath()
 }
 
-func applyPaints(_ touches: [EditImageDrawTouch], for context: CGContext, imageSize: NSSize, blurImage: CGImage?) {
+func applyPaints(_ touches: [EditImageDrawTouch], for context: CGContext, imageSize: CGSize, blurImage: CGImage?) {
     for touch in touches {
         applyPaint(touch, for: context, imageSize: imageSize, blurImage: blurImage)
     }
@@ -291,11 +247,11 @@ func clipCanvasEraser(_ touch: EditImageDrawTouch, size: CGSize, context: CGCont
     context.clip(using: .evenOdd)
 }
 
-func applyPaint(_ touch: EditImageDrawTouch, for context: CGContext, imageSize: NSSize, blurImage: CGImage?) {
-    let multiplier = NSMakePoint(imageSize.width / max(1, touch.canvasSize.width), imageSize.height / max(1, touch.canvasSize.height))
+func applyPaint(_ touch: EditImageDrawTouch, for context: CGContext, imageSize: CGSize, blurImage: CGImage?) {
+    let multiplier = CGPoint(x: imageSize.width / max(1, touch.canvasSize.width), y: imageSize.height / max(1, touch.canvasSize.height))
     let lineWidth = touch.width * ((multiplier.x + multiplier.y) / 2.0)
-    let points = touch.lines.map { NSMakePoint($0.x * multiplier.x, $0.y * multiplier.y) }
-    let rect = NSMakeRect(0, 0, imageSize.width, imageSize.height)
+    let points = touch.lines.map { CGPoint(x: $0.x * multiplier.x, y: $0.y * multiplier.y) }
+    let rect = CGRect(x: 0, y: 0, width: imageSize.width, height: imageSize.height)
     let color = EditImageCanvasColor(touch.color)
 
     context.saveGState()
@@ -358,60 +314,38 @@ func applyPaint(_ touch: EditImageDrawTouch, for context: CGContext, imageSize: 
     }
 }
 
-private func pointAt(_ point: CGPoint, distance: CGFloat, angle: CGFloat) -> CGPoint {
-    return CGPoint(x: distance * cos(angle) + point.x, y: distance * sin(angle) + point.y)
-}
-
-private func angleBetween(_ from: CGPoint, _ to: CGPoint) -> CGFloat {
-    return atan2(to.y - from.y, to.x - from.x)
-}
-
-private func arrowPath(from point: CGPoint, controlPoint: CGPoint, width: CGFloat, height: CGFloat) -> CGPath {
-    let angle = atan2(point.y - controlPoint.y, point.x - controlPoint.x)
-    let angleAdjustment = atan2(width, -height)
-    let distance = hypot(width, height)
+private func trianglePath(_ triangle: (CanvasPoint, CanvasPoint, CanvasPoint)) -> CGPath {
     let path = CGMutablePath()
-    path.move(to: point)
-    path.addLine(to: pointAt(point, distance: distance, angle: angle - angleAdjustment))
-    path.addLine(to: pointAt(point, distance: distance, angle: angle + angleAdjustment))
+    path.move(to: cgPoint(triangle.0))
+    path.addLine(to: cgPoint(triangle.1))
+    path.addLine(to: cgPoint(triangle.2))
     path.closeSubpath()
     return path
 }
 
 func editImageCanvasVectorPath(_ vector: EditImageCanvasEntity.Vector, referenceSize: CGSize) -> CGPath {
     let lineWidth = EditImageCanvasMetrics.entityLineWidth(vector.lineWidth, referenceSize: referenceSize)
-    let arrowSize: CGSize? = vector.type == .line ? nil : CGSize(width: lineWidth * 1.5, height: lineWidth * 3.0)
-    let twoSided = vector.type == .twoSidedArrow
-    let start = vector.start
-    let end = vector.end
-    let mid = editImageCanvasVectorMidPoint(start: start, end: end, mid: vector.mid)
-
-    let halfStartPlusMid = CGPoint(x: (start.x + 2 * mid.x) / 2, y: (start.y + 2 * mid.y) / 2)
-    let outgoing = CGPoint(x: (8 * mid.x + end.x - 2 * halfStartPlusMid.x) / 6, y: (8 * mid.y + end.y - 2 * halfStartPlusMid.y) / 6)
-    let incoming = CGPoint(x: 2 * mid.x - outgoing.x, y: 2 * mid.y - outgoing.y)
-    let startControl = CGPoint(x: halfStartPlusMid.x - 0.5 * outgoing.x, y: halfStartPlusMid.y - 0.5 * outgoing.y)
-    let endControl = CGPoint(x: 0.5 * (end.x + outgoing.x), y: 0.5 * (end.y + outgoing.y))
+    let plan = CanvasVectorGeometry.curvePlan(
+        start: CanvasPoint(x: Double(vector.start.x), y: Double(vector.start.y)),
+        end: CanvasPoint(x: Double(vector.end.x), y: Double(vector.end.y)),
+        mid: CanvasPoint(x: Double(vector.mid.x), y: Double(vector.mid.y)),
+        lineWidth: Double(lineWidth),
+        hasArrow: vector.type != .line,
+        twoSided: vector.type == .twoSidedArrow
+    )
 
     let linePath = CGMutablePath()
-    var lineStart = start
-    if let arrowSize = arrowSize, twoSided {
-        lineStart = pointAt(start, distance: -arrowSize.height * 0.5, angle: angleBetween(startControl, start))
-    }
-    linePath.move(to: lineStart)
-    linePath.addCurve(to: mid, control1: startControl, control2: incoming)
-    var lineEnd = end
-    if let arrowSize = arrowSize {
-        lineEnd = pointAt(end, distance: -arrowSize.height * 0.5, angle: angleBetween(outgoing, end))
-    }
-    linePath.addCurve(to: lineEnd, control1: outgoing, control2: endControl)
+    linePath.move(to: cgPoint(plan.lineStart))
+    linePath.addCurve(to: cgPoint(plan.midPoint), control1: cgPoint(plan.startControl), control2: cgPoint(plan.incoming))
+    linePath.addCurve(to: cgPoint(plan.lineEnd), control1: cgPoint(plan.outgoing), control2: cgPoint(plan.endControl))
 
     let path = CGMutablePath()
     path.addPath(linePath.copy(strokingWithWidth: lineWidth, lineCap: .square, lineJoin: .round, miterLimit: 0))
-    if let arrowSize = arrowSize {
-        path.addPath(arrowPath(from: end, controlPoint: outgoing, width: arrowSize.width, height: arrowSize.height))
-        if twoSided {
-            path.addPath(arrowPath(from: start, controlPoint: startControl, width: arrowSize.width, height: arrowSize.height))
-        }
+    if let endArrow = plan.endArrow {
+        path.addPath(trianglePath(endArrow))
+    }
+    if let startArrow = plan.startArrow {
+        path.addPath(trianglePath(startArrow))
     }
     return path
 }
@@ -444,7 +378,7 @@ final class EditImageCanvasTextLayout {
         let boxWidth = planner.evaluate("measure", [.double(native.size.width), .double(unit)]).dimension("width")
         native.container.size.width = boxWidth
         let boxHeight = planner.evaluate("fit", [.double(native.size.height), .double(font.ascender), .double(font.descender)]).dimension("height")
-        self.boxSize = NSMakeSize(boxWidth, boxHeight)
+        self.boxSize = CGSize(width: boxWidth, height: boxHeight)
         self.fragments = Self.lineFragments(native.container)
         if let layout = native.layout(size: boxSize) {
             let generation = registry.register("caption", layout)
@@ -515,7 +449,7 @@ final class EditImageCanvasTextLayoutCache {
     }
 }
 
-func applyEntities(_ entities: [EditImageCanvasEntity], for context: CGContext, size: NSSize) {
+func applyEntities(_ entities: [EditImageCanvasEntity], for context: CGContext, size: CGSize) {
     guard !entities.isEmpty else { return }
     let media = EditImageCanvasMedia()
     guard let surface = media.overlay(entities, size: size) else { return }
