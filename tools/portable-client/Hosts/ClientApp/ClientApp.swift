@@ -65,7 +65,7 @@ final class ClientApp {
     }
 
     private func placeFocus() {
-        guard let window else { return }
+        guard let window, !window.value("leaving").isTruthy else { return }
         if let wanted, window.focus(on: wanted) {
             self.wanted = nil
         } else if !isEditing {
@@ -239,6 +239,9 @@ final class ClientApp {
             pick(nil)
             done?(["react", arguments.first ?? .null])
         case "escapeUnused": escaped = false
+        case "searchClosed":
+            _ = main?.handle(name, arguments)
+            placeFocus()
         default: return proxies?.handle(name) == true || main?.handle(name, arguments) == true
         }
         return true

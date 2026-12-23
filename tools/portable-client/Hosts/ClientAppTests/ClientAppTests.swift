@@ -113,11 +113,12 @@ final class ClientAppTests: XCTestCase {
         XCTAssertEqual(window.value("search").asString, "")
     }
 
-    private func click(_ place: CGPoint, _ window: Screen, at time: Double, during: () -> Void = {}) {
+    private func click(_ place: CGPoint, _ window: Screen, at time: Double, during: () -> Void = {}, after: () -> Void = {}) {
         window.down(place, button: 0, clicks: 1, modifiers: 0)
         window.frame(Self.size, scale: 1, time: time)
         during()
         window.up(place, button: 0, clicks: 1, modifiers: 0)
+        after()
         window.frame(Self.size, scale: 1, time: time + 0.1)
         window.frame(Self.size, scale: 1, time: time + 0.2)
     }
@@ -225,6 +226,38 @@ final class ClientAppTests: XCTestCase {
         window.frame(Self.size, scale: 1, time: 4)
         window.type("c")
         XCTAssertEqual(window.value("draft").asString, "bc")
+    }
+
+    func testTheArrowGivesTheKeyboardBackAndAClickOpensTheSearchAgain() throws {
+        for (state, draft) in [(Self.chat, "bc"), (["stage": "main"], "")] {
+            let app = try sample(), window = try XCTUnwrap(app.window), field = CGPoint(x: 150, y: 25)
+            _ = try embed("Text(\"Result\")", "search", app)
+            app.show(state)
+            window.frame(Self.size, scale: 1, time: 0)
+            click(field, window, at: 1)
+            window.type("a")
+            XCTAssertEqual(window.value("search").asString, "a")
+            click(CGPoint(x: 26, y: 25), window, at: 2, after: { window.type("b") })
+            XCTAssertFalse(window.value("searching").isTruthy)
+            window.type("c")
+            XCTAssertEqual(window.value("search").asString, "")
+            XCTAssertEqual(window.value("draft").asString, draft)
+            click(field, window, at: 3)
+            XCTAssertTrue(window.value("searching").isTruthy)
+        }
+    }
+
+    func testEscapeWhileTheArrowIsPressedGivesTheKeyboardBackToo() throws {
+        let app = try sample(), window = try XCTUnwrap(app.window)
+        app.show(Self.chat)
+        window.frame(Self.size, scale: 1, time: 0)
+        click(CGPoint(x: 150, y: 25), window, at: 1)
+        click(CGPoint(x: 26, y: 25), window, at: 2, during: {
+            _ = window.send("escape")
+            window.frame(Self.size, scale: 1, time: 2.05)
+        })
+        window.type("a")
+        XCTAssertEqual(window.value("draft").asString, "a")
     }
 
     func testPageKeysScrollTheChatWhileTheMessageHasTheFocus() throws {

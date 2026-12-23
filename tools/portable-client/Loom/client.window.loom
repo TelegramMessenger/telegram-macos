@@ -22,6 +22,7 @@ state contacts = nil
 state place = nil
 state search = ""
 state finding = false
+state leaving = false
 state settings = false
 state page = nil
 state modal = nil
@@ -55,6 +56,7 @@ func submit() {
 
 func leaveSearch() {
     searching = false
+    leaving = false
     search = ""
     emit("searchClosed")
 }
@@ -197,7 +199,7 @@ ZStack(alignment: .topLeading) {
                 HStack(spacing: 8, alignment: .center) {
                     if searching {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("search-close")
-                            .onTap { leaveSearch() }
+                            .onPress { leaving = pressed }.onTap { leaveSearch() }
                     }
                     SearchInput(text: $search).fillWidth().disabled(covered()).id("search")
                         .onFocus {
