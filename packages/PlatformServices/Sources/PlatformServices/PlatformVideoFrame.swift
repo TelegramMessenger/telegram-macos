@@ -74,3 +74,38 @@ public protocol PlatformVideoSurface: AnyObject {
     func show(_ frame: PlatformVideoFrame)
     func clear()
 }
+
+public struct PlatformVideoFrameDisplay<Sample> {
+    public let enqueue: (Sample) -> UInt32?
+    public let displayedFrame: () -> (readable: Bool, id: UInt32?)
+    public let isReadyForDisplay: () -> Bool
+
+    public init(enqueue: @escaping (Sample) -> UInt32?, displayedFrame: @escaping () -> (readable: Bool, id: UInt32?),
+                isReadyForDisplay: @escaping () -> Bool) {
+        self.enqueue = enqueue
+        self.displayedFrame = displayedFrame
+        self.isReadyForDisplay = isReadyForDisplay
+    }
+}
+
+public struct PlatformVideoFramePresentation {
+    private let frameID: UInt32?
+    private let enqueuedAt: Double
+
+    public init(frameID: UInt32?, enqueuedAt: Double) {
+        self.frameID = frameID
+        self.enqueuedAt = enqueuedAt
+    }
+
+    public func isReady(at now: Double, preventsCapture: @autoclosure () -> Bool,
+                        displayedFrame: @autoclosure () -> (readable: Bool, id: UInt32?),
+                        isReadyForDisplay: @autoclosure () -> Bool) -> Bool {
+        let elapsed = now - enqueuedAt
+        if elapsed >= 0.25 { return true }
+        if let frameID, !preventsCapture() {
+            let frame = displayedFrame()
+            if frame.readable { return frame.id == frameID }
+        }
+        return elapsed >= 1.0 / 30.0 && isReadyForDisplay()
+    }
+}
