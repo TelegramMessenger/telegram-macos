@@ -62,10 +62,10 @@ PORTABLE = {
     **{name: PACKAGES / "Strings/Sources" / name for name in ("ColorLiterals", "IdentifiedEquatable", "Strings")},
     "TelegramLinks": PACKAGES / "TelegramLinks/Sources/TelegramLinks",
 }
-LOOM_COMMIT = "e9b0e457a5f9736fce1bc3b95deb4aec40e8f06c"
+LOOM_COMMIT = "c46cc0d8b602ed2019d4a7eaa8f8ef03751014a9"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
 LOOM_TARGETS = ("LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomTiledImport", "LoomCore", "LoomCompiler")
-DESKTOP_ONLY = {"main.swift", "Bench.swift", "BenchPictures.swift", "Android.swift", "DemoScreens.swift", "DocumentAudio.swift", "LinuxPlatform.swift", "WindowsPlatform.swift", "WindowsScreens.swift", "WindowsWorkspace.swift"}
+DESKTOP_ONLY = {"main.swift", "Bench.swift", "BenchPictures.swift", "Android.swift", "Cards.swift", "DemoScreens.swift", "DocumentAudio.swift", "DocumentTests.swift", "LinuxPlatform.swift", "WindowsPlatform.swift", "WindowsScreens.swift", "WindowsWorkspace.swift"}
 DESKTOP_SYSTEMS = {"LinuxPortal": "Linux", "WindowsClipboard": "Windows"}
 WINDOWS_CLIPBOARD = {"Clipboard.swift", "Drop.swift", "Formats.swift", "Images.swift", "NativeOwner.swift", "WindowsPasteboard.swift"}
 

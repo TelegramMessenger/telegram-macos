@@ -12,15 +12,15 @@
  uint32_t loom_image_frame_count(uint32_t id);
  bool loom_image_read(uint32_t id, LoomMaskBuffer bgra);
  static inline bool loom_image_copy(uint32_t id, uint8_t *_Nonnull data, size_t length) {
-@@ -487,6 +492,7 @@
+@@ -504,6 +509,7 @@
  void loom_monitors_list(void (*_Nonnull monitor)(const char *_Nonnull name, LoomMonitor monitor));
  void loom_input_observe(void (*_Nonnull received)(void));
  int64_t loom_idle_mutter(void);
 +void loom_settings_follow(void (*_Nonnull changed)(uint32_t scheme));
  int64_t loom_idle_screen_saver(void);
- bool loom_programs_connect(void);
- int32_t loom_programs_frontmost(void);
-@@ -522,5 +528,9 @@
+ void loom_power_observe(uint64_t id, void (*_Nonnull changed)(uint64_t id, bool known, bool present, double percentage));
+ void loom_power_stop(void);
+@@ -560,5 +566,9 @@
  void loom_host_open_url(const char *_Nonnull url);
  void loom_host_quit(void);
  bool loom_host_lifecycle(void);
@@ -42,6 +42,481 @@
          let engine = self.engine
          let accountManager = self.accountManager
          let getCountries = hooks.languageCode |> mapToSignal { langCode in
+--- a/Sources/ClientApp/Desktop/Cards.swift
++++ b/Sources/ClientApp/Desktop/Cards.swift
+@@ -1,296 +0,0 @@
+-import CLoomHost
+-import Foundation
+-import LoomCompiler
+-import LoomCore
+-import LoomLayoutPlans
+-
+-final class Card {
+-    static let header: CGFloat = 56
+-    static let inset: CGFloat = 46
+-    static let footer: CGFloat = 60
+-    static let gap: CGFloat = 4
+-    static let margin: CGFloat = 12
+-    static let reach: CGFloat = 20
+-    static let patience = 0.2
+-
+-    private static let floating = LoomLayoutPlan(document: LoomPlans.floating, reusesResults: true)
+-    private static let chrome = Result { try LoomCompiler.compile(source) }
+-    private static let source = #"""
+-    meta background = "clear"
+-    state modal = false
+-    state covers = false
+-    state focuses = false
+-    state card = nil
+-
+-    ZStack(alignment: .topLeading) {
+-        if covers { Media("below").fillWidth().fillHeight().accessibility(role: modal ? "none" : "") }
+-        if modal { Rect().fill(card.dims ? "#00000099" : "clear").fillWidth().fillHeight().pressOpacity(1).accessibility(role: "none").onTap { emit("close") } }
+-        ZStack(alignment: .topLeading) {
+-            Rect().fill("clear").fillWidth().fillHeight().accessibility(role: "none").onTap {}
+-            if card.header {
+-                ZStack(alignment: .topLeading) {
+-                    Rect().fill("clear").fillWidth().fillHeight().accessibility(role: "none").onTap {}
+-                    if card.edge { Rect().gradient(colors: [card.surface, card.fade], stops: [0.82, 1], angle: 90).fillWidth().fillHeight() }
+-                    VStack(spacing: 0, alignment: .center) {
+-                        Text(card.title).font(size: 14, weight: .medium).color(.text).lineLimit(2).textAlign(.center)
+-                    }.justify(.center).padding(h: 56).fillWidth().fillHeight()
+-                    if card.closes {
+-                        ZStack(alignment: .center) {
+-                            Path("M0 0L11 11M11 0L0 11").frame(width: 11, height: 11).border(.grayIcon, width: 1.6).lineCap("round")
+-                        }.frame(width: 36, height: 36).cornerRadius(18).hoverColor(.highlight).accessibility("Close").onTap { emit("close") }.margin(leading: 10, top: 10)
+-                    }
+-                }.fillWidth().frame(height: 56).zIndex(1)
+-            }
+-            Media("content").fillWidth().frame(height: card.room).margin(top: card.top).takesFocus(focuses)
+-            if card.button != nil {
+-                Button(card.button) { emit("primary") }.fontSize(14).frame(width: card.width - 40, height: 40).cornerRadius(20)
+-                    .background(card.destructive ? "red" : "accent").disabled(!card.enabled).margin(leading: 20, top: card.height - 60)
+-            }
+-        }.frame(width: card.width, height: card.height).background(card.surface).cornerRadius(card.radius).clip()
+-            .shadow(color: .black, radius: card.blur, y: 0, opacity: card.shadow).margin(leading: card.x, top: card.y)
+-    }.fillWidth().fillHeight()
+-    """#
+-
+-    let content: Screen
+-    let window: Screen
+-    let isModal: Bool
+-    let hasKeys: Bool
+-    private(set) var frame = CGRect.zero
+-    private let control: CGRect?
+-    private var size: CGSize?
+-    private var look: [String: Value] = [:]
+-    private var leftAt: Double?
+-
+-    init?(_ content: Screen, over below: Screen?, at control: CGRect?) throws {
+-        guard let presentation = content.meta("presentation")?.asString, presentation == "modal" || presentation == "popover" else { return nil }
+-        (self.content, self.control, isModal) = (content, control, presentation == "modal")
+-        let takesFocus = content.meta("acceptsFocus")?.isTruthy ?? isModal
+-        hasKeys = isModal || takesFocus
+-        content.paintsBackground = false
+-        window = try Screen(document: Self.chrome.get(), title: content.title, size: below?.viewport ?? Self.windowSize(for: content),
+-                            state: ["modal": .bool(isModal), "covers": .bool(below != nil), "focuses": .bool(takesFocus)], rightToLeft: content.rightToLeft)
+-        window.takeTheme(of: content)
+-        window.embedded = { [weak self] in $0 == "content" ? content : self.flatMap(Desktop.screen(under:)) }
+-        window.keyScreen = { [weak self, weak content] in self.flatMap { $0.hasKeys ? nil : Desktop.screen(under: $0) } ?? content }
+-        window.emitted = { [weak content] name, _ in
+-            guard let content else { return false }
+-            return name == "primary" ? content.send(name) : Desktop.close(content)
+-        }
+-    }
+-
+-    var closesItself: Bool { !isModal && content.meta("autoclose")?.isTruthy != false }
+-
+-    private func holds(_ p: CGPoint) -> Bool { frame.insetBy(dx: -Self.reach, dy: -Self.reach).contains(p) || control?.contains(p) == true }
+-
+-    func track(_ p: CGPoint?, held: Bool) {
+-        guard closesItself else { return }
+-        let stays = held || window.showsMenu || p.map(holds) == true
+-        if !stays, leftAt == nil { loom_host_redraw() }
+-        leftAt = stays ? nil : leftAt ?? .infinity
+-    }
+-
+-    func isOver(in size: CGSize, at time: Double) -> Bool {
+-        guard !isModal else { return false }
+-        if let old = self.size, old != size { return true }
+-        guard let left = leftAt.map({ min($0, time) }) else { return false }
+-        leftAt = left
+-        let rest = Self.patience - (time - left)
+-        if rest > 0 { loom_host_wake(rest) }
+-        return rest <= 0
+-    }
+-
+-    func takesEscape(_ modifiers: UInt32) -> Bool {
+-        !isModal && !window.keepsShortcuts && (content.takes("escape", modifiers: modifiers) || Desktop.close(content))
+-    }
+-
+-    func fit(in size: CGSize, dims: Bool, scale: Double, time: Double) {
+-        self.size = self.size ?? size
+-        var look = isModal ? modal(in: size, scale: scale, time: time) : popover(in: size)
+-        look["x"] = .double(Double(window.rightToLeft ? size.width - frame.maxX : frame.minX))
+-        look["y"] = .double(Double(frame.minY))
+-        look["width"] = .double(Double(frame.width))
+-        look["height"] = .double(Double(frame.height))
+-        look["dims"] = .bool(dims)
+-        guard look != self.look else { return }
+-        self.look = look
+-        window.show(["card": .record(look)])
+-    }
+-
+-    private static func length(_ key: String, _ content: Screen) -> CGFloat? { content.meta(key)?.asFiniteDouble.flatMap { $0 > 0 ? CGFloat($0) : nil } }
+-
+-    private static func width(_ content: Screen) -> CGFloat { max(280, length("width", content) ?? 340) }
+-
+-    private static func windowSize(for content: Screen) -> CGSize {
+-        let usual = content.initialSize
+-        return content.options?.size ?? CGSize(width: max(usual.width, width(content) + 80), height: max(usual.height, 700))
+-    }
+-
+-    private static func hex(_ ink: Ink) -> Value { .string("#" + String(UInt64(ink.packed) + 0x1_0000_0000, radix: 16).dropFirst()) }
+-
+-    private func modal(in size: CGSize, scale: Double, time: Double) -> [String: Value] {
+-        let title = content.document.title, closes = content.meta("closeButton")?.isTruthy == true, button = content.meta("button")?.asString
+-        let hasHeader = content.meta("header")?.isTruthy ?? (!title.isEmpty || closes), edged = content.meta("headerEdge")?.isTruthy != false
+-        let footer = button == nil ? 0 : Self.footer, width = max(1, min(Self.width(content), size.width - 2 * Self.margin))
+-        let limit = min(900, max(100, size.height - 130 - footer))
+-        let natural = content.measure(width: width, limit: limit, inset: hasHeader ? Self.inset : 0, scale: scale, time: time)
+-        let top = hasHeader && natural.list == nil ? Self.header : 0
+-        let height = min(limit, natural.list == nil ? Self.length("height", content) ?? natural.height + top : natural.height) + footer
+-        frame = ModalContainerLayout.centered(CGSize(width: width, height: min(height.rounded(.up), size.height)), in: size)
+-        let isScrolled = natural.list.map { $0.scrollOffset.y > 0 } == true
+-        let edge = edged && (isScrolled || content.meta("headerActive")?.isTruthy == true)
+-        var look: [String: Value] = [
+-            "header": .bool(hasHeader && (!title.isEmpty || closes || edge)), "title": .string(content.localized(title)), "closes": .bool(closes),
+-            "edge": .bool(edge), "top": .double(Double(top)), "room": .double(Double(max(0, frame.height - top - footer))),
+-            "surface": Self.hex(content.background), "fade": Self.hex(content.background.opaque(0)), "radius": .int(20), "blur": .int(14), "shadow": .double(0.24),
+-        ]
+-        if let button {
+-            func slot(_ name: String) -> Value? { content.meta(name)?.asString.flatMap { content.runtime.value(of: $0) } }
+-            let state = slot("buttonState")?.fields ?? [:]
+-            look["button"] = .string(content.localized(state["title"]?.asString ?? button))
+-            look["enabled"] = .bool((slot("buttonEnabled") ?? state["enabled"])?.isTruthy ?? true)
+-            look["destructive"] = .bool(state["destructive"]?.isTruthy ?? (content.meta("buttonStyle")?.asString == "destructive"))
+-        }
+-        return look
+-    }
+-
+-    private func popover(in size: CGSize) -> [String: Value] {
+-        let width = Self.length("width", content) ?? 300, height = Self.length("height", content) ?? 300, margin = Self.margin
+-        let room = CGSize(width: size.width - 2 * margin, height: size.height - 2 * margin)
+-        frame = ModalContainerLayout.centered(CGSize(width: max(1, min(width, room.width)), height: max(1, min(height, room.height))), in: size)
+-        if let control {
+-            let body = Self.floating.evaluate("popover", [
+-                .double(room.width), .double(room.height), .double(width), .double(height),
+-                .double(control.minX - margin), .double(control.minY - margin), .double(control.width), .double(control.height),
+-                .string("below"), .double(Self.gap), .int(0),
+-            ]).frame("body")
+-            if body.width >= 2, body.height >= 2 { frame = body.offsetBy(dx: margin, dy: margin) }
+-        }
+-        let token = content.meta("popoverBackground")?.asString.flatMap { ColorRef(string: $0) }, isClear = content.meta("background")?.asString == "clear"
+-        let surface = token.map { content.type.palette.ink($0, "background") } ?? (isClear ? .clear : content.background)
+-        return ["room": .double(Double(frame.height)), "surface": Self.hex(surface), "radius": .double(Double(min(18, min(frame.width, frame.height) / 2))),
+-                "blur": .int(4), "shadow": .double(surface.a > 0 ? 0.3 : 0)]
+-    }
+-}
+-
+-extension Screen {
+-    var showsMenu: Bool { painter.hostMenu != nil || openMenu != nil || nestedScreens.contains(where: \.showsMenu) }
+-
+-    var control: CGRect? {
+-        guard let e = hit(menuPoint, Self.interactive)?.element else { return menuPoint == .zero ? nil : CGRect(origin: placement.apply(menuPoint), size: .zero) }
+-        return window(e).then(placement).bounds(CGRect(origin: .zero, size: e.frame.size))
+-    }
+-}
+-
+-extension Desktop {
+-    struct Layer {
+-        let document: Screen
+-        let card: Card?
+-
+-        var screen: Screen { card?.window ?? document }
+-    }
+-
+-    static var layers: [Layer] = []
+-
+-    static var card: Card? { layers.last?.card }
+-    static var reader: Screen? { (layers.last { $0.card?.hasKeys != false } ?? layers.first)?.document }
+-
+-    static func screen(under card: Card) -> Screen? {
+-        layers.firstIndex { $0.card === card }.flatMap { $0 > 0 ? layers[$0 - 1].screen : nil }
+-    }
+-
+-    static func start(with document: Screen) throws -> Screen {
+-        guard document.options?.isFixture != true else { return document }
+-        serve(document)
+-        let layer = Layer(document: document, card: try Card(document, over: nil, at: nil))
+-        begin(with: layer)
+-        return layer.screen
+-    }
+-
+-    static func begin(with layer: Layer) {
+-        back = { close() }
+-        layers = []
+-        push(layer)
+-    }
+-
+-    private static func push(_ layer: Layer) {
+-        layer.document.hasKeyboard = { [weak document = layer.document] in reader === document }
+-        layers.append(layer)
+-        screen = layer.screen
+-    }
+-
+-    static func show(_ next: Screen, from opener: Screen) throws {
+-        let control = opener.control
+-        if card?.closesItself == true { close() }
+-        guard let below = screen else { return }
+-        let layer = Layer(document: next, card: try Card(next, over: below, at: control))
+-        serve(next)
+-        push(layer)
+-        below.makeWay()
+-        below.exit()
+-        if layer.card?.hasKeys != false { below.release(except: next) }
+-        loom_host_redraw()
+-    }
+-
+-    @discardableResult
+-    static func close() -> Bool { layers.last.map { close($0.document) } == true }
+-
+-    @discardableResult
+-    static func close(_ document: Screen) -> Bool {
+-        guard let first = layers.firstIndex(where: { $0.document === document }), first > 0 else { return false }
+-        let end = layers[(first + 1)...].firstIndex { $0.card?.isModal != false } ?? layers.endIndex, closed = layers[first..<end]
+-        layers.removeSubrange(first..<end)
+-        screen = layers.last?.screen
+-        for layer in closed.reversed() {
+-            layer.screen.makeWay()
+-            layer.document.unfocus()
+-            layer.document.reportSteps()
+-        }
+-        loom_host_redraw()
+-        return true
+-    }
+-
+-    static func leavePopovers(at p: CGPoint) {
+-        while let card, !card.isModal, !card.window.showsMenu, !card.frame.contains(p), close() {}
+-    }
+-
+-    static func arrange(in size: CGSize, scale: Double, time: Double) {
+-        while card?.isOver(in: size, at: time) == true, close() {}
+-        let front = layers.last { $0.card?.isModal == true }?.card
+-        for card in layers.reversed().prefix(while: { $0.card != nil }).compactMap(\.card) { card.fit(in: size, dims: card === front, scale: scale, time: time) }
+-    }
+-
+-    static func takesReturn() -> Bool { reader.map(accept) == true }
+-
+-    static func holder(of id: String) -> Screen? {
+-        for layer in layers.reversed() where layer.card?.isModal != false || layer.document.hasElement(id) { return layer.document }
+-        return screen
+-    }
+-
+-    private static func accept(_ document: Screen) -> Bool { document.meta("returnKey")?.asString.map { document.send($0) } == true }
+-
+-    private static func serve(_ document: Screen) {
+-        document.returned = { [weak document] in _ = document.map(accept) }
+-        document.emitted = { [weak document] name, args in
+-            guard let document else { return false }
+-            switch name {
+-            case "open": return open(args, from: document)
+-            case "close": return close(document)
+-            default: return false
+-            }
+-        }
+-    }
+-
+-    private static func open(_ args: [Value], from opener: Screen) -> Bool {
+-        guard let name = args.first?.asString else { return false }
+-        do {
+-            guard let options = try opener.options?.sibling(name) else { throw Failure("cannot open \(name): its folder has no such document") }
+-            let next = try Screen(options, state: args.count > 1 ? args[1].fields ?? [:] : [:]), needs = next.unmetNeeds
+-            guard needs.isEmpty else { throw Failure("\(name) needs \(needs.joined(separator: ", "))") }
+-            next.takeTheme(of: opener)
+-            try show(next, from: opener)
+-        } catch {
+-            Log.warn("\(error)")
+-        }
+-        return true
+-    }
+-}
+--- a/Sources/ClientApp/Desktop/DocumentTests.swift
++++ b/Sources/ClientApp/Desktop/DocumentTests.swift
+@@ -1,173 +0,0 @@
+-#if LOOM_CAPTURE && (os(Linux) || os(Windows))
+-import CLoomHost
+-import Foundation
+-import LoomCore
+-@_spi(LoomDesktop) import LoomTools
+-
+-enum DesktopDocumentTests {
+-    private static var runOnce: (() -> Void)?
+-
+-    static func run(_ path: URL, options: Options) throws -> LoomTestReport {
+-        guard runOnce == nil else { throw Failure("a desktop test run is already active") }
+-        let image = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+-        defer { try? FileManager.default.removeItem(at: image) }
+-        var result: Result<LoomTestReport, Error>?
+-        runOnce = {
+-            result = Result {
+-                try LoomTestReport.run(path, filter: options.filter, scenario: options.scenario) { url in
+-                    var file = try Options([url.path])
+-                    file.prelude = options.prelude ?? file.prelude
+-                    let prelude = try Prelude.cached(file.prelude)
+-                    let registry = try LoomPortableCheck.fixtureRegistry(for: url, base: prelude.libraries)
+-                    let document = try LoomTestReport.compileFixture(url) {
+-                        try Screen.compile(url, prelude: prelude, source: $0, registry: registry)
+-                    }
+-                    return { try DesktopTestScreen(document, registry: registry, scenario: $0, options: file) }
+-                }
+-            }
+-        }
+-        defer { runOnce = nil }
+-        let captured = loom_host_capture(image.path, 16, 16, Float(options.scale), { _, _, _, _ in }, { _, _, _, _, _, _ in },
+-                                         { _, _, _, _, _ in }, { _, _, _ in }, { _ in
+-            DesktopDocumentTests.runOnce?()
+-            return false
+-        })
+-        guard captured, let result else { throw Failure("could not start the headless desktop test host") }
+-        return try result.get()
+-    }
+-}
+-
+-private final class DesktopTestScreen: LoomTestScreen {
+-    let test: LoomTestState
+-    let screen: Screen
+-    let scale: Double
+-    var runtime: LoomRuntime { screen.runtime }
+-
+-    init(_ document: Document, registry: LoomLibraries, scenario: LoomScenario, options: Options) throws {
+-        let test = try LoomTestState(scenario, for: document, registry: registry)
+-        self.test = test
+-        scale = options.scale
+-        var settings = options
+-        settings.size = test.size(for: document)
+-        var values = Scenario()
+-        values.state = scenario.state
+-        values.strings = scenario.strings
+-        values.theme = scenario.theme
+-        values.rightToLeft = scenario.direction == "rtl"
+-        let fixture = Screen.Fixture(document: document, scenario: values, registry: registry,
+-                                     libraries: { test.libraries($0, for: document) }, prepare: test.installClocks)
+-        screen = try Screen(settings, fixture: fixture)
+-        screen.clock.uptime = { test.seconds }
+-        screen.emitted = { name, args in
+-            test.record(name, args)
+-            return true
+-        }
+-        update()
+-    }
+-
+-    func update() {
+-        screen.frame(screen.initialSize, scale: scale, time: test.seconds)
+-    }
+-
+-    func settle() {
+-        _ = RunLoop.current.run(mode: .default, before: .distantPast)
+-        update()
+-    }
+-
+-    private static let advice = LoomElementReach.Advice(outside: "scroll to it with scroll(…) or set width and height in the mock file",
+-                                                        clipped: "scroll to it with scroll(…, id:)")
+-
+-    func pinShift(_ element: Element) -> CGFloat {
+-        var shift: CGFloat = 0
+-        var row = element
+-        while let loop = row.parent {
+-            if let pin = PinnedRow(loop), pin.row === row { shift += pin.dy }
+-            row = loop
+-        }
+-        return shift
+-    }
+-
+-    func isVisible(_ element: Element) -> Bool { screen.reach(element).isVisible }
+-    func hiddenReason(_ element: Element) -> String? { screen.reach(element).hiddenReason(Self.advice) }
+-    func tapProblem(_ element: Element) -> String? { screen.reach(element).tapProblem(Self.advice, responds: Screen.interactive) }
+-
+-    func tap(_ element: Element, at local: CGPoint?) -> Bool {
+-        guard isVisible(element) else { return false }
+-        if element.style.disabled || screen.isBusy(element) { return true }
+-        guard Screen.interactive(element) else { return false }
+-        let point = local ?? CGPoint(x: element.frame.width / 2, y: element.frame.height / 2)
+-        screen.activate(element, point, screen.window(element).apply(point), 0)
+-        return true
+-    }
+-
+-    func enter(_ text: String, into element: Element) -> Bool {
+-        if !element.style.secretField.isEmpty {
+-            screen.focusControl(element)
+-            guard screen.editing else { return false }
+-            screen.type(text)
+-            return true
+-        }
+-        let value = Value.string(element.style.text + text)
+-        if element.style.binding != nil {
+-            runtime.writeBinding(element, value)
+-        } else if let action = element.style.onChange {
+-            runtime.perform(action: action, on: element, arguments: [value])
+-        } else {
+-            return false
+-        }
+-        return true
+-    }
+-
+-    func openMenu(of element: Element, at local: CGPoint?) -> Bool {
+-        guard let target = sequence(first: element, next: { $0.parent }).first(where: Screen.opensMenu),
+-              let action = target.style.onMenu else { return false }
+-        let point = screen.window(element).apply(local ?? CGPoint(x: element.frame.width / 2, y: element.frame.height / 2))
+-        screen.showMenu(target, action, screen.window(target).inverse?.apply(point) ?? .zero, point)
+-        return true
+-    }
+-
+-    func focus(on element: Element) { screen.focusControl(element) }
+-
+-    func press(_ key: String) -> Bool {
+-        guard let chord = LoomKeyChord(key) else { return false }
+-        let name = HostKeystroke.key(chord.key)
+-        var mask: UInt32 = 0
+-        if chord.modifiers.contains(.shift) { mask |= 1 }
+-        if chord.modifiers.contains(.control) { mask |= 2 | 16 }
+-        if chord.modifiers.contains(.option) { mask |= 4 }
+-        if chord.modifiers.contains(.command) { mask |= 8 }
+-        if !screen.takesShortcut(name, modifiers: mask), screen.editing || !screen.takes(name, modifiers: mask) {
+-            screen.key(name, modifiers: mask)
+-        }
+-        return true
+-    }
+-
+-    func scroll(_ element: Element, by distance: Double) {
+-        let horizontal = element.kind == .hscroll
+-        let previous = horizontal ? element.scrollOffset.x : element.scrollOffset.y
+-        let upper = horizontal ? max(0, element.contentSize.width - element.frame.width) : element.maxScrollOffset
+-        let next = max(0, min(upper, previous + distance))
+-        screen.apply(ScrollStep(targetID: element.style.id, axis: horizontal ? .horizontal : .vertical,
+-                                newOffset: next, consumed: next - previous), to: element)
+-    }
+-
+-    func select(_ index: Int, in element: Element) -> Bool {
+-        guard !element.style.disabled, !screen.isBusy(element) else { return false }
+-        screen.pick(element, index)
+-        return true
+-    }
+-
+-    func move(_ element: Element, to index: Int) -> String? {
+-        guard !screen.isBusy(element) else { return "it is busy" }
+-        guard let (loop, row) = element.reorderableRow else { return "neither it nor a row around it is in a loop with .onMove { … }" }
+-        guard let from = loop.reorderIndex(of: row) else { return "its row is not realised; scroll(…) to it first" }
+-        guard let range = loop.movableRange(around: from) else { return "its row cannot move (.moveDisabled)" }
+-        guard range.contains(index) else { return "index \(index) is outside \(range.lowerBound)…\(range.upperBound), where its row can move" }
+-        if index == from { return nil }
+-        guard runtime.moveRow(loop, from: from, to: index) else { return "the loop refused the move" }
+-        screen.relayout()
+-        runtime.performMove(loop, from: from, to: index)
+-        return nil
+-    }
+-}
+-#endif
 --- a/Sources/ClientApp/Desktop/Field.swift
 +++ b/Sources/ClientApp/Desktop/Field.swift
 @@ -18,6 +18,20 @@
@@ -65,7 +540,7 @@
  final class Field {
      weak var element: Element?
      private let texts: FieldTexts
-@@ -65,7 +79,8 @@
+@@ -66,7 +80,8 @@
          let label = shown.isEmpty ? TokenList.hint(e) : shown
          let wraps = wraps(e, empty: shown.isEmpty)
          let limit = !wraps ? 1 : !shown.isEmpty ? 0 : wrapsPlaceholder(e) ? s.placeholderLines : s.lineLimit
@@ -95,7 +570,7 @@
          iconSet = isSet ? try icons.map(LoomIconCatalog.init(file:)) : nil
 --- a/Sources/ClientApp/Desktop/Painter.swift
 +++ b/Sources/ClientApp/Desktop/Painter.swift
-@@ -1291,6 +1291,15 @@
+@@ -1392,6 +1392,15 @@
          }, ink)
      }
  
@@ -111,7 +586,7 @@
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          guard !isFixture else { return }
          switch stand(name) {
-@@ -1341,9 +1350,11 @@
+@@ -1442,9 +1451,11 @@
          return nil
      }
  
@@ -124,7 +599,7 @@
          if embed?(name, e, c, rect, radii) == true { return }
          guard let resolved = mediaPicture(name, c, rect, radii, mode: mode, tint: tint, useRegistry: true) else {
              return
-@@ -1465,6 +1476,9 @@
+@@ -1548,6 +1559,9 @@
              c.t = Affine.translation(shift, 0).then(c.t)
          }
          c.clipping(layout.area, Radii()) { inner in
@@ -188,7 +663,7 @@
      }
  
      private struct Contracts: Decodable {
-@@ -131,11 +136,13 @@
+@@ -137,11 +142,13 @@
      weak var type: Typesetter?
      var sizes: (String) -> CGSize? = { _ in nil }
      var symbols: (String) -> Bool = { _ in false }
@@ -203,7 +678,7 @@
      }
  
      static func parse(_ text: String) throws -> [String: String] {
-@@ -181,7 +188,7 @@
+@@ -187,7 +194,7 @@
              let base = String(key.dropLast("_other".count))
              template = strings[base + (count.magnitude == 1 ? "_one" : "_other")] ?? strings[key] ?? strings[base + "_countable"]
          } else {
@@ -223,19 +698,19 @@
 -#endif
  
  final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
-     private lazy var session = open()
-@@ -107,7 +104,7 @@
-     private var wantedFocus: (id: String, selectAll: Bool)?
+     struct Fixture {
+@@ -124,7 +121,7 @@
+     var wantedShakes: [String: Bool] = [:]
      private weak var leaving: Field?
      var nested: [String: Screen] = [:]
 -    private(set) weak var parent: Screen?
 +    weak var parent: Screen?
-     private weak var hostElement: Element?
+     private(set) weak var hostElement: Element?
      private var layoutOriginAtPaint = CGPoint.zero
      private var hoveredChild: Screen?
-@@ -123,10 +120,14 @@
-     var pressed: ((String, String, Range<Int>) -> Bool)?
+@@ -154,10 +151,14 @@
      var submitted: ((String, String) -> Void)?
+     var returned: (() -> Void)?
      var opened: ((String) -> Void)?
 -    #if os(Linux) || os(Windows)
 -    private(set) lazy var sound = LoomAudioPlugin.applies(to: document) ? LoomAudioPlugin(view: self) : nil
@@ -251,10 +726,21 @@
      let title: String
      let initialSize: CGSize
      private(set) var fixtureSteps: [Options.Step] = []
-@@ -137,20 +138,12 @@
-         guard let screenURL = options.screen else { throw Failure(Options.usage) }
+@@ -167,8 +168,8 @@
+     static func compile(_ url: URL, prelude: Prelude, source text: String? = nil, registry: LoomLibraries? = nil) throws -> Document {
+         let source = try text ?? String(contentsOf: url, encoding: .utf8)
+         let file = url.standardizedFileURL.resolvingSymlinksInPath()
+-        let folder = file.deletingLastPathComponent()
+-        return try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: registry ?? prelude.libraries,
++        let folder = file.deletingLastPathComponent(), assembled = try prelude.text()
++        return try LoomCompiler.compile(source, prelude: assembled.isEmpty ? nil : assembled, libraries: registry ?? prelude.libraries,
+                                         resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: LoomScreenBuild.moduleRoot(from: folder)), sourceID: file.path)
+     }
+ 
+@@ -178,16 +179,12 @@
          let prelude = try Prelude.cached(options.prelude)
-         let scenario = try Scenario(options.mock, name: options.scenario)
+         self.fixture = fixture
+         let scenario = try fixture?.scenario ?? Scenario(options.mock, name: options.scenario)
 -        chosenTheme = { try Self.palette(options, mockTheme: scenario.theme) }
 -        theme = try Self.palette(options, mockTheme: scenario.theme)
 -        images = try Images(icons: options.icons, media: options.media)
@@ -263,20 +749,16 @@
 +        images = try Images.cached(icons: options.icons, media: options.media)
          environment = try Environment(options.strings)
          for (key, value) in scenario.strings { environment.strings[key] = value.text }
--        let source = try String(contentsOf: screenURL, encoding: .utf8)
--        let file = screenURL.standardizedFileURL.resolvingSymlinksInPath()
--        let folder = file.deletingLastPathComponent()
 -        do {
--            document = try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: prelude.libraries,
--                                                resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: LoomScreenBuild.moduleRoot(from: folder)), sourceID: file.path)
+-            document = try fixture?.document ?? Self.compile(screenURL, prelude: prelude)
 -        } catch let error as CompileError {
--            throw Failure("\(error.file ?? file.path):\(error.line):\(error.column): \(error.message)")
+-            throw Failure("\(error.file ?? screenURL.standardizedFileURL.resolvingSymlinksInPath().path):\(error.line):\(error.column): \(error.message)")
 -        }
-+        document = try Self.compiled(screenURL, prelude)
++        document = try fixture?.document ?? Self.compiled(screenURL, prelude)
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -176,6 +169,28 @@
+@@ -214,6 +211,24 @@
          dress(nil)
      }
  
@@ -289,23 +771,19 @@
 +            documents[screen] = document
 +            return document
 +        }
-+        let source = try String(contentsOf: screen, encoding: .utf8), text = try prelude.text()
-+        let file = screen.standardizedFileURL.resolvingSymlinksInPath()
-+        let folder = file.deletingLastPathComponent()
 +        do {
-+            let document = try LoomCompiler.compile(source, prelude: text.isEmpty ? nil : text, libraries: prelude.libraries,
-+                                                    resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: LoomScreenBuild.moduleRoot(from: folder)), sourceID: file.path)
++            let document = try compile(screen, prelude: prelude)
 +            documents[screen] = document
 +            return document
 +        } catch let error as CompileError {
-+            throw Failure("\(error.file ?? file.path):\(error.line):\(error.column): \(error.message)")
++            throw Failure("\(error.file ?? screen.standardizedFileURL.resolvingSymlinksInPath().path):\(error.line):\(error.column): \(error.message)")
 +        }
 +    }
 +
      init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
+         options = nil
          theme = try Palette(file: nil, name: "Day")
-         images = try Images(icons: nil, media: nil)
-@@ -215,8 +230,19 @@
+@@ -255,8 +270,19 @@
          loom_host_redraw()
      }
  
@@ -325,7 +803,7 @@
      private static func palette(_ options: Options, mockTheme: String?) throws -> Palette {
          if SystemTheme.isDark, let dark = try? Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme, systemIsDark: true)) { return dark }
          return try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme))
-@@ -283,6 +309,8 @@
+@@ -364,6 +390,8 @@
          let resumingFrames = frameRoot !== rootScreen || number &- frameNumber > 1
          frameRoot = rootScreen
          frameNumber = number
@@ -334,15 +812,15 @@
          if size != self.size || !shown { resized?(size) }
          if size != self.size {
              painter.hostMenu?.fit(in: size)
-@@ -358,6 +386,7 @@
-             wantedFocus = nil
-             if focusField(wanted.id, selectAll: wanted.selectAll) { root = session.layout(in: size) }
+@@ -451,6 +479,7 @@
+             for (id, silent) in wanted { shake(id, silent: silent) }
+             root = session.layout(in: size)
          }
 +        if settled?() == true { root = session.layout(in: size) }
          if startSlides(at: time) { root = session.layout(in: size) }
          checkReorder()
          if let e = focused, !LoomFocusTraversal.isVisible(e, in: runtime, forTab: false) { focused = nil }
-@@ -434,9 +463,6 @@
+@@ -529,9 +558,6 @@
              loom_host_shield(showsGuarded)
              describe()
          }
@@ -352,7 +830,7 @@
          for e in painter.fireTimers { for event in FireTimer.of(e).events(e, at: painter.wall()) { if let action = e.style.onChange { runtime.perform(action: action, on: e, arguments: [.string(event.rawValue)]) } } }
          for (e, event) in painter.mediaPlayers.takeEvents() { if let action = e.style.onChange { runtime.perform(action: action, on: e, arguments: [event]) } }
          for then in overlayEffects.takeFinished() { then() }
-@@ -1344,6 +1370,7 @@
+@@ -1487,6 +1513,7 @@
              if hit.clears, over.clears { return remove(hit.token, from: e) }
              return keepsFocus ? () : choose(hit.token.part, of: e)
          }
@@ -360,7 +838,7 @@
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
          if e.kind == .segments {
              let picked = painter.releaseTitles(e, at: window(e).inverse?.apply(p))
-@@ -1466,6 +1493,8 @@
+@@ -1609,6 +1636,8 @@
          runtime.perform(action: action, on: e, arguments: [.bool(pressed), .double(Double(local.x)), .double(Double(local.y))], directInput: true)
      }
  
@@ -369,7 +847,7 @@
      func currentValue(_ style: ElementStyle) -> Double {
          guard let slot = style.binding, runtime.slots.indices.contains(Int(slot)) else { return style.value }
          return runtime.slots[Int(slot)].asDouble ?? 0
-@@ -1820,8 +1849,9 @@
+@@ -1963,8 +1992,9 @@
          onFieldSync?(field, true)
          let edit = field.edit
          var enabled: Set<EditMenu.Command> = [.paste]
@@ -381,7 +859,7 @@
          if !edit.selection.isEmpty { enabled.formUnion(Field.secret(e) ? [.delete] : [.cut, .copy, .delete]) }
          if edit.selection.count < edit.length { enabled.insert(.selectAll) }
          pressStart = p
-@@ -2328,9 +2358,41 @@
+@@ -2476,9 +2506,41 @@
          return field.element?.kind == .searchField && !LoomSearchFieldReplacement(text, range: selection, fieldIsEmpty: edit.text.isEmpty).isAccepted
      }
  
@@ -423,7 +901,7 @@
          if field.element?.kind == .codeField {
              let digits = Self.accepted(field.edit.text, to: field)
              if digits != field.edit.text { _ = field.editor.reset(text: digits) }
-@@ -2653,6 +2715,7 @@
+@@ -2815,6 +2877,7 @@
  
      private func publish() {
          if let entry = painter.timeEntry { return loom_host_field(entry.session, "", true, 0, 0, .max, .max, 0, 0, 0, 0) }
@@ -431,7 +909,7 @@
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
          let e = painter.field?.element, edit = painter.field?.edit, secure = e.map { Field.secret($0) || KeyEntry.holds($0) } ?? false
          let marked = edit?.marked, none = UInt32.max
-@@ -2998,6 +3061,7 @@
+@@ -3172,6 +3235,7 @@
          if name == "tab" { return tab(back: extending) }
          if operate(name) { return }
          guard let field = painter.field, let e = field.element else { return page(name, back: extending) }
@@ -452,17 +930,17 @@
              guard text.hasPrefix("#"), let value = UInt32(text.dropFirst(), radix: 16) else { throw Failure("bad color \(text) for \(key)") }
 --- a/Sources/ClientApp/Desktop/Typesetter.swift
 +++ b/Sources/ClientApp/Desktop/Typesetter.swift
-@@ -317,6 +317,7 @@
+@@ -382,6 +382,7 @@
      var palette: Palette { didSet { generation += 1 } }
      private(set) var generation = 0
      let images: Images
 +    var editors: [String: FieldEditing] = [:]
      let shaper = HostTextShaper()
      let spoilers = Spoilers()
-     var rects: (TextBlock, Mark, (Int) -> CGPoint) -> [CGRect] = { $0.rects($1.start, $1.end, origin: $2) }
+     var measureChild: ((Element, CGSize) -> CGSize?)?
 --- a/Sources/ClientApp/Desktop/Window.swift
 +++ b/Sources/ClientApp/Desktop/Window.swift
-@@ -13,6 +13,7 @@
+@@ -18,6 +18,7 @@
      static var tree: URL?
      static var ahead = 0.0
      static var back: (() -> Bool)?
@@ -470,14 +948,39 @@
      static var draw: ((Double) -> Void)?
      static var tick: (() -> Double)?
      static var pause: ((Double) -> Void)?
-@@ -90,10 +91,11 @@
+@@ -71,14 +72,11 @@
+ func frame(_ width: Float, _ height: Float, _ scale: Float, _ time: Double) {
+     if let draw = Desktop.draw { return draw(Double(scale)) }
+     let size = CGSize(width: Double(width), height: Double(height))
+-    Desktop.arrange(in: size, scale: Double(scale), time: time + Desktop.ahead)
+     Desktop.screen?.frame(size, scale: Double(scale), time: time + Desktop.ahead)
+ }
+ 
+ func mouse(_ kind: UInt32, _ x: Float, _ y: Float, _ button: UInt32, _ clicks: UInt32, _ modifiers: UInt32) {
+     let p = CGPoint(x: Double(x), y: Double(y))
+-    Desktop.card?.track(kind < 3 ? p : nil, held: kind == 0 && button == 1)
+-    if kind == 1 { Desktop.leavePopovers(at: p) }
+     guard let screen = Desktop.screen else { return }
+     switch kind {
+     case 0: screen.move(p, held: button == 1, modifiers: modifiers)
+@@ -90,7 +88,6 @@
+ 
+ func scroll(_ x: Float, _ y: Float, _ dx: Float, _ dy: Float, _ precise: Bool) {
+     let p = CGPoint(x: Double(x), y: Double(y))
+-    Desktop.leavePopovers(at: p)
+     Desktop.screen?.scroll(p, dx: Double(dx), dy: Double(dy), precise: precise, modifiers: loom_host_scroll_modifiers())
+ }
+ 
+@@ -101,12 +98,11 @@
              if modifiers & 32 == 0 { Desktop.screen?.openFocusedMenu() }
              return
          }
 -        if Desktop.screen?.takesShortcut(name, modifiers: modifiers) == true || Int(code) >= Screen.editKeys.count { return }
+-        if name == "escape", Desktop.card?.takesEscape(modifiers) == true { return }
 -        if Desktop.screen?.editing != true {
 -            if Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
 -            if name == "escape", Desktop.back?() == true { return }
+-            if name == "enter", Desktop.takesReturn() { return }
 +        if Desktop.screen?.takesShortcut(name, modifiers: modifiers) == true { return }
 +        if Int(code) >= Screen.editKeys.count { return _ = Desktop.screen?.formats(name, modifiers: modifiers) }
 +        if Desktop.screen?.composing != true {
@@ -486,6 +989,30 @@
          }
          Desktop.screen?.key(name, modifiers: modifiers)
      }
+@@ -149,12 +145,12 @@
+ }
+ 
+ func saveTree() {
+-    guard let file = Desktop.tree, let screen = Desktop.layers.last?.document ?? Desktop.screen else { return }
++    guard let file = Desktop.tree, let screen = Desktop.screen else { return }
+     do { try screen.elementTree().write(to: file) } catch { Desktop.problem = Desktop.problem ?? error }
+ }
+ 
+ func cutPicture() {
+-    guard let id = Desktop.element, let screen = Desktop.holder(of: id) else { return }
++    guard let id = Desktop.element, let screen = Desktop.screen else { return }
+     do {
+         let cut = try screen.elementCut(id, scale: GlassHost.scale)
+         loom_host_cut(UInt32(cut.x), UInt32(cut.y), UInt32(cut.width), UInt32(cut.height))
+@@ -172,7 +168,7 @@
+     case let .click(x, y): press(x, y, false)
+     case let .tap(id):
+         do {
+-            guard let p = try Desktop.holder(of: id)?.tapPoint(id) else { return }
++            guard let p = try Desktop.screen?.tapPoint(id) else { return }
+             press(Double(p.x), Double(p.y), false)
+         } catch {
+             Desktop.problem = Desktop.problem ?? error
 --- a/Sources/Emoji/EmojiUtils.swift
 +++ b/Sources/Emoji/EmojiUtils.swift
 @@ -1,6 +1,4 @@
@@ -2197,16 +2724,16 @@
          media.reducing = false;
 --- a/host/gpui/src/desktop/mod.rs
 +++ b/host/gpui/src/desktop/mod.rs
-@@ -57,6 +57,8 @@
- mod protection;
- mod scroll;
+@@ -65,6 +65,8 @@
+ mod search;
  #[cfg(target_os = "linux")]
-+mod settings;
-+#[cfg(target_os = "linux")]
  mod secrets;
++#[cfg(target_os = "linux")]
++mod settings;
  mod shade;
  mod shader;
-@@ -80,6 +82,7 @@
+ #[cfg(target_os = "windows")]
+@@ -89,6 +91,7 @@
  #[cfg(target_os = "linux")]
  mod tray;
  mod turn;

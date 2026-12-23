@@ -34,11 +34,11 @@ final class ClientInviteLinksTests: SampleProfileTests {
         return try XCTUnwrap(run.page)
     }
 
-    private func activeLinks(_ screen: Screen) -> [[String: Value]] {
+    private func activeLinks(_ screen: Screen) -> [LoomRecord] {
         screen.value("data").fields?["active"]?.asList?.compactMap(\.fields) ?? []
     }
 
-    private func revokedLinks(_ screen: Screen) -> [[String: Value]] {
+    private func revokedLinks(_ screen: Screen) -> [LoomRecord] {
         screen.value("data").fields?["revoked"]?.asList?.compactMap(\.fields) ?? []
     }
 
