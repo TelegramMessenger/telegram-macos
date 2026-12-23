@@ -65,7 +65,7 @@ final class AuthSignupPhotos {
     }
 
     func pick(event: String, call: LoomCall) {
-        guard let window = (call.origin as? LoomView)?.hostWindow else { return }
+        guard let window = (call.origin as? PlatformHost)?.hostWindow else { return }
         let previewScale = min(2, max(1, window.backingScaleFactor))
         FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: window, completion: { [weak self] paths in
             guard let self, let path = paths?.first else { return }
@@ -78,8 +78,8 @@ final class AuthSignupPhotos {
                     guard let preview = LoomImageTransform.apply(image, size: CGSize(width: 140, height: 140), scale: previewScale, options: .init()) else { return }
                     DispatchQueue.main.async { [weak self] in
                         guard let self, self.generation == generation,
-                              let view = call.origin as? LoomView,
-                              view.runtime.value(of: "photo") == .string(path) else { return }
+                              let host = call.origin as? any LoomDocumentHost,
+                              host.runtime.value(of: "photo") == .string(path) else { return }
                         call.send(event, [.string(path), .string(self.images.add(preview))])
                     }
                 }

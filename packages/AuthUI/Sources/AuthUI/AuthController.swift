@@ -28,7 +28,7 @@ public final class AuthStepsHost {
 
     private var countries: (list: [Country], locale: String, value: Value) = ([], "", .list([]))
     private var steps: [String: LoomEmbeddedScreen] = [:]
-    private weak var stepView: LoomView?
+    private weak var stepView: PlatformHost?
     private weak var fallbackWindow: PlatformWindow?
     private weak var shownStep: LoomEmbeddedScreen?
 
@@ -84,8 +84,9 @@ public final class AuthStepsHost {
     }
 
     public func openProxy(call: LoomCall, network: Network, accountManager: AccountManager<TelegramAccountManagerTypes>) {
-        guard let window = ((call.origin as? LoomView)?.hostWindow ?? presentationAnchor) as? Window,
-              let size = (call.origin as? LoomView)?.runtime.pointSize(of: "proxyModalSize"),
+        guard let host = call.origin as? any LoomDocumentHost,
+              let window = ((host as? PlatformHost)?.hostWindow ?? presentationAnchor) as? Window,
+              let size = host.runtime.pointSize(of: "proxyModalSize"),
               let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return }
         weak var proxyScreen: LoomScreenController?
         let push: (LoomScreenHost) -> Void = { controller in
@@ -112,8 +113,7 @@ public final class AuthStepsHost {
     }
 
     public func bindSecret(key: String, call: LoomCall, onSubmit: @escaping (String) -> Void, onAttach: @escaping () -> Void) -> (text: () -> String, submit: () -> Void, clear: () -> Void, fill: (String, Bool) -> Void, isAttached: () -> Bool)? {
-        guard let view = call.origin as? LoomView else { return nil }
-        let secret = view.secretField(key)
+        guard let secret = (call.origin as? any LoomSecretFieldHost)?.secretField(key) else { return nil }
         secret.onSubmit = onSubmit
         secret.onAttach = onAttach
         return (
