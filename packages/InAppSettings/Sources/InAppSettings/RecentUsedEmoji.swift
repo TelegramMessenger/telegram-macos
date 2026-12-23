@@ -1,5 +1,4 @@
 import Foundation
-import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -27,10 +26,6 @@ public struct EmojiSkinModifier : Codable, Equatable {
         self.modifier = try container.decode(String.self, forKey: "m")
     }
 }
-
-private let recentEmojiFont = Platform.current.fonts.typeface(named: nil, size: 26)
-
-private let recentSingleEmojiWidth = recentEmojiFont.width(of: "😀")
 
 public extension String {
     var recentEmojiCandidates: [String] {
@@ -82,13 +77,7 @@ private extension String {
     }
     
     var rendersAsSingleEmoji: Bool {
-        guard count == 1, containsEmoji else {
-            return false
-        }
-        if glyphCount == 1 {
-            return true
-        }
-        return recentEmojiFont.width(of: self) <= recentSingleEmojiWidth * 1.5
+        return count == 1 && isSingleEmoji
     }
     
     var isRecentEmojiCandidate: Bool {

@@ -18,6 +18,7 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "Strings", path: "../Strings"),
         .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
     ],
     targets: [
@@ -92,6 +93,7 @@ let package = Package(
                 "PlatformMac",
                 .product(name: "LoomUIShared", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "Strings", package: "Strings"),
             ]),
     ]
 )

@@ -4,6 +4,7 @@ import Foundation
 import PlatformServices
 
 private let plainTypeface = Platform.current.fonts.typeface(named: "Helvetica", size: 12)
+private let singleEmojiWidth = plainTypeface.width(of: "😀")
 
 public extension String {
     
@@ -147,7 +148,8 @@ public extension String {
     }
     
     var isSingleEmoji: Bool {
-        return glyphCount == 1 && containsEmoji
+        guard containsEmoji else { return false }
+        return glyphCount == 1 || (count == 1 && plainTypeface.width(of: self) <= singleEmojiWidth * 1.5)
     }
     
     var containsEmoji: Bool {
