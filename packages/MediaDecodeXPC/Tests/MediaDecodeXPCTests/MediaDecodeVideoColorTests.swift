@@ -232,6 +232,24 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         }
     }
 
+    func testSoftwareVP9PreservesPackedBytesDespiteTheARGBLabel() throws {
+        let buffer = try makePixelBuffer(width: 16, height: 8, format: kCVPixelFormatType_32ARGB, surfaceBacked: false)
+        let bounds = CGRect(x: 0, y: 0, width: 16, height: 8)
+        let image = CIImage(color: CIColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 0.5))
+        raw.render(image.cropped(to: bounds), to: buffer, bounds: bounds, colorSpace: nil)
+        XCTAssertNil(MediaDecodePixels.webm(buffer, width: 8, height: 4, bytesPerRow: 48, unpremultiply: false))
+        for unpremultiply in [false, true] {
+            let pixels = try XCTUnwrap(MediaDecodePixels.webm(buffer, width: 8, height: 4, bytesPerRow: 48, unpremultiply: unpremultiply, softwareVP9: true))
+            XCTAssertEqual(pixels.count, 48 * 4)
+            for row in 0 ..< 4 {
+                for (offset, value) in [128, 26, 51, 102].enumerated() {
+                    XCTAssertEqual(Int(pixels[48 * row + offset]), value, accuracy: 1)
+                }
+                XCTAssertEqual(pixels[(48 * row + 32) ..< (48 * row + 48)], Data(repeating: 0, count: 16))
+            }
+        }
+    }
+
     func testWebMPixelsPreserveFullRangeLumaAndOpaqueAndAlphaBGRA() throws {
         let w = 16, h = 16, rowBytes = w * 4
         func renderColor(_ format: OSType, _ color: CIColor, matrix: CFString? = kCVImageBufferYCbCrMatrix_ITU_R_601_4) throws -> CVPixelBuffer {

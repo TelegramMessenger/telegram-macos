@@ -253,12 +253,12 @@ static bool MDConvertWebM(CVPixelBufferRef buffer, const vImage_Buffer *y, const
     return status == kvImageNoError;
 }
 
-static bool MDRenderWebM(CVPixelBufferRef buffer, uint8_t *output, size_t width, size_t height, size_t bytesPerRow, bool unpremultiply) {
+static bool MDRenderWebM(CVPixelBufferRef buffer, uint8_t *output, size_t width, size_t height, size_t bytesPerRow, bool unpremultiply, bool softwareVP9) {
     size_t sourceWidth = CVPixelBufferGetWidth(buffer);
     size_t sourceHeight = CVPixelBufferGetHeight(buffer);
     OSType format = CVPixelBufferGetPixelFormatType(buffer);
     bool alpha = format == MDAlphaPlanarFormat;
-    bool packed = format == kCVPixelFormatType_32BGRA;
+    bool packed = format == kCVPixelFormatType_32BGRA || (softwareVP9 && format == kCVPixelFormatType_32ARGB);
     if (!packed && format != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange && format != kCVPixelFormatType_420YpCbCr8BiPlanarFullRange && !alpha) return false;
     vImage_Buffer target = { output, height, width, bytesPerRow };
     if (packed) {
@@ -290,12 +290,12 @@ static bool MDRenderWebM(CVPixelBufferRef buffer, uint8_t *output, size_t width,
     return rendered;
 }
 
-CFDataRef MDPixelBufferCreateWebM(CVPixelBufferRef buffer, size_t width, size_t height, size_t bytesPerRow, bool unpremultiply) {
+CFDataRef MDPixelBufferCreateWebM(CVPixelBufferRef buffer, size_t width, size_t height, size_t bytesPerRow, bool unpremultiply, bool softwareVP9) {
     size_t minimumRow, length;
     if (width == 0 || height == 0 || __builtin_mul_overflow(width, (size_t)4, &minimumRow) || bytesPerRow < minimumRow || __builtin_mul_overflow(bytesPerRow, height, &length) || length > LONG_MAX) return NULL;
     if (CVPixelBufferLockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) return NULL;
     uint8_t *output = calloc(length, 1);
-    bool rendered = output && MDRenderWebM(buffer, output, width, height, bytesPerRow, unpremultiply);
+    bool rendered = output && MDRenderWebM(buffer, output, width, height, bytesPerRow, unpremultiply, softwareVP9);
     CVPixelBufferUnlockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly);
     if (!rendered) {
         free(output);

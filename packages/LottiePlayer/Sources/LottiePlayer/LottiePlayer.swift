@@ -1519,7 +1519,7 @@ private final class WebmExportRenderer : RenderContainer {
         }
         guard let buffer = CMSampleBufferGetImageBuffer(frame.sampleBuffer),
               let pixels = layout.pixels({ width, height, stride in
-                  MediaDecodePixels.webm(buffer, width: width, height: height, bytesPerRow: stride, unpremultiply: webmUnpremultiplyAlpha)
+                  MediaDecodePixels.webm(buffer, width: width, height: height, bytesPerRow: stride, unpremultiply: webmUnpremultiplyAlpha, softwareVP9: true)
               }) else { return nil }
         return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: pixels, backingScale: animation.backingScale)
     }

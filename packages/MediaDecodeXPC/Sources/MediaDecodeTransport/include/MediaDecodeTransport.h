@@ -18,7 +18,7 @@ int64_t MDSurfacePlaneOffset(IOSurfaceRef surface, size_t plane);
 bool MDPixelBufferCopyBGRA(CVPixelBufferRef source, CVPixelBufferRef destination);
 CGDataProviderRef _Nullable MDPixelBufferCreateDataProvider(CVPixelBufferRef buffer, size_t count) CF_RETURNS_RETAINED;
 bool MDPixelBufferResampleYUV(CVPixelBufferRef source, CVPixelBufferRef output, float shift, bool horizontalChroma, size_t maximumSurfaceBytes);
-CFDataRef _Nullable MDPixelBufferCreateWebM(CVPixelBufferRef buffer, size_t width, size_t height, size_t bytesPerRow, bool unpremultiply) CF_RETURNS_RETAINED;
+CFDataRef _Nullable MDPixelBufferCreateWebM(CVPixelBufferRef buffer, size_t width, size_t height, size_t bytesPerRow, bool unpremultiply, bool softwareVP9) CF_RETURNS_RETAINED;
 bool MDCrashInstall(void);
 uintptr_t MDCrashEnter(IOSurfaceRef _Nullable board, size_t offset);
 void MDCrashLeave(uintptr_t previous);
