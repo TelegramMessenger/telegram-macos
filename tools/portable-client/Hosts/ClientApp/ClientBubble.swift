@@ -93,9 +93,11 @@ struct ClientBubble {
         let replyTop = top
         if reply != nil { top += 44 }
 
-        let item = media.item(message)
+        var item = media.item(message)
         if let item, item.isFloating { return floating(entry, item, left: left, avatar: grouped && !joined, bottom: joined ? 1 : Self.gap) }
-        let isPicture = item.map { !$0.isCard } ?? false, itemTop = !isPicture ? top : parts.isEmpty && reply == nil ? 6 : top - 1
+        let isPicture = item.map { !$0.isCard } ?? false
+        if isPicture { item?.shrink(to: limit + 12) }
+        let itemTop = !isPicture ? top : parts.isEmpty && reply == nil ? 6 : top - 1
         let card = item.flatMap { $0.kind == .file ? self.card($0, side: side, limit: limit) : nil }
         if let item {
             wide = max(wide, isPicture ? item.size.width - 12 : card?.width ?? item.size.width)
