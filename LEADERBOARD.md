@@ -65,9 +65,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@zetgame123](https://github.com/zetgame123) | 541 | Core | 29 | 2 | 143 |
 | 29 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
 | 30 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 31 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
-| 32 | [@v0id-core](https://github.com/v0id-core) | 501 | Core | 25 | 3 | 16 |
-| 33 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 488 | Core | 15 | 1 | 77 |
+| 31 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 513 | Core | 16 | 1 | 77 |
+| 32 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
+| 33 | [@v0id-core](https://github.com/v0id-core) | 501 | Core | 25 | 3 | 16 |
 | 34 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
 | 35 | [@TheStalin1](https://github.com/TheStalin1) | 458 | Core | 57 | 1 | 45 |
 | 36 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
