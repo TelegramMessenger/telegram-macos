@@ -40,7 +40,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2961 | Legend | 35 | 17 | 1877 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
-| 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1782 | Legend | 26 | 10 | 1030 |
+| 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1885 | Legend | 26 | 10 | 1133 |
 | 7 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 9 | [@vedma1337](https://github.com/vedma1337) | 1083 | Legend | 33 | 4 | 462 |
@@ -49,8 +49,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 13 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 14 | [@Alkury](https://github.com/Alkury) | 642 | Legend | 28 | 2 | 108 |
-| 15 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 16 | [@Asofwar](https://github.com/Asofwar) | 524 | Core | 15 | 0 | 193 |
+| 15 | [@Asofwar](https://github.com/Asofwar) | 549 | Core | 16 | 0 | 193 |
+| 16 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 17 | [@farmneft](https://github.com/farmneft) | 524 | Core | 6 | 3 | 343 |
 | 18 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 493 | Core | 35 | 2 | 243 |
 | 19 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 456 | Core | 13 | 3 | 196 |
