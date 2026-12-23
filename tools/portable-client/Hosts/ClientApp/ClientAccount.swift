@@ -14,7 +14,6 @@ final class ClientAccount: LoomAppDataBackend {
         "savedMusic": (\.savedMusic, .savedMusic), "gifts": (\.giftsAutoSave, .giftsAutoSave),
     ]
     private static let giftKinds: [(String, TelegramDisallowedGifts)] = [("unlimited", .unlimited), ("limited", .limited), ("unique", .unique), ("premium", .premium), ("channel", .channel)]
-    private static let reactionSources: [(String, PeerReactionNotificationSettings.Sources)] = [("everyone", .everyone), ("contacts", .contacts), ("nobody", .nobody)]
 
     let hub = LoomAppDataHub()
     let engine: TelegramEngine
@@ -27,6 +26,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let sessions: ActiveSessionsContext
     private let web: WebSessionsContext
     private let blocked: BlockedPeersContext
+    private let categories: ClientNotificationCategories
     private let privacy = Promise<AccountPrivacySettings?>(nil)
     private let twoStep = Promise<Bool?>(nil)
     private let content = Promise<ContentSettingsConfiguration?>(nil)
@@ -43,6 +43,7 @@ final class ClientAccount: LoomAppDataBackend {
         sessions = engine.privacy.activeSessions()
         web = engine.privacy.webSessions()
         blocked = BlockedPeersContext(account: account, subject: .blocked)
+        categories = ClientNotificationCategories(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
         privacy.set(sample ? .single(ClientSample.privacy) : .single(nil) |> then(engine.privacy.requestAccountPrivacySettings() |> map(Optional.init)))
         content.set(.single(nil) |> then(contentSettingsConfiguration(network: account.network) |> map(Optional.init)))
         watching.add((privacy.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.known = $0 }))
@@ -89,13 +90,8 @@ final class ClientAccount: LoomAppDataBackend {
         case .blockedPeers: return blockedPeers()
         case .notificationPreferences: return notifications()
         case let .config(key): return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?[key] as? Bool).map { .bool($0) } ?? .null }
-        case .reactionNotifications:
-            return globalNotifications |> map { global in
-                let sender = global.reactionSettings.hideSender
-                return ["loaded": true, "messages": .string(Self.source(global)), "hideSender": .string(sender == .hide ? "hide" : sender == .show ? "show" : "default"), "sound": "default", "appTone": "default", "defaultCloud": .null]
-            }
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
-        default: return nil
+        default: return categories.read(fields)
         }
     }
 
@@ -168,28 +164,14 @@ final class ClientAccount: LoomAppDataBackend {
         }
     }
 
-    private static func source(_ settings: GlobalNotificationSettingsSet) -> String { reactionSources.first { $0.1 == settings.reactionSettings.messages }?.0 ?? "contacts" }
-
-    private var globalNotifications: Signal<GlobalNotificationSettingsSet, NoError> {
-        account.postbox.preferencesView(keys: [PreferencesKeys.globalNotifications]) |> map { $0.values[PreferencesKeys.globalNotifications]?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings }
-    }
-
     private func notifications() -> Signal<Value, NoError> {
-        let labels = labels, exceptions: Signal<[Value], NoError> = sample ? .single([]) : .single([]) |> then(engine.peers.notificationExceptionsList() |> map { list in
-            list.settings.compactMap { id, settings -> Value? in
-                guard let peer = list.peers[id]?._asPeer() else { return nil }
-                let kind = peer is TelegramUser ? "user" : peer is TelegramSecretChat ? "secretChat" : peer is TelegramGroup ? "legacyGroup" : labels.isGroup(peer) ? "supergroup" : "broadcast"
-                var mute = "default"
-                if case .muted = settings.muteState { mute = "muted" } else if case .unmuted = settings.muteState { mute = "unmuted" }
-                return ["kind": .string(kind), "mute": .string(mute), "sound": "default", "storyMute": "default", "storyHideSender": "default", "storySound": "default"]
-            }
-        })
-        return combineLatest(globalNotifications, exceptions) |> map { global, exceptions in
+        categories.load()
+        return combineLatest(categories.global, categories.exceptions) |> map { global, exceptions in
             let stories = global.privateChats.storySettings.mute
             return [
                 "loaded": true, "authorization": "authorized", "accountCount": 1, "allAccounts": true, "privateChatsEnabled": .bool(global.privateChats.enabled), "groupChatsEnabled": .bool(global.groupChats.enabled),
                 "channelsEnabled": .bool(global.channels.enabled), "storiesMute": .string(stories == .muted ? "muted" : stories == .unmuted ? "unmuted" : "default"),
-                "reactionMessages": .string(Self.source(global)), "contactsJoined": .bool(global.contactsJoined), "exceptions": .list(exceptions),
+                "reactionMessages": .string("\(global.reactionSettings.messages)"), "contactsJoined": .bool(global.contactsJoined), "exceptions": .list(exceptions),
                 "enabled": false, "previews": false, "tone": "none", "attention": false, "showNotificationsOutOfFocus": true, "inAppSounds": false, "badge": false, "unreadTags": [], "unreadCountCategory": "chats",
             ]
         }
@@ -218,19 +200,11 @@ final class ClientAccount: LoomAppDataBackend {
             default: settings.automaticallyArchiveAndMuteNonContacts = on
             }
         }
-        case let .setReactionNotifications(from): if let source = Self.reactionSources.first(where: { $0.0 == from })?.1 { notify { $0.reactionSettings.messages = source } }
-        case .toggleReactionSender: notify { $0.reactionSettings.hideSender = $0.reactionSettings.hideSender == .hide ? .show : .hide }
         case .toggleNotification(key: "contactsJoined"): notify { $0.contactsJoined.toggle() }
-        case let .toggleNotificationCategory(category): notify { settings in
-            switch category {
-            case "privateChats": settings.privateChats.enabled.toggle()
-            case "groupChats": settings.groupChats.enabled.toggle()
-            case "channels": settings.channels.enabled.toggle()
-            default: settings.privateChats.storySettings.mute = settings.privateChats.storySettings.mute == .unmuted ? .default : .unmuted
-            }
-        }
-        case .resetNotifications: run(resetPeerNotificationSettings(network: account.network))
-        default: Log.note("no action: \(request.operation.rawValue)")
+        case .resetNotifications:
+            categories.reset()
+            run(resetPeerNotificationSettings(network: account.network))
+        default: if !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
         }
     }
 
@@ -251,6 +225,10 @@ final class ClientAccount: LoomAppDataBackend {
             finish(setting == "secret" ? sessions.updateSessionAcceptsSecretChats(item, accepts: accepts) : sessions.updateSessionAcceptsIncomingCalls(item, accepts: accepts))
         case let .unblock(id): finish(blocked.remove(peerId: PeerId(Int64(id) ?? 0))) { _ in "failed" }
         case .clearDrafts: finish(engine.messages.clearCloudDraftsInteractively())
+        case let .removeNotificationTone(id): categories.remove(id, call)
+        case .uploadNotificationTone:
+            pages?.unavailable()
+            call.fail("cancelled")
         default: call.fail(.string("unsupported"))
         }
     }

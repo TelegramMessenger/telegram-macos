@@ -5,18 +5,31 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientPages {
-    private static let known: Set<String> = ["settings.privacy", "settings.privacy.selective", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications"]
+    private static let known: Set<String> = ["settings.privacy", "settings.privacy.selective", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
+                                             "settings.notificationsound"]
+    private static let sheets = ["sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
+    private static let offered: [String: Set<String>] = [
+        "settings.root": ["headerLogout"],
+        "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
+    ]
     private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications"]
 
     let destination = Promise<Value>(.null)
     private unowned let app: ClientApp
-    private let account: ClientAccount
-    private let labels: ClientLabels
-    private let avatars: ClientAvatars
+    let account: ClientAccount
+    let labels: ClientLabels
+    let avatars: ClientAvatars
     var chat: (PeerId) -> Void = { _ in }
     var leave: (PeerId) -> Void = { _ in }
-    private var stack: [(id: String, screen: Screen, facts: ClientProfile?)] = []
-    private var modal: Screen?
+    private struct Page {
+        let id: String
+        let screen: Screen
+        var facts: ClientProfile?
+    }
+
+    private var stack: [Page] = []
+    private var modal: (screen: Screen, title: String, button: String?, done: (Value) -> Void)?
+    private var focus: [String] = []
 
     init(_ app: ClientApp, account: ClientAccount, labels: ClientLabels, avatars: ClientAvatars) {
         (self.app, self.account, self.labels, self.avatars) = (app, account, labels, avatars)
@@ -53,18 +66,17 @@ final class ClientPages {
     }
 
     func open(_ id: String, _ state: [String: Value] = [:]) {
-        guard Self.known.contains(id) else { return unavailable() }
-        guard let page = make(id, state) else { return }
-        push(id, page)
+        guard Self.known.contains(id), id != "settings.notificationsound" || state["target"] != nil else { return unavailable() }
+        if let screen = make(id, state) { push(Page(id: id, screen: screen)) }
     }
 
-    private func push(_ id: String, _ page: Screen, _ facts: ClientProfile? = nil) {
-        page.settled = { [weak self, weak page] in
-            if let self, let page, self.stack.last?.screen === page { self.showTitle() }
+    private func push(_ page: Page) {
+        page.screen.settled = { [weak self, weak screen = page.screen] in
+            if let self, let screen, self.stack.last?.screen === screen { self.showTitle() }
             return false
         }
-        stack.append((id, page, facts))
-        _ = page.send("appear")
+        stack.append(page)
+        _ = page.screen.send("appear")
         present()
     }
 
@@ -90,8 +102,8 @@ final class ClientPages {
         case "settings": showSettings()
         case "settingsClosed": leaveSettings()
         case "pageClosed": back()
-        case "modalClosed": if modal?.send("close") != true { closeModal() }
-        case "modalPrimary": _ = modal?.send("primary")
+        case "modalClosed": if modal?.screen.send("close") != true { closeModal() }
+        case "modalPrimary": _ = modal?.screen.send("primary")
         default: return false
         }
         return true
@@ -105,7 +117,7 @@ final class ClientPages {
     func profile(_ id: PeerId) {
         guard let page = make("client.profile") else { return }
         page.emitted = { [weak self] name, arguments in self?.handle(id, name, arguments.first?.asString ?? "") ?? false }
-        push("client.profile", page, ClientProfile(page, id, engine: account.engine, account: account.account, labels: labels, avatars: avatars))
+        push(Page(id: "client.profile", screen: page, facts: ClientProfile(page, id, engine: account.engine, account: account.account, labels: labels, avatars: avatars)))
     }
 
     private func handle(_ id: PeerId, _ name: String, _ value: String) -> Bool {
@@ -126,11 +138,11 @@ final class ClientPages {
 
     func choose(_ items: [Value], _ done: @escaping (Value) -> Void) { app.choose(items, done) }
 
-    private func unavailable() { app.ask(ClientDialog(text: labels.text("UserInfo.Entries.Unavailable"), single: true)) { _ in } }
+    func unavailable() { app.ask(ClientDialog(text: labels.text("UserInfo.Entries.Unavailable"), single: true)) { _ in } }
 
     private var title: String {
-        guard let page = stack.last?.screen else { return "" }
-        return labels.text(page.value("barTitle").asString.flatMap { $0.isEmpty ? nil : $0 } ?? page.title)
+        guard let page = stack.last else { return "" }
+        return labels.text([page.screen.value("barTitle").asString ?? "", page.screen.title].first { !$0.isEmpty && $0 != page.id } ?? "")
     }
 
     private func showTitle() { app.show(["page": stack.isEmpty ? .null : ["title": .string(title)]]) }
@@ -141,10 +153,13 @@ final class ClientPages {
         showTitle()
     }
 
-    private func make(_ id: String, _ state: [String: Value] = [:]) -> Screen? {
+    func make(_ id: String, _ state: [String: Value] = [:], extend: @escaping (LoomLibraries) -> Void = { _ in }) -> Screen? {
         do {
             let account = account
-            let made = try app.screen(id, state: state, backend: { _ in account }) { [weak self] in self?.install($0, id) }
+            let made = try app.screen(id, state: state, backend: { _ in account }) { [weak self] in
+                self?.install($0, id)
+                extend($0)
+            }
             avatars.attach(made)
             return made
         } catch {
@@ -156,7 +171,17 @@ final class ClientPages {
     private func install(_ libraries: LoomLibraries, _ id: String) {
         func text(_ arguments: [Value], _ index: Int = 0) -> String { arguments.indices.contains(index) ? arguments[index].asString ?? "" : "" }
         func state(_ arguments: [Value]) -> [String: Value] { arguments.count > 1 ? arguments[1].fields?.reduce(into: [:]) { $0[$1.key] = $1.value } ?? [:] : [:] }
-        libraries.implementAction("ui.open") { [weak self] arguments, _ in self?.open(text(arguments), state(arguments)) }
+        libraries.implementAction("ui.open") { [weak self] arguments, _ in
+            if text(arguments, 2) == "modal" { self?.show(text(arguments), state(arguments)) } else { self?.open(text(arguments), state(arguments)) }
+        }
+        libraries.implementAction("ui.done") { [weak self] arguments, _ in self?.finish(arguments.first ?? .null) }
+        libraries.implementAction("ui.pickPeer") { [weak self] arguments, call in
+            func values(_ index: Int) -> [String] { arguments.indices.contains(index) ? arguments[index].asList?.compactMap(\.asString) ?? [] : [] }
+            self?.pick(ClientPicker.Request(title: text(arguments, 1), kinds: Set(values(2)), excluded: Set(values(3).compactMap(Int64.init).map { PeerId($0) }))) { ids, peers in
+                guard let labels = self?.labels, let id = ids.first, let peer = Int64(id).flatMap({ peers[PeerId($0)] }) else { return }
+                call.send(text(arguments), [.string(id), ["title": .string(labels.person(peer))]])
+            }
+        }
         libraries.implementAction("ui.modal") { [weak self] _, _ in self?.unavailable() }
         libraries.implementAction("ui.copy") { arguments, _ in _ = Screen.copy(text(arguments)) }
         libraries.implementAction("app.presentModal") { [weak self] arguments, _ in self?.show(text(arguments), state(arguments)) }
@@ -170,27 +195,40 @@ final class ClientPages {
         libraries.implementAsync("ui.choose") { [weak self] arguments, call in
             self?.app.ask(ClientDialog(title: text(arguments, 2), text: text(arguments), ok: text(arguments, 3), third: text(arguments, 1))) { call.reply($0 == "ok" ? .int(0) : $0 == "third" ? .int(1) : .null) }
         }
-        guard id == "settings.root" else { return }
+        guard let offered = Self.offered[id] else { return }
         libraries.implementAction("ui.menu") { [weak self] arguments, call in
-            self?.app.choose(ClientMenus.kept(arguments.count > 1 ? arguments[1].asList ?? [] : [], ["headerLogout"])) { call.send(text(arguments), [$0]) }
+            self?.app.choose(ClientMenus.kept(arguments.count > 1 ? arguments[1].asList ?? [] : [], offered)) { call.send(text(arguments), [$0]) }
         }
     }
 
     private func show(_ id: String, _ state: [String: Value]) {
-        guard id == "sessions.session" else { return unavailable() }
-        guard let made = make(id, state) else { return }
-        modal = made
+        guard let button = Self.sheets[id] else { return unavailable() }
+        if let made = make(id, state) { show(made, button: button) }
+    }
+
+    func show(_ made: Screen, title: String = "", button: String? = nil, focus: [String] = [], _ done: @escaping (Value) -> Void = { _ in }) {
+        (modal, self.focus) = ((made, title, button, done), focus)
         made.settled = { [weak self, weak made] in
-            if let self, let made, self.modal === made { self.showModal(made) }
+            guard let self, let made, self.modal?.screen === made else { return false }
+            if self.focus.contains(where: { made.focus(on: $0) }) { self.focus = [] }
+            self.showModal()
             return false
         }
         app.place(made, "modal")
         _ = made.send("appear")
-        showModal(made)
+        showModal()
     }
 
-    private func showModal(_ made: Screen) {
-        let button = made.value("primaryButton").fields
-        app.show(["modal": ["title": .string(labels.text(made.title)), "button": .string(labels.text(button?["title"]?.asString ?? "Modal.OK")), "destructive": button?["destructive"] ?? false, "loading": button?["loading"] ?? false]])
+    private func finish(_ value: Value) {
+        guard let done = modal?.done else { return back() }
+        closeModal()
+        done(value)
+    }
+
+    private func showModal() {
+        guard let (made, title, key, _) = modal else { return }
+        let button = made.value("primaryButton").fields, heading = made.value("heading").fields?["text"]?.asString
+        app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? false,
+                            "loading": button?["loading"] ?? false]])
     }
 }
