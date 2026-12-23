@@ -163,12 +163,18 @@ extension ClientPages {
 
     func editProfile() { openEditor("settings.editAccountInfo") }
 
-    private func openEditor(_ id: String, _ state: [String: Value] = [:]) {
+    func isEditor(_ id: String) -> Bool { Self.editors.contains(id) }
+
+    func openEditor(_ id: String, _ state: [String: Value] = [:]) {
         guard Self.editors.contains(id) else { return unavailable() }
         if let screen = make(id, state, extend: { [weak self] in
             self?.connect($0)
             if id == "channel.visibility" { self?.connectInvite($0) }
         }) { push(id, screen) }
+    }
+
+    func changeNumber() {
+        if let screen = make("settings.phone.intro") { show(screen, size: CGSize(width: 350, height: 360)) }
     }
 
     private func connect(_ libraries: LoomLibraries) {
@@ -182,10 +188,7 @@ extension ClientPages {
         libraries.implementAction("ui.modal") { [weak self] arguments, _ in
             switch arguments.first?.asString {
             case "settings.logout": self?.section("headerLogout")
-            case "settings.phone.intro":
-                if let screen = self?.make("settings.phone.intro") {
-                    self?.show(screen, size: CGSize(width: 350, height: 360))
-                }
+            case "settings.phone.intro": self?.changeNumber()
             default: self?.unavailable()
             }
         }

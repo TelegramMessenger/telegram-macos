@@ -1,6 +1,6 @@
 # Portable client
 
-This folder builds the real Telegram client for Windows, Linux and macOS with SwiftPM: the engine (Postbox, TelegramCore and the Rust MTProto engine) and an app that shows the repository's own Loom documents for sign-in, the chat list with folders, the archive and forum topics, search, settings, profiles and a chat. It uses the sources in `submodules/telegram-ios` and never edits them. Tracking issue: [#1244](https://github.com/TelegramMessenger/telegram-macos/issues/1244).
+This folder builds the real Telegram client for Windows, Linux and macOS with SwiftPM: the engine (Postbox, TelegramCore and the Rust MTProto engine) and an app that shows the repository's own Loom documents for sign-in, the chat list with folders, the archive and forum topics, search, settings with their own search, profiles and a chat. It uses the sources in `submodules/telegram-ios` and never edits them. Tracking issue: [#1244](https://github.com/TelegramMessenger/telegram-macos/issues/1244).
 
 ## Build
 

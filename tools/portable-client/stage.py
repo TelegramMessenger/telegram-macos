@@ -90,6 +90,7 @@ APP = {
     "Folders/ChatListFilterMatching.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/ChatListFilterMatching.swift",
     **{f"Emoji/{name}.swift": PACKAGES / f"EntertainmentUI/Sources/EntertainmentUI/{name}.swift" for name in ("EmojiesItemStore", "EmojiesPack")},
     "TonAmountFormat.swift": PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/TonAmountFormat.swift",
+    **{f"Account/{name}.swift": PACKAGES / f"SettingsUI/Sources/SettingsUI/{name}.swift" for name in ("SettingsSearchableItemId", "SettingsSearchRecentQueries")},
     **{f"{name}.swift": PACKAGES / f"FoundationUtils/Sources/FoundationUtils/{name}.swift" for name in ("DateAndTextExtensions", "LoginCodes")},
 }
 APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|FoundationUtils|InAppSettings|InputDataUI|Localization|Strings|TelegramHelpers|TelegramUtils|ThemeSettings)\n", re.M)
@@ -105,7 +106,7 @@ DOCUMENTS = {
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
     "chat.call.presentation": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
-    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit settings.logout settings.about".split()},
+    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.search.match settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit settings.logout settings.about".split()},
     **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "calendar.picker app.date_picker settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
     **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn history.separator.layout history.metrics header.monoforum message.menu actions.menu input.send.menu input.dictation.items input.keyboard input.keyboard.view".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",

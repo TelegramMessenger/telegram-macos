@@ -13,6 +13,15 @@ final class ClientApp {
 
     let strings: Environment
     let events: ClientEvents
+    private(set) lazy var settingsSearch: ClientSettingsSearch? = {
+        do {
+            let id = ClientSettingsSearch.document, prelude = try Prelude.cached(settings(id).prelude)
+            return ClientSettingsSearch(try Screen.compile(ClientScreens.file(id, in: folder), prelude: prelude), libraries: prelude.libraries)
+        } catch {
+            Log.warn("\(error)")
+            return nil
+        }
+    }()
     let session: ClientSession
     let presence: ClientPresence
     var sample: Bool { options.sample }
@@ -84,8 +93,9 @@ final class ClientApp {
     }
 
     private func escape() -> Bool {
-        if let settings = screens["settings"], settings.editing, let window, ["menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) {
-            settings.show(["query": ""])
+        if let settings = screens["settings"], let window, ["menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }),
+           settings.editing || (settings.value("searching").isTruthy && window.value("page") == .null) {
+            settings.show(["query": "", "searching": false])
             settings.key("escape", modifiers: 0)
             return true
         }

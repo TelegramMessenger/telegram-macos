@@ -29,6 +29,8 @@ final class ClientProxies: LoomAppDataBackend {
         check = app.sample ? ClientSample.check : ClientProxyWatch.check(network)
     }
 
+    var saved: Signal<[ProxyServerSettings], NoError> { settings |> map(\.servers) }
+
     var summary: Signal<Value, NoError> {
         combineLatest(settings, connection) |> map { ["enabled": .bool($0.enabled), "servers": .int($0.servers.count), "status": .string(Self.name($1))] }
     }

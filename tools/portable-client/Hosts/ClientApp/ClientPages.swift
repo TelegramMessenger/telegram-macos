@@ -19,7 +19,7 @@ final class ClientPages {
 
     let destination = Promise<Value>(.null)
     let location = Promise<Value>([:])
-    private unowned let app: ClientApp
+    unowned let app: ClientApp
     let account: ClientAccount
     let labels: ClientLabels
     let avatars: ClientAvatars
@@ -44,14 +44,27 @@ final class ClientPages {
     private var modals: [(screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, done: (Value) -> Void, cancelled: () -> Void)] = []
     private var modal: (screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, done: (Value) -> Void, cancelled: () -> Void)? { modals.last }
     private var focus: [String] = []
+    var search: ClientSettingsSearch? { app.settingsSearch }
+    var proxyServers: Signal<[ProxyServerSettings], NoError> { app.proxies?.saved ?? .single([]) }
 
     init(_ app: ClientApp, account: ClientAccount, labels: ClientLabels, avatars: ClientAvatars) {
         (self.app, self.account, self.labels, self.avatars) = (app, account, labels, avatars)
         account.pages = self
     }
 
+    func isPage(_ id: String) -> Bool { Self.known.contains(id) }
+
+    func isSheet(_ id: String) -> Bool { Self.sheets[id] != nil }
+
+    var canAddAccount: Signal<Bool, NoError> {
+        app.session.accounts |> map { accounts in
+            let premium = accounts.contains { $0.user?.isPremium == true }
+            return accounts.count < ClientSession.normalAccountLimit + (premium ? 1 : 0)
+        }
+    }
+
     func showSettings() {
-        guard let root = make("settings.root") else { return }
+        guard let root = make("settings.root", ["measureSettings": true]) else { return }
         app.place(root, "settings")
         app.show(["settings": true])
     }
@@ -265,18 +278,16 @@ final class ClientPages {
     private func install(_ libraries: LoomLibraries, _ id: String) {
         func text(_ arguments: [Value], _ index: Int = 0) -> String { arguments.indices.contains(index) ? arguments[index].asString ?? "" : "" }
         func state(_ arguments: [Value]) -> [String: Value] { arguments.count > 1 ? arguments[1].fields?.reduce(into: [:]) { $0[$1.key] = $1.value } ?? [:] : [:] }
+        LoomAppData.installTokenizer(libraries, ClientSettingsSearch.words)
         libraries.implementAction("ui.open") { [weak self] arguments, _ in
             if text(arguments, 2) == "modal" { self?.show(text(arguments), state(arguments)) } else { self?.open(text(arguments), state(arguments)) }
         }
         libraries.implementSource("account.canAdd") { [weak self] _, _, emit in
-            guard let session = self?.app.session else {
+            guard let self else {
                 emit(.bool(false))
                 return {}
             }
-            let disposable = (session.accounts |> deliverOnMainQueue).start(next: { accounts in
-                let premium = accounts.contains { $0.user?.isPremium == true }
-                emit(.bool(accounts.count < ClientSession.normalAccountLimit + (premium ? 1 : 0)))
-            })
+            let disposable = (self.canAddAccount |> deliverOnMainQueue).start(next: { emit(.bool($0)) })
             return { disposable.dispose() }
         }
         libraries.implementAsync("account.logoutWarning") { [weak self] _, call in

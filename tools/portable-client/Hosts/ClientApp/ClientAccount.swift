@@ -110,6 +110,7 @@ final class ClientAccount: LoomAppDataBackend {
         switch fields {
         case .limits: return folders.limits
         case .settingsSidebar: return sidebar()
+        case let .settingsCatalog(mode): return pages?.settingsCatalog(mode)
         case let .peer(id): return Int64(id).map { people([PeerId($0)]) |> map { $0.asList?.first ?? .null } }
         case .me, .profile, .chat, .usernames, .checkUsername, .checkPublicName, .visibility: return editing.read(fields)
         case .settingsDestination: return pages?.destination.get()
@@ -302,14 +303,16 @@ final class ClientAccount: LoomAppDataBackend {
         func run<T, E>(_ signal: Signal<T, E>) { let _ = signal.start() }
         switch request.fields {
         case let .openSection(id, _): pages?.section(id)
+        case let .searchSettings(isSearching, query, hasFocus): if !hasFocus { pages?.searchLostFocus(isSearching, query) }
         case let .openSectionScreen(screen): if let screen { pages?.section(screen: screen) }
-        case let .openPrivacy(kind): open(kind)
+        case let .openPrivacy(kind): openPrivacy(kind)
         case let .openPeer(id): if let id = Int64(id) { pages?.profile(PeerId(id)) }
         case let .setUsername(name): let _ = (editing.setUsername(name) |> deliverOnMainQueue).start(error: { [weak pages, labels] in pages?.ask($0.dialog(labels)) })
         case .profileLimit: pages?.ask(ClientDialog(text: editing.aboutLimit, single: true))
-        case .openBirthdayPrivacy: open("birthday")
+        case .openBirthdayPrivacy: openPrivacy("birthday")
         case .openProfileColors, .pickBirthday, .pickAvatar: pages?.unavailable()
         case .setAvatarActive, .cancelAvatar, .disposeAvatar: break
+        case .clearRecentSettings: engine.clearRecentSettingsSearchItems()
         case .refreshTwoStep: refreshTwoStep()
         case .reloadSessions: sessions.loadMore()
         case .loadBlockedPeers: blocked.loadMore()
@@ -362,6 +365,7 @@ final class ClientAccount: LoomAppDataBackend {
         }
         if contacts.write(request.fields, call) { return }
         switch request.fields {
+        case let .openSetting(id, _): pages?.openSetting(id, call) ?? call.reply()
         case let .openSettingsHelp(kind, _):
             pages?.help(kind)
             call.reply(.null)
@@ -440,7 +444,7 @@ final class ClientAccount: LoomAppDataBackend {
         }.start()
     }
 
-    private func open(_ kind: String) {
+    func openPrivacy(_ kind: String) {
         if kind == "twoStep" { return pages?.openTwoStep(passwords) ?? () }
         guard let settings = known else { return }
         switch kind {
