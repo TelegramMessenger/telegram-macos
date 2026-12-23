@@ -341,7 +341,7 @@ public final class HeadlessWindows {
         surfaces.removeAll { $0.window == nil && !$0.isForeign }
         for surface in surfaces {
             let frame = surface.frame.normalized
-            guard NSPointInRect(point, frame) else { continue }
+            guard frame.covers(point) else { continue }
             guard let window = surface.window else { return nil }
             let state = state(of: window)
             guard state.isOrderedIn, !state.isMinimized else { continue }
