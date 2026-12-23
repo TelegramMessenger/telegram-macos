@@ -36,8 +36,11 @@ def windows_program(machine, imports=(), delayed=()):
     return header.ljust(SECTION, b"\0") + data
 
 
-def png(width, height, colour, rows):
-    chunks = ((b"IHDR", struct.pack(">IIBBBBB", width, height, 8, colour, 0, 0, 0)), (b"IDAT", zlib.compress(rows)[:9]), (b"IDAT", zlib.compress(rows)[9:]), (b"IEND", b""))
+def png(width, height, colour, rows, chunk_size=9, padding=b""):
+    compressed = zlib.compress(rows) + padding
+    chunks = [(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, colour, 0, 0, 0))]
+    chunks.extend((b"IDAT", compressed[i:i + chunk_size]) for i in range(0, len(compressed), chunk_size))
+    chunks.append((b"IEND", b""))
     return b"\x89PNG\r\n\x1a\n" + b"".join(struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data)) for kind, data in chunks)
 
 
@@ -189,6 +192,23 @@ class ToolTests(unittest.TestCase):
 
 
 class PictureTests(unittest.TestCase):
+    def test_chunk_boundaries_are_independent_of_scanlines(self):
+        red, blue = b"\xff\0\0", b"\0\0\xff"
+        row = (red + blue) * 1024
+        rows = b"\0" + row + (b"\2" + bytes(len(row))) * 3
+        for size in (1, 7, 65536):
+            with self.subTest(chunk_size=size):
+                self.assertEqual(package.picture(png(2048, 4, 2, rows, size)), (2048, 4, {red: 4096, blue: 4096}))
+
+    def test_unused_bytes_after_the_compressed_stream_are_ignored(self):
+        image = png(1, 1, 2, b"\0\x01\x02\x03", chunk_size=64, padding=b"\0\0")
+        self.assertEqual(package.picture(image), (1, 1, {b"\x01\x02\x03": 1}))
+
+    def test_partial_or_extra_scanlines_are_refused(self):
+        for rows in (b"\0\x01\x02", b"\0\x01\x02\x03" * 2):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                package.picture(png(1, 1, 2, rows))
+
     def test_every_filter_is_undone(self):
         plain = [bytes([10, 20, 30, 40, 50, 60]), bytes([11, 22, 33, 44, 55, 66]), bytes([1, 2, 3, 4, 5, 6]), bytes([200, 100, 50, 25, 12, 6]), bytes([9, 9, 9, 250, 250, 250])]
         rows = [bytes([0]) + plain[0]]
