@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@null00x](https://github.com/null00x) | 399 | Core | 8 | 0 | 353 |
 | 26 | [@markovvii](https://github.com/markovvii) | 368 | Core | 14 | 1 | 118 |
 | 27 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
-| 28 | [@oviron](https://github.com/oviron) | 349 | Core | 23 | 3 | 6 |
+| 28 | [@oviron](https://github.com/oviron) | 352 | Core | 24 | 3 | 6 |
 | 29 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
 | 30 | [@scarexx](https://github.com/scarexx) | 311 | Core | 7 | 0 | 136 |
 | 31 | [@v0id-core](https://github.com/v0id-core) | 303 | Core | 19 | 0 | 13 |
