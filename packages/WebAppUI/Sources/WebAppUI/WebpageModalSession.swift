@@ -835,7 +835,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
         case "web_app_open_tg_link":
             if let pathFull = json?["path_full"] as? String {
                 let trimmed = pathFull.hasPrefix("/") ? String(pathFull.dropFirst()) : pathFull
-                AppActions.perform(.browserOpenTelegramLink, context, (context.meUrlPrefix + trimmed, window, { [weak self] in self?.closeAnyway() }))
+                AppActions.perform(.browserOpenTelegramLink, context, (context.meUrlPrefix + trimmed, window, {}))
             }
         case "web_app_setup_back_button":
             if let isVisible = json?["is_visible"] as? Bool { isBackButton = isVisible }
@@ -959,7 +959,12 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
                     self?.sendEvent(name: success ? "prepared_message_sent" : "prepared_message_failed", data: nil)
                 })
             }
-        case "web_app_request_fullscreen": if !window.isFullScreen { window.toggleFullScreen(nil) }
+        case "web_app_request_fullscreen":
+            if let failure = WebAppMiniAppReply.fullscreenFailure(isFullScreen: window.isFullScreen) {
+                sendEvent(name: failure.name, data: failure.data)
+            } else {
+                window.toggleFullScreen(nil)
+            }
         case "web_app_exit_fullscreen": if window.isFullScreen { window.toggleFullScreen(nil) }
         case "web_app_request_safe_area", "web_app_request_content_safe_area": updateSafeInsets()
         case "web_app_request_location": requestLocation()
@@ -1321,7 +1326,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
             }
             LoomAppUI.ask(plain: text, title: L.conversation.shareBotContactConfirmationTitle, ok: L.conversation.shareBotContactConfirmationOK, for: window) { answer in
                 guard answer.ok else { send(false); return }
-                _ = (services.share(botPeer.id, isBlocked) |> deliverOnMainQueue).start(next: { _ in send(true) })
+                _ = (WebAppMiniAppReply.phoneShare(services.share(botPeer.id, isBlocked)) |> deliverOnMainQueue).start(next: send)
             }
         })
     }
