@@ -78,8 +78,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@ded-achtung](https://github.com/ded-achtung) | 454 | Core | 13 | 3 | – |
 | 42 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
 | 43 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 44 | [@ZHURIk29](https://github.com/ZHURIk29) | 440 | Core | 11 | 4 | 31 |
-| 45 | [@shttrkk](https://github.com/shttrkk) | 435 | Core | 16 | 3 | 21 |
+| 44 | [@shttrkk](https://github.com/shttrkk) | 445 | Core | 17 | 3 | 21 |
+| 45 | [@ZHURIk29](https://github.com/ZHURIk29) | 440 | Core | 11 | 4 | 31 |
 | 46 | [@oviron](https://github.com/oviron) | 430 | Core | 25 | 4 | 9 |
 | 47 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 48 | [@CBEPX](https://github.com/CBEPX) | 409 | Core | 4 | 3 | 9 |
