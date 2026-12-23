@@ -74,11 +74,11 @@ test "the birthday follows the Telegram language" {
 }
 
 test "a birthday without a year shows only its day" {
-    set(appLocale: ["language": "en"], card: ["fields": [], "organization": "", "jobTitle": "", "birthday": -62016235200])
+    set(appLocale: ["language": "en"], card: ["fields": [], "organization": "", "jobTitle": "", "birthday": -62016235200 - dateParts(-62016235200).tzOffset])
     expect(element("field.birthday").text == "birthday October 15")
-    set(card: ["fields": [], "organization": "", "jobTitle": "", "birthday": -62036020800])
+    set(card: ["fields": [], "organization": "", "jobTitle": "", "birthday": -62036020800 - dateParts(-62036020800).tzOffset])
     expect(element("field.birthday").text == "birthday February 29")
-    set(card: ["fields": [], "organization": "", "jobTitle": "", "birthday": 951825600])
+    set(card: ["fields": [], "organization": "", "jobTitle": "", "birthday": 951825600 - dateParts(951825600).tzOffset])
     expect(element("field.birthday").text == "birthday February 29, 2000")
 }
 
