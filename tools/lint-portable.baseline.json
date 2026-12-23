@@ -365,7 +365,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": ["CoreVideo"]
   },
-  "drawing_total": 690,
+  "drawing_total": 689,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarStickerLayer.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantActivityLayer.swift": {"QuartzCore": 1, "types": 1},
@@ -532,7 +532,6 @@
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCaretPresentation.swift": {"types": 2},
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Mapping/AttributedStringMapper.swift": {"CoreText": 1, "types": 4},
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/RichTextEditorView.swift": {"types": 2},
-    "packages/SceneEffects/Sources/PremiumDecorationViews.swift": {"types": 1},
     "packages/SceneEffects/Sources/SceneEffectsHooks.swift": {"QuartzCore": 1, "types": 3},
     "packages/SettingsUI/Sources/SettingsUI/AppearanceSupport.swift": {"CoreGraphics": 1},
     "packages/SettingsUI/Sources/SettingsUI/DeveloperPreferences.swift": {"types": 1},

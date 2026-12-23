@@ -1,6 +1,9 @@
 import Foundation
 import SceneKit
 import SwiftSignalKit
+import SceneSimulation
+import PlatformServices
+import LoomAppKit
 
 public protocol PremiumDecorationProtocol {
     func setVisible(_ visible: Bool)
@@ -76,41 +79,27 @@ public final class FasterStarsView: PremiumParticleSceneView {
     override class var sceneName: String { "lightspeed" }
     override class var visibleOpacity: CGFloat { 0.4 }
 
-    private var playing = false
+    private var speed = PremiumStarSpeed()
+    private var displayOptions: PlatformObservation?
 
-    private var particleSystem: SCNParticleSystem? {
-        return self.sceneView.scene?.rootNode.childNode(withName: "particles", recursively: false)?.particleSystems?.first
-    }
-
-    private func animate(_ particles: SCNParticleSystem, _ keyPath: String, from: Double, to: Double, duration: Double) {
-        let animation = CABasicAnimation(keyPath: keyPath)
-        animation.fromValue = from
-        animation.toValue = to
-        animation.duration = duration
-        animation.fillMode = .forwards
-        particles.addAnimation(animation, forKey: keyPath)
-    }
-
-    public override func startAnimation() {
-        guard !self.playing, let particles = self.particleSystem else {
-            return
+    public override init(frame: CGRect) {
+        super.init(frame: frame)
+        displayOptions = Platform.current.accessibility.observeDisplayOptions { [weak self] in
+            DispatchQueue.main.async {
+                if Platform.current.accessibility.reduceMotion { self?.resetAnimation() }
+            }
         }
-        self.playing = true
-        animate(particles, "speedFactor", from: 1.0, to: 1.8, duration: 0.8)
-        particles.speedFactor = 3.0
-        animate(particles, "stretchFactor", from: 0.05, to: 0.3, duration: 0.8)
-        particles.stretchFactor = 0.3
     }
 
-    public override func resetAnimation() {
-        guard self.playing, let particles = self.particleSystem else {
-            return
-        }
-        self.playing = false
-        animate(particles, "speedFactor", from: 3.0, to: 1.0, duration: 0.35)
-        particles.speedFactor = 1.0
-        animate(particles, "stretchFactor", from: 0.3, to: 0.05, duration: 0.35)
-        particles.stretchFactor = 0.05
+    deinit { displayOptions?.cancel() }
+
+    public override func startAnimation() { update(active: true) }
+    public override func resetAnimation() { update(active: false) }
+
+    private func update(active: Bool) {
+        guard let particles = sceneView.scene?.rootNode.childNode(withName: "particles", recursively: false)?.particleSystems?.first,
+              let transition = speed.update(active: active, reduced: Platform.current.accessibility.reduceMotion) else { return }
+        LoomSceneDriver.particleRamp(particles, speed: transition.speed, stretch: transition.stretch, duration: transition.duration)
     }
 }
 

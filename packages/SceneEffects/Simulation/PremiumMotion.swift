@@ -45,3 +45,23 @@ package enum PremiumMotion {
         burst ? (2.2, 4.5, 2) : (1.65, 1.2, 4)
     }
 }
+
+package struct PremiumStarSpeed {
+    package struct Transition {
+        package let speed: (from: Double, to: Double, final: Double)
+        package let stretch: (from: Double, to: Double)
+        package let duration: Double
+    }
+
+    private var playing = false
+
+    package init() {}
+
+    package mutating func update(active: Bool, reduced: Bool) -> Transition? {
+        let next = active && !reduced
+        guard next != playing else { return nil }
+        playing = next
+        if next { return Transition(speed: (1, 1.8, 3), stretch: (0.05, 0.3), duration: 0.8) }
+        return Transition(speed: (3, 1, 1), stretch: (0.3, 0.05), duration: reduced ? 0 : 0.35)
+    }
+}

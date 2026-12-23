@@ -100,6 +100,24 @@ public final class LoomSceneDriver: NSObject, SCNSceneRendererDelegate {
         return LoomLayerSnapshot.image(of: gradient, native: (scale, space))
     }
 
+    public static func particleRamp(_ particles: SCNParticleSystem, speed: (from: Double, to: Double, final: Double),
+                                    stretch: (from: Double, to: Double), duration: Double) {
+        for (key, from, to) in [("speedFactor", speed.from, speed.to), ("stretchFactor", stretch.from, stretch.to)] {
+            if duration == 0 {
+                particles.removeAnimation(forKey: key)
+                continue
+            }
+            let animation = CABasicAnimation(keyPath: key)
+            animation.fromValue = from
+            animation.toValue = to
+            animation.duration = duration
+            animation.fillMode = .forwards
+            particles.addAnimation(animation, forKey: key)
+        }
+        particles.speedFactor = .init(speed.final)
+        particles.stretchFactor = .init(stretch.to)
+    }
+
     public static func preserveOpacity(_ particles: SCNParticleSystem, fallback: [CGFloat]) {
         guard let size = particles.propertyControllers?[.size], let color = particles.propertyControllers?[.color] else { return }
         let animation = CAKeyframeAnimation()

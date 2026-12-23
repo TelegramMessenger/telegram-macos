@@ -2,6 +2,22 @@ import XCTest
 import SceneSimulation
 
 final class PremiumMotionTests: XCTestCase {
+    func testFasterStarsTransitions() throws {
+        var stars = PremiumStarSpeed()
+        XCTAssertNil(stars.update(active: true, reduced: true))
+        let start = try XCTUnwrap(stars.update(active: true, reduced: false))
+        XCTAssertEqual([start.speed.from, start.speed.to, start.speed.final, start.duration], [1, 1.8, 3, 0.8])
+        XCTAssertEqual([start.stretch.from, start.stretch.to], [0.05, 0.3])
+        XCTAssertNil(stars.update(active: true, reduced: false))
+        let reset = try XCTUnwrap(stars.update(active: false, reduced: false))
+        XCTAssertEqual([reset.speed.from, reset.speed.to, reset.speed.final, reset.duration], [3, 1, 1, 0.35])
+        XCTAssertEqual([reset.stretch.from, reset.stretch.to], [0.3, 0.05])
+        XCTAssertNil(stars.update(active: false, reduced: false))
+        XCTAssertNotNil(stars.update(active: true, reduced: false))
+        XCTAssertEqual(stars.update(active: true, reduced: true)?.duration, 0)
+        XCTAssertNil(stars.update(active: false, reduced: true))
+    }
+
     func testScaledTap() {
         XCTAssertEqual(PremiumMotion.tap(offset: -30, width: 100, frameWidth: 200), -0.6)
         XCTAssertEqual(PremiumMotion.tap(offset: 30, width: 100, frameWidth: 200), 0.6)
