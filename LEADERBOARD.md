@@ -93,10 +93,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 54 | [@larrymandes](https://github.com/larrymandes) | 292 | Regular | 19 | 1 | 29 |
 | 55 | [@ded-achtung](https://github.com/ded-achtung) | 282 | Regular | 13 | 3 | – |
 | 56 | [@waitmyhomie](https://github.com/waitmyhomie) | 269 | Regular | 9 | 1 | 34 |
-| 57 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
-| 58 | [@Zeosp](https://github.com/Zeosp) | 243 | Regular | 10 | 3 | 50 |
-| 59 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
-| 60 | [@funkovx](https://github.com/funkovx) | 236 | Regular | 6 | 2 | – |
+| 57 | [@funkovx](https://github.com/funkovx) | 261 | Regular | 7 | 2 | – |
+| 58 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
+| 59 | [@Zeosp](https://github.com/Zeosp) | 243 | Regular | 10 | 3 | 50 |
+| 60 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
 | 61 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
 | 62 | [@TinyFrontier](https://github.com/TinyFrontier) | 225 | Regular | 3 | 3 | – |
 | 63 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
