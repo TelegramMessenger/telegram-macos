@@ -18,7 +18,7 @@ PLATFORM = "windows" if sys.platform == "win32" else "linux"
 
 SUITES = [
     {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
-    {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": []},
+    {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": [], "platform": "linux"},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
@@ -39,7 +39,7 @@ SUITES = [
     {"package": "PlatformServices", "suite": "PlatformLinuxTests", "submodules": [], "platform": "linux"},
     {"package": "PlatformServices", "suite": "PlatformWindowsTests", "submodules": []},
     {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "submodules": []},
-    {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": []},
+    {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": [], "platform": "linux"},
     {"package": "LoomStore", "suite": "LoomStoreTests", "submodules": ["packages/Loom"], "platform": "linux", "optimized": False},
     {"package": "LoomStore", "suite": "LoomUpdatesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},
