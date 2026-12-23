@@ -6,6 +6,8 @@ public typealias NSWindow = AnyObject
 public protocol LoomScreenLibrary: AnyObject {}
 
 final class ClientLibraries: ScreenLibraries {
+    private static let day = formatter("MMM d, yyyy"), clock = formatter("HH:mm")
+
     private let backend: (LoomAppDataScope) -> (any LoomAppDataBackend)?
     private let extend: (LoomLibraries) -> Void
     private weak var app: ClientApp?
@@ -15,6 +17,13 @@ final class ClientLibraries: ScreenLibraries {
         self.app = app
         self.backend = backend
         self.extend = extend
+    }
+
+    private static func formatter(_ format: String) -> DateFormatter {
+        let made = DateFormatter()
+        made.locale = ClientLanguage.system.locale
+        made.dateFormat = format
+        return made
     }
 
     func libraries(_ registry: LoomLibraries, for document: Document) -> LoomLibraries {
@@ -33,7 +42,9 @@ final class ClientLibraries: ScreenLibraries {
                 }
             }
         }
-        LoomAppData.install(result, qrMatrix: { _ in .null }, formatPhone: ClientPhone.format, backend: { [weak self] _, scope in self?.backend(scope) })
+        LoomAppData.install(result, qrMatrix: { _ in .null }, formatPhone: ClientPhone.format, formatDay: { [weak self] in
+            Calendar.current.isDateInToday($0) ? self?.app?.strings.localized("Date.Today") ?? "" : Self.day.string(from: $0)
+        }, shortTime: Self.clock.string, backend: { [weak self] _, scope in self?.backend(scope) })
         dialogs(result)
         extend(result)
         return result

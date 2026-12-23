@@ -38,6 +38,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let watching = DisposableSet()
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
     private(set) lazy var topics = ClientTopicWrites(engine, store: sample ? ClientSampleTopics(account) : ClientEngineTopics(engine))
+    private(set) lazy var schedule: ClientSchedule = sample ? ClientSampleSchedule(account.postbox) : ClientEngineSchedule(engine)
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
     init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, manager: AccountManager<TelegramAccountManagerTypes>? = nil) {
@@ -272,12 +273,12 @@ final class ClientAccount: LoomAppDataBackend {
     }
 
     func people(_ ids: [PeerId]) -> Signal<Value, NoError> {
-        combineLatest(ids.map { account.postbox.peerView(id: $0) }) |> deliverOnMainQueue |> map { [labels, avatars] views in
+        combineLatest(ids.map { account.postbox.peerView(id: $0) }) |> deliverOnMainQueue |> map { [labels, avatars, own = account.peerId] views in
             .list(views.compactMap { view -> Value? in
                 guard let peer = peerViewMainPeer(view) else { return nil }
                 let user = peer as? TelegramUser
                 let kind = user.map { $0.botInfo == nil ? "user" : "bot" } ?? (labels.isGroup(peer) ? "group" : peer is TelegramChannel ? "channel" : "user")
-                return ["id": .string(String(peer.id.toInt64())), "kind": .string(kind), "title": .string(labels.person(peer)), "status": .string(labels.status(view)), "statusColor": "secondary", "username": .string(peer.addressName ?? ""),
+                return ["id": .string(String(peer.id.toInt64())), "kind": .string(kind), "isSelf": .bool(peer.id == own), "presence": ["status": .string(labels.seen(view))], "title": .string(labels.person(peer)), "status": .string(labels.status(view)), "statusColor": "secondary", "username": .string(peer.addressName ?? ""),
                         "avatar": .string(avatars.name(peer)), "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
                         "bot": .bool(user?.botInfo != nil), "user": .bool(user != nil), "group": .bool(labels.isGroup(peer)), "channel": .bool(peer is TelegramChannel && !labels.isGroup(peer))]
             })

@@ -87,6 +87,11 @@ final class ClientLabels {
         return (Calendar.current.isDate(at, equalTo: Date(), toGranularity: .year) ? day : year).string(from: at)
     }
 
+    func planned(_ timestamp: Int32) -> String {
+        if timestamp == scheduleWhenOnlineTimestamp { return text("Chat.Date.ScheduledUntilOnline") }
+        return Calendar.current.isDateInToday(date(timestamp)) ? text("Chat.Date.ScheduledForToday") : text("Chat.Date.ScheduledFor", heading(timestamp))
+    }
+
     func title(_ peer: Peer?) -> String {
         guard let peer else { return text("Peer.DeletedUser") }
         if peer.id == account { return text("Peer.SavedMessages") }
@@ -207,6 +212,11 @@ final class ClientLabels {
     func isOnline(_ view: PeerView) -> Bool {
         guard let peer = peerViewMainPeer(view), peer.id != account, case let .present(until)? = (view.peerPresences[peer.id] as? TelegramUserPresence)?.status else { return false }
         return until > Int32(Date().timeIntervalSince1970)
+    }
+
+    func seen(_ view: PeerView) -> String {
+        guard let peer = peerViewMainPeer(view), peer.id != account, case .present? = (view.peerPresences[peer.id] as? TelegramUserPresence)?.status else { return "" }
+        return isOnline(view) ? "online" : "offline"
     }
 
     func presence(_ view: PeerView, _ peer: Peer) -> String {
