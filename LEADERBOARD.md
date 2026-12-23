@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 756 | Legend | 53 | 1 | 233 |
 | 12 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 13 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 14 | [@Alkury](https://github.com/Alkury) | 583 | Core | 26 | 2 | 99 |
+| 14 | [@Alkury](https://github.com/Alkury) | 586 | Core | 26 | 2 | 102 |
 | 15 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 16 | [@Asofwar](https://github.com/Asofwar) | 524 | Core | 15 | 0 | 193 |
 | 17 | [@farmneft](https://github.com/farmneft) | 524 | Core | 6 | 3 | 343 |
@@ -105,7 +105,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 68 | [@Sspozi](https://github.com/Sspozi) | 81 | Contributor | 5 | 0 | – |
 | 69 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 70 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
-| 71 | [@Jevga22](https://github.com/Jevga22) | 66 | Contributor | 6 | 0 | 48 |
+| 71 | [@Jevga22](https://github.com/Jevga22) | 69 | Contributor | 7 | 0 | 48 |
 | 72 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 73 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
 | 74 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
