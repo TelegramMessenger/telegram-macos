@@ -1,8 +1,5 @@
 import ContentDigest
 import Foundation
-#if canImport(CommonCrypto)
-import CommonCrypto
-#endif
 
 final class HMACSHA256 {
     static let length = SHA256Digest.byteCount
@@ -147,42 +144,9 @@ enum HiddenSpaceCrypto {
     }
 
     static func aes256CTR(key: [UInt8], counter: [UInt8], input: [UInt8], output: inout [UInt8]) throws {
-        guard key.count == AES256.keyLength, counter.count == AES256.blockLength, output.count >= input.count else {
+        guard AES256.applyCounterMode(key: key, counter: counter, input: input, count: input.count, output: &output) else {
             throw HiddenSpaceError.cipherFailed
         }
-        #if canImport(CommonCrypto)
-        var cryptor: CCCryptorRef?
-        var status = CCCryptorCreateWithMode(
-            CCOperation(kCCEncrypt),
-            CCMode(kCCModeCTR),
-            CCAlgorithm(kCCAlgorithmAES),
-            CCPadding(ccNoPadding),
-            counter,
-            key,
-            key.count,
-            nil,
-            0,
-            0,
-            CCModeOptions(kCCModeOptionCTR_BE),
-            &cryptor
-        )
-        guard status == CCCryptorStatus(kCCSuccess), let cryptor = cryptor else {
-            throw HiddenSpaceError.cipherFailed
-        }
-        defer {
-            CCCryptorRelease(cryptor)
-        }
-        guard !input.isEmpty else {
-            return
-        }
-        var moved = 0
-        status = CCCryptorUpdate(cryptor, input, input.count, &output, output.count, &moved)
-        guard status == CCCryptorStatus(kCCSuccess), moved == input.count else {
-            throw HiddenSpaceError.cipherFailed
-        }
-        #else
-        AES256(key: key).applyCounterMode(counter: counter, input: input, output: &output)
-        #endif
     }
 
     static func constantTimeEqual(_ lhs: [UInt8], _ rhs: [UInt8]) -> Bool {
