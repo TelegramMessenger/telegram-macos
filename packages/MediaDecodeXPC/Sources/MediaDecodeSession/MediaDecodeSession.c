@@ -204,7 +204,10 @@ static bool open_stream_codec(MDSession *session, AVStream *stream, const MDSess
     const MDSessionPlatform *platform = options->platform;
     session->workingHardware = false;
     bool platformDecodes = session->video && !session->thumbnailInput && platform && platform->decodes(stream->codecpar);
-    if (session->reserveWorking && !reserve_working(session, platformDecodes ? estimate.hardware : estimate.software, estimate.output)) return false;
+    const AVPixFmtDescriptor *format = av_pix_fmt_desc_get(stream->codecpar->format);
+    bool subsampled = !format || (format->log2_chroma_w > 0 && format->log2_chroma_h > 0);
+    bool prefersHardware = session->reserveWorking && session->video && !platformDecodes && options->hardware && platform && subsampled && estimate.hardware < estimate.software;
+    if (session->reserveWorking && !reserve_working(session, platformDecodes || prefersHardware ? estimate.hardware : estimate.software, estimate.output)) return false;
     const AVCodec *codec = select_decoder(stream->codecpar->codec_id, options->hardware && session->video ? platform : NULL);
     for (int attempt = 0; codec && attempt < 2; attempt++) {
         bool requiresHardware = codec->id == AV_CODEC_ID_AV1 && strcmp(codec->name, "av1") == 0;
@@ -230,12 +233,10 @@ static bool open_stream_codec(MDSession *session, AVStream *stream, const MDSess
             session->softwareWorkingBytes = platformDecodes ? estimate.hardware : estimate.software;
             session->outputHeadroomBytes = estimate.output;
             session->platformDecodes = platformDecodes;
-            const AVPixFmtDescriptor *format = av_pix_fmt_desc_get(stream->codecpar->format);
-            bool subsampled = !format || (format->log2_chroma_w > 0 && format->log2_chroma_h > 0);
-            if (session->reserveWorking && session->video && session->codec->hw_device_ctx && subsampled && estimate.hardware < estimate.software) {
-                session->workingHardware = reserve_working(session, estimate.hardware, estimate.output);
-            }
-            return true;
+            session->workingHardware = prefersHardware && session->codec->hw_device_ctx;
+            if (!prefersHardware || session->workingHardware || reserve_working(session, estimate.software, estimate.output)) return true;
+            avcodec_free_context(&session->codec);
+            return false;
         }
         avcodec_free_context(&session->codec);
         codec = fallback;
@@ -325,7 +326,7 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
             if (stream->codecpar->codec_type != (video ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO) || (stream->disposition & AV_DISPOSITION_ATTACHED_PIC)) continue;
             if (video && !MDValidDimensions(stream->codecpar->width, stream->codecpar->height)) continue;
             MDWorkingEstimate estimate = working_estimate(session, stream);
-            if (!reserve_working(session, estimate.software, estimate.output)) goto failed;
+            if (!reserve_working(session, estimate.software, 0)) goto failed;
             break;
         }
     }
