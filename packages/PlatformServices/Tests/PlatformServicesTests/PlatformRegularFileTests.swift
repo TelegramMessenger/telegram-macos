@@ -3,6 +3,8 @@ import PlatformServices
 import XCTest
 #if canImport(Glibc)
 import Glibc
+#elseif canImport(Musl)
+import Musl
 #endif
 
 final class PlatformRegularFileTests: XCTestCase {
@@ -28,6 +30,53 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertEqual(result.bytes, [0, 1, 2, 255])
         XCTAssertFalse(result.isMember)
     }
+
+    #if !os(Windows)
+    func testOnlyBoundedReadOnlyRegularFilesAreAccepted() throws {
+        let file = root.appendingPathComponent("input"), link = root.appendingPathComponent("link")
+        try Data().write(to: file)
+        XCTAssertNil(files.openReadOnly(file.path, maximumBytes: 1))
+        XCTAssertNil(files.openReadOnly(root.path, maximumBytes: .max))
+        try Data([1]).write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertNil(files.openReadOnly(file.path + "\0suffix", maximumBytes: 1))
+        XCTAssertNil(files.openReadOnly(file.path, maximumBytes: 0))
+        XCTAssertNil(files.openReadOnly(link.path, maximumBytes: 1))
+        let input = try XCTUnwrap(files.openReadOnly(link.path, maximumBytes: 1, followLinks: true))
+        defer { input.closeFile() }
+        XCTAssertEqual(files.readOnlySize(input.fileDescriptor, maximumBytes: 1), 1)
+        XCTAssertNotEqual(fcntl(input.fileDescriptor, F_GETFD) & FD_CLOEXEC, 0)
+        XCTAssertNotEqual(fcntl(input.fileDescriptor, F_GETFL) & O_NONBLOCK, 0)
+        for writable in [try FileHandle(forWritingTo: file), try FileHandle(forUpdating: file)] {
+            defer { writable.closeFile() }
+            XCTAssertNil(files.readOnlySize(writable.fileDescriptor, maximumBytes: 1))
+            XCTAssertFalse(files.readChunks(writable.fileDescriptor, size: 1) { _ in XCTFail() })
+        }
+    }
+
+    func testChunkReadsPreserveTheOffsetAndFailOnTruncation() throws {
+        let file = root.appendingPathComponent("input")
+        let bytes = Data(repeating: 42, count: 65_536) + Data([1])
+        try bytes.write(to: file)
+        let size = Int64(bytes.count)
+        XCTAssertNil(files.openReadOnly(file.path, maximumBytes: size - 1))
+        let input = try XCTUnwrap(files.openReadOnly(file.path, maximumBytes: size))
+        defer { input.closeFile() }
+        input.seek(toFileOffset: 12)
+        var chunks: [[UInt8]] = []
+        XCTAssertTrue(files.readChunks(input.fileDescriptor, size: size) { chunks.append($0) })
+        XCTAssertEqual(chunks.map(\.count), [65_536, 1])
+        XCTAssertEqual(Data(chunks.joined()), bytes)
+        for invalid in [-1, 0, size - 1, size + 1, .max] {
+            XCTAssertFalse(files.readChunks(input.fileDescriptor, size: invalid) { _ in XCTFail() })
+        }
+        XCTAssertEqual(input.offsetInFile, 12)
+        let writer = try FileHandle(forWritingTo: file)
+        defer { writer.closeFile() }
+        XCTAssertFalse(files.readChunks(input.fileDescriptor, size: size) { _ in writer.truncateFile(atOffset: 0) })
+        XCTAssertEqual(input.offsetInFile, 12)
+    }
+    #endif
 
     func testOnlyASingleRegularChildCanBeReadFromADirectory() throws {
         let bundle = root.appendingPathComponent("note.rtfd", isDirectory: true)
@@ -134,7 +183,9 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertEqual(mkfifo(pipe.path, 0o600), 0)
         let done = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
-            XCTAssertNil(Platform.headless().regularFiles.readFile(pipe, maximumBytes: 8))
+            let files = Platform.headless().regularFiles
+            XCTAssertNil(files.readFile(pipe, maximumBytes: 8))
+            XCTAssertNil(files.openReadOnly(pipe.path, maximumBytes: 8, followLinks: true))
             done.signal()
         }
         if done.wait(timeout: .now() + 2) != .success {
