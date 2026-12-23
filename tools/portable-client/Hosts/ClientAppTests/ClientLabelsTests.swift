@@ -11,6 +11,15 @@ final class ClientLabelsTests: XCTestCase {
         return ClientLabels(try Environment(strings), account: SamplePeers.id(1), locale: Locale(identifier: locale))
     }
 
+    private func reply(_ message: Message, to source: Message, known: Bool = true, quote: EngineMessageReplyQuote? = nil) -> Message {
+        var associated = SimpleDictionary<MessageId, Message>()
+        if known { associated[source.id] = source }
+        return Message(stableId: 2, stableVersion: 0, id: MessageId(peerId: message.id.peerId, namespace: Namespaces.Message.Cloud, id: 2), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: message.flags, tags: [],
+                       globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: message.author, text: message.text,
+                       attributes: [ReplyMessageAttribute(messageId: source.id, threadMessageId: nil, quote: quote, isQuote: quote != nil, innerSubject: nil)], media: message.media, peers: message.peers, associatedMessages: associated,
+                       associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    }
+
     func testCountsOfMembersHaveSeparators() throws {
         let sample = try SampleApp(self), postbox = sample.account.postbox
         func status(_ members: Int, _ labels: ClientLabels) throws -> String {
@@ -63,5 +72,72 @@ final class ClientLabelsTests: XCTestCase {
         XCTAssertEqual(labels.preview(message.withUpdatedFlags(.Incoming).withUpdatedMedia([TelegramMediaStory(storyId: story, isMention: true)])), "Ada mentioned you in a story")
         let forwarded = message.withUpdatedForwardInfo(MessageForwardInfo(author: ada, source: nil, sourceMessageId: nil, date: until, authorSignature: nil, psaType: nil, flags: []))
         XCTAssertEqual(labels.preview(forwarded.withUpdatedMedia([expected[5].0])), "Ada started a giveaway")
+    }
+
+    func testSpoilersAndLoginCodesAreHiddenInPreviews() throws {
+        let labels = try labels(), ada = SamplePeers.user(2, "Ada"), text = "The gift is a red kite", spoiler = [MessageTextEntity(range: 14 ..< 22, type: .Spoiler)]
+        func message(_ text: String, _ entities: [MessageTextEntity] = [], in peer: Peer = ada, media: [Media] = []) -> Message {
+            SamplePeers.service(.historyCleared, in: peer, by: peer).withUpdatedMedia(media).withUpdatedText(text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: entities)])
+        }
+        func check(_ shown: String?, _ start: String, line: UInt = #line) {
+            XCTAssertEqual(shown?.hasPrefix(start), true, shown ?? "", line: line)
+            XCTAssertEqual(shown?.contains("kite"), false, shown ?? "", line: line)
+        }
+        let secret = message(text, spoiler), contact = TelegramMediaContact(firstName: "Bo", lastName: "", phoneNumber: "", peerId: nil, vCardData: nil)
+        check(labels.preview(secret), "The gift is a ")
+        XCTAssertEqual(labels.preview(secret).count, text.count)
+        check(labels.preview(message(text, spoiler, media: [contact])), "Contact, The gift is a ")
+        XCTAssertEqual(labels.preview(message(text, [MessageTextEntity(range: 14 ..< 22, type: .Bold)])), text)
+
+        check(labels.service(reply(SamplePeers.service(.pinnedMessageUpdated, in: ada, by: ada), to: secret)), "Ada pinned \"The gift is a ")
+
+        let sample = try SampleApp(self), account = sample.account, pictures = ClientPictures(account), screen = try XCTUnwrap(sample.app.screens["chats"])
+        let bubble = ClientBubble(screen: screen, labels: labels, account: account.peerId, width: 592, media: ClientMedia(account, engine: TelegramEngine(account: account), pictures: pictures), avatars: ClientAvatars(labels, pictures: pictures))
+        for quote in [nil, EngineMessageReplyQuote(text: text, offset: nil, entities: spoiler, media: nil)] {
+            let answer = reply(message("Thanks"), to: secret, quote: quote)
+            let row = String(describing: bubble.row(MessageHistoryEntry(message: answer, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false)), previous: nil, next: nil).data)
+            XCTAssertTrue(row.contains("The gift is a "))
+            XCTAssertFalse(row.contains("kite"))
+        }
+
+        let code = "Login code: 12345. Do not give it to anyone."
+        for service in [777_000, 489_000] {
+            let shown = labels.preview(message(code, in: SamplePeers.user(Int64(service), "Telegram")))
+            XCTAssertEqual(shown.hasPrefix("Login code: ") && shown.hasSuffix(". Do not give it to anyone."), true, shown)
+            XCTAssertFalse(shown.contains("1234"), shown)
+        }
+        XCTAssertEqual(labels.preview(message(code)), code)
+    }
+
+    func testCopyingAndEditingASpoilerUseItsText() throws {
+        let sample = try SampleApp(self), account = sample.account.peerId, robin = ClientSample.user(42, "Robin Fisher").peer, text = "The gift is a red kite", copy = Screen.copy
+        var copied: [String] = []
+        Screen.copy = { copied.append($0); return true }
+        defer { Screen.copy = copy }
+        _ = first(sample.account.postbox.transaction { transaction in
+            transaction.updatePeersInternal([robin]) { $1 }
+            ClientSample.keep([StoreMessage(id: MessageId(peerId: robin.id, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: Int32(Date().timeIntervalSince1970), flags: [],
+                                            tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: account, text: text, attributes: [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 14 ..< 22, type: .Spoiler)])], media: [])],
+                              in: robin.id, last: 1, transaction)
+        })
+        let window = try XCTUnwrap(sample.app.window)
+        try sample.tap("settings-close")
+        try XCTUnwrap(sample.app.screens["chats"]).send("open", [.string("chat-\(robin.id.toInt64())")])
+        try sample.settle("chat") { (sample.app.screens["history"]?.count("rows") ?? 0) > 1 }
+        func menu(_ label: String) throws {
+            let history = try XCTUnwrap(sample.app.screens["history"]), key = try XCTUnwrap(history.value("rows").asList?.last?.fields?["k"])
+            XCTAssertEqual(history.emitted?("drawnRow", [key, "menu"]), true)
+            try sample.tap(label)
+            sample.draw(5)
+        }
+        try menu("Copy Text")
+        XCTAssertEqual(copied, [text])
+        for action in ["Reply", "Edit"] {
+            try menu(action)
+            let bar = String(describing: window.value("quote"))
+            XCTAssertTrue(bar.contains("The gift is a "), bar)
+            XCTAssertFalse(bar.contains("kite"), bar)
+        }
+        XCTAssertEqual(window.value("draft"), .string(text))
     }
 }

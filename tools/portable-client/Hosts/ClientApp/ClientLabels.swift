@@ -282,8 +282,19 @@ final class ClientLabels {
 
     func preview(_ message: Message) -> String {
         if let service = service(message) { return service }
-        guard let media = media(message) else { return message.text.isEmpty ? text("ChatList.UnsupportedMessage") : message.text }
-        return message.text.isEmpty ? media : media + ", " + message.text
+        let shown = veiled(message)
+        guard let media = media(message) else { return shown.isEmpty ? text("ChatList.UnsupportedMessage") : shown }
+        return shown.isEmpty ? media : media + ", " + shown
+    }
+
+    func veiled(_ text: String, _ entities: [MessageTextEntity]) -> String {
+        entities.reduce(text) { $1.type == .Spoiler ? $0.spoiler(NSRange($1.range)) : $0 }
+    }
+
+    private func veiled(_ message: Message) -> String {
+        let shown = veiled(message.text, message.textEntitiesAttribute?.entities ?? []), chat = message.id.peerId
+        guard message.id.namespace == Namespaces.Message.Cloud, chat.isTelegramNotifications || chat.isVerificationCodes else { return shown }
+        return loginCodeRanges(in: shown).reduce(shown) { $0.spoiler($1) }
     }
 }
 

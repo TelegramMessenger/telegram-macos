@@ -440,7 +440,7 @@ struct ClientBubble {
     private func replied(_ message: Message, incoming: Bool) -> Reply? {
         guard let reply = message.attributes.lazy.compactMap({ $0 as? ReplyMessageAttribute }).first, reply.messageId != reply.threadMessageId || message.associatedMessages[reply.messageId]?.author != nil else { return nil }
         let source = message.associatedMessages[reply.messageId], ink = incoming ? Self.color(source?.author) : "palette.linkBubble_outgoing"
-        let text = reply.quote.flatMap { $0.text.isEmpty ? nil : $0.text } ?? source.map(labels.preview) ?? labels.text("Messages.DeletedMessage")
+        let text = reply.quote.flatMap { $0.text.isEmpty ? nil : labels.veiled($0.text, $0.entities) } ?? source.map(labels.preview) ?? labels.text("Messages.DeletedMessage")
         return Reply(id: reply.messageId, title: ClientRun(text: labels.person(source?.author), weight: "medium", color: ink),
                      excerpt: ClientRun(text: text.replacingOccurrences(of: "\n", with: " "), color: incoming ? "palette.textBubble_incoming" : "palette.textBubble_outgoing"), ink: ink)
     }
