@@ -1,5 +1,4 @@
 import ImageDecodeXPC
-import CoreGraphics
 import Foundation
 import ImageIO
 import LoomCore

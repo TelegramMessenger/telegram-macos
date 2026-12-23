@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import AppAnalytics
 import ImageIO
 import LoomAppKit
@@ -12,7 +12,7 @@ func qrStudioWriteTemporaryImage(_ image: CGImage, name: String = "qr-code.jpg")
     return CGImageDestinationFinalize(destination) ? url : nil
 }
 
-func qrStudioSaveImage(_ image: CGImage, window: NSWindow, suggestedName: String, analyticsContext: AnalyticsContext, completion: @escaping (Bool) -> Void) {
+func qrStudioSaveImage(_ image: CGImage, window: PlatformWindow, suggestedName: String, analyticsContext: AnalyticsContext, completion: @escaping (Bool) -> Void) {
     guard let window = window as? Window, let url = qrStudioWriteTemporaryImage(image) else { completion(false); return }
     let name = (suggestedName as NSString).pathExtension.isEmpty ? suggestedName + ".jpg" : suggestedName
     FeatureFilePanelsHooks.savePanel(file: url.path, ext: "jpg", for: window, defaultName: name, analyticsContext: analyticsContext, completion: { path in

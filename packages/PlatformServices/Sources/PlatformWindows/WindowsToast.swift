@@ -47,19 +47,21 @@ public struct WindowsToast: Equatable {
         static let heading = 300
         static let body = 2800
         static let control = 150
+        static let picture = 400
     }
 
     public let tag: String
     public let group: String
     public let xml: String
 
-    init(_ request: PlatformNotificationRequest, reply: PlatformNotificationReplyAction?, tag: String, group: String) {
+    init(_ request: PlatformNotificationRequest, reply: PlatformNotificationReplyAction?, picture: URL?, tag: String, group: String) {
         func arguments(_ action: WindowsToastAction) -> String { WindowsToastArguments(group: group, tag: tag, action: action).text }
         func button(_ title: String, _ action: WindowsToastAction, _ hint: String = "") -> String {
             "<action content=\"\(Self.escaped(title, limit: FieldLimit.control))\" arguments=\"\(arguments(action))\" activationType=\"background\"\(hint)/>"
         }
         let texts = [(request.title, FieldLimit.heading), (request.subtitle ?? "", FieldLimit.heading), (request.body, FieldLimit.body)]
             .map { Self.escaped($0.0, limit: $0.1) }.filter { !$0.isEmpty }.map { "<text>\($0)</text>" }
+        let logo = picture.flatMap(Self.source).map { "<image placement=\"appLogoOverride\" hint-crop=\"circle\" src=\"\($0)\"/>" } ?? ""
         var actions: [String] = []
         if let reply = reply {
             let placeholder = Self.escaped(reply.placeholder, limit: FieldLimit.control)
@@ -69,10 +71,15 @@ public struct WindowsToast: Equatable {
         if let title = request.dismissButtonTitle { actions.append(button(title, .dismiss)) }
         self.tag = tag
         self.group = group
-        xml = "<toast launch=\"\(arguments(.open))\"><visual><binding template=\"ToastGeneric\">\(texts.joined())</binding></visual>"
+        xml = "<toast launch=\"\(arguments(.open))\"><visual><binding template=\"ToastGeneric\">\(texts.joined())\(logo)</binding></visual>"
             + (actions.isEmpty ? "" : "<actions>\(actions.joined())</actions>")
             + (request.soundName == nil ? "<audio silent=\"true\"/>" : "<audio src=\"ms-winsoundevent:Notification.IM\"/>")
             + "</toast>"
+    }
+
+    static func source(_ picture: URL) -> String? {
+        let text = picture.absoluteString.unicodeScalars.map(escaped).joined()
+        return text.utf8.count <= FieldLimit.picture ? text : nil
     }
 
     private static func escaped(_ text: String, limit: Int) -> String {

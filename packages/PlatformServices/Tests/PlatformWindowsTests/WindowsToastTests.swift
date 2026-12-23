@@ -5,7 +5,10 @@ import XCTest
 
 final class WindowsToastTests: XCTestCase {
     private let toasts = FakeToasts()
-    private lazy var center = WindowsNotificationCenter(bus: toasts, isolate: { $0() }, deliver: { $0() })
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(String(repeating: "&", count: 24) + UUID().uuidString)
+    private lazy var center = WindowsNotificationCenter(bus: toasts, pictures: folder, isolate: { $0() }, deliver: { $0() })
+
+    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
     func testEveryPartOfARequestIsMapped() {
         offerReply(placeholder: "Message", button: "Send")
@@ -52,7 +55,9 @@ final class WindowsToastTests: XCTestCase {
             offerReply(placeholder: text, button: text)
             var request = PlatformNotificationRequest(identifier: "a", title: text, subtitle: text, body: text, soundName: "tone", categoryIdentifier: "reply")
             request.dismissButtonTitle = text
+            request.image = .empty
             let document = show(request)
+            XCTAssertEqual(document?.attributes("image").count, 1)
             XCTAssertLessThanOrEqual(toasts.posted.last?.xml.utf8.count ?? .max, WindowsToast.sizeLimit)
             XCTAssertEqual(document?.texts.count, 3)
             for shown in document?.texts ?? [] {

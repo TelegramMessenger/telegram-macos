@@ -6,7 +6,6 @@ import ObjcUtils
 import Postbox
 import LoomUI; import Colors
 import RangeSet
-import ImageIO
 import FoundationUtils
 import TelegramMediaResources
 import TelegramUtils

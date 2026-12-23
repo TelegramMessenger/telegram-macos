@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import TelegramTheme
-import Cocoa
 import QuartzCore
 import TelegramCore
 import PlatformServices; import FoundationUtils
