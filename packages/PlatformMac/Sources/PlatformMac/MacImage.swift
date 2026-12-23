@@ -37,8 +37,8 @@ public extension MacPlatform {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
-        CGImageDestinationFinalize(destination)
-        return data.length == 0 ? nil : data as Data
+        guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
+        return data as Data
     }
 }
 
