@@ -69,9 +69,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
 | 33 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
 | 34 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 35 | [@shttrkk](https://github.com/shttrkk) | 435 | Core | 16 | 3 | 21 |
-| 36 | [@TheStalin1](https://github.com/TheStalin1) | 433 | Core | 56 | 1 | 45 |
-| 37 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 422 | Core | 12 | 1 | 71 |
+| 35 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 438 | Core | 13 | 1 | 77 |
+| 36 | [@shttrkk](https://github.com/shttrkk) | 435 | Core | 16 | 3 | 21 |
+| 37 | [@TheStalin1](https://github.com/TheStalin1) | 433 | Core | 56 | 1 | 45 |
 | 38 | [@savvax](https://github.com/savvax) | 410 | Core | 15 | 2 | 93 |
 | 39 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 40 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
