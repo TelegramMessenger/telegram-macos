@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 12673 | Legend | 317 | 55 | 3456 |
-| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 9719 | Legend | 265 | 65 | 1291 |
+| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 9722 | Legend | 266 | 65 | 1291 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 8951 | Legend | 638 | 46 | 61 |
 | 4 | [@idkemty](https://github.com/idkemty) | 8647 | Legend | 381 | 27 | 316 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 4502 | Legend | 76 | 27 | 2133 |
@@ -87,7 +87,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 50 | [@LDY55](https://github.com/LDY55) | 299 | Regular | 17 | 1 | 84 |
 | 51 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
 | 52 | [@larrymandes](https://github.com/larrymandes) | 264 | Regular | 18 | 1 | 26 |
-| 53 | [@waitmyhomie](https://github.com/waitmyhomie) | 241 | Regular | 8 | 1 | 31 |
+| 53 | [@waitmyhomie](https://github.com/waitmyhomie) | 244 | Regular | 8 | 1 | 34 |
 | 54 | [@BayDACK777](https://github.com/BayDACK777) | 226 | Regular | 7 | 4 | 3 |
 | 55 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
 | 56 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
