@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import LoomCompiler
 import LoomCore
@@ -136,7 +135,7 @@ final class LiveLibrariesTests: XCTestCase {
     private func view(_ document: Document, libraries: LoomLibraries) -> LoomView {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
-        let view = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 320, height: 120), trust: .app, startsSources: true)
+        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 320, height: 120), trust: .app, startsSources: true)
         view.updateNow()
         return view
     }

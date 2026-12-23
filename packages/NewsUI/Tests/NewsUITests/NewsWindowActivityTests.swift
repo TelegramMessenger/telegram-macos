@@ -1,4 +1,3 @@
-import CoreGraphics
 import PlatformServices
 import Postbox
 import SwiftSignalKit
