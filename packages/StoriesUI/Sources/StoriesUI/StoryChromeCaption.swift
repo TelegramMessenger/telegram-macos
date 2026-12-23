@@ -10,7 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
 import InputView
-import InputTextView
+import Foundation; import InputTextView
 import ChatModeTypes
 import ChatCore
 

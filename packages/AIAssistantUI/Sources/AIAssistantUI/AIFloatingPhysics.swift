@@ -30,15 +30,14 @@ struct AIFloatingPhysics: Equatable {
     mutating func beginDrag() {
         isDragging = true
         target = nil
+        velocity = .zero
     }
 
     mutating func drag(to point: CGPoint, dt: CGFloat) {
-        guard dt > 0 else {
-            position = point
-            return
+        if dt > 0 {
+            let instant = Vector(dx: (point.x - position.x) / dt, dy: (point.y - position.y) / dt)
+            velocity = Vector(dx: velocity.dx * 0.35 + instant.dx * 0.65, dy: velocity.dy * 0.35 + instant.dy * 0.65)
         }
-        let instant = Vector(dx: (point.x - position.x) / dt, dy: (point.y - position.y) / dt)
-        velocity = Vector(dx: velocity.dx * 0.35 + instant.dx * 0.65, dy: velocity.dy * 0.35 + instant.dy * 0.65)
         position = point
     }
 
@@ -97,9 +96,7 @@ struct AIFloatingPhysics: Equatable {
         stretch.dy += stretchVelocity.dy * dt
         let resting = !isDragging && isAtRest
         if resting {
-            if let target {
-                position = target
-            }
+            position = target ?? position
             velocity = .zero
             stretch = .zero
             stretchVelocity = .zero

@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import PlatformServices
 import TelegramCore
 import Postbox
@@ -85,7 +84,7 @@ public final class InputSwapSuggestionsPanel {
         self.anchorView = anchorView
         self.context = context
         self.relativeView = relativeView
-        scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: inputView.scrollView.contentView, queue: nil) { [weak self] _ in
+        scrollObserver = NotificationCenter.default.addObserver(forName: Notification.Name("NSViewBoundsDidChangeNotification"), object: inputView.scrollView.contentView, queue: nil) { [weak self] _ in
             self?.updateRect(transition: .immediate)
         }
 
@@ -196,10 +195,9 @@ public final class InputSwapSuggestionsPanel {
         pushed = value
         let structuralAnimation = screen.view.structuralAnimation
         if !animated { screen.view.structuralAnimation = 0 }
-        withoutLayerActions(unless: animated) {
-            let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
-            place(transition: transition, first: isNew, nextRows: nextRows)
-        }
+        Platform.current.compositor.begin(animated: animated)
+        place(transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate, first: isNew, nextRows: nextRows)
+        Platform.current.compositor.commit()
         screen.view.structuralAnimation = structuralAnimation
     }
 

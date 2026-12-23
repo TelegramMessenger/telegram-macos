@@ -76,56 +76,17 @@ final class ContentFilterTests: XCTestCase {
         XCTAssertEqual(ThemeFontFamily(rawValue: "serif"), .serif)
     }
 
-    #if canImport(CoreGraphics) && canImport(Accelerate)
-    func testCheckedPixelsMatchTheImagePathForEveryKindOfFilter() {
-        let space = CGColorSpace(name: CGColorSpace.sRGB)!
-        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        let context = CGContext(data: nil, width: 37, height: 23, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info)!
-        for index in 0 ..< 37 * 23 {
-            let x = index % 37, y = index / 37
-            context.setFillColor(red: CGFloat(x) / 36, green: CGFloat(y) / 22, blue: CGFloat((x * 7 + y * 13) % 32) / 31, alpha: CGFloat((x + y) % 5 + 1) / 5)
-            context.fill(CGRect(x: x, y: y, width: 1, height: 1))
-        }
-        let image = context.makeImage()!
-        let source = Array(image.dataProvider!.data! as Data)
-        let filters = [ContentFilter.monochrome, ContentFilter(saturation: 0.5), ContentFilter(saturation: 0, tint: 0x704214), ContentFilter(saturation: 1, tint: 0xFF8000), ContentFilter(saturation: 0.3, tint: 0x123456)]
-        for filter in filters {
-            let filtered = filter.apply(to: image)
-            let expected = Array(filtered.dataProvider!.data! as Data)
-            var pixels = source
-            filter.applyBGRA(&pixels, width: image.width, height: image.height, bytesPerRow: image.bytesPerRow)
-            XCTAssertNotEqual(pixels, source)
-            for row in 0 ..< image.height {
-                XCTAssertEqual(pixels[row * image.bytesPerRow ..< row * image.bytesPerRow + image.width * 4], expected[row * filtered.bytesPerRow ..< row * filtered.bytesPerRow + image.width * 4], "\(filter) row \(row)")
-            }
-        }
+    func testNativeBitmapsGoToThePlatformUnlessTheFilterIsIdentity() {
+        let bitmap = NSObject()
+        XCTAssertTrue(ContentFilter.none.apply(toNative: bitmap))
+        XCTAssertFalse(ContentFilter.monochrome.apply(toNative: bitmap))
     }
 
-    func testBitmapLayoutsPickTheirChannelOrderAndUnknownOnesAreRefused() {
-        var rgba: [UInt8] = [255, 0, 0, 255]
-        let handled = ContentFilter.monochrome.apply(&rgba, width: 1, height: 1, bytesPerRow: 4, bitsPerPixel: 32, bitsPerComponent: 8, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue))
-        XCTAssertTrue(handled)
-        XCTAssertEqual(rgba, [76, 76, 76, 255])
-        var wide: [UInt8] = Array(repeating: 200, count: 8)
-        let refused = ContentFilter.monochrome.apply(&wide, width: 1, height: 1, bytesPerRow: 8, bitsPerPixel: 64, bitsPerComponent: 16, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue))
-        XCTAssertFalse(refused)
-        XCTAssertEqual(wide, Array(repeating: 200, count: 8))
+    func testSearchThemeCarriesTheIconColorInsteadOfRenderedImages() {
+        let palette = darkPalette
+        let theme = SearchTheme(palette.grayBackground, palette.grayIcon, { "Search" }, palette.text, palette.grayText)
+        XCTAssertEqual(theme.iconColor?.argb, 0xFF8699A3)
+        XCTAssertEqual(theme.placeholder(), "Search")
+        XCTAssertNil(SearchTheme(.grayBackground, nil, theme.placeholder, .text, .grayText).iconColor)
     }
-
-    func testImagesKeepTheirSizeAndColorSpace() {
-        let space = CGColorSpace(name: CGColorSpace.displayP3)!
-        let context = CGContext(data: nil, width: 3, height: 2, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-        context.setFillColor(Platform.current.application.systemColor(.red, appearance: nil).cgColor)
-        context.fill(CGRect(x: 0, y: 0, width: 3, height: 2))
-        let image = context.makeImage()!
-        let filtered = ContentFilter.monochrome.apply(to: image)
-        XCTAssertEqual(filtered.width, 3)
-        XCTAssertEqual(filtered.height, 2)
-        XCTAssertEqual(filtered.colorSpace?.name, space.name)
-        let data = filtered.dataProvider!.data! as Data
-        XCTAssertEqual(data[0], data[1])
-        XCTAssertEqual(data[1], data[2])
-        XCTAssertTrue(ContentFilter.none.apply(to: image) === image)
-    }
-    #endif
 }

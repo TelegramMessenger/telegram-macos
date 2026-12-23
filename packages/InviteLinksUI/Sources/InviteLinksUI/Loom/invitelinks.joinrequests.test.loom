@@ -58,6 +58,16 @@ test "after dismissing the last loaded request at the top the unfiltered list fe
     expectCall("peers.moreJoinRequests", count: 1)
 }
 
+test "a page that holds only reviewed requests fetches the next page" {
+    scenario("pageEnd")
+    set(data: ["query": "", "hasChat": true, "broadcast": false, "loaded": true, "count": 3, "more": true, "requests": [["id": "10", "avatar": "peer:10", "user": ["firstName": "Lee"], "date": 1797492472]]])
+    tap("dismiss-10")
+    set(data: ["query": "", "hasChat": true, "broadcast": false, "loaded": true, "count": 2, "more": true, "requests": [["id": "10", "avatar": "peer:10", "user": ["firstName": "Lee"], "date": 1797492472]]])
+    handle("change", args: ["data"])
+    expect(count(pendingRequests()) == 0)
+    expectCall("peers.moreJoinRequests", args: ["100", ""], count: 1)
+}
+
 test "search stops loading when its only match is hidden and no page remains" {
     scenario("searchEmpty")
     set(matches: ["query": "zed", "loaded": true, "count": 1, "more": false, "requests": []])

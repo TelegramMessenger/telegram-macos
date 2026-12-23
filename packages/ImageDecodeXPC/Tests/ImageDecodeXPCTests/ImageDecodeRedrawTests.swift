@@ -3,29 +3,22 @@ import XCTest
 
 final class ImageDecodeRedrawTests: XCTestCase {
     private var service: FakeImageDecodeService!
-    private var listener: NSXPCListener!
 
     override func setUp() {
         super.setUp()
         service = .photoSized
-        listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
         ImageDecodeRedraw.releasesDrawn = true
     }
 
     override func tearDown() {
-        service.close()
-        listener.invalidate()
+        service = nil
         ImageDecodeRedraw.releasesDrawn = true
         super.tearDown()
     }
 
     private func makeClient() -> ImageDecodeClient {
-        let endpoint = listener.endpoint
-        let client = ImageDecodeClient(cachesResults: true) { NSXPCConnection(listenerEndpoint: endpoint) }
-        client.makeBoard = { nil }
-        return client
+        let transport = service.transport
+        return ImageDecodeClient { transport }
     }
 
     private func prefetch(_ client: ImageDecodeClient, _ values: [(Data, ImageDecodeOptions)]) {
@@ -153,6 +146,7 @@ final class ImageDecodeRedrawTests: XCTestCase {
         let callsBefore = service.callCount
         prefetch(client, images.map { ($0, options) })
         let cached = try images.map { try XCTUnwrap(client.decodeSynchronously($0, options: options)?.image) }
+        settle()
         let releases = ImageDecodeRedraw.releasedCount
         for _ in 0 ..< 60 {
             let pass = ImageDecodeCacheLookup.perform {

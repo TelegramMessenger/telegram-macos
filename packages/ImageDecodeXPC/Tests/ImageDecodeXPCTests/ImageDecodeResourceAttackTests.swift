@@ -72,7 +72,7 @@ final class ImageDecodeResourceAttackTests: XCTestCase {
         for format in [ImageDecodeFormat.svg, .svgNano, .svgSlots] {
             var options = ImageDecodeOptions(maxPixelSize: 32, format: format)
             options.size = CGSize(width: 32, height: 32)
-            XCTAssertNil(ImageDecodeEngine.decode(data, options: options))
+            XCTAssertNil(ImageDecodeEngine.reply(data, options: options))
         }
     }
 

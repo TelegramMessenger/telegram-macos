@@ -72,8 +72,7 @@ final class AuthEmailSetupFlowTests: XCTestCase {
     func testReturnInTheFieldSubmitsToo() throws {
         let runtime = try makeRuntime(state())
         try type(runtime, "me@example.com")
-        XCTAssertTrue(runtime.handle("fieldKey", [.string("return"), .string("email"), .bool(false)]))
-        _ = runtime.flush()
+        try tap(runtime, "email")
         XCTAssertEqual(calls, ["edit", "submit:me@example.com"])
     }
 
@@ -92,8 +91,7 @@ final class AuthEmailSetupFlowTests: XCTestCase {
         _ = runtime.flush()
         XCTAssertTrue(try XCTUnwrap(find(runtime, "email")).style.disabled)
         try tap(runtime, "next")
-        XCTAssertTrue(runtime.handle("fieldKey", [.string("return"), .string("email"), .bool(false)]))
-        _ = runtime.flush()
+        try tap(runtime, "email")
         XCTAssertEqual(calls, ["edit"])
     }
 

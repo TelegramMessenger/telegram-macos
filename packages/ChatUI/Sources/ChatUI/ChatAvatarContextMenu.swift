@@ -6,7 +6,7 @@ import InputView
 import InputDataUI
 import LoomCore
 import LoomTelegram
-import InputTextView
+import Foundation; import InputTextView
 import ChatModeTypes
 import TelegramContext
 import TelegramTheme

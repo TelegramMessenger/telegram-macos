@@ -3,7 +3,7 @@ test "Registration months follow the app locale, including leap years" {
     expect(infoRegistration("12.2023", "en_US") == "Dec 2023")
     expect(infoRegistration("14.2025", "en_US") == "")
     expect(infoRegistration("", "en_US") == "")
-    expect(infoFlag("GB") == "🇬🇧" && infoFlag("XG") == "🛰️" && infoFlag("FT") == "💎")
+    expect(infoFlag("GB") == "🇬🇧" && infoFlag("TG") == "🇹🇬" && infoFlag("XG") == "🛰️" && infoFlag("FT") == "💎")
 }
 
 test "Attribute rows use the taller label and share a column edge" {

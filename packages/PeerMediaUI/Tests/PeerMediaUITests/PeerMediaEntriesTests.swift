@@ -21,7 +21,7 @@ final class PeerMediaEntriesTests: XCTestCase {
         return Int32(date.timeIntervalSince1970)
     }
 
-    private func makeFileMessage(id: Int32, timestamp: Int32) -> Message {
+    private func makeFileMessage(id: Int32, timestamp: Int32, mimeType: String = "application/pdf", attributes: [TelegramMediaFileAttribute]? = nil, tags: MessageTags = [.file]) -> Message {
         let file = TelegramMediaFile(
             fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: Int64(id)),
             partialReference: nil,
@@ -29,9 +29,9 @@ final class PeerMediaEntriesTests: XCTestCase {
             previewRepresentations: [],
             videoThumbnails: [],
             immediateThumbnailData: nil,
-            mimeType: "application/pdf",
+            mimeType: mimeType,
             size: 1024,
-            attributes: [.FileName(fileName: "doc-\(id).pdf")],
+            attributes: attributes ?? [.FileName(fileName: "doc-\(id).pdf")],
             alternativeRepresentations: []
         )
         return Message(
@@ -44,7 +44,7 @@ final class PeerMediaEntriesTests: XCTestCase {
             threadId: nil,
             timestamp: timestamp,
             flags: [],
-            tags: [.file],
+            tags: tags,
             globalTags: [],
             localTags: [],
             customTags: [],
@@ -60,6 +60,13 @@ final class PeerMediaEntriesTests: XCTestCase {
             associatedThreadInfo: nil,
             associatedStories: [:]
         )
+    }
+
+    func testInstantVideoTargetRequiresVideoKeyDownloadedMessageAndRoundFile() {
+        let round = makeFileMessage(id: 23, timestamp: 123, mimeType: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)], tags: [.voiceOrInstantVideo])
+        let target = PeerMediaListSource.instantVideoTarget("peerMediaVideo:clip", rows: ["clip": round]) { $0 == "clip" }
+        XCTAssertTrue(target?.key == "clip" && target?.message.id == round.id && target?.file.isInstantVideo == true)
+        XCTAssertTrue(PeerMediaListSource.instantVideoTarget("peerMediaVideo:clip", rows: ["clip": round]) { _ in false } == nil && PeerMediaListSource.instantVideoTarget("peerMediaVideo:plain", rows: ["plain": makeFileMessage(id: 24, timestamp: 123)]) { _ in true } == nil)
     }
 
     func testSharedListsSkipUnresolvedEmptyHistoryBeforeReplacingRows() {

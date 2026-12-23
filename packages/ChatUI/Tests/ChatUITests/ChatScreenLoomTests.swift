@@ -59,12 +59,12 @@ final class ChatScreenLoomTests: XCTestCase {
         let chromeDoc = try LoomCompiler.compile("ZStack(alignment: .topLeading) { Rect().frame(width: 100, height: 100).background(\"#FFFFFF\")\n Rect().frame(width: 25, height: 25).onTap { emit(\"tap\") } }.frame(width: 200, height: 200)")
         let tapDoc = try LoomCompiler.compile("Rect().frame(width: 90, height: 100).onTap { emit(\"tap\") }.accessibility(\"Item\", role: \"button\")")
         let chrome = LoomView(document: chromeDoc, frame: owner.bounds)
-        chrome.passesThroughNonInteractive = true; chrome.bypassesLoomParentResponder = true
+        chrome.passesThroughNonInteractive = true
         let slots = ChatScreenSlots(chrome: chrome), root = try chatScreenSlotRoot(owner.bounds, slots: slots)
-        owner.addSubview(root); slots.ensure(in: root, rect: NSMakeRect(30, 20, 400, 350))
+        owner.addSubview(root); slots.ensure(in: root)
 
-        let historyFrame = NSMakeRect(0, 12, 400, 338), history = ChatLoomHistoryModel(); history.view.frame = historyFrame
-        let floating = FlippableView(frame: historyFrame); floating.isEventLess = true
+        let historyFrame = NSMakeRect(0, 12, 470, 418), history = ChatLoomHistoryModel(); history.view.frame = historyFrame
+        let floating = FlippableView(frame: .zero); floating.isEventLess = true
         let avatar = NSView(frame: NSMakeRect(12, 12, 32, 32)); floating.addSubview(avatar)
         let colFrame = NSMakeRect(12, 120, 80, 100), inputFrame = NSMakeRect(15, 270, 90, 60), headerFrame = NSMakeRect(120, 8, 80, 60), popupFrame = NSMakeRect(220, 74, 90, 60)
         let oldCol = LoomView(document: tapDoc, frame: colFrame), col = LoomView(document: tapDoc, frame: colFrame), input = LoomView(document: tapDoc, frame: inputFrame)
@@ -72,40 +72,65 @@ final class ChatScreenLoomTests: XCTestCase {
         header.backgroundToken = "clear"; header.hitTestRegions = [NSMakeRect(0, 0, 80, 60)]; popup.backgroundToken = "clear"
         let lower = LoomView(document: tapDoc, frame: inputFrame), upper = LoomView(document: tapDoc, frame: inputFrame)
 
-        slots.mount(.init(upper), slot: .overlay)
-        slots.mount(.init(lower), slot: .overlay, below: true, relativeTo: ObjectIdentifier(upper))
-        slots.mountHeader(.init(header), frame: slots.frameInRoot(headerFrame))
-        slots.mountHeader(.init(popup), frame: slots.frameInRoot(popupFrame))
-        slots.mount(.init(input), slot: .input)
-        slots.mount(.init(oldCol), slot: .monoforum); slots.mount(.init(col), slot: .monoforum)
-        slots.mount(.init(history.view), slot: .history); slots.mount(.init(floating), slot: .history)
+        slots.mount(LoomSplitSlot(upper), slot: .overlay)
+        slots.mount(LoomSplitSlot(lower), slot: .overlay, below: true, relativeTo: ObjectIdentifier(upper))
+        for view in [header, popup] { slots.mount(LoomSplitSlot(view), slot: .header) }
+        slots.mount(LoomSplitSlot(input), slot: .input)
+        for view in [oldCol, col] { slots.mount(LoomSplitSlot(view), slot: .monoforum) }
+        slots.mount(LoomSplitSlot(history.view), slot: .history); slots.mount(LoomViewSlot(floating), slot: .history, placement: .fill)
         [root, chrome, oldCol, col, input, header, popup, lower, upper].forEach { $0.updateNow() }
 
         let expected: [NSView] = [history.view, floating, chrome, oldCol, col, input, header, popup, lower, upper]
-        XCTAssertEqual(root.subviews, expected)
+        XCTAssertEqual(Array(root.subviews.prefix(expected.count)), expected)
         XCTAssertEqual(slots.accessibleControls.map(\.view), expected)
         XCTAssertTrue(expected.allSatisfy { $0.nextResponder === root } && slots.control(named: ChatScreenSlot.chrome.media)?.view === chrome)
         for slot: ChatScreenSlot in [.history, .monoforum, .input, .header, .overlay] { XCTAssertNil(slots.control(named: slot.media)) }
-        XCTAssertTrue(history.frame == historyFrame && history.view.frame == historyFrame.offsetBy(dx: 30, dy: 20) && floating.frame == history.view.frame)
+        XCTAssertTrue(history.frame == historyFrame && history.view.frame == historyFrame && floating.frame == root.bounds && chrome.frame == root.bounds)
+        XCTAssertTrue([oldCol, col].allSatisfy { $0.frame == colFrame } && input.frame == inputFrame && header.frame == headerFrame && popup.frame == popupFrame)
         XCTAssertTrue(chrome.hitTest(NSPoint(x: 10, y: 10)) === chrome && chrome.hitTest(NSPoint(x: 75, y: 65)) == nil)
-        XCTAssertTrue(root.hitTest(NSPoint(x: 10, y: 10)) === chrome && root.hitTest(NSPoint(x: 5, y: 35)) == nil && root.hitTest(NSPoint(x: 60, y: 60)) === avatar)
+        XCTAssertTrue(root.hitTest(NSPoint(x: 10, y: 10)) === chrome && root.hitTest(NSPoint(x: 300, y: 5)) == nil && root.hitTest(NSPoint(x: 30, y: 30)) === avatar)
         XCTAssertTrue(root.hitTest(NSPoint(x: 380, y: 220)) === history.view && root.hitTest(NSPoint(x: 60, y: 170)) === col)
-        XCTAssertTrue(root.hitTest(NSPoint(x: 180, y: 50)) === header && root.hitTest(NSPoint(x: 280, y: 120)) === popup && root.hitTest(NSPoint(x: 70, y: 310)) === upper)
+        XCTAssertTrue(root.hitTest(NSPoint(x: 150, y: 40)) === header && root.hitTest(NSPoint(x: 250, y: 100)) === popup && root.hitTest(NSPoint(x: 50, y: 300)) === upper)
 
-        slots.ensure(in: root, rect: NSMakeRect(50, 26, 400, 340))
-        XCTAssertTrue(slots.viewportSize == NSSize(width: 400, height: 340) && history.frame == historyFrame && history.view.frame == historyFrame.offsetBy(dx: 50, dy: 26) && floating.frame == history.view.frame)
-        XCTAssertTrue(oldCol.frame == col.frame && header.frame == slots.frameInRoot(headerFrame) && popup.frame == slots.frameInRoot(popupFrame))
-        XCTAssertTrue(slots.headerContentFrame(of: ObjectIdentifier(popup)) == popupFrame && slots.headerContentFrame(of: ObjectIdentifier(upper)) == nil)
-        XCTAssertTrue(upper.frame == slots.frameInRoot(inputFrame) && lower.frame == upper.frame && root.hitTest(NSPoint(x: 80, y: 65)) === avatar)
+        root.setFrameSize(NSSize(width: 500, height: 440))
+        _ = root.handle("open", [.double(500), .double(440), .record(["colors": .list([])])]); root.updateNow()
+        XCTAssertTrue(slots.viewportFrame == NSMakeRect(0, 0, 500, 440) && floating.frame == slots.viewportFrame && chrome.frame == slots.viewportFrame)
+        XCTAssertTrue(history.frame == historyFrame && header.frame == headerFrame && upper.frame == inputFrame)
 
         oldCol.removeFromSuperview(); popup.removeFromSuperview(); upper.removeFromSuperview()
-        XCTAssertTrue(!slots.contains(ObjectIdentifier(oldCol)) && slots.contains(ObjectIdentifier(col)) && !slots.contains(ObjectIdentifier(upper)) && root.hitTest(NSPoint(x: 85, y: 315)) === lower)
-        lower.removeFromSuperview(); XCTAssertTrue(root.hitTest(NSPoint(x: 85, y: 315)) === input)
+        XCTAssertTrue(!slots.contains(ObjectIdentifier(oldCol)) && slots.contains(ObjectIdentifier(col)) && !slots.contains(ObjectIdentifier(upper)) && root.hitTest(NSPoint(x: 50, y: 300)) === lower)
+        lower.removeFromSuperview(); XCTAssertTrue(root.hitTest(NSPoint(x: 50, y: 300)) === input)
+    }
+
+    func testTheDocumentPlacesTopicsAndTheThemeSelectorAndReportsTheirSizes() throws {
+        let slots = ChatScreenSlots(chrome: nil), bounds = NSMakeRect(0, 0, 600, 700), root = try chatScreenSlotRoot(bounds, slots: slots)
+        slots.ensure(in: root)
+        let layout = try XCTUnwrap(ChatScreenLoomLayout(view: root)), document = try LoomCompiler.compile("Rect().fillWidth().fillHeight()")
+        var facts = screenFacts; facts.w = 600; facts.vertical = true; facts.themeSelector = true
+        func place(_ duration: Double = 0) throws {
+            _ = try XCTUnwrap(layout.request("place", [facts.loomValue, .null, .double(duration), "easeOut"])); root.updateNow()
+        }
+        let topics = LoomViewSlot(LoomView(document: document, frame: .zero)), selector = LoomViewSlot(LoomView(document: document, frame: .zero))
+        var sizes: [CGSize] = []
+        topics.onUpdate = { sizes.append($0.frame.size) }
+        try place()
+        slots.mount(topics, slot: .monoforum, placement: .topics); slots.mount(selector, slot: .overlay, placement: .selector)
+        XCTAssertTrue(topics.view.frame == NSMakeRect(12, 62, 80, 628) && sizes.last == CGSize(width: 80, height: 628))
+        XCTAssertEqual(selector.view.frame, NSMakeRect(0, 470, 600, 230))
+        facts.themeSelector = false; try place(0.2)
+        XCTAssertTrue(topics.view.frame == NSMakeRect(12, 62, 80, 576) && sizes.last == CGSize(width: 80, height: 576))
+        facts.vertical = false; try place()
+        slots.unmount(topics, animated: false)
+        XCTAssertTrue(topics.view.superview == nil && !slots.contains(ObjectIdentifier(topics.view)) && slots.contains(ObjectIdentifier(selector.view)))
+    }
+
+    private var screenFacts: ChatScreenFacts {
+        ChatScreenFacts(w: 800, h: 700, windowHeight: 760, shadowX: -280, shadowWidth: 1080, overflow: 0, barHeight: 62, headerHeight: 0, inset: 0, pinHeight: 0, minimumSearch: 0, inputHeight: 52, chipsHeight: 0, themeSelector: false, hasHistory: true, vertical: false, pinInline: false, search: false, composer: true, selecting: false, assistant: false, recording: false, blur: true, serviceBlur: false, scrollerBadge: 0, mentions: 0, reactions: 0, pollVotes: 0)
     }
 
     func testScreenPlanReplaysPanelsResizeAndCounters() throws {
         let layout = try XCTUnwrap(ChatScreenLoomLayout())
-        var facts = ChatScreenFacts(w: 800, h: 700, windowHeight: 760, shadowX: -280, shadowWidth: 1080, tolerance: 0, overflow: 0, barHeight: 62, headerHeight: 44, inset: 0, pinHeight: 0, minimumSearch: 0, inputHeight: 52, chipsHeight: 0, selectorHeight: 0, themeSelector: false, hasHistory: true, vertical: false, pinInline: false, search: false, composer: true, selecting: false, assistant: false, recording: false, blur: true, serviceBlur: false, scrollerBadge: 0, mentions: 1, reactions: 0, pollVotes: 0)
+        var facts = screenFacts; facts.headerHeight = 44; facts.mentions = 1
         func plan() throws -> LoomRecord { try XCTUnwrap(layout.request("resolve", [facts.loomValue, .null])) }
         func nav(_ plan: LoomRecord) -> [Value] { field(plan["chrome"] ?? .null, "nav")?.asList ?? [] }
         let first = try plan()
@@ -122,13 +147,12 @@ final class ChatScreenLoomTests: XCTestCase {
     }
 }
 
-func chatScreenSlotRoot(_ frame: NSRect, slots: ChatScreenSlots, base: String = "Rect().hitThrough()") throws -> LoomView {
-    let members = ["history", "chrome", "monoforum", "input", "header", "overlay"].map {
-        $0 == "chrome" ? "Media(\"screen:chrome\").frame(width: 1000, height: 1000).id(\"screen:chrome\")" : "for name in slots.\($0) key name { Member(name: name) }"
-    }.joined(separator: "\n")
-    let doc = try LoomCompiler.compile("state slots = [\"history\": [], \"monoforum\": [], \"input\": [], \"header\": [], \"overlay\": []]\non slots(v) { slots = v }\ncomponent Member(name) { Media(name).frame(width: 0, height: 0).id(name) }\nZStack(alignment: .topLeading) { \(base)\n\(members) }")
-    let root = LoomView(document: doc, frame: frame)
+func chatScreenSlotRoot(_ frame: NSRect, slots: ChatScreenSlots) throws -> LoomView {
+    let resources = try XCTUnwrap(Bundle(for: ChatScreenLoomTests.self).resourceURL)
+    let bundle = try XCTUnwrap(Bundle(url: resources.appendingPathComponent("ChatUI_ChatUI.bundle")))
+    let root = LoomView(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: bundle).bundledDocument(), frame: frame)
     root.backgroundToken = "clear"; root.passesThroughUnpainted = true
     root.media = { [slots] element, _ in slots.control(named: element.style.image) }
+    _ = root.handle("open", [.double(frame.width), .double(frame.height), .record(["colors": .list([])])])
     return root
 }

@@ -14,13 +14,13 @@ public enum MediaDecodePixels {
 
     static let alphaPlanarFormat: OSType = 0x76306138
 
-    public static func webm(_ buffer: CVPixelBuffer, width: Int, height: Int, bytesPerRow: Int, unpremultiply: Bool) -> Data? {
+    public static func webm(_ buffer: CVPixelBuffer, width: Int, height: Int, bytesPerRow: Int, unpremultiply: Bool, softwareVP9: Bool = false) -> Data? {
         let sourceWidth = CVPixelBufferGetWidth(buffer)
         let sourceHeight = CVPixelBufferGetHeight(buffer)
         guard width > 0, height > 0, width <= 8192, height <= 8192, width <= 4096 * 4096 / height,
               bytesPerRow >= width * 4, bytesPerRow <= 128 * 1024 * 1024 / height,
               sourceWidth > 0, sourceHeight > 0, sourceWidth <= 8192, sourceHeight <= 8192, sourceWidth <= 4096 * 4096 / sourceHeight,
-              let pixels = MDPixelBufferCreateWebM(buffer, width, height, bytesPerRow, unpremultiply) else { return nil }
+              let pixels = MDPixelBufferCreateWebM(buffer, width, height, bytesPerRow, unpremultiply, softwareVP9) else { return nil }
         return pixels as Data
     }
 }

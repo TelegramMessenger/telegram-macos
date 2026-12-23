@@ -240,11 +240,11 @@ public class APController: Equatable {
         return true
     }
     public func notifyGlobalStateChanged(animated: Bool) { notify(animated ? .state : .refresh) }
-    public func add(listener: APDelegate) {
+    public func add(listener: AnyObject) {
         listeners.removeAll { $0.value == nil }
         if !listeners.contains(where: { $0.value === listener }) { listeners.append(Weak(listener)) }
     }
-    public func remove(listener: APDelegate) { listeners.removeAll { $0.value == nil || $0.value === listener } }
+    public func remove(listener: AnyObject) { listeners.removeAll { $0.value == nil || $0.value === listener } }
     public func setOrder(_ mode: State.OrderState) { send(.order(mode)) }
     public func nextRepeatState(oneFirst: Bool = false) { send(.cycleRepeat(oneFirst: oneFirst)) }
     public func play() -> Bool { send(.play) }

@@ -30,6 +30,11 @@ public struct PlatformScreen: Equatable {
         (self.maximumFramesPerSecond, self.maximumPotentialExtendedDynamicRangeColorComponentValue) = (maximumFramesPerSecond, maximumPotentialExtendedDynamicRangeColorComponentValue)
         self.colorSpace = colorSpace
     }
+
+    public static func logicalFrame(left: CGFloat, bottom: CGFloat, width: CGFloat, height: CGFloat, topY: CGFloat,
+                                    origin: CGPoint = .zero, scale: CGFloat = 1) -> CGRect {
+        CGRect(x: origin.x + left / scale, y: topY - (origin.y + bottom / scale), width: width / scale, height: height / scale)
+    }
 }
 
 public protocol PlatformScreens: AnyObject {

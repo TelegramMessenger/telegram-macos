@@ -1,4 +1,7 @@
 import AppKit
+import PlatformServices
+import WidgetEngineContract
+import WidgetRenderContract
 import XCTest
 import WidgetSandbox
 import WidgetSandboxProtocol
@@ -15,27 +18,44 @@ func pumpWidgetMain(_ seconds: TimeInterval = 10, until condition: () -> Bool) {
 }
 
 final class WidgetServiceTestRig {
-    let service: WidgetService
-    let listener = NSXPCListener.anonymous()
-    var endpoint: NSXPCListenerEndpoint { listener.endpoint }
+    let helpers = HeadlessIsolatedHelpers()
+    let transport: IsolatedService
+    let channels: IsolatedChannels
+    var launches: Int { helpers.launchCount(of: WidgetServiceHelper.name) }
 
     init(installFactories: Bool = true) {
         QuickJSBackend.useNovaEverywhere()
-        let engines = WidgetEngineService(resources: .shared); engines.requiresSandbox = false; engines.requiredBackend = .nova
-        let renders = WidgetRenderService(); renders.requiresSandbox = false
-        service = WidgetService(engines: engines, renders: renders)
-        listener.delegate = service; listener.resume()
+        let transport = IsolatedTransport(helper: WidgetServiceHelper.helper, backend: helpers)
+        self.transport = transport
+        channels = WidgetServiceHelper.channels { transport }
+        helpers.handleChannels(WidgetServiceHelper.name) {
+            let engines = WidgetEngineService(resources: .shared), renders = WidgetRenderService()
+            engines.requiresSandbox = false
+            engines.requiredBackend = .nova
+            renders.requiresSandbox = false
+            return WidgetService.host(engines: engines, renders: renders)
+        }
+        helpers.handle(WidgetServiceHelper.name) { request, answer in
+            DispatchQueue.global(qos: .userInitiated).async {
+                switch WidgetService.decodePayload(request, { false }) {
+                case let .success(reply): answer(.reply(reply))
+                case let .failure(code): answer(.failure(code))
+                }
+            }
+        }
         if installFactories {
-            let ep = listener.endpoint
-            SandboxEngine.remoteChannelFactory = { WidgetEngineXPCChannel(endpoint: ep, features: $0, backend: $1) }
-            WidgetValidators.factory = { theme, _, shared, onDiag in RemoteWidgetValidator(endpoint: ep, theme: theme, shared: shared, onDiag: onDiag) }
-            RemoteWidgetRenderer.endpoint = ep
+            WidgetEngineXPC.install(channels: channels)
+            RemoteWidgetRenderer.channels = channels
         }
     }
 
+    func crash() { helpers.crash(WidgetServiceHelper.name) }
+
     func tearDown() {
-        SandboxEngine.remoteChannelFactory = nil; WidgetValidators.factory = nil; RemoteWidgetRenderer.endpoint = nil
-        service.invalidateAll(); listener.invalidate()
+        SandboxEngine.remoteChannelFactory = nil
+        WidgetValidators.factory = nil
+        RemoteWidgetRenderer.channels = nil
+        crash()
     }
 
     static func offscreenWindow(rect: NSRect = NSRect(x: 0, y: 0, width: 360, height: 400)) -> NSWindow {
@@ -58,18 +78,24 @@ final class ServiceRendererProbe: Renderer {
     func setTheme(_ theme: String) {}; func evaluate(_ script: String, completion: @escaping (String?) -> Void) { completion(nil) }; func destroy() {}
 }
 
-final class StubValidatorService: NSObject, NSXPCListenerDelegate, WidgetValidatorServiceXPC {
-    var reply: WidgetValidatorReply?, held: [Any] = []
-    let listener = NSXPCListener.anonymous()
-    var endpoint: NSXPCListenerEndpoint { listener.endpoint }
-    init(reply: WidgetValidatorReply? = nil) { self.reply = reply; super.init(); listener.delegate = self; listener.resume() }
-    func invalidate() { listener.invalidate() }
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection c: NSXPCConnection) -> Bool {
-        c.exportedInterface = WidgetValidatorXPCInterface.service(); c.exportedObject = self; c.resume(); return true
+final class StubValidatorService {
+    private let reply: WidgetValidatorReply?
+    private let helpers = HeadlessIsolatedHelpers()
+    private var held: [(Data) -> Void] = []
+    let channels: IsolatedChannels
+
+    init(reply: WidgetValidatorReply? = nil) {
+        self.reply = reply
+        let transport = IsolatedTransport(helper: WidgetServiceHelper.helper, backend: helpers)
+        channels = WidgetServiceHelper.channels { transport }
+        helpers.handleChannels(WidgetServiceHelper.name) { [weak self] in
+            WidgetServiceHelper.host { _, _ in IsolatedChannel.Handlers(onMessage: { self?.receive($0) }, onEnd: {}) }
+        }
     }
-    func validatorOpen(theme: String, shared: Bool, icons: Bool, reply: @escaping (String?) -> Void) { reply(nil) }
-    func validatorSend(_ request: Data) {}
-    func validatorCall(_ request: Data, reply: @escaping (Data) -> Void) {
-        if let fixed = self.reply { reply(WidgetValidatorXPCInterface.encode(fixed)) } else { held.append(reply) }
+
+    private func receive(_ message: IsolatedChannel.Message) {
+        guard let answer = message.reply else { return }
+        if message.kind == WidgetValidatorCall.open.rawValue { return answer(WidgetEngineWire.encode(text: nil)) }
+        if let reply { answer(WidgetValidatorXPCInterface.encode(reply)) } else { held.append(answer) }
     }
 }

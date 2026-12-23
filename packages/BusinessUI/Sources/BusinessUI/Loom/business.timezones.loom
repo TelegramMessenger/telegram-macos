@@ -16,11 +16,12 @@ state query = ""
 func utc(zone, prefix, clock) {
     let seconds = zone.utcOffset
     let hours = str(seconds / 60 / 60)
-    let offset = prefix + (seconds >= 0 ? "+" : "") + (seconds % 3600 == 0 ? hours : replace(replace(hours, ".5", ":30"), ".0", ""))
-    return clock && seconds % 1800 != 0 ? clockOffset(offset) : offset
+    let offset = prefix + (seconds >= 0 ? "+" : "") + (seconds % 3600 == 0 ? hours : replace(halfHourOffset(hours), ".0", ""))
+    return clock && seconds % 1800 != 0 ? quarterHourOffset(offset) : offset
 }
 
-func clockOffset(text) = replace(replace(text, ".75", ":45"), ".25", ":15")
+func halfHourOffset(text) = replace(replace(text, ".50", ":30"), ".5", ":30")
+func quarterHourOffset(text) = replace(replace(text, ".75", ":45"), ".25", ":15")
 
 func result(zone) = ["id": zone.id, "title": zone.title, "offset": zone.utcOffset, "utc": utc(zone, l10n("Business.Hours.UTC"), false)]
 
@@ -51,7 +52,7 @@ component TimezoneRow(zone, checked) {
 
 FillScreen(surface: "card") {
     if data.ready {
-        let term = clockOffset(lower(query))
+        let term = quarterHourOffset(halfHourOffset(lower(query)))
         let prefix = l10n("Business.Hours.UTC")
         let matches = term == "" ? data.timezones : filter(data.timezones, zone => contains(lower(zone.title + ", " + utc(zone, prefix, true)), term))
         InputCard(variant: .searchBar) {

@@ -8,7 +8,7 @@ func installInstantPageRenderHooks() {
         guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: .text) else {
             return nil
         }
-        return RichTextFormulaRenderResult(image: rendered.drawing.image(color: textColor), size: rendered.size, descent: rendered.descent)
+        return RichTextFormulaRenderResult(image: rendered.drawing.image(color: textColor.nsColor), size: rendered.size, descent: rendered.descent)
     }
     InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { latex, fontSize, textColor, mode, authoring in
         let renderMode: MTMathUILabelMode = mode == .inline ? .text : .display

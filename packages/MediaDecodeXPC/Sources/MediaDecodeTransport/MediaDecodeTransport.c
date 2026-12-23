@@ -1,84 +1,13 @@
 #include "MediaDecodeTransport.h"
-#include <BoundedMemoryNative.h>
 #include <Accelerate/Accelerate.h>
 #include <math.h>
 #include <errno.h>
 
 #pragma STDC FP_CONTRACT OFF
-#include <stdatomic.h>
 #include <string.h>
-#include <signal.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <unistd.h>
-
-static const size_t MDHeaderSize = 128;
-
-size_t MDRingSize(size_t capacity) {
-    if (capacity < 256 || capacity > 1024 * 1024 || (capacity & (capacity - 1)) != 0) return 0;
-    return MDHeaderSize + capacity;
-}
-
-static uint8_t *MDValidRing(IOSurfaceRef ring, size_t capacity) {
-    size_t required = MDRingSize(capacity);
-    if (!required || IOSurfaceGetAllocSize(ring) < required) return NULL;
-    uint8_t *memory = IOSurfaceGetBaseAddress(ring);
-    if (!memory || (uintptr_t)memory % _Alignof(_Atomic uint64_t) != 0) return NULL;
-    return memory;
-}
-
-bool MDRingInitialize(IOSurfaceRef ring, size_t capacity) {
-    uint8_t *memory = MDValidRing(ring, capacity);
-    if (!memory) return false;
-    atomic_init((_Atomic uint64_t *)memory, 0);
-    atomic_init((_Atomic uint64_t *)(memory + 64), 0);
-    return atomic_is_lock_free((_Atomic uint64_t *)memory);
-}
-
-size_t MDRingWriteBytes(IOSurfaceRef ring, size_t capacity, const void *source, size_t count) {
-    uint8_t *memory = MDValidRing(ring, capacity);
-    if (!memory || !source || count > capacity) return 0;
-    _Atomic uint64_t *read = (_Atomic uint64_t *)memory;
-    _Atomic uint64_t *write = (_Atomic uint64_t *)(memory + 64);
-    uint64_t tail = atomic_load_explicit(read, memory_order_acquire);
-    uint64_t head = atomic_load_explicit(write, memory_order_relaxed);
-    uint64_t used = head - tail;
-    if (used > capacity || count > capacity - used) return 0;
-    size_t start = (size_t)(head & (capacity - 1));
-    size_t first = count < capacity - start ? count : capacity - start;
-    memcpy(memory + MDHeaderSize + start, source, first);
-    memcpy(memory + MDHeaderSize, (const uint8_t *)source + first, count - first);
-    atomic_store_explicit(write, head + count, memory_order_release);
-    return count;
-}
-
-size_t MDRingWrite(IOSurfaceRef ring, size_t capacity, CFDataRef data, size_t offset, size_t count) {
-    CFIndex length = CFDataGetLength(data);
-    if (length < 0 || offset > (size_t)length || count > (size_t)length - offset || count == 0) return 0;
-    const uint8_t *bytes = CFDataGetBytePtr(data);
-    return bytes ? MDRingWriteBytes(ring, capacity, bytes + offset, count) : 0;
-}
-
-CFDataRef MDRingRead(IOSurfaceRef ring, size_t capacity, size_t count) {
-    uint8_t *memory = MDValidRing(ring, capacity);
-    if (!memory || count == 0 || count > capacity) return NULL;
-    _Atomic uint64_t *read = (_Atomic uint64_t *)memory;
-    _Atomic uint64_t *write = (_Atomic uint64_t *)(memory + 64);
-    uint64_t tail = atomic_load_explicit(read, memory_order_relaxed);
-    uint64_t head = atomic_load_explicit(write, memory_order_acquire);
-    uint64_t available = head - tail;
-    if (available > capacity || count > available) return NULL;
-    uint8_t *destination = malloc(count);
-    if (!destination) return NULL;
-    size_t start = (size_t)(tail & (capacity - 1));
-    size_t first = count < capacity - start ? count : capacity - start;
-    memcpy(destination, memory + MDHeaderSize + start, first);
-    memcpy(destination + first, memory + MDHeaderSize, count - first);
-    CFDataRef data = MDDataCreateTakingBytes(destination, count);
-    if (!data) return NULL;
-    atomic_store_explicit(read, tail + count, memory_order_release);
-    return data;
-}
 
 int64_t MDSurfacePlaneOffset(IOSurfaceRef surface, size_t plane) {
     uintptr_t base = (uintptr_t)IOSurfaceGetBaseAddress(surface);
@@ -86,38 +15,6 @@ int64_t MDSurfacePlaneOffset(IOSurfaceRef surface, size_t plane) {
     size_t size = IOSurfaceGetAllocSize(surface);
     if (!base || address < base || address - base >= size || size > INT64_MAX) return -1;
     return (int64_t)(address - base);
-}
-
-static bool MDPixelRowsFit(CVPixelBufferRef buffer, size_t rowBytes, size_t height) {
-    size_t stride = CVPixelBufferGetBytesPerRow(buffer);
-    size_t size = CVPixelBufferGetDataSize(buffer);
-    size_t leading;
-    if (stride < rowBytes || height == 0 || __builtin_mul_overflow(stride, height - 1, &leading)) return false;
-    return !CVPixelBufferIsPlanar(buffer) && leading <= size && rowBytes <= size - leading;
-}
-
-bool MDPixelBufferCopyBGRA(CVPixelBufferRef source, CVPixelBufferRef destination) {
-    size_t width = CVPixelBufferGetWidth(source);
-    size_t height = CVPixelBufferGetHeight(source);
-    size_t rowBytes;
-    if (width == 0 || height == 0 || __builtin_mul_overflow(width, (size_t)4, &rowBytes)) return false;
-    if (CVPixelBufferGetWidth(destination) < width || CVPixelBufferGetHeight(destination) < height) return false;
-    if (CVPixelBufferLockBaseAddress(source, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) return false;
-    if (CVPixelBufferLockBaseAddress(destination, 0) != kCVReturnSuccess) {
-        CVPixelBufferUnlockBaseAddress(source, kCVPixelBufferLock_ReadOnly);
-        return false;
-    }
-    const uint8_t *from = CVPixelBufferGetBaseAddress(source);
-    uint8_t *to = CVPixelBufferGetBaseAddress(destination);
-    bool copied = from && to && MDPixelRowsFit(source, rowBytes, height) && MDPixelRowsFit(destination, rowBytes, height);
-    if (copied) {
-        size_t fromStride = CVPixelBufferGetBytesPerRow(source);
-        size_t toStride = CVPixelBufferGetBytesPerRow(destination);
-        for (size_t row = 0; row < height; row++) memcpy(to + row * toStride, from + row * fromStride, rowBytes);
-    }
-    CVPixelBufferUnlockBaseAddress(destination, 0);
-    CVPixelBufferUnlockBaseAddress(source, kCVPixelBufferLock_ReadOnly);
-    return copied;
 }
 
 static void MDPixelBufferProviderRelease(void *info, const void *data, size_t size) {
@@ -253,12 +150,12 @@ static bool MDConvertWebM(CVPixelBufferRef buffer, const vImage_Buffer *y, const
     return status == kvImageNoError;
 }
 
-static bool MDRenderWebM(CVPixelBufferRef buffer, uint8_t *output, size_t width, size_t height, size_t bytesPerRow, bool unpremultiply) {
+static bool MDRenderWebM(CVPixelBufferRef buffer, uint8_t *output, size_t width, size_t height, size_t bytesPerRow, bool unpremultiply, bool softwareVP9) {
     size_t sourceWidth = CVPixelBufferGetWidth(buffer);
     size_t sourceHeight = CVPixelBufferGetHeight(buffer);
     OSType format = CVPixelBufferGetPixelFormatType(buffer);
     bool alpha = format == MDAlphaPlanarFormat;
-    bool packed = format == kCVPixelFormatType_32BGRA;
+    bool packed = format == kCVPixelFormatType_32BGRA || (softwareVP9 && format == kCVPixelFormatType_32ARGB);
     if (!packed && format != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange && format != kCVPixelFormatType_420YpCbCr8BiPlanarFullRange && !alpha) return false;
     vImage_Buffer target = { output, height, width, bytesPerRow };
     if (packed) {
@@ -290,12 +187,12 @@ static bool MDRenderWebM(CVPixelBufferRef buffer, uint8_t *output, size_t width,
     return rendered;
 }
 
-CFDataRef MDPixelBufferCreateWebM(CVPixelBufferRef buffer, size_t width, size_t height, size_t bytesPerRow, bool unpremultiply) {
+CFDataRef MDPixelBufferCreateWebM(CVPixelBufferRef buffer, size_t width, size_t height, size_t bytesPerRow, bool unpremultiply, bool softwareVP9) {
     size_t minimumRow, length;
     if (width == 0 || height == 0 || __builtin_mul_overflow(width, (size_t)4, &minimumRow) || bytesPerRow < minimumRow || __builtin_mul_overflow(bytesPerRow, height, &length) || length > LONG_MAX) return NULL;
     if (CVPixelBufferLockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) return NULL;
     uint8_t *output = calloc(length, 1);
-    bool rendered = output && MDRenderWebM(buffer, output, width, height, bytesPerRow, unpremultiply);
+    bool rendered = output && MDRenderWebM(buffer, output, width, height, bytesPerRow, unpremultiply, softwareVP9);
     CVPixelBufferUnlockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly);
     if (!rendered) {
         free(output);
@@ -320,90 +217,3 @@ CFDataRef MDFileCopyBytes(int descriptor, size_t count) {
     }
     return MDDataCreateTakingBytes(bytes, count);
 }
-
-static _Thread_local _Atomic uint32_t *MDCurrentMarker;
-static _Atomic(void *) MDWorkerMarker;
-static pthread_key_t MDStackKey;
-static pthread_once_t MDInstallOnce = PTHREAD_ONCE_INIT;
-static bool MDStackKeyCreated;
-static pthread_mutex_t MDInstallLock = PTHREAD_MUTEX_INITIALIZER;
-static _Atomic bool MDInstalled;
-
-static void MDFatalSignal(int number) {
-    _Atomic uint32_t *marker = MDCurrentMarker;
-    if (marker) atomic_store_explicit(marker, 2, memory_order_release);
-    else {
-        marker = atomic_load_explicit(&MDWorkerMarker, memory_order_acquire);
-        if (marker) atomic_store_explicit(marker, 3, memory_order_release);
-    }
-    _exit(128 + number);
-}
-
-static void MDFreeStack(void *memory) {
-    stack_t disabled = {0};
-    disabled.ss_flags = SS_DISABLE;
-    sigaltstack(&disabled, NULL);
-    free(memory);
-}
-
-static void MDCreateStackKey(void) {
-    MDStackKeyCreated = pthread_key_create(&MDStackKey, MDFreeStack) == 0;
-}
-
-bool MDCrashInstall(void) {
-    pthread_once(&MDInstallOnce, MDCreateStackKey);
-    if (!MDStackKeyCreated) return false;
-    pthread_mutex_lock(&MDInstallLock);
-    bool installed = true;
-    const int signals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP, SIGSYS};
-    struct sigaction action = {0};
-    action.sa_handler = MDFatalSignal;
-    action.sa_flags = SA_ONSTACK;
-    sigemptyset(&action.sa_mask);
-    for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); i++) {
-        struct sigaction current;
-        if (sigaction(signals[i], NULL, &current) != 0 || current.sa_handler != MDFatalSignal || current.sa_flags != action.sa_flags) {
-            if (sigaction(signals[i], &action, NULL) != 0) installed = false;
-        }
-    }
-    atomic_store_explicit(&MDInstalled, installed, memory_order_release);
-    pthread_mutex_unlock(&MDInstallLock);
-    return installed;
-}
-
-static void *MDCrashEnterMarker(void *marker) {
-    void *previous = MDCurrentMarker;
-    if (MDInstalled && marker && !MDCrashInstall()) _exit(EXIT_FAILURE);
-    if (MDInstalled && marker && !pthread_getspecific(MDStackKey)) {
-        const size_t size = 128 * 1024;
-        void *memory = malloc(size);
-        if (memory) {
-            stack_t stack = { .ss_sp = memory, .ss_size = size, .ss_flags = 0 };
-            if (sigaltstack(&stack, NULL) == 0) pthread_setspecific(MDStackKey, memory);
-            else free(memory);
-        }
-    }
-    if (MDInstalled && marker) {
-        sigset_t signals;
-        sigemptyset(&signals);
-        sigaddset(&signals, SIGSEGV);
-        sigaddset(&signals, SIGBUS);
-        sigaddset(&signals, SIGILL);
-        sigaddset(&signals, SIGFPE);
-        sigaddset(&signals, SIGABRT);
-        sigaddset(&signals, SIGTRAP);
-        sigaddset(&signals, SIGSYS);
-        pthread_sigmask(SIG_UNBLOCK, &signals, NULL);
-    }
-    MDCurrentMarker = marker;
-    return previous;
-}
-
-uintptr_t MDCrashEnter(IOSurfaceRef board, size_t offset) {
-    return (uintptr_t)MDCrashEnterMarker(board ? BMWordAddress(board, offset) : NULL);
-}
-
-void MDCrashLeave(uintptr_t previous) {
-    MDCurrentMarker = (_Atomic uint32_t *)previous;
-}
-

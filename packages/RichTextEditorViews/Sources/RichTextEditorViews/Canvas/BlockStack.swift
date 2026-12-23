@@ -1,6 +1,37 @@
 import Foundation
+import LoomCore
+import LoomTelegram
 import LoomUI
 import RichTextEditorCore
+
+@available(macOS 12, *)
+struct BlockMetrics: LoomArgument {
+    enum Kind: Int, CaseIterable { case edge, text, list, paragraph, framed, buttons, media }
+
+    static let shared: BlockMetrics = {
+        guard let metrics: BlockMetrics = RichEditorLoom.evaluate("rich.editor.block-metrics", "measure", [Kind.allCases.map(String.init(describing:))],
+                                                                  output: "metrics") else { preconditionFailure("Invalid block metrics") }
+        return metrics
+    }()
+
+    private let root: [[Double]]
+    private let nested: [[Double]]
+    private let sizes: LoomRecord
+
+    init?(loomArgument value: Value) {
+        guard case let .record(record) = value, let root = record["root"].flatMap([[Double]].init(loomArgument:)),
+              let nested = record["nested"].flatMap([[Double]].init(loomArgument:)) else { return nil }
+        self.root = root
+        self.nested = nested
+        sizes = record
+    }
+
+    subscript(_ name: String) -> CGFloat { CGFloat(sizes[name]?.asDouble ?? 0) }
+
+    func spacing(_ block: Kind, _ neighbor: Kind, nested: Bool) -> CGFloat {
+        CGFloat((nested ? self.nested : root)[block.rawValue][neighbor.rawValue])
+    }
+}
 
 @available(macOS 12, *)
 final class BlockStack {
@@ -8,7 +39,12 @@ final class BlockStack {
     private(set) var baseOffset: Int = 0
     private(set) var contentHeight: CGFloat = 0
 
-    init(boxes: [CanvasBlock] = []) { self.boxes = boxes }
+    private let nested: Bool
+
+    init(boxes: [CanvasBlock] = [], nested: Bool = false) {
+        self.boxes = boxes
+        self.nested = nested
+    }
 
     @discardableResult
     func recompute(baseOffset: Int) -> Int {
@@ -21,34 +57,22 @@ final class BlockStack {
         return pos - baseOffset
     }
 
-    private static let framedNeighborMargin: CGFloat = 8
-
-    private static func isFramedAtom(_ box: CanvasBlock) -> Bool {
-        box is CodeBlockBox || box is TableBlockBox || box is PullQuoteBox || box is BlockQuoteBox || box is ButtonRowBox
+    private func kind(_ index: Int) -> BlockMetrics.Kind {
+        guard boxes.indices.contains(index) else { return .edge }
+        if let paragraph = boxes[index] as? BlockBox {
+            return paragraph.listMembership != nil ? .list : paragraph.isTextParagraph ? .text : .paragraph
+        }
+        return boxes[index] is ButtonRowBox ? .buttons : boxes[index] is CaptionedMediaBlock ? .media : .framed
     }
 
-    var verticalInsetBase: CGFloat = BlockBox.defaultVerticalInset
-
-    private func facingInset(of box: BlockBox, toward neighbor: CanvasBlock?) -> CGFloat {
-        let base = verticalInsetBase
-        if let n = neighbor, BlockStack.isFramedAtom(n) { return base + BlockStack.framedNeighborMargin }
-        guard let n = neighbor as? BlockBox else { return base }
-        if box.listMembership != nil && n.listMembership != nil { return 0 }
-        if box.isTextParagraph && n.isTextParagraph { return base / 2 }
-        return base
-    }
-
-    private func bareGapAbove(_ i: Int) -> CGFloat {
-        guard i > 0, BlockStack.isFramedAtom(boxes[i - 1]), BlockStack.isFramedAtom(boxes[i]) else { return 0 }
-        if boxes[i - 1] is ButtonRowBox, boxes[i] is ButtonRowBox { return verticalInsetBase }
-        return verticalInsetBase + BlockStack.framedNeighborMargin
+    private func spacing(_ index: Int, toward neighbor: Int) -> CGFloat {
+        BlockMetrics.shared.spacing(kind(index), kind(neighbor), nested: nested)
     }
 
     var currentHeight: CGFloat {
         var total: CGFloat = 0
         for i in boxes.indices {
-            total += bareGapAbove(i)
-            total += boxes[i].height
+            total += boxes[i].height + (boxes[i] is BlockBox ? 0 : spacing(i, toward: i - 1))
         }
         return total
     }
@@ -59,13 +83,12 @@ final class BlockStack {
         for i in boxes.indices {
             let box = boxes[i]
             if let b = box as? BlockBox {
-                let prev: CanvasBlock? = i > 0 ? boxes[i - 1] : nil
-                let next: CanvasBlock? = i + 1 < boxes.count ? boxes[i + 1] : nil
-                b.topInset = facingInset(of: b, toward: prev)
-                b.bottomInset = facingInset(of: b, toward: next)
+                b.topInset = spacing(i, toward: i - 1)
+                b.bottomInset = spacing(i, toward: i + 1)
+            } else {
+                y += spacing(i, toward: i - 1)
             }
             box.setWidth(width)
-            y += bareGapAbove(i)
             let h = box.height
             box.frame = CGRect(x: origin.x, y: y, width: width, height: h)
             y += h

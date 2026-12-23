@@ -116,7 +116,7 @@ final class CanvasCharacterFormatTests: AppKitTestCase {
     func test_toggleBoldAndItalic_toggleOffWhenSelectionIncludesUnicodeEmoji() throws {
         let v = makeCanvas([para("p", "Hello 😀 world")], width: 320, height: 200)
         let r = try XCTUnwrap(v.allLeafRegions().first)
-        let storage = try XCTUnwrap(r.layout.contentStorage.textStorage)
+        let storage = r.layout.flow.text
         storage.addAttribute(.font, value: try XCTUnwrap(NSFont(name: "AppleColorEmoji", size: 14)), range: (storage.string as NSString).range(of: "😀"))
         v.selectedGlobalRange = (r.globalStart, r.globalStart + r.length)
         v.toggleBold(); XCTAssertTrue(v.currentCharacterFormatState().bold)

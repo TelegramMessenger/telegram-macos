@@ -35,23 +35,27 @@ final class ChatTopicImages: LoomImageSource {
 
 final class ChatScreenMonoforumHost {
     let screen: LoomEmbeddedScreen
-    var view: LoomView { screen.view }
+    let slot: LoomViewSlot
+    private var view: LoomView { screen.view }
 
     private let images: any LoomPeerAvatarSource
     private weak var chatInteraction: ChatInteraction?
     private var items: [EngineChatList.Item] = []
     private var selectedId: Int64?
 
-    init?(frame: NSRect, chatInteraction: ChatInteraction) {
+    init?(chatInteraction: ChatInteraction) {
         let context = chatInteraction.interactionContext
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         let images = LoomPeerAvatars.make(account: context.account, fallback: ChatTopicImages(account: context.account), placeholderFont: { _ in .avatar(13) })
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.screen.monoforum", bundle: .module), environment: environment, account: context as AnyObject, frame: frame, images: images, rendersInitially: false) else { return nil }
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.screen.monoforum", bundle: .module), environment: environment, account: context as AnyObject, frame: .zero, images: images, rendersInitially: false) else { return nil }
         self.screen = screen
+        slot = LoomViewSlot(screen.view)
         self.images = images
         self.chatInteraction = chatInteraction
         screen.onEvent = { [weak self] name, args in self?.perform(name, args) }
-        layout(frame.size, animated: false)
+        slot.onUpdate = { [weak self] element in
+            self?.send("layout", [.double(element.frame.width), .double(element.frame.height)], animated: element.style.animation > 0)
+        }
     }
 
     private func perform(_ name: String, _ args: [Value]) {
@@ -94,41 +98,6 @@ final class ChatScreenMonoforumHost {
             item.threadData.map { ChatTopicImages.name($0.info, general: id == 1) } ?? item.renderedPeer.chatMainPeer.map { LoomPeerAvatars.name($0.id) }
         }
         send("update", [.record(topics)], animated: animated)
-    }
-
-    func updateLayout(frame: NSRect, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: view, frame: frame)
-        layout(frame.size, animated: transition.isAnimated)
-    }
-
-    private func layout(_ size: NSSize, animated: Bool) {
-        send("layout", [.double(size.width), .double(size.height)], animated: animated)
-    }
-
-    func animateEntry(from start: NSPoint, to end: NSPoint, alpha: CGFloat, duration: Double) {
-        guard let offsets = motionOffsets(from: start, to: end) else { return }
-        _ = screen.handle("enter", offsets + [.double(Double(alpha)), .double(duration)])
-        view.mirrorKeyframes(of: "mfv.motion", onto: view)
-    }
-
-    private func motionOffsets(from start: NSPoint, to end: NSPoint) -> [Value]? {
-        guard let origin = view.layer?.position else { return nil }
-        let down: CGFloat = view.superview?.isFlipped == false ? -1 : 1
-        func offset(_ point: NSPoint) -> Value {
-            .list([.double(Double(point.x - origin.x)), .double(Double((point.y - origin.y) * down))])
-        }
-        return [offset(start), offset(end)]
-    }
-
-    func remove(to position: NSPoint?, animated: Bool) {
-        guard animated, let position, let offsets = motionOffsets(from: view.frame.origin, to: position) else {
-            view.removeFromSuperview()
-            return
-        }
-        _ = screen.handle("leave", offsets)
-        view.mirrorKeyframes(of: "mfv.motion", onto: view, holdsLastFrame: true) { [view] in
-            view.removeFromSuperview()
-        }
     }
 
     private func send(_ name: String, _ arguments: [Value], animated: Bool) {

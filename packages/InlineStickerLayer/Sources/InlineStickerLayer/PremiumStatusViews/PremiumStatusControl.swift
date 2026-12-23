@@ -173,7 +173,7 @@ public final class PremiumStatusLayer {
         let tint = PlatformColor(host.theme.color(element.style.tint, default: "accent"))
         let previous = sticker?.fileId == fileId ? sticker : nil
         let current = InlineStickerItemLayer(account: source.account, inlinePacksContext: source.inlinePacksContext,
-                                             emoji: .init(fileId: fileId, file: previous?.file, emoji: ""), size: NSSize(width: width, height: height),
+                                             emoji: .init(fileId: fileId, file: previous?.file, emoji: ""), size: CGSize(width: width, height: height),
                                              playPolicy: loops ? .loop : .playCount(2), checkStatus: true, getColors: { file in
             guard isDefaultStatusesPackId(file.emojiReference) || file.paintToText else { return [] }
             return [.init(keyPath: "", color: tint)]
@@ -251,7 +251,7 @@ public final class PremiumStatusControl {
     public static func hasControl(_ peer: Peer, left: Bool) -> Bool {
         PremiumStatusPresentation.forPeer(peer, left: left).shown
     }
-    public static func controlSize(_ peer: Peer, _ isBig: Bool, left: Bool) -> NSSize? {
+    public static func controlSize(_ peer: Peer, _ isBig: Bool, left: Bool) -> CGSize? {
         PremiumStatusPresentation.forPeer(peer, left: left).size(big: isBig)
     }
 }

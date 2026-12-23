@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import RichTextEditorCore
 @testable import RichTextEditorViews
 import Testing
@@ -15,17 +16,17 @@ struct EditorLinkTests {
         let caption = try #require(region(canvas, .caption(media.id)))
         let start = caption.globalStart
         let end = start + caption.length
-        func color(_ index: Int) -> Any? {
-            caption.layout.attributedString.attribute(.foregroundColor, at: index, effectiveRange: nil)
+        func color(_ index: Int) -> PlatformColor? {
+            PlatformColor.attribute(caption.layout.attributedString.attribute(.foregroundColor, at: index, effectiveRange: nil))
         }
 
         canvas.setCaret(global: end)
         canvas.commitText("x")
-        #expect(canvas.editorAppearance.linkColor.isEqual(color(0)))
-        #expect(canvas.editorAppearance.secondaryForeground.isEqual(color(3)))
+        #expect(color(0) == canvas.editorAppearance.linkColor)
+        #expect(color(3) == canvas.editorAppearance.secondaryForeground)
         canvas.selectedGlobalRange = (start, end)
         canvas.removeLink()
-        #expect(canvas.editorAppearance.secondaryForeground.isEqual(color(0)))
+        #expect(color(0) == canvas.editorAppearance.secondaryForeground)
         #expect(canvas.currentLink() == nil)
     }
 
@@ -54,7 +55,7 @@ struct EditorLinkTests {
         #expect(result.filter { $0.attributes.underline }.map(\.text) == ["word"])
         let box = try #require(canvas.boxes.first as? BlockBox)
         let color = box.layout.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil)
-        #expect(canvas.editorAppearance.defaultForeground.isEqual(color))
+        #expect(PlatformColor.attribute(color) == canvas.editorAppearance.defaultForeground)
         undo.undo()
         #expect(runs(canvas, "p").first?.attributes.link == link.attributes.link)
         #expect(runs(canvas, "p").last?.attributes.underline == true)

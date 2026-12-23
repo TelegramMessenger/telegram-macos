@@ -7,6 +7,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
+import ChatDrawnRows; import InlineStickerLayer; import LoomCore; import LoomUI
 import LoomAppKit; import Colors
 import XCTest
 @testable import ChatUI
@@ -82,6 +83,22 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(ChatLoomDrawnDicePlay(message: diceMsg("\u{1F3B2}", 0), played: false), .idle)
             XCTAssertEqual(ChatLoomDrawnDicePlay.side(3), "3\u{20E3}")
             XCTAssertEqual(ChatLoomDrawnDicePlay.side(nil), diceIdle)
+        }
+    }
+
+    func testDrawnStickerKnowsTheViewThatHostsItsPlayer() throws {
+        try cardContext { _, peer, interaction in
+            let file = localTestFile(9_300_040, mime: "application/x-tgsticker", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
+            let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [file], peers: SimpleDictionary([peer.id: peer]))
+            let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: cardEntry(message), interaction: interaction, presentation: theme))
+            _ = item.makeSize(460, oldWidth: 0)
+            let owner = ChatLoomDrawnRows(textOffset: 0); owner.rowItem = { _ in item }
+            let player = ChatLoomDrawnStickerPlayer(owner: owner, key: 1)
+            let media = Node(kind: .media, props: [Prop(.image, .constant(.string("sticker"))), Prop(.maxWidth, .constant(.string("infinity"))), Prop(.maxHeight, .constant(.string("infinity")))])
+            let host = LoomView(document: Document(nodes: [media]), frame: CGRect(x: 0, y: 0, width: 200, height: 200), layers: { _ in player }, trust: .app)
+            host.updateNow()
+            let sticker = try XCTUnwrap(player.layer.sublayers?.compactMap { $0 as? InlineStickerItemLayer }.first)
+            XCTAssertTrue(sticker.superview === host)
         }
     }
 

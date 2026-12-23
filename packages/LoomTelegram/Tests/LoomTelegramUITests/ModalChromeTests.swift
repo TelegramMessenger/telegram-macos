@@ -1,20 +1,11 @@
-import AppKit
+import Foundation
 import XCTest
-@testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
-import LoomTelegram
 
 final class ModalChromeTests: WindowTestCase {
-    private func makeView(_ source: String, size: NSSize) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(origin: .zero, size: size))
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+    private func makeView(_ source: String, size: CGSize) throws -> LoomView {
+        try makeButtonTestView(source, windows: &windows, size: size)
     }
 
     private func absolute(_ e: Element) -> CGRect {
@@ -34,7 +25,7 @@ final class ModalChromeTests: WindowTestCase {
     }
 
     func testPageLaysOutHeaderButtonsAndMask() throws {
-        let view = try makeView("state active = false\nModalPage(height: 276, title: \"Title\", subtitle: \"Sub\", accept: \"OK\", fadeHeader: active) { Text(\"Body\") }.frame(width: 360, height: 276)", size: NSSize(width: 360, height: 276))
+        let view = try makeView("state active = false\nModalPage(height: 276, title: \"Title\", subtitle: \"Sub\", accept: \"OK\", fadeHeader: active) { Text(\"Body\") }.frame(width: 360, height: 276)", size: CGSize(width: 360, height: 276))
         let t = texts(view)
         let title = try XCTUnwrap(t["Title"]), sub = try XCTUnwrap(t["Sub"]), ok = try XCTUnwrap(t["OK"])
         XCTAssertEqual(absolute(title).maxY, 27, accuracy: 0.01)
@@ -58,17 +49,17 @@ final class ModalChromeTests: WindowTestCase {
     }
 
     func testButtonLayouts() throws {
-        let glass = try makeView("ModalButtons(accept: \"Save\", cancel: \"Cancel\", layout: \"glass\", glass: false).frame(width: 360)", size: NSSize(width: 360, height: 60))
+        let glass = try makeView("ModalButtons(accept: \"Save\", cancel: \"Cancel\", layout: \"glass\", glass: false).frame(width: 360)", size: CGSize(width: 360, height: 60))
         let g = texts(glass)
         let cancel = absolute(try XCTUnwrap(g["Cancel"])), save = absolute(try XCTUnwrap(g["Save"]))
         XCTAssertLessThan(cancel.maxX, 175)
         XCTAssertGreaterThan(save.minX, 185)
-        let plain = try makeView("ModalButtons(accept: \"Save\", cancel: \"Cancel\", layout: \"plain\").frame(width: 360)", size: NSSize(width: 360, height: 60))
+        let plain = try makeView("ModalButtons(accept: \"Save\", cancel: \"Cancel\", layout: \"plain\").frame(width: 360)", size: CGSize(width: 360, height: 60))
         let p = texts(plain)
         let pc = absolute(try XCTUnwrap(p["Cancel"])), ps = absolute(try XCTUnwrap(p["Save"]))
         XCTAssertEqual(360 - ps.maxX, 30, accuracy: 1)
         XCTAssertEqual(ps.minX - pc.maxX, 30, accuracy: 1)
-        let disabled = try makeView("ModalButtons(accept: \"Go\", enabled: false, footer: \"Terms\", glass: false, height: 100).frame(width: 360)", size: NSSize(width: 360, height: 100))
+        let disabled = try makeView("ModalButtons(accept: \"Go\", enabled: false, footer: \"Terms\", glass: false, height: 100).frame(width: 360)", size: CGSize(width: 360, height: 100))
         let d = texts(disabled)
         XCTAssertEqual(try XCTUnwrap(d["Go"]).style.opacity, 0.5, accuracy: 1e-9)
         let terms = absolute(try XCTUnwrap(d["Terms"]))
@@ -88,40 +79,40 @@ final class ModalChromeTests: WindowTestCase {
     }
 
     func testButtonsEmitTheirEvents() throws {
-        let view = try makeView(page("accept: \"OK\", cancel: \"Cancel\", buttons: \"glass\", rightText: \"Edit\", glass: false"), size: NSSize(width: 360, height: 276))
+        let view = try makeView(page("accept: \"OK\", cancel: \"Cancel\", buttons: \"glass\", rightText: \"Edit\", glass: false"), size: CGSize(width: 360, height: 276))
         XCTAssertEqual(hitEvent(view, at: CGPoint(x: 28, y: 28)), "close")
         XCTAssertEqual(hitEvent(view, at: CGPoint(x: 330, y: 28)), "right")
         XCTAssertEqual(hitEvent(view, at: CGPoint(x: 60, y: 246)), "cancel")
         XCTAssertEqual(hitEvent(view, at: CGPoint(x: 300, y: 246)), "done")
         XCTAssertEqual(hitEvent(view, at: CGPoint(x: 180, y: 140)), "content")
-        let extra = try makeView(page("accept: \"OK\", extraImage: \"x\", glass: false"), size: NSSize(width: 360, height: 276))
+        let extra = try makeView(page("accept: \"OK\", extraImage: \"x\", glass: false"), size: CGSize(width: 360, height: 276))
         XCTAssertEqual(hitEvent(extra, at: CGPoint(x: 320, y: 236)), "extra")
         XCTAssertEqual(hitEvent(extra, at: CGPoint(x: 100, y: 236)), "done")
     }
 
     func testBarsSwallowClicksUnlessEventless() throws {
-        let view = try makeView(page("accept: \"OK\", glass: false"), size: NSSize(width: 360, height: 276))
+        let view = try makeView(page("accept: \"OK\", glass: false"), size: CGSize(width: 360, height: 276))
         XCTAssertEqual(hitEvent(view, at: CGPoint(x: 180, y: 50)), "")
         XCTAssertEqual(hitEvent(view, at: CGPoint(x: 180, y: 270)), "")
-        let eventless = try makeView(page("accept: \"OK\", glass: false, eventless: true"), size: NSSize(width: 360, height: 276))
+        let eventless = try makeView(page("accept: \"OK\", glass: false, eventless: true"), size: CGSize(width: 360, height: 276))
         XCTAssertEqual(hitEvent(eventless, at: CGPoint(x: 180, y: 50)), "content")
         XCTAssertEqual(hitEvent(eventless, at: CGPoint(x: 180, y: 270)), "content")
     }
 
     func testAcceptStates() throws {
-        let loading = try makeView(page("accept: \"OK\", glass: false, loading: true"), size: NSSize(width: 360, height: 276))
+        let loading = try makeView(page("accept: \"OK\", glass: false, loading: true"), size: CGSize(width: 360, height: 276))
         var spinners = 0
         loading.runtime.root.forEachDescendant { if $0.kind == .infiniteProgress { spinners += 1 } }
         XCTAssertEqual(spinners, 1)
         XCTAssertEqual(hitEvent(loading, at: CGPoint(x: 180, y: 236)), "")
-        let hidden = try makeView(page("accept: \"OK\", glass: false, acceptHidden: true"), size: NSSize(width: 360, height: 276))
+        let hidden = try makeView(page("accept: \"OK\", glass: false, acceptHidden: true"), size: CGSize(width: 360, height: 276))
         XCTAssertNil(texts(hidden)["OK"])
-        let left = try makeView(page("accept: \"OK\", cancel: \"No\", buttons: \"plain\", cancelLeft: true, glass: false"), size: NSSize(width: 360, height: 276))
+        let left = try makeView(page("accept: \"OK\", cancel: \"No\", buttons: \"plain\", cancelLeft: true, glass: false"), size: CGSize(width: 360, height: 276))
         XCTAssertEqual(absolute(try XCTUnwrap(texts(left)["No"])).minX, 20, accuracy: 0.5)
     }
 
     func testNoFadeDrawsEdgesInsteadOfAMask() throws {
-        let view = try makeView(page("accept: \"OK\", glass: false, fade: false"), size: NSSize(width: 360, height: 276))
+        let view = try makeView(page("accept: \"OK\", glass: false, fade: false"), size: CGSize(width: 360, height: 276))
         var masks = 0, gradients = 0
         view.runtime.root.forEachDescendant { e in
             if e.style.mask != .null { masks += 1 }
@@ -132,7 +123,7 @@ final class ModalChromeTests: WindowTestCase {
     }
 
     func testHiddenTitleFollowsTheHeaderState() throws {
-        let view = try makeView(page("fadeHeader: active, hideTitle: !active"), size: NSSize(width: 360, height: 276))
+        let view = try makeView(page("fadeHeader: active, hideTitle: !active"), size: CGSize(width: 360, height: 276))
         XCTAssertEqual(try XCTUnwrap(texts(view)["Title"]).style.opacity, 0)
         view.runtime.set("active", .bool(true))
         view.updateNow()

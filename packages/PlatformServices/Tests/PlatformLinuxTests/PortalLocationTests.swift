@@ -9,6 +9,7 @@ final class PortalLocationTests: XCTestCase {
         var sessionReplies: [(String?) -> Void] = []
         var startReplies: [(String?) -> Void] = []
         var startToken = ""
+        var onListen: (((UInt32) -> Void) -> Void)?
         var responses: [String: (UInt32) -> Void] = [:]
         var locations: [String: (PortalLocationUpdate) -> Void] = [:]
         var closures: [String: () -> Void] = [:]
@@ -28,6 +29,7 @@ final class PortalLocationTests: XCTestCase {
 
         func onResponse(handle: String, _ handler: @escaping (UInt32) -> Void) -> PlatformObservation {
             responses[handle] = handler
+            onListen?(handler)
             return PlatformBlockObservation { [weak self] in self?.responses[handle] = nil }
         }
 
@@ -68,9 +70,13 @@ final class PortalLocationTests: XCTestCase {
         request = location.requestFix(accuracy: accuracy) { [unowned self] in self.results.append($0) }
     }
 
-    private func beginAndStart() {
+    private func openSession() {
         begin()
         bus.sessionReplies.removeFirst()("s")
+    }
+
+    private func beginAndStart() {
+        openSession()
         bus.startReplies.removeFirst()(expectedHandle)
     }
 
@@ -121,26 +127,47 @@ final class PortalLocationTests: XCTestCase {
             assertFinished([.failure(error)])
         }
         results = []
-        begin()
-        bus.sessionReplies.removeFirst()("s")
+        openSession()
         bus.startReplies.removeFirst()(nil)
         assertFinished([.failure(.unavailable)])
         XCTAssertEqual(bus.calls.filter { $0 == "close s" }.count, 4)
     }
 
     func testAnOlderPortalMayAnswerOnAnotherHandle() throws {
-        begin()
-        bus.sessionReplies.removeFirst()("s")
+        openSession()
         XCTAssertEqual(Array(bus.responses.keys), [expectedHandle])
+        let stale = try XCTUnwrap(bus.responses[expectedHandle])
         bus.startReplies.removeFirst()("/other")
         XCTAssertEqual(Array(bus.responses.keys), ["/other"])
-        try XCTUnwrap(bus.responses["/other"])(1)
+        stale(0)
+        XCTAssertTrue(timers.isEmpty)
+        stale(1)
+        XCTAssertTrue(results.isEmpty)
+        try XCTUnwrap(bus.responses["/other"])(2)
+        assertFinished([.failure(.unavailable)])
+    }
+
+    func testOnlyTheNewHandleCanAnswerDuringTheSwitch() throws {
+        openSession()
+        let stale = try XCTUnwrap(bus.responses[expectedHandle])
+        bus.onListen = { answer in
+            stale(2)
+            answer(1)
+        }
+        bus.startReplies.removeFirst()("/other")
         assertFinished([.failure(.denied)])
     }
 
+    func testPermissionDuringSubscriptionStartsOnlyTheFixTimer() throws {
+        bus.onListen = { $0(0) }
+        openSession()
+        XCTAssertEqual(timers.count, 1)
+        try XCTUnwrap(timers.values.first).action()
+        assertFinished([.failure(.unavailable)])
+    }
+
     func testAnAnswerBeforeTheStartReplyIsEnough() throws {
-        begin()
-        bus.sessionReplies.removeFirst()("s")
+        openSession()
         try XCTUnwrap(bus.responses[expectedHandle])(1)
         bus.startReplies.removeFirst()(expectedHandle)
         assertFinished([.failure(.denied)])
@@ -158,8 +185,7 @@ final class PortalLocationTests: XCTestCase {
     }
 
     func testMissingStartReplyTimesOutAndClosesTheSession() throws {
-        begin()
-        bus.sessionReplies.removeFirst()("s")
+        openSession()
         XCTAssertEqual(timers.values.map(\.delay), [PortalLocation.timeout])
         try XCTUnwrap(timers.values.first).action()
         assertFinished([.failure(.unavailable)])
@@ -175,7 +201,9 @@ final class PortalLocationTests: XCTestCase {
         let startTimeout = try XCTUnwrap(timers.values.first).action
         createTimeout()
         XCTAssertTrue(results.isEmpty)
-        bus.startReplies.removeFirst()(expectedHandle)
+        let started = bus.startReplies.removeFirst()
+        started(expectedHandle)
+        started("/late")
         startTimeout()
         XCTAssertTrue(timers.isEmpty)
         XCTAssertTrue(results.isEmpty)
@@ -188,10 +216,13 @@ final class PortalLocationTests: XCTestCase {
     }
 
     func testPermissionBeforeTheStartReplyEndsTheTransportTimer() throws {
-        begin()
-        bus.sessionReplies.removeFirst()("s")
+        openSession()
         let startTimeout = try XCTUnwrap(timers.values.first).action
-        try XCTUnwrap(bus.responses[expectedHandle])(0)
+        let answer = try XCTUnwrap(bus.responses[expectedHandle])
+        answer(0)
+        answer(0)
+        answer(1)
+        bus.startReplies.removeFirst()(nil)
         startTimeout()
         XCTAssertTrue(results.isEmpty)
         XCTAssertEqual(timers.values.map(\.delay), [PortalLocation.timeout])

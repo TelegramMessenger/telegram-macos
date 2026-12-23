@@ -1,6 +1,6 @@
 import ChatModeTypes
 import InlineStickerLayer
-import InputTextView
+import Foundation; import InputTextView
 import PlatformServices; import FoundationUtils
 import InputView
 import LoomCore; import LoomUI

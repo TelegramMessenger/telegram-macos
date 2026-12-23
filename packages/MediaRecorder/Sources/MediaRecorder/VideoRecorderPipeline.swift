@@ -7,6 +7,8 @@ import FeatureNavigation
 import ObjcUtils
 import AVFoundation
 
+public typealias VideoCameraRecordingStatus = VideoRecordingStatus<CGImage>
+
 private let videoCameraRetainedBufferCount:Int = 16;
 
 private let roundVideoPlaneFrameCount = 27

@@ -23,20 +23,16 @@ func waitUntil(timeout: Double = 5, _ condition: () -> Bool) -> Bool {
 }
 
 final class TestImageDecodeXPC {
-    private let service = ImageDecodeService()
-    private let listener = NSXPCListener.anonymous()
     private let previousClient: ImageDecodeClient?
     let client: ImageDecodeClient
     init(installShared: Bool = false, cachesResults: Bool = true) {
-        service.requiresSandbox = false; listener.delegate = service; listener.resume()
-        let endpoint = listener.endpoint
-        client = ImageDecodeClient(cachesResults: cachesResults) { NSXPCConnection(listenerEndpoint: endpoint) }
+        let service = ImageDecodeService.headless()
+        client = ImageDecodeClient(cachesResults: cachesResults) { service }
         previousClient = installShared ? ImageDecodeClient.shared : nil
         if installShared { ImageDecodeClient.install(client) }
     }
     func invalidate() {
         if let previousClient { ImageDecodeClient.install(previousClient) }
-        service.invalidateAll(); listener.invalidate()
     }
 }
 

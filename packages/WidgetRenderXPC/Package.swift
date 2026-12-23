@@ -6,6 +6,7 @@ let package = Package(
     name: "WidgetRenderXPC",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "WidgetRenderContract", targets: ["WidgetRenderContract"]),
         .library(name: "WidgetRenderXPC", targets: ["WidgetRenderXPC"]),
         .library(name: "WidgetRenderServer", targets: ["WidgetRenderServer"]),
         .library(name: "WidgetRenderCore", targets: ["WidgetRenderCore"]),
@@ -21,6 +22,7 @@ let package = Package(
     targets: [
         .target(
             name: "WidgetRenderContract",
+            dependencies: [.product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/WidgetRenderContract"),
         .target(
             name: "WidgetRenderCore",
@@ -75,6 +77,7 @@ let package = Package(
                 "WidgetRenderServer",
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "LoomAssetWire", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "TwidgetRenderer", package: "twidget"),
                 .product(name: "LiteHTML", package: "twidget"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),

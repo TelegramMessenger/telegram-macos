@@ -27,22 +27,29 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let sharing: PlatformSharing = MacSharing()
     public let mediaControls: PlatformMediaControls = MacMediaControls()
     public let capturePermissions: PlatformCapturePermissions = MacCapturePermissions()
+    public let captureProtection: PlatformCaptureProtection = MacCaptureProtection()
+    public let captureDevices: PlatformCaptureDevices = MacCaptureDevices()
     public let location: PlatformLocation = MacLocation()
     public let userVerification: PlatformUserVerification = MacUserVerification()
     public let secrets: PlatformSecrets = MacSecrets()
     public let verifiedSecrets: PlatformVerifiedSecrets = MacVerifiedSecrets()
+    public let modelPreview: PlatformModelPreview? = MacModelPreview()
     public let processUsage: PlatformProcessUsage = MacProcessUsage()
     public var application: PlatformApplication { macApplication }
     public var input: PlatformInput { macApplication }
     public let glass: PlatformGlassFactory = MacGlassFactory()
     public let fonts: PlatformFonts = MacFonts()
     public let formulaFonts: PlatformFormulaFonts = MacFormulaFonts.shared
+    public let textStyles: PlatformTextStyles = MacTextStyles()
     public let geocoder: PlatformGeocoder = MacGeocoder()
     public let passkeys: PlatformPasskeys = MacPasskeys()
     public let store: PlatformStore? = MacStore()
     public let network: PlatformNetwork = MacNetwork()
+    public let power: PlatformPower = MacPower()
+    public let searchIndex: PlatformSearchIndex = MacSearchIndex()
     public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     public let compositor: PlatformCompositor = MacCompositor()
+    public let pictures: PlatformPictures = MacPictures()
 
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
@@ -158,6 +165,7 @@ extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, 
         case .pressure: pressureChange(with: event)
         case .magnify: magnify(with: event)
         case .smartMagnify: smartMagnify(with: event)
+        case .keyDown: keyDown(with: event)
         default: break
         }
     }
@@ -181,7 +189,8 @@ extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, 
     }
     public func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
         let center = NotificationCenter.default, clip = enclosingScrollView?.contentView
-        let hosts = [self, superview, clip].compactMap { $0 }
+        let hosts = [self, superview, clip === superview ? nil : clip].compactMap { $0 }
+        clip?.postsBoundsChangedNotifications = true
         hosts.forEach { $0.postsFrameChangedNotifications = true }
         let sources = hosts.map { (Self.frameDidChangeNotification, $0) } + (clip.map { [(Self.boundsDidChangeNotification, $0)] } ?? [])
         let tokens = sources.map { name, host in center.addObserver(forName: name, object: host, queue: .main) { _ in changed() } }

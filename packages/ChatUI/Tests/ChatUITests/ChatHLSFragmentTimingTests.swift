@@ -22,8 +22,8 @@ final class ChatHLSFragmentTimingTests: XCTestCase {
     private func timing(_ url: URL) throws -> MediaDecodeTiming {
         let file = try FileHandle(forReadingFrom: url)
         defer { file.closeFile() }
-        let wire = try XCTUnwrap(MediaDecodeTimingProbe.read(file: file, fragment: true))
-        return try XCTUnwrap(MediaDecodeTiming(wire: wire))
+        let values = try XCTUnwrap(MediaDecodeTimingProbe.read(file: file, fragment: true))
+        return try XCTUnwrap(MediaDecodeTiming(values: values))
     }
 
     func testNativePartTimingMatchesRealFFmpegProbeIncludingAACPriming() throws {

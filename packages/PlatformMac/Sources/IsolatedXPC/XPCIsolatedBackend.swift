@@ -39,6 +39,8 @@ private final class XPCIsolatedLink: NSObject, IsolatedConnection, IsolatedAppXP
     private let board: CrashBoard?
     private var events: ((IsolatedConnectionEvent) -> Void)?
     private var phase = Phase.waiting([])
+    private var remote: IsolatedHelperXPC?
+    private var holdsPriority = false
     private var onEnd: [() -> Void] = []
 
     init(_ connection: NSXPCConnection, board: CrashBoard?, events: @escaping (IsolatedConnectionEvent) -> Void) {
@@ -57,8 +59,19 @@ private final class XPCIsolatedLink: NSObject, IsolatedConnection, IsolatedAppXP
             connection.interruptionHandler = { [weak self] in self?.end() }
             connection.invalidationHandler = { [weak self] in self?.end() }
             connection.resume()
+            remote = connection.remoteObjectProxyWithErrorHandler { [weak self] _ in self?.end() } as? IsolatedHelperXPC
             if let board { remote?.attach(crashBoard: board.surface) }
             for frame in frames { deliver(frame) }
+            if holdsPriority { remote?.holdPriority {} }
+        }
+    }
+
+    func holdPriority(_ held: Bool) {
+        queue.async { [self] in
+            guard holdsPriority != held else { return }
+            holdsPriority = held
+            guard case .open = phase else { return }
+            if held { remote?.holdPriority {} } else { remote?.releasePriority() }
         }
     }
 
@@ -116,12 +129,9 @@ private final class XPCIsolatedLink: NSObject, IsolatedConnection, IsolatedAppXP
     func receive(_ frame: Data, files: [FileHandle], surfaces: [IOSurface]) {
         queue.sync {
             guard frame.count <= IsolatedFrame.maximumBytes, let attachments = IsolatedAttachments(received: files, surfaces) else { return finish() }
+            surfaces.forEach(IOSurfaceRemoveAllValues)
             events?(.attached(frame, attachments))
         }
-    }
-
-    private var remote: IsolatedHelperXPC? {
-        connection.remoteObjectProxyWithErrorHandler { [weak self] _ in self?.end() } as? IsolatedHelperXPC
     }
 
     private func end() { queue.async { self.finish() } }
@@ -134,6 +144,7 @@ private final class XPCIsolatedLink: NSObject, IsolatedConnection, IsolatedAppXP
     private func finish() {
         if case .ended = phase { return }
         phase = .ended
+        remote = nil
         connection.invalidate()
         let events = self.events, onEnd = self.onEnd
         self.events = nil

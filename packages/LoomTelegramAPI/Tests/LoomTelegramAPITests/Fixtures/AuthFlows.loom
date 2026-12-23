@@ -11,8 +11,7 @@ state langApplied = false
 
 on appear() { app.activate() }
 on runPhone() {
-    auth.selectCountry("US")
-    auth.submitPhone()
+    auth.submitPhone("+1 555")
     auth.sendCode("+15550100")
     auth.useQr()
     auth.passkey()

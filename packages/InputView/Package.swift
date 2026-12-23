@@ -23,7 +23,7 @@ let package = Package(
             name: "InputView",
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "SharedCore", package: "SharedCore"),
             ],
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

@@ -101,7 +101,7 @@ func outsideSpeaker(call, members, dominant, previous) {
     let speaking = map(filter(call.participants, p => p.speaking), p => first(members, m => m.peerId == p.peerId))
     let kept = previous == nil ? nil : first(members, m => m.peerId == previous.peerId)
     return dominant == nil ? nil :
-        kept != nil && kept.isSpeaking && kept.hasVideo && dominant.peerId != kept.peerId ? previous :
+        kept != nil && kept.isSpeaking && kept.hasVideo && dominant.peerId != kept.peerId ? speakerTip(kept) :
         speakerTip(first(speaking, m => m.isSpeaking && m.hasVideo && !m.isSelf && m.peerId != dominant.peerId))
 }
 func speakerTip(m) = m == nil ? nil : [

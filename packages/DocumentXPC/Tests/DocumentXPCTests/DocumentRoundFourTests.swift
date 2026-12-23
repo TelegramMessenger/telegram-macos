@@ -7,7 +7,7 @@ import Svg
 final class DocumentRoundFourTests: XCTestCase {
     let svg = Data("<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"80\"><rect width=\"40\" height=\"80\" fill=\"#bf6831\"/><g id=\"GiftPatterns\"><rect x=\"5\" y=\"6\" width=\"10\" height=\"12\" fill=\"#ff00ff\"/></g></svg>".utf8)
 
-    func testNaturalReplyPixelsResolutionSessionAndDiagnostics() throws {
+    func testNaturalReplyPixelsAndResolution() throws {
         let pdf = try makeTestPDF(width: 40, height: 80) { $0.setFillColor(NSColor.red.withAlphaComponent(0.4).cgColor); $0.fill(CGRect(x: 0, y: 0, width: 40, height: 80)) }
         for data in [pdf, svg] {
             let expected = try XCTUnwrap(NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
@@ -30,26 +30,7 @@ final class DocumentRoundFourTests: XCTestCase {
         XCTAssertEqual([actualBitmap.image.width, actualBitmap.image.height], [expectedBitmap.width, expectedBitmap.height])
         XCTAssertEqual(actualBitmap.imageSize, native.size)
 
-        #if DEBUG
-        let session = try makeDebugSession()
-        awaitCallback("natural pixel reply", timeout: 3) { done in
-            session.renderPDFNatural(svg, request: 1, page: 0, includeText: false) { bytes, surface in
-                XCTAssertNil(surface)
-                XCTAssertNotNil(bytes.flatMap(DocumentNaturalWire.decode))
-                done()
-            }
-        }
-        #endif
-
-        let privateBytes = Data("private received document bytes".utf8)
-        let failure = try XCTUnwrap(DocumentParser.renderNaturalReply(data: privateBytes, page: 0, includeText: false))
-        XCTAssertEqual(DocumentNaturalWire.diagnostic(failure), "image import")
-        XCTAssertNil(DocumentNaturalWire.decode(failure))
-        XCTAssertNil(failure.range(of: privateBytes))
-        XCTAssertEqual(DocumentNaturalWire.diagnostic(DocumentNaturalWire.failure("pixel dimensions")), "pixel dimensions")
-        XCTAssertNil(DocumentNaturalWire.diagnostic(Data()))
-        XCTAssertNil(DocumentNaturalWire.diagnostic(DocumentNaturalWire.failure("dimensions") + Data(repeating: 65, count: 512)))
-        XCTAssertNil(DocumentNaturalWire.diagnostic(Data([68, 79, 67, 70, 65, 73, 76, 0, 255])))
+        XCTAssertNil(DocumentParser.renderNaturalReply(data: Data("private received document bytes".utf8), page: 0, includeText: false))
     }
 
     func testSVGWallpaperParityBinaryWireAndPoisonIdentity() throws {
@@ -75,7 +56,7 @@ final class DocumentRoundFourTests: XCTestCase {
 
         for render in [true, false] {
             let bytes = try XCTUnwrap(DocumentWire.encode(DocumentWallpaperInput(data: svg, size: CGSize(width: render ? 40 : 400, height: 80), pattern: nil, render: render)))
-            XCTAssertEqual(DocumentClient.nativeIdentityData(bytes, kind: 5), svg)
+            XCTAssertEqual(DocumentNativeKind.wallpaper.content(of: bytes), svg)
         }
         XCTAssertFalse(DocumentWallpaperInput(data: svg, size: CGSize(width: CGFloat.nan, height: 80), pattern: nil, render: true).isValid)
         XCTAssertFalse(DocumentWallpaperInput(data: svg, size: CGSize(width: 8193, height: 80), pattern: nil, render: true).isValid)

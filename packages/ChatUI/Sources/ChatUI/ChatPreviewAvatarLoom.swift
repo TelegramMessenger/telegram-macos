@@ -112,7 +112,7 @@ private final class ChatLoomAvatarVideo: LoomHostedArtwork {
     }
 }
 
-final class ChatLoomAvatar: NSObject {
+final class ChatLoomAvatar {
     enum Placement {
         case embedded
         case floating
@@ -160,7 +160,6 @@ final class ChatLoomAvatar: NSObject {
             return L.voiceOver.commonPhotoOf(name)
         }
         view = LoomView(document: document, context: context, frame: .zero, trust: .app, rendersInitially: false)
-        super.init()
         view.acceptsFocus = false
         view.backgroundToken = "clear"
         view.scalesHostLayerOnPress = true

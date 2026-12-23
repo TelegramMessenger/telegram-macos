@@ -7,8 +7,32 @@ state followsScroll = false
 state accessibilityEnabled = true
 state transitionFrames = []
 state motion = nil
+state placement = nil
 
 func floatingAvatarBottom(span, size) = min(span[1], max(span[0] + size, span[2]))
+
+func photoPlace(photo, list) {
+    let top = photo.top - list.offset
+    let bottom = photo.bottom - list.offset
+    let end = floatingAvatarBottom([top, bottom, list.line], list.size)
+    let pinned = list.line < bottom && list.line > top + list.size
+    let inContent = photo.layered && (!pinned || list.gliding)
+    let revealed = photo.reveals == nil ? nil : first(photo.reveals, row => row[0] < end + list.offset && row[1] > end + list.offset - list.size)
+    let x = photo.inset + list.shift + (revealed == nil ? 0 : revealed[2])
+    return ["x": list.mirror == nil ? x : list.mirror - x - list.size,
+            "y": (inContent ? end + list.offset : end + list.top) - list.size,
+            "pinned": pinned, "inContent": inContent]
+}
+
+func photoEdges(photo, list) = photo.bottom - photo.top > list.size ? [photo.bottom - list.line, photo.top + list.size - list.line] : []
+
+func photoStillRange(photos, list) = reduce(photos, [list.offset - list.height / 4, list.offset + list.height / 4], (range, photo) =>
+    reduce(photoEdges(photo, list), range, (r, edge) => edge <= list.offset ? [max(r[0], edge), r[1]] : [r[0], min(r[1], edge)]))
+
+on placePhotos(photos, list) {
+    placement = ["photos": map(photos, photo => photoPlace(photo, list)),
+                 "still": list.gliding ? nil : photoStillRange(photos, list)]
+}
 
 func floatingAvatarCrossing(a0, a1, b0, b1) {
     let slope = (a0 - a1) - (b0 - b1)

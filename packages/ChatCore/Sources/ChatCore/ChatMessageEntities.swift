@@ -67,7 +67,7 @@ public enum ChatMessageEntities {
     public static func originalHashtag(_ shown: String, in message: Message) -> String {
         func hashtags(_ text: String, _ entities: [MessageTextEntity]) -> Set<String> {
             Set(entities.compactMap { entity in
-                guard entity.type == .Hashtag, entity.range.upperBound <= text.utf16.count else { return nil }
+                guard entity.type == .Hashtag, entity.range.lowerBound >= 0, entity.range.upperBound <= text.utf16.count else { return nil }
                 return (text as NSString).substring(with: NSRange(location: entity.range.lowerBound, length: entity.range.count))
             })
         }

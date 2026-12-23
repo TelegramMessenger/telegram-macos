@@ -2,12 +2,11 @@ import ChatCore
 import LoomUI
 import LoomCore
 import InputView
-import InputTextView
+import Foundation; import InputTextView
 import Postbox
 import RichTextEditorCore; import struct RichTextEditorCore.Document
 import RichTextEditorViews
 import SwiftSignalKit
-import LoomAppKit
 import PlatformServices
 import TelegramCore
 import TelegramTheme
@@ -99,10 +98,10 @@ public struct ChatInputPanelHooks {
     public var showRichTextEditor: (ChatInteraction, ChatInputRichTextEditorSeed, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
     public var makeRichDraftPreview: () -> (any ChatInputRichDraftPreview)? = { nil }
     public var makeDocumentPasteCoordinator: () -> (any ChatInputDocumentPasteCoordinator)? = { nil }
-    public var processPasteboard: (PlatformPasteboard, ChatInteraction, Window) -> Bool = { _, _, _ in false }
+    public var processPasteboard: (PlatformPasteboard, ChatInteraction, HandlerWindow) -> Bool = { _, _, _ in false }
     public var pasteboardRichText: (PlatformPasteboard) -> Signal<RichTextPaste, NoError>? = { _ in nil }
     public var launchVoiceSendFlight: (ChatInteraction, LoomView) -> Bool = { _, _ in false }
-    public var isRecordingNavigationHit: (Window, NSPoint) -> Bool = { _, _ in false }
+    public var isRecordingNavigationHit: (PlatformWindow, NSPoint) -> Bool = { _, _ in false }
 
     public init() {}
     public static var shared = ChatInputPanelHooks()

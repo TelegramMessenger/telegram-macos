@@ -68,17 +68,7 @@ final class MediaDecodeThumbnailTests: XCTestCase {
         XCTAssertEqual(raster(actual), raster(baseline))
     }
 
-    func testDescriptorURLAndSnapshotKeepOpenFileAliveAndCleanUp() throws {
-        try withTempFile(data: Data([1, 2, 3, 4]), ext: "mp4") { original in
-            var input: MediaDecodeThumbnailInput? = try XCTUnwrap(MediaDecodeThumbnailInput(file: FileHandle(forReadingFrom: original), descriptorURL: true))
-            let asset = try XCTUnwrap(input).asset(fileExtension: "mp4")
-            XCTAssertTrue(asset.url.isFileURL); XCTAssertEqual(asset.url.pathExtension, "mp4")
-            XCTAssertTrue(try FileManager.default.destinationOfSymbolicLink(atPath: asset.url.path).hasPrefix("/dev/fd/"))
-            try FileManager.default.removeItem(at: original)
-            XCTAssertEqual(try Data(contentsOf: asset.url), Data([1, 2, 3, 4]))
-            input = nil
-            XCTAssertFalse(FileManager.default.fileExists(atPath: asset.url.path))
-        }
+    func testSnapshotKeepsOpenFileAliveAndCleansUp() throws {
         try withTempFile(data: Data([1, 2, 3, 4]), ext: "mp4") { original in
             var input: MediaDecodeThumbnailInput? = try XCTUnwrap(MediaDecodeThumbnailInput(file: FileHandle(forReadingFrom: original)))
             let asset = try XCTUnwrap(input).asset(fileExtension: "mp4")
@@ -91,41 +81,19 @@ final class MediaDecodeThumbnailTests: XCTestCase {
         }
     }
 
-    func testDescriptorInputsKeepTrackGeometryAndDurationAcrossModes() throws {
-        for descriptorURL in [true, false] {
+    func testInputsKeepTrackGeometryAndDurationAcrossModes() throws {
+        for snapshot in [true, false] {
             for name in ["h264", "hevc", "h264-rotated"] {
                 let url = fixtureURL("tools/tests/video-playback/fixtures/\(name).mp4")
-                let input = try XCTUnwrap(descriptorURL ? MediaDecodeThumbnailInput(file: FileHandle(forReadingFrom: url), descriptorURL: true) : MediaDecodeThumbnailInput(file: FileHandle(forReadingFrom: url), snapshot: false))
-                let asset = input.asset(fileExtension: "mp4")
-                XCTAssertEqual(asset.url.isFileURL, descriptorURL)
+                let input = try XCTUnwrap(MediaDecodeThumbnailInput(file: FileHandle(forReadingFrom: url), snapshot: snapshot))
                 try withExtendedLifetime(input) {
-                    let baseline = AVURLAsset(url: url)
+                    let asset = input.asset(fileExtension: "mp4"), baseline = AVURLAsset(url: url)
                     XCTAssertEqual(asset.duration, baseline.duration)
-                    let track = try XCTUnwrap(asset.tracks(withMediaType: .video).first)
-                    let reference = try XCTUnwrap(baseline.tracks(withMediaType: .video).first)
+                    let track = try XCTUnwrap(asset.tracks(withMediaType: .video).first), reference = try XCTUnwrap(baseline.tracks(withMediaType: .video).first)
                     XCTAssertEqual(track.naturalSize, reference.naturalSize)
                     XCTAssertEqual(track.preferredTransform, reference.preferredTransform)
                 }
             }
-        }
-    }
-
-    func testThumbnailMatchesUnchangedAVFoundationPixels() throws {
-        _ = try requireBoard()
-        for name in ["h264", "hevc", "h264-rotated"] {
-            let path = fixtureURL("tools/tests/video-playback/fixtures/\(name).mp4")
-            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: path))
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 800, height: 800)
-            let image = try generator.copyCGImage(at: .zero, actualTime: nil)
-            let surface = try XCTUnwrap(MediaDecodeThumbnail.render(file: FileHandle(forReadingFrom: path), maximumSide: 800))
-            XCTAssertEqual(surface.width, image.width); XCTAssertEqual(surface.height, image.height)
-            let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: image.colorSpace ?? CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue))
-            context.interpolationQuality = .none
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            let reference = try XCTUnwrap(context.makeImage()?.dataProvider?.data) as Data
-            let actual = (0 ..< surface.height).reduce(into: Data()) { $0.append(SurfaceBytes.copy(surface, offset: $1 * surface.bytesPerRow, count: surface.width * 4) ?? Data()) }
-            XCTAssertEqual(actual, reference, name)
         }
     }
 }

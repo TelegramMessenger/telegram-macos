@@ -5,6 +5,7 @@ meta presentation = "modal"
 meta widthState = "viewportWidth"
 meta closeButton = true
 meta returnKey = "primary"
+meta closable = "closable"
 meta button = "GiftLink.UseLink"
 meta buttonState = "button"
 meta analytics = "boosts.gift_link"
@@ -24,6 +25,7 @@ state prefix = nil from account.config("me_url_prefix")
 state people = nil from peers.list(code == nil ? [] : filter([code.fromPeerId, code.toPeerId], id => id != nil))
 state data = ["ready": false]
 state applying = false
+state closable = true
 state viewportWidth = 340
 state button = ["title": "GiftLink.UseLink", "enabled": true]
 
@@ -72,6 +74,8 @@ on primary() {
     if applying { return }
     if canUse() {
         applying = true
+        closable = false
+        button["loading"] = true
         try {
             await boosts.applyGiftCode(data.slug)
             ui.confetti()
@@ -79,16 +83,19 @@ on primary() {
         } catch err {
             ui.toast(err == "premiumActive" ? l10n("PremiumBoarding.ActivateForFree.Already") : l10n("UnknownError"))
         }
+        closable = true
     }
     ui.done()
 }
 
 on openPeer(id) {
+    if applying { return }
     navigate.peer(id)
     ui.done()
 }
 
 on openMessage() {
+    if applying { return }
     try {
         await navigate.lockdownMessage(code.messagePeerId, code.messageId)
         ui.done()

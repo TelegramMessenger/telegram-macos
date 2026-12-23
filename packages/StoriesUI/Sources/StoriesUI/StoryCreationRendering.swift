@@ -1,10 +1,18 @@
 import Colors; import ImageDecodeXPC
 import Foundation
 import AVFoundation
-import CoreImage
 import LoomAppKit
 import SwiftSignalKit
 import TelegramCore
+
+let storyPictures = Platform.current.pictures
+private let storyMaskColors = (PlatformColor(red: 0, green: 0, blue: 0), PlatformColor(red: 1, green: 1, blue: 1))
+
+func storyPicture(_ image: CGImage) -> PlatformPicture { storyPictures.picture(PlatformImage(image)) }
+
+func storyPicture(_ image: CGImage, stretchedTo size: CGSize) -> PlatformPicture {
+    storyPicture(image).transformed(by: CGAffineTransform(scaleX: size.width / CGFloat(image.width), y: size.height / CGFloat(image.height)))
+}
 
 struct StoryCreationColorSettings: Codable {
     enum Tool: String {
@@ -50,41 +58,27 @@ struct StoryCreationColorSettings: Codable {
 
         var isActive: Bool { mode != .off && intensity > 0 }
 
-        func apply(to image: CIImage) -> CIImage {
+        func apply(to image: PlatformPicture) -> PlatformPicture {
             let bounds = image.extent
             guard isActive, bounds.width > 0, bounds.height > 0 else { return image }
             let y = bounds.minY + bounds.height * position.y
             let center = CGPoint(x: bounds.minX + bounds.width * position.x, y: bounds.maxY - (y - bounds.minY))
             let radius = max(0.01, size) * bounds.width
             let inner = radius * min(0.98, max(0, falloff))
-            let mask: CIImage
+            let mask: PlatformPicture
             if mode == .radial {
-                guard let radial = CIFilter(name: "CIRadialGradient", parameters: [
-                    "inputCenter": CIVector(cgPoint: center), "inputRadius0": inner, "inputRadius1": radius,
-                    "inputColor0": CIColor.black, "inputColor1": CIColor.white,
-                ])?.outputImage else { return image }
-                mask = radial
+                mask = storyPictures.radialGradient(storyMaskColors, center: center, radii: (inner, radius))
             } else {
                 let normal = CGPoint(x: -sin(rotation), y: -cos(rotation))
-                let sides = [CGFloat(-1), 1].compactMap { sign -> CIImage? in
-                    CIFilter(name: "CILinearGradient", parameters: [
-                        "inputPoint0": CIVector(x: center.x + normal.x * inner * sign, y: center.y + normal.y * inner * sign),
-                        "inputPoint1": CIVector(x: center.x + normal.x * radius * sign, y: center.y + normal.y * radius * sign),
-                        "inputColor0": CIColor.black, "inputColor1": CIColor.white,
-                    ])?.outputImage
+                let sides = [CGFloat(-1), 1].map { sign in
+                    storyPictures.linearGradient(storyMaskColors, from: CGPoint(x: center.x + normal.x * inner * sign, y: center.y + normal.y * inner * sign),
+                                                 to: CGPoint(x: center.x + normal.x * radius * sign, y: center.y + normal.y * radius * sign))
                 }
-                guard sides.count == 2 else { return image }
-                mask = sides[0].applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: sides[1]])
+                mask = sides[0].applying(.maximum(sides[1]))
             }
-            let curve = CIVector(x: 0, y: 0, z: 3, w: -2)
-            let feathered = mask.cropped(to: bounds).applyingFilter("CIColorPolynomial", parameters: [
-                "inputRedCoefficients": curve, "inputGreenCoefficients": curve, "inputBlueCoefficients": curve,
-            ])
+            let feathered = mask.cropped(to: bounds).applying(.polynomial(0, 0, 3, -2))
             let sigma = (4 + min(1, intensity) * 26).rounded() * bounds.width / 1080
-            let blurred = image.clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: bounds)
-            return blurred.applyingFilter("CIBlendWithMask", parameters: [
-                kCIInputBackgroundImageKey: image, kCIInputMaskImageKey: feathered,
-            ]).cropped(to: bounds)
+            return image.applying(.blur(sigma: sigma)).applying(.masked(feathered, over: image)).cropped(to: bounds)
         }
     }
 
@@ -132,7 +126,7 @@ struct StoryCreationColorSettings: Codable {
 
     func value(_ tool: Tool) -> Double { values[tool.rawValue] ?? 0 }
 
-    private static let finishingKernel = CIColorKernel(source: """
+    private static let finishing = storyPictures.program("""
         float noiseHash(vec2 coord) {
             return sin(dot(coord, vec2(12.9898, 78.233))) * 43758.5453;
         }
@@ -183,7 +177,7 @@ struct StoryCreationColorSettings: Codable {
         }
     """)
 
-    func transform(allowGrain: Bool = true) -> (CIImage) -> CIImage {
+    func transform(allowGrain: Bool = true) -> (PlatformPicture) -> PlatformPicture {
         let channels = [Channel.red, .green, .blue].map { curves[$0.rawValue] ?? Self.identity }
         let cube: Data?
         let dimension = 16
@@ -218,7 +212,6 @@ struct StoryCreationColorSettings: Codable {
         }
         let master = curves[Channel.all.rawValue]
         let fade = min(1, max(0, value(.fade))) * 0.9
-        let fadeCurve = CIVector(x: 0.2878 * fade, y: 1 - 1.1603 * fade, z: 1.708 * fade, w: -0.9772 * fade)
         let vignette = min(1, max(-1, value(.vignette)))
         let grain = allowGrain ? min(1, max(0, value(.grain))) : 0
         return { image in
@@ -227,48 +220,31 @@ struct StoryCreationColorSettings: Codable {
             let contrast = value(.contrast)
             let saturation = value(.saturation)
             if brightness != 0 || contrast != 0 || saturation != 0 {
-                image = image.applyingFilter("CIColorControls", parameters: [
-                    kCIInputBrightnessKey: brightness * 0.4,
-                    kCIInputContrastKey: 1 + contrast * 0.7,
-                    kCIInputSaturationKey: 1 + saturation
-                ])
+                image = image.applying(.colorControls(brightness: brightness * 0.4, contrast: 1 + contrast * 0.7, saturation: 1 + saturation))
             }
             if value(.warmth) != 0 {
-                image = image.applyingFilter("CITemperatureAndTint", parameters: [
-                    "inputNeutral": CIVector(x: 6500, y: 0),
-                    "inputTargetNeutral": CIVector(x: 6500 - value(.warmth) * 2300, y: 0)
-                ])
+                image = image.applying(.temperature(neutral: 6500, target: 6500 - value(.warmth) * 2300))
             }
             if value(.shadows) != 0 || value(.highlights) != 0 {
-                image = image.applyingFilter("CIHighlightShadowAdjust", parameters: [
-                    "inputShadowAmount": value(.shadows),
-                    "inputHighlightAmount": 1 + value(.highlights)
-                ])
+                image = image.applying(.highlightShadow(highlights: 1 + value(.highlights), shadows: value(.shadows)))
             }
             if fade > 0 {
-                image = image.applyingFilter("CILinearToSRGBToneCurve").applyingFilter("CIColorPolynomial", parameters: [
-                    "inputRedCoefficients": fadeCurve, "inputGreenCoefficients": fadeCurve, "inputBlueCoefficients": fadeCurve,
-                ]).applyingFilter("CISRGBToneCurveToLinear")
+                image = image.applying(.encodeSRGB).applying(.polynomial(0.2878 * fade, 1 - 1.1603 * fade, 1.708 * fade, -0.9772 * fade)).applying(.decodeSRGB)
             }
             if let tintCube {
-                image = image.applyingFilter("CILinearToSRGBToneCurve")
-                    .applyingFilter("CIColorCube", parameters: ["inputCubeDimension": dimension, "inputCubeData": tintCube])
-                    .applyingFilter("CISRGBToneCurveToLinear")
+                image = image.applying(.encodeSRGB).applying(.colorCube(tintCube, dimension: dimension)).applying(.decodeSRGB)
             }
             if let master, master.count == 5, master != Self.identity {
-                let points = Dictionary(uniqueKeysWithValues: master.enumerated().map { index, y in
-                    ("inputPoint\(index)", CIVector(x: CGFloat(index) / 4, y: y))
-                })
-                image = image.applyingFilter("CIToneCurve", parameters: points)
+                image = image.applying(.toneCurve(master))
             }
             if let cube {
-                image = image.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": dimension, "inputCubeData": cube])
+                image = image.applying(.colorCube(cube, dimension: dimension))
             }
-            if (vignette != 0 || grain > 0), let finished = Self.finishingKernel?.apply(extent: image.extent, arguments: [
-                image.applyingFilter("CILinearToSRGBToneCurve"), CIVector(cgPoint: image.extent.origin),
-                CIVector(x: image.extent.width, y: image.extent.height), vignette, grain,
+            let extent = image.extent
+            if (vignette != 0 || grain > 0), let finished = Self.finishing?.apply(in: extent, [
+                .picture(image.applying(.encodeSRGB)), .vector([extent.minX, extent.minY]), .vector([extent.width, extent.height]), .number(vignette), .number(grain),
             ]) {
-                image = finished.applyingFilter("CISRGBToneCurveToLinear")
+                image = finished.applying(.decodeSRGB)
             }
             return blur?.apply(to: image) ?? image
         }
@@ -308,18 +284,12 @@ struct StoryCreationFraming: Codable {
         (top, bottom) = (rgb(row: 0), rgb(row: 4))
     }
 
-    private static func color(_ rgb: UInt32) -> CIColor {
-        CIColor(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255, blue: CGFloat(rgb & 255) / 255)
+    private static func color(_ rgb: UInt32) -> PlatformColor {
+        PlatformColor(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255, blue: CGFloat(rgb & 255) / 255)
     }
 
-    func gradient(in bounds: CGRect) -> CIImage {
-        let filter = CIFilter(name: "CILinearGradient", parameters: [
-            "inputPoint0": CIVector(x: 0, y: bounds.minY),
-            "inputPoint1": CIVector(x: 0, y: bounds.maxY),
-            "inputColor0": Self.color(bottom),
-            "inputColor1": Self.color(top),
-        ])
-        return (filter?.outputImage ?? CIImage(color: .black)).cropped(to: bounds)
+    func gradient(in bounds: CGRect) -> PlatformPicture {
+        storyPictures.linearGradient((Self.color(bottom), Self.color(top)), from: CGPoint(x: 0, y: bounds.minY), to: CGPoint(x: 0, y: bounds.maxY)).cropped(to: bounds)
     }
 }
 
@@ -371,8 +341,8 @@ struct StoryDualCameraVideo: Codable, Equatable {
         return (!lower.isMultiple(of: 2), start == 0 ? StoryDualCameraMotion.duration : time - start)
     }
 
-    func composite(main: CIImage, inset: CIImage?, at time: Double, placement: StoryCreationVideoNote.Placement, size: CGSize,
-                   backgroundFrame: (CIImage) -> CIImage, foregroundFrame: (CIImage) -> CIImage) -> CIImage {
+    func composite(main: PlatformPicture, inset: PlatformPicture?, at time: Double, placement: StoryCreationVideoNote.Placement, size: CGSize,
+                   backgroundFrame: (PlatformPicture) -> PlatformPicture, foregroundFrame: (PlatformPicture) -> PlatformPicture) -> PlatformPicture {
         let bounds = CGRect(origin: .zero, size: size)
         guard showsInset, let inset else { return backgroundFrame(main) }
         let transition = transition(at: time)
@@ -398,7 +368,7 @@ struct StoryDualCameraVideo: Codable, Equatable {
                             alpha: min(1, transition.elapsed / 0.2), rotation: placement.rotation ?? 0)
     }
 
-    static func fill(_ image: CIImage, in rect: CGRect, rotation: CGFloat = 0) -> CIImage {
+    static func fill(_ image: PlatformPicture, in rect: CGRect, rotation: CGFloat = 0) -> PlatformPicture {
         let scale = max(rect.width / image.extent.width, rect.height / image.extent.height)
         let transform = CGAffineTransform(translationX: rect.midX, y: rect.midY)
             .rotated(by: rotation.isFinite ? -rotation : 0)
@@ -407,15 +377,9 @@ struct StoryDualCameraVideo: Codable, Equatable {
         return image.transformed(by: transform).cropped(to: rect)
     }
 
-    private static func overlay(_ source: CIImage, on base: CIImage, in rect: CGRect, radius: CGFloat, alpha: CGFloat, rotation: CGFloat = 0) -> CIImage {
-        let filter = CIFilter(name: "CIRoundedRectangleGenerator", parameters: [
-            "inputExtent": CIVector(cgRect: rect), "inputRadius": radius,
-            "inputColor": CIColor(red: 1, green: 1, blue: 1, alpha: alpha),
-        ])
-        guard let mask = filter?.outputImage else { return base }
-        return fill(source, in: rect, rotation: rotation).applyingFilter("CIBlendWithAlphaMask", parameters: [
-            kCIInputBackgroundImageKey: base, kCIInputMaskImageKey: mask,
-        ]).cropped(to: base.extent)
+    private static func overlay(_ source: PlatformPicture, on base: PlatformPicture, in rect: CGRect, radius: CGFloat, alpha: CGFloat, rotation: CGFloat = 0) -> PlatformPicture {
+        let mask = storyPictures.roundedRect(rect, radius: radius, color: PlatformColor(red: 1, green: 1, blue: 1, alpha: alpha))
+        return fill(source, in: rect, rotation: rotation).applying(.masked(mask, over: base, byAlpha: true)).cropped(to: base.extent)
     }
 }
 
@@ -476,7 +440,7 @@ struct StoryCaptureZoom: Codable, Equatable {
         return result
     }
 
-    func frame(_ image: CIImage, at time: Double) -> CIImage {
+    func frame(_ image: PlatformPicture, at time: Double) -> PlatformPicture {
         let factor = factor(at: time)
         guard factor > 1 else { return image }
         let bounds = image.extent
@@ -490,7 +454,7 @@ enum StoryCreationRendering {
     static let aspectRatio: CGFloat = 9.0 / 16.0
     static let maximumVideoDuration: Double = 60
     private static let queue = Queue(name: "StoryCreationRendering")
-    private static let imageContext = CIContext()
+    private static let renderer = storyPictures.renderer(managesColor: true)
 
     static func readPhoto(_ url: URL, maximumPixelSize: Int = 4096, client: ImageDecodeClient = .shared) -> CGImage? {
         guard let data = isolatedImageData(contentsOf: url) else { return nil }
@@ -498,7 +462,7 @@ enum StoryCreationRendering {
     }
 
     static func photo(_ image: CGImage, adjustments: StoryCreationDrafts.Adjustments, note: StoryCreationVideoNote.Frame? = nil) -> CGImage? {
-        let input = CIImage(cgImage: image)
+        let input = storyPicture(image)
         let crop = cropRect(in: input.extent.size, zoom: adjustments.zoom, offset: adjustments.offset, fitsLandscape: adjustments.framing?.fitsLandscape == true)
         let scale = min(1, 1080 / crop.width)
         let bounds = CGRect(origin: .zero, size: CGSize(width: crop.width * scale, height: crop.height * scale)).integral
@@ -509,7 +473,7 @@ enum StoryCreationRendering {
             output = note.composited(over: output)
         }
         output = adjustments.link?.exportOverlay(size: bounds.size)?.composited(over: output) ?? output
-        return imageContext.createCGImage(output, from: bounds)
+        return renderer.image(output, in: bounds)?.cgImage
     }
 
     static func notePlacementPreview(_ image: CGImage, adjustments: StoryCreationDrafts.Adjustments,
@@ -517,22 +481,21 @@ enum StoryCreationRendering {
         var framing = adjustments
         framing.link = nil
         guard let framed = photo(image, adjustments: framing) else { return nil }
-        let base = CIImage(cgImage: framed)
+        let base = storyPicture(framed)
         let linkLayer = adjustments.link?.exportOverlay(size: base.extent.size)
-        let canvasLayer = canvas?.videoOverlay(size: base.extent.size)?(time).map { CIImage(cgImage: $0) }
+        let canvasLayer = canvas?.videoOverlay(size: base.extent.size)?(time).map(storyPicture)
         let overlay = canvasLayer.map { layer in linkLayer.map { layer.composited(over: $0) } ?? layer } ?? linkLayer
         return { note in
             let media = note.composited(over: base)
-            return imageContext.createCGImage(overlay?.composited(over: media) ?? media, from: base.extent)
+            return renderer.image(overlay?.composited(over: media) ?? media, in: base.extent)?.cgImage
         }
     }
 
     static func blurredPreview(_ image: CGImage) -> CGImage? {
-        let source = CIImage(cgImage: image)
+        let source = storyPicture(image)
         let scale = 48 / max(source.extent.width, source.extent.height)
         let small = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let blur = small.clampedToExtent().applyingGaussianBlur(sigma: 4).cropped(to: small.extent)
-        return imageContext.createCGImage(blur, from: small.extent)
+        return renderer.image(small.applying(.blur(sigma: 4)), in: small.extent)?.cgImage
     }
 
     static func videoPreview(_ asset: AVAsset, at time: Double = 0, composition: AVVideoComposition? = nil) -> CGImage? {
@@ -570,10 +533,7 @@ enum StoryCreationRendering {
                 return EmptyDisposable
             }
             let videoStart = track.timeRange.start.seconds
-            export.videoComposition = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
-                let time = request.compositionTime.seconds - videoStart
-                request.finish(with: zoom.frame(request.sourceImage, at: time), context: nil)
-            })
+            export.videoComposition = AVMutableVideoComposition.pictures(of: asset) { zoom.frame($0, at: $1.seconds - videoStart) }
             return runExport(export, fileType: .mov, retaining: file, subscriber: subscriber) { $0 }
         } |> runOn(queue)
     }
@@ -655,14 +615,13 @@ enum StoryCreationRendering {
             asset.removeTrack(audio)
         }
         let timeline = parts
-        let composition = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
-            let part = timeline.first { request.compositionTime < $0.end } ?? last
-            let oriented = request.sourceImage.transformed(by: part.transform)
-            let zoomed = part.zoom.frame(oriented, at: (request.compositionTime - part.start).seconds)
+        let composition = AVMutableVideoComposition.pictures(of: asset) { source, time in
+            let part = timeline.first { time < $0.end } ?? last
+            let zoomed = part.zoom.frame(source.transformed(by: part.transform), at: (time - part.start).seconds)
             let bounds = zoomed.extent
             let crop = cropRect(in: bounds.size, zoom: 1, offset: .zero).offsetBy(dx: bounds.minX, dy: bounds.minY)
-            request.finish(with: framed(zoomed, crop: crop, scale: size.width / crop.width, angle: 0, backdrop: nil), context: nil)
-        })
+            return framed(zoomed, crop: crop, scale: size.width / crop.width, angle: 0, backdrop: nil)
+        }
         composition.renderSize = size
         return (asset, composition)
     }
@@ -678,20 +637,18 @@ enum StoryCreationRendering {
         guard let track = asset.tracks(withMediaType: .video).first else { return nil }
         let size = CGRect(origin: .zero, size: track.naturalSize).applying(track.preferredTransform).standardized.size
         guard let processor = videoFrameProcessor(size: size, adjustments: adjustments, canvas: canvas) else { return nil }
-        let composition = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
-            request.finish(with: processor.render(request.sourceImage, request.compositionTime.seconds + timeOffset, nil), context: nil)
-        })
+        let composition = AVMutableVideoComposition.pictures(of: asset) { processor.render($0, $1.seconds + timeOffset, nil) }
         composition.renderSize = processor.size
         return composition
     }
 
     struct VideoFrameProcessor {
         let size: CGSize
-        let background: (CIImage) -> CIImage
-        let effects: (CIImage) -> CIImage
-        let finish: (CIImage, Double) -> CIImage
+        let background: (PlatformPicture) -> PlatformPicture
+        let effects: (PlatformPicture) -> PlatformPicture
+        let finish: (PlatformPicture, Double) -> PlatformPicture
 
-        func render(_ source: CIImage, _ time: Double, _ note: StoryCreationVideoNote.Frame?) -> CIImage {
+        func render(_ source: PlatformPicture, _ time: Double, _ note: StoryCreationVideoNote.Frame?) -> PlatformPicture {
             let frame = background(source)
             return finish(note?.composited(over: frame) ?? frame, time)
         }
@@ -708,7 +665,7 @@ enum StoryCreationRendering {
         let backdrop = framing.flatMap { $0.hasBackdrop ? $0.gradient(in: CGRect(origin: .zero, size: renderSize)) : nil }
         let canvasOverlay = canvas?.videoOverlay(size: renderSize)
         let enhance = adjustments.enhance
-        let effects: (CIImage) -> CIImage = { source in
+        let effects: (PlatformPicture) -> PlatformPicture = { source in
             let image = enhanced(source, amount: enhance)
             return transform?(image) ?? image
         }
@@ -718,7 +675,7 @@ enum StoryCreationRendering {
         }, effects: effects, finish: { media, time in
             let linked = overlay?.composited(over: media) ?? media
             if let canvasFrame = canvasOverlay?(time) {
-                return CIImage(cgImage: canvasFrame).composited(over: linked)
+                return storyPicture(canvasFrame).composited(over: linked)
             }
             return linked
         })
@@ -730,8 +687,8 @@ enum StoryCreationRendering {
         let processor: VideoFrameProcessor
         var size: CGSize { processor.size }
 
-        func render(main: CIImage, inset: CIImage?, at time: Double, sourceTime: Double,
-                    insetTime: Double, placement: StoryCreationVideoNote.Placement) -> CIImage {
+        func render(main: PlatformPicture, inset: PlatformPicture?, at time: Double, sourceTime: Double,
+                    insetTime: Double, placement: StoryCreationVideoNote.Placement) -> PlatformPicture {
             let main = video.mainZoom.frame(main, at: time)
             let inset = inset.map { video.insetZoom.frame($0, at: insetTime) }
             let frame = video.composite(main: main, inset: inset, at: time, placement: placement, size: size, backgroundFrame: { image in
@@ -763,13 +720,13 @@ enum StoryCreationRendering {
         guard let video = note.timing.dualVideo,
               let processor = dualVideoFrameProcessor(video: video, sourceSize: CGSize(width: main.width, height: main.height),
                 adjustments: adjustments, canvas: canvas) else { return nil }
-        let base = CIImage(cgImage: main)
+        let base = storyPicture(main)
         let inset = video.showsInset ? note.frame(at: time)?.image : nil
         let insetTime = time - note.timing.start + note.timing.trimStart
         return { placement in
             let frame = processor.render(main: base, inset: inset, at: time - baseStart, sourceTime: time,
                                          insetTime: insetTime, placement: placement)
-            return imageContext.createCGImage(frame, from: CGRect(origin: .zero, size: processor.size))
+            return renderer.image(frame, in: CGRect(origin: .zero, size: processor.size))?.cgImage
         }
     }
 
@@ -802,15 +759,9 @@ enum StoryCreationRendering {
         let composition: AVVideoComposition?
         if let photoFrames {
             let size = source.naturalSize
-            let mutable = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
-                if let frame = photoFrames(request.compositionTime.seconds) {
-                    let image = CIImage(cgImage: frame).transformed(by: CGAffineTransform(scaleX: size.width / CGFloat(frame.width),
-                                                                                            y: size.height / CGFloat(frame.height)))
-                    request.finish(with: image, context: nil)
-                } else {
-                    request.finish(with: request.sourceImage, context: nil)
-                }
-            })
+            let mutable = AVMutableVideoComposition.pictures(of: asset) { source, time in
+                photoFrames(time.seconds).map { storyPicture($0, stretchedTo: size) } ?? source
+            }
             mutable.renderSize = size
             mutable.frameDuration = CMTime(value: 1, timescale: 30)
             composition = mutable
@@ -867,7 +818,7 @@ enum StoryCreationRendering {
                 guard let preview = videoPreview(outputAsset, at: selectedCover ?? 0) ?? videoPreview(outputAsset) else { return nil }
                 return StoryCreationMedia(preview: preview, dimensions: PixelDimensions(composition.renderSize),
                     content: .video(result, duration: duration, coverTime: selectedCover),
-                    mediaAreas: (adjustments.link.map { [$0.area] } ?? []) + (canvas?.mediaAreas ?? []), caption: adjustments.caption)
+                    mediaAreas: (adjustments.link.map { [$0.area] } ?? []) + (canvas?.mediaAreas ?? []))
             }
         } |> runOn(queue)
     }
@@ -908,7 +859,7 @@ enum StoryCreationRendering {
         min(max(min(0, available), origin), max(0, available))
     }
 
-    private static func framed(_ image: CIImage, crop: CGRect, scale: CGFloat, angle: CGFloat, backdrop: CIImage?) -> CIImage {
+    private static func framed(_ image: PlatformPicture, crop: CGRect, scale: CGFloat, angle: CGFloat, backdrop: PlatformPicture?) -> PlatformPicture {
         let center = CGPoint(x: image.extent.midX, y: image.extent.midY)
         let rotation = CGAffineTransform(translationX: center.x, y: center.y)
             .rotated(by: angle).translatedBy(x: -center.x, y: -center.y)
@@ -918,15 +869,12 @@ enum StoryCreationRendering {
         return backdrop.map { output.composited(over: $0) } ?? output
     }
 
-    private static func enhanced(_ image: CIImage, amount: CGFloat) -> CIImage {
+    private static func enhanced(_ image: PlatformPicture, amount: CGFloat) -> PlatformPicture {
         guard amount != 0 else { return image }
-        return image.applyingFilter("CIColorControls", parameters: [
-            kCIInputSaturationKey: 1 + amount * 0.4,
-            kCIInputContrastKey: 1 + amount * 0.3,
-        ])
+        return image.applying(.colorControls(brightness: 0, contrast: 1 + amount * 0.3, saturation: 1 + amount * 0.4))
     }
 }
 
 private extension StoryCreationLink {
-    func exportOverlay(size: CGSize) -> CIImage? { overlay(size: size)?.cgImage.map { .init(cgImage: $0) } }
+    func exportOverlay(size: CGSize) -> PlatformPicture? { overlay(size: size).map(storyPictures.picture) }
 }

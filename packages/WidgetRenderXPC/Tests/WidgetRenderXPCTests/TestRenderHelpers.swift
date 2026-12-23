@@ -2,16 +2,40 @@ import AppKit
 import CoreVideo
 import IOSurface
 import XCTest
+import PlatformServices
 import WidgetSandbox
 import WidgetSandboxNova
 @testable import WidgetRenderXPC
 @testable import WidgetRenderServer
 
-final class StubRenderService: NSObject, NSXPCListenerDelegate, WidgetRenderServiceXPC {
-    let listener = NSXPCListener.anonymous()
+final class WidgetHelperRig {
+    let helpers = HeadlessIsolatedHelpers()
+    let service: IsolatedService
+    let channels: IsolatedChannels
+    var launches: Int { helpers.launchCount(of: WidgetServiceHelper.name) }
+
+    init(_ accept: @escaping (IsolatedChannel) -> IsolatedChannel.Handlers? = { _ in nil }) {
+        let service = IsolatedTransport(helper: WidgetServiceHelper.helper, backend: helpers)
+        self.service = service
+        channels = WidgetServiceHelper.channels { service }
+        helpers.handleChannels(WidgetServiceHelper.name) { WidgetServiceHelper.host { $0 == .renderer ? accept($1) : nil } }
+    }
+
+    convenience init(_ renders: WidgetRenderService) {
+        self.init { renders.renderer(on: $0) }
+    }
+
+    func crash() { helpers.crash(WidgetServiceHelper.name) }
+}
+
+final class StubRenderService: WidgetRenderServiceXPC {
+    private(set) lazy var rig = WidgetHelperRig { [weak self] _ in
+        IsolatedChannel.Handlers(onMessage: { message in
+            if let self { XCTAssertTrue(WidgetRenderChannel.receive(message, for: self)) }
+        }, onEnd: {})
+    }
     private let lock = NSLock()
     private var received: [String] = []
-    var serverConnection: NSXPCConnection?
     var onSend: ((String) -> Void)?
     var onPrewarm: (() -> Void)?
 
@@ -19,20 +43,6 @@ final class StubRenderService: NSObject, NSXPCListenerDelegate, WidgetRenderServ
         lock.lock()
         defer { lock.unlock() }
         return received
-    }
-
-    override init() {
-        super.init()
-        listener.delegate = self
-        listener.resume()
-    }
-
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        serverConnection = connection
-        connection.exportedInterface = WidgetRenderXPCInterface.service()
-        connection.exportedObject = self
-        connection.resume()
-        return true
     }
 
     func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void) { reply(nil) }
@@ -53,35 +63,6 @@ final class StubRenderService: NSObject, NSXPCListenerDelegate, WidgetRenderServ
     func ask(_ request: Data, reply: @escaping (Data) -> Void) { reply(Data()) }
     func shown(frame: Int) {}
     func destroy() {}
-}
-
-final class StubPayloadService: NSObject, NSXPCListenerDelegate, WidgetPayloadServiceXPC {
-    let listener = NSXPCListener.anonymous()
-    var replyText: String
-    var shouldDropFirst: Bool
-
-    init(replyText: String = "<div>ok</div>", dropFirst: Bool = false) {
-        self.replyText = replyText
-        self.shouldDropFirst = dropFirst
-        super.init()
-        listener.delegate = self
-        listener.resume()
-    }
-
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        connection.exportedInterface = NSXPCInterface(with: WidgetPayloadServiceXPC.self)
-        connection.exportedObject = self
-        connection.resume()
-        if shouldDropFirst {
-            shouldDropFirst = false
-            connection.invalidate()
-        }
-        return true
-    }
-
-    func decodePayload(_ payload: Data, gzipOnly: Bool, reply: @escaping (String?) -> Void) {
-        reply(replyText)
-    }
 }
 
 func makeTestWindow(width: CGFloat = 400, height: CGFloat = 600) -> NSWindow {

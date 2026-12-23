@@ -21,7 +21,7 @@ final class DocumentVisionSurfaceTests: XCTestCase {
         return request
     }
 
-    func testBGRAStagingPreservesCanonicalPixelsAndPoisonIdentity() throws {
+    func testStagingPreservesPixelsAndPoisonIdentityAndClearsPadding() throws {
         let width = 71, height = 197
         let source = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 320, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
         for y in 0 ..< height {
@@ -29,12 +29,10 @@ final class DocumentVisionSurfaceTests: XCTestCase {
             source.fill(CGRect(x: 0, y: y, width: width / 2, height: 1))
         }
         let image = try XCTUnwrap(source.makeImage())
-        guard let surface = DocumentLimits.makeSurface(width: width, height: height, clear: false, bgra: true) else { throw XCTSkip("IOSurface is unavailable") }
-        XCTAssertTrue(SurfaceBytes.write(Data(repeating: 0xa5, count: surface.allocationSize), to: surface, at: 0))
+        let surface = try XCTUnwrap(DocumentClient.surface(image, space: CGColorSpaceCreateDeviceRGB()))
         let staged = try XCTUnwrap(DocumentLimits.context(surface))
-        DocumentClient.initializePixels(image: image, context: staged, surface: surface)
-        let canonical = try XCTUnwrap(DocumentClient.pixelDigest(image: image, prefix: "vision:71:197"))
-        XCTAssertEqual(DocumentClient.pixelDigest(image: try XCTUnwrap(staged.makeImage()), prefix: "vision:71:197"), canonical)
+        let canonical = try XCTUnwrap(DocumentDigest.pixels(image, prefix: "vision:71:197"))
+        XCTAssertEqual(DocumentDigest.pixels(try XCTUnwrap(staged.makeImage()), prefix: "vision:71:197"), canonical)
         let bytes = try XCTUnwrap(staged.makeImage()?.dataProvider?.data) as Data
         for y in 0 ..< height {
             for x in width * 4 ..< staged.bytesPerRow { XCTAssertEqual(bytes[y * staged.bytesPerRow + x], 0) }
@@ -83,7 +81,7 @@ final class DocumentVisionSurfaceTests: XCTestCase {
         XCTAssertFalse(expectedText.isEmpty)
         XCTAssertFalse(expectedQR.isEmpty)
         let staged = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
-        DocumentClient.drawPixels(image: original, context: staged)
+        staged.setBlendMode(.copy); staged.draw(original, in: CGRect(x: 0, y: 0, width: original.width, height: original.height))
         let shared = try XCTUnwrap(DocumentSurfaceImage.make(pixels: try XCTUnwrap(staged.makeImage()?.dataProvider?.data) as NSData, width: width, height: height, bytesPerRow: staged.bytesPerRow, bgra: true))
         let actual = try XCTUnwrap(DocumentParser.recognize(image: shared, mode: .textAndQR))
         XCTAssertEqual(actual.map(\.text), expectedText.map { $0.topCandidates(1).first!.string } + expectedQR.map { $0.payloadStringValue! })

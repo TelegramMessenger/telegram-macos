@@ -4,7 +4,7 @@ import LoomUI
 
 public final class LoomParticleHost: LoomHostedLayer {
     private let surface = SimpleLayer()
-    private var sprites: [SimpleLayer] = []
+    private var sprites: [(layer: SimpleLayer, opacity: Float)] = []
     private var link: LoomFrameLink?
     private var started = false
     public var layer: CALayer { surface }
@@ -49,15 +49,17 @@ public final class LoomParticleHost: LoomHostedLayer {
         } else {
             sprite.cornerRadius = size.width / 2
         }
-        sprites.append(sprite)
+        sprites.append((sprite, 1))
         surface.addSublayer(sprite)
     }
 
     public func updateSprite(_ index: Int, position: CGPoint, rotation: Float, scale: CGFloat, opacity: Float) {
-        let sprite = sprites[index]
+        let sprite = sprites[index].layer
         sprite.position = position
         sprite.transform = rotation == 0 ? CATransform3DMakeScale(scale, scale, CGFloat(opacity)) :
             CATransform3DMakeRotation(CGFloat(rotation), 0, 0, 1)
+        guard sprites[index].opacity != opacity else { return }
+        sprites[index].opacity = opacity
         sprite.opacity = opacity
     }
 

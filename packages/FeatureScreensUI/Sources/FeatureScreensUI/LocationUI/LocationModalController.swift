@@ -2,15 +2,17 @@ import AppAnalytics
 import InputDataUI
 import LoomCore
 import LoomAppKit; import FoundationUtils
+import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 import MapKit
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
 public enum SelectLocationDestination: Equatable {
-    case chat, select, business(CLLocationCoordinate2D?), story(CLLocationCoordinate2D?)
+    case chat, select, business(PlatformCoordinate?), story(PlatformCoordinate?)
     var isStory: Bool { if case .story = self { true } else { false } }
     var loomName: String {
         switch self { case .chat: return "chat"; case .business: return "business"; case .select: return "select"; case .story: return "story" }
@@ -46,15 +48,16 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
             guard let interaction else { return invoke() }
             LocationAppActions.confirmSend(interaction, analyticsContext: Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: origin), invoke: invoke)
         }
-        select = arguments.native("select") ?? { interaction?.sendPickedLocation(CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude), $0.venue) }
+        select = arguments.native("select") ?? { map in
+            if let coordinate = PlatformCoordinate(latitude: map.latitude, longitude: map.longitude) { interaction?.sendPickedLocation(coordinate, map.venue) }
+        }
         story = arguments.native("story")
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["destination"] = .string(destination.loomName)
         switch destination {
-        case let .story(coordinate?) where CLLocationCoordinate2DIsValid(coordinate): screen.state["initialFocus"] = coordinate.loomValue
-        case let .business(coordinate?): screen.state["initialFocus"] = coordinate.loomValue
+        case let .business(point?), let .story(point?): screen.state["initialFocus"] = ["latitude": point.latitude, "longitude": point.longitude].loomValue
         default: break
         }
         screen.meta["analytics"] = .string((destination == .chat ? AnalyticsScreen.chatAttachLocation : .appLocationPicker).rawValue)
@@ -107,7 +110,7 @@ final class LocationPickerMap: NSObject, LoomNativeControl, MKMapViewDelegate {
     static let prefix = "locationPicker:"
     private let map = MKMapView(), changed: (Value) -> Void, requestDisposable = MetaDisposable()
     private weak var host: LocationPickerHost?, handlerWindow: Window?
-    private var mode: String?, pinY: CGFloat = 0, dragReported = false
+    private var mode: String?, pinY: CGFloat = 0, dragReported = false, frameObserver: NSObjectProtocol?
     var view: NSView { map }
     var isLaidOut: Bool { !map.bounds.isEmpty }
 
@@ -117,15 +120,15 @@ final class LocationPickerMap: NSObject, LoomNativeControl, MKMapViewDelegate {
         map.mapType = .standard; (map.isZoomEnabled, map.isScrollEnabled) = (true, true)
         map.showsZoomControls = false; map.wantsLayer = true; map.delegate = self; map.setAccessibilityLabel(accessibilityLabel)
         map.postsFrameChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(mapFrameChanged(_:)), name: MKMapView.frameDidChangeNotification, object: map)
+        frameObserver = NotificationCenter.default.addObserver(forName: MKMapView.frameDidChangeNotification, object: map, queue: nil) { [weak self] _ in self?.mapFrameChanged() }
         requestDisposable.set((requestUserLocation() |> deliverOnMainQueue).start(next: { [weak self] _ in self?.map.showsUserLocation = true }, error: { [weak self] _ in self?.reportDenied(request: true) }))
     }
     deinit {
-        NotificationCenter.default.removeObserver(self, name: MKMapView.frameDidChangeNotification, object: map)
+        frameObserver.map(NotificationCenter.default.removeObserver)
         requestDisposable.dispose(); handlerWindow?.removeAllHandlers(for: self); map.showsUserLocation = false; map.delegate = nil
     }
 
-    @objc private func mapFrameChanged(_: Notification) {
+    private func mapFrameChanged() {
         installHandlers(map.window as? Window)
         if isLaidOut { host?.mapDidLayout(self) }
     }

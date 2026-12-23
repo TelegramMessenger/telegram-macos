@@ -204,11 +204,13 @@ VStack(spacing: 12, alignment: .leading) {
                             .color(active ? .accentText : .text)
                             .cornerRadius(12)
                             .onTap {
-                                activeFolderId = folder.id
-                                selectedPeer = nil
-                                folderChats = "__loading__"
-                                if contains(grants, "store") {
-                                    store.set("folderId", folder.id)
+                                if activeFolderId != folder.id {
+                                    activeFolderId = folder.id
+                                    selectedPeer = nil
+                                    folderChats = "__loading__"
+                                    if contains(grants, "store") {
+                                        store.set("folderId", folder.id)
+                                    }
                                 }
                             }.id("folder-\(folder.id)")
                     }
@@ -237,9 +239,11 @@ VStack(spacing: 12, alignment: .leading) {
                                     Text("\(chat.unreadCount)").font(size: 10, weight: .bold).padding(h: 6, v: 2).background(active ? "#ffffff" : .accent).color(active ? .accent : .accentText).cornerRadius(8)
                                 }
                             }.padding(h: 8, v: 5).background(active ? .accent : .surface).cornerRadius(12).onTap {
-                                selectedPeer = chat.peerId
-                                mentions = "__loading__"
-                                replies = "__loading__"
+                                if selectedPeer != chat.peerId {
+                                    selectedPeer = chat.peerId
+                                    mentions = "__loading__"
+                                    replies = "__loading__"
+                                }
                             }.id("chat-\(chat.peerId)")
                         }
                     }

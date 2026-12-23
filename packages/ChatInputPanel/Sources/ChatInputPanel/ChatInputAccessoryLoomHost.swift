@@ -1,4 +1,4 @@
-import ChatCore; import LoomAppKit
+import ChatCore
 import Foundation
 import Postbox
 import SwiftSignalKit

@@ -1,3 +1,5 @@
+import LoomAppKit
+import SceneKit
 import XCTest
 @testable import SceneEffects
 
@@ -28,5 +30,18 @@ final class BundledSceneLoadingTests: XCTestCase {
                 XCTAssertEqual(star?.emission.contents as? URL, assets.appendingPathComponent("diagonal_shine.png"))
             }
         }
+    }
+
+    func testEmittersStayInASceneThatLoadsBeforeItIsShown() throws {
+        let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../Resources/premium").resolvingSymlinksInPath()
+        let scene = try XCTUnwrap(BundledScene.scene(at: assets.appendingPathComponent("lightspeed.scn"), assets: assets))
+        let node = try XCTUnwrap(scene.rootNode.childNode(withName: "particles", recursively: false))
+        let particles = LoomSceneParticles(view: SCNView(frame: .zero))
+        particles.install(scene, names: ["particles"])
+        XCTAssertTrue(particles.ready)
+        XCTAssertTrue(node.parent === scene.rootNode)
+        particles.setOpacity(0.4, reduced: false)
+        XCTAssertTrue(node.parent === scene.rootNode)
     }
 }

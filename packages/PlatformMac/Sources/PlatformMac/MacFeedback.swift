@@ -1,5 +1,6 @@
 import AppKit
 import AudioToolbox
+import AVFoundation
 import PlatformServices
 
 public extension PlatformCursorShape {
@@ -153,6 +154,10 @@ final class MacFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
     func sound(data: Data) -> PlatformSound? {
         return NSSound(data: data).map(MacSound.init)
     }
+
+    func repeatingSound(contentsOf url: URL, repeats: Int) -> PlatformSound? {
+        return (try? AVAudioPlayer(contentsOf: url)).map { MacRepeatingSound($0, repeats: repeats) }
+    }
 }
 
 final class MacSound: PlatformSound {
@@ -173,5 +178,30 @@ final class MacSound: PlatformSound {
 
     func stop() -> Bool {
         return sound.stop()
+    }
+}
+
+final class MacRepeatingSound: PlatformSound {
+    let player: AVAudioPlayer
+
+    init(_ player: AVAudioPlayer, repeats: Int) {
+        self.player = player
+        player.numberOfLoops = repeats
+    }
+
+    deinit { player.stop() }
+
+    var volume: Float {
+        get { return player.volume }
+        set { player.volume = newValue }
+    }
+
+    func play() -> Bool {
+        return player.play()
+    }
+
+    func stop() -> Bool {
+        player.stop()
+        return true
     }
 }

@@ -10,7 +10,11 @@ test "forum search uses the visible title and preserves order on clear" {
     expect(itemsQuery() == "")
     expect(count(listRows()) == 2 && listRows()[0].id == "section:forum:300")
     expect(listRows()[1].title == "Garden Club" && findRow("topic:9") == nil)
+    set(query: "missing")
+    expect(element("section:forum:300").exists && element("empty").exists)
+    expect(!element("topic:42").exists && findRow("topic:42") == nil)
     set(query: "NER")
+    expect(!element("empty").exists)
     expect(count(listRows()) == 2 && listRows()[1].id == "topic:1")
     set(query: "")
     expect(count(listRows()) == 4 && listRows()[1].id == "topic:1")
@@ -32,6 +36,44 @@ test "monoforum search matches the fallback peer and selects its thread" {
     expect(threadIds["400"] == "32" && !inDestination())
     set(searchFocused: true, query: "Alpine")
     expect(itemsMode() == "search" && itemsQuery() == "Alpine")
+}
+
+test "monoforum search keeps its section when no peer matches" {
+    set(destinations: [["kind": "monoforum", "peerId": "400"]], query: "missing")
+    set(items: ["mode": "monoforum", "id": "400", "title": "Garden", "ready": true, "loading": false, "rows": [
+        ["kind": "topic", "id": "topic:32", "threadId": "32", "title": "River", "avatar": ""]
+    ]])
+    expect(element("section:monoforum:400").exists && element("empty").exists)
+    set(query: "River")
+    expect(element("topic:32").exists && !element("empty").exists)
+}
+
+test "back from an empty forum hides its empty state while root folders load" {
+    scenario("pendingRoot")
+    set(destinations: [["kind": "forum", "peerId": "300"]])
+    set(items: ["mode": "forum", "id": "300", "title": "Garden", "ready": true, "loading": false, "rows": []])
+    expect(element("empty").exists)
+    tap("dismiss")
+    expect(itemsMode() == "chats" && items.mode == "forum" && folders == nil)
+    expect(!element("empty").exists)
+    set(folders: [["id": nil], ["id": 5, "title": "Work"]])
+    expect(showFolders() && !element("empty").exists)
+    set(items: ["mode": "chats", "title": "", "ready": true, "loading": false, "rows": []])
+    expect(element("empty").exists)
+}
+
+test "empty search waits for results and counts Saved Messages as a recipient" {
+    scenario("pendingRoot")
+    set(searchFocused: true, items: ["mode": "search", "query": "", "ready": false, "loading": false, "rows": []])
+    expect(!element("empty").exists)
+    set(items: ["mode": "search", "query": "", "ready": true, "loading": true, "rows": []])
+    expect(element("loading").exists && !element("empty").exists)
+    set(items: ["mode": "search", "query": "", "ready": true, "loading": false, "rows": []])
+    expect(element("empty").exists && !element("loading").exists)
+    set(items: ["mode": "search", "query": "", "ready": true, "loading": false, "rows": [], "saved": [
+        "kind": "peer", "id": "peer:1", "peerId": "1", "isSaved": true, "avatar": "peerLook:saved"
+    ]])
+    expect(!element("empty").exists && element("peer:1").exists)
 }
 
 test "return adds a line without a chat and sends the exact comment with one" {
@@ -111,7 +153,9 @@ test "community search preserves all eligible child IDs and hidden selections" {
     expect(isPicked(["peerId": "55", "isCommunity": true]))
     set(query: "missing")
     expect(count(listRows()) == 1 && findRow("peer:21") == nil)
+    expect(element("section:community:55").exists && element("empty").exists)
     set(query: "")
+    expect(!element("empty").exists && element("peer:21").exists)
     expect(listRows()[1].peerId == "21" && listRows()[2].peerId == "22")
     expect(selectedPeerIds == ["21"] && isPicked(listRows()[1]))
 }

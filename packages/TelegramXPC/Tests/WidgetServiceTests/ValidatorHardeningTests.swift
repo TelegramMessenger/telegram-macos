@@ -1,4 +1,5 @@
 import Foundation
+import WidgetEngineContract
 import XCTest
 import WidgetSandbox
 import WidgetSandboxProtocol
@@ -28,7 +29,7 @@ final class ValidatorHardeningTests: XCTestCase {
     }
 
     private func validate(icons names: [String], resolveIcons: Bool = true) -> (out: String, elapsed: TimeInterval, alive: Bool) {
-        let remote = RemoteWidgetValidator(endpoint: rig.endpoint, theme: "light", shared: false) { _, _ in }
+        let remote = RemoteWidgetValidator(channels: rig.channels, theme: "light", shared: false) { _, _ in }
         remote.setAssetResolver(resolveIcons ? { _ in XCTFail("the app was asked for an icon"); return nil } : nil)
         let images = names.enumerated().map { "{\"op\":\"el\",\"id\":\($0 + 10),\"tag\":\"img\",\"attrs\":{\"src\":\"icon:\($1)\"}},{\"op\":\"ins\",\"parent\":3,\"id\":\($0 + 10),\"before\":null}" }.joined(separator: ",")
         var out = "", elapsed: TimeInterval = 0
@@ -103,7 +104,7 @@ final class ValidatorHardeningTests: XCTestCase {
         for (ids, keys, typed, text, sent) in bad { XCTAssertNotNil(failure(run(ids, keys, typed: typed, text: text, sent: sent))) }
 
         var kinds: [String] = [], batch: TrustedValidator.RenderBatch?
-        let remote = RemoteWidgetValidator(endpoint: rig.endpoint, theme: "light", shared: false) { kind, _ in kinds.append(kind) }
+        let remote = RemoteWidgetValidator(channels: rig.channels, theme: "light", shared: false) { kind, _ in kinds.append(kind) }
         let done = expectation(description: "canvas")
         remote.perform {
             _ = remote.processOpsForRenderer(Self.skeleton, canvas: [:], typed: true)
@@ -119,9 +120,8 @@ final class ValidatorHardeningTests: XCTestCase {
 
     func testForgedServiceRefusal() {
         let forger = StubValidatorService(reply: WidgetValidatorReply(text: "[{\"op\":\"el\"}]],\"x\":[", nodes: Int.max, cpuMs: 1e12))
-        defer { forger.invalidate() }
         var kinds: [String] = [], charged: Double = 0, batch: TrustedValidator.RenderBatch?, nodes = 0
-        let remote = RemoteWidgetValidator(endpoint: forger.endpoint, theme: "light", shared: false) { kind, _ in kinds.append(kind) }
+        let remote = RemoteWidgetValidator(channels: forger.channels, theme: "light", shared: false) { kind, _ in kinds.append(kind) }
         remote.setCpuSink { charged += $0 }
         let done = expectation(description: "forged")
         remote.perform { batch = remote.processOpsForRenderer("[]", canvas: [:], typed: false); nodes = remote.nodeCount; done.fulfill() }

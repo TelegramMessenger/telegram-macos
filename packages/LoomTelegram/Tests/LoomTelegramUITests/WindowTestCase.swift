@@ -1,4 +1,6 @@
 import AppKit
+@testable import LoomCore
+@testable import LoomUI
 import XCTest
 @testable import LoomCore
 @testable import LoomUI
@@ -33,5 +35,13 @@ class WindowTestCase: XCTestCase {
     override func tearDown() {
         closeTestWindows()
         super.tearDown()
+    }
+}
+
+extension XCTestCase {
+    func element(_ view: LoomView, _ match: (Element) -> Bool) -> Element? {
+        var found: Element?
+        view.runtime.root.forEachDescendant { if found == nil, match($0) { found = $0 } }
+        return found
     }
 }

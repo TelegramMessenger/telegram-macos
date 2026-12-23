@@ -182,7 +182,6 @@
     "TelegramContextShare": ["LoomUI", "SharedCore"],
     "TelegramCoreBackend": ["DocumentXPC", "InputDataUI", "LoomCore", "LoomTelegram", "LoomUI", "PlatformServices", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "TelegramHelpers": ["LoomUI", "SharedCore", "TelegramContext"],
-    "TelegramIconsTheme": ["SwiftSignalKit"],
     "TelegramLinks": ["SharedCore"],
     "TelegramMedia": ["ApiCredentials", "LockdownMode", "LoomAppKit", "LoomCore", "LoomUI", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "OnDeviceSpeech", "SharedCore", "TelegramContext", "TelegramMediaImages", "TelegramMediaPlayer", "TelegramTheme", "TelegramUtils"],
     "TelegramMediaImages": ["LoomUI", "SharedCore", "TelegramTheme", "TelegramUtils"],

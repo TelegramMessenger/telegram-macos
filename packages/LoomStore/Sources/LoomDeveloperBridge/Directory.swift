@@ -30,11 +30,17 @@ public final class DeveloperDirectory {
         guard path.hasPrefix("/"), !path.utf8.contains(0) else { throw Self.denied }
         var parent = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard parent >= 0 else { throw Self.denied }
+        #if os(macOS)
+        var links = O_NOFOLLOW
+        #else
+        var links: Int32 = 0
+        #endif
         for part in path.split(separator: "/") {
-            let child = Self.component(String(part)) ? openat(parent, String(part), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) : -1
+            let child = Self.component(String(part)) ? openat(parent, String(part), O_RDONLY | O_DIRECTORY | links | O_CLOEXEC) : -1
             close(parent)
             guard child >= 0 else { throw Self.denied }
             parent = child
+            links = O_NOFOLLOW
         }
         self.init(fd: parent, url: url)
     }
@@ -88,11 +94,11 @@ public final class DeveloperDirectory {
         var info = stat()
         guard fstat(fd, &info) == 0 else { throw Self.denied }
         #if canImport(Darwin)
-        let stamp = info.st_birthtimespec
+        let created = info.st_birthtimespec
         #else
-        let stamp = info.st_ctim
+        let created = loom_directory_creation_time(fd)
         #endif
-        return "\(info.st_dev):\(info.st_ino):\(stamp.tv_sec):\(stamp.tv_nsec)"
+        return "\(info.st_dev):\(info.st_ino):\(created.tv_sec):\(created.tv_nsec)"
     }
 
     public func identity(_ path: String) throws -> FileIdentity? {

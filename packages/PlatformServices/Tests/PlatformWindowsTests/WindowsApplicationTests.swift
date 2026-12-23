@@ -6,20 +6,36 @@ import XCTest
 final class WindowsApplicationTests: XCTestCase {
     private final class Window: PlatformNamedWindow {
         let name = "chat"
-        let watch = WindowsWindowWatch(.init(foreground: true, shown: true))
+        let watch: WindowsWindowWatch
+        var isEnabled = true
+        weak var host: Host?
+
+        init(foreground: Bool = true) {
+            watch = WindowsWindowWatch(.init(foreground: foreground, shown: true))
+            watch.controls = (setEnabled: { [unowned self] enabled in
+                defer { isEnabled = enabled }
+                return isEnabled != enabled
+            }, focus: { [unowned self] in
+                host?.focused.append(ObjectIdentifier(self))
+                host?.setForeground(self)
+            })
+        }
     }
     private final class StatusItem: PlatformStatusItem {
         func remove() {}
     }
 
-    private final class Host: WindowsTaskbarBadgeHost, WindowsWindowWatchHost {
+    final class Host: WindowsTaskbarBadgeHost, WindowsWindowWatchHost {
         var loop: ((Host, WindowsApplication) -> Void)?
         var events: [() -> Void] = []
-        var windows: [AnyObject] = [Window()]
+        var windows: [AnyObject] = [Window()] {
+            didSet { windows.forEach { ($0 as? Window)?.host = self } }
+        }
         var quits = 0
         var allowsActivation = true
         var activations: [Bool] = []
         var flashes: [WindowsTaskbarFlash] = []
+        var focused: [ObjectIdentifier] = []
         var hides = 0
         var policy = PlatformActivationPolicy.regular
         lazy var taskbarBadge = WindowsTaskbarBadge(badgeUpdater: { [weak self] _, done in
@@ -39,6 +55,17 @@ final class WindowsApplicationTests: XCTestCase {
             guard !events.isEmpty else { return false }
             events.removeFirst()()
             return true
+        }
+        func close(_ closing: AnyObject) {
+            guard let window = closing as? Window else { return }
+            window.watch.update(.init(foreground: false, shown: false))
+            window.watch.close()
+            windows.removeAll { $0 === window }
+        }
+        func setForeground(_ window: AnyObject?) {
+            for case let other as Window in windows {
+                other.watch.update(.init(foreground: other === window, shown: true, minimized: other.watch.state.isMinimized))
+            }
         }
         func sendAction(named name: String, from sender: AnyObject?) -> Bool { sender === windows.first }
         func activate(force: Bool) -> Bool {
@@ -62,7 +89,6 @@ final class WindowsApplicationTests: XCTestCase {
         func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
         func relaunchAfterExit() throws {}
         let deviceModelName = "Windows"
-        func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
         func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor {
             appearance == .dark ? PlatformColor(red: 0, green: 0, blue: 0) : PlatformColor(red: 1, green: 0, blue: 0)
         }
@@ -146,6 +172,124 @@ final class WindowsApplicationTests: XCTestCase {
             XCTAssertEqual(app.runModal(for: outer), -1)
         }
         WindowsApplication(host: host, center: NotificationCenter()).run()
+    }
+
+    private func background() -> Window { Window(foreground: false) }
+
+    func testModalWindowDisablesTheOthersAndReturnsTheFocus() {
+        let host = Host(), late = background(), chat = background(), side = background(), main = background(), alert = background()
+        host.windows = [chat, side, main, alert]
+        side.isEnabled = false
+        host.loop = { host, app in
+            host.setForeground(main)
+            host.events = [{
+                XCTAssertTrue(app.keyWindow === alert && alert.isEnabled && !main.isEnabled)
+                host.windows.append(late)
+                host.setForeground(late)
+            }, {
+                XCTAssertTrue(app.keyWindow === alert && !late.isEnabled)
+                app.stopModal(code: 1)
+                XCTAssertFalse(main.isEnabled)
+            }]
+            XCTAssertEqual(app.runModal(for: alert), 1)
+            XCTAssertTrue(chat.isEnabled && main.isEnabled && late.isEnabled && !side.isEnabled)
+            XCTAssertEqual(host.focused, [alert, alert, late].map(ObjectIdentifier.init))
+        }
+        WindowsApplication(host: host, center: NotificationCenter()).run()
+    }
+
+    func testModalWindowThatIsAlreadyInFrontReturnsTheFocusToTheLastUsedOne() {
+        let host = Host(), main = background(), chat = background(), alert = background()
+        host.windows = [main, chat, alert]
+        host.loop = { host, app in
+            for window in [main, chat, alert] { host.setForeground(window) }
+            host.events = [{ app.stopModal(code: 0) }]
+            XCTAssertEqual(app.runModal(for: alert), 0)
+            XCTAssertTrue(app.keyWindow === chat)
+        }
+        WindowsApplication(host: host, center: NotificationCenter()).run()
+    }
+
+    func testNestedModalWindowReturnsTheFocusToTheOuterOne() {
+        let host = Host(), main = background(), outer = background(), inner = background()
+        host.windows = [main, outer, inner]
+        host.loop = { host, app in
+            host.setForeground(main)
+            var answer: PlatformObservation?
+            host.events = [{
+                XCTAssertFalse(inner.isEnabled)
+                host.events.insert({
+                    XCTAssertTrue(inner.isEnabled && !outer.isEnabled && !main.isEnabled)
+                    answer = app.observeWindow(outer, [.focus]) { _ in app.stopModal(code: 5) }
+                    app.stopModal(code: 0)
+                }, at: 0)
+                XCTAssertEqual(app.runModal(for: inner), 0)
+                answer?.cancel()
+                XCTAssertTrue(outer.isEnabled && !inner.isEnabled && !main.isEnabled)
+                XCTAssertTrue(app.keyWindow === outer)
+                host.close(inner)
+            }]
+            XCTAssertEqual(app.runModal(for: outer), 5)
+            XCTAssertTrue(main.isEnabled && outer.isEnabled)
+            XCTAssertTrue(app.keyWindow === main)
+        }
+        WindowsApplication(host: host, center: NotificationCenter()).run()
+    }
+
+    func testModalWindowBehindAnotherApplicationDoesNotTakeTheFocus() {
+        for closes in [false, true] {
+            let host = Host(), main = background(), alert = background()
+            host.windows = [main, alert]
+            host.loop = { host, app in
+                host.events = [{
+                    host.setForeground(nil)
+                    if closes { host.close(alert) } else { app.stopModal(code: 0) }
+                }]
+                XCTAssertEqual(app.runModal(for: alert), closes ? -1001 : 0)
+                XCTAssertTrue(main.isEnabled)
+                XCTAssertEqual(host.focused, [ObjectIdentifier(alert)])
+            }
+            WindowsApplication(host: host, center: NotificationCenter()).run()
+        }
+    }
+
+    func testWindowOpenedByTheAnswerKeepsTheFocus() {
+        for closes in [false, true] {
+            let host = Host(), main = background(), alert = background(), settings = background()
+            host.windows = [main, alert]
+            host.loop = { host, app in
+                host.setForeground(main)
+                host.events = [{
+                    if closes { host.close(alert) } else { app.stopModal(code: 0) }
+                    host.windows.append(settings)
+                    host.setForeground(settings)
+                }]
+                XCTAssertEqual(app.runModal(for: alert), closes ? -1001 : 0)
+                XCTAssertTrue(main.isEnabled && settings.isEnabled && app.keyWindow === settings)
+                XCTAssertEqual(alert.watch.setEnabled(false), !closes)
+            }
+            WindowsApplication(host: host, center: NotificationCenter()).run()
+        }
+    }
+
+    func testModalWindowThatDisappearsReturnsTheFocusToAVisibleWindow() {
+        for closes in [false, true] {
+            let host = Host(), main = background(), chat = background(), alert = background()
+            host.windows = [main, chat, alert]
+            host.loop = { host, app in
+                host.setForeground(main)
+                main.watch.update(.init(foreground: false, shown: true, minimized: true))
+                host.events = [{
+                    if closes { return host.close(alert) }
+                    alert.watch.update(.init(foreground: false, shown: false))
+                    app.stopModal(code: 3)
+                }]
+                XCTAssertEqual(app.runModal(for: alert), closes ? -1001 : 3)
+                XCTAssertTrue(main.isEnabled && chat.isEnabled)
+                XCTAssertEqual(host.focused, [alert, chat].map(ObjectIdentifier.init))
+            }
+            WindowsApplication(host: host, center: NotificationCenter()).run()
+        }
     }
 
     func testQuittingFinishesEveryUnansweredModal() {

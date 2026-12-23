@@ -67,7 +67,7 @@ public func presentDesktopCapturerWindow(
     microIsOff: Bool,
     context: (any AccountContextProtocol)?
 ) -> DesktopCapturerWindow? {
-    guard mode != .video || DALDevices().contains(where: { $0.hasMediaType(.video) }),
+    guard mode != .video || Platform.current.captureDevices.cameras(includingMuxed: true).contains(where: { $0.capturesVideo }),
           let environment = InputDataUIHooks.shared.loomEnvironment(TelegramThemeHooks.shared.darkAppearance()) else { return nil }
     let session = DesktopCaptureSession(devices: devices, mode: mode)
     let picker = DesktopCapturerWindow(session: session)

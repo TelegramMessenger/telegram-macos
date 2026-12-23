@@ -1,26 +1,20 @@
 import AppKit
 import IOSurface
+import PlatformServices
 import QuartzCore
 import XCTest
 @testable import WidgetRenderXPC
 
 final class RemoteWidgetDestructionTests: XCTestCase {
-    private var listener: NSXPCListener!
+    private let rig = WidgetHelperRig { _ in IsolatedChannel.Handlers(onMessage: { _ in }, onEnd: {}) }
 
     override func setUp() {
         super.setUp()
         _ = NSApplication.shared
-        listener = NSXPCListener.anonymous()
-        listener.resume()
-    }
-
-    override func tearDown() {
-        listener.invalidate()
-        super.tearDown()
     }
 
     private func makeRenderer() -> RemoteWidgetRenderer {
-        return RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: listener.endpoint), theme: "light", width: 32, selectsTextByDefault: false)
+        return RemoteWidgetRenderer(channels: rig.channels, theme: "light", width: 32, selectsTextByDefault: false)
     }
 
     private func makeSurface() -> IOSurface { makeTestSurface(32, 32) }

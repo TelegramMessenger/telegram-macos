@@ -1,11 +1,18 @@
-import EditorTextGeometry
-import Foundation
-import LoomUI
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
 final class BlockQuoteBox {
-    private static let geometry = EditorQuoteGeometry(verticalInset: BlockBox.defaultVerticalInset)
+    static let expandGlyphSize: CGFloat = 16
+    static let expandGlyphGap: CGFloat = 6
+    static let leadingInset = BlockMetrics.shared["quoteLeading"]
+    static let trailingInset = BlockMetrics.shared["quoteTrailing"]
+
+    static func previewAttributes(mapper: AttributedStringMapper) -> [NSAttributedString.Key: Any] {
+        [.font: mapper.styleSheet.font(for: .body, attributes: .plain),
+         .foregroundColor: mapper.appearance.defaultForeground.ink,
+         .paragraphStyle: mapper.styleSheet.paragraphStyle(for: .body, attributes: .default, truncates: true).attribute]
+    }
 
     let id: BlockID
     let mapper: AttributedStringMapper
@@ -25,38 +32,44 @@ final class BlockQuoteBox {
         self.mapper = mapper
         self.layoutWidth = max(width, 1)
 
-        let inner = EditorQuoteGeometry.contentWidth(width)
+        let inner = Self.innerWidth(width)
         let childMapper = mapper.quoteChildrenVariant()
         let stack = BlockStack(boxes: blockQuote.children.compactMap {
             makeBox(for: $0, mapper: childMapper, width: inner)
-        })
-        stack.verticalInsetBase = 0
+        }, nested: true)
         self.children = stack
 
         if blockQuote.collapsed {
-            let previewText = EditorQuoteGeometry.previewText(blockQuote.children.map { blockPlainText($0) })
-            let attrs = mapper.styleSheet.quotePreviewAttributes(foreground: mapper.appearance.defaultForeground)
-            self.previewLayout = BlockLayout(text: previewText, attributes: attrs, width: EditorQuoteGeometry.previewWidth(width))
+            let joined = blockQuote.children.map { blockPlainText($0) }.joined(separator: "\n")
+            let previewText = joined.replacingOccurrences(of: "\n", with: " ")
+            let attrs = BlockQuoteBox.previewAttributes(mapper: mapper)
+            self.previewLayout = BlockLayout(text: previewText, attributes: attrs, width: Self.previewTextWidth(width))
         } else {
             self.previewLayout = nil
         }
         layoutChildren(atContentOrigin: .zero)
     }
 
-    private var contentOrigin: CGPoint { Self.geometry.contentOrigin(in: frame) }
+    private static func innerWidth(_ width: CGFloat) -> CGFloat {
+        max(width - leadingInset - trailingInset, 1)
+    }
 
+    private static func previewTextWidth(_ width: CGFloat) -> CGFloat {
+        max(width - leadingInset - (trailingInset + expandGlyphSize + expandGlyphGap), 1)
+    }
+
+    private var contentOrigin: CGPoint {
+        CGPoint(x: frame.minX + Self.leadingInset, y: frame.minY + BlockBox.defaultVerticalInset)
+    }
+
+    var lineHeight: CGFloat {
+        let font = mapper.styleSheet.font(for: .body, attributes: .plain)
+        return font.ascender - font.descender + font.leading
+    }
     private var previewHeight: CGFloat {
         guard let layout = previewLayout else { return 0 }
-        return EditorQuoteGeometry.previewHeight(text: layout.boundingHeight, line: mapper.styleSheet.bodyLineHeight)
+        return min(layout.boundingHeight, lineHeight * BlockMetrics.shared["quoteLines"])
     }
-
-    var isCollapsible: Bool {
-        EditorQuoteGeometry.isCollapsible(contentHeight: children.contentHeight, line: mapper.styleSheet.bodyLineHeight)
-    }
-
-    func expandGlyphRect() -> CGRect { EditorQuoteGeometry.button(in: frame) }
-
-    func collapseGlyphRect() -> CGRect { expandGlyphRect() }
 
     private struct ChildBlockKey: Equatable {
         let objectID: ObjectIdentifier
@@ -118,17 +131,8 @@ final class BlockQuoteBox {
 
     private func layoutChildren(atContentOrigin origin: CGPoint) {
         guard !collapsed else { return }
-        _ = children.layout(origin: origin, width: EditorQuoteGeometry.contentWidth(layoutWidth))
+        _ = children.layout(origin: origin, width: Self.innerWidth(layoutWidth))
         recordChildrenCache(origin: origin)
-    }
-
-    private func glyphPaint(rect: CGRect, pointingDown: Bool) -> LoomContextPaint {
-        let path = CGMutablePath()
-        path.addLines(between: EditorQuoteGeometry.chevron(in: rect, pointingDown: pointingDown))
-        return .isolated([
-            .fill(.ellipse(rect), .coreGraphics(StyleSheet.quoteButtonFill)),
-            .stroke(.path(path), .coreGraphics(StyleSheet.quoteButtonInk), .init(width: 1.5, cap: .round, join: .round))
-        ])
     }
 }
 
@@ -145,7 +149,7 @@ extension BlockQuoteBox: CanvasBlock {
         if let previewLayout {
             guard clamped != layoutWidth else { return }
             layoutWidth = clamped
-            previewLayout.setWidth(EditorQuoteGeometry.previewWidth(layoutWidth))
+            previewLayout.setWidth(Self.previewTextWidth(layoutWidth))
         } else {
             let origin = contentOrigin
             if clamped == layoutWidth && childrenMatchCache() && cachedChildLayoutOrigin == origin {
@@ -157,7 +161,8 @@ extension BlockQuoteBox: CanvasBlock {
     }
 
     var height: CGFloat {
-        Self.geometry.height(content: collapsed ? previewHeight : children.contentHeight)
+        let inset = BlockBox.defaultVerticalInset
+        return inset + (collapsed ? previewHeight : children.contentHeight) + inset
     }
 
     func recompute() {
@@ -193,12 +198,10 @@ extension BlockQuoteBox: CanvasBlock {
     func contextualPaint() -> [LoomContextPaint] {
         if let layout = previewLayout {
             let origin = contentOrigin
-            let clip = CGRect(origin: origin, size: CGSize(width: EditorQuoteGeometry.previewWidth(frame.width), height: previewHeight))
-            return [.clipped(.rect(clip), [layout.textPaint(at: origin)]), glyphPaint(rect: expandGlyphRect(), pointingDown: true)]
+            let clip = CGRect(origin: origin, size: CGSize(width: Self.previewTextWidth(frame.width), height: previewHeight))
+            return [.clipped(.rect(clip), [layout.textPaint(at: origin)])]
         }
-        let content = children.contextualPaint()
-        if isCollapsible { return content + [glyphPaint(rect: collapseGlyphRect(), pointingDown: false)] }
-        return content
+        return children.contextualPaint()
     }
 
     var textLayout: BlockLayout { emptyLayout }

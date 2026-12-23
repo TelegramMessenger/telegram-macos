@@ -1,5 +1,5 @@
 import ChatCore
-import Foundation; import LoomAppKit
+import Foundation
 import InAppSettings
 import InputDataUI
 import Localization

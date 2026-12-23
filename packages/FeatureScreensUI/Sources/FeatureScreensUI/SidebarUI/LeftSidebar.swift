@@ -91,7 +91,8 @@ func performFilterMenuAction(_ action: SidebarMenuAction, filter: ChatListFilter
         guard let current = data else { return }
         let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
         let limits = context.premiumLimits, limit = context.isPremium ? limits.dialog_filters_chats_limit_premium : limits.dialog_filters_chats_limit_default
-        environment.selectPeers(defaultSelectedIds: Set(current.includePeers.peers.filter(visibility.allowsActivity)), categories: [], limit: limit, limitReachedText: L.chatList.filterIncludeLimitReached) { peerIds in
+        let selected = Set(current.includePeers.peers.filter(visibility.allowsActivity)), pickerLimit = max(limit - (current.includePeers.peers.count - selected.count), 1)
+        environment.selectPeers(defaultSelectedIds: selected, categories: [], limit: pickerLimit, limitReachedText: L.chatList.filterIncludeLimitReachedNew(limit)) { peerIds in
             context.engine.peers.updateChatListFiltersInteractively { filters in
                 guard var updated = data else { return filters }
                 let currentVisibility = FeatureHiddenChatsHooks.context(for: context.account).current

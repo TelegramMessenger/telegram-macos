@@ -4,9 +4,11 @@
   "width": 480,
   "height": 760,
   "scenarios": {
-    "once": {
-      "state": {"everyMinutes": 0, "nextRun": 0, "saving": true},
+    "once": {"state": {"everyMinutes": 0, "nextRun": 0, "saving": true}},
+    "fortnight": {
+      "state": {"everyMinutes": 20160},
       "strings": {
+        "AIRoutine.EditorController.Repeat": "Wiederholen",
         "AIRoutine.EditorController.EveryWeek": "Jede Woche",
         "AIRoutine.EditorController.EveryWeeks_other": "Alle %1$d Wochen",
         "AIRoutine.EditorController.RepeatAround": "%1$@ gegen %2$@"

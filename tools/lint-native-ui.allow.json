@@ -27,6 +27,7 @@
     {"class": "LoomPluginOverlayView", "patterns": ["view-subclass"], "reason": "input sandbox over untrusted plugin overlay documents: AppKit hit-testing admits only small, still, painted interactive elements and passes the rest to Telegram"},
     {"path": "TelegramShare/SELottiePlayer.swift", "reason": "the share extension's Lottie player"},
     {"path": "packages/PlatformMac/Sources/PlatformFormulaMac/", "patterns": ["cg-drawing"], "reason": "math formula renderer: draws the PlatformFormulaMark values that SwiftMath lays out"},
+    {"path": "packages/PlatformMac/Sources/PlatformGiftMac/", "patterns": ["cg-drawing"], "reason": "gift background renderer: draws the UniqueGiftBackgroundLayers values that UniqueGiftRenderer lays out"},
     {"path": "packages/LottiePlayer/", "reason": "Lottie and animated sticker player"},
     {"path": "packages/TelegramMedia/Sources/GIFPlayer/", "reason": "GIF and video sample-buffer player"},
     {"path": "packages/TelegramMediaImages/", "patterns": ["generateImage", "cg-drawing"], "reason": "media processing: photo and video thumbnails, blur and rounding of decoded media, not UI drawing"},
@@ -61,7 +62,6 @@
     {"path": "packages/StoriesUI/Sources/StoriesUI/StoryImageHistograms.swift", "patterns": ["cg-drawing"], "reason": "image analysis: reads a 64 px copy of the photo into the luma and RGB bins the curves document draws; nothing is shown"},
     {"path": "packages/StoriesUI/Sources/StoriesUI/StoryPhotoPreviewAnimation.swift", "patterns": ["cg-drawing"], "reason": "media processing: downscales the photo to 720 px before the edit pipeline renders its preview frames"},
     {"path": "packages/StoriesUI/Sources/StoriesUI/StoryCreationLink.swift", "patterns": ["cg-drawing"], "reason": "media processing: burns the link sticker into the exported story media (a CIImage overlay), not the editor UI"},
-    {"path": "packages/TelegramIconsTheme/Sources/TelegramIconsDisplay.swift", "patterns": ["cg-drawing"], "reason": "colour-space conversion: copies an existing icon bitmap into the display colour space pixel for pixel"},
     {"path": "packages/UniqueGiftRenderer/Sources/UniqueGiftRenderer/UniqueGiftBackgroundCache.swift", "patterns": ["cg-drawing"], "reason": "cache bookkeeping: a 1x1 probe image measures the cache entry's retain count; nothing is drawn"},
     {"path": "packages/PlatformMac/", "patterns": ["appkit-import", "appkit-value"], "reason": "the AppKit implementation of PlatformServices: the one place workspace, pasteboard, screens, cursor, sounds, panels, sharing and application calls live"},
     {"path": "packages/StarsUI/Sources/StarsUI/GiftStickerAlphaProbe.swift", "patterns": ["cg-drawing"], "reason": "image analysis: reads the alpha of a 16 px copy of the first sticker frame to decide when the placeholder can go; nothing is shown"}

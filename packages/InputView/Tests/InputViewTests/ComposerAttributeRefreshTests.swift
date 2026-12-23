@@ -29,7 +29,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
         }
     }
 
-    private func refresh(_ view: any ComposerEditor) {
+    private func refresh(_ view: PlatformTextEditor) {
         refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false, availableEmojis: [])
     }
 
@@ -72,7 +72,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
     func testUnchangedComposerLayoutLeavesTheBackgroundLayerAlone() throws {
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
         let view = input.loomEditor
-        view.string = "abc"
+        view.insertText("abc", replacementRange: view.selectedRange())
         view.setSelectedRange(NSMakeRange(1, 1))
         input.updateTextContainerInset()
         let layer = try XCTUnwrap(view.view.layer)
@@ -88,20 +88,19 @@ class ComposerAttributeRefreshTests: XCTestCase {
         let color: PlatformColor = theme.backgroundColor == PlatformColor(0xff0000) ? PlatformColor(0x0000ff) : PlatformColor(0xff0000)
         input.theme = .init(quote: theme.quote, indicatorColor: PlatformColor(0x00ff00), backgroundColor: color, selectingColor: PlatformColor(0xffff00), textColor: theme.textColor, accentColor: theme.accentColor, grayTextColor: theme.grayTextColor, fontSize: theme.fontSize)
         XCTAssertGreaterThan(writes, 0)
-        XCTAssertEqual(view.backgroundColor, color.withAlphaComponent(0.01).nsColor)
-        XCTAssertEqual(view.caretColor, .green)
-        XCTAssertEqual(view.selectedTextAttributes[.backgroundColor] as? NSColor, .yellow)
+        XCTAssertEqual(view.backgroundColor, color.withAlphaComponent(0.01))
+        XCTAssertEqual(view.caretColor, PlatformColor(0x00ff00))
+        XCTAssertEqual(view.selectionColor, PlatformColor(0xffff00))
         let afterChange = writes
         input.updateTextElements()
         XCTAssertEqual(writes, afterChange)
-        view.backgroundColor = .purple
-        view.caretColor = .red
-        view.selectedTextAttributes = [.foregroundColor: PlatformColor.black.nsColor]
+        view.backgroundColor = PlatformColor(0x800080)
+        view.caretColor = PlatformColor(0xff0000)
+        view.selectionColor = .black
         input.updateTextElements()
-        XCTAssertEqual(view.backgroundColor, color.withAlphaComponent(0.01).nsColor)
-        XCTAssertEqual(view.caretColor, .green)
-        XCTAssertEqual(view.selectedTextAttributes[.backgroundColor] as? NSColor, .yellow)
-        XCTAssertNil(view.selectedTextAttributes[.foregroundColor])
+        XCTAssertEqual(view.backgroundColor, color.withAlphaComponent(0.01))
+        XCTAssertEqual(view.caretColor, PlatformColor(0x00ff00))
+        XCTAssertEqual(view.selectionColor, PlatformColor(0xffff00))
         XCTAssertEqual(view.selectedRange(), NSMakeRange(1, 1))
     }
 
@@ -112,8 +111,8 @@ class ComposerAttributeRefreshTests: XCTestCase {
         style.baseWritingDirection = .rightToLeft
         text.addAttribute(.paragraphStyle, value: style, range: range)
         text.addAttribute(.foregroundColor, value: PlatformColor(0xff0000).nsColor, range: NSRange(location: 0, length: 2))
-        let view = NSTextView(frame: NSMakeRect(0, 0, 300, 80))
-        view.textStorage?.setAttributedString(text)
+        let view = detachedEditor()
+        view.textStorage.setAttributedString(text)
         let selection = NSRange(location: 2, length: 3)
         view.setSelectedRange(selection)
 
@@ -131,8 +130,8 @@ class ComposerAttributeRefreshTests: XCTestCase {
 
     func testQuoteAfterPlainTextStillExpandsToTheWholeLine() {
         let draft = ChatTextInputState(inputText: "first\nsecond", selectionRange: 0 ..< 0, attributes: [.quote(8 ..< 10, false)])
-        let view = NSTextView(frame: NSMakeRect(0, 0, 300, 80))
-        view.textStorage?.setAttributedString(chatInputStateText(draft.inputText, attributes: draft.attributes))
+        let view = detachedEditor()
+        view.textStorage.setAttributedString(chatInputStateText(draft.inputText, attributes: draft.attributes))
 
         refresh(view)
 
@@ -148,7 +147,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
             .quote(0 ..< 3, true), .bold(0 ..< 3), .italic(4 ..< 6),
             .url(7 ..< 11, "https://example.org"), .spoiler(12 ..< 16)
         ])
-        let view = NSTextView(frame: NSMakeRect(0, 0, 300, 80))
+        let view = detachedEditor()
         let storage = try XCTUnwrap(view.textStorage)
         storage.setAttributedString(chatInputStateText(draft.inputText, attributes: draft.attributes))
         let paragraph = NSMutableParagraphStyle()
@@ -161,7 +160,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
         refresh(view)
         let before = NSAttributedString(attributedString: storage)
         let recorder = EditRecorder()
-        storage.delegate = recorder
+        view.editor.textStorage.delegate = recorder
         refresh(view)
         XCTAssertTrue(recorder.ranges.isEmpty)
 
@@ -172,7 +171,8 @@ class ComposerAttributeRefreshTests: XCTestCase {
         XCTAssertEqual(recorder.ranges, [last])
         XCTAssertEqual(view.selectedRange(), selection)
         XCTAssertEqual(storage, before)
-        XCTAssertEqual(storage.attribute(.paragraphStyle, at: 4, effectiveRange: nil) as? NSParagraphStyle, paragraph)
+        let kept = try XCTUnwrap(storage.attribute(.paragraphStyle, at: 4, effectiveRange: nil) as? NSParagraphStyle)
+        XCTAssertEqual([kept.lineSpacing, CGFloat(kept.baseWritingDirection.rawValue)], [3, CGFloat(NSWritingDirection.rightToLeft.rawValue)])
         XCTAssertEqual(storage.attribute(.kern, at: 8, effectiveRange: nil) as? NSNumber, 2)
     }
 
@@ -187,7 +187,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
         refresh(view)
         let reference = NSAttributedString(attributedString: storage)
         let recorder = EditRecorder()
-        storage.delegate = recorder
+        view.editor.textStorage.delegate = recorder
         refresh(view)
         XCTAssertEqual(storage, reference)
         XCTAssertTrue(recorder.ranges.isEmpty)
@@ -202,7 +202,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
     }
 
     func testRefreshClearsStaleDecorationsAndKeepsUnrelatedAttributesOnEachRun() throws {
-        let view = NSTextView(frame: NSMakeRect(0, 0, 300, 80))
+        let view = detachedEditor()
         let storage = try XCTUnwrap(view.textStorage)
         let draft = ChatTextInputState(inputText: "a😀bc", selectionRange: 1 ..< 3, attributes: [
             .strikethrough(0 ..< 3), .underline(1 ..< 4), .spoiler(1 ..< 3), .analyticsExcluded(3 ..< 4)
@@ -221,14 +221,14 @@ class ComposerAttributeRefreshTests: XCTestCase {
             XCTAssertNil(run[.backgroundColor])
             XCTAssertEqual(run[.strikethroughStyle] as? Int, index < 3 ? 1 : nil)
             XCTAssertEqual(run[.underlineStyle] as? Int, (1 ..< 4).contains(index) ? 1 : nil)
-            XCTAssertEqual(run[.foregroundColor] as? NSColor, (1 ..< 3).contains(index) ? .clear : PlatformColor.black.nsColor)
+            XCTAssertEqual(run[.foregroundColor] as? NSColor, (1 ..< 3).contains(index) ? PlatformColor.clear.nsColor : PlatformColor.black.nsColor)
             XCTAssertEqual(run[chatInputAnalyticsExcludedAttribute] as? Bool, index == 3 ? true : nil)
             XCTAssertEqual(run[original] as? String, "paste")
         }
     }
 
     func testRefreshDiscardsUnrecognizedPastedQuoteAndEmojiValues() throws {
-        let view = NSTextView(frame: NSMakeRect(0, 0, 300, 80))
+        let view = detachedEditor()
         let storage = try XCTUnwrap(view.textStorage)
         storage.setAttributedString(NSAttributedString(string: "paste", attributes: [
             TextInputAttributes.quote: 1, TextInputAttributes.customEmoji: 1
@@ -280,10 +280,10 @@ class ComposerAttributeRefreshTests: XCTestCase {
             .spoiler(11 ..< 15), .animated(16 ..< 18, "😀", 123, nil, nil),
             .quote(20 ..< 21, true), .analyticsExcluded(19 ..< 23)
         ])
-        let view = NSTextView(frame: NSMakeRect(0, 0, 300, 80))
+        let view = detachedEditor()
         let text = chatInputStateText(draft.inputText, attributes: draft.attributes)
         let emoji = text.attribute(TextInputAttributes.customEmoji, at: 16, effectiveRange: nil) as? TextInputTextCustomEmojiAttribute
-        view.textStorage?.setAttributedString(text)
+        view.textStorage.setAttributedString(text)
         let selection = NSRange(location: 6, length: 9)
         view.setSelectedRange(selection)
 
@@ -301,7 +301,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
             XCTAssertTrue(entities.contains(.bold(6 ..< 10)))
             XCTAssertTrue(entities.contains(.spoiler(11 ..< 15)))
             XCTAssertTrue(result.attribute(TextInputAttributes.customEmoji, at: 16, effectiveRange: nil) as? TextInputTextCustomEmojiAttribute === emoji)
-            XCTAssertEqual(result.attribute(.foregroundColor, at: 11, effectiveRange: nil) as? NSColor, revealed ? PlatformColor.black.nsColor : .clear)
+            XCTAssertEqual(result.attribute(.foregroundColor, at: 11, effectiveRange: nil) as? NSColor, revealed ? PlatformColor.black.nsColor : PlatformColor.clear.nsColor)
             XCTAssertEqual(result.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor, .blue)
         }
     }
@@ -317,7 +317,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
         storage.setAttributedString(chatInputStateText(draft.inputText, attributes: draft.attributes))
 
         func check(_ color: PlatformColor = .black, accent: PlatformColor = PlatformColor(0x0000ff), size: CGFloat = 13, reveal: Bool = false, line: UInt = #line) throws {
-            let reference = ComposerLoomEditor(textContainer: NSTextContainer(size: .zero), attributes: [:])
+            let reference = detachedEditor(.zero)
             let expected = try XCTUnwrap(reference.textStorage)
             expected.setAttributedString(storage)
             let selection = view.selectedRange()
@@ -358,7 +358,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
 
     func testForeignTextViewUsesFullStyleRefresh() throws {
         let owner = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        let foreign = NSTextView(frame: owner.textView.frame)
+        let foreign = detachedEditor(owner.loomEditor.view.frame.size)
         XCTAssertIdentical(ChatInputTextView.owner(of: owner.textView), owner)
         XCTAssertNil(ChatInputTextView.owner(of: foreign))
 
@@ -382,14 +382,14 @@ class ComposerAttributeRefreshTests: XCTestCase {
             .spoiler(7 ..< 12), .url(6 ..< 9, "https://example.org"), .analyticsExcluded(12 ..< 15)
         ])
         let state = chatInputStateText(draft.inputText, attributes: draft.attributes)
-        let view = NSTextView(frame: NSMakeRect(0, 0, 300, 80))
+        let view = detachedEditor()
         let storage = try XCTUnwrap(view.textStorage)
         storage.setAttributedString(state)
         for revealed in [false, true, false] {
             let color: PlatformColor = revealed ? PlatformColor(0x0000ff) : .black
             let size: CGFloat = revealed ? 16 : 13
             refreshTextInputAttributes(textView: view, primaryTextColor: color, accentTextColor: PlatformColor(0x0000ff), baseFontSize: size, spoilersRevealed: revealed, availableEmojis: [])
-            let expected = textAttributedStringForStateText(state, fontSize: size, textColor: color, accentTextColor: PlatformColor(0x0000ff), writingDirection: nil, spoilersRevealed: revealed, availableEmojis: [])
+            let expected = textAttributedStringForStateText(state, fontSize: size, textColor: color, accentTextColor: PlatformColor(0x0000ff), spoilersRevealed: revealed, availableEmojis: [])
             for index in 0 ..< state.length {
                 var actualRun = storage.attributes(at: index, effectiveRange: nil)
                 var expectedRun = expected.attributes(at: index, effectiveRange: nil)
@@ -407,7 +407,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
             weak var host: PlatformHost? { didSet { hostUpdates.append(host != nil) } }
             var hostUpdates: [Bool] = []
 
-            func hosted(in view: PlatformHost?) { host = view }
+            func hosted(in view: LoomView?) { host = view }
 
             func setRenderFrame(_ frame: CGRect) {}
         }
@@ -467,7 +467,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
         let renderSize: CGSize
         var frameUpdates = 0
         init(size: CGSize) { renderSize = size }
-        func hosted(in _: PlatformHost?) {}
+        func hosted(in _: LoomView?) {}
         func setRenderFrame(_ _: CGRect) { frameUpdates += 1 }
     }
 
@@ -546,7 +546,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
 
     func testLinksNeverExposeSpoilersOrCustomEmojiFallbackText() throws {
         let url = "https://example.org"
-        let view = NSTextView(frame: NSMakeRect(0, 0, 300, 80))
+        let view = detachedEditor()
         let storage = try XCTUnwrap(view.textStorage)
         let draft = ChatTextInputState(inputText: "hide😀link", selectionRange: 0 ..< 0, attributes: [
             .url(0 ..< 10, url), .spoiler(0 ..< 4), .animated(4 ..< 6, "😀", 123, nil, nil),
@@ -555,12 +555,12 @@ class ComposerAttributeRefreshTests: XCTestCase {
         let state = chatInputStateText(draft.inputText, attributes: draft.attributes)
         storage.setAttributedString(state)
         for revealed in [false, true, false] {
-            let styled = textAttributedStringForStateText(state, fontSize: 13, textColor: .black, accentTextColor: PlatformColor(0x0000ff), writingDirection: nil, spoilersRevealed: revealed, availableEmojis: [])
+            let styled = textAttributedStringForStateText(state, fontSize: 13, textColor: .black, accentTextColor: PlatformColor(0x0000ff), spoilersRevealed: revealed, availableEmojis: [])
             refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: revealed, availableEmojis: [])
             for text in [styled, storage] {
                 let colors = (0 ..< text.length).map { text.attribute(.foregroundColor, at: $0, effectiveRange: nil) as? NSColor }
-                XCTAssertEqual(Array(colors[0 ..< 4]), Array(repeating: revealed ? PlatformColor(0x0000ff).nsColor : .clear, count: 4))
-                XCTAssertEqual(Array(colors[4 ..< 6]), [.clear, .clear])
+                XCTAssertEqual(Array(colors[0 ..< 4]), Array(repeating: revealed ? PlatformColor(0x0000ff).nsColor : PlatformColor.clear.nsColor, count: 4))
+                XCTAssertEqual(Array(colors[4 ..< 6]), Array(repeating: PlatformColor.clear.nsColor, count: 2))
                 XCTAssertEqual(Array(colors[6 ..< 10]), Array(repeating: PlatformColor(0x0000ff).nsColor, count: 4))
             }
         }
@@ -690,7 +690,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
         XCTAssertEqual(continued?.1, expected.utf16.count)
     }
 
-    private func emitters(in view: ComposerLoomEditor) -> [CAEmitterLayer] {
+    private func emitters(in view: MacTextEditor) -> [CAEmitterLayer] {
         func dust(in layer: CALayer) -> [CAEmitterLayer] {
             if let emitter = layer as? CAEmitterLayer, emitter.emitterCells?.first?.name == "dustCell" {
                 return [emitter]
@@ -700,7 +700,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
         return view.view.subviews.compactMap { ($0 as? LoomView)?.layer }.flatMap(dust)
     }
 
-    private func spoilerRects(in view: ComposerLoomEditor) throws -> [CGRect] {
+    private func spoilerRects(in view: MacTextEditor) throws -> [CGRect] {
         let emitter = try XCTUnwrap(emitters(in: view).first)
         return try XCTUnwrap(emitter.value(forKey: "emitterRects") as? [CGRect])
     }
@@ -720,7 +720,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
         func check(width: CGFloat, line: UInt = #line) throws {
             let size = NSSize(width: width, height: 160)
             let reference = ChatInputTextView(frame: CGRect(origin: .zero, size: size))
-            reference.textView.textStorage?.setAttributedString(storage)
+            reference.textView.textStorage.setAttributedString(storage)
             reference.updateTextLayout(size: size)
             let expected = try spoilerRects(in: reference.loomEditor)
             let selection = view.selectedRange()
@@ -819,7 +819,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
         XCTAssertEqual(layer.emitterCells?.first?.color, PlatformColor(0xff0000).cgColor)
         view.view.setFrameSize(NSSize(width: 330, height: 120))
         input.updateTextElements()
-        XCTAssertEqual(layer.frame.size, view.bounds.size)
+        XCTAssertEqual(layer.frame.size, view.view.bounds.size)
         storage.removeAttribute(TextInputAttributes.spoiler, range: NSRange(location: 0, length: storage.length))
         input.updateTextElements()
         XCTAssertTrue(emitters(in: view).isEmpty)
@@ -1043,7 +1043,7 @@ class ComposerAttributeRefreshTests: XCTestCase {
         XCTAssertEqual(try quoteY(), quoteYAfterInsert, accuracy: 0.5)
 
         if let manager = view.layoutManager, let textContainer = view.textContainer {
-            input.layoutManager(manager, didCompleteLayoutFor: textContainer, atEnd: false)
+            view.textLayout.layoutManager(manager, didCompleteLayoutFor: textContainer, atEnd: false)
         }
         XCTAssertEqual(createdEmojiViews, 1)
         XCTAssertTrue(input.emojiAttachments.first === emojiAttachment)
@@ -1071,11 +1071,11 @@ class ComposerAttributeRefreshTests: XCTestCase {
         let base = input.theme
         input.theme = .init(quote: base.quote, indicatorColor: base.indicatorColor, backgroundColor: base.backgroundColor, selectingColor: base.selectingColor, textColor: .white, accentColor: base.accentColor, grayTextColor: base.grayTextColor, fontSize: 16)
         XCTAssertEqual(input.textView.font, LoomFont.normal(16))
-        input.textView.textStorage?.setAttributedString(NSAttributedString(string: "qwefqwef", attributes: [.font: LoomFont.bold(16)]))
+        input.textView.textStorage.setAttributedString(NSAttributedString(string: "qwefqwef", attributes: [.font: LoomFont.bold(16)]))
         input.textView.typingAttributes = [.font: LoomFont.bold(16), TextInputAttributes.bold: true]
         input.textView.setSelectedRange(NSRange(location: 8, length: 0))
         refreshTextInputAttributes(textView: input.textView, primaryTextColor: .white, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 16, spoilersRevealed: false, availableEmojis: [])
-        XCTAssertEqual(input.textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont, LoomFont.normal(16))
+        XCTAssertEqual(input.textView.textStorage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont, LoomFont.normal(16))
         XCTAssertEqual(input.textView.typingAttributes[.font] as? NSFont, LoomFont.normal(16))
         XCTAssertNil(input.textView.typingAttributes[TextInputAttributes.bold])
     }

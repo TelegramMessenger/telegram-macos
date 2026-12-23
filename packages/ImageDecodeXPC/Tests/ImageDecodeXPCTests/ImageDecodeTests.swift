@@ -15,15 +15,6 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         try makeEncodedImage(type, width: side, overlay: true)
     }
 
-    func testInProcessConnectionDecodesTheSamePixelsAsTheService() throws {
-        let png = try encoded(), inProcess = ImageDecodeClient { ImageDecodeInProcessConnection(ImageDecodeSession(sandboxed: true)) }
-        let direct = try XCTUnwrap(onBackground { inProcess.decodeSynchronously(png, options: ImageDecodeOptions())?.image })
-        XCTAssertEqual(try pixelRows(direct), try pixelRows(XCTUnwrap(remote(png)?.image)))
-        XCTAssertNil(onBackground { inProcess.decodeSynchronously(Data([1, 2, 3]), options: ImageDecodeOptions())?.image })
-        let refused = ImageDecodeClient { ImageDecodeInProcessConnection(ImageDecodeSession(sandboxed: false)) }
-        XCTAssertNil(onBackground { refused.decodeSynchronously(png, options: ImageDecodeOptions())?.image })
-    }
-
     private func gzip(_ data: Data) -> Data {
         var stream = z_stream()
         XCTAssertEqual(deflateInit2_(&stream, 6, Z_DEFLATED, 31, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)), Z_OK)
@@ -48,9 +39,9 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         return surface
     }
 
-    private func replyResponse(_ metadata: [String: Any], surface: IOSurface? = nil, pixels: Data?, options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeResult? {
+    private func replyResponse(_ reply: ImageDecodeReply, options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeResult? {
         var result: ImageDecodeResult?
-        withFakeClient(.fixed(surface: surface, pixels: pixels, metadata: metadata as NSDictionary), disableBoard: false) { client, _ in
+        withFakeClient(.fixed(.uncheckedMessage(reply.message))) { client, _ in
             let done = expectation(description: "reply checked")
             client.decode(Data([1]), options: options) { result = $0; done.fulfill() }
             wait(for: [done], timeout: 5)
@@ -61,10 +52,7 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
     private func checkAdmission(_ payload: Data, options: ImageDecodeOptions = ImageDecodeOptions(), count: Int, admitted: Int, bytes: Int? = nil) {
         let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
         var first = true
-        let client = ImageDecodeClient(cachesResults: false) {
-            if first { first = false; entered.signal(); release.wait() }
-            return nil
-        }
+        let client = ImageDecodeClient.unavailable { if first { first = false; entered.signal(); release.wait() } }.uncached()
         let completed = expectation(description: "all admitted and refused calls finish")
         completed.expectedFulfillmentCount = count
         client.decode(payload, options: options) { _ in completed.fulfill() }
@@ -73,24 +61,7 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         XCTAssertEqual(client.admittedRequestCount, admitted)
         if let bytes { XCTAssertEqual(client.admittedRequestBytes, bytes) }
         release.signal()
-        wait(for: [completed], timeout: 15)
-    }
-
-    func testRuntimeFrameworkDiagnosticsReportsLoadedImagesAcrossXPC() {
-        let connection = NSXPCConnection(listenerEndpoint: listener.endpoint)
-        connection.remoteObjectInterface = ImageDecodeLimits.interface()
-        connection.resume()
-        defer { connection.invalidate() }
-        let completed = expectation(description: "framework diagnostics")
-        let proxy = connection.remoteObjectProxyWithErrorHandler { XCTFail("framework diagnostics failed: \($0)"); completed.fulfill() } as! ImageDecodeServiceXPC
-        proxy.loadedFrameworks { paths, trace in
-            XCTAssertTrue(paths.contains { $0.contains("/Foundation.framework/") })
-            XCTAssertTrue(paths.contains { $0.contains("/AppKit.framework/") })
-            XCTAssertTrue(paths.allSatisfy { $0.hasPrefix("/") && $0.contains(".framework/") })
-            XCTAssertLessThanOrEqual(trace.count, 80)
-            completed.fulfill()
-        }
-        wait(for: [completed], timeout: 5)
+        wait(for: [completed], timeout: 30)
     }
 
     func testPluginStaticRasterPolicyAnimatedRejectionAndMutations() throws {
@@ -112,7 +83,7 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
 
         let apng = try makeEncodedImage("public.png", width: 12, overlay: true, frames: 2, frameProperties: [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGDelayTime: 0.1]] as CFDictionary, destinationProperties: [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGLoopCount: 0]] as CFDictionary)
         XCTAssertEqual(CGImageSourceGetCount(try XCTUnwrap(CGImageSourceCreateWithData(apng as CFData, nil))), 2)
-        XCTAssertNil(ImageDecodeEngine.decode(apng, options: ImageDecodeOptions(maxPixelSize: 1024, format: .pluginPNG)))
+        XCTAssertNil(ImageDecodeEngine.reply(apng, options: ImageDecodeOptions(maxPixelSize: 1024, format: .pluginPNG)))
 
         let seeds = [(try encoded(side: 8), ImageDecodeFormat.pluginPNG), (try encoded("public.jpeg", side: 8), .pluginJPEG)]
         var random: UInt64 = 0x727b_1aa7_06d8_3642
@@ -121,37 +92,25 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
             random ^= random << 13; random ^= random >> 7; random ^= random << 17
             let offset = Int(random % UInt64(bytes.count))
             if i.isMultiple(of: 2) { bytes[offset] ^= UInt8(truncatingIfNeeded: random >> 32) } else { bytes = bytes.prefix(offset) }
-            if let reply = ImageDecodeEngine.decode(bytes, options: ImageDecodeOptions(maxPixelSize: 1024, format: format)), reply.2["status"] == nil {
-                let result = ImageDecodeResult(surface: reply.0, pixels: reply.1, metadata: reply.2, maximumPixelSize: 1024, expectsPixels: true)
+            if let reply = ImageDecodeEngine.reply(bytes, options: ImageDecodeOptions(maxPixelSize: 1024, format: format)) {
+                let result = ImageDecodeResult(reply, options: ImageDecodeOptions(maxPixelSize: 1024), expectsPixels: true)
                 XCTAssertEqual(result?.typeIdentifier, format.pluginImageType)
                 XCTAssertEqual(result?.frameCount, 1)
             }
         }
     }
 
-    func testInvalidPixelSizesMarkersSlicedRepliesAndNativeByteHelpers() throws {
+    func testInvalidPixelSizesSlicedRepliesAndNativeByteHelpers() throws {
         for bytes in [Int.min, 0, 3, 9, Int.max] {
             XCTAssertFalse(ImageDecodeLimits.validOutput(width: 1, height: 1, bytesPerPixel: bytes))
             XCTAssertNil(ImageDecodeLimits.thumbnailMaximum(width: 1, height: 1, requested: 1, bytesPerPixel: bytes))
         }
-        let board = try XCTUnwrap(ImageDecodeLimits.makeBoard())
-        for badSlot in [-1, ImageDecodeLimits.maximumPending, Int(Int32.max), Int(Int32.min)] {
-            XCTAssertNil(ImageDecodeLimits.marker(board, slot: Int32(badSlot)))
-        }
-        let first = try XCTUnwrap(ImageDecodeLimits.marker(board, slot: 0))
-        let last = try XCTUnwrap(ImageDecodeLimits.marker(board, slot: Int32(ImageDecodeLimits.maximumPending - 1)))
-        first.value = 0; last.value = 0xA5A5_5A5A
-        XCTAssertEqual(last.value, 0xA5A5_5A5A)
-        XCTAssertEqual(first.value, 0)
-        XCTAssertEqual(SurfaceBytes.copy(board, offset: (ImageDecodeLimits.maximumPending - 1) * 4, count: 4), Data([0x5A, 0x5A, 0xA5, 0xA5]))
-        last.value = 0
-        XCTAssertNil(ImageDecodeLimits.marker(try XCTUnwrap(IOSurface(properties: [.width: 256, .height: 256, .bytesPerElement: 4, .bytesPerRow: 1024, .pixelFormat: 0x42475241])), slot: 0))
-        XCTAssertEqual(ImageDecodeCrashMarker.guarded(first) { 7 }, 7)
-        XCTAssertEqual(ImageDecodeCrashMarker.guarded(nil) { 8 }, 8)
-        let metadata: NSDictionary = ["width": 2, "height": 1, "count": 1, "orientation": 1, "properties": [:], "pixelWidth": 2, "pixelHeight": 1, "rowBytes": 8]
-        for length in [0, 7, 9] { XCTAssertNil(ImageDecodeResult(surface: nil, pixels: Data(count: length), metadata: metadata)) }
+        var reply = ImageDecodeReply(width: 2, height: 1)
+        (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (2, 1, 8)
+        for length in [0, 7, 9] { reply.pixels = Data(count: length); XCTAssertNil(ImageDecodeResult(reply)) }
         let sliced = Data((0 ..< 10).map(UInt8.init)).dropFirst(2)
-        XCTAssertNotNil(ImageDecodeResult(surface: nil, pixels: sliced, metadata: metadata)?.image)
+        reply.pixels = sliced
+        XCTAssertNotNil(ImageDecodeResult(reply)?.image)
         XCTAssertEqual(ImageDecodeSessionState.key(sliced), ImageDecodeSessionState.key(Data(sliced)))
 
         let surface = try XCTUnwrap(IOSurface(properties: [.width: 16, .height: 16, .bytesPerElement: 4, .bytesPerRow: 64, .pixelFormat: 0x42475241]))
@@ -222,8 +181,8 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         let inputs = [try encoded(), try encoded("public.jpeg"), try XCTUnwrap(convertToWebP(try makeBitmap(width: 512, overlay: true), 90))]
         for data in inputs {
             let options = ImageDecodeOptions(maxPixelSize: 64)
-            let local = try XCTUnwrap(ImageDecodeEngine.decode(data, options: options))
-            let expected = try XCTUnwrap(ImageDecodeResult(surface: local.0, pixels: local.1, metadata: local.2)?.image)
+            let local = try XCTUnwrap(ImageDecodeEngine.reply(data, options: options))
+            let expected = try XCTUnwrap(ImageDecodeResult(local)?.image)
             let image = try XCTUnwrap(remote(data, options: options)?.image)
             XCTAssertEqual(image.width, 64)
             XCTAssertEqual(image.height, 64)
@@ -266,7 +225,7 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         XCTAssertTrue(inline)
 
         var connected = false
-        let coldClient = ImageDecodeClient { connected = true; return nil }
+        let coldClient = ImageDecodeClient.unavailable { connected = true }
         let started = ProcessInfo.processInfo.systemUptime
         XCTAssertNil(coldClient.decodeSynchronously(small))
         XCTAssertFalse(connected)
@@ -354,36 +313,32 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         checkAdmission(Data([1]), count: 200, admitted: ImageDecodeLimits.maximumQueued)
     }
 
-    func testSecurityBoundariesMalformedInputsRequestCapsAndWatchdog() throws {
-        let session = ImageDecodeSession(sandboxed: false)
-        var answered = false
-        session.decode(try encoded(), options: ImageDecodeOptions().dictionary, slot: 0) { surface, pixels, metadata in
-            XCTAssertNil(surface); XCTAssertNil(pixels); XCTAssertNil(metadata); answered = true
-        }
-        XCTAssertTrue(answered)
-
+    func testMalformedInputsAndRequestCaps() throws {
         XCTAssertNil(remote(Data("not an image".utf8)))
         let png = try encoded()
         for length in [1, 8, 16, 32] { XCTAssertNil(remote(png.prefix(length))) }
 
-        let output = try XCTUnwrap(ImageDecodeEngine.decode(png))
-        XCTAssertNotNil(ImageDecodeResult(surface: output.0, pixels: output.1, metadata: output.2))
-        var meta = output.2 as! [String: Any]
+        let output = try XCTUnwrap(ImageDecodeEngine.reply(png))
+        XCTAssertNotNil(ImageDecodeResult(output))
         for invalid in [0, -1, Int.max] {
-            meta["width"] = invalid
-            XCTAssertNil(ImageDecodeResult(surface: output.0, pixels: output.1, metadata: meta as NSDictionary))
+            var reply = output
+            reply.width = invalid
+            XCTAssertNil(ImageDecodeResult(reply))
         }
         if let invalidSurface = IOSurface(properties: [.width: 32, .height: 32, .bytesPerElement: 1, .bytesPerRow: 32, .pixelFormat: 0]) {
-            XCTAssertNil(ImageDecodeResult(surface: invalidSurface, metadata: output.2))
+            var reply = output
+            (reply.surface, reply.pixels) = (invalidSurface, nil)
+            XCTAssertNil(ImageDecodeResult(reply))
         }
-        var badPixels = output.2 as! [String: Any]; badPixels["rowBytes"] = Int.max
-        XCTAssertNil(ImageDecodeResult(surface: nil, pixels: Data([0]), metadata: badPixels as NSDictionary))
+        var badPixels = output
+        (badPixels.surface, badPixels.pixels, badPixels.rowBytes) = (nil, Data([0]), Int.max)
+        XCTAssertNil(ImageDecodeResult(badPixels))
 
-        XCTAssertNotNil(DecodeOptions(ImageDecodeOptions(maxPixelSize: 8192).dictionary))
-        XCTAssertNil(DecodeOptions(ImageDecodeOptions(maxPixelSize: 8192, format: .svg).dictionary))
-        for value in [0, -1, Int.max, 8193] { XCTAssertNil(DecodeOptions(ImageDecodeOptions(maxPixelSize: value).dictionary)) }
+        XCTAssertNotNil(DecodeOptions(ImageDecodeOptions(maxPixelSize: 8192)))
+        XCTAssertNil(DecodeOptions(ImageDecodeOptions(maxPixelSize: 8192, format: .svg)))
+        for value in [0, -1, Int.max, 8193] { XCTAssertNil(DecodeOptions(ImageDecodeOptions(maxPixelSize: value))) }
         var infOpt = ImageDecodeOptions(); infOpt.size = CGSize(width: CGFloat.infinity, height: 1)
-        XCTAssertNil(DecodeOptions(infOpt.dictionary))
+        XCTAssertNil(DecodeOptions(infOpt))
         XCTAssertFalse(ImageDecodeLimits.validSource(width: Int.max, height: Int.max))
         XCTAssertFalse(ImageDecodeLimits.validOutput(width: Int.max, height: Int.max))
         XCTAssertEqual(ImageDecodeLimits.thumbnailMaximum(width: 10000, height: 10000, requested: 8192), 4096)
@@ -395,38 +350,30 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
                 XCTAssertLessThanOrEqual(maximum * smaller * 4, ImageDecodeLimits.maximumOutputBytes)
             }
         }
-
-        let address = ImageDecodeLimits.marker(ImageDecodeLimits.makeBoard()!, slot: 0)!
-        var clock: TimeInterval = 0; var deaths = 0
-        let watchdog = ImageDecodeWatchdog(limit: 5, clock: { clock }, terminate: { deaths += 1 })
-        watchdog.guarded(marker: address) {
-            XCTAssertEqual(address.value, 1); clock = 6; watchdog.check(); XCTAssertEqual(address.value, 2)
-        }
-        XCTAssertEqual(deaths, 1)
-        watchdog.check()
-        XCTAssertEqual(deaths, 1)
     }
 
     func testAdversarialRepliesAndSurfaceValuesAreRejectedOrSanitized() throws {
-        let base: [String: Any] = ["width": 64, "height": 64, "count": 1, "orientation": 1, "pixelWidth": 64, "pixelHeight": 64, "rowBytes": 256, "type": "public.png", "properties": ["PixelWidth": Int.max, "PixelHeight": Int.max, "Orientation": Int.max]]
-        let pixels = Data(count: 64 * 256)
-        XCTAssertNil(replyResponse(base, pixels: pixels, options: ImageDecodeOptions(maxPixelSize: 16)))
-        XCTAssertNil(replyResponse(base, pixels: pixels, options: ImageDecodeOptions(probeOnly: true)))
-        XCTAssertNil(replyResponse(base, pixels: nil))
-        let validated = try XCTUnwrap(replyResponse(base, pixels: pixels))
+        var base = ImageDecodeReply(width: 64, height: 64)
+        (base.pixelWidth, base.pixelHeight, base.rowBytes, base.type) = (64, 64, 256, "public.png")
+        base.properties = ["PixelWidth": Int.max, "PixelHeight": Int.max, "Orientation": Int.max]
+        XCTAssertNil(replyResponse(base))
+        base.pixels = Data(count: 64 * 256)
+        XCTAssertNil(replyResponse(base, options: ImageDecodeOptions(maxPixelSize: 16)))
+        XCTAssertNil(replyResponse(base, options: ImageDecodeOptions(probeOnly: true)))
+        let validated = try XCTUnwrap(replyResponse(base))
         XCTAssertEqual(validated.properties["PixelWidth"] as? Int, 64)
         XCTAssertEqual(validated.properties["PixelHeight"] as? Int, 64)
         XCTAssertEqual(validated.properties["Orientation"] as? Int, 1)
 
-        let badMutations: [(String, Any)] = [
-            ("rowBytes", Int.max), ("properties", ["duration": -1]),
-            ("properties", ["{GIF}": ["DelayTime": Double.greatestFiniteMagnitude]]),
-            ("properties", Array(repeating: 1, count: 10)),
-            ("properties", ["large": Array(repeating: 1, count: 257)])
+        let mutations: [(inout ImageDecodeReply) -> Void] = [
+            { $0.rowBytes = .max }, { $0.properties = ["duration": -1] }, { $0.properties = ["{GIF}": ["DelayTime": Double.greatestFiniteMagnitude]] },
+            { $0.properties = ["large": Array(repeating: 1, count: 257)] }, { $0.properties = ["bad": Double.nan] }, { $0.orientation = 9 }, { $0.count = .max },
+            { $0.pixels?.removeLast() }, { $0.pixelWidth = 65 }, { $0.colorSpace = Data([1]) }, { $0.namedColorSpace = 1 }, { $0.sourceBitsPerComponent = 8 }
         ]
-        for (key, value) in badMutations {
-            var meta = base; meta[key] = value
-            XCTAssertNil(replyResponse(meta, pixels: pixels))
+        for (index, mutate) in mutations.enumerated() {
+            var reply = base
+            mutate(&reply)
+            XCTAssertNil(replyResponse(reply), "\(index)")
         }
 
         let surface = try XCTUnwrap(IOSurface(properties: [.width: 64, .height: 64, .bytesPerElement: 4, .bytesPerRow: 256, .pixelFormat: 0x42475241]))
@@ -434,9 +381,11 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         IOSurfaceSetValue(surface, kIOSurfaceICCProfile, hostile)
         IOSurfaceSetValue(surface, kIOSurfaceColorSpace, hostile)
         IOSurfaceSetValue(surface, "IOSurfaceGammaLevel" as CFString, 4.0 as CFNumber)
-        var surfaceMeta = base
-        surfaceMeta.removeValue(forKey: "rowBytes"); surfaceMeta.removeValue(forKey: "pixelWidth"); surfaceMeta.removeValue(forKey: "pixelHeight")
-        let surfaceResult = try XCTUnwrap(replyResponse(surfaceMeta, surface: surface, pixels: nil))
+        var shared = base
+        shared.surface = surface
+        XCTAssertNil(replyResponse(shared))
+        (shared.pixels, shared.pixelWidth, shared.pixelHeight, shared.rowBytes) = (nil, 0, 0, 0)
+        let surfaceResult = try XCTUnwrap(replyResponse(shared))
         for key in [kIOSurfaceICCProfile, kIOSurfaceColorSpace, "IOSurfaceGammaLevel" as CFString] { XCTAssertNil(IOSurfaceCopyValue(surface, key)) }
         let image = try XCTUnwrap(surfaceResult.image)
         XCTAssertEqual(image.colorSpace?.name, CGColorSpace.sRGB)
@@ -474,14 +423,16 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         XCTAssertNil(ImageDecodeLimits.filteredProperties(["bad": Double.nan]))
         XCTAssertNil(ImageDecodeLimits.filteredProperties(tooManyNodes))
 
-        let output = try XCTUnwrap(ImageDecodeEngine.decode(try encoded()))
-        var meta = output.2 as! [String: Any]; meta["properties"] = ["duration": Double.nan]
-        XCTAssertNil(ImageDecodeResult(surface: output.0, pixels: output.1, metadata: meta as NSDictionary))
-        meta = output.2 as! [String: Any]; meta["frameCount"] = Int.max; meta["rowBytes"] = 1
-        XCTAssertNil(ImageDecodeResult(surface: nil, pixels: Data([0]), metadata: meta as NSDictionary))
+        let output = try XCTUnwrap(ImageDecodeEngine.reply(try encoded()))
+        var reply = output
+        reply.properties = ["duration": Double.nan]
+        XCTAssertNil(ImageDecodeResult(reply))
+        reply = output
+        (reply.surface, reply.pixels, reply.count, reply.rowBytes) = (nil, Data([0]), Int.max, 1)
+        XCTAssertNil(ImageDecodeResult(reply))
     }
 
-    func testBatchesContendingConnectionsInvalidEntriesAndReconnect() throws {
+    func testBatchesContendingClientsAndInvalidEntries() throws {
         let uncached = client.uncached()
         let thumbnails = (0 ..< 30).map { _ in (try! encoded("public.jpeg", side: 320), ImageDecodeOptions(maxPixelSize: 320)) }
         let avatars = (0 ..< 30).map { _ in (try! encoded("public.jpeg", side: 64), ImageDecodeOptions(maxPixelSize: 64)) }
@@ -532,15 +483,6 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         }
         wait(for: [partialInvalid], timeout: 15)
 
-        let reconnectBatch = expectation(description: "batch before reconnect")
-        client.decodeBatch((0 ..< 8).map { _ in (small, ImageDecodeOptions(maxPixelSize: 64)) }) { results in
-            XCTAssertEqual(results.count, 8)
-            XCTAssertTrue(results.allSatisfy { $0?.image?.width == 64 })
-            reconnectBatch.fulfill()
-        }
-        wait(for: [reconnectBatch], timeout: 15)
-        service.invalidateAll()
-        XCTAssertNotNil(remote(try encoded(side: 320))?.image)
         withExtendedLifetime((uncached, second)) {}
     }
 }

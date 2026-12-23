@@ -1,7 +1,6 @@
-import AppKit; import PlatformServices
-import LoomCore
+import class AppKit.NSEvent
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import struct RichTextEditorCore.Document
-import LoomUI
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -31,9 +30,7 @@ final class DocumentCanvasSession {
         get { view.frame }
         set { view.frame = newValue }
     }
-    var window: NSWindow? { view.window }
-    var effectiveAppearance: NSAppearance { view.effectiveAppearance }
-    var enclosingScrollView: NSScrollView? { view.enclosingScrollView }
+    var window: LoomHostWindow? { view.window }
     var needsLayout: Bool {
         get { view.needsLayout }
         set { view.needsLayout = newValue }
@@ -70,7 +67,6 @@ final class DocumentCanvasSession {
             }
             view.layer?.backgroundColor = .clear
             needsDisplay = true
-            refreshCaretPresentation()
         }
     }
 
@@ -87,8 +83,7 @@ final class DocumentCanvasSession {
         original: EditSnapshot
     )?
     var isUpdatingTextInput = false
-    private lazy var markedTextPresentation = DocumentMarkedTextPresentation()
-    lazy var listMarkerInk = DocumentListMarkerInk()
+    private let markedInk = DocumentInk<DocumentMarkedText>()
 
     var emojiLayers: [String: HostedEmojiLayer] = [:]
     var emojiLayerProvider: ((_ id: String, _ size: CGSize) -> EditorEmojiLayer?)? {
@@ -141,7 +136,7 @@ final class DocumentCanvasSession {
     var mediaGroupTileProvider: (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> HostedMediaBlock? = { _, _, _ in nil }
     var mediaGroupSliderUpdateProvider: ((_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ current: HostedMediaBlock?) -> HostedMediaBlock?)?
     var mediaControlsProvider: ((MediaControlsContext) -> HostedMediaControls?)? { didSet { needsLayout = true } }
-    var contextMenuRequested: ((_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: NSEvent) -> Bool)?
+    var contextMenuRequested: ((_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: PlatformInputEvent) -> Bool)?
     var menuPresenter: ((RichTextEditorMenuRequest) -> Void)?
     var selectionActions = EditorSelectionActions()
     var mediaGroupTileViews: [String: HostedMediaBlock] = [:]
@@ -199,10 +194,9 @@ final class DocumentCanvasSession {
     var selTo: Int { max(anchor, head) }
 
     var tableSelection: (table: BlockID, kind: TableStructuralSelection)? {
-        didSet { refreshTableSelectionInk() }
+        didSet { needsDisplay = true }
     }
-    var tableSelectionInk: DocumentTableSelectionInk?
-    let tableHandleInk = DocumentTableHandleInk()
+    let tableControls = DocumentInk<DocumentTableControls>()
     var isDraggingText = false
     var draggingTableKnob: TableRangeEnd?
     var textDragOrigin: CGPoint?
@@ -238,7 +232,7 @@ final class DocumentCanvasSession {
         return true
     }
 
-    func handleScroll(_ event: NSEvent) -> Bool {
+    func handleScroll(_ event: PlatformInputEvent) -> Bool {
         if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
             let point = canvasPoint(fromWindow: event.locationInWindow)
             if let table = horizontallyScrollableTable(at: point) {
@@ -270,9 +264,15 @@ final class DocumentCanvasSession {
     }
 
     private var caretTimer: Timer?
-    private var caretPresentation: DocumentCaretPresentation?
-    var contextualBackgrounds: DocumentBlockBackgroundInk?
-    let pullQuoteInk = DocumentPullQuoteInk()
+    private var caretBeat = -1
+    private var caretFrame = CGRect.null
+    private let caretInk = DocumentInk<DocumentCaret>()
+    private var canvasPaint: LoomContextPaint = .group([])
+    var documentTheme = LoomTheme.light
+    var documentThemeSource: (editor: EditorAppearance, host: AnyObject)?
+    let decorations = (quotes: DocumentInk<DocumentDecorations>(), code: DocumentInk<DocumentDecorations>(),
+                       marks: DocumentInk<DocumentDecorations>(), hints: DocumentInk<DocumentDecorations>())
+    var decoratedBoxes: [CanvasBlock] = []
 
     var pendingFormatToggles: Set<PendingFormatToggle> = []
     var isCollapsedTextCaret: Bool { tableSelection == nil && selFrom == selTo }
@@ -295,7 +295,7 @@ final class DocumentCanvasSession {
     func currentCaretRect() -> CGRect { caretRect(forGlobal: head) }
 
     private var clipViewBoundsObserver: NSObjectProtocol?
-    private weak var observedClipView: NSClipView?
+    private weak var observedClipView: AnyObject?
 
     init(mapper: AttributedStringMapper = AttributedStringMapper()) {
         self.mapper = mapper
@@ -307,13 +307,12 @@ final class DocumentCanvasSession {
         view.documentTextInput = self
         view.onKeyboardFocus = { [weak self] focused in self?.focusChanged(focused) }
         view.onHostLayout = { [weak self] in self?.layout() }
-        view.onHostPrimaryPointer = { [weak self] event, _ in self?.handlePointer(event) == true }
-        view.onHostScrollWheel = { [weak self] event in self?.handleScroll(event) == true }
+        view.onHostPrimaryPointer = { [weak self] event, _ in (event as? PlatformInputEvent).map { self?.handlePointer($0) == true } ?? false }
+        view.onHostScrollWheel = { [weak self] event in (event as? PlatformInputEvent).map { self?.handleScroll($0) == true } ?? false }
         view.onWindowChange = { [weak self] change in
             guard case .attachment = change else { return }
             self?.updateScrollBoundsObserver()
             self?.updateEmojiWindowObservers()
-            self?.refreshCaretPresentation()
             self?.refreshContextualPaint()
         }
         view.onHostHide = { [weak self] in self?.cullEmojiLayers() }
@@ -321,13 +320,7 @@ final class DocumentCanvasSession {
             self?.cullEmojiLayers()
             self?.refreshContextualPaint()
         }
-        view.onHostAppearanceChange = { [weak self] in
-            guard let self else { return }
-            prepareContextualBlockBackgrounds()
-            refreshTableSelectionInk()
-            refreshCaretPresentation()
-            refreshContextualPaint()
-        }
+        view.onHostAppearanceChange = { [weak self] in self?.refreshContextualPaint() }
     }
 
     private func updateScrollBoundsObserver() {
@@ -343,7 +336,7 @@ final class DocumentCanvasSession {
         guard let clipView else { return }
         clipView.postsBoundsChangedNotifications = true
         clipViewBoundsObserver = NotificationCenter.default.addObserver(
-            forName: NSClipView.boundsDidChangeNotification,
+            forName: Notification.Name("NSViewBoundsDidChangeNotification"),
             object: clipView,
             queue: nil
         ) { [weak self] _ in
@@ -355,7 +348,7 @@ final class DocumentCanvasSession {
     }
 
     private var emojiWindowObservers: [NSObjectProtocol] = []
-    private weak var observedEmojiWindow: NSWindow?
+    private weak var observedEmojiWindow: LoomHostWindow?
 
     private func updateEmojiWindowObservers() {
         let target = emojiLayerProvider == nil ? nil : window
@@ -533,7 +526,6 @@ final class DocumentCanvasSession {
                                         width: max(bounds.width - contentMargin * 2, 1))
         for case let t as TableBlockBox in boxes { t.recompute() }
         for case let bq as BlockQuoteBox in boxes { bq.recompute() }
-        refreshTableSelectionInk()
         if let overlay = _emojiOverlay, overlay.frame != bounds { overlay.frame = bounds }
         syncEmojiViews()
         if let overlay = _spoilerOverlay, overlay.frame != bounds { overlay.frame = bounds }
@@ -541,12 +533,10 @@ final class DocumentCanvasSession {
         if let host = _mediaBlockHost, host.frame != bounds { host.frame = bounds }
         syncMediaBlockViews()
         syncMediaGroupViews()
-        prepareContextualBlockBackgrounds()
         if abs(contentHeight - lastReportedContentHeight) > 0.5 {
             lastReportedContentHeight = contentHeight
             onContentSizeChange?()
         }
-        refreshCaretPresentation()
         refreshContextualPaint()
     }
 
@@ -561,29 +551,27 @@ final class DocumentCanvasSession {
         let visible = view.visibleRect.isEmpty ? bounds : view.visibleRect
         let viewport = CGRect(x: bounds.minX, y: visible.minY - 80, width: bounds.width, height: visible.height + 160)
         projectedViewport = viewport
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            var paint = blockquotePaint(in: viewport)
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            refreshDocumentTheme()
+            prepareDecorations(in: viewport)
+            var paint = [decorations.quotes.paint, decorations.code.paint]
             if selFrom != selTo {
-                let focused = window?.firstResponder === view
+                let focused = window?.focusTarget === view
                 let color = focused ? editorAppearance.selectionFocused : editorAppearance.selectionUnfocused
                 let rectangles = selectionRects(globalFrom: selFrom, globalTo: selTo).filter { $0.intersects(viewport) }
-                paint.append(contentsOf: rectangles.map { .fill(.rect($0), .appKit(color)) })
+                paint.append(contentsOf: rectangles.map { .fill(.rect($0), .coreGraphics(color.cgColor)) })
             }
             paint.append(contentsOf: root.contextualPaint(in: viewport))
+            paint += [decorations.marks.paint, decorations.hints.paint]
             if let range = markedTextState?.range {
                 let segments = selectionRects(globalFrom: range.location, globalTo: NSMaxRange(range))
-                if let mark = markedTextPresentation.paint(size: bounds.size, segments: segments, viewport: viewport,
-                                                            color: editorAppearance.defaultForeground.cgColor) {
-                    paint.append(mark)
-                }
+                paint.append(markedInk.prepare(.init(segments: segments.map(DocumentFrame.init), viewport: DocumentFrame(viewport)),
+                                               size: bounds.size, theme: documentTheme))
             }
-            paint.append(contentsOf: listMarkerPaint(in: viewport))
-            if let outline = tableSelectionOutlinePaint { paint.append(outline) }
-            if let handles = tableHandlePaint() { paint.append(handles) }
-            if let knobs = tableResizeKnobPaint { paint.append(knobs) }
-            paint.append(contentsOf: placeholderPaint(in: viewport))
-            view.setContextualPaint(.group(paint))
+            if let controls = tableControlsPaint() { paint.append(controls) }
+            canvasPaint = .group(paint)
         }
+        refreshCaret(invalidating: bounds)
     }
 
     func selectionRects(globalFrom: Int, globalTo: Int) -> [CGRect] {
@@ -631,7 +619,6 @@ final class DocumentCanvasSession {
         restartCaretBlink()
         syncSpoilerSelection()
         updateMediaSelectionHighlight()
-        if tableSelection != nil { refreshTableSelectionInk() }
         onSelectionOrFormatChange?()
         postAccessibilitySelectionChanged()
         if caretMoved {
@@ -640,31 +627,33 @@ final class DocumentCanvasSession {
         }
     }
 
-    private func refreshCaretPresentation(blink: String? = nil) {
-        guard let caretPresentation, let layer = view.layer else { return }
-        let focused = window?.firstResponder === view
-        var color = NSColor.clear.cgColor
-        view.effectiveAppearance.performAsCurrentDrawingAppearance { color = editorAppearance.caretColor.cgColor }
-        caretPresentation.update(in: layer, bounds: bounds, rect: caretRect(forGlobal: head), color: color,
-                                 focused: focused, collapsed: selFrom == selTo, tableSelected: tableSelection != nil, blink: blink)
+    private func refreshCaret(invalidating dirty: CGRect? = nil) {
+        guard !bounds.isEmpty else { return }
+        let frame = caretRect(forGlobal: head)
+        let caret = caretInk.prepare(.init(frame: DocumentFrame(frame), anchor: anchor, head: head, focused: window?.focusTarget === view,
+                                           tableSelected: tableSelection != nil, beat: caretBeat), size: bounds.size, theme: documentTheme)
+        view.setContextualPaint(.group([canvasPaint, caret]), invalidating: dirty ?? caretFrame.union(frame).insetBy(dx: -1, dy: -1))
+        caretFrame = frame
     }
 
     func startCaretBlink() {
-        if caretPresentation == nil { caretPresentation = DocumentCaretPresentation(window: window) }
         caretTimer?.invalidate()
         caretTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            self?.refreshCaretPresentation(blink: "tick")
+            self?.caretBeat += 1
+            self?.refreshCaret()
         }
-        refreshCaretPresentation(blink: "start")
+        caretBeat = 0
+        refreshCaret()
     }
 
     func stopCaretBlink() {
         caretTimer?.invalidate()
         caretTimer = nil
-        refreshCaretPresentation(blink: "stop")
+        caretBeat = -1
+        refreshCaret()
     }
 
-    func restartCaretBlink() { if window?.firstResponder === view { startCaretBlink() } }
+    func restartCaretBlink() { if window?.focusTarget === view { startCaretBlink() } }
 
     private func focusChanged(_ focused: Bool) {
         if focused {
@@ -677,6 +666,6 @@ final class DocumentCanvasSession {
             breakUndoCoalescing()
         }
         needsDisplay = true
-        DispatchQueue.main.async { [weak self] in self?.refreshCaretPresentation() }
+        DispatchQueue.main.async { [weak self] in self?.refreshCaret() }
     }
 }

@@ -86,7 +86,7 @@ private final class ChatLoomDrawnActivitySpinner: LoomHostedArtwork {
     private func finish(_ surface: ChatNeuralActivitySurface, item: ChatCompactActivityItem, id: MessageId) {
         let symbol = ChatLoomDrawnCard.activityBadgeSymbol(item.activity.state)
         guard host?.window != nil, !ChatCompactActivityItem.reducesMotion,
-              let mark = ChatCompactRowsHooks.shared.symbolImage(symbol, item.presentation.colors.background, 9, .bold) else {
+              let mark = symbolImage(symbol, color: item.presentation.colors.background, size: 9, weight: .bold) else {
             surface.layer.removeFromSuperlayer()
             if morphing == nil { ChatLoomDrawnActivityMotion.remove(.spinner, id) }
             return
@@ -116,6 +116,7 @@ private final class ChatLoomDrawnActivityBlackHole: LoomHostedControl {
 
     init?(item: @escaping () -> HostedRowItem?, size: CGSize) {
         guard let document = Self.document else { return nil }
+        LoomShaders.register(bundle: .module)
         currentItem = item
         hole = LoomView(document: document, frame: CGRect(origin: .zero, size: size), trust: .app, rendersInitially: false)
         super.init(hole)
@@ -135,8 +136,7 @@ private final class ChatLoomDrawnActivityBlackHole: LoomHostedControl {
         guard let item = currentItem() as? ChatCompactActivityItem else { return }
         let size = element.frame.size
         guard shown != ObjectIdentifier(item) || shownSize != size else { return }
-        shown = ObjectIdentifier(item)
-        shownSize = size
+        (shown, shownSize) = (ObjectIdentifier(item), size)
         if id != item.message.id { hole.handle("remove") }
         self.item = item
         id = item.message.id

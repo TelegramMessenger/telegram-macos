@@ -7,22 +7,32 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "PlatformMac", targets: ["PlatformMac", "PlatformLoom"]),
+        .library(name: "IsolatedBulk", targets: ["IsolatedBulk"]),
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
+        .library(name: "PlatformGiftMac", targets: ["PlatformGiftMac"]),
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
     ],
     targets: [
         .target(name: "MacKeyboardLayout"),
         .target(name: "PlatformMacSystem"),
         .target(
+            name: "IsolatedBulk",
+            dependencies: [
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .target(
             name: "IsolatedXPC",
             dependencies: [
+                "IsolatedBulk",
                 "ServiceSandbox",
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
@@ -37,6 +47,17 @@ let package = Package(
             dependencies: [
                 "PlatformFormulaMac",
                 .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .target(
+            name: "PlatformGiftMac",
+            dependencies: [
+                .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
+            ]),
+        .testTarget(
+            name: "PlatformGiftMacTests",
+            dependencies: [
+                "PlatformGiftMac",
+                .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
             ]),
         .target(
             name: "PlatformMac",

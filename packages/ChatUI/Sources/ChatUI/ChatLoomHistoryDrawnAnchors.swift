@@ -1,4 +1,3 @@
-import LoomAppKit
 import PlatformServices
 import HostedRows
 import Foundation; import LoomCore; import FoundationUtils
@@ -13,19 +12,11 @@ import TelegramUtils
 struct ChatLoomDrawnDustSnapshot {
     let windowFrame: CGRect
     let image: CGImage
-    private let layers: [CALayer]
+    private let layers: [LoomHostLayer]
 
-    init?(frame: CGRect, in root: LoomView, layers: [CALayer]) {
-        guard let window = root.window, let rootLayer = root.layer,
-              let reference = layers.first(where: { LoomLayerSnapshot.opacity(of: $0, relativeTo: rootLayer) > 0 }) else { return nil }
-        let model = reference.convert(reference.bounds, to: rootLayer)
-        let displayed = LoomLayerSnapshot.frame(of: reference, relativeTo: rootLayer)
-        let visible = root.bounds.intersection(root.visibleRect)
-        let rect = frame.offsetBy(dx: displayed.minX - model.minX, dy: displayed.minY - model.minY).intersection(visible)
-        guard let image = LoomLayerSnapshot.image(of: layers, in: rect, relativeTo: rootLayer, scale: window.backingScaleFactor) else { return nil }
-        self.windowFrame = root.convert(rect, to: nil)
-        self.image = image
-        self.layers = layers
+    init?(frame: CGRect, in root: LoomView, layers: [LoomHostLayer]) {
+        guard let shown = layers.displayed(frame, in: root) else { return nil }
+        (windowFrame, image, self.layers) = (shown.windowFrame, shown.image, layers)
     }
 
     @discardableResult
@@ -124,7 +115,7 @@ extension ChatLoomHistoryList {
     }
 
     func previewDrawnMedia(_ preview: ChatLoomDrawnPreview, target: ChatLoomDrawnRowTarget) -> Bool {
-        guard let root = loomView, let window = root.window as? Window, window.isKeyWindow,
+        guard let root = loomView, let window = root.handlerWindow, window.isKeyWindow,
               let model = root.enclosingChatHistoryModel else { return false }
         return startModalPreviewHandle(model, window: window, context: target.item.context,
                                        initial: preview.media, anchor: QuickPreviewAnchor(view: root, rect: preview.frame))

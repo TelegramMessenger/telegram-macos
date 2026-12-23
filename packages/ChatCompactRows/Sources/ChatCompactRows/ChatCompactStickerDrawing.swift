@@ -1,3 +1,4 @@
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import InputTextView

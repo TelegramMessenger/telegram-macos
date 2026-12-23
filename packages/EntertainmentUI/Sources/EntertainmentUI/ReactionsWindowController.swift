@@ -15,7 +15,7 @@ import LoomCore
 
 private var reactions: ReactionsWindowController?
 
-public final class ReactionsWindowController : NSObject {
+public final class ReactionsWindowController {
     
     
     private let emojies: LoomScreenController?
@@ -31,13 +31,7 @@ public final class ReactionsWindowController : NSObject {
 
     private func makeView(_ controller: LoomScreenController, frame: CGRect, inset: CGFloat, material: String) -> (Window, ReactionsPopup) {
         let popup = ReactionsPopup(controller, theme: self.presentation, material: material)
-        let panel = MenuPanelWindow(contentRect: frame, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-        panel._canBecomeMain = false
-        panel._canBecomeKey = false
-        panel.level = .popUpMenu
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
+        let panel = MenuPanelWindow(popup: frame)
         panel.name = self.name
         
         popup.panel.bodyRect = popup.panel.bounds.offsetBy(dx: inset, dy: inset)
@@ -83,7 +77,6 @@ public final class ReactionsWindowController : NSObject {
         }
         self.analyticsScreen = configuration["analytics"]?.asString.flatMap(AnalyticsScreen.init(rawValue:))
         self.emojies?.loadViewIfNeeded()
-        super.init()
         
         let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
         
@@ -209,7 +202,7 @@ public final class ReactionsWindowController : NSObject {
             LoomMenuPresenter.closeAll()
             withoutLayerActions {
                 let sources = collect().compactMap { source in
-                    source.layer.frameOnScreen(in: initialView).map { (source, $0) }
+                    source.layer.frameOnScreen(in: initialView, root: initialView.layer).map { (source, $0) }
                 }
                 reveal()
                 if raiseBy != 0 {

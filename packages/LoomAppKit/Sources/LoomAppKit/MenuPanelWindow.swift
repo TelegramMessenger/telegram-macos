@@ -3,6 +3,31 @@ import AppKit
 import LoomUI
 
 public final class MenuPanelWindow: Window {
+    private let owner: AnyObject?
+
+    public init(popup rect: CGRect, holding owner: AnyObject? = nil) {
+        self.owner = owner
+        super.init(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
+        (_canBecomeMain, _canBecomeKey, level, backgroundColor) = (false, false, .popUpMenu, .clear)
+        (isOpaque, hasShadow) = (false, false)
+        contentView?.wantsLayer = true
+    }
+}
+
+public final class FocusAnchor: NSResponder {
+    private let copied: () -> Void, resigned: () -> Void
+
+    public init(copied: @escaping () -> Void, resigned: @escaping () -> Void) {
+        (self.copied, self.resigned) = (copied, resigned)
+        super.init()
+    }
+
+    required init?(coder: NSCoder) { nil }
+    @objc public func copy(_: Any?) { copied() }
+    public override func resignFirstResponder() -> Bool {
+        resigned()
+        return true
+    }
 }
 
 public final class FloatingMediaPanel: NSPanel {

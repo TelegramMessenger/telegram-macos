@@ -1,5 +1,5 @@
 import Foundation
-import InstantPageRendering; import LoomAppKit
+import InputDataUI; import InstantPageRendering
 import ImageDecodeXPC
 import DocumentXPC
 import LoomCore
@@ -15,7 +15,7 @@ enum ChatInputStagedFilesView {
     static func thumbnail(_ file: ChatCustomStagedFile, size: CGFloat, scale: CGFloat, completion: @escaping (LoomPixelImage?) -> Void) -> DocumentCancellation? {
         let pixels = size * scale
         if let format = DocumentFilePreview.format(extension: file.url.pathExtension, mimeType: (file.media as? TelegramMediaFile)?.mimeType)
-            ?? DocumentFilePreview.format(extension: file.name.portablePathExtension) {
+            ?? DocumentFilePreview.format(extension: file.name.pathWithSingleSlashes.pathExtension) {
             return DocumentFilePreview.prepare(at: file.url, formatHint: format, size: CGSize(width: pixels, height: pixels), raster: DocumentPreviewRenderer.raster) { image in
                 DispatchQueue.main.async { completion(image) }
             }
@@ -37,7 +37,7 @@ enum ChatInputStagedFilesView {
             if file.isLocal {
                 completion(workspace.iconImage(forFile: file.url.path, pixelSize: iconSize)?.cgImage)
             } else if #available(macOS 11.0, *) {
-                completion(workspace.iconImage(forFileExtension: file.name.portablePathExtension, pixelSize: iconSize)?.cgImage)
+                completion(workspace.iconImage(forFileExtension: file.name.pathWithSingleSlashes.pathExtension, pixelSize: iconSize)?.cgImage)
             } else {
                 completion(workspace.iconImage(forFile: "", pixelSize: iconSize)?.cgImage)
             }

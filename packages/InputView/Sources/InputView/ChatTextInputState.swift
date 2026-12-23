@@ -1,6 +1,6 @@
 import Foundation
-import Strings
-import LoomAppKit; import FoundationUtils
+import LoomCore; import Strings
+import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit

@@ -29,14 +29,8 @@ let package = Package(
         .target(name: "RichTextPasteCore"),
         .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
         .target(
-            name: "TGModernGrowingTextView",
-            dependencies: [],
-            path: "Sources/TGModernGrowingTextView",
-            publicHeadersPath: "."),
-        .target(
             name: "InputTextView",
             dependencies: [
-                "TGModernGrowingTextView",
                 "RichTextPasteCore",
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
@@ -50,7 +44,7 @@ let package = Package(
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
             ],
             path: "Sources/InputTextView",
             exclude: ["Loom"],
@@ -60,7 +54,6 @@ let package = Package(
             dependencies: [
                 "InputTextView",
                 "RichTextPasteCore",
-                "TGModernGrowingTextView",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "TelegramContext", package: "TelegramContext"),

@@ -3,7 +3,7 @@ import text
 meta sensitive = true
 state plan = nil
 
-func infoFlag(code) = code == "FT" ? "💎" : code == "TG" || code == "XG" ? "🛰️" : code == "XV" || code == "YL" ? "🌍"
+func infoFlag(code) = code == "FT" ? "💎" : code == "XG" ? "🛰️" : code == "XV" || code == "YL" ? "🌍"
     : count(codepoints(code)) == 2 ? fromCodepoints(map(codepoints(code), scalar => scalar + 127397)) ?? "" : ""
 
 func infoLeap(year) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)

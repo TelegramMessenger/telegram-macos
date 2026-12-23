@@ -5,43 +5,6 @@ import SQLite3
 @testable import DocumentXPC
 @testable import DocumentServer
 
-open class FakeDocumentService: NSObject, DocumentServiceXPC {
-    public weak var connection: NSXPCConnection?
-    public var board: IOSurface?
-    public var culprit = false
-    public var sandboxed = true
-
-    public func markCulpritAndInvalidate(mark: UInt32 = DocumentLimits.boardSlotCulprit) {
-        culprit = true
-        if let board { DocumentLimits.boardWord(board)?.value = mark }
-        connection?.invalidate()
-    }
-
-    open func ping(reply: @escaping (Bool) -> Void) { reply(sandboxed) }
-    open func attachBoard(_ board: IOSurface) { self.board = board }
-    open func cancel(_ request: Int64) {}
-    open func renderPDF(_ data: Data, request: Int64, page: Int32, width: Int32, height: Int32, surface: IOSurface, includeText: Bool, reply: @escaping (Data?) -> Void) { reply(nil) }
-    open func renderPDFNatural(_ data: Data, request: Int64, page: Int32, includeText: Bool, reply: @escaping (Data?, IOSurface?) -> Void) { reply(nil, nil) }
-    open func importText(_ data: Data, request: Int64, format: Int32, reply: @escaping (Data?) -> Void) { reply(nil) }
-    open func recognize(_ surface: IOSurface, request: Int64, mode: Int32, reportProgress: Bool, reply: @escaping (Data?) -> Void) { reply(nil) }
-    open func parseNative(_ data: Data, request: Int64, kind: Int32, surface: IOSurface?, reply: @escaping (Data?) -> Void) { reply(nil) }
-}
-
-final class FakeXPCConnection: NSXPCConnection {
-    let target: AnyObject
-    private let onResume: (() -> Void)?, onInvalidate: (() -> Void)?, onProxy: (() -> Void)?
-
-    init(_ target: AnyObject, onResume: (() -> Void)? = nil, onInvalidate: (() -> Void)? = nil, onProxy: (() -> Void)? = nil) {
-        self.target = target; self.onResume = onResume; self.onInvalidate = onInvalidate; self.onProxy = onProxy
-        super.init()
-        if let service = target as? FakeDocumentService { service.connection = self; service.culprit = false }
-    }
-
-    override func resume() { onResume?() }
-    override func invalidate() { onInvalidate?(); invalidationHandler?() }
-    override func remoteObjectProxyWithErrorHandler(_ handler: @escaping (Error) -> Void) -> Any { onProxy?(); return target }
-}
-
 final class DocumentOpaqueAttachment: NSTextAttachment {
     private var wrapper: FileWrapper?
     let preview: DocumentImagePreview?
@@ -130,31 +93,6 @@ extension XCTestCase {
     var repoRoot: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
-
-    func makeTestClient(service: FakeDocumentService, poisonFile: URL? = nil, lossBudget: DocumentLossBudget? = nil, trace: ((DocumentClient.Stage, Int64?) -> Void)? = nil, recognition: FakeDocumentService? = nil, requiresBoard: Bool = false, onLaunch: (() -> Void)? = nil, onRecognitionLaunch: (() -> Void)? = nil, onResume: (() -> Void)? = nil, onInvalidate: (() -> Void)? = nil, onProxy: (() -> Void)? = nil) throws -> DocumentClient {
-        #if DEBUG
-        if requiresBoard { try XCTSkipIf(DocumentLimits.makeBoard() == nil, "IOSurface allocation unavailable") }
-        #else
-        try XCTSkipIf(DocumentLimits.makeBoard() == nil, "IOSurface allocation unavailable")
-        #endif
-        let recognitionFactory: (() -> NSXPCConnection)? = recognition.map { target in { onRecognitionLaunch?(); return FakeXPCConnection(target) } }
-        let mainFactory: () -> NSXPCConnection = { onLaunch?(); return FakeXPCConnection(service, onResume: onResume, onInvalidate: onInvalidate, onProxy: onProxy) }
-        let client = lossBudget.map { DocumentClient(poisonFile: poisonFile, lossBudget: $0, recognitionConnection: recognitionFactory, makeConnection: mainFactory) }
-            ?? DocumentClient(poisonFile: poisonFile, trace: trace, recognitionConnection: recognitionFactory, makeConnection: mainFactory)
-        #if DEBUG
-        if !requiresBoard { client.requiresBoard = false; client.testCulpritMarker = { service.culprit } }
-        #endif
-        return client
-    }
-
-    #if DEBUG
-    func makeDebugSession() throws -> DocumentSession {
-        let session = DocumentSession(sandboxed: true)
-        let marker = try XCTUnwrap(DocumentMarker(try XCTUnwrap(DocumentLimits.makeBoard())))
-        marker.value = 0; session.testMarker = marker
-        return session
-    }
-    #endif
 
     func makeTempPoisonFile(prefix: String = "document-test") throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("\(prefix)-\(UUID().uuidString)")

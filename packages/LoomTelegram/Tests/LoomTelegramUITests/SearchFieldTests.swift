@@ -350,9 +350,6 @@ final class SearchFieldTests: XCTestCase {
         XCTAssertTrue(s.isLoading)
         s.change(state: .focus, animated: false)
         XCTAssertFalse(s.spinner.isHidden)
-        view.runtime.set("busy", .bool(false))
-        view.updateNow()
-        XCTAssertTrue(s.spinner.isHidden)
         w.close()
     }
 

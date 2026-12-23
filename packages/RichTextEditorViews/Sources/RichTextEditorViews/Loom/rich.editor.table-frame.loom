@@ -3,10 +3,22 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 meta pixelSnap = false
 
-state over = false
-state table = ["width": 0, "height": 0, "border": 0, "headerHeight": 0, "cells": [], "verticals": [], "horizontals": []]
+state facts = ["over": false, "border": 0, "columns": [], "rows": [], "cells": []]
+
+func bandStart(sizes, index, border) = reduce(slice(sizes, 0, index), border, (edge, size) => edge + size + border)
+func extent(sizes, border) = bandStart(sizes, count(sizes), border)
 
 ZStack(alignment: .topLeading) {
-    RichEditorTableFrame(over: over, width: table.width, height: table.height, border: table.border, headerHeight: table.headerHeight,
-                         cells: table.cells, verticals: table.verticals, horizontals: table.horizontals)
+    let border = facts.border
+    let cells = map(facts.cells, (cell, index) => [
+        "id": index, "color": cell.color,
+        "x": bandStart(facts.columns, cell.column, border), "y": bandStart(facts.rows, cell.row, border),
+        "w": facts.columns[cell.column], "h": facts.rows[cell.row]
+    ])
+    let verticals = border > 0 ? map(slice(facts.columns, 1, count(facts.columns)), (_, index) =>
+        ["id": index, "x": bandStart(facts.columns, index + 1, border) - border]) : []
+    let horizontals = border > 0 ? map(slice(facts.rows, 1, count(facts.rows)), (_, index) =>
+        ["id": index, "y": bandStart(facts.rows, index + 1, border) - border]) : []
+    RichEditorTableFrame(over: facts.over, width: extent(facts.columns, border), height: extent(facts.rows, border), border: border,
+                         headerHeight: extent(slice(facts.rows, 0, 1), border), cells: cells, verticals: verticals, horizontals: horizontals)
 }.fillWidth().fillHeight().layoutDirection(.leftToRight)

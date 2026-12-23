@@ -35,7 +35,7 @@ class MGalleryExternalVideoItem: MGalleryItem {
             self.buffering.set(value.get())
             player.load(url: URL(string: path) ?? URL(fileURLWithPath: path)) { value.set($0) }
         }
-        disposable.set(combineLatest(loaded, view.get() |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] _, _ in
+        disposable.set(combineLatest(loaded, view.get() |> distinctUntilChanged(isEqual: { $0 === $1 }) |> deliverOnMainQueue).start(next: { [weak self] _, _ in
             guard let self, self.playAfter, let player = self.player else { return }
             self.playAfter = false
             player.play()

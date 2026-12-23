@@ -22,7 +22,8 @@ final class WindowsDisplayLayoutTests: XCTestCase {
         let (main, left, right) = (layout.screens[0].frame, layout.screens[1].frame, layout.screens[2].frame)
         XCTAssertEqual(main, CGRect(x: 0, y: 0, width: 1920, height: 1080))
         XCTAssertEqual(right, CGRect(x: 1920, y: 0, width: 1920, height: 1080))
-        assertEqual(left, CGRect(x: -2560 / 1.5, y: 1080 - 960, width: 2560 / 1.5, height: 960))
+        XCTAssertEqual(left, CGRect(x: -2560 / 1.5, y: 1080 - 960, width: 2560 / 1.5, height: 960))
+        XCTAssertEqual(PlatformScreen.logicalFrame(left: -2560 / 1.5, bottom: 960, width: 2560 / 1.5, height: 960, topY: 1080), left)
     }
 
     func testNegativeOriginsAboveAndToTheLeft() {
@@ -123,9 +124,5 @@ final class WindowsDisplayLayoutTests: XCTestCase {
     private func monitor(_ path: String, _ x: Int, _ y: Int, _ width: Int, _ height: Int, dpi: Int = 96, taskbar: Int = 0, primary: Bool = false) -> WindowsMonitor {
         WindowsMonitor(devicePath: path, bounds: WindowsRect(left: x, top: y, right: x + width, bottom: y + height),
                        workArea: WindowsRect(left: x, top: y, right: x + width, bottom: y + height - taskbar), dpi: dpi, refreshRate: 60, isPrimary: primary)
-    }
-
-    private func assertEqual(_ a: CGRect, _ b: CGRect, line: UInt = #line) {
-        for (x, y) in [(a.minX, b.minX), (a.minY, b.minY), (a.width, b.width), (a.height, b.height)] { XCTAssertEqual(x, y, accuracy: 0.001, line: line) }
     }
 }

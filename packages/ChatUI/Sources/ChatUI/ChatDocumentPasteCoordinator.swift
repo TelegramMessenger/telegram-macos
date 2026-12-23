@@ -1,6 +1,6 @@
 import SwiftSignalKit
 import InputView
-import InputTextView
+import Foundation; import InputTextView
 
 public final class ChatDocumentPasteCoordinator {
     private final class Entry {

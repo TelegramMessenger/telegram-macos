@@ -43,7 +43,6 @@ final class ChatScreenChromeHost {
             return native.convert(NSPoint(x: frame.midX, y: frame.midY), from: view)
         }
         view.passesThroughNonInteractive = true
-        view.bypassesLoomParentResponder = true
         view.pointerTrackingRects = []
         screen.onEvent = { [weak self] name, args in
             guard let self else { return }

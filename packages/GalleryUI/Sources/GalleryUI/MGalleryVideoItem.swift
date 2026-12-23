@@ -128,7 +128,7 @@ class MGalleryVideoItem: MGalleryItem {
                 guard let self, self.hasRequested, let image, let sourceSize else { return }
                 self.examinatedSize = sourceSize
                 self.size.set(.single(self.sizeValue))
-                self.image.set(.single(self.orientedPreview(image, orientation: nil, size: self.sizeValue, preserveNilOrientation: false)))
+                self.image.set(.single(.image(LoomImage(image, size: self.sizeValue), nil)))
             }))
     }
 

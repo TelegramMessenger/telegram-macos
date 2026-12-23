@@ -230,9 +230,9 @@ test "pasted items sit on the photo with eight handles around the selected one" 
 test "pasted items move and resize from where the press started" {
     set(w: 300, h: 200, cw: 340, ch: 240, items: [["id": "2", "image": "", "x": 100, "y": 50, "w": 80, "h": 50]], selectedItem: "2")
     handle("itemMovePress", args: ["2", true])
-    expect(count(undoStack) == 1 && itemDrag.id == "2")
+    expect(count(undoStack) == 0 && itemDrag.id == "2")
     handle("itemMoveDrag", args: ["2", 15, -5])
-    expect(items[0].x == 115 && items[0].y == 45)
+    expect(items[0].x == 115 && items[0].y == 45 && count(undoStack) == 1)
     handle("itemMovePress", args: ["2", false])
     expect(items[0].x == 115 && itemDrag == nil)
     handle("itemMoveDrag", args: ["2", 30, 30])
@@ -261,6 +261,26 @@ test "pasted item resize keeps the legacy anchors" {
     expect(resizedItem(["x": 17.0, "y": 23.0, "w": 60.0, "h": 40.0], "ml", -12.0, 9.0, true) == ["x": 5.0, "y": 19.0, "w": 72.0, "h": 48.0])
     expect(resizedItem(["x": 17.0, "y": 23.0, "w": 60.0, "h": 40.0], "mr", -12.0, 9.0, false) == ["x": 17.0, "y": 14.0, "w": 48.0, "h": 58.0])
     expect(resizedItem(["x": 17.0, "y": 23.0, "w": 60.0, "h": 40.0], "mr", -12.0, 9.0, true) == ["x": 17.0, "y": 27.0, "w": 48.0, "h": 32.0])
+}
+
+test "a pasted image dragged past its other side stays visible and can grow back" {
+    set(w: 300, h: 200, cw: 340, ch: 240, items: [["id": "2", "image": "", "x": 100, "y": 50, "w": 80, "h": 40]], selectedItem: "2")
+    handle("itemResizePress", args: ["2", "br"])
+    handle("itemResizeDrag", args: ["2", "br", -200, -200, true, false])
+    expect(items[0].x == 100 && items[0].y == 50 && items[0].w == 40 && items[0].h == 20)
+    handle("itemResizeDrag", args: ["2", "br", -200, -200, true, true])
+    expect(element("item-2").visible)
+    handle("itemResizePress", args: ["2", "br"])
+    handle("itemResizeDrag", args: ["2", "br", 40, 40, true, true])
+    expect(items[0].x == 100 && items[0].y == 50 && items[0].w == 80 && items[0].h == 40)
+    handle("itemResizePress", args: ["2", "tl"])
+    handle("itemResizeDrag", args: ["2", "tl", 200, 200, false, true])
+    expect(items[0].x == 160 && items[0].y == 70 && items[0].w == 20 && items[0].h == 20)
+}
+
+test "a pasted image smaller than the limit keeps its size when dragged inwards" {
+    expect(resizedItem(["x": 10.0, "y": 10.0, "w": 60.0, "h": 6.0], "br", -90.0, -90.0, true) == ["x": 10.0, "y": 10.0, "w": 60.0, "h": 6.0])
+    expect(resizedItem(["x": 10.0, "y": 10.0, "w": 60.0, "h": 6.0], "br", -90.0, -90.0, false) == ["x": 10.0, "y": 10.0, "w": 20, "h": 6.0])
 }
 
 test "pasted images land centred at half the photo with a tenth of jitter" {
@@ -407,6 +427,40 @@ test "paste drag undo and redo restore the same image handle" {
     expect(state("selectedItem") == "p" && count(state("items")) == 1)
     handle("canvasCommand", args: ["redo"])
     expect(count(state("items")) == 0)
+}
+
+test "clicking a pasted image keeps Redo and adds no undo step" {
+    set(sourceWidth: 600, sourceHeight: 400)
+    handle("canvasSize", args: [400, 400])
+    handle("insertImages", args: [[["id": "a", "image": "asset:a", "width": 40, "height": 40, "tx": 0, "ty": 0]]])
+    handle("insertImages", args: [[["id": "b", "image": "asset:b", "width": 40, "height": 40, "tx": 0, "ty": 0]]])
+    handle("canvasCommand", args: ["undo"])
+    expect(count(items) == 1 && count(undoStack) == 1 && count(redoStack) == 1)
+    set(selectedItem: "")
+    tap("item-a")
+    handle("itemMovePress", args: ["a", true])
+    handle("itemMoveDrag", args: ["a", 0, 0])
+    handle("itemMovePress", args: ["a", false])
+    handle("itemResizePress", args: ["a", "br"])
+    handle("itemResizeDrag", args: ["a", "br", 0, 0, true, true])
+    expect(selectedItem == "a" && count(undoStack) == 1 && count(redoStack) == 1)
+    handle("canvasCommand", args: ["redo"])
+    expect(count(items) == 2 && items[1].id == "b")
+}
+
+test "one drag of a pasted image is one undo step" {
+    set(sourceWidth: 600, sourceHeight: 400)
+    handle("canvasSize", args: [400, 400])
+    handle("insertImages", args: [[["id": "a", "image": "asset:a", "width": 40, "height": 40, "tx": 0, "ty": 0]]])
+    set(items: [mergeRecord(items[0], ["x": 100, "y": 60])])
+    handle("itemMovePress", args: ["a", true])
+    handle("itemMoveDrag", args: ["a", 5, 3])
+    handle("itemMoveDrag", args: ["a", 0, 0])
+    handle("itemMoveDrag", args: ["a", 9, 7])
+    handle("itemMovePress", args: ["a", false])
+    expect(items[0].x == 109 && items[0].y == 67 && count(undoStack) == 2)
+    handle("canvasCommand", args: ["undo"])
+    expect(items[0].x == 100 && items[0].y == 60 && selectedItem == "a" && count(undoStack) == 1)
 }
 
 test "reset clears the paste history in both directions" {

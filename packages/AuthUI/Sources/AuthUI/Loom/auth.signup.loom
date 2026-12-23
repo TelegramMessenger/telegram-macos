@@ -13,6 +13,10 @@ state photo = ""
 state photoPreview = ""
 state lastError = nil
 
+on willAppear() {
+    ui.focus(first == "" ? "first" : "last")
+}
+
 on change(name) {
     if name == "data" && data.error != nil {
         lastError = data.error

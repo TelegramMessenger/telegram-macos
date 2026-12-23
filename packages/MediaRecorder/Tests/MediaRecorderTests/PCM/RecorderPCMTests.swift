@@ -20,6 +20,34 @@ final class RecorderPCMTests: XCTestCase {
         return output + upsampler.finish()
     }
 
+    func testFinalPacketIsWrittenAtItsTrueLengthBeforeEnd() {
+        for samples in [0, 1, 959, 960, 961, 1919, 1920, 1921] {
+            let input = (0..<(samples * 2)).map { UInt8(truncatingIfNeeded: $0) }
+            var packet: [UInt8] = [], written: [UInt8] = [], offset = 0, ended = false
+            while recorderFillEncoderPacket(&packet, from: input, offset: &offset) {
+                written += packet
+                packet.removeAll()
+            }
+            XCTAssertTrue(recorderFinishEncoderPacket(&packet, write: {
+                XCTAssertFalse(ended)
+                XCTAssertEqual($0.count, input.count % recorderEncoderPacketByteCount)
+                written += $0
+                return true
+            }, end: { ended = true; return true }))
+            XCTAssertEqual(written, input)
+            XCTAssertTrue(ended)
+            XCTAssertTrue(packet.isEmpty)
+        }
+    }
+
+    func testRejectedTailIsRetainedButAcceptedTailIsNotReplayedAfterEndFailure() {
+        var tail: [UInt8] = [3, 5]
+        XCTAssertFalse(recorderFinishEncoderPacket(&tail, write: { _ in false }, end: { XCTFail(); return true }))
+        XCTAssertEqual(tail, [3, 5])
+        XCTAssertFalse(recorderFinishEncoderPacket(&tail, write: { _ in true }, end: { false }))
+        XCTAssertTrue(recorderFinishEncoderPacket(&tail, write: { _ in XCTFail(); return false }, end: { true }))
+    }
+
     func testUpsamplingFrom16kInterpolatesInSampleOrder() throws {
         let output = try self.upsample([self.bytes([1000, -2000, 32767, -32768, 7])], sampleRate: 16000)
         XCTAssertEqual(self.samples(output), [1000, 0, -1000, -2000, 9589, 21178, 32767, 10922, -10923, -32768, -21843, -10918, 7, 7, 7])

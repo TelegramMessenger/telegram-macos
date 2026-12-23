@@ -46,8 +46,8 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             }
             var geometry = backdrop.style.geometry(size: size)
             if backdrop.patternOnly { geometry.patternOnly = true }
-            let full = UniqueGiftBackgroundKey(geometry: geometry, colors: backdrop.colors, glyphId: backdrop.patternId, scale: scale, colorSpace: space)
-            let plain = backdrop.patternId == nil ? full : UniqueGiftBackgroundKey(geometry: geometry, colors: backdrop.colors, glyphId: nil, scale: scale, colorSpace: space)
+            let full = UniqueGiftBackgroundKey(geometry: geometry, colors: backdrop.colors, glyphId: backdrop.patternId, scale: scale, renderSpace: space)
+            let plain = backdrop.patternId == nil ? full : UniqueGiftBackgroundKey(geometry: geometry, colors: backdrop.colors, glyphId: nil, scale: scale, renderSpace: space)
             let keys = Keys(full: full, plain: plain)
             self.keys = keys
             return keys
@@ -73,7 +73,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             update = nil
         }
 
-        func render(_ key: UniqueGiftBackgroundKey, glyph: LoomPixelImage?) {
+        func render(_ key: UniqueGiftBackgroundKey, glyph: UniqueGiftGlyph?) {
             UniqueGiftLoomImages.renderQueue.addOperation { [weak self] in
                 guard let self, !self.cancelled else { return }
                 let image = UniqueGiftBackgroundCache.shared.image(for: key, glyph: glyph)
@@ -131,7 +131,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             guard let self, let wait, self.glyphWaits[patternId] === wait else { return }
             self.glyphWaits.removeValue(forKey: patternId)
             for load in wait.loads where !load.cancelled {
-                load.render(load.full, glyph: glyph.mask)
+                load.render(load.full, glyph: glyph)
             }
             wait.loads.removeAll()
         }))
@@ -274,7 +274,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             return space
         }
         let profile = Platform.current.application.activeWindowColorSpace ?? Platform.current.screens.main?.colorSpace
-        let space = UniqueGiftBackgroundRenderer.renderColorSpace(profile?.cgColorSpace)
+        let space = UniqueGiftBackgroundKey.renderSpace(profile?.cgColorSpace)
         cachedColorSpace = space
         return space
     }
@@ -312,7 +312,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             return nil
         }
         let backdrop = resolved.backdrop
-        let space = LoomImageLoad.rasterSpace.map { UniqueGiftBackgroundRenderer.renderColorSpace($0) } ?? UniqueGiftLoomImages.colorSpace
+        let space = LoomImageLoad.rasterSpace.map(UniqueGiftBackgroundKey.renderSpace) ?? UniqueGiftLoomImages.colorSpace
         let keys = resolved.keys(size: size, scale: scale, space: space)
         let fades = backdrop.fades
         let full = keys.full
@@ -334,13 +334,13 @@ public final class UniqueGiftLoomImages: LoomImageSource {
         } else if let shown = LoomImageLoad.shownImage {
             update(shown, false)
         } else if fades {
-            if let image = UniqueGiftBackgroundCache.shared.image(for: plain, glyph: cachedGlyph?.mask) {
+            if let image = UniqueGiftBackgroundCache.shared.image(for: plain, glyph: cachedGlyph) {
                 update(image, true)
                 load.delivered = true
                 if plain == full { ready?(); return nil }
             }
         } else if !full.geometry.patternOnly,
-                  let placeholder = UniqueGiftBackgroundRenderer.makeImage(geometry: full.geometry, colors: full.colors, glyph: nil, scale: full.scale, colorSpace: full.colorSpace, placeholder: true) {
+                  let placeholder = full.render(glyph: nil, placeholder: true) {
             update(placeholder, false)
         }
         if let patternId = backdrop.patternId, cachedGlyph == nil {
@@ -349,7 +349,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             }
             waitForGlyph(patternId, load)
         } else {
-            load.render(full, glyph: cachedGlyph?.mask)
+            load.render(full, glyph: cachedGlyph)
         }
         return LoomImageRequest {
             load.cancel()

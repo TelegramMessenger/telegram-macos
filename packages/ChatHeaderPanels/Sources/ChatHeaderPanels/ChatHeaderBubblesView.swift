@@ -3,7 +3,7 @@ import ChatCore
 import LoomCore
 import LoomTelegram
 import LoomUI
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import Postbox
 import TelegramCore
 import TelegramMedia
@@ -320,8 +320,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         }
         view.frame = frameRect
         view.claimsUnhandledHit = { [weak self] point in
-            guard let self, let window = self.view.window as? Window else { return false }
-            return window.claimWindowDragHit(for: self.view, atLocal: point, within: self.visibleBarBounds)
+            self.map { $0.view.claimsWindowDrag(at: point, within: $0.visibleBarBounds) } ?? false
         }
         view.onHostLayout = { [weak self] in
             guard let self else { return }

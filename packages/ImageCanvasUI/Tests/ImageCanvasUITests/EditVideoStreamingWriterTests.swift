@@ -1,16 +1,13 @@
 import AVFoundation
+import LoomAppKit
 import SwiftSignalKit
+import TelegramMedia
 import XCTest
 @testable import ImageCanvasUI
 
 final class EditVideoStreamingWriterTests: XCTestCase {
-    func testTrimAfterTheAudioEndsKeepsTheVideo() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let picture = folder.appendingPathComponent("picture.mov"), sound = folder.appendingPathComponent("sound.caf"), movie = folder.appendingPathComponent("movie.mov")
-
-        let writer = try AVAssetWriter(outputURL: picture, fileType: .mov)
+    private func writePicture(to url: URL) throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         writer.add(input)
@@ -24,6 +21,46 @@ final class EditVideoStreamingWriterTests: XCTestCase {
         let written = expectation(description: "written")
         writer.finishWriting { written.fulfill() }
         wait(for: [written], timeout: 20)
+    }
+
+    func testMovingTheStartRebuildsTheEnhancePreview() throws {
+        let movie = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mov")
+        try writePicture(to: movie)
+        defer { try? FileManager.default.removeItem(at: movie) }
+        let edited = EditedVideoData(originalUrl: movie, trimStart: 0, trimEnd: 2, tools: [.enhance: 50])
+        let session = EditVideoEditorSession(context: nil, url: movie, edited: edited, onCancelled: nil, completion: { _, _ in })
+        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer {
+            session.detach()
+            window.close()
+        }
+        let surface = session.makeSurface()
+        surface.onWindowChange?(window)
+        session.timeline.setWidth(400)
+        let item = try XCTUnwrap(surface.playerLayer.player?.currentItem)
+        let first = try XCTUnwrap(item.videoComposition)
+
+        session.timeline.press(x: 394)
+        session.timeline.move(dx: -50)
+        session.timeline.release(x: 344)
+        XCTAssertLessThan(session.data.trimEnd, 2)
+        XCTAssertTrue(item.videoComposition === first)
+
+        session.timeline.press(x: 6)
+        session.timeline.move(dx: 50)
+        session.timeline.release(x: 56)
+        XCTAssertGreaterThan(session.data.trimStart, 0)
+        XCTAssertNotNil(item.videoComposition)
+        XCTAssertFalse(item.videoComposition === first)
+    }
+
+    func testTrimAfterTheAudioEndsKeepsTheVideo() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let picture = folder.appendingPathComponent("picture.mov"), sound = folder.appendingPathComponent("sound.caf"), movie = folder.appendingPathComponent("movie.mov")
+        try writePicture(to: picture)
 
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8000))

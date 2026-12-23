@@ -19,18 +19,38 @@ public enum IsolatedFixture {
     public static let signal = IsolatedOperationID(rawValue: 13)
     public static let windows = IsolatedOperationID(rawValue: 14)
     public static let pause = IsolatedOperationID(rawValue: 15)
+    public static let threadCrash = IsolatedOperationID(rawValue: 16)
+    public static let progress = IsolatedOperationID(rawValue: 17)
     public static let largeReplyBytes = 4 << 20
 
     public static let helper = IsolatedHelper(name: name, operations: operations)
-    public static let concurrentHelper = IsolatedHelper(name: name, operations: operations, maximumConcurrentRequests: 4, blamesCrashes: true)
-    private static let operations = [.echo, operation(crash), operation(stall, timeLimit: 0.6), operation(spin, timeLimit: 20), operation(pause, timeLimit: 10)]
+    public static let concurrentHelper = IsolatedHelper(name: name, operations: operations, maximumConcurrentRequests: 4, blamesCrashes: true, messages: channelLimits)
+    public static let channelLimits = IsolatedMessageLimits.channels(maximumMessageBytes: largeReplyBytes)
+    public static let channelEcho: UInt16 = 1, channelQuestion: UInt16 = 2, channelCrash: UInt16 = 3, channelEnd: UInt16 = 4
+    private static let operations = [.echo, operation(crash), operation(threadCrash), operation(stall, timeLimit: 0.6), operation(spin, timeLimit: 20), operation(pause, timeLimit: 10)]
         + [memory, file, network, process, descriptors, identity, processID, signal, windows].map { operation($0, timeLimit: 10) }
         + [IsolatedOperation(id: large, maximumRequestBytes: largeReplyBytes, maximumReplyBytes: largeReplyBytes, timeLimit: 10,
-                             validateRequest: { _ in true }, validateReply: { $0 == $1 })]
+                             validateRequest: { _ in true }, validateReply: { $0 == $1 }),
+           IsolatedOperation(id: progress, maximumRequestBytes: 4096, maximumReplyBytes: 4, timeLimit: 10, requestAttachments: .none, replyAttachments: .none,
+                             reportsProgress: true, validateRequest: { !$0.data.isEmpty }, validateReply: { reply, _ in reply.data.count == 4 })]
 
     private static func operation(_ id: IsolatedOperationID, timeLimit: TimeInterval = 2) -> IsolatedOperation {
         IsolatedOperation(id: id, maximumRequestBytes: 4096, maximumReplyBytes: 4, timeLimit: timeLimit,
                           validateRequest: { !$0.isEmpty }, validateReply: { reply, _ in reply.count == 4 })
+    }
+
+    public static func channels() -> IsolatedChannelHost {
+        IsolatedChannelHost(limits: channelLimits, maximumChannels: 4) { channel, _, body in
+            guard !body.isEmpty else { return nil }
+            return IsolatedChannel.Handlers(onMessage: { message in
+                switch message.kind {
+                case channelEcho: message.reply.map { $0(message.body) } ?? channel.send(channelEcho, body + message.body)
+                case channelQuestion: channel.send(channelQuestion, channel.callAndWait(channelQuestion, message.body, timeout: 10) ?? Data())
+                case channelCrash: isolated_probe_crash()
+                default: channel.close()
+                }
+            }, onEnd: {})
+        }
     }
 
     public static func run(_ request: IsolatedHelperRequest, isCancelled: @escaping () -> Bool) -> Result<Data, IsolatedFailureCode> {
@@ -42,6 +62,13 @@ public enum IsolatedFixture {
             return .failure(.cancelled)
         case .echo, large: return .success(request.payload)
         case crash: isolated_probe_crash()
+        case threadCrash:
+            Thread.detachNewThread { isolated_probe_crash() }
+            while true { Thread.sleep(forTimeInterval: 1) }
+        case progress:
+            for step in 0...4 { request.control.report(Double(step) / 4) }
+            Thread.sleep(forTimeInterval: 0.1)
+            return .success(word(0))
         case stall: while true { Thread.sleep(forTimeInterval: 1) }
         case spin: isolated_probe_spin()
         case pause:

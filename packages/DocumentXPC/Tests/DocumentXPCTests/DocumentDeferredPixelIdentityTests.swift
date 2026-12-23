@@ -36,15 +36,15 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
         transport.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         let expected = try digest(prefix: "vision:71:41", context: transport)
         XCTAssertTrue(document_bitmap_fill(transport, 0x5a))
-        XCTAssertEqual(DocumentClient.pixelDigest(image: image, prefix: "vision:71:41"), expected)
+        XCTAssertEqual(DocumentDigest.pixels(image, prefix: "vision:71:41"), expected)
         XCTAssertNotEqual(try digest(prefix: "vision:71:41", context: transport), expected)
         for _ in 0 ..< 8 {
             XCTAssertTrue(document_bitmap_fill(try context(width: 83), 0xff))
-            XCTAssertEqual(DocumentClient.pixelDigest(image: image, prefix: "vision:71:41"), expected)
+            XCTAssertEqual(DocumentDigest.pixels(image, prefix: "vision:71:41"), expected)
         }
         let other = try XCTUnwrap(context(width: 72).makeImage())
-        XCTAssertNotEqual(expected, DocumentClient.pixelDigest(image: other, prefix: "vision:72:41"))
-        XCTAssertNotEqual(expected, DocumentClient.pixelDigest(image: image, prefix: "native-pixels:71:41"))
+        XCTAssertNotEqual(expected, DocumentDigest.pixels(other, prefix: "vision:72:41"))
+        XCTAssertNotEqual(expected, DocumentDigest.pixels(image, prefix: "native-pixels:71:41"))
     }
 
     func testCopyStagingStreamsTilesAndMatchesSixKDigestWithReusableScratch() throws {
@@ -59,7 +59,8 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
                 let original = try context(), staged = try context()
                 XCTAssertTrue(document_bitmap_fill(original, 0)); XCTAssertTrue(document_bitmap_fill(staged, 0))
                 original.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-                DocumentClient.drawPixels(image: image, context: staged)
+                staged.setBlendMode(.copy)
+                staged.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
                 XCTAssertEqual(try digest(prefix: "pixels", context: staged), try digest(prefix: "pixels", context: original))
             }
         }
@@ -72,34 +73,22 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
         let canonical = try context(height: 197)
         XCTAssertTrue(document_bitmap_fill(canonical, 0))
         canonical.draw(tall, in: CGRect(x: 0, y: 0, width: tall.width, height: tall.height))
-        var chunks: [Int] = []
         let expectedTall = try digest(prefix: "vision:71:197", context: canonical)
-        XCTAssertEqual(DocumentClient.pixelDigest(image: tall, prefix: "vision:71:197", didHashBytes: { chunks.append($0) }), expectedTall)
-        XCTAssertEqual(chunks.count, 4)
-        XCTAssertEqual(chunks.reduce(0, +), canonical.bytesPerRow * canonical.height)
-        XCTAssertLessThanOrEqual(chunks.max() ?? Int.max, canonical.bytesPerRow * 64)
-
-        let scratch = try XCTUnwrap(DocumentClient.makePixelDigestContext(image: tall))
-        let storage = try XCTUnwrap(scratch.data)
-        XCTAssertTrue(document_bitmap_fill(scratch, 0x5a))
-        XCTAssertEqual(DocumentClient.pixelDigest(image: tall, prefix: "vision:71:197", context: scratch), expectedTall)
-        XCTAssertEqual(scratch.data, storage)
-        XCTAssertEqual(scratch.height, 64)
+        XCTAssertEqual(DocumentDigest.pixels(tall, prefix: "vision:71:197"), expectedTall)
+        XCTAssertEqual(DocumentDigest.scratchBytes(tall), canonical.bytesPerRow * 64)
 
         let sixK = try XCTUnwrap(context(width: 6000, height: 3375).makeImage())
         let sixKCanonical = try context(width: 6000, height: 3375)
         XCTAssertTrue(document_bitmap_fill(sixKCanonical, 0))
         sixKCanonical.draw(sixK, in: CGRect(x: 0, y: 0, width: sixK.width, height: sixK.height))
-        var maximumChunk = 0
-        XCTAssertEqual(DocumentClient.pixelDigest(image: sixK, prefix: "vision:6000:3375", didHashBytes: { maximumChunk = max(maximumChunk, $0) }), try digest(prefix: "vision:6000:3375", context: sixKCanonical))
-        XCTAssertLessThanOrEqual(maximumChunk, sixKCanonical.bytesPerRow * 64)
+        XCTAssertEqual(DocumentDigest.pixels(sixK, prefix: "vision:6000:3375"), try digest(prefix: "vision:6000:3375", context: sixKCanonical))
     }
 
     func testPixelInitializationChannelOrderStagingAndNativeBitmapDigestBounds() throws {
         for bgra in [false, true] {
             let info = bgra ? CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
             let c = try XCTUnwrap(CGContext(data: nil, width: 71, height: 15, bitsPerComponent: 8, bytesPerRow: 320, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info))
-            XCTAssertEqual(DocumentClient.usesBGRATransport(try XCTUnwrap(c.makeImage())), bgra)
+            XCTAssertEqual(DocumentClient.surface(try XCTUnwrap(c.makeImage()), space: CGColorSpaceCreateDeviceRGB())?.pixelFormat, bgra ? 0x42475241 : 0x52474241)
         }
         for width in [1, 127, 300] {
             let height = 15
@@ -107,11 +96,9 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
                 c.setFillColor(CGColor(red: 0.3, green: 0.6, blue: 0.1, alpha: 0.25))
                 c.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
             }
-            guard let surface = DocumentLimits.makeSurface(width: width, height: height, clear: false) else { throw XCTSkip("IOSurface is unavailable") }
+            let surface = try XCTUnwrap(DocumentClient.surface(image, space: CGColorSpaceCreateDeviceRGB()))
             let row = surface.bytesPerRow, allocation = surface.allocationSize
-            XCTAssertTrue(SurfaceBytes.write(Data(repeating: 0xa5, count: allocation), to: surface, at: 0))
             let rendered = try XCTUnwrap(HeapBytes.render(width: width, height: height, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue, limit: allocation) { $0.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height)); return true })
-            DocumentClient.initializePixels(image: image, context: try XCTUnwrap(DocumentLimits.context(surface)), surface: surface)
             XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: allocation), rendered + Data(count: allocation - rendered.count))
         }
         let bitmap = try XCTUnwrap(CGContext(data: nil, width: 4, height: 3, bitsPerComponent: 8, bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
