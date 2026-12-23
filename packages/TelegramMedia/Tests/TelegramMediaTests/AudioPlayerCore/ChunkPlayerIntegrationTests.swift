@@ -135,7 +135,7 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
             defer { d.dispose(); owner.clearNowPlaying() }
             player.play()
             XCTAssertTrue(waitUntil { latest?.status == .playing && (latest?.timestamp ?? 0) > 0.2 })
-            if #available(macOS 14.4, *) { XCTAssertTrue(waitUntil { (view.videoLayer as? AVSampleBufferDisplayLayer)?.sampleBufferRenderer.displayedPixelBuffer() != nil }) }
+            if #available(macOS 14.4, *) { XCTAssertTrue(waitUntil { view.videoLayer?.sampleBufferRenderer.displayedPixelBuffer() != nil }) }
             XCTAssertEqual(controls.item?.state, .playing)
             let gen = owner.commandGeneration
             XCTAssertTrue(owner.performCommand(generation: gen) { $0.togglePlayPause() })

@@ -37,21 +37,21 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
         }
     }
 
-    private var display: (layer: CALayer, video: PlatformSampleVideoLayer)?
+    private var display: (layer: LoomVideoLayer, video: PlatformSampleVideoLayer)?
     private var lastVideoLayoutSize: CGSize?
     private var videoGravity: VideoGravity = .resize
-    public var videoLayer: CALayer? {
+    public var videoLayer: LoomVideoLayer? {
         self.makeDisplay()?.layer
     }
 
-    private func makeDisplay() -> (layer: CALayer, video: PlatformSampleVideoLayer)? {
+    private func makeDisplay() -> (layer: LoomVideoLayer, video: PlatformSampleVideoLayer)? {
         if let display { return display }
         let videoLayer = LoomEffects.videoLayer()
         guard let video = Platform.current.sampleVideoLayer(videoLayer) else { return nil }
         video.preventsCapture = self.preventsCapture
         video.gravity = self.videoGravity.sampleGravity
         self.updateVideoLayout(videoLayer)
-        let display: (layer: CALayer, video: PlatformSampleVideoLayer) = (videoLayer, video)
+        let display: (layer: LoomVideoLayer, video: PlatformSampleVideoLayer) = (videoLayer, video)
         self.display = display
         self.layer.insertSublayer(videoLayer, at: 0)
         return display
@@ -339,7 +339,7 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
         }
     }
 
-    private func updateVideoLayout(_ videoLayer: CALayer) {
+    private func updateVideoLayout(_ videoLayer: LoomVideoLayer) {
         let size = self.bounds.size
         guard self.lastVideoLayoutSize != size else { return }
         self.lastVideoLayoutSize = size
@@ -387,7 +387,7 @@ public final class MediaPlayerView: View {
 
     public let surface = MediaPlayerSurface()
 
-    public var videoLayer: CALayer? {
+    public var videoLayer: LoomVideoLayer? {
         return self.surface.videoLayer
     }
 

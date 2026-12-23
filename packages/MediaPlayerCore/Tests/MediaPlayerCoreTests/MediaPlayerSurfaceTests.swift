@@ -11,7 +11,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
     func testVideoGravityBeforeAndAfterLayerCreation() throws {
         let view = MediaPlayerView()
         view.setVideoGravity(.resizeAspect)
-        let layer = try XCTUnwrap(view.sampleLayer)
+        let layer = try XCTUnwrap(view.videoLayer)
         XCTAssertEqual(layer.videoGravity, .resizeAspect)
         view.setVideoGravity(.resizeAspectFill)
         XCTAssertEqual(layer.videoGravity, .resizeAspectFill)
@@ -43,18 +43,18 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         XCTAssertEqual(video.frame, surface.bounds)
         surface.bounds = CGRect(x: 0, y: 0, width: 640, height: 360)
         surface.setVideoLayerGravity(.resizeAspect)
-        XCTAssertTrue(surface.sampleLayer === video)
+        XCTAssertTrue(surface.videoLayer === video)
         XCTAssertEqual(video.videoGravity, .resizeAspect)
         XCTAssertEqual(video.frame, surface.bounds)
     }
 
     func testDirectRendererAndProtectedVideoAreAvailableBeforePlayback() throws {
         let direct = MediaPlayerSurface()
-        let video = try XCTUnwrap(direct.sampleLayer)
+        let video = try XCTUnwrap(direct.videoLayer)
         XCTAssertTrue(direct.layer.sublayers?.first === video)
         XCTAssertEqual(video.videoGravity, .resize)
         direct.state = (try makeTimebase(at: .zero), false, 0, 1)
-        XCTAssertTrue(direct.sampleLayer === video)
+        XCTAssertTrue(direct.videoLayer === video)
 
         let protected = MediaPlayerSurface()
         protected.preventsCapture = true
@@ -236,7 +236,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
     }
 
     private func fillLayer(of surface: MediaPlayerSurface, resumed: @escaping () -> Void) throws -> AVSampleBufferDisplayLayer {
-        let layer = try XCTUnwrap(surface.sampleLayer)
+        let layer = try XCTUnwrap(surface.videoLayer)
         let clock = try makeTimebase(at: .zero)
         let frames = try (0 ..< 64).map {
             try makeFrame(at: CMTime(value: 900 + Int64($0), timescale: 30), duration: CMTime(value: 1, timescale: 30))
@@ -308,12 +308,12 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         XCTAssertEqual(surface.currentRotationAngle, 0)
         previous.state = nil
         XCTAssertTrue(surface.state?.timebase === secondClock)
-        XCTAssertTrue(surface.sampleLayer?.controlTimebase === secondClock)
+        XCTAssertTrue(surface.videoLayer?.controlTimebase === secondClock)
     }
 
     func testStoryHandoffDropsOldClockAndReportsFirstFrameAgain() throws {
         let surface = MediaPlayerSurface()
-        let layer = try XCTUnwrap(surface.sampleLayer)
+        let layer = try XCTUnwrap(surface.videoLayer)
         var notifications = 0
         surface.hasSentFramesToDisplay = { notifications += 1 }
 
@@ -374,20 +374,20 @@ final class MediaPlayerSurfaceTests: XCTestCase {
             player.state = (clock, true, 0, 1)
             wait(for: [drained], timeout: 2)
             player.state = (clock, false, 0, 1)
-            XCTAssertTrue(surface.sampleLayer?.controlTimebase === clock)
+            XCTAssertTrue(surface.videoLayer?.controlTimebase === clock)
         }
 
         try display()
         XCTAssertEqual(notifications, 1)
-        let first = surface.sampleLayer?.controlTimebase
+        let first = surface.videoLayer?.controlTimebase
         surface.reset()
-        XCTAssertTrue(surface.sampleLayer?.controlTimebase === first)
+        XCTAssertTrue(surface.videoLayer?.controlTimebase === first)
         try display()
         XCTAssertEqual(notifications, 1)
 
         player.state = nil
         surface.reset(removeImage: true)
-        XCTAssertNil(surface.sampleLayer?.controlTimebase)
+        XCTAssertNil(surface.videoLayer?.controlTimebase)
         XCTAssertEqual(notifications, 1)
         try display()
         XCTAssertEqual(notifications, 2)
@@ -522,7 +522,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         queue.queue.resume()
         wait(for: [drained], timeout: 2)
         XCTAssertTrue(sent)
-        XCTAssertTrue(surface.sampleLayer?.controlTimebase === after)
+        XCTAssertTrue(surface.videoLayer?.controlTimebase === after)
     }
 
     func testRestoreStateBatchesMainDispatchAndNotifiesFirstFrameSent() throws {

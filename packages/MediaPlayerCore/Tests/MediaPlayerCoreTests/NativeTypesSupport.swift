@@ -10,11 +10,3 @@ extension MediaPlayerAudioRenderer {
         flushBuffers(at: time.seconds, completion: completion)
     }
 }
-
-extension MediaPlayerSurface {
-    var sampleLayer: AVSampleBufferDisplayLayer? { videoLayer as? AVSampleBufferDisplayLayer }
-}
-
-extension MediaPlayerView {
-    var sampleLayer: AVSampleBufferDisplayLayer? { videoLayer as? AVSampleBufferDisplayLayer }
-}
