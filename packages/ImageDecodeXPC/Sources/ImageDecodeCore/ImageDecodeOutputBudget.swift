@@ -10,6 +10,15 @@ public final class ImageDecodeOutputBudget {
         self.maximumBytes = maximumBytes
     }
 
+    public static func allocationBytes(rowBytes: Int, height: Int, alignment: Int) -> Int? {
+        let limit = ImageDecodeLimits.maximumOutputBytes
+        guard rowBytes > 0, height > 0, rowBytes <= limit / height, alignment > 0 else { return nil }
+        let bytes = rowBytes * height
+        let padding = (alignment - bytes % alignment) % alignment
+        guard padding <= limit - bytes else { return nil }
+        return bytes + padding
+    }
+
     public func reserve(bytes: Int) -> ImageDecodeServiceAdmission.Ticket? {
         guard reserveBytes(bytes) else { return nil }
         return ImageDecodeServiceAdmission.Ticket { [weak self] in
