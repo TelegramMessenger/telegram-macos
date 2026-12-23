@@ -10,10 +10,16 @@ enum DownloadDirectory {
         #if os(Linux)
         return resolve(home: FileManager.default.homeDirectoryForCurrentUser.path,
                        configHome: ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"])
+        #elseif os(Windows)
+        return resolve(downloads: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first)
         #else
-        return ("~/Downloads/" as NSString).expandingTildeInPath
+        return resolve(downloads: nil)
         #endif
     }()
+
+    static func resolve(downloads: URL?) -> String {
+        downloads?.path ?? ("~/Downloads/" as NSString).expandingTildeInPath
+    }
 
     static func resolve(home: String, configHome: String?) -> String {
         let root = configHome.flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + "/.config"
