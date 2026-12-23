@@ -455,7 +455,7 @@ func buildChatMenuItems(
                     return
                 }
                 if case let .pollOption(opaqueIdentifier) = source {
-                    let optionBase64 = opaqueIdentifier.base64EncodedString().trimmingCharacters(in: CharacterSet(charactersIn: "="))
+                    let optionBase64 = opaqueIdentifier.base64EncodedString().trimmingCharacters(in: CharacterSet(charactersIn: "=")).replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
                     link += link.contains("?") ? "&option=\(optionBase64)" : "?option=\(optionBase64)"
                 }
                 Platform.current.pasteboard.copy(link)
