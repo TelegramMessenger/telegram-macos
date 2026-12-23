@@ -109,8 +109,7 @@ public final class GnomeSearchProvider: PlatformSearchIndex {
 
     private func receive(_ call: GnomeSearchCall) {
         switch call {
-        case let .initialResultSet(terms, reply): reply(results(for: terms))
-        case let .subsearchResultSet(previous, terms, reply): reply(results(for: terms, within: Set(previous)))
+        case let .initialResultSet(terms, reply), let .subsearchResultSet(_, terms, reply): reply(results(for: terms))
         case let .resultMetas(ids, reply): reply(lock.withLock { ids.prefix(Self.resultLimit).compactMap { records[$0]?.meta } })
         case let .activateResult(id, terms):
             let isKnown = lock.withLock { records[id] != nil }
@@ -119,13 +118,12 @@ public final class GnomeSearchProvider: PlatformSearchIndex {
         }
     }
 
-    private func results(for terms: [String], within previous: Set<String>? = nil) -> [String] {
+    private func results(for terms: [String]) -> [String] {
         guard terms.reduce(0, { $0 + $1.utf8.count }) <= Self.textLimit else { return [] }
         let query = terms.flatMap(Self.words)
         guard (1 ... Self.wordLimit).contains(query.count) else { return [] }
         return lock.withLock {
-            let candidates = records.values.filter { previous?.contains($0.meta.id) ?? true }
-            let found = candidates.compactMap { record in
+            let found = records.values.compactMap { record in
                 record.rank(for: query).map { ($0.foundInDetail, $0.position, record.meta.name, record.meta.id) }
             }
             return found.sorted(by: <).prefix(Self.resultLimit).map(\.3)
