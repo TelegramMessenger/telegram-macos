@@ -13,6 +13,15 @@ public struct HTMLContentSafeArea: Equatable {
 }
 
 public enum HTMLBubbleLayoutPolicy {
+    package static func deliverLatest<Owner: AnyObject, Value>(_ key: KeyPath<Owner, Value>, of owner: Owner,
+                                                              apply: @escaping (Owner, Value) -> Void) {
+        let update = { [weak owner] in
+            guard let owner else { return }
+            apply(owner, owner[keyPath: key])
+        }
+        if Thread.isMainThread { update() } else { DispatchQueue.main.async(execute: update) }
+    }
+
     public static let documentMinimumHeight: Double = 60
     public static let webKitFallbackHeight: Double = 320
     public static let heightChangeEpsilon: Double = 0.5
