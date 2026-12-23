@@ -123,9 +123,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 86 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 78 | Contributor | 2 | 1 | 3 |
 | 87 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 88 | [@lickovan2](https://github.com/lickovan2) | 75 | Contributor | 2 | 1 | – |
-| 89 | [@Anton-Pankratov](https://github.com/Anton-Pankratov) | 72 | Contributor | 3 | 0 | 6 |
-| 90 | [@Breakdownx](https://github.com/Breakdownx) | 66 | Contributor | 4 | 0 | 3 |
-| 91 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
+| 89 | [@citr00n](https://github.com/citr00n) | 75 | Contributor | 9 | 0 | 13 |
+| 90 | [@Anton-Pankratov](https://github.com/Anton-Pankratov) | 72 | Contributor | 3 | 0 | 6 |
+| 91 | [@Breakdownx](https://github.com/Breakdownx) | 66 | Contributor | 4 | 0 | 3 |
 | 92 | [@niikmynick](https://github.com/niikmynick) | 65 | Contributor | 6 | 1 | – |
 | 93 | [@escloseeysss](https://github.com/escloseeysss) | 64 | Contributor | 6 | 0 | 24 |
 | 94 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 63 | Contributor | 3 | 1 | – |
