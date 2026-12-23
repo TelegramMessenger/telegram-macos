@@ -60,7 +60,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
 | 24 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
 | 25 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
-| 26 | [@v0id-core](https://github.com/v0id-core) | 280 | Regular | 17 | 0 | 10 |
+| 26 | [@v0id-core](https://github.com/v0id-core) | 290 | Regular | 18 | 0 | 10 |
 | 27 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 28 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 29 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 206 | Regular | 33 | 1 | 9 |
