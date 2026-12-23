@@ -33,6 +33,7 @@ public protocol PlatformServicing: AnyObject {
     var pictures: PlatformPictures { get }
     func tiffData(_ nativeImage: AnyObject) -> Data?
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
+    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data?
     func pngData(_ nativeImage: AnyObject) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
@@ -61,6 +62,7 @@ public extension PlatformServicing {
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
     func tiffData(_ nativeImage: AnyObject) -> Data? { nil }
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
+    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data? { nil }
     func pngData(_ nativeImage: AnyObject) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool { false }
