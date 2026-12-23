@@ -43,7 +43,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1732 | Legend | 25 | 9 | 1030 |
 | 7 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 9 | [@vedma1337](https://github.com/vedma1337) | 905 | Legend | 32 | 3 | 334 |
+| 9 | [@vedma1337](https://github.com/vedma1337) | 955 | Legend | 33 | 4 | 334 |
 | 10 | [@set-night](https://github.com/set-night) | 895 | Legend | 27 | 3 | 331 |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 756 | Legend | 53 | 1 | 233 |
 | 12 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
