@@ -1,7 +1,7 @@
 import InputDataUI; import PlatformServices
 import LoomUI
 import Strings
-import Cocoa
+import Foundation
 import LoomAppKit; import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
@@ -17,7 +17,7 @@ import TelegramMediaImages
 import InAppSettings
 
 
-private func makePlayer(engine: TelegramEngine, reference: FileMediaReference, isProtected: Bool) -> (UniversalVideoContentView & NSView) {
+private func makePlayer(engine: TelegramEngine, reference: FileMediaReference, isProtected: Bool) -> (UniversalVideoContentView & View) {
     let account = engine.account
     if isHLSVideo(file: reference.media), let hlsPlayer = HLSVideoNativeContentView(engine: engine, userLocation: reference.userLocation, fileReference: reference, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, initialQuality: FastSettings.videoQuality) {
         return hlsPlayer
@@ -59,7 +59,7 @@ public enum SVideoStyle {
     case regular, pictureInPicture
 }
 
-public final class SVideoController: NSObject {
+public final class SVideoController {
     private var loadedView: SVideoView?
     private var window: Window? { loadedView?.window as? Window }
     var isLoaded: Bool { loadedView != nil }
@@ -80,8 +80,8 @@ public final class SVideoController: NSObject {
 
     public var style: SVideoStyle = .regular
     private var fullScreenWindow: Window?
-    private var fullScreenRestoreState: (rect: NSRect, view: NSView)?
-    public private(set) var mediaPlayer: (UniversalVideoContentView & NSView)!
+    private var fullScreenRestoreState: (rect: CGRect, restore: (SVideoView) -> Void)?
+    public private(set) var mediaPlayer: (UniversalVideoContentView & View)!
     private let playerStatus = Promise<MediaPlayerStatus>()
     private let playerBufferingStatus = Promise<(RangeSet<Int64>, Int64)?>()
     public private(set) var isPlayerReleased = false
@@ -136,7 +136,6 @@ public final class SVideoController: NSObject {
         self.isControlsLimited = isControlsLimited
         self.message = message
         self.context = context
-        super.init()
         func mediaAction(_ action: @escaping (SVideoController) -> Void) -> () -> Bool {
             { [weak self] in
                 guard let self, self.mediaControlsActive else { return false }
@@ -170,7 +169,7 @@ public final class SVideoController: NSObject {
         return (status.timestamp, status.duration)
     }
 
-    private func bind(player: (UniversalVideoContentView & NSView)) {
+    private func bind(player: (UniversalVideoContentView & View)) {
         playerStatus.set(player.status |> deliverOnMainQueue)
         playerBufferingStatus.set(player.bufferingStatus |> deliverOnMainQueue)
         guard !(player is ReleasedVideoContentView) else { return }
@@ -193,7 +192,7 @@ public final class SVideoController: NSObject {
         }
     }
 
-    private func swapPlayer(_ player: (UniversalVideoContentView & NSView)) {
+    private func swapPlayer(_ player: (UniversalVideoContentView & View)) {
         let previous = mediaPlayer
         previous?.pause()
         if isLoaded {
@@ -360,7 +359,7 @@ public final class SVideoController: NSObject {
         }
     }
 
-    static func setPlaybackKeyHandlers(on window: Window, with owner: NSObject, stepFrame: @escaping (Bool) -> Void) {
+    static func setPlaybackKeyHandlers(on window: Window, with owner: AnyObject, stepFrame: @escaping (Bool) -> Void) {
         for (key, forward) in [(KeyboardKey.Comma, false), (.Period, true)] {
             window.setGalleryKeyHandler({ _ in
                 stepFrame(forward)
@@ -584,7 +583,7 @@ public final class SVideoController: NSObject {
             window.setFrame(layout.frame.cgRect, display: true, animate: true)
             window.orderOut(nil)
             view.frame = state.rect
-            state.view.addSubview(view)
+            state.restore(view)
             view.set(isInFullScreen: false)
             mediaPlayer.setVideoLayerGravity(layout.gravity)
             window.removeAllHandlers(for: self)
@@ -595,9 +594,10 @@ public final class SVideoController: NSObject {
             fullScreenWindow = nil
             fullScreenRestoreState = nil
         } else {
+            guard let parent = view.superview else { return }
             let layout = GalleryVideoLayout.entering(video: LoomRect(view.frame), screenHeight: screen.frame.height)
             mediaPlayer.setVideoLayerGravity(layout.gravity)
-            fullScreenRestoreState = (rect: view.frame, view: view.superview!)
+            fullScreenRestoreState = (rect: view.frame, restore: { parent.addSubview($0) })
             let fsWindow = Window(contentRect: layout.frame.cgRect, styleMask: [.fullSizeContentView, .borderless], backing: .buffered, defer: true, screen: screen.nativeScreen)
             fullScreenWindow = fsWindow
             setHandlersOn(window: fsWindow)
