@@ -53,6 +53,7 @@ final class DocumentMarkdownFidelityTests: XCTestCase {
             ("<div>Open <SCRIPT type=\"text/javascript\">alert(1)</Script > close</div>", [Part(text: "Open close", inline: 0, leaf: 0)]),
             ("Before\n\n<script>never closed\n\nstill script", [Part(text: "Before", inline: 0, leaf: 0)]),
             ("<p>a &amp; b &lt;c&gt; &#65;&#x42; &bogus; &#0; &nbsp;x</p>", [Part(text: "a & b <c> AB &bogus; &#0; \u{a0}x", inline: 0, leaf: 0)]),
+            ("<p>Fast &mdash; &laquo;simple&raquo; &copy; 2026 &middot; 5 &times; 4 &rarr; 20&hellip;</p>", [Part(text: "Fast — «simple» © 2026 · 5 × 4 → 20…", inline: 0, leaf: 0)]),
             ("<pre>\nlet  value = 1\n  return value\n</pre>", [Part(text: "let  value = 1\n  return value", inline: 0, leaf: 5)]),
             ("<p>emoji 👍🏽 &#x1F600;</p>", [Part(text: "emoji 👍🏽 😀", inline: 0, leaf: 0)]),
         ]
