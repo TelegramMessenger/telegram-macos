@@ -105,6 +105,15 @@ final class ClientServicesTests: XCTestCase {
         XCTAssertEqual(Platform.current.input.idleTime, 4.2)
     }
     #elseif os(Windows)
+    private final class SilentHost: WindowsMicrophoneHost {
+        func open(endpoint: String?, ready: @escaping () -> Void) -> Result<WindowsMicrophoneSource, WindowsMicrophoneFailure> { .failure(WindowsMicrophoneFailure(.denied)) }
+    }
+
+    func testTheMicrophoneIsReachedAfterInstall() {
+        Platform.install(ClientServices.windows(shell: Shell(), displays: Displays(), microphone: SilentHost()))
+        XCTAssertThrowsError(try Platform.current.captureDevices.startMicrophone(uniqueID: nil, on: .main) { _ in }) { XCTAssertEqual($0 as? PlatformMicrophoneError, .denied) }
+    }
+
     func testLinksAndFilesOpenThroughTheShellAfterInstall() throws {
         let shell = Shell()
         Platform.install(ClientServices.windows(shell: shell, displays: Displays()))

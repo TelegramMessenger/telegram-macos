@@ -7,3 +7,5 @@ mod gzip;
 mod memory;
 mod qr;
 mod sound;
+#[cfg(windows)]
+mod windows_microphone;
