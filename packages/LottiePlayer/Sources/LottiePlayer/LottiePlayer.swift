@@ -7,9 +7,7 @@ import SwiftSignalKit
 import Postbox
 import LoomAppKit; import Colors; import FoundationUtils
 import TelegramCore
-import TelegramMediaPlayer
 import MediaDecodeXPC
-import CoreMedia
 
 public protocol LottieRendererBridge: NSObject {
     var hasTerminalFailure: Bool { get }
@@ -1477,76 +1475,49 @@ private final class WebmEndFrame {
 
 private let webmUnpremultiplyAlpha = (LoomBitmap.bgra & CGImageAlphaInfo.premultipliedFirst.rawValue) == 0
 
-private final class WebmExportRenderer : RenderContainer {
-
+private final class WebmExportRenderer: RenderContainer {
     private let animation: LottieAnimation
-    private var decoder: SoftwareVideoSource?
-    private let framerate: Int
-    private let layout: WebmFrameLayout
-
+    private var reader: WebmExportReader
     private let fileSupplyment: LottieFileSupplyment?
     private let end: WebmEndFrame
 
-    init(animation: LottieAnimation, layout: WebmFrameLayout, decoder: SoftwareVideoSource, fileSupplyment: LottieFileSupplyment?) {
+    init(animation: LottieAnimation, reader: WebmExportReader, fileSupplyment: LottieFileSupplyment?) {
         self.animation = animation
-        self.layout = layout
-        self.decoder = decoder
-        self.framerate = decoder.getFramerate()
+        self.reader = reader
         self.fileSupplyment = fileSupplyment
         self.end = WebmEndFrame(fileSupplyment)
     }
 
     func render(at frameIndex: Int32, frames: [RenderedFrame], previousFrame: RenderedFrame?) -> RenderedFrame? {
-
-        if let fileSupplyment = fileSupplyment {
-            if let pixels = fileSupplyment.readFrame(frame: Int(frameIndex)) {
-                return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: pixels, backingScale: animation.backingScale, fromCache: true)
-            }
-            if fileSupplyment.isFinished {
-                self.end.reached(at: frameIndex, fps: self.fps)
-                return nil
-            }
-        }
-
-        guard let decoder = self.decoder else {
+        let cached = fileSupplyment?.readFrame(frame: Int(frameIndex))
+        switch reader.frame(cached: cached, finished: fileSupplyment?.isFinished == true) {
+        case let .pixels(pixels, fromCache):
+            return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: fps, size: animation.size, pixels: pixels, backingScale: animation.backingScale, fromCache: fromCache)
+        case .end:
+            end.reached(at: frameIndex, fps: fps)
+            return nil
+        case .unavailable:
             return nil
         }
-        guard let frame = decoder.readFrame(maxPts: nil).0 else {
-            self.end.reached(at: frameIndex, fps: self.fps)
-            return nil
-        }
-        guard let buffer = CMSampleBufferGetImageBuffer(frame.sampleBuffer),
-              let pixels = layout.pixels({ width, height, stride in
-                  MediaDecodePixels.webm(buffer, width: width, height: height, bytesPerRow: stride, unpremultiply: webmUnpremultiplyAlpha, softwareVP9: true)
-              }) else { return nil }
-        return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: pixels, backingScale: animation.backingScale)
     }
+
     func cacheFrame(_ current: RenderedFrame) {
-        if let fileSupplyment = fileSupplyment, (current as? RenderedWebmFrame)?.fromCache != true {
+        if let fileSupplyment, (current as? RenderedWebmFrame)?.fromCache != true {
             fileSupplyment.addFrame(pixels: current.pixels!, frame: current.frame)
         }
     }
-    func markFinished() {
-        if let fileSupplyment = fileSupplyment {
-            fileSupplyment.markFinished()
-            self.decoder = nil
-        }
-    }
-    func setColor(_ color: PlatformColor, keyPath: String) {
 
+    func markFinished() {
+        guard let fileSupplyment else { return }
+        fileSupplyment.markFinished()
+        reader.releaseDecoder()
     }
-    var endFrame: Int32 {
-        return self.end.detected.with { $0 } ?? Int32(180)
-    }
-    var startFrame: Int32 {
-        return 0
-    }
-    var fps: Int {
-        return min(30, framerate)
-    }
-    var mainFps: Int {
-        return 1
-    }
+
+    func setColor(_ color: PlatformColor, keyPath: String) {}
+    var endFrame: Int32 { end.detected.with { $0 } ?? 180 }
+    var startFrame: Int32 { 0 }
+    var fps: Int { reader.fps }
+    var mainFps: Int { 1 }
 }
 
 
@@ -2022,8 +1993,8 @@ public final class LottieAnimation : ValueEquatable {
                 case .none:
                     fileSupplyment = nil
                 }
-                let decoder = SoftwareVideoSource(path: path, hintVP9: true, unpremultiplyAlpha: webmUnpremultiplyAlpha, reusePixelBuffers: fileSupplyment == nil)
-                return .ready(WebmExportRenderer(animation: self, layout: layout, decoder: decoder, fileSupplyment: fileSupplyment))
+                let reader = WebmExportReader(path: path, layout: layout, unpremultiply: webmUnpremultiplyAlpha, reusePixelBuffers: fileSupplyment == nil)
+                return .ready(WebmExportRenderer(animation: self, reader: reader, fileSupplyment: fileSupplyment))
             }
         }
         return .ready(nil)
