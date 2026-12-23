@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -7,7 +7,7 @@ import XCTest
 
 final class StoryPlaybackAndGlitchTests: XCTestCase {
     func testPausedVideoSeekUpdatesStateTimestamp() {
-        let view = StoryVideoView(frame: NSMakeRect(0, 0, 200, 360))
+        let view = StoryVideoView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
         view.play()
         view.pause()
         let before = view.state.status?.timestamp ?? 0
@@ -25,7 +25,7 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
     }
 
     func testPlayingSeekInvalidatesPreviousFinishTimer() {
-        let view = StoryVideoView(frame: NSMakeRect(0, 0, 200, 360))
+        let view = StoryVideoView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
         view.play()
         view.seek(toProgress: 0.97)
         view.seek(toProgress: 0.0)
@@ -43,7 +43,7 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
     }
 
     func testPlaybackAndBufferingKeepTheirClocksAndResumeVolumes() throws {
-        let view = StoryLayoutView(frame: NSMakeRect(0, 0, 200, 360))
+        let view = StoryLayoutView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
         defer { view.disappear() }
         view.play()
         let initial = try XCTUnwrap(view.state.status)
@@ -73,7 +73,7 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
     }
 
     func testPhotoStoryPlaysWhenHighQualityCacheCompletesBeforeLocalStatus() {
-        let view = StoryImageView(frame: NSMakeRect(0, 0, 200, 360))
+        let view = StoryImageView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
         view.applyMediaStatus(.Fetching(isActive: true, progress: 0.5))
         view.play()
         XCTAssertEqual(view.state, .waiting)
@@ -89,7 +89,7 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
     }
 
     func testPhotoStoryDoesNotAutoPlayWhenPausedBeforeLocalStatus() {
-        let view = StoryImageView(frame: NSMakeRect(0, 0, 200, 360))
+        let view = StoryImageView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
         view.applyMediaStatus(.Fetching(isActive: true, progress: 0.5))
         view.play()
         view.pause()
@@ -116,7 +116,7 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
     }
 
     func testRepeatedFetchingProgressReportsLoadingOnceUntilLocal() {
-        let view = StoryVideoView(frame: NSMakeRect(0, 0, 200, 360))
+        let view = StoryVideoView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
         var reports: [StoryLoading] = []
         view.onLoading = { reports.append($0) }
         view.updateStatus(.Fetching(isActive: true, progress: 0.1), animated: false)

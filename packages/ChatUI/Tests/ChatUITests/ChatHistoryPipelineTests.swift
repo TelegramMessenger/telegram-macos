@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -121,7 +121,7 @@ extension ChatHistoryMediaModeTests {
 
     private func collectTransitions(from fromView: ChatHistoryView?, to toView: ChatHistoryView, interaction: ChatInteraction, scrollPosition: ChatHistoryViewScrollPosition?, reason: ChatHistoryViewUpdateType, side: TableSavingSide? = nil, visibleRows: NSRange? = nil) -> [(ChatHistoryTransition, ChatHistoryOpeningPosition?)] {
         var emissions: [(ChatHistoryTransition, ChatHistoryOpeningPosition?)] = []
-        ChatHistoryRowBuilder(from: fromView, to: toView, change: .init(type: reason, scroll: scrollPosition, side: side), opens: fromView == nil, visible: visibleRows, size: NSSize(width: 460, height: 500), interaction: interaction)
+        ChatHistoryRowBuilder(from: fromView, to: toView, change: .init(type: reason, scroll: scrollPosition, side: side), opens: fromView == nil, visible: visibleRows, size: CGSize(width: 460, height: 500), interaction: interaction)
             .build { transition, opening, _ in emissions.append((transition, opening)) }
         return emissions
     }

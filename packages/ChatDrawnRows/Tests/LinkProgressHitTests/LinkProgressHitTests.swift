@@ -1,7 +1,5 @@
 import XCTest
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
+import Foundation
 import LinkProgressHit
 
 final class LinkProgressHitTests: XCTestCase {
