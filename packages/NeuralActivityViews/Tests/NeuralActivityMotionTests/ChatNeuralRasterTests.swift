@@ -6,6 +6,13 @@ final class ChatNeuralRasterTests: XCTestCase {
     private let white = SIMD4<Float>(1, 1, 1, 1)
     private let color = SIMD4<Float>(0.2, 0.4, 0.8, 0.5)
 
+    private func assertRect(_ actual: CGRect, _ expected: CGRect, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(actual.origin.x, expected.origin.x, file: file, line: line)
+        XCTAssertEqual(actual.origin.y, expected.origin.y, file: file, line: line)
+        XCTAssertEqual(actual.size.width, expected.size.width, file: file, line: line)
+        XCTAssertEqual(actual.size.height, expected.size.height, file: file, line: line)
+    }
+
     func testMaskSamplesPixelCentersAndTransparentEdges() throws {
         let mask = try XCTUnwrap(ChatNeuralMask(width: 2, height: 2, bytes: [0, 255, 255, 0]))
         XCTAssertEqual(mask.sample(0.5, 0.5), 0)
@@ -22,15 +29,15 @@ final class ChatNeuralRasterTests: XCTestCase {
         let size = CGSize(width: 1, height: 1)
         let empty = raster.render(ChatNeuralFrame(), components: color, srgb: white, size: size, scale: 1, mask: nil)
         XCTAssertEqual(try XCTUnwrap(empty.pixels).bytes, [0, 0, 0, 0])
-        XCTAssertEqual(empty.rect, CGRect(origin: .zero, size: size))
+        assertRect(empty.rect, CGRect(origin: CGPoint(x: 0, y: 0), size: CGSize(width: 1, height: 1)))
         let largeEmpty = raster.render(ChatNeuralFrame(), components: color, srgb: white, size: CGSize(width: 200, height: 200), scale: 1, mask: nil)
         XCTAssertNil(largeEmpty.pixels)
-        XCTAssertEqual(largeEmpty.rect, .zero)
+        assertRect(largeEmpty.rect, CGRect(origin: CGPoint(x: 0, y: 0), size: CGSize(width: 0, height: 0)))
         var frame = ChatNeuralFrame()
         frame.core = SIMD4(0.5, 0.5, 1, 1)
         let output = raster.render(frame, components: color, srgb: white, size: size, scale: 1, mask: nil)
         let pixels = try XCTUnwrap(output.pixels)
-        XCTAssertEqual(output.rect, CGRect(origin: .zero, size: size))
+        assertRect(output.rect, CGRect(origin: CGPoint(x: 0, y: 0), size: CGSize(width: 1, height: 1)))
         XCTAssertEqual(pixels.bytes, [66, 33, 17, 83])
         XCTAssertFalse(output.usesSRGB)
     }
@@ -47,7 +54,7 @@ final class ChatNeuralRasterTests: XCTestCase {
         XCTAssertTrue(bright.usesSRGB)
         XCTAssertFalse(dark.usesSRGB)
         XCTAssertNotEqual(try XCTUnwrap(bright.pixels).bytes, try XCTUnwrap(dark.pixels).bytes)
-        XCTAssertEqual(bright.rect, dark.rect)
+        assertRect(bright.rect, dark.rect)
     }
 
     func testMaskCutsOutTheMorphAtTheCenter() throws {
@@ -79,7 +86,7 @@ final class ChatNeuralRasterTests: XCTestCase {
         let little = CGSize(width: 24, height: 24)
         let actual = raster.render(small, components: color, srgb: white, size: little, scale: 1, mask: nil)
         let expected = NeuralRaster().render(small, components: color, srgb: white, size: little, scale: 1, mask: nil)
-        XCTAssertEqual(actual.rect, expected.rect)
+        assertRect(actual.rect, expected.rect)
         XCTAssertEqual(try XCTUnwrap(actual.pixels).bytes, try XCTUnwrap(expected.pixels).bytes)
         let repeated = raster.render(frame, components: color, srgb: white, size: size, scale: 2, mask: nil)
         XCTAssertEqual(try XCTUnwrap(repeated.pixels).bytes, try XCTUnwrap(large.pixels).bytes)
