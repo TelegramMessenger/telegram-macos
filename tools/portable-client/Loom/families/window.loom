@@ -44,12 +44,6 @@ component ChatListRowContent(compact, height) {
     }
 }
 
-component ChatListHeaderButtonControl(image, label, id, spinning = false, retina = false, plain = true) {
-    Button {
-        ZStack { Image(image).accessibility(role: "none") }.frame(width: 30, height: 30)
-    }.frame(width: 30, height: 30).justify(.center).pressOpacity(1).pressScale(1.03).id(id).accessibility(label, role: "button")
-}
-
 component PressRow(kind = "highlight") {
     let hover = kind == "highlight" ? "track@0.5" : pressRowInks[kind] ?? "track@0.5"
     if pressRowMasks[kind] == true {

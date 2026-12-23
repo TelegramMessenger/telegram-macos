@@ -211,7 +211,7 @@ ZStack(alignment: .topLeading) {
                         }
                         .onChange { emit("search", search) }
                     if !searching {
-                        Media("screen:compose").frame(width: 30, height: 30).id("compose")
+                        Media("screen:new-chat").frame(width: 30, height: 30).id("new-chat")
                         ZStack {
                             Icon(name: "theme:Icon_TabContacts:grayIcon").frame(width: 32, height: 32)
                         }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("PeerList.Title.Contacts"), role: "button").id("contacts-open")

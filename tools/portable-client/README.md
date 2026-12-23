@@ -126,7 +126,7 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 | `Hosts/ClientUploads` | Files to send: the picker through `Platform.current`, private copies, photos re-encoded in the image helper, messages and upload states |
 | `Loom/client.window.loom` | The window's own layout: chat list and its folder tabs, chat, composer, pages, dialogs and menus |
 | `Loom/client.general.loom` | The icon of a forum's General topic. The other topics use `theme.topic-icon.loom` or their custom emoji |
-| `Loom/families/window.loom` | Prelude components this client draws differently from the Mac app: check marks, the chips of a peer picker, the compose button, and rows and buttons that highlight under the pointer. Families load by name and the last one wins, so this name must sort after the shared families |
+| `Loom/families/window.loom` | Prelude components this client draws differently from the Mac app: check marks, the chips of a peer picker, and rows and buttons that highlight under the pointer. Families load by name and the last one wins, so this name must sort after the shared families |
 | `Loom/client.service.loom` | The service messages that `chat.service.presentation.loom` leaves to other views: gifts, offers, prizes and calls |
 | `Loom/client.profile.loom` | The profile of a person, group or channel, built from the info card of `peer.info.card.loom` |
 | `Hosts/ImageDecodeHelper`, `Hosts/CLoomMedia` | The sandboxed image decoder, which also makes the JPEG of a photo to send: [ImageDecodePortable](../../packages/ImageDecodePortable) over `loom_media` |

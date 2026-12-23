@@ -13,13 +13,15 @@ final class ClientCreationTests: XCTestCase {
     private final class SlowGroups: ClientGroups {
         private(set) var asked: [(title: String, people: [PeerId], timer: Int32)] = []
         private(set) var photos: [PeerId] = []
+        private(set) var running = 0
         private var answers: [Subscriber<CreateGroupResult?, CreateGroupError>] = []
 
         func create(_ title: String, _ people: [PeerId], timer: Int32) -> Signal<CreateGroupResult?, CreateGroupError> {
             Signal { subscriber in
                 self.asked.append((title, people, timer))
                 self.answers.append(subscriber)
-                return EmptyDisposable
+                self.running += 1
+                return ActionDisposable { self.running -= 1 }
             }
         }
 
@@ -76,7 +78,7 @@ final class ClientCreationTests: XCTestCase {
     }
 
     private func choosing(_ sample: SampleApp) throws {
-        try sample.tap("compose")
+        try sample.tap("new-chat")
         try sample.pick("New Group")
         try sample.settle("people") { sample.title.hasPrefix("Select Users") && Self.shows(sample, "Ada Park") }
     }
@@ -119,7 +121,7 @@ final class ClientCreationTests: XCTestCase {
 
     func testTheComposeButtonOffersOnlyWhatTheClientCreates() throws {
         let sample = try SampleApp(self, opensSettings: false)
-        try sample.tap("compose")
+        try sample.tap("new-chat")
         try sample.settle("menu") { !menu(sample).isEmpty }
         XCTAssertEqual(menu(sample), ["New Group"])
         _ = sample.app.window?.emitted?("menuClosed", [])
@@ -127,6 +129,16 @@ final class ClientCreationTests: XCTestCase {
         try sample.tap("contacts-open")
         try sample.tap("contact-add")
         try sample.settle("the form at once") { sample.sheet == "Add Contact" && menu(sample).isEmpty }
+    }
+
+    func testTheComposeButtonWorksAfterAForum() throws {
+        let sample = try SampleApp(self, opensSettings: false), forum = PeerAndThreadId(peerId: ClientSample.forum.id, threadId: nil).row
+        try sample.tap(forum)
+        try sample.settle("topics") { sample.place == ClientSample.forum.title && sample.app.screens["compose"] != nil }
+        try sample.tap("place-back")
+        try sample.settle("chats") { sample.place.isEmpty && sample.app.screens["compose"] == nil }
+        try sample.tap("new-chat")
+        try sample.settle("compose menu") { menu(sample) == ["New Group"] }
     }
 
     func testAChatWithAPersonBecomesAGroupWithAName() throws {
@@ -323,6 +335,28 @@ final class ClientCreationTests: XCTestCase {
         _ = sample.page?.send("done")
         try sample.settle("chat") { chat(sample) == "Design Review" && sample.page == nil }
         XCTAssertEqual(groups.asked.count, 1)
+    }
+
+    func testClosingThePageCancelsTheRequest() throws {
+        let sample = try SampleApp(self, opensSettings: false), groups = slow(sample)
+        try direct(sample, mira)
+        try create(sample, groups)
+        sample.draw(5)
+        XCTAssertEqual(groups.running, 1)
+        try sample.tap("page-close")
+        try sample.settle("cancelled request") { sample.page == nil && groups.running == 0 }
+
+        try direct(sample, mira)
+        try create(sample, groups)
+        XCTAssertEqual([groups.asked.count, groups.running], [2, 1])
+        sample.app.main?.open(tomas)
+        try sample.settle("cancelled by another chat") { chat(sample) == "Tomas Berg" && groups.running == 0 }
+
+        try direct(sample, mira)
+        try create(sample, groups)
+        XCTAssertEqual([groups.asked.count, groups.running], [3, 1])
+        groups.make(design)
+        try sample.settle("the only group") { chat(sample) == "Design Review" && groups.running == 0 }
     }
 
     func testALateAnswerOpensNothing() throws {

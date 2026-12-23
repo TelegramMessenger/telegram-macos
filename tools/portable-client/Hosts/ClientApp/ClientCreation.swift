@@ -63,11 +63,11 @@ final class ClientCreation {
         guard case let .createGroup(title, ids, picked, _, _, false) = fields else { return false }
         call.waiveTimeout()
         let timer = picked.asInt.map { Int32(clamping: $0) } ?? timer
-        let _ = (account.groups.create(title, Self.people(ids), timer: timer) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] result in
+        call.onCancel((account.groups.create(title, Self.people(ids), timer: timer) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] result in
             guard let result else { return call.fail("failed") }
             self?.refused[result.peerId] = result.result.forbiddenPeers.map { $0.peer._asPeer() }
             call.reply(.string(String(result.peerId.toInt64())))
-        }, error: { [weak self] in call.fail(self?.reason($0) ?? "failed") })
+        }, error: { [weak self] in call.fail(self?.reason($0) ?? "failed") }).dispose)
         return true
     }
 
@@ -130,7 +130,7 @@ extension ClientPages {
             default: return false
             }
         }
-        app.place(made, "compose")
+        app.place(made, "new-chat")
     }
 
     func newGroup() {
