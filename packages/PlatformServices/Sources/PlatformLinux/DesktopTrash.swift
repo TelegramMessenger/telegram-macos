@@ -36,7 +36,9 @@ public final class DesktopTrash {
     }
 
     private func trash(_ url: URL) throws -> URL {
-        guard url.isFileURL, ["", "localhost"].contains(url.host?.lowercased() ?? "") else { throw CocoaError(.fileReadUnsupportedScheme) }
+        guard PortalWorkspace.isLocalFileURL(url), !url.absoluteString.lowercased().contains("%2f") else {
+            throw CocoaError(.fileReadUnsupportedScheme)
+        }
         var path = url.relativePath
         let name = (path as NSString).lastPathComponent
         guard !["", "/", ".", ".."].contains(name) else { throw CocoaError(.fileWriteNoPermission) }
@@ -81,23 +83,23 @@ public final class DesktopTrash {
         while index < 100_000 {
             let candidate = candidateName(name, index: index)
             index += 1
-            let info = (infoDirectory as NSString).appendingPathComponent(candidate + ".trashinfo")
+            let info = URL(fileURLWithPath: infoDirectory).appendingPathComponent(candidate + ".trashinfo")
             let destination = (filesDirectory as NSString).appendingPathComponent(candidate)
             do {
-                try contents.write(to: URL(fileURLWithPath: info), options: .withoutOverwriting)
-            } catch {
-                if exists(info) { continue }
-                throw error
+                try Data().write(to: info, options: .withoutOverwriting)
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                continue
             }
             if exists(destination) {
-                try? files.removeItem(atPath: info)
+                try? files.removeItem(at: info)
                 continue
             }
             do {
+                try contents.write(to: info, options: .atomic)
                 try files.moveItem(atPath: source, toPath: destination)
                 return URL(fileURLWithPath: destination)
             } catch {
-                try? files.removeItem(atPath: info)
+                try? files.removeItem(at: info)
                 throw error
             }
         }
