@@ -64,6 +64,22 @@ final class ClientMemberListTests: XCTestCase {
         XCTAssertEqual(ids(list), Array(1 ... 6) + Array(8 ... 128))
     }
 
+    func testAPageFromBeforeAnAdditionIsAskedForAgain() throws {
+        var list = try loaded(members(2 ... 65))
+        let old = try XCTUnwrap(list.next())
+        list.add(member(1))
+        list.receive(members(66 ... 129), for: old)
+        XCTAssertEqual(ids(list), Array(1 ... 65))
+        let new = try XCTUnwrap(list.next())
+        XCTAssertEqual(new.offset, 65)
+        list.receive(nil, for: old)
+        list.add(member(12, admin: true))
+        list.receive(members(66 ... 129), for: new)
+        XCTAssertEqual(ids(list), Array(1 ... 129))
+        XCTAssertEqual(list.members[11].roleName, "admin")
+        XCTAssertEqual(list.next()?.offset, 129)
+    }
+
     func testANewMemberComesToTheTopOnce() throws {
         var list = try loaded(members(10 ... 73))
         list.add(member(1))

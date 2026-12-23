@@ -1,5 +1,5 @@
 import XCTest
-import AppKit
+import Foundation
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -34,14 +34,14 @@ final class CanvasEditingTests: XCTestCase {
             manager.endUndoGrouping()
 
             let paragraph = try XCTUnwrap(view.boxes[1] as? BlockBox).currentParagraph()
-            XCTAssertEqual(paragraph.text, ("A😀" as NSString).replacingCharacters(in: NSMakeRange(offset, 0), with: "é"))
+            XCTAssertEqual(paragraph.text, ("A😀" as NSString).replacingCharacters(in: NSRange(location: offset, length: 0), with: "é"))
             XCTAssertEqual(paragraph.runs.first { $0.text == "é" }?.attributes.bold, true)
-            XCTAssertEqual(view.view.selectedRange(), NSMakeRange(start + 1, 0))
+            XCTAssertEqual(view.view.selectedRange(), NSRange(location: start + 1, length: 0))
             XCTAssertEqual(view.currentModelBlocks().first, original.first)
             XCTAssertEqual(view.currentModelBlocks().last, original.last)
             manager.undo()
             XCTAssertEqual(view.currentModelBlocks(), original)
-            XCTAssertEqual(view.view.selectedRange(), NSMakeRange(start, 0))
+            XCTAssertEqual(view.view.selectedRange(), NSRange(location: start, length: 0))
         }
     }
 
