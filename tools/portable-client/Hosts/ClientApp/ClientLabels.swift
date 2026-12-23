@@ -12,6 +12,7 @@ final class ClientLabels {
     private let short = DateFormatter()
     private let day = DateFormatter()
     private let year = DateFormatter()
+    private let grouped = NumberFormatter()
 
     init(_ strings: Environment, account: PeerId) {
         self.strings = strings
@@ -20,6 +21,8 @@ final class ClientLabels {
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.dateFormat = format
         }
+        grouped.locale = Locale(identifier: "en_US")
+        grouped.numberStyle = .decimal
     }
 
     static func useSystemTimeZone() {
@@ -43,12 +46,17 @@ final class ClientLabels {
         return parts.joined(separator: ", ")
     }
 
+    private func counted(_ key: String, _ count: Int) -> String {
+        (strings.formatted(key, [.int(count)]) ?? "").replacingOccurrences(of: String(count), with: grouped.string(from: NSNumber(value: count)) ?? String(count))
+    }
+
     func clock(_ timestamp: Int32) -> String { time.string(from: date(timestamp)) }
 
     func brief(_ timestamp: Int32) -> String {
-        let at = date(timestamp)
-        if Calendar.current.isDateInToday(at) { return time.string(from: at) }
-        return (Date().timeIntervalSince(at) < 6 * 86400 ? weekday : short).string(from: at)
+        let at = date(timestamp), calendar = Calendar.current
+        if calendar.isDateInToday(at) { return time.string(from: at) }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: at), to: calendar.startOfDay(for: Date())).day ?? 0
+        return (days < 7 ? weekday : short).string(from: at)
     }
 
     func heading(_ timestamp: Int32) -> String {
@@ -100,7 +108,7 @@ final class ClientLabels {
         let group = isGroup(message.peers[message.id.peerId]), channel = !group && message.peers[message.id.peerId] is TelegramChannel
         func names(_ ids: [PeerId]) -> String { ids.map { actor(message.peers[$0]) }.joined(separator: ", ") }
         switch action.action {
-        case let .groupCreated(title): return text("Chat.Service.Group.Created1", author, title)
+        case let .groupCreated(title): return channel ? text("ChatService.ChannelCreated") : text("Chat.Service.Group.Created1", author, title)
         case let .addedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.AddedSelf", author) : text("Chat.Service.Group.AddedMembers1", author, names(ids))
         case let .removedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.RemovedSelf", author) : text("Chat.Service.Group.RemovedMembers1", author, names(ids))
         case let .photoUpdated(image):
@@ -181,10 +189,10 @@ final class ClientLabels {
 
     func status(_ view: PeerView) -> String {
         guard let peer = peerViewMainPeer(view), peer.id != account else { return "" }
-        if let group = peer as? TelegramGroup { return strings.formatted("Peer.Status.Member", [.int(group.participantCount)]) ?? "" }
+        if let group = peer as? TelegramGroup { return counted("Peer.Status.Member", group.participantCount) }
         if let channel = peer as? TelegramChannel {
             guard let count = (view.cachedData as? CachedChannelData)?.participantsSummary.memberCount else { return text(isGroup(channel) ? "Peer.Status.group" : "Peer.Status.channel") }
-            return strings.formatted(isGroup(channel) ? "Peer.Status.Member" : "Peer.Status.Subscribers", [.int(Int(count))]) ?? ""
+            return counted(isGroup(channel) ? "Peer.Status.Member" : "Peer.Status.Subscribers", Int(count))
         }
         if (peer as? TelegramUser)?.botInfo != nil { return text("Presence.bot") }
         return presence(view.peerPresences[peer.id] as? TelegramUserPresence)
