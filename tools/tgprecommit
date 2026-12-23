@@ -577,8 +577,11 @@ def library_sources(paths):
     loader.exec_module(tgcheck)
     sources = []
     for path in paths:
+        full = os.path.join(ROOT, path)
+        package = tgcheck.package_dir_of(tgcheck.nearest_existing(full))
+        if not package and path.startswith("packages/") and not os.path.exists(full):
+            continue
         if "/Tests/" in path or os.path.basename(path) == "Package.swift":
-            package = tgcheck.package_dir_of(tgcheck.nearest_existing(os.path.join(ROOT, path)))
             if not package or not any(path.startswith(target["path"] + "/") for target in tgcheck.targets_of(package)):
                 continue
         sources.append(path)
