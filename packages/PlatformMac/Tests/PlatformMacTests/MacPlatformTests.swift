@@ -4,9 +4,18 @@ import XCTest
 import LoomCompiler
 import LoomUI
 import PlatformLoom
+import PlatformServices
 @testable import PlatformMac
 
 final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
+    func testPasskeyRegistrationNeedsAPresentationWindow() {
+        var results: [PlatformPasskeyRegistration] = []
+        let passkeys: PlatformPasskeys = MacPasskeys()
+        let registration = passkeys.register(relyingParty: "example.org", challenge: Data([1]), name: "test", userID: Data([2]), anchor: nil) { results.append($0) }
+        registration.cancel()
+        XCTAssertEqual(results, [.failed])
+    }
+
     func testPreviewFontKeepsTheFamilyAndBothTraits() throws {
         let original = try XCTUnwrap(NSFont(name: "Helvetica", size: 18))
         let bold = NSFontManager.shared.convert(original, toHaveTrait: .boldFontMask)

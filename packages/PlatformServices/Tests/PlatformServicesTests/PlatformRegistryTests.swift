@@ -2,6 +2,23 @@ import XCTest
 @testable import PlatformServices
 
 final class PlatformRegistryTests: XCTestCase {
+    func testPasskeyRegistrationPreservesClientDataAndUsesUnpaddedURLIdentifiers() {
+        let clientData = "{ \"type\": \"webauthn.create\" }"
+        let attestation = Data([0, 255])
+        let result = PlatformPasskeyRegistration(credentialID: Data([251, 255]), clientDataJSON: Data(clientData.utf8), attestation: attestation)
+        XCTAssertEqual(result, .authorized(id: "-_8", clientData: clientData, attestation: attestation))
+        XCTAssertEqual(PlatformPasskeyRegistration(credentialID: Data([1]), clientDataJSON: Data([255]), attestation: attestation), .failed)
+        XCTAssertEqual(PlatformPasskeyRegistration(credentialID: Data([1]), clientDataJSON: Data(clientData.utf8), attestation: nil), .failed)
+    }
+
+    func testUnsupportedPasskeyRegistrationFailsOnce() {
+        var results: [PlatformPasskeyRegistration] = []
+        let registration = Platform.headless().passkeys.register(relyingParty: "example.org", challenge: Data([1]), name: "test", userID: Data([2]), anchor: nil) { results.append($0) }
+        registration.cancel()
+        registration.cancel()
+        XCTAssertEqual(results, [.failed])
+    }
+
     func testInstalledServicesReplaceTheDiscoveredOnes() {
         let previous = Platform.current
         let installed = HeadlessPlatform()
