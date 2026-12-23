@@ -130,11 +130,6 @@ class MTAtomTokenizer {
         case .style:
             return nil
 
-        // Color - extract inner content with color attribute
-        case .color, .colorBox, .textcolor:
-            // For now, treat as ordinary (color will be handled in display generation)
-            return tokenizeTextAtom(atom, prevAtom: prevAtom, atomIndex: atomIndex, allAtoms: allAtoms)
-
         default:
             // Treat unknown types as ordinary
             return tokenizeTextAtom(atom, prevAtom: prevAtom, atomIndex: atomIndex, allAtoms: allAtoms)
@@ -735,10 +730,7 @@ class MTAtomTokenizer {
         guard let display = typesetter.makeRadical(radical.radicand, range: radical.indexRange) else { return nil }
 
         // Add degree if present
-        if radical.degree != nil {
-            // Use .script style (71% size) instead of .scriptOfScript (50% size)
-            // This matches TeX standard for radical degrees
-            let degree = MTTypesetter.createLineForMathList(radical.degree, font: font, style: .script)
+        if let degree = MTTypesetter.createLineForMathList(radical.degree, font: font, style: .script) {
             display.setDegree(degree, fontMetrics: font.mathTable)
         }
 

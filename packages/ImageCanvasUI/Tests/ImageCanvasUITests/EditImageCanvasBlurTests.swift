@@ -4,8 +4,6 @@ import XCTest
 @testable import ImageCanvasUI
 
 final class EditImageCanvasBlurTests: XCTestCase {
-    private static let tolerance: Float = 1e-4
-
     private func image(width: Int, height: Int) throws -> CGImage {
         let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         var values: [Float] = []
@@ -23,18 +21,15 @@ final class EditImageCanvasBlurTests: XCTestCase {
         return try XCTUnwrap(CGImage(width: width, height: height, bitsPerComponent: 32, bitsPerPixel: 128, bytesPerRow: width * 16, space: space, bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
     }
 
-    func testAcceleratedAndPortableBlurAgree() throws {
-        guard #available(macOS 10.15, *) else { throw XCTSkip("Only the portable path runs before macOS 10.15.") }
+    func testBlurredImageHoldsTheBlurredPixels() throws {
         for sigma in [0.5, 2, 8] {
             for (width, height) in [(1, 1), (33, 1), (1, 33), (64, 40)] {
                 let source = try image(width: width, height: height)
-                let colorSpace = try XCTUnwrap(source.colorSpace)
-                let blur = try XCTUnwrap(GaussianBlur(sigma: sigma))
-                let accelerated = try XCTUnwrap(editImageCanvasGaussianBlur(source, sigma: sigma).flatMap(editImageCanvasFloatPixels))
-                let portable = try XCTUnwrap(editImageCanvasPortableBlur(source, colorSpace: colorSpace, blur: blur).flatMap(editImageCanvasFloatPixels))
-                XCTAssertEqual(accelerated.count, portable.count)
-                let difference = zip(accelerated, portable).map { abs($0 - $1) }.max() ?? .infinity
-                XCTAssertLessThanOrEqual(difference, Self.tolerance, "Rounding from the opposite axis order must stay far below one 8-bit step, sigma \(sigma) at \(width)x\(height)")
+                let pixels = try XCTUnwrap(editImageCanvasFloatPixels(source))
+                let blurred = try XCTUnwrap(editImageCanvasGaussianBlur(source, sigma: sigma))
+                XCTAssertEqual([blurred.width, blurred.height], [width, height])
+                XCTAssertEqual(blurred.colorSpace, source.colorSpace)
+                XCTAssertEqual(editImageCanvasFloatPixels(blurred), GaussianBlur(sigma: sigma)?.apply(to: pixels, width: width, height: height), "sigma \(sigma) at \(width)x\(height)")
             }
         }
     }

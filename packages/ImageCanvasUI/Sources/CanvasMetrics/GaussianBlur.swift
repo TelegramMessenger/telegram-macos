@@ -19,24 +19,25 @@ public struct GaussianBlur: Sendable {
         let (area, areaOverflow) = width.multipliedReportingOverflow(by: height)
         let (count, countOverflow) = area.multipliedReportingOverflow(by: 4)
         guard !areaOverflow, !countOverflow, pixels.count == count else { return nil }
-        let rows = convolve(pixels, width: width, height: height, step: 4, limit: width) { x, _ in x }
-        return convolve(rows, width: width, height: height, step: width * 4, limit: height) { _, y in y }
+        let colors = (0 ..< area).map { SIMD4(pixels[$0 * 4], pixels[$0 * 4 + 1], pixels[$0 * 4 + 2], pixels[$0 * 4 + 3]) }
+        var output = [Float]()
+        output.reserveCapacity(count)
+        for color in blurRows(blurRows(colors, width: width), width: height) {
+            for channel in 0 ..< 4 { output.append(color[channel]) }
+        }
+        return output
     }
 
-    private func convolve(_ pixels: [Float], width: Int, height: Int, step: Int, limit: Int, position: (Int, Int) -> Int) -> [Float] {
-        var output = [Float](repeating: 0, count: pixels.count)
+    private func blurRows(_ pixels: [SIMD4<Float>], width: Int) -> [SIMD4<Float>] {
+        let height = pixels.count / width
+        var output = pixels
+        var line = [SIMD4<Float>](repeating: .zero, count: width + radius * 2)
         for y in 0 ..< height {
+            for x in line.indices { line[x] = pixels[y * width + min(width - 1, max(0, x - radius))] }
             for x in 0 ..< width {
-                let current = position(x, y)
-                for channel in 0 ..< 4 {
-                    let index = (y * width + x) * 4 + channel
-                    var sum: Float = 0
-                    for k in 0 ..< kernel.count {
-                        let sample = min(limit - 1, max(0, current + k - radius))
-                        sum += kernel[k] * pixels[index + (sample - current) * step]
-                    }
-                    output[index] = sum
-                }
+                var sum = kernel[radius] * line[x + radius]
+                for k in 0 ..< radius { sum += kernel[k] * (line[x + k] + line[x + radius * 2 - k]) }
+                output[x * height + y] = sum
             }
         }
         return output
