@@ -95,6 +95,7 @@ final class ClientNews {
     private let settings = MetaDisposable()
     private let content = MetaDisposable()
     private let opening = MetaDisposable()
+    private let replacement = MetaDisposable()
     private var recommended: ForYouFeedContext?
     private var subscriptions: AddedFeedContext?
     private var added = false
@@ -175,6 +176,7 @@ final class ClientNews {
         settings.dispose()
         opening.dispose()
         content.dispose()
+        replacement.dispose()
     }
 
     private func update(added: Bool?) {
@@ -248,7 +250,7 @@ final class ClientNews {
             if added {
                 subscriptions?.jumpToNewest { [weak self] success in self?.jump(success, added: true) }
             } else {
-                recommended?.refreshReplacing { [weak self] result in self?.jump(result == .replaced, added: false) }
+                replaceForYou()
             }
         case "newsList.rowAction":
             guard page?.failed == true else { return }
@@ -336,6 +338,25 @@ final class ClientNews {
         }
     }
 
+    static func refresh(_ feed: ForYouFeedContext, connection: Signal<ConnectionStatus, NoError>, completion: @escaping (Bool) -> Void) -> Disposable {
+        let timer = (connection |> map { status -> Bool in
+            if case .online = status { return true }
+            return false
+        } |> distinctUntilChanged |> mapToSignal { online in
+            Signal<Void, NoError>.single(()) |> delay(online ? 30 : 5, queue: .mainQueue())
+        } |> take(1)).start(next: { [weak feed] in feed?.cancelReplacingRefresh() })
+        feed.refreshReplacing { result in
+            timer.dispose()
+            completion(result == .replaced)
+        }
+        return timer
+    }
+
+    private func replaceForYou() {
+        guard let feed = recommended, !feed.currentState.isRefreshing else { return }
+        replacement.set(Self.refresh(feed, connection: engine.account.network.connectionStatus) { [weak self] in self?.jump($0, added: false) })
+    }
+
     private func checkForYou() {
         guard active, let feed = recommended else { return }
         let state = feed.currentState
@@ -345,7 +366,7 @@ final class ClientNews {
             return
         }
         switch NewsForYouOpening.action(lastShown: state.lastShownTime, now: Date().timeIntervalSince1970, returning: false) {
-        case .replace: feed.refreshReplacing { [weak self] result in self?.jump(result == .replaced, added: false) }
+        case .replace: replaceForYou()
         case .offer: offer = true; newPosts(true)
         case .keep: break
         }

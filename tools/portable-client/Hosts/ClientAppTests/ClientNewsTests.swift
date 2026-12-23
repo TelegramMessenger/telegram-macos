@@ -23,6 +23,21 @@ final class ClientNewsTests: XCTestCase {
         return ClientNews.Post.resolve(entries, in: resolved, hidden: hidden, settings: settings)
     }
 
+    func testOfflineForYouRefreshKeepsTheFeedAndAllowsRetry() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        let feed = TelegramEngine(account: sample.account).feed.forYouFeedContext(requestsHeld: true)
+        try sample.settle("For You snapshot") { feed.currentState.didLoadSnapshot }
+        let kept = expectation(description: "offline replacement cancelled")
+        let timer = ClientNews.refresh(feed, connection: .single(.waitingForNetwork)) { replaced in
+            XCTAssertFalse(replaced)
+            kept.fulfill()
+        }
+        defer { timer.dispose() }
+        wait(for: [kept], timeout: 10)
+        XCTAssertFalse(feed.currentState.isRefreshing)
+        XCTAssertTrue(feed.currentState.acceptsLoadMoreBesidesRefresh)
+    }
+
     func testAddedLoadsOncePerEdgeAndKeepsThePreviousPostAfterAPrepend() {
         let channel = SamplePeers.channel(7)
         let first = EngineFeedPosition(date: 99, peerId: channel.id, id: 2)
