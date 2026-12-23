@@ -42,7 +42,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@akamevsworld](https://github.com/akamevsworld) | 1376 | Legend | 33 | 4 | 746 |
-| 8 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1220 | Legend | 21 | 6 | 693 |
+| 8 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1270 | Legend | 22 | 7 | 693 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 665 | Legend | 51 | 1 | 177 |
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
@@ -88,7 +88,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 51 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
 | 52 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
 | 53 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 54 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 109 | Contributor | 5 | 1 | – |
+| 54 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 112 | Contributor | 5 | 1 | 3 |
 | 55 | [@larrymandes](https://github.com/larrymandes) | 105 | Contributor | 12 | 0 | 20 |
 | 56 | [@ixorium1337](https://github.com/ixorium1337) | 104 | Contributor | 6 | 1 | – |
 | 57 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
