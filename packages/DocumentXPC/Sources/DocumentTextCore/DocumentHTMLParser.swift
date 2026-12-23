@@ -58,12 +58,12 @@ public enum DocumentHTMLParser {
         var utf16 = 0
         var runs: [DocumentTextRun] = []
         var runStart = 0
-        var space = false
+        var pendingSpace: Style?
         var wrote = false
         var boundary = true
         var closer = true
 
-        func emit() -> Bool {
+        func emit(_ style: Style) -> Bool {
             let length = utf16 - runStart
             guard length > 0 else { return true }
             guard runs.count < runLimit else { return false }
@@ -72,31 +72,31 @@ public enum DocumentHTMLParser {
             return true
         }
 
-        func append(_ scalar: Unicode.Scalar) -> Bool {
-            if style.pre {
-                text.append(scalar)
-                utf16 += scalar.value > 0xffff ? 2 : 1
-                space = false
-                wrote = true
-                boundary = false
-            } else if whitespace.contains(scalar) {
-                space = wrote && !boundary
-            } else {
-                if space {
-                    text.append(" ")
-                    utf16 += 1
-                }
-                space = false
-                text.append(scalar)
-                utf16 += scalar.value > 0xffff ? 2 : 1
-                wrote = true
-                boundary = false
+        func resolveSpace(keeping: Bool) -> Bool {
+            guard let previous = pendingSpace else { return true }
+            pendingSpace = nil
+            if keeping {
+                text.append(" ")
+                utf16 += 1
             }
+            return previous == style || emit(previous)
+        }
+
+        func append(_ scalar: Unicode.Scalar) -> Bool {
+            if !style.pre, whitespace.contains(scalar) {
+                if wrote, !boundary, pendingSpace == nil { pendingSpace = style }
+                return true
+            }
+            guard resolveSpace(keeping: true) else { return false }
+            text.append(scalar)
+            utf16 += scalar.value > 0xffff ? 2 : 1
+            wrote = true
+            boundary = false
             return utf16 <= textLimit
         }
 
         func newline() -> Bool {
-            space = false
+            guard resolveSpace(keeping: false) else { return false }
             boundary = true
             guard wrote else { return true }
             if text.last != "\n" {
@@ -305,7 +305,7 @@ public enum DocumentHTMLParser {
 
         func apply(_ name: String, href: String?, css: String? = nil, opening: Bool) -> Bool {
             if opening {
-                guard emit() else { return false }
+                guard pendingSpace != nil || emit(style) else { return false }
                 stack.append(Frame(name: name, style: style))
                 switch name {
                 case "b", "strong": style.bold = true
@@ -321,7 +321,7 @@ public enum DocumentHTMLParser {
                 }
                 if let css { restyle(css) }
             } else if let match = stack.lastIndex(where: { $0.name == name }) {
-                guard emit() else { return false }
+                guard pendingSpace != nil || emit(style) else { return false }
                 while stack.count > match {
                     let frame = stack.removeLast()
                     style = frame.style
@@ -348,7 +348,7 @@ public enum DocumentHTMLParser {
             case "td", "th":
                 guard closeOpen(["td", "th"]) else { return false }
                 guard let row = stack.lastIndex(where: { $0.name == "tr" || $0.name == "table" }) else { return true }
-                space = false
+                guard resolveSpace(keeping: false) else { return false }
                 boundary = true
                 if stack[row].hasCell {
                     text.append("\t")
@@ -435,11 +435,8 @@ public enum DocumentHTMLParser {
             guard append(scalar) else { return nil }
             index += 1
         }
+        guard emit(pendingSpace ?? style) else { return nil }
         let output = String(text)
-        if !output.isEmpty, runStart < utf16 {
-            guard runs.count < runLimit else { return nil }
-            runs.append(DocumentTextRun(location: runStart, length: utf16 - runStart, bold: style.bold, italic: style.italic, underline: style.underline, strikethrough: style.strikethrough, link: style.link))
-        }
         let result = DocumentAttributedText(text: output, runs: runs)
         return result.isValid && (!sanitized || result.isSanitized) && (runs.last.map { $0.location + $0.length } ?? 0) == output.utf16.count ? result : nil
     }

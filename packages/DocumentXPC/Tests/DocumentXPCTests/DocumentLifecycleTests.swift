@@ -192,7 +192,7 @@ final class DocumentLifecycleTests: XCTestCase {
         XCTAssertEqual(bounded.admittedRequestCount, 0)
     }
 
-    func testCrashMarkerCorruptJournalHTMLAndDeinitFailure() throws {
+    func testCrashMarkerCorruptJournalAndDeinitFailure() throws {
         let marker = DocumentMarker(DocumentLimits.makeBoard()!)!
         marker.value = 1
         let previous = DocumentCrashMarker.enter(marker)
@@ -224,10 +224,21 @@ final class DocumentLifecycleTests: XCTestCase {
         wait(for: [completed], timeout: 1.5)
         XCTAssertNil(delivered)
         withExtendedLifetime(cancellations) {}
+    }
 
+    func testMacHTMLImportStillUsesAppKit() throws {
         let data = Data("<p>Hello 😀 Привет</p>".utf8)
         let original = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue], documentAttributes: nil)
         try XCTSkipIf(original == nil, "Original AppKit HTML importer unavailable in execution sandbox")
-        XCTAssertTrue(try XCTUnwrap(DocumentParser.importText(data: data, format: .html)).text.contains("😀 Привет"))
+        let value = try XCTUnwrap(DocumentParser.importText(data: data, format: .html))
+        XCTAssertTrue(value.text.contains("😀 Привет"))
+        XCTAssertTrue(value.runs.contains { $0.fontName != nil || $0.fontSize != nil })
+
+        let image = "<p>Keep</p><img src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==\">"
+        let clean = try XCTUnwrap(DocumentParser.importText(data: Data(image.utf8), format: .sanitizedHTML))
+        XCTAssertTrue(clean.isSanitized)
+        XCTAssertTrue(clean.text.contains("Keep"))
+        XCTAssertTrue(clean.runs.allSatisfy { $0.attachment == nil })
+        XCTAssertFalse(clean.text.contains("\u{fffc}"))
     }
 }
