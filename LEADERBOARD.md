@@ -98,9 +98,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@lexeler](https://github.com/lexeler) | 256 | Regular | 5 | 3 | 6 |
 | 62 | [@RealMidnightman](https://github.com/RealMidnightman) | 250 | Regular | 4 | 4 | – |
 | 63 | [@govbss-spec](https://github.com/govbss-spec) | 244 | Regular | 6 | 3 | 6 |
-| 64 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
-| 65 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 66 | [@Zeosp](https://github.com/Zeosp) | 218 | Regular | 9 | 3 | 50 |
+| 64 | [@Zeosp](https://github.com/Zeosp) | 243 | Regular | 10 | 3 | 50 |
+| 65 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
+| 66 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 67 | [@tazhate](https://github.com/tazhate) | 205 | Regular | 57 | 0 | 12 |
 | 68 | [@viteax](https://github.com/viteax) | 199 | Regular | 10 | 1 | 10 |
 | 69 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
