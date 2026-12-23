@@ -3,7 +3,7 @@ import LoomCore
 import LoomAppKit; import FoundationUtils
 import LoomUI
 
-final class ComposerLoomEditor: NSObject, ComposerEditor {
+final class ComposerLoomEditor: ComposerEditor {
     let editor: LoomTextKitEditor
     let view: LoomView
     weak var host: ChatInputTextView?
@@ -17,7 +17,6 @@ final class ComposerLoomEditor: NSObject, ComposerEditor {
     init(textContainer: NSTextContainer, attributes: [NSAttributedString.Key: Any]) {
         editor = LoomTextKitEditor(attributes: attributes, textContainer: textContainer)
         view = LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app, usesContextInk: true)
-        super.init()
         view.backgroundToken = "clear"
         view.wantsLayer = true
         editor.caretBlinkInterval = Self.systemCaretBlinkInterval()
