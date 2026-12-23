@@ -96,7 +96,7 @@ final class MediaDecodeValidationTests: XCTestCase {
         }
     }
 
-    func testMetadataCacheValidationAndTagPrecedence() throws {
+    func testMetadataCacheValidation() throws {
         try withTempDirectory { folder in
             let cache = MediaDecodeMetadataCache(maximumCount: 2)
             let paths = (0 ..< 3).map { folder.appendingPathComponent("\($0).mp4").path }
@@ -119,14 +119,36 @@ final class MediaDecodeValidationTests: XCTestCase {
         }
         XCTAssertNil(MediaDecodeMetadata(wire: MediaDecodeWire.encode(valid.map { Int64(bitPattern: $0.bitPattern) } + [1, 1]), title: String(repeating: "x", count: 4097), performer: nil))
         XCTAssertEqual(try sampleMetadata().duration, 2)
+    }
 
-        let basic = MediaDecodeMetadataProbe.tags([[metadataItem(.iTunesMetadataAlbumArtist, "Album"), metadataItem(.iTunesMetadataArtist, "Artist"), metadataItem(.iTunesMetadataSongName, "Title")]])
-        XCTAssertEqual(basic.0, "Title"); XCTAssertEqual(basic.1, "Artist")
-        let fallback = MediaDecodeMetadataProbe.tags([[metadataItem(.iTunesMetadataArtist, ""), metadataItem(.iTunesMetadataAlbumArtist, "Album")]])
-        XCTAssertEqual(fallback.0, ""); XCTAssertEqual(fallback.1, "Album")
-        XCTAssertEqual(MediaDecodeMetadataProbe.tags([]).0, ""); XCTAssertEqual(MediaDecodeMetadataProbe.tags([]).1, "")
-        let id3 = MediaDecodeMetadataProbe.tags([[metadataItem(.iTunesMetadataArtist, "First"), metadataItem(.id3MetadataLeadPerformer, "Lead"), metadataItem(.commonIdentifierTitle, "Title")], [metadataItem(.commonIdentifierTitle, "Later")]])
-        XCTAssertEqual(id3.0, "Title"); XCTAssertEqual(id3.1, "Lead")
+    func testMetadataTagPrecedence() {
+        let artist = metadataItem(.iTunesMetadataArtist, "Artist")
+        let album = metadataItem(.iTunesMetadataAlbumArtist, "Album")
+        let composer = metadataItem(.iTunesMetadataComposer, "Composer")
+        let title = metadataItem(.iTunesMetadataSongName, "Title")
+        let empty = metadataItem(.iTunesMetadataArtist, "")
+        func check(_ formats: [[AVMetadataItem]], _ title: String, _ performer: String, line: UInt = #line) {
+            let tags = MediaDecodeMetadataProbe.tags(formats)
+            XCTAssertEqual(tags.0, title, line: line)
+            XCTAssertEqual(tags.1, performer, line: line)
+        }
+
+        for items in [[artist, album, composer], [artist, composer, album], [album, artist, composer],
+                      [album, composer, artist], [composer, artist, album], [composer, album, artist]] {
+            check([items + [title]], "Title", "Artist")
+        }
+        check([[artist, title]], "Title", "Artist")
+        check([[album, empty], [title]], "Title", "Album")
+        check([[empty, album]], "", "Album")
+        check([[composer, title]], "Title", "Composer")
+        check([[album, title], [metadataItem(.quickTimeUserDataArtist, "Track")]], "Title", "Track")
+        check([[metadataItem(.quickTimeUserDataArtist, "Movie"), metadataItem(.quickTimeUserDataTrackName, "Name")]], "Name", "Movie")
+        check([[artist, metadataItem(.id3MetadataLeadPerformer, "Lead"), metadataItem(.id3MetadataTitleDescription, "MP3")],
+               [metadataItem(.commonIdentifierTitle, "Later")]], "MP3", "Lead")
+        check([[metadataItem(.commonIdentifierArtist, "Artist"), metadataItem(.commonIdentifierTitle, "Song")]], "Song", "Artist")
+        check([[title]], "Title", "")
+        check([[metadataItem(.iTunesMetadataAlbum, "Album"), metadataItem(.commonIdentifierDescription, "Info")]], "", "")
+        check([], "", "")
     }
 
     func testTimingProbeRejectsUnreadableDescriptor() {

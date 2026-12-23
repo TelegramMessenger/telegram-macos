@@ -21,6 +21,7 @@ on:
       - 'packages/ColorPalette/**'
       - 'packages/CurrencyFormat/**'
       - 'packages/EntertainmentUI/**'
+      - 'packages/FoundationUtils/**'
       - 'packages/GalleryUI/**'
       - 'packages/HLSPlayback/**'
       - 'packages/HTMLBubbles/**'

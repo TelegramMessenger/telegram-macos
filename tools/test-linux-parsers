@@ -103,7 +103,7 @@ SUITES = [
     {"package": "Loom", "suite": "LoomAssetTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "Loom", "suite": "Loom3DPhysicsTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "TelegramMedia", "suite": "GIFTimingTests", "submodules": []},
-    {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "submodules": [], "platform": "linux"},
+    {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "submodules": []},
     {"package": "WebAppUI", "suite": "BrowserShortcutTests", "submodules": []},
 ]
 
