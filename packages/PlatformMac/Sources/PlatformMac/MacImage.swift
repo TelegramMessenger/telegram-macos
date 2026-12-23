@@ -55,6 +55,15 @@ public extension MacPlatform {
 
     static var compressJPEG: ((CGImage, Int32) -> Data?)?
 
+    func tiffData(_ nativeImage: AnyObject) -> Data? {
+        guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.tiff" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, nativeImage as! CGImage, nil)
+        guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
+        return data as Data
+    }
+
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
         let image = nativeImage as! CGImage
@@ -62,6 +71,15 @@ public extension MacPlatform {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
+        guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
+        return data as Data
+    }
+
+    func pngData(_ nativeImage: AnyObject) -> Data? {
+        guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, nativeImage as! CGImage, nil)
         guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
         return data as Data
     }
