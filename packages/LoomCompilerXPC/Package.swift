@@ -47,7 +47,7 @@ let package = Package(
         .target(
             name: "LoomCompilerXPC",
             dependencies: [
-                "LoomCompilerContract",
+                "LoomCompilerContract", .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "IsolatedXPC", package: "PlatformMac"),
