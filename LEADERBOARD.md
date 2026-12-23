@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@set-night](https://github.com/set-night) | 1359 | Legend | 41 | 6 | 334 |
 | 14 | [@yakushevhk](https://github.com/yakushevhk) | 1180 | Legend | 65 | 5 | 243 |
 | 15 | [@Alkury](https://github.com/Alkury) | 916 | Legend | 37 | 3 | 108 |
-| 16 | [@Asofwar](https://github.com/Asofwar) | 889 | Legend | 23 | 4 | 227 |
+| 16 | [@Asofwar](https://github.com/Asofwar) | 914 | Legend | 24 | 4 | 227 |
 | 17 | [@scarexx](https://github.com/scarexx) | 821 | Legend | 17 | 9 | 136 |
 | 18 | [@Devilumen](https://github.com/Devilumen) | 812 | Legend | 18 | 8 | 3 |
 | 19 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@null00x](https://github.com/null00x) | 587 | Core | 11 | 2 | 353 |
 | 26 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 27 | [@Jiniys05](https://github.com/Jiniys05) | 516 | Core | 18 | 1 | – |
-| 28 | [@markovvii](https://github.com/markovvii) | 500 | Core | 20 | 1 | 118 |
+| 28 | [@markovvii](https://github.com/markovvii) | 503 | Core | 20 | 1 | 121 |
 | 29 | [@MrJackcall](https://github.com/MrJackcall) | 482 | Core | 31 | 1 | 18 |
 | 30 | [@Sspozi](https://github.com/Sspozi) | 459 | Core | 15 | 3 | – |
 | 31 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
