@@ -95,8 +95,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 58 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
 | 59 | [@MrJackcall](https://github.com/MrJackcall) | 71 | Contributor | 17 | 0 | 6 |
 | 60 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 61 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
-| 62 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
+| 61 | [@Zeosp](https://github.com/Zeosp) | 62 | Contributor | 5 | 1 | – |
+| 62 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 63 | [@markovvii](https://github.com/markovvii) | 53 | Contributor | 2 | 0 | 25 |
 | 64 | [@savvax](https://github.com/savvax) | 52 | Contributor | 2 | 0 | 39 |
 | 65 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
