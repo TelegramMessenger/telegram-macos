@@ -3,7 +3,7 @@ import LoomCore
 import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
-import TelegramCore; import TelegramUtils
+import TelegramCore
 
 extension LoomAppDataAccountHooks {
     public typealias CommunityFeed = (TelegramCommunity?, CachedCommunityData?, [PeerId: EnginePeer], Set<PeerId>, Set<PeerId>, LoomRecord, (EnginePeer) -> LoomRecord)

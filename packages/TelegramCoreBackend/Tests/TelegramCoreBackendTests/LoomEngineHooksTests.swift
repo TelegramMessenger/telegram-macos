@@ -4,7 +4,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class LoomEngineHooksTests: XCTestCase {
     private final class Session {}
@@ -62,6 +62,15 @@ final class LoomEngineHooksTests: XCTestCase {
         hooks.requestPassword("", "", call) { _ in answers.append("password"); return .complete() }
         hooks.pickCommunityChat("", [], "", call).dispose()
         XCTAssertEqual(answers, ["accounts 0", "language unknown", "online -1", "pending kept", "upgrade true"])
+    }
+
+    func testNamesComeFromTheHostOnceItIsThere() {
+        let original = LoomTelegramReadHooks.current
+        defer { LoomTelegramReadHooks.install(original) }
+        XCTAssertEqual([peer("Ada", "Byron"), peer(nil, nil)].map(\.displayTitle), ["Ada Byron", "+1"])
+        XCTAssertEqual(original.peerDisplayLetters(peer("Ada", "Byron")), ["A", "B"])
+        LoomTelegramReadHooks.install(.init(peerDisplayTitle: { _ in "Deleted Account" }, peerDisplayLetters: { _ in ["D"] }))
+        XCTAssertEqual(peer(nil, nil).displayTitle, "Deleted Account")
     }
 
     private func peer(_ first: String?, _ last: String?) -> Peer {

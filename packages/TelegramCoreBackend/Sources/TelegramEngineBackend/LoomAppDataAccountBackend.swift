@@ -9,10 +9,10 @@ import SwiftSignalKit
 import TelegramCore
 import ThemeSettings
 
-typealias AppDataSignal = Signal<LoomAppDataUpdate, NoError>
+package typealias AppDataSignal = Signal<LoomAppDataUpdate, NoError>
 public typealias AppValueSignal = Signal<Value, NoError>
 
-extension LoomAppDataUpdate { static let emptyUpdate = LoomAppDataUpdate(.null) }
+extension LoomAppDataUpdate { package static let emptyUpdate = LoomAppDataUpdate(.null) }
 public struct LoomLanguageCatalog {
     let current: String, base: String, rtl: Bool, translations: [(String, [String], String)]
     public init(current: String, base: String, rtl: Bool, translations: [(String, [String], String)]) {
@@ -36,7 +36,7 @@ public protocol LoomBackendContext: AnyObject {
     var giftAuctionsManager: GiftAuctionsManager { get }; var activeSessionsContext: ActiveSessionsContext { get }
     var blockedPeersContext: BlockedPeersContext { get }; var webSessions: WebSessionsContext { get }
 }
-protocol LoomBackendFeatures: AnyObject {
+package protocol LoomBackendFeatures: AnyObject {
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)?
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (Value) -> Void) -> (() -> Void)?
     func signal(_ read: LoomReadRequest, _ backend: LoomAppDataAccountBackend) -> AppDataSignal?
@@ -170,7 +170,7 @@ public struct LoomAppDataAccountHooks {
     public typealias Card = (id: Int64, name: String, state: Signal<(String?, Value, Int64?, Int64?), NoError>, attach: (LoomCall) -> Void, render: (WalletCard?, Value, Int64?) -> Void)
     public var walletCard: (LoomCall) -> Card? = { _ in nil }
     public weak var context: (any LoomBackendContext)?
-    var features: (any LoomBackendFeatures)?
+    package var features: (any LoomBackendFeatures)?
     public typealias Signing = (authorize: (@escaping (Bool) -> Void) -> Void, pending: MetaDisposable, finish: (String?) -> Void)
     public var signing: (LoomCall) -> Signing? = { _ in nil }
     public var walletProtection: Signal<(enabled: Bool, biometricsEnabled: Bool)?, NoError> = .single(nil)
@@ -250,7 +250,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     }
 
     public let hub = LoomAppDataHub()
-    let engine: TelegramEngine, hooks: LoomAppDataAccountHooks
+    package let engine: TelegramEngine, hooks: LoomAppDataAccountHooks
     private lazy var archiveSettings = LoomArchivePreferences(engine: engine)
     private lazy var notificationTones = LoomAppDataNotifications(engine: engine, hooks: hooks)
     private lazy var lockdownPrivacy = LoomAppDataLockdownPrivacy(engine: engine)
@@ -1679,7 +1679,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         }
     }
-    static func variant(_ trait: StarGift.UniqueGift.Attribute) -> Value {
+    package static func variant(_ trait: StarGift.UniqueGift.Attribute) -> Value {
         func rarity(_ value: StarGift.UniqueGift.Attribute.Rarity) -> Value {
             switch value {
             case let .permille(number): return .int(Int(number))

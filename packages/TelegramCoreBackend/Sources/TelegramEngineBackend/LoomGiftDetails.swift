@@ -4,7 +4,6 @@ import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramUtils
 
 public protocol LoomGiftDetails: AnyObject {
     var checkout: LoomGiftCheckout? { get set }

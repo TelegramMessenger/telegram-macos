@@ -2,14 +2,14 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-typealias EngineItem = TelegramEngine.EngineData.Item
+package typealias EngineItem = TelegramEngine.EngineData.Item
 func loomMessageCounterStartId(after cursorId: MessageId.Id?) -> MessageId.Id? {
     guard cursorId != .max else { return nil }
     return (cursorId ?? 0) + 1
 }
 
 extension TelegramEngine.EngineData {
-    func loomReadStoredPeers(_ ids: [PeerId]) -> Signal<[EnginePeer], NoError> {
+    package func loomReadStoredPeers(_ ids: [PeerId]) -> Signal<[EnginePeer], NoError> {
         guard !ids.isEmpty else { return .single([]) }
         let items = ids.map { Item.Peer.Peer(id: $0) }
         return subscribe(EngineDataList(items)) |> map { $0.compactMap { $0 } } |> distinctUntilChanged

@@ -3,7 +3,7 @@ import LoomCore
 import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
-import TelegramCore; import TelegramUtils
+import TelegramCore
 
 public protocol LoomReceivedGift {
     var gift: StarGift { get }

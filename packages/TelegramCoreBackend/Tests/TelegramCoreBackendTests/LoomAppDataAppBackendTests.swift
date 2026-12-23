@@ -7,7 +7,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class LoomAppDataAppBackendTests: XCTestCase {
     func testApplyingTheTimerToExistingChatsSetsTheTimerOnThePickedChats() {
@@ -143,7 +143,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
             update: update.get(), updateAction: { [unowned self] in updateActions.append($0) }, features: features.get(),
             sendKeyChanged: { [unowned self] in sendKeys.append($0) }, shortcuts: shortcuts,
             speech: speech.get(), speechCommand: { [unowned self] in speechCommands.append($0) }
-        ))
+        ), hostObject: { _, _ in nil })
     }
 
     private func observe(_ setting: LoomAppSetting, until predicate: (Value) -> Bool) -> (values: () -> [Value], stop: () -> Void) {

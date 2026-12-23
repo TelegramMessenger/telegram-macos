@@ -4,7 +4,6 @@ import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramUtils
 
 public protocol LoomBillingHost: AnyObject {
     var starsContext: StarsContext { get }

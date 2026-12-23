@@ -3,7 +3,7 @@ import LoomCore
 import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
-import TelegramCore; import TelegramUtils
+import TelegramCore
 
 extension LoomAppDataAccountBackend {
     func startLoginWidget(_ requestRead: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {

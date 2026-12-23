@@ -1,7 +1,5 @@
 import Foundation
 import InAppSettings
-import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices
@@ -99,7 +97,7 @@ public struct LoomAppDataAuthHooks {
     }
 }
 
-public final class LoomAppDataAuthBackend: LoomAppDataBackend, LoomScreenLibrary {
+public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     private static let languageKey = "Login.ContinueOnLanguage"
 
     public struct PasskeyChallengeData: Equatable {

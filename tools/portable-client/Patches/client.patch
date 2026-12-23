@@ -32,7 +32,7 @@
  #endif
 --- a/Sources/ClientApp/Account/LoomAppDataAuth.swift
 +++ b/Sources/ClientApp/Account/LoomAppDataAuth.swift
-@@ -449,9 +449,6 @@
+@@ -447,9 +447,6 @@
      private func startIfNeeded() {
          guard !started else { return }
          started = true
@@ -1766,6 +1766,44 @@
                      
                      let res = md5.complete()
                      
+--- a/Sources/TelegramCore/State/AccountStateManager.swift
++++ b/Sources/TelegramCore/State/AccountStateManager.swift
+@@ -143,9 +143,7 @@
+         let auxiliaryMethods: AccountAuxiliaryMethods
+         private let ignoresShortSentMessages: Bool
+         
+-        #if os(macOS)
+         let audioFileTranscriptionUpdatesPipe = ValuePipe<AudioFileTranscription>()
+-        #endif
+ 
+         private var updateService: UpdateMessageService?
+         private let updateServiceDisposable = MetaDisposable()
+@@ -591,11 +589,9 @@
+         
+         func addUpdateGroups(_ groups: [UpdateGroup]) {
+             self.queue.async {
+-                #if os(macOS)
+                 for result in audioFileTranscriptionsFromUpdates(groups.flatMap { $0.updates }) {
+                     self.audioFileTranscriptionUpdatesPipe.putNext(result)
+                 }
+-                #endif
+                 if let core = self.core {
+                     core.pushed(groups)
+                 } else if self.operations.absorbUpdateGroups(groups) {
+@@ -1893,13 +1889,11 @@
+         }
+     }
+     
+-    #if os(macOS)
+     func audioFileTranscriptionUpdates() -> Signal<AudioFileTranscription, NoError> {
+         return self.impl.signalWith { impl, subscriber in
+             return impl.audioFileTranscriptionUpdatesPipe.signal().start(next: subscriber.putNext)
+         }
+     }
+-    #endif
+ 
+     public func updatedStarsBalance() -> Signal<[PeerId: StarsAmount], NoError> {
+         return self.impl.signalWith { impl, subscriber in
 --- a/Sources/TelegramCore/State/AccountViewTracker.swift
 +++ b/Sources/TelegramCore/State/AccountViewTracker.swift
 @@ -2432,13 +2432,7 @@
@@ -1945,8 +1983,8 @@
  private func updatedRemoteContactPeers(network: Network, hash: Int64) -> Signal<(AccumulatedPeers, Int32)?, NoError> {
 --- a/Sources/TelegramCore/TelegramEngine/Messages/AudioFileTranscription.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/AudioFileTranscription.swift
-@@ -1,11 +1,9 @@
- #if os(macOS)
+@@ -1,11 +1,8 @@
+-#if os(macOS)
  import Foundation
 -import os.log
  import Postbox
@@ -1957,7 +1995,7 @@
  
  public struct AudioFileTranscription: Equatable {
      public let id: Int64
-@@ -52,7 +50,6 @@
+@@ -52,7 +49,6 @@
  func audioFileTranscriptionsFromUpdates(_ updates: [Api.Update]) -> [AudioFileTranscription] {
      return updates.compactMap { update in
          guard case let .updateTranscribedAudioFile(value) = update else { return nil }
@@ -1965,7 +2003,7 @@
          return AudioFileTranscription(id: value.transcriptionId, text: value.text, isPending: value.flags & 1 != 0)
      }
  }
-@@ -110,13 +107,11 @@
+@@ -110,13 +106,11 @@
  }
  
  func _internal_transcribeAudioFile(account: Account, data: Data, duration: Double) -> Signal<AudioFileTranscription, AudioFileTranscriptionError> {
@@ -1979,7 +2017,7 @@
          return AudioFileTranscriptionError.generic
      }
      |> mapToSignal { value -> Signal<AudioFileTranscription, AudioFileTranscriptionError> in
-@@ -124,15 +119,12 @@
+@@ -124,15 +118,12 @@
          case .progress:
              return .complete()
          case let .inputFile(file):
@@ -1995,6 +2033,11 @@
                  return account.postbox.transaction { transaction -> AudioFileTranscription in
                      _internal_updateAudioTranscriptionTrialState(transaction: transaction) { current in
                          if let remaining = value.trialRemainsNum, remaining > 0 {
+@@ -178,4 +169,3 @@
+     }
+     |> timeout(2, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
+ }
+-#endif
 --- a/Sources/TelegramCore/TelegramEngine/Messages/SearchMessages.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/SearchMessages.swift
 @@ -103,9 +103,10 @@
@@ -2024,6 +2067,24 @@
  
      func pollContext(for postbox: Postbox, create: Bool) -> PeerStoryPollContext? {
          self.lock.lock()
+--- a/Sources/TelegramCore/TelegramEngine/Messages/TelegramEngineMessages.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/TelegramEngineMessages.swift
+@@ -997,7 +997,6 @@
+             return _internal_summarizeMessage(account: self.account, messageId: messageId, translateToLang: translateToLang)
+         }
+         
+-        #if os(macOS)
+         public func transcribeAudioFile(data: Data, duration: Double) -> Signal<AudioFileTranscription, AudioFileTranscriptionError> {
+             return _internal_transcribeAudioFile(account: self.account, data: data, duration: duration)
+         }
+@@ -1005,7 +1004,6 @@
+         public func getTranscriptionLanguages(peerId: EnginePeer.Id? = nil) -> Signal<[String], NoError> {
+             return _internal_getTranscriptionLanguages(account: self.account, peerId: peerId)
+         }
+-        #endif
+ 
+         public struct TranscriptionModel: Equatable {
+             public let document: TelegramMediaFile
 --- a/Sources/TelegramCore/Utils/MD5.swift
 +++ b/Sources/TelegramCore/Utils/MD5.swift
 @@ -8,6 +8,6 @@

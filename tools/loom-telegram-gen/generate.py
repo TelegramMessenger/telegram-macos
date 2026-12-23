@@ -382,7 +382,7 @@ def main():
     bound, endpoints = scan_bindings(methods)
     writes = bind_writes(methods)
     target = "packages/LoomTelegramAPI/Sources/LoomTelegramAPI"
-    engine_reads = "packages/TelegramCoreBackend/Sources/TelegramCoreBackend"
+    engine_reads = "packages/TelegramCoreBackend/Sources/TelegramEngineBackend"
     introduction = (args.root / "tools/loom-telegram-gen/api-intro.md").read_text()
     introduction = introduction.replace("](../../docs/loom/screens/", "](../screens/").replace("](../loom-plugins/", "](../../../tools/loom-plugins/")
     outputs = {

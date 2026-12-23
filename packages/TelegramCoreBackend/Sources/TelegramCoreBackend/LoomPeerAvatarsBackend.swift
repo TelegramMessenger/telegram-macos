@@ -79,6 +79,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         LoomPeerAvatars.makeProvider = { TelegramPeerAvatars(account: $0, fallback: $1, roundsForumAvatars: $2, placeholderFont: $3) }
         LoomPeerAvatars.savedLookNameProvider = savedLookName
         ChatActivityPresentation.resolver = resolveChatActivity
+        LoomTelegramReadHooks.install(.init(peerDisplayTitle: { $0.displayTitle }, peerDisplayLetters: TelegramUtils.peerDisplayLetters))
     }
 
     private static func owns(_ name: String) -> Bool { name.hasPrefix(prefix) || name.hasPrefix(lookPrefix) }

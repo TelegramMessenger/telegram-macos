@@ -24,8 +24,19 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "TelegramEngineBackend",
+            dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "TextDetection", package: "LoomTelegramAPI"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "SharedCore", package: "SharedCore"),
+            ]
+        ),
+        .target(
             name: "TelegramCoreBackend",
             dependencies: [
+                "TelegramEngineBackend",
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LocalAgent", package: "LocalAgent"),
@@ -33,7 +44,6 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-                .product(name: "TextDetection", package: "LoomTelegramAPI"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
@@ -45,7 +55,7 @@ let package = Package(
         .testTarget(
             name: "TelegramCoreBackendTests",
             dependencies: [
-                "TelegramCoreBackend",
+                "TelegramCoreBackend", "TelegramEngineBackend",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomAppKit", package: "LoomAppKit"),

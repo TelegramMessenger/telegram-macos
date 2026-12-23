@@ -1,5 +1,5 @@
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class ProxyClipboardInputTests: XCTestCase {
     func testDesktopProxyEndpoints() {
