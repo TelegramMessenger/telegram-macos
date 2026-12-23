@@ -198,8 +198,13 @@ final class PlatformFormulaFontsTests: XCTestCase {
         let offset = { (value: Int) -> [UInt8] in [29] + number(value, 4) }
         let programs = index(Array(repeating: charstring, count: glyphs)), charset = [2] + (glyphs > 1 ? number(1, 2) + number(glyphs - 2, 2) : []), body = 38
         let area = area ?? [2, body + charset.count + programs.count]
-        let top = offset(body) + [15] + offset(body + charset.count) + [17] + area.flatMap(offset) + [18]
-        let outlines = [1, 0, 4, 4] + index([]) + index([top]) + index([]) + charset + programs + [141, 19] + index(subroutines)
+        var top = offset(body) + [15]
+        top += offset(body + charset.count) + [17]
+        top += area.flatMap(offset) + [18]
+        var outlines: [UInt8] = [1, 0, 4, 4]
+        outlines += index([]) + index([top]) + index([])
+        outlines += charset + programs
+        outlines += [141, 19] + index(subroutines)
         let groups = characters.flatMap { number($0.0, 4) + number($0.1, 4) + number($0.2, 4) }
         let tables: [(String, [UInt8])] = [
             ("head", number(1000, 20)), ("hhea", number(1, 36)), ("hmtx", number(500, 2) + number(0, 2)), ("maxp", number(glyphs, 6)),
