@@ -46,7 +46,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@set-night](https://github.com/set-night) | 895 | Legend | 27 | 3 | 331 |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 756 | Legend | 53 | 1 | 233 |
 | 11 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 12 | [@vedma1337](https://github.com/vedma1337) | 702 | Legend | 30 | 2 | 206 |
+| 12 | [@vedma1337](https://github.com/vedma1337) | 752 | Legend | 31 | 3 | 206 |
 | 13 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 14 | [@Alkury](https://github.com/Alkury) | 558 | Core | 25 | 2 | 99 |
 | 15 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
@@ -58,7 +58,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
 | 22 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
 | 23 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
-| 24 | [@oviron](https://github.com/oviron) | 346 | Core | 23 | 3 | 3 |
+| 24 | [@oviron](https://github.com/oviron) | 349 | Core | 23 | 3 | 6 |
 | 25 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
 | 26 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
 | 27 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 250 | Regular | 11 | 1 | 90 |
