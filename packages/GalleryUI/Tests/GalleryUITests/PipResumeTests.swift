@@ -1,4 +1,6 @@
-import AppKit
+import Foundation
+import LoomCore
+import LoomUI
 import MediaPlayerCore
 import SwiftSignalKit
 import XCTest
@@ -19,8 +21,8 @@ final class PipResumeTests: XCTestCase {
     }
 
     func testPipOpensInTheTopRightCornerOfAScreenAwayFromTheOrigin() {
-        let screen = NSMakeRect(-2560, 200, 2560, 1440)
-        XCTAssertEqual(pipOrigin(in: screen, size: NSMakeSize(250, 140)), NSMakePoint(-280, 1450))
+        let screen = CGRect(x: -2560, y: 200, width: 2560, height: 1440)
+        XCTAssertEqual(pipOrigin(in: screen, size: CGSize(width: 250, height: 140)), CGPoint(x: -280, y: 1450))
     }
 
     func testQuarterTurnPreservesCenterAndRoundTrips() {
@@ -54,27 +56,19 @@ final class PipResumeTests: XCTestCase {
     }
 
     func testFrameStepPreviewSkipsWaitingForDataAndDeliversImage() throws {
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let context = try XCTUnwrap(CGContext(
-            data: nil,
-            width: 4,
-            height: 4,
-            bitsPerComponent: 8,
-            bytesPerRow: 16,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ))
-        let expected = try XCTUnwrap(context.makeImage())
+        let pixels = [UInt8](repeating: 0, count: 4 * 4 * 4)
+        let expected = try XCTUnwrap(LoomBitmap.image(pixels, width: 4, height: 4, bytesPerRow: 16, space: LoomRasterSpace.sRGB))
+        let later = try XCTUnwrap(LoomBitmap.image([0, 0, 0, 255], width: 1, height: 1, bytesPerRow: 4, space: LoomRasterSpace.sRGB))
         let stream = Signal<MediaPlayerFramePreviewResult, NoError> { subscriber in
             subscriber.putNext(.waitingForData)
             subscriber.putNext(.image(expected))
+            subscriber.putNext(.image(later))
             subscriber.putCompletion()
             return EmptyDisposable
         }
-        var received: CGImage?
-        _ = firstFrameStepImage(from: stream).start(next: { image in
-            received = image
-        })
-        XCTAssertNotNil(received)
+        var received: [LoomPixelImage] = []
+        _ = firstFrameStepImage(from: stream).start(next: { received.append($0) })
+        XCTAssertEqual(received.count, 1)
+        XCTAssertTrue(received.first === expected)
     }
 }
