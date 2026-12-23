@@ -117,16 +117,16 @@ WEBP_MANIFEST = """// swift-tools-version:5.6
 import PackageDescription
 
 func library(_ name: String, _ sources: [String]) -> Target {
-    return .target(name: name, path: ".", exclude: ["src/utils/utils.c"], sources: sources, publicHeadersPath: "src/webp", cSettings: [.headerSearchPath("."), .define("HAVE_CONFIG_H")])
+    return .target(name: name, path: ".", sources: sources, publicHeadersPath: "src/webp", cSettings: [.headerSearchPath("."), .define("HAVE_CONFIG_H")])
 }
 
 let package = Package(
     name: "webp",
     products: ["webp", "webpdemux", "sharpyuv"].map { .library(name: $0, type: .static, targets: [$0]) },
     targets: [
-        library("webp", ["src/dec", "src/dsp", "src/enc", "src/utils"]),
-        library("webpdemux", ["src/demux"]),
-        library("sharpyuv", ["sharpyuv"]),
+        library("webp", %(webp)s),
+        library("webpdemux", %(demux)s),
+        library("sharpyuv", %(sharpyuv)s),
     ]
 )
 """
@@ -224,15 +224,38 @@ def sibling_keeping_relative_paths(package, cleanup):
     return copy
 
 
+def webp_manifest(source):
+    def sources(*folders):
+        paths = (path.relative_to(source).as_posix() for folder in folders for path in (source / folder).glob("*.c"))
+        return json.dumps(sorted(path for path in paths if path != "src/utils/utils.c"))
+
+    return WEBP_MANIFEST % {
+        "webp": sources("src/dec", "src/dsp", "src/enc", "src/utils"),
+        "demux": sources("src/demux"),
+        "sharpyuv": sources("sharpyuv"),
+    }
+
+
+def windows_webp_libraries(release):
+    for name in ("webp", "webpdemux", "sharpyuv"):
+        archive, library = release / f"lib{name}.a", release / f"{name}.lib"
+        if archive.is_file() and (not library.is_file() or archive.stat().st_mtime_ns > library.stat().st_mtime_ns):
+            shutil.copy2(archive, library)
+
+
 def build_webp(scratch, prefix):
     source, build = scratch / WEBP.name.removesuffix(".tar.gz"), scratch / "webp"
     shutil.rmtree(source, ignore_errors=True)
     with tarfile.open(WEBP) as archive:
         archive.extractall(scratch, filter="data")
-    (source / "Package.swift").write_text(WEBP_MANIFEST, encoding="utf-8")
+    (source / "Package.swift").write_text(webp_manifest(source), encoding="utf-8")
     (source / "src" / "webp" / "config.h").write_text(WEBP_CONFIG, encoding="utf-8")
-    subprocess.run([*prefix, "swift", "build", "-c", "release", "--package-path", str(source), "--scratch-path", str(build)], check=True)
-    return ["-Xcc", f"-I{source / 'src' / 'webp'}", "-Xswiftc", f"-L{build / 'release'}"]
+    command = [*prefix, "swift", "build", "-c", "release", "--package-path", str(source), "--scratch-path", str(build)]
+    subprocess.run(command, check=True)
+    release = Path(subprocess.check_output([*command, "--show-bin-path"]).decode("utf-8").strip())
+    if PLATFORM == "windows":
+        windows_webp_libraries(release)
+    return ["-Xcc", f"-I{source / 'src' / 'webp'}", "-Xswiftc", f"-L{release}"]
 
 
 def generate_app_data(cleanup):
