@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InlineStickerLayer
 import InputView
 import LoomAppKit; import Colors; import TelegramTheme
@@ -30,9 +30,9 @@ final class LoomCaptionContentSpansTests: XCTestCase {
         let string = pieces.map(\.text).joined() as NSString
         func range(_ part: String) -> NSRange { string.range(of: part) }
         let emoji = TextInputTextCustomEmojiAttribute(fileId: 42, file: nil, emoji: "🙂")
-        let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: NSColor.systemGreen.cgColor), space: 4, collapsable: true)
-        let header = LoomCoreTextBackend.LabelLayout(LoomCoreTextBackend.Label("copy", font: .systemFont(ofSize: 12), color: NSColor.gray.cgColor))
-        let block = TextViewBlockQuoteData(id: 2, colors: .init(main: NSColor.systemOrange.cgColor), isCode: true, space: 4, header: header)
+        let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: link.cgColor), space: 4, collapsable: true)
+        let header = LoomCoreTextBackend.LabelLayout(LoomCoreTextBackend.Label("copy", font: .systemFont(ofSize: 12), color: text.cgColor))
+        let block = TextViewBlockQuoteData(id: 2, colors: .init(main: code.cgColor), isCode: true, space: 4, header: header)
         let formats: [(range: NSRange, format: LoomCaptionSpans.Format)] = [
             (range("Bold both"), .bold),
             (range("both"), .italic),
