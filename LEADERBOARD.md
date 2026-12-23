@@ -50,9 +50,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 14 | [@Alkury](https://github.com/Alkury) | 1204 | Legend | 44 | 5 | 108 |
 | 15 | [@yakushevhk](https://github.com/yakushevhk) | 1180 | Legend | 65 | 5 | 243 |
-| 16 | [@Asofwar](https://github.com/Asofwar) | 1064 | Legend | 27 | 6 | 227 |
-| 17 | [@lincoln-study](https://github.com/lincoln-study) | 1039 | Legend | 22 | 11 | 50 |
-| 18 | [@scarexx](https://github.com/scarexx) | 1024 | Legend | 24 | 10 | 154 |
+| 16 | [@scarexx](https://github.com/scarexx) | 1074 | Legend | 25 | 11 | 154 |
+| 17 | [@Asofwar](https://github.com/Asofwar) | 1064 | Legend | 27 | 6 | 227 |
+| 18 | [@lincoln-study](https://github.com/lincoln-study) | 1039 | Legend | 22 | 11 | 50 |
 | 19 | [@Devilumen](https://github.com/Devilumen) | 812 | Legend | 18 | 8 | 3 |
 | 20 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 21 | [@weeik28](https://github.com/weeik28) | 726 | Legend | 24 | 3 | 37 |
