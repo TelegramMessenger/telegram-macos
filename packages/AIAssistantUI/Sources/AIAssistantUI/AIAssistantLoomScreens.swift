@@ -134,7 +134,7 @@ public enum AIAssistantLoomScreens {
             hasChat: { [weak box] in box?.contents.flatMap { shortcuts.chat($0) } != nil },
             edit: { [weak box] shortcut, anchorId, call in
                 guard let box else { return }
-                shortcuts.edit(shortcut, window: box.contents?.floatingWindow ?? box.context.window, from: (call.origin as? LoomView)?.interactionView(id: anchorId))
+                shortcuts.edit(shortcut, window: box.contents?.floatingWindow ?? box.context.window, from: AIAssistantShortcuts.source(for: anchorId, in: call))
             },
             run: { [weak box] shortcut in
                 if let contents = box?.contents { shortcuts.run(shortcut, contents: contents) }

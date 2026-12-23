@@ -1830,8 +1830,8 @@ func installAIAssistantHooks() {
         }))
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { _ = LocalAgentLanguages.keyboardLanguages() }
-    AIAssistantChats.pickEmoji = { context, view, select in
-        guard let context = context as? AccountContext, let control = view as? LoomPresentationHost else { return }
+    AIAssistantChats.pickEmoji = { context, control, select in
+        guard let context = context as? AccountContext else { return }
         let close: () -> Void = { [weak control] in
             if let window = control?.window as? Window { LoomPopovers.closeAll(in: window) }
         }

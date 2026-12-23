@@ -1,11 +1,12 @@
-import AppKit
+import Foundation
 import InputDataUI
+import LoomCore
 import LoomUI
 import TelegramContext
 
 class GalleryBadge {
     let screen: LoomEmbeddedScreen
-    var view: NSView { screen.view }
+    var view: LoomView { screen.view }
     var onActivate: (() -> Void)?
 
     init?(context: any AccountContextProtocol, id: String, event: String,
@@ -23,20 +24,20 @@ class GalleryBadge {
     }
 
     func fitContent() {
-        let size = LoomMenuLayout.naturalSize(screen.view)
+        let size = LoomMenuLayout.naturalSize(view)
         if view.frame.size != size { view.setFrameSize(size) }
-        screen.view.updateNow()
+        view.updateNow()
     }
 }
 
 final class GalleryChromeImages: LoomImageSource {
-    private let images: [String: () -> CGImage]
+    private let images: [String: () -> LoomPixelImage]
 
-    init(_ images: [String: () -> CGImage]) { self.images = images }
+    init(_ images: [String: () -> LoomPixelImage]) { self.images = images }
 
     func handles(_ name: String) -> Bool { images[name] != nil }
 
-    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if let image = images[name] { update(image(), false) }
         return nil
     }
