@@ -111,7 +111,7 @@ final class ClientMain {
         app.art = { [weak self] in self?.thumbnail($0, $1, $2) ?? false }
         app.window?.editors[ClientComposer.field] = composer
         let suggestions = try ClientSuggestions(app, account: account, engine: engine, media: media, avatars: avatars, preferences: pages.account.preferences, actions: ClientSuggestions.Actions(
-            authors: { [weak self] in self?.history?.authors ?? [] }, replace: { [weak self] in self?.composer.replace($0) }, command: { [weak self] in self?.post($0) }, sticker: { [weak self] in self?.post($0, silent: $1) }))
+            authors: { [weak self] in self?.history?.authors ?? [] }, replace: { [weak self] in self?.replaceDraft($0) }, command: { [weak self] in self?.post($0) }, sticker: { [weak self] in self?.post($0, silent: $1) }))
         self.suggestions = suggestions
         app.place(suggestions.screen, ClientSuggestions.name)
         composer.edited = { [weak self] in self?.suggest() }
@@ -379,6 +379,12 @@ final class ClientMain {
     private func suggest() {
         let isOpen = header.writable && !header.isClosed, area = history?.screen.size ?? .zero
         suggestions?.show(composer.input, in: isOpen ? place : nil, isEditing: place.flatMap { drafts[$0]?.edit } != nil, area: area)
+    }
+
+    private func replaceDraft(_ input: Updated_ChatTextInputState) {
+        composer.replace(input)
+        app.show(["draft": .string(composer.input.string)])
+        app.focus(ClientComposer.field)
     }
 
     func suggests(_ key: String) -> Bool {

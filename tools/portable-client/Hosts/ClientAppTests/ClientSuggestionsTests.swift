@@ -44,6 +44,17 @@ final class ClientSuggestionsTests: XCTestCase {
         XCTAssertEqual(id, ClientSample.people.first { $0.peer.firstName == "Tomas" }?.peer.id)
     }
 
+    func testAClickOnAMemberPutsTheMentionIn() throws {
+        let sample = try open("Design Review", "@")
+        try sample.tap("Ada Park")
+        sample.draw(3)
+        XCTAssertEqual(draft(sample), "Ada ")
+        sample.type("hi")
+        sample.draw(3)
+        XCTAssertEqual(draft(sample), "Ada hi")
+        XCTAssertEqual(sample.app.main?.composer.input.formatted.entities.map(\.range), [0 ..< 3])
+    }
+
     func testACommandIsSentAtOnceAndTabOnlyCompletesIt() throws {
         let sample = try open("Lake Weekend", "/w")
         XCTAssertEqual(rows(sample).compactMap { $0["command"]?.asString }, ["weather", "wake"])
@@ -72,6 +83,16 @@ final class ClientSuggestionsTests: XCTestCase {
         sample.draw(3)
         XCTAssertEqual(draft(sample), "")
         try sample.settle("the sent sticker") { sample.history?.authors.first == sample.account.peerId }
+    }
+
+    func testAClickOnAnEmojiPutsItInTheMiddleOfTheText() throws {
+        let sample = try open("Design Review", "one :fire")
+        try sample.tap("🔥")
+        sample.draw(3)
+        XCTAssertEqual(draft(sample), "one 🔥")
+        sample.type("!")
+        sample.draw(3)
+        XCTAssertEqual(draft(sample), "one 🔥!")
     }
 
     func testAUsedHashtagIsOfferedAgain() throws {
