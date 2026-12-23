@@ -82,9 +82,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@MrJackcall](https://github.com/MrJackcall) | 133 | Contributor | 20 | 0 | 15 |
 | 46 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 129 | Contributor | 4 | 0 | 29 |
 | 47 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
-| 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
-| 49 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
-| 50 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 122 | Contributor | 8 | 0 | 25 |
+| 48 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 128 | Contributor | 8 | 0 | 31 |
+| 49 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
+| 50 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
 | 51 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
 | 52 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
 | 53 | [@larrymandes](https://github.com/larrymandes) | 105 | Contributor | 12 | 0 | 20 |
