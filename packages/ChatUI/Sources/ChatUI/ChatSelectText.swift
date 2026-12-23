@@ -653,7 +653,7 @@ public final class ChatSelectText {
                 }
                 continue
             }
-            let header = drawn?.header
+            var header = drawn?.header
             if let views = drawn?.sources {
                 let intersections = (0 ..< views.count).map { index in
                     let viewRect = views[index].selectionFrame(in: coordinates)
@@ -679,7 +679,8 @@ public final class ChatSelectText {
                         }
 
                         let anchor = selectableView.selectionFrame(in: coordinates).contains(beginInnerLocation) ? beginViewLocation : nil
-                        selectableView.select(layout: layout, start: point(start), end: point(end), granularity: granularity, anchor: anchor, manager: selectManager, header: j == 0 ? header : nil, stableId: table.selectionStableId(at: i), index: j)
+                        selectableView.select(layout: layout, start: point(start), end: point(end), granularity: granularity, anchor: anchor, manager: selectManager, header: header, stableId: table.selectionStableId(at: i), index: j)
+                        header = nil
                     }
                 }
             }

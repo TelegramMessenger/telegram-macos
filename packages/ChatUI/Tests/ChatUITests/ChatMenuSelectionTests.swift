@@ -287,7 +287,7 @@ extension ChatHistoryMediaModeTests {
                         XCTAssertNotNil(menu.data(forType: rich), label)
                         XCTAssertEqual(menu.data(forType: rich), keyboard.data(forType: rich), label)
                         let texts = ["first message here", "quoted words", "after the quote", "last message here"]
-                        let parts = render == .bubble ? ["Alice, [", texts[0], "Me, [", texts[1], texts[2], "Alice, [", texts[3]] : texts
+                        let parts = ["Alice, [", texts[0], "Me, [", texts[1], texts[2], "Alice, [", texts[3]]
                         var rest = text[...]
                         for part in parts {
                             let found = try XCTUnwrap(rest.range(of: part), "\(label): \(part) in \(text)")
@@ -408,6 +408,26 @@ extension ChatHistoryMediaModeTests {
                 for part in texts.indices {
                     try rows.drag(rows.point(0, 1, part: 0), rows.point(0, -1, part: texts.count - 1))
                     XCTAssertEqual(try sameCopy(rows, rows.point(0, 6, part: part), "\(name) \(part)"), texts.joined(separator: "\n"))
+                }
+            }
+        }
+    }
+
+    func testASelectionThatStartsInsideAMessageKeepsItsAuthorAndDate() throws {
+        let quote = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 6 ..< 11, type: .BlockQuote(isCollapsed: false))])
+        for (index, render) in [ChatItemRenderType.bubble, .list].enumerated() {
+            try withRows(5191 + Int64(index) * 10, [Line(text: "above\ninner\nbelow", attributes: [quote]), Line(text: "tail", mine: true)], render: render) { rows in
+                for part in 0 ... 2 {
+                    for reversed in [false, true] {
+                        let start = try rows.point(0, 1, part: part), end = try rows.point(1, -1)
+                        try rows.drag(reversed ? end : start, reversed ? start : end)
+                        let text = try sameCopy(rows, rows.point(1, 6), "\(render) \(part)")
+                        let lines = text.split(separator: "\n").map(String.init)
+                        XCTAssertEqual(lines.count, 6 - part, text)
+                        XCTAssertTrue(lines.first?.hasPrefix("Alice, [") == true && lines.first?.hasSuffix("]:") == true, text)
+                        XCTAssertEqual(Array(lines.dropFirst().prefix(3 - part)), Array(["above", "inner", "below"][part...]), text)
+                        XCTAssertTrue(lines.dropLast().last?.hasPrefix("Me, [") == true && lines.last == "tail", text)
+                    }
                 }
             }
         }
