@@ -3,7 +3,6 @@ import AppAnalytics
 import TelegramContext
 import Cocoa
 import WalletUI
-import CoreLocation
 import LoomAppKit; import FoundationUtils
 import Postbox
 import TelegramCore
@@ -38,6 +37,7 @@ import TelegramMedia
 import TelegramUtils
 import GroupCallScreenUI
 import TelegramTheme
+import PlatformServices
 private func mapGroupCallJoinResult(_ result: RequestOrJoinGroupCallResult) -> ChatGroupCallJoinResult {
     switch result {
     case let .success(callContext): return .success(callContext)
@@ -582,7 +582,7 @@ extension ChatInteraction: @retroactive LocationChatInteraction {
         return self.peerId
     }
     public func sendPickedLocation(_ coordinate: PlatformCoordinate, _ venue: MapVenue?) {
-        self.sendLocation(CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude), venue)
+        self.sendLocation(coordinate, venue)
     }
 }
 
