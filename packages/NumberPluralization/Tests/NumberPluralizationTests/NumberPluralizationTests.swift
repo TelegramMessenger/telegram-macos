@@ -29,10 +29,14 @@ final class NumberPluralizationTests: XCTestCase {
             ("es", [0, 1, 2, 999_999, 1_000_000, 1_000_001, 2_000_000], [.other, .one, .other, .other, .many, .other, .many]),
             ("it", [0, 1, 2, 999_999, 1_000_000, 1_000_001, 2_000_000], [.other, .one, .other, .other, .many, .other, .many]),
             ("ca", [0, 1, 2, 999_999, 1_000_000, 1_000_001, 2_000_000], [.other, .one, .other, .other, .many, .other, .many]),
+            ("is", [1, 11, 21, 101, 111], [.one, .other, .one, .one, .other]),
+            ("mk", [1, 11, 21, 111, 121], [.one, .other, .one, .other, .one]),
             ("es-419", [1], [.one]), ("fr-CA", [1], [.one]), ("en-translationpack", [1], [.other]), ("en-foo", [1], [.other]),
             ("xx", [0, 1, 2, .min, .max], [.other, .other, .other, .other, .other])
         ]
-        for (language, counts, expected) in cases {
+        let onlyOne = "an az bal ce hu ia ie io ka lij sc sd sdh tr ug uz yi".split(separator: " ").map { (String($0), [0, 1, 2, 11, 21] as [Int32], [.other, .one, .other, .other, .other] as [NumberPluralizationForm]) }
+        let zeroAndOne = "as bho bn csw doi fa gu hy kn kok pa pcm si zu".split(separator: " ").map { (String($0), [0, 1, 2, 11, 21] as [Int32], [.one, .one, .other, .other, .other] as [NumberPluralizationForm]) }
+        for (language, counts, expected) in cases + onlyOne + zeroAndOne {
             XCTAssertEqual(counts.map { numberPluralizationForm(languageCodehash(language), $0) }, expected, language)
         }
     }
