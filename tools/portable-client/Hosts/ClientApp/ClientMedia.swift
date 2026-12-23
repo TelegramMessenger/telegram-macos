@@ -1,5 +1,6 @@
 import CLoomHost
 import ClientDownloads
+import ClientUploads
 import Foundation
 import LoomCore
 import MediaPlayback
@@ -27,6 +28,7 @@ struct ClientItem {
     var waveform: Data?
     var row = ""
     var isConsumed = true
+    var isUploading = false
 
     var name: String { ClientMedia.prefix + key }
     var isFloating: Bool { kind == .sticker || kind == .round }
@@ -51,6 +53,7 @@ final class ClientMedia {
 
     let pictures: ClientPictures
     let downloads: Downloads
+    let uploads: Uploads
     private(set) var player: ClientPlayer?
     var protected: Set<PeerId> = []
     var changed: (() -> Void)?
@@ -67,11 +70,12 @@ final class ClientMedia {
     private var isReading = false
 
     init(_ account: Account, engine: TelegramEngine, pictures: ClientPictures) {
-        (self.account, self.engine, self.pictures, downloads) = (account, engine, pictures, Downloads(account.postbox.mediaBox))
-        downloads.changed = { [weak self] settled in
+        (self.account, self.engine, self.pictures, downloads, uploads) = (account, engine, pictures, Downloads(account.postbox.mediaBox), Uploads(account.pendingMessageManager.pendingMediaUploads))
+        let moved: (Bool) -> Void = { [weak self] settled in
             settled ? self?.changed?() : self?.advanced?()
             loom_host_redraw()
         }
+        (uploads.changed, downloads.changed) = (moved, moved)
     }
 
     deinit { disposables.dispose() }
@@ -79,6 +83,7 @@ final class ClientMedia {
     func item(_ message: Message) -> ClientItem? {
         guard var item = message.media.lazy.compactMap({ self.item($0, message) }).first ?? lone(message) else { return nil }
         (item.message, item.row) = (message.id, String(message.stableId))
+        item.isUploading = item.original?.resource is LocalFileMediaResource && message.flags.contains(.Unsent) && !message.flags.contains(.Failed)
         item.isGuarded = isProtected(message) || message.containsSecretMedia
         item.isConsumed = message.attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first?.consumed ?? true
         items[item.key] = item
@@ -163,6 +168,8 @@ final class ClientMedia {
     }
 
     private static func plain(_ emoji: String) -> String { String(String.UnicodeScalarView(emoji.unicodeScalars.filter { $0 != "\u{fe0f}" })) }
+
+    func picture(_ file: URL) -> ClientImage? { pictures.image(file, edge: 300 * Screen.scale) }
 
     private func standalone(_ resource: TelegramMediaResource, _ type: MediaResourceUserContentType) -> ClientResource {
         ClientResource(resource: resource, reference: .standalone(resource: resource), type: type, peerId: nil)

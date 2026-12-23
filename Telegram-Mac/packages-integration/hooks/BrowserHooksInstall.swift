@@ -289,9 +289,9 @@ func installBrowserUIHooks() {
     })
     hooks.importFavicon = { data, size, scale, allowSVG in
         Signal { subscriber in
-            let importer = DocumentImageImport(faviconSize: size, scale: scale, allowSVG: allowSVG, client: .fast)
+            let importer = DocumentImageImport(faviconSize: size, scale: scale, allowSVG: allowSVG, client: .fast, bitmap: { NSBitmapImageRep(data: $0)?.cgImage }, preview: { $0.makeImage() })
             importer.load(.data(data)) { image in
-                subscriber.putNext(image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+                subscriber.putNext(image)
                 subscriber.putCompletion()
             }
             return ActionDisposable { importer.cancel() }

@@ -5,11 +5,21 @@ import PlatformServices
 public final class ImageDecodeHelperCore {
     public typealias Decoder = (_ input: Data, _ seconds: Double) -> DecodedImage?
 
-    private let decoder: Decoder
+    public typealias PhotoEncoder = (_ input: Data, _ maximumEdge: Int) -> Result<EncodedPhoto, IsolatedFailureCode>
 
-    public init(decoder: @escaping Decoder) { self.decoder = decoder }
+    private let decoder: Decoder
+    private let photo: PhotoEncoder
+
+    public init(decoder: @escaping Decoder, photo: @escaping PhotoEncoder = { _, _ in .failure(.unsupportedInput) }) {
+        self.decoder = decoder
+        self.photo = photo
+    }
 
     public func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool = { false }) -> Result<Data, IsolatedFailureCode> {
+        if request.operation == .photoEncode {
+            guard let wanted = PhotoRequest(request.payload) else { return .failure(.malformedInput) }
+            return photo(wanted.input, wanted.maximumEdge).map { $0.encode() }
+        }
         guard request.operation == .imageDecode, let decode = ImageDecodeRequest(request.payload) else { return .failure(.malformedInput) }
         guard let image = decoder(decode.input, Double(decode.frameMilliseconds) / 1000) else { return .failure(.unsupportedInput) }
         if isCancelled() { return .failure(.cancelled) }

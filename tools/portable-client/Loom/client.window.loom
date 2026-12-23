@@ -11,6 +11,8 @@ state dialog = nil
 state menu = nil
 state menuAt = ["x": 0, "y": 0]
 state quote = nil
+state attached = []
+state attachedLast = ""
 state forwarding = ""
 state searching = false
 state search = ""
@@ -23,14 +25,16 @@ func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
 func menuHeight() = min(reduce(menu, 12, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16)
 func menuTop() = max(8, min(menuAt.y, viewport.height - menuHeight() - 8))
 func forwards() = quote != nil && quote.forward == true
-func canSend() = trim(draft) != "" || forwards()
+func files() = quote != nil && quote.edit == true ? [] : attached
+func canSend() = count(filter(files(), file => !file.ready)) == 0 && (trim(draft) != "" || count(files()) > 0 || forwards())
 
 func muteTitle() = chat.muted ? l10n("Chat.Input.Unmute") : l10n("Chat.Input.Mute")
 
 func submit() {
     if canSend() {
-        emit("send", trim(draft))
+        let text = trim(draft)
         draft = ""
+        emit("send", text)
     }
 }
 
@@ -50,6 +54,32 @@ component QuoteLine(title, text, icon) {
         }.fillWidth()
         content
     }.padding(h: 16).frame(height: 44).fillWidth()
+}
+
+component AttachedFiles() {
+    let look = ["bg": "surface", "remove": "client.remove", "removeW": 8, "removeH": 8]
+    ScrollView(.horizontal, reveal: attachedLast == "" ? "" : "attached." + attachedLast) {
+        HStack(spacing: 8, alignment: .top) {
+            for file in attached key file.id {
+                let width = file.photo ? 64 : 200
+                ChatInputStagedTile(s: look, id: "attached." + file.id, width: width) {
+                    if file.photo {
+                        ChatInputStagedThumb(name: "client-attached:" + file.id)
+                    } else {
+                        ZStack {
+                            Icon(name: "client.file").frame(width: 20, height: 20)
+                        }.frame(width: 40, height: 40).cornerRadius(20).background("accent").margin(leading: 12, top: 12)
+                        VStack(spacing: 2, alignment: .leading) {
+                            Label(text: file.name, role: .textMedium).lineLimit(1).lineBreak(.middle).frame(maxWidth: 112)
+                            Label(text: file.info, role: "caption", tone: "secondary").lineLimit(1).frame(maxWidth: 112)
+                        }.frame(height: 64).justify(.center).margin(leading: 62)
+                    }
+                    ChatInputStagedRemove(s: look, id: "attached-remove." + file.id).margin(leading: width - 24, top: 4)
+                        .accessibility(l10n("Chat.InputStagedFilesView.Remove"), role: "button").onTap { emit("fileRemoved", file.id) }
+                }.clip().accessibility(file.name).tooltip(file.name)
+            }
+        }.padding(h: 14).padding(top: 10)
+    }.frame(height: 76).fillWidth()
 }
 
 component DialogButton(title, primary = false, destructive = false) {
@@ -150,7 +180,12 @@ ZStack(alignment: .topLeading) {
                             TintedLabel(text: muteTitle(), font: 13, ink: "accent", weight: "medium")
                         }.frame(height: 52).fillWidth().accessibility(muteTitle(), role: "button").id("chat-mute").onTap { emit("chatMute") }
                     } else {
+                    if count(files()) > 0 { AttachedFiles().id("attached") }
                     HStack(spacing: 10, alignment: .center) {
+                        if chat.attachable == true {
+                            IconAction(image: "icon.chatInputAttach", size: 32).accessibility(l10n("VoiceOver.AttachMedia"), role: "button").id("attach")
+                                .onTap { emit("attach") }
+                        }
                         PlainTextInput(text: $draft, placeholder: l10n("Messages.Placeholder.SentMessage")).frame(height: 32).fillWidth().cornerRadius(16)
                             .accessibility(l10n("Messages.Placeholder.SentMessage")).id("draft")
                             .onChange { emit("typing", draft) }.onTap { submit() }
@@ -158,7 +193,7 @@ ZStack(alignment: .topLeading) {
                             .onTap { submit() }
                     }.padding(h: 14).frame(height: 52).fillWidth().id("composer")
                     }
-                }.fillWidth().fillHeight()
+                }.fillWidth().fillHeight().dropKinds("files").onDrop { emit("dropped", files) }
             }
         }.fillWidth().fillHeight()
     } else {

@@ -80,7 +80,15 @@
              case "--scroll": let v = try numbers(value, 4, argument); steps.append(.scroll(v[0], v[1], v[2], v[3]))
 --- a/Sources/ClientApp/Desktop/Painter.swift
 +++ b/Sources/ClientApp/Desktop/Painter.swift
-@@ -99,7 +99,7 @@
+@@ -1,6 +1,7 @@
+ import CLoomHost
+ import Foundation
+ import LoomCore
++import LoomGeometry
+ 
+ final class Painter {
+     let type: Typesetter
+@@ -99,7 +100,7 @@
          case .circle, .rect: return palette.ink(s.background ?? s.foreground)
          case .textField: return palette.ink(s.background, "surface")
          case .searchField: return palette.ink(s.background, "searchField")
@@ -89,7 +97,7 @@
          default: return palette.ink(s.background)
          }
      }
-@@ -173,6 +173,7 @@
+@@ -173,6 +174,7 @@
          } else {
              tint = palette.ink(.token("card"), "card").opaque(0.3)
          }
@@ -97,7 +105,7 @@
          let coat = alpha.map(tint.opaque) ?? tint
          let base = dark ? Ink(0.17, 0.17, 0.18) : Ink(1, 1, 1)
          let border = fields["border"]?.isTruthy ?? true
-@@ -353,6 +354,15 @@
+@@ -353,6 +355,15 @@
  
      private static let pairs: [(UInt32, UInt32)] = [(0xff885e, 0xff516a), (0xffcd6a, 0xffa85c), (0x82b1ff, 0x665fff), (0xa0de7e, 0x54cb68), (0x53edd6, 0x28c9b7), (0x72d5fd, 0x2a9ef1), (0xe0a2f3, 0xd669ed)]
  
@@ -113,7 +121,7 @@
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          guard name.contains("avatar") || name.contains("photo") || name.contains("peer") else {
              if name.hasPrefix("icon.") { return }
-@@ -486,12 +496,26 @@
+@@ -486,12 +497,38 @@
      }
  
      private func ring(_ e: Element, _ c: Canvas, _ rect: CGRect) {
@@ -136,6 +144,7 @@
 +        case "none": break
 +        case "fetching", "loading", "cancel":
 +            ring(side / 2 - width / 2 - 2)
++            cross(c, disc, width: width, ink)
 +            again(1.0 / 30)
 +        case "icon", "play", "remote", "download", "success", "done", "check":
 +            let name = s.text == "icon" ? s.image : s.text == "play" ? "client.play" : s.text.hasPrefix("remote") || s.text == "download" ? "client.download" : "client.done"
@@ -143,10 +152,21 @@
 +            c.vector(vector, CGRect(x: center.x - vector.size.width / 2 + s.iconOffset.x, y: center.y - vector.size.height / 2 + s.iconOffset.y, width: vector.size.width, height: vector.size.height), current: ink, tint: ink)
 +        default: ring(side / 2 - width / 2)
 +        }
++    }
++
++    private func cross(_ c: Canvas, _ rect: CGRect, width: Double, _ ink: Ink) {
++        let inner = RadialProgressGlyphGeometry.ringInnerRadius(diameter: rect.width, lineWidth: CGFloat(width), twist: true)
++        let glyph = RadialProgressGlyphGeometry.cross(diameter: rect.width, ringInnerRadius: inner)
++        loom_path_begin()
++        for part in [glyph.first, glyph.second] {
++            c.move(Double(rect.minX + part.from.x), Double(rect.minY + part.from.y))
++            c.line(Double(rect.minX + part.to.x), Double(rect.minY + part.to.y))
++        }
++        loom_path_stroke(ink.faded(c.alpha).packed, Float(Double(glyph.lineWidth) * c.t.magnitude), 1, 1)
      }
  
      private func waveform(_ e: Element, _ c: Canvas, _ rect: CGRect) {
-@@ -499,7 +523,7 @@
+@@ -499,7 +536,7 @@
          guard !peaks.isEmpty else { return }
          let count = max(1, min(peaks.count, Int(rect.width / 4)))
          let played = Double(Self.fraction(e)) * Double(count)
@@ -1641,6 +1661,26 @@
      return Md5Hash(data: hashData)
  }
  
+--- a/Sources/TelegramCore/State/PendingMessageManager.swift
++++ b/Sources/TelegramCore/State/PendingMessageManager.swift
+@@ -1182,6 +1182,17 @@
+                     self.addContextActivityIfNeeded(context, peerId: PeerActivitySpace(peerId: peerId, category: activityCategory))
+                     self.updatePendingMediaUploads()
+                     context.uploadDisposable.set((uploadSignal
++                    |> deliverOn(self.queue)
++                    |> `catch` { [weak self] _ -> Signal<PendingMessageUploadedContentResult, NoError> in
++                        guard let self else {
++                            return .complete()
++                        }
++                        self.notifyMessageFailure(ids: [contextId], code: "internal")
++                        return failMessages(postbox: self.postbox, ids: [contextId])
++                        |> mapToSignal { _ in
++                            return .complete()
++                        }
++                    }
+                     |> deliverOn(self.queue)).start(next: { [weak self] next in
+                         if let strongSelf = self {
+                             assert(strongSelf.queue.isCurrent())
 --- a/Sources/TelegramCore/State/Serialization.swift
 +++ b/Sources/TelegramCore/State/Serialization.swift
 @@ -281,10 +281,10 @@
@@ -2157,3 +2197,227 @@
          1 => gpui::PlatformInput::MouseDown(MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false }),
          _ => gpui::PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count: 1 }),
      };
+--- a/host/media/src/lib.rs
++++ b/host/media/src/lib.rs
+@@ -1,5 +1,6 @@
+ #![forbid(unsafe_code)]
+ 
++mod photo;
+ mod video;
+ 
+ use flate2::read::GzDecoder;
+--- a/host/media/src/photo.rs
++++ b/host/media/src/photo.rs
+@@ -0,0 +1,212 @@
++use image::{
++    codecs::{jpeg::JpegEncoder, webp::WebPDecoder},
++    DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgb, RgbImage,
++};
++use safer_ffi::{prelude::*, slice};
++use std::{
++    io::Cursor,
++    panic::{catch_unwind, AssertUnwindSafe},
++};
++
++const MAX_SIDE: u32 = 32_768;
++const MAX_ALLOC: u64 = 512 << 20;
++const MAX_RATIO: u32 = 20;
++const QUALITY: u8 = 87;
++const REFUSED: usize = usize::MAX;
++
++struct Photo {
++    width: u32,
++    height: u32,
++    jpeg: Vec<u8>,
++}
++
++fn on_white(picture: DynamicImage) -> RgbImage {
++    if !picture.color().has_alpha() {
++        return picture.into_rgb8();
++    }
++    let pixels = picture.into_rgba8();
++    RgbImage::from_fn(pixels.width(), pixels.height(), |x, y| {
++        let [r, g, b, a] = pixels.get_pixel(x, y).0.map(u32::from);
++        Rgb([r, g, b].map(|c| ((c * a + 255 * (255 - a) + 127) / 255) as u8))
++    })
++}
++
++fn is_still(data: &[u8]) -> bool {
++    match image::guess_format(data) {
++        Ok(ImageFormat::Jpeg | ImageFormat::Png) => true,
++        Ok(ImageFormat::WebP) => {
++            WebPDecoder::new(Cursor::new(data)).is_ok_and(|picture| !picture.has_animation())
++        }
++        _ => false,
++    }
++}
++
++fn photo(data: &[u8], edge: u32) -> Option<Photo> {
++    let format = image::guess_format(data).ok()?;
++    let mut limits = Limits::default();
++    limits.max_image_width = Some(MAX_SIDE);
++    limits.max_image_height = Some(MAX_SIDE);
++    limits.max_alloc = Some(MAX_ALLOC);
++    let mut reader = ImageReader::with_format(Cursor::new(data), format);
++    reader.limits(limits);
++    let mut decoder = reader.into_decoder().ok()?;
++    let (width, height) = decoder.dimensions();
++    if width.max(height) > width.min(height) * MAX_RATIO || decoder.total_bytes() > MAX_ALLOC {
++        return None;
++    }
++    let orientation = decoder.orientation().ok()?;
++    let mut picture = DynamicImage::ImageRgb8(on_white(DynamicImage::from_decoder(decoder).ok()?));
++    if width.max(height) > edge {
++        picture = picture.thumbnail(edge, edge);
++    }
++    picture.apply_orientation(orientation);
++    let mut jpeg = Vec::new();
++    picture
++        .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, QUALITY))
++        .ok()?;
++    Some(Photo {
++        width: picture.width(),
++        height: picture.height(),
++        jpeg,
++    })
++}
++
++#[ffi_export]
++fn loom_media_photo(
++    data: Option<slice::Ref<'_, u8>>,
++    edge: u32,
++    width: Option<&mut u32>,
++    height: Option<&mut u32>,
++    jpeg: Option<slice::Mut<'_, u8>>,
++) -> usize {
++    let (Some(data), Some(width), Some(height), Some(mut jpeg)) = (data, width, height, jpeg)
++    else {
++        return 0;
++    };
++    let still = catch_unwind(AssertUnwindSafe(|| is_still(&data)));
++    if !still.unwrap_or(false) {
++        return 0;
++    }
++    let made = catch_unwind(AssertUnwindSafe(|| photo(&data, edge)));
++    let Ok(Some(made)) = made else { return REFUSED };
++    let Some(target) = jpeg.get_mut(..made.jpeg.len()) else {
++        return REFUSED;
++    };
++    target.copy_from_slice(&made.jpeg);
++    (*width, *height) = (made.width, made.height);
++    made.jpeg.len()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use image::{ExtendedColorType, ImageEncoder, RgbaImage};
++
++    fn halves(width: u32, height: u32) -> RgbImage {
++        RgbImage::from_fn(width, height, |x, _| {
++            Rgb(if x * 2 < width {
++                [255, 0, 0]
++            } else {
++                [0, 0, 255]
++            })
++        })
++    }
++
++    fn turned(picture: &RgbImage, orientation: u8) -> Vec<u8> {
++        let mut exif = b"MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0".to_vec();
++        exif.extend([orientation, 0, 0, 0, 0, 0, 0]);
++        let mut data = Vec::new();
++        let mut encoder = JpegEncoder::new_with_quality(&mut data, 95);
++        encoder.set_exif_metadata(exif).unwrap();
++        encoder
++            .write_image(
++                picture,
++                picture.width(),
++                picture.height(),
++                ExtendedColorType::Rgb8,
++            )
++            .unwrap();
++        data
++    }
++
++    fn png(picture: impl Into<DynamicImage>) -> Vec<u8> {
++        let mut data = Cursor::new(Vec::new());
++        picture
++            .into()
++            .write_to(&mut data, ImageFormat::Png)
++            .unwrap();
++        data.into_inner()
++    }
++
++    fn sent(data: &[u8], capacity: usize) -> usize {
++        let (mut width, mut height, mut jpeg) = (0, 0, vec![0; capacity]);
++        let count = loom_media_photo(
++            Some(data.into()),
++            1280,
++            Some(&mut width),
++            Some(&mut height),
++            Some(jpeg.as_mut_slice().into()),
++        );
++        assert_eq!(width > 0 && height > 0, (1..=capacity).contains(&count));
++        count
++    }
++
++    fn seen(photo: &Photo) -> RgbImage {
++        let picture = image::load_from_memory_with_format(&photo.jpeg, ImageFormat::Jpeg)
++            .unwrap()
++            .into_rgb8();
++        assert_eq!(picture.dimensions(), (photo.width, photo.height));
++        picture
++    }
++
++    #[test]
++    fn a_turned_photo_is_upright_and_loses_its_metadata() {
++        let source = turned(&halves(400, 200), 6);
++        assert!(source.windows(4).any(|part| part == b"Exif"));
++        let made = photo(&source, 100).unwrap();
++        assert_eq!((made.width, made.height), (50, 100));
++        assert!(!made.jpeg.windows(4).any(|part| part == b"Exif"));
++        let picture = seen(&made);
++        assert!(picture.get_pixel(25, 10).0[0] > 200 && picture.get_pixel(25, 90).0[2] > 200);
++    }
++
++    #[test]
++    fn clear_pixels_become_white() {
++        let made = photo(
++            &png(RgbaImage::from_pixel(30, 20, image::Rgba([0, 0, 0, 0]))),
++            1280,
++        )
++        .unwrap();
++        assert!(seen(&made).get_pixel(15, 10).0.iter().all(|&c| c > 250));
++        assert_eq!((made.width, made.height), (30, 20));
++    }
++
++    #[test]
++    fn a_wide_panorama_is_a_photo_and_a_strip_is_refused() {
++        let made = photo(&png(halves(16_400, 1_000)), 1280).unwrap();
++        assert_eq!((made.width, made.height), (1280, 78));
++        assert!(photo(&png(halves(2_000, 100)), 1280).is_some());
++        assert_eq!(sent(&png(halves(2_001, 100)), 1 << 20), REFUSED);
++    }
++
++    #[test]
++    fn a_damaged_photo_is_refused_and_other_files_are_no_photos() {
++        let picture = turned(&halves(64, 64), 1);
++        assert!(sent(&picture, 1 << 20) < 1 << 20);
++        assert_eq!(sent(&picture[..40], 1 << 20), REFUSED);
++        assert_eq!(sent(b"hello", 1 << 20), 0);
++        for name in ["sample.gif", "sample.mp4", "sample.webm", "plane.tgs"] {
++            let data = std::fs::read(format!("fixtures/{name}")).unwrap();
++            assert_eq!(sent(&data, 1 << 20), 0);
++        }
++        for name in ["sample.jpg", "sample.png"] {
++            let data = std::fs::read(format!("fixtures/{name}")).unwrap();
++            assert!((1..1 << 20).contains(&sent(&data, 1 << 20)));
++        }
++    }
++
++    #[test]
++    fn a_small_buffer_gets_nothing() {
++        assert_eq!(sent(&png(halves(64, 64)), 10), REFUSED);
++    }
++}

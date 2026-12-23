@@ -10,6 +10,10 @@ struct ClientChatHeader {
     var status = ""
     var typing = ""
     var writable = true
+    var attachable = false
+    var photosBanned = false
+    var filesBanned = false
+    var isSlow = false
     var muted = false
 }
 
@@ -36,6 +40,7 @@ final class ClientHistory {
     private let media: ClientMedia
     private let avatars: ClientAvatars
     private var clock = ""
+    private var rings: [Double] = []
     private let view = MetaDisposable()
     private let disposables = DisposableSet()
     private weak var delegate: ClientHistoryDelegate?
@@ -97,6 +102,10 @@ final class ClientHistory {
             self?.header.title = labels.title(peerViewMainPeer(view))
             self?.header.status = labels.status(view)
             self?.header.writable = peerViewMainPeer(view).map { canSendMessagesToPeer(EnginePeer($0)) } ?? false
+            self?.header.attachable = peerId.namespace != Namespaces.Peer.SecretChat
+            self?.header.photosBanned = Self.isBanned(peerViewMainPeer(view), .banSendPhotos)
+            self?.header.filesBanned = Self.isBanned(peerViewMainPeer(view), .banSendFiles)
+            self?.header.isSlow = (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode ?? false
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
             self?.present()
             let flags = (view.cachedData as? CachedUserData)?.flags ?? []
@@ -131,6 +140,10 @@ final class ClientHistory {
         advance()
     }
 
+    private static func isBanned(_ peer: Peer?, _ right: TelegramChatBannedRightsFlags) -> Bool {
+        (peer as? TelegramChannel).map { $0.hasBannedPermission(right) != nil } ?? (peer as? TelegramGroup)?.hasBannedPermission(right) ?? false
+    }
+
     private func present() { delegate?.history(self, header: header) }
 
     private func load(_ signal: Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>) {
@@ -146,21 +159,25 @@ final class ClientHistory {
         loading = view.isLoading
         if view.isLoading, view.entries.isEmpty { return }
         (entries, earlier, later) = (view.entries, view.earlierId, view.laterId)
-        if !opened, !view.isLoading {
+        let isFirst = !opened && !view.isLoading
+        if isFirst {
             opened = true
             if let start = view.maxReadIndex, entries.contains(where: { $0.index > start && $0.message.effectivelyIncoming(account.peerId) }) { unread = start }
         }
         layout()
         advance()
+        if isFirst { present() }
     }
 
     func send(_ text: String, reply: MessageId?) {
         let subject = reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) }
-        let message = EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil,
-                                             correlationId: nil, bubbleUpEmojiOrStickersets: [])
+        send([.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+    }
+
+    func send(_ messages: [EnqueueMessage]) {
         type(false)
         unread = nil
-        let _ = enqueueMessages(account: account, peerId: peerId, messages: [message]).start()
+        let _ = enqueueMessages(account: account, peerId: peerId, messages: messages).start()
         goal = .bottom
         if later != nil { load(around: .upperBound) }
     }
@@ -196,6 +213,9 @@ final class ClientHistory {
     }
 
     private func advance() {
+        let rings = rows.compactMap(\.upload).map(media.uploads.share)
+        if rings != self.rings { layout() }
+        self.rings = rings
         var live: [ClientItem] = rows.compactMap(\.file)
         if let player = media.player, let item = message(player.message).flatMap(media.item) {
             if item.kind == .video {

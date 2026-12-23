@@ -62,6 +62,22 @@ final class ClientAppTests: XCTestCase {
     }
     #endif
 
+    #if os(Windows)
+    func testTimesFollowTheSystemClock() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["TZ"] != nil)
+        ClientLabels.useSystemTimeZone()
+        var now = time_t(Date().timeIntervalSince1970), local = tm()
+        _localtime64_s(&local, &now)
+        let date = Date(timeIntervalSince1970: TimeInterval(now)), formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm"
+        XCTAssertEqual(formatter.string(from: date), String(format: "%02d:%02d", local.tm_hour, local.tm_min))
+        XCTAssertEqual(Calendar.current.component(.hour, from: date), Int(local.tm_hour))
+        XCTAssertEqual(TimeZone.current.secondsFromGMT(for: date), NSTimeZone.default.secondsFromGMT(for: date))
+        XCTAssertNil(ProcessInfo.processInfo.environment["TZ"])
+    }
+    #endif
+
     func testOnlyPassingFailuresAreTriedAgain() {
         XCTAssertTrue([IsolatedServiceError.overloaded, .deadlineExceeded, .timeLimitExceeded, .connectionLost].allSatisfy(\.mayPass))
         XCTAssertFalse([IsolatedServiceError.unavailable, .invalidRequest, .invalidReply].contains(where: \.mayPass))

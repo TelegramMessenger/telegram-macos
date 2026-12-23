@@ -48,6 +48,7 @@ ProcessIsolatedBackend.install()
 #endif
 
 client_output_prepare()
+ClientLabels.useSystemTimeZone()
 
 do {
     try FileManager.default.createDirectory(atPath: options.root + "/logs", withIntermediateDirectories: true)
