@@ -31,6 +31,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let userVerification: PlatformUserVerification = MacUserVerification()
     public let secrets: PlatformSecrets = MacSecrets()
     public let verifiedSecrets: PlatformVerifiedSecrets = MacVerifiedSecrets()
+    public let modelPreview: PlatformModelPreview? = MacModelPreview()
     public let processUsage: PlatformProcessUsage = MacProcessUsage()
     public var application: PlatformApplication { macApplication }
     public var input: PlatformInput { macApplication }
