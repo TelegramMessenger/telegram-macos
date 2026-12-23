@@ -71,6 +71,31 @@ final class LinuxInputTests: XCTestCase {
         XCTAssertEqual(copy.buttonCount, 1)
     }
 
+    func testEventCopyRemovesOnlyRequestedPlatformModifiers() {
+        let window = FakeWindow()
+        let original = LinuxInputEvent(typeMask: keyDown, kind: .mouseDown, timestamp: 12.5, hostWindow: window, clickCount: 2, stage: 3, characters: "x", charactersIgnoringModifiers: "x", scrollingDeltaX: 4, scrollingDeltaY: 5, hasPreciseScrollingDeltas: true, keyCode: 13, keyPress: 7, modifiers: [.shift, .control, .alt, .super, .mod5], location: CGPoint(x: 1, y: 2), buttonCount: 1, scrollPhase: .began, momentumScrollPhase: .active, deltaX: 8, deltaY: 9)
+        let copied = original.copy(removing: [.control, .command]) as? LinuxInputEvent
+        XCTAssertEqual(copied?.xkbModifiers, [.shift, .alt, .mod5])
+        XCTAssertEqual(copied?.modifiers, [.shift, .option])
+        XCTAssertEqual(copied?.kind, .mouseDown)
+        XCTAssertEqual(copied?.timestamp, 12.5)
+        XCTAssertTrue(copied?.hostWindow === window)
+        XCTAssertEqual(copied?.clickCount, 2)
+        XCTAssertEqual(copied?.stage, 3)
+        XCTAssertEqual(copied?.characters, "x")
+        XCTAssertEqual(copied?.scrollingDeltaX, 4)
+        XCTAssertEqual(copied?.scrollingDeltaY, 5)
+        XCTAssertEqual(copied?.hasPreciseScrollingDeltas, true)
+        XCTAssertEqual(copied?.keyCode, 13)
+        XCTAssertEqual(copied?.keyPress, 7)
+        XCTAssertEqual(copied?.locationInWindow, CGPoint(x: 1, y: 2))
+        XCTAssertEqual(copied?.buttonCount, 1)
+        XCTAssertEqual(copied?.scrollPhase, .began)
+        XCTAssertEqual(copied?.momentumScrollPhase, .active)
+        XCTAssertEqual(copied?.deltaX, 8)
+        XCTAssertEqual(copied?.deltaY, 9)
+    }
+
     func testEventCarriesPlatformMetadata() {
         let window = FakeWindow()
         let event = LinuxInputEvent(typeMask: keyDown, kind: .keyDown, timestamp: 12.5, hostWindow: window, clickCount: -1, stage: -2, isARepeat: true, characters: "\r", charactersIgnoringModifiers: "\r", scrollingDeltaX: .nan, scrollingDeltaY: 2.5, hasPreciseScrollingDeltas: true, keyCode: 28, keyPress: 0x24, modifiers: .control, location: CGPoint(x: 3, y: 4), buttonCount: 1, scrollPhase: .began, momentumScrollPhase: .ended, deltaX: .infinity, deltaY: -4)

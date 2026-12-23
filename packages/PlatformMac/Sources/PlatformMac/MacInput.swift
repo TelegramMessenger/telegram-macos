@@ -20,6 +20,21 @@ public extension PlatformInputEvent {
     var nativeEvent: NSEvent? { self as? NSEvent }
 }
 
+public extension NSEvent {
+    func copy(removing modifiers: PlatformModifierFlags) -> PlatformInputEvent? {
+        switch type {
+        case .leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown, .rightMouseDragged, .rightMouseUp,
+             .otherMouseDown, .otherMouseDragged, .otherMouseUp, .mouseMoved, .mouseEntered, .mouseExited:
+            let removed = NSEvent.ModifierFlags(rawValue: modifiers.rawValue)
+            return NSEvent.mouseEvent(with: type, location: locationInWindow, modifierFlags: modifierFlags.subtracting(removed),
+                                      timestamp: timestamp, windowNumber: windowNumber, context: nil, eventNumber: eventNumber,
+                                      clickCount: clickCount, pressure: pressure)
+        default:
+            return nil
+        }
+    }
+}
+
 public protocol MacWidgetSurface: PlatformWidgetSurface {
     var window: NSWindow? { get }
     var onWindowWillChange: ((NSWindow?) -> Void)? { get set }
