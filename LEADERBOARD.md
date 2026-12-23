@@ -103,9 +103,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 66 | [@viteax](https://github.com/viteax) | 199 | Regular | 10 | 1 | 10 |
 | 67 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
 | 68 | [@govbss-spec](https://github.com/govbss-spec) | 194 | Regular | 5 | 2 | 6 |
-| 69 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
-| 70 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 71 | [@lexeler](https://github.com/lexeler) | 175 | Regular | 3 | 2 | – |
+| 69 | [@lexeler](https://github.com/lexeler) | 178 | Regular | 3 | 2 | 3 |
+| 70 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
+| 71 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 72 | [@Ampermetorka](https://github.com/Ampermetorka) | 173 | Regular | 4 | 2 | – |
 | 73 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 74 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
