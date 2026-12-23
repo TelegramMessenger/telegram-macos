@@ -1,12 +1,9 @@
 import Foundation
-import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-
-extension PeerInvitationImportersContext: @retroactive LoomScreenLibrary {}
 
 extension LoomAppDataAccountBackend {
     func invites(_ requestRead: LoomReadRequest, _ records: LoomAppDataRecords) -> AppDataSignal? {
@@ -66,7 +63,6 @@ extension LoomAppDataAccountBackend {
         for entry in inviteLinkStores.values { if let store = entry.store, store.peerId == id, let invitation = store.current.invitation(link) { return (store, invitation) } }
         return nil
     }
-    static func inviteLinkRecord(_ invitation: ExportedInvitation) -> Value { LoomAppDataInviteRecords.link(invitation) }
     func inviteLinks(_ id: PeerId, admin: PeerId?, _ records: LoomAppDataRecords) -> AppDataSignal {
         let store = inviteLinkStore(id, adminId: admin), chat = engine.data.subscribe(EngineItem.Peer.Peer(id: id))
         let creator = admin.map { engine.data.subscribe(EngineItem.Peer.Peer(id: $0)) } ?? .single(nil)
@@ -155,7 +151,6 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    static let inviteLinkSubscriptionPeriod: Int32 = LoomAppDataInviteRecords.subscriptionPeriod
     func sendInviteLink(_ requestAction: LoomActionRequest) {
         guard case .sendInviteLink(let inputId, let inputRecipients) = requestAction.fields else { return }
         guard let id = Int64(inputId.text).map(PeerId.init) else { return }

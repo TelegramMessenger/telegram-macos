@@ -459,7 +459,7 @@ extension LoomAppDataNotifications {
         return appNotificationSettings(accountManager: accountManager)
     }
     func preferences() -> AppDataSignal {
-        let engine = self.engine, inApp = inAppSettings, accounts = hooks.accountCount |> distinctUntilChanged
+        let engine = self.engine, inApp = inAppSettings, accounts = hooks.activeAccounts |> map { $0.count } |> distinctUntilChanged
         let authorization = hooks.notificationAuthorization |> distinctUntilChanged
         return holding { screens in
             let base = combineLatest(queue: .mainQueue(), inApp, engine.loomNotificationPreferences(), screens.exceptions.exceptions, accounts, authorization, engine.peers.notificationSoundList())

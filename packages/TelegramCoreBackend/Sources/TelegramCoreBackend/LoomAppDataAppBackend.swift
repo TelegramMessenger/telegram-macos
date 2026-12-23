@@ -1,7 +1,6 @@
 import Foundation
 import InAppSettings
-import InputDataUI
-import LoomUI; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices
@@ -152,10 +151,10 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
     static let arch = "x86_64"
     #endif
     public let hub = LoomAppDataHub()
-    private let accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks
+    private let accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks, hostObject: (String, LoomCall) -> AnyObject?
     let settings: [String: LoomAppSetting]
-    public init(accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks) {
-        (self.accountManager, self.hooks) = (accountManager, hooks)
+    public init(accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks, hostObject: @escaping (String, LoomCall) -> AnyObject?) {
+        (self.accountManager, self.hooks, self.hostObject) = (accountManager, hooks, hostObject)
         let catalog = LoomAppSettingsCatalog.make(accountManager: accountManager, liteModeChanged: hooks.liteModeChanged, sendKeyChanged: hooks.sendKeyChanged)
         self.settings = Dictionary(catalog.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
     }
@@ -164,11 +163,11 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
     public func startScoped(_ requestRead: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
         let read = requestRead.operation
         if read == .playbackState {
-            guard case let .playbackState(key) = requestRead.fields, let slot = (call.ownerScreen?.hostObject("playback." + key) as AnyObject?) as? any LoomPlaybackSlot else { emit(.null); return {} }
+            guard case let .playbackState(key) = requestRead.fields, let slot = hostObject("playback." + key, call) as? any LoomPlaybackSlot else { emit(.null); return {} }
             return slot.observePlayback(emit)
         }
         if let key = read.hostKey {
-            return ((call.ownerScreen?.hostObject(key) as AnyObject?) as? any LoomAppDataHost)?.observe(requestRead, call: call, update: emit) ?? {}
+            return (hostObject(key, call) as? any LoomAppDataHost)?.observe(requestRead, call: call, update: emit) ?? {}
         }
         guard let proxy = hooks.proxy else { return {} }
         if case let .proxyPreview(kind, host, port, user, password, _) = requestRead.fields { return proxy.preview(call, LoomProxyFields(kind, host, port, user, password), emit) }
@@ -224,7 +223,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .clearProxySecrets: hooks.proxy?.clear(call)
         case let .copyProxyLink(kind, host, port, user, password): if let link = hooks.proxy?.link(call, LoomProxyFields(kind, host, port, user, password)), !link.isEmpty { hooks.copy(link, "", call) }
         case .importProxyClipboard:
-            guard let proxy = hooks.proxy, (call.ownerScreen?.hostObject("proxy.connections") as AnyObject?) != nil else { return }
+            guard let proxy = hooks.proxy, hostObject("proxy.connections", call) != nil else { return }
             guard let text = Platform.current.pasteboard.string(forType: .string), let input = ProxyClipboardInput(text) else {
                 call.send("proxyImportFailed", []); return
             }
@@ -283,7 +282,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .importSkin: hooks.skins.manage(call, "import", "", "")
         case .manageSkin(let inputAction, let inputId, let inputName): hooks.skins.manage(call, inputAction, inputId, inputName)
         case .activateApp: Platform.current.application.activate(ignoringOtherApps: true)
-        case .replayMedia(let inputId): ((call.ownerScreen?.hostObject("playback." + inputId) as AnyObject?) as? any LoomPlaybackSlot)?.replay()
+        case .replayMedia(let inputId): (hostObject("playback." + inputId, call) as? any LoomPlaybackSlot)?.replay()
         case .openModel, .showModelInFinder, .saveModelAs: hooks.modelViewer(call, requestAction.operation.rawValue)
         case .copy(let text, let inputToast):
             hooks.copy(text, (inputToast ?? ""), call)
@@ -311,7 +310,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
             if id.hasPrefix("camera:") { FastSettings.setDefaultVideoShare(String(id.dropFirst("camera:".count))) } else if id.hasPrefix("desktop:") { FastSettings.setDefaultScreenShare(String(id.dropFirst("desktop:".count))) }
         case .setCaptureMicrophone(let inputOn): FastSettings.updateVCShareMicro(inputOn)
         case _ where requestAction.operation.hostKey != nil:
-            ((call.ownerScreen?.hostObject(requestAction.operation.hostKey!) as AnyObject?) as? any LoomAppDataHost)?.perform(requestAction, call: call)
+            (hostObject(requestAction.operation.hostKey!, call) as? any LoomAppDataHost)?.perform(requestAction, call: call)
         case .enableLockdown: hooks.lockdownCommand(.enable, call)
         case .disableLockdown(let inputTitle, let inputText, let inputOk): hooks.lockdownCommand(.disable(title: inputTitle, text: inputText, ok: inputOk), call)
         case .setLockdownRule(let inputCategory, let inputRule): hooks.lockdownCommand(.setRule(category: inputCategory, rule: inputRule), call)

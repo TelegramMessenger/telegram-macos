@@ -23,7 +23,7 @@ final class LoomMonetizationStore {
 extension LoomAppDataAccountBackend {
     func starMonetization(_ id: PeerId) -> AppDataSignal {
         let account = engine.account, engine = engine, charts = LoomAppDataChartStore(parse: hooks.chartData)
-        chartStores.add(charts)
+        keep(charts)
         let store = monetizationStore(for: id)
         let revenue = StarsRevenueStatsContext(account: account, peerId: id, ton: false)
         let subject = StarsTransactionsContext.Subject.peer(peerId: id, ton: false)
@@ -78,7 +78,7 @@ extension LoomAppDataAccountBackend {
 
     func monetizationRevenue(_ id: PeerId, onlyTon: Bool) -> AppDataSignal {
         let account = engine.account, engine = engine, charts = LoomAppDataChartStore(parse: hooks.chartData)
-        chartStores.add(charts)
+        keep(charts)
         let store = monetizationStore(for: id)
         let tonStats = StarsRevenueStatsContext(account: account, peerId: id, ton: true)
         let tonTx = engine.payments.peerStarsTransactionsContext(subject: .peer(peerId: id, ton: true), mode: .all)

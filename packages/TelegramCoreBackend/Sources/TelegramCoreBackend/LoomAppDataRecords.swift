@@ -315,9 +315,8 @@ struct LoomAppDataRecords {
     static func json(_ value: Any?, depth: Int) -> Value {
         guard depth < 8, let value else { return .null }
         switch value {
-        case let number as NSNumber:
-            if CFGetTypeID(number) == CFBooleanGetTypeID() { return .bool(number.boolValue) }
-            let double = number.doubleValue
+        case let flag as Bool: return .bool(flag)
+        case let double as Double:
             if double.isFinite, double.rounded() == double, abs(double) < 9.0e15 { return .int(Int(double)) }
             return double.isFinite ? .double(double) : .null
         case let text as String: return .string(String(text.prefix(4096)))

@@ -172,7 +172,7 @@ extension LoomAppDataAccountBackend {
         guard case .chartDetail(let inputSource, let inputX) = requestWrite.fields else { return }
         let source = inputSource
         guard let milliseconds = Int64(exactly: (inputX * 1_000).rounded()),
-              let detail = chartStores.allObjects.lazy.compactMap({ $0.detail(source: source, x: milliseconds) }).first else {
+              let detail = chartStores.lazy.compactMap({ $0.value?.detail(source: source, x: milliseconds) }).first else {
             return call.fail("unavailable")
         }
         call.waiveTimeout()
@@ -182,7 +182,7 @@ extension LoomAppDataAccountBackend {
         let account = engine.account, engine = engine, parse = hooks.chartData, text = hooks.messageText
         return Signal { [weak self] subscriber in
             let context = ChannelStatsContext(postbox: account.postbox, network: account.network, peerId: id), charts = LoomAppDataChartStore(parse: parse)
-            self?.chartStores.add(charts)
+            self?.keep(charts)
             let storyList = PeerStoryListContext(account: account, peerId: id, isArchived: false, folderId: nil)
             storyList.loadMore()
             let messages = account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: id, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 100, fixedCombinedReadStates: nil)

@@ -1,0 +1,70 @@
+import LoomCore
+import LoomTelegramAPI
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+import XCTest
+@testable import TelegramCoreBackend
+
+final class LoomEngineHooksTests: XCTestCase {
+    private final class Session {}
+    private let call = LoomCall(trust: .app) { _, _ in }, id = PeerId(5)
+
+    func testASessionBelongsToOneHostAndGoesWithIt() throws {
+        let table = LoomSessionTable<Session>(), other = Session()
+        var host: Session? = Session()
+        weak var session: Session?
+        func open(_ host: Session) {
+            let made = Session()
+            session = made
+            table.setObject(made, forKey: host)
+        }
+        open(try XCTUnwrap(host))
+        XCTAssertNotNil(session)
+        XCTAssertTrue(table.object(forKey: try XCTUnwrap(host)) === session)
+        XCTAssertNil(table.object(forKey: other))
+        host = nil
+        table.setObject(Session(), forKey: other)
+        XCTAssertNil(session)
+        XCTAssertNotNil(table.object(forKey: other))
+        table.removeObject(forKey: other)
+        XCTAssertNil(table.object(forKey: other))
+        for _ in 0 ..< 100 {
+            table.setObject(Session(), forKey: Session())
+            XCTAssertNil(table.object(forKey: Session()))
+        }
+    }
+
+    func testConfigurationValuesKeepTheirKindAndTheirLimits() {
+        let deep = (0 ..< 9).reduce(JSON.bool(true)) { value, _ in .array([value]) }
+        let config = JSON.dictionary(["yes": .bool(true), "no": .bool(false), "one": .number(1), "zero": .number(0), "half": .number(-0.5), "endless": .number(.infinity), "large": .number(9.1e15), "null": .null, "deep": deep,
+                                      "text": .string(String(repeating: "я", count: 5000)), "list": .array((0 ..< 300).map { .number(Double($0)) }), "record": .dictionary(["on": .bool(true)])])
+        func value(_ key: String) -> Value { LoomAppDataRecords.json(config[key], depth: 0) }
+        XCTAssertEqual(["yes", "no", "one", "zero", "half", "endless", "large", "null", "missing"].map(value), [true, false, 1, 0, .double(-0.5), .null, .double(9.1e15), .null, .null])
+        XCTAssertEqual(value("text").asString?.count, 4096)
+        XCTAssertEqual(value("list").asList, (0 ..< 256).map { .int($0) })
+        XCTAssertEqual(value("record"), ["on": true])
+        XCTAssertEqual(value("deep"), (0 ..< 8).reduce(Value.null) { value, _ in .list([value]) })
+    }
+
+    func testWithoutAHostEveryHookAnswersQuietly() {
+        let hooks = LoomAppDataAccountHooks(visibility: .never()), file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 7), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
+        let nothing: [Any?] = [hooks.context, hooks.features, hooks.accountManager, hooks.hostObject("dialogs", call), hooks.host("settings.sidebar", call), hooks.joinRequests(call), hooks.workspace(call), hooks.passwordFlow(call), hooks.stickerFile("sticker:7", call), hooks.updateMemberRank(id, id, "", call)]
+        XCTAssertTrue(nothing.allSatisfy { $0 == nil })
+        XCTAssertEqual([hooks.avatarName(id), hooks.savedAvatarName(id), hooks.stickerName(file), hooks.secretText("password", call), hooks.listDate(1)], ["peer:5", "peer:5", "sticker:7", "", ""])
+        XCTAssertTrue(hooks.isCopyProtected(peer("Ada", nil), nil))
+        var answers: [String] = []
+        _ = hooks.activeAccounts.start(next: { answers.append("accounts \($0.count)") })
+        _ = hooks.languageCode.start(next: { answers.append("language \($0 ?? "unknown")") })
+        _ = hooks.onlineCounts(id, true).start(next: { answers.append("online \($0?.recent ?? -1)") })
+        _ = hooks.pending(.single("kept"), call).start(next: { answers.append("pending \($0?.asString ?? "")") })
+        _ = hooks.pendingUpgrade(.single(id)).start(next: { answers.append("upgrade \($0 == PeerId(5))") })
+        hooks.requestPassword("", "", call) { _ in answers.append("password"); return .complete() }
+        hooks.pickCommunityChat("", [], "", call).dispose()
+        XCTAssertEqual(answers, ["accounts 0", "language unknown", "online -1", "pending kept", "upgrade true"])
+    }
+
+    private func peer(_ first: String?, _ last: String?) -> Peer {
+        TelegramUser(id: id, accessHash: nil, firstName: first, lastName: last, username: nil, phone: "+1", photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    }
+}

@@ -227,7 +227,7 @@ extension LoomAppDataAccountBackend {
             if id.namespace == Namespaces.Peer.CloudGroup {
                 store.setRemoval(engine.peers.removeGroupAdmin(peerId: id, adminId: adminId).start(), peerId: id, adminId: adminId)
             } else {
-                let request = hooks.context?.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: id, memberId: adminId, adminRights: nil, rank: nil) ?? .fail(.generic)
+                let request = hooks.context?.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: id, memberId: adminId, adminRights: nil, rank: nil, guardBotId: nil) ?? .fail(.generic)
                 store.setRemoval((request |> deliverOnMainQueue).start(error: { send(event, Self.detailedAdminError($0)) }), peerId: id, adminId: adminId)
             }
         case .channelAdminUpdate(let inputPeerId, let inputAdminId, let inputEvent, let inputRights, let inputRank, let inputGuardBot):
