@@ -2,6 +2,15 @@
 
 import PackageDescription
 
+let simulations: [Target] = [
+    .target(name: "SceneSimulation", path: "Simulation"),
+    .target(name: "RadialDust", dependencies: ["SceneSimulation"], path: "Sources/DustLayer/RadialDust"),
+]
+let models: [Target.Dependency] = ["RadialDust", "SceneSimulation"]
+let tests: [Target.Dependency] = ["SceneEffects", "SceneSimulation", "RadialDust"]
+let excluded = ["DustLayer/RadialDust", "DustLayer/loki_header.metal", "Loom"]
+
+#if os(macOS)
 let package = Package(
     name: "SceneEffects",
     platforms: [.macOS(.v10_13)],
@@ -21,16 +30,10 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
-    targets: [
-        .target(name: "SceneSimulation", path: "Simulation"),
-        .target(
-            name: "RadialDust",
-            dependencies: ["SceneSimulation"],
-            path: "Sources/DustLayer/RadialDust"),
+    targets: simulations + [
         .target(
             name: "SceneEffects",
-            dependencies: [
-                "RadialDust", "SceneSimulation",
+            dependencies: models + [
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
@@ -42,14 +45,13 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources",
-            exclude: ["DustLayer/RadialDust", "DustLayer/loki_header.metal", "Loom"],
+            exclude: excluded,
             plugins: [
                 .plugin(name: "LoomScreensPlugin", package: "LoomTelegram"),
             ]),
         .testTarget(
             name: "SceneEffectsTests",
-            dependencies: [
-                "SceneEffects", "SceneSimulation", "RadialDust",
+            dependencies: tests + [
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ],
@@ -57,3 +59,24 @@ let package = Package(
             exclude: ["Fixtures"]),
     ]
 )
+#else
+let package = Package(
+    name: "SceneEffects",
+    products: [.library(name: "SceneEffects", targets: ["SceneEffects"])],
+    targets: simulations + [
+        .target(name: "SceneEffects", dependencies: models, path: "Sources", exclude: excluded + [
+            "BundledScene.swift", "Confetti.swift", "CustomReactionEffect.swift", "EmojiAnimationEffect.swift",
+            "PremiumDecorationViews.swift", "PremiumStarSceneView.swift", "RadialDustExports.swift", "SceneEffectsHooks.swift",
+            "DustLayer/DustLayer.swift", "DustLayer/ThemeDissolve.swift", "DustLayer/DustEffectShaders.metal",
+            "DustLayer/ThemeDissolveShaders.metal", "DustLayer/loki.metal",
+            "InteractiveDiamond/DiamondGeometry.swift", "InteractiveDiamond/DiamondRenderer.swift",
+            "InteractiveDiamond/GramDiamond.metal", "InteractiveDiamond/InteractiveDiamondHostedLayer.swift",
+            "InteractiveDiamond/InteractiveDiamondLayer.swift", "InteractiveDiamond/InteractiveDiamondView.swift",
+        ]),
+        .testTarget(name: "SceneEffectsTests", dependencies: tests, path: "Tests/SceneEffectsTests", exclude: [
+            "Fixtures", "CustomReactionEffectTests.swift", "DustEffectsTests.swift", "SceneEffectsShaderLibraryTests.swift",
+            "ThemeDissolveCoverTests.swift", "ThemeDissolveTests.swift",
+        ]),
+    ]
+)
+#endif
