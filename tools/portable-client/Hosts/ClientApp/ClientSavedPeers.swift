@@ -29,6 +29,7 @@ final class ClientSavedPeers {
     private let engine: TelegramEngine
     private let labels: ClientLabels
     private let avatars: ClientAvatars
+    private let dates: Value
     private let snapshot = Promise(Snapshot())
     private let watching = MetaDisposable()
     private var peers: [String: Peer] = [:]
@@ -36,6 +37,11 @@ final class ClientSavedPeers {
     init(account: Account, labels: ClientLabels, avatars: ClientAvatars, manager: AccountManager<TelegramAccountManagerTypes>) {
         (self.labels, self.avatars) = (labels, avatars)
         engine = TelegramEngine(account: account)
+        let locale = ClientLanguage.system.documents
+        let format = DateFormatter.dateFormat(fromTemplate: "MdY", options: 0, locale: locale) ?? ""
+        let monthFirst = format.first(where: { $0 == "M" || $0 == "d" }) == "M"
+        dates = ["h12": false, "monthFirst": .bool(monthFirst),
+                 "separator": .string([".", "/", "-"].first(where: format.contains) ?? ".")]
         let postbox = account.postbox
         let visible = HiddenChatsStorage.confirmedAbsent(accountManager: manager, postbox: postbox, userId: account.peerId)
         let index = Promise<Index>()
@@ -78,14 +84,17 @@ final class ClientSavedPeers {
     func list() -> Signal<Value, NoError> {
         snapshot.get() |> map { [weak self] value -> Value in
             guard let self else { return ["ready": false, "items": []] }
-            let items = value.dialogs.map { self.row($0, draft: value.draft) }
-            return ["ready": .bool(value.ready), "items": .list(items)]
+            let now = Int(Date().timeIntervalSince1970)
+            let offset = Int(self.engine.account.network.globalTimeDifference)
+            let items = value.dialogs.reversed().map { self.row($0, draft: value.draft, offset: offset) }
+            return ["ready": .bool(value.ready), "items": .list(items), "accountPeerId": .string(String(self.labels.account.toInt64())),
+                    "privateSpace": false, "clock": ["now": .int(now), "dates": self.dates]]
         } |> distinctUntilChanged
     }
 
     func search(_ query: String) -> Signal<Value, NoError> {
         let empty: Value = ["query": .string(query), "items": []]
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .single(empty) }
+        guard query.utf8.count <= 4096, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .single(empty) }
         let matches = snapshot.get() |> map(\.peers) |> distinctUntilChanged(isEqual: { lhs, rhs in
             lhs.count == rhs.count && lhs.allSatisfy { arePeersEqual($0.value, rhs[$0.key]) }
         }) |> mapToSignal { [weak self] peers -> Signal<[Peer], NoError> in
@@ -103,35 +112,103 @@ final class ClientSavedPeers {
             return engine.messages.searchLocalSavedMessagesPeers(peerId: labels.account, query: query, indexNameMapping: names)
                 |> deliverOnMainQueue |> map { $0.map { $0._asPeer() } }
         }
-        return combineLatest(snapshot.get(), matches)
+        let results = combineLatest(snapshot.get(), matches)
             |> map { [weak self] value, matches -> Value in
                 guard let self else { return empty }
                 return ["query": .string(query), "items": .list(matches.compactMap { match in
                     guard let peer = value.peers[String(match.id.toInt64())], arePeersEqual(peer, match) else { return nil }
-                    return .record(LoomRecord(self.namedPeer(peer)))
+                    return self.searchPeer(peer)
                 })]
             }
-            |> distinctUntilChanged
+        // Пока Postbox ищет, документ не должен показывать строки предыдущего запроса.
+        return .single(empty) |> then(results) |> distinctUntilChanged
     }
 
-    private func namedPeer(_ peer: Peer) -> [String: Value] {
-        ["id": .string(String(peer.id.toInt64())), "title": .string(labels.person(peer)), "avatar": .string(avatars.name(peer)),
-         "isSelf": .bool(peer.id == labels.account), "anonymous": .bool(peer.id.isAnonymousSavedMessages), "userPeer": .bool(peer is TelegramUser),
-         "deleted": .bool(peer.isDeleted)]
+    func marks(_ ids: [String]) -> Signal<Value, NoError> {
+        guard !ids.isEmpty else { return .single([]) }
+        return snapshot.get() |> map { [weak self] value in
+            guard let self else { return .list([]) }
+            return .list(ids.compactMap { id in
+                guard let peer = value.peers[id] else { return nil }
+                let trust = peer.isScam ? "VoiceOver.Common.Scam" : peer.isFake ? "VoiceOver.Common.Fake" : peer.isVerified ? "VoiceOver.Common.Verified" : ""
+                guard !trust.isEmpty || peer.isPremium else { return nil }
+                _ = self.avatars.name(peer)
+                return ["id": .string(id), "mark": .string("peerStatus:" + id), "markWidth": 16,
+                        "trust": .string(trust.isEmpty ? "" : self.labels.text(trust))]
+            })
+        } |> distinctUntilChanged
     }
 
-    private func row(_ dialog: Dialog, draft: String?) -> Value {
-        let peer = dialog.peer, message = dialog.item.topMessage
-        var fields = namedPeer(peer)
-        fields["pinned"] = .bool(dialog.item.pinnedIndex != nil)
-        fields["muted"] = .bool(dialog.muted)
-        fields["date"] = .string(message.map { labels.brief($0.timestamp) } ?? "")
-        if peer.id == labels.account, let draft {
-            fields["text"] = .string(labels.text("ChatList.Draft") + " " + draft)
-        } else {
-            fields["text"] = .string(message.map { preview($0, peer: peer) } ?? "")
+    func me() -> Signal<Value, NoError> {
+        engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: labels.account)) |> map { peer -> Value in
+            guard case let .user(user)? = peer else { return .null }
+            return ["id": .string(String(user.id.toInt64())), "firstName": .string(user.firstName ?? ""),
+                    "lastName": .string(user.lastName ?? ""), "phone": user.phone.map(Value.string) ?? .null]
+        } |> deliverOnMainQueue |> distinctUntilChanged
+    }
+
+    func togglePin(_ raw: String) -> Signal<Never, SetForumChannelTopicPinnedError> {
+        writable() |> castError(SetForumChannelTopicPinnedError.self) |> mapToSignal { [weak self] allowed in
+            guard allowed, let self, let source = self.source(raw) else { return .fail(.generic) }
+            return self.engine.peers.toggleForumChannelTopicPinned(id: self.labels.account, threadId: source.toInt64())
         }
-        return .record(LoomRecord(fields))
+    }
+
+    func reorder(_ ids: [String]) -> Signal<Never, SetForumChannelTopicPinnedError> {
+        guard !ids.isEmpty, ids.count <= 1000, Set(ids).count == ids.count else { return .fail(.generic) }
+        let current = engine.peers.getForumChannelPinnedTopics(id: labels.account)
+        return current |> castError(SetForumChannelTopicPinnedError.self) |> mapToSignal { [weak self] pins in
+            guard let self else { return .fail(.generic) }
+            return self.writable() |> castError(SetForumChannelTopicPinnedError.self) |> mapToSignal { [weak self] allowed in
+                guard allowed, let self else { return .fail(.generic) }
+                let order = ids.compactMap { self.source($0)?.toInt64() }, reordered = Set(order)
+                guard order.count == ids.count, reordered.isSubset(of: Set(pins)) else { return .fail(.generic) }
+                var next = order.makeIterator()
+                return self.engine.peers.setForumChannelPinnedTopics(id: self.labels.account,
+                    threadIds: pins.map { reordered.contains($0) ? (next.next() ?? $0) : $0 })
+            }
+        }
+    }
+
+    func delete(_ raw: String) -> Signal<Bool, NoError> {
+        writable() |> mapToSignal { [weak self] allowed in
+            guard allowed, let self, let source = self.source(raw) else { return .single(false) }
+            let remove = self.engine.peers.removeForumChannelThread(id: self.labels.account, threadId: source.toInt64())
+            return Signal { subscriber in
+                remove.start(completed: { subscriber.putNext(true); subscriber.putCompletion() })
+            } |> deliverOnMainQueue
+        }
+    }
+
+    private func writable() -> Signal<Bool, NoError> {
+        engine.data.get(TelegramEngine.EngineData.Item.Configuration.App()) |> deliverOnMainQueue |> map { config in
+            guard let value = config.data?["freeze_since_date"] else { return true }
+            return ClientAccount.configValue(value) == .int(0)
+        }
+    }
+
+    private func searchPeer(_ peer: Peer) -> Value {
+        let id = String(peer.id.toInt64()), avatar = avatars.name(peer)
+        guard let user = peer as? TelegramUser else { return ["id": .string(id), "title": .string(peer.debugDisplayTitle), "avatar": .string(avatar)] }
+        return ["id": .string(id), "avatar": .string(avatar), "user": ["firstName": user.firstName.map(Value.string) ?? .null,
+                "lastName": user.lastName.map(Value.string) ?? .null, "phone": user.phone.map(Value.string) ?? .null,
+                "anonymous": .bool(peer.id.isAnonymousSavedMessages)]]
+    }
+
+    private func row(_ dialog: Dialog, draft: String?, offset: Int) -> Value {
+        let peer = dialog.peer, message = dialog.item.topMessage, user = peer as? TelegramUser
+        let text: String
+        if peer.id == labels.account, let draft {
+            text = labels.text("ChatList.Draft") + " " + draft
+        } else {
+            text = message.map { preview($0, peer: peer) } ?? ""
+        }
+        return ["id": .string(String(dialog.item.id)), "title": .string(peer.debugDisplayTitle), "avatar": .string(avatars.name(peer)),
+                "isSelf": .bool(peer.id == labels.account), "anonymous": .bool(peer.id.isAnonymousSavedMessages), "userPeer": .bool(user != nil),
+                "deleted": .bool(user != nil && user?.firstName == nil && user?.lastName == nil),
+                "pinned": .bool(dialog.item.pinnedIndex != nil), "muted": .bool(dialog.muted), "text": .string(text),
+                "messageDate": message.map { .int(Int($0.timestamp) - offset) } ?? .null,
+                "threadId": message?.threadId.flatMap { $0 == dialog.item.id ? .string(String($0)) : nil } ?? .null]
     }
 
     private func preview(_ message: Message, peer: Peer) -> String {

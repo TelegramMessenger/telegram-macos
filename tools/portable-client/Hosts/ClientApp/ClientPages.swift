@@ -12,6 +12,7 @@ final class ClientPages {
     private static let sheets: [String: (button: String, destructive: Bool)] = ["contacts.add": ("Modal.Create", false), "sessions.session": ("Modal.OK", false), "settings.notificationexception": ("Modal.Done", false), "settings.privacy.payment": ("PrivacySettings.Desktop.Clear", true), "settings.privacy.messages.price": ("Modal.OK", false), "settings.logout": ("LogoutOptions.LogOut", true), "settings.about": ("", false)]
     private static let offered: [String: Set<String>] = [
         "settings.root": ["addAccount", "headerLogout"],
+        "chatlist.savedpeers": ["pin", "delete"],
         ClientFolderSettings.list: ["edit", "addChats", "share", "delete"],
         "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
     ]
@@ -183,26 +184,79 @@ final class ClientPages {
         return true
     }
 
-    func savedChats(_ peers: ClientSavedPeers, open: @escaping (PeerId) -> Void) {
-        let id = "client.saved"
-        guard let page = make(id, extend: { libraries in
+    func savedSidebar(_ peers: ClientSavedPeers, open: @escaping (PeerId) -> Void, dismiss: @escaping () -> Void) -> Screen? {
+        let reload = Promise(())
+        guard let sidebar = make("forum.sidebar", ["title": .string(labels.text("Peer.SavedMessages"))]),
+              let rows = make("chatlist.savedpeers", extend: { [weak self, weak sidebar] libraries in
             libraries.implementSource("savedMessages.list") { _, _, emit in
-                let subscription = peers.list().start(next: emit)
-                return { subscription.dispose() }
+                (reload.get() |> mapToSignal { peers.list() }).start(next: { [weak sidebar] data in
+                    sidebar?.show(["savedCount": .int(data.fields?["items"]?.asList?.count ?? 0)])
+                    emit(data)
+                }).dispose
             }
             libraries.implementSource("savedMessages.search") { arguments, _, emit in
-                let subscription = peers.search(arguments.first?.asString ?? "").start(next: emit)
-                return { subscription.dispose() }
+                peers.search(arguments.first?.asString ?? "").start(next: emit).dispose
             }
-        }) else { return }
-        page.emitted = { [weak self, weak page] name, arguments in
-            guard name == "open", let self, let page, self.stack.last?.screen === page,
-                  let raw = arguments.first?.asString, let source = peers.source(raw) else { return false }
-            self.back()
-            open(source)
+            libraries.implementSource("peers.get") { arguments, _, emit in
+                peers.marks(arguments.first?.asList?.compactMap(\.asString) ?? []).start(next: emit).dispose
+            }
+            libraries.implementSource("account.me") { _, _, emit in peers.me().start(next: emit).dispose }
+            libraries.implementAction("navigate.savedChat") { [weak self, weak sidebar] arguments, _ in
+                guard let self, let sidebar, self.app.screens["saved-sidebar"] === sidebar,
+                      let raw = arguments.first?.asString, let source = peers.source(raw) else { return }
+                open(source)
+            }
+            libraries.implementAsync("savedMessages.togglePin") { arguments, call in
+                let pin = peers.togglePin(arguments.first?.asString ?? "") |> deliverOnMainQueue
+                call.onCancel(pin.start(error: { error in
+                    if case let .limitReached(limit) = error { call.fail(.string(String(limit))) } else { call.fail("failed") }
+                }, completed: { call.reply(.null) }).dispose)
+            }
+            libraries.implementAction("savedMessages.reorder") { [weak self, weak sidebar] arguments, _ in
+                guard let values = arguments.first?.asList else { return }
+                let ids = values.compactMap(\.asString)
+                guard ids.count == values.count else { return }
+                let reorder = peers.reorder(ids) |> deliverOnMainQueue
+                let _ = reorder.startStandalone(error: { [weak self, weak sidebar] _ in
+                    guard let self, let sidebar, self.app.screens["saved-sidebar"] === sidebar else { return }
+                    // Документ переставляет строки до подтверждения записи.
+                    reload.set(.single(()))
+                    self.unavailable()
+                })
+            }
+            libraries.implementAsync("ui.confirmDestructive") { [weak self] arguments, call in
+                guard let self, arguments.count >= 3 else { return call.reply(false) }
+                self.ask(ClientDialog(title: arguments[0].text, text: arguments[1].text, ok: arguments[2].text, destructive: true)) {
+                    call.reply(.bool($0 == "ok"))
+                }
+            }
+            libraries.implementAction("savedMessages.delete") { [weak self] arguments, _ in
+                let _ = peers.delete(arguments.first?.asString ?? "").startStandalone(next: { [weak self] removed in
+                    if !removed { self?.unavailable() }
+                })
+            }
+        }) else { return nil }
+        sidebar.embedded = { name in
+            switch name {
+            case "forum:rows", "forum:directory", "forum:search": return rows
+            default: return nil
+            }
+        }
+        sidebar.emitted = { [weak sidebar] name, arguments in
+            switch name {
+            case "search":
+                let query = arguments.first?.asString ?? ""
+                rows.send("savedEditSearch", [.bool(!query.isEmpty), .string(query), .bool(true)])
+            case "focusSearch", "cancelSearch": sidebar?.send(name)
+            case "dismiss": dismiss()
+            default: return false
+            }
             return true
         }
-        push(id, page)
+        rows.emitted = { [weak rows] name, arguments in
+            name == "menu" && rows?.send(name, arguments) == true
+        }
+        return sidebar
     }
 
     func help(_ kind: String) {

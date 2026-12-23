@@ -17,18 +17,37 @@ final class ClientSavedPeersTests: XCTestCase {
         defer { search.dispose() }
 
         let visible = try XCTUnwrap(first(saved.list(), where: { self.ids($0).count == 2 }))
-        XCTAssertEqual(ids(visible), [sourceId, ownId])
-        XCTAssertEqual(visible.fields?["items"]?.asList?.first?.fields?["pinned"]?.isTruthy, true)
-        XCTAssertEqual(visible.fields?["items"]?.asList?.last?.fields?["text"]?.asString, "Own note")
+        XCTAssertEqual(ids(visible), [ownId, sourceId])
+        XCTAssertEqual(visible.fields?["accountPeerId"]?.asString, ownId)
+        XCTAssertEqual(visible.fields?["privateSpace"], false)
+        let rows = try XCTUnwrap(visible.fields?["items"]?.asList)
+        XCTAssertEqual(rows[0].fields?["text"]?.asString, "Own note")
+        XCTAssertEqual(rows[1].fields?["pinned"], true)
+        XCTAssertEqual(rows[1].fields?["threadId"]?.asString, sourceId)
+        XCTAssertEqual(rows[1].fields?["title"]?.asString, "Large Sample")
+        XCTAssertNotNil(rows[1].fields?["messageDate"]?.asInt)
+        XCTAssertNotNil(visible.fields?["clock"]?.fields?["now"]?.asInt)
+        XCTAssertNotNil(visible.fields?["clock"]?.fields?["dates"]?.fields?["separator"]?.asString)
         XCTAssertGreaterThan(source.toInt64(), Int64(Int32.max))
         XCTAssertEqual(saved.source(sourceId), source)
         for invalid in ["", "+\(sourceId)", "0\(sourceId)", String(Int64.max), String(Int64.min), "not-a-peer"] {
             XCTAssertNil(saved.source(invalid))
         }
         try sample.settle("поиск источника") { matches == [sourceId] }
+        let user = first(saved.search("large"), where: { self.ids($0) == [sourceId] })?.fields?["items"]?.asList?.first?.fields?["user"]?.fields
+        XCTAssertEqual(user?["firstName"]?.asString, "Large")
+        XCTAssertEqual(user?["lastName"]?.asString, "Sample")
+        XCTAssertEqual(user?["anonymous"], false)
+        XCTAssertEqual(first(saved.search("large")), ["query": "large", "items": []])
+        let oversized = String(repeating: "я", count: 2049)
+        XCTAssertEqual(first(saved.search(oversized)), ["query": .string(oversized), "items": []])
+        let me = first(saved.me())?.fields
+        XCTAssertEqual(me?["id"]?.asString, ownId)
+        XCTAssertEqual(me?["firstName"]?.asString, "Alex")
+        XCTAssertEqual(me?["lastName"]?.asString, "Sample")
         let notes = saved.search(sample.app.strings.localized("Peer.MyNotes"))
-        XCTAssertEqual(first(notes).map(ids), [ownId])
-        XCTAssertEqual(first(saved.search("alexsample")).map(ids), [ownId])
+        XCTAssertEqual(first(notes, where: { !self.ids($0).isEmpty }).map(ids), [ownId])
+        XCTAssertEqual(first(saved.search("alexsample"), where: { !self.ids($0).isEmpty }).map(ids), [ownId])
         let removed = first(sample.account.postbox.transaction { transaction -> Bool in
             transaction.clearHistory(own, threadId: source.toInt64(), minTimestamp: nil, maxTimestamp: nil, namespaces: .all, forEachMedia: nil)
             transaction.setPeerPinnedThreads(peerId: own, threadIds: [])
@@ -60,28 +79,79 @@ final class ClientSavedPeersTests: XCTestCase {
 
     func testLiveHiddenChatSettingsAndFailClosedAccess() throws {
         let sample = try SampleApp(self, opensSettings: false)
-        let source = seedSavedSource(sample).source, own = sample.account.peerId
+        let source = seedSavedSource(sample, peerFlags: .isVerified).source, own = sample.account.peerId
         let sourceId = String(source.toInt64())
         let saved = backend(sample)
         var matches: [String] = []
         let search = saved.search("Large").start(next: { matches = self.ids($0) })
         defer { search.dispose() }
         try sample.settle("список и поиск источников") { saved.source(sourceId) == source && matches == [sourceId] }
+        let marks = saved.marks([sourceId, String(source.toInt64() + 1)])
+        XCTAssertEqual(first(marks)?.asList?.compactMap { $0.fields?["mark"]?.asString }, ["peerStatus:" + sourceId])
 
         let manager = sample.app.session.manager
         _ = HiddenChatsStorage.updateOccupiedSlots(accountManager: manager, { _ in [0] }).startStandalone()
         try sample.settle("занятый слот скрывает источники") { saved.source(sourceId) == nil && matches.isEmpty }
         XCTAssertEqual(first(saved.list())?.fields?["ready"]?.isTruthy, true)
         XCTAssertEqual(first(saved.list()).map(ids), [])
+        XCTAssertEqual(first(marks)?.asList, [])
+        XCTAssertEqual(first(saved.delete(sourceId)), false)
         _ = HiddenChatsStorage.updateOccupiedSlots(accountManager: manager, { _ in [] }).startStandalone()
         try sample.settle("освобождённый слот возвращает источники") { saved.source(sourceId) == source && matches == [sourceId] }
 
         _ = HiddenChatsStorage.update(postbox: sample.account.postbox, userId: own) { $0.adding([source]) }.startStandalone()
         try sample.settle("локальные скрытые чаты закрывают доступ") { saved.source(sourceId) == nil && matches.isEmpty }
         XCTAssertEqual(first(saved.list()).map(ids), [])
+        XCTAssertEqual(first(marks)?.asList, [])
         XCTAssertEqual(first(saved.contains(source)), false)
         _ = HiddenChatsStorage.update(postbox: sample.account.postbox, userId: own) { $0.removing([source]) }.startStandalone()
         try sample.settle("удаление скрытых чатов возвращает доступ") { saved.source(sourceId) == source && matches == [sourceId] }
+    }
+
+    func testPinOrderAndDeleteRequireVisibleSourcesAndAnUnfrozenAccount() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        let firstSource = seedSavedSource(sample).source.toInt64()
+        let secondSource = seedSavedSource(sample, offset: 1).source.toInt64()
+        let own = sample.account.peerId, unavailable = secondSource + 1
+        let engine = TelegramEngine(account: sample.account)
+        let pinned = engine.peers.getForumChannelPinnedTopics(id: own)
+        let saved = backend(sample)
+        XCTAssertEqual(first(saved.list(), where: { self.ids($0).count == 3 }).map(ids),
+                       [String(secondSource), String(own.toInt64()), String(firstSource)])
+        XCTAssertEqual(first(sample.account.postbox.transaction { transaction -> Bool in
+            transaction.setPeerPinnedThreads(peerId: own, threadIds: [firstSource, unavailable, secondSource])
+            return true
+        }), true)
+        XCTAssertEqual(first(saved.list(), where: { $0.fields?["items"]?.asList?.dropFirst().first?.fields?["pinned"] == true }).map(ids),
+                       [String(own.toInt64()), String(secondSource), String(firstSource)])
+
+        XCTAssertEqual(mutation(saved.reorder([String(secondSource), String(firstSource)])), "ok")
+        XCTAssertEqual(first(pinned), [secondSource, unavailable, firstSource])
+        XCTAssertEqual(first(saved.list(), where: { self.ids($0) == [String(own.toInt64()), String(firstSource), String(secondSource)] }).map(ids),
+                       [String(own.toInt64()), String(firstSource), String(secondSource)])
+        XCTAssertEqual(mutation(saved.reorder([String(unavailable), String(secondSource)])), "failed")
+        XCTAssertEqual(mutation(saved.togglePin(String(unavailable))), "failed")
+        XCTAssertEqual(first(saved.delete(String(unavailable))), false)
+
+        func freeze(_ since: Double) {
+            var configuration = AppConfiguration.defaultValue
+            configuration.data = ["freeze_since_date": since]
+            let entry = PreferencesEntry(configuration)
+            XCTAssertEqual(first(sample.account.postbox.transaction { transaction -> Bool in
+                transaction.updatePreferencesEntry(key: PreferencesKeys.appConfiguration) { _ in entry }
+                return true
+            }), true)
+        }
+        freeze(1_750_000_000)
+        XCTAssertEqual(mutation(saved.togglePin(String(secondSource))), "failed")
+        XCTAssertEqual(mutation(saved.reorder([String(firstSource), String(secondSource)])), "failed")
+        XCTAssertEqual(first(saved.delete(String(secondSource))), false)
+        XCTAssertEqual(first(pinned), [secondSource, unavailable, firstSource])
+        freeze(0)
+        XCTAssertEqual(mutation(saved.togglePin(String(secondSource))), "ok")
+        XCTAssertEqual(first(pinned), [unavailable, firstSource])
+        XCTAssertEqual(first(saved.delete(String(secondSource))), true)
+        XCTAssertEqual(first(saved.list(), where: { self.ids($0).count == 2 }).map(ids), [String(own.toInt64()), String(firstSource)])
     }
 
     func testSubscriptionsDoNotRetainSavedPeers() throws {
@@ -91,14 +161,23 @@ final class ClientSavedPeersTests: XCTestCase {
         weak var observer = saved
         let list = try XCTUnwrap(saved?.list()).start()
         let search = try XCTUnwrap(saved?.search("Large")).start()
+        let marks = try XCTUnwrap(saved?.marks([String(source.toInt64())])).start()
+        let me = try XCTUnwrap(saved?.me()).start()
         let contains = try XCTUnwrap(saved?.contains(source)).start()
-        defer { list.dispose(); search.dispose(); contains.dispose() }
+        defer { list.dispose(); search.dispose(); marks.dispose(); me.dispose(); contains.dispose() }
         saved = nil
         XCTAssertNil(observer)
     }
 
     private func ids(_ value: Value) -> [String] {
         value.fields?["items"]?.asList?.compactMap { $0.fields?["id"]?.asString } ?? []
+    }
+
+    private func mutation(_ value: Signal<Never, SetForumChannelTopicPinnedError>) -> String? {
+        first(Signal<String, NoError> { subscriber in
+            value.start(error: { _ in subscriber.putNext("failed"); subscriber.putCompletion() },
+                        completed: { subscriber.putNext("ok"); subscriber.putCompletion() })
+        })
     }
 
     private func backend(_ sample: SampleApp) -> ClientSavedPeers {
@@ -110,8 +189,8 @@ final class ClientSavedPeersTests: XCTestCase {
 
 extension XCTestCase {
     func seedSavedSource(_ sample: SampleApp, offset: Int32 = 0, text: String = "Saved from sample", flags: StoreMessageFlags = [],
-                         attributes: [MessageAttribute] = []) -> (source: PeerId, message: MessageId, note: MessageId) {
-        let own = sample.account.peerId, source = ClientSample.user(9_000_000_001 + Int64(offset), "Large Sample").peer
+                         attributes: [MessageAttribute] = [], peerFlags: UserInfoFlags = []) -> (source: PeerId, message: MessageId, note: MessageId) {
+        let own = sample.account.peerId, source = ClientSample.user(9_000_000_001 + Int64(offset), "Large Sample").peer.withUpdatedFlags(peerFlags)
         let namespace = Namespaces.Message.Cloud
         let message = MessageId(peerId: own, namespace: namespace, id: 501 + offset)
         let note = MessageId(peerId: own, namespace: namespace, id: 504)

@@ -2,9 +2,13 @@ title "Telegram"
 meta background = "card"
 
 import text
+import "./chat.header.part.bar.loom"
 
 state stage = "loading"
 state chat = nil
+state saved = false
+state savedThread = false
+state savedChatsOpen = false
 state newest = nil
 state draft = ""
 state notice = ""
@@ -29,6 +33,14 @@ state reactions = []
 state keyboard = nil
 state toast = ""
 state viewport = ["width": 900, "height": 640]
+
+func savedColumn() = savedChatsOpen && page == nil && (saved || savedThread)
+func savedWidth() = min(358, viewport.width)
+func savedCompact() = viewport.width - 301 - savedWidth() < 380
+
+on savedSelected() {
+    if savedCompact() { emit("savedDismiss") }
+}
 
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
 func reactionsHeight() = count(reactions) > 0 ? 50 : 0
@@ -71,6 +83,8 @@ on escape() {
         emit("escapeUnused")
     } else if page != nil {
         emit("pageClosed")
+    } else if savedColumn() {
+        emit("savedEscape")
     } else if quote != nil && chat != nil {
         emit("quoteClosed")
     } else if carried() != "" {
@@ -246,7 +260,7 @@ ZStack(alignment: .topLeading) {
             } else {
                 VStack(spacing: 0) {
                     HStack(spacing: 8, alignment: .center) {
-                        if chat.savedThread == true {
+                        if savedThread {
                             IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: -10).accessibility(l10n("Navigation.back"), role: "button").id("saved-back")
                                 .onTap { emit("savedBack") }
                         } else if topicsHidden() {
@@ -261,13 +275,14 @@ ZStack(alignment: .topLeading) {
                                 Label(text: chat.status, role: "caption", tone: "secondary").lineLimit(1)
                             }
                         }.justify(.center).fillWidth().fillHeight().id("chat-info").onTap {
-                            if chat.savedThread == true { emit("savedBack") } else { emit("chatInfo") }
+                            if savedThread { emit("savedBack") } else { emit("chatInfo") }
                         }
-                        if chat.saved == true {
-                            IconAction(image: "theme:Icon_Sidebar_AllChats:text", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("PeerMedia.SavedMessages"), role: "button").id("saved-chats")
-                                .onTap { emit("savedChats") }
+                        if saved || savedThread {
+                            let forum = ["icon": savedChatsOpen ? "forumOpen" : "forumClosed", "w": 24, "h": 24]
+                            let cluster = ["icons": ["forum": forum], "chats": true, "open": savedChatsOpen, "duration": 0.2]
+                            HeaderCluster(p: headerCluster(cluster, ["buttons": ["forum"], "done": false]), width: 40, ns: "saved|")
                         }
-                        if chat.savedThread != true {
+                        if !savedThread {
                             IconAction(image: "theme:Icon_ChatActions:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")
                                 .onTap { emit("chatMenu") }
                         }
@@ -282,8 +297,8 @@ ZStack(alignment: .topLeading) {
                                 .transition("|fade/0.2/easeOut").id("newest").onTap { emit("newest") }
                         }
                     }.fillWidth().fillHeight()
-                    if chat.savedThread != true { Divider().fillWidth() }
-                    if chat.savedThread != true && quote != nil {
+                    if !savedThread { Divider().fillWidth() }
+                    if !savedThread && quote != nil {
                         QuoteLine(title: quote.title, text: quote.text, icon: quote.icon) {
                             IconAction(image: "theme:Icon_ChatSearchCancel:grayIcon", size: 24).cornerRadius(12, curve: "circular").hoverColor("track").accessibility(l10n("Alert.Cancel"), role: "button").id("quote-close")
                                 .onTap { emit("quoteClosed") }
@@ -293,7 +308,7 @@ ZStack(alignment: .topLeading) {
                         ZStack {
                             Label(text: l10n("Chat.Input.TopicClosed"), tone: "secondary")
                         }.frame(height: 52).fillWidth().id("chat-closed")
-                    } else if chat.writable == false && chat.savedThread != true {
+                    } else if chat.writable == false && !savedThread {
                         ZStack {
                             TintedLabel(text: muteTitle(), font: 13, ink: "accent", weight: "medium")
                         }.frame(height: 52).fillWidth().accessibility(muteTitle(), role: "button").id("chat-mute").onTap { emit("chatMute") }
@@ -301,7 +316,7 @@ ZStack(alignment: .topLeading) {
                         ZStack {
                             TintedLabel(text: l10n("Chat.Input.StartBot"), font: 13, ink: "accent", weight: "medium")
                         }.frame(height: 52).fillWidth().accessibility(l10n("Chat.Input.StartBot"), role: "button").id("chat-start").onTap { emit("startBot") }
-                    } else if chat.savedThread != true {
+                    } else if !savedThread {
                     if count(files()) > 0 { AttachedFiles().id("attached") }
                     HStack(spacing: 10, alignment: .bottom) {
                         if chat.attachable == true {
@@ -330,7 +345,16 @@ ZStack(alignment: .topLeading) {
                     }
                 }.fillWidth().fillHeight().dropKinds("files").onDrop { emit("dropped", files) }
             }
+            if savedColumn() && !savedCompact() {
+                Media("screen:saved-sidebar").frame(width: savedWidth()).fillHeight().id("saved-sidebar")
+            }
         }.fillWidth().fillHeight()
+        if savedColumn() && savedCompact() {
+            ZStack(alignment: .topTrailing) {
+                Rect().fill("#00000000").fillWidth().fillHeight().id("saved-outside").onTap { emit("savedDismiss") }
+                Media("screen:saved-sidebar").frame(width: savedWidth()).fillHeight().id("saved-sidebar")
+            }.fillWidth().fillHeight()
+        }
     } else {
         ZStack {
             VStack(spacing: 16) {

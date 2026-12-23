@@ -96,17 +96,18 @@ APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|FoundationUtils|InA
 AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 DOCUMENTS = {
-    **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "service")},
+    **{f"client.{name}": "tools/portable-client/Loom" for name in ("general", "service")},
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
-    **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders", "saved-peer.view")},
+    **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders", "savedpeers")},
     **{f"folder.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("sharelink", "sharing")},
     "input.text": "packages/InputDataUI/Sources/InputDataUI/Loom",
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
+    "forum.sidebar": "packages/ChatUI/Sources/ChatUI/Loom",
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
     "chat.call.presentation": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
     **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit settings.logout settings.about".split()},
     **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
-    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu input.keyboard input.keyboard.view".split()},
+    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu input.keyboard input.keyboard.view header.part.bar".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
@@ -132,7 +133,9 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          **{f"theme:Icon_Sidebar_{name}:grayIcon": {"file": f"Icon_Sidebar_{name}.svg", "tint": "grayIcon"} for name in sorted(file.stem.removeprefix("Icon_Sidebar_") for file in (PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons").glob("Icon_Sidebar_*.svg"))},
          **{f"chatList:{name}": {"file": f"Icon_{file}.svg", "plate": "round:palette.peerAvatarBlueBottom:0:50"}
             for name, file in {"myNotes": "MyNotes", "hiddenAuthor": "AuthorHidden"}.items()},
-         "theme:Icon_Sidebar_AllChats:text": {"file": "Icon_Sidebar_AllChats.svg", "tint": "text"},
+         "saved|forumClosed": {"file": "Icon_MonoforumToggle.svg", "tint": "text", "mirror": True},
+         "saved|forumOpen": {"file": "Icon_MonoforumToggleFilled.svg", "tint": "text", "mirror": True},
+         "theme:Icon_TabSettings:grayIcon": {"file": "Icon_TabSettings.svg", "tint": "grayIcon"},
          "theme:Icon_SharedFolder": {"file": "Icon_SharedFolder.svg"},
          "theme:Icon_InviteLink_Subscription": {"file": "Icon_InviteLink_Subscription.svg"},
          **{f"icon.folderShare{name}": {"file": "Icon_InviteViaLink.svg", "plate": f"circle:{color}:0:35", "tint": "accentText"} for name, color in {"Link": "accent", "RevokedLink": "palette.redUI"}.items()},
@@ -376,7 +379,7 @@ def build_app(base, cache):
     output = base / "app"
     run_script(desktop / "sync-fixtures.py", REPO, output, *(f"{name}={folder}" for name, folder in DOCUMENTS.items()))
     copy(HERE / "Loom/client.profile.loom", output / "fixtures/client.profile.loom")
-    copy(HERE / "Loom/client.saved.loom", output / "fixtures/client.saved.loom")
+    copy(HERE / "Loom/client.window.loom", output / "fixtures/client.window.loom")
     app_colors(output / "assets/theme/themes.json")
     for mock in (output / "fixtures").glob("*.mock.json"):
         mock.unlink()

@@ -185,6 +185,8 @@ final class ClientHistory {
             } else if source != nil {
                 self?.header.title = titleKey.map { labels.text($0) } ?? labels.person(titlePeer)
                 self?.header.status = ""
+                self?.header.writable = false
+                self?.header.attachable = false
             } else if let self, self.hasTopic {
                 return self.delegate?.historyRemoved(self) ?? ()
             }

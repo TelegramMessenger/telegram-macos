@@ -343,9 +343,13 @@ final class ClientMain {
                 let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
                 history = made
                 savedVisibility.set(nil)
-                savedPeers = nil
+                if place.peerId != account.peerId {
+                    dismissSavedChats()
+                } else if made.savedSource == nil, app.screens["saved-sidebar"] == nil {
+                    savedPeers = nil
+                }
                 app.place(made.screen, "history")
-                app.show(["newest": .null])
+                app.show(["newest": .null, "saved": .bool(place == savedRoot), "savedThread": .bool(made.savedSource != nil)])
                 chats?.select(place)
                 if made.savedSource == nil {
                     watchDraft(for: place)
@@ -446,7 +450,14 @@ final class ClientMain {
     func handle(_ name: String, _ arguments: [Value]) -> Bool {
         let value = arguments.first?.asString ?? ""
         switch name {
-        case "savedChats": openSavedChats()
+        case "toggleForum" where value == "saved|": toggleSavedChats()
+        case "savedDismiss": dismissSavedChats()
+        case "savedEscape":
+            if let sidebar = app.screens["saved-sidebar"], sidebar.value("searching").isTruthy || sidebar.value("searchOpen").isTruthy {
+                sidebar.send("cancelSearch")
+            } else {
+                dismissSavedChats()
+            }
         case "savedBack": backToSaved()
         case "send": submit()
         case "search": find(value)
@@ -475,22 +486,39 @@ final class ClientMain {
         return true
     }
 
-    private func openSavedChats() {
-        guard let root = history, root.place == savedRoot else { return }
-        let peers = ClientSavedPeers(account: account, labels: labels, avatars: avatars, manager: app.session.manager)
-        pages.savedChats(peers) { [weak self, weak root] source in
-            guard let self, let root, self.history === root, peers.source(String(source.toInt64())) == source else { return }
-            self.routing.set(nil)
-            let location = PeerAndThreadId(peerId: self.account.peerId, threadId: source.toInt64())
-            guard self.showHistory(location), let opened = self.history else { return }
-            self.savedPeers = peers
-            let watch = MetaDisposable()
-            self.savedVisibility.set(watch)
-            watch.set((peers.contains(source) |> deliverOnMainQueue).start(next: { [weak self, weak opened] visible in
-                guard !visible, let self, let opened, self.history === opened else { return }
-                self.backToSaved()
-            }))
+    private func toggleSavedChats() {
+        if app.screens["saved-sidebar"] != nil {
+            dismissSavedChats()
+            return
         }
+        guard place == savedRoot || history?.savedSource != nil else { return }
+        let peers = savedPeers ?? ClientSavedPeers(account: account, labels: labels, avatars: avatars, manager: app.session.manager)
+        guard let sidebar = pages.savedSidebar(peers, open: { [weak self] source in
+            self?.openSavedSource(source, peers: peers)
+        }, dismiss: { [weak self] in self?.dismissSavedChats() }) else { return }
+        savedPeers = peers
+        app.place(sidebar, "saved-sidebar")
+        app.show(["savedChatsOpen": true])
+    }
+
+    private func dismissSavedChats() {
+        if history?.savedSource == nil { savedPeers = nil }
+        app.place(nil, "saved-sidebar")
+        app.show(["savedChatsOpen": false])
+    }
+
+    private func openSavedSource(_ source: PeerId, peers: ClientSavedPeers) {
+        guard savedPeers === peers, place == savedRoot || history?.savedSource != nil else { return }
+        routing.set(nil)
+        let location = PeerAndThreadId(peerId: account.peerId, threadId: source.toInt64())
+        guard showHistory(location), let opened = history else { return }
+        app.window?.send("savedSelected")
+        let watch = MetaDisposable()
+        savedVisibility.set(watch)
+        watch.set((peers.contains(source) |> deliverOnMainQueue).start(next: { [weak self, weak opened] visible in
+            guard !visible, let self, let opened, self.history === opened else { return }
+            self.backToSaved()
+        }))
     }
 
     private func backToSaved() {
@@ -574,11 +602,9 @@ extension ClientMain: ClientHistoryDelegate {
     }
 
     private func showHeader() {
-        guard let history else { return }
-        let savedThread = history.savedSource != nil
-        let forum = !savedThread && history.place.threadId != nil ? String(history.peerId.toInt64()) : ""
-        app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "typing": .string(header.typing), "writable": .bool(header.writable && !savedThread), "attachable": .bool(header.attachable && !savedThread), "muted": .bool(header.muted),
-                           "closed": .bool(header.isClosed), "start": .bool(offersStart), "forum": .string(forum), "saved": .bool(history.place == savedRoot), "savedThread": .bool(savedThread)]])
+        guard let place else { return }
+        app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "typing": .string(header.typing), "writable": .bool(header.writable), "attachable": .bool(header.attachable), "muted": .bool(header.muted),
+                           "closed": .bool(header.isClosed), "start": .bool(offersStart), "forum": .string(place.threadId == nil ? "" : String(place.peerId.toInt64()))]])
     }
 
     func history(_ history: ClientHistory, newest unread: Int?) {
@@ -876,12 +902,12 @@ extension ClientMain {
 
     private func close() {
         savedVisibility.set(nil)
-        savedPeers = nil
         history?.type(false)
         history = nil
+        dismissSavedChats()
         keyboard = nil
         chats?.select(nil)
         pages.location.set(.single([:]))
-        app.show(["chat": .null, "keyboard": .null])
+        app.show(["chat": .null, "keyboard": .null, "saved": false, "savedThread": false])
     }
 }
