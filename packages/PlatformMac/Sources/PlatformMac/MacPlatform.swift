@@ -116,7 +116,8 @@ extension NSView: @retroactive PlatformHost {
     }
     public func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
         let center = NotificationCenter.default, clip = enclosingScrollView?.contentView
-        let hosts = [self, superview, clip].compactMap { $0 }
+        let hosts = [self, superview, clip === superview ? nil : clip].compactMap { $0 }
+        clip?.postsBoundsChangedNotifications = true
         hosts.forEach { $0.postsFrameChangedNotifications = true }
         let sources = hosts.map { (Self.frameDidChangeNotification, $0) } + (clip.map { [(Self.boundsDidChangeNotification, $0)] } ?? [])
         let tokens = sources.map { name, host in center.addObserver(forName: name, object: host, queue: .main) { _ in changed() } }

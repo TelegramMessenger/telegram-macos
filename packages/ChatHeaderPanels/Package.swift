@@ -67,7 +67,12 @@ let package = Package(
 #else
 let package = Package(
     name: "ChatHeaderPanels",
+    dependencies: [.package(path: "../PlatformServices")],
     targets: [
+        .target(name: "ChatHeaderPanels", dependencies: ["CaptureRegions", "PlatformServices"],
+                path: "Sources/ChatHeaderPanels/CaptureExclusion", exclude: ["CaptureProtectedMask.swift"]),
+        .testTarget(name: "ChatHeaderPanelsTests", dependencies: ["ChatHeaderPanels", "PlatformServices"],
+                    path: "Tests/ChatHeaderPanelsTests/CaptureExclusion"),
         .target(name: "HeaderStackFacts"),
         .testTarget(name: "HeaderStackFactsTests", dependencies: ["HeaderStackFacts"]),
         .target(name: "CaptureRegions"),
