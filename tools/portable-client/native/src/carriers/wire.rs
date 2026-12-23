@@ -19,15 +19,18 @@ const TURN: usize = 256 << 10;
 const ONE_ADDRESS: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i32)]
 pub enum Failure {
-    Name,
+    Name = 1,
     Unreachable,
     Silent,
     Certificate,
     Secure,
+    Login,
     Secret,
     Protocol,
     Lost,
+    Telegram,
 }
 
 impl Failure {
@@ -38,9 +41,11 @@ impl Failure {
             Failure::Silent => "no answer in time",
             Failure::Certificate => "invalid certificate",
             Failure::Secure => "tls handshake failed",
+            Failure::Login => "credentials refused",
             Failure::Secret => "secret refused",
             Failure::Protocol => "unexpected answer",
             Failure::Lost => "connection lost",
+            Failure::Telegram => "telegram is unreachable",
         }
     }
 }

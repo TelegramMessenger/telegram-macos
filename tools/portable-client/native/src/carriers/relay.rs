@@ -265,6 +265,10 @@ impl Relay {
         }
     }
 
+    pub fn is_leaving(&self) -> bool {
+        !self.leaving.is_empty()
+    }
+
     pub fn aim<O: Send + 'static>(&mut self, wire: &mut Wire<O>, door: Option<Door>) {
         if self.door.as_deref() == door.as_ref() {
             return;

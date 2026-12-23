@@ -4,12 +4,16 @@ use std::{
         Arc, OnceLock,
         atomic::{AtomicPtr, Ordering},
     },
+    time::Duration,
 };
 
+use mtproto_core::transport::Socks5Auth;
 use mtproto_engine_ffi::{MTBytes, MTEngine, MTStreamHost, MTStreamTarget, MTString, mt_engine_set_stream_host, mt_stream_closed, mt_stream_opened, mt_stream_received, mt_stream_sent};
 
-use super::{Door, Failure, Handle, Network, Order, Pace, Sink, start};
+use super::{Datacenter, Door, Failure, Handle, Network, Order, Pace, Proxy, Sink, check, start};
 use crate::memory::input;
+
+const LIMIT: Duration = Duration::from_secs(10);
 
 static ENGINE: AtomicPtr<MTEngine> = AtomicPtr::new(std::ptr::null_mut());
 
@@ -79,4 +83,25 @@ pub unsafe extern "C" fn pc_web_proxy_set(url: *const u8, length: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn pc_web_proxy_want(wanted: bool) {
     send(Order::Want(wanted));
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pc_proxy_check(
+    kind: i32, place: *const u8, place_length: usize, port: u16, user: *const u8, user_length: usize, key: *const u8, key_length: usize, datacenter: i16, address: *const u8, address_length: usize,
+) -> i32 {
+    let (place, user, address, key) = unsafe { (text(place, place_length), text(user, user_length), text(address, address_length), input(key, key_length)) };
+    let proxy = match kind {
+        0 => {
+            let login = (!user.is_empty()).then(|| Socks5Auth { username: user, password: String::from_utf8_lossy(key).into_owned() });
+            Some(Proxy::Socks5 { host: place, port, login })
+        }
+        1 => Some(Proxy::Mtp { host: place, port, secret: key.to_vec() }),
+        2 => Door::new(&place).map(|door| Proxy::Web { door, secret: key.to_vec() }),
+        _ => None,
+    };
+    let (Some(proxy), Ok(address)) = (proxy, address.parse()) else { return -(Failure::Name as i32) };
+    match check(&Network::system(), &proxy, &Datacenter { id: datacenter, address }, LIMIT) {
+        Ok(time) => time.as_millis() as i32,
+        Err(failure) => -(failure as i32),
+    }
 }

@@ -15,6 +15,9 @@ use mtproto_testserver::{Blackhole, SERVER_SALT, ServerOptions, TestServer, WEB_
 
 unsafe extern "C" {
     fn pc_carriers_attach(engine: *mut c_void);
+    fn pc_proxy_check(
+        kind: i32, place: *const u8, place_length: usize, port: u16, user: *const u8, user_length: usize, key: *const u8, key_length: usize, datacenter: i16, address: *const u8, address_length: usize,
+    ) -> i32;
 }
 
 #[derive(Default)]
@@ -84,4 +87,22 @@ fn the_c_functions_carry_an_engine_and_trust_what_the_system_trusts() {
     assert!(!asks(engine, done, "venus.other.test", front.address.port()), "the certificate is for another name");
     assert!(front.stats().requests.iter().all(|line| line.contains(WEB_FRONT_NAME)), "{:?}", front.stats());
     std::fs::remove_file(file).unwrap();
+}
+
+fn check(kind: i32, place: &str, port: u16, user: &str, key: &[u8], address: &str) -> i32 {
+    unsafe { pc_proxy_check(kind, place.as_ptr(), place.len(), port, user.as_ptr(), user.len(), key.as_ptr(), key.len(), 2, address.as_ptr(), address.len()) }
+}
+
+#[test]
+fn a_check_answers_with_the_time_or_the_reason() {
+    let datacenter = "149.154.167.50:443";
+    let proxy = TestServer::start(vec![], ServerOptions { socks5: true, ..Default::default() });
+    assert!((0..5000).contains(&check(0, "127.0.0.1", proxy.address.port(), "", b"", datacenter)));
+    assert!((0..5000).contains(&check(0, "127.0.0.1", proxy.address.port(), "user", b"right", datacenter)));
+    assert_eq!(check(0, "127.0.0.1", proxy.address.port(), "user", b"wrong", datacenter), -6);
+    assert_eq!(check(0, "127.0.0.1", 1, "", b"", datacenter), -2);
+    assert_eq!(check(1, "127.0.0.1", proxy.address.port(), "", b"short", datacenter), -7);
+    for (kind, place, address) in [(2, "proxy.example.com", datacenter), (9, "127.0.0.1", datacenter), (0, "127.0.0.1", "nowhere")] {
+        assert_eq!(check(kind, place, 443, "", b"", address), -1);
+    }
 }

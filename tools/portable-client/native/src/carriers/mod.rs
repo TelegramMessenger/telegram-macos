@@ -1,3 +1,4 @@
+mod check;
 mod ffi;
 mod frames;
 mod relay;
@@ -6,6 +7,7 @@ mod wire;
 
 use std::{collections::HashMap, io, sync::Arc, thread, time::Duration};
 
+pub use check::{Datacenter, Proxy, check};
 pub use relay::{Door, Pace};
 pub use wire::{Failure, Handle, Network};
 
