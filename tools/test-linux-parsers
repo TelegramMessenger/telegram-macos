@@ -59,6 +59,7 @@ SUITES = [
     {"package": "InputTextView", "suite": "RichTextPasteCoreTests", "submodules": []},
     {"package": "TelegramMediaImages", "suite": "ImageBoxBlurTests", "submodules": []},
     {"package": "WebAppUI", "suite": "BrowserFindTests", "submodules": []},
+    {"package": "RingBuffer", "suite": "RingBufferTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
