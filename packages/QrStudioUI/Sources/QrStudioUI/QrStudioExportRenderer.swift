@@ -1,5 +1,4 @@
 import Colors; import Foundation
-import CoreGraphics
 import InputDataUI
 import LoomCore
 import LoomTelegram

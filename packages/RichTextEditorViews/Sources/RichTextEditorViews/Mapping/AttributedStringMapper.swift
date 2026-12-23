@@ -1,5 +1,4 @@
 import AppKit
-import CoreText
 import LoomUI
 import RichTextEditorCore
 

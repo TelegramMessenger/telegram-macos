@@ -1,6 +1,5 @@
 import Foundation
 import IOSurface
-import CoreGraphics
 
 public final class WidgetSurfaceAllocation {
     private static let lock = NSLock()
@@ -43,14 +42,5 @@ public final class WidgetSurfaceAllocation {
         Self.lock.lock()
         Self.retainedBytes -= bytes
         Self.lock.unlock()
-    }
-}
-
-enum WidgetSurfaceColor {
-    static let sRGB: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
-
-    static func adopt(_ surface: IOSurface) {
-        surface.removeAllAttachments()
-        if let sRGB { surface.setAttachment(sRGB, forKey: kIOSurfaceColorSpace as String) }
     }
 }

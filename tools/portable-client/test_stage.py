@@ -1,0 +1,335 @@
+import contextlib
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import files
+import generated
+import stage
+
+SECTION = b"--- a/one.swift\n+++ b/one.swift\n@@ -3,5 +3,5 @@\n three\n four\n-five\n+FIVE\n six\n seven\n"
+NUMBERS = b"one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n"
+CHANGED = NUMBERS.replace(b"five", b"FIVE")
+
+
+class FolderTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+
+    def put(self, name, data=b""):
+        path = self.root / name
+        files.extended(path).parent.mkdir(parents=True, exist_ok=True)
+        files.extended(path).write_bytes(data)
+        return path
+
+    def git(self, *arguments):
+        identity = ("-c", "user.name=test", "-c", "user.email=", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false")
+        return subprocess.run(["git", *identity, *arguments], cwd=self.root, check=True, capture_output=True).stdout.decode().strip()
+
+
+class NewlineTests(FolderTests):
+    def test_text_gets_unix_newlines_and_binary_data_stays(self):
+        self.assertEqual(files.unix_newlines(b"a\r\nb\rc\n"), b"a\nb\rc\n")
+        self.assertEqual(files.unix_newlines(b"\x89PNG\r\n\0"), b"\x89PNG\r\n\0")
+
+    def test_reading_and_writing_never_adds_carriage_returns(self):
+        path = self.put("strings", "\ufeffключ\r\n".encode("utf-16-le"))
+        self.assertEqual(path.read_bytes(), "\ufeffключ\r\n".encode("utf-16-le"))
+        files.write(path, "а\nб\n")
+        self.assertEqual(path.read_bytes(), "а\nб\n".encode())
+        self.put("windows", b"a\r\nb")
+        self.assertEqual(files.read(self.root / "windows"), "a\nb")
+
+    def test_folder_written_by_another_script_gets_unix_newlines(self):
+        self.put("app/deep/a.loom", b"a\r\nb\r\n")
+        self.put("app/b.png", b"\r\n\0")
+        files.use_unix_newlines(self.root / "app")
+        self.assertEqual([(self.root / "app" / name).read_bytes() for name in ("deep/a.loom", "b.png")], [b"a\nb\n", b"\r\n\0"])
+
+
+class CopyTests(FolderTests):
+    def test_copy_skips_build_products_and_notes(self):
+        for name in ("Sources/a.swift", ".build/x", "target/x", "BUILD", "build.rs", "Package.swift", "README.md", "extra/keep.txt"):
+            self.put(f"from/{name}", b"x\r\n")
+        files.copy(self.root / "from", self.root / "to", excluded=("extra",))
+        self.assertEqual(files.listed(self.root / "to"), {"Sources/a.swift", "build.rs"})
+        self.assertEqual((self.root / "to/Sources/a.swift").read_bytes(), b"x\n")
+
+    def test_links_checked_out_as_text_are_followed(self):
+        self.put("repo/shared/a.h", b"header")
+        link = self.put("repo/include/a.h", b"../shared/a.h")
+        folder = self.put("repo/include/all", b"../shared")
+        files.copy(self.root / "repo/include", self.root / "to", linked={link, folder})
+        self.assertEqual((self.root / "to/a.h").read_bytes(), b"header")
+        self.assertEqual((self.root / "to/all/a.h").read_bytes(), b"header")
+
+    def test_staging_follows_its_links_and_exclusions(self):
+        link = self.put("part/a.h", b"../shared/a.h")
+        for name in ("shared/a.h", "part/b.h", "part/left out"):
+            self.put(name, name.encode())
+        with patch.object(stage, "LINKED", {link}), patch.dict(stage.EXCLUDED, {"part": ("left out",)}):
+            stage.copy(self.root / "part", self.root / "to")
+        self.assertEqual({name: (self.root / "to" / name).read_bytes() for name in files.listed(self.root / "to")}, {"a.h": b"shared/a.h", "b.h": b"part/b.h"})
+
+    def test_links_come_from_the_index(self):
+        self.git("init", "-q")
+        blob = self.git("hash-object", "-w", str(self.put("target.txt", b"a.txt")))
+        self.git("update-index", "--add", "--cacheinfo", f"120000,{blob},folder/link")
+        self.assertEqual(files.links(self.root, self.root / "folder"), {self.root / "folder/link"})
+
+    def test_mirror_replaces_changed_files_and_keeps_build_folders(self):
+        for name, data in {"new/a": b"1", "new/b/c": b"2", "new/d": b"3", "old/a": b"0", "old/b": b"file", "old/d/e": b"folder", "old/gone": b"", "old/native/target/lib": b"built", "new/native/src": b"4"}.items():
+            self.put(name, data)
+        same = self.put("old/same", b"5")
+        self.put("new/same", b"5")
+        os.utime(same, (1, 1))
+        files.mirror(self.root / "new", self.root / "old", kept=files.BUILT)
+        self.assertEqual({name: (self.root / "old" / name).read_bytes() for name in files.listed(self.root / "old")}, {"a": b"1", "b/c": b"2", "d": b"3", "native/src": b"4", "same": b"5"})
+        self.assertEqual((self.root / "old/native/target/lib").read_bytes(), b"built")
+        self.assertEqual(same.stat().st_mtime, 1)
+
+    @unittest.skipIf(sys.platform == "win32", "links need a privilege on Windows")
+    def test_mirror_leaves_the_target_of_a_link_alone(self):
+        self.put("mine/notes")
+        self.put("new/a/b", b"1")
+        (self.root / "old").mkdir()
+        (self.root / "old/a").symlink_to(self.root / "mine")
+        files.mirror(self.root / "new", self.root / "old")
+        self.assertEqual((files.listed(self.root / "mine"), files.listed(self.root / "old")), ({"notes"}, {"a/b"}))
+
+    def test_paths_past_the_windows_limit(self):
+        name = "/".join(["long folder name" * 5] * 5) + "/a.swift"
+        self.put(f"from/{name}", b"x")
+        files.copy(self.root / "from", self.root / "to")
+        files.mirror(self.root / "to", self.root / "mirror")
+        self.assertEqual(files.listed(self.root / "mirror"), {name})
+        for folder in ("from", "to", "mirror"):
+            files.remove(files.extended(self.root / folder))
+        self.assertEqual(os.listdir(self.root), [])
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows paths")
+    def test_extended_paths_on_windows(self):
+        self.assertEqual(str(files.extended("C:/a/../b")), "\\\\?\\C:\\b")
+        self.assertEqual(str(files.extended("//server/share/a")), "\\\\?\\UNC\\server\\share\\a")
+        self.assertEqual(files.extended(files.extended("C:/a")), files.extended("C:/a"))
+
+
+class ArchiveTests(FolderTests):
+    def test_unpacked_history_ignores_the_checkout_settings(self):
+        self.git("init", "-q")
+        self.put("Sources/deep/a.swift", b"a\nb\n")
+        self.put("Other/b.swift", b"b\n")
+        self.git("add", "Sources", "Other")
+        self.git("commit", "-q", "-m", "first")
+        self.git("config", "core.autocrlf", "true")
+        self.put("out/tree.partial/left over", b"")
+        files.unpack(self.root, "HEAD", self.root / "out/tree", "Sources")
+        self.assertEqual(files.listed(self.root / "out"), {"tree/Sources/deep/a.swift"})
+        self.assertEqual((self.root / "out/tree/Sources/deep/a.swift").read_bytes(), b"a\nb\n")
+
+    def test_rename_waits_for_a_scanner_on_windows(self):
+        self.put("from/a", b"a")
+        busy = [PermissionError(), PermissionError(), None]
+        with patch.object(Path, "rename", side_effect=busy) as rename, patch("time.sleep") as sleep, patch("sys.platform", "win32"), patch.object(files, "extended", Path):
+            files.rename(self.root / "from", self.root / "to")
+        self.assertEqual((rename.call_count, sleep.call_count), (3, 2))
+        with patch.object(Path, "rename", side_effect=PermissionError()), patch("sys.platform", "linux"), self.assertRaises(PermissionError):
+            files.rename(self.root / "from", self.root / "to")
+
+
+class PatchTests(FolderTests):
+    def test_sections_are_read_with_either_newline(self):
+        second = SECTION.replace(b"one.swift", b"two.swift")
+        self.assertEqual(files.sections((SECTION + second).replace(b"\n", b"\r\n")), {"one.swift": SECTION, "two.swift": second})
+        with self.assertRaises(ValueError):
+            files.sections(b"@@ -1 +1 @@\n-a\n+b\n")
+
+    def test_hunk_applies_in_place_shifted_and_with_changed_context(self):
+        self.assertEqual(files.applied(NUMBERS, SECTION), CHANGED)
+        self.assertEqual(files.applied(b"zero\n" * 9 + NUMBERS, SECTION), b"zero\n" * 9 + CHANGED)
+        self.assertEqual(files.applied(NUMBERS.replace(b"three", b"3"), SECTION), CHANGED.replace(b"three", b"3"))
+
+    def test_change_at_an_end_of_the_file_stays_there(self):
+        for old, new, moved in ((NUMBERS, NUMBERS + b"nine\n", NUMBERS + b"end\n"), (NUMBERS, b"zero\n" + NUMBERS, b"start\n" + NUMBERS)):
+            self.put("base/a", old)
+            self.put("tree/a", new)
+            section = files.difference(self.root, "a", old, new)
+            self.assertEqual(files.applied(old, section), new)
+            with self.assertRaises(ValueError):
+                files.applied(moved, section)
+
+    def test_hunk_that_does_not_fit_is_refused(self):
+        for text in (NUMBERS.replace(b"five", b"5"), CHANGED, b""):
+            with self.assertRaises(ValueError):
+                files.applied(text, SECTION)
+        with self.assertRaises(ValueError):
+            files.applied(NUMBERS, SECTION[:-8])
+
+    def test_difference_applies_back(self):
+        cases = {
+            "edited": (NUMBERS, CHANGED),
+            "added": (None, b"a\nb\n"),
+            "removed": (b"a\nb\n", None),
+            "no final newline": (b"a\nb", b"a\nb\n"),
+            "final newline dropped": (b"a\nb\n", b"a\nc"),
+            "several hunks": (NUMBERS * 9, b"first\n" + (NUMBERS * 9).replace(b"seven", b"7", 8)),
+            "words like headers": (b"-- a/x\n++ b/x\n", b"-- a/y\n++ b/y\n"),
+        }
+        for name, (old, new) in cases.items():
+            with self.subTest(name):
+                for side, data in (("base", old), ("tree", new)):
+                    if data is not None:
+                        self.put(f"{side}/{name}", data)
+                section = files.difference(self.root, name, old, new)
+                self.assertEqual(files.applied(old or b"", files.sections(section)[name]), new or b"")
+
+    def test_binary_changes_are_refused(self):
+        with self.assertRaises(ValueError):
+            files.difference(self.root, "a.png", b"\0", b"\0\1")
+
+
+class SaveTests(FolderTests):
+    def save(self, recorded):
+        target = self.put("client.patch", recorded)
+        with patch.object(stage, "PATCH", target), patch.object(stage, "REPO", self.root), contextlib.redirect_stdout(io.StringIO()):
+            stage.save(self.root / "base", self.root / "tree")
+        return target.read_bytes()
+
+    def test_recorded_sections_stay_byte_for_byte(self):
+        self.put("base/one.swift", b"zero\n" + NUMBERS)
+        self.put("tree/one.swift", b"zero\n" + CHANGED)
+        self.assertEqual(self.save(SECTION), SECTION)
+        self.assertEqual(self.save(SECTION.replace(b"\n", b"\r\n")), SECTION)
+
+    def test_new_edits_are_recorded_and_undone_ones_dropped(self):
+        self.put("base/one.swift", NUMBERS)
+        self.put("tree/one.swift", NUMBERS)
+        self.put("base/two.swift", NUMBERS)
+        self.put("tree/two.swift", CHANGED.replace(b"\n", b"\r\n"))
+        self.put("tree/Package.swift", b"ours")
+        self.put("tree/empty.swift")
+        self.put("tree/.DS_Store", b"\0")
+        found = files.sections(self.save(SECTION))
+        self.assertEqual(list(found), ["two.swift"])
+        self.assertEqual(found["two.swift"].count(b"\n-"), 1)
+        self.assertEqual(files.applied(NUMBERS, found["two.swift"]), CHANGED)
+
+    def test_patch_restores_the_tree(self):
+        for side in ("base", "copy"):
+            self.put(f"{side}/one.swift", NUMBERS)
+            self.put(f"{side}/gone.swift", b"a\n")
+        self.put("tree/one.swift", CHANGED)
+        self.put("tree/new/two.swift", b"b\n")
+        self.save(b"")
+        with patch.object(stage, "PATCH", self.root / "client.patch"):
+            stage.patch(self.root / "copy")
+        self.assertEqual({name: (self.root / "copy" / name).read_bytes() for name in files.listed(self.root / "copy")}, {"one.swift": CHANGED, "new/two.swift": b"b\n"})
+
+    def test_saving_without_a_staged_tree_is_refused(self):
+        self.put("base/one.swift", NUMBERS)
+        for folder in (self.root, self.root / "elsewhere"):
+            with patch.object(sys, "argv", ["stage.py", str(folder), "--save"]), patch.object(stage, "save") as save, self.assertRaises(SystemExit) as refused:
+                stage.main()
+            self.assertIn("no staged tree", str(refused.exception))
+            save.assert_not_called()
+        self.assertFalse((self.root / "elsewhere").exists())
+
+    def test_recorded_patch_is_readable(self):
+        for name, section in files.sections(stage.PATCH.read_bytes()).items():
+            with self.subTest(name):
+                self.assertTrue(list(files.hunks(section)))
+
+
+class CredentialTests(unittest.TestCase):
+    PUBLIC = 'static var apiId: Int32 {\n Int32(environment("TELEGRAM_API_ID")) ?? 9 }\nstatic var apiHash: String {\n environment("TELEGRAM_API_HASH") }'
+
+    def test_public_checkout_reads_the_environment(self):
+        self.assertEqual(stage.credentials(self.PUBLIC, {"TELEGRAM_API_ID": "17", "TELEGRAM_API_HASH": "abc"}), ["17", "abc"])
+        with contextlib.redirect_stderr(io.StringIO()) as warning:
+            self.assertEqual(stage.credentials(self.PUBLIC, {}), ["9", ""])
+        self.assertIn("--sample", warning.getvalue())
+
+    def test_values_in_the_source_win(self):
+        source = 'static var apiId: Int32 {\n return 5 }\nstatic var apiHash: String {\n return "abc" }'
+        self.assertEqual(stage.credentials(source, {"TELEGRAM_API_ID": "17"}), ["5", "abc"])
+
+    def test_unusable_values_are_refused(self):
+        for environment in ({"TELEGRAM_API_ID": "x"}, {"TELEGRAM_API_HASH": 'a"b'}):
+            with self.assertRaises(SystemExit):
+                stage.credentials(self.PUBLIC, environment)
+
+
+class SchemeTests(FolderTests):
+    def test_generator_gets_unix_newlines_and_runs_once_per_scheme(self):
+        scheme = self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\r\nb = B;\r\n")
+        seen = []
+
+        def run(*command, **options):
+            if "--show-bin-path" in command:
+                return subprocess.CompletedProcess(command, 0, stdout=f"{self.root}\n")
+            if command[0] != "swift":
+                seen.append(command[1].read_bytes())
+            return None
+
+        (self.root / "cache/generator").mkdir(parents=True)
+        with patch.object(stage, "SUB", self.root / "sources"), patch.object(stage, "run", run):
+            for data in (b"a = A;\r\nb = B;\r\n", b"a = A;\nb = B;\n", b"c = C;\n"):
+                scheme.write_bytes(data)
+                stage.generated_api(self.root / "cache")
+        self.assertEqual(seen, [b"a = A;\nb = B;\n", b"c = C;\n"])
+
+
+class ToolTests(FolderTests):
+    def test_missing_tool_is_named_before_any_work(self):
+        with patch.object(sys, "argv", ["stage.py", str(self.root / "out")]), patch("shutil.which", side_effect=lambda name: name if name == "git" else None), self.assertRaises(SystemExit) as refused:
+            stage.main()
+        self.assertIn("swift is not on PATH", str(refused.exception))
+        self.assertFalse((self.root / "out").exists())
+
+    @unittest.skipIf(sys.platform == "win32", "starts a shell script")
+    def test_downloaded_tool_is_the_program_and_not_a_folder_of_that_name(self):
+        folder = f"lean-{generated.LEAN}/release"
+        for name in ("include", "lib", "share", "src"):
+            self.put(f"{folder}/{name}/lean/Init.lean")
+        program = self.put(f"{folder}/bin/lean", f"#!/bin/sh\necho 'Lean (version {generated.LEAN}, x86_64, Release)'\n".encode())
+        with patch.dict(os.environ, {"LEAN_TOOLCHAIN": ""}), patch("shutil.which", return_value=None), patch.object(Path, "home", return_value=self.root):
+            self.assertEqual(generated.tool("lean", self.root), program)
+            program.write_text(f"#!/bin/sh\necho 'Lean (version {generated.LEAN}-rc1, x86_64, Release)'\n")
+            with self.assertRaises(SystemExit):
+                generated.tool("lean", self.root)
+
+
+class GeneratedTests(FolderTests):
+    def test_inputs_are_the_same_with_either_newline(self):
+        self.put("unix/a.lean", b"a\nb\n")
+        self.put("windows/a.lean", b"a\r\nb\r\n")
+        self.assertEqual(generated.fingerprint(self.root / "unix"), generated.fingerprint(self.root / "windows"))
+        self.put("windows/a.lean", b"a\r\nc\r\n")
+        self.assertNotEqual(generated.fingerprint(self.root / "unix"), generated.fingerprint(self.root / "windows"))
+
+    def test_download_with_another_checksum_is_refused(self):
+        for host in ("Windows", "Linux-x86_64"):
+            system, _, machine = host.partition("-")
+            address = self.put("archive.zip", b"changed").as_uri()
+            with patch.dict(generated.DOWNLOADS["flatc"], {host: (address, "0" * 64)}), patch("platform.system", return_value=system), patch("platform.machine", return_value=machine or "AMD64"):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as refused:
+                    generated.download("flatc", self.root / "cache")
+                self.assertIn("checksum", str(refused.exception))
+                self.assertEqual(files.listed(self.root / "cache"), set())
+
+    def test_missing_download_names_the_tool(self):
+        with patch("platform.system", return_value="Darwin"), self.assertRaises(SystemExit) as refused:
+            generated.download("lean", self.root)
+        self.assertIn("put it on PATH", str(refused.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

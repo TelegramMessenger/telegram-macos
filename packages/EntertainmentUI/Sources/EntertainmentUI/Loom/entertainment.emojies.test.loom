@@ -74,7 +74,7 @@ test "empty recents select the first installed pack before featured packs" {
     handle("change", args: ["data"])
     expect(activeTab == "pack_installed")
     expect(count(installedTabs()) == 2 && installedTabs()[0].id == "installed" && installedTabs()[1].id == "last")
-    expect(count(featuredTabs()) == 1 && featuredTabs()[0].id == "featured")
+    expect(count(filterEq(packTabs(), "isInstalled", false)) == 1 && filterEq(packTabs(), "isInstalled", false)[0].id == "featured")
     expect(!hasRecentTab() && !hasSegmentsTab())
 
     set(activeTab: "recent", data: ["mode": "quickReaction", "topReactions": [["kind": "builtin", "id": "👍"]], "reactions": [["kind": "builtin", "id": "👍", "enabled": true, "item": ["id": "2_1", "stickerText": "👍"]]], "packs": [["id": "featured", "kind": "featured", "items": [["id": "1_1"]]]]])
@@ -673,6 +673,25 @@ test "inside the tabbed panel the pack strip still selects packs wherever the sk
     expectCall("scroll.to", args: ["set_installed", "top"])
 }
 
+test "a long pack strip builds only the tabs near the view and reveals the selected one" {
+    set(width: 350, activeTab: "pack_100", data: ["ready": true, "mode": "emoji", "packs": [
+        ["id": "100", "kind": "installed", "items": [["id": "1_1"]]], ["id": "101", "kind": "installed", "items": [["id": "1_1"]]], ["id": "102", "kind": "installed", "items": [["id": "1_1"]]], ["id": "103", "kind": "installed", "items": [["id": "1_1"]]],
+        ["id": "104", "kind": "installed", "items": [["id": "1_1"]]], ["id": "105", "kind": "installed", "items": [["id": "1_1"]]], ["id": "106", "kind": "installed", "items": [["id": "1_1"]]], ["id": "107", "kind": "installed", "items": [["id": "1_1"]]],
+        ["id": "108", "kind": "installed", "items": [["id": "1_1"]]], ["id": "109", "kind": "installed", "items": [["id": "1_1"]]], ["id": "110", "kind": "installed", "items": [["id": "1_1"]]], ["id": "111", "kind": "installed", "items": [["id": "1_1"]]],
+        ["id": "112", "kind": "installed", "items": [["id": "1_1"]]], ["id": "113", "kind": "installed", "items": [["id": "1_1"]]], ["id": "114", "kind": "installed", "items": [["id": "1_1"]]], ["id": "115", "kind": "installed", "items": [["id": "1_1"]]],
+        ["id": "116", "kind": "installed", "items": [["id": "1_1"]]], ["id": "117", "kind": "installed", "items": [["id": "1_1"]]], ["id": "118", "kind": "installed", "items": [["id": "1_1"]]], ["id": "119", "kind": "installed", "items": [["id": "1_1"]]],
+        ["id": "120", "kind": "installed", "items": [["id": "1_1"]]], ["id": "121", "kind": "installed", "items": [["id": "1_1"]]], ["id": "122", "kind": "installed", "items": [["id": "1_1"]]], ["id": "123", "kind": "installed", "items": [["id": "1_1"]]],
+        ["id": "124", "kind": "installed", "items": [["id": "1_1"]]], ["id": "125", "kind": "installed", "items": [["id": "1_1"]]], ["id": "126", "kind": "installed", "items": [["id": "1_1"]]], ["id": "127", "kind": "installed", "items": [["id": "1_1"]]],
+        ["id": "128", "kind": "installed", "items": [["id": "1_1"]]], ["id": "129", "kind": "installed", "items": [["id": "1_1"]]], ["id": "130", "kind": "installed", "items": [["id": "1_1"]]], ["id": "131", "kind": "installed", "items": [["id": "1_1"]]]
+    ]])
+    expect(element("pack_100").visible && !element("pack_131").exists)
+    move("pack_100", to: 2)
+    expectCall("stickers.reorder", count: 1)
+    set(activeTab: "pack_131")
+    expect(element("pack_131").visible)
+    expect(element("pack_131").frame.width == 36)
+}
+
 test "custom emoji status writes the chosen item and reports the result" {
     set(menuTarget: ["kind": "animated", "itemId": "0_42"])
     handle("animatedMenuAction", args: ["setStatus"])
@@ -712,7 +731,7 @@ test "a replayed session keeps its pack, ignores a stale search and sends the em
         ["id": "43", "kind": "featured", "title": "Dogs", "count": 1, "hasPremium": true, "items": [["id": "1_20", "isPremium": true]]]
     ]])
     handle("change", args: ["data"])
-    expect(activeTab == "pack_42" && packTabBadge(featuredTabs()[0]) == "lock")
+    expect(activeTab == "pack_42" && packTabBadge(filterEq(packTabs(), "isInstalled", false)[0]) == "lock")
 
     handle("queryChanged", args: ["cat"])
     set(keywords: ["query": "ca", "values": ["🎂"]], found: ["query": "ca", "values": ["🎂"], "loading": false, "more": false, "items": [["id": "1_90"]], "local": []])

@@ -111,6 +111,22 @@ final class LinuxScreensTests: XCTestCase {
         XCTAssertEqual(source.cancelledObservations, 1)
     }
 
+    func testCancellingObserverCanReleaseAnotherObservation() {
+        let source = DisplaySource([])
+        let screens = LinuxScreens(source: source)
+        let observation = screens.observeParameters { [other = screens.observeParameters({ XCTFail("Cancelled observer was notified") })] in
+            other.cancel()
+        }
+        let cancelled = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            observation.cancel()
+            cancelled.signal()
+        }
+        guard cancelled.wait(timeout: .now() + 2) == .success else { return XCTFail("Nested cancellation blocked") }
+        source.monitors = [LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080))]
+        screens.refresh()
+    }
+
     func testMixedScalesFormAContinuousLogicalSpace() {
         let primary = LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), scale: 1.5, isPrimary: true)
         let right = LinuxMonitor(name: "DP-2", geometry: LinuxRect(x: 1920, y: 0, width: 2560, height: 1440), scale: 2.0)
