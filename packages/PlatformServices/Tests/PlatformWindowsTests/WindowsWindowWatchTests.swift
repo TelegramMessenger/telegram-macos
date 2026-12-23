@@ -228,7 +228,7 @@ final class WindowsWindowWatchTests: XCTestCase {
         XCTAssertTrue(b.state.isMinimized)
     }
 
-    private func onPrivateDesktop(_ run: () throws -> Void) throws {
+    private func withWindowPair(_ run: (HWND, HWND, UINT) throws -> Void) throws {
         let original = try XCTUnwrap(GetThreadDesktop(GetCurrentThreadId()))
         let name = Array(UUID().uuidString.utf16) + [0]
         let access = DWORD(DESKTOP_CREATEWINDOW | DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS)
@@ -238,17 +238,17 @@ final class WindowsWindowWatchTests: XCTestCase {
         defer { XCTAssertTrue(CloseDesktop(desktop)) }
         guard SetThreadDesktop(desktop) else { throw XCTSkip("Test thread already owns windows") }
         defer { XCTAssertTrue(SetThreadDesktop(original)) }
-        try run()
+        let lower = try makeWindow()
+        defer { DestroyWindow(lower) }
+        let cover = try makeWindow()
+        defer { if IsWindow(cover) { DestroyWindow(cover) } }
+        let flags = UINT(SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        XCTAssertTrue(SetWindowPos(lower, nil, 10, 10, 80, 80, flags))
+        try run(lower, cover, flags)
     }
 
     func testCoveringAndUncoveringWithAnotherWindow() throws {
-        try onPrivateDesktop {
-            let first = try makeWindow()
-            defer { DestroyWindow(first) }
-            let second = try makeWindow()
-            defer { if IsWindow(second) { DestroyWindow(second) } }
-            let flags = UINT(SWP_NOACTIVATE | SWP_SHOWWINDOW)
-            XCTAssertTrue(SetWindowPos(first, nil, 10, 10, 80, 80, flags))
+        try withWindowPair { first, second, flags in
             let a = try XCTUnwrap(WindowsWindowWatch(window: first))
             let b = try XCTUnwrap(WindowsWindowWatch(window: second))
             XCTAssertTrue(a.state.isVisible)
@@ -273,18 +273,46 @@ final class WindowsWindowWatchTests: XCTestCase {
         }
     }
 
+    func testUnwatchedCoverCannotLeaveTheWindowHiddenAfterFocusLoss() throws {
+        try withWindowPair { lower, cover, flags in
+            let watch = try XCTUnwrap(WindowsWindowWatch(window: lower))
+            XCTAssertTrue(watch.state.isVisible)
+            XCTAssertTrue(SetWindowPos(cover, nil, 10, 10, 80, 80, flags))
+            SendMessageW(lower, UINT(WM_KILLFOCUS), 0, 0)
+            ShowWindow(cover, SW_HIDE)
+            XCTAssertFalse(IsWindowVisible(cover))
+            XCTAssertTrue(watch.state.isVisible)
+        }
+    }
+
+    func testCoverCountsFromFirstWatchUntilLastWatchIsReleased() throws {
+        try withWindowPair { lower, cover, flags in
+            XCTAssertTrue(SetWindowPos(cover, nil, 10, 10, 80, 80, flags))
+            let watch = try XCTUnwrap(WindowsWindowWatch(window: lower))
+            XCTAssertTrue(watch.state.isVisible)
+            var changes: [Bool] = []
+            let token = watch.observe([.occlusion]) { [weak watch] _ in changes.append(watch?.state.isVisible == true) }
+            defer { token.cancel() }
+            var a = WindowsWindowWatch(window: cover)
+            var b = WindowsWindowWatch(window: cover)
+            XCTAssertNotNil(a)
+            XCTAssertNotNil(b)
+            XCTAssertFalse(watch.state.isVisible)
+            a = nil
+            XCTAssertFalse(watch.state.isVisible)
+            b = nil
+            XCTAssertTrue(watch.state.isVisible)
+            XCTAssertEqual(changes, [false, true])
+        }
+    }
+
     func testMultipleOpaqueWindowsCanCoverAnEntireWindow() throws {
-        try onPrivateDesktop {
-            let first = try makeWindow()
-            defer { DestroyWindow(first) }
+        try withWindowPair { first, right, flags in
             let left = try makeWindow()
             defer { DestroyWindow(left) }
-            let right = try makeWindow()
-            defer { DestroyWindow(right) }
-            let flags = UINT(SWP_NOACTIVATE | SWP_SHOWWINDOW)
-            XCTAssertTrue(SetWindowPos(first, nil, 10, 10, 80, 80, flags))
             XCTAssertTrue(SetWindowPos(left, nil, 10, 10, 40, 80, flags))
             let watch = try XCTUnwrap(WindowsWindowWatch(window: first))
+            let leftWatch = try XCTUnwrap(WindowsWindowWatch(window: left))
             let peer = try XCTUnwrap(WindowsWindowWatch(window: right))
             XCTAssertTrue(watch.state.isVisible)
             let style = GetWindowLongW(right, GWL_EXSTYLE)
@@ -297,6 +325,7 @@ final class WindowsWindowWatchTests: XCTestCase {
             XCTAssertFalse(watch.state.isVisible)
             ShowWindow(right, SW_SHOWMINNOACTIVE)
             XCTAssertTrue(peer.state.isMinimized)
+            XCTAssertTrue(leftWatch.state.isVisible)
             XCTAssertTrue(watch.state.isVisible)
         }
     }

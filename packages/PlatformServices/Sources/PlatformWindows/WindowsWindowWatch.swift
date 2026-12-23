@@ -115,6 +115,17 @@ extension WindowsWindowWatch {
     private static var nextWatchID: UINT_PTR = 0
     private static var watches: [UINT_PTR: Registration] = [:]
 
+    private static var peers: [Registration] {
+        let owner = GetCurrentThreadId()
+        return lock.withLock { watches.values.filter { $0.owner == owner } }
+    }
+
+    private static func refreshPeers() {
+        for peer in peers {
+            peer.watch?.update(Snapshot(peer.window))
+        }
+    }
+
     public convenience init?(window: HWND) {
         let owner = GetWindowThreadProcessId(window, nil)
         guard owner == GetCurrentThreadId() else { return nil }
@@ -136,10 +147,12 @@ extension WindowsWindowWatch {
                 PostMessageW(window, UINT(WM_NULL), 0, 0)
             }
         }
+        Self.refreshPeers()
     }
 
     private static func detach(_ window: HWND?, _ id: UINT_PTR) {
         RemoveWindowSubclass(window, procedure, id)
+        refreshPeers()
     }
 
     private static let procedure: SUBCLASSPROC = { window, message, wParam, lParam, id, _ in
@@ -152,11 +165,7 @@ extension WindowsWindowWatch {
         let result = DefSubclassProc(window, message, wParam, lParam)
         switch code {
         case WM_WINDOWPOSCHANGED, WM_NCDESTROY:
-            let owner = GetCurrentThreadId()
-            let peers = lock.withLock { watches.values.filter { $0.owner == owner } }
-            for peer in peers {
-                peer.watch?.update(Snapshot(peer.window))
-            }
+            refreshPeers()
         case WM_ACTIVATE, WM_SETFOCUS, WM_KILLFOCUS, WM_SIZE, WM_SHOWWINDOW,
              WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DWMCOMPOSITIONCHANGED, WM_PAINT:
             if let window, let watch = lock.withLock({ watches[id]?.watch }) {
@@ -186,14 +195,17 @@ private extension WindowsWindowWatch.Snapshot {
     }
 
     private static func isCovered(_ window: HWND) -> Bool {
+        var candidates = Set(WindowsWindowWatch.peers.map(\.window))
+        candidates.remove(window)
+        guard !candidates.isEmpty else { return false }
         var rect = RECT()
         guard GetWindowRect(window, &rect), let remaining = CreateRectRgnIndirect(&rect) else { return false }
         defer { DeleteObject(remaining) }
         var above = window
         var seen: Set<HWND> = [window]
-        while let next = GetWindow(above, UINT(GW_HWNDPREV)), seen.insert(next).inserted {
+        while !candidates.isEmpty, let next = GetWindow(above, UINT(GW_HWNDPREV)), seen.insert(next).inserted {
             above = next
-            guard IsWindowVisible(next), !IsIconic(next),
+            guard candidates.remove(next) != nil, IsWindowVisible(next), !IsIconic(next),
                   GetWindowLongW(next, GWL_EXSTYLE) & (WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP) == 0,
                   GetWindowRect(next, &rect), RectInRegion(remaining, &rect), !isCloaked(next),
                   let cover = CreateRectRgnIndirect(&rect) else { continue }
