@@ -44,7 +44,10 @@ public extension PlatformWorkspace {
     func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) { completion(nil) }
 }
 
+public enum PlatformAccessibilityTextChange { case selectedTextChanged, valueChanged }
+
 public protocol PlatformAccessibility: AnyObject {
+    func post(_ change: PlatformAccessibilityTextChange, for element: AnyObject)
     func readingOrder(_ children: [Any], header: (items: [Any], frame: CGRect)?) -> [Any]
     func audit(_ root: AnyObject) -> [String]
     func element(for node: PlatformAccessibilityNode) -> AnyObject
@@ -61,4 +64,8 @@ public protocol PlatformAccessibility: AnyObject {
     var switchControlEnabled: Bool { get }
     func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation
     func observeAssistiveTechnology(_ handler: @escaping () -> Void) -> PlatformObservation
+}
+
+public extension PlatformAccessibility {
+    func post(_ change: PlatformAccessibilityTextChange, for element: AnyObject) {}
 }
