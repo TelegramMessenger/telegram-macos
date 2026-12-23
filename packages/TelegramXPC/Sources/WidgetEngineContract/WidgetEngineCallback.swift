@@ -71,7 +71,8 @@ package enum WidgetEngineCallback: Equatable {
     }
 
     package init?(_ record: Data) {
-        guard let callback = IsolatedReader.read(record, Self.read) else { return nil }
+        guard record.first != Tag.wallet.rawValue || record.count <= WidgetEngineLimits.message,
+              let callback = IsolatedReader.read(record, Self.read) else { return nil }
         self = callback
     }
 
@@ -98,12 +99,12 @@ package enum WidgetEngineCallback: Equatable {
             let text = try reader.string(maximum: 3 * Limits.argument)
             try reader.check((1 ... Limits.argument).contains(text.utf16.count))
             return .copyText(text)
-        case .request: return .request(id: try reader.number(), data: try reader.string(maximum: Limits.name), wallet: try reader.bool())
+        case .request: return .request(id: try reader.number(), data: try reader.requestData(), wallet: try reader.bool())
         case .wallet:
             return .wallet(id: try reader.number(), try reader.name(), validUntil: try reader.optional { try $0.number() },
                            fields: try reader.strings(maximum: 5, value: Limits.walletField),
                            messages: try reader.array(maximum: 255) { try $0.strings(maximum: 4, value: Limits.walletField) },
-                           data: try reader.string(maximum: Limits.name))
+                           data: try reader.requestData())
         case .storage: return .storage(local: try reader.optional { try $0.area() }, session: try reader.optional { try $0.area() })
         case .stats:
             let values = try reader.array(maximum: 10) { try $0.double() }
@@ -137,6 +138,12 @@ private extension Data {
 }
 
 private extension IsolatedReader {
+    mutating func requestData() throws -> String {
+        let data = try string(maximum: WidgetEngineLimits.name)
+        try check(!data.isEmpty)
+        return data
+    }
+
     mutating func area() throws -> [String: String] {
         let area = try strings(value: WidgetEngineLimits.field)
         try check(area.reduce(0) { $0 + $1.key.utf8.count + $1.value.utf8.count } <= WidgetEngineLimits.field)

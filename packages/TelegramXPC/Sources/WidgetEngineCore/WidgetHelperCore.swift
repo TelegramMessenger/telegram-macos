@@ -27,8 +27,9 @@ package final class WidgetHelperCore<Engine: WidgetHelperEngine, Validator: Widg
     private let validatorBackend: () -> String
     private let makeEngine: MakeEngine
     private let makeValidator: MakeValidator
-    private let condition = NSCondition()
+    private let condition = WidgetHelperCondition()
     private var sessions: [Int: Session] = [:]
+    private var waiting = 0
 
     package init(sandboxed: Bool, requiredBackend: String?, validatorBackend: @escaping () -> String, makeEngine: @escaping MakeEngine,
                  makeValidator: @escaping MakeValidator) {
@@ -103,15 +104,17 @@ package final class WidgetHelperCore<Engine: WidgetHelperEngine, Validator: Widg
     }
 
     private func callbacks(of client: Int, within time: TimeInterval) -> [(session: Int, first: Int, records: [Data])] {
-        let deadline = Date(timeIntervalSinceNow: time)
+        let deadline = DispatchTime.now() + time
         return condition.withLock {
+            waiting += 1
+            defer { waiting -= 1 }
             while true {
                 let own = sessions.filter { $0.value.client == client }
                 var batches: [(session: Int, first: Int, records: [Data])] = [], room = WidgetEngineLimits.callbacks - (16 << 10)
                 for (id, session) in own {
                     if let (first, records) = session.outbox.take(&room) { batches.append((id, first, records)) }
                 }
-                guard batches.isEmpty, !own.isEmpty, condition.wait(until: deadline) else { return batches }
+                guard batches.isEmpty, !own.isEmpty, waiting <= WidgetEngineLimits.waitingRequests, condition.wait(until: deadline) else { return batches }
             }
         }
     }

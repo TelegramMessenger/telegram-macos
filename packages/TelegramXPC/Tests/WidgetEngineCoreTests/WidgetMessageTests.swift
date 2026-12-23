@@ -63,6 +63,7 @@ final class WidgetMessageTests: XCTestCase {
             .message(.answer(request: 1, answered: true, result: nil, failure: "TIMEOUT")), .message(.event(text((1 << 20) + 1))),
             .open(.engine(features: text(4097), backend: "nova"), client: 1), .open(.engine(features: "", backend: "nova"), client: 0),
             .open(.validator(theme: text(65), shared: true, icons: false), client: 1), .call(id: 0, .morph("")), .answer(query: 0, ""),
+            .message(.start(html: text((4 << 20) + 1), config: .small)), .call(id: 1, .morph(text((4 << 20) + 1))), .answer(query: 1, text((4 << 20) + 1)),
         ]
         for (index, input) in refused.enumerated() { XCTAssertNil(WidgetIsolatedPayload.input(IsolatedWriter.payload([1, input])), "\(index)") }
         XCTAssertNil(WidgetIsolatedPayload.input(IsolatedWriter.payload([0, WidgetEngineInput.close])))
@@ -94,6 +95,10 @@ final class WidgetMessageTests: XCTestCase {
         for (session, first, records) in [(7, 1, []), (7, 0, [callbacks[0].record]), (0, 1, [callbacks[0].record])] {
             XCTAssertNil(WidgetIsolatedPayload.batches(WidgetIsolatedPayload.encode([(session, first, records)])))
         }
+        for (sessions, records) in [(257, 1), (1, 1025)] {
+            let excess = Array(repeating: (session: 1, first: 1, records: Array(repeating: callbacks[0].record, count: records)), count: sessions)
+            XCTAssertNil(WidgetIsolatedPayload.batches(WidgetIsolatedPayload.encode(excess)))
+        }
         let golden: [UInt8] = [
             0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1,
             0, 0, 0, 15, 5, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0x7b, 0x7d,
@@ -103,7 +108,7 @@ final class WidgetMessageTests: XCTestCase {
     }
 
     func testBatchLimits() {
-        let words = operations(200_000, words: 400_000), rest = Data(count: (32 << 20) - words.count)
+        let most = (32 << 20) - 128, words = operations(200_000, words: 400_000), rest = Data(count: most - words.count)
         func list(_ count: Int) -> String { "[" + String(repeating: "0,", count: count - 1) + "0]" }
         let limits: [(allowed: WidgetEngineCallback, excess: WidgetEngineCallback)] = [
             (.binaryOps(words: words, strings: Data(), canvas: nil), .binaryOps(words: operations(200_001, words: 400_002), strings: Data(), canvas: nil)),
@@ -112,8 +117,14 @@ final class WidgetMessageTests: XCTestCase {
             (.binaryOps(words: operations(1, words: 2), strings: Data(), canvas: nil), .binaryOps(words: operations(2, words: 3), strings: Data(), canvas: nil)),
             (.binaryOps(words: operations(0, words: 0), strings: Data(), canvas: nil), .binaryOps(words: Data(count: 8), strings: Data(), canvas: nil)),
             (.ops(list(200_000), canvas: nil), .ops(list(200_001), canvas: nil)),
-            (.ops("[]", canvas: Data(count: (32 << 20) - 2)), .ops("[]", canvas: Data(count: (32 << 20) - 1))),
+            (.ops("[]", canvas: Data(count: most - 2)), .ops("[]", canvas: Data(count: most - 1))),
         ]
+        for batch in [WidgetValidatorRequest(call: .binary, flag: true, words: words, strings: rest), .init(call: .ops, text: "[]", flag: true, canvas: Data(count: most - 2))] {
+            let request = IsolatedWriter.payload([1, batch])
+            XCTAssertLessThanOrEqual(request.count, IsolatedOperation.widgetValidate.maximumRequestBytes)
+            XCTAssertEqual(WidgetIsolatedPayload.validatorRequest(request)?.request, batch)
+        }
+        XCTAssertGreaterThanOrEqual(IsolatedOperation.widgetValidate.maximumReplyBytes, IsolatedWriter.payload([1, Data()]).count + WidgetValidatorXPCInterface.maxReplyBytes)
         for (index, limit) in limits.enumerated() {
             XCTAssertEqual(limit.allowed.admitted, limit.allowed, "\(index)")
             XCTAssertNil(WidgetEngineCallback(limit.excess.record), "\(index)")
@@ -130,6 +141,7 @@ final class WidgetMessageTests: XCTestCase {
         func payment(_ data: String, _ fields: [String: String] = [:], validUntil: Int? = nil) -> WidgetEngineCallback {
             .wallet(id: 1, .sendTransaction, validUntil: validUntil, fields: fields, messages: [], data: data)
         }
+        let bulk = Array(repeating: ["payload": text(8192)], count: 127), room = (1 << 20) - wallet(0, bulk + [["payload": ""]]).record.count
         let limits: [(allowed: WidgetEngineCallback, excess: WidgetEngineCallback)] = [
             (.message(.listen, "\"" + text((1 << 20) - 2) + "\""), .message(.listen, "\"" + text((1 << 20) - 1) + "\"")),
             (.message(.anim, nested(24)), .message(.anim, nested(25))),
@@ -139,6 +151,7 @@ final class WidgetMessageTests: XCTestCase {
             (.bridge(.openLink, ["https://" + text(248)]), .bridge(.openLink, ["https://" + text(249)])),
             (.bridge(.openLink, ["HTTPS://a"]), .bridge(.openLink, ["file:///a"])),
             (.bridge(.openTelegramLink, ["https://t.me"]), .bridge(.openTelegramLink, [])),
+            (.bridge(.openTelegramLink, ["https://t.me"]), .bridge(.openTelegramLink, ["http://t.me"])),
             (.bridge(.haptic, ["notification", "error"]), .bridge(.haptic, ["error", "error"])),
             (.bridge(.haptic, ["selection"]), .bridge(.haptic, ["impact"])),
             (.bridge(.ready, []), .bridge(.ready, ["a"])),
@@ -146,12 +159,15 @@ final class WidgetMessageTests: XCTestCase {
             (.copyText("x"), .copyText("")),
             (.request(id: 1, data: text(64), wallet: false), .request(id: 1, data: text(65), wallet: false)),
             (.request(id: 1, data: "d", wallet: false), .request(id: 0, data: "d", wallet: false)),
+            (.request(id: 1, data: "d", wallet: false), .request(id: 1, data: "", wallet: false)),
             (wallet(5, Array(repeating: [:], count: 255)), wallet(5, Array(repeating: [:], count: 256))),
             (wallet(5, [["payload": text(8192)]]), wallet(5, [["payload": text(8193)]])),
             (wallet(5, []), wallet(6, [])),
             (wallet(0, [Dictionary(uniqueKeysWithValues: (0 ..< 4).map { ("\($0)", "") })]), wallet(0, [Dictionary(uniqueKeysWithValues: (0 ..< 5).map { ("\($0)", "") })])),
             (payment("d", ["cell": text(8192)]), payment("d", ["cell": text(8193)])),
             (payment(text(64)), payment(text(65))),
+            (payment("d"), payment("")),
+            (wallet(0, bulk + [["payload": text(room)]]), wallet(0, bulk + [["payload": text(room + 1)]])),
             (payment("d", validUntil: 1), payment("d", validUntil: 0)),
             (.storage(local: ["k": text(4095)], session: nil), .storage(local: nil, session: ["k": text(4096)])),
             (stats(10), stats(9)),
