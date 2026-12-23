@@ -105,6 +105,7 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check", "archive": "ArchiveAvatar", "file": "MessageFile", "remove": "CompactStreamingFetchingCancel"}.items()},
          "eye.slash.fill": {"file": "Icon_Eye_Off.svg", "tint": "#ffffff"},
          **{f"client.{name}": {"file": f"Icon_{file}.svg", "tint": "#ffffff", "plate": "round:#976fff:0:24"} for name, file in {"premiumUsers": "Peer_Premium", "miniApps": "FilterBots"}.items()},
+         "icon.chatNavigation.scroller": {"file": "Icon_ChatNavigationScroller.svg", "tint": "palette.text"},
          "icon.deleteItem": {"file": "Icon_Editor_Delete.svg", "tint": "palette.redUI"},
          "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"}}
 ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty",
@@ -160,6 +161,11 @@ def run_script(script, *arguments):
 
 def copy(source, target):
     files.copy(source, target, EXCLUDED.get(source.name, ()), LINKED)
+
+
+def drawing(file):
+    own = HERE / "Loom/icons" / file
+    return own if own.is_file() else PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons" / file
 
 
 def reduced_lean_io(source):
@@ -334,7 +340,7 @@ def build_app(base, cache):
     icons = output / "assets/icons"
     copy(HERE / "Loom/families", output / "assets/prelude/families")
     for icon in ICONS.values():
-        copy(PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons" / icon["file"], icons / icon["file"])
+        copy(drawing(icon["file"]), icons / icon["file"])
     write(icons / "icons.json", json.dumps({**json.loads(read(icons / "icons.json")), **ICONS}, indent=1))
     media = output / "assets/media"
     names = json.loads(read(media / "media.json"))

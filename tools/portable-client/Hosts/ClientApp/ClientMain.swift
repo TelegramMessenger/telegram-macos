@@ -188,6 +188,7 @@ final class ClientMain {
                 let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
                 history = made
                 app.place(made.screen, "history")
+                app.show(["newest": .null])
                 chats?.select(place)
                 showFiles()
             } catch {
@@ -290,6 +291,7 @@ final class ClientMain {
         case "forwardClosed":
             forwarding = []
             app.show(["forwarding": ""])
+        case "newest": history?.newest()
         case "chatInfo": if let peerId { pages.profile(peerId) }
         case "chatMenu": chatMenu()
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
@@ -371,6 +373,11 @@ extension ClientMain: ClientHistoryDelegate {
         self.header = header
         app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "typing": .string(header.typing), "writable": .bool(header.writable), "attachable": .bool(header.attachable), "muted": .bool(header.muted),
                            "closed": .bool(header.isClosed), "forum": .string(history.place.threadId == nil ? "" : String(history.peerId.toInt64()))]])
+    }
+
+    func history(_ history: ClientHistory, newest unread: Int?) {
+        guard self.history === history else { return }
+        app.show(["newest": unread.map { .int($0) } ?? .null])
     }
 
     func history(_ history: ClientHistory, open peerId: PeerId) { open(peerId) }

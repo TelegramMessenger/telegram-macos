@@ -5,6 +5,7 @@ import text
 
 state stage = "loading"
 state chat = nil
+state newest = nil
 state draft = ""
 state notice = ""
 state dialog = nil
@@ -31,6 +32,8 @@ func covered() = menu != nil || dialog != nil || modal != nil
 func forwards() = quote != nil && quote.forward == true
 func files() = quote != nil && quote.edit == true ? [] : attached
 func canSend() = count(filter(files(), file => !file.ready)) == 0 && (trim(draft) != "" || count(files()) > 0 || forwards())
+
+func unreadLabel(unread) = unread <= 0 ? "" : unread == 1 ? l10n("VoiceOver.Chat.UnreadMessages_one", unread) : l10nPlural("VoiceOver.Chat.UnreadMessages", unread)
 
 func muteTitle() = chat.muted ? l10n("Chat.Input.Unmute") : l10n("Chat.Input.Mute")
 
@@ -233,7 +236,15 @@ ZStack(alignment: .topLeading) {
                             .onTap { emit("chatMenu") }
                     }.padding(leading: 20, trailing: 12).frame(height: 50).fillWidth().id("header")
                     Divider().fillWidth()
-                    Media("screen:history").fillWidth().fillHeight().id("history")
+                    ZStack(alignment: .bottomTrailing) {
+                        Media("screen:history").fillWidth().fillHeight().id("history")
+                        if newest != nil {
+                            ChatNavigationTarget {
+                                ScrollToBottom(kind: "scroller", count: newest).margin(leading: 12, top: 12)
+                            }.frame(width: 64, height: 64).takesFocus(false).accessibility(l10n("VoiceOver.Common.ScrollToBottom"), role: "button", value: unreadLabel(newest))
+                                .transition("|fade/0.2/easeOut").id("newest").onTap { emit("newest") }
+                        }
+                    }.fillWidth().fillHeight()
                     Divider().fillWidth()
                     if quote != nil {
                         QuoteLine(title: quote.title, text: quote.text, icon: quote.icon) {
