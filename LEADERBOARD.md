@@ -75,9 +75,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
 | 39 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
 | 40 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
-| 41 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
-| 42 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 43 | [@ded-achtung](https://github.com/ded-achtung) | 444 | Core | 12 | 3 | – |
+| 41 | [@ded-achtung](https://github.com/ded-achtung) | 454 | Core | 13 | 3 | – |
+| 42 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
+| 43 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 44 | [@ZHURIk29](https://github.com/ZHURIk29) | 440 | Core | 11 | 4 | 31 |
 | 45 | [@shttrkk](https://github.com/shttrkk) | 435 | Core | 16 | 3 | 21 |
 | 46 | [@oviron](https://github.com/oviron) | 430 | Core | 25 | 4 | 9 |
