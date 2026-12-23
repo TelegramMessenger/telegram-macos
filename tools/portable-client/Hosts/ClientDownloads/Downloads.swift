@@ -15,6 +15,7 @@ public final class Downloads {
     private final class Entry {
         var state: State
         var fetch: DisposableSet?
+        var renew: (() -> Void)?
         var waiting: [(Result<String, Error>) -> Void] = []
         let watch = MetaDisposable()
 
@@ -29,8 +30,14 @@ public final class Downloads {
     public var changed: ((_ settled: Bool) -> Void)?
     private let box: MediaBox
     private var entries: [String: Entry] = [:]
+    private let removals = MetaDisposable()
 
-    public init(_ box: MediaBox) { self.box = box }
+    public init(_ box: MediaBox) {
+        self.box = box
+        removals.set((box.didRemoveResources |> deliverOnMainQueue).start(next: { [weak self] in self?.entries.values.forEach { $0.renew?() } }))
+    }
+
+    deinit { removals.dispose() }
 
     public func state(_ resource: MediaResource) -> State { entry(resource).state }
 
@@ -44,10 +51,21 @@ public final class Downloads {
         let key = resource.id.stringRepresentation, entry = entry(resource)
         entry.waiting.append(done)
         guard entry.fetch == nil else { return }
-        let active = DisposableSet()
-        (entry.fetch, entry.state) = (active, .fetching(0))
-        watch(resource, entry)
+        entry.state = .fetching(0)
+        entry.renew = { [weak self, weak entry] in
+            guard let self, let entry else { return }
+            let old = entry.fetch
+            self.start(resource, source, entry, key)
+            old?.dispose()
+        }
+        start(resource, source, entry, key)
         changed?(true)
+    }
+
+    private func start(_ resource: MediaResource, _ source: Signal<FetchResourceSourceType, FetchResourceError>, _ entry: Entry, _ key: String) {
+        let active = DisposableSet()
+        entry.fetch = active
+        watch(resource, entry)
         active.add((box.resourceData(resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] in self?.finish(key, .success($0.storagePath)) }))
         active.add((source |> deliverOnMainQueue).start(error: { [weak self] _ in self?.finish(key, .failure(Interrupted())) }))
     }
@@ -68,7 +86,7 @@ public final class Downloads {
 
     private func settle(_ entry: Entry, _ state: State) {
         entry.fetch?.dispose()
-        (entry.fetch, entry.state) = (nil, state)
+        (entry.fetch, entry.renew, entry.state) = (nil, nil, state)
         changed?(true)
     }
 

@@ -37,19 +37,33 @@ final class DownloadFolderTests: XCTestCase {
     func testMissingFilesAndUnusableFoldersFail() throws {
         let source = try file("a", "one"), missing = root.appendingPathComponent("gone").path
         XCTAssertThrowsError(try DownloadFolder(root).keep(missing, as: DownloadName("b")))
-        XCTAssertThrowsError(try DownloadFolder.write(missing, to: root.appendingPathComponent("b")))
+        XCTAssertThrowsError(try DownloadFolder.write(missing, to: root.appendingPathComponent("b"), replacing: true))
         XCTAssertThrowsError(try DownloadFolder(source).keep(source.path, as: DownloadName("b")))
-        XCTAssertThrowsError(try DownloadFolder.write(source.path, to: root.appendingPathComponent("none/b")))
-        XCTAssertThrowsError(try DownloadFolder.write(source.path, to: root))
+        XCTAssertThrowsError(try DownloadFolder.write(source.path, to: root.appendingPathComponent("none/b"), replacing: false))
+        XCTAssertThrowsError(try DownloadFolder.write(source.path, to: root, replacing: true))
         XCTAssertEqual(names, ["a"])
     }
 
     func testSavingOverAFileReplacesItOnlyWhenTheCopySucceeds() throws {
         let source = try file("a", "new"), target = try file("b", "a longer old text")
-        XCTAssertThrowsError(try DownloadFolder.write(root.appendingPathComponent("gone").path, to: target))
+        XCTAssertThrowsError(try DownloadFolder.write(root.appendingPathComponent("gone").path, to: target, replacing: true))
         XCTAssertEqual(try text(target), "a longer old text")
-        try DownloadFolder.write(source.path, to: target)
+        XCTAssertThrowsError(try DownloadFolder.write(source.path, to: target, replacing: false))
+        XCTAssertEqual(try text(target), "a longer old text")
+        try DownloadFolder.write(source.path, to: target, replacing: true)
         XCTAssertEqual(try text(target), "new")
         XCTAssertEqual(names, ["a", "b"])
     }
+
+    #if !os(Windows)
+    func testReplacingKeepsTheLinkAndThePermissionsOfTheOldFile() throws {
+        let source = try file("a", "new"), target = try file("b", "old"), link = root.appendingPathComponent("link")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: target.path)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        try DownloadFolder.write(source.path, to: link, replacing: true)
+        XCTAssertEqual(try text(target), "new")
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: target.path)[.posixPermissions] as? Int, 0o644)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), target.path)
+    }
+    #endif
 }
