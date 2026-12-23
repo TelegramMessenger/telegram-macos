@@ -33,6 +33,7 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertNil(factory.makeGroup(flipped: true, spacing: 5))
         XCTAssertNil(Platform.headless().modelPreview)
         XCTAssertNil(Platform.headless().cameraVideoRecorder(queue: .main))
+        XCTAssertNil(Platform.headless().makeStoryCamera())
         XCTAssertNil(Platform.headless().displayClock(display: nil) { _ in })
     }
 

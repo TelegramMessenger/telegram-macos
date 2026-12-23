@@ -2238,7 +2238,7 @@ private final class StoryCreationSession {
             }
             let range = self.videoRange
             self.player?.isMuted = true
-            self.stageLayer.setNoteCameraLayer(camera.previewLayer)
+            self.stageLayer.setNoteCameraLayer(camera.previewLayer as? AVCaptureVideoPreviewLayer)
             self.scrubVideo(to: range.lowerBound) { [weak self, weak camera] finished in
                 guard let self, let camera, self.noteCamera === camera else { return }
                 if finished {
@@ -2894,7 +2894,7 @@ private final class StoryCreationSession {
         cameraStatus = .opening
         let capture = StoryCreationCamera()
         self.capture = capture
-        stageLayer.cameraLayer = capture.previewLayer
+        stageLayer.cameraLayer = capture.previewLayer as? AVCaptureVideoPreviewLayer
         capture.onReady = { [weak self, weak capture] ready, capabilities in
             guard let self, let capture, self.capture === capture else { return }
             let wasReady = self.cameraReady
@@ -3034,9 +3034,9 @@ private final class StoryCreationSession {
     }
 
     private func updateDualPreview() {
-        let secondary = dualReady ? secondaryCapture?.previewLayer : nil
-        stageLayer.setDualCameraLayers(background: dualSwapped ? secondary : capture?.previewLayer,
-                                       inset: dualSwapped ? capture?.previewLayer : secondary, corner: dualCorner)
+        let secondary = dualReady ? secondaryCapture?.previewLayer as? AVCaptureVideoPreviewLayer : nil
+        stageLayer.setDualCameraLayers(background: dualSwapped ? secondary : capture?.previewLayer as? AVCaptureVideoPreviewLayer,
+                                       inset: dualSwapped ? capture?.previewLayer as? AVCaptureVideoPreviewLayer : secondary, corner: dualCorner)
         setCaptureZoom(captureZoom)
     }
 
