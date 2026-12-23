@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import LoomCore
 import InputDataUI
 import XCTest
 import Postbox
@@ -29,7 +30,7 @@ final class NewsAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<(MessageId, EngineFeedRecommendation?, (from: String, to: String)?), Void>.newsOpenMessage.name, "news.openMessage")
         XCTAssertEqual(AppAction<(PeerId, EngineFeedRecommendation?, (from: String, to: String)?), Void>.newsOpenPeer.name, "news.openPeer")
         XCTAssertEqual(AppAction<(Message, CGFloat, CGFloat, (MessageId, EngineFeedAction) -> Void, (PeerId, MessageId?) -> Void), NewsNativePostContent?>.newsMakePostContent.name, "news.makePostContent")
-        XCTAssertEqual(AppAction<([Media], Message, Int, (Int) -> NSView?, (Int32) -> Void), Void>.newsOpenGallery.name, "news.openGallery")
+        XCTAssertEqual(AppAction<([Media], Message, Int, (Int) -> LoomHost?, (Int32) -> Void), Void>.newsOpenGallery.name, "news.openGallery")
         XCTAssertEqual(AppAction<([MessageId], () -> Void), Void>.newsForward.name, "news.forward")
         XCTAssertEqual(AppAction<MessageId, Void>.newsOpenComments.name, "news.openComments")
         AppActions.register(.newsOpenMessage) { _, _ in }

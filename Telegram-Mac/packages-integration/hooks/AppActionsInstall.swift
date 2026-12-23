@@ -920,10 +920,10 @@ private func installNewsAppActions() {
 private var newsFeedGalleryTransition: NewsFeedGalleryTransition?
 
 private final class NewsFeedGalleryTransition: InteractionContentViewProtocol {
-    private let source: (Int) -> NSView?
+    private let source: (Int) -> LoomHost?
     private let ids: [AnyHashable]
-    init(source: @escaping (Int) -> NSView?, ids: [AnyHashable]) { self.source = source; self.ids = ids }
-    func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView? { ids.firstIndex(of: stableId).flatMap(source) }
+    init(source: @escaping (Int) -> LoomHost?, ids: [AnyHashable]) { self.source = source; self.ids = ids }
+    func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView? { ids.firstIndex(of: stableId).flatMap(source)?.appKitView }
     func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {
         if newsFeedGalleryTransition === self { newsFeedGalleryTransition = nil }
     }
