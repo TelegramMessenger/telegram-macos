@@ -1,5 +1,5 @@
-import AppKit
 import ColorPalette
+import Foundation
 import LoomCore
 import LoomAppKit
 import LoomUI
@@ -12,11 +12,11 @@ public protocol InputEmojiLayerAttachment: AnyObject {
     func setRenderFrame(_ frame: CGRect)
 }
 
-final class EditableEditorNativeMount: LoomHostFramedControl {
-    let view: NSView
+final class EditableEditorNativeMount: LoomHostFramedControl, LoomHostProvider {
+    let nativeHost: LoomHost
 
-    init(_ view: NSView) {
-        self.view = view
+    init(_ host: LoomHost) {
+        nativeHost = host
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}

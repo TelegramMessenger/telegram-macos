@@ -1,5 +1,5 @@
-import Cocoa
 import ChatPermissions
+import Foundation
 import LoomAppKit
 import Postbox
 import TelegramCore
@@ -484,8 +484,8 @@ private struct StickerPanelPlayback {
     }
 }
 
-private final class StickersPanelCell: LoomHostedLayer {
-    let layer = CALayer()
+private final class StickersPanelCell: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = CALayer()
     var playsMedia: Bool { true }
     private(set) var sticker: InlineStickerItemLayer?
     private weak var view: LoomView?
@@ -512,13 +512,13 @@ private final class StickersPanelCell: LoomHostedLayer {
 
     deinit { pending?.dispose() }
 
-    func hosted(in view: NSView?) {
-        self.view = view as? LoomView
-        sticker?.superview = view
+    func attached(to host: LoomHost?) {
+        view = host as? LoomView
+        sticker?.superview = host as? PlatformHost
         updatePlayback()
     }
 
-    func anchor() -> NSView? {
+    func anchor() -> LoomPresentationHost? {
         guard let element, layer.superlayer != nil else { return nil }
         return view?.popoverAnchor(id: element.style.id)
     }
