@@ -10,27 +10,40 @@ import PlatformWindows
 #endif
 
 enum ClientServices {
-    #if os(Linux)
-    static func install() {
-        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings()) }
+    static func program(_ file: URL? = Bundle.main.executableURL) -> String? {
+        guard let file = file?.resolvingSymlinksInPath() else { return nil }
+        let launcher = file.deletingLastPathComponent().appendingPathComponent("Telegram").path
+        return FileManager.default.isExecutableFile(atPath: launcher) ? launcher : file.path
     }
 
-    static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus)?, notifications: DesktopNotificationBus?, settings: PortalAppearanceBus? = nil) -> PlatformServicing {
-        Platform.headless(isolatedHelpers: helpers, workspace: portal.map { PortalWorkspace(bus: $0, base: Platform.headless().workspace) },
-                          notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) },
-                          appearance: settings.map { PortalAppearance(bus: $0) })
+    #if os(Linux)
+    static func install() {
+        let links = program().map { DesktopLinkHandler(executable: $0) }
+        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links) }
+    }
+
+    static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus)?, notifications: DesktopNotificationBus?, settings: PortalAppearanceBus? = nil,
+                      links: DesktopLinkHandler? = nil) -> PlatformServicing {
+        let workspace = portal.map { PortalWorkspace(bus: $0, base: Platform.headless().workspace) }
+        workspace?.linkHandler = links
+        return Platform.headless(isolatedHelpers: helpers, workspace: workspace,
+                                 notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) },
+                                 appearance: settings.map { PortalAppearance(bus: $0) })
     }
     #elseif os(Windows)
     static func install() {
         let pasteboard = WindowsPasteboard(Clipboard(NativeOwner()))
         Screen.copy = pasteboard.copyText
-        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings()) }
+        let links = program().map { WindowsLinkHandler(executable: $0, registry: HostRegistry()) }
+        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links) }
     }
 
     static func windows(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), shell: WindowsShellBus, displays: WindowsDisplaySource, pasteboard: PlatformPasteboard? = nil,
-                        settings: WindowsSettingsSource? = nil) -> PlatformServicing {
-        Platform.headless(isolatedHelpers: helpers, workspace: WindowsWorkspace(shell: shell, base: Platform.headless().workspace),
-                          pasteboard: pasteboard, screens: WindowsScreens(source: displays), appearance: settings.map { WindowsAppearanceCenter(source: $0) })
+                        settings: WindowsSettingsSource? = nil, links: WindowsLinkHandler? = nil) -> PlatformServicing {
+        let workspace = WindowsWorkspace(shell: shell, base: Platform.headless().workspace)
+        workspace.linkHandler = links
+        return Platform.headless(isolatedHelpers: helpers, workspace: workspace, pasteboard: pasteboard, screens: WindowsScreens(source: displays),
+                                 appearance: settings.map { WindowsAppearanceCenter(source: $0) })
     }
     #else
     static func install() {}
@@ -126,6 +139,22 @@ private final class HostShell: WindowsShellBus {
     func openFolder(_ folder: String) { _ = open(folder) }
     func revealItems(_ paths: [String], inFolder folder: String) -> Bool { false }
     func recycle(_ paths: [String], completion: @escaping (Result<[String: String], Error>) -> Void) { completion(.failure(WindowsWorkspaceError.recycleFailed)) }
+}
+
+final class HostRegistry: WindowsRegistryDriver {
+    var hasPackageIdentity: Bool { client_is_packaged() }
+
+    func string(_ name: String, inUserKey key: String) -> String? {
+        var value = [UInt16](repeating: 0, count: 4096)
+        let count = client_registry_read(Array(key.utf16) + [0], Array(name.utf16) + [0], &value, Int32(value.count))
+        return count < 0 ? nil : String(decoding: value.prefix(Int(count)), as: UTF16.self)
+    }
+
+    func setString(_ value: String, for name: String, inUserKey key: String) -> Bool {
+        client_registry_write(Array(key.utf16) + [0], Array(name.utf16) + [0], Array(value.utf16) + [0])
+    }
+
+    func associationsDidChange() { client_associations_changed() }
 }
 
 private final class HostDisplays: WindowsDisplaySource {

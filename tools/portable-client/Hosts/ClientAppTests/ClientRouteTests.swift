@@ -69,4 +69,9 @@ final class ClientRouteTests: XCTestCase {
         XCTAssertEqual(options.rest, ["--type", "https://example.org", "--theme", "Night"])
         XCTAssertTrue(options.sample)
     }
+
+    func testOnlyAClientWithItsUsualFolderOpensTheLinksOfTheSystem() {
+        for arguments in [[], ["--production"], ["--theme", "Night"], ["--", "tg://resolve?domain=durov"]] { XCTAssertTrue(ClientOptions(arguments).opensSystemLinks, "\(arguments)") }
+        for arguments in [["--sample"], ["--root", "folder"], ["--walk", "3"], ["--shot", "a.png"]] { XCTAssertFalse(ClientOptions(arguments).opensSystemLinks, "\(arguments)") }
+    }
 }

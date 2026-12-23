@@ -39,7 +39,7 @@ final class WindowsLinkHandlerTests: XCTestCase {
         ]
         for name in ["tg", ours] {
             expected[#"Software\Classes\\#(name)\DefaultIcon"#] = ["": #"C:\Program Files\Telegram\Telegram.exe,0"#]
-            expected[#"Software\Classes\\#(name)\shell\open\command"#] = ["": #""C:\Program Files\Telegram\Telegram.exe" "%1""#]
+            expected[#"Software\Classes\\#(name)\shell\open\command"#] = ["": #""C:\Program Files\Telegram\Telegram.exe" -- "%1""#]
         }
         XCTAssertEqual(registry.keys, expected)
         XCTAssertEqual(registry.changes, 1)
@@ -53,7 +53,7 @@ final class WindowsLinkHandlerTests: XCTestCase {
         XCTAssertEqual(registry.changes, 1)
         register(moved)
         XCTAssertEqual(registry.writes.sorted(), ["tg", ours].flatMap { [#"Software\Classes\\#($0)\DefaultIcon"#, #"Software\Classes\\#($0)\shell\open\command"#] }.sorted())
-        XCTAssertEqual([command(), command(of: ours)], [#""D:\Telegram\Telegram.exe" "%1""#, #""D:\Telegram\Telegram.exe" "%1""#])
+        XCTAssertEqual([command(), command(of: ours)], [#""D:\Telegram\Telegram.exe" -- "%1""#, #""D:\Telegram\Telegram.exe" -- "%1""#])
         XCTAssertEqual(registry.changes, 2)
     }
 
@@ -61,7 +61,7 @@ final class WindowsLinkHandlerTests: XCTestCase {
         installDesktop()
         let before = registry.keys
         register(moved)
-        XCTAssertEqual(command(), #""D:\Telegram\Telegram.exe" "%1""#)
+        XCTAssertEqual(command(), #""D:\Telegram\Telegram.exe" -- "%1""#)
         XCTAssertEqual(command(of: "tdesktop.tg"), desktop)
         XCTAssertEqual(registry.keys[#"Software\TelegramDesktop\Capabilities\UrlAssociations"#], before[#"Software\TelegramDesktop\Capabilities\UrlAssociations"#])
         XCTAssertEqual(registry.keys[#"Software\RegisteredApplications"#]?.keys.sorted(), ["Telegram", "Telegram Desktop"])
@@ -75,7 +75,7 @@ final class WindowsLinkHandlerTests: XCTestCase {
         XCTAssertEqual(registry.writes, [])
         register(moved)
         XCTAssertEqual(command(), desktop)
-        XCTAssertEqual(command(of: ours), #""D:\Telegram\Telegram.exe" "%1""#)
+        XCTAssertEqual(command(of: ours), #""D:\Telegram\Telegram.exe" -- "%1""#)
     }
 
     func testAChoiceOfTheUserIsLeftAlone() {
@@ -91,14 +91,14 @@ final class WindowsLinkHandlerTests: XCTestCase {
         registry.keys = [choices[0]: ["ProgId": "", "Hash": "x"]]
         installDesktop()
         register(moved)
-        XCTAssertEqual(command(), #""D:\Telegram\Telegram.exe" "%1""#)
+        XCTAssertEqual(command(), #""D:\Telegram\Telegram.exe" -- "%1""#)
     }
 
     func testAMovedProgramIsUpdatedAfterAChoice() {
         register()
         registry.keys[choices[0]] = ["ProgId": "tg"]
         register(moved)
-        XCTAssertEqual(command(), #""D:\Telegram\Telegram.exe" "%1""#)
+        XCTAssertEqual(command(), #""D:\Telegram\Telegram.exe" -- "%1""#)
     }
 
     func testAMissingHandlerIsWrittenAgain() {
@@ -116,7 +116,7 @@ final class WindowsLinkHandlerTests: XCTestCase {
         let changed = [#"\\?\C:\Telegram\a.exe"#: #"C:\Telegram\a.exe"#, #"\\?\UNC\server\share\a.exe"#: #"\\server\share\a.exe"#, "C:/a b/\u{301}c.exe": "C:\\a b\\\u{301}c.exe"]
         for (path, program) in same.map({ ($0, $0) }) + changed.map({ ($0.key, $0.value) }) {
             register(path)
-            XCTAssertEqual(command(), "\"\(program)\" \"%1\"")
+            XCTAssertEqual(command(), "\"\(program)\" -- \"%1\"")
             XCTAssertEqual(registry.keys[#"Software\Classes\tg\DefaultIcon"#], ["": program + ",0"])
         }
     }

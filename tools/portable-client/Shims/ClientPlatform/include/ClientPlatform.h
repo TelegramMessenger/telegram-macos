@@ -14,4 +14,8 @@ int32_t client_unprotect(const uint8_t *_Nonnull data, int32_t count, uint8_t *_
 bool client_shell_open(const uint16_t *_Nonnull target);
 int64_t client_light_theme(void);
 void client_theme_watch(void (*_Nonnull changed)(void));
+bool client_is_packaged(void);
+int32_t client_registry_read(const uint16_t *_Nonnull key, const uint16_t *_Nonnull name, uint16_t *_Nonnull value, int32_t capacity);
+bool client_registry_write(const uint16_t *_Nonnull key, const uint16_t *_Nonnull name, const uint16_t *_Nonnull value);
+void client_associations_changed(void);
 #endif

@@ -2,13 +2,16 @@ import CLoomHost
 import ClientPlatform
 import ClientSession
 import Foundation
+import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 
 struct ClientOptions {
     static let usage = "usage: ClientApp [--root folder] [--documents folder] [--sample] [--production] [--walk chats] [--size WxH] [--scale n] [--theme Day|Night] [--verbose] [--shot out.png] [steps] [links] [-- links] | --compile app"
 
-    var root = URL.documentsDirectoryFallback.appendingPathComponent("TelegramPortable").path
+    private static let home = URL.documentsDirectoryFallback.appendingPathComponent("TelegramPortable").path
+
+    var root = home
     var documents: URL?
     var compiled: URL?
     var sample = false
@@ -16,6 +19,7 @@ struct ClientOptions {
     var walk = 0
     var links: [String] = []
     var rest: [String] = []
+    var opensSystemLinks: Bool { root == Self.home && walk == 0 && !rest.contains("--shot") }
 
     init(_ arguments: [String]) {
         var values = arguments[...]
@@ -72,6 +76,7 @@ do {
     loom_host_attend { client_main_queue_drain() }
     client_main_queue_watch { loom_host_signal() }
     app.start()
+    if options.opensSystemLinks { Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg") }
     ClientInstance.received = { links in
         links.forEach(app.visit)
         loom_host_activate()
