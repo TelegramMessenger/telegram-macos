@@ -302,6 +302,7 @@ private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstP
         }
     }
     guard count > 0 else { return format }
+    let args = args.count < count ? sharedArguments(args, in: format) : args
     var result = ""
     let offset = args.count - count
     var cursor = format.startIndex
@@ -338,6 +339,12 @@ private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstP
         result.append(contentsOf: format[cursor...])
     }
     return result
+}
+
+private func sharedArguments(_ args: [CVarArg], in format: String) -> [CVarArg] {
+    let positions = scanArgumentRanges(format).map { $0.2 }.sorted(), distinct = Set(positions).sorted()
+    let values = Dictionary(uniqueKeysWithValues: zip(distinct, args.suffix(distinct.count)))
+    return positions.compactMap { values[$0] }
 }
 
 internal func applyArguments(_ format: String, _ args: [CVarArg], capture: LocalizedTextRecorder? = nil) -> String {
@@ -386,6 +393,7 @@ private func applyCachedArguments(_ format: String, source: NSString, _ args: [C
     }
     var result = ""
     result.reserveCapacity(format.utf8.count)
+    let args = args.count < layout.count ? sharedArguments(args, in: format) : args
     let offset = args.count - layout.count
     var cursor = 0
     for slot in layout {
@@ -420,10 +428,6 @@ private func resolveFormat(
         return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
     }
 
-    // `_other`-suffixed key: locate the first numeric arg, derive the
-    // language's plural form, and try the more specific key first. The
-    // previous implementation walked `args` with a flagged loop just to grab
-    // the first Int — same here but kept tight.
     var resolvedCount: Int?
     for arg in args {
         if let count = arg as? Int {
@@ -798,11 +802,6 @@ public func mirrorEnglishCatalog(into directory: URL) {
     try? data.write(to: target, options: .atomic)
 }
 
-/// Single combined lookup used by `translate`. Returning `String?` lets the
-/// caller skip a second exist+fetch round-trip when a key is missing.
-/// When `returnNilIfMissing` is false, mirrors `_NSLocalizedString` and
-/// returns the raw key as a last resort (matches `NSLocalizedString` default
-/// behavior when the key is absent from the bundle).
 internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, primary: Language, secondary: Language?, returnNilIfMissing: Bool = false) -> String? {
     #if DEBUG
     if primary.languageCode == "en", let edited = _checkoutEnglishEdits.with({ $0 })?[key, asciiHash] {
