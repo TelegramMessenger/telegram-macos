@@ -41,4 +41,27 @@ final class ClientLabelsTests: XCTestCase {
             XCTAssertEqual(dates[0].contains("."), days > 6, "\(days) days ago: \(dates[0])")
         }
     }
+
+    func testMediaWithoutACardIsNamed() throws {
+        let labels = try labels(), ada = SamplePeers.user(2, "Ada"), message = SamplePeers.service(.historyCleared, in: ada, by: ada).withUpdatedFlags([])
+        let until = Int32(1_800_000_000), channel = SamplePeers.channel(8).id
+        let story = StoryId(peerId: ada.id, id: 1)
+        let expected: [(Media, String)] = [
+            (TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Lunch at noon?", textEntities: [], options: [], correctAnswers: nil,
+                               results: TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0), "📊 Lunch at noon?"),
+            (TelegramMediaTodo(flags: [], text: "Packing", textEntities: [], items: []), "☑️ Packing"),
+            (TelegramMediaGame(gameId: 1, accessHash: 1, name: "lumber", title: "Lumberjack", description: "", image: nil, file: nil), "🎮 Lumberjack"),
+            (TelegramMediaDice(emoji: "🎯", value: 6), "🎯"),
+            (TelegramMediaInvoice(title: "Coffee beans", description: "", photo: nil, receiptMessageId: nil, currency: "EUR", totalAmount: 900, startParam: "", extendedMedia: nil, subscriptionPeriod: nil, flags: [], version: 0), "Coffee beans"),
+            (TelegramMediaGiveaway(flags: [], channelPeerIds: [channel], countries: [], quantity: 5, prize: .premium(months: 3), untilDate: until, prizeDescription: nil), "Channel started a giveaway"),
+            (TelegramMediaGiveawayResults(flags: [], launchMessageId: message.id, additionalChannelsCount: 0, winnersPeerIds: [], winnersCount: 5, unclaimedCount: 0, prize: .premium(months: 3), untilDate: until, prizeDescription: nil), "Giveaway Result"),
+            (TelegramMediaStory(storyId: story, isMention: false), "Story"),
+            (TelegramMediaStory(storyId: story, isMention: true), "You mentioned Ada in a story"),
+            (TelegramMediaUnsupported(), "Message is not supported"),
+        ]
+        for (media, label) in expected { XCTAssertEqual(labels.preview(message.withUpdatedMedia([media])), label) }
+        XCTAssertEqual(labels.preview(message.withUpdatedFlags(.Incoming).withUpdatedMedia([TelegramMediaStory(storyId: story, isMention: true)])), "Ada mentioned you in a story")
+        let forwarded = message.withUpdatedForwardInfo(MessageForwardInfo(author: ada, source: nil, sourceMessageId: nil, date: until, authorSignature: nil, psaType: nil, flags: []))
+        XCTAssertEqual(labels.preview(forwarded.withUpdatedMedia([expected[5].0])), "Ada started a giveaway")
+    }
 }

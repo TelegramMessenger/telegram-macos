@@ -263,6 +263,16 @@ final class ClientLabels {
                 return file.fileName ?? text("ChatList.UnsupportedMessage")
             case is TelegramMediaMap: return text("Chat.List.Map")
             case is TelegramMediaContact: return text("Chat.List.Contact")
+            case let poll as TelegramMediaPoll: return "📊 " + poll.text
+            case let todo as TelegramMediaTodo: return "☑️ " + todo.text
+            case let game as TelegramMediaGame: return "🎮 " + game.title
+            case let dice as TelegramMediaDice: return dice.emoji
+            case let invoice as TelegramMediaInvoice: return invoice.title
+            case is TelegramMediaGiveaway: return message.forwardInfo?.author.map { text("Message.GiveawayStartedOther", person($0)) } ?? text("Message.GiveawayStarted")
+            case is TelegramMediaGiveawayResults: return text("Message.GiveawayResult")
+            case let story as TelegramMediaStory:
+                guard story.isMention else { return text("ChatList.Story") }
+                return text("Chat.Service.StoryMentioned" + (message.flags.contains(.Incoming) ? "" : ".You"), person(message.peers[message.id.peerId]))
             case is TelegramMediaWebpage, is TelegramMediaAction: continue
             default: return text("ChatList.UnsupportedMessage")
             }
