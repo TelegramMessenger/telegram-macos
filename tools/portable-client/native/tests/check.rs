@@ -98,6 +98,9 @@ fn an_address_that_leads_nowhere_is_told_apart() {
     for proxy in proxies {
         assert_eq!(ask_directly(proxy("proxy.invalid", 443)), Err(Failure::Name));
     }
+    for host in ["invalid", "proxy.InVaLiD.", "one.two.invalid"] {
+        assert_eq!((Network::system().dial)(host, 443, Instant::now() + LIMIT).unwrap_err(), Failure::Name);
+    }
     assert_eq!(ask_directly(socks(closed, None)), Err(Failure::Unreachable));
     assert_eq!(ask_directly(mtp(closed, &PLAIN)), Err(Failure::Unreachable));
     assert_eq!(ask(&network(closed, None), web(NAME, CAPABILITY), LIMIT), Err(Failure::Unreachable));
