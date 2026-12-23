@@ -373,3 +373,38 @@ extension LoomScreenController {
     func sectionsDidAppear(_ animated: Bool) { sectionsAppearance = .visible; sections?.appear(animated) }
     func sectionsWillDisappear(_ animated: Bool) { sectionsAppearance = .hidden; sections?.leave(animated) }
 }
+
+public struct LoomPageClip: Equatable {
+    public var top: CGFloat
+    public var cornerRadius: CGFloat
+
+    public init(top: CGFloat, cornerRadius: CGFloat) {
+        (self.top, self.cornerRadius) = (top, cornerRadius)
+    }
+}
+
+extension LoomScreenController {
+    public var clipsContent: Bool {
+        get { view.layer?.masksToBounds == true }
+        set { view.layer?.masksToBounds = newValue }
+    }
+
+    func applyPageClip() {
+        guard let layer = view.layer else { return }
+        guard let pageClip else {
+            if pageMask != nil { layer.mask = nil }
+            pageMask = nil
+            return
+        }
+        let frame = NSRect(x: 0, y: pageClip.top, width: view.frame.width, height: max(0, view.frame.height - pageClip.top))
+        withoutLayerActions {
+            let mask = pageMask ?? SimpleLayer()
+            pageMask = mask
+            mask.backgroundColor = PlatformColor.black.cgColor
+            mask.cornerRadius = pageClip.cornerRadius
+            mask.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            if mask.frame != frame { mask.frame = frame }
+            if layer.mask !== mask { layer.mask = mask }
+        }
+    }
+}
