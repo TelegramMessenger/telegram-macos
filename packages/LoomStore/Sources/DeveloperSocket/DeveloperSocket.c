@@ -1,3 +1,4 @@
+#ifndef _WIN32
 #ifdef __linux__
 #define _GNU_SOURCE
 #endif
@@ -10,14 +11,16 @@
 #include <poll.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 #ifdef __linux__
 #include <sys/random.h>
-#include <sys/stat.h>
 #endif
 
 static double monotonic_seconds(void) {
@@ -116,15 +119,61 @@ bool loom_developer_socket_same_user(int descriptor) {
 #endif
 }
 
-intptr_t loom_developer_socket_write(int descriptor, const uint8_t *bytes, size_t count, bool is_socket) {
-#ifdef __linux__
-    if (is_socket) {
-        return send(descriptor, bytes, count, MSG_NOSIGNAL);
+int loom_developer_socket_accept(int descriptor) {
+    return accept(descriptor, NULL, NULL);
+}
+
+void loom_developer_socket_shutdown(int descriptor) {
+    shutdown(descriptor, SHUT_RDWR);
+}
+
+static bool wait_until_ready(int descriptor, short events, double deadline) {
+    struct pollfd item = { .fd = descriptor, .events = events, .revents = 0 };
+    for (;;) {
+        double remaining = deadline - monotonic_seconds();
+        if (remaining <= 0) return false;
+        int status = poll(&item, 1, isinf(remaining) ? -1 : (int)ceil(remaining * 1000.0));
+        if (status > 0) return true;
+        if (status == 0 || errno != EINTR) return false;
     }
+}
+
+LoomTransfer loom_developer_read(int descriptor, uint8_t *bytes, size_t capacity, size_t *count, double seconds) {
+    double deadline = monotonic_seconds() + seconds;
+    *count = 0;
+    for (;;) {
+        if (!wait_until_ready(descriptor, POLLIN, deadline)) return LoomTransferTimedOut;
+        ssize_t received = read(descriptor, bytes, capacity);
+        if (received > 0) {
+            *count = (size_t)received;
+            return LoomTransferDone;
+        }
+        if (received == 0 || (errno != EINTR && errno != EAGAIN)) return LoomTransferClosed;
+    }
+}
+
+static ssize_t send_bytes(int descriptor, const uint8_t *bytes, size_t count, bool is_socket) {
+#ifdef __linux__
+    if (is_socket) return send(descriptor, bytes, count, MSG_NOSIGNAL);
 #else
     (void)is_socket;
 #endif
     return write(descriptor, bytes, count);
+}
+
+LoomTransfer loom_developer_write(int descriptor, const uint8_t *bytes, size_t count, bool is_socket, double seconds) {
+    double deadline = monotonic_seconds() + seconds;
+    size_t done = 0;
+    while (done < count) {
+        if (is_socket && !wait_until_ready(descriptor, POLLOUT, deadline)) return LoomTransferTimedOut;
+        ssize_t sent = send_bytes(descriptor, bytes + done, count - done, is_socket);
+        if (sent > 0) {
+            done += (size_t)sent;
+        } else if (sent == 0 || (errno != EINTR && errno != EAGAIN)) {
+            return LoomTransferClosed;
+        }
+    }
+    return LoomTransferDone;
 }
 
 bool loom_developer_random_bytes(uint8_t *bytes, size_t count) {
@@ -165,19 +214,121 @@ bool loom_developer_random_bytes(uint8_t *bytes, size_t count) {
 #endif
 }
 
-#ifndef __APPLE__
-struct timespec loom_directory_creation_time(int descriptor) {
-    struct timespec created = { 0 };
-#ifdef __linux__
+static LoomFileInfo describe(const struct stat *info) {
+    LoomFileInfo result = {
+        .kind = S_ISREG(info->st_mode) ? LoomFileRegular : S_ISDIR(info->st_mode) ? LoomFileFolder : S_ISSOCK(info->st_mode) ? LoomFileSocket : LoomFileOther,
+        .device = (int64_t)info->st_dev,
+        .inode = (uint64_t)info->st_ino,
+        .size = (int64_t)info->st_size,
+        .permissions = (uint32_t)(info->st_mode & 0777),
+        .single_link = info->st_nlink == 1,
+        .owned = info->st_uid == geteuid()
+    };
+#ifdef __APPLE__
+    result.modified_seconds = info->st_mtimespec.tv_sec;
+    result.modified_nanoseconds = info->st_mtimespec.tv_nsec;
+#else
+    result.modified_seconds = info->st_mtim.tv_sec;
+    result.modified_nanoseconds = info->st_mtim.tv_nsec;
+#endif
+    return result;
+}
+
+static int folder_or_current(int folder) {
+    return folder < 0 ? AT_FDCWD : folder;
+}
+
+bool loom_file_info(int descriptor, LoomFileInfo *out) {
+    struct stat info;
+    if (fstat(descriptor, &info) != 0) return false;
+    *out = describe(&info);
+    return true;
+}
+
+bool loom_file_info_at(int folder, const char *name, LoomFileInfo *out) {
+    struct stat info;
+    if (fstatat(folder_or_current(folder), name, &info, AT_SYMLINK_NOFOLLOW) != 0) {
+        *out = (LoomFileInfo){ .kind = LoomFileMissing };
+        return errno == ENOENT;
+    }
+    *out = describe(&info);
+    return true;
+}
+
+bool loom_folder_created(int descriptor, int64_t *seconds, int64_t *nanoseconds) {
+    *seconds = 0;
+    *nanoseconds = 0;
+#ifdef __APPLE__
+    struct stat info;
+    if (fstat(descriptor, &info) != 0) return false;
+    *seconds = info.st_birthtimespec.tv_sec;
+    *nanoseconds = info.st_birthtimespec.tv_nsec;
+#elif defined(__linux__)
     struct statx info;
     if (statx(descriptor, "", AT_EMPTY_PATH, STATX_BTIME, &info) == 0 && (info.stx_mask & STATX_BTIME)) {
-        created.tv_sec = info.stx_btime.tv_sec;
-        created.tv_nsec = info.stx_btime.tv_nsec;
+        *seconds = info.stx_btime.tv_sec;
+        *nanoseconds = info.stx_btime.tv_nsec;
     }
 #endif
-    return created;
+    return true;
 }
-#endif
+
+int loom_folder_open(int folder, const char *name, bool follow_links) {
+    return openat(folder_or_current(folder), name, O_RDONLY | O_DIRECTORY | O_CLOEXEC | (follow_links ? 0 : O_NOFOLLOW));
+}
+
+bool loom_folder_create(int folder, const char *name) {
+    return mkdirat(folder, name, 0700) == 0 || errno == EEXIST;
+}
+
+int loom_file_open(int folder, const char *name) {
+    return openat(folder, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+}
+
+bool loom_file_read(int descriptor, uint8_t *bytes, size_t capacity, size_t *count) {
+    ssize_t received;
+    do {
+        received = read(descriptor, bytes, capacity);
+    } while (received < 0 && errno == EINTR);
+    *count = received > 0 ? (size_t)received : 0;
+    return received >= 0;
+}
+
+int loom_file_create(int folder, const char *name) {
+    return openat(folder, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+}
+
+int loom_file_lock(int folder, const char *name, bool wait) {
+    int descriptor = openat(folder, name, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (descriptor < 0) return -1;
+    if (flock(descriptor, wait ? LOCK_EX : LOCK_EX | LOCK_NB) == 0) return descriptor;
+    close(descriptor);
+    return -1;
+}
+
+int loom_file_duplicate(int descriptor) {
+    return fcntl(descriptor, F_DUPFD_CLOEXEC, 0);
+}
+
+bool loom_file_set_permissions(int descriptor, uint32_t permissions) {
+    return fchmod(descriptor, (mode_t)permissions) == 0;
+}
+
+bool loom_file_set_permissions_at(const char *path, uint32_t permissions) {
+    return chmod(path, (mode_t)permissions) == 0;
+}
+
+bool loom_file_replace(int folder, const char *from, const char *to) {
+    return renameat(folder, from, folder, to) == 0;
+}
+
+bool loom_file_remove(int folder, const char *name) {
+    return unlinkat(folder_or_current(folder), name, 0) == 0;
+}
+
+void loom_file_close(int descriptor) {
+    close(descriptor);
+}
 
 bool loom_directory_list_names(int descriptor, size_t limit, LoomDirectoryEntryList *out) {
     if (!out) return false;
@@ -243,3 +394,4 @@ void loom_directory_free_names(LoomDirectoryEntryList *list) {
     list->items = NULL;
     list->count = 0;
 }
+#endif

@@ -4,6 +4,22 @@ import ImageDecodeCore
 import ImageDecodeValidation
 
 final class ImageDecodeCoreTests: XCTestCase {
+    func testOutputAllocationIncludesOnlyRequiredPadding() {
+        let bytes = ImageDecodeOutputBudget.allocationBytes
+        XCTAssertEqual(bytes(128, 1, 16384), 16384)
+        XCTAssertEqual(bytes(128, 129, 16384), 32768)
+        XCTAssertEqual(bytes(128, 129, 1), 16512)
+        let limit = ImageDecodeLimits.maximumOutputBytes
+        XCTAssertEqual(bytes(8192, 8192, 4096), limit)
+        XCTAssertNil(bytes(8192, 8192, 4097))
+        XCTAssertNil(bytes(.max, 2, 1))
+        XCTAssertNil(bytes(1, .max, 1))
+        XCTAssertNil(bytes(1, 1, .max))
+        XCTAssertNil(bytes(1, 1, 0))
+        XCTAssertNil(bytes(0, 1, 1))
+        XCTAssertNil(bytes(1, -1, 1))
+    }
+
     private static let still = "UklGRjYAAABXRUJQVlA4TCkAAAAvAkAAEC8gEEjaH3qN+RcQFPk/moCg6LrlAvilbCkIBMgQLZZE9D9yAAA="
     private static let animated = "UklGRrYAAABXRUJQVlA4WAoAAAASAAAAAwAAAQAAQU5JTQYAAAD/////AABBTk1GKAAAAAAAAAAAAAMAAAEAACgAAAJWUDhMDwAAAC8DQAAABxD9j/4HIqL/AQBBTk1GKgAAAAEAAAAAAAEAAAEAAHgAAABWUDhMEQAAAC8BQAAQDxAx//MfjBGI6H8IAEFOTUYoAAAAAAAAAAAAAwAAAQAAUAAAAFZQOEwPAAAALwNAAAAH0P+I/gciov8BAA=="
     private static let huffmanExpansion = "UklGRhwAAABXRUJQVlA4TA8AAAAvH8AHAISedyD6HwAAAAAA"

@@ -13,7 +13,7 @@ extension DocumentLimits {
     public static let watchdog: TimeInterval = 120
 
     public static func validSurface(_ surface: IOSurface) -> Bool {
-        validPixels(width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow) && surface.bytesPerElement == 4 && surface.allocationSize >= surface.bytesPerRow * surface.height && surface.allocationSize <= maximumPixelBytes && surface.planeCount == 0
+        surfaceLayout(surface).isBitmap
     }
 
     public static func makeSurface(width: Int, height: Int, clear: Bool = true, bgra: Bool = false) -> IOSurface? {

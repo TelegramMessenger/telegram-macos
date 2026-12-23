@@ -118,6 +118,27 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
         XCTAssertTrue(document_digest_data(&sha, Data([1, 2, 3]) as CFData))
         var out = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
         CC_SHA256_Final(&out, &sha)
-        XCTAssertEqual(Data(out), HeapBytes.sha256(Data([1, 2, 3])))
+        XCTAssertEqual(out.map { String(format: "%02x", $0) }.joined(), "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81")
     }
+
+    #if DEBUG
+    func testADisplayProfileIsNamedByTheDigestOfItsBytes() throws {
+        for name in [CGColorSpace.adobeRGB1998, CGColorSpace.rommrgb, CGColorSpace.itur_2020] {
+            let space = try XCTUnwrap(CGColorSpace(name: name))
+            let profile = try [UInt8](XCTUnwrap(space.copyICCData()) as Data)
+            var expected = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+            CC_SHA256(profile, CC_LONG(profile.count), &expected)
+            DocumentReceivedPDFWire.testDisplayColorSpace = { space }
+            defer { DocumentReceivedPDFWire.testDisplayColorSpace = nil }
+            let image = try makeTestImage(width: 16, height: 12, space: space)
+            let page = try XCTUnwrap(DocumentReceivedPDFWire.encodeSurface(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 16, height: 12)), image: image))
+            XCTAssertEqual(page.metadata[24 ..< 28], Data(repeating: 255, count: 4))
+            XCTAssertEqual(page.metadata[28 ..< 60], Data(expected))
+            var forged = page.metadata
+            forged[28] ^= 1
+            XCTAssertNotNil(DocumentReceivedPDFWire.decode(metadata: page.metadata, surface: page.surface))
+            XCTAssertNil(DocumentReceivedPDFWire.decode(metadata: forged, surface: page.surface))
+        }
+    }
+    #endif
 }

@@ -107,6 +107,57 @@ fn a_video_says_which_way_it_was_filmed() {
     }
 }
 
+fn with_edits(data: &[u8], track: usize, edits: &[(u32, i32)]) -> Vec<u8> {
+    let at = places(data, b"elst")[track] - 4;
+    let old = u32::from_be_bytes(data[at..at + 4].try_into().unwrap()) as usize;
+    let entries = edits.iter().flat_map(|(length, start)| [length.to_be_bytes(), start.to_be_bytes(), [0, 1, 0, 0]].concat());
+    let body: Vec<u8> = [[0; 4], (edits.len() as u32).to_be_bytes()].concat().into_iter().chain(entries).collect();
+    let list = [&(body.len() as u32 + 8).to_be_bytes()[..], b"elst", &body].concat();
+    let mut edited = [&data[..at], &list, &data[at + old..]].concat();
+    for parent in [b"moov", b"trak", b"edts"] {
+        let head = places(&data[..at], parent).pop().unwrap() - 4;
+        let size = u32::from_be_bytes(data[head..head + 4].try_into().unwrap()) as usize + list.len() - old;
+        edited[head..head + 4].copy_from_slice(&(size as u32).to_be_bytes());
+    }
+    edited
+}
+
+#[test]
+fn a_trimmed_video_plays_only_what_its_edit_list_keeps() {
+    let whole = include_bytes!("media/tone.mp4");
+    let trimmed = with_edits(&with_edits(whole, 0, &[(88_200, 1024 + 23_040)]), 1, &[(88_200, 1024 + 66_150)]);
+    assert_eq!(open(whole, 610, 160), Some([160, 90, 4_000_000, 1]));
+    assert_eq!(open(&trimmed, 611, 160), Some([160, 90, 2_000_000, 1]));
+    let (mut starts, mut from, mut first) = (Vec::<u64>::new(), 0, None);
+    loop {
+        let (ended, found, pixels) = frames(&trimmed, 611, from, 8).unwrap();
+        first.get_or_insert(pixels[..160 * 90 * 3 / 2].to_vec());
+        starts.extend(&found);
+        if ended {
+            break;
+        }
+        from = starts.last().unwrap() + 1;
+    }
+    assert_eq!((starts.len(), starts[0], *starts.last().unwrap()), (60, 0, 1_966_666));
+    assert!(first.unwrap() == frames(whole, 610, 1_500_000, 1).unwrap().2);
+    let kept = decode_all_audio(&trimmed, 611, 0, 9600);
+    assert_eq!((kept.0, kept.1, kept.2), (0, 44_100, 2));
+    assert!((88_200..88_200 + 1024).contains(&(kept.3.len() / 4)));
+    assert!(decode_all_audio(whole, 610, 1_500_000, 9600).3.starts_with(&kept.3));
+}
+
+#[test]
+fn sound_that_starts_later_than_the_picture_waits() {
+    let whole = include_bytes!("media/tone.mp4");
+    let late = with_edits(whole, 1, &[(44_100, -1), (132_300, 1024)]);
+    assert_eq!(open(whole, 612, 160), Some([160, 90, 4_000_000, 1]));
+    assert_eq!(open(&late, 613, 160), Some([160, 90, 4_000_000, 1]));
+    let (on_time, delayed) = (decode_all_audio(whole, 612, 0, 9600).3, decode_all_audio(&late, 613, 0, 9600).3);
+    assert!(delayed[..176_400].iter().all(|byte| *byte == 0));
+    assert!(on_time.starts_with(&delayed[176_400..]));
+    assert!(delayed[176_400..].iter().any(|byte| *byte != 0));
+}
+
 #[test]
 fn planes_keep_the_color_of_a_scaled_video() {
     let data = include_bytes!("media/tone.mp4");
@@ -149,6 +200,21 @@ fn plays_a_voice_message_and_seeks() {
     let (start, count, _) = tone(data, 3, 2_000_000);
     assert_eq!(start, 2_000_000);
     assert!((46_000..50_000).contains(&count), "{count}");
+}
+
+#[test]
+fn a_voice_message_has_no_padding_around_it_or_after_a_seek() {
+    let data = include_bytes!("media/voice.ogg");
+    let length = open(data, 680, 1).unwrap()[2];
+    let samples = |from| -> Vec<i32> {
+        let (start, _, channels, pcm) = decode_all_audio(data, 680, from, 9600);
+        assert_eq!((start, channels), (from, 1));
+        pcm.chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]).into()).collect()
+    };
+    let (whole, tail) = (samples(0), samples(1_000_000));
+    assert_eq!((length, whole.len(), tail.len()), (3_000_000, 144_000, 96_000));
+    let error = tail.iter().zip(&whole[48_000..]).take(960).map(|(sought, played)| (sought - played).abs()).max();
+    assert!(error < Some(300), "{error:?}");
 }
 
 #[test]
@@ -638,6 +704,23 @@ fn surround_sound_is_mixed_into_two_channels() {
         assert_eq!((rate, channels, pcm.len()), (48_000, 2, 4800 * 4));
         assert!(pcm.as_chunks::<4>().0.iter().all(|pair| *pair == expected.map(i16::to_le_bytes).concat()[..]), "{frame:?} became {:?}", &pcm[..4]);
         answer(&request(6, id, &[])).unwrap();
+    }
+}
+
+#[test]
+fn surround_opus_is_mixed_into_two_channels() {
+    let data = include_bytes!("media/surround.opus");
+    assert_eq!(open(data, 670, 1), Some([0, 0, 800_000, 1]));
+    let (_, rate, channels, pcm) = decode_all_audio(data, 670, 0, 9600);
+    assert_eq!((rate, channels), (48_000, 2));
+    let samples: Vec<f64> = pcm.chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]).into()).collect();
+    let loudness = |side: usize, from: usize| {
+        let part = samples[from * 2..][..9600].iter().skip(side).step_by(2);
+        (part.map(|sample| sample * sample).sum::<f64>() / 4800.).sqrt()
+    };
+    for (from, left, right) in [(2400, 4800., 0.), (12_000, 0., 3394.), (21_600, 3394., 3394.), (31_200, 0., 0.)] {
+        assert!((loudness(0, from) - left).abs() < 60., "left at {from}: {}", loudness(0, from));
+        assert!((loudness(1, from) - right).abs() < 60., "right at {from}: {}", loudness(1, from));
     }
 }
 

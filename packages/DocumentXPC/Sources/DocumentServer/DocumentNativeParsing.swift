@@ -13,21 +13,9 @@ enum DocumentNativeParser {
         case .phone:
             guard data.count <= 16384, let source = String(data: data, encoding: .utf8) else { return nil }
             return formatPhone(source).flatMap { DocumentWire.encode($0) }
-        case .favicon:
-            guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data), input.isValid else { return nil }
-            return DocumentParser.renderFavicon(input).flatMap { DocumentWire.encode($0) }
-        case .sizedImage:
-            guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data), input.isValid, input.size.width >= 1, input.size.height >= 1 else { return nil }
-            return DocumentParser.renderFavicon(input, imageSize: input.size).flatMap { DocumentWire.encode($0) }
-        case .wallpaper:
-            guard let input = DocumentWire.decode(DocumentWallpaperInput.self, data: data), input.isValid else { return nil }
-            return DocumentParser.wallpaperSVG(input).flatMap { DocumentWire.encode($0) }
-        case .preparedSVG:
-            guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data) else { return nil }
-            return DocumentParser.preparedSVG(input).flatMap { DocumentWire.encode($0) }
-        case .boundedImage:
-            guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data) else { return nil }
-            return DocumentParser.renderBoundedReply(input)
+        case .favicon, .sizedImage, .wallpaper, .preparedSVG, .boundedImage:
+            guard case let .bytes(reply) = DocumentParser.previews.reply(to: .native(kind), data: data) else { return nil }
+            return reply
         }
     }
 

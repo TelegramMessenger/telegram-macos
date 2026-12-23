@@ -38,7 +38,6 @@ CVPixelBufferRef _Nullable BMPixelBufferCreateWithSurface(IOSurfaceRef surface, 
 CFDataRef _Nullable BMBytesRender(CFDataRef _Nullable prefix, size_t width, size_t height, size_t bitsPerComponent, size_t bytesPerRow, CGColorSpaceRef space, uint32_t bitmapInfo, size_t limit, bool (^CF_NOESCAPE draw)(CGContextRef context)) CF_RETURNS_RETAINED;
 CFDataRef _Nullable BMBytesCreateRows(CFDataRef _Nullable prefix, CFDataRef source, size_t sourceOffset, size_t sourceRow, size_t rowBytes, size_t rows, size_t targetRow) CF_RETURNS_RETAINED;
 CFDataRef _Nullable BMBytesCreateFromFile(int descriptor, size_t count, bool positional) CF_RETURNS_RETAINED;
-CFDataRef _Nullable BMBytesCreateSHA256(CFDataRef data, size_t offset, size_t count) CF_RETURNS_RETAINED;
 CGDataProviderRef _Nullable BMBytesCreateDataProvider(CFDataRef data, size_t offset, size_t count) CF_RETURNS_RETAINED;
 
 void *_Nullable BMContextFromToken(uintptr_t token);

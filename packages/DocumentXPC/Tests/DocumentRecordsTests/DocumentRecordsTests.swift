@@ -3,6 +3,44 @@ import DocumentRecords
 import XCTest
 
 final class DocumentRecordsTests: XCTestCase {
+    func testSubjectSelectionFlipsTheMaskAndFallsBackToAllInstances() {
+        let all = IndexSet([1, 3])
+        func selection(_ point: CGPoint?, label: Int) -> IndexSet {
+            DocumentSubject.instances(all, at: point, width: 4, height: 3) { x, y in
+                XCTAssertEqual([x, y], [3, 2])
+                return label
+            }
+        }
+        let edge = CGPoint(x: 1, y: 0)
+        XCTAssertEqual(selection(edge, label: 3), IndexSet(integer: 3))
+        XCTAssertEqual(selection(edge, label: 2), all)
+        XCTAssertEqual(selection(edge, label: 0), all)
+        for point in [nil, CGPoint(x: CGFloat.nan, y: 1), CGPoint(x: 0, y: CGFloat.infinity)] {
+            XCTAssertEqual(DocumentSubject.instances(all, at: point, width: 4, height: 3) { _, _ in XCTFail(); return 1 }, all)
+        }
+    }
+
+    func testSubjectCropPacksRGBAWithoutRowPadding() throws {
+        let bgra = Data([
+            1, 2, 3, 8, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255,
+            0, 0, 0, 0, 1, 2, 3, 9, 4, 5, 6, 8, 255, 255, 255, 255,
+            0, 0, 0, 0, 7, 8, 9, 0, 10, 11, 12, 255, 255, 255, 255, 255,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255
+        ])
+        let result = try XCTUnwrap(DocumentSubject.crop(bgra: bgra, width: 3, height: 4, bytesPerRow: 16))
+        XCTAssertEqual(result.subject.width, 2)
+        XCTAssertEqual(result.subject.height, 2)
+        XCTAssertEqual(result.subject.rect, CGRect(origin: CGPoint(x: 1.0 / 3, y: 0.25), size: CGSize(width: 2.0 / 3, height: 0.5)))
+        XCTAssertEqual(result.rgba, Data([3, 2, 1, 9, 6, 5, 4, 8, 9, 8, 7, 0, 12, 11, 10, 255]))
+        let lower = try XCTUnwrap(DocumentSubject.crop(bgra: bgra.dropFirst(32), width: 3, height: 2, bytesPerRow: 16))
+        XCTAssertEqual(lower.subject.rect.origin.y, 0.5)
+        XCTAssertEqual(lower.rgba, Data([12, 11, 10, 255]))
+        XCTAssertNil(DocumentSubject.crop(bgra: bgra.prefix(16), width: 3, height: 1, bytesPerRow: 16))
+        XCTAssertNil(DocumentSubject.crop(bgra: bgra.dropLast(), width: 3, height: 4, bytesPerRow: 16))
+        XCTAssertNil(DocumentSubject.crop(bgra: bgra, width: 3, height: 4, bytesPerRow: 11))
+        XCTAssertNil(DocumentSubject.crop(bgra: bgra, width: 3, height: 4, bytesPerRow: .max))
+    }
+
     func testVCardUnfoldsUTF8CharactersWithoutAcceptingInvalidBytes() throws {
         let prefix = Data("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:René\r\nORG:".utf8)
         let suffix = Data("\r\nEMAIL:rene@example.org\r\nEND:VCARD\r\n".utf8)

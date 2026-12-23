@@ -1,6 +1,5 @@
 import Foundation
 import ImageIO
-import IOSurface
 import ImageDecodeCore
 import ImageDecodeNative
 import Svg
@@ -97,7 +96,6 @@ struct DecodeOptions {
 
 public enum ImageDecodeEngine {
     private static let outputBudget = ImageDecodeOutputBudget()
-    private static let surfacesAvailable = IOSurface(properties: [.width: 16, .height: 1, .bytesPerElement: 4, .bytesPerRow: 64, .pixelFormat: 0x42475241]) != nil
     final class Source {
         let lock = NSLock()
         let imageIO: CGImageSource?
@@ -563,7 +561,7 @@ public enum ImageDecodeEngine {
         return max(ImageDecodeLimits.bytesPerRow(width: outputWidth, bytesPerPixel: bytesPerPixel) * outputHeight, ImageDecodeLimits.bytesPerRow(width: outputHeight, bytesPerPixel: bytesPerPixel) * outputWidth) * 2
     }
 
-    private static func render(_ image: CGImage, options: DecodeOptions, metadata: ImageDecodeReply, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> ImageDecodeReply? {
+    static func render(_ image: CGImage, options: DecodeOptions, metadata: ImageDecodeReply, budget: ImageDecodeOutputBudget = outputBudget, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> ImageDecodeReply? {
         let namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.preserving(image.colorSpace) : nil
         let preserveEightBits = options.preserveSourceBitDepth && image.bitsPerComponent <= 8 && namedColorSpace != .extendedLinearSRGB
         let bytesPerPixel = preserveEightBits ? 4 : (namedColorSpace?.bytesPerPixel ?? 4)
@@ -572,14 +570,17 @@ public enum ImageDecodeEngine {
         let width = max(1, Int(Double(image.width) * ratio)), height = max(1, Int(Double(image.height) * ratio))
         guard ImageDecodeLimits.validOutput(width: width, height: height, bytesPerPixel: bytesPerPixel) else { return nil }
         let rowBytes = ImageDecodeLimits.bytesPerRow(width: width, bytesPerPixel: bytesPerPixel)
-        guard rowBytes * height <= ImageDecodeLimits.maximumOutputBytes else { return nil }
-        guard let ticket = outputBudget.reserve(bytes: rowBytes * height) else { throw ImageDecodeWorkingSet.Failure.busy }
+        let surfaceAlignment = bytesPerPixel == 4 ? SurfaceBytes.bgraAllocationAlignment : nil
+        guard let bytes = ImageDecodeOutputBudget.allocationBytes(rowBytes: rowBytes, height: height, alignment: surfaceAlignment ?? 1) else { return nil }
+        guard let ticket = budget.reserve(bytes: bytes) else { throw ImageDecodeWorkingSet.Failure.busy }
         defer { withExtendedLifetime(ticket) {} }
         let colorSpace = namedColorSpace?.colorSpace ?? options.displayColorSpace?.colorSpace ?? ImageDecodeLimits.colorSpace
-        guard let pixels = pixels(image, width: width, height: height, colorSpace: colorSpace, namedColorSpace: preserveEightBits ? nil : namedColorSpace) else { return nil }
-        retainOutput?(ticket)
         var reply = metadata
-        (reply.surface, reply.pixels, reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = pixels
+        reply.pixelWidth = width
+        reply.pixelHeight = height
+        reply.rowBytes = rowBytes
+        guard writePixels(image, to: &reply, surfaceLimit: surfaceAlignment == nil ? nil : bytes, colorSpace: colorSpace, namedColorSpace: preserveEightBits ? nil : namedColorSpace) else { return nil }
+        retainOutput?(ticket)
         reply.opaque = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
         reply.namedColorSpace = namedColorSpace?.rawValue
         reply.sourceBitsPerComponent = preserveEightBits ? 8 : nil
@@ -587,14 +588,12 @@ public enum ImageDecodeEngine {
         return reply
     }
 
-    private static func pixels(_ image: CGImage, width: Int, height: Int, colorSpace: CGColorSpace, namedColorSpace: ImageDecodeNamedColorSpace?) -> (IOSurface?, Data?, Int, Int, Int)? {
-        let bytesPerPixel = namedColorSpace?.bytesPerPixel ?? 4
-        let rowBytes = ImageDecodeLimits.bytesPerRow(width: width, bytesPerPixel: bytesPerPixel)
+    private static func writePixels(_ image: CGImage, to reply: inout ImageDecodeReply, surfaceLimit: Int?, colorSpace: CGColorSpace, namedColorSpace: ImageDecodeNamedColorSpace?) -> Bool {
+        let width = reply.pixelWidth, height = reply.pixelHeight, rowBytes = reply.rowBytes
         let staged = namedColorSpace == nil ? ImageDecodeDisplayConversion.converter(source: image, destination: colorSpace) : nil
         let conversion = staged?.converter
         let drawSpace = staged?.source ?? colorSpace
-        if bytesPerPixel == 4, surfacesAvailable, let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: rowBytes, .pixelFormat: 0x42475241]), ImageDecodeLimits.validSurface(surface), surface.lock(options: [], seed: nil) == kIOReturnSuccess {
-            defer { surface.unlock(options: [], seed: nil) }
+        if let limit = surfaceLimit, let drawn = SurfaceBytes.withBGRASurface(width: width, height: height, bytesPerRow: rowBytes, limit: limit, validate: ImageDecodeLimits.validSurface, draw: { surface in
             func draw(_ space: CGColorSpace, convertingWith converter: CFTypeRef?) -> Bool {
                 guard let context = SurfaceBytes.context(surface, width: width, height: height, bytesPerRow: surface.bytesPerRow, space: space, bitmapInfo: ImageDecodeLimits.bitmapInfo) else { return false }
                 context.setBlendMode(.copy)
@@ -603,16 +602,15 @@ public enum ImageDecodeEngine {
                 guard let converter else { return true }
                 return ImageDecodeConvertBitmapContextInPlace(converter, context)
             }
-            if let conversion, draw(drawSpace, convertingWith: conversion) {
-                return (surface, nil, width, height, surface.bytesPerRow)
+            if conversion == nil || !draw(drawSpace, convertingWith: conversion) {
+                if conversion != nil { SurfaceBytes.zero(surface) }
+                guard draw(colorSpace, convertingWith: nil) else { return false }
             }
-            if conversion != nil {
-                SurfaceBytes.zero(surface)
-            }
-            guard draw(colorSpace, convertingWith: nil) else { return nil }
-            return (surface, nil, width, height, surface.bytesPerRow)
-        }
-        guard height > 0, rowBytes <= ImageDecodeLimits.maximumOutputBytes / height else { return nil }
+            reply.surface = surface
+            reply.pixels = nil
+            reply.rowBytes = surface.bytesPerRow
+            return true
+        }) { return drawn }
         func render(_ space: CGColorSpace, convertingWith converter: CFTypeRef?) -> Data? {
             HeapBytes.render(width: width, height: height, bitsPerComponent: namedColorSpace?.bitsPerComponent ?? 8, bytesPerRow: rowBytes, space: space, bitmapInfo: namedColorSpace?.bitmapInfo ?? ImageDecodeLimits.bitmapInfo, limit: ImageDecodeLimits.maximumOutputBytes) { context in
                 context.interpolationQuality = .high
@@ -621,8 +619,10 @@ public enum ImageDecodeEngine {
                 return ImageDecodeConvertBitmapContextInPlace(converter, context)
             }
         }
-        guard let pixels = conversion.flatMap({ render(drawSpace, convertingWith: $0) }) ?? render(colorSpace, convertingWith: nil), pixels.count == rowBytes * height else { return nil }
-        return (nil, pixels, width, height, rowBytes)
+        guard let pixels = conversion.flatMap({ render(drawSpace, convertingWith: $0) }) ?? render(colorSpace, convertingWith: nil), pixels.count == rowBytes * height else { return false }
+        reply.surface = nil
+        reply.pixels = pixels
+        return true
     }
 
 }

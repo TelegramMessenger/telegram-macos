@@ -1,4 +1,5 @@
 import DocumentRecords
+import Foundation
 
 public struct DocumentSurfaceLayout {
     public let width: Int
@@ -17,6 +18,16 @@ public struct DocumentSurfaceLayout {
         self.allocationSize = allocationSize
         self.planeCount = planeCount
         self.pixelFormat = pixelFormat
+    }
+
+    public var isBitmap: Bool {
+        isValid(width: width, height: height, pixelBytes: 4, format: pixelFormat)
+    }
+
+    public func rasterFrame(_ header: Data, colorSpaces: Int) -> DocumentRasterFrame? {
+        guard let frame = DocumentRasterFrame.header(header, colorSpaces: colorSpaces),
+              isValid(width: frame.width, height: frame.height, pixelBytes: frame.pixelBits / 8, format: Self.format(pixelBits: frame.pixelBits, info: frame.info)) else { return nil }
+        return frame
     }
 
     public static func format(pixelBits: Int, info: UInt32) -> UInt32 {

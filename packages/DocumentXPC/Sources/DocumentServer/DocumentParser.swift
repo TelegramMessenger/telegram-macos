@@ -11,6 +11,29 @@ import PlatformRasterMac
 enum DocumentParser {
     private static let recognitionQueue = DispatchQueue(label: "org.telegram.Document.qr", qos: .userInitiated, autoreleaseFrequency: .workItem)
 
+    static let previews = {
+        var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
+        previews.receivedPDF = { data, rejected in
+            guard let page = renderReceivedPDFSurface(data: data, rejected: rejected) else { return nil }
+            return (page.metadata, page.surface, DocumentReceivedPDFWire.colorSpaceCount)
+        }
+        previews.naturalPDF = renderNaturalReply
+        previews.favicon = { renderFavicon($0, imageSize: $1) }
+        previews.preparedSVG = { input in
+            guard let raster = createPreparedSvgImage(input.data, input.size, .clear, input.scale) else { return nil }
+            return DocumentImagePreview(image: raster, size: CGSize(width: raster.width, height: raster.height))
+        }
+        previews.wallpaper = wallpaperSVG
+        previews.boundedImage = renderBoundedReply
+        if #available(macOS 14.0, *) {
+            previews.liftSubject = { surface, data, point, register in
+                guard let space = DocumentSubjectWire.decode(data) else { return nil }
+                return DocumentSubjectLifting.reply(surface: surface, colorSpace: space, point: point, register: register)
+            }
+        }
+        return previews
+    }()
+
     static func renderReceivedPDFSurface(data: Data, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
         guard let (metadata, image) = renderReceivedPDFPreviewImage(data: data) else { rejected(); return nil }
         return receivedPDFSurface(metadata: metadata, image: image, rejected: rejected)
@@ -231,17 +254,11 @@ enum DocumentParser {
         return DocumentTextAttachment(data: data, filename: filename, preview: preview)
     }
 
-    static func recognitionReply(preferred: () throws -> [DocumentRecognition]?, fallback: () throws -> [DocumentRecognition]?) -> Data? {
-        var rejected = false
+    static func recognize(preferred: () throws -> [DocumentRecognition]?, fallback: () throws -> [DocumentRecognition]?) throws -> [DocumentRecognition]? {
         do {
-            if let result = try preferred() { return DocumentWire.encode(result) ?? Data() }
-            rejected = true
-        } catch {}
-        do {
-            if let result = try fallback() { return DocumentWire.encode(result) ?? Data() }
-            rejected = true
-        } catch {}
-        return rejected ? Data() : nil
+            if let values = try preferred() { return values }
+        } catch { return try fallback() }
+        return try? fallback()
     }
 
     private enum RecognitionFailure: Error {
@@ -253,9 +270,31 @@ enum DocumentParser {
         { requests in register?(requests.map { request in { request.cancel() } }) }
     }
 
+    @available(macOS 14.0, *)
+    static func liftSubject(_ input: DocumentSubjectLifting, register: (([() -> Void]) -> Void)?) -> DocumentSubjectLifting.Output?? {
+        let handler = VNImageRequestHandler(cgImage: input.image, options: [:])
+        let request = VNGenerateForegroundInstanceMaskRequest()
+        let registerRequests = cancellationHandler(register)
+        registerRequests([request])
+        defer { registerRequests([]) }
+        do {
+            try handler.perform([request])
+            guard let observation = request.results?.first else { return .some(nil) }
+            let mask = observation.instanceMask
+            let instances = DocumentSubject.instances(observation.allInstances, at: input.point, width: CVPixelBufferGetWidth(mask), height: CVPixelBufferGetHeight(mask)) { x, y in
+                Int(document_pixel_buffer_byte(mask, y, x))
+            }
+            guard !instances.isEmpty else { return .some(nil) }
+            let buffer = try observation.generateMaskedImage(ofInstances: instances, from: handler, croppedToInstancesExtent: false)
+            return DocumentSubjectLifting.subject(buffer)
+        } catch {
+            return .some(nil)
+        }
+    }
+
     @available(macOS 10.15, *)
-    static func recognitionReply(surface: IOSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) -> Data? {
-        recognitionReply(preferred: {
+    static func recognize(surface: IOSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) throws -> [DocumentRecognition]? {
+        try recognize(preferred: {
             guard let image = DocumentSurfaceImage.make(surface) else { throw RecognitionFailure.unavailable }
             return try recognize(makeHandler: { VNImageRequestHandler(cgImage: image) }, mode: mode, progress: progress, register: cancellationHandler(register), runtime: runtime)
         }, fallback: {
