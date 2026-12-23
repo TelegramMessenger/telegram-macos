@@ -304,7 +304,8 @@ def library_declarations(root):
     for entry, (line, function_lines) in zip(json.loads(text), catalog_name_lines(text)):
         name = entry["name"]
         functions = [[function["name"], ",".join(function.get("parameters", [])),
-                      function["kind"], function["access"], function["summary"], function_line]
+                      function["kind"], function["access"], function["summary"], function_line,
+                      function.get("appData", ""), function.get("host", "")]
                      for function, function_line in zip(entry["functions"], function_lines)]
         libraries[name] = {"symbol": entry.get("symbol", name), "line": line, "summary": entry["summary"], "functions": functions}
         if entry.get("binding"):

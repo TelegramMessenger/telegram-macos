@@ -640,6 +640,48 @@ class TgdocsGrepTests(unittest.TestCase):
                 self.assertLess(time.monotonic() - started, 5)
 
 
+class TgdocsImplementationTests(unittest.TestCase):
+    def implementations(self, function):
+        import tgdocs_modules as modules
+        import tgdocs_where
+
+        catalog = [{"name": "library", "summary": "test", "functions": [
+            {"name": "read", "kind": "source", "access": "app", "summary": "shared", "appData": "libraryRead"},
+            {"name": "openRow", "kind": "action", "access": "app", "summary": "screen", "appData": "libraryRow", "host": "library.screen"},
+            {"name": "colors", "kind": "source", "access": "app", "summary": "unhandled", "appData": "colors"},
+        ]}]
+        files = {
+            modules.LIBRARIES_PATH: json.dumps(catalog, indent=1),
+            "packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataAccountBackend.swift": "\n".join([
+                "case .other(let id, title: let title), .libraryRead(let peer): read(peer)",
+                "case .libraryReader: break",
+                "case .openColors: hooks.profile?.perform(call, .colors)",
+            ]),
+            "packages/LibraryUI/Sources/LibraryUI/LibrarySession.swift": "case .libraryRow(let id): open(id)\ncase .colors: break\n",
+            "packages/LibraryUI/Tests/LibraryUITests/LibraryTests.swift": 'libraries.implementSource("library.read") { nil }\n',
+        }
+        with tempfile.TemporaryDirectory() as root:
+            for name, text in files.items():
+                path = Path(root) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            subprocess.run(["git", "init", "-q", root], check=True)
+            subprocess.run(["git", "-C", root, "add", "."], check=True)
+            data = {"libraries": modules.library_declarations(root)}
+            sections = tgdocs_where.library_result(root, data, "library." + function)
+        return [":".join(line.split(":", 2)[:2]).rsplit("/", 1)[1]
+                for section in sections if section["title"] == "Implementation (Swift)" for line in section["lines"]]
+
+    def test_shared_function_shows_its_backend_case_before_test_doubles(self):
+        self.assertEqual(self.implementations("read"), ["LoomAppDataAccountBackend.swift:1", "LibraryTests.swift:1"])
+
+    def test_screen_function_shows_the_case_in_its_screen_package(self):
+        self.assertEqual(self.implementations("openRow"), ["LibrarySession.swift:1"])
+
+    def test_name_used_outside_the_case_pattern_is_not_an_implementation(self):
+        self.assertEqual(self.implementations("colors"), [])
+
+
 class TgdocsCommandTests(unittest.TestCase):
     def run_json(self, *args):
         result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), *args, "--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
@@ -724,7 +766,7 @@ class TgdocsCommandTests(unittest.TestCase):
             )
             subprocess.run(["git", "-C", root, "add", "--", source.name], check=True)
             data = {"libraries": {"example": {"functions": [
-                ("accounts", "", "source", "app", "", 1)
+                ("accounts", "", "source", "app", "", 1, "", "")
             ]}}}
             sections = tgdocs_where.library_result(root, data, "example.accounts")
             implementations = next(section["lines"] for section in sections
