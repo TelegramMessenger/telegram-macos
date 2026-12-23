@@ -51,7 +51,7 @@ enum WallpaperUploadRendering {
             func save(_ image: CGImage, size: CGSize) -> Disposable {
                 putToTemp(image: image, compress: false).start(next: { path in
                     guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return subscriber.putCompletion() }
-                    let images = storeWallpaper(account.postbox, data, size: size, thumbnail: image, thumbnailSize: image.backingSize)
+                    let images = storeWallpaper(account.postbox, data, size: size, thumbnail: prepareWallpaperThumbnail(image, size: image.backingSize))
                     if case let .file(slug, file, settings, _, _) = wallpaper, let resource = images.last?.resource {
                         var attributes = file.attributes
                         if let i = attributes.firstIndex(where: { if case .ImageSize = $0 { true } else { false } }) {

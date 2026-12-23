@@ -637,6 +637,9 @@ test "cards lose their corners when they have the page's color" {
 }
 
 test "row icons are theme images, gray in a monochrome theme, and only bot pictures are hosted" {
+    expect(rowIcon("settingsGeneral") == "icon.settingsGeneral" && rowIcon("settingsGeneralActive") == "icon.settingsGeneralActive")
+    expect(rowIcon("settingsSecurity") == "icon.settingsPrivacy" && rowIcon("settingsSecurityActive") == "icon.settingsPrivacyActive")
+    expect(rowIcon("money") == nil && rowIcon("bot:7:file") == nil && rowIcon("") == nil)
     set(data: ["ready": true, "g": 3, "monochrome": false])
     expect(icon("money") == "icon.settingsMoney" && icon("notificationsDenied") == "theme:Icon_MessageSentFailed" && icon("profileColor") == "theme:Icon_ChannelFeature_CoverColor:accent")
     expect(icon("bot:cap") == "theme:Icon_Settings_BotCap" && icon("bot:7:file") == "settingsRoot:3:bot:7:file" && icon("dictator") == "icon.dictator" && !greysHostedIcon("dictator"))
