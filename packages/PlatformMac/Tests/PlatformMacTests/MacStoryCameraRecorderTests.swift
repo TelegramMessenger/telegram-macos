@@ -3,7 +3,7 @@ import XCTest
 @testable import PlatformMac
 
 final class MacStoryCameraRecorderTests: XCTestCase {
-    private func makeVideoSampleBuffer() throws -> CMSampleBuffer {
+    static func makeVideoSampleBuffer() throws -> CMSampleBuffer {
         var pixelBuffer: CVPixelBuffer?
         XCTAssertEqual(CVPixelBufferCreate(nil, 16, 16, kCVPixelFormatType_32BGRA, nil, &pixelBuffer), kCVReturnSuccess)
         let buffer = try XCTUnwrap(pixelBuffer)
@@ -39,8 +39,8 @@ final class MacStoryCameraRecorderTests: XCTestCase {
         recorder.onStarted = { started = true }
         recorder.onFinished = { value, duration in finishedURL = value; finishedDuration = duration; finished.fulfill() }
         recorder.begin(audioSettings: nil, maximumDuration: 2)
-        recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1.0, preferredTimescale: 600))
-        recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1.25, preferredTimescale: 600))
+        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1.0, preferredTimescale: 600))
+        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1.25, preferredTimescale: 600))
         recorder.stop()
         XCTAssertNil(recorder.activeOutputURL)
         wait(for: [finished], timeout: 5)
@@ -63,9 +63,9 @@ final class MacStoryCameraRecorderTests: XCTestCase {
         recorder.onStarted = { startedCount += 1 }
         recorder.onFinished = { value, duration in finishedURL = value; finishedDuration = duration; finished.fulfill() }
         recorder.begin(audioSettings: nil, maximumDuration: 0.25)
-        recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1.0, preferredTimescale: 600))
-        recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1.1, preferredTimescale: 600))
-        recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1.3, preferredTimescale: 600))
+        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1.0, preferredTimescale: 600))
+        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1.1, preferredTimescale: 600))
+        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1.3, preferredTimescale: 600))
         XCTAssertNil(recorder.activeOutputURL)
         wait(for: [finished], timeout: 5)
         XCTAssertEqual(startedCount, 1)
@@ -85,7 +85,7 @@ final class MacStoryCameraRecorderTests: XCTestCase {
         let finished = expectation(description: "single-frame")
         recorder.onFinished = { value, duration in finishedURL = value; finishedDuration = duration; finished.fulfill() }
         recorder.begin(audioSettings: nil, maximumDuration: 1)
-        recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1, preferredTimescale: 600))
+        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1, preferredTimescale: 600))
         recorder.stop()
         wait(for: [finished], timeout: 5)
         let output = try XCTUnwrap(finishedURL)
@@ -103,7 +103,7 @@ final class MacStoryCameraRecorderTests: XCTestCase {
         recorder.begin(audioSettings: nil, maximumDuration: 1)
         let url = try XCTUnwrap(recorder.activeOutputURL)
         defer { try? FileManager.default.removeItem(at: url) }
-        recorder.appendVideo(try makeVideoSampleBuffer(), at: CMTime(seconds: 1.0, preferredTimescale: 600))
+        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1.0, preferredTimescale: 600))
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
         recorder.cancel()
         XCTAssertNil(recorder.activeOutputURL)

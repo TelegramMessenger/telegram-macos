@@ -77,6 +77,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     private static let distanceFormatter: MKDistanceFormatter = { let formatter = MKDistanceFormatter(); formatter.unitStyle = .full; return formatter }()
     public func distanceString(meters: Double) -> String { MacPlatform.distanceFormatter.string(fromDistance: meters) }
 
+    public let videoMessageMovies: PlatformVideoMessageMovies? = MacVideoMessageMovies()
     public func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { MacStoryCameraRecorder(queue: queue) }
     public func makeStoryCamera() -> PlatformStoryCamera? { MacStoryCamera(captureDevices: captureDevices) }
     public func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { MacDisplayClock(display: display, frame: frame) }

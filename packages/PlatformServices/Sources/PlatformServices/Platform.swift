@@ -26,6 +26,7 @@ public protocol PlatformServicing: AnyObject {
     var application: PlatformApplication { get }
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
+    var videoMessageMovies: PlatformVideoMessageMovies? { get }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder?
     func makeStoryCamera() -> PlatformStoryCamera?
     func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock?
@@ -113,6 +114,7 @@ public extension PlatformServicing {
         return meters < 995 ? String(format: "%.0f m", meters) : String(format: meters < 9950 ? "%.1f km" : "%.0f km", meters / 1000)
         #endif
     }
+    var videoMessageMovies: PlatformVideoMessageMovies? { nil }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
     func makeStoryCamera() -> PlatformStoryCamera? { nil }
     var modelPreview: PlatformModelPreview? { nil }
