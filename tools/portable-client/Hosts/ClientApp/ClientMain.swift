@@ -187,7 +187,15 @@ final class ClientMain {
         }))
     }
 
+    private func closeNews() {
+        guard app.screens["news"] != nil else { return }
+        news?.pause()
+        app.place(nil, "news")
+        app.show(["news": false])
+    }
+
     func open(_ place: PeerAndThreadId, message: MessageId? = nil) {
+        closeNews()
         routing.set(nil)
         if message == nil, !forwarding.isEmpty {
             drafts[place, default: Draft()].forward = forwarding
@@ -300,19 +308,18 @@ final class ClientMain {
                 if let news {
                     news.resume()
                 } else {
-                    news = try ClientNews(app, account: account, engine: engine, labels: labels, avatars: avatars, access: newsAccess.get()) { [weak self] id in
+                    news = try ClientNews(app, account: account, engine: engine, labels: labels, avatars: avatars, media: media, access: newsAccess.get()) { [weak self] id in
                         self?.open(PeerAndThreadId(peerId: id.peerId, threadId: nil), message: id)
                     }
                 }
+                pages.clear()
+                history?.type(false)
                 app.place(news?.screen, "news")
                 app.show(["news": true])
             } catch {
                 Log.warn("\(error)")
             }
-        case "newsClosed":
-            news?.pause()
-            app.place(nil, "news")
-            app.show(["news": false])
+        case "newsClosed": closeNews()
         case "search": find(value)
         case "searchClosed": search = nil
         case "attach": attach()

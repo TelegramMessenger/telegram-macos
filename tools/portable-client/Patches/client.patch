@@ -341,16 +341,17 @@
      private var pointer: CGPoint?
      private var hoverTarget: Element?
      private weak var pressedSpoiler: Element?
-@@ -50,7 +53,7 @@
+@@ -50,7 +53,8 @@
      var described: [Described: Access.Node] = [:]
      private let loadMore = LoomLoadMoreTracker()
++    private var swipeDrag: (element: Element, samples: [(time: Double, x: Double)], cancel: () -> Void)?
      private var nested: [String: Screen] = [:]
 -    private weak var parent: Screen?
 +    weak var parent: Screen?
      private weak var hoveredChild: Screen?
      private weak var pressedChild: Screen?
      private var placement = Affine()
-@@ -62,6 +65,10 @@
+@@ -62,6 +66,10 @@
      var submitted: ((String, String) -> Void)?
      var opened: ((String) -> Void)?
      var resized: ((CGSize) -> Void)?
@@ -361,7 +362,7 @@
      let title: String
      let initialSize: CGSize
  
-@@ -71,19 +78,12 @@
+@@ -71,19 +79,12 @@
          guard let screenURL = options.screen else { throw Failure(Options.usage) }
          let prelude = try Prelude.cached(options.prelude)
          let scenario = try Scenario(options.mock, name: options.scenario)
@@ -385,7 +386,7 @@
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -102,6 +102,28 @@
+@@ -102,6 +103,28 @@
          dress(nil)
      }
  
@@ -414,7 +415,7 @@
      init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
          theme = try Palette(file: nil, name: "Day")
          images = try Images(icons: nil, media: nil)
-@@ -122,8 +144,19 @@
+@@ -122,8 +145,19 @@
          body(runtime)
      }
  
@@ -434,7 +435,7 @@
      func repaint(dark: Bool) {
          guard let palette = try? Palette(file: nil, name: dark ? "Night" : "Day") else { return }
          theme = palette
-@@ -159,6 +192,7 @@
+@@ -159,6 +193,7 @@
      func loomRuntimeWillScheduleActions(_ runtime: LoomRuntime) {}
  
      func frame(_ size: CGSize, scale: Double, time: Double, on canvas: Canvas = Canvas()) {
@@ -442,7 +443,7 @@
          if size != self.size || !shown { resized?(size) }
          self.size = size
          shown = true
-@@ -179,6 +213,7 @@
+@@ -179,6 +214,7 @@
          type.spoilers.time = time
          type.sweep()
          session.engine.scale = CGFloat(scale)
@@ -450,7 +451,7 @@
          for (name, value) in updates { runtime.set(name, value) }
          updates = [:]
          let rowGeneration = session.rowGeneration
-@@ -189,6 +224,7 @@
+@@ -189,6 +225,7 @@
              guard appeared || measured else { break }
              root = session.layout(in: size)
          }
@@ -458,7 +459,15 @@
          if let e = drag, e.kind == .colorPicker, (e.parent == nil && e !== root) || e.style.disabled || isBusy(e) { drag = nil }
          if let pressed = painter.pressed, pressed.kind == .button, pressed.style.disabled {
              cancelLongPress()
-@@ -679,6 +715,7 @@
+@@ -527,6 +564,7 @@
+
+     func exit() {
+         hoveredChild?.exit()
++        swipePhase("cancelled")
+         hoveredChild = nil
+         scrollRouter.reset()
+         hover(nil)
+@@ -679,6 +717,7 @@
              if clicks == 1 { open(e, target) }
              return
          }
@@ -466,7 +475,7 @@
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
          if e.kind == .chart, hypot(p.x - pressStart.x, p.y - pressStart.y) >= 4 { return }
          guard !e.style.tapOnPress, let (now, local) = hit(p, { $0 === e }), now === e else { return }
-@@ -894,8 +931,9 @@
+@@ -894,8 +933,9 @@
          onFieldSync?(field, true)
          let edit = field.edit
          var enabled: Set<EditMenu.Command> = [.paste]
@@ -478,7 +487,62 @@
          if !edit.selection.isEmpty { enabled.formUnion(Field.secret(e) ? [.delete] : [.cut, .copy, .delete]) }
          if edit.selection.count < edit.length { enabled.insert(.selectAll) }
          pressStart = p
-@@ -1085,8 +1123,30 @@
+@@ -918,6 +958,42 @@
+         }
+     }
+
++    private func swipePhase(_ phase: String) {
++        guard let swipe = swipeDrag else { return }
++        if phase == "ended" || phase == "cancelled" {
++            swipe.cancel()
++            swipeDrag = nil
++        }
++        let e = swipe.element
++        guard let action = e.style.onReveal, let first = swipe.samples.first, let last = swipe.samples.last else { return }
++        let elapsed = last.time - first.time
++        let velocity = elapsed > 0.008 ? (last.x - first.x) / elapsed : 0
++        let progress = min(1, max(-1, last.x / Double(e.frame.width)))
++        let event: Value = ["phase": .string(phase), "translation": .double(last.x), "progress": .double(progress), "velocity": .double(velocity)]
++        runtime.perform(action: action, on: e, arguments: [event])
++    }
++
++    private func trackSwipe(_ p: CGPoint, dx: Double) {
++        let now = clock.now
++        if swipeDrag == nil {
++            guard let (e, _) = hit(runtime.root, p, { e, local in
++                guard !e.style.disabled, e.style.onReveal != nil, case let .record(fields) = e.style.reveal,
++                      fields["drag"]?.isTruthy == true, fields[(dx > 0) != e.rightToLeft ? "leading" : "trailing"]?.isTruthy == true else { return false }
++                let edge = fields["edge"]?.asDouble ?? 0
++                return edge <= 0 || Double(min(local.x, e.frame.width - local.x)) <= edge
++            }), !isBusy(e) else { return }
++            swipeDrag = (e, [(now, 0)], {})
++            swipePhase("began")
++        }
++        guard var swipe = swipeDrag, let last = swipe.samples.last else { return }
++        swipe.cancel()
++        swipe.samples.removeAll { now - $0.time > 0.1 }
++        swipe.samples.append((now, last.x + (swipe.element.rightToLeft ? -dx : dx)))
++        swipe.cancel = clock.schedule(0.1) { [weak self] in self?.swipePhase("ended") }
++        swipeDrag = swipe
++        swipePhase("changed")
++    }
++
+     func scroll(_ p: CGPoint, dx: Double, dy: Double, precise: Bool) {
+         tooltips.dismiss()
+         if painter.menu != nil { return }
+@@ -952,6 +1028,11 @@
+             targets.insert(ScrollTarget(id: editor.id, axis: .vertical, offset: min(editor.field.scroll, editor.overflow), maxOffset: editor.overflow), at: 0)
+         }
+         let result = scrollRouter.route(chain: targets, dx: dx, dy: dy, precise: precise, time: clock.now)
++        if precise, dx.isFinite, dx != 0, result.lockedAxis == .horizontal, !targets.contains(where: { $0.axis == .horizontal && $0.maxOffset > 0 }) {
++            trackSwipe(p, dx: dx)
++        } else if swipeDrag != nil {
++            swipePhase("cancelled")
++        }
+         for step in result.steps {
+             if let editor, step.targetID == editor.id {
+                 editor.field.scroll = step.newOffset
+@@ -1085,8 +1166,30 @@
          field.element?.kind == .searchField && field.edit.text.isEmpty && !text.isEmpty && Field.query(text).isEmpty
      }
  
@@ -509,7 +573,7 @@
          if field.element?.kind == .codeField {
              let digits = field.edit.text.filter { $0.isASCII && $0.isNumber }
              if digits != field.edit.text { _ = field.editor.reset(text: digits) }
-@@ -1175,6 +1235,10 @@
+@@ -1175,6 +1278,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
  
@@ -520,7 +584,7 @@
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
      }
-@@ -1286,6 +1350,7 @@
+@@ -1286,6 +1393,7 @@
      }
  
      private func publish() {
@@ -528,7 +592,7 @@
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
          let e = painter.field?.element, edit = painter.field?.edit, secure = e.map(Field.secret) ?? false
          let marked = edit?.marked, none = UInt32.max
-@@ -1370,13 +1435,15 @@
+@@ -1370,13 +1478,15 @@
          return true
      }
  
@@ -545,7 +609,7 @@
      func show(_ values: [String: Value]) {
          updates.merge(values) { $1 }
          loom_host_redraw()
-@@ -1421,6 +1488,7 @@
+@@ -1421,6 +1531,7 @@
          if let field = painter.field, let e = field.element, field.edit.marked == nil, let key = FieldTexts.key(e), pressed?(key, name, field.edit.selection) == true { return }
          if name == "tab" { return tab(back: extending) }
          guard let field = painter.field, let e = field.element else { return page(name) }
@@ -553,7 +617,7 @@
          let far = command && modifiers & 8 != 0
          if field.edit.marked != nil, name != "z" {
              edited(field) { if ["backspace", "escape"].contains(name) { $0.cancel() } else { $0.unmark() } }
-@@ -1440,10 +1508,12 @@
+@@ -1440,10 +1551,12 @@
              move(to: layout.step(extending ? edit.caret : lines < 0 ? selection.lowerBound : selection.upperBound, lines: lines))
          }
          let steps = selection.isEmpty || extending || word || far

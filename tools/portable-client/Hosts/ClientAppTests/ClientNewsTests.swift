@@ -84,15 +84,27 @@ final class ClientNewsTests: XCTestCase {
             let data = HiddenChatsSharedData(entries: [item])
             _ = first(manager.transaction { $0.updateSharedData(HiddenChatsStorage.key) { _ in PreferencesEntry(data) } })
         }
-        try run.settle("posts") { news.value("posts").asList?.isEmpty == false }
-        let key = try XCTUnwrap(news.value("posts").asList?.first?.fields?["key"])
+        let key = try waitForPost(run, news)
         setHidden([ClientSampleChannels.diary.id])
-        try run.settle("hidden") { news.value("posts").asList?.isEmpty == true }
-        _ = news.emitted?("newsOpen", [key])
+        try run.settle("hidden") { self.posts(news).isEmpty }
+        news.send("newsPeer", [key])
         run.draw(3)
         XCTAssertNil(run.app.screens["history"])
         setHidden([])
-        try run.settle("restored") { news.value("posts").asList?.first?.fields?["key"] == key }
+        _ = try waitForPost(run, news)
+        news.send("newsPeer", [key])
+        run.draw(3)
+        XCTAssertNil(run.app.screens["history"])
+    }
+
+    private func posts(_ reader: Screen) -> [Value] {
+        let slot = reader.value("feedPage").asInt == 1 ? "rows1" : "rows"
+        return (reader.value(slot).asList ?? []).filter { $0.fields?["kind"] == "post" }
+    }
+
+    private func waitForPost(_ run: SampleApp, _ reader: Screen) throws -> Value {
+        try run.settle("posts") { !self.posts(reader).isEmpty }
+        return try XCTUnwrap(posts(reader).first?.fields?["key"])
     }
 
     func testSwitchingAccountsDropsThePreviousFeedAndItsPostTargets() throws {
@@ -101,15 +113,16 @@ final class ClientNewsTests: XCTestCase {
         try run.settle("new account") { run.shows("news-open") && run.app.screens["chats"] != nil }
         try run.tap("news-open")
         let news = try XCTUnwrap(run.app.screens["news"])
-        try run.settle("posts") { news.value("posts").asList?.isEmpty == false }
-        let post = try XCTUnwrap(news.value("posts").asList?.first?.fields?["key"])
+        let post = try waitForPost(run, news)
         run.app.session.switchToAccount(run.account.id)
-        try run.settle("chats") { run.shows("news-open") && run.shows("chats") }
-        XCTAssertNil(run.app.screens["news"])
-        XCTAssertEqual(news.emitted?("newsOpen", [post]), false)
+        try run.settle("chats") { run.shows("news-open") && run.shows("chats") && run.app.screens["news"] == nil }
+        news.send("newsPeer", [post])
+        run.draw(3)
+        XCTAssertNil(run.app.screens["history"])
         try run.tap("news-open")
-        try run.settle("new feed") { run.app.screens["news"]?.value("posts").asList?.isEmpty == false }
-        XCTAssertFalse(run.app.screens["news"] === news)
+        let next = try XCTUnwrap(run.app.screens["news"])
+        _ = try waitForPost(run, next)
+        XCTAssertFalse(next === news)
     }
 
     func testOpeningAPostDoesNotPickAForwardingDestination() throws {
@@ -128,86 +141,93 @@ final class ClientNewsTests: XCTestCase {
         let preview = window.value("forwarding")
         try run.tap("news-open")
         let news = try XCTUnwrap(run.app.screens["news"])
-        try run.settle("posts") { news.value("posts").asList?.isEmpty == false }
-        let key = try XCTUnwrap(news.value("posts").asList?.first?.fields?["key"]?.asString)
-        try run.tap("news_post_block_\(key)")
-        try run.settle("channel") { window.value("chat").fields?["title"]?.asString == "Cloud Diary" }
+        let key = try waitForPost(run, news)
+        try run.tap("news_post_block_\(key.asInt ?? -1)")
+        run.draw(3)
+        XCTAssertTrue(run.shows("readerTabs"))
         XCTAssertEqual(window.value("forwarding"), preview)
-        XCTAssertEqual(window.value("quote"), .null)
         try closeWithEscape(run)
         XCTAssertEqual(window.value("forwarding"), preview)
         XCTAssertTrue(chats.send("open", [row]))
         try run.settle("destination") { window.value("forwarding") == "" && window.value("quote").fields?["forward"] == true }
     }
 
-    func testNewsAccessibilityNamesSelectionAndPress() throws {
+    func testNewsAccessibilityAndPlacementBesideTheChatList() throws {
         let run = try SampleApp(self, opensSettings: false)
         try run.settle("sidebar") { run.shows("news-open") }
         let window = try XCTUnwrap(run.app.window)
-        let tab = try XCTUnwrap(window.accessNodes().first { $0.element.style.id == "news-open" })
-        XCTAssertEqual(tab.label, run.app.strings.localized("News.Controller.News"))
-        XCTAssertTrue(tab.allowed.contains(.press))
-        window.perform(tab, .press, value: .nan, text: "")
-        func firstPost(in screen: Screen) -> Access.Node? {
-            screen.accessNodes().first { $0.label == "Cloud Diary" && $0.value == "Mostly stratus today" }
-        }
-        try run.settle("post") { firstPost(in: window) != nil }
-        XCTAssertTrue(run.shows("news-close"))
+        let button = try XCTUnwrap(window.accessNodes().first { $0.element.style.id == "news-open" })
+        XCTAssertEqual(button.label, run.app.strings.localized("News.Controller.News"))
+        XCTAssertTrue(button.allowed.contains(.press))
+        window.perform(button, .press, value: .nan, text: "")
+        try run.settle("reader") { run.shows("readerMode") && run.shows("readerTabs") }
         let news = try XCTUnwrap(run.app.screens["news"])
-        let tabs = news.accessNodes().filter { $0.role == .radioButton }
-        XCTAssertEqual(tabs.map(\.label), ["News.Controller.ForYou", "News.Controller.Added"].map { run.app.strings.localized($0) })
-        XCTAssertEqual(tabs.compactMap(\.on), [true, false])
-        let added = try XCTUnwrap(tabs.last)
-        news.perform(added, .press, value: .nan, text: "")
-        try run.settle("selected tab") {
-            !news.value("loading").isTruthy && firstPost(in: news) != nil && news.accessNodes().filter { $0.role == .radioButton }.compactMap(\.on) == [false, true]
+        _ = try waitForPost(run, news)
+        XCTAssertTrue(run.shows("chats"))
+        XCTAssertTrue(run.shows("readerSearch"))
+        XCTAssertFalse(run.shows("news-refresh"))
+        var chats = CGRect.zero, reader = CGRect.zero
+        window.root.forEachDescendant { node in
+            if node.style.id == "chats" { chats = node.frame }
+            if node.style.id == "news" { reader = node.frame }
         }
-        let post = try XCTUnwrap(firstPost(in: window))
-        let owner = try XCTUnwrap(post.screen)
-        XCTAssertTrue(owner === news)
-        XCTAssertEqual(post.role, .button)
+        XCTAssertGreaterThan(chats.width, 0)
+        XCTAssertGreaterThan(reader.minX, 0)
+        XCTAssertGreaterThan(reader.width, chats.width)
+        let post = try XCTUnwrap(news.accessNodes().first { $0.label == "Cloud Diary" && $0.value == "Mostly stratus today" })
         XCTAssertTrue(post.allowed.contains(.press))
-        owner.perform(post, .press, value: .nan, text: "")
-        try run.settle("channel") { window.value("chat").fields?["title"]?.asString == "Cloud Diary" }
+        news.perform(post, .press, value: .nan, text: "")
+        run.draw(3)
+        XCTAssertNil(run.app.screens["history"])
+        XCTAssertTrue(run.shows("readerTabs"))
     }
 
-    func testSampleTabsRefreshOpenAndReturnToNews() throws {
+    func testReaderExpandsInPlaceScrollsSwitchesSectionsAndReturns() throws {
         let run = try SampleApp(self, opensSettings: false)
-        XCTAssertNil(run.app.screens["news"])
+        run.size = CGSize(width: 960, height: 720)
         try run.tap("news-open")
         let news = try XCTUnwrap(run.app.screens["news"])
-        func posts() -> [Value] { news.value("posts").asList ?? [] }
-        try run.settle("recommended posts") { !posts().isEmpty && !news.value("loading").isTruthy }
-        XCTAssertEqual(news.value("tab").asString, "forYou")
-        XCTAssertTrue(posts().allSatisfy { $0.fields?["name"]?.asString == "Cloud Diary" })
-        XCTAssertEqual(posts().first?.fields?["preview"]?.asString, "Mostly stratus today")
-        try run.tap("news-tab-added")
-        try run.settle("added posts") { news.value("tab").asString == "added" && !posts().isEmpty }
-        let firstKey = try XCTUnwrap(posts().first?.fields?["key"]?.asString)
-        let handle = news.emitted
-        var opened: [String] = []
-        news.emitted = { name, args in
-            if name == "newsOpen", let target = args.first?.asString { opened.append(target) }
-            return handle?(name, args) ?? false
-        }
-        news.show(["posts": []])
-        try run.tap("news-refresh")
-        try run.settle("refreshed posts") { posts().first?.fields?["key"]?.asString == firstKey && !news.value("loading").isTruthy }
-        try run.tap("news_post_block_\(firstKey)")
-        try run.settle("channel") { run.app.window?.value("chat").fields?["title"]?.asString == "Cloud Diary" }
-        XCTAssertEqual(opened, [firstKey])
-        let second = try XCTUnwrap(posts().dropFirst().first?.fields?["key"]?.asString)
-        try run.tap("news_post_block_\(second)", button: 1)
-        try run.pick(run.app.strings.localized("News.PostRowItem.ShowInChat"))
-        try run.settle("another post") { opened == [firstKey, second] }
-        try run.tap("news-close")
-        XCTAssertNil(run.app.screens["news"])
-        XCTAssertEqual(news.emitted?("newsOpen", [.string(firstKey)]), false)
-        try run.tap("news-open")
-        try run.settle("return to Added") { run.app.screens["news"]?.value("tab").asString == "added" }
-        try run.tap("news-tab-forYou")
-        try run.settle("back to For You") { news.value("tab").asString == "forYou" && !posts().isEmpty }
+        let key = try waitForPost(run, news)
+        XCTAssertEqual(news.value("feed"), 0)
+        XCTAssertEqual(posts(news).first?.fields?["value"], "Mostly stratus today")
+        XCTAssertTrue(posts(news).allSatisfy { $0.fields?["name"] == "Cloud Diary" && $0.fields?["reader"] == true })
+        try run.tap("readerMode")
+        try run.settle("compact posts") { self.posts(news).first?.fields?["mode"] == "compact" }
+        try run.tap("news_post_block_\(key.asInt ?? -1)")
+        try run.settle("reader post") { self.posts(news).first?.fields?["mode"] == "expanded" }
+        XCTAssertNil(run.app.screens["history"])
+        let center = CGPoint(x: 290, y: 280)
+        news.scroll(center, dx: 0, dy: -230, precise: true)
+        run.draw(3)
+        XCTAssertGreaterThan(news.scroller?.scrollOffset.y ?? 0, 0)
+        news.scroll(center, dx: -265, dy: 0, precise: true)
+        try run.settle("Added") { news.value("feed") == 1 && news.value("shownPage") == 1 && !self.posts(news).isEmpty }
         try closeWithEscape(run)
+        try run.tap("news-open")
+        try run.settle("return to Added") { news.value("feed") == 1 && !self.posts(news).isEmpty }
+        run.draw(6)
+        news.scroll(center, dx: 260, dy: 0, precise: true)
+        try run.settle("For You") { news.value("feed") == 0 && !self.posts(news).isEmpty }
+        let first = try XCTUnwrap(posts(news).first?.fields?["key"])
+        news.send("newsMenu", [first])
+        try run.pick(run.app.strings.localized("News.PostRowItem.ShowInChat"))
+        try run.settle("channel") { run.app.window?.value("chat").fields?["title"]?.asString == "Cloud Diary" }
+        XCTAssertNil(run.app.screens["news"])
+    }
+
+    func testReaderSearchClearsWithoutLosingTheOriginalFeed() throws {
+        let run = try SampleApp(self, opensSettings: false)
+        try run.tap("news-open")
+        let reader = try XCTUnwrap(run.app.screens["news"])
+        _ = try waitForPost(run, reader)
+        let count = posts(reader).count
+        reader.send("readerQuery", ["stratus"])
+        try run.settle("matches") { reader.value("searchStatus") == "posts" && !self.posts(reader).isEmpty }
+        XCTAssertTrue(posts(reader).allSatisfy { $0.fields?["value"]?.asString?.lowercased().contains("stratus") == true })
+        reader.send("readerQuery", ["not in any sample post"])
+        try run.settle("empty") { reader.value("searchStatus") == "empty" && self.posts(reader).isEmpty }
+        reader.send("readerQuery", [""])
+        try run.settle("cleared") { reader.value("feed") == 0 && self.posts(reader).count == count }
     }
 
     private func closeWithEscape(_ run: SampleApp) throws {

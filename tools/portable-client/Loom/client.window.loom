@@ -165,14 +165,7 @@ ZStack(alignment: .topLeading) {
                     }.id("forwarding")
                     Divider().fillWidth()
                 }
-                if news {
-                    TitleBar(title: l10n("News.Controller.News")) {
-                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("news-close")
-                            .onTap { emit("newsClosed") }
-                    }.id("news-top")
-                    Divider().fillWidth()
-                    Media("screen:news").fillWidth().fillHeight().id("news")
-                } else if settings {
+                if settings {
                     ZStack(alignment: .topLeading) {
                         Media("screen:settings").fillWidth().fillHeight().id("settings")
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: 10, top: 9).accessibility(l10n("Navigation.back"), role: "button").id("settings-close")
@@ -220,7 +213,7 @@ ZStack(alignment: .topLeading) {
                     if !searching {
                         if hasNews {
                             IconAction(image: "theme:NewsCompact:grayIcon", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("News.Controller.News"), role: "button").id("news-open")
-                                .onTap { emit("news") }
+                                .onTap { if news { emit("newsClosed") } else { emit("news") } }
                         }
                         ZStack {
                             Icon(name: "theme:Icon_TabContacts:grayIcon").frame(width: 32, height: 32)
@@ -251,6 +244,8 @@ ZStack(alignment: .topLeading) {
                     Divider().fillWidth()
                     Media("screen:page").fillWidth().fillHeight().id("page")
                 }.fillWidth().fillHeight().background("listBackground")
+            } else if news {
+                Media("screen:news").fillWidth().fillHeight().background(.background).id("news")
             } else if chat == nil {
                 ZStack {
                     Label(text: l10n("EmptyPeer.Description"), tone: "secondary").textAlign(.center)

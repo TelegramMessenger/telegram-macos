@@ -89,7 +89,7 @@ APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|InAppSettings|Input
 AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 DOCUMENTS = {
-    "news.post": "packages/NewsUI/Sources/NewsUI/Loom",
+    **{f"news.{name}": "packages/NewsUI/Sources/NewsUI/Loom" for name in ("reader", "row.measurement")},
     **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "search", "service")},
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
@@ -334,8 +334,7 @@ def build_app(base, cache):
     run_script(REPO / "tools/loom-bindings", "--app-data", RESOURCES / "TelegramLibraries.json", api / "AppData.swift")
     output = base / "app"
     run_script(desktop / "sync-fixtures.py", REPO, output, *(f"{name}={folder}" for name, folder in DOCUMENTS.items()))
-    for name in ("client.profile.loom", "client.news.loom"):
-        copy(HERE / "Loom" / name, output / "fixtures" / name)
+    copy(HERE / "Loom/client.profile.loom", output / "fixtures/client.profile.loom")
     for mock in (output / "fixtures").glob("*.mock.json"):
         mock.unlink()
     files.use_unix_newlines(output)
