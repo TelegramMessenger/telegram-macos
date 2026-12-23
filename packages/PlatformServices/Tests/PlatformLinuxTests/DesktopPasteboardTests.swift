@@ -41,6 +41,30 @@ final class DesktopPasteboardTests: XCTestCase {
         }
     }
 
+    func testClipboardCharsetsProvideUTF8TextAndHTML() throws {
+        let value = "Я👋A"
+        for (charset, encoding) in [("utf-16", String.Encoding.utf16), ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian)] {
+            let data = try XCTUnwrap((value + "\0").data(using: encoding))
+            clipboard.copyElsewhere(["text/plain; charset=\"\(charset.uppercased())\"": data, "text/html;charset=\(charset)": data])
+            XCTAssertTrue(pasteboard.hasString)
+            XCTAssertEqual(pasteboard.types, [.html, .string])
+            for type in [PlatformPasteboardType.string, .html] {
+                XCTAssertEqual(pasteboard.string(forType: type), value)
+                XCTAssertEqual(pasteboard.data(forType: type), Data(value.utf8))
+            }
+        }
+        clipboard.copyElsewhere(["text/plain;charset=iso-8859-1": Data([0xFF, 0xFE, 10, 0xE9, 0])])
+        XCTAssertEqual(pasteboard.string(forType: .string), "ÿþ\né")
+        XCTAssertEqual(pasteboard.data(forType: .string), Data("ÿþ\né".utf8))
+    }
+
+    func testClipboardPrefersUTF8AndSkipsIncompleteUTF16() {
+        clipboard.copyElsewhere(["text/plain;charset=utf-16le": Data([65, 0]), "UTF8_STRING": Data("B".utf8)])
+        XCTAssertEqual(pasteboard.string(forType: .string), "B")
+        clipboard.copyElsewhere(["text/plain;charset=utf-16le": Data([65]), "text/plain;charset=iso-8859-1": Data([0xE9])])
+        XCTAssertEqual(pasteboard.data(forType: .string), Data("é".utf8))
+    }
+
     func testFilesFromAFileManager() {
         clipboard.copyElsewhere(["text/uri-list": Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\n".utf8)])
         XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф"])

@@ -1,5 +1,37 @@
 import Foundation
 
+public struct MediaDecodeTimestamp: Comparable, Sendable {
+    public static let zero = Self()
+
+    public let value: Int64
+    public let timescale: Int32
+    public let epoch: Int64
+
+    private init() {
+        value = 0
+        timescale = 1
+        epoch = 0
+    }
+
+    public init?(value: Int64, timescale: Int32, epoch: Int64 = 0) {
+        guard timescale > 0 else { return nil }
+        self.value = value
+        self.timescale = timescale
+        self.epoch = epoch
+    }
+
+    public var seconds: Double { Double(value) / Double(timescale) }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.epoch == rhs.epoch && lhs.value.multipliedFullWidth(by: Int64(rhs.timescale)) == rhs.value.multipliedFullWidth(by: Int64(lhs.timescale))
+    }
+
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        if lhs.epoch != rhs.epoch { return lhs.epoch < rhs.epoch }
+        return lhs.value.multipliedFullWidth(by: Int64(rhs.timescale)) < rhs.value.multipliedFullWidth(by: Int64(lhs.timescale))
+    }
+}
+
 public struct MediaDecodeTiming {
     public struct Track {
         public let start: Double

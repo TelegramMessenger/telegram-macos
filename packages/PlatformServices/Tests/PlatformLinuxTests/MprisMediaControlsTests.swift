@@ -131,6 +131,18 @@ final class MprisMediaControlsTests: XCTestCase {
         XCTAssertEqual(bus.player?.metadata.trackID, "/org/telegram/desktop/track/2")
     }
 
+    func testANewTrackThatResumesPartwayReportsItsPosition() {
+        publish()
+        clock += 5
+        publish("Next", elapsed: 30)
+        XCTAssertEqual(bus.takeCalls(), ["export", "update Metadata", "seeked 30000000"])
+        clock += 1
+        publish("Third", elapsed: 0.2)
+        XCTAssertEqual(bus.takeCalls(), ["update Metadata"])
+        publish("Fourth", state: .paused, elapsed: 12, rate: 0)
+        XCTAssertEqual(bus.takeCalls(), ["update Metadata,PlaybackStatus", "seeked 12000000"])
+    }
+
     func testAnUnknownLengthIsLeftOutAndCannotBeSeeked() {
         controls.setAvailable(.seek)
         publish(artist: "", duration: .infinity)

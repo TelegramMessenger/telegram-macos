@@ -395,6 +395,22 @@ final class LottiePlayerStateTests: XCTestCase {
         }
     }
 
+    func testWebmExportDistinguishesAStoppedDecoderFromTheLastFrame() throws {
+        let webm = try makeWebm()
+        for failed in [false, true] {
+            var first = true
+            let renderer = WebmExportRenderer(animation: webm.animation, reader: .init(fps: 24) {
+                guard first else { return failed ? .unavailable : .end }
+                first = false
+                return .pixels([UInt8](repeating: 0, count: webm.animation.bufferSize), fromCache: false)
+            }, fileSupplyment: nil)
+            XCTAssertNotNil(renderer.renderWaiting(at: 0, timeout: 1))
+            XCTAssertNil(renderer.renderWaiting(at: 1, timeout: 1))
+            XCTAssertEqual(renderer.hasTerminalFailure, failed)
+            XCTAssertEqual(renderer.endFrame, failed ? 180 : 1)
+        }
+    }
+
     func testWebmDecoderEndIsRecordedButWaitingAndFailureAreNot() throws {
         let exported = try makeWebm()
         let export = try webmRenderer(isolated: false, exported)

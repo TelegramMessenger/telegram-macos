@@ -6,6 +6,7 @@ use crate::{
 use opus_decoder::OpusDecoder;
 use re_mp4::{Mp4, Sample, StsdBoxContent};
 use symphonia::core::{
+    audio::{Channels, Position as Speaker},
     codecs::audio::{AudioCodecParameters, AudioDecoder, well_known},
     errors::Error,
     formats::{FormatReader, SeekMode, SeekTo, TrackType, probe::Hint},
@@ -13,6 +14,7 @@ use symphonia::core::{
     packet::Packet,
     units::{Duration, Time, TimeBase, Timestamp},
 };
+use std::f32::consts::FRAC_1_SQRT_2;
 
 const MP3_PREROLL: u64 = 250_000;
 const READ_AHEAD: u64 = 128 << 10;
@@ -247,9 +249,11 @@ impl Audio {
                 buffer.copy_to_vec_interleaved(scratch);
                 if raw_channels > 2 {
                     let frame_count = scratch.len() / raw_channels;
+                    let weights = stereo_weights(buffer.spec().channels());
                     for index in 0..frame_count {
-                        scratch[index * 2] = scratch[index * raw_channels];
-                        scratch[index * 2 + 1] = scratch[index * raw_channels + 1];
+                        let frame = &scratch[index * raw_channels..][..raw_channels];
+                        let mixed = [0, 1].map(|side| frame.iter().zip(&weights).map(|(sample, weight)| f32::from(*sample) * weight[side]).sum::<f32>().round() as i16);
+                        scratch[index * 2..index * 2 + 2].copy_from_slice(&mixed);
                     }
                     scratch.truncate(frame_count * 2);
                 }
@@ -257,6 +261,22 @@ impl Audio {
             }
         }
     }
+}
+
+fn stereo_weights(channels: &Channels) -> Vec<[f32; 2]> {
+    let Channels::Positioned(speakers) = channels else { return vec![[1., 0.], [0., 1.]] };
+    let mut weights: Vec<[f32; 2]> = speakers.iter().map(|speaker| match speaker {
+        Speaker::FRONT_LEFT => [1., 0.],
+        Speaker::FRONT_RIGHT => [0., 1.],
+        Speaker::FRONT_CENTER => [FRAC_1_SQRT_2; 2],
+        Speaker::REAR_LEFT | Speaker::SIDE_LEFT => [FRAC_1_SQRT_2, 0.],
+        Speaker::REAR_RIGHT | Speaker::SIDE_RIGHT => [0., FRAC_1_SQRT_2],
+        Speaker::REAR_CENTER => [0.5; 2],
+        _ => [0.; 2],
+    }).collect();
+    let loudest = [0, 1].map(|side| weights.iter().map(|weight| weight[side]).sum::<f32>()).into_iter().fold(1., f32::max);
+    weights.iter_mut().flatten().for_each(|weight| *weight /= loudest);
+    weights
 }
 
 fn append_decoded(pending: &mut Vec<i16>, position: &mut Position, rate: u32, channels: usize, samples: &[i16], time: u64) {

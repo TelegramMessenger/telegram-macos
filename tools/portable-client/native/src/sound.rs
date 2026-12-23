@@ -34,7 +34,16 @@ impl Track {
     }
 
     fn sample(&self, frame: usize, channel: usize) -> f32 {
-        self.samples.get(frame * self.channels + channel.min(self.channels - 1)).map_or(0., |v| f32::from(*v) / 32768.)
+        self.samples.get(frame * self.channels + channel).map_or(0., |v| f32::from(*v) / 32768.)
+    }
+
+    fn mixed(&self, frame: usize, channel: usize, outputs: usize) -> f32 {
+        match (self.channels, outputs) {
+            (1, _) => self.sample(frame, 0),
+            (_, 1) => (self.sample(frame, 0) + self.sample(frame, 1)) / 2.,
+            _ if channel < self.channels => self.sample(frame, channel),
+            _ => 0.,
+        }
     }
 
     fn fill<T: SizedSample + FromSample<f32>>(&mut self, output: &mut [T], channels: usize, rate: u32) {
@@ -45,7 +54,7 @@ impl Track {
                 continue;
             }
             for (channel, value) in frame.iter_mut().enumerate() {
-                let (from, to) = (self.sample(0, channel), self.sample(1, channel));
+                let (from, to) = (self.mixed(0, channel, channels), self.mixed(1, channel, channels));
                 *value = T::from_sample(from + (to - from) * self.fraction as f32);
             }
             self.fraction += step;
@@ -186,6 +195,27 @@ mod tests {
         track.paused = true;
         track.fill(&mut output, 2, 48_000);
         assert_eq!((output, track.played), ([0.; 16], 4));
+    }
+
+    #[test]
+    fn stereo_fits_outputs_with_other_channel_counts() {
+        let mut track = Track::new(48_000, 2);
+        track.samples.extend([8_192, 16_384].repeat(3));
+        let (mut mono, mut stereo, mut surround) = ([1f32; 1], [1f32; 2], [1f32; 6]);
+        track.fill(&mut mono, 1, 48_000);
+        track.fill(&mut stereo, 2, 48_000);
+        track.samples.extend([8_192, 16_384]);
+        track.fill(&mut surround, 6, 48_000);
+        assert_eq!((mono, stereo, surround), ([0.375], [0.25, 0.5], [0.25, 0.5, 0., 0., 0., 0.]));
+    }
+
+    #[test]
+    fn mono_reaches_every_channel() {
+        let mut track = Track::new(48_000, 1);
+        track.samples.extend([8_192; 2]);
+        let mut output = [1f32; 6];
+        track.fill(&mut output, 6, 48_000);
+        assert_eq!(output, [0.25; 6]);
     }
 
     #[test]
