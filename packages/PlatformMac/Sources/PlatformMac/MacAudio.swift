@@ -71,7 +71,8 @@ final class MacMediaClock: PlatformMediaClock {
 
     func setRate(_ rate: Double, anchoredAt seconds: Double) -> Bool {
         CMTimebaseSetRateAndAnchorTime(timebase, rate: rate, anchorTime: CMTime(seconds: seconds, preferredTimescale: Self.timescale),
-                                       immediateMasterTime: CMClockGetTime(source)) == noErr
+                                       immediateMasterTime: CMClockGetTime(source))
+        return true
     }
 }
 

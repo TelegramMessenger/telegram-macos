@@ -86,8 +86,8 @@ public final class MacPCMOutput: PlatformPCMOutput {
         time.mFlags = .sampleTimeValid
         let status = channels[0].withUnsafeMutableBufferPointer { left in
             channels[1].withUnsafeMutableBufferPointer { right in
-                buffers[0] = AudioBuffer(left, numberChannels: 1)
-                buffers[1] = AudioBuffer(right, numberChannels: 1)
+                buffers[0] = AudioBuffer(left, numberOfChannels: 1)
+                buffers[1] = AudioBuffer(right, numberOfChannels: 1)
                 return AudioUnitRender(outputUnit, &flags, &time, 0, UInt32(frames), buffers.unsafeMutablePointer)
             }
         }
