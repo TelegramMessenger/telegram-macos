@@ -459,6 +459,28 @@ class TgtestTests(unittest.TestCase):
         self.assertRegex("ExampleTests.PanelTests/testOpen", tgtest.selector(self.package, "ExampleTests"))
         self.assertRegex("OtherTests.ExampleTests/testOpen", tgtest.selector(other, "ExampleTests"))
 
+    def test_batched_lookup_reads_each_test_file_once(self):
+        other = self.add_test("Other", "OtherTests",
+                              "import Testing\nstruct PanelTests {}\nstruct OtherSuite {}\n")
+        self.add_test("Example", "ExampleTests", "final class OtherSuite: XCTestCase {}")
+        names = ["OtherSuite", "PanelTests", "MissingTests", "ExampleTests", "OtherSuite"]
+        with mock.patch("builtins.open", wraps=open) as reader:
+            result = self.locate(*names)
+        self.assertEqual(result, ({self.package: ["OtherSuite", "PanelTests", "ExampleTests", "OtherSuite"],
+                                   other: ["OtherSuite", "PanelTests", "OtherSuite"]}, ["MissingTests"]))
+        paths = [call.args[0] for call in reader.call_args_list]
+        self.assertEqual(len(paths), 3)
+        self.assertEqual(len(set(paths)), len(paths))
+
+    def test_batched_declarations_keep_the_existing_matching_rules(self):
+        self.add_test("Example", "ExampleTests",
+                      "struct Helper {}\nclass PanelTestsExtra {}\n"
+                      "final class AccéntTests {}\n// class CommentedTests {}\n")
+        self.assertEqual(self.locate("PanelTests", "AccéntTests", "Helper", "CommentedTests"),
+                         ({self.package: ["PanelTests", "AccéntTests"]}, ["Helper", "CommentedTests"]))
+        other = self.add_test("Other", "OtherTests", "import Testing\n@Suite struct Helper {}\n")
+        self.assertEqual(self.locate("PanelTests", "Helper"), ({self.package: ["PanelTests"], other: ["Helper"]}, []))
+
     def test_locates_swift_testing_suites(self):
         for declaration in ("struct", "@Suite struct", '@Suite("Panel", .tags(.ui)) @MainActor struct', "public final class", "actor", "enum"):
             with self.subTest(declaration=declaration):

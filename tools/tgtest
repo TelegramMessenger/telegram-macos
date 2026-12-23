@@ -32,10 +32,41 @@ def default_workers():
     return max(2, (os.cpu_count() or 8) - 4)
 
 
-def defines_tests(source, name):
-    attribute = r"@\w+(?:\((?:[^()\n]|\([^()\n]*\))*\))?"
-    match = re.search(r"^\s*(?:(?:%s|final|public|open|internal)\s+)*(class|struct|actor|enum)\s+%s\b" % (attribute, re.escape(name)), source, re.M)
-    return match is not None and (match.group(1) == "class" or re.search(r"^\s*import\s+Testing\b", source, re.M) is not None)
+TEST_ATTRIBUTE = r"@\w+(?:\((?:[^()\n]|\([^()\n]*\))*\))?"
+TEST_PREFIX = r"^\s*(?:(?:%s|final|public|open|internal)\s+)*(class|struct|actor|enum)\s+" % TEST_ATTRIBUTE
+TEST_DECLARATION = re.compile(TEST_PREFIX + r"(\w+)\b", re.M)
+TESTING_IMPORT = re.compile(r"^\s*import\s+Testing\b", re.M)
+
+
+def matching_tests(source, names):
+    seen = set()
+    matched = set()
+    testing = None
+    def is_test(kind):
+        nonlocal testing
+        if kind == "class":
+            return True
+        if testing is None:
+            testing = TESTING_IMPORT.search(source) is not None
+        return testing
+
+    if len(names) == 1:
+        name = next(iter(names))
+        declaration = re.search(TEST_PREFIX + re.escape(name) + r"\b", source, re.M)
+        return {name} if declaration is not None and is_test(declaration.group(1)) else set()
+    for declaration in TEST_DECLARATION.finditer(source):
+        kind, name = declaration.groups()
+        if name in names and name not in seen:
+            seen.add(name)
+            if is_test(kind):
+                matched.add(name)
+    for name in names:
+        if re.fullmatch(r"\w+", name):
+            continue
+        declaration = re.search(TEST_PREFIX + re.escape(name) + r"\b", source, re.M)
+        if declaration is not None and is_test(declaration.group(1)):
+            matched.add(name)
+    return matched
 
 
 def test_packages():
@@ -45,22 +76,31 @@ def test_packages():
 
 
 def locate(names):
+    names = list(names)
+    owners = {name: [] for name in names}
+    for package in test_packages():
+        unmatched = set(owners)
+        for name in list(unmatched):
+            if name == os.path.basename(name) and os.path.isdir(os.path.join(package, "Tests", name)):
+                owners[name].append(package)
+                unmatched.remove(name)
+        if not unmatched:
+            continue
+        for path in glob.glob(os.path.join(glob.escape(package), "Tests", "**", "*.swift"), recursive=True):
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                source = handle.read()
+            matched = matching_tests(source, unmatched)
+            for name in matched:
+                owners[name].append(package)
+            unmatched.difference_update(matched)
+            if not unmatched:
+                break
     found = {}
     missing = []
     for name in names:
-        owners = []
-        for package in test_packages():
-            if name == os.path.basename(name) and os.path.isdir(os.path.join(package, "Tests", name)):
-                owners.append(package)
-                continue
-            for path in glob.glob(os.path.join(glob.escape(package), "Tests", "**", "*.swift"), recursive=True):
-                with open(path, encoding="utf-8", errors="replace") as handle:
-                    if defines_tests(handle.read(), name):
-                        owners.append(package)
-                        break
-        if not owners:
+        if not owners[name]:
             missing.append(name)
-        for owner in owners:
+        for owner in owners[name]:
             found.setdefault(owner, []).append(name)
     return found, missing
 
