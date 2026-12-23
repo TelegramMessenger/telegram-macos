@@ -22,7 +22,12 @@ final class DownloadsTests: XCTestCase {
         box.fetchResource = { [server] _, _, _ in server.fetch() }
     }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: root) }
+    override func tearDown() {
+        var isOpen = false
+        let _ = (box.cacheStorageBox.totalSize() |> deliverOnMainQueue).start(next: { _ in isOpen = true })
+        wait("the cache database is open") { isOpen }
+        try? FileManager.default.removeItem(at: root)
+    }
 
     private func wait(_ what: String, line: UInt = #line, until done: () -> Bool) {
         let end = Date().addingTimeInterval(10)
@@ -35,6 +40,8 @@ final class DownloadsTests: XCTestCase {
     private var kept: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: desktop.defaultDownloadDirectory)) ?? []).sorted() }
 
     private func bytes(_ url: URL?) -> Data? { url.flatMap { try? Data(contentsOf: $0) } }
+
+    private var isKept: Bool { kept == ["report_.pdf"] && bytes(root.appendingPathComponent("downloads/report_.pdf")) == content }
 
     private var stored: [URL] { notices.compactMap { if case let .stored(url) = $0 { return url } else { return nil } } }
 
@@ -54,8 +61,7 @@ final class DownloadsTests: XCTestCase {
         server.send(content.prefix(1000), at: 0)
         wait("progress is shown") { downloads.state(report) == .fetching(0.25) }
         server.send(content.dropFirst(1000), at: 1000, end: true)
-        wait("the copy is kept") { kept == ["report_.pdf"] && downloads.state(report) == .local }
-        XCTAssertEqual(bytes(root.appendingPathComponent("downloads/report_.pdf")), content)
+        wait("the copy is kept") { isKept && downloads.state(report) == .local }
         XCTAssertEqual(states.last, .local)
         XCTAssertEqual(states.filter { $0 == .remote }, [])
         XCTAssertTrue(notices.isEmpty)
@@ -75,8 +81,7 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(server.requests, 2)
         wait("progress is kept") { downloads.state(report) == .fetching(0.25) }
         server.send(content.dropFirst(1000), at: 1000, end: true)
-        wait("the copy is kept") { kept == ["report_.pdf"] }
-        XCTAssertEqual(bytes(root.appendingPathComponent("downloads/report_.pdf")), content)
+        wait("the copy is kept") { isKept }
         XCTAssertTrue(notices.isEmpty)
     }
 
@@ -110,7 +115,7 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(kept, [])
         begin()
         server.send(content, at: 0, end: true)
-        wait("the copy is kept") { kept == ["report_.pdf"] }
+        wait("the copy is kept") { isKept }
         XCTAssertEqual(notices.count, 1)
     }
 
@@ -198,7 +203,7 @@ final class DownloadsTests: XCTestCase {
         saver.saveAs(source)
         settle()
         server.send(content, at: 0, end: true)
-        wait("both copies are written") { bytes(target) == content && kept == ["report_.pdf"] }
+        wait("both copies are written") { bytes(target) == content && isKept }
         XCTAssertEqual(server.requests, 1)
     }
 
@@ -208,7 +213,7 @@ final class DownloadsTests: XCTestCase {
         begin()
         downloads.trim([])
         server.send(content, at: 0, end: true)
-        wait("the copy is kept") { kept == ["report_.pdf"] }
+        wait("the copy is kept") { isKept }
         box.storeResourceData(other.id, data: Data(count: 10), synchronous: true)
         XCTAssertEqual(downloads.state(other), .local)
     }
