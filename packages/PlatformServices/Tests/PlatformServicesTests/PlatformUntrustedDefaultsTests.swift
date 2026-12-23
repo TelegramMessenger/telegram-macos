@@ -1,6 +1,9 @@
 import Foundation
 import XCTest
 @testable import PlatformServices
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 final class PlatformUntrustedDefaultsTests: XCTestCase {
     func testAPlatformWithoutCodeSigningTrustsNothing() {
@@ -12,5 +15,16 @@ final class PlatformUntrustedDefaultsTests: XCTestCase {
         for algorithm in [PlatformSignatureAlgorithm.rsaSHA256, .ecdsaSHA256] {
             XCTAssertFalse(signing.verify(Data([1]), of: Data([2]), algorithm: algorithm, certificate: Data([3])))
         }
+    }
+
+    func testAPlatformWithoutASessionOffersNone() {
+        XCTAssertNil(Platform.headless().network.session(.ephemeral, handlers: PlatformSessionHandlers()))
+    }
+
+    func testSessionHandlersRefuseByDefault() throws {
+        let handlers = PlatformSessionHandlers(), url = try XCTUnwrap(URL(string: "https://example.com"))
+        XCTAssertNil(handlers.redirect(URLRequest(url: url)))
+        XCTAssertFalse(handlers.respond(URLResponse(url: url, mimeType: nil, expectedContentLength: 0, textEncodingName: nil)))
+        XCTAssertFalse(handlers.receive(Data()))
     }
 }
