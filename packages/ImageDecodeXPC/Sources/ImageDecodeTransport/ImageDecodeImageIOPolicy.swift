@@ -1,7 +1,8 @@
 import Foundation
+import PlatformServices
 
 public enum ImageDecodeImageIOPolicy {
-    public static let allowedTypes = ["public.jpeg", "public.png", "com.compuserve.gif", "public.heic", "public.heif", "org.webmproject.webp", "public.tiff", "com.apple.icns"]
+    public static let allowedTypes = ImageFormatRestriction.allowedTypes
     private static let lock = NSLock()
     private static var restricted = false
 

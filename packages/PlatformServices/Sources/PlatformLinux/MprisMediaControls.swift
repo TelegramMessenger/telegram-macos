@@ -128,8 +128,10 @@ public final class MprisMediaControls: PlatformMediaControls {
             return
         }
         let changed = player.changes(from: last.player)
-        let jumped = player.metadata.trackID == last.player.metadata.trackID
-            && abs(position - last.expected(at: time)) > (last.player.status == .playing ? 0.5 : 0.01)
+        let isSameTrack = player.metadata.trackID == last.player.metadata.trackID
+        let expected = isSameTrack ? last.expected(at: time) : 0
+        let isPlaying = (isSameTrack ? last.player : player).status == .playing
+        let jumped = abs(position - expected) > (isPlaying ? 0.5 : 0.01)
         shown = Shown(player: player, position: position, at: time)
         lock.unlock()
         if !changed.isEmpty { bus.update(player, changed: changed) }

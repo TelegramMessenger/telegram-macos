@@ -1,6 +1,7 @@
 import CoreMedia
 import CoreVideo
 import IOSurface
+import PlatformMac
 import XCTest
 @testable import MediaDecodeXPC
 @testable import PlatformServices
@@ -32,6 +33,46 @@ final class MediaDecodeClientTests: XCTestCase {
         let maxValue = Int64(Int32.max) * 1000
         XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode([1920, 1080, 0, 0, maxValue, 1000, 0, 1]))?.duration, CMTime(value: maxValue, timescale: 1000))
         XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode([1920, 1080, 0, 0, 9009, 30000, 0, 1]))?.duration, CMTime(value: 9009, timescale: 30000))
+    }
+
+    func testTimestampSeekPreservesWireValues() throws {
+        let helper = opened(MediaDecodeReply(.opened, info: infoWords(frameRate: 30)))
+        let stream = try openStream(helper.client(), hardware: false)
+        defer { stream.close() }
+        let timestamp = try XCTUnwrap(MediaDecodeTimestamp(value: 9_007_199_254_740_993, timescale: 1_000_000_000))
+        let accepted: Bool = try awaitValue { stream.seek(toTimestamp: timestamp, completion: $0) }
+        XCTAssertTrue(accepted)
+        guard case let .seek(_, value, timescale, _)? = helper.commands.last(where: { $0.kind == .seek }) else {
+            return XCTFail("seek missing")
+        }
+        XCTAssertEqual(value, timestamp.value)
+        XCTAssertEqual(timescale, timestamp.timescale)
+    }
+
+    func testDisplaySampleUsesFilteredBufferAndExactTiming() throws {
+        let previous = Platform.current
+        defer { Platform.install(previous) }
+        MacPlatform.install()
+        let later = try XCTUnwrap(MediaDecodeTimestamp(CMTime(value: 12, timescale: 30, flags: .valid, epoch: 7)))
+        XCTAssertEqual(later.adding(.zero)?.epoch, 7)
+        let original = try makePixelBuffer(width: 4, height: 4, format: kCVPixelFormatType_32BGRA)
+        let filtered = try makePixelBuffer(width: 8, height: 6, format: kCVPixelFormatType_32BGRA)
+        let frame = MediaDecodeVideoFrame(pixelBuffer: original, pts: CMTime(value: 1_001, timescale: 30_000), duration: CMTime(value: 1, timescale: 30_000))
+        let offset = try XCTUnwrap(MediaDecodeTimestamp(value: 48_001, timescale: 48_000))
+        let sample: CMSampleBuffer = try XCTUnwrap(frame.displaySample(pixelBuffer: filtered, offset: offset))
+        let timing = MediaDecodeVideoSampleTiming(sample)
+        XCTAssertTrue(CMSampleBufferGetImageBuffer(sample) === filtered)
+        XCTAssertTrue(CMSampleBufferDataIsReady(sample))
+        XCTAssertFalse(CMSampleBufferGetDecodeTimeStamp(sample).isValid)
+        let expected = CMTimeAdd(frame.pts, CMTime(value: offset.value, timescale: offset.timescale))
+        XCTAssertEqual(timing.position?.value, expected.value)
+        XCTAssertEqual(timing.position?.timescale, expected.timescale)
+        XCTAssertEqual(timing.position, MediaDecodeTimestamp(value: 248_013, timescale: 240_000))
+        XCTAssertEqual(timing.duration, MediaDecodeTimestamp(frame.duration))
+        XCTAssertEqual(timing.endSeconds, expected.seconds + frame.duration.seconds)
+        XCTAssertNil(MediaDecodeVideoSampleTiming(filtered).position)
+        let wrongBuffer: CMSampleBuffer? = frame.displaySample(pixelBuffer: sample, offset: .zero)
+        XCTAssertNil(wrongBuffer)
     }
 
     func testFirstVideoAndAudioArriveWithOpenAndSeekDiscardsThem() throws {

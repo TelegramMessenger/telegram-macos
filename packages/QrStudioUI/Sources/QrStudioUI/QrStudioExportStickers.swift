@@ -113,7 +113,10 @@ private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSi
             period += fixedDuration
             continue
         }
-        guard let rendered = renderer.renderWaiting(at: start + Int32(index), timeout: qrStudioExportRenderTimeout) else { break }
+        guard let rendered = renderer.renderWaiting(at: start + Int32(index), timeout: qrStudioExportRenderTimeout) else {
+            if type == .webm && renderer.hasTerminalFailure { return nil }
+            break
+        }
         let duration = fixedDuration ?? rendered.duration
         if index == 0 { step = QrStudioExportMotion.frameStep(frameDuration: duration) }
         period += duration

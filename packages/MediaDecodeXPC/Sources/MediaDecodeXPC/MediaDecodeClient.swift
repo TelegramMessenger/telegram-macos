@@ -509,13 +509,13 @@ public final class MediaDecodeClient {
         }
     }
 
-    public func openCancellableLocalInput(_ input: MediaDecodeInputSource, size: Int64, identity: String, audio: Bool,
+    public func openCancellableLocalInput(_ input: MediaDecodeInputSource, size: Int64, identity: String, audio: Bool, hardware: Bool = true,
                                           cancellation: MediaDecodeOpenCancellation, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
         queue.async {
             guard !cancellation.isCancelled else { return completion(.failure(.closed)) }
             guard Self.accepts(size: size, identity: identity) else { return completion(.failure(.rejected)) }
             guard self.admit(audio: audio) else { return completion(.failure(.busy)) }
-            let entry = Entry(key: Self.key(identity), input: input, size: size, audio: audio, hardware: true, ignoreEditList: false)
+            let entry = Entry(key: Self.key(identity), input: input, size: size, audio: audio, hardware: hardware, ignoreEditList: false)
             entry.inputTimeout = self.localInputTimeout
             guard self.open(entry, replyQueue: nil, prefetchVideo: false, completion: { result in
                 guard cancellation.isCancelled else { return completion(result) }
