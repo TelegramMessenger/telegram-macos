@@ -92,8 +92,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@larrymandes](https://github.com/larrymandes) | 136 | Contributor | 14 | 0 | 23 |
 | 56 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 57 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
-| 58 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
-| 59 | [@LDY55](https://github.com/LDY55) | 122 | Contributor | 8 | 0 | 69 |
+| 58 | [@LDY55](https://github.com/LDY55) | 125 | Contributor | 9 | 0 | 69 |
+| 59 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
 | 60 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
 | 61 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
 | 62 | [@ixorium1337](https://github.com/ixorium1337) | 104 | Contributor | 6 | 1 | – |
