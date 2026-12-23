@@ -89,27 +89,36 @@ func mediaBoxAssetContentType(pathExtension: String?, mimeType: String? = nil) -
         case "mp4", "video/mp4": return "public.mpeg-4"
         case "m4v", "video/x-m4v": return "com.apple.m4v-video"
         case "m4a", "audio/x-m4a": return "com.apple.m4a-audio"
+        case "m4b": return "com.apple.protected-mpeg-4-audio-b"
+        case "m4r": return "com.apple.mpeg-4-ringtone"
         case "audio/mp4": return "public.mpeg-4-audio"
-        case "mp3", "audio/mpeg": return "public.mp3"
-        case "wav", "audio/wav", "audio/x-wav": return "com.microsoft.waveform-audio"
-        case "aac", "audio/aac": return "public.aac-audio"
+        case "mp3", "audio/mpeg", "audio/mp3", "audio/x-mpeg": return "public.mp3"
+        case "mp2": return "public.mp2"
+        case "wav", "audio/wav", "audio/x-wav", "audio/vnd.wave": return "com.microsoft.waveform-audio"
+        case "aac", "adts", "audio/aac", "audio/x-aac": return "public.aac-audio"
         case "aiff", "aif", "audio/aiff", "audio/x-aiff": return "public.aiff-audio"
+        case "aifc": return "public.aifc-audio"
+        case "au", "snd", "audio/basic": return "public.au-audio"
+        case "amr", "audio/amr": return "org.3gpp.adaptive-multi-rate-audio"
+        case "ac3", "audio/ac3": return "public.ac3-audio"
+        case "eac3": return "public.enhanced-ac3-audio"
         case "caf": return "com.apple.coreaudio-format"
         case "flac", "audio/flac": return "org.xiph.flac"
         case "ogg", "opus", "audio/ogg": return "org.xiph.ogg-audio"
         case "webm", "video/webm": return "org.webmproject.webm"
-        case "3gp", "video/3gpp": return "public.3gpp"
+        case "3gp", "video/3gpp", "audio/3gpp": return "public.3gpp"
         case "3g2", "video/3gpp2": return "public.3gpp2"
         case "mpeg", "mpg", "video/mpeg": return "public.mpeg"
         case "ts": return "public.mpeg-2-transport-stream"
-        case "m3u8": return "public.m3u-playlist"
-        case "avi", "video/x-msvideo": return "public.avi"
+        case "m3u8", "application/vnd.apple.mpegurl": return "public.m3u-playlist"
+        case "avi", "video/avi", "video/x-msvideo": return "public.avi"
         case "application/octet-stream": return "public.data"
         default: return nil
         }
     }
     if let mimeType, mimeType.contains("/"), let type = identifier(mimeType) { return type }
-    return pathExtension.flatMap(identifier) ?? "public.mpeg-4"
+    if let pathExtension, !pathExtension.contains("/"), let type = identifier(pathExtension) { return type }
+    return "public.mpeg-4"
 }
 
 public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String? = nil, options: [String: Any]? = nil) -> AVURLAsset {
