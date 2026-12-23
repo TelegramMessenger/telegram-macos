@@ -71,7 +71,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 35 | [@Sspozi](https://github.com/Sspozi) | 206 | Regular | 9 | 1 | – |
 | 36 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 37 | [@waitmyhomie](https://github.com/waitmyhomie) | 188 | Regular | 6 | 1 | 28 |
+| 37 | [@waitmyhomie](https://github.com/waitmyhomie) | 191 | Regular | 6 | 1 | 31 |
 | 38 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 39 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
 | 40 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
