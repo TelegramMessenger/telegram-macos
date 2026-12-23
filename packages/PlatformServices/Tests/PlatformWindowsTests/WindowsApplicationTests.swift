@@ -344,6 +344,71 @@ final class WindowsApplicationTests: XCTestCase {
         XCTAssertEqual(labels, ["5", "7"])
     }
 
+    func testTaskbarButtonCreatedResendsCurrentBadgeAndIgnoresStaleReply() {
+        let host = Host()
+        var calls: [WindowsBadgeNotification] = []
+        var replies: [WindowsTaskbarBadge.Completion] = []
+        host.taskbarBadge = WindowsTaskbarBadge(badgeUpdater: { action, done in
+            calls.append(action)
+            replies.append(done)
+        })
+
+        host.taskbarButtonCreated()
+        XCTAssertTrue(calls.isEmpty)
+
+        host.badge = "5"
+        XCTAssertEqual(calls, [.update(xml: "<badge value=\"5\"/>")])
+        replies[0](true)
+
+        host.badge = "5"
+        XCTAssertEqual(calls.count, 1)
+
+        host.taskbarButtonCreated()
+        XCTAssertEqual(calls, [
+            .update(xml: "<badge value=\"5\"/>"),
+            .update(xml: "<badge value=\"5\"/>"),
+        ])
+
+        host.taskbarButtonCreated()
+        XCTAssertEqual(calls.count, 3)
+
+        replies[1](true)
+        replies[1](false)
+        host.badge = "5"
+        host.taskbarBadge.flush()
+        XCTAssertEqual(calls.count, 3)
+
+        replies[2](false)
+        host.taskbarBadge.flush()
+        XCTAssertEqual(calls.count, 4)
+
+        replies[3](true)
+        host.badge = nil
+        XCTAssertEqual(calls.last, .clear)
+        replies[4](true)
+        host.taskbarButtonCreated()
+        XCTAssertEqual(calls.count, 5)
+    }
+
+    func testTaskbarButtonCreatedDuringSynchronousSendReissuesBadge() {
+        var calls: [String] = []
+        weak var active: WindowsTaskbarBadge?
+        let badge = WindowsTaskbarBadge(describeUnread: String.init) { overlay, done in
+            calls.append(overlay?.text ?? "clear")
+            if calls.count == 1 {
+                active?.taskbarButtonCreated()
+                done(true)
+            } else {
+                done(true)
+            }
+        }
+        active = badge
+        badge.update("3")
+        XCTAssertEqual(calls, ["3", "3"])
+        badge.update("3")
+        XCTAssertEqual(calls, ["3", "3"])
+    }
+
     func testDesktopRequestsReachHost() {
         let host = Host(), app = WindowsApplication(host: host)
         let status = StatusItem()

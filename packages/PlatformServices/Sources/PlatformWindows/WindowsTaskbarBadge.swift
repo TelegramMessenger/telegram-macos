@@ -7,6 +7,10 @@ public extension WindowsTaskbarBadgeHost {
         get { taskbarBadge.label }
         set { taskbarBadge.update(newValue) }
     }
+
+    func taskbarButtonCreated() {
+        taskbarBadge.taskbarButtonCreated()
+    }
 }
 
 public enum WindowsBadgeNotification: Equatable {
@@ -29,6 +33,7 @@ public final class WindowsTaskbarBadge {
     private var delivering = false
     private var applied: Int32?
     private var desired: Int32 = 0
+    private var buttonGeneration: UInt64 = 0
     public private(set) var label: String?
 
     public init(badgeUpdater: @escaping (WindowsBadgeNotification, @escaping Completion) -> Void) {
@@ -54,6 +59,13 @@ public final class WindowsTaskbarBadge {
         flush()
     }
 
+    public func taskbarButtonCreated() {
+        buttonGeneration &+= 1
+        active = nil
+        applied = desired == 0 ? 0 : nil
+        flush()
+    }
+
     public func flush() {
         guard !delivering else { return }
         delivering = true
@@ -61,14 +73,15 @@ public final class WindowsTaskbarBadge {
         while active == nil && applied != desired {
             let attempt = Attempt()
             let value = desired
+            let generation = buttonGeneration
             active = attempt
             send(value) { [weak self] accepted in
                 guard let self = self, self.active === attempt else { return }
                 self.active = nil
                 self.applied = accepted ? value : nil
-                if self.desired != value { self.flush() }
+                if self.desired != value || self.buttonGeneration != generation { self.flush() }
             }
-            if desired == value { break }
+            if desired == value && buttonGeneration == generation { break }
         }
     }
 }
