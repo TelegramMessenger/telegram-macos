@@ -151,7 +151,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"]
   },
-  "drawing_total": 543,
+  "drawing_total": 542,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -250,7 +250,6 @@
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioController.swift": {"QuartzCore": 1, "types": 4},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioExportRenderer.swift": {"CoreGraphics": 1},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioGiftPatternView.swift": {"CoreGraphics": 1},
-    "packages/QrStudioUI/Sources/QrStudioUI/QrStudioLook.swift": {"CoreGraphics": 1},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioPillEffects.swift": {"QuartzCore": 1, "types": 6},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioStickerFrames.swift": {"types": 6},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioThemeBackgroundView.swift": {"types": 6},

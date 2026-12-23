@@ -1,6 +1,6 @@
 {
  "policy": "Owner rule (2026-12-19): Swift only shrinks. Every unit (a package's sources, a package's tests, the app target, a tool) keeps at most its recorded line count, and the total keeps shrinking. Moving code to another package grows that package and fails; delete the old code instead. A unit that has to grow needs a reason in tools/lint-swift-size.allow.json. --update-baseline only lowers ceilings, drops deleted units and records new ones.",
- "total": 851766,
+ "total": 851736,
  "units": {
   "Telegram-Mac": 32685,
   "TelegramShare": 3870,
@@ -165,7 +165,7 @@
   "packages/PreviewSenderUI:tests": 327,
   "packages/PrivateCallScreen:sources": 1218,
   "packages/PrivateCallScreen:tests": 2109,
-  "packages/QrStudioUI:sources": 4170,
+  "packages/QrStudioUI:sources": 4140,
   "packages/QrStudioUI:tests": 765,
   "packages/RichTextEditorViews:sources": 9683,
   "packages/RichTextEditorViews:tests": 8195,
