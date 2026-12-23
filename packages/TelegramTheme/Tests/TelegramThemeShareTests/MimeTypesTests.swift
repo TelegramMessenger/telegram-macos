@@ -16,6 +16,32 @@ final class MimeTypesTests: XCTestCase {
         XCTAssertEqual(["mp3", "mov", "txt", "xls"].map { MIMEType($0, isExt: true) }, ["audio/mpeg3", "video/mov", "text/plain", "application/x-msexcel"])
     }
 
+    func testCurrentTypesHaveAnExtensionOfTheirOwn() {
+        setMimeTypesFileURL(bundled)
+        defer { setMimeTypesFileURL(nil) }
+        let expected = ["image/webp": "webp", "image/heic": "heic", "image/heif": "heif", "image/avif": "avif", "image/svg+xml": "svg",
+                        "video/webm": "webm", "video/x-matroska": "mkv", "video/3gpp": "3gp",
+                        "audio/mp3": "mp3", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/flac": "flac", "audio/aac": "aac", "audio/opus": "opus", "audio/ogg": "ogg",
+                        "application/json": "json", "text/csv": "csv", "text/markdown": "md", "text/vcard": "vcf", "text/calendar": "ics", "application/epub+zip": "epub",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+                        "application/x-7z-compressed": "7z", "application/vnd.rar": "rar", "application/x-rar-compressed": "rar", "application/gzip": "gz",
+                        "application/vnd.android.package-archive": "apk", "application/x-msdownload": "exe"]
+        for (type, ext) in expected {
+            XCTAssertEqual(fileExt(type), ext, type)
+        }
+    }
+
+    func testSentTypesOfFormatsWithSeveralNamesStayTheSame() {
+        setMimeTypesFileURL(bundled)
+        defer { setMimeTypesFileURL(nil) }
+        XCTAssertEqual(["wav", "mp4", "mkv", "bmp", "gz", "exe", "psd"].map { MIMEType($0, isExt: true) },
+                       ["audio/x-wav", "video/mp4", "video/mkv", "image/x-windows-bmp", "application/x-gzip", "application/octet-stream", "application/octet-stream"])
+        XCTAssertEqual(["opus", "m4a", "wma", "rar", "yaml", "php", "vcf", "flac"].map { MIMEType($0, isExt: true) },
+                       ["audio/ogg", "audio/x-m4a", "video/x-ms-wma", "application/x-rar", "application/x-yaml", "text/php", "text/vcard", "audio/flac"])
+    }
+
     func testBundledMappingsKeepLastEntryInEachDirection() throws {
         let file = bundled
         let text = try String(contentsOf: file, encoding: .utf8)

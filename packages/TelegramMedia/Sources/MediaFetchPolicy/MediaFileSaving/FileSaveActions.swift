@@ -13,7 +13,7 @@ public func saveAs(_ file: TelegramMediaFile, account: Account) {
         guard data.complete else {
             return .complete()
         }
-        if let ext = file.fileName?.pathWithSingleSlashes.pathExtension {
+        if let ext = file.fileName?.pathWithSingleSlashes.pathExtension, !ext.isEmpty {
             return .single((data.storagePath, ext))
         }
         let ext = data.storagePath.nsstring.pathExtension
