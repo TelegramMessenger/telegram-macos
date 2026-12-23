@@ -4,10 +4,24 @@ public struct PlatformVideoTime: Equatable {
     public let ticks: Int64
     public let timescale: Int32
 
+    public var seconds: Double { Double(ticks) / Double(timescale) }
+
+    public init?(seconds: Double, timescale: Int32) {
+        guard seconds.isFinite, seconds >= 0, timescale > 0,
+              let ticks = Int64(exactly: (seconds * Double(timescale)).rounded(.towardZero)) else { return nil }
+        self.init(ticks: ticks, timescale: timescale)
+    }
+
     public init?(ticks: Int64, timescale: Int32) {
         guard ticks >= 0, timescale > 0 else { return nil }
         self.ticks = ticks
         self.timescale = timescale
+    }
+
+    func isLater(than other: PlatformVideoTime) -> Bool {
+        let a = ticks.multipliedFullWidth(by: Int64(other.timescale))
+        let b = other.ticks.multipliedFullWidth(by: Int64(timescale))
+        return a.high == b.high ? a.low > b.low : a.high > b.high
     }
 }
 
@@ -19,22 +33,16 @@ public struct PlatformVideoEncodingTimeline {
 
     public init() {}
 
-    private func isLater(_ lhs: PlatformVideoTime, than rhs: PlatformVideoTime) -> Bool {
-        let a = lhs.ticks.multipliedFullWidth(by: Int64(rhs.timescale))
-        let b = rhs.ticks.multipliedFullWidth(by: Int64(lhs.timescale))
-        return a.high == b.high ? a.low > b.low : a.high > b.high
-    }
-
     public mutating func append(_ time: PlatformVideoTime) -> Bool {
         guard !cancelled, endTime == nil, frameCount < Int.max,
-              lastTime.map({ isLater(time, than: $0) }) ?? true else { return false }
+              lastTime.map({ time.isLater(than: $0) }) ?? true else { return false }
         lastTime = time
         frameCount += 1
         return true
     }
 
     public mutating func finish(_ time: PlatformVideoTime) -> Bool {
-        guard !cancelled, endTime == nil, let lastTime, isLater(time, than: lastTime) else { return false }
+        guard !cancelled, endTime == nil, let lastTime, time.isLater(than: lastTime) else { return false }
         endTime = time
         return true
     }
@@ -83,17 +91,25 @@ public struct PlatformVideoFileExportRequest {
     public let asset: AnyObject
     public let composition: AnyObject
     public let output: URL
-    public let start: Double
-    public let end: Double
+    public let startTime: PlatformVideoTime
+    public let endTime: PlatformVideoTime
+    public var start: Double { startTime.seconds }
+    public var end: Double { endTime.seconds }
     public let maximumBytes: Int64
 
     public init?(asset: AnyObject, composition: AnyObject, output: URL, start: Double, end: Double, maximumBytes: Int64) {
-        guard output.isFileURL, start.isFinite, end.isFinite, start >= 0, end > start, maximumBytes > 0 else { return nil }
+        guard let startTime = PlatformVideoTime(seconds: start, timescale: 1000),
+              let endTime = PlatformVideoTime(seconds: end, timescale: 1000) else { return nil }
+        self.init(asset: asset, composition: composition, output: output, startTime: startTime, endTime: endTime, maximumBytes: maximumBytes)
+    }
+
+    public init?(asset: AnyObject, composition: AnyObject, output: URL, startTime: PlatformVideoTime, endTime: PlatformVideoTime, maximumBytes: Int64) {
+        guard output.isFileURL, endTime.isLater(than: startTime), maximumBytes > 0 else { return nil }
         self.asset = asset
         self.composition = composition
         self.output = output
-        self.start = start
-        self.end = end
+        self.startTime = startTime
+        self.endTime = endTime
         self.maximumBytes = maximumBytes
     }
 }
@@ -113,8 +129,8 @@ public protocol PlatformVideoEditSession: AnyObject {
     func composition(size: CGSize, transform: AffineTransform) -> AnyObject?
     func configurePlayback(composition: AnyObject) -> Bool
     func playbackLayer() -> AnyObject?
-    func seek(seconds: Double, end: Double)
+    func seek(time: PlatformVideoTime, end: PlatformVideoTime)
     func play(progress: @escaping (Double) -> Void, ended: @escaping () -> Void)
     func stop()
-    func thumbnail(composition: AnyObject, seconds: Double, maximumSize: CGSize) -> PlatformImage?
+    func thumbnail(composition: AnyObject, time: PlatformVideoTime, maximumSize: CGSize) -> PlatformImage?
 }
