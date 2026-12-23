@@ -20,6 +20,7 @@ final class HeaderStackFactsTests: XCTestCase {
 
     func testNilFrameHidesTheStack() {
         let facts = HeaderStackFacts(slots: slots, bounds: nil, motion: motion, animated: false)
+        XCTAssertEqual(facts, HeaderStackFacts())
         XCTAssertFalse(facts.isVisible)
         XCTAssertEqual(facts.visibleSlots, [])
         XCTAssertNil(facts.visibleBounds)
@@ -30,6 +31,7 @@ final class HeaderStackFactsTests: XCTestCase {
     func testZeroAndNegativeHeightHideTheStack() {
         for height in [0.0, -1.0] {
             let facts = HeaderStackFacts(slots: slots, bounds: HeaderStackBounds(x: 0, y: 0, width: 320, height: height), motion: motion, animated: false)
+            XCTAssertEqual(facts, HeaderStackFacts(), "height \(height)")
             XCTAssertFalse(facts.isVisible, "height \(height)")
             XCTAssertEqual(facts.visibleSlots, [], "height \(height)")
             XCTAssertNil(facts.visibleBounds, "height \(height)")
@@ -51,7 +53,10 @@ final class HeaderStackFactsTests: XCTestCase {
         let populated = HeaderStackFacts(slots: slots, bounds: bounds, motion: motion, animated: true)
         XCTAssertEqual(populated.visibleSlots, slots)
         XCTAssertEqual(populated.visibleMotion, motion)
-        let cleared = HeaderStackFacts(slots: [], bounds: bounds, motion: motion, animated: true)
+        let cleared = HeaderStackFacts(slots: [], bounds: populated.bounds, motion: populated.motion, animated: populated.animated)
+        XCTAssertEqual(cleared, HeaderStackFacts(animated: true))
+        XCTAssertNotEqual(cleared, HeaderStackFacts(animated: false))
+        XCTAssertEqual(cleared.motion, .none)
         XCTAssertEqual(cleared.visibleSlots, [])
         XCTAssertEqual(cleared.visibleMotion, .none)
         XCTAssertNil(cleared.visibleBounds)
