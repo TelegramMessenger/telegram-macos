@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 4497 | Legend | 52 | 16 | 3144 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 4547 | Legend | 53 | 17 | 3144 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2961 | Legend | 35 | 17 | 1877 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
@@ -52,20 +52,20 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@Asofwar](https://github.com/Asofwar) | 574 | Core | 16 | 0 | 218 |
 | 16 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 17 | [@farmneft](https://github.com/farmneft) | 524 | Core | 6 | 3 | 343 |
-| 18 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 493 | Core | 35 | 2 | 243 |
-| 19 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 456 | Core | 13 | 3 | 196 |
-| 20 | [@Zhelobov](https://github.com/Zhelobov) | 453 | Core | 20 | 6 | 9 |
-| 21 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 22 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
-| 23 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
-| 24 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
-| 25 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
-| 26 | [@oviron](https://github.com/oviron) | 349 | Core | 23 | 3 | 6 |
-| 27 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
-| 28 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
-| 29 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
-| 30 | [@markovvii](https://github.com/markovvii) | 281 | Regular | 9 | 1 | 112 |
-| 31 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 242 | Regular | 7 | 3 | 58 |
+| 18 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 495 | Core | 7 | 3 | 311 |
+| 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 493 | Core | 35 | 2 | 243 |
+| 20 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 456 | Core | 13 | 3 | 196 |
+| 21 | [@Zhelobov](https://github.com/Zhelobov) | 453 | Core | 20 | 6 | 9 |
+| 22 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 23 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
+| 24 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
+| 25 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
+| 26 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
+| 27 | [@oviron](https://github.com/oviron) | 349 | Core | 23 | 3 | 6 |
+| 28 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
+| 29 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
+| 30 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
+| 31 | [@markovvii](https://github.com/markovvii) | 281 | Regular | 9 | 1 | 112 |
 | 32 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 33 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 34 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
