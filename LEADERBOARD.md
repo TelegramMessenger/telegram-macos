@@ -47,10 +47,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@set-night](https://github.com/set-night) | 895 | Legend | 27 | 3 | 331 |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 829 | Legend | 57 | 1 | 243 |
 | 12 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 13 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 14 | [@Alkury](https://github.com/Alkury) | 645 | Legend | 29 | 2 | 108 |
-| 15 | [@Asofwar](https://github.com/Asofwar) | 580 | Core | 17 | 0 | 221 |
-| 16 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 543 | Core | 36 | 3 | 243 |
+| 13 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 746 | Legend | 36 | 3 | 446 |
+| 14 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
+| 15 | [@Alkury](https://github.com/Alkury) | 645 | Legend | 29 | 2 | 108 |
+| 16 | [@Asofwar](https://github.com/Asofwar) | 580 | Core | 17 | 0 | 221 |
 | 17 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 18 | [@farmneft](https://github.com/farmneft) | 524 | Core | 6 | 3 | 343 |
 | 19 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 495 | Core | 7 | 3 | 311 |
@@ -165,3 +165,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 128 | [@escloseeysss](https://github.com/escloseeysss) | 3 | Newcomer | 1 | 0 | – |
 | 129 | [@AlDtoll](https://github.com/AlDtoll) | 3 | Newcomer | 1 | 0 | – |
 | 130 | [@0443n](https://github.com/0443n) | 3 | Newcomer | 1 | 0 | – |
+| 131 | [@Anton-Pankratov](https://github.com/Anton-Pankratov) | 3 | Newcomer | 1 | 0 | – |
