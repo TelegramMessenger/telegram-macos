@@ -1,5 +1,7 @@
+import WidgetPixelMatrix
+
 public struct WidgetColorMatrix: Equatable, Sendable {
-    public static let divisor: Int32 = 1024
+    public static let divisor: Int32 = Int32(WRWidgetMatrixDivisor)
     private let values: [Double]
     public let coefficients: [Int16]
 
