@@ -1,5 +1,5 @@
 {
-  "total": 310,
+  "total": 309,
   "packages": {
     "AIAssistantUI": 13,
     "AssistantStudio": 4,
@@ -33,7 +33,7 @@
     "MediaDecodeXPC": 6,
     "ModelPreviewUI": 2,
     "NeuralActivityViews": 3,
-    "NewsUI": 10,
+    "NewsUI": 9,
     "PeerInfoUI": 17,
     "PeerMediaUI": 1,
     "PremiumUI": 1,
@@ -231,7 +231,6 @@
     "packages/NewsUI/Sources/NewsUI/NewsHomeFeeds.swift": ["Cocoa"],
     "packages/NewsUI/Sources/NewsUI/NewsPostContent.swift": ["Cocoa"],
     "packages/NewsUI/Sources/NewsUI/NewsPostRowItem.swift": ["Cocoa"],
-    "packages/NewsUI/Sources/NewsUI/NewsReactionEffects.swift": ["Cocoa"],
     "packages/NewsUI/Sources/NewsUI/NewsReaderController.swift": ["Cocoa"],
     "packages/NewsUI/Sources/NewsUI/NewsScrollJumps.swift": ["Cocoa"],
     "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoAppActions.swift": ["Cocoa"],
