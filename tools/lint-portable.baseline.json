@@ -1,5 +1,5 @@
 {
-  "total": 127,
+  "total": 125,
   "packages": {
     "AIAssistantUI": 4,
     "AuthUI": 2,
@@ -11,7 +11,7 @@
     "DocumentXPC": 6,
     "EntertainmentUI": 2,
     "GalleryUI": 8,
-    "HTMLBubbles": 5,
+    "HTMLBubbles": 3,
     "ImageCanvasUI": 4,
     "InputTextView": 3,
     "InputView": 4,
@@ -62,9 +62,7 @@
     "packages/GalleryUI/Sources/GalleryUI/PIPVideoWindow.swift": ["AVKit"],
     "packages/GalleryUI/Sources/GalleryUI/SVideoController.swift": ["Cocoa"],
     "packages/GalleryUI/Sources/GalleryUI/SVideoView.swift": ["Cocoa"],
-    "packages/HTMLBubbles/Sources/HTMLBubbles/HTMLBubbleMenus.swift": ["Cocoa"],
     "packages/HTMLBubbles/Sources/HTMLBubbles/HTMLInteractiveBubble.swift": ["Cocoa"],
-    "packages/HTMLBubbles/Sources/HTMLBubbles/HTMLPassivePreview.swift": ["Cocoa"],
     "packages/HTMLBubbles/Sources/HTMLBubbles/HTMLTwidgetFeed.swift": ["Cocoa"],
     "packages/HTMLBubbles/Sources/HTMLBubbles/TwidgetRendererAdapter.swift": ["Cocoa"],
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasRenderer.swift": ["Cocoa"],

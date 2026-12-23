@@ -398,22 +398,19 @@ public final class HTMLBubbleState {
     }
 
     private func cachedTwidgetLayout(width: CGFloat) -> TwidgetLayout? {
-        guard let key = HTMLBubbleLayoutPolicy.matchingKey(liveKey: twidgetLiveKey, availableKeys: Array(twidgetLayouts.keys), width: Double(width)) else {
-            return nil
-        }
-        return twidgetLayouts[key]
+        HTMLBubbleLayoutPolicy.matchingLayout(liveKey: twidgetLiveKey, layouts: twidgetLayouts, width: Double(width))
     }
 
     func needsTwidgetPrepare(width: CGFloat) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return !twidgetHasHost && twidgetPrepared == nil && HTMLBubbleLayoutPolicy.matchingKey(liveKey: twidgetLiveKey, availableKeys: Array(twidgetLayouts.keys), width: Double(width)) == nil
+        return !twidgetHasHost && twidgetPrepared == nil && cachedTwidgetLayout(width: width) == nil
     }
 
     func knowsTwidgetHeight(width: CGFloat) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return HTMLBubbleLayoutPolicy.matchingKey(liveKey: twidgetLiveKey, availableKeys: Array(twidgetLayouts.keys), width: Double(width)) != nil
+        return cachedTwidgetLayout(width: width) != nil
     }
 
     private static func twidgetKey(width: CGFloat, theme: String) -> String {
