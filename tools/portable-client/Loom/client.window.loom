@@ -2,6 +2,7 @@ title "Telegram"
 meta background = "card"
 
 import text
+import ui
 
 state stage = "loading"
 state chat = nil
@@ -25,6 +26,7 @@ state finding = false
 state settings = false
 state page = nil
 state modal = nil
+state sheet = nil
 state reactions = []
 state keyboard = nil
 state toast = ""
@@ -35,7 +37,7 @@ func reactionsHeight() = count(reactions) > 0 ? 50 : 0
 func menuHeight() = min(reduce(menu ?? [], count(menu ?? []) > 0 ? 12 : 0, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16 - reactionsHeight())
 func menuTop() = max(8 + reactionsHeight(), min(menuAt.y, viewport.height - menuHeight() - 8))
 func keyboardHeight() = min(keyboard.height, 197)
-func covered() = menu != nil || dialog != nil || modal != nil
+func covered() = menu != nil || dialog != nil || sheet != nil || modal != nil
 func forwards() = quote != nil && quote.forward == true
 func carried() = sharing != "" ? sharing : forwarding
 func files() = quote != nil && quote.edit == true ? [] : attached
@@ -64,6 +66,8 @@ on escape() {
         emit("answered", "cancel")
     } else if menu != nil {
         emit("menuClosed")
+    } else if sheet != nil {
+        emit("modalClosed", "sheet")
     } else if modal != nil {
         emit("modalClosed")
     } else if searching && finding {
@@ -86,6 +90,14 @@ on escape() {
         emit("placeBack")
     } else {
         emit("escapeUnused")
+    }
+}
+
+on key(name) {
+    if name == "return" && sheet != nil && dialog == nil && menu == nil {
+        emit("modalPrimary", "sheet")
+    } else {
+        ui.pass()
     }
 }
 
@@ -155,6 +167,30 @@ component DialogButton(title, primary = false, destructive = false, enabled = tr
     }.frame(height: 36).fillWidth().cornerRadius(18).background(primary ? (destructive ? "red" : "accent") : "surface")
         .hoverColor(primary ? (destructive ? "red@0.85" : "accent@0.85") : "track")
         .accessibility(title, role: "button")
+}
+
+component SheetFrame(part, sheet) {
+    let bar = sheet.button == "" ? 50 : 102
+    ZStack {
+        Rect().fill("#00000055").fillWidth().fillHeight().id(part + "-outside").onTap { emit("modalClosed", part) }
+        VStack(spacing: 0) {
+            TitleBar(title: sheet.title) {
+                ZStack {
+                    if sheet.closes != false {
+                        IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id(part + "-close")
+                            .onTap { emit("modalClosed", part) }
+                    }
+                }.frame(width: 32, height: 32)
+            }
+            if (sheet.notice ?? "") != "" {
+                Label(text: sheet.notice, tone: "destructive").textAlign(.center).padding(leading: 20, trailing: 20, bottom: 12).fillWidth().id(part + "-notice")
+            }
+            Media("screen:" + part).fillWidth().fillHeight().id(part + "-page")
+            if sheet.button != "" {
+                DialogButton(title: sheet.button, primary: true, destructive: sheet.destructive == true, enabled: sheet.enabled != false).busy(sheet.loading).margin(leading: 16, trailing: 16, bottom: 16, top: sheet.content == nil ? 16 : 0).id(part + "-primary").onTap { if sheet.enabled != false { emit("modalPrimary", part) } }
+            }
+        }.frame(width: sheet.width ?? 440, height: min(sheet.content == nil ? sheet.height ?? 560 : sheet.content + bar, viewport.height - 40)).background("listBackground").cornerRadius(16).clip().id(part)
+    }.fillWidth().fillHeight()
 }
 
 ZStack(alignment: .topLeading) {
@@ -337,22 +373,10 @@ ZStack(alignment: .topLeading) {
         }.padding(leading: 301, bottom: 72 + (chat != nil && keyboard != nil && keyboard.shown ? keyboardHeight() + 10 : 0)).justify(.end).fillWidth().fillHeight().disabled(true)
     }
     if modal != nil {
-        ZStack {
-            Rect().fill("#00000055").fillWidth().fillHeight().id("modal-outside").onTap { emit("modalClosed") }
-            VStack(spacing: 0) {
-                TitleBar(title: modal.title) {
-                    IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
-                        .onTap { emit("modalClosed") }
-                }
-                if (modal.notice ?? "") != "" {
-                    Label(text: modal.notice, tone: "destructive").textAlign(.center).padding(leading: 20, trailing: 20, bottom: 12).fillWidth().id("modal-notice")
-                }
-                Media("screen:modal").fillWidth().fillHeight().id("modal-page")
-                if modal.button != "" {
-                    DialogButton(title: modal.button, primary: true, destructive: modal.destructive, enabled: modal.enabled != false).busy(modal.loading).margin(16).id("modal-primary").onTap { if modal.enabled != false { emit("modalPrimary") } }
-                }
-            }.frame(width: modal.width ?? 440, height: min(modal.height ?? 560, viewport.height - 40)).background("listBackground").cornerRadius(16).clip().id("modal")
-        }.fillWidth().fillHeight()
+        SheetFrame(part: "modal", sheet: modal)
+    }
+    if sheet != nil {
+        SheetFrame(part: "sheet", sheet: sheet)
     }
     if menu != nil {
         ZStack(alignment: .topLeading) {

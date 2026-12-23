@@ -28,8 +28,14 @@ enum ClientSampleChannels {
         .link(link: "https://t.me/+sample-" + name, title: nil, isPermanent: true, requestApproval: false, isRevoked: false, adminId: flyers[0].id, date: 1_700_000_000, startDate: nil, expireDate: nil, usageLimit: nil, count: nil, requestedCount: nil, pricing: nil)
     }
 
-    static func invited(_ hash: String) -> ExternalJoiningChatState {
-        ["sample-kite-club": club, "sample-cloud-diary": diary][hash].map { ExternalJoiningChatState.alreadyJoined(EnginePeer($0)) } ?? .invalidHash
+    static let photo = image(files[1].id, shapes[1])
+    static let chat = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(11)), title: "Design Chat", photo: [], participantCount: 11, role: .member, membership: .Member, flags: [],
+                                    defaultBannedRights: nil, migrationReference: nil, creationDate: 1_700_000_000, version: 1)
+
+    static func enter(_ transaction: Transaction) -> PeerId {
+        transaction.updatePeersInternal([chat]) { $1 }
+        history(chat.id, [(40, ClientSample.people[1].peer.id, .text("The new grid is in the shared folder")), (12, ClientSample.people[0].peer.id, .text("Thanks, I'll try it on the settings page"))], now: Int32(Date().timeIntervalSince1970), transaction)
+        return chat.id
     }
 
     static func renamed(_ peer: Peer, _ title: String) -> Peer? {

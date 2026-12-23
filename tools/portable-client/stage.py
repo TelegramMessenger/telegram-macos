@@ -76,6 +76,9 @@ APP = {
     "Account/Translate.swift": PACKAGES / "OnDeviceSpeech/Sources/OnDeviceSpeech/Translate/Translate.swift",
     "Account/TelegramEngine+LoomStickers.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/TelegramEngine+LoomStickers.swift",
     "Account/LoomAppDataStickerRecords.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataStickerRecords.swift",
+    **{f"Account/{name}.swift": PACKAGES / f"TelegramCoreBackend/Sources/TelegramCoreBackend/{name}.swift" for name in ("LoomAppDataLinks", "LoomAppDataValues")},
+    "Account/LoomPeerRecord.swift": PACKAGES / "InputDataUI/Sources/InputDataUI/LoomPeerRecord.swift",
+    "Account/InviteJoinScreens.swift": PACKAGES / "InviteLinksUI/Sources/InviteLinksUI/InviteJoinScreens.swift",
     "Account/UnauthorizedConfiguration.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/UnauthorizedConfiguration.swift",
     "Account/StickerSettings.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/StickerSettings.swift",
     "Account/AutoplayPreferences.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/AutoplayPreferences.swift",
@@ -90,20 +93,20 @@ APP = {
     "TonAmountFormat.swift": PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/TonAmountFormat.swift",
     **{f"{name}.swift": PACKAGES / f"FoundationUtils/Sources/FoundationUtils/{name}.swift" for name in ("DateAndTextExtensions", "LoginCodes")},
 }
-APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|FoundationUtils|InAppSettings|InputDataUI|Localization|Strings|TelegramHelpers|TelegramUtils|ThemeSettings)\n", re.M)
+APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|FoundationUtils|InAppSettings|InputDataUI|Localization|LoomUI|Strings|TelegramHelpers|TelegramTheme|TelegramUtils|ThemeSettings)\n", re.M)
 
 AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 DOCUMENTS = {
     **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "service")},
-    "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
+    **{f"theme.{name}": "packages/TelegramTheme/Sources/ThemeInk/Loom" for name in ("topic-icon", "text-badge")},
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
     **{f"folder.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("sharelink", "sharing")},
     "input.text": "packages/InputDataUI/Sources/InputDataUI/Loom",
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
     "chat.call.presentation": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
-    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit settings.logout settings.about".split()},
+    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit proxy.alert settings.logout settings.about".split()},
     **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
     **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu input.keyboard input.keyboard.view".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
@@ -112,7 +115,7 @@ DOCUMENTS = {
     "peer.info.member-rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "channel.admin.labels": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     "channel.visibility": "packages/ChannelSettingsUI/Sources/ChannelSettingsUI/Loom",
-    **{f"invite.{name}": "packages/InviteLinksUI/Sources/InviteLinksUI/Loom" for name in ("links", "edit", "details")},
+    **{f"invite.{name}": "packages/InviteLinksUI/Sources/InviteLinksUI/Loom" for name in ("links", "edit", "details", "joinPreview", "requestJoin")},
     "client.peer.edit": "tools/portable-client/Loom",
     **{f"peermedia.{name}": "packages/PeerMediaUI/Sources/PeerMediaUI/Loom" for name in ("window", "track")},
     "chat.reactions.bar": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",

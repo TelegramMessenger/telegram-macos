@@ -138,10 +138,11 @@
          let line = line(offset, byte(offset))
 --- a/Sources/ClientApp/Desktop/Images.swift
 +++ b/Sources/ClientApp/Desktop/Images.swift
-@@ -43,6 +43,15 @@
+@@ -43,6 +43,16 @@
      let bitmapScale = 2.0
      var probe: (UInt32) -> (state: UInt32, size: CGSize) = { (loom_image_state($0), CGSize(width: Double(loom_image_width($0)), height: Double(loom_image_height($0)))) }
  
++    var natural: [String: CGSize] = [:]
 +    private static var known: [[URL?]: Images] = [:]
 +
 +    static func cached(icons: URL?, media: URL?) throws -> Images {
@@ -154,6 +155,14 @@
      init(icons folder: URL?, media: URL?) throws {
          self.folder = folder
          let index = folder?.appendingPathComponent("icons.json")
+@@ -103,6 +113,7 @@
+     func picture(_ name: String) -> UInt32? { lookup(name).map(open) }
+ 
+     func size(_ name: String) -> CGSize? {
++        if let size = natural[name] { return size }
+         switch art(name) {
+         case let .vector(vector, icon)?:
+             if let base = icon.base { return CGSize(width: base.side, height: base.side) }
 --- a/Sources/ClientApp/Desktop/LinuxPortal+HostSecretBus.swift
 +++ b/Sources/ClientApp/Desktop/LinuxPortal+HostSecretBus.swift
 @@ -0,0 +1,81 @@

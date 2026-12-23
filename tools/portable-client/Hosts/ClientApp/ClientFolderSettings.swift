@@ -30,7 +30,7 @@ final class ClientFolderSettings {
     private let labels: ClientLabels
     private let avatars: ClientAvatars
     private let categories: [(category: ChatListFilterPeerCategories, peer: TelegramUser)]
-    private let backend: LoomAppDataAccountBackend
+    let backend: LoomAppDataAccountBackend
     private let facts = Promise<Facts>()
     private let watching = MetaDisposable()
     private let choosing = MetaDisposable()

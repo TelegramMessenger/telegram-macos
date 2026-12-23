@@ -193,6 +193,8 @@ final class ClientMain {
         }
     }
 
+    func stopFollowing() { resolving.set(nil) }
+
     func follow(_ target: ClientRoute.Target, message: Int32?, action: ClientRoute.Action? = nil) {
         let found: Signal<EnginePeer?, NoError>, missing: String
         switch target {
@@ -245,26 +247,29 @@ final class ClientMain {
     func addFolder(_ slug: String) { pages.account.folders.sharing.join(slug) }
 
     func join(_ hash: String) {
-        let link: Signal<ExternalJoiningChatState, JoinLinkInfoError> = app.sample ? .single(ClientSampleChannels.invited(hash)) : engine.peers.joinLinkInformation(hash)
-        resolving.set((link |> deliverOnMainQueue).start(next: { [weak self] state in
+        resolving.set((pages.account.joining.invitation(hash) |> deliverOnMainQueue).start(next: { [weak self] invitation in
             guard let self else { return }
-            switch state {
-            case let .alreadyJoined(peer), let .peek(peer, _): open(peer.id)
-            case .invalidHash: notice("Link.Expired")
-            case let .invite(invite) where invite.subscriptionPricing != nil: app.refuse()
-            case let .invite(invite): app.ask(ClientInvite(invite).dialog(app.strings)) { [weak self] in if $0 == "ok" { self?.accept(hash) } }
+            switch invitation {
+            case let .chat(id): open(id)
+            case .expired: notice("Link.Expired")
+            case .paid: app.refuse()
+            case let .sheet(invite): show(invite, hash)
             }
         }, error: { [weak self] in self?.notice($0 == .flood ? "JoinLink.FloodError" : "UnknownError") }))
     }
 
-    private func accept(_ hash: String) {
-        resolving.set((engine.peers.joinChatInteractively(with: hash) |> deliverOnMainQueue).start(next: { [weak self] result in
-            guard case let .joined(peer?) = result else { return self?.app.refuse() ?? () }
-            self?.open(peer.id)
-        }, error: { [weak self] in self?.notice(Self.refusals[$0] ?? "UnknownError") }))
+    private func show(_ invite: ClientInvite, _ hash: String) {
+        invite.people.forEach { _ = avatars.name($0) }
+        let style = invite.asks ? ClientSheet.Style(title: invite.state["name"]?.asString ?? "", button: labels.text("RequestJoin.Button")) : ClientSheet.Style(width: 300, button: labels.text("JoinLink.Join"))
+        app.sheet.show(invite.asks ? "invite.requestJoin" : "invite.joinPreview", invite.state.merging(["hash": .string(hash)]) { $1 }, style, backend: pages.account, draw: avatars.draw) { [weak self] result in
+            switch result.fields?["status"]?.asString {
+            case "joined": if let id = result.fields?["peer"]?.asString.flatMap(LoomAppDataRecords.peerId) { self?.open(id) }
+            case "webView": self?.app.refuse()
+            case "tooMuchJoined": self?.notice("Join.ChannelsTooMuch")
+            default: break
+            }
+        }
     }
-
-    private static let refusals: [JoinLinkError: String] = [.requestSent: "RequestJoin.Sent", .tooMuchJoined: "Join.ChannelsTooMuch", .flood: "JoinLink.FloodError"]
 
     func draft(_ change: (inout Draft) -> Void) {
         guard let place else { return }

@@ -39,13 +39,25 @@ final class ClientProxies: LoomAppDataBackend {
     }
 
     func offer(_ server: ProxyServerSettings) {
-        func line(_ name: String, _ value: String) -> String { app.strings.localized(name) + ": " + value }
-        var lines = [line("Proxy.Server", server.host), line("Proxy.Port", String(server.port))]
-        if case let .socks5(user?, _) = server.connection { lines.append(line("Proxy.Username", user)) }
-        let text = lines.joined(separator: "\n") + "\n\n" + app.strings.localized("Proxy.WarningInfo")
-        app.ask(ClientDialog(title: app.strings.localized("Telegram.ProxySettingsViewController"), text: text, ok: app.strings.localized("Proxy.ForceEnable.Connect"))) { [weak self] in
-            if $0 == "ok" { self?.change(.save(server, over: nil)) }
+        let text = app.strings.localized, title = text("ProxySettings.Title")
+        guard app.main == nil else { return app.sheet.show("proxy.alert", ["server": LoomAppDataAccountBackend.proxyServerRecord(server)], ClientSheet.Style(title: title, width: 280, closes: false), backend: self) }
+        guard LoomAppDataAccountBackend.acceptsProxy(server) else { return }
+        var address = "\(server.host):\(server.port)", warning = ""
+        switch server.connection {
+        case .socks5: break
+        case .mtp: warning = "\n\n" + text("Proxy.ForceEnable.MTPDesc")
+        case .web: (address, warning) = (server.webProxyAddress ?? address, "\n\n" + text("ProxySettings.Web.Warning.Text"))
         }
+        app.ask(ClientDialog(title: title, text: address + "\n\n" + text("Proxy.ForceEnable.Text") + warning, ok: text("Proxy.ForceEnable.Connect"))) { [manager] in
+            if $0 == "ok" { LoomAppDataAccountBackend.connectProxy(server, accountManager: manager) }
+        }
+    }
+
+    private func ping(_ server: ProxyServerSettings) -> Signal<Value, NoError> {
+        .single(["state": "checking"]) |> then(check(server) |> map { result in
+            guard case let .works(seconds) = result else { return ["state": "unavailable"] }
+            return ["state": "available", "seconds": .double(seconds)]
+        })
     }
 
     func close() {
@@ -119,6 +131,12 @@ final class ClientProxies: LoomAppDataBackend {
         case .proxySettings:
             return settings |> map { ["enabled": .bool($0.enabled), "selectedKind": $0.activeServer.map { .string($0.kind) } ?? .null, "serverCount": .int($0.servers.count), "calls": .bool($0.useForCalls)] }
         case .proxyServers: return servers.get()
+        case let .proxyPing(server, checks):
+            guard checks > 0, let server = LoomAppDataAccountBackend.proxyServer(.record(server)) else { return .single(.null) }
+            return ping(server)
+        case .theme:
+            return .single(LoomAppData.appTheme(plainBackground: false, dark: Screen.theme == "Night", monochrome: false, name: Screen.theme ?? "", accent: "", bubbles: true, fontSize: 13, fontFamily: "system", liquidGlassEnabled: false,
+                                                filter: LoomAppData.themeFilter(saturation: 1, tint: nil)))
         case let .proxyPreview(kind, host, port, user, password, _):
             link = draft(LoomProxyFields(kind, host, port, user, password)).server?.link ?? ""
             if !mistake.isEmpty {
@@ -140,6 +158,7 @@ final class ClientProxies: LoomAppDataBackend {
             present()
         case .clearProxySecrets: for key in ["proxy.secret", "proxy.password"] { pages.last?.screen.setText(key, "") }
         case let .copyProxyLink(kind, host, port, user, password): _ = Screen.copy(draft(LoomProxyFields(kind, host, port, user, password)).server?.link ?? "")
+        case let .addProxy(server): if let server = LoomAppDataAccountBackend.proxyServer(.record(server)) { LoomAppDataAccountBackend.connectProxy(server, accountManager: manager) }
         case .enableProxy: change(.enable)
         case .disableProxy: change(.disable)
         case let .proxyForCalls(on): change(.calls(on))

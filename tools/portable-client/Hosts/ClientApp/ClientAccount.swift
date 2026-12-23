@@ -37,6 +37,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
     private let watching = DisposableSet()
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
+    lazy var joining: ClientJoining = sample ? ClientSampleJoining(account.postbox) : ClientEngineJoining(folders.backend)
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
     init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, manager: AccountManager<TelegramAccountManagerTypes>? = nil) {
@@ -128,6 +129,7 @@ final class ClientAccount: LoomAppDataBackend {
             return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.GlobalAutoremoveTimeout()) |> map { ["seconds": .int(Int($0 ?? 0))] }
         case .blockedPeers: return blockedPeers()
         case .languages: return preferences.languages()
+        case .locale: return .single(["decimalSeparator": .string(Locale.current.decimalSeparator ?? ".")])
         case .notificationPreferences: return notifications()
         case let .config(key):
             if sample, key == "autoarchive_setting_available" { return .single(.bool(true)) }
@@ -408,6 +410,7 @@ final class ClientAccount: LoomAppDataBackend {
             let shipping: BotPaymentInfo = includeShipping ? .shippingInfo : []
             finish(engine.payments.clearBotPaymentInfo(info: payment ? shipping.union(.paymentInfo) : shipping))
         case .folderEditorSave: folders.save(call)
+        case let .joinInvite(hash): joining.join(hash, call)
         case .clearDrafts: finish(engine.messages.clearCloudDraftsInteractively())
         case let .applyLanguage(code): finish(preferences.applyLanguage(code)) { $0 }
         case let .removeNotificationTone(id): categories.remove(id, call)

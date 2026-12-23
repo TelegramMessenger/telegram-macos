@@ -9,7 +9,7 @@ import TelegramCore
 import XCTest
 
 final class SampleApp {
-    private static let parts = [("reactions", "reactions"), ("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history")]
+    private static let parts = [("reactions", "reactions"), ("sheet", "sheet-page"), ("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history")]
 
     let app: ClientApp
     let account: Account
@@ -101,10 +101,18 @@ final class SampleApp {
         return texts
     }
 
-    func texts() -> [String] {
+    func texts() -> [String] { ([app.window] + Array(app.screens.values)).flatMap { $0.map(texts) ?? [] } }
+
+    func texts(in screen: Screen) -> [String] {
         var texts: [String] = []
-        for screen in [app.window] + Array(app.screens.values) { screen?.root.forEachDescendant { texts.append($0.style.text) } }
+        screen.root.forEachDescendant { texts.append($0.style.text) }
         return texts
+    }
+
+    func images(in screen: Screen) -> [String] {
+        var images: [String] = []
+        screen.root.forEachDescendant { if !$0.style.image.isEmpty { images.append($0.style.image) } }
+        return images
     }
 
     func tap(_ name: String, button: UInt32 = 0) throws {
@@ -127,6 +135,11 @@ final class SampleApp {
         try settle(title) { Self.find(title, app.screens["chats"]) != nil }
         guard let area = Self.find("chats", app.window), let row = Self.find(title, app.screens["chats"]) else { return }
         press(CGPoint(x: area.center.x - area.element.frame.width / 2 + row.center.x, y: area.center.y - area.element.frame.height / 2 + row.center.y))
+    }
+
+    func corner(_ name: String) throws {
+        try settle(name) { shows(name) }
+        if let (element, center) = find(name) { press(CGPoint(x: center.x - element.frame.width / 2 + 4, y: center.y - element.frame.height / 2 + 4)) }
     }
 
     private func press(_ point: CGPoint, _ button: UInt32 = 0) {
@@ -172,6 +185,17 @@ final class SampleApp {
     func type(_ text: String) { app.window?.type(text) }
 
     func press(_ key: String) { app.window?.key(key, modifiers: 0) }
+}
+
+class SampleAppTests: XCTestCase {
+    private static var opened: SampleApp?
+
+    override class func tearDown() { opened = nil }
+
+    func sample() throws -> SampleApp {
+        if Self.opened == nil { Self.opened = try SampleApp(self) }
+        return try XCTUnwrap(Self.opened)
+    }
 }
 
 extension XCTestCase {

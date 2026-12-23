@@ -19,7 +19,7 @@ final class ClientAvatars {
     init(_ labels: ClientLabels, pictures: ClientPictures) { (self.labels, self.pictures) = (labels, pictures) }
 
     func name(_ peer: Peer) -> String {
-        let name = "peer:\(peer.id.toInt64())"
+        let name = LoomPeerAvatars.name(peer.id)
         peers[name] = peer
         return name
     }

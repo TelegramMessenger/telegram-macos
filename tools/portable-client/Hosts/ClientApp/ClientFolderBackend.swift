@@ -60,10 +60,6 @@ extension LoomAppDataUpdate {
     static let emptyUpdate = LoomAppDataUpdate(.null)
 }
 
-extension Value {
-    static func peerKey(_ id: PeerId) -> Value { .string(String(id.toInt64())) }
-}
-
 extension ChatListFilter {
     var emoticon: String? {
         if case let .filter(_, _, emoticon, _) = self { return emoticon }

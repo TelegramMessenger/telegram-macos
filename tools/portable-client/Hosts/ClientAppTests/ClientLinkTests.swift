@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramCore
 import XCTest
 
-final class ClientLinkTests: XCTestCase {
+final class ClientLinkTests: SampleAppTests {
     private func title(_ run: SampleApp) -> String? { run.app.window?.value("chat").fields?["title"]?.asString }
 
     private func shows(_ run: SampleApp, notice key: String) throws {
@@ -145,29 +145,74 @@ final class ClientLinkTests: XCTestCase {
         try run.settle("draft") { title(run) == "Mira Lindqvist" && draft(run) == "See you" }
     }
 
-    func testAProxyLinkAsksBeforeItConnects() throws {
-        let run = try SampleApp(self), manager = run.app.session.manager
-        func server() -> ProxyServerSettings? {
-            first(manager.sharedData(keys: [SharedDataKeys.proxySettings]))?.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self)?.effectiveActiveServer
-        }
-        let old = server()
-        run.app.visit("tg://socks?server=other.example.net&port=1080&user=guest&pass=hidden-word")
-        try run.settle("proxy") { run.dialog.contains("other.example.net") }
-        XCTAssertTrue(run.dialog.contains("1080") && run.dialog.contains("guest"), run.dialog)
-        XCTAssertFalse(run.dialog.contains("hidden-word"))
-        XCTAssertEqual(server(), old)
-        try run.tap("dialog-ok")
-        let wanted = ProxyServerSettings(host: "other.example.net", port: 1080, connection: .socks5(username: "guest", password: "hidden-word"))
-        try run.settle("connection") { server() == wanted }
+    private func active(_ run: SampleApp) -> ProxyServerSettings? {
+        first(run.app.session.manager.sharedData(keys: [SharedDataKeys.proxySettings]))?.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self)?.effectiveActiveServer
     }
 
-    func testAnInviteTellsWhatItOpens() throws {
-        let strings = try SampleApp(self).app.strings
-        let group = ClientInvite(title: "Kite Club", about: "Open field on Saturdays", members: 6, isChannel: false, needsApproval: true).dialog(strings)
-        XCTAssertEqual([group.title, group.ok], ["Kite Club", "Request to Join"])
-        XCTAssertEqual(group.text, "6 members\n\nOpen field on Saturdays\n\n" + strings.localized("RequestJoin.Desc.Group"))
-        let channel = ClientInvite(title: "Cloud Diary", about: "", members: 0, isChannel: true, needsApproval: false).dialog(strings)
-        XCTAssertEqual([channel.title, channel.text, channel.ok], ["Cloud Diary", "", "Join"])
+    private func rows(_ run: SampleApp, _ link: String) throws -> [String] {
+        let old = run.app.screens["sheet"]
+        run.app.visit(link)
+        try run.settle("the sheet") { run.app.screens["sheet"] !== old && run.shows("Connect") }
+        run.draw(2)
+        return try run.texts(in: XCTUnwrap(run.app.screens["sheet"])).filter { !$0.isEmpty && $0 != "Connect" && !$0.contains("\n\n") }
+    }
+
+    func testAProxyLinkShowsTheServerAndSavesItOnlyWithConnect() throws {
+        let run = try sample(), old = active(run), link = "tg://socks?server=other.example.net&port=1080&user=guest&pass=secret-word"
+        XCTAssertEqual(Array(try rows(run, link).suffix(10)), ["Server", "other.example.net", "Port", "1080", "Username", "guest", "Password", "secret-word", "Status", "[Check Status](check)"])
+        try run.corner("sheet-outside")
+        try run.settle("no sheet") { !run.shows("sheet-page") }
+        XCTAssertEqual(active(run), old)
+        _ = try rows(run, link)
+        try run.tap("Connect")
+        let wanted = ProxyServerSettings(host: "other.example.net", port: 1080, connection: .socks5(username: "guest", password: "secret-word"))
+        try run.settle("connection") { active(run) == wanted }
+        XCTAssertFalse(run.shows("sheet-page"))
+    }
+
+    func testAProxyIsCheckedOnlyAfterTheWarning() throws {
+        let run = try sample(), warning = run.app.strings.localized("Proxy.WarningInfo"), check = "[Check Status](check)"
+        for (link, status) in ["tg://proxy?server=proxy.example.org&port=443&secret=ee000102030405060708090a0b0c0d0e0f7777772e6578616d706c652e6f7267": "137 ms ping",
+                               "tg://socks?server=socks.example.net&port=1080&user=sample&pass=sample": run.app.strings.localized("ProxySettings.Item.NeverConnected")] {
+            _ = try rows(run, link)
+            for answer in ["dialog-cancel", "dialog-ok"] {
+                XCTAssertEqual(run.app.screens["sheet"]?.send("link", ["check"]), true)
+                try run.settle("the warning") { run.dialog == warning }
+                XCTAssertTrue(run.shows(check))
+                try run.tap(answer)
+                run.draw(5)
+                XCTAssertEqual(run.shows(check), answer == "dialog-cancel")
+            }
+            try run.settle(status) { run.shows(status) }
+        }
+        let web = try rows(run, ProxyServerSettings(host: "relay.example.com", port: 443, connection: .web(secret: Data(0 ..< 16), path: "")).link)
+        XCTAssertTrue(web.contains(run.app.strings.localized("ProxySettings.Web.NotTested")), "\(web)")
+        XCTAssertFalse(run.shows(check))
+    }
+
+    func testBeforeSigningInAProxyLinkAsksTheAppsQuestion() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-" + UUID().uuidString), documents = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/fixtures")
+        let run = try sample(), app = try ClientApp(ClientOptions(["--root", root.path, "--documents", documents.standardized.path, "--sample"])), window = try XCTUnwrap(app.window)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let proxies = ClientProxies(app, network: run.account.network), secret = Data([0xdd] + (0 ..< 16)), text = app.strings.localized
+        let servers = [ProxyServerSettings(host: "socks.example.net", port: 1080, connection: .socks5(username: nil, password: nil)): ("socks.example.net:1080", ""),
+                       ProxyServerSettings(host: "proxy.example.org", port: 443, connection: .mtp(secret: secret)): ("proxy.example.org:443", "\n\n" + text("Proxy.ForceEnable.MTPDesc")),
+                       ProxyServerSettings(host: "relay.example.com", port: 443, connection: .web(secret: secret, path: "")): ("relay.example.com", "\n\n" + text("ProxySettings.Web.Warning.Text"))]
+        proxies.offer(ProxyServerSettings(host: String(repeating: "a", count: 256), port: 443, connection: .mtp(secret: secret)))
+        window.frame(CGSize(width: 900, height: 640), scale: 1, time: 0)
+        XCTAssertEqual(window.value("dialog"), .null, "a host that is too long")
+        for (server, (address, warning)) in servers {
+            for answer in ["cancel", "ok"] {
+                proxies.offer(server)
+                window.frame(CGSize(width: 900, height: 640), scale: 1, time: 0)
+                XCTAssertEqual(window.value("sheet"), .null)
+                XCTAssertEqual(window.value("dialog").fields?["title"], .string(text("ProxySettings.Title")))
+                XCTAssertEqual(window.value("dialog").fields?["text"], .string(address + "\n\n" + text("Proxy.ForceEnable.Text") + warning))
+                XCTAssertEqual(window.emitted?("answered", [.string(answer)]), true)
+                let settings = first(app.session.manager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { $0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? .defaultSettings }) { answer == "cancel" || $0.effectiveActiveServer == server }
+                XCTAssertEqual(settings?.servers.contains(server), answer == "ok")
+            }
+        }
     }
 
     #if os(Linux) || os(Windows)

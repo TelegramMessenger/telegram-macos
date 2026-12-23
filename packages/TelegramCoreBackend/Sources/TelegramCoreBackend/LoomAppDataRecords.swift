@@ -5,13 +5,6 @@ import LoomTelegramAPI
 import Postbox
 import TelegramCore
 
-extension Value {
-    static func optionalString(_ value: String?) -> Value { value.map(Value.string) ?? .null }
-    static func integer<T: BinaryInteger>(_ value: T) -> Value { .int(Int(value)) }
-    static func optionalInt<T: BinaryInteger>(_ value: T?) -> Value { value.map(integer) ?? .null }
-    static func peerKey(_ id: PeerId) -> Value { .string(String(id.toInt64())) }
-}
-
 extension LoomAppDataAccountBackend {
     static func topicId(_ item: EngineChatList.Item) -> Int64 {
         switch item.id {

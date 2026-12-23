@@ -26,6 +26,7 @@ final class ClientApp {
     private(set) var main: ClientMain?
     private var walk: ClientWalk?
     private(set) var proxies: ClientProxies?
+    private(set) lazy var sheet = ClientSheet(self)
     var art: ((String, Canvas, CGRect) -> Bool)?
     private var dialogs: [(ClientDialog, (String) -> Void)] = []
     private var levels: [[Value]] = []
@@ -78,13 +79,13 @@ final class ClientApp {
 
     private func scroll(_ name: String) -> Bool {
         guard ["pageup", "pagedown"].contains(name), let window, let history = screens["history"], !screens.values.contains(where: \.editing) else { return false }
-        guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) else { return false }
+        guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "sheet", "modal"].allSatisfy({ window.value($0) == .null }) else { return false }
         history.key(name, modifiers: 0)
         return true
     }
 
     private func escape() -> Bool {
-        if let settings = screens["settings"], settings.editing, let window, ["menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) {
+        if let settings = screens["settings"], settings.editing, let window, ["menu", "dialog", "sheet", "modal"].allSatisfy({ window.value($0) == .null }) {
             settings.show(["query": ""])
             settings.key("escape", modifiers: 0)
             return true
@@ -141,6 +142,7 @@ final class ClientApp {
 
     private func reset() {
         adopting.set(nil)
+        sheet.close()
         proxies?.close()
         proxies = nil
         screens = [:]
@@ -198,6 +200,12 @@ final class ClientApp {
 
     private func follow(_ route: ClientRoute) {
         switch route {
+        case .web, .unsupported, .rejected: break
+        case .chat, .share, .invite, .folder, .proxy:
+            sheet.close()
+            main?.stopFollowing()
+        }
+        switch route {
         case let .web(url): if !Platform.current.workspace.open(url) { loom_host_open_url(url.absoluteString) }
         case _ where proxies == nil: waiting.append(route)
         case let .proxy(server): proxies?.offer(server)
@@ -239,7 +247,7 @@ final class ClientApp {
             pick(nil)
             done?(["react", arguments.first ?? .null])
         case "escapeUnused": escaped = false
-        default: return proxies?.handle(name) == true || main?.handle(name, arguments) == true
+        default: return sheet.handle(name, arguments) || proxies?.handle(name) == true || main?.handle(name, arguments) == true
         }
         return true
     }
