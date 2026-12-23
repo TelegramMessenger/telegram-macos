@@ -12,6 +12,7 @@ enum ClientRoute: Equatable {
 
     case chat(Target, message: Int32?)
     case invite(String)
+    case folder(String)
     case proxy(ProxyServerSettings)
     case web(URL)
     case unsupported
@@ -46,7 +47,8 @@ enum ClientRoute: Equatable {
         case let .comments(_, name, thread, _): return place(name, thread)
         case let .topic(_, name, topic, message): return place(name, message ?? topic)
         case let .peer(_, id, message, _): return .chat(.peer(id), message: message)
-        case let .joinchat(_, hash): return !hash.isEmpty && hash.allSatisfy { isPlain($0) || $0 == "-" } ? .invite(hash) : .rejected
+        case let .joinchat(_, hash): return isCode(hash) ? .invite(hash) : .rejected
+        case let .folder(_, slug): return isCode(slug) ? .folder(slug) : .rejected
         case let .socks(_, server): return (1 ... 65535).contains(server.port) && isHost(server.host) ? .proxy(server) : .rejected
         case .nothing, .unsupportedScheme(_, ""): return .rejected
         case .external: return web.map(ClientRoute.web) ?? .rejected
@@ -66,6 +68,8 @@ enum ClientRoute: Equatable {
     }
 
     private static func isPlain(_ character: Character) -> Bool { character.isASCII && (character.isLetter || character.isNumber || character == "_") }
+
+    private static func isCode(_ text: String) -> Bool { !text.isEmpty && text.allSatisfy { isPlain($0) || $0 == "-" } }
 
     private static func isHost(_ host: String) -> Bool { !host.isEmpty && !host.contains { $0.isWhitespace || "/@?#\\".contains($0) } }
 }

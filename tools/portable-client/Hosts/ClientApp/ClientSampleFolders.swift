@@ -1,5 +1,6 @@
 import Foundation
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 
 extension ClientSample {
@@ -95,6 +96,12 @@ extension ClientSample {
         Writer(transaction: transaction, now: now, own: own, peer: forum.id).list(last: last, unread: topics.reduce(0) { $0 + $1.unread })
     }
 
+    static func welcome(_ transaction: Transaction, _ peer: Peer) {
+        let chat = Writer(transaction: transaction, now: Int32(Date().timeIntervalSince1970), own: accounts[0].peer.id, peer: peer.id)
+        chat.write([(1, peer.id, 40, "Welcome! The plan for this week is pinned", [])])
+        chat.list(last: 1)
+    }
+
     static func arrange(_ engine: TelegramEngine) {
         func folder(_ id: Int32, _ title: String, _ marks: [MessageTextEntity] = [], categories: ChatListFilterPeerCategories = [], read: Bool = true, include: [PeerId] = [], pin: PeerId? = nil) -> ChatListFilter {
             var peers = ChatListFilterIncludePeers()
@@ -107,5 +114,110 @@ extension ClientSample {
         let folders = [folder(2, "Work", include: [forum.id, group], pin: people[1].peer.id), folder(3, "💎 Friends", [MessageTextEntity(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: emoji))], categories: .contacts),
                        folder(4, "Unread", categories: .all, read: false)]
         let _ = engine.peers.updateChatListFiltersInteractively { $0.isEmpty ? folders : $0 }.start()
+    }
+}
+
+final class ClientSampleFolderLinks: ClientFolderRequests {
+    static let trail = guest(30, "Trail Notes", .broadcast(TelegramChannelBroadcastInfo(flags: []))), harbour = guest(31, "Harbour Runs", .group(TelegramChannelGroupInfo(flags: [])))
+    private static let title = ChatFolderTitle(text: "Weekend", entities: [], enableAnimations: true)
+
+    private let engine: TelegramEngine
+    private var exported: [Int32: [ExportedChatFolderLink]] = [:]
+    private var folder: Int32?
+    private var count = 0
+
+    init(_ engine: TelegramEngine) { self.engine = engine }
+
+    private static func guest(_ id: Int64, _ title: String, _ info: TelegramChannelInfo, _ status: TelegramChannelParticipationStatus = .left) -> TelegramChannel { ClientSample.channel(id, title, info, status: status) }
+
+    private static func shared(_ transaction: Transaction) -> [Peer] { [ClientSampleChannels.club, trail, harbour].map { transaction.getPeer($0.id) ?? $0 } }
+
+    private static func isMember(_ peer: Peer) -> Bool { (peer as? TelegramChannel)?.participationStatus == .member }
+
+    private func answer<T, E>(_ work: @escaping () -> Signal<T, E>) -> Signal<T, E> { Signal<Void, E>.single(()) |> delay(0.3, queue: .mainQueue()) |> mapToSignal { work() } }
+
+    private func update(_ change: @escaping ([ChatListFilter]) -> [ChatListFilter]) -> Signal<Never, NoError> { engine.peers.updateChatListFiltersInteractively(change) |> ignoreValues }
+
+    func check(_ slug: String) -> Signal<ChatFolderLinkContents, CheckChatFolderLinkError> {
+        answer { [self] in
+            guard ["sample-weekend", "sample-crowded"].contains(slug) else { return .fail(.generic) }
+            let peers = engine.account.postbox.transaction { transaction -> [Peer] in
+                transaction.updatePeersInternal([Self.trail, Self.harbour]) { $0 ?? $1 }
+                return Self.shared(transaction)
+            }
+            return combineLatest(peers, engine.peers.updatedChatListFilters() |> take(1)) |> map { [folder] peers, filters in
+                ChatFolderLinkContents(localFilterId: filters.contains { $0.id == folder } ? folder : nil, title: Self.title, peers: peers.map { EnginePeer($0) }, alreadyMemberPeerIds: Set(peers.filter(Self.isMember).map(\.id)), memberCounts: [:])
+            } |> castError(CheckChatFolderLinkError.self)
+        }
+    }
+
+    func join(_ slug: String, _ peers: [PeerId]) -> Signal<JoinChatFolderResult, JoinChatFolderLinkError> {
+        answer { [self] in
+            guard slug != "sample-crowded" else { return .fail(.sharedFolderLimitExceeded(limit: 2, premiumLimit: 20)) }
+            let id: Int32 = 20
+            folder = id
+            let added = engine.account.postbox.transaction { transaction -> Int in
+                let new = [Self.guest(30, "Trail Notes", Self.trail.info, .member), Self.guest(31, "Harbour Runs", Self.harbour.info, .member)].filter { peers.contains($0.id) && !(transaction.getPeer($0.id).map(Self.isMember) ?? false) }
+                transaction.updatePeersInternal(new) { $1 }
+                new.forEach { ClientSample.welcome(transaction, $0) }
+                return new.count
+            }
+            return added |> mapToSignal { [self] added in
+                (update { filters in
+                    var included = ChatListFilterIncludePeers()
+                    let old = filters.first { $0.id == id }
+                    if case let .filter(_, _, _, data)? = old { included = data.includePeers }
+                    included.setPeers(included.peers + peers.filter { !included.peers.contains($0) })
+                    let data = ChatListFilterData(isShared: true, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: false, includePeers: included, excludePeers: [], color: nil)
+                    let folder = ChatListFilter.filter(id: id, title: Self.title, emoticon: nil, data: data)
+                    return old == nil ? filters + [folder] : filters.map { $0.id == id ? folder : $0 }
+                } |> map { _ -> JoinChatFolderResult in }) |> then(.single(JoinChatFolderResult(folderId: id, title: Self.title, newChatCount: added)))
+            } |> castError(JoinChatFolderLinkError.self)
+        }
+    }
+
+    func join(_ updates: ChatFolderUpdates, _ peers: [PeerId]) -> Signal<Never, JoinChatFolderLinkError> { .fail(.generic) }
+
+    func hideUpdates(_ id: Int32) -> Signal<Never, NoError> { .complete() }
+
+    func suggestions(_ id: Int32) -> Signal<[PeerId], NoError> {
+        answer { [self] in id == folder ? engine.account.postbox.transaction { [Self.trail.id, Self.harbour.id].compactMap($0.getPeer).filter(Self.isMember).map(\.id) } : .single([]) }
+    }
+
+    func leave(_ id: Int32, _ peers: [PeerId]) -> Signal<Never, NoError> {
+        let left = engine.account.postbox.transaction { transaction in
+            transaction.updatePeersInternal([Self.trail, Self.harbour].filter { peers.contains($0.id) }) { $1 }
+            peers.forEach { transaction.updatePeerChatListInclusion($0, inclusion: .notIncluded) }
+        } |> ignoreValues
+        return left |> then(update { $0.filter { $0.id != id } })
+    }
+
+    func links(_ id: Int32) -> Signal<[ExportedChatFolderLink]?, NoError> { answer { [self] in .single(exported[id] ?? []) } }
+
+    func export(_ id: Int32, _ peers: [PeerId]) -> Signal<ExportedChatFolderLink, ExportChatFolderError> {
+        answer { [self] in
+            engine.account.postbox.transaction { peers.compactMap($0.getPeer).filter(ClientFolderSharing.isShareable).map(\.id) } |> deliverOnMainQueue |> castError(ExportChatFolderError.self) |> map { [self] shared in
+                count += 1
+                let link = ExportedChatFolderLink(title: "", link: "https://t.me/addlist/sample-\(count)", peerIds: shared, isRevoked: false)
+                exported[id, default: []].append(link)
+                return link
+            }
+        }
+    }
+
+    func edit(_ id: Int32, _ link: ExportedChatFolderLink, title: String, peers: [PeerId]?) -> Signal<ExportedChatFolderLink, EditChatFolderLinkError> {
+        answer { [self] in
+            guard let index = exported[id]?.firstIndex(where: { $0.slug == link.slug }) else { return .fail(.generic) }
+            let saved = ExportedChatFolderLink(title: title, link: link.link, peerIds: peers ?? link.peerIds, isRevoked: false)
+            exported[id]?[index] = saved
+            return .single(saved)
+        }
+    }
+
+    func delete(_ id: Int32, _ link: ExportedChatFolderLink) -> Signal<Never, RevokeChatFolderLinkError> {
+        answer { [self] in
+            exported[id]?.removeAll { $0.slug == link.slug }
+            return .complete()
+        }
     }
 }
