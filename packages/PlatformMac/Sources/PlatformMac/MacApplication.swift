@@ -172,6 +172,10 @@ final class MacApplication: PlatformApplication, PlatformInput {
         UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, fileExtension as CFString, nil)?.takeRetainedValue() as String?
     }
 
+    func preferredFilenameExtension(forTypeIdentifier type: String) -> String? {
+        UTTypeCopyPreferredTagWithClass(type as CFString, kUTTagClassFilenameExtension)?.takeRetainedValue() as String?
+    }
+
     func typeIdentifier(_ type: String, conformsTo parent: String) -> Bool {
         UTTypeConformsTo(type as CFString, parent as CFString)
     }
