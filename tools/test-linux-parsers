@@ -19,6 +19,7 @@ PLATFORM = "windows" if sys.platform == "win32" else "linux"
 SUITES = [
     {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": [], "platform": "linux"},
+    {"package": "HiddenChats", "suite": "HiddenSpaceTests", "submodules": [], "platform": "linux"},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
@@ -67,15 +68,19 @@ SUITES = [
     {"package": "RichTextEditorViews", "suite": "EditorButtonColorsTests", "submodules": [], "optimized": False},
     {"package": "RichTextEditorViews", "suite": "EditorButtonLayoutTests", "submodules": [], "optimized": False},
     {"package": "EntertainmentUI", "suite": "PickerHitTestTests", "submodules": []},
+    {"package": "FeatureScreensUI", "suite": "FeatureScreensUITests", "submodules": [], "platform": "linux"},
     {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "submodules": [], "platform": "linux"},
     {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "submodules": []},
     {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
     {"package": "ChatCore", "suite": "HistoryPointerTests", "submodules": []},
+    {"package": "ChatCore", "suite": "AlbumGeometryTests", "submodules": []},
+    {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
     {"package": "ChatDrawnRows", "suite": "LinkProgressHitTests", "submodules": []},
     {"package": "PeerInfoUI", "suite": "PeerInfoLayoutTests", "submodules": []},
     {"package": "GalleryUI", "suite": "GalleryUITests", "submodules": []},
     {"package": "Strings", "suite": "StringsTests", "submodules": []},
+    {"package": "StatisticsUI", "suite": "StatisticsUITests", "submodules": ["packages/Loom"]},
     {"package": "ChatExportUI", "suite": "ChatExportUITests", "submodules": []},
     {"package": "InstantPageRendering", "suite": "InstantPageRenderingTests", "submodules": []},
     {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": [], "optimized": False},
@@ -89,6 +94,9 @@ SUITES = [
     {"package": "HTMLBubbles", "suite": "HTMLBubblePolicyTests", "submodules": []},
     {"package": "MediaRecorder", "suite": "MediaRecorderTests", "submodules": []},
     {"package": "Loom", "suite": "LoomAudioPayloadTests", "submodules": ["packages/Loom"]},
+    {"package": "Loom", "suite": "LoomToolsPortableTests", "submodules": ["packages/Loom"]},
+    {"package": "Loom", "suite": "LoomUIPortableTests", "submodules": ["packages/Loom"]},
+    {"package": "Loom", "suite": "LoomAssetTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "Loom", "suite": "Loom3DPhysicsTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "TelegramMedia", "suite": "GIFTimingTests", "submodules": []},
     {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "submodules": [], "platform": "linux"},
@@ -178,6 +186,14 @@ def closure(manifest, suite, platform):
             else:
                 products.add(value[0])
                 packages.add(value[0])
+        for usage in targets[name].get("pluginUsages", []):
+            plugin, package = usage["plugin"]
+            if plugin in targets:
+                pending.append(plugin)
+            else:
+                products.add(plugin)
+                if package:
+                    packages.add(package)
     return sorted(found), sorted(products), sorted(packages)
 
 

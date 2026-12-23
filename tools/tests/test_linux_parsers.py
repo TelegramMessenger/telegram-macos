@@ -32,6 +32,15 @@ class ClosureTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 tool.closure(manifest, suite, "linux")
 
+    def test_follows_build_tool_plugins(self):
+        core = target("Core")
+        core["pluginUsages"] = [{"plugin": ["Plugin", None]}]
+        manifest = {"name": "Demo", "targets": [
+            target("CoreTests", {"byName": ["Core", None]}, kind="test"), core,
+            target("Plugin", {"byName": ["Tool", None]}, kind="plugin"), target("Tool"),
+        ]}
+        self.assertEqual(tool.closure(manifest, "CoreTests", "linux"), (["Core", "CoreTests", "Plugin", "Tool"], [], []))
+
     def test_manifest_keeps_the_original_text(self):
         text = tool.portable_manifest("let package = 1\n", ["A"], [], ["Loom"])
         self.assertTrue(text.startswith("let package = 1\n"))
