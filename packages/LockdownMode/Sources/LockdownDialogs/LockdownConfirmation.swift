@@ -89,7 +89,17 @@ final class LockdownConfirmationSession: LoomScreenLibrary {
 final class ConfirmationSlider {
     private var displayOptionsObservation: PlatformObservation?
     var hostView: () -> LoomView? = { nil }
-    private let surface = LoomMetalSliderSurface(device: ConfirmationParticleRenderer.shared?.device)
+    private lazy var particleSurface = LoomHostedMetalLayer(device: ConfirmationParticleRenderer.shared?.device, framebufferOnly: false, hasBackdrop: true) { [weak self] size in
+        self?.size = CGSize(width: size.width, height: max(0, size.height - ConfirmationParticles.overflow * 2))
+        self?.renderProgress(self?.displayedProgress ?? 0)
+    }
+    private lazy var ashSurface = LoomHostedMetalLayer(device: ConfirmationParticleRenderer.shared?.device, framebufferOnly: true) { [weak self] _ in
+        self?.renderProgress(self?.displayedProgress ?? 0)
+    }
+    private lazy var lockSurface = LoomHostedImageLayer { [weak self] _ in
+        self?.renderProgress(self?.displayedProgress ?? 0)
+    }
+    private let ticker = DisplayTicker()
     private var lastTrackTexture: MTLTexture?
     private let lockAnimation = ConfirmationLockAnimation()
     private let simulation = ConfirmationParticles()
@@ -118,14 +128,11 @@ final class ConfirmationSlider {
     func layer(for name: String) -> LoomHostedLayer? {
         switch name {
         case "lockdownConfirm:particles":
-            return surface.hostedLayer(for: .particles) { [weak self] size in
-                self?.size = CGSize(width: size.width, height: max(0, size.height - ConfirmationParticles.overflow * 2))
-                self?.renderProgress(self?.displayedProgress ?? 0)
-            }
+            return particleSurface
         case "lockdownConfirm:ash":
-            return surface.hostedLayer(for: .ash) { [weak self] _ in self?.renderProgress(self?.displayedProgress ?? 0) }
+            return ashSurface
         case "lockdownConfirm:lock":
-            return surface.hostedLayer(for: .lock) { [weak self] _ in self?.renderProgress(self?.displayedProgress ?? 0) }
+            return lockSurface
         default:
             return nil
         }
@@ -147,12 +154,15 @@ final class ConfirmationSlider {
     func stopParticles() {
         particlesStopped = true
         ensureParticleLink()
-        surface.fadeOutParticles(reduceMotion: Platform.current.accessibility.reduceMotion)
+        let reduced = Platform.current.accessibility.reduceMotion
+        particleSurface.fadeOut(duration: 0.16, key: "dismiss", reduceMotion: reduced)
+        ashSurface.fadeOut(duration: 0.16, key: "dismiss", reduceMotion: reduced)
     }
 
     private func resumeParticles() {
         particlesStopped = false
-        surface.resumeParticles()
+        particleSurface.cancelFade(key: "dismiss")
+        ashSurface.cancelFade(key: "dismiss")
     }
 
     func setInteracting(_ active: Bool) {
@@ -170,16 +180,21 @@ final class ConfirmationSlider {
     private func ensureParticleLink() {
         guard hasWindow, !particlesStopped, interacting || displayedProgress != 0 || particleVisibility != 0 else {
             particleGeneration += 1
-            surface.stopDisplayLink()
+            ticker.stop()
             lastParticleTime = nil
             pendingParticleTime = 0
             particleVisibility = 0
-            surface.setParticlesOpacity(0)
+            particleSurface.setOpacity(0)
+            ashSurface.setOpacity(0)
             setTracksDrawn(false)
             return
         }
-        guard !surface.isRunningDisplayLink, let view = hostView() else { return }
-        surface.startDisplayLink(for: view) { [weak self] in self?.particleTick() }
+        guard !ticker.isRunning, let view = hostView() else { return }
+        ticker.start(on: view) { [weak self] _ in
+            guard let self else { return false }
+            self.particleTick()
+            return self.ticker.isRunning
+        }
     }
 
     private func particleTick() {
@@ -190,7 +205,8 @@ final class ConfirmationSlider {
         let active = interacting || displayedProgress > 0
         let change = CGFloat(min(elapsed, 1 / 15)) / (active ? 0.16 : 1.6)
         particleVisibility = active ? min(1, particleVisibility + change) : max(0, particleVisibility - change)
-        surface.setParticlesOpacity(1)
+        particleSurface.setOpacity(1)
+        ashSurface.setOpacity(1)
         if !active, particleVisibility == 0 {
             ensureParticleLink()
             return
@@ -220,18 +236,16 @@ final class ConfirmationSlider {
                 self.particleDrawing = false
                 guard self.particleGeneration == generation, self.hasWindow, !self.particlesStopped, self.size == size, self.backingScale == scale else { return }
                 guard let renderer = ConfirmationParticleRenderer.shared, let command = renderer.queue.makeCommandBuffer() else { return }
-                if let texture = self.surface.presentFrame(
-                    overflow: ConfirmationParticles.overflow,
-                    size: size,
-                    command: command,
-                    encodeTrack: { texture in
-                        self.setTracksDrawn(true)
-                        renderer.encode(frame, size: size, scale: scale, background: background, texture: texture, command: command, drawsAsh: false)
-                    },
-                    encodeAsh: { texture, canvas, trackOrigin in
-                        renderer.encode(frame, size: size, scale: scale, background: background, texture: texture, command: command, canvasSize: canvas, trackOrigin: trackOrigin, drawsTrack: false)
+                if let texture = self.particleSurface.present(command: command, encode: { texture in
+                    self.setTracksDrawn(true)
+                    renderer.encode(frame, size: size, scale: scale, background: background, texture: texture, command: command, drawsAsh: false)
+                }) {
+                    _ = self.ashSurface.present(command: command) { texture in
+                        let canvas = self.ashSurface.boundsSize
+                        let origin = self.particleSurface.convert(CGPoint(x: 0, y: ConfirmationParticles.overflow + size.height), to: self.ashSurface)
+                        renderer.encode(frame, size: size, scale: scale, background: background, texture: texture, command: command, canvasSize: canvas, trackOrigin: CGPoint(x: origin.x, y: canvas.height - origin.y), drawsTrack: false)
                     }
-                ) {
+                    command.commit()
                     self.lastTrackTexture = texture
                 }
             }
@@ -263,10 +277,11 @@ final class ConfirmationSlider {
     func prepareDestructionSnapshot() {
         let image = lastTrackTexture.flatMap { ConfirmationParticleRenderer.shared?.snapshot($0) }
         stopParticles()
-        surface.setParticlesHidden(true)
+        particleSurface.setHidden(true)
+        ashSurface.setHidden(true)
         if let image {
             setTracksDrawn(true)
-            surface.setFillSnapshot(image, scale: backingScale)
+            particleSurface.setBackdropImage(image, scale: backingScale)
         }
     }
 
@@ -313,13 +328,16 @@ final class ConfirmationSlider {
         displayedProgress = min(max(value, 0), 1)
         let scale = Int(backingScale)
         let lockImage = lockAnimation.image(progress: displayedProgress, scale: scale, reduced: Platform.current.accessibility.reduceMotion)
-        surface.updateVisuals(lockImage: lockImage, scale: CGFloat(scale))
+        let cgScale = CGFloat(scale)
+        lockSurface.setImage(lockImage, scale: cgScale)
+        ashSurface.updateDrawableSize(scale: cgScale)
+        particleSurface.updateDrawableSize(scale: cgScale)
         ensureParticleLink()
         if reports { _ = hostView()?.handle("sliderShown", [.double(Double(displayedProgress))]) }
     }
 
     deinit {
-        surface.stopDisplayLink()
+        ticker.stop()
         progressAnimator?.invalidate()
         displayOptionsObservation?.cancel()
     }
