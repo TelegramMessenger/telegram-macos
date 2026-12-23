@@ -108,8 +108,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 72 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 73 | [@weeik28](https://github.com/weeik28) | 81 | Contributor | 3 | 0 | 28 |
-| 74 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 75 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
+| 74 | [@shttrkk](https://github.com/shttrkk) | 81 | Contributor | 8 | 0 | 21 |
+| 75 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 76 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 71 | Contributor | 4 | 0 | 3 |
 | 77 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 78 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
