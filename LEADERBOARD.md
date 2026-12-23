@@ -60,8 +60,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 24 | [@weeik28](https://github.com/weeik28) | 726 | Legend | 24 | 3 | 37 |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 697 | Legend | 14 | 4 | 314 |
-| 26 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 27 | [@savvax](https://github.com/savvax) | 663 | Legend | 21 | 4 | 93 |
+| 26 | [@savvax](https://github.com/savvax) | 688 | Legend | 22 | 4 | 93 |
+| 27 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 28 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 29 | [@Sspozi](https://github.com/Sspozi) | 634 | Legend | 19 | 6 | – |
 | 30 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
