@@ -1,6 +1,6 @@
 import ImageDecodeXPC
 import Foundation
-import ImageIO
+import LoomAppKit
 import LoomCore
 
 public struct EditImageCanvasLinkPreview: Codable, Equatable {
@@ -9,12 +9,8 @@ public struct EditImageCanvasLinkPreview: Codable, Equatable {
         let image: CGImage
 
         init?(data: Data) {
-            guard let source = remoteImageSourceCreateWithData(data as CFData, nil),
-                  let image = remoteImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 720
-                  ] as CFDictionary) else { return nil }
+            guard !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes,
+                  let image = ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(maxPixelSize: 720, thumbnail: true, transform: true))?.image else { return nil }
             self.data = data
             self.image = image
         }
@@ -60,13 +56,9 @@ public struct EditImageCanvasLinkPreview: Codable, Equatable {
     public var hasImage: Bool { thumbnail != nil }
 
     public mutating func setThumbnail(_ bytes: Data) {
-        guard let thumbnail = Thumbnail(data: bytes) else { return }
-        let encoded = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(encoded, "public.jpeg" as CFString, 1, nil) else { return }
-        CGImageDestinationAddImage(destination, thumbnail.image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
-        if CGImageDestinationFinalize(destination) {
-            self.thumbnail = Thumbnail(data: encoded as Data, image: thumbnail.image)
-        }
+        guard let thumbnail = Thumbnail(data: bytes),
+              let encoded = Platform.current.jpegData(thumbnail.image, quality: 0.85) else { return }
+        self.thumbnail = Thumbnail(data: encoded, image: thumbnail.image)
     }
 
     var image: CGImage? { thumbnail?.image }
