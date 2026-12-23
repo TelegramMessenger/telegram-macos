@@ -24,12 +24,11 @@ public final class GIFLoopClock {
 
     public func nextCheck(position: Double, rate: Double) -> Double? {
         guard needsTimer else { return nil }
-        guard position.isFinite else { return 0.25 }
+        guard position.isFinite, rate.isFinite, rate > 0 else { return 0.25 }
         if position >= duration {
             elapsed = true
             return nil
         }
-        guard rate.isFinite, rate > 0 else { return 0.25 }
         return min(0.25, max(0.005, (duration - position) / rate))
     }
 
@@ -37,7 +36,9 @@ public final class GIFLoopClock {
         if !stopped && detach != nil { elapsed = true }
     }
 
-    public func finishDecoding() { ended = true }
+    public func finishDecoding() {
+        if !stopped { ended = true }
+    }
 
     public var readyToLoop: Bool { !stopped && ended && elapsed }
 
