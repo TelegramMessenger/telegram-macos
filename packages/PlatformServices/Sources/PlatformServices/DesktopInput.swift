@@ -153,11 +153,16 @@ public protocol DesktopInputHost: AnyObject {
     func postEvent(_ event: DesktopInputEvent, atStart: Bool)
 }
 
+public protocol DesktopShortcutMonitor: AnyObject {
+    func monitorShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation?
+}
+
 public final class DesktopInput: PlatformInput {
     private typealias LocalHandler = (PlatformInputEvent) -> PlatformInputEvent?
     private typealias GlobalHandler = (PlatformInputEvent) -> Void
 
     private let host: DesktopInputHost
+    private let shortcuts: DesktopShortcutMonitor?
     private let lock = NSLock()
     private var localMonitors: [UInt64: (mask: UInt64, handler: LocalHandler)] = [:]
     private var localOrder: [UInt64] = []
@@ -165,8 +170,15 @@ public final class DesktopInput: PlatformInput {
     private var globalOrder: [UInt64] = []
     private var nextMonitorID: UInt64 = 1
 
-    public init(host: DesktopInputHost) {
+    public init(host: DesktopInputHost, shortcuts: DesktopShortcutMonitor? = nil) {
         self.host = host
+        self.shortcuts = shortcuts
+    }
+
+    public var hasMonitoringPermission: Bool { shortcuts != nil }
+
+    public func monitorGlobalShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation? {
+        shortcuts?.monitorShortcuts(handler)
     }
 
     public var keyboardLanguages: [String] {

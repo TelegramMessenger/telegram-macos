@@ -50,6 +50,26 @@ final class DesktopInputTests: XCTestCase {
         XCTAssertEqual(combined.platformFlags, [.shift, .option])
     }
 
+    func testGlobalShortcutsNeedAMonitor() {
+        final class Monitor: DesktopShortcutMonitor {
+            var handlers: [(PlatformShortcutEvent) -> Void] = []
+            func monitorShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation? {
+                handlers.append(handler)
+                return PlatformBlockObservation {}
+            }
+        }
+        let plain: PlatformInput = DesktopInput(host: FakeHost())
+        XCTAssertFalse(plain.hasMonitoringPermission)
+        XCTAssertNil(plain.monitorGlobalShortcuts { _ in })
+        let monitor = Monitor()
+        let input: PlatformInput = DesktopInput(host: FakeHost(), shortcuts: monitor)
+        XCTAssertTrue(input.hasMonitoringPermission)
+        var events: [PlatformShortcutEvent] = []
+        XCTAssertNotNil(input.monitorGlobalShortcuts { events.append($0) })
+        monitor.handlers.first?(.interrupted)
+        XCTAssertEqual(events, [.interrupted])
+    }
+
     func testEventNormalizesCoordinatesAndButtonCount() {
         let event = DesktopInputEvent(typeMask: keyDown, location: CGPoint(x: Double.nan, y: -Double.infinity), buttonCount: -3)
         XCTAssertEqual(event.locationInWindow, .zero)
