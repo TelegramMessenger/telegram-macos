@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2053 | Legend | 27 | 12 | 1272 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 987 | Legend | 16 | 5 | 544 |
+| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1012 | Legend | 17 | 5 | 544 |
 | 8 | [@akamevsworld](https://github.com/akamevsworld) | 758 | Legend | 24 | 0 | 401 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
@@ -104,7 +104,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 67 | [@savvax](https://github.com/savvax) | 58 | Contributor | 3 | 0 | 42 |
 | 68 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 69 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 70 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 47 | Newcomer | 4 | 0 | 13 |
+| 70 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 50 | Contributor | 4 | 0 | 16 |
 | 71 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 72 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
 | 73 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
