@@ -109,7 +109,7 @@ public final class WindowsInputEvent: PlatformInputEvent {
 
     public func copy(typeMask: UInt64? = nil, kind: PlatformEventKind? = nil, timestamp: TimeInterval? = nil, hostWindow: PlatformWindow? = nil, clickCount: Int? = nil, stage: Int? = nil, isARepeat: Bool? = nil, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat? = nil, scrollingDeltaY: CGFloat? = nil, hasPreciseScrollingDeltas: Bool? = nil, keyCode: UInt32? = nil, keyPress: UInt16? = nil, modifiers: WindowsKeyModifiers? = nil, location: CGPoint? = nil, buttonCount: Int? = nil, scrollPhase: PlatformScrollPhase? = nil, momentumScrollPhase: PlatformScrollPhase? = nil, deltaX: CGFloat? = nil, deltaY: CGFloat? = nil) -> WindowsInputEvent {
         WindowsInputEvent(
-            typeMask: typeMask ?? self.typeMask,
+            typeMask: typeMask ?? kind.flatMap { $0 == self.kind ? nil : Self.mask(for: $0) } ?? self.typeMask,
             kind: kind ?? self.kind,
             timestamp: timestamp ?? self.timestamp,
             hostWindow: hostWindow ?? self.hostWindow,
