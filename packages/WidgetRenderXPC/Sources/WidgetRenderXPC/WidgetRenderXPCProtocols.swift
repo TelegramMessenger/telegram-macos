@@ -3,7 +3,7 @@ import IOSurface
 import LoomAssetWire
 @_exported import WidgetRenderContract
 
-@objc public protocol WidgetRenderServiceXPC {
+public protocol WidgetRenderServiceXPC: AnyObject {
     func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void)
     func prewarm(width: Double, scale: Double)
     func load()
@@ -19,7 +19,7 @@ import LoomAssetWire
     func destroy()
 }
 
-@objc public protocol WidgetRenderClientXPC {
+public protocol WidgetRenderClientXPC: AnyObject {
     func preparedMessage(_ payload: Data, sourceBytes: Int)
     func diag(_ kind: String, detail: String)
     func reset()
@@ -31,7 +31,6 @@ import LoomAssetWire
 }
 
 public enum WidgetRenderXPCInterface {
-    public static let bundleName = "WidgetService.xpc"
     public static let openTimeout: TimeInterval = 15
     public static let initialSlots = WidgetRenderLimits.initialSlots
     public static let maxMessageBytes = WidgetRenderLimits.maxMessageBytes
@@ -41,14 +40,6 @@ public enum WidgetRenderXPCInterface {
     public static let maxSurfaces = 8
     public static let maxHeight = WidgetRenderLimits.maxHeight
     public static var windowThreshold: Double = WidgetRenderLimits.windowThreshold
-
-    public static func service() -> NSXPCInterface {
-        return NSXPCInterface(with: WidgetRenderServiceXPC.self)
-    }
-
-    public static func client() -> NSXPCInterface {
-        return NSXPCInterface(with: WidgetRenderClientXPC.self)
-    }
 
     public static func encode<T: Encodable>(_ value: T) -> Data {
         return (try? JSONEncoder().encode(value)) ?? Data()
@@ -64,11 +55,6 @@ public enum WidgetRenderXPCInterface {
     static func decodeReply<T: Decodable>(_ type: T.Type, from data: Data) -> T? {
         guard let value = try? LoomAssetValuePayload.decode(data, limits: .widgetRenderMessage) else { return nil }
         return try? LoomAssetMetadataDecoder.decode(type, from: value)
-    }
-
-    public static func embeddedServiceName(in bundle: Bundle = .main) -> String? {
-        let url = bundle.bundleURL.appendingPathComponent("Contents/XPCServices", isDirectory: true).appendingPathComponent(bundleName, isDirectory: true)
-        return Bundle(url: url)?.bundleIdentifier
     }
 }
 

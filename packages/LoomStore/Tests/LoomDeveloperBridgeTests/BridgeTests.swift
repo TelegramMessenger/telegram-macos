@@ -8,6 +8,7 @@ import Musl
 import Foundation
 import XCTest
 @testable import LoomDeveloperBridge
+@testable import LoomDeveloperClient
 
 final class BridgeTests: XCTestCase {
     private func temporary() throws -> URL {
@@ -127,6 +128,40 @@ final class BridgeTests: XCTestCase {
         XCTAssertThrowsError(try DeveloperWire.encode(["bad": Date()]))
         XCTAssertFalse(DeveloperMethod.validName("Сlaude Code"))
         XCTAssertNoThrow(try DeveloperMethod.create_project.validate(["kind": "plugin", "name": "Été"]))
+    }
+
+    func testFolderIdentityFollowsTheFolderAndNotItsContents() throws {
+        let root = try temporary(), folder = try DeveloperDirectory(root), identity = try folder.folderIdentity()
+        try folder.write("plugin.json", bytes: Data("{}".utf8))
+        try folder.write("documents/main.loom", bytes: Data())
+        try folder.remove("plugin.json")
+        XCTAssertEqual(chmod(root.path, 0o700), 0)
+        XCTAssertEqual(try DeveloperDirectory(root).folderIdentity(), identity)
+        try FileManager.default.removeItem(at: root)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        XCTAssertNotEqual(try DeveloperDirectory(root).folderIdentity(), identity)
+    }
+
+    #if !os(macOS)
+    func testOnlySystemLinksInTheRootFolderAreFollowed() throws {
+        let links = try FileManager.default.contentsOfDirectory(atPath: "/").filter { name in
+            var isDirectory: ObjCBool = false
+            return (try? FileManager.default.destinationOfSymbolicLink(atPath: "/" + name)) != nil
+                && FileManager.default.fileExists(atPath: "/" + name, isDirectory: &isDirectory) && isDirectory.boolValue
+        }
+        try XCTSkipIf(links.isEmpty, "This system has no linked folder in /")
+        for name in links { XCTAssertNoThrow(try DeveloperDirectory(URL(fileURLWithPath: "/" + name)), name) }
+        let root = try temporary(), target = root.appendingPathComponent("target"), link = root.appendingPathComponent("link")
+        try FileManager.default.createDirectory(at: target.appendingPathComponent("inside"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        XCTAssertThrowsError(try DeveloperDirectory(link))
+        XCTAssertThrowsError(try DeveloperDirectory(link.appendingPathComponent("inside")))
+    }
+    #endif
+
+    func testClientKeepsItsTokensInTheApplicationSupportFolder() throws {
+        let support = try XCTUnwrap(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+        XCTAssertEqual(DeveloperClient().directory.path, support.resolvingSymlinksInPath().appendingPathComponent("Loom Developer CLI").path)
     }
 
     func testPlantedEndpointPermissionsLifecycleAndIdleDeadlines() throws {

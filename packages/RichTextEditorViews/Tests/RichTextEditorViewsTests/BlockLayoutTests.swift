@@ -157,7 +157,7 @@ final class BlockLayoutTests: XCTestCase {
 
         XCTAssertFalse(l.hasSpoilers)
         XCTAssertFalse(l.hasAttachments)
-        let storage = try XCTUnwrap(l.contentStorage.textStorage)
+        let storage = l.flow.text
         storage.addAttribute(.rtSpoiler, value: true, range: NSRange(location: 0, length: 5))
         XCTAssertTrue(l.hasSpoilers)
         storage.removeAttribute(.rtSpoiler, range: NSRange(location: 0, length: 5))

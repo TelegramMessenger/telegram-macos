@@ -1,4 +1,3 @@
-import LoomAppKit
 import Foundation
 import PlatformServices
 import TelegramTheme
@@ -11,11 +10,7 @@ import Localization
 import LoomCore
 import LoomUI
 
-private final class ChatActionChipsPopup: Window {
-    var strip: ChatActionChipsLoom?
-}
-
-final class ChatActionChipsLoom: NSObject {
+final class ChatActionChipsLoom {
     private static let planDocument = try? LoomScreenSource.bundled(id: "chat.input.actionchips.plan", bundle: .module).bundledDocument()
     private static let metrics: LoomRecord = {
         guard case let .record(metrics)? = planDocument?.state.first(where: { $0.name == "metrics" })?.initial else { return LoomRecord() }
@@ -63,7 +58,6 @@ final class ChatActionChipsLoom: NSObject {
             return LoomAnimatedEmoji(InlineStickerItemLayer(account: owner.context.account, inlinePacksContext: owner.context.inlinePacksContext, emoji: TextInputTextCustomEmojiAttribute(fileId: id, file: nil, emoji: chip.icon), size: NSMakeSize(owner.emojiSize, owner.emojiSize)), respectsLiteMode: false)
         }), screen.canAttach else { return nil }
         self.screen = screen
-        super.init()
         screen.role = "actionchips"
         owner = self
         screen.onEvent = { [weak self] name, args in
@@ -83,18 +77,16 @@ final class ChatActionChipsLoom: NSObject {
         }
     }
 
-    static func popup(chips: [ChatCustomActionChip], context: any AccountContextProtocol) -> Window {
+    static func popup(chips: [ChatCustomActionChip], context: any AccountContextProtocol) -> PlatformWindow {
         let inset: CGFloat = 8
         let strip = ChatActionChipsLoom(context: context, vertical: true)
         strip?.update(chips, animated: false)
         let size = strip?.contentSize ?? .zero
-        let rect = NSRect(x: 0, y: 0, width: size.width + inset * 2, height: size.height + inset * 2)
-        let popup = ChatActionChipsPopup(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-        popup.strip = strip
+        let popup = popupPanel(NSRect(x: 0, y: 0, width: size.width + inset * 2, height: size.height + inset * 2), holding: strip)
         if let strip {
             strip.screen.updateStandaloneFrame(NSRect(origin: NSPoint(x: inset, y: inset), size: size))
             strip.updateLayout(size: size, transition: .immediate)
-            popup.contentView?.addSubview(strip.screen.view)
+            popup.contentHost?.attachSlot(strip.screen.view, below: nil)
         }
         return popup
     }
@@ -105,7 +97,7 @@ final class ChatActionChipsLoom: NSObject {
     }
 
     func frame(field: NSRect) -> NSRect {
-        layout?.accessory(field: field, height: Self.height, chips: true) ?? .zero
+        layout?.chips(field: field, height: Self.height) ?? .zero
     }
 
     var fitsWithoutScrolling: Bool {

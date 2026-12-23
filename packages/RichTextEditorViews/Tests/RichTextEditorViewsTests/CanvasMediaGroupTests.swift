@@ -1,3 +1,4 @@
+import LoomAppKit
 import AppKit
 import XCTest
 @testable import RichTextEditorViews

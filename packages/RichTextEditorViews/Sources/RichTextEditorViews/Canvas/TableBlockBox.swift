@@ -3,6 +3,23 @@ import LoomUI
 import RichTextEditorCore
 
 @available(macOS 12, *)
+struct DocumentTableFrame: DocumentFacts {
+    static let document = RichEditorLoom.requiredDocument("rich.editor.table-frame")
+
+    struct Cell: Encodable, Equatable {
+        let row: Int
+        let column: Int
+        let color: String
+    }
+
+    var over = false
+    let border: CGFloat
+    let columns: [CGFloat]
+    let rows: [CGFloat]
+    let cells: [Cell]
+}
+
+@available(macOS 12, *)
 final class TableBlockBox: CanvasBlock {
     let id: BlockID
     let compact: Bool
@@ -13,7 +30,8 @@ final class TableBlockBox: CanvasBlock {
     var rowMinHeights: [CGFloat]
     var cellIDs: [[BlockID]]
     var cellBackgrounds: [[RGBAColor?]]
-    private let frameInk = DocumentTableFrameInk()
+    private let frameUnder = DocumentInk<DocumentTableFrame>()
+    private let frameOver = DocumentInk<DocumentTableFrame>()
     var cellHAlign: [[TextAlignment]]
     var cellVAlign: [[VerticalAlignment]]
     var cells: [[BlockStack]]
@@ -421,55 +439,28 @@ final class TableBlockBox: CanvasBlock {
         return max(sizes.count - 1, 0)
     }
 
-    func headerRowBackgroundRect() -> CGRect? {
-        guard rowCount > 0, !rowHeights.isEmpty else { return nil }
-        let totalW = totalGridWidth
-        let height = borderWidth + rowHeights[0] + borderWidth
-        return CGRect(x: contentMinX, y: frame.minY, width: totalW, height: height)
-    }
-
     func isHeaderRow(_ r: Int) -> Bool { rowIsHeader.indices.contains(r) && rowIsHeader[r] }
 
     func contextualPaint() -> [LoomContextPaint] {
-        let totalW = totalGridWidth
-        let totalH = borderWidth + rowHeights.reduce(0) { $0 + $1 + borderWidth }
-        let origin = CGPoint(x: contentMinX, y: frame.minY)
-        var cells: [DocumentTableFrameInk.Cell] = []
-        var text: [LoomContextPaint] = []
-        _ = firstCellFrame { row, column, stack, rect -> Void? in
-            if let background = cellBackgrounds[row][column] {
-                cells.append(.init(rect: rect.offsetBy(dx: -origin.x, dy: -origin.y), color: background))
-            }
-            text.append(contentsOf: stack.contextualPaint())
-            return nil
+        let fills = cellBackgrounds.enumerated().flatMap { row, colors in
+            colors.enumerated().compactMap { column, color in color.map { DocumentTableFrame.Cell(row: row, column: column, color: $0.hex) } }
         }
-        var verticals: [CGFloat] = []
-        var x = borderWidth
-        for width in columnWidths.dropLast() {
-            x += width
-            verticals.append(x)
-            x += borderWidth
+        var frame = DocumentTableFrame(border: borderWidth, columns: columnWidths, rows: rowHeights, cells: fills)
+        let height = borderWidth + rowHeights.reduce(0) { $0 + $1 + borderWidth }
+        let size = CGSize(width: ceil(totalGridWidth) + 1, height: ceil(height) + 1)
+        let theme = mapper.appearance.isDark ? LoomTheme.dark : LoomTheme.light
+        let place = CGAffineTransform(translationX: contentMinX, y: self.frame.minY)
+        var content: [LoomContextPaint] = [.transformed(place, [frameUnder.prepare(frame, size: size, theme: theme)])]
+        content.append(contentsOf: cells.joined().flatMap { $0.contextualPaint() })
+        if bordered {
+            frame.over = true
+            content.append(.transformed(place, [frameOver.prepare(frame, size: size, theme: theme)]))
         }
-        var horizontals: [CGFloat] = []
-        var y = borderWidth
-        for height in rowHeights.dropLast() {
-            y += height
-            horizontals.append(y)
-            y += borderWidth
-        }
-        let headerHeight = headerRowBackgroundRect()?.height ?? 0
-        let ink = frameInk.paint(.init(width: totalW, height: totalH, border: borderWidth, headerHeight: headerHeight, cells: cells,
-                                       verticals: bordered ? verticals : [], horizontals: bordered ? horizontals : [],
-                                       dark: mapper.appearance.isDark))
-        let place = CGAffineTransform(translationX: origin.x, y: origin.y)
-        var content: [LoomContextPaint] = [.transformed(place, [ink.under])]
-        content.append(contentsOf: text)
-        if bordered { content.append(.transformed(place, [ink.over])) }
-        if totalW > layoutWidth {
-            let clip = CGRect(x: frame.minX, y: frame.minY, width: layoutWidth, height: frame.height)
-            return [.clipped(.rect(clip), content)]
-        }
-        return content
+        return visibleRect.map { [.clipped(.rect($0), content)] } ?? content
+    }
+
+    var visibleRect: CGRect? {
+        totalGridWidth > layoutWidth ? CGRect(x: frame.minX, y: frame.minY, width: layoutWidth, height: frame.height) : nil
     }
 
     func closestPosition(toCanvasPoint point: CGPoint) -> Int {
@@ -502,4 +493,10 @@ final class TableBlockBox: CanvasBlock {
     var textStart: Int { nodeStart }
     var textLength: Int { 0 }
     var textOrigin: CGPoint { frame.origin }
+}
+
+private extension RGBAColor {
+    var hex: String {
+        "#" + [red, green, blue, alpha].map { String(format: "%02X", Int((min(1, max(0, $0)) * 255).rounded())) }.joined()
+    }
 }

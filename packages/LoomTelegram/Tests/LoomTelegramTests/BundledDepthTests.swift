@@ -4,7 +4,7 @@ import XCTest
 import LoomCompiler
 import LoomTelegram
 
-#if os(Linux)
+#if os(Linux) || os(Windows)
 func metalToolchainError(for file: URL) -> String {
     "\(file.path): error: Embedding Metal shaders requires the macOS Metal toolchain"
 }
@@ -34,7 +34,7 @@ final class BundledDepthTests: XCTestCase {
             var diagnostics: [String] = []
             let result = LoomScreenBuild.buildFolder(source: folder, output: output, cache: scratch.appendingPathComponent("\(index)/cache"), identity: "test", prelude: { prelude }, libraries: { libraries }, log: { diagnostics.append($0) })
             var expected: [String] = []
-            #if os(Linux)
+            #if os(Linux) || os(Windows)
             if !result.ok {
                 let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
                 for name in names where LoomScreenBuild.isCompiled(name) && !result.compiled.contains(name) {

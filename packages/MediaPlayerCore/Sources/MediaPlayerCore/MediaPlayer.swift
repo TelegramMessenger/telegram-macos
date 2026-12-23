@@ -158,7 +158,7 @@ final class MediaPlayerContext {
     private let audioFeatureTap: (any MediaPlayerAudioTap)?
     private(set) var audioRenderer: MediaPlayerAudioRendererContext?
     private var forceAudioToSpeaker = false
-    fileprivate let videoRenderer: VideoPlayerProxy
+    fileprivate let videoRenderer: VideoPlayerProxy<MediaPlayerSurface>
     
     func primeAudioFeatures() {
         self.audioRenderer?.renderer.primeAudioFeatures()
@@ -199,7 +199,7 @@ final class MediaPlayerContext {
         self.fetchAutomatically = fetchAutomatically
         self.playAndRecord = playAndRecord
         
-        self.videoRenderer = VideoPlayerProxy(queue: queue)
+        self.videoRenderer = VideoPlayerProxy(onMain: { Queue.mainQueue().async($0) }, onPlayer: { queue.async($0) })
         
         self.videoRenderer.visibilityUpdated = { [weak self] value in
             assert(queue.isCurrent())
@@ -223,35 +223,18 @@ final class MediaPlayerContext {
 
         self.videoRenderer.takeFrameAndQueue = (queue, { [weak self] in
             assert(queue.isCurrent())
-            
-            if let strongSelf = self {
-                var maybeLoadedState: MediaPlayerLoadedState?
-                
-                switch strongSelf.state {
-                case .empty:
-                    return .noFrames
-                case let .paused(state):
-                    maybeLoadedState = state
-                case let .playing(state):
-                    maybeLoadedState = state
-                case .seeking:
-                    return .noFrames
-                }
-                
-                if let loadedState = maybeLoadedState, let videoBuffer = loadedState.mediaBuffers.videoBuffer {
-                    if let (extraVideoFrames, atTime) = loadedState.extraVideoFrames {
-                        loadedState.extraVideoFrames = nil
-                        return .restoreState(frames: extraVideoFrames, atTimestamp: atTime, soft: false)
-                    } else {
-                        return videoBuffer.takeFrame()
-                    }
-                } else {
-                    return .noFrames
-                }
-            } else {
+            guard let self else { return .noFrames }
+            switch self.state {
+            case .empty, .seeking:
                 return .noFrames
+            case let .paused(state), let .playing(state):
+                guard let buffer = state.mediaBuffers.videoBuffer else { return .noFrames }
+                if let (frames, timestamp) = state.extraVideoFrames {
+                    state.extraVideoFrames = nil
+                    return .restoreState(frames: frames, atTimestamp: timestamp, soft: false)
+                }
+                return buffer.takeFrame()
             }
-
         })
     }
     

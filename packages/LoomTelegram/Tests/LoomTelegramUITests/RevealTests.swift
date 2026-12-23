@@ -32,7 +32,7 @@ final class RevealTests: WindowTestCase {
 
     private func flashLayers(_ view: LoomView) throws -> [CALayer] {
         func collect(_ l: CALayer) -> [CALayer] {
-            (l.name == LoomView.revealFlashName ? [l] : []) + (l.sublayers ?? []).flatMap(collect)
+            (l.name == LoomRevealMotion.flashName ? [l] : []) + (l.sublayers ?? []).flatMap(collect)
         }
         return collect(try scrollLayer(view))
     }
@@ -58,11 +58,11 @@ final class RevealTests: WindowTestCase {
     }
 
     func testFarCurveMatchesTheClipViewTiming() {
-        let curve = LoomRevealCurve.far
+        let curve = LoomRevealCurveMath.far
         XCTAssertEqual(curve.progress(0), 0)
         XCTAssertEqual(curve.progress(1), 1)
         var point = [Float](repeating: 0, count: 2)
-        curve.timingFunction.getControlPoint(at: 1, values: &point)
+        LoomRevealMotion.far.function.getControlPoint(at: 1, values: &point)
         XCTAssertEqual(point[0], 0.5)
         XCTAssertEqual(CGFloat(point[1]), 1.0 + 0.4 / 3.0, accuracy: 0.0001)
         XCTAssertEqual(curve.progress(0.5), 0.781, accuracy: 0.001)
@@ -79,7 +79,7 @@ final class RevealTests: WindowTestCase {
         let view = try makeView(cards())
         XCTAssertTrue(view.reveal(id: "r20", animated: false, flash: false))
         let scroll = try XCTUnwrap(view.firstScroll())
-        let frame = view.revealRowFrame(try XCTUnwrap(view.element(id: "r20")))
+        let frame = LoomRevealFlashGeometry.revealRowFrame(try XCTUnwrap(view.element(id: "r20")), absoluteFrame: view.absoluteFrame)
         XCTAssertEqual(frame.height, 41, "the row and the divider under it, as TableView's row rect")
         XCTAssertEqual(frame.minY, (300 - 41) / 2, accuracy: 1)
         XCTAssertGreaterThan(scroll.scrollOffset.y, 0)
@@ -87,7 +87,7 @@ final class RevealTests: WindowTestCase {
     }
 
     private func revealAnimations(_ layer: ScrollLayer) -> [CAAnimation] {
-        (layer.content.animationKeys() ?? []).filter { $0.hasPrefix(LoomView.revealKey) }.compactMap { layer.content.animation(forKey: $0) }
+        (layer.content.animationKeys() ?? []).filter { $0.hasPrefix(LoomRevealMotion.key) }.compactMap { layer.content.animation(forKey: $0) }
     }
 
     func testNearRevealSpringsFromTheCurrentOffset() throws {
@@ -138,7 +138,7 @@ final class RevealTests: WindowTestCase {
         let layer = try XCTUnwrap(view.element(id: "focus")?.renderObject as? CALayer)
         let start = CACurrentMediaTime()
         view.pulseFocus(id: "focus", since: start)
-        let pulse = try XCTUnwrap(layer.animation(forKey: LoomView.revealFlashName) as? CASpringAnimation)
+        let pulse = try XCTUnwrap(layer.animation(forKey: LoomRevealMotion.flashName) as? CASpringAnimation)
         XCTAssertEqual(pulse.keyPath, "opacity")
         XCTAssertEqual(pulse.beginTime, layer.convertTime(start, from: nil), accuracy: 0.0001)
         XCTAssertEqual(pulse.toValue as? Double, 0.5)

@@ -1,4 +1,4 @@
-import Foundation; import LoomAppKit
+import Foundation
 import ChatCore
 import InputDataUI
 import LoomCore
@@ -8,7 +8,7 @@ import SwiftSignalKit
 import TelegramTheme
 import PlatformServices; import FoundationUtils
 
-public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
+public final class ChatHeaderDocumentView: LoomRuntimeDelegate {
     static let barKeys: Set<String> = ["back", "cluster", "title"]
     static let retireDelay: Double = 0.3
 
@@ -18,6 +18,7 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
     private let documentImages: ChatHeaderDocumentImages
     private let parts = ChatHeaderDocumentParts()
     private var retiringParts: Set<String> = []
+    private var skinObserver: Any?
     private var partImages: [String: LoomImageSource] = [:]
     private var records: [String: Value] = [:]
     private var regions = ChatHeaderDocumentRegions()
@@ -75,7 +76,6 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         self.customTitle = chatInteraction.mode.customChatContents != nil
         self.screen = screen
         self.documentImages = images
-        super.init()
         owner = self
         images.document = self
         view.identifier = screen.source.id.map { .init(rawValue: $0) }
@@ -125,7 +125,7 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
             screen.view.runtime.set("symbols", .list(ChatHeaderPanelsHooks.shared.scrambleSymbols.map(Value.string)))
         }
         if stripMetrics != .record(LoomRecord()) { screen.view.runtime.set("stripMetrics", stripMetrics) }
-        NotificationCenter.default.addObserver(self, selector: #selector(skinChanged), name: LoomSkinHost.changed, object: nil)
+        skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: nil) { [weak self] _ in self?.skinChanged() }
         selectionDisposable.set((chatInteraction.presentationUpdates |> map { Self.selectionValue($0.value) } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self, value != self.selection else { return }
             self.selection = value
@@ -149,7 +149,7 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         updateHitTestRegions()
     }
 
-    @objc private func skinChanged() {
+    private func skinChanged() {
         let next = LoomSkinHost.chatMetrics(for: "chat.header.stack")
         guard next != stripMetrics else { return }
         stripMetrics = next
@@ -528,6 +528,7 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
     }
 
     deinit {
+        skinObserver.map(NotificationCenter.default.removeObserver)
         stopTrackingPress(notify: false)
         selectionDisposable.dispose()
     }

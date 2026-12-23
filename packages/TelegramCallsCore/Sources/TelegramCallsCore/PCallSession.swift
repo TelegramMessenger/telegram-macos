@@ -9,7 +9,6 @@ import TelegramVoip
 import TgVoipWebrtc
 import TelegramContext
 import TelegramUtils
-import AVFoundation
 
 public enum PresentationCallConferenceState {
     case preparing
@@ -249,7 +248,7 @@ public class PCallSession {
     private var activeTimestamp: Double?
     
     
-    private var player:CallAudioPlayer? = nil
+    private var player: (path: String, sound: PlatformSound?)? = nil
     
     private var hangUpRequested: Bool = false
     private let requestMicroAccessDisposable = MetaDisposable()
@@ -343,7 +342,7 @@ public class PCallSession {
         self.isScreenCapture = false
         self.isVideo = initialState?.type == .video || startWithVideo
         
-        let devices = AVCaptureDevice.devices(for: .video).filter({ $0.isConnected && !$0.isSuspended })
+        let devices = Platform.current.captureDevices.cameras(includingMuxed: false)
         
         self.isVideoPossible = isVideoPossible && !devices.isEmpty
         
@@ -989,13 +988,13 @@ public class PCallSession {
         }
         guard let path = Bundle.main.path(forResource: resource.name, ofType: resource.fileExtension) else { return }
         let url = URL(fileURLWithPath: path)
-        guard self.player?.tone.path != url.path else { return }
-        self.player = CallAudioPlayer(url, loops: resource.loops, completion: nil)
-        self.player?.play()
+        guard self.player?.path != url.path else { return }
+        self.player = (url.path, Platform.current.sounds.repeatingSound(contentsOf: url, repeats: resource.loops))
+        self.player?.sound?.play()
     }
 
     private func stopTone() {
-        player?.stop()
+        player?.sound?.stop()
         player = nil
     }
     

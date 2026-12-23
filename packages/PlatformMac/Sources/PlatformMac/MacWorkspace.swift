@@ -1,5 +1,5 @@
 import AppKit
-import IOKit.ps
+import CoreServices
 import PlatformServices
 import QuickLookThumbnailing
 
@@ -69,6 +69,21 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
         workspace.recycle(urls, completionHandler: { moved, error in completion?(moved, error) })
     }
 
+    func markDownloaded(_ file: URL) {
+        var file = URL(fileURLWithPath: file.path)
+        var properties: [String: Any] = [
+            kLSQuarantineAgentNameKey as String: "Telegram",
+            kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload as String,
+            kLSQuarantineTimeStampKey as String: Date()
+        ]
+        if let bundle = Bundle.main.bundleIdentifier {
+            properties[kLSQuarantineAgentBundleIdentifierKey as String] = bundle
+        }
+        var values = URLResourceValues()
+        values.quarantineProperties = properties
+        try? file.setResourceValues(values)
+    }
+
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
         if #available(macOS 10.15, *) {
             let configuration = NSWorkspace.OpenConfiguration()
@@ -85,6 +100,11 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
             }
             _ = try? workspace.launchApplication(at: url, options: options, configuration: [:])
         }
+    }
+
+    func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
+        guard let bundleIdentifier = Bundle.main.bundleIdentifier else { return }
+        LSSetDefaultHandlerForURLScheme(scheme as CFString, bundleIdentifier as CFString)
     }
 
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
@@ -107,6 +127,8 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
 
     var reduceMotion: Bool { workspace.accessibilityDisplayShouldReduceMotion }
     var reduceTransparency: Bool { workspace.accessibilityDisplayShouldReduceTransparency }
+    func textChanged(in element: AnyObject, selection: Bool) { NSAccessibility.post(element: element, notification: selection ? .selectedTextChanged : .valueChanged) }
+
     func announce(_ text: String) {
         guard voiceOverEnabled else { return }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
@@ -200,16 +222,4 @@ extension MacWorkspace {
         if let element = root as? NSAccessibilityProtocol { visit(element, "", 0) }
         return issues
     }
-}
-
-public func internalBatteryLevel() -> Double? {
-    let service = IOServiceGetMatchingService(kIOMasterPortDefault, IOServiceMatching("AppleSmartBattery"))
-    guard service != 0 else { return nil }
-    defer { IOObjectRelease(service) }
-    func capacity(_ key: String) -> Double? {
-        let value = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)
-        return (value?.takeRetainedValue() as? NSNumber)?.doubleValue
-    }
-    guard let current = capacity("CurrentCapacity"), let maximum = capacity("MaxCapacity"), maximum > 0 else { return 100 }
-    return current / maximum * 100
 }

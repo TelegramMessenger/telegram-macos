@@ -7,11 +7,23 @@ final class LinuxScreensTests: XCTestCase {
     private final class DisplaySource: LinuxDisplaySource {
         var monitors: [LinuxMonitor]
         var monitorsAtSubscription: [LinuxMonitor]?
+        var monitorsDuringRead: [LinuxMonitor]?
         private var handlers: [() -> Void] = []
         var cancelledObservations = 0
 
-        init(_ monitors: [LinuxMonitor]) { self.monitors = monitors }
-        func currentMonitors() -> [LinuxMonitor] { monitors }
+        init(_ monitors: [LinuxMonitor]) {
+            self.monitors = monitors
+        }
+
+        func currentMonitors() -> [LinuxMonitor] {
+            let snapshot = monitors
+            if let monitorsDuringRead {
+                self.monitorsDuringRead = nil
+                monitors = monitorsDuringRead
+                emitChange()
+            }
+            return snapshot
+        }
 
         func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
             if let monitorsAtSubscription { monitors = monitorsAtSubscription }
@@ -78,6 +90,24 @@ final class LinuxScreensTests: XCTestCase {
         XCTAssertEqual(screens.main?.frame, CGRect(x: 0, y: 0, width: 2560, height: 1440))
         XCTAssertEqual(screens.main?.visibleFrame, CGRect(x: 0, y: 0, width: 2560, height: 1408))
         XCTAssertEqual(screens.screen(containing: CGPoint(x: -1800, y: 600))?.frame, CGRect(x: -1920, y: 560, width: 1920, height: 1080))
+    }
+
+    func testAnOlderReadCannotRestoreAnUnpluggedMonitor() {
+        let laptop = LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080))
+        let external = LinuxMonitor(name: "HDMI-1", geometry: LinuxRect(x: 1920, y: 0, width: 1920, height: 1080))
+        for initiallyConnected in [true, false] {
+            let source = DisplaySource(initiallyConnected ? [laptop, external] : [laptop])
+            let screens = LinuxScreens(source: source)
+            var counts: [Int] = []
+            let observation = screens.observeParameters { counts.append(screens.all.count) }
+            source.monitors = [laptop, external]
+            source.monitorsDuringRead = [laptop]
+            source.emitChange()
+            XCTAssertEqual(screens.all, LinuxDisplayLayout([laptop]).screens)
+            XCTAssertNil(screens.screen(for: CGRect(x: 2200, y: 120, width: 640, height: 480)))
+            XCTAssertEqual(counts, initiallyConnected ? [1] : [])
+            observation.cancel()
+        }
     }
 
     func testNotifiesOnlyOnChangesAndCancelsCleanly() {

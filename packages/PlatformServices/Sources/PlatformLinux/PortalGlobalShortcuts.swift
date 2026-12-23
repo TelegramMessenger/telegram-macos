@@ -101,7 +101,9 @@ public final class PortalGlobalShortcuts {
 
 private final class PortalShortcutBinding {
     private enum Phase {
-        case creating, binding, bound
+        case creating, binding, awaitingConsent, bound
+
+        var requestPhase: Phase { self == .awaitingConsent ? .binding : self }
     }
 
     private struct Attempt {
@@ -172,7 +174,7 @@ private final class PortalShortcutBinding {
     private func call(_ phase: Phase, session: String, request: String, _ send: (@escaping (String?) -> Void) -> Void) {
         keep(bus.onResponse(handle: request) { [weak self] in self?.answered($0, session: session, phase: phase) }, session: session)
         let timer = schedule(PortalGlobalShortcuts.timeout) { [weak self] in
-            self?.fail(.unavailable, session: session, phase: phase)
+            self?.finish(.unavailable) { $0.attempt?.session == session && $0.attempt?.phase == phase }
         }
         let isOpen: Bool = lock.withLock {
             guard attempt?.session == session, attempt?.phase == phase else { return false }
@@ -191,7 +193,7 @@ private final class PortalShortcutBinding {
             guard handle == request else {
                 return self.fail(handle == nil && phase == .creating ? .unsupported : .unavailable, session: session, phase: phase)
             }
-            if phase == .binding { self.stopTimer(session: session, phase: phase) }
+            if phase == .binding { self.advance(from: .binding, to: .awaitingConsent, session: session, request: request) }
         }
     }
 
@@ -202,7 +204,7 @@ private final class PortalShortcutBinding {
         switch phase {
         case .creating: created(response, session: session)
         case .binding: bound(response, session: session)
-        case .bound: break
+        case .awaitingConsent, .bound: break
         }
     }
 
@@ -228,7 +230,7 @@ private final class PortalShortcutBinding {
         var timer: PlatformObservation?
         var isCurrent = false
         emit {
-            guard $0.attempt?.session == session, $0.attempt?.phase == phase else { return }
+            guard $0.attempt?.session == session, $0.attempt?.phase.requestPhase == phase else { return }
             isCurrent = true
             timer = $0.attempt?.timer
             $0.attempt?.timer = nil
@@ -285,7 +287,7 @@ private final class PortalShortcutBinding {
     }
 
     private func fail(_ error: PortalShortcutError, session: String, phase: Phase? = nil) {
-        finish(error) { $0.attempt?.session == session && (phase == nil || $0.attempt?.phase == phase) }
+        finish(error) { $0.attempt?.session == session && (phase == nil || $0.attempt?.phase.requestPhase == phase) }
     }
 
     private func finish(_ error: PortalShortcutError?, when isCurrent: (PortalShortcutBinding) -> Bool = { _ in true }) {
@@ -322,15 +324,6 @@ private final class PortalShortcutBinding {
 
     private func isWaiting(session: String, phase: Phase) -> Bool {
         lock.withLock { attempt?.session == session && attempt?.phase == phase }
-    }
-
-    private func stopTimer(session: String, phase: Phase) {
-        let timer: PlatformObservation? = lock.withLock {
-            guard attempt?.session == session, attempt?.phase == phase else { return nil }
-            defer { attempt?.timer = nil }
-            return attempt?.timer
-        }
-        timer?.cancel()
     }
 
     private func keep(_ observation: PlatformObservation, session: String) {

@@ -188,11 +188,11 @@ extension LoomAppDataAccountBackend {
         return combineLatest(cached, peers) |> deliverOnMainQueue |> map { cached, peers in
             let chat = peers.0?._asPeer(), admin = peers.1?._asPeer(), guardBot = (cached as? CachedChannelData)?.guardBotId == adminId
             var kind = "", creator = false, canAddAdmins = false, inviteRestricted = false
-            var mine: Value = .null, mask: TelegramChatAdminRightsFlags = [], baseMask: TelegramChatAdminRightsFlags = []
+            var mine: Value = .null, mask: TelegramChatAdminRightsFlags = []
             if let channel = chat as? TelegramChannel {
                 switch channel.info {
-                case .broadcast: kind = "broadcast"; baseMask = .internal_broadcastSpecific
-                case .group: kind = channel.flags.contains(.isForum) ? "forum" : "supergroup"; baseMask = .internal_groupSpecific
+                case .broadcast: kind = "broadcast"
+                case .group: kind = channel.flags.contains(.isForum) ? "forum" : "supergroup"
                 }
                 creator = channel.flags.contains(.isCreator)
                 canAddAdmins = channel.hasPermission(.addAdmins)
@@ -202,14 +202,14 @@ extension LoomAppDataAccountBackend {
             } else if let group = chat as? TelegramGroup {
                 kind = "group"
                 if case .creator = group.role { creator = true }
-                mask = .internal_groupSpecific; baseMask = .internal_groupSpecific
+                mask = .internal_groupSpecific
                 inviteRestricted = group.defaultBannedRights?.flags.contains(.banAddMembers) ?? false
             }
             let user = admin as? TelegramUser
             let isDeleted = user.map { $0.firstName == nil && $0.lastName == nil } ?? false
             let value: Value = .record([
                 "ready": true, "kind": .string(kind), "creator": .bool(creator), "canAddAdmins": .bool(canAddAdmins),
-                "mine": mine, "mask": Self.channelAdminRightNames(mask), "baseMask": Self.channelAdminRightNames(baseMask),
+                "mine": mine, "mask": Self.channelAdminRightNames(mask),
                 "groupMask": Self.channelAdminRightNames(.internal_groupSpecific), "inviteRestricted": .bool(inviteRestricted),
                 "title": .string(chat.map(loomPeerDisplayName) ?? ""), "guardBot": .bool(guardBot),
                 "admin": .record([

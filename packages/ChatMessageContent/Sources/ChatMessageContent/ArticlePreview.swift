@@ -4,7 +4,7 @@ import InputDataUI
 import InputTextView
 import InstantPageRendering
 import LoomCore
-import LoomAppKit; import Colors; import FoundationUtils; import PlatformServices
+import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
 import TelegramContext
 import TelegramCore
@@ -46,7 +46,7 @@ private final class ArticleFormulaImages: LoomImageSource {
 
     func handles(_ name: String) -> Bool { name.hasPrefix("articleFormula:") }
 
-    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         update(images[name]?.cgImage, false)
         return nil
     }
@@ -67,9 +67,9 @@ final class ArticleAttachment<Content>: LoomHostedControl {
 
 private final class ArticleDust: LoomLayerProvider {
     private let particles = SpoilerDust.make()
-    private let color: CGColor
+    private let color: LoomColor
 
-    init(color: CGColor) {
+    init(color: LoomColor) {
         self.color = color
         setPlayable(false)
     }
@@ -77,7 +77,7 @@ private final class ArticleDust: LoomLayerProvider {
     var nativeContent: LoomHostLayer { particles }
     var playsMedia: Bool { true }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         SpoilerDust.update(particles, rect: CGRect(origin: .zero, size: size), color: color)
     }
 
@@ -147,7 +147,7 @@ public final class ArticlePreview {
         view.onHostScrollWheel = { [weak self] event in self?.scroll(event) ?? false }
         view.horizontalScrollClaim = { [weak self] point in
             guard let self else { return false }
-            let local = self.view.point(point, fromHost: nil)
+            let local = self.view.convert(point, from: nil)
             self.view.runtime.handle("wheelProbe", [.double(local.x), .double(local.y)])
             return self.isTrue("wheelTaken")
         }
@@ -194,7 +194,7 @@ public final class ArticlePreview {
     private func set(_ name: String, _ value: Value) { view.runtime.set(name, value) }
     private func isTrue(_ name: String) -> Bool { view.runtime.value(of: name)?.isTruthy == true }
     private var concealsSpoilers: Bool { !isTrue("revealed") }
-    private var selectionInk: CGColor { theme.colors.selectText.cgColor }
+    private var selectionInk: LoomColor { theme.colors.selectText.cgColor }
 
     private func publishScale(_ window: PlatformWindow?) {
         set("scale", .double(Double(window?.backingScaleFactor ?? System.backingScale)))
@@ -228,7 +228,7 @@ private extension ArticlePreview {
         case "copy":
             guard let index = arguments.first?.asInt, let items = current?.layout.items, items.indices.contains(index), case let .codeBlock(block) = items[index] else { return }
             Platform.current.pasteboard.copy(block.textItem.text.string)
-            if let window = view.window as? Window { LoomAppUI.toast(localizedString("Share.Link.Copied"), for: window) }
+            if let window = view.window { LoomAppUI.toast(localizedString("Share.Link.Copied"), for: window) }
         case "select":
             guard arguments.count == 4, let id = arguments[0].asString, let line = arguments[1].asInt, let x = arguments[2].asFiniteDouble else { return }
             if !select(id, line: line, x: x, byWord: arguments[3].isTruthy) { forwardPress() }
@@ -276,7 +276,7 @@ private extension ArticlePreview {
 
     func replay(_ event: PlatformInputEvent, on target: Element) -> Bool {
         guard event.modifiers.contains(.control), ["iBeam", "pointingHand", "arrow"].contains(target.style.cursor),
-              let press = event.copy(removing: .control) else { return false }
+              let press = event.removingModifiers(.control) else { return false }
         replaysPress = true
         defer { replaysPress = false }
         view.deliver(press)
@@ -292,7 +292,7 @@ private extension ArticlePreview {
     }
 
     func scroll(_ event: PlatformInputEvent) -> Bool {
-        let point = view.point(event.locationInWindow, fromHost: nil)
+        let point = view.convert(event.locationInWindow, from: nil)
         view.runtime.handle("wheel", [.double(point.x), .double(point.y), .double(event.scrollingDeltaX), .double(event.scrollingDeltaY)])
         guard isTrue("wheelTaken") else { return false }
         view.updateNow()
@@ -488,7 +488,7 @@ private extension ArticlePreview {
         let frames = item.lines.map(item.alignedLineFrame)
         var lines: [Value] = [], marks: [Value] = [], images: [Value] = [], pills: [Value] = []
         var spoilers: [(range: NSRange, rect: CGRect)] = []
-        var strikes: [[(rect: CGRect, color: CGColor)]] = []
+        var strikes: [[(rect: CGRect, color: LoomColor)]] = []
         for (index, (line, frame)) in zip(item.lines, frames).enumerated() {
             let runs = line.links(in: item.text).enumerated().map { position, link -> Value in
                 let key = "\(id)/link.\(index).\(position)"

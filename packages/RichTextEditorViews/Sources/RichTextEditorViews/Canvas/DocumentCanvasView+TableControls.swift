@@ -1,6 +1,4 @@
-import AppKit
-import LoomCore
-import LoomUI
+import Colors; import Foundation; import LoomCore; import LoomTelegram; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -30,46 +28,78 @@ enum TableStructuralSelection: Equatable {
 }
 
 @available(macOS 12, *)
-enum TableRangeEnd: Equatable { case lower, upper }
+enum TableRangeEnd: String { case lower, upper }
+
+@available(macOS 12, *)
+struct DocumentTableControls: DocumentFacts {
+    static let document = RichEditorLoom.requiredDocument("rich.editor.table-selection")
+
+    struct Table: Encodable, Equatable {
+        let x: CGFloat
+        let y: CGFloat
+        let border: CGFloat
+        let radius: CGFloat
+        let columns: [CGFloat]
+        let rows: [CGFloat]
+    }
+
+    struct Span: Encodable, Equatable {
+        let first: Int
+        let last: Int
+
+        init(_ range: ClosedRange<Int>) {
+            first = range.lowerBound
+            last = range.upperBound
+        }
+    }
+
+    let table: Table
+    let rows: Span
+    let columns: Span
+    let selection: String
+    let controls: Bool
+}
+
+@available(macOS 12, *)
+private struct TableMenuFacts: LoomEncodableRecord {
+    let kind = "table"
+    let column: Bool
+    let lower: Int
+    let upper: Int
+    let rows: Int
+    let columns: Int
+    let headers: [Int]
+    let bordered: Bool
+    let compact: Bool
+}
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    func tableHandles() -> [(rect: CGRect, kind: TableStructuralSelection)] {
-        guard showsTableControls, let a = activeTable() else { return [] }
-        let b = a.box.borderWidth
-        let rowRange = structuralRowRange() ?? (a.row...a.row)
-        let colRange = structuralColumnRange() ?? (a.col...a.col)
-        var out: [(rect: CGRect, kind: TableStructuralSelection)] = []
-        if let top = a.box.cellRect(row: rowRange.lowerBound, column: 0),
-           let bot = a.box.cellRect(row: rowRange.upperBound, column: 0) {
-            let y = top.minY - b
-            out.append((CGRect(x: 1, y: y, width: 17, height: bot.maxY + b - y), .rows(rowRange)))
-        }
-        if let lo = a.box.cellRect(row: 0, column: colRange.lowerBound),
-           let hi = a.box.cellRect(row: 0, column: colRange.upperBound) {
-            let tableBottom = (a.box.cellRect(row: a.box.rowCount - 1, column: colRange.lowerBound)?.maxY ?? a.box.frame.maxY) + b
-            let x = lo.minX - b
-            out.append((CGRect(x: x, y: tableBottom, width: hi.maxX + b - x, height: 17), .columns(colRange)))
-        }
-        return out
+    @discardableResult
+    func tableControlsPaint() -> LoomContextPaint? {
+        guard let active = activeTable() else { return nil }
+        let selection = tableSelection?.table == active.box.id ? tableSelection?.kind : nil
+        guard showsTableControls || selection != nil else { return nil }
+        let table = active.box
+        let facts = DocumentTableControls(
+            table: .init(x: table.contentMinX, y: table.frame.minY, border: table.borderWidth, radius: TableBlockBox.outerCornerRadius,
+                         columns: table.columnWidths, rows: table.rowHeights),
+            rows: .init(structuralRowRange() ?? active.row...active.row), columns: .init(structuralColumnRange() ?? active.col...active.col),
+            selection: selection.map { $0.isColumn ? "columns" : "rows" } ?? "none", controls: showsTableControls)
+        return tableControls.prepare(facts, size: bounds.size, theme: documentTheme)
     }
 
-    func tableResizeKnobs() -> [(rect: CGRect, end: TableRangeEnd)] {
-        guard let sel = tableSelection, let outline = tableSelectionOutlineRect() else { return [] }
-        let hit: CGFloat = 44
-        func box(_ center: CGPoint) -> CGRect {
-            CGRect(x: center.x - hit / 2, y: center.y - hit / 2, width: hit, height: hit)
-        }
-        let lower = sel.kind.isColumn ? CGPoint(x: outline.minX, y: outline.midY) : CGPoint(x: outline.midX, y: outline.minY)
-        let upper = sel.kind.isColumn ? CGPoint(x: outline.maxX, y: outline.midY) : CGPoint(x: outline.midX, y: outline.maxY)
-        return [(box(lower), .lower), (box(upper), .upper)]
+    func tableHandle(at point: CGPoint) -> TableStructuralSelection? {
+        guard tableControlsPaint() != nil, let active = activeTable() else { return nil }
+        if tableControls.frame(of: "handle-rows")?.contains(point) == true { return .rows(structuralRowRange() ?? active.row...active.row) }
+        if tableControls.frame(of: "handle-columns")?.contains(point) == true { return .columns(structuralColumnRange() ?? active.col...active.col) }
+        return nil
     }
 
     func tableResizeKnob(at point: CGPoint) -> TableRangeEnd? {
-        tableResizeKnobs().first { $0.rect.contains(point) }?.end
+        guard tableSelection != nil, tableControlsPaint() != nil else { return nil }
+        return [TableRangeEnd.lower, .upper].first { tableControls.frame(of: "knob-\($0.rawValue)")?.contains(point) == true }
     }
-
-    var tableResizeKnobPaint: LoomContextPaint? { tableSelectionInk?.knobPaint }
 
     func geometricTableHandleHit(at point: CGPoint) -> (box: TableBlockBox, kind: TableStructuralSelection)? {
         let slack: CGFloat = 8
@@ -132,59 +162,12 @@ extension DocumentCanvasSession {
         return nil
     }
 
-    func tableSelectionOutlineRect() -> CGRect? {
-        guard let sel = tableSelection, let a = activeTable(), a.box.id == sel.table else { return nil }
-        let range = sel.kind.range
-        let isColumn = sel.kind.isColumn
-        guard let lower = a.box.cellRect(row: isColumn ? 0 : range.lowerBound, column: isColumn ? range.lowerBound : 0),
-              let upper = a.box.cellRect(row: isColumn ? a.box.rowCount - 1 : range.upperBound,
-                                         column: isColumn ? range.upperBound : a.box.columnCount - 1) else { return nil }
-        return lower.union(upper).insetBy(dx: -a.box.borderWidth, dy: -a.box.borderWidth)
-    }
-
-    func refreshTableSelectionInk() {
-        guard let selection = tableSelection, let active = activeTable(), active.box.id == selection.table,
-              let outline = tableSelectionOutlineRect() else {
-            tableSelectionInk = nil
-            return
-        }
-        let ink = tableSelectionInk ?? DocumentTableSelectionInk()
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let isColumn = selection.kind.isColumn
-            ink.prepare(outline: outline, range: selection.kind.range, isColumn: isColumn,
-                        count: isColumn ? active.box.columnCount : active.box.rowCount,
-                        knobCenters: tableResizeKnobs().map { CGPoint(x: $0.rect.midX, y: $0.rect.midY) },
-                        radius: TableBlockBox.outerCornerRadius, size: bounds.size, accent: NSColor.systemBlue.cgColor)
-        }
-        tableSelectionInk = ink
-    }
-
-    var tableSelectionOutlinePaint: LoomContextPaint? { tableSelectionInk?.outlinePaint }
-
-    func tableHandlePaint() -> LoomContextPaint? {
-        let handles = tableHandles()
-        guard !handles.isEmpty else { return nil }
-        tableHandleInk.prepare(handles.map { .init(rect: $0.rect, active: tableSelection?.kind == $0.kind, column: $0.kind.isColumn) },
-                               size: bounds.size, accent: NSColor.systemBlue.cgColor,
-                               dot: NSColor.secondaryLabelColor.cgColor, activeDot: NSColor.textBackgroundColor.cgColor)
-        return tableHandleInk.paint
-    }
-
     func tableMenuFacts() -> Value? {
         guard let selection = tableSelection, let active = activeTable(), active.box.id == selection.table else { return nil }
-        let range = selection.kind.range
-        let table = active.box
-        return .record([
-            "kind": .string("table"),
-            "column": .bool(selection.kind.isColumn),
-            "lower": .int(range.lowerBound),
-            "upper": .int(range.upperBound),
-            "rows": .int(table.rowCount),
-            "columns": .int(table.columnCount),
-            "headers": .list((0..<table.rowCount).filter(table.isHeaderRow).map { .int($0) }),
-            "bordered": .bool(table.bordered),
-            "compact": .bool(table.compact),
-        ])
+        let range = selection.kind.range, table = active.box
+        return TableMenuFacts(column: selection.kind.isColumn, lower: range.lowerBound, upper: range.upperBound,
+                              rows: table.rowCount, columns: table.columnCount, headers: (0..<table.rowCount).filter(table.isHeaderRow),
+                              bordered: table.bordered, compact: table.compact).loomValue
     }
 
     func performTableMenuAction(_ id: String) {

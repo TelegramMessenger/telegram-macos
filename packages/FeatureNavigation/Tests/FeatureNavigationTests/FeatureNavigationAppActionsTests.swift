@@ -52,7 +52,7 @@ final class FeatureNavigationAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<(PremiumLimitKind, AnalyticsContext?), Void>.featureShowPremiumLimit.name, "feature.showPremiumLimit")
         XCTAssertEqual(AppAction<(Window, CurrencyAmount.Currency, String?, Int64?, AnalyticsContext?), Void>.featureShowStarsPurchase.name, "feature.showStarsPurchase")
         XCTAssertEqual(AppAction<(Window, Int64, AnalyticsContext, (Bool) -> Void), Void>.featureShowStarsPurchaseForStoryReply.name, "feature.showStarsPurchaseForStoryReply")
-        XCTAssertEqual(AppAction<(Window, Date?, Int32?, DateSelectorRequest, AnalyticsContext?, (Date, Int32?) -> Void, (() -> Void)?, (() -> Void)?), Void>.featureSelectDate.name, "feature.selectDate")
+        XCTAssertEqual(AppAction<(PlatformWindow, Date?, Int32?, DateSelectorRequest, AnalyticsContext?, (Date, Int32?) -> Void, (() -> Void)?, (() -> Void)?), Void>.featureSelectDate.name, "feature.selectDate")
         XCTAssertEqual(AppAction<(InactiveChannelsReason, AnalyticsContext?), Void>.featureShowInactiveChannels.name, "feature.showInactiveChannels")
         XCTAssertEqual(AppAction<(ReportContentSubject, String), Void>.featureReportContent.name, "feature.reportContent")
         XCTAssertEqual(AppAction<(Window, String, String?, String, SponsoredReportPage, (SponsoredReportOption) -> Signal<SponsoredReportPage?, NoError>), Void>.featureShowSponsoredReport.name, "feature.showSponsoredReport")

@@ -13,7 +13,7 @@ final class ClientProfileTests: SampleProfileTests {
     func testEveryKindOfPeerListsItsSharedMediaOnceAndToTheEnd() throws {
         let run = try sample()
         let expected: [(PeerId, [String: Int])] = [
-            (SamplePeers.id(4), ["media": 1, "music": 1, "voice": 3]), (SamplePeers.id(5), ["files": 4]), (group, ["links": 1]), (club, ["media": 150, "files": 70, "links": 3, "music": 2, "voice": 2]),
+            (SamplePeers.id(4), ["media": 1, "music": 1, "voice": 3]), (SamplePeers.id(5), ["files": 4]), (group, ["links": 51]), (club, ["media": 150, "files": 70, "links": 3, "music": 2, "voice": 2]),
             (diary, ["media": 24, "files": 1, "links": 1, "voice": 1]),
         ]
         for (id, counts) in expected {

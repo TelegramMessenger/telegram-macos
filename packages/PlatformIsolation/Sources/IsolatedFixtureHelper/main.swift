@@ -4,7 +4,7 @@ import IsolatedServiceChecks
 
 #if !os(macOS)
 if CommandLine.arguments.count == 1 {
-    ProcessIsolatedHelper.run(IsolatedFixture.concurrentHelper, work: IsolatedFixture.run)
+    ProcessIsolatedHelper.run(IsolatedFixture.concurrentHelper, channels: IsolatedFixture.channels(), work: IsolatedFixture.run)
 }
 let checks = IsolatedBackendChecks(ProcessIsolatedBackend(directory: URL(fileURLWithPath: CommandLine.arguments[1])))
 let service = checks.makeService()

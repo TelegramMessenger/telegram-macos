@@ -46,9 +46,7 @@ final class MediaBox {
 enum System {
     static func updateScaleFactor(_ value: CGFloat) {}
 }
-enum ImageDecodeClient {
-    static func install(bundle: Bundle) {}
-}
+enum ImageDecodeClient { static let shared = Self.self; static func prewarm() {} }
 final class LottieRenderPool {
     static var shared: LottieRenderPool?
     static func install(log: @escaping (String) -> Void) -> LottieRenderPool { LottieRenderPool() }

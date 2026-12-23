@@ -3,6 +3,8 @@ import PlatformServices
 import Strings
 
 public extension LoomView {
+    static var focusedEventRoute: (LoomView) -> (NSEvent) -> Bool = { $0.routeCapturedPointer }
+
     func onAccessibility(press: @escaping () -> Bool, showMenu: @escaping () -> Bool) {
         hostAccessibilityActions = [
             #selector(NSAccessibilityProtocol.accessibilityPerformPress): press,
@@ -15,7 +17,7 @@ public extension LoomView {
         setAccessibilityCustomActions(actions?.map(NSAccessibilityCustomAction.init))
     }
 
-    static func keyModifiers(_ flags: PlatformModifierFlags) -> Value { keyModifiers(NSEvent.ModifierFlags(rawValue: flags.rawValue)) }
+    static func keyModifiers(_ flags: PlatformModifierFlags) -> Value { keyModifiers(LoomModifierFlags(rawValue: flags.rawValue)) }
 
     @_disfavoredOverload static func keyName(_ event: PlatformInputEvent) -> String? { (event as? LoomInputEvent).flatMap { keyName($0) } }
 
@@ -34,15 +36,15 @@ public extension Window {
 
     func point(of event: PlatformInputEvent) -> CGPoint? { event.hostWindow.map { point(event.locationInWindow, from: $0) } }
 
-    func set(_ kind: PlatformEventKind, with owner: NSObject, priority: HandlerPriority = .low, _ handler: @escaping (PlatformInputEvent) -> KeyHandlerResult) {
+    func set(_ kind: PlatformEventKind, with owner: AnyObject, priority: HandlerPriority = .low, _ handler: @escaping (PlatformInputEvent) -> KeyHandlerResult) {
         set(mouseHandler: handler, with: owner, for: kind, priority: priority)
     }
 
-    func remove(_ kind: PlatformEventKind, of owner: NSObject) {
+    func remove(_ kind: PlatformEventKind, of owner: AnyObject) {
         remove(object: owner, for: kind)
     }
 
-    func set(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags?, with owner: NSObject, priority: HandlerPriority = .low, _ handler: @escaping (PlatformInputEvent) -> KeyHandlerResult) {
+    func set(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags?, with owner: AnyObject, priority: HandlerPriority = .low, _ handler: @escaping (PlatformInputEvent) -> KeyHandlerResult) {
         set(handler: handler, with: owner, for: key, priority: priority, modifierFlags: modifiers)
     }
 }
@@ -65,11 +67,6 @@ public extension CAMediaTimingFunction {
 
 public extension LoomTiming {
     static func curve(_ curve: PlatformCurve) -> LoomTiming { curve == .spring ? LoomView.scrollTiming : .named(curve.rawValue) }
-}
-
-public func symbolImage(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight = .medium) -> CGImage? {
-    guard #available(macOS 11.0, *) else { return nil }
-    return LoomImage(symbol: name, size: size, weight: weight)?.precomposed(color.cgColor)
 }
 
 public final class HoverTooltip: NSObject {

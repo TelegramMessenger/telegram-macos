@@ -118,7 +118,6 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private weak var profileScreen: LoomScreenController?
     private weak var profileNavigationOwner: PeerInfoSession<Context>?
     private weak var profileKeyWindow: Window?
-    private let profileKeyOwner = PeerMediaKeyOwner()
     private var memberStatus: String?
     private var subtitleMode: PeerMediaCollectionMode?
     private var profileStatus: String?
@@ -691,11 +690,11 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         window?.set(handler: { [weak self] event in
             guard let view = self?.screenProvider()?.loomView else { return .rejected }
             return view.handleTaking("key", [.string("tab"), LoomView.keyModifiers(event.modifiers)]) ? .invoked : .rejected
-        }, with: profileKeyOwner, for: .Tab, priority: .modal)
+        }, with: self, for: .Tab, priority: .modal)
     }
 
     private func removeProfileKeyHandler() {
-        profileKeyWindow?.remove(object: profileKeyOwner, for: .Tab)
+        profileKeyWindow?.remove(object: self, for: .Tab)
         profileKeyWindow = nil
     }
 
@@ -1233,5 +1232,3 @@ private extension PeerInfoRowTheme {
         PeerInfoStoryMediaColors(textColor: textColor, grayTextColor: grayTextColor, accentColor: accentColor, backgroundColor: backgroundColor, selectedImage: selectedImage)
     }
 }
-
-private final class PeerMediaKeyOwner {}

@@ -50,6 +50,8 @@ MANIFEST = re.compile(r"Package(?:@swift-[0-9.]+)?\.swift$")
 DIRECTIVE = re.compile(r"#(if|elseif|else|endif)\b([^\n]*)")
 MODULEMAP = re.compile(r"^\s*(?:explicit\s+|framework\s+)*module\s+([A-Za-z_][A-Za-z0-9_]*)", re.M)
 CONDITION_TOKEN = re.compile(r"\s*(&&|\|\||!|\(|\)|[A-Za-z_][A-Za-z0-9_]*\s*\([^)]*\)|[A-Za-z_][A-Za-z0-9_]*)")
+SWIFT_MARKER = re.compile(r"//|/\*|\"|#+\"")
+COMMENT_MARKER = re.compile(r"/\*|\*/")
 
 
 class Dependency:
@@ -404,36 +406,108 @@ class Graph:
         return result
 
 
-def _hidden_ranges(text):
-    ranges = []
+def _line_comment_end(text: str, start: int) -> int:
+    end = text.find("\n", start + 2)
+    return len(text) if end < 0 else end + 1
+
+
+def _block_comment_end(text: str, start: int) -> int:
+    depth = 1
+    for marker in COMMENT_MARKER.finditer(text, start + 2):
+        depth += 1 if marker[0] == "/*" else -1
+        if depth == 0:
+            return marker.end()
+    return len(text)
+
+
+def _multiline_string_end(text: str, start: int, closing: str) -> int:
+    position = text.find(closing, start)
+    while position >= 0:
+        line = text.rfind("\n", 0, position) + 1
+        if not text[line:position].strip():
+            return position + len(closing)
+        position = text.find(closing, position + 1)
+    return len(text)
+
+
+def _single_line_string_end(text: str, start: int, closing: str, hashes: int) -> int:
+    escape = "\\" + "#" * hashes
+    position = start
+    length = len(text)
+    while position < length:
+        if text[position] == "\n":
+            return position
+        if text.startswith(escape, position):
+            after = position + len(escape)
+            if text.startswith("(", after):
+                position = _interpolation_end(text, after + 1)
+            else:
+                position = after + 1
+            continue
+        if text.startswith(closing, position):
+            return position + len(closing)
+        position += 1
+    return length
+
+
+def _interpolation_end(text: str, start: int) -> int:
+    depth = 0
+    position = start
+    length = len(text)
+    while position < length:
+        char = text[position]
+        if char == "\n":
+            return position
+        if char == '"' or (char == "#" and text[position:].lstrip("#").startswith('"')):
+            position, _ = _string_end(text, position)
+            continue
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            if depth == 0:
+                return position + 1
+            depth -= 1
+        position += 1
+    return length
+
+
+def _string_end(text: str, start: int) -> tuple[int, bool]:
+    hashes = 0
+    position = start
+    while position < len(text) and text[position] == "#":
+        hashes += 1
+        position += 1
+    delimiter = '"""' if text.startswith('"""', position) else '"'
+    if delimiter == '"""':
+        after = position + 3
+        while after < len(text) and text[after] in " \t":
+            after += 1
+        if after >= len(text) or text[after] != "\n":
+            delimiter = '"'
+    closing = delimiter + "#" * hashes
+    if delimiter == '"""':
+        return _multiline_string_end(text, position + 3, closing), True
+    return _single_line_string_end(text, position + 1, closing, hashes), False
+
+
+def _hidden_ranges(text: str) -> list[tuple[int, int]]:
+    ranges: list[tuple[int, int]] = []
     position = 0
-    n = len(text)
-    while position < n:
-        string = text.find('"""', position)
-        comment = text.find("/*", position)
-        if string < 0 and comment < 0:
-            break
-        if comment < 0 or 0 <= string < comment:
-            after = string + 3
-            while after < n and text[after] in " \t":
-                after += 1
-            if after >= n or text[after] != "\n":
-                position = string + 3
-                continue
-            close = text.find('"""', after)
-            while close >= 0 and text[text.rfind("\n", 0, close) + 1:close].strip():
-                close = text.find('"""', close + 3)
-            end = n if close < 0 else close + 3
-            ranges.append((string, end))
+    while True:
+        marker = SWIFT_MARKER.search(text, position)
+        if marker is None:
+            return ranges
+        start = marker.start()
+        token = marker[0]
+        if token == "//":
+            position = _line_comment_end(text, start)
+        elif token == "/*":
+            position = _block_comment_end(text, start)
+            ranges.append((start, position))
         else:
-            if text[text.rfind("\n", 0, comment) + 1:comment].strip():
-                position = comment + 2
-                continue
-            close = text.find("*/", comment + 2)
-            end = n if close < 0 else close + 2
-            ranges.append((comment, end))
-        position = end
-    return ranges
+            position, multiline = _string_end(text, start)
+            if multiline:
+                ranges.append((start, position))
 
 
 def swift_imports(text):

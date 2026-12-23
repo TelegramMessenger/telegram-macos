@@ -12,12 +12,6 @@ final class SelectorRowTests: WindowTestCase {
         return mountTestView(view, windows: &windows)
     }
 
-    private func element(_ view: LoomView, _ match: (Element) -> Bool) -> Element? {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, match($0) { found = $0 } }
-        return found
-    }
-
     func testSelectorRowFiresOnMouseDownOnce() throws {
         let view = try makeView("""
         Screen { Card { SelectorRow(title: "From", value: "Everyone", id: "from") } }

@@ -1,0 +1,4 @@
+test "bands place cells and lines and a borderless table has no lines" {
+    expect(bandStart([100, 50, 60], 2, 1) == 153 && extent([100, 50, 60], 1) == 214)
+    expect(bandStart([100, 50], 1, 0) == 100 && extent([], 1) == 1)
+}

@@ -106,7 +106,13 @@ final class DesktopTrashTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "hello")
         XCTAssertFalse(exists(path))
         let values = try info(data + "/Trash", "Отчёт #1% draft.txt")
-        XCTAssertEqual(values["Path"], path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()/")))
+        #if os(macOS)
+        let original = try XCTUnwrap(values["Path"]?.removingPercentEncoding)
+        XCTAssertEqual(original, path)
+        #else
+        let original = path
+        #endif
+        XCTAssertEqual(values["Path"], original.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()/")))
         XCTAssertTrue(values["Path"]?.contains("%20%231%25%20") == true)
         let date = try XCTUnwrap(values["DeletionDate"])
         XCTAssertNotNil(date.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression))
@@ -251,14 +257,20 @@ final class DesktopTrashTests: XCTestCase {
     }
 
     func testLongNamesLeaveRoomForTheInfoSuffix() throws {
-        let name = String(repeating: "n", count: 250) + ".txt"
-        let path = root + "/home/" + name
-        try write(path)
-        let result = recycle([path])
+        var names = [String(repeating: "n", count: 250) + ".txt"]
+        #if os(Linux)
+        let limit = "a" + String(repeating: "\u{301}", count: 122)
+        names += ["file", limit, limit, limit + "\u{301}", limit + ".", limit + ".."]
+        #endif
+        let paths = names.enumerated().map { root + "/home/\($0.offset)/" + $0.element }
+        for path in paths { try write(path) }
+        let result = recycle(paths)
         XCTAssertNil(result.error)
-        let destination = try XCTUnwrap(result.moved[URL(fileURLWithPath: path)])
-        XCTAssertLessThanOrEqual((destination.lastPathComponent + ".trashinfo").utf8.count, 255)
-        XCTAssertEqual(try info(data + "/Trash", destination.lastPathComponent)["Path"]?.removingPercentEncoding, path)
+        for path in paths {
+            let destination = try XCTUnwrap(result.moved[URL(fileURLWithPath: path)])
+            XCTAssertLessThanOrEqual((destination.lastPathComponent + ".trashinfo").utf8.count, 255)
+            XCTAssertEqual(try info(data + "/Trash", destination.lastPathComponent)["Path"]?.removingPercentEncoding, path)
+        }
     }
 }
 #endif

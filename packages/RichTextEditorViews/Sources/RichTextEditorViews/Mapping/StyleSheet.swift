@@ -1,4 +1,4 @@
-import Foundation
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -14,31 +14,51 @@ public struct StyleSheet {
     public static let checkboxSize: CGFloat = 15
     public static let checkboxTextGap: CGFloat = 6
 
-    enum HeadingWeight { case medium, bold }
-
-    func fontTraits(for style: ParagraphStyleName, attributes: CharacterAttributes) -> (size: CGFloat, italic: Bool, headingWeight: HeadingWeight?) {
-        let heading = style.editorHeadingSize
-        let size = attributes.fontSize.map { CGFloat($0) } ?? heading ?? (style == .caption ? 12 : 14)
-        return (size, attributes.italic || style == .pullQuote, heading.map { _ in attributes.bold ? .bold : .medium })
+    public func font(for style: ParagraphStyleName, attributes: CharacterAttributes) -> LoomFont {
+        let headingSize = style.editorHeadingSize
+        let size = attributes.fontSize.map { CGFloat($0) } ?? headingSize ?? (style == .caption ? 12 : 14)
+        let bold = attributes.bold
+        let italic = attributes.italic || style == .pullQuote
+        let serif = headingSize != nil
+        let weight: LoomFontWeight = serif ? (bold ? .bold : .medium) : .regular
+        return FontResolver.font(family: attributes.fontFamily, size: size, bold: bold, italic: italic, serif: serif, weight: weight)
     }
 
-    func resolvedParagraph(for style: ParagraphStyleName, attributes: ParagraphAttributes,
-                           list: ListMembership? = nil) -> ParagraphAttributes {
-        var result = attributes
-        if style == .body { result.paragraphSpacingAfter += Double(bodyParagraphSpacingAfter) }
-        if style == .pullQuote { result.alignment = .center }
-        if result.lineHeightMultiple == 1 { result.lineHeightMultiple = style.editorHeadingSize == nil ? 1.10 : 1.05 }
-        if let list {
+    public func paragraphStyle(for style: ParagraphStyleName, attributes: ParagraphAttributes,
+                               list: ListMembership? = nil) -> PlatformParagraph {
+        paragraphStyle(for: style, attributes: attributes, list: list, truncates: false)
+    }
+
+    func paragraphStyle(for style: ParagraphStyleName, attributes: ParagraphAttributes,
+                        list: ListMembership? = nil, truncates: Bool) -> PlatformParagraph {
+        var ps = PlatformParagraph()
+        ps.truncatesTail = truncates
+        switch attributes.alignment {
+        case .left: ps.alignment = .left
+        case .center: ps.alignment = .center
+        case .right: ps.alignment = .right
+        case .justified: ps.alignment = .justified
+        case .natural: ps.alignment = .natural
+        }
+        ps.firstIndent = CGFloat(attributes.firstLineIndent)
+        ps.indent = CGFloat(attributes.headIndent)
+        ps.spacingBefore = CGFloat(attributes.paragraphSpacingBefore)
+        ps.spacingAfter = CGFloat(attributes.paragraphSpacingAfter) + (style == .body ? bodyParagraphSpacingAfter : 0)
+        ps.lineHeightMultiple = attributes.lineHeightMultiple == 1
+            ? (style.editorHeadingSize == nil ? 1.10 : 1.05)
+            : CGFloat(attributes.lineHeightMultiple)
+        if let list = list {
             var indent = StyleSheet.listIndentStep * CGFloat(list.level)
             switch list.marker {
             case .bullet:    indent += StyleSheet.listMarkerSpacing
             case .ordered:   indent += StyleSheet.listMarkerSpacing + StyleSheet.orderedListTextInset
             case .checklist: indent += StyleSheet.checkboxSize + StyleSheet.checkboxTextGap
             }
-            result.firstLineIndent += Double(indent)
-            result.headIndent += Double(indent)
+            ps.firstIndent += indent
+            ps.indent += indent
         }
-        return result
+        if style == .pullQuote { ps.alignment = .center }
+        return ps
     }
 }
 @available(macOS 12, *)

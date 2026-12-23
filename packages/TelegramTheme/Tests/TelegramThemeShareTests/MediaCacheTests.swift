@@ -1,6 +1,6 @@
 import AppKit
 import Postbox
-import SwiftSignalKit
+import SwiftSignalKit; import ColorPalette; import ThemeSettings
 import TelegramCore
 import TelegramThemeShare
 import LoomAppKit; import FoundationUtils; import Colors
@@ -18,6 +18,20 @@ final class MediaCacheTests: XCTestCase {
         XCTAssertFalse(key.isValueEqual(to: avatar(1)))
         XCTAssertTrue(key.isValueEqual(to: avatar(2)))
         XCTAssertFalse(key.isValueEqual(to: avatar(2, forum: true)))
+    }
+
+    func testWallpaperCacheComparesKeysByValue() {
+        defer { purgeImageCachesForMemoryPressure() }
+        let size = CGSize(width: 300, height: 200), mode = TableBackgroundMode.color(color: PlatformColor(0x112233).cgColor)
+        cacheBackground(.color(0x112233), palette: whitePalette, size: size, background: mode, scaleFactor: 1)
+        cacheBackground(.none, palette: whitePalette, size: size, background: .plain, scaleFactor: 1)
+        XCTAssertEqual(cachedBackground(.color(0x112233), palette: whitePalette, size: CGSize(width: 150, height: 90), scaleFactor: 2), mode)
+        XCTAssertEqual(cachedBackground(.none, palette: whitePalette, size: size, scaleFactor: 1), .plain)
+        XCTAssertNil(cachedBackground(.color(0x112234), palette: whitePalette, size: size, scaleFactor: 1))
+        XCTAssertNil(cachedBackground(.color(0x112233), palette: whitePalette, size: size, scaleFactor: 2))
+        XCTAssertNil(cachedBackground(.none, palette: darkPalette, size: size, scaleFactor: 1))
+        purgeImageCachesForMemoryPressure()
+        XCTAssertNil(cachedBackground(.color(0x112233), palette: whitePalette, size: size, scaleFactor: 1))
     }
 
     func testHistoryAndMessageCachesStorePreviewAndFullImages() {

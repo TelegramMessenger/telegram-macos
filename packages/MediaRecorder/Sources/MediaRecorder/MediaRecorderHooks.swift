@@ -30,7 +30,18 @@ public protocol VideoCameraMovieRecorder: AnyObject {
     func videoDuration() -> TimeInterval
 }
 
+extension AVAsset: VideoRecorderAsset {
+    public var durationSeconds: Double { duration.seconds }
+    public var hasVideoTrack: Bool {
+        guard let video = tracks(withMediaType: .video).first else { return false }
+        return video.timeRange.isValid && !video.timeRange.isEmpty && video.timeRange.start.isNumeric && video.timeRange.duration.isNumeric && video.timeRange.duration.seconds > 0
+    }
+}
+
 public struct MediaRecorderHooks {
+    public var makeVideoAsset: ((URL) -> (any VideoRecorderAsset)?)?
+    public var makeVideoComposition: (([any VideoRecorderAsset]) -> (any VideoRecorderAsset)?)?
+    public var makeVideoExporter: ((any VideoRecorderAsset) -> (any VideoRecorderExporter)?)?
     public var makeVideoCameraGLRenderer: (() -> any VideoCameraGLRenderer)?
     public var makeVideoCameraMovieRecorder: ((URL, any VideoCameraMovieRecorderDelegate, DispatchQueue) -> (any VideoCameraMovieRecorder)?)?
     public var videoMessageAudioSettings: ((Int32) -> [AnyHashable: Any]?)?

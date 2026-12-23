@@ -2,7 +2,7 @@ import PlatformServices
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
-import InputTextView
+import Foundation; import InputTextView
 import LoomCore
 import Postbox
 import TelegramContext

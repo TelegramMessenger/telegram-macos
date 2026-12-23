@@ -571,22 +571,6 @@ void MDDecodedFrameRelease(MDDecodedFrame *frame) {
     memset(frame, 0, sizeof(*frame));
 }
 
-void MDDecodedFrameSetPixelBuffer(MDDecodedFrame *frame, CVPixelBufferRef buffer) {
-    CVPixelBufferRef previous = frame->pixelBuffer;
-    frame->pixelBuffer = CVPixelBufferRetain(buffer);
-    if (previous) CVPixelBufferRelease(previous);
-}
-
-bool MDDecodedFrameSetAudio(MDDecodedFrame *frame, CMBlockBufferRef block, CFMutableDataRef storage, size_t count) {
-    CFIndex length = CFDataGetLength(storage);
-    if (count == 0 || count > INT32_MAX || length < 0 || count > (size_t)length || CMBlockBufferGetDataLength(block) < count) return false;
-    uint8_t *bytes = CFDataGetMutableBytePtr(storage);
-    if (!bytes || CMBlockBufferCopyDataBytes(block, 0, count, bytes) != kCMBlockBufferNoErr) return false;
-    frame->audioBytes = bytes;
-    frame->audioByteCount = (int32_t)count;
-    return true;
-}
-
 bool MDDecodedFrameHasAudio(const MDDecodedFrame *frame) {
     return frame->audioBytes != NULL;
 }
@@ -597,11 +581,6 @@ CFDataRef MDDecodedFrameCopyAudio(const MDDecodedFrame *frame) {
     if (!bytes) return NULL;
     memcpy(bytes, frame->audioBytes, (size_t)frame->audioByteCount);
     return MDDataCreateTakingBytes(bytes, (size_t)frame->audioByteCount);
-}
-
-size_t MDDecodedFrameWriteAudio(const MDDecodedFrame *frame, IOSurfaceRef ring, size_t capacity) {
-    if (!frame->audioBytes || frame->audioByteCount <= 0) return 0;
-    return MDRingWriteBytes(ring, capacity, frame->audioBytes, (size_t)frame->audioByteCount);
 }
 
 static MDSessionOutput output_video(void *context, const AVCodecParameters *parameters, AVFrame *frame, MDSessionFrame *output) {

@@ -49,11 +49,7 @@ extension ChatControllerView {
     func updateCopyProtection(_ enabled: Bool) {
         guard isCopyProtectionEnabled != enabled else { return }
         isCopyProtectionEnabled = enabled
-        CaptureProtectedMask.update(on: history.view, enabled: enabled)
-        for accessory in history.mountedViewportAccessories {
-            CaptureProtectedMask.update(on: accessory, enabled: enabled)
-        }
-        CaptureProtectedMask.update(on: floatingPhotosView, enabled: enabled)
+        protectHistory()
         header.updateCopyProtection(enabled)
     }
 
@@ -83,18 +79,17 @@ extension ChatControllerView {
         if history.contentInsets.top != content { history.contentInsets = .init(top: content) }
     }
 
-    func mountHistory(_ screen: LoomRecord, previousHeight: CGFloat?, height: CGFloat, transition: ContainedViewLayoutTransition) {
+    func mountHistory(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
         updateHeaderInsets(screen, animated: transition.isAnimated)
         guard let historyRect = screen.rect("history") else { return }
-        if historyRect != history.frame {
+        let previous = history.frame
+        if historyRect != previous {
             let contentTopBefore = loomHistoryList.surfaceContentTop
             let accessories = transition.isAnimated ? history.mountedViewportAccessories.map { view in
                 (view: view, position: (view.layer?.presentation() ?? view.layer)?.loomPosition)
             } : []
-            let origin = screenHost.slots.viewportOrigin
-            let previousOrigin = history.view.frame.origin
-            transition.updateFrame(view: history.view, frame: historyRect.offsetBy(dx: origin.x, dy: origin.y))
-            if history.view.frame.origin != previousOrigin {
+            transition.updateFrame(view: history.view, frame: historyRect)
+            if history.frame.origin != previous.origin {
                 history.updateEmptyFrame()
                 loomHistoryList.surfaceDidChange()
             }
@@ -107,7 +102,7 @@ extension ChatControllerView {
                     }
                 }
             }
-            if let previousHeight, previousHeight != height, case let .animated(duration, curve) = transition,
+            if previous.height != historyRect.height, case let .animated(duration, curve) = transition,
                let contentTopBefore, let contentTopAfter = loomHistoryList.surfaceContentTop {
                 let shift = contentTopBefore - contentTopAfter
                 loomHistoryList.list.loomView?.followViewportSlides(floatingPhotosView)
@@ -116,14 +111,9 @@ extension ChatControllerView {
         }
     }
 
-    func mountHistoryAccessories(transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: floatingPhotosView, frame: history.view.frame)
-        if isCopyProtectionEnabled {
-            CaptureProtectedMask.update(on: history.view, enabled: true)
-            for accessory in history.mountedViewportAccessories {
-                CaptureProtectedMask.update(on: accessory, enabled: true)
-            }
-            CaptureProtectedMask.update(on: floatingPhotosView, enabled: true)
+    func protectHistory() {
+        for view in [history.view, floatingPhotosView] + history.mountedViewportAccessories {
+            view.protectFromCapture(isCopyProtectionEnabled)
         }
     }
 }

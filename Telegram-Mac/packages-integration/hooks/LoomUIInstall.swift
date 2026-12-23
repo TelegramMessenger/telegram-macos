@@ -1,6 +1,6 @@
 import ApiCredentials
 import Cocoa
-import CoreLocation
+import PlatformServices
 import FeatureScreensUI
 import Postbox
 import TelegramUtils
@@ -618,9 +618,10 @@ let telegramLoomLibraries: LoomLibraries = {
         guard let view = call.origin as? LoomView else { return }
         DispatchQueue.main.async { [weak view] in if let view, view.focusedFieldId != nil { _ = view.window?.makeFirstResponder(nil) } }
     }
-    libraries.implementSource("ui.recordKeys") { args, _, update in
+    libraries.implementSource("ui.recordKeys") { args, call, update in
         guard args.first?.isTruthy == true else { return {} }
-        let monitor = Platform.current.input.monitorLocal(matching: .keyDown) { event in
+        let monitor = Platform.current.input.monitorLocal(matching: .keyDown) { [weak view = call.origin as? LoomView] event in
+            guard LoomModals.recordsKey(event, for: view) else { return event }
             if !event.isARepeat {
                 LoomRecordedKeys.presses += 1
                 update(.record(["key": .string(KeyboardShortcut(event: event)?.text ?? ""), "press": .int(LoomRecordedKeys.presses)]))
@@ -736,7 +737,7 @@ let telegramLoomLibraries: LoomLibraries = {
     }
     libraries.implementAction("ui.pickLocation") { args, call in
         guard args.count == 3, let context = account(call) else { return }
-        let current = args[1].asDouble.flatMap { lat in args[2].asDouble.map { CLLocationCoordinate2D(latitude: lat, longitude: $0) } }
+        let current = args[1].asDouble.flatMap { lat in args[2].asDouble.flatMap { PlatformCoordinate(latitude: lat, longitude: $0) } }
         LocationNavigation.showBusinessPicker(context: context, current: current) { call.send(args[0].text, [.double($0.latitude), .double($0.longitude)]) }
     }
     libraries.implementAsync("app.geocode") { args, call in

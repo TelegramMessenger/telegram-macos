@@ -2,7 +2,7 @@ import Foundation
 
 public enum PlatformAttentionRequest: Hashable { case informational, critical }
 public enum PlatformAppearance: Hashable { case light, dark }
-public enum PlatformSystemColor: CaseIterable { case red, orange, yellow, green, teal, blue }
+public enum PlatformSystemColor: CaseIterable { case red, orange, yellow, green, teal, blue, gray, label, secondaryLabel, placeholder, link, textBackground, selection, inactiveSelection }
 public enum PlatformActivationPolicy { case regular, accessory, prohibited }
 public typealias PlatformDeviceRGBA = (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat)
 
@@ -187,10 +187,12 @@ public protocol PlatformInputEvent: AnyObject {
     var momentumScrollPhase: PlatformScrollPhase { get }
     var deltaX: CGFloat { get }
     var deltaY: CGFloat { get }
-    func copy(removing modifiers: PlatformModifierFlags) -> PlatformInputEvent?
+    func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent?
 }
 
 public extension PlatformInputEvent {
+    func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent? { modifiers.isDisjoint(with: removed) ? self : nil }
+
     func isReturn(withCommand: Bool) -> Bool {
         guard keyPress == 0x24 || keyPress == 0x4C else { return false }
         return withCommand ? modifiers.contains(.command) : [0, 1 << 16, 1 << 21].contains(modifiers.rawValue)

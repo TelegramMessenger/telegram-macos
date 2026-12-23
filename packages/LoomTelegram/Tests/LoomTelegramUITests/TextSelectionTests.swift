@@ -336,7 +336,7 @@ extension TextSelectionTests {
             XCTAssertTrue(view.selectableText(at: moved)?.0 === paragraph)
 
             let transform = OccluderTranslation()
-            view.composer = LoomTransformComposer(view: view, transformers: [], hitters: [transform])
+            view.composer = LoomTransformComposer(host: view, transformers: [], hitters: [LoomTransformSource(transform)])
             view.hitTransforms = true
             XCTAssertTrue(view.selectableText(at: inside)?.0 === paragraph)
             if clip {

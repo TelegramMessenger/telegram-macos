@@ -377,10 +377,11 @@ final class LoomShareSession {
         return combineLatest(channels, engine.account.postbox.unsentMessageIdsView() |> take(1) |> map { Set($0.ids.map(\.peerId)) })
     }
 
-    private static func slowModeFailure(_ peerAndData: [(TelegramChannel, CachedChannelData?)], unsentIds: Set<PeerId>, hasComment: Bool, timestamp: Int32) -> (failedIds: [String], target: String, targetId: String, waitSeconds: Int32?, blocker: String)? {
+    static func slowModeFailure(_ peerAndData: [(TelegramChannel, CachedChannelData?)], unsentIds: Set<PeerId>, hasComment: Bool, timestamp: Int32) -> (failedIds: [String], target: String, targetId: String, waitSeconds: Int32?, blocker: String)? {
         var failed: [(peerId: PeerId, waitSeconds: Int32?, target: String, blocker: String)] = []
         for (peer, cached) in peerAndData {
             guard case let .group(info) = peer.info, info.flags.contains(.slowModeEnabled), peer.adminRights == nil, !peer.flags.contains(.isCreator) else { continue }
+            if let required = cached?.boostsToUnrestrict, required > 0, let applied = cached?.appliedBoosts, applied >= required { continue }
             if let validUntil = cached?.slowModeValidUntilTimestamp, validUntil > timestamp { failed.append((peer.id, validUntil - timestamp, "token", "slowModeWait")) }
             if hasComment { failed.append((peer.id, nil, "comment", "slowModeComment")) }
             if unsentIds.contains(peer.id) { failed.append((peer.id, nil, "token", "pendingMessages")) }

@@ -105,7 +105,7 @@ public struct ChatAccessoryPlate: Equatable {
     var cutout: TextSystem.AttributedParagraphOptions.Cutouts { .init(topLeading: .init(width: mediaInset, height: values["cutoutHeight"]?.asFiniteDouble ?? 0)) }
 }
 
-open class ChatAccessoryModel: NSObject {
+open class ChatAccessoryModel {
     public enum ModelType {
         case modern
         case classic
@@ -165,7 +165,6 @@ open class ChatAccessoryModel: NSObject {
         self.drawLine = drawLine
         _presentation = presentation
         backgroundColor = theme.colors.background
-        super.init()
     }
 
     public func setReplyText(header: ChatTextSpans?, message: ChatTextSpans, messageLineLimit: Int32 = 1, messageCutout: TextSystem.AttributedParagraphOptions.Cutouts? = nil) {

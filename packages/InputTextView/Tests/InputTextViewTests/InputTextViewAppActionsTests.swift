@@ -13,7 +13,7 @@ final class InputTextViewAppActionsTests: XCTestCase {
     }
 
     func testInputTextViewAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<(Window, String?, ChatTextInputState, AnalyticsContext, (ChatTextInputState) -> Void), Void>.inputTextViewShowTranslate.name, "inputTextView.showTranslate")
+        XCTAssertEqual(AppAction<(PlatformWindow, String?, ChatTextInputState, AnalyticsContext, (ChatTextInputState) -> Void), Void>.inputTextViewShowTranslate.name, "inputTextView.showTranslate")
         AppActions.register(.inputTextViewShowTranslate) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.inputTextViewShowTranslate))
     }

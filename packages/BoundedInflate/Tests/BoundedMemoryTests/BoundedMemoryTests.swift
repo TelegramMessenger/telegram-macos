@@ -24,6 +24,23 @@ final class BoundedMemoryTests: XCTestCase {
         XCTAssertEqual(SurfaceBytes.copy(board, offset: size - 4, count: 4), Data([7, 0, 0, 0]))
     }
 
+    func testAWorkerThreadCarriesTheMarkerOfItsRequest() throws {
+        let surface = try XCTUnwrap(IOSurface(properties: [.width: 16, .height: 1, .bytesPerElement: 4]))
+        let word = try XCTUnwrap(BoardWord(surface, offset: 8)), queue = DispatchQueue(label: "worker")
+        XCTAssertEqual(BMCrashCurrent(), 0)
+        word.withCrashMarker {
+            let current = BMCrashCurrent()
+            XCTAssertNotEqual(current, 0)
+            queue.async(execute: BoardCrashMarker.carrying { XCTAssertEqual(BMCrashCurrent(), current) })
+            queue.sync {}
+            BoardWord.withoutCrashMarker { XCTAssertEqual(BMCrashCurrent(), 0) }
+        }
+        let idle = expectation(description: "worker keeps no marker")
+        queue.async { XCTAssertEqual(BMCrashCurrent(), 0); idle.fulfill() }
+        wait(for: [idle], timeout: 1)
+        XCTAssertEqual(BMCrashCurrent(), 0)
+    }
+
     func testCrashMarkerRestoresThePreviousMarker() throws {
         let board = try surface()
         let word = try XCTUnwrap(BoardWord(board, offset: 8))

@@ -18,3 +18,15 @@ test "a date without its year has no gap where the year was" {
     expect(dateWithoutYear(1768478400) == "Jan " + str(dateParts(1768478400).day) + " at " + shortTime(dateParts(1768478400).hour, dateParts(1768478400).minute))
     expect(dateWithoutYear(1797249600) == "Dec " + str(dateParts(1797249600).day) + " at " + shortTime(dateParts(1797249600).hour, dateParts(1797249600).minute))
 }
+
+test "medium dates keep the local day and time" {
+    expect(mediumDate(1768478400, 1768478400, nil) == lastSeen(1768478400, 1768478400, nil))
+    expect(mediumDate(1768564800, 1768478400, nil) == "tomorrow at " + shortTime(dateParts(1768564800).hour, dateParts(1768564800).minute))
+    expect(mediumDate(1768651200, 1768478400, nil) == dateWithoutYear(1768651200))
+    expect(fullDate(1768478400) == "Jan " + str(dateParts(1768478400).day) + ", 2026 at " + shortTime(dateParts(1768478400).hour, dateParts(1768478400).minute))
+}
+
+test "relative timestamps use the supplied zone across midnight" {
+    expect(relativeTimestampIn(1767223800, 1767227400, "en_US", "Asia/Tokyo") == "today at " + shortTime(8, 30, "en_US"))
+    expect(relativeTimestampIn(1767223800, 1767227400, "en_US", "UTC") == formatDate(1767223800, "dateTimeSeconds", "en_US", "UTC"))
+}

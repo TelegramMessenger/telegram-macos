@@ -31,10 +31,10 @@ extension ChatLoomHistoryList {
             || item is ChatCompactUnsupportedItem
     }
 
-    static func refusalFallback(for item: HostedRowItem, size: NSSize) -> HostedRowItem? {
-        guard let row = item as? ChatHistoryMessageRow else { return nil }
-        return ChatHistoryContentFallbackItem.make(size, entry: row.entry, interaction: row.chatInteraction, presentation: row.presentation,
-                                                   channelCommentButton: row.historyChannelCommentButton, lastResort: true)
+    static func refusalFallback(for item: HostedRowItem, width: CGFloat) -> ChatHistoryContentFallbackItem? {
+        guard isCompactMessageRow(item), let row = item as? ChatHistoryMessageRow else { return nil }
+        return ChatHistoryContentFallbackItem.make(CGSize(width: width, height: 0), entry: row.entry, interaction: row.chatInteraction,
+                                                   presentation: row.presentation, channelCommentButton: row.historyChannelCommentButton, lastResort: true)
     }
 
     private func refusalContext(_ width: DrawnWidth?) -> (width: CGFloat, palette: Int) {
@@ -43,8 +43,7 @@ extension ChatLoomHistoryList {
 
     func withRefusalFallbacks(_ list: [HostedRowItem], width drawn: DrawnWidth?) -> [HostedRowItem] {
         let context = refusalContext(drawn)
-        return resources.refusals.resolve(list, width: context.width, palette: context.palette, isCompact: Self.isCompactMessageRow,
-                                fallback: { Self.refusalFallback(for: $0, size: NSSize(width: context.width, height: 0)) })
+        return resources.refusals.resolve(list, width: context.width, palette: context.palette, fallback: Self.refusalFallback)
     }
 
     private func refused(_ item: HostedRowItem) -> ChatLoomDrawnRows.Candidate {

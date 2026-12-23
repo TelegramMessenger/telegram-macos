@@ -870,6 +870,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     private var genericCallContext: OngoingGroupCallContext?
     private var incomingAudioHandler: CallIncomingAudioHandler?
     private var streamPlayer: GroupCallStreamPlayer?
+    private let supportsMetalVideo = CallsCoreHooks.shared.isMetalSupported()
     private let isLiveStream: Bool
     private var currentConnectionMode: OngoingGroupCallContext.ConnectionMode = .none
     private var screencastCallContext: OngoingGroupCallContext?
@@ -2866,9 +2867,9 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         }
         
 #if arch(arm64)
-        let useMetal = true
+        let useMetal = self.supportsMetalVideo
 #else
-        let useMetal = !self.isConference && context === self.genericCallContext
+        let useMetal = self.supportsMetalVideo && !self.isConference && context === self.genericCallContext
 #endif
         if useMetal, let source = self.sharedVideoSource(context: context, endpointId: endpointId, videoMode: videoMode), let videoView = LoomNativeSlots.slot("call.video", source)?.owner as? PresentationCallVideoView {
             completion(videoView)

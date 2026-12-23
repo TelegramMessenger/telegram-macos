@@ -12,6 +12,7 @@ test "no saved location leaves the field empty" {
     set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil])
     handle("change", args: ["loc"])
     expect(address == "" && !onMap() && !changed)
+    expect(!element("remove").exists)
 }
 
 test "picking a point with an empty address asks the geocoder" {
@@ -30,4 +31,49 @@ test "done saves the edited location through the API" {
     handle("edited")
     handle("done")
     expectCall("business.setLocation", args: ["Tashkent", nil, nil], count: 1)
+}
+
+test "Remove Location clears the saved address and pin on Done" {
+    set(loc: ["enabled": true, "address": "12 Example Street", "lat": 48.1, "lon": 16.2])
+    handle("change", args: ["loc"])
+    expect(address == "12 Example Street" && onMap() && !changed)
+    tap("remove")
+    expect(address == "" && !onMap() && changed)
+    expectCall("business.setLocation", count: 0)
+    handle("done")
+    expectCall("business.setLocation", args: ["", nil, nil], count: 1)
+}
+
+test "turning the map off keeps the address" {
+    set(loc: ["enabled": true, "address": "12 Example Street", "lat": 48.1, "lon": 16.2])
+    handle("change", args: ["loc"])
+    tap("map")
+    expect(!onMap() && address == "12 Example Street" && changed)
+    handle("done")
+    expectCall("business.setLocation", args: ["12 Example Street", nil, nil], count: 1)
+}
+
+test "removing an unsaved location restores an empty draft without a write" {
+    set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    set(address: "12 Example Street")
+    handle("picked", args: [48.1, 16.2])
+    expect(changed && onMap())
+    tap("remove")
+    expect(!onMap() && !changed && address == "")
+    handle("done")
+    expectCall("business.setLocation", count: 0)
+}
+
+test "the remove action also clears a saved address without a pin" {
+    set(loc: ["enabled": true, "address": "12 Example Street", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    expect(!onMap() && address == "12 Example Street" && !changed)
+    expect(element("remove").exists)
+    tap("remove")
+    expect(!onMap() && address == "" && changed)
+    expect(!element("remove").exists)
+    expectCall("business.setLocation", count: 0)
+    handle("done")
+    expectCall("business.setLocation", args: ["", nil, nil], count: 1)
 }

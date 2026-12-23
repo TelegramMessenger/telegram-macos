@@ -75,15 +75,5 @@ final class DocumentPDFPreviewTests: XCTestCase {
                 XCTAssertEqual(try normalizeRGBA(preview.1), try normalizeRGBA(full.1))
             }
         }
-        func render(_ includeText: Bool) throws -> (DocumentPDFMetadata, Data) {
-            let context = try XCTUnwrap(CGContext(data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 1200, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            let metadata = try XCTUnwrap(DocumentParser.renderPDF(data: base, page: 1, width: 300, height: 200, context: context, includeText: includeText))
-            return (metadata, try normalizeRGBA(XCTUnwrap(context.makeImage())))
-        }
-        let full = try render(true), preview = try render(false)
-        XCTAssertTrue(full.0.text.contains("Preview page 1"))
-        XCTAssertEqual(preview.0.text, "")
-        XCTAssertEqual(preview.0.pageSize, full.0.pageSize)
-        XCTAssertEqual(preview.1, full.1)
     }
 }

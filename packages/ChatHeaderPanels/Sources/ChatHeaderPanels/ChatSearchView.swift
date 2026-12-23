@@ -2,7 +2,7 @@ import Foundation
 import ColorPalette
 import Strings
 import ChatCore
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -22,7 +22,7 @@ final class ChatSearchView {
     let field: LoomSearchField
     let startTextInset: CGFloat = 25
     var searchInteractions: SearchInteractions?
-    private weak var handlersWindow: Window?
+    private weak var handlersWindow: HandlerWindow?
     private var policyRuntime: LoomRuntime?
     private(set) var tokens = Value.list([])
     private var tokensWidth: CGFloat = 0
@@ -59,8 +59,8 @@ final class ChatSearchView {
         field.onText = { [weak self] text in
             guard let self else { return }
             self.searchInteractions?.textModified(SearchState(state: self.state, request: text, responder: self.field.isResponder))
-            if self.state == .Focus, self.query.isEmpty, let window = self.field.window, window.firstResponder !== self.field.textInput {
-                _ = window.makeFirstResponder(self.field.textInput)
+            if self.state == .Focus, self.query.isEmpty, let window = self.field.window as? HandlerWindow, window.focusTarget !== self.field.textInput {
+                window.makeFirstResponder(self.field.textInput)
             }
             if self.searchPolicy("fieldTracksSender", [.string(self.tokenMode), .bool(self.fromToken.complete)])?.isTruthy == true {
                 self.tokenState = .from(query: self.query, complete: false)
@@ -95,19 +95,17 @@ final class ChatSearchView {
     }
 
     private func installHandlers() {
-        guard let window = field.window as? Window else { return }
+        guard let window = field.window as? HandlerWindow else { return }
         removeHandlers()
         handlersWindow = window
-        window.set(escape: { [weak self] _ in self?.escape() == true ? .invoked : .rejected }, with: field, priority: .modal)
-        window.set(handler: { [weak self] _ in self?.state == .Focus ? .invokeNext : .rejected }, with: field, for: .RightArrow, priority: .modal)
-        window.set(handler: { [weak self] _ in self?.state == .Focus ? .invokeNext : .rejected }, with: field, for: .LeftArrow, priority: .modal)
-        window.set(responder: { [weak self] in self?.field.textInput }, with: field, priority: .modal)
+        window.set(.Escape, nil, with: field, priority: .modal) { [weak self] _ in self?.escape() == true ? .invoked : .rejected }
+        for key in [KeyboardKey.RightArrow, .LeftArrow] { window.set(key, nil, with: field, priority: .modal) { [weak self] _ in self?.state == .Focus ? .invokeNext : .rejected } }
+        window.set(responder: { [weak self] in self?.field.textInput }, with: field, priority: .modal, ignoreKeys: [])
     }
 
     private func removeHandlers() {
         guard let window = handlersWindow else { return }
         window.removeAllHandlers(for: field)
-        window.removeObserver(for: field)
         handlersWindow = nil
     }
 

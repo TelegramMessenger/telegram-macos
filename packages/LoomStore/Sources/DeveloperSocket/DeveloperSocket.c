@@ -17,6 +17,7 @@
 #include <unistd.h>
 #ifdef __linux__
 #include <sys/random.h>
+#include <sys/stat.h>
 #endif
 
 static double monotonic_seconds(void) {
@@ -163,6 +164,20 @@ bool loom_developer_random_bytes(uint8_t *bytes, size_t count) {
     return false;
 #endif
 }
+
+#ifndef __APPLE__
+struct timespec loom_directory_creation_time(int descriptor) {
+    struct timespec created = { 0 };
+#ifdef __linux__
+    struct statx info;
+    if (statx(descriptor, "", AT_EMPTY_PATH, STATX_BTIME, &info) == 0 && (info.stx_mask & STATX_BTIME)) {
+        created.tv_sec = info.stx_btime.tv_sec;
+        created.tv_nsec = info.stx_btime.tv_nsec;
+    }
+#endif
+    return created;
+}
+#endif
 
 bool loom_directory_list_names(int descriptor, size_t limit, LoomDirectoryEntryList *out) {
     if (!out) return false;

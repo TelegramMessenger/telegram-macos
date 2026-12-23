@@ -93,7 +93,7 @@ extension RichTextEditorCoordinator {
                 "insertBelow": { editor.insertTableRowBelow() },
                 "insertLeft": { editor.insertTableColumnLeft() },
                 "insertRight": { editor.insertTableColumnRight() },
-                "highlight": { editor.setTableCellHighlight(highlight.nsColor) },
+                "highlight": { editor.setTableCellHighlight(highlight) },
                 "removeHighlight": { editor.removeTableCellHighlight() },
                 "alignLeft": { editor.setTableColumnAlignment(.left) },
                 "alignCenter": { editor.setTableColumnAlignment(.center) },

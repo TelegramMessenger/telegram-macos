@@ -7,7 +7,7 @@ public final class DeveloperClient {
         var clients: [String: String] = [:]
     }
 
-    private let directory: URL
+    let directory: URL
     private let endpoints: [URL]
     private let profile: String
     private var autoPairPaused = false
@@ -16,7 +16,7 @@ public final class DeveloperClient {
     public init(name: String? = nil, directory: URL? = nil, endpoints: [URL] = DeveloperEndpoint.candidates()) {
         self.name = name
         self.endpoints = endpoints
-        self.directory = directory ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Loom Developer CLI")
+        self.directory = directory ?? ((try? DeveloperEndpoint.supportFolder()) ?? FileManager.default.homeDirectoryForCurrentUser).appendingPathComponent("Loom Developer CLI")
         profile = endpoints.first?.deletingLastPathComponent().lastPathComponent ?? "LoomDev"
     }
 

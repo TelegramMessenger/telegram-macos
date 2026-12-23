@@ -3,18 +3,17 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import CoreMediaIO
 import InAppSettings
 import MediaPlayerCore
 import TelegramUtils
-import AVFoundation
+import PlatformServices
 
 public struct IODevices {
-    public let camera: [AVCaptureDevice]
-    public let audioInput: [AVCaptureDevice]
-    public let audioOutput: [AudioDeviceID]
+    public let camera: [PlatformCaptureInput]
+    public let audioInput: [PlatformCaptureInput]
+    public let audioOutput: [PlatformAudioOutput]
     public let loading: Bool
-    public init(camera: [AVCaptureDevice], audioInput: [AVCaptureDevice], audioOutput: [AudioDeviceID], loading: Bool) {
+    public init(camera: [PlatformCaptureInput], audioInput: [PlatformCaptureInput], audioOutput: [PlatformAudioOutput], loading: Bool) {
         self.camera = camera
         self.audioInput = audioInput
         self.audioOutput = audioOutput
@@ -22,35 +21,17 @@ public struct IODevices {
     }
 }
 
-private extension AudioListener {
-    static var nominalSampler: AudioObjectPropertyListenerProc = { _, _, _, _ in
-        incrementSampleIndex()
-        return 0
-    }
-}
-
-
-extension AudioDeviceID {
-    public var uniqueID: String {
-        return DevicesContext.Audio.getDeviceUid(deviceId: self)
-    }
-    public var localizedName: String {
-        return DevicesContext.Audio.getDeviceName(deviceID: self)
-    }
-}
-
 private func devicesList(queue: Queue) -> Signal<IODevices, NoError> {
     Signal { subscriber in
-        let defAudioDevice = defaultAudioCaptureDevice()
-        let defVideoDevice = AVCaptureDevice.default(for: .video)
-        let videoDevices = DALDevices()
-        let audioDevices = AVCaptureDevice.devices(for: .audio)
+        let source = Platform.current.captureDevices
+        let defAudioDevice = source.defaultMicrophone
+        let defVideoDevice = source.defaultCamera
+        let videoDevices = source.cameras(includingMuxed: true)
+        let audioDevices = source.microphones
 
-        let orderedVideo = CallDeviceSelection.defaultFirst(videoDevices, defaultDevice: defVideoDevice, id: \.uniqueID)
-        let orderedAudio = CallDeviceSelection.defaultFirst(audioDevices, defaultDevice: defAudioDevice, id: \.uniqueID)
-        let output = DevicesContext.Audio.getAllDevices().filter {
-            DevicesContext.Audio.isOutputDevice(deviceID: $0) && !DevicesContext.Audio.isPrivateAggregateDevice(deviceID: $0)
-        }
+        let orderedVideo = CallDeviceSelection.defaultFirst(videoDevices, defaultDevice: defVideoDevice, id: { $0.uniqueID })
+        let orderedAudio = CallDeviceSelection.defaultFirst(audioDevices, defaultDevice: defAudioDevice, id: { $0.uniqueID })
+        let output = source.audioOutputs
         subscriber.putNext(.init(camera: orderedVideo, audioInput: orderedAudio, audioOutput: output, loading: false))
         subscriber.putCompletion()
         return EmptyDisposable
@@ -92,6 +73,7 @@ public final class DevicesContext : NSObject {
     private let disposable = MetaDisposable()
     private let updateSampler = MetaDisposable()
     private let devicesQueue = Queue(name: "devicesQueue")
+    private var deviceChanges: PlatformObservation?
     
     private let _currentCameraId: Atomic<String?> = Atomic(value: nil)
     private let _currentMicroId: Atomic<String?> = Atomic(value: nil)
@@ -118,17 +100,14 @@ public final class DevicesContext : NSObject {
                 self?.update()
             })
         }
-        observe(NSNotification.Name.AVCaptureDeviceWasConnected)
-        observe(NSNotification.Name.AVCaptureDeviceWasDisconnected)
         devicesQueue.async {
             AudioListener.retainOutputListener()
-            AudioObjectAddPropertyListener(AudioObjectID(kAudioObjectSystemObject), &AudioAddress.inputDevice, AudioListener.input, nil)
-            AudioObjectAddPropertyListener(AudioObjectID(kAudioObjectSystemObject), &AudioAddress.devices, AudioListener.devices, nil)
+        }
+        deviceChanges = Platform.current.captureDevices.observeChanges(on: devicesQueue.queue) { [weak self] in
+            self?.update()
         }
         
-        observe(AudioNotification.audioDevicesDidChange.notificationName)
         observe(AudioNotification.audioOutputDeviceDidChange.notificationName)
-        observe(AudioNotification.audioInputDeviceDidChange.notificationName)
         observe(AudioNotification.mixStereo.notificationName)
 
         let currentCameraId = self._currentCameraId
@@ -153,21 +132,13 @@ public final class DevicesContext : NSObject {
             self?.subscribers.copyItems().forEach { $0(result) }
         }))
         
-        let previous: Atomic<IODevices?> = Atomic(value: nil)
-        
-        func removeSampleRateListeners(_ devices: IODevices?) {
-            for device in devices?.audioOutput ?? [] {
-                AudioObjectRemovePropertyListener(device, &AudioAddress.nominalSampleRates, AudioListener.nominalSampler, nil)
-            }
-        }
+        let sampleRates: Atomic<PlatformObservation?> = Atomic(value: nil)
 
         updateSampler.set((self.signal |> afterDisposed {
-            removeSampleRateListeners(previous.swap(nil))
+            sampleRates.swap(nil)?.cancel()
         }).start(next: { devices in
-            removeSampleRateListeners(previous.swap(devices))
-            for device in devices.audioOutput {
-                AudioObjectAddPropertyListener(device, &AudioAddress.nominalSampleRates, AudioListener.nominalSampler, nil)
-            }
+            sampleRates.swap(nil)?.cancel()
+            _ = sampleRates.swap(Platform.current.captureDevices.observeSampleRates(of: devices.audioOutput, incrementSampleIndex))
         }))
         
         update()
@@ -185,99 +156,32 @@ public final class DevicesContext : NSObject {
         CallDeviceSelection.resolveOutputDeviceId(selectedId: selectedId, available: available, defaultId: defaultId)
     }
 
-    private static func candidates(_ devices: [AVCaptureDevice]) -> [CaptureDeviceCandidate] {
+    private static func candidates(_ devices: [PlatformCaptureInput]) -> [CaptureDeviceCandidate] {
         return devices.map { CaptureDeviceCandidate(uniqueID: $0.uniqueID, isAvailable: $0.isConnected && !$0.isSuspended) }
     }
     
-    private static func captureDeviceId(_ selectedId: String?, devices: [AVCaptureDevice], defaultDevice: AVCaptureDevice?) -> String? {
+    private static func captureDeviceId(_ selectedId: String?, devices: [PlatformCaptureInput], defaultDevice: PlatformCaptureInput?) -> String? {
         resolveCaptureDeviceId(selectedId: selectedId, candidates: candidates(devices), defaultId: defaultDevice?.uniqueID)
     }
 
     public static func updateCameraId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {
-        captureDeviceId(settings.cameraInputDeviceId, devices: devices.camera, defaultDevice: AVCaptureDevice.default(for: .video))
+        captureDeviceId(settings.cameraInputDeviceId, devices: devices.camera, defaultDevice: Platform.current.captureDevices.defaultCamera)
     }
     
     public static func updateMicroId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {
-        captureDeviceId(settings.audioInputDeviceId, devices: devices.audioInput, defaultDevice: defaultAudioCaptureDevice())
+        captureDeviceId(settings.audioInputDeviceId, devices: devices.audioInput, defaultDevice: Platform.current.captureDevices.defaultMicrophone)
     }
     
     public static func updateOutputId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {
-        let available = devices.audioOutput.map { Audio.getDeviceUid(deviceId: $0) }
-        return resolveOutputDeviceId(selectedId: settings.audioOutputDeviceId, available: available, defaultId: Audio.getDeviceUid(deviceId: Audio.getDefaultOutputDevice()))
+        let available = devices.audioOutput.map(\.uniqueID)
+        return resolveOutputDeviceId(selectedId: settings.audioOutputDeviceId, available: available, defaultId: Platform.current.captureDevices.defaultAudioOutputID)
     }
     
     deinit {
         NotificationCenter.default.removeObserver(self)
         AudioListener.releaseOutputListener()
-        AudioObjectRemovePropertyListener(AudioObjectID(kAudioObjectSystemObject), &AudioAddress.inputDevice, AudioListener.input, nil)
-        AudioObjectRemovePropertyListener(AudioObjectID(kAudioObjectSystemObject), &AudioAddress.devices, AudioListener.devices, nil)
+        deviceChanges?.cancel()
         disposable.dispose()
         updateSampler.dispose()
-    }
-}
-
-private extension DevicesContext {
-    class Audio {
-        private static func address(_ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
-            AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMaster)
-        }
-
-        private static func stringProperty(_ selector: AudioObjectPropertySelector, of deviceID: AudioDeviceID) -> String {
-            var propertySize = UInt32(MemoryLayout<CFString>.size)
-            var propertyAddress = address(selector)
-            var result: CFString = "" as CFString
-            AudioObjectGetPropertyData(deviceID, &propertyAddress, 0, nil, &propertySize, &result)
-            return result as String
-        }
-
-        public static func isOutputDevice(deviceID: AudioDeviceID) -> Bool {
-            var propertySize: UInt32 = 256
-            var propertyAddress = address(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeOutput)
-            _ = AudioObjectGetPropertyDataSize(deviceID, &propertyAddress, 0, nil, &propertySize)
-            return propertySize > 0
-        }
-        
-        public static func isPrivateAggregateDevice(deviceID: AudioDeviceID) -> Bool {
-            var transportAddress = address(kAudioDevicePropertyTransportType)
-            var transportType: UInt32 = 0
-            var size = UInt32(MemoryLayout<UInt32>.size)
-            guard AudioObjectGetPropertyData(deviceID, &transportAddress, 0, nil, &size, &transportType) == noErr, transportType == kAudioDeviceTransportTypeAggregate else {
-                return false
-            }
-            var compositionAddress = address(kAudioAggregateDevicePropertyComposition)
-            var composition: Unmanaged<CFDictionary>?
-            size = UInt32(MemoryLayout<Unmanaged<CFDictionary>?>.size)
-            guard AudioObjectGetPropertyData(deviceID, &compositionAddress, 0, nil, &size, &composition) == noErr, let dictionary = composition?.takeRetainedValue() as? [String: Any] else {
-                return false
-            }
-            return (dictionary[kAudioAggregateDeviceIsPrivateKey] as? NSNumber)?.boolValue ?? false
-        }
-        
-        public static func getDefaultOutputDevice() -> AudioDeviceID {
-            var propertySize = UInt32(MemoryLayout<AudioDeviceID>.size)
-            var deviceID = kAudioDeviceUnknown
-            var propertyAddress = address(kAudioHardwarePropertyDefaultOutputDevice)
-            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &propertyAddress, 0, nil, &propertySize, &deviceID)
-            return deviceID
-        }
-        
-        public static func getDeviceName(deviceID: AudioDeviceID) -> String {
-            stringProperty(kAudioDevicePropertyDeviceNameCFString, of: deviceID)
-        }
-        
-        public static func getDeviceUid(deviceId: AudioDeviceID) -> String {
-            stringProperty(kAudioDevicePropertyDeviceUID, of: deviceId)
-        }
-        
-        public static func getAllDevices() -> [AudioDeviceID] {
-            var propertyAddress = address(kAudioHardwarePropertyDevices)
-            var devicesSize: UInt32 = 0
-            _ = AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &propertyAddress, 0, nil, &devicesSize)
-            let devicesCount = devicesSize / UInt32(MemoryLayout<AudioDeviceID>.size)
-            var devices = [AudioDeviceID](repeating: 0, count: Int(devicesCount))
-            devicesSize = devicesCount * UInt32(MemoryLayout<UInt32>.size)
-            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &propertyAddress, 0, nil, &devicesSize, &devices)
-            return devices
-        }
     }
 }

@@ -34,7 +34,7 @@ public final class ChatLoomAttachmentPreview {
     private var size: NSSize = .zero
     private var themeIdentity: Int?
     private var revision = 0
-    private var lease: NSObject?
+    private var lease: DrawnRowLease?
     public private(set) var media: Media?
     private var kind: ChatLoomMediaView.Kind = .none
 
@@ -172,7 +172,7 @@ public final class ChatLoomAttachmentPreview {
         guard let bubble = ChatLoomVisualBubble.standalone(media, parent: parent, size: size, flags: nil, parameters: cellParameters(media),
                                                            context: context, key: Self.key, store: owner.visual) else { return .null }
         revision += 1
-        let next = NSObject()
+        let next = DrawnRowLease()
         owner.begin(next, key: Self.key, revision: revision, palette: view.theme.identity, candidate: .visual(bubble))
         lease = next
         let drawn = owner.presentation(key: Self.key, revision: revision)

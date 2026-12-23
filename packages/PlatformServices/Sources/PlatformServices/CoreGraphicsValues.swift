@@ -22,6 +22,12 @@ public extension PlatformColorSpace {
     }
 }
 
+public extension PlatformPicture {
+    func transformed(by transform: CGAffineTransform) -> PlatformPicture {
+        transformed(by: AffineTransform(m11: transform.a, m12: transform.b, m21: transform.c, m22: transform.d, tX: transform.tx, tY: transform.ty))
+    }
+}
+
 private let standardSpace = CGColorSpace(name: CGColorSpace.sRGB)
 private let noColor = CGColor(colorSpace: CGColorSpaceCreateDeviceGray(), components: [0, 0])!
 

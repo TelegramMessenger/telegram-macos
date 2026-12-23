@@ -84,6 +84,11 @@ class LintPlatformTests(unittest.TestCase):
         self.assertNotIn("NSPasteboard", masked)
         self.assertEqual(masked.splitlines()[2], "NSCursor.arrow.set()")
 
+    def test_a_regex_literal_does_not_hide_a_service_call_after_it(self):
+        path = "packages/Feature/Sources/Feature/Regex.swift"
+        self.write(path, "let pattern = #/https://example/#; NSWorkspace.shared.open(url)\n")
+        self.assertEqual(lint.counts_of(lint.scan(self.root))[path], {"workspace": 1})
+
     def test_native_hosts_are_scanned_but_window_bindings_and_callback_types_are_allowed(self):
         path = "packages/LoomNative/Sources/LoomNative/Editor.swift"
         self.write(path, """override func readSelection(from board: NSPasteboard) -> Bool {

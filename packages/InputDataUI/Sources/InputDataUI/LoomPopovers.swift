@@ -9,14 +9,14 @@ public extension LoomScreenHost {
 }
 
 public enum LoomPopovers {
-    public enum Animation { case classic, reveal, bottomRight }
+    public typealias Animation = PopoverSurface.Motion
     fileprivate static var open: [LoomPopoverHandle] = []
 
     public static func active(for control: LoomPresentationHost) -> LoomPopoverHandle? { open.first { $0.control === control && $0.isActive } }
-    public static func has(in window: Window) -> Bool { !window.sheets.isEmpty || open.contains { $0.window === window && $0.isShown } }
+    public static func has(in window: PlatformWindow) -> Bool { (window as? Window)?.sheets.isEmpty == false || open.contains { $0.window === window && $0.isShown } }
 
-    public static func closeAll(in window: Window) {
-        window.sheets.forEach { $0.orderOut(nil) }
+    public static func closeAll(in window: PlatformWindow) {
+        (window as? Window)?.sheets.forEach { $0.orderOut(nil) }
         open.filter { $0.window === window }.forEach { $0.close() }
     }
 
@@ -65,13 +65,12 @@ public final class LoomPopoverHandle: NSObject {
     fileprivate weak var control: LoomPresentationHost?
     public private(set) var controller: LoomScreenHost?
     fileprivate var closing: LoomScreenHost?
-    private var shadow: LoomMenuShadowLayer?
+    private var surface: PopoverSurface?
     private var maximumHeight: CGFloat = 0, exitDelay: Double = 0.2
     fileprivate let ready = MetaDisposable()
     private let anchor: () -> InteractionContentAnchor.Region?
     private var observation: NSKeyValueObservation?
     private var exitCheck: DispatchWorkItem?, hoverOptions: LoomRecord?
-    private var restore: (() -> Void)?
     private var themeBinding: LoomChromeTheme?
     public private(set) var isShown = false
     public var isActive: Bool { controller != nil }
@@ -129,35 +128,13 @@ public final class LoomPopoverHandle: NSObject {
         let view = controller.view
         let frame = NSRect(origin: point, size: size)
         let corner = min(animation == .bottomRight ? 8 : 18, min(size.width, size.height) / 2)
-        let shape = CGPath(roundedRect: frame, cornerWidth: corner, cornerHeight: corner, transform: nil)
-        if isShown {
-            view.frame = frame
-            view.layer?.cornerRadius = corner
-            shadow?.update(shape: shape, in: frame)
-            return
-        }
+        if isShown { surface?.move(to: frame, corner: corner); return }
         for other in LoomPopovers.open where other !== self && other.window === window && other.isShown && other.controller?.isAutoclosePopover == true { other.close(animated: false) }
-        let (oldFrame, autoresizing) = (view.frame, view.autoresizingMask)
-        Platform.current.compositor.begin(animated: false); defer { Platform.current.compositor.commit() }
-        view.autoresizingMask = []; view.frame = frame
-        parent.addSubview(view)
-        let layer = view.layer
-        let (radius, clips, background) = (layer?.cornerRadius ?? 0, layer?.masksToBounds ?? false, layer?.backgroundColor)
-        layer?.cornerRadius = corner; layer?.masksToBounds = true
-        let tinted = background == nil || background?.alpha == 0
-        if tinted { layer?.backgroundColor = controller.popoverBackgroundColor }
-        themeBinding = LoomChromeTheme { [weak controller, weak layer] theme in
+        let surface = PopoverSurface(view, in: parent, frame: frame, corner: corner, background: controller.popoverBackgroundColor)
+        self.surface = surface
+        themeBinding = LoomChromeTheme { [weak controller, weak surface] theme in
             controller?.updateLocalizationAndTheme(theme: theme)
-            if tinted { layer?.backgroundColor = controller?.popoverBackgroundColor }
-        }
-        let shadow = LoomMenuShadowLayer(radius: 4, opacity: 0.3)
-        self.shadow = shadow
-        layer?.superlayer?.insertSublayer(shadow, below: layer)
-        shadow.update(shape: shape, in: frame)
-        restore = {
-            shadow.removeFromSuperlayer(); view.removeFromSuperview()
-            layer?.cornerRadius = radius; layer?.masksToBounds = clips; layer?.backgroundColor = background
-            view.autoresizingMask = autoresizing; view.frame = oldFrame
+            if let controller { surface?.tint(controller.popoverBackgroundColor) }
         }
         control?.setAccessibilitySelected(true)
         isShown = true
@@ -168,35 +145,7 @@ public final class LoomPopoverHandle: NSObject {
             controller.viewDidAppear(true)
             if let responder { _ = window?.makeFirstResponder(responder ? controller.firstResponder() : nil) }
         }
-        guard let layer, !Platform.current.accessibility.reduceMotion else { finish(true); return }
-        if animation == .bottomRight {
-            let reveal: (Double) -> LoomCurve = { .timed(.bezier(0, 0.55, 0.45, 1), duration: $0, delay: 0) }
-            let (w, h) = (size.width * 0.5, size.height * 0.7)
-            layer.apply(reveal(0.12), keyPath: "bounds", from: CGRect(x: w, y: 0, width: -w, height: 0), to: CGRect.zero, key: "popoverWidth", additive: true)
-            layer.apply(reveal(0.18), keyPath: "bounds", from: CGRect(x: 0, y: layer.isGeometryFlipped ? h : 0, width: 0, height: -h), to: CGRect.zero, key: "popoverBounds", additive: true)
-            layer.apply(reveal(0.12), keyPath: "position", from: CGPoint(x: w * (1 - layer.anchorPoint.x), y: 0), to: CGPoint.zero, key: "popoverX", additive: true)
-            layer.apply(reveal(0.18), keyPath: "position", from: CGPoint(x: 0, y: h * ((parent.isFlipped ? 1 : 0) - layer.anchorPoint.y)), to: CGPoint.zero, key: "popoverPosition", additive: true)
-            layer.apply(reveal(0.06), keyPath: "opacity", from: 0, to: 1, key: "popoverOpacity")
-            shadow.apply(reveal(0.2), keyPath: "opacity", from: 0, to: 1, completion: finish)
-            return
-        }
-        let sourceRect = source.view.convert(source.rect, to: parent)
-        let spring = LoomCurve.spring(response: animation == .reveal ? 0.25 : 0.4, bounce: 0)
-        let fade = LoomCurve.timed(.named("easeOut"), duration: 0.2, delay: 0)
-        shadow.apply(fade, keyPath: "opacity", from: 0, to: 1)
-        let base = CGPoint(x: frame.minX + size.width * layer.anchorPoint.x, y: frame.minY + size.height * layer.anchorPoint.y)
-        if animation == .reveal {
-            let anchor = CGPoint(x: sourceRect.minX + sourceRect.width * layer.anchorPoint.x - base.x, y: sourceRect.minY + sourceRect.height * layer.anchorPoint.y - base.y)
-            layer.apply(spring, keyPath: "position", from: anchor, to: CGPoint.zero, key: "popoverPosition", additive: true)
-            layer.apply(spring, keyPath: "bounds", from: source.view.convert(source.rect, to: view), to: layer.bounds, key: "popoverBounds", completion: finish)
-        } else {
-            let anchor = CGPoint(x: sourceRect.midX - base.x - size.width * 0.1 * (0.5 - layer.anchorPoint.x), y: sourceRect.midY - base.y - size.height * 0.1 * (0.5 - layer.anchorPoint.y))
-            layer.apply(spring, keyPath: "position", from: anchor, to: CGPoint.zero, key: "popoverPosition", additive: true)
-            layer.apply(spring, keyPath: "transform.scale", from: 0.1, to: 1, key: "popoverScale")
-            shadow.apply(spring, keyPath: "transform.scale", from: 0.1, to: 1)
-            shadow.apply(spring, keyPath: "position", from: CGPoint(x: sourceRect.midX - frame.midX, y: sourceRect.midY - frame.midY), to: CGPoint.zero, additive: true)
-            layer.apply(fade, keyPath: "opacity", from: 0, to: 1, key: "popoverOpacity", completion: finish)
-        }
+        if Platform.current.accessibility.reduceMotion { finish(true) } else { surface.appear(animation, from: source.rect, of: source.view, completion: finish) }
     }
 
     private func installHandlers(_ window: Window, isStatic: Bool) {
@@ -243,23 +192,15 @@ public final class LoomPopoverHandle: NSObject {
         control?.setAccessibilitySelected(false)
         controller.dismissPopover = nil
         controller.viewWillDisappear(fade)
-        if fade, let layer = controller.view.layer {
-            let curve = LoomCurve.timed(.named("easeOut"), duration: 0.15, delay: 0)
-            let opacity = layer.presentation()?.opacity ?? 1
-            shadow?.apply(curve, keyPath: "opacity", from: opacity, to: 0, removeOnCompletion: false)
-            layer.apply(curve, keyPath: "opacity", from: opacity, to: 0, key: "popoverOpacity", removeOnCompletion: false) { [weak self] _ in self?.finishClose() }
-        } else {
-            finishClose(animated: false)
-        }
+        if fade, let surface { surface.fade { [weak self] in self?.finishClose() } } else { finishClose(animated: false) }
     }
 
     fileprivate func finishClose(animated: Bool = true) {
         guard let controller = closing else { return }
         closing = nil
         LoomPopovers.open.removeAll { $0 === self }
-        for key in ["popoverOpacity", "popoverPosition", "popoverScale", "popoverBounds", "popoverX", "popoverWidth"] { controller.view.layer?.removeAnimation(forKey: key) }
-        restore?()
-        (restore, shadow) = (nil, nil)
+        surface?.remove()
+        surface = nil
         controller.viewDidDisappear(animated)
         controller.didRemovedFromStack()
     }

@@ -1,4 +1,3 @@
-import LoomAppKit
 import InlineStickerLayer
 import PlatformServices
 import HostedRows
@@ -91,8 +90,8 @@ final class ChatHistoryContentFallbackMount {
     private var accessibilityLinks: [Value] = []
     private var hoverRegions: [Value] = []
     private let linkHover = ChatTextLinkHover()
-    private lazy var keyboardOwner = NSObject()
-    private weak var keyWindow: Window?
+    private let keyboardOwner = DrawnRowLease()
+    private weak var keyWindow: HandlerWindow?
     private weak var keyboardView: LoomView?
     private var selectionRuntime: LoomRuntime?
     private var selecting = false
@@ -380,15 +379,15 @@ final class ChatHistoryContentFallbackMount {
         keyWindow = nil
         keyboardView = nil
         selectionRuntime?.handle("resetSelection")
-        guard focused, let window = canvas.window as? Window else { return }
+        guard focused, let window = canvas.handlerWindow else { return }
         keyWindow = window
         keyboardView = canvas
         for key: KeyboardKey in [.LeftArrow, .RightArrow] {
-            window.set(handler: { [weak canvas] event in
+            window.set(key, .shift, with: keyboardOwner, priority: .modal) { [weak canvas] event in
                 guard let canvas, canvas.window?.firstResponder === canvas,
                       let name = LoomView.keyName(event) else { return .rejected }
                 return canvas.handleTaking("key", [.string(name), LoomView.keyModifiers(event.modifiers)]) ? .invoked : .rejected
-            }, with: keyboardOwner, for: key, priority: .modal, modifierFlags: .shift)
+            }
         }
     }
 
@@ -488,7 +487,7 @@ final class ChatHistoryContentFallbackMount {
             else { self.copy(range, from: label) }
         }, itemImage: MenuAnimation.menu_copy.rawValue)
         var items = [copyItem]
-        if address == nil, let window = canvas.window as? Window, let translate = interactions.translate?(selected, window) {
+        if address == nil, let window = canvas.handlerWindow, let translate = interactions.translate?(selected, window) {
             items.append(translate)
         }
         canvas.showMenu(items, event: event)
@@ -504,7 +503,7 @@ final class ChatHistoryContentFallbackMount {
         let source = ChatLoomDrawnRowNative.rowMenuSources(entries, addition: item.menuAdditionView, side: item.menuSideView)
         menu.set(source.start(next: { [weak self, weak item, weak window] items, top, side in
             guard let self, let item, let window, self.item === item, self.view.window === window, self.menuRevision == revision else { return }
-            self.view.showRowMenu(items, event: event, appearance: item.menuPresentation, top: top, side: side)
+            self.view.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side)
         }))
     }
 

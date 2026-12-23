@@ -3,15 +3,13 @@ meta pixelSnap = false
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
-state caret = nil
-state blink = false
+state facts = nil
 
-on start() { blink = true }
-on tick() { blink = !blink }
-on stop() { blink = false }
+func shows(caret) = caret.beat >= 0 && caret.beat % 2 == 0 && caret.focused && caret.anchor == caret.head &&
+    !caret.tableSelected && caret.frame.width > 0 && caret.frame.height > 0
 
 ZStack(alignment: .topLeading) {
-    if blink && caret && caret.focused && caret.collapsed && !caret.tableSelected && caret.width > 0 && caret.height > 0 {
-        EditorCaret(x: caret.x, y: caret.y, width: caret.width, height: caret.height).hitThrough().accessibility(role: "none").id("editor-caret")
+    if facts && shows(facts) {
+        EditorCaret(x: facts.frame.x, y: facts.frame.y, width: facts.frame.width, height: facts.frame.height).id("editor-caret")
     }
 }.fillWidth().fillHeight().layoutDirection(.leftToRight)

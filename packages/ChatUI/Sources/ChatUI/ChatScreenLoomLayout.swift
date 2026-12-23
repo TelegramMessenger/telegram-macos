@@ -6,8 +6,8 @@ import InputDataUI
 
 struct ChatScreenFacts: LoomEncodableRecord {
     var w, h, windowHeight, shadowX, shadowWidth: CGFloat
-    var tolerance, overflow, barHeight, headerHeight, inset, pinHeight, minimumSearch: CGFloat
-    var inputHeight, chipsHeight, selectorHeight: CGFloat
+    var overflow, barHeight, headerHeight, inset, pinHeight, minimumSearch: CGFloat
+    var inputHeight, chipsHeight: CGFloat
     var inline, pinned: [CGFloat]?
     var themeSelector, hasHistory, vertical, pinInline, search: Bool
     var composer, selecting, assistant, recording, blur, serviceBlur: Bool
@@ -97,8 +97,8 @@ final class ChatScreenLoomLayout: LoomRuntimeDelegate {
         return result
     }
 
-    func accessory(field: NSRect, height: CGFloat, chips: Bool) -> NSRect {
-        let plan = request("accessory", [Self.rectValue(field), .double(Double(height)), .bool(chips)])
+    func chips(field: NSRect, height: CGFloat) -> NSRect {
+        let plan = request("chips", [Self.rectValue(field), .double(Double(height))])
         return Self.rect(plan?["frame"]) ?? .zero
     }
 

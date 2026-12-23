@@ -1,0 +1,21 @@
+test "a selected column range is outlined with handles and reachable knobs" {
+    set(facts: ["table": ["x": 20, "y": 10, "border": 1, "radius": 8, "columns": [100, 50, 60], "rows": [30, 40]],
+        "rows": ["first": 1, "last": 1], "columns": ["first": 0, "last": 1], "selection": "columns", "controls": true])
+    expect(outline(facts) == ["x": 20, "y": 10, "width": 153, "height": 73])
+    expect(corners(facts) == [8, 0, 0, 0])
+    expect(corners([...facts, "columns": ["first": 0, "last": 2]]) == [8, 8, 0, 0])
+    expect(element("handle-columns").frame.width == 153 && element("handle-columns").frame.height == 17)
+    expect(element("handle-rows").frame.width == 17 && element("handle-rows").frame.height == 42)
+    expect(element("knob-lower").frame.width == 44 && element("knob-upper").exists)
+    set(facts: [...facts, "controls": false])
+    expect(element("outline").exists && !element("handle-rows").exists)
+}
+
+test "a row range keeps the outer corners it touches and an idle caret shows only handles" {
+    set(facts: ["table": ["x": 20, "y": 10, "border": 0, "radius": 8, "columns": [100, 50], "rows": [30, 40, 50]],
+        "rows": ["first": 1, "last": 2], "columns": ["first": 1, "last": 1], "selection": "rows", "controls": true])
+    expect(outline(facts) == ["x": 20, "y": 40, "width": 150, "height": 90])
+    expect(corners(facts) == [0, 0, 0, 8])
+    set(facts: [...facts, "selection": "none"])
+    expect(!element("outline").exists && !element("knob-lower").exists && element("handle-rows").frame.height == 90)
+}

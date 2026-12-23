@@ -30,7 +30,7 @@ let package = Package(
             "ChatPermissions", "PreviewRanges", "SharedCore", "TelegramUtils", "TelegramLinks",
             "TelegramContext", "TelegramTheme", "TelegramMediaImages", "InlineStickerLayer", "OnDeviceSpeech",
             .product(name: "LoomCore", package: "Loom"),
-            .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+            .product(name: "LoomUI", package: "Loom"),
             .product(name: "LocalizedDateFormatting", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"),
         ]),
         .testTarget(name: "ChatModeTypesTests", dependencies: ["ChatModeTypes", "SharedCore", "TelegramTheme", "TelegramUtils", .product(name: "LoomAppKit", package: "LoomAppKit")],

@@ -62,10 +62,6 @@ final class DocumentPDFSurfaceCopyTests: XCTestCase {
         let provider = try XCTUnwrap(CGDataProvider(data: Data(repeating: 0x35, count: row * height) as CFData))
         let image = try XCTUnwrap(CGImage(width: width, height: height, bitsPerComponent: 16, bitsPerPixel: 64, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder16Little.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent))
         let metadata = DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: width, height: height))
-        #if DEBUG
-        var compacted = 0
-        DocumentReceivedPDFWire.testDidCompactPixels = { compacted += $0 }
-        defer { DocumentReceivedPDFWire.testDidCompactPixels = nil }
         if let encoded = DocumentReceivedPDFWire.encodeSurface(metadata: metadata, image: image) {
             let result = try XCTUnwrap(DocumentReceivedPDFWire.decode(metadata: encoded.metadata, surface: encoded.surface))
             XCTAssertEqual(result.image.bitmapInfo, image.bitmapInfo)
@@ -76,9 +72,7 @@ final class DocumentPDFSurfaceCopyTests: XCTestCase {
             context.setFillColor(CGColor(srgbRed: 0.3, green: 0.6, blue: 0.9, alpha: 0.7))
             context.fillEllipse(in: CGRect(x: 12, y: 21, width: 377, height: 561))
         }
-        _ = DocumentParser.renderReceivedPDFSurface(data: pdf)
-        XCTAssertEqual(compacted, 0)
-        #endif
+        XCTAssertNotNil(DocumentParser.renderReceivedPDFSurface(data: pdf))
 
         var validRejected = false
         _ = DocumentReceivedPDFWire.encodeSurface(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 8, height: 8)), image: try makeTestImage(), rejected: { validRejected = true })

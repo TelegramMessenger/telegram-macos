@@ -1,38 +1,38 @@
-import AppKit
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    func handlePointer(_ event: NSEvent) -> Bool {
-        switch event.type {
-        case .leftMouseDown: mouseDown(with: event)
-        case .leftMouseDragged: mouseDragged(with: event)
-        case .leftMouseUp: mouseUp(with: event)
+    func handlePointer(_ event: PlatformInputEvent) -> Bool {
+        switch event.kind {
+        case .mouseDown: mouseDown(with: event)
+        case .mouseDragged: mouseDragged(with: event)
+        case .mouseUp: mouseUp(with: event)
         default: return false
         }
         return true
     }
 
-    func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(view)
-        if event.modifierFlags.contains(.control) {
+    func mouseDown(with event: PlatformInputEvent) {
+        view.window?.makeFirstResponder(view)
+        if event.modifiers.contains(.control) {
             presentContextMenu(for: event)
             return
         }
         selectedCollageTile = nil
         let p = canvasPoint(fromWindow: event.locationInWindow)
-        if tableSelection != nil, let end = tableResizeKnob(at: p) {
+        if let end = tableResizeKnob(at: p) {
             draggingTableKnob = end
             return
         }
         if let hit = geometricTableHandleHit(at: p) {
-            selectTable(hit.kind, in: hit.box, extending: event.modifierFlags.contains(.shift))
+            selectTable(hit.kind, in: hit.box, extending: event.modifiers.contains(.shift))
             return
         }
-        for handle in tableHandles() where handle.rect.contains(p) {
-            if tableSelection?.kind != handle.kind { selectTable(handle.kind) }
+        if let handle = tableHandle(at: p) {
+            if tableSelection?.kind != handle { selectTable(handle) }
             return
         }
-        if event.clickCount == 1, let bq = firstBlockQuoteGlyphHit(at: p) {
+        if event.clickCount == 1, let bq = quoteToggle(at: p) {
             clearTableSelection()
             toggleCollapsed(box: bq)
             return
@@ -51,7 +51,7 @@ extension DocumentCanvasSession {
         let pos = closestGlobalPosition(to: p)
         switch event.clickCount {
         case 1:
-            let extending = event.modifierFlags.contains(.shift)
+            let extending = event.modifiers.contains(.shift)
             placeSelectionEnd(global: pos, extending: extending)
             isDraggingText = true
             textDragOrigin = extending ? nil : p
@@ -70,7 +70,7 @@ extension DocumentCanvasSession {
         }
     }
 
-    func mouseDragged(with event: NSEvent) {
+    func mouseDragged(with event: PlatformInputEvent) {
         let p = canvasPoint(fromWindow: event.locationInWindow)
         if let end = draggingTableKnob {
             extendTableSelection(end: end, toward: p)
@@ -84,7 +84,7 @@ extension DocumentCanvasSession {
         setSelectionHead(global: closestGlobalPosition(to: p))
     }
 
-    func mouseUp(with _: NSEvent) {
+    func mouseUp(with _: PlatformInputEvent) {
         draggingTableKnob = nil
         isDraggingText = false
         textDragOrigin = nil

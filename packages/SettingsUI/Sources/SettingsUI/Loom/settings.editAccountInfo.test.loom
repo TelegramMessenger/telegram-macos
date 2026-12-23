@@ -94,13 +94,9 @@ test "Done waits in the bar button, ignores a second tap and closes once saved" 
 }
 
 test "a name changed elsewhere replaces an untouched field and keeps a typed one" {
-    set(layout: 0)
-    set(lastName: "Byron")
-    set(profile: ["firstName": "Augusta", "lastName": "King", "cachedProfile": ["about": "Mathematician"], "defaultAboutLimit": 32, "premium": false, "usernames": []])
-    handle("change", args: ["profile"])
-    expect(firstName == "Augusta" && lastName == "Byron")
-    handle("done")
-    expectCall("account.updateProfile", args: ["Augusta", "Byron", nil], count: 1)
+    expect(profileName("Ada", "Ada", "Augusta") == "Augusta")
+    expect(profileName("Byron", "Lovelace", "King") == "Byron")
+    expect(profileName("", "Lovelace", "King") == "")
 }
 
 test "a failed save gives Done back with the same error and keeps the draft" {

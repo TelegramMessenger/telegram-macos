@@ -282,16 +282,13 @@ final class MainTimeMeterTests: XCTestCase {
         QuickJSBackend.useNovaEverywhere()
         let service = WidgetRenderService()
         service.requiresSandbox = false
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        RemoteWidgetRenderer.endpoint = listener.endpoint
+        let rig = WidgetHelperRig(service)
+        RemoteWidgetRenderer.channels = rig.channels
         let window = makeTestWindow()
         defer {
             window.orderOut(nil)
             window.close()
-            listener.invalidate()
-            RemoteWidgetRenderer.endpoint = nil
+            RemoteWidgetRenderer.channels = nil
         }
         let (host, renderer) = try makeRemoteHost("<div style='height:200px'>a</div>", in: window, asyncValidation: true)
         defer { host.destroy(); host.view.removeFromSuperview() }

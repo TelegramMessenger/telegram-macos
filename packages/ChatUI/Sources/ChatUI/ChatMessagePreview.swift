@@ -1,4 +1,3 @@
-import LoomAppKit
 import PlatformServices
 import ChatHistoryModel
 import InlineStickerLayer
@@ -272,7 +271,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
     private let content: ChatPreviewRowContent
     private var item: ChatCompactTextItem
     private let news: Bool
-    private var tracking: HoverTracker?
+    private var tracking: AnyObject?
     private let menu = MetaDisposable()
     private var menuRevision = 0
 
@@ -383,7 +382,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
         let sources = ChatLoomDrawnRowNative.rowMenuSources(items, addition: item.menuAdditionView, side: item.menuSideView)
         let disposable = sources.start(next: { [weak self, weak item] items, top, side in
             guard let self, let item, self.menuRevision == revision else { return }
-            self.chrome.view.showRowMenu(items, event: event, appearance: item.menuPresentation, top: top, side: side) { [weak self] in
+            self.chrome.view.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side) { [weak self] in
                 guard let self, self.menuRevision == revision else { return }
                 self.cancelMenu()
             }
@@ -398,7 +397,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
     private func updateAuthorTracking() {
         let needed = chrome.tracksAuthorPointer && view.window != nil
         guard needed != (tracking != nil) else { return }
-        tracking = needed ? HoverTracker(view, moved: chrome.moveAuthorPointer) : nil
+        tracking = needed ? view.trackHover(moved: chrome.moveAuthorPointer) : nil
     }
 }
 
@@ -922,7 +921,7 @@ private final class ChatPreviewInk {
     }
 }
 
-final class ChatPreviewParagraph: NSObject {
+final class ChatPreviewParagraph {
     private let ink: ChatPreviewInk
     let isShell: Bool
     var view: LoomView { ink.view }
@@ -937,12 +936,12 @@ final class ChatPreviewParagraph: NSObject {
     private let hover = ChatTextLinkHover()
     private let menuRequest = TextMenuRequest()
     private weak var presentedMenu: LoomMenuHost?
-    private weak var keyWindow: Window?
+    private weak var keyWindow: HandlerWindow?
     private var pressX: CGFloat?
     private var extendsPastEnd = true
     private var keyboardRange: NSRange?
     private var shellLinks: [(node: ChatPreviewShellLink, element: AnyObject)] = []
-    private var hoverTracker: HoverTracker?
+    private var hoverTracker: AnyObject?
     private var shellLinkRevision = 0
     private var codeCopies: [ChatLoomDrawnTextRun] = []
     private var concealsSpoilers = false
@@ -956,10 +955,9 @@ final class ChatPreviewParagraph: NSObject {
     init(shell: Bool = false) {
         isShell = shell
         ink = ChatPreviewInk(shell: shell)
-        super.init()
         Self.owners.setObject(self, forKey: view)
         if shell {
-            view.plugin(ChatPreviewShellPointer.self)?.linkTarget = { [weak self] point in
+            view.pointerHandler(ChatPreviewShellPointer.self)?.linkTarget = { [weak self] point in
                 self?.linkHit(at: point)?.target
             }
             view.hostAccessibilityChildren = { [weak self] defaults in
@@ -1020,7 +1018,7 @@ final class ChatPreviewParagraph: NSObject {
                 break
             }
         }
-        hoverTracker = HoverTracker(view, exited: { [weak self] in self?.finishHover() })
+        hoverTracker = view.trackHover(exited: { [weak self] in self?.finishHover() })
     }
 
     deinit {
@@ -1265,7 +1263,7 @@ final class ChatPreviewParagraph: NSObject {
             guard let self, permitsSelection, menuRequest.isCurrent(version) else { return }
             for item in items { gateMenuActions(item, guarded: guarded) }
             let menu = LoomMenuHost.menu(items)
-            ChatDrawnRowsHooks.shared.attachMenuWindows(menu, topWindow, nil)
+            menu.options.topWindow = topWindow
             menu.options.onClose = { [weak self, weak menu] in
                 guard let self, let menu, presentedMenu === menu, menuRequest.isCurrent(version) else { return }
                 menuRequest.cancel()
@@ -1317,7 +1315,7 @@ final class ChatPreviewParagraph: NSObject {
         keyWindow?.removeAllHandlers(for: self)
         keyWindow = nil
         keyboardRange = nil
-        guard permitsSelection, focused, let window = view.window as? Window else { return }
+        guard permitsSelection, focused, let window = view.handlerWindow else { return }
         keyWindow = window
         for key: KeyboardKey in [.LeftArrow, .RightArrow] {
             window.set(key, .shift, with: self, priority: .modal) { [weak self] event in
@@ -1358,10 +1356,10 @@ final class ChatPreviewParagraph: NSObject {
     }
 }
 
-private final class ChatPreviewShellPointer: PointerPlugin {
+private final class ChatPreviewShellPointer: PointerHandler {
     private static let registration: Void = {
         LoomPlugins.register { _, document in
-            document.meta["previewInkShell"]?.isTruthy == true ? ChatPreviewShellPointer() : nil
+            document.meta["previewInkShell"]?.isTruthy == true ? pointerPlugin(ChatPreviewShellPointer()) : nil
         }
     }()
 
@@ -1369,15 +1367,15 @@ private final class ChatPreviewShellPointer: PointerPlugin {
 
     var linkTarget: ((CGPoint) -> String?)?
 
-    override func detach(_ view: LoomView) { view.runtime.handle("resetShellPointer") }
-    override func windowChanged(_ view: LoomView) { view.runtime.handle("resetShellPointer") }
+    func detach(_ view: LoomView) { view.runtime.handle("resetShellPointer") }
+    func windowChanged(_ view: LoomView) { view.runtime.handle("resetShellPointer") }
 
-    override func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool {
+    func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool {
         view.runtime.handle("shellPointerDown", [.int(event.clickCount), LoomView.keyModifiers(event.modifiers)])
         return false
     }
 
-    override func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
+    func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
         let runtime = view.runtime
         defer { runtime.handle("resetShellPointer") }
         let target = runtime.value(of: "shellPointerArmed")?.isTruthy == true ? linkTarget?(point) : nil

@@ -30,8 +30,8 @@ test "groups a gift value of 9007199254740993" {
     handle("change", args: ["model"])
     expect(count(state("tx").rows) == 1)
     expect(state("tx").rows[0].id == "value")
-    expect(state("tx").rows[0].right == "9,007,199,254,740,992")
-    expect(state("tx").rows[0].rightSpans == [["text": "9,007,199,254,740,992"]])
+    expect(state("tx").rows[0].right == "9,007,199,254,740,993")
+    expect(state("tx").rows[0].rightSpans == [["text": "9,007,199,254,740,993"]])
 }
 
 test "groups a gift value of 9223372036854775807" {

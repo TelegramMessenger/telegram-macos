@@ -13,7 +13,7 @@ public enum ChatLoomDrawnRichTextSlides {
         var revealed = Set<Int>()
     }
 
-    private final class InteractionState: NSObject {
+    private final class InteractionState {
         var messages: [MessageId: MediaState] = [:]
         var order: [MessageId] = []
 

@@ -1,6 +1,6 @@
 import AppKit
-import IOSurface
 import ImageDecodeXPC
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -12,18 +12,16 @@ final class StickerImageTests: XCTestCase {
     func testCachedStickerVariantsRenderTheirOwnBytes() throws {
         let postbox = try openFixturePostbox()
 
-        let service = StickerTestDecoder()
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        let endpoint = listener.endpoint
-        let previous = ImageDecodeClient.shared
-        ImageDecodeClient.install(ImageDecodeClient { NSXPCConnection(listenerEndpoint: endpoint) })
-        defer {
-            ImageDecodeClient.install(previous)
-            listener.invalidate()
-            service.close()
+        let helpers = HeadlessIsolatedHelpers(), service = IsolatedTransport(helper: .imageDecode, backend: helpers)
+        helpers.handle("ImageDecodeService") { _, answer in
+            var reply = ImageDecodeReply(width: 16, height: 16)
+            (reply.pixelWidth, reply.pixelHeight, reply.rowBytes, reply.type) = (16, 16, 64, "public.png")
+            reply.pixels = Data(repeating: 255, count: 1024)
+            answer(.message(reply.message))
         }
+        let previous = ImageDecodeClient.shared
+        ImageDecodeClient.install(ImageDecodeClient { service })
+        defer { ImageDecodeClient.install(previous) }
 
         let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: 42, accessHash: 1, size: 1, fileReference: nil, fileName: nil)
         let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 42), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: 1, attributes: [], alternativeRepresentations: [])
@@ -130,30 +128,5 @@ final class StickerImageTests: XCTestCase {
         wait(for: [requested], timeout: 5)
         disposable.dispose()
         return references.with { $0 }
-    }
-}
-
-private final class StickerTestDecoder: NSObject, NSXPCListenerDelegate, ImageDecodeServiceXPC {
-    private let connections = Atomic<[NSXPCConnection]>(value: [])
-
-    func close() {
-        for connection in connections.swap([]) { connection.invalidate() }
-    }
-
-    func ping(reply: @escaping (Bool) -> Void) { reply(true) }
-    func memory(reply: @escaping (UInt64) -> Void) { reply(0) }
-    func loadedFrameworks(reply: @escaping ([String], [String]) -> Void) { reply([], []) }
-    func attachBoard(_ board: IOSurface) {}
-
-    func decode(_ data: Data, options: NSDictionary, slot: Int32, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void) {
-        reply(nil, Data(repeating: 255, count: 1024), ["width": 16, "height": 16, "pixelWidth": 16, "pixelHeight": 16, "orientation": 1, "count": 1, "rowBytes": 64, "type": "public.png", "properties": [:] as [String: Any]])
-    }
-
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        connection.exportedInterface = ImageDecodeLimits.interface()
-        connection.exportedObject = ImageDecodeServiceTransport(self)
-        _ = connections.modify { $0 + [connection] }
-        connection.resume()
-        return true
     }
 }

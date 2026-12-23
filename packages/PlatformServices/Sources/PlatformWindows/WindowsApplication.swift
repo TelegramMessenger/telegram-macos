@@ -15,15 +15,16 @@ public protocol WindowsApplicationHost: DesktopApplicationHost {
     func lastUsed(of windows: [AnyObject]) -> AnyObject?
     func activate(force: Bool) -> Bool
     func flashTaskbar(_ flash: WindowsTaskbarFlash)
-    func keepDisplayAwake(reason: String) -> PlatformObservation?
 }
 
 public final class WindowsApplication: DesktopApplication, PlatformApplication {
     private let host: WindowsApplicationHost
+    private let displayAwake: WindowsDisplayAwake?
     private var attentionRequests = 0
 
-    public init(host: WindowsApplicationHost, center: NotificationCenter = .default) {
+    public init(host: WindowsApplicationHost, center: NotificationCenter = .default, displayAwake: WindowsDisplayAwake? = .system) {
         self.host = host
+        self.displayAwake = displayAwake
         super.init(host: host, center: center, eventPrefix: "PlatformWindows")
     }
 
@@ -71,5 +72,5 @@ public final class WindowsApplication: DesktopApplication, PlatformApplication {
         attentionRequests += 1
         return attentionRequests
     }
-    public func keepDisplayAwake(reason: String) -> PlatformObservation? { host.keepDisplayAwake(reason: reason) }
+    public func keepDisplayAwake(reason: String) -> PlatformObservation? { displayAwake?.request(reason: reason) }
 }

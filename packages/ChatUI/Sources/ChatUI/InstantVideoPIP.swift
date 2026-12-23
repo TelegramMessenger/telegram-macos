@@ -12,7 +12,7 @@ import TelegramTheme
 import InputDataUI
 import LoomCore
 import LoomUI
-final class InstantVideoPIP: NSObject, APDelegate {
+final class InstantVideoPIP: APDelegate {
     private let controller: APController
     private var context: any AccountContextProtocol
     private weak var loomHistory: ChatLoomHistoryModel?
@@ -48,7 +48,6 @@ final class InstantVideoPIP: NSObject, APDelegate {
     init(_ controller:APController, context: any AccountContextProtocol) {
         self.controller = controller
         self.context = context
-        super.init()
         listener = TableScrollListener({ [weak self] _ in
             self?.updateScrolled()
         })

@@ -198,6 +198,23 @@ final class CallCaptionsEngineTests: XCTestCase {
         }
     }
 
+    func testIdleCheckPreservesFreshInputWaitingForMoreSamples() {
+        let provider = FakeProvider()
+        let engine = self.makeEngine(provider)
+        self.queue.sync {
+            let packet = int16([Float](repeating: 0.25, count: 32))
+            engine.push(speaker: 1, sampleRate: 48_000, int16: packet)
+            self.time = 11.9
+            engine.tick()
+            self.time = 12.1
+            engine.push(speaker: 1, sampleRate: 48_000, int16: packet)
+            engine.tick()
+            XCTAssertTrue(provider.streams.isEmpty)
+            engine.push(speaker: 1, sampleRate: 48_000, int16: packet)
+            XCTAssertEqual(provider.streams.count, 1)
+        }
+    }
+
     func testStreamsAreCappedAndTheOldestQuietOneIsEvicted() {
         let provider = FakeProvider()
         let engine = self.makeEngine(provider)
@@ -215,6 +232,13 @@ final class CallCaptionsEngineTests: XCTestCase {
             XCTAssertEqual(provider.streams.count, 4)
             XCTAssertTrue(provider.streams[0].closed)
             XCTAssertEqual(engine.openStreamCount, 3)
+            engine.push(speaker: 1, sampleRate: 16_000, int16: int16([0.5]))
+            self.time += 12
+            engine.tick()
+            engine.push(speaker: 1, sampleRate: 16_000, int16: int16([0.001953125]))
+            engine.tick()
+            engine.push(speaker: 1, sampleRate: 16_000, int16: int16([0.25]))
+            XCTAssertEqual(provider.streams.last?.samples, [0.001953125, 0.25])
         }
     }
 
@@ -314,20 +338,27 @@ final class CallCaptionsEngineTests: XCTestCase {
         let provider = FakeProvider()
         var configuration = CallCaptionsEngine.Configuration()
         configuration.presentation = .latestBySpeaker
-        configuration.idleCloseSeconds = 1
         let engine = self.makeEngine(provider, configuration: configuration)
         let word = { CaptionWord(text: $0, start: 0, end: 0, join: false) }
         self.queue.sync {
-            self.feed(engine, speaker: 0, seconds: 0.1, amplitude: 0.2)
-            self.time += 2
+            self.feed(engine, speaker: 0, seconds: 0.01, amplitude: 0.5)
+            self.time = 12
             engine.tick()
             XCTAssertTrue(provider.streams[0].closed)
+            self.feed(engine, speaker: 0, seconds: 0.01, amplitude: 0)
+            XCTAssertEqual(provider.streams.count, 1)
+            self.time = 12.1
+            engine.push(speaker: 0, sampleRate: 16_000, int16: int16([0.001953125]))
+            self.time = 24
+            engine.tick()
+            self.time = 24.2
         }
         provider.streams[0].handler([.commit([word("Final while closing")])])
         self.queue.sync {
             XCTAssertEqual(self.updates.last?.map(\.text), ["Final while closing"])
-            self.feed(engine, speaker: 0, seconds: 0.1, amplitude: 0.2)
+            engine.push(speaker: 0, sampleRate: 16_000, int16: int16([0.25]))
             XCTAssertEqual(provider.streams.count, 2)
+            XCTAssertEqual(provider.streams.last?.samples, [0.25])
         }
         provider.streams[1].handler([.partial(open: [], tail: [word("New stream")])])
         provider.streams[0].handler([.commit([word("Late final from old stream")])])

@@ -28,6 +28,10 @@ public final class LinuxFilePreviews: PlatformFilePreviews {
         deliver { if let preview = preview() { self.open(preview) } }
     }
 
+    public func hide() {
+        deliver { self.finish() }
+    }
+
     private func open(_ preview: PlatformFilePreview) {
         finish()
         guard let path = PortalWorkspace.localPath(preview.file, allowDirectory: false), let uri = LinuxFileThumbnails.uri(forPath: path) else {

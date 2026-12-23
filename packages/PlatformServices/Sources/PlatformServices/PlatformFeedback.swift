@@ -48,10 +48,12 @@ public protocol PlatformSounds: AnyObject {
     func sound(named name: String) -> PlatformSound?
     func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound?
     func sound(data: Data) -> PlatformSound?
+    func repeatingSound(contentsOf url: URL, repeats: Int) -> PlatformSound?
 }
 
 public extension PlatformSounds {
     var outputLatency: TimeInterval { 0 }
+    func repeatingSound(contentsOf url: URL, repeats: Int) -> PlatformSound? { nil }
 
     func playInterfaceEffect(contentsOf url: URL) {
         guard isAudible(.system), !playSystemSound(contentsOf: url), isAudible(.playback) else { return }

@@ -101,7 +101,7 @@ final class ComposerPresentationTests: XCTestCase {
             let range = prefix.utf16.count ..< (prefix + selected).utf16.count
             editor.set(ChatTextInputState(inputText: text, selectionRange: range, attributes: [.bold(0 ..< 1)]))
             editor.view.removeAllUndoActions()
-            editor.inputView.keyDown(with: event)
+            editor.inputView.native.view.keyDown(with: event)
 
             XCTAssertEqual(editor.string(), prefix + "\ntail")
             XCTAssertEqual(editor.selectedRange, NSMakeRange(prefix.utf16.count + 1, 0))
@@ -133,7 +133,7 @@ final class ComposerPresentationTests: XCTestCase {
         for view in [editor, other] {
             XCTAssertEqual(view.inputView.string, draft.inputText)
             XCTAssertEqual(view.inputView.selectedRange(), NSRange(location: 1, length: 2))
-            XCTAssertEqual(view.inputView.attributedString().attribute(.foregroundColor, at: 5, effectiveRange: nil) as? NSColor, .clear)
+            XCTAssertEqual(view.inputView.attributedString().attribute(.foregroundColor, at: 5, effectiveRange: nil) as? NSColor, PlatformColor.clear.nsColor)
         }
         editor.inputView.setSelectedRange(NSRange(location: 7, length: 0))
         editor.chatInputTextViewDidChangeSelection(dueToEditing: false)
@@ -175,7 +175,7 @@ final class ComposerPresentationTests: XCTestCase {
         }
         storage.addAttribute(.foregroundColor, value: PlatformColor(0xff0000).nsColor, range: NSRange(location: 5, length: 4))
         editor.selectAll()
-        XCTAssertEqual(storage.attribute(.foregroundColor, at: 5, effectiveRange: nil) as? NSColor, .clear)
+        XCTAssertEqual(storage.attribute(.foregroundColor, at: 5, effectiveRange: nil) as? NSColor, PlatformColor.clear.nsColor)
         XCTAssertFalse(editor.inputView.undoManager?.canUndo ?? false)
         storage.setAttributedString(NSAttributedString(string: draft.inputText))
         editor.setToEnd()

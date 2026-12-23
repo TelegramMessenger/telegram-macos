@@ -2,6 +2,7 @@ import ImageDecodeXPC
 import FoundationUtils
 import Foundation
 import LoomUI
+import PlatformServices
 import SwiftSignalKit
 import TelegramTheme
 import TelegramMediaImages
@@ -70,94 +71,70 @@ public struct EditedImageData : Equatable {
     }
 
     public func makeImage(_ image: CGImage, interface: Bool, applyPainting: Bool = true) -> CGImage {
-        return EditedImageData.makeImage(image, data: self, interface: interface, applyPainting: applyPainting) ?? image
+        composed(image, paint: applyPainting, overlays: !interface) ?? image
     }
 
     var angle: CGFloat { orientation == .right ? 90 : orientation == .left ? -90 : orientation == .down ? 180 : 0 }
 
-    func canvasPage(_ image: CGImage, crop: CGRect, overlays: Bool, paint: Bool) -> Data? {
-        let size = exportImageSize(image.size)
-        var box = CGRect(origin: .zero, size: crop.integral.size)
-        guard !box.isEmpty, size.bounds.contains(crop.integral) else { return nil }
-        let bytes = NSMutableData()
-        guard let sink = CGDataConsumer(data: bytes), let page = CGContext(consumer: sink, mediaBox: &box, nil) else { return nil }
-        page.beginPDFPage(nil)
-        page.translateBy(x: -crop.integral.minX, y: crop.integral.maxY - size.height)
-        page.saveGState()
-        page.translateBy(x: size.width / 2, y: size.height / 2)
-        if isHorizontalFlipped { page.scaleBy(x: -1, y: 1) }
-        page.rotate(by: angle * .pi / 180)
-        page.translateBy(x: -image.size.width / 2, y: -image.size.height / 2)
-        page.draw(image, in: image.size.bounds)
-        if paint && (!paintings.isEmpty || !entities.isEmpty) {
-            let strokes = paintings[(paintings.lastIndex { $0.action == .eraseAll }.map { $0 + 1 } ?? 0)...]
-            let needsBlur = strokes.contains { $0.action == .blur || $0.action == .blurAll }
-            let blur = needsBlur ? editImageCanvasBlurredImage(image) : nil
-            guard !needsBlur || blur != nil else { page.endPDFPage(); page.closePDF(); return nil }
-            page.translateBy(x: 0, y: image.size.height)
-            page.scaleBy(x: 1, y: -1)
-            let erasers = strokes.indices.filter { strokes[$0].action == .clear }
-            for index in strokes.indices where strokes[index].action != .clear {
-                page.saveGState()
-                for clear in erasers where clear > index { clipCanvasEraser(strokes[clear], size: image.size, context: page) }
-                applyPaint(strokes[index], for: page, imageSize: image.size, blurImage: blur)
-                page.restoreGState()
-            }
-            applyEntities(entities, for: page, size: image.size)
+    func composed(_ image: CGImage, crop: CGRect? = nil, paint: Bool = true, overlays: Bool = true) -> CGImage? {
+        let paints = paint && (!paintings.isEmpty || !entities.isEmpty), overlays = overlays && !images.isEmpty
+        guard paints || overlays || crop != nil || orientation != nil || isHorizontalFlipped else { return image }
+        let pictures = Platform.current.pictures, source = PlatformImage(image), size = exportImageSize(image.size), mirror: CGFloat = isHorizontalFlipped ? -1 : 1
+        var picture = pictures.picture(source)
+        if paints {
+            guard let layers = Self.paintLayers(over: image, size: image.size, paintings: paintings, entities: entities) else { return nil }
+            picture = layers.reduce(picture) { $1.composited(over: $0) }
         }
-        page.restoreGState()
-        if overlays {
-            for layer in images {
-                let rect = layer.rect.apply(multiplier: layer.multiplier)
-                page.draw(layer.image, in: CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height))
-            }
+        let (c, s): (CGFloat, CGFloat) = orientation == .right ? (0, 1) : orientation == .left ? (0, -1) : orientation == .down ? (-1, 0) : (1, 0)
+        picture = picture.transformed(by: AffineTransform(translationByX: -image.size.width / 2, byY: -image.size.height / 2))
+            .transformed(by: AffineTransform(m11: c * mirror, m12: s, m21: -s * mirror, m22: c, tX: size.width / 2, tY: size.height / 2))
+        for layer in overlays ? images : [] {
+            let rect = layer.rect.apply(multiplier: layer.multiplier)
+            picture = pictures.picture(PlatformImage(layer.image)).resized(to: rect.size).transformed(by: AffineTransform(translationByX: rect.minX, byY: size.height - rect.maxY)).composited(over: picture)
         }
-        page.endPDFPage()
-        page.closePDF()
-        return bytes as Data
+        let rect = (crop ?? size.bounds).integral
+        guard !rect.isEmpty, size.bounds.contains(rect) else { return nil }
+        return pictures.renderer(matching: source, blendsInLinearLight: false).image(picture, in: CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height))?.cgImage
     }
 
-    func raster(_ image: CGImage, crop: CGRect? = nil, paint: Bool = true) -> CGImage? {
-        if crop == nil, orientation == nil, !isHorizontalFlipped, !paint || (paintings.isEmpty && entities.isEmpty) { return image }
-        let rect = crop ?? exportImageSize(image.size).bounds
-        guard let page = canvasPage(image, crop: rect, overlays: crop != nil, paint: paint),
-              let result = isolatedCGImage(data: page, maxPixelSize: ImageDecodeLimits.maximumSide,
-                                           preservingSourceColorSpace: image.bitmapInfo.contains(.floatComponents)),
-              result.size == rect.integral.size else { return nil }
-        return result
+    private static func paintLayers(over image: CGImage?, size: CGSize, paintings: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) -> [PlatformPicture]? {
+        let pictures = Platform.current.pictures, deep = image?.bitmapInfo.contains(.floatComponents) == true
+        let space = (deep ? nil : image?.colorSpace).flatMap { $0.model == .rgb ? $0 : nil } ?? LoomRasterSpace.sRGB
+        let blurs = paintings.contains { $0.action == .blur || $0.action == .blurAll }, plain = pictures.color(PlatformColor(red: 0, green: 0, blue: 0, alpha: 1))
+        let blur = !blurs ? nil : image.map(editImageCanvasBlurredImage) ?? pictures.renderer(managesColor: true).image(plain, in: CGRect(x: 0, y: 0, width: 1, height: 1))?.cgImage
+        guard !blurs || blur != nil else { return nil }
+        func paint(_ part: EditImageCanvasPaint.Part) -> PlatformPicture? {
+            EditImageCanvasPaint.image(paintings, size: size, scale: 1, blur: blur, part: part, space: space).map { pictures.picture(PlatformImage($0)).resized(to: size) }
+        }
+        var layers: [PlatformPicture] = []
+        if let blur, deep {
+            guard let mask = paint(.blur) else { return nil }
+            layers.append(pictures.picture(PlatformImage(blur)).resized(to: size).applying(.masked(mask, over: pictures.color(PlatformColor(red: 0, green: 0, blue: 0, alpha: 0)), byAlpha: true)))
+        }
+        if !paintings.isEmpty {
+            guard let ink = paint(deep ? .ink : .all) else { return nil }
+            layers.append(ink)
+        }
+        if !entities.isEmpty {
+            guard let overlay = onDeepStack({ EditImageCanvasMedia().overlay(entities, size: size).flatMap { LoomLayerSnapshot.image(of: $0, space: space) } }) else { return nil }
+            layers.append(pictures.picture(PlatformImage(overlay)))
+        }
+        return layers
     }
 
-    fileprivate static func makeImage(_ image: CGImage, data: EditedImageData, interface: Bool, applyPainting: Bool = true) -> CGImage? {
-        var image: CGImage = image
-        
-        if !data.paintings.isEmpty || !data.entities.isEmpty, applyPainting {
-            guard let painted = drawPaint(over: image, size: image.size, paintings: data.paintings, entities: data.entities) else { return nil }
-            image = painted
+    private static func onDeepStack(_ render: @escaping () -> CGImage?) -> CGImage? {
+        guard !Thread.isMainThread else { return render() }
+        var image: CGImage?
+        let done = DispatchSemaphore(value: 0)
+        let thread = Thread {
+            autoreleasepool { image = render() }
+            done.signal()
         }
-        
-        if let orientation = data.orientation {
-            let oriented: CGImage?
-            switch orientation {
-            case .left: oriented = LoomImageTransform.undoOrientation(data.isHorizontalFlipped ? .leftMirrored : .left, of: image)
-            case .right: oriented = LoomImageTransform.undoOrientation(data.isHorizontalFlipped ? .rightMirrored : .right, of: image)
-            case .down: oriented = LoomImageTransform.undoOrientation(data.isHorizontalFlipped ? .downMirrored : .down, of: image)
-            }
-            guard let oriented else { return nil }
-            image = oriented
-        } else if data.isHorizontalFlipped {
-            return LoomImageTransform.undoOrientation(.upMirrored, of: image)
-        }
-
-        guard !data.images.isEmpty, !interface else { return image }
-        return editImageCanvasGenerateImage(image.size, colorSpace: image.colorSpace) { size, context in
-            context.clear(size.bounds)
-            context.draw(image, in: size.bounds)
-            context.translateBy(x: 0, y: size.height)
-            context.scaleBy(x: 1, y: -1)
-            for image in data.images {
-                context.draw(LoomImage(image.image, size: image.image.size).precomposed(flipVertical: true), in: image.rect.apply(multiplier: image.multiplier))
-            }
-        }
+        thread.stackSize = 8 << 20
+        thread.qualityOfService = .userInitiated
+        thread.start()
+        done.wait()
+        return image
     }
 
     private func videoPixels(_ size: CGSize) -> CGSize? {
@@ -171,30 +148,10 @@ public struct EditedImageData : Equatable {
     }
 
     private static func drawPaint(over image: CGImage?, size: CGSize, paintings: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) -> CGImage? {
-        let colorSpace = image == nil ? deviceColorSpace : image?.colorSpace
-        let needsBlur = paintings.contains { $0.action == .blur || $0.action == .blurAll }
-        let blurImage = needsBlur ? editImageCanvasBlurredImage(image, size: size, colorSpace: colorSpace) : nil
-        guard !needsBlur || blurImage != nil else { return nil }
-        var painted = false
-        let result = editImageCanvasGenerateImage(size, colorSpace: colorSpace, flipped: true) { size, context in
-            let rect = NSMakeRect(0, 0, size.width, size.height)
-            context.clear(rect)
-
-            if let image {
-                editImageCanvasDrawUpright(image, in: rect, context: context)
-            }
-
-            if let paints = editImageCanvasGenerateImage(size, colorSpace: colorSpace, draw: { size, ctx in
-                ctx.clear(rect)
-                applyPaints(paintings, for: ctx, imageSize: size, blurImage: blurImage)
-                applyEntities(entities, for: ctx, size: size)
-            }) {
-                context.draw(paints, in: rect)
-                painted = true
-            }
-
-        }
-        return painted ? result : nil
+        guard let layers = paintLayers(over: image, size: size, paintings: paintings, entities: entities) else { return nil }
+        let pictures = Platform.current.pictures, empty = pictures.color(PlatformColor(red: 0, green: 0, blue: 0, alpha: 0)).cropped(to: size.bounds)
+        let base = image.map { pictures.picture(PlatformImage($0)) } ?? empty
+        return pictures.renderer(matching: image.map { PlatformImage($0) } ?? .empty, blendsInLinearLight: false).image(layers.reduce(base) { $1.composited(over: $0) }, in: size.bounds)?.cgImage
     }
 
     private func animatedStickers(for size: CGSize) -> [(id: Int64, animation: EditImageCanvasStickerAnimation, size: CGSize)] {
@@ -233,12 +190,7 @@ public struct EditedImageData : Equatable {
         var cropRect = selectedRect
         if scale < 1 {
             let size = NSMakeSize(max(1, round(image.size.width * scale)), max(1, round(image.size.height * scale)))
-            guard let scaled = editImageCanvasGenerateImage(size, colorSpace: image.colorSpace, draw: { size, context in
-                context.interpolationQuality = .high
-                context.draw(image, in: NSMakeRect(0, 0, size.width, size.height))
-            }) else {
-                return nil
-            }
+            guard let scaled = PlatformImage(image).resized(width: Int(size.width), height: Int(size.height))?.cgImage else { return nil }
             source = scaled
             cropRect = NSMakeRect(selectedRect.minX * scale, selectedRect.minY * scale, selectedRect.width * scale, selectedRect.height * scale)
             data.images = data.images.map { image in
@@ -276,7 +228,7 @@ public struct EditedImageData : Equatable {
             var frameData = data
             frameData.paintings = []
             frameData.entities = replacingStickerFrames(animatedEntities) { images[$0] }
-            return self.makeImage(base, data: frameData, interface: false)?.cropping(to: cropRect)
+            return frameData.composed(base, crop: cropRect)
         })
     }
 
@@ -364,7 +316,7 @@ public struct EditedImageData : Equatable {
             }
             let exportData = data.exportData(imageSize: image.size, selectedImageSize: selectedImageSize)
             guard let crop = editImageExportRect(selectedRect, selectedImageSize: selectedImageSize, outputImageSize: exportData.exportImageSize(image.size)),
-                  let cropped = exportData.raster(image, crop: crop, paint: drawPaintings) else {
+                  let cropped = exportData.composed(image, crop: crop, paint: drawPaintings) else {
                 subscriber.putNext(.failure)
                 subscriber.putCompletion()
                 return EmptyDisposable

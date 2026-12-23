@@ -230,9 +230,7 @@ final class CanvasTableCommandTests: AppKitTestCase {
         caret(vCell, row: 0, col: 0); vCell.insertTable(rows: 2, columns: 2)
         XCTAssertEqual(tableCount(vCell), 1); XCTAssertFalse(umNoop.canUndo)
 
-        let vMedia = DocumentCanvasSession()
-        vMedia.setModelBlocks([.core(para("p", "Hi")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x"))], width: 320)
-        vMedia.frame = CGRect(x: 0, y: 0, width: 320, height: 600); vMedia.layoutSubtreeIfNeeded()
+        let vMedia = makeCanvas([.core(para("p", "Hi")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x"))], width: 320, height: 600)
         let img = try XCTUnwrap(vMedia.boxes.first { $0 is MediaBlockBox })
         vMedia.setCaret(global: img.nodeStart)
         let before = vMedia.currentModelBlocks().count

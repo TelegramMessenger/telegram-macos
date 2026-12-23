@@ -100,6 +100,44 @@ final class IsolatedHelperHostTests: XCTestCase {
         IsolatedFrame(IsolatedFrame.Header(kind: .request, generation: 1, requestID: id, operation: .echo, detail: 2000), payload: Data([value])).encoded
     }
 
+    func testAWaitingRequestIsCancelledAtOnceAndTheNextRunsWhenAWorkerIsFree() {
+        let wire = Wire(), helper = IsolatedHelper(name: "queue", operations: [.echo], maximumWaitingRequests: 2)
+        let started = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        let host = host(wire, helper) { request, _ in
+            started.signal()
+            if request.id == 1 { release.wait() }
+            return .success(request.payload)
+        }
+        host.receive(Golden.start)
+        for id in 1...3 as ClosedRange<UInt64> { host.receive(request(id, UInt8(id))) }
+        XCTAssertEqual(started.wait(timeout: .now() + 5), .success)
+        host.receive(IsolatedFrame(IsolatedFrame.Header(kind: .cancel, generation: 1, requestID: 2, operation: .echo)).encoded)
+        var expected = Golden.ready + IsolatedFrame(IsolatedFrame.Header(kind: .failure, generation: 1, requestID: 2, operation: .echo,
+                                                                         detail: IsolatedFailureCode.cancelled.rawValue)).encoded
+        XCTAssertTrue(wire.wait { sent, _ in sent.count >= expected.count } == (expected, 0))
+        XCTAssertEqual(started.wait(timeout: .now()), .timedOut)
+        release.signal()
+        let replies = [1, 3].map { IsolatedFrame(IsolatedFrame.Header(kind: .reply, generation: 1, requestID: UInt64($0), operation: .echo), payload: Data([UInt8($0)])).encoded }
+        expected.append(contentsOf: replies.joined())
+        let (sent, exits) = wire.wait { sent, _ in sent.count >= expected.count }
+        XCTAssertEqual(exits, 0)
+        XCTAssertEqual(sent.count, expected.count)
+        XCTAssertTrue(replies.allSatisfy { sent.range(of: $0) != nil })
+    }
+
+    func testMoreRequestsThanMayWaitEndTheHelper() {
+        let wire = Wire(), helper = IsolatedHelper(name: "queue", operations: [.echo], maximumWaitingRequests: 1), release = DispatchSemaphore(value: 0)
+        let host = host(wire, helper) { request, _ in
+            release.wait()
+            return .success(request.payload)
+        }
+        host.receive(Golden.start)
+        for id in 1...3 as ClosedRange<UInt64> { host.receive(request(id)) }
+        XCTAssertEqual(wire.wait { $1 > 0 }.1, 1)
+        release.signal()
+        release.signal()
+    }
+
     func testAConcurrentHelperRunsRequestsTogetherAndCancelsOneAlone() {
         let wire = Wire(), helper = IsolatedHelper(name: "wide", operations: [.echo], maximumConcurrentRequests: 2)
         let started = DispatchSemaphore(value: 0), cancelled = DispatchSemaphore(value: 0)
@@ -131,5 +169,87 @@ final class IsolatedHelperHostTests: XCTestCase {
             XCTAssertThrowsError(try session.receive(XCTUnwrap(frames.last))) { XCTAssertEqual($0 as? IsolatedFrameError, .unexpectedFrame) }
         }
         XCTAssertEqual([-1, 0, 17].map { IsolatedHelper(name: "clamped", operations: [], maximumConcurrentRequests: $0).maximumConcurrentRequests }, [1, 1, 16])
+    }
+
+    func testProgressComesBeforeTheReplyAndStopsWithIt() {
+        let helper = IsolatedHelper(name: "progress", operations: [IsolatedOperation(
+            id: .echo, maximumRequestBytes: 8, maximumReplyBytes: 8, timeLimit: 60, requestAttachments: .none, replyAttachments: .none,
+            reportsProgress: true, validateRequest: { _ in true }, validateReply: { _, _ in true })])
+        let helpers = HeadlessLoop(helper: helper) { request, _ in
+            for fraction in [-1, 0, 0.5, .nan, 2, 1] { request.control.report(fraction) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.01) { request.control.report(0.75) }
+            return .success(request.payload)
+        }
+        let done = expectation(description: "replies")
+        done.expectedFulfillmentCount = 20
+        let lock = NSLock()
+        var fractions: [Double] = []
+        for _ in 0 ..< 20 {
+            helpers.service.submit(.echo, message: IsolatedMessage(Data([1])), timeout: 5, priority: .user,
+                                   progress: { value in lock.withLock { fractions.append(value) } }) { result in
+                XCTAssertEqual(try? result.get().data, Data([1]))
+                done.fulfill()
+            }
+        }
+        wait(for: [done], timeout: 10)
+        Thread.sleep(forTimeInterval: 0.05)
+        XCTAssertTrue(lock.withLock { fractions }.allSatisfy { [0, 0.5, 1].contains($0) })
+        XCTAssertEqual(helpers.launches, 1)
+    }
+
+    func testACancelReachesTheRunningWork() {
+        let wire = Wire(), started = DispatchSemaphore(value: 0)
+        let host = host(wire) { request, _ in
+            let cancelled = DispatchSemaphore(value: 0)
+            request.control.whenCancelled { cancelled.signal() }
+            started.signal()
+            XCTAssertEqual(cancelled.wait(timeout: .now() + 5), .success)
+            XCTAssertTrue(request.control.isCancelled)
+            return .success(request.payload)
+        }
+        host.receive(Golden.start)
+        var expected = Golden.ready
+        for (id, isEarly) in [(1, false), (2, true)] as [(UInt64, Bool)] {
+            let request = IsolatedFrame(IsolatedFrame.Header(kind: .request, generation: 1, requestID: id, operation: .echo, detail: 2000), payload: Data([1])).encoded
+            let cancel = IsolatedFrame(IsolatedFrame.Header(kind: .cancel, generation: 1, requestID: id, operation: .echo)).encoded
+            host.receive(request)
+            if !isEarly { started.wait() }
+            host.receive(cancel)
+            expected.append(IsolatedFrame(IsolatedFrame.Header(kind: .failure, generation: 1, requestID: id, operation: .echo, detail: IsolatedFailureCode.cancelled.rawValue)).encoded)
+            XCTAssertTrue(wire.wait { sent, _ in sent.count >= expected.count } == (expected, 0))
+        }
+    }
+}
+
+private final class HeadlessLoop: IsolatedBackend {
+    private let work: IsolatedHelperHost.Work
+    private(set) var launches = 0
+    private(set) lazy var service: IsolatedService = IsolatedTransport(helper: helper, backend: Weak(self))
+    private let helper: IsolatedHelper
+
+    init(helper: IsolatedHelper, work: @escaping IsolatedHelperHost.Work) {
+        self.helper = helper
+        self.work = work
+    }
+
+    func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
+        launches += 1
+        return Link(IsolatedHelperHost(helper: helper, send: { events(.received($0)) }, exit: { events(.closed) }, work: work))
+    }
+
+    private final class Weak: IsolatedBackend {
+        private weak var backend: IsolatedBackend?
+        init(_ backend: IsolatedBackend) { self.backend = backend }
+        func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
+            guard let backend else { throw IsolatedServiceError.unavailable }
+            return try backend.launch(helper, events: events)
+        }
+    }
+
+    private final class Link: IsolatedConnection {
+        private let host: IsolatedHelperHost
+        init(_ host: IsolatedHelperHost) { self.host = host }
+        func send(_ frame: Data) { host.receive(frame) }
+        func terminate() {}
     }
 }

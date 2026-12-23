@@ -1,6 +1,4 @@
 import Foundation
-import LoomAppKit
-import LoomCore
 import PlatformServices
 import Postbox
 import TelegramCore
@@ -68,16 +66,7 @@ enum AIAgentPeers {
     }
 
     static func png(_ avatar: LocalAgentAvatar) -> Data? {
-        guard let image = AIAgentAvatarArtwork.image(emoji: avatar.emoji, palette: avatar.palette, shape: avatar.shape, size: CGFloat(avatarSize)) else {
-            return nil
-        }
-        return encoded(image)
-    }
-
-    static func encoded(_ image: LoomPixelImage) -> Data? {
-        PlatformImage(image).pixels(width: image.width, height: image.height, colorSpace: .sRGB).flatMap {
-            PlatformPNG.encode(width: image.width, height: image.height, premultipliedRGBA: [UInt8]($0.premultipliedRGBA))
-        }
+        AIAgentAvatarArtwork.image(emoji: avatar.emoji, palette: avatar.palette, shape: avatar.shape, size: CGFloat(avatarSize)).flatMap { Platform.current.pngData($0) }
     }
 }
 

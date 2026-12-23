@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 import LoomUI
 
 final class AIDuckFrost {

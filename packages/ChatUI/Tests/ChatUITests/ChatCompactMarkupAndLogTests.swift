@@ -217,33 +217,33 @@ extension ChatHistoryMediaModeTests {
             let map = TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)
             let locEntry = bubbleTestEntry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [map]))
             let loc = try XCTUnwrap(ChatCompactLocationItem.make(size, entry: locEntry, interaction: interaction, presentation: theme))
-            XCTAssertFalse(try XCTUnwrap(ChatLoomHistoryList.refusalFallback(for: loc, size: size) as? ChatHistoryContentFallbackItem).textLayout.value.string.isEmpty)
             let emptyEntry = bubbleTestEntry(bubbleMessage(id: 2, flags: [.Incoming], peer: peer, author: peer, media: []))
             XCTAssertTrue(type(of: ChatLoomHistoryItems.fallback(size, entry: emptyEntry, interaction: interaction, presentation: theme, channelCommentButton: nil)) != HostedRowItem.self)
             XCTAssertNil(ChatHistoryContentFallbackItem.make(size, entry: emptyEntry, interaction: interaction, presentation: theme, channelCommentButton: nil))
             XCTAssertFalse(try XCTUnwrap(ChatHistoryContentFallbackItem.make(size, entry: emptyEntry, interaction: interaction, presentation: theme, channelCommentButton: nil, lastResort: true)).textLayout.value.string.isEmpty)
 
             let refusals = ChatLoomRefusedRows()
+            func resolved(_ rows: [HostedRowItem], width: CGFloat = 300, palette: Int = 1) -> [HostedRowItem] {
+                refusals.resolve(rows, width: width, palette: palette, fallback: ChatLoomHistoryList.refusalFallback)
+            }
             XCTAssertTrue(refusals.record(loc, width: 300, palette: 1) && !refusals.record(loc, width: 300, palette: 1))
-            func resolved(_ w: CGFloat, _ p: Int) -> HostedRowItem { refusals.resolve([loc], width: w, palette: p, isCompact: { _ in true }, fallback: { HostedRowItem(size, stableId: $0.stableId) })[0] }
-            let rep = resolved(300, 1)
-            XCTAssertTrue(rep !== loc && resolved(300, 1) === rep && resolved(520, 1) === loc && resolved(300, 2) === loc)
-            XCTAssertTrue(refusals.resolve([rep], width: 520, palette: 1, isCompact: { _ in true }, fallback: { _ in nil })[0] === loc)
-
-            let leakRefusals = ChatLoomRefusedRows()
-            weak var origRef: HostedRowItem?
-            weak var repRef: HostedRowItem?
+            let rep = try XCTUnwrap(resolved([loc])[0] as? ChatHistoryContentFallbackItem)
+            XCTAssertFalse(rep.textLayout.value.string.isEmpty)
+            XCTAssertTrue(resolved([loc])[0] === rep && resolved([rep])[0] === rep)
+            XCTAssertTrue(resolved([rep], width: 520)[0] === loc && resolved([rep], palette: 2)[0] === loc)
+            XCTAssertTrue(refusals.record(loc, width: 300, palette: 2))
+            XCTAssertTrue(try XCTUnwrap(resolved([loc], palette: 2)[0] as? ChatHistoryContentFallbackItem) !== rep)
+            weak var origRef: HostedRowItem?, repRef: HostedRowItem?
             autoreleasepool {
                 let row = ChatCompactLocationItem.make(size, entry: locEntry, interaction: interaction, presentation: theme)!
                 origRef = row
-                leakRefusals.record(row, width: 300, palette: 1)
-                let list = leakRefusals.resolve([row], width: 300, palette: 1, isCompact: { _ in true }, fallback: { HostedRowItem(size, stableId: $0.stableId) })
+                let list = resolved([row], palette: 2)
                 repRef = list[0]
-                XCTAssertTrue(leakRefusals.resolve(list, width: 300, palette: 1, isCompact: { _ in true }, fallback: { _ in nil })[0] === list[0])
-                XCTAssertTrue(leakRefusals.resolve([], width: 300, palette: 1, isCompact: { _ in true }, fallback: { _ in nil }).isEmpty)
-                XCTAssertTrue(leakRefusals.resolve([row], width: 300, palette: 1, isCompact: { _ in true }, fallback: { HostedRowItem(size, stableId: $0.stableId) })[0] === row)
+                XCTAssertTrue(list[0] !== row && resolved(list, palette: 2)[0] === list[0])
+                XCTAssertTrue(resolved(list, width: 520, palette: 2)[0] === row)
             }
             XCTAssertTrue(repRef == nil && origRef == nil)
+            XCTAssertTrue(resolved([]).isEmpty && resolved([loc], palette: 2)[0] === loc)
 
             let logInt = ChatInteraction(chatLocation: .peer(context.peerId), context: context, isLogInteraction: true)
             let caption = "Write to Alice and include a longer note that wraps as the preview narrows."

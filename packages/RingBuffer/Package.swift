@@ -21,7 +21,10 @@ let package = Package(
         .target(
             name: "RingBuffer",
             dependencies: [],
-            path: ".",
-            publicHeadersPath: "Sources/RingBuffer"),
+            path: "Sources",
+            publicHeadersPath: "RingBuffer"),
+        .testTarget(
+            name: "RingBufferTests",
+            dependencies: ["RingBuffer"]),
     ]
 )

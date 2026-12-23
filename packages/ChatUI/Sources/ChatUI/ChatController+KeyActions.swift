@@ -114,7 +114,7 @@ extension ChatController {
 
     private func extendSelectionWithShift(forward: Bool) -> Bool {
         guard let event = Platform.current.input.nativeEvent, event.modifierFlags.contains(.shift),
-              window?.firstResponder === selectManager, !selectManager.isEmpty else { return false }
+              window?.focusTarget === selectManager.focus, !selectManager.isEmpty else { return false }
         return selectManager.extendCharacterSelection(forward: forward)
     }
 

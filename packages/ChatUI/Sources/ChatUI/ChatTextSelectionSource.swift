@@ -1,4 +1,4 @@
-import InputTextView
+import Foundation; import InputTextView
 
 enum ChatTextSelectionSources {
     case mixed([ChatTextSelectionSource])

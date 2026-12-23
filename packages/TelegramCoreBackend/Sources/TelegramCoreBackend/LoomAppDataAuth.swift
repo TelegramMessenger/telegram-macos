@@ -56,43 +56,6 @@ public struct LoomAppDataAuthSecret {
     }
 }
 
-public struct LoomAppDataAuthPhone {
-    public let setCountries: ([Country]) -> Void
-    public let setEntry: (Int32, String) -> Void
-    public let setExternal: (String) -> Void
-    public let setLocked: (Bool) -> Void
-    public let selectCountry: (String) -> Void
-    public let submit: () -> Void
-    public let refresh: () -> Void
-    public let state: () -> [String: Value]
-    public let onChange: (@escaping () -> Void) -> Void
-    public let onSubmit: (@escaping (String) -> Void) -> Void
-
-    public init(
-        setCountries: @escaping ([Country]) -> Void,
-        setEntry: @escaping (Int32, String) -> Void,
-        setExternal: @escaping (String) -> Void,
-        setLocked: @escaping (Bool) -> Void,
-        selectCountry: @escaping (String) -> Void,
-        submit: @escaping () -> Void,
-        refresh: @escaping () -> Void,
-        state: @escaping () -> [String: Value],
-        onChange: @escaping (@escaping () -> Void) -> Void,
-        onSubmit: @escaping (@escaping (String) -> Void) -> Void
-    ) {
-        self.setCountries = setCountries
-        self.setEntry = setEntry
-        self.setExternal = setExternal
-        self.setLocked = setLocked
-        self.selectCountry = selectCountry
-        self.submit = submit
-        self.refresh = refresh
-        self.state = state
-        self.onChange = onChange
-        self.onSubmit = onSubmit
-    }
-}
-
 public struct LoomAppDataAuthHooks {
     public let apiId: Int32
     public let apiHash: String
@@ -105,7 +68,7 @@ public struct LoomAppDataAuthHooks {
     public let removePhoto: () -> Void
     public let presentationAnchor: () -> PlatformWindow?
     public let bindSecret: (String, LoomCall, @escaping (String) -> Void, @escaping () -> Void) -> LoomAppDataAuthSecret?
-    public let phone: LoomAppDataAuthPhone
+    public let countries: ([Country]) -> Value
 
     public init(
         apiId: Int32,
@@ -119,7 +82,7 @@ public struct LoomAppDataAuthHooks {
         removePhoto: @escaping () -> Void,
         presentationAnchor: @escaping () -> PlatformWindow?,
         bindSecret: @escaping (String, LoomCall, @escaping (String) -> Void, @escaping () -> Void) -> LoomAppDataAuthSecret?,
-        phone: LoomAppDataAuthPhone
+        countries: @escaping ([Country]) -> Value
     ) {
         self.apiId = apiId
         self.apiHash = apiHash
@@ -132,7 +95,7 @@ public struct LoomAppDataAuthHooks {
         self.removePhoto = removePhoto
         self.presentationAnchor = presentationAnchor
         self.bindSecret = bindSecret
-        self.phone = phone
+        self.countries = countries
     }
 }
 
@@ -222,11 +185,6 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend, LoomScreenLibrary
         }
     }
 
-    private struct PhoneEntry: Equatable {
-        let code: Int32
-        let number: String
-    }
-
     private struct Shell: Encodable {
         struct Prompt: Encodable {
             var id = 0
@@ -286,8 +244,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend, LoomScreenLibrary
 
     private var errorRevisions: [String: Int] = [:]
     private var phoneRecord: [String: Value] = [:]
-    private var phoneCountries: [Country] = []
-    private var phoneEntry: PhoneEntry?
+    private var phoneNumber = ""
     private var codeReady = false
     private var codeLength = 0
     private var codeLocked = false
@@ -324,8 +281,6 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend, LoomScreenLibrary
         for step in ["phone", "code", "password", "email", "emailSetup", "word", "awaitingReset", "signup", "qr"] {
             stepStates[step] = ValuePromise<Value>(.record(["ready": .bool(false)]), ignoreRepeated: true)
         }
-        hooks.phone.onChange { [weak self] in self?.publishPhoneStep() }
-        hooks.phone.onSubmit { [weak self] number in self?.publishPrompt("confirmPhone", value: number) }
         publishShellState()
     }
 
@@ -412,10 +367,8 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend, LoomScreenLibrary
             }
         case .authPasskey:
             triggerPasskeyLogin()
-        case .authSelectCountry(let inputId):
-            if let id = inputId { hooks.phone.selectCountry(id) }
-        case .authSubmitPhone:
-            hooks.phone.submit()
+        case .authSubmitPhone(let inputNumber):
+            publishPrompt("confirmPhone", value: inputNumber)
         case .authSubmitSignup(let inputFirstName, let inputLastName, let photo):
             submitSignup(firstName: inputFirstName, lastName: inputLastName, photo: photo.isEmpty ? nil : photo)
         case .authPickSignupPhoto(let inputEvent):
@@ -611,11 +564,11 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend, LoomScreenLibrary
         return errorRevisions[step, default: 0]
     }
 
-    private func publishPhoneStep() {
+    private func prefillPhone(_ number: String) {
+        phoneNumber = number
         guard !phoneRecord.isEmpty else { return }
-        var record = phoneRecord
-        for (key, value) in hooks.phone.state() { record[key] = value }
-        stepStates["phone"]?.set(.record(record))
+        phoneRecord["external"] = .string(number)
+        stepStates["phone"]?.set(.record(phoneRecord))
     }
 
     private func publishQrStep() {
@@ -904,17 +857,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend, LoomScreenLibrary
             switch currentState {
             case .phoneEntry, .empty:
                 stage = "phoneEntry"
-                let entry: PhoneEntry? = if case let .phoneEntry(countryCode, number) = currentState { PhoneEntry(code: countryCode, number: number) } else { nil }
-                let countriesChanged = phoneCountries != state.countries
-                if countriesChanged {
-                    phoneCountries = state.countries
-                    hooks.phone.setCountries(state.countries)
-                }
-                hooks.phone.setLocked(state.locked)
-                if phoneEntry != entry || countriesChanged {
-                    phoneEntry = entry
-                    if let entry { hooks.phone.setEntry(entry.code, entry.number) }
-                }
+                let entry: Value = if case let .phoneEntry(countryCode, number) = currentState { .record(["code": .int(Int(countryCode)), "number": .string(number)]) } else { .null }
                 phoneRecord = [
                     "ready": .bool(true),
                     "locked": .bool(state.locked),
@@ -922,12 +865,16 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend, LoomScreenLibrary
                     "qrEnabled": .bool(state.qrEnabled),
                     "passkeyAvailable": .bool(passkeyAvailable(in: state)),
                     "appName": .string(hooks.appName),
+                    "countries": hooks.countries(state.countries),
+                    "region": .string(Locale.current.regionCode ?? "US"),
+                    "entry": entry,
+                    "external": .string(phoneNumber),
                 ]
-                hooks.phone.refresh()
+                stepStates["phone"]?.set(.record(phoneRecord))
                 checkPasskeyAvailabilityIfNeeded(in: state)
 
             case let .confirmationCodeEntry(number, type, _, timeout, nextType, _, _, _):
-                hooks.phone.setExternal(number)
+                prefillPhone(number)
                 currentCodeType = type
                 switch type {
                 case .emailSetupRequired:
@@ -996,7 +943,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend, LoomScreenLibrary
                 stage = "passwordEntry"
                 passwordHint = hint
                 passwordNumber = number
-                if let number { hooks.phone.setExternal(number) }
+                if let number { prefillPhone(number) }
                 let rev = nextErrorRevision("password", hasError: state.passwordError != nil)
                 stepStates["password"]?.set(.record([
                     "ready": .bool(true),

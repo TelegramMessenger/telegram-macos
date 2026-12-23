@@ -21,8 +21,8 @@ final class LoomInputControlLimitTests: XCTestCase {
     func testTheNativeLimitCountsThePrefixInUTF16() throws {
         for (limit, prefix, expected) in [(0, "", 10000), (255, "", 255), (32, "t.me/", 37), (32, "👩🏽‍💻e\u{301}/", 42)] {
             let (control, growing) = try makeControl([Prop(.limit, .constant(.int(limit))), Prop(.prefix, .constant(.string(prefix)))])
-            XCTAssertEqual(control.maxCharactersLimit(growing), Int32(expected))
-            XCTAssertTrue(control.textViewAllowsReplacementText(String(repeating: "a", count: 300)))
+            XCTAssertEqual(control.fieldCharacterLimit, Int32(expected))
+            XCTAssertTrue(control.allowsFieldReplacement(String(repeating: "a", count: 300)))
         }
     }
 
@@ -67,7 +67,7 @@ final class LoomInputControlLimitTests: XCTestCase {
     func testMarkedTextInsideThePrefixKeepsItsCaretUntilItIsCommitted() throws {
         let (control, growing) = try makeControl([Prop(.prefix, .constant("t.me/")), Prop(.text, .constant("name"))])
         growing.inputView.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: 2, length: 0))
-        control.textViewTextDidChangeSelectedRange(growing.selectedRange())
+        control.fieldSelectionChanged(growing.selectedRange())
         XCTAssertEqual(growing.string(), "t.かme/name")
         XCTAssertEqual(growing.selectedRange(), NSRange(location: 3, length: 0))
         growing.insertText("か", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -81,11 +81,12 @@ final class LoomInputControlLimitTests: XCTestCase {
         var submissions: [String] = []
         control.onSubmit = { submissions.append($0) }
         XCTAssertIdentical(control.responder, field)
+        let delegate = try XCTUnwrap(field.delegate)
         field.stringValue = "👨‍👩‍👧CANARY"
-        control.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+        delegate.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
         XCTAssertTrue(changes == [.string("👨‍👩‍👧CANARY")])
-        XCTAssertFalse(control.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveLeft(_:))))
-        XCTAssertTrue(control.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        XCTAssertEqual(delegate.control?(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveLeft(_:))), false)
+        XCTAssertEqual(delegate.control?(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:))), true)
         XCTAssertTrue(submissions == ["👨‍👩‍👧CANARY"])
     }
 
@@ -95,10 +96,10 @@ final class LoomInputControlLimitTests: XCTestCase {
         let suffix = "🇺🇳e\u{301}"
         let (control, growing) = try makeControl([Prop(.prefix, .constant(.string(prefix))), Prop(.placeholder, .constant("Mock address"))])
         XCTAssertEqual(growing.placeholderAttributedString?.string, "")
-        control.textViewTextDidChange(equivalentPrefix + suffix)
+        control.fieldTextChanged(equivalentPrefix + suffix)
         XCTAssertEqual(changes, [.string(suffix)])
         control.allowsTextMutation = { false }
-        control.textViewTextDidChange(prefix)
+        control.fieldTextChanged(prefix)
         XCTAssertEqual(changes, [.string(suffix)])
         XCTAssertEqual(growing.string(), prefix + suffix)
 
@@ -106,7 +107,7 @@ final class LoomInputControlLimitTests: XCTestCase {
         let after = NSRange(location: prefix.utf16.count, length: suffix.utf16.count)
         for (selection, expected) in [(inside, NSRange(location: after.upperBound, length: 0)), (after, after)] {
             growing.setSelectedRange(selection)
-            control.textViewTextDidChangeSelectedRange(selection)
+            control.fieldSelectionChanged(selection)
             XCTAssertEqual(growing.selectedRange(), expected)
         }
     }

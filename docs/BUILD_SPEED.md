@@ -48,6 +48,10 @@ The launcher fixes the workspace, scheme and Debug configuration and passes `-sk
 
 Release builds turn off explicitly built Swift modules (`SWIFT_ENABLE_EXPLICIT_MODULES = NO` in `buildbox/swift-optimization.xcconfig`). With them, each whole-module compile spends about 3 CPU-seconds in `SwiftDriver` planning its Clang modules (1,868 CPU-seconds over 590 tasks); without them it is under 120. A clean Release build then used about 10% less CPU: 12,010 and 12,484 CPU-seconds (547 and 490 s) with them, 10,848 to 11,621 (439 to 520 s) without, on 2026-12-11. Debug keeps them: without them a `TelegramUtils` interface change took 145 to 163 s instead of 121 to 139 s. Compilation caching needs explicit modules, so `TELEGRAM_COMPILATION_CACHE=YES` turns them back on.
 
+Release builds also import CoreGraphics into every Swift module (`-import-module CoreGraphics` in the same file). A portable module that imports only Foundation can export a small function that reads a `CGPoint`, `CGSize` or `CGRect` field. The optimizer inlines it into other modules, and Swift 6.4.2 crashes there with "While deserializing SIL function" when the reader has CoreGraphics loaded and the exporter had not. Debug builds don't inline across modules, so only a Release build shows it. Pass `-xcconfig buildbox/swift-optimization.xcconfig` to every local Release build. Never add a CoreGraphics import to a portable package for this. The flag can hide a missing import, so typecheck in Debug too.
+
+The same file adds a library search path to the two build tools that compile Loom documents, `loom-screens` and `loom-plans`. Xcode 27.2 puts their frameworks next to them in an `install` build and in `PackageFrameworks` in a plain `build`; without the path they stop with "Library not loaded" and every Loom resource folder is missing.
+
 
 ## 2. Patterns that work here
 

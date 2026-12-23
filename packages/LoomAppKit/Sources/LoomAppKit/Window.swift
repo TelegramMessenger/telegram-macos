@@ -91,7 +91,6 @@ private final class ResponderObserver: WindowHandler {
 }
 
 open class Window: NSWindow, PlatformNamedWindow {
-    public static var routeFocusedEvent: (LoomView) -> (NSEvent) -> Bool = { $0.routeCapturedPointer }
     public var name: String = "TGUIKit.Window"
     private var keyHandlers:[KeyboardKey:[EventHandler]] = [:]
     private var shortcutHandlers: [String: [ShortcutHandler]] = [:]
@@ -672,7 +671,7 @@ open class Window: NSWindow, PlatformNamedWindow {
             switch event.type {
             case .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
                  .scrollWheel, .magnify, .rotate, .swipe:
-                if Window.routeFocusedEvent(responder)(event) { return }
+                if LoomView.focusedEventRoute(responder)(event) { return }
             default: break
             }
         }
@@ -861,10 +860,8 @@ open class Window: NSWindow, PlatformNamedWindow {
 
 }
 
-private func menuView<T: PlatformHost>(_ host: PlatformHost) -> T? { host as? T }
-
 public extension LoomMenuPresenter {
-    func anchor(to host: PlatformHost) { morphOwner = menuView(host) }
-    @discardableResult func handleKeyDown(_ event: PlatformInputEvent) -> Bool { (event as? NSEvent).map { handleKeyDown($0) } == true }
-    func show(event: PlatformInputEvent, fromHost host: PlatformHost) { if let event = event as? NSEvent { menuView(host).map { show(event: event, from: $0) } } }
+    func anchor(to host: PlatformHost) { morphOwner = host as? LoomHost }
+    @_disfavoredOverload @discardableResult func handleKeyDown(_ event: PlatformInputEvent) -> Bool { (event as? LoomInputEvent).map { handleKeyDown($0) } == true }
+    func show(event: PlatformInputEvent, fromHost host: PlatformHost) { if let event = event as? LoomInputEvent, let host = host as? LoomHost { show(event: event, from: host) } }
 }

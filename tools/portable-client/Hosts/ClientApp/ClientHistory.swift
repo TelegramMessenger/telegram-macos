@@ -452,7 +452,7 @@ final class ClientHistory {
 
 extension Screen {
     var scroller: Element? {
-        var found: Element?
+        var found = root.kind == .scroll ? root : nil
         root.forEachDescendant { if found == nil, $0.kind == .scroll { found = $0 } }
         return found
     }

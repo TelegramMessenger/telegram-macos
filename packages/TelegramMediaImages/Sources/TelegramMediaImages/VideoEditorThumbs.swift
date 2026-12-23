@@ -1,5 +1,4 @@
 import SwiftSignalKit
-import CoreMedia
 import AVFoundation
 import VideoThumbnailTiming
 

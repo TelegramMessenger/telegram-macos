@@ -39,7 +39,7 @@ final class LayerMountFillingTests: XCTestCase {
         layer.frame = CGRect(x: 10, y: 20, width: 30, height: 40)
         view.layer?.addSublayer(layer)
 
-        XCTAssertNil(layer.frameOnScreen(in: view))
+        XCTAssertNil(layer.frameOnScreen(in: view, root: view.layer))
     }
 
     func testTheScreenFrameAddsTheWindowOrigin() throws {
@@ -52,6 +52,6 @@ final class LayerMountFillingTests: XCTestCase {
         layer.frame = CGRect(x: 10, y: 20, width: 30, height: 40)
         try XCTUnwrap(view.layer).addSublayer(layer)
 
-        XCTAssertEqual(layer.frameOnScreen(in: view), CGRect(x: 110, y: 170, width: 30, height: 40))
+        XCTAssertEqual(layer.frameOnScreen(in: view, root: view.layer), CGRect(x: 110, y: 170, width: 30, height: 40))
     }
 }

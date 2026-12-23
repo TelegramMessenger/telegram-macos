@@ -1,6 +1,7 @@
-import Foundation; import LoomAppKit
+import Foundation
 import PlatformServices; import Colors; import FoundationUtils
 import TelegramTheme
+import InputDataUI
 import LoomCore
 import LoomUI
 
@@ -81,7 +82,7 @@ public final class ChatInputRootGlassLoomHost {
         return (view.convert(ghost.bounds, from: ghost), surface.cornerRadius)
     }
 
-    func press(_ slot: Slot, transform: ChatInputPressTransform?, motion: LoomGlassPressMotion) {
+    func press(_ slot: Slot, transform: GlassTransform?, motion: LoomGlassPressMotion) {
         guard isVisible(slot) else { return }
         if slot == .attach { document?.pressContent(roles: ["attach", "ai"], transform: transform, motion: motion) }
         presenter?.pressGlass(id: slot.id, transform: transform, motion: motion)

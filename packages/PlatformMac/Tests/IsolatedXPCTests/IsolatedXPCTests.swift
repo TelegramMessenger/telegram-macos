@@ -23,7 +23,7 @@ final class IsolatedXPCTests: XCTestCase {
         func connect(_ name: String) -> NSXPCConnection? { name == IsolatedFixture.name ? NSXPCConnection(listenerEndpoint: listener.endpoint) : nil }
 
         func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-            let service = XPCIsolatedHelper(IsolatedFixture.concurrentHelper, exit: { [weak connection] in connection?.invalidate() }, work: IsolatedFixture.run)
+            let service = XPCIsolatedHelper(IsolatedFixture.concurrentHelper, exit: { [weak connection] in connection?.invalidate() }, channels: IsolatedFixture.channels(), work: IsolatedFixture.run)
             lock.withLock { services.append(service) }
             return service.listener(listener, shouldAcceptNewConnection: connection)
         }
@@ -53,6 +53,13 @@ final class IsolatedXPCTests: XCTestCase {
         checks.priorities()
         XCTAssertEqual(checks.failures, [])
         XCTAssertEqual(helpers.launches, 2)
+    }
+
+    func testChannelsKeepTheirOrderAndEndOnce() {
+        let helpers = Helpers(), checks = checks(helpers)
+        checks.channels()
+        XCTAssertEqual(checks.failures, [])
+        XCTAssertEqual(helpers.launches, 1)
     }
 
     func testAMissingServiceIsUnavailable() {
@@ -99,6 +106,8 @@ final class IsolatedXPCTests: XCTestCase {
         func receive(_ frame: Data) { (connection?.remoteObjectProxy as? IsolatedAppXPC).map(answer) }
         func receive(_ frame: Data, files: [FileHandle], surfaces: [IOSurface]) {}
         func attach(crashBoard: IOSurface) {}
+        func holdPriority(_ onRelease: @escaping () -> Void) {}
+        func releasePriority() {}
         func stop() {}
     }
 
@@ -137,6 +146,23 @@ final class IsolatedXPCTests: XCTestCase {
         XCTAssertEqual(reply.copyBulk(), content)
     }
 
+    func testValuesOnAReplySurfaceNeverReachTheApp() throws {
+        let keys = [kIOSurfaceICCProfile, kIOSurfaceColorSpace, "IOSurfaceGammaLevel" as CFString]
+        let listener = NSXPCListener.anonymous(), helper = XPCIsolatedHelper(Self.attached, exit: {}, messageWork: { _, _ in
+            guard let reply = IsolatedMessage(bulk: Data(count: 1 << 20)), let surface = reply.attachments.ioSurfaces.first else { return .failure(.internalError) }
+            keys.forEach { IOSurfaceSetValue(surface, $0, Data(repeating: 0x41, count: 4096) as CFData) }
+            return .success(reply)
+        })
+        listener.delegate = helper
+        listener.resume()
+        defer { listener.invalidate() }
+        let service = IsolatedTransport(helper: Self.attached, backend: XPCIsolatedBackend { _ in NSXPCConnection(listenerEndpoint: listener.endpoint) })
+        let file = try XCTUnwrap(FileHandle(forReadingAtPath: "/dev/null"))
+        let reply = try XCTUnwrap(outcome(service, IsolatedMessage(Data(), attachments: IsolatedAttachments(files: [file])))).get()
+        let surface = try XCTUnwrap(reply.attachments.ioSurfaces.first)
+        keys.forEach { XCTAssertNil(IOSurfaceCopyValue(surface, $0)) }
+    }
+
     func testAHostilePeerCannotSendOtherObjectsOrTooMany() throws {
         let surface = try XCTUnwrap(IOSurface(properties: [.width: 16, .height: 16, .bytesPerElement: 4, .bytesPerRow: 64]))
         let file = try XCTUnwrap(FileHandle(forReadingAtPath: "/dev/null"))
@@ -162,7 +188,47 @@ final class IsolatedXPCTests: XCTestCase {
         }
         XCTAssertEqual(app.culprits, [])
         for index in 0..<40 { XCTAssertEqual(helper.track(UInt64(index)) { index }, index) }
+        helper.track(1) {
+            helper.unattributed.value = CrashBoard.crashed
+            XCTAssertEqual(app.culprits, [1])
+            helper.track(2) { XCTAssertEqual(app.culprits, []) }
+        }
 
+    }
+
+    func testAHeadAndItsBulkBytesTravelTogetherAndHostileCountsAreRefused() throws {
+        let head = Data([1, 2, 3]), inline = IsolatedMessage.maximumInlineBytes
+        for count in [0, 5, inline, inline + 1, 3 * inline + 7] {
+            let bulk = Data((0 ..< count).map { UInt8(truncatingIfNeeded: $0 &* 7) }), message = IsolatedMessage(head: head, bulk: bulk)
+            XCTAssertEqual(message.attachments.surfaces.count, count > inline ? 1 : 0)
+            let parts = try XCTUnwrap(IsolatedBulkMessage(message))
+            XCTAssertEqual(parts.head, head)
+            XCTAssertEqual(parts.count, count)
+            XCTAssertEqual(parts.copyBytes(), bulk)
+            XCTAssertNil(parts.surface)
+            for length in 0 ..< min(message.data.count, 64) { XCTAssertNil(IsolatedBulkMessage(IsolatedMessage(message.data.prefix(length), attachments: message.attachments))) }
+        }
+        let small = try XCTUnwrap(IOSurface(properties: [.width: 4096, .height: 4, .bytesPerElement: 4, .bytesPerRow: 16384]))
+        let file = try XCTUnwrap(FileHandle(forReadingAtPath: "/dev/null")), plain = IsolatedMessage(head: head, bulk: Data())
+        XCTAssertTrue(IsolatedBulkMessage(IsolatedMessage(plain.data, attachments: IsolatedAttachments(ioSurfaces: [small])))?.surface === small)
+        XCTAssertNil(IsolatedBulkMessage(IsolatedMessage(plain.data, attachments: IsolatedAttachments(ioSurfaces: [small, small]))))
+        XCTAssertNil(IsolatedBulkMessage(IsolatedMessage(plain.data, attachments: IsolatedAttachments(files: [file]))))
+        for bulk in [Data([7]), Data(repeating: 7, count: inline + 1)] {
+            let message = IsolatedMessage(head: head, bulk: bulk, surface: small), parts = IsolatedBulkMessage(message)
+            XCTAssertTrue(parts?.surface === small)
+            XCTAssertEqual(parts?.copyBytes(), bulk)
+            var crowded = message
+            crowded.attachments.surfaces.append(small)
+            XCTAssertNil(IsolatedBulkMessage(crowded))
+        }
+        for count in [0, 1, UInt32(inline), UInt32(inline + 1), .max] {
+            var writer = IsolatedWriter()
+            writer.put(head)
+            writer.put(false)
+            writer.put(count)
+            XCTAssertNil(IsolatedBulkMessage(IsolatedMessage(writer.data, attachments: IsolatedAttachments(ioSurfaces: [small]))))
+            XCTAssertNil(IsolatedBulkMessage(IsolatedMessage(writer.data)))
+        }
     }
 
     func testSurfacesNeverReadPastTheirEnd() throws {

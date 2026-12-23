@@ -9,12 +9,6 @@ final class PressScaleTests: WindowTestCase {
         try makeButtonTestView(source, windows: &windows, size: NSSize(width: 200, height: 200))
     }
 
-    private func element(_ view: LoomView, _ match: (Element) -> Bool) -> Element? {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, match($0) { found = $0 } }
-        return found
-    }
-
     func testPressScaleCompilesAndGivesTheViewItsOwnLayer() throws {
         let doc = try LoomCompiler.compile("ZStack { Circle().fill(.accent).frame(width: 30, height: 30) }.frame(width: 36, height: 36).pressScale(1.03).onTap { emit(\"a\") }")
         XCTAssertTrue(doc.nodes.contains { $0.props.contains { $0.key == .pressScale } })
