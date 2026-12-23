@@ -1,10 +1,10 @@
-import AppKit
+import Foundation
 import LoomUI; import PlatformServices; import TelegramTheme
 import LottiePlayer
 import SwiftSignalKit
 
 public enum MenuIconFrames {
-    public static let size = NSSize(width: 18, height: 18)
+    public static let size = CGSize(width: 18, height: 18)
     static let renderTimeout: TimeInterval = 0.5
     static let frameLimit = 768
 
@@ -168,20 +168,6 @@ public enum MenuIconFrames {
         return image(Frame(layout: layout, pixels: .mask([0, 0, 0, 0])), plane: plane)
     }
 
-    public static func registerNames() {
-        for sticker in stickers {
-            let image = NSImage(size: size, flipped: false) { rect in
-                guard let context = NSGraphicsContext.current?.cgContext else { return false }
-                let transform = context.userSpaceToDeviceSpaceTransform
-                let scale = max(1, min(3, Int(hypot(transform.a, transform.b).rounded())))
-                guard let template = template(sticker, scale: scale) else { return false }
-                context.draw(template, in: rect)
-                return true
-            }
-            image.setName(sticker.rawValue)
-        }
-    }
-
     private static func refreshEnvironment() {
         let currentDisplay = currentDisplayColorSpace()
         let currentFilter = AnyHashable(presentation.contentFilter)
@@ -194,62 +180,22 @@ public enum MenuIconFrames {
     }
 
     static func alphaOffset(_ info: CGBitmapInfo) -> Int? {
-        let alpha = CGImageAlphaInfo(rawValue: info.rawValue & CGBitmapInfo.alphaInfoMask.rawValue)
-        let little = info.rawValue & CGBitmapInfo.byteOrderMask.rawValue == CGBitmapInfo.byteOrder32Little.rawValue
-        switch alpha {
-        case .premultipliedFirst, .first:
-            return little ? 3 : 0
-        case .premultipliedLast, .last:
-            return little ? 0 : 3
-        default:
-            return nil
-        }
+        MenuIconFrameCodec.alphaOffset(rawValue: info.rawValue, alphaMask: CGBitmapInfo.alphaInfoMask.rawValue, byteOrderMask: CGBitmapInfo.byteOrderMask.rawValue, byteOrder32Little: CGBitmapInfo.byteOrder32Little.rawValue, premultipliedFirst: CGImageAlphaInfo.premultipliedFirst.rawValue, first: CGImageAlphaInfo.first.rawValue, premultipliedLast: CGImageAlphaInfo.premultipliedLast.rawValue, last: CGImageAlphaInfo.last.rawValue)
     }
 
     static func capture(_ image: CGImage) -> (plane: [UInt8], frame: Frame)? {
-        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, let colorSpace = image.colorSpace, let alphaOffset = alphaOffset(image.bitmapInfo), let data = image.dataProvider?.data as Data? else {
-            return nil
+        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, let colorSpace = image.colorSpace, let alphaOffset = alphaOffset(image.bitmapInfo), let data = image.dataProvider?.data as Data? else { return nil }
+        let codecLayout = MenuIconFrameCodec.Layout(width: image.width, height: image.height, bytesPerRow: image.bytesPerRow, alphaOffset: alphaOffset)
+        guard let (plane, pixels) = MenuIconFrameCodec.classify(data: data, layout: codecLayout) else { return nil }
+        let layout = Layout(width: image.width, height: image.height, bytesPerRow: image.bytesPerRow, bitmapInfo: image.bitmapInfo, colorSpace: colorSpace, alphaOffset: alphaOffset)
+        switch pixels {
+        case let .mask(channels): return (plane, Frame(layout: layout, pixels: .mask(channels)))
+        case let .bytes(raw): return (plane, Frame(layout: layout, pixels: .bytes(raw)))
         }
-        let width = image.width
-        let height = image.height
-        let bytesPerRow = image.bytesPerRow
-        guard width > 0, height > 0, bytesPerRow >= width * 4, data.count >= height * bytesPerRow else { return nil }
-        var bytes = [UInt8](repeating: 0, count: height * bytesPerRow)
-        var plane = [UInt8](repeating: 0, count: width * height)
-        var full: [UInt8]?
-        for y in 0 ..< height {
-            for x in 0 ..< width {
-                let base = y * bytesPerRow + x * 4
-                for channel in 0 ..< 4 {
-                    bytes[base + channel] = data[data.startIndex + base + channel]
-                }
-                let alpha = bytes[base + alphaOffset]
-                plane[y * width + x] = alpha
-                if alpha == 255, full == nil {
-                    full = Array(bytes[base ..< base + 4])
-                }
-            }
-        }
-        let layout = Layout(width: width, height: height, bytesPerRow: bytesPerRow, bitmapInfo: image.bitmapInfo, colorSpace: colorSpace, alphaOffset: alphaOffset)
-        if let full, expand(full, plane: plane, layout: layout) == bytes {
-            return (plane, Frame(layout: layout, pixels: .mask(full)))
-        }
-        return (plane, Frame(layout: layout, pixels: .bytes(bytes)))
     }
 
     static func expand(_ channels: [UInt8], plane: [UInt8], layout: Layout) -> [UInt8] {
-        var bytes = [UInt8](repeating: 0, count: layout.height * layout.bytesPerRow)
-        for y in 0 ..< layout.height {
-            for x in 0 ..< layout.width {
-                let alpha = UInt32(plane[y * layout.width + x])
-                guard alpha > 0 else { continue }
-                let base = y * layout.bytesPerRow + x * 4
-                for channel in 0 ..< 4 {
-                    bytes[base + channel] = channel == layout.alphaOffset ? UInt8(alpha) : UInt8((UInt32(channels[channel]) * alpha + 127) / 255)
-                }
-            }
-        }
-        return bytes
+        MenuIconFrameCodec.expand(channels, plane: plane, layout: MenuIconFrameCodec.Layout(width: layout.width, height: layout.height, bytesPerRow: layout.bytesPerRow, alphaOffset: layout.alphaOffset))
     }
 
     static func image(_ frame: Frame, plane: [UInt8]) -> CGImage? {
