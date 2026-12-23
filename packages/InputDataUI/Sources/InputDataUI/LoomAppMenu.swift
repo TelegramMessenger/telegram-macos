@@ -1,5 +1,5 @@
 import ColorPalette; import PlatformServices
-import Cocoa
+import Foundation
 import LoomAppKit; import Colors; import FoundationUtils
 import TelegramTheme
 import LoomCore
@@ -89,8 +89,8 @@ public final class LoomAppMenu {
         waitTimer?.invalidate()
     }
 
-    public static var activeWindow: NSWindow? {
-        shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first
+    public static var activePresenter: LoomMenuPresenter? {
+        shown.last { $0.presenter?.isClosed == false }?.presenter
     }
 
     public func show(event: PlatformInputEvent, view: PlatformHost) {
@@ -155,9 +155,7 @@ public final class LoomAppMenu {
             return item.rowEvent(event, value: args.count > 2 ? LoomAppMenu.any(args[2]) : nil)
         }
         presenter.onLoadMore = { ($0 as? LoomMenuHost)?.loadMore?() }
-        presenter.announceAccessibility = { content in
-            DispatchQueue.main.async { [weak content] in if let content { NSAccessibility.post(element: content, notification: .layoutChanged) } }
-        }
+        presenter.announceAccessibility = { $0.announceLayoutChange() }
         let menu = self.menu
         self.presenter = presenter
         LoomAppMenu.shown.removeAll { $0 === self }
@@ -458,7 +456,7 @@ extension LoomMenuPresenter {
             if let window {
                 let handle: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
                     guard let self, !self.isClosed else { return .rejected }
-                    (event as? NSEvent).map(self.handleKeyDown)
+                    self.handleKeyDown(event)
                     return .invoked
                 }
                 window.set(handler: handle, with: owner, for: .All, priority: .modal)

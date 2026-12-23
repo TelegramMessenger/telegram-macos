@@ -225,7 +225,7 @@ public final class ReactionsWindowController : NSObject {
                 emojies.handle("playAppearance", [.record(carried.mapValues { _ in .bool(true) }), .bool(animateNew)])
             }
 
-            if moveMenuBy != 0, let menu = LoomAppMenu.activeWindow {
+            if moveMenuBy != 0, let menu = LoomAppMenu.activePresenter?.windows.first {
                 menu.setFrame(menu.frame.offsetBy(dx: 0, dy: moveMenuBy), display: true, animate: false)
             }
             

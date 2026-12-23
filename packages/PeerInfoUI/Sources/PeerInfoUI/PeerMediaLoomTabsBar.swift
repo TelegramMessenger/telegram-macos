@@ -2,7 +2,7 @@ import Cocoa
 import Colors
 import TelegramCore
 import TelegramTheme
-import InputDataUI
+import InputDataUI; import PlatformServices
 import LoomCore
 import LoomUI
 
@@ -19,7 +19,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     var selectProfileTab: ((Int) -> Void)?
     var setMainTab: ((Int) -> Void)?
     var positionChanged: (() -> Void)?
-    var scrollPage: ((NSEvent) -> Bool)?
+    var scrollPage: ((PlatformInputEvent) -> Bool)?
     var profileAppearance: PeerInfoCardAppearance? {
         didSet {
             facts.tint = profileAppearance.map { String(PeerInfoLoomRowsItem.hex($0.fill).prefix(7)) }
@@ -131,7 +131,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
 
     private func publish() { library.publish(facts) }
 
-    func barScrollWheel(_ event: NSEvent) -> Bool { scrollPage?(event) == true }
+    func barScrollWheel(_ event: PlatformInputEvent) -> Bool { scrollPage?(event) == true }
 
     private var backingScaleFactor: CGFloat { host?.view.backingScaleFactor ?? System.backingScale }
 

@@ -1,5 +1,5 @@
-import Cocoa
 import ColorPalette
+import Foundation
 import LoomAppKit; import FoundationUtils; import Colors
 import Strings
 import TelegramTheme
@@ -48,8 +48,8 @@ final class LoomSearchBand {
                 window.makeFirstResponder(self.field.textInput)
             }
         }
-        field.onCommand = { [weak self] in
-            guard $0 == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        field.onEditCommand = { [weak self] in
+            guard $0 == .cancel else { return false }
             self?.onCancel?()
             return true
         }
@@ -95,14 +95,14 @@ final class LoomPasteHandlerNode {
 }
 private struct LoomMenuAnchor {
     weak var view: PlatformHost?
-    let event: NSEvent
+    let event: PlatformInputEvent
 }
 private var loomMenuAnchor: LoomMenuAnchor?
 extension LoomView {
-    var menuAnchor: (view: PlatformHost, event: NSEvent)? {
+    var menuAnchor: (view: PlatformHost, event: PlatformInputEvent)? {
         guard let anchor = loomMenuAnchor, let window else { return nil }
         if let view = anchor.view, view.hostWindow === window { return (view, anchor.event) }
-        return anchor.event.window === window ? (self, anchor.event) : nil
+        return anchor.event.hostWindow === window ? (self, anchor.event) : nil
     }
 }
 extension LoomScreenController {

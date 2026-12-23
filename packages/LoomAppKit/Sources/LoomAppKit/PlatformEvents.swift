@@ -24,6 +24,20 @@ public extension LoomView {
     func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool { (event as? NSEvent).map { handleRevealScrollWheel($0, at: point) } ?? false }
 }
 
+public extension LoomSections {
+    func handleScrollEvent(_ event: PlatformInputEvent) -> Bool { (event as? NSEvent).map { handleScrollEvent($0) } == true }
+}
+
+public extension LoomDocumentModal {
+    func isPresented(in window: PlatformWindow) -> Bool { (window as? NSWindow).map { isPresented(in: $0) } == true }
+}
+
+public extension LoomSpinnerBinding {
+    static func showToast(in window: PlatformWindow, cancellable: Bool, cancel: @escaping () -> Void) -> (() -> Void)? {
+        (window as? NSWindow).flatMap { presentToast?($0, cancellable, cancel) }
+    }
+}
+
 public extension PlatformResponder {
     func keyDown(with event: PlatformInputEvent) { (event as? NSEvent).map { keyDown(with: $0) } }
     func rightMouseDown(with event: PlatformInputEvent) { (event as? NSEvent).map { rightMouseDown(with: $0) } }

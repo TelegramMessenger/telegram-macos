@@ -853,4 +853,5 @@ private func menuView<T: PlatformHost>(_ host: PlatformHost) -> T? { host as? T 
 public extension LoomMenuPresenter {
     func anchor(to host: PlatformHost) { morphOwner = menuView(host) }
     func show(event: PlatformInputEvent, fromHost host: PlatformHost) { if let event = event as? NSEvent { menuView(host).map { show(event: event, from: $0) } } }
+    @discardableResult func handleKeyDown(_ event: PlatformInputEvent) -> Bool { (event as? NSEvent).map { handleKeyDown($0) } == true }
 }
