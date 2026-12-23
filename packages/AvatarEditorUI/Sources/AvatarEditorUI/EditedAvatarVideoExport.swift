@@ -31,15 +31,18 @@ private final class EditedAvatarVideoExport {
         guard !self.started, !self.finished else { return }
         self.started = true
         guard !self.cancelled.with({ $0 }),
+              let startTime = PlatformVideoTime(ticks: range.startTicks, timescale: EditedAvatarVideoRange.timescale),
+              let endTime = PlatformVideoTime(ticks: range.endTicks, timescale: EditedAvatarVideoRange.timescale),
+              let thumbnailTime = PlatformVideoTime(ticks: range.thumbnailTicks, timescale: EditedAvatarVideoRange.timescale),
               let request = PlatformVideoFileExportRequest(asset: session.nativeAsset, composition: composition,
-                  output: URL(fileURLWithPath: self.files.videoPath), start: range.start,
-                  end: range.end, maximumBytes: 2 * 1024 * 1024),
+                  output: URL(fileURLWithPath: self.files.videoPath), startTime: startTime,
+                  endTime: endTime, maximumBytes: 2 * 1024 * 1024),
               let exportSession = Platform.current.makeVideoFileExport(request) else {
             self.finish(keyFrame: nil, succeeded: false)
             return
         }
         self.exportSession = exportSession
-        guard let thumbnail = session.thumbnail(composition: composition, seconds: range.thumbnailTime, maximumSize: CGSize(width: 640, height: 640)), let image = thumbnail.cgImage,
+        guard let thumbnail = session.thumbnail(composition: composition, time: thumbnailTime, maximumSize: CGSize(width: 640, height: 640)), let image = thumbnail.cgImage,
               writeCachedImage(image, to: URL(fileURLWithPath: self.files.thumbnailPath), quality: 0.3), !self.cancelled.with({ $0 }) else {
             self.finish(keyFrame: nil, succeeded: false)
             return
@@ -190,8 +193,10 @@ final class EditedAvatarVideo {
     }
 
     func seek(to position: Double, in trim: VideoAvatarTrim) -> Double? {
-        guard let range = range(trim, keyFrame: position) else { return nil }
-        session.seek(seconds: range.thumbnailTime, end: range.end)
+        guard let range = range(trim, keyFrame: position),
+              let time = PlatformVideoTime(ticks: range.thumbnailTicks, timescale: EditedAvatarVideoRange.timescale),
+              let end = PlatformVideoTime(ticks: range.endTicks, timescale: EditedAvatarVideoRange.timescale) else { return nil }
+        session.seek(time: time, end: end)
         return range.thumbnailTime
     }
 
