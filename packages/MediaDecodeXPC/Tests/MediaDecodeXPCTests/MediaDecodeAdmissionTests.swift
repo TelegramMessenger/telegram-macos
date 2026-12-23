@@ -1,7 +1,9 @@
 import XCTest
 import Foundation
+import AVFoundation
 import Darwin
 import MediaDecodeFFmpeg
+import VideoToolbox
 import BoundedMemory
 @testable import MediaDecodeXPC
 @testable import MediaDecodeServer
@@ -181,7 +183,8 @@ final class MediaDecodeAdmissionTests: XCTestCase {
         let none = withRecording(refused, refusedRes) { i, r in
             MDDecoderOpenInputWithBudget(BMContextFromToken(i), Int64(data.count), recordingRead, true, false, false, BMContextFromToken(r), recordingReserve)
         }
-        XCTAssertNil(none); XCTAssertEqual(refusedRes.requests.count, 1); XCTAssertGreaterThan(refusedRes.requests[0].output, 0)
+        XCTAssertNil(none); XCTAssertEqual(refusedRes.requests.count, 1); XCTAssertEqual(refusedRes.requests[0].output, 0)
+        XCTAssertGreaterThan(try XCTUnwrap(acceptedRes.requests.last).output, 0)
         XCTAssertEqual(refusedRes.requests[0].bytes, acceptedRes.requests[0].bytes); XCTAssertGreaterThanOrEqual(acceptedRes.requests.count, 2)
         XCTAssertLessThanOrEqual(refused.bytes, accepted.bytes); XCTAssertEqual(MDDecoderReservingOutputBytes(), 0)
         XCTAssertEqual(Set(acceptedRes.requests.map(\.bytes)).count, 1)
@@ -204,6 +207,52 @@ final class MediaDecodeAdmissionTests: XCTestCase {
             XCTAssertGreaterThan(last.output, 0)
             if sw == 0 { XCTAssertEqual(last.bytes, pixels * 4 + Int64(2 * mebibyte)); XCTAssertLessThan(last.bytes, software) }
             else { XCTAssertEqual(last.bytes, software) }
+        }
+    }
+
+    private func writeHEVCClip(width: Int, height: Int, tenBit: Bool) throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let profile = tenBit ? kVTProfileLevel_HEVC_Main10_AutoLevel : kVTProfileLevel_HEVC_Main_AutoLevel
+        let settings: [String: Any] = [AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: width, AVVideoHeightKey: height, AVVideoCompressionPropertiesKey: [AVVideoProfileLevelKey: profile]]
+        guard writer.canApply(outputSettings: settings, forMediaType: .video) else { throw XCTSkip("HEVC encoding unavailable") }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        writer.add(input)
+        guard writer.startWriting() else { throw XCTSkip("HEVC encoding unavailable") }
+        writer.startSession(atSourceTime: .zero)
+        let frame = try makePixelBuffer(width: width, height: height, format: tenBit ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+        for index in 0 ..< 12 {
+            while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.002) }
+            XCTAssertTrue(adaptor.append(frame, withPresentationTime: CMTime(value: Int64(index), timescale: 30)))
+        }
+        input.markAsFinished()
+        let finished = expectation(description: "written")
+        writer.finishWriting { finished.fulfill() }
+        wait(for: [finished], timeout: 20)
+        guard writer.status == .completed else { throw XCTSkip("HEVC encoding failed: \(String(describing: writer.error))") }
+        return try Data(contentsOf: url)
+    }
+
+    func testHardwareDecodingReservesHardwareMemoryBeforeTheFirstFrame() throws {
+        guard VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) else { throw XCTSkip("hardware decoding unavailable") }
+        let width = 640, height = 448, pixels = Int64(width * height), overhead = Int64(2 * mebibyte)
+        for tenBit in [false, true] {
+            let data = try writeHEVCClip(width: width, height: height, tenBit: tenBit), reservations = RecordingReservations { _ in true }
+            withRecording(RecordingInput(data: data), reservations) { input, reserve in
+                guard let decoder = MDDecoderOpenInputWithBudget(BMContextFromToken(input), Int64(data.count), recordingRead, true, true, false, BMContextFromToken(reserve), recordingReserve) else { return XCTFail("open failed") }
+                defer { MDDecoderClose(decoder) }
+                var frame = MDDecodedFrame(), count = 0
+                while MDDecoderRead(decoder, &frame) == MDDecodeFrame {
+                    XCTAssertTrue(frame.hardwareAccelerated)
+                    count += 1
+                    MDDecodedFrameRelease(&frame)
+                }
+                XCTAssertEqual(count, 12)
+            }
+            XCTAssertEqual(reservations.requests.map(\.bytes), [pixels * 32 + overhead, pixels * (tenBit ? 8 : 4) + overhead], "tenBit=\(tenBit)")
+            XCTAssertEqual(reservations.requests.map { $0.output > 0 }, [false, true], "tenBit=\(tenBit)")
         }
     }
 
