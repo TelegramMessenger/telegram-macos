@@ -90,7 +90,7 @@ private final class StatusEmojiLayer: LoomLayerProvider {
     }
 }
 
-public final class PremiumStatusLayer: NSObject {
+public final class PremiumStatusLayer {
     private static var document: Document? { PremiumStatusPresentation.document }
 
     public let layer = SimpleLayer()
@@ -107,9 +107,8 @@ public final class PremiumStatusLayer: NSObject {
 
     public weak var visibilityView: PlatformHost? { didSet { sticker?.superview = visibilityView } }
 
-    public override init() {
+    public init() {
         host = Self.document.map { LoomLayerHost(document: $0, theme: InlineStickerLayerHooks.shared.loomTheme(), trust: .app, startsSources: false, rendersInitially: false) }
-        super.init()
         layer.anchorPoint = .zero
         layer.masksToBounds = false
         layer.isOpaque = true

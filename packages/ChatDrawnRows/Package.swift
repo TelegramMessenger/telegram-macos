@@ -17,6 +17,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "LinkProgressHit", dependencies: ["PlatformServices"]), .testTarget(name: "LinkProgressHitTests", dependencies: ["LinkProgressHit"]),
+        .testTarget(name: "ChatDrawnRowsTests", dependencies: ["ChatDrawnRows"]),
         .target(name: "ChatDrawnRows", dependencies: [
             "LinkProgressHit", "LoomTelegram", "SharedCore", "ChatCore", "TelegramHelpers", "TelegramMedia", "ChatHistoryModel", "ChatModeTypes",
             "DocumentXPC", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "LocalAnimations",
@@ -27,6 +28,8 @@ let package = Package(
 )
 #else
 let package = Package(name: "ChatDrawnRows", dependencies: [.package(path: "../PlatformServices")], targets: [
+    .target(name: "ChatDrawnRows", path: "Sources/ChatDrawnRows/Portable"),
+    .testTarget(name: "ChatDrawnRowsTests", dependencies: ["ChatDrawnRows"]),
     .target(name: "LinkProgressHit", dependencies: ["PlatformServices"]), .testTarget(name: "LinkProgressHitTests", dependencies: ["LinkProgressHit"]),
 ])
 #endif
