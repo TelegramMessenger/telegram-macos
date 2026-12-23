@@ -30,7 +30,12 @@ struct ClientItem {
     var isConsumed = true
     var isUploading = false
 
-    var name: String { ClientMedia.prefix + key }
+    var name: String {
+        let name = ClientMedia.prefix + key
+        guard kind == .video, let message else { return name }
+        return "\(name):\(message.peerId.toInt64()):\(message.namespace):\(message.id)"
+    }
+
     var isFloating: Bool { kind == .sticker || kind == .round }
     var isAudio: Bool { kind == .voice || kind == .music }
     var isCard: Bool { isAudio || kind == .file }
@@ -228,14 +233,17 @@ final class ClientMedia {
             return true
         }
         guard name.hasPrefix(Self.prefix) else { return false }
-        if let item = items[String(name.dropFirst(Self.prefix.count))], !draw(item, canvas, rect), item.kind != .sticker { canvas.fill(rect, Ink(0.5, 0.5, 0.5, 0.25)) }
+        let key = name.dropFirst(Self.prefix.count).prefix { $0 != ":" }
+        if let item = items[String(key)], !draw(item, canvas, rect, player: player?.name == name ? player : nil), item.kind != .sticker {
+            canvas.fill(rect, Ink(0.5, 0.5, 0.5, 0.25))
+        }
         return true
     }
 
     @discardableResult
-    private func draw(_ item: ClientItem, _ canvas: Canvas, _ rect: CGRect) -> Bool {
+    private func draw(_ item: ClientItem, _ canvas: Canvas, _ rect: CGRect, player: ClientPlayer? = nil) -> Bool {
         let radii = item.kind == .round ? Radii(Double(rect.width) / 2) : Radii(), edge = Double(max(rect.width, rect.height)) * Screen.scale
-        if let player, player.key == item.key, player.film.draw(canvas, rect, radii, at: Int64(player.position * 1_000_000)) { return true }
+        if let player, player.film.draw(canvas, rect, radii, at: Int64(player.position * 1_000_000)) { return true }
         if item.isLooping, item.bytes <= Self.loopLimit, let motion = item.motion,
            films.draw("\(item.key) \(Int(edge))", canvas, rect, radii, open: { pictures.file(motion).flatMap { Self.session($0, edge: edge) } }) { return true }
         guard let image = item.still.flatMap({ pictures.image($0, edge: edge) }) ?? item.tiny.flatMap(pictures.tiny) else { return false }
@@ -254,7 +262,7 @@ final class ClientMedia {
         let edge = Double(max(item.size.width, item.size.height)) * Screen.scale, path = account.postbox.mediaBox.completedResourcePath(motion.resource)
         guard let session = path.map({ Self.session($0, edge: edge) }) ?? stream(motion, item.bytes, edge: edge) else { return }
         player = nil
-        player = ClientPlayer(session, key: item.key, message: message, duration: item.duration, changed: { [weak self] in self?.advanced?() }, ended: { [weak self] in self?.stop() })
+        player = ClientPlayer(session, item: item, message: message, changed: { [weak self] in self?.advanced?() }, ended: { [weak self] in self?.stop() })
         if item.kind == .voice || item.kind == .round { let _ = engine.messages.markMessageContentAsConsumedInteractively(messageId: message).start() }
         changed?()
     }

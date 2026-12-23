@@ -97,11 +97,11 @@ final class ClientHistory {
             switch arguments[1].asString {
             case "action":
                 guard arguments.count > 2, let index = arguments[2].asInt, let row = self.rows.first(where: { $0.key == key }),
-                      row.photos.indices.contains(index) else { return true }
-                target = row.photos[index].id
+                      row.tiles.indices.contains(index) else { return true }
+                target = row.tiles[index].id
             case "menu":
                 let hit = self.row(at: self.screen.pressedAt)
-                target = hit.flatMap { $0.row.key == key ? $0.row.photo(at: $0.local) : nil } ?? self.messages[key]
+                target = hit.flatMap { $0.row.key == key ? $0.row.tile(at: $0.local) : nil } ?? self.messages[key]
             default: return true
             }
             if let message = target.flatMap(self.message) { self.delegate?.history(self, menu: message) }
@@ -271,9 +271,12 @@ final class ClientHistory {
             let key = Int(entries[index].message.stableId)
             messages[key] = message.id
             if let album {
-                let photo = labels.text("Chat.List.Photo")
-                let actions = album.items.indices.map { Value.string("\(photo) \($0 + 1)") }
-                interactions[String(key)] = ["al": .string(labels.photoCount(actions.count)), "av": .string(message.text),
+                let videos = album.items.reduce(0) { $1.kind == .video ? $0 + 1 : $0 }
+                let actions = album.items.enumerated().map { index, item in
+                    let type = labels.text(item.kind == .video ? "Chat.List.Video" : "Chat.List.Photo")
+                    return Value.string("\(type) \(index + 1)")
+                }
+                interactions[String(key)] = ["al": .string(labels.album(photos: album.items.count - videos, videos: videos)), "av": .string(message.text),
                                              "aa": .list(actions), "ah": "", "dx": 0, "dd": 0]
             }
             if let text = labels.service(message) {
@@ -340,7 +343,7 @@ final class ClientHistory {
             self.goal = nil
             return place(Self.unreadKey, 0.15)
         case let .message(id):
-            let album = rows.first { $0.photos.contains { $0.id == id } }
+            let album = rows.first { $0.tiles.contains { $0.id == id } }
             guard let key = album?.key ?? message(id).map({ Int($0.stableId) }) else {
                 if !loading { self.goal = nil }
                 return false
@@ -355,7 +358,7 @@ final class ClientHistory {
         for row in rows {
             y += row.height.rounded(.up)
             if y > list.frame.height + 8 { break }
-            last = row.photos.last?.id ?? messages[row.key] ?? last
+            last = row.tiles.last?.id ?? messages[row.key] ?? last
         }
         if let last, let index = entries.last(where: { $0.message.id == last })?.index { markRead(index) }
         guard !loading else { return }

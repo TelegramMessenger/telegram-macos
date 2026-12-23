@@ -1,25 +1,22 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
 import LoomTelegram
 
-final class MediaDustTests: XCTestCase {
+final class MediaDustTests: WindowTestCase {
     override func setUp() {
         super.setUp()
         LoomFrameClock.assumeVisible = true
         addTeardownBlock { LoomFrameClock.assumeVisible = false }
     }
 
-    func render(_ source: String, state: [String: Value] = [:], window style: NSWindow.StyleMask = [.titled], trust: LoomTrust = .app) throws -> (LoomView, NSWindow) {
+    private func render(_ source: String, state: [String: Value] = [:], titled: Bool = true, trust: LoomTrust = .app) throws -> LoomView {
         let doc = try Document(data: LoomCompiler.compile(source).encoded())
         let view = LoomView(document: doc, theme: .light, initialState: state, frame: NSRect(x: 0, y: 0, width: 400, height: 300), trust: trust)
-        let window = NSWindow(contentRect: view.frame, styleMask: style, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
+        mountWindow(view, titled: titled)
         view.updateNow()
-        return (view, window)
+        return view
     }
 
     static let media = """
@@ -46,7 +43,7 @@ final class MediaDustTests: XCTestCase {
     }
 
     func testSpoilerDustCoversTheMediaWithLegacyEmitterSettings() throws {
-        let (view, window) = try render(MediaDustTests.media)
+        let view = try render(MediaDustTests.media)
         let d = try dust(view)
         XCTAssertEqual(d.frame, CGRect(x: -20, y: -20, width: 281, height: 200))
         XCTAssertEqual(d.emitterSize, CGSize(width: 281, height: 200))
@@ -67,11 +64,10 @@ final class MediaDustTests: XCTestCase {
         XCTAssertNotNil(d.animation(forKey: "emitterBehaviors.randomAttractor0.position"))
         XCTAssertNotNil(d.animation(forKey: "emitterBehaviors.randomAttractor1.falloff"))
         XCTAssertEqual(d.opacity, 1)
-        _ = window
     }
 
     func testChildrenCutRoundedHolesThatFollowTheirFrames() throws {
-        let (view, window) = try render(MediaDustTests.media)
+        let view = try render(MediaDustTests.media)
         let d = try dust(view)
         let pill = try XCTUnwrap(view.element(id: "pill"))
         XCTAssertEqual(pill.frame.minX, 70, "(241 - 101) / 2 rounds to the nearest point like TGUIKit center()")
@@ -85,7 +81,6 @@ final class MediaDustTests: XCTestCase {
         let wider = try XCTUnwrap(holes(d))
         XCTAssertFalse(wider.contains(CGPoint(x: 20 + 61 + 2 + 15, y: centre.y), using: .evenOdd), "the hole follows the resized pill")
         XCTAssertTrue(wider.contains(CGPoint(x: 20 + 60, y: centre.y), using: .evenOdd))
-        _ = window
     }
 
     func testRevealFadesOutThenFreezesAndHidingFadesBackIn() throws {
@@ -93,7 +88,7 @@ final class MediaDustTests: XCTestCase {
         var scheduled: [(TimeInterval, () -> Void)] = []
         LoomMediaDustLayer.scheduleRevealFreeze = { delay, work in scheduled.append((delay, work)) }
         defer { LoomMediaDustLayer.scheduleRevealFreeze = savedSchedule }
-        let (view, window) = try render(MediaDustTests.media, window: [.borderless])
+        let view = try render(MediaDustTests.media, titled: false)
         let d = try dust(view)
         XCTAssertEqual(d.speed, 1, "a window that can't become key plays the dust, as WindowKeyObserver.isKey")
         view.runtime.set("revealed", .bool(true))
@@ -114,7 +109,6 @@ final class MediaDustTests: XCTestCase {
         XCTAssertEqual(back.duration, 0.4)
         XCTAssertEqual(back.timingFunction, CAMediaTimingFunction(name: .linear))
         XCTAssertEqual(d.opacity, 1)
-        _ = window
     }
 
     func testHidingAgainBeforeTheFadeEndsKeepsItPlaying() throws {
@@ -122,7 +116,7 @@ final class MediaDustTests: XCTestCase {
         var scheduled: [() -> Void] = []
         LoomMediaDustLayer.scheduleRevealFreeze = { _, work in scheduled.append(work) }
         defer { LoomMediaDustLayer.scheduleRevealFreeze = savedSchedule }
-        let (view, window) = try render(MediaDustTests.media, window: [.borderless])
+        let view = try render(MediaDustTests.media, titled: false)
         let d = try dust(view)
         view.runtime.set("revealed", .bool(true))
         view.updateNow()
@@ -132,27 +126,24 @@ final class MediaDustTests: XCTestCase {
         scheduled[0]()
         XCTAssertEqual(d.speed, 1)
         XCTAssertEqual(d.opacity, 1)
-        _ = window
     }
 
     func testCreatedRevealedIsInvisibleAndFrozenWithoutAnimation() throws {
-        let (view, window) = try render(MediaDustTests.media, state: ["revealed": .bool(true)], window: [.borderless])
+        let view = try render(MediaDustTests.media, state: ["revealed": .bool(true)], titled: false)
         let d = try dust(view)
         XCTAssertEqual(d.opacity, 0)
         XCTAssertEqual(d.speed, 0)
         XCTAssertNil(d.animation(forKey: "opacity"))
-        _ = window
     }
 
     func testDustFreezesWhileTheWindowIsNotKey() throws {
-        let (view, window) = try render(MediaDustTests.media)
+        let view = try render(MediaDustTests.media)
         let d = try dust(view)
         XCTAssertEqual(d.speed, 0, "a titled window that is not key")
         view.renderer.dustFrozen = false
         XCTAssertEqual(d.speed, 1)
         view.renderer.dustFrozen = true
         XCTAssertEqual(d.speed, 0)
-        _ = window
     }
 
     func testPlainParticlesStayAPlainEmitterAndSwitchingStylesReplacesTheLayer() throws {
@@ -160,7 +151,7 @@ final class MediaDustTests: XCTestCase {
         state spoiler = false
         ZStack { Text("a") }.frame(width: 100, height: 100).particles(style: spoiler ? "spoiler" : "", birthRate: 5).id("p")
         """
-        let (view, window) = try render(source)
+        let view = try render(source)
         let e = try XCTUnwrap(view.element(id: "p"))
         let l = try XCTUnwrap(e.renderObject as? CALayer)
         XCTAssertEqual(l.sublayers?.filter { $0 is CAEmitterLayer }.count, 1)
@@ -169,18 +160,16 @@ final class MediaDustTests: XCTestCase {
         view.updateNow()
         XCTAssertEqual(l.sublayers?.filter { $0 is CAEmitterLayer }.count, 1)
         XCTAssertTrue(l.sublayers?.contains { $0 is LoomMediaDustLayer } ?? false)
-        _ = window
     }
 
     func testUntrustedDocumentsCapTheLiveParticles() throws {
-        let (view, window) = try render(MediaDustTests.media, trust: .untrusted)
+        let view = try render(MediaDustTests.media, trust: .untrusted)
         let cell = try XCTUnwrap(dust(view).emitterCells?.first)
         XCTAssertEqual(cell.birthRate * cell.lifetime, 300, accuracy: 0.01)
-        _ = window
     }
 
     func testRoundCentredZStackRoundsAndPlainPixelCentreKeepsFlooring() throws {
-        let (view, window) = try render("""
+        let view = try render("""
         VStack(alignment: .leading, spacing: 0) {
             ZStack { Rect().frame(width: 101, height: 31).id("r") }.pixelCenter("round").frame(width: 240, height: 160)
             ZStack { Rect().frame(width: 101, height: 31).id("f") }.pixelCenter().frame(width: 240, height: 160)
@@ -190,11 +179,10 @@ final class MediaDustTests: XCTestCase {
         let f = try XCTUnwrap(view.element(id: "f"))
         XCTAssertEqual(r.frame.origin, CGPoint(x: 70, y: 65))
         XCTAssertEqual(f.frame.origin, CGPoint(x: 69, y: 64), "pixelCenter() alone leaves a ZStack flooring to whole points")
-        _ = window
     }
 
     func testUltraDarkMaterialKeepsTheSystemGroup() throws {
-        let (view, window) = try render("ZStack { Text(\"a\") }.frame(width: 120, height: 30).backdrop(material: \"ultraDark\").cornerRadius(15).id(\"m\")")
+        let view = try render("ZStack { Text(\"a\") }.frame(width: 120, height: 30).backdrop(material: \"ultraDark\").cornerRadius(15).id(\"m\")")
         let e = try XCTUnwrap(view.element(id: "m"))
         let l = try XCTUnwrap(e.renderObject as? LoomLayer)
         let m = try XCTUnwrap(l.surface?.material)
@@ -202,7 +190,6 @@ final class MediaDustTests: XCTestCase {
         XCTAssertNotNil(m.backdrop)
         XCTAssertEqual(m.root.cornerRadius, 15)
         XCTAssertEqual(m.tint.backgroundColor?.alpha ?? 0, 0, "no extra tint over the system material")
-        _ = window
     }
 
     func testPreludeMediaSpoilerCutsItsPillsOutOfTheDust() throws {
@@ -214,9 +201,7 @@ final class MediaDustTests: XCTestCase {
         }.frame(width: 240, height: 160).id("m")
         """, prelude: LoomPrelude.telegram, trust: .app)
         let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 240, height: 160), trust: .app)
-        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
+        mountWindow(view)
         view.updateNow()
         let pill = try XCTUnwrap(view.element(id: "s"))
         XCTAssertEqual(pill.frame.height, 30)
@@ -230,6 +215,5 @@ final class MediaDustTests: XCTestCase {
         XCTAssertFalse(path.contains(CGPoint(x: 20 + pill.frame.midX, y: 20 + pill.frame.midY), using: .evenOdd))
         let price = try LoomCompiler.compile("PricePill(amount: 50)", prelude: LoomPrelude.telegram, trust: .app)
         XCTAssertFalse(price.nodes.isEmpty)
-        _ = window
     }
 }

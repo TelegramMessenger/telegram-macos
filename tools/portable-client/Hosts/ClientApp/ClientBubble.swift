@@ -30,7 +30,7 @@ struct ClientAlbum {
         let captions = entries.filter { !$0.message.text.isEmpty }
         guard captions.count <= 1 else { return nil }
         let items = entries.compactMap { media.item($0.message) }
-        guard items.count == entries.count, items.allSatisfy({ $0.kind == .photo }) else { return nil }
+        guard items.count == entries.count, items.allSatisfy({ $0.kind == .photo || $0.kind == .video }) else { return nil }
         self.first = first
         self.last = last
         self.caption = captions.first ?? first
@@ -51,9 +51,9 @@ struct ClientRow {
     var regions: [ClientRegion] = []
     var file: ClientItem?
     var uploads: [MessageId] = []
-    var photos: [(frame: CGRect, id: MessageId)] = []
+    var tiles: [(frame: CGRect, id: MessageId)] = []
 
-    func photo(at point: CGPoint) -> MessageId? { photos.first { $0.frame.contains(point) }?.id }
+    func tile(at point: CGPoint) -> MessageId? { tiles.first { $0.frame.contains(point) }?.id }
 }
 
 struct ClientBubble {
@@ -162,7 +162,6 @@ struct ClientBubble {
         let sending = album?.sending ?? (message.flags.contains(.Unsent) || message.flags.contains(.Sending))
         let meta = clock + editWidth + (incoming ? 0 : 20), last = paragraphs.last?.kind == .plain ? CGFloat(blocks.last?.widths.last ?? 0) : limit
         let fits = !paragraphs.isEmpty && last + 12 + meta <= limit
-        let over = isPicture && paragraphs.isEmpty
         for (paragraph, block) in zip(paragraphs, blocks) { wide = max(wide, block.size.width + (paragraph.kind == .plain ? 0 : 24)) }
         if let card, paragraphs.isEmpty { wide = max(wide, card.line + 12 + meta) }
         let content = ceil(max(wide, fits ? last + 12 + meta : meta)), origin = incoming ? left : width - content - 36, x = origin + (incoming ? 16 : 10), end = x + content
@@ -177,7 +176,24 @@ struct ClientBubble {
             texts.append(["k": .string("p\(index)"), "s": paragraph.spans(block), "x": number(x + inset), "y": number(top + (boxed ? 3 : 0)), "f": ["block": .string("p\(index)")]])
             top += height + (boxed ? 6 : 0) + (index + 1 < paragraphs.count ? 4 : 0)
         }
-        let metaY = over ? top - 26 : fits ? top - 13 : paragraphs.isEmpty ? top - (item == nil ? 2 : 14) : top + 2
+        func tileFrame(_ tile: ChatAlbumGrid.Cell) -> CGRect { tile.layoutFrame.offsetBy(dx: x - 6, dy: itemTop) }
+        func ring(_ item: ClientItem, _ place: CGRect) -> CGRect {
+            let side: CGFloat = album != nil && item.kind == .video ? min(30, place.width, place.height) : 48
+            return CGRect(x: place.midX - side / 2, y: place.midY - side / 2, width: side, height: side)
+        }
+        let pill = CGRect(x: end - meta - 8, y: top - 28, width: meta + 12, height: 18)
+        var over = isPicture && paragraphs.isEmpty
+        if over, let album, let grid {
+            over = !zip(album.items, grid.cells).contains { item, tile in
+                item.kind == .video && pill.intersects(ring(item, tileFrame(tile)))
+            }
+        }
+        let metaY: CGFloat
+        if isPicture && paragraphs.isEmpty {
+            metaY = over ? pill.minY + 2 : top
+        } else {
+            metaY = fits ? top - 13 : paragraphs.isEmpty ? top - (item == nil ? 2 : 14) : top + 2
+        }
         let frame = CGRect(x: origin, y: 2, width: content + 26, height: over ? top - 4 : metaY + 22)
         let fill: [String: Value] = [
             "assetScale": 2, "direct": true, "fm": .string(screen.hex("palette.bubbleBackground_" + side)), "mask": .string(incoming ? "bubble.in" : "bubble.out"), "slice": "slice 18 20 18 20", "tf": [:], "hb": true,
@@ -185,7 +201,7 @@ struct ClientBubble {
         var data = placed(frame, fill).fields ?? [:]
         data["boxes"] = .list(boxes)
         let sent = incoming ? [] : marks(end: over ? end - 2 : end, y: metaY + 1, failed: failed, sending: sending, read: album?.last.isRead ?? entry.isRead, ink: over ? "#ffffff" : "")
-        var uploads: [MessageId] = [], photos: [(frame: CGRect, id: MessageId)] = []
+        var uploads: [MessageId] = [], tiles: [(frame: CGRect, id: MessageId)] = []
         if let item {
             let base = data.filter { $0.key != "boxes" }, shift: CGFloat = over ? 2 : 0
             var stamps: [(String, ClientRun, CGFloat)] = [("time", stamp, end - meta + editWidth - shift)]
@@ -198,24 +214,25 @@ struct ClientBubble {
             data = ["boxes": .list(boxes), "marks": .list(sent.map { mark, frame in placed(frame, ["n": .string(mark)]) })]
             if isPicture {
                 func picture(_ item: ClientItem, _ place: CGRect, tile: ChatAlbumGrid.Cell? = nil) -> Value {
+                    let button = ring(item, place)
                     if item.isUploading, let id = item.message {
                         uploads.append(id)
-                        regions.append(ClientRegion(frame: Self.ring(place).intersection(place), action: .press(item)))
+                        regions.append(ClientRegion(frame: button.intersection(place), action: .press(item)))
                     }
                     if item.kind == .video { regions.append(ClientRegion(frame: place, action: .play(item))) }
-                    if tile != nil, let id = item.message { photos.append((place, id)) }
-                    return cell(item, place, tile: tile)
+                    if tile != nil, let id = item.message { tiles.append((place, id)) }
+                    return cell(item, place, ring: button, tile: tile)
                 }
                 let cells: [Value]
                 if let album, let grid {
-                    cells = zip(album.items, grid.cells).map { photo, tile in
-                        picture(photo, tile.layoutFrame.offsetBy(dx: x - 6, dy: itemTop), tile: tile)
+                    cells = zip(album.items, grid.cells).map { item, tile in
+                        picture(item, tileFrame(tile), tile: tile)
                     }
                 } else {
                     cells = [picture(item, CGRect(x: x - 6, y: itemTop, width: max(item.size.width, content + 12), height: item.size.height))]
                 }
                 data.merge(["vm": true, "bd": .record(LoomRecord(base)), "cells": .list(cells), "parts": .list(texts), "plates": [], "timers": []]) { $1 }
-                if over { data["pill"] = placed(CGRect(x: end - meta - shift - 6, y: metaY - 2, width: meta + 12, height: 18), ["r": 9, "blur": true]) }
+                if over { data["pill"] = placed(pill, ["r": 9, "blur": true]) }
             } else {
                 let place = CGRect(x: x, y: itemTop, width: card == nil ? item.size.width : content, height: 40)
                 if let card {
@@ -244,7 +261,7 @@ struct ClientBubble {
         if grouped, !joined { portrait(message, bottom: frame.maxY, &chrome, &regions) }
         if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
         return ClientRow(key: Int(album?.first.message.stableId ?? message.stableId), data: .record(LoomRecord(data)),
-                         height: frame.maxY + (joined ? 0 : Self.gap - 2) + 1, regions: regions, file: card == nil ? nil : item, uploads: uploads, photos: photos)
+                         height: frame.maxY + (joined ? 0 : Self.gap - 2) + 1, regions: regions, file: card == nil ? nil : item, uploads: uploads, tiles: tiles)
     }
 
     private func portrait(_ message: Message, bottom: CGFloat, _ chrome: inout [String: Value], _ regions: inout [ClientRegion]) {
@@ -260,11 +277,7 @@ struct ClientBubble {
         return !failed && !sending && read ? [state, mark("Icon_MessageCheckmark2", end - 11)] : [state]
     }
 
-    private static let button: CGFloat = 48
-
-    private static func ring(_ place: CGRect) -> CGRect { CGRect(x: place.midX - button / 2, y: place.midY - button / 2, width: button, height: button) }
-
-    private func cell(_ item: ClientItem, _ place: CGRect, tile: ChatAlbumGrid.Cell? = nil) -> Value {
+    private func cell(_ item: ClientItem, _ place: CGRect, ring: CGRect, tile: ChatAlbumGrid.Cell?) -> Value {
         let image = tile?.imageFrame ?? CGRect(origin: .zero, size: place.size)
         func radius(_ corner: ChatAlbumGrid.Corners) -> Value { tile?.corners.contains(corner) == false ? 0 : 12 }
         var fields: [String: Value] = [
@@ -273,16 +286,19 @@ struct ClientBubble {
             "tl": radius(.topLeft), "tr": radius(.topRight), "bl": radius(.bottomLeft), "br": radius(.bottomRight),
             "pc": .bool(item.isGuarded), "ps": "", "pp": 0,
         ]
-        let side = Self.button, ring = Self.ring(place)
-        fields.merge(["pi": "client.play", "pb": "#00000080", "pd": number(side), "px": number(ring.minX - place.minX), "py": number(ring.minY - place.minY)]) { $1 }
+        fields.merge(["pi": "client.play", "pb": "#00000080", "pd": number(ring.width), "px": number(ring.minX - place.minX), "py": number(ring.minY - place.minY)]) { $1 }
         if item.isUploading, let id = item.message { fields.merge(["ps": "fetching", "pp": .double(max(0.05, media.uploads.share(id)))]) { $1 } }
         guard item.kind == .video || item.kind == .animation else { return placed(place, fields) }
         let player = media.player.flatMap { $0.key == item.key && $0.message == item.message ? $0 : nil }
-        if item.kind == .video, player?.state != .playing {
+        if item.kind == .video, !item.isUploading, player?.state != .playing {
             fields.merge(["ps": player?.state == .fetching ? "fetching" : "icon", "pp": 0.1]) { $1 }
         }
-        let text = item.kind == .animation ? "GIF" : labels.length((player?.duration ?? item.duration) - (player?.position ?? 0)), width = ceil(size(ClientRun(text: text, size: 10, color: "#ffffff")).width)
-        fields["acc"] = ["x": 6, "y": 6, "w": number(width + 14), "h": 18, "r": 9, "blur": true, "c": "#00000040|#00000080", "digits": [["k": "0", "t": .string(text), "x": 7, "y": 3]]]
+        guard tile == nil || place.height > 80 else { return placed(place, fields) }
+        let text = item.kind == .animation ? "GIF" : labels.length((player?.duration ?? item.duration) - (player?.position ?? 0))
+        let width = ceil(size(ClientRun(text: text, size: 10, color: "#ffffff")).width) + 14
+        if tile == nil || width + 12 <= place.width {
+            fields["acc"] = ["x": 6, "y": 6, "w": number(width), "h": 18, "r": 9, "blur": true, "c": "#00000040|#00000080", "digits": [["k": "0", "t": .string(text), "x": 7, "y": 3]]]
+        }
         return placed(place, fields)
     }
 
