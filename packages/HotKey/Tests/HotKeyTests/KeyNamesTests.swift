@@ -5,7 +5,7 @@ final class KeyNamesTests: XCTestCase {
     private let control: UInt = 1 << 18, option: UInt = 1 << 19, shift: UInt = 1 << 17, command: UInt = 1 << 20
     private let named: [(key: String, code: UInt16, name: String)] = [
         ("return", 36, "↩"), ("tab", 48, "⇥"), ("space", 49, "⎵"), ("delete", 51, "⌫"), ("escape", 53, "⎋"), ("forward delete", 117, "⌦"),
-        ("caps lock", 57, "⇪"), ("right shift", 60, "⇧"), ("right option", 61, "⌥"), ("right control", 62, "⌃"), ("function", 63, "⌘"),
+        ("caps lock", 57, "⇪"), ("right shift", 60, "⇧"), ("right option", 61, "⌥"), ("right control", 62, "⌃"), ("function", 63, "fn"),
         ("volume up", 72, "🔊"), ("volume down", 73, "🔈"), ("mute", 74, "🔇"),
         ("F1", 122, "F1"), ("F2", 120, "F2"), ("F3", 99, "F3"), ("F4", 118, "F4"), ("F5", 96, "F5"),
         ("F6", 97, "F6"), ("F7", 98, "F7"), ("F8", 100, "F8"), ("F9", 101, "F9"), ("F10", 109, "F10"),
