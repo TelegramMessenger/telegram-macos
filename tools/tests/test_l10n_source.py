@@ -249,12 +249,35 @@ for L in models.map({ item in
     let label: String = item.label, L: Model = item
     return label + L.label.text
 }) { print(L) }
+for L in models.map({ item in
+    let header = item.label +
+        "!", L = item
+    return header + L.label.text
+}) { print(L) }
+for L in models.map({ item in
+    let dict = Dictionary<String, Int>(), L = item
+    return dict.count + L.label.count
+}) { print(L) }
 print(L.common.ok)
 """
         self.assertEqual(
             [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
             ["common.cancel", "common.ok"],
         )
+
+    def test_swift_for_loop_preserves_local_metatype_aliases(self):
+        path = Path("Swift.swift")
+        entries = {"commonCancel": SimpleNamespace(typed="common.cancel", params=[])}
+        for value in ("L10n.self", "Localization.strings()"):
+            with self.subTest(value=value):
+                declaration = f"    let L = {value}\n"
+                source = "for L in models.map({ item in\n" + declaration + "    return L.commonCancel\n}) { print(L) }\n"
+                expected = source.replace(declaration, "").replace("L.commonCancel", "L.common.cancel")
+                self.assertEqual(rewrite(source, scan_source(path, source), entries), expected)
+                with self.assertRaisesRegex(ValueError, "immutable localization metatype"):
+                    scan_source(path, source.replace("let L", "var L"))
+                with self.assertRaisesRegex(ValueError, "metatype 'L' escapes"):
+                    scan_source(path, source.replace("L.commonCancel", "L"))
 
     def test_swift_closure_outside_for_keeps_outer_references(self):
         source = """func render(_ models: [Model]) {

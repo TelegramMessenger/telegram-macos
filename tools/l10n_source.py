@@ -688,29 +688,35 @@ def _pattern_binds_l(tokens: list[Token], start: int, end: int, balanced: dict[i
 
 
 def _loop_local_l_start(source: str, tokens: list[Token], start: int, balanced: dict[int, int]) -> int | None:
-    while start < len(tokens):
-        end = balanced.get(start, start)
-        equal = end + 1
-        if _words(tokens, equal, ":"):
-            while equal < len(tokens) and tokens[equal].text not in ("=", ";", "{", "}"):
-                equal = balanced.get(equal, equal) + 1
-        if not _words(tokens, equal, "="):
+    initializer = None
+    index = start
+    while index < len(tokens):
+        token = tokens[index]
+        if token.kind == "symbol" and token.text in ("}", ";"):
             break
-        index = equal + 1
-        while index < len(tokens):
-            if tokens[index].kind == "symbol" and tokens[index].text in ("}", ";", ","):
+        if token.kind == "word" and token.text in ("let", "var", "return", "if", "guard", "while", "for"):
+            break
+        if initializer is not None and index > initializer and not _words(tokens, index, "."):
+            previous = tokens[index - 1]
+            gap = source[previous.end:token.start]
+            can_end = previous.kind != "symbol" or previous.text in CLOSE or previous.text.isdecimal()
+            if can_end and ("\n" in gap or "\r" in gap):
                 break
-            if index > equal + 1 and not _words(tokens, index, "."):
-                gap = source[tokens[index - 1].end:tokens[index].start]
-                if "\n" in gap or "\r" in gap:
+        end = balanced.get(index, index)
+        if (index == start or _words(tokens, index - 1, ",")) and (token.kind == "word" or _words(tokens, index, "(")):
+            equal = end + 1
+            if _words(tokens, equal, ":"):
+                while equal < len(tokens) and tokens[equal].text not in ("=", ";", "{", "}"):
+                    equal = balanced.get(equal, equal) + 1
+            if _words(tokens, equal, "="):
+                if initializer is not None:
                     break
-            index = balanced.get(index, index) + 1
-        if _pattern_binds_l(tokens, start, end, balanced):
-            return index
-        if not _words(tokens, index, ","):
-            break
-        start = index + 1
-    return None
+                if _pattern_binds_l(tokens, index, end, balanced):
+                    initializer = equal + 1
+                    index = initializer
+                    continue
+        index = end + 1
+    return index if initializer is not None else None
 
 
 def _loop_l_scope(
@@ -905,16 +911,6 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                 if alias == "L" and condition:
                     conditional_starts[_conditional_binding_end(tokens, index + 2, balanced)] = condition
                     continue
-                if in_sequence and not condition:
-                    start = _loop_local_l_start(source, tokens, index + 1, balanced)
-                    if start is not None:
-                        local_starts.add(start)
-                        if alias == "L":
-                            continue
-                if alias == "L":
-                    scope[alias] = shadowed_l
-                else:
-                    scope.pop(alias, None)
                 if _words(tokens, index + 2, "="):
                     value = index + 3
                     if _words(tokens, value, "Localization", "."):
@@ -929,6 +925,14 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                                 line = bisect_right(starts, token.start)
                                 raise ValueError(f"{path}:{line}: use an immutable localization metatype before migrating")
                             scope[alias] = declaration
+                            continue
+                local_start = _loop_local_l_start(source, tokens, index + 1, balanced) if in_sequence and not condition else None
+                if local_start is not None:
+                    local_starts.add(local_start)
+                if alias != "L":
+                    scope.pop(alias, None)
+                elif local_start is None:
+                    scope[alias] = shadowed_l
             alias_declaration = scope.get(text)
             if alias_declaration is shadowed_l:
                 continue
