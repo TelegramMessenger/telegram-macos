@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@Alkury](https://github.com/Alkury) | 277 | Regular | 17 | 2 | 3 |
 | 20 | [@atvrd](https://github.com/atvrd) | 266 | Regular | 22 | 0 | 6 |
-| 21 | [@Asofwar](https://github.com/Asofwar) | 262 | Regular | 8 | 0 | 84 |
+| 21 | [@Asofwar](https://github.com/Asofwar) | 265 | Regular | 8 | 0 | 87 |
 | 22 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 23 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 24 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
