@@ -231,7 +231,7 @@
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageControls.swift": {"types": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCutoutController.swift": {"CoreGraphics": 1, "types": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageExport.swift": {"CoreGraphics": 1, "types": 2},
-    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoExport.swift": {"CoreImage": 1, "types": 13},
+    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoExport.swift": {"CoreImage": 1, "types": 16},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoPreview.swift": {"CoreImage": 1, "types": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoToolsSession.swift": {"CoreImage": 1, "types": 4},
     "packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodePDFEncodedStreams.swift": {"CoreGraphics": 1},
