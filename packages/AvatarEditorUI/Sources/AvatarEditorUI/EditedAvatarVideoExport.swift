@@ -1,7 +1,6 @@
 import Foundation
 import AVFoundation
 import ImageIO
-import CoreServices
 import SwiftSignalKit
 
 struct EditedAvatarVideoRange {
@@ -85,7 +84,7 @@ private final class EditedAvatarVideoExport {
         imageGenerator.requestedTimeToleranceBefore = .zero
         imageGenerator.requestedTimeToleranceAfter = .zero
         imageGenerator.videoComposition = composition
-        guard let image = try? imageGenerator.copyCGImage(at: range.thumbnailTime, actualTime: nil), let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: self.files.thumbnailPath) as CFURL, kUTTypeJPEG, 1, nil) else {
+        guard let image = try? imageGenerator.copyCGImage(at: range.thumbnailTime, actualTime: nil), let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: self.files.thumbnailPath) as CFURL, "public.jpeg" as CFString, 1, nil) else {
             self.finish(keyFrame: nil, succeeded: false)
             return
         }
