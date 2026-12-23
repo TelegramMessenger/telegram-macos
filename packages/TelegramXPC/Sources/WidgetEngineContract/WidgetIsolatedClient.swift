@@ -27,9 +27,7 @@ package final class WidgetIsolatedClient {
     }
 
     deinit {
-        for session in sessions.keys {
-            service().submit(.widgetSend, payload: IsolatedWriter.payload([session, WidgetEngineInput.close]), timeout: WidgetEngineLimits.timeout) { _ in }
-        }
+        for session in sessions.keys { Self.close(session, through: service) }
     }
 
     package func open(_ role: WidgetRole, receive: @escaping (_ session: Int, WidgetEngineCallback) -> Void) -> Int {
@@ -57,16 +55,13 @@ package final class WidgetIsolatedClient {
         }
     }
 
-    package func close(_ session: Int) {
-        lock.withLock { _ = dying.remove(session) }
-        end(session)
-    }
+    package func close(_ session: Int) { end(session) }
 
     private func submit(_ operation: IsolatedOperationID, _ payload: Data, of session: Int, on queue: DispatchQueue,
                         completion: @escaping (Data?) -> Void) {
         guard isLive(session) else { return callbacks.async { completion(nil) } }
         queue.suspend()
-        transmit(operation, payload) { [self] result in
+        Self.transmit(operation, payload, through: service) { [self] result in
             switch result {
             case .success: confirm(session)
             case let .failure(error):
@@ -77,13 +72,18 @@ package final class WidgetIsolatedClient {
         }
     }
 
-    private func transmit(_ operation: IsolatedOperationID, _ payload: Data, completion: @escaping (Result<Data, IsolatedServiceError>) -> Void) {
-        service().submit(operation, payload: payload, timeout: WidgetEngineLimits.timeout) { [self] result in
+    private static func transmit(_ operation: IsolatedOperationID, _ payload: Data, through service: @escaping () -> IsolatedService,
+                                 completion: @escaping (Result<Data, IsolatedServiceError>) -> Void) {
+        service().submit(operation, payload: payload, timeout: WidgetEngineLimits.timeout) { result in
             guard result == .failure(.overloaded) else { return completion(result) }
-            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + Self.pause) {
-                self.transmit(operation, payload, completion: completion)
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + pause) {
+                transmit(operation, payload, through: service, completion: completion)
             }
         }
+    }
+
+    private static func close(_ session: Int, through service: @escaping () -> IsolatedService) {
+        transmit(.widgetSend, IsolatedWriter.payload([session, WidgetEngineInput.close]), through: service) { _ in }
     }
 
     private func isLive(_ session: Int) -> Bool { lock.withLock { sessions[session] != nil } }
@@ -96,13 +96,12 @@ package final class WidgetIsolatedClient {
     private func end(_ session: Int, reason: String? = nil, isHelperGone: Bool = false) {
         let ended = lock.withLock { () -> Session? in
             defer { if sessions.isEmpty { lease = nil } }
-            guard let ended = sessions.removeValue(forKey: session) else { return nil }
-            if reason != nil { dying.insert(session) }
-            return ended
+            if reason == nil { dying.remove(session) } else if sessions[session] != nil { dying.insert(session) }
+            return sessions.removeValue(forKey: session)
         }
         guard let ended else { return }
         if !isHelperGone {
-            ended.requests.async { [self] in transmit(.widgetSend, IsolatedWriter.payload([session, WidgetEngineInput.close])) { _ in } }
+            ended.requests.async { [service] in Self.close(session, through: service) }
         }
         guard let reason else { return }
         callbacks.async { [self] in

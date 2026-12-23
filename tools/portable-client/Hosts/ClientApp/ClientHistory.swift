@@ -49,6 +49,7 @@ final class ClientHistory {
     private var rows: [ClientRow] = []
     private var messages: [Int: MessageId] = [:]
     private var header = ClientChatHeader()
+    private var hidesIncomingLinks = true
     private var width: CGFloat = 0
     private var read: MessageIndex?
     private var unread: MessageIndex?
@@ -79,6 +80,7 @@ final class ClientHistory {
         }
         media.advanced = { [weak self] in self?.advance() }
         screen.draw { [weak screen] name, canvas, rect in media.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) }
+        screen.repainted = { [weak self] in self?.layout() }
         screen.resized = { [weak self] size in
             guard let self, abs(size.width - self.width) > 0.5 else { return }
             self.width = size.width
@@ -119,7 +121,7 @@ final class ClientHistory {
             self?.header.isSlow = (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode ?? false
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
             self?.present()
-            self?.protect(Self.copyProtected(view.cachedData as? CachedUserData))
+            self?.protect(view)
         }))
         let postbox = account.postbox
         disposables.add((account.peerInputActivities(peerId: PeerActivitySpace(peerId: peerId, category: .global))
@@ -177,8 +179,12 @@ final class ClientHistory {
 
     private func message(_ key: Int) -> Message? { messages[key].flatMap(message) }
 
-    private func protect(_ active: Bool) {
-        guard media.protected.contains(peerId) != active else { return }
+    private func protect(_ view: PeerView) {
+        let user = view.cachedData as? CachedUserData, active = Self.copyProtected(user)
+        let stranger = peerId.namespace == Namespaces.Peer.CloudUser && peerId != account.peerId && !view.peerIsContact
+        let hideLinks = user?.isSuspiciousPeer == true || (stranger && user?.peerStatusSettings == nil)
+        guard media.protected.contains(peerId) != active || hideLinks != hidesIncomingLinks else { return }
+        hidesIncomingLinks = hideLinks
         if active { media.protected.insert(peerId) } else { media.protected.remove(peerId) }
         layout()
         advance()
@@ -266,7 +272,7 @@ final class ClientHistory {
         }
     }
 
-    private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars) }
+    private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars, hidesIncomingLinks: hidesIncomingLinks) }
 
     private func control(_ item: ClientItem, _ scrub: [Value]?) {
         guard item.kind != .file else { return delegate?.history(self, press: item) ?? () }

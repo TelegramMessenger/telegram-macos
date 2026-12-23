@@ -1,10 +1,6 @@
 #import "ImageDecodeTransportNative.h"
-#include <IOKit/IOReturn.h>
-#include <errno.h>
 #include <limits.h>
 #include <pthread.h>
-#include <stdlib.h>
-#include <unistd.h>
 
 static dispatch_queue_t ImageDecodeSurfaceReleaseQueue(void) {
     static dispatch_once_t once;
@@ -23,7 +19,7 @@ static void ImageDecodeSurfaceUnlockAndRelease(void *context) {
 
 NSData *ImageDecodeSurfaceCreateReadOnlyBytes(IOSurfaceRef surface, size_t count) {
     if (count == 0 || count > LONG_MAX || count > IOSurfaceGetAllocSize(surface)) return nil;
-    if (IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL) != kIOReturnSuccess) return nil;
+    if (IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL) != KERN_SUCCESS) return nil;
     void *bytes = IOSurfaceGetBaseAddress(surface);
     if (!bytes) {
         IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);

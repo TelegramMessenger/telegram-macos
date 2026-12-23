@@ -1,4 +1,3 @@
-import CLoomHost
 import ClientDownloads
 import ClientSession
 import ClientUploads
@@ -92,6 +91,46 @@ final class ClientMain {
     }
 
     private var peerId: PeerId? { history?.peerId }
+
+    func follow(_ target: ClientRoute.Target, message: Int32?) {
+        let found: Signal<EnginePeer?, NoError>, missing: String
+        switch target {
+        case let .peer(id): (found, missing) = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)), "Alert.PrivateChannel.AccessError")
+        case let .phone(number): (found, missing) = (engine.peers.resolvePeerByPhone(phone: number), "Alert.UserDoesntExists")
+        case let .name(name):
+            missing = "Alert.UserDoesntExists"
+            found = engine.peers.resolvePeerByName(name: name, referrer: nil) |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
+                if case let .result(peer) = result { return .single(peer) }
+                return .complete()
+            }
+        }
+        resolving.set((found |> deliverOnMainQueue).start(next: { [weak self] peer in
+            guard let peer else { return self?.notice(missing) ?? () }
+            self?.open(peer.id, message: message.map { MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: $0) })
+        }))
+    }
+
+    func join(_ hash: String) {
+        let link: Signal<ExternalJoiningChatState, JoinLinkInfoError> = app.sample ? .single(ClientSampleChannels.invited(hash)) : engine.peers.joinLinkInformation(hash)
+        resolving.set((link |> deliverOnMainQueue).start(next: { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case let .alreadyJoined(peer), let .peek(peer, _): open(peer.id)
+            case .invalidHash: notice("Link.Expired")
+            case let .invite(invite) where invite.subscriptionPricing != nil: app.refuse()
+            case let .invite(invite): app.ask(ClientInvite(invite).dialog(app.strings)) { [weak self] in if $0 == "ok" { self?.accept(hash) } }
+            }
+        }, error: { [weak self] in self?.notice($0 == .flood ? "JoinLink.FloodError" : "UnknownError") }))
+    }
+
+    private func accept(_ hash: String) {
+        resolving.set((engine.peers.joinChatInteractively(with: hash) |> deliverOnMainQueue).start(next: { [weak self] result in
+            guard case let .joined(peer?) = result else { return self?.app.refuse() ?? () }
+            self?.open(peer.id)
+        }, error: { [weak self] in self?.notice(Self.refusals[$0] ?? "UnknownError") }))
+    }
+
+    private static let refusals: [JoinLinkError: String] = [.requestSent: "RequestJoin.Sent", .tooMuchJoined: "Join.ChannelsTooMuch", .flood: "JoinLink.FloodError"]
 
     private func draft(_ change: (inout Draft) -> Void) {
         guard let peerId else { return }
@@ -315,17 +354,14 @@ extension ClientMain: ClientHistoryDelegate {
     func history(_ history: ClientHistory, visit link: String) {
         if link.hasPrefix(ClientLink.masked) {
             let target = String(link.dropFirst(ClientLink.masked.count))
-            if ClientLink.username(target) != nil { return self.history(history, visit: target) }
-            app.ask(ClientDialog(title: labels.text("Chat.Message.OpenLink"), text: target, ok: labels.text("Chat.Message.OpenLink"))) { if $0 == "ok" { loom_host_open_url(target) } }
+            guard case .web = ClientRoute(target) else { return app.visit(target) }
+            app.ask(ClientDialog(title: labels.text("Chat.Message.OpenLink"), text: target, ok: labels.text("Chat.Message.OpenLink"))) { [weak self] in if $0 == "ok" { self?.app.visit(target) } }
         } else if link.hasPrefix(ClientLink.peer) {
             if let id = Int64(link.dropFirst(ClientLink.peer.count)) { open(PeerId(id)) }
-        } else if let name = link.hasPrefix(ClientLink.name) ? String(link.dropFirst(ClientLink.name.count)) : ClientLink.username(link) {
-            resolving.set((engine.peers.resolvePeerByName(name: name, referrer: nil) |> deliverOnMainQueue).start(next: { [weak self] result in
-                guard case let .result(peer) = result else { return }
-                if let peer { self?.open(peer.id) } else { self?.failed() }
-            }))
-        } else {
-            loom_host_open_url(link)
+        } else if link.hasPrefix(ClientLink.name) {
+            follow(.name(String(link.dropFirst(ClientLink.name.count))), message: nil)
+        } else if !link.hasPrefix(ClientLink.search) {
+            app.visit(link)
         }
     }
 

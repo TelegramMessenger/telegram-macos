@@ -1,16 +1,16 @@
+import Colors
+import Foundation
 import InlineStickerLayer
-import AppKit
-import XCTest
-import LoomAppKit; import FoundationUtils; import Colors
-import InputView
-import LoomUI
 import InputTextView
+import InputView
+import LoomCore; import LoomUI
+import XCTest
 @testable import ChatUI
 
 final class ChatHostSelectableTextTests: XCTestCase {
     private func pair(_ string: String, link: NSRange? = nil, date: NSRange? = nil, width: CGFloat = 220) throws -> (TelegramTextLayout, ChatHostSelectableText) {
-        let text = NSMutableAttributedString(string: string, attributes: [.font: LoomFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black])
-        if let link { text.addAttribute(.link, value: "https://example.org/path", range: link) }
+        let text = NSMutableAttributedString(attributedString: .initialize(string: string, color: .black, font: .systemFont(ofSize: 14)))
+        if let link { text.add(link: "https://example.org/path", for: link, color: .black) }
         if let date { text.addAttribute(TextInputAttributes.formattedDate, value: TextViewFormattedDateData(text: "date", date: 1000), range: date) }
         let label = TelegramTextLayout(text, width: width)
         return (label, ChatHostSelectableText(host: try XCTUnwrap(ChatLoomTextBubble.hostLayout(label, drawingSize: label.layoutSize, paletteIdentity: 1)), value: ChatAttributedTextValue(text), interactions: label.interactions))

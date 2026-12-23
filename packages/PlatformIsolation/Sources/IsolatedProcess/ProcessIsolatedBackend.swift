@@ -24,8 +24,8 @@ public final class ProcessIsolatedBackend: IsolatedBackend {
     private static var programs: URL { Bundle.main.bundleURL }
     #endif
 
-    public static func install(directory: URL? = nil) {
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: directory ?? programs)))
+    public static func install(directory: URL? = nil, services: (IsolatedBackend) -> PlatformServicing = { Platform.headless(isolatedHelpers: $0) }) {
+        Platform.install(services(ProcessIsolatedBackend(directory: directory ?? programs)))
     }
 
     private func program(_ helper: IsolatedHelper) -> String? {

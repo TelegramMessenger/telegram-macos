@@ -44,8 +44,10 @@ final class HiddenSpaceSealedTests: XCTestCase {
         let store = try makeStore()
         let slot = try store.create(phrase: "old hidden phrase", avoiding: []).slot
         try slot.writePaddedSealedFile(Data([1, 2, 3]), name: "chats", label: "chats")
+        #if !os(Windows)
         let permissions = try FileManager.default.attributesOfItem(atPath: slot.directory.appendingPathComponent("chats").path)[.posixPermissions] as? NSNumber
         XCTAssertEqual(permissions?.intValue, 0o600)
+        #endif
 
         let reopened = try XCTUnwrap(store.unlock(phrase: "old hidden phrase"))
         XCTAssertEqual(reopened.readPaddedSealedFile(name: "chats", label: "chats"), Data([1, 2, 3]))
