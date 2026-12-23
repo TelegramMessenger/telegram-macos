@@ -52,6 +52,9 @@ final class ClientMain {
     private let facts = MetaDisposable()
     private let limiting = MetaDisposable()
     private let countries = MetaDisposable()
+    private let draftWatch = MetaDisposable()
+    private let draftReplyLookup = MetaDisposable()
+    private lazy var draftStore = ClientDraftStore(engine: engine)
     private(set) lazy var composer = ClientComposer(write: { [weak self] in self?.app.window?.write($0, to: ClientComposer.field) }, changed: { [weak self] in self?.keepDraft() })
     private lazy var saver = FileSaver(media.downloads) { [weak self] in self?.saved($0) }
 
@@ -90,6 +93,13 @@ final class ClientMain {
     }
 
     deinit {
+        close()
+    }
+
+    func close() {
+        draftStore.flush()
+        draftWatch.dispose()
+        draftReplyLookup.dispose()
         history?.type(false)
         media.stop()
         resolving.dispose()
@@ -102,6 +112,53 @@ final class ClientMain {
 
     private var place: PeerAndThreadId? { history?.place }
     private var peerId: PeerId? { place?.peerId }
+
+    private func persistDraft() {
+        guard let place else { return }
+        let current = drafts[place] ?? Draft()
+        let formatted = current.input.formatted
+        draftStore.schedule(place: place, text: formatted.text, entities: formatted.entities, reply: current.reply?.id, isEditing: current.edit != nil)
+    }
+
+    private func adoptReply(_ replyId: MessageId, for place: PeerAndThreadId) {
+        if let message = history?.message(replyId) {
+            drafts[place, default: Draft()].reply = (replyId, labels.person(message.author), labels.preview(message))
+            return
+        }
+        drafts[place, default: Draft()].reply = (replyId, labels.person(nil), "")
+        let lookup: Signal<Message?, NoError> = account.postbox.transaction { $0.getMessage(replyId) }
+        draftReplyLookup.set((lookup |> deliverOnMainQueue).start(next: { [weak self] message in
+            guard let self, let message, self.place == place, self.drafts[place]?.reply?.id == replyId else { return }
+            self.drafts[place]?.reply = (replyId, self.labels.person(message.author), self.labels.preview(message))
+            self.showDraft()
+        }))
+    }
+
+    private func observeDraft(_ stored: ClientStoredDraft?, for place: PeerAndThreadId) {
+        guard self.place == place else { return }
+        draftStore.noteObserved(place, stored)
+        let local = drafts[place] ?? Draft()
+        guard ClientDraftSync.shouldAdoptExternal(stored, localText: local.input.string, isEditing: local.edit != nil), let stored else { return }
+        let attributes = stored.entities.isEmpty ? [] : chatTextAttributes(from: TextEntitiesMessageAttribute(entities: stored.entities))
+        drafts[place, default: Draft()].input = Updated_ChatTextInputState(string: stored.text, attributes: attributes)
+        if drafts[place]?.reply == nil, let replyId = stored.reply { adoptReply(replyId, for: place) }
+        showDraft()
+    }
+
+    private func watchDraft(for place: PeerAndThreadId) {
+        draftReplyLookup.set(nil)
+        if place.threadId == nil {
+            let key: PostboxViewKey = .chatInterfaceState(peerId: place.peerId)
+            draftWatch.set((account.postbox.combinedView(keys: [key]) |> deliverOnMainQueue).start(next: { [weak self] views in
+                let stored = ClientDraftSync.decode((views.views[key] as? ChatInterfaceStateView)?.value)
+                self?.observeDraft(stored, for: place)
+            }))
+        } else {
+            draftWatch.set((engine.peers.getOpaqueChatInterfaceState(peerId: place.peerId, threadId: place.threadId) |> deliverOnMainQueue).start(next: { [weak self] state in
+                self?.observeDraft(ClientDraftSync.decode(state?.synchronizeableInputState), for: place)
+            }))
+        }
+    }
 
     func follow(_ target: ClientRoute.Target, message: Int32?) {
         let found: Signal<EnginePeer?, NoError>, missing: String
@@ -181,6 +238,7 @@ final class ClientMain {
         }
         pages.clear()
         if self.place != place {
+            if let previous = self.place { draftStore.flush(place: previous) }
             history?.type(false)
             media.stop()
             do {
@@ -189,6 +247,7 @@ final class ClientMain {
                 history = made
                 app.place(made.screen, "history")
                 chats?.select(place)
+                watchDraft(for: place)
                 showFiles()
             } catch {
                 Log.warn("\(error)")
@@ -220,7 +279,10 @@ final class ClientMain {
     }
 
     private func keepDraft() {
-        if let place { drafts[place, default: Draft()].input = composer.input }
+        if let place {
+            drafts[place, default: Draft()].input = composer.input
+            persistDraft()
+        }
     }
 
     private func showFiles() {
@@ -286,7 +348,9 @@ final class ClientMain {
             keepDraft()
             history?.type(!value.isEmpty)
         case "quoteClosed":
+            let editing = place.flatMap { drafts[$0]?.edit } != nil
             draft { $0.closeQuote() }
+            if !editing { persistDraft() }
         case "forwardClosed":
             forwarding = []
             app.show(["forwarding": ""])
@@ -346,6 +410,7 @@ final class ClientMain {
                 history.send(parts, reply: draft.reply?.id)
             }
             if !draft.forward.isEmpty { history.forward(draft.forward) { [weak self] in self?.failed() } }
+            draftStore.clear(place: place)
             drafts[place] = nil
         }
         history.type(false)
@@ -501,6 +566,7 @@ extension ClientMain: ClientHistoryDelegate {
                 $0.edit = nil
                 $0.reply = (id, labels.person(message.author), labels.preview(message))
             }
+            persistDraft()
             app.focus("draft")
         case "copyLayout": _ = Screen.copy(message.text)
         case "copyLink":
@@ -509,6 +575,7 @@ extension ClientMain: ClientHistoryDelegate {
                 if let link { _ = Screen.copy(link) } else { self.failed() }
             }))
         case "edit":
+            if let place { draftStore.flush(place: place) }
             draft { $0.edit = (id, labels.preview(message), Updated_ChatTextInputState(message)) }
             app.focus("draft")
         case "pin":
