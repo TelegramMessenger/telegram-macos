@@ -44,7 +44,7 @@ final class ClientLabelsTests: XCTestCase {
         for days in 1 ... 8 {
             let dates = try dates(days)
             XCTAssertEqual(dates[0], dates[1], "\(days) days ago")
-            XCTAssertEqual(dates[0].contains("."), days > 6, "\(days) days ago: \(dates[0])")
+            XCTAssertEqual(dates[0].contains("/"), days > 6, "\(days) days ago: \(dates[0])")
         }
     }
 

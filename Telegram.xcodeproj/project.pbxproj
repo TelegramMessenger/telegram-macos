@@ -413,6 +413,7 @@
 		27E6DB0A2689C71E003D6164 /* MetalFunctions.metal in Sources */ = {isa = PBXBuildFile; fileRef = 27E6DB092689C71E003D6164 /* MetalFunctions.metal */; };
 		7A8B9C0D1E2F3A4B5C6D7E02 /* ProfileClubLight.metal in Sources */ = {isa = PBXBuildFile; fileRef = 7A8B9C0D1E2F3A4B5C6D7E01 /* ProfileClubLight.metal */; };
 		7A8B9C0D1E2F3A4B5C6D7E04 /* ProfileGiftDrop.metal in Sources */ = {isa = PBXBuildFile; fileRef = 7A8B9C0D1E2F3A4B5C6D7E03 /* ProfileGiftDrop.metal */; };
+		B7C60499C94EB15189815018 /* LockdownParticles.metal in Sources */ = {isa = PBXBuildFile; fileRef = B7C60499C94EB15189815017 /* LockdownParticles.metal */; };
 		27E969E02589172D00CB9F64 /* call up.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 27E969DE2589172B00CB9F64 /* call up.mp3 */; };
 		27E969E12589172D00CB9F64 /* call down.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 27E969DF2589172D00CB9F64 /* call down.mp3 */; };
 		27E969E6258B417200CB9F64 /* reconnecting.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 27E969E5258B417200CB9F64 /* reconnecting.mp3 */; };
@@ -1564,6 +1565,7 @@
 		27E6DB092689C71E003D6164 /* MetalFunctions.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = MetalFunctions.metal; sourceTree = "<group>"; };
 		7A8B9C0D1E2F3A4B5C6D7E01 /* ProfileClubLight.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = ProfileClubLight.metal; sourceTree = "<group>"; };
 		7A8B9C0D1E2F3A4B5C6D7E03 /* ProfileGiftDrop.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = ProfileGiftDrop.metal; sourceTree = "<group>"; };
+		B7C60499C94EB15189815017 /* LockdownParticles.metal */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.metal; path = LockdownParticles.metal; sourceTree = "<group>"; };
 		27E7BAF22DD7664A00B70368 /* topics.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = topics.tgs; sourceTree = "<group>"; };
 		27E7E49D270DFED900CF3A24 /* request_join_link.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = request_join_link.tgs; sourceTree = "<group>"; };
 		27E7E49F270E040600CF3A24 /* thumbsup.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = thumbsup.tgs; sourceTree = "<group>"; };
@@ -3050,6 +3052,7 @@
 				27E6DB092689C71E003D6164 /* MetalFunctions.metal */,
 				7A8B9C0D1E2F3A4B5C6D7E01 /* ProfileClubLight.metal */,
 				7A8B9C0D1E2F3A4B5C6D7E03 /* ProfileGiftDrop.metal */,
+				B7C60499C94EB15189815017 /* LockdownParticles.metal */,
 				C21A48B11F7D0D3F0095ADB1 /* VideoMessage.fsh */,
 				C21A48B31F7D0D6B0095ADB1 /* VideoMessage.vsh */,
 			);
@@ -5139,6 +5142,7 @@
 				27E6DB0A2689C71E003D6164 /* MetalFunctions.metal in Sources */,
 				7A8B9C0D1E2F3A4B5C6D7E02 /* ProfileClubLight.metal in Sources */,
 				7A8B9C0D1E2F3A4B5C6D7E04 /* ProfileGiftDrop.metal in Sources */,
+				B7C60499C94EB15189815018 /* LockdownParticles.metal in Sources */,
 				B7C01561D53BD120AD191077 /* TelegramAccountAuxiliaryMethods.swift in Sources */,
 				9F7D422C222415C9007B68BB /* SharedAccountContext.swift in Sources */,
 				E5A1B2C3D4E5F60718293C02 /* TelegramApplication.swift in Sources */,

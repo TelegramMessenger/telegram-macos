@@ -1,18 +1,6 @@
 import Foundation
 
-struct ConfirmationParticleValue: Equatable {
-    var x: Float
-    var y: Float
-    var z: Float
-    var w: Float
-
-    init(_ x: Float = 0, _ y: Float = 0, _ z: Float = 0, _ w: Float = 0) {
-        self.x = x
-        self.y = y
-        self.z = z
-        self.w = w
-    }
-}
+typealias ConfirmationParticleValue = SIMD4<Float>
 
 struct ConfirmationParticleSprite: Equatable {
     var x: Float
@@ -49,6 +37,14 @@ struct ConfirmationParticleFrame: Equatable {
 
     var count: Int { values.count }
 
+    func uniforms(color: SIMD4<Float>, scale: CGFloat, phase: Float, caption: CGRect, canvas: CGSize? = nil,
+                  origin: CGPoint = CGPoint(x: 0, y: ConfirmationParticles.overflow)) -> (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) {
+        let area = canvas ?? CGSize(width: CGFloat(width), height: CGFloat(height) + ConfirmationParticles.overflow * 2)
+        return (color, SIMD4(Float(area.width), Float(area.height), Float(scale), phase),
+                SIMD4(Float(caption.minX), Float(caption.minY), Float(caption.width), Float(caption.height)),
+                SIMD4(Float(origin.x), Float(origin.y), width, height))
+    }
+
     subscript(index: Int) -> ConfirmationParticleValue {
         values[index]
     }
@@ -64,9 +60,10 @@ struct ConfirmationParticleFrame: Equatable {
 
 final class ConfirmationParticles {
     static let overflow: CGFloat = 24
+    static let stateCount = 242
     static let instanceCount = 120 * 64 + 120 * 32
     static let particleQueue = DispatchQueue(label: "LockdownConfirmation.particles", qos: .userInteractive)
-    private var births = [ConfirmationParticleValue](repeating: ConfirmationParticleValue(0, -100, 0, 0), count: 242)
+    private var births = [ConfirmationParticleValue](repeating: ConfirmationParticleValue(0, -100, 0, 0), count: ConfirmationParticles.stateCount)
     private var time: Float = 0
     private var cursor = 1
     private var previousEdge: CGFloat = 0

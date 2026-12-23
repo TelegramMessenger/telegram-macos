@@ -1,183 +1,36 @@
 import Colors
-import Metal
 import Foundation
+import LoomAppKit
 import LoomUI
-import TelegramTheme
 
-final class ConfirmationParticleRenderer {
-    static let shared = ConfirmationParticleRenderer()
-    let device: MTLDevice
-    let queue: MTLCommandQueue
-    private let pipeline: MTLRenderPipelineState
-    var captionTexture: MTLTexture?
-    var captionRect = CGRect.zero
-    private let trackPipeline: MTLRenderPipelineState
-    private static let source = """
-    #include <metal_stdlib>
-    using namespace metal;
-    struct Uniforms { float4 color; float4 view; float4 caption; float4 track; };
-    struct Sprite { float4 position [[position]]; float2 local; float alpha; float shade; };
-    float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
-    float noise(float2 p) {
-        float2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i.x + i.y * 57.0), hash(i.x + 1.0 + i.y * 57.0), f.x), mix(hash(i.x + (i.y + 1.0) * 57.0), hash(i.x + 1.0 + (i.y + 1.0) * 57.0), f.x), f.y);
-    }
-    vertex Sprite trackVertex(uint vid [[vertex_id]], constant Uniforms &u [[buffer(0)]]) {
-        float2 uv = float2(vid & 1, (vid >> 1) & 1);
-        Sprite out;
-        out.position = float4(uv * 2.0 - 1.0, 0, 1);
-        out.local = uv * u.view.xy;
-        out.alpha = 1;
-        out.shade = 1;
-        return out;
-    }
-    fragment float4 trackFragment(Sprite in [[stage_in]], constant Uniforms &u [[buffer(0)]], constant float4 *births [[buffer(1)]], texture2d<float> caption [[texture(0)]]) {
-        float2 p = in.local - float2(0, 24);
-        float h = u.view.y - 48.0;
-        float2 q = abs(p - float2(u.view.x, h) * 0.5) - float2((u.view.x - h) * 0.5, 0);
-        float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - h * 0.5;
-        float4 state = births[0];
-        float ragged = (noise(float2(p.y * 0.32, state.y * 9.0)) - 0.5) * 9.0 + (noise(p * 1.8 + state.y * 15.0) - 0.5) * 3.0;
-        float edge = state.x + ragged * (1.0 - state.w) * smoothstep(0.0, 0.03, state.z);
-        float mask = state.z == 0 ? 1.0 : smoothstep(-0.7, 0.7, p.x - edge);
-        uint column = uint(clamp(p.x / u.view.x * 120.0, 0.0, 119.0));
-        float4 restoration = births[122 + column];
-        float arrival = state.y - restoration.x - hash(floor(p.y * 0.5) + float(column)) * 0.045;
-        if (restoration.y > 0.0 && state.w == 0.0) mask *= smoothstep(0.20, 0.32, arrival);
-        float alpha = (1.0 - smoothstep(-0.5, 0.5, distance)) * mask;
-        float4 result = float4(u.color.rgb * alpha, alpha);
-        float2 uv = (p - u.caption.xy) / max(u.caption.zw, float2(1));
-        if (all(uv >= 0.0) && all(uv <= 1.0)) {
-            constexpr sampler sampling(filter::linear);
-            float phase = fract(u.view.w / 1.6);
-            float low = 0.0, high = 1.0;
-            for (uint i = 0; i < 10; i++) {
-                float t = (low + high) * 0.5;
-                float x = 3.0 * (1.0 - t) * t * t * 0.58 + 3.0 * (1.0 - t) * (1.0 - t) * t * 0.42 + t * t * t;
-                if (x < phase) low = t; else high = t;
-            }
-            float t = (low + high) * 0.5;
-            float eased = t * t * (3.0 - 2.0 * t);
-            float center = mix(-0.3, 1.3, eased);
-            float shimmer = state.w > 0.0 ? 1.0 : mix(0.35, 1.0, max(0.0, 1.0 - abs(uv.x - center) / 0.3));
-            float4 text = caption.sample(sampling, float2(uv.x, 1.0 - uv.y)) * mask * shimmer;
-            result = text + result * (1.0 - text.a);
-        }
-        return result;
-    }
-    struct SpriteValue { float4 placement; float4 appearance; };
-    vertex Sprite dustVertex(uint vid [[vertex_id]], uint iid [[instance_id]], constant Uniforms &u [[buffer(0)]], device const SpriteValue *sprites [[buffer(2)]]) {
-        SpriteValue sprite = sprites[iid];
-        float2 corner = float2(vid & 1, (vid >> 1) & 1) * 2.0 - 1.0;
-        float2 point = u.track.xy + sprite.placement.xy + corner * sprite.placement.z;
-        Sprite out;
-        out.position = float4(point / u.view.xy * 2.0 - 1.0, 0, 1);
-        out.local = corner;
-        float boundaryFade = smoothstep(4.0, 20.0, point.x) * smoothstep(4.0, 20.0, u.view.x - point.x) * smoothstep(4.0, 28.0, point.y) * smoothstep(8.0, 40.0, u.view.y - point.y);
-        out.alpha = sprite.placement.w * boundaryFade;
-        out.shade = sprite.appearance.x;
-        return out;
-    }
-    fragment float4 dustFragment(Sprite in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
-        float alpha = in.alpha * (1.0 - smoothstep(0.4, 1.0, length(in.local)));
-        float gray = mix(u.color.r, u.color.r > 0.5 ? 0.52 : 0.8, in.shade);
-        return float4(float3(gray) * alpha, alpha);
-    }
-    """
+final class ConfirmationParticleField {
+    private static let program = LoomHostedSpritePipeline(name: "lockdown")
+    let pipeline: LoomHostedSpritePipeline?
+    private(set) var caption: LoomHostedSpritePipeline.Mask?
 
-    private init?() {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
-            return nil
-        }
-        let library: MTLLibrary
-        do {
-            library = try device.makeLibrary(source: Self.source, options: nil)
-        } catch {
-            return nil
-        }
-        let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.vertexFunction = library.makeFunction(name: "dustVertex")
-        descriptor.fragmentFunction = library.makeFunction(name: "dustFragment")
-        let color = descriptor.colorAttachments[0]!
-        color.pixelFormat = .bgra8Unorm
-        color.isBlendingEnabled = true
-        color.sourceRGBBlendFactor = .one
-        color.sourceAlphaBlendFactor = .one
-        color.destinationRGBBlendFactor = .oneMinusSourceAlpha
-        color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-        guard let pipeline = try? device.makeRenderPipelineState(descriptor: descriptor) else { return nil }
-        descriptor.vertexFunction = library.makeFunction(name: "trackVertex")
-        descriptor.fragmentFunction = library.makeFunction(name: "trackFragment")
-        guard let trackPipeline = try? device.makeRenderPipelineState(descriptor: descriptor) else { return nil }
-        self.trackPipeline = trackPipeline
-        self.device = device
-        self.queue = queue
+    init(pipeline: LoomHostedSpritePipeline? = ConfirmationParticleField.program) {
         self.pipeline = pipeline
-        let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
-        captionTexture = device.makeTexture(descriptor: textureDescriptor)
-        var clear: UInt32 = 0
-        captionTexture?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &clear, bytesPerRow: 4)
-    }
-
-    func snapshot(_ source: MTLTexture) -> CGImage? {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: source.pixelFormat, width: source.width, height: source.height, mipmapped: false)
-        descriptor.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: descriptor), let command = queue.makeCommandBuffer(), let blit = command.makeBlitCommandEncoder() else { return nil }
-        blit.copy(from: source, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0), sourceSize: MTLSize(width: source.width, height: source.height, depth: 1), to: texture, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
-        blit.endEncoding()
-        command.commit()
-        command.waitUntilCompleted()
-        guard command.status == .completed else { return nil }
-        let row = texture.width * 4
-        var bytes = [UInt8](repeating: 0, count: row * texture.height)
-        texture.getBytes(&bytes, bytesPerRow: row, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
-        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
-        return CGImage(width: texture.width, height: texture.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue).union(.byteOrder32Little), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
     func prepareCaption(_ label: LoomCoreTextBackend.Label, rect: CGRect, scale: CGFloat) {
-        let width = max(1, Int(ceil(rect.width * scale)))
-        let height = max(1, Int(ceil(rect.height * scale)))
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let bytes = context.data else { return }
-        context.scaleBy(x: scale, y: scale)
-        label.draw(in: CGRect(origin: .zero, size: rect.size), context: context)
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
-        guard let texture = device.makeTexture(descriptor: descriptor) else { return }
-        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: bytes, bytesPerRow: width * 4)
-        captionTexture = texture
-        captionRect = rect
+        caption = pipeline?.mask(rect: rect, scale: scale) { context in
+            label.draw(in: CGRect(origin: .zero, size: rect.size), context: context)
+        }
     }
 
-    func encode(_ frame: ConfirmationParticleFrame, size: CGSize, scale: CGFloat, background: PlatformColor, texture: MTLTexture, command: MTLCommandBuffer, canvasSize: CGSize? = nil, trackOrigin: CGPoint = CGPoint(x: 0, y: ConfirmationParticles.overflow), drawsTrack: Bool = true, drawsAsh: Bool = true) {
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
-        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
-        if !frame.values.isEmpty {
-            let rgb = background.sRGB
-            let canvas = canvasSize ?? CGSize(width: size.width, height: size.height + ConfirmationParticles.overflow * 2)
-            var uniforms = (SIMD4<Float>(Float(rgb.redComponent), Float(rgb.greenComponent), Float(rgb.blueComponent), 1), SIMD4(Float(canvas.width), Float(canvas.height), Float(scale), Float(ProcessInfo.processInfo.systemUptime.truncatingRemainder(dividingBy: 1.6))), SIMD4(Float(captionRect.minX), Float(captionRect.minY), Float(captionRect.width), Float(captionRect.height)), SIMD4(Float(trackOrigin.x), Float(trackOrigin.y), Float(size.width), Float(size.height)))
-            let values = frame.values.map { SIMD4<Float>($0.x, $0.y, $0.z, $0.w) }
-            encoder.setVertexBytes(&uniforms, length: MemoryLayout.size(ofValue: uniforms), index: 0)
-            encoder.setFragmentBytes(&uniforms, length: MemoryLayout.size(ofValue: uniforms), index: 0)
-            encoder.setFragmentBytes(values, length: values.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
-            encoder.setFragmentTexture(captionTexture, index: 0)
-            if drawsTrack {
-                encoder.setRenderPipelineState(trackPipeline)
-                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-            }
-            if drawsAsh, !frame.sprites.isEmpty {
-                let sprites = frame.spriteBuffer
-                if let buffer = device.makeBuffer(bytes: sprites, length: sprites.count * MemoryLayout<Float>.stride, options: .storageModeShared) {
-                    encoder.setRenderPipelineState(pipeline)
-                    encoder.setVertexBuffer(buffer, offset: 0, index: 2)
-                    encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: min(frame.sprites.count, ConfirmationParticles.instanceCount))
-                }
-            }
+    func present(_ frame: ConfirmationParticleFrame, scale: CGFloat, background: PlatformColor,
+                 track: LoomHostedMetalLayer, ash: LoomHostedMetalLayer) -> (() -> CGImage?)? {
+        guard let pipeline, frame.values.count == ConfirmationParticles.stateCount else { return nil }
+        let rgb = background.sRGB
+        let color = SIMD4<Float>(Float(rgb.redComponent), Float(rgb.greenComponent), Float(rgb.blueComponent), 1)
+        let phase = Float(ProcessInfo.processInfo.systemUptime.truncatingRemainder(dividingBy: 1.6))
+        let rect = caption?.rect ?? .zero
+        let uniforms = frame.uniforms(color: color, scale: scale, phase: phase, caption: rect)
+        return pipeline.present(on: track, overlay: ash, mask: caption, values: frame.values, instances: frame.spriteBuffer, uniforms: uniforms) {
+            let canvas = ash.boundsSize
+            let origin = track.convert(CGPoint(x: 0, y: ConfirmationParticles.overflow + CGFloat(frame.height)), to: ash)
+            return frame.uniforms(color: color, scale: scale, phase: phase, caption: rect, canvas: canvas,
+                                  origin: CGPoint(x: origin.x, y: canvas.height - origin.y))
         }
-        encoder.endEncoding()
     }
 }
