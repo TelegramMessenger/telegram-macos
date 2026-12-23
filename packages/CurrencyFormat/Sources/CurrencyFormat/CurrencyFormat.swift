@@ -1,62 +1,38 @@
 import Foundation
 
-private final class CurrencyFormatterEntry {
+private struct CurrencyFormatterEntry: Decodable {
     let symbol: String
     let thousandsSeparator: String
     let decimalSeparator: String
     let symbolOnLeft: Bool
     let spaceBetweenAmountAndSymbol: Bool
     let decimalDigits: Int
-    
-    init(symbol: String, thousandsSeparator: String, decimalSeparator: String, symbolOnLeft: Bool, spaceBetweenAmountAndSymbol: Bool, decimalDigits: Int) {
-        self.symbol = symbol
-        self.thousandsSeparator = thousandsSeparator
-        self.decimalSeparator = decimalSeparator
-        self.symbolOnLeft = symbolOnLeft
-        self.spaceBetweenAmountAndSymbol = spaceBetweenAmountAndSymbol
-        self.decimalDigits = decimalDigits
-    }
 }
 
-private func loadCurrencyFormatterEntries() -> [String: CurrencyFormatterEntry] {
-    guard let filePath = Bundle.main.path(forResource: "currencies", ofType: "json") else {
+private let currencyFormatterEntries: [String: CurrencyFormatterEntry] = {
+    guard let url = Bundle.module.url(forResource: "currencies", withExtension: "json"),
+          let data = try? Data(contentsOf: url) else {
         return [:]
     }
-    guard let data = try? Data(contentsOf: URL(fileURLWithPath: filePath)) else {
-        return [:]
-    }
-    
-    guard let object = try? JSONSerialization.jsonObject(with: data, options: []), let dict = object as? [String: AnyObject] else {
-        return [:]
-    }
-    
-    var result: [String: CurrencyFormatterEntry] = [:]
-    
-    for (code, contents) in dict {
-        if let contentsDict = contents as? [String: AnyObject] {
-            let entry = CurrencyFormatterEntry(symbol: contentsDict["symbol"] as! String, thousandsSeparator: contentsDict["thousandsSeparator"] as! String, decimalSeparator: contentsDict["decimalSeparator"] as! String, symbolOnLeft: (contentsDict["symbolOnLeft"] as! NSNumber).boolValue, spaceBetweenAmountAndSymbol: (contentsDict["spaceBetweenAmountAndSymbol"] as! NSNumber).boolValue, decimalDigits: (contentsDict["decimalDigits"] as! NSNumber).intValue)
-            result[code] = entry
-            result[code.lowercased()] = entry
-        }
-    }
-    
-    result["TON"] = .init(symbol: "", thousandsSeparator: ",", decimalSeparator: ".", symbolOnLeft: true, spaceBetweenAmountAndSymbol: false, decimalDigits: 9)
-    result["XTR"] = .init(symbol: "", thousandsSeparator: ",", decimalSeparator: ".", symbolOnLeft: true, spaceBetweenAmountAndSymbol: false, decimalDigits: 0)
+    return (try? JSONDecoder().decode([String: CurrencyFormatterEntry].self, from: data)) ?? [:]
+}()
 
-    return result
+private func currencyFormatterEntry(_ currency: String) -> CurrencyFormatterEntry {
+    let code = currency.uppercased()
+    switch code {
+    case "TON", "XTR":
+        return CurrencyFormatterEntry(symbol: "", thousandsSeparator: ",", decimalSeparator: ".", symbolOnLeft: true, spaceBetweenAmountAndSymbol: false, decimalDigits: code == "TON" ? 9 : 0)
+    default:
+        return currencyFormatterEntries[code] ?? CurrencyFormatterEntry(symbol: currency, thousandsSeparator: ",", decimalSeparator: ".", symbolOnLeft: false, spaceBetweenAmountAndSymbol: !currency.isEmpty, decimalDigits: 2)
+    }
 }
-
-private let currencyFormatterEntries = loadCurrencyFormatterEntries()
 
 public func currencyDecimalDigits(_ currency: String) -> Int {
-    return (currencyFormatterEntries[currency] ?? currencyFormatterEntries["USD"])?.decimalDigits ?? 2
+    return currencyFormatterEntry(currency).decimalDigits
 }
 
 public func fractionalToCurrencyAmount(value: Double, currency: String) -> Int64? {
-    guard let entry = currencyFormatterEntries[currency] ?? currencyFormatterEntries["USD"] else {
-        return nil
-    }
-    return currencyMinorUnits(value: value, decimalDigits: entry.decimalDigits)
+    return currencyMinorUnits(value: value, decimalDigits: currencyDecimalDigits(currency))
 }
 
 func currencyMinorUnits(value: Double, decimalDigits: Int) -> Int64? {
@@ -65,69 +41,50 @@ func currencyMinorUnits(value: Double, decimalDigits: Int) -> Int64? {
 }
 
 public func formatCurrencyAmount(_ amount: Int64, currency: String) -> String {
-    if let entry = currencyFormatterEntries[currency] ?? currencyFormatterEntries["USD"] {
-        var result = ""
-        if amount < 0 {
-            result.append("-")
-        }
-        if entry.symbolOnLeft {
-            result.append(entry.symbol)
-            if entry.spaceBetweenAmountAndSymbol {
-                result.append(" ")
-            }
-        }
-        
-        // Handle integer part with thousands separator
-        var integerPart = amount.magnitude
-        var fractional: [Character] = []
-        
-        // Extract fractional digits
-        for _ in 0 ..< entry.decimalDigits {
-            let part = integerPart % 10
-            integerPart /= 10
-            if let scalar = UnicodeScalar(UInt32(part + 48)) {
-                fractional.append(Character(scalar))
-            }
-        }
-        
-        // Format integer part with thousands separator
-        let integerString = "\(integerPart)"
-        var formattedInteger = ""
-        var count = 0
-        
-        // Add thousands separators from right to left
-        for digit in integerString.reversed() {
-            if count > 0 && count % 3 == 0 {
-                formattedInteger = String(entry.thousandsSeparator) + formattedInteger
-            }
-            formattedInteger = String(digit) + formattedInteger
-            count += 1
-        }
-        
-        result.append(formattedInteger)
-        
-        // Add fractional part if exists
-        if !fractional.isEmpty {
-            result.append(entry.decimalSeparator)
-        }
-        for i in 0 ..< fractional.count {
-            result.append(fractional[fractional.count - i - 1])
-        }
-        
-        if !entry.symbolOnLeft {
-            if entry.spaceBetweenAmountAndSymbol {
-                result.append(" ")
-            }
-            result.append(entry.symbol)
-        }
-        
-        return result
-    } else {
-        assertionFailure()
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = currency
-        formatter.negativeFormat = "-¤#,##0.00"
-        return formatter.string(from: (Float(amount) * 0.01) as NSNumber) ?? ""
+    let entry = currencyFormatterEntry(currency)
+    var result = ""
+    if amount < 0 {
+        result.append("-")
     }
+    if entry.symbolOnLeft {
+        result.append(entry.symbol)
+        if entry.spaceBetweenAmountAndSymbol {
+            result.append(" ")
+        }
+    }
+
+    var integerPart = amount.magnitude
+    var fractional: [Character] = []
+    for _ in 0 ..< entry.decimalDigits {
+        let part = integerPart % 10
+        integerPart /= 10
+        if let scalar = UnicodeScalar(UInt32(part + 48)) {
+            fractional.append(Character(scalar))
+        }
+    }
+
+    let integerString = "\(integerPart)"
+    var formattedInteger = ""
+    var count = 0
+    for digit in integerString.reversed() {
+        if count > 0 && count % 3 == 0 {
+            formattedInteger = entry.thousandsSeparator + formattedInteger
+        }
+        formattedInteger = String(digit) + formattedInteger
+        count += 1
+    }
+
+    result.append(formattedInteger)
+    if !fractional.isEmpty {
+        result.append(entry.decimalSeparator)
+    }
+    result.append(contentsOf: fractional.reversed())
+
+    if !entry.symbolOnLeft {
+        if entry.spaceBetweenAmountAndSymbol {
+            result.append(" ")
+        }
+        result.append(entry.symbol)
+    }
+    return result
 }

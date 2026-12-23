@@ -531,7 +531,6 @@
 		C253A9701D92F9F100CDC850 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C253A9721D92F9F100CDC850 /* Localizable.strings */; };
 		C256A9141FB9CBF10043D497 /* LocalAuthentication.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C256A9131FB9CBF10043D497 /* LocalAuthentication.framework */; };
 		C259ED1E1DB956C1008E6712 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C259ED1D1DB956C1008E6712 /* QuartzCore.framework */; };
-		C27A6F731ECF610C00C65577 /* currencies.json in Resources */ = {isa = PBXBuildFile; fileRef = C27A6F721ECF610C00C65577 /* currencies.json */; };
 		C27AAFE61DE9D2EE009B9629 /* PhoneCountries.txt in Resources */ = {isa = PBXBuildFile; fileRef = C27AAFE51DE9D2EE009B9629 /* PhoneCountries.txt */; };
 		C291E2731E8AFA2C00D397BA /* ShareApplicationContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = C291E2721E8AFA2C00D397BA /* ShareApplicationContext.swift */; };
 		C299B1FB1F1E097C00922882 /* ControllerExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BB12091ED87C5A00BDE46A /* ControllerExtension.swift */; };
@@ -1775,7 +1774,6 @@
 		C253A9711D92F9F100CDC850 /* en */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		C256A9131FB9CBF10043D497 /* LocalAuthentication.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = LocalAuthentication.framework; path = System/Library/Frameworks/LocalAuthentication.framework; sourceTree = SDKROOT; };
 		C259ED1D1DB956C1008E6712 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
-		C27A6F721ECF610C00C65577 /* currencies.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = currencies.json; sourceTree = "<group>"; };
 		C27AAFE51DE9D2EE009B9629 /* PhoneCountries.txt */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = PhoneCountries.txt; sourceTree = "<group>"; };
 		C291E2721E8AFA2C00D397BA /* ShareApplicationContext.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ShareApplicationContext.swift; sourceTree = "<group>"; };
 		C2A8E14A1F7D2690000FD5E3 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
@@ -3038,7 +3036,6 @@
 				C27AAFE51DE9D2EE009B9629 /* PhoneCountries.txt */,
 				2740AA3926BD5CEF004B3BCE /* builtin-wallpaper-svg */,
 				9FC8ADA7206A77E00094F7B4 /* countries */,
-				C27A6F721ECF610C00C65577 /* currencies.json */,
 				271F78CD280AD9520040EE8F /* durgerking.placeholder */,
 				C250B0361DB7BB09004E9FBE /* mime-types.txt */,
 				9F3EAB3F20A5ED2F003FE7E3 /* ocr_nn.bin */,
@@ -4704,7 +4701,6 @@
 				C21A48B21F7D0D3F0095ADB1 /* VideoMessage.fsh in Resources */,
 				9F03681A22771A9700456348 /* anim_unmute.json in Resources */,
 				274BB570264013B900620D03 /* cameraoff.tgs in Resources */,
-				C27A6F731ECF610C00C65577 /* currencies.json in Resources */,
 				2763A16E261DF68100C12762 /* voice_chat_set_reminder_to_mute.tgs in Resources */,
 				2786367E27C7C5F800690B10 /* group_call_minmax.tgs in Resources */,
 				27478F5C25FBD05F005B8B98 /* voice_chat_raise_hand_3.tgs in Resources */,
