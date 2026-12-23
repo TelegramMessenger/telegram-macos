@@ -42,12 +42,7 @@ final class ClientSearch {
         self.open = open
         let engine = TelegramEngine(account: account)
         self.engine = engine
-        feed = ClientSearchFeed { query, cursor in
-            if sample { return ClientSample.search(account.postbox, query, after: cursor) }
-            var state: SearchMessagesState?
-            if case let .server(shown)? = cursor { state = shown }
-            return engine.messages.searchMessages(location: query.location, query: query.text, state: state, limit: 40) |> map { ClientSearchPage(messages: $0.messages, readStates: $0.readStates, next: $0.completed ? nil : .server($1)) }
-        }
+        feed = ClientSearchFeed(account, engine: engine, sample: sample)
         var content: (String) -> Value = { _ in .null }
         results = try app.screen("chatlist.search", background: "card", libraries: { $0.implement("app.rowContent") { content($0.first?.asString ?? "") } })
         tabs = try app.screen("chatlist.search-tabs", background: "card", libraries: { _ in })

@@ -683,7 +683,7 @@
      }
  
 -    static let keys = ["enter", "backspace", "delete", "left", "right", "up", "down", "home", "end", "tab", "escape", "pageup", "pagedown", "a", "c", "x", "z", "space"]
-+    static let keys = ["enter", "backspace", "delete", "left", "right", "up", "down", "home", "end", "tab", "escape", "pageup", "pagedown", "a", "c", "x", "z", "space", "b", "i", "u", "m", "n", "p"]
++    static let keys = ["enter", "backspace", "delete", "left", "right", "up", "down", "home", "end", "tab", "escape", "pageup", "pagedown", "a", "c", "x", "z", "space", "b", "i", "u", "m", "n", "p", "f"]
      private static let documented = ["enter": "return", "backspace": "delete", "delete": "forwardDelete", "left": "left", "right": "right", "up": "up", "down": "down",
                                       "home": "home", "end": "end", "escape": "escape", "pageup": "pageUp", "pagedown": "pageDown", "space": "space"]
  
@@ -829,7 +829,7 @@
      static var steps: [Options.Step] = []
      static var ahead = 0.0
      static var back: (() -> Bool)?
-+    static var taken: ((String) -> Bool)?
++    static var taken: ((String, UInt32) -> Bool)?
      static var draw: ((Double) -> Void)?
      static var pause: ((Double) -> Void)?
  
@@ -842,7 +842,7 @@
 -            if name == "escape", Desktop.back?() == true { return }
 +        if Desktop.screen?.composing != true {
 +            if Desktop.screen?.editing != true, Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
-+            if (name == "escape" ? Desktop.back?() : Desktop.taken?(name)) == true { return }
++            if (name == "escape" ? Desktop.back?() : Desktop.taken?(name, modifiers)) == true { return }
          }
          Desktop.screen?.key(name, modifiers: modifiers)
      }
@@ -3619,10 +3619,10 @@
  }
  
 -const NAMED: [&str; 18] = [
-+const NAMED: [&str; 24] = [
++const NAMED: [&str; 25] = [
      "enter", "backspace", "delete", "left", "right", "up", "down", "home", "end", "tab", "escape", "pageup", "pagedown", "a",
 -    "c", "x", "z", "space",
-+    "c", "x", "z", "space", "b", "i", "u", "m", "n", "p",
++    "c", "x", "z", "space", "b", "i", "u", "m", "n", "p", "f",
  ];
  
  fn code(key: &str, modifiers: Modifiers) -> Option<u32> {

@@ -87,6 +87,12 @@ final class ClientSampleSearchTests: XCTestCase {
         }.allSatisfy { $0.id.peerId != group })
     }
 
+    func testATopicFindsOnlyItsOwnMessages() {
+        let forum = ClientSample.forum.id, everywhere = find { $0.limit(to: forum) }, topic = find { $0.limit(to: forum, thread: 3) }
+        XCTAssertEqual(topic.map(\.id), everywhere.filter { $0.threadId == 3 }.map(\.id))
+        XCTAssertTrue(!topic.isEmpty && topic.count < everywhere.count)
+    }
+
     func testTextMatchesCaptionsAndFileNames() {
         XCTAssertEqual(find {
             $0.tab = .files

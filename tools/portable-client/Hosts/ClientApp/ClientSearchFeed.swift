@@ -11,6 +11,7 @@ struct ClientSearchPage {
     var messages: [Message]
     var readStates: [PeerId: CombinedPeerReadState] = [:]
     var next: ClientSearchCursor?
+    var total = 0
 }
 
 final class ClientSearchFeed {
@@ -26,7 +27,18 @@ final class ClientSearchFeed {
 
     init(load: @escaping Load) { self.load = load }
 
+    convenience init(_ account: Account, engine: TelegramEngine, sample: Bool) {
+        self.init { query, cursor in
+            if sample { return ClientSample.search(account.postbox, query, after: cursor) }
+            var state: SearchMessagesState?
+            if case let .server(shown)? = cursor { state = shown }
+            return engine.messages.searchMessages(location: query.location, query: query.text, state: state, limit: 40) |> map { ClientSearchPage(messages: $0.messages, readStates: $0.readStates, next: $0.completed ? nil : .server($1), total: Int($0.totalCount)) }
+        }
+    }
+
     deinit { loading.dispose() }
+
+    var total: Int { page?.total ?? 0 }
 
     var messages: [Message] { page?.messages ?? [] }
 

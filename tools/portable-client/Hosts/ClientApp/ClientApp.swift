@@ -61,17 +61,28 @@ final class ClientApp {
         }
         self.window = window
         Desktop.back = { [weak self] in self?.escape() ?? false }
-        Desktop.taken = { [weak self] in self?.scroll($0) ?? false }
+        Desktop.taken = { [weak self] name, modifiers in
+            switch name {
+            case "f": self?.window?.send("find") ?? false
+            case "enter": self?.main?.seekNext(older: modifiers & 1 == 0) ?? false
+            default: self?.scroll(name) ?? false
+            }
+        }
     }
 
     private func placeFocus() {
         guard let window else { return }
-        if let wanted, window.focus(on: wanted) {
+        if let wanted, window.focus(on: wanted) || focus(nested: wanted) {
             self.wanted = nil
         } else if !isEditing {
             let chat = window.value("chat") != .null, found = window.pressedAt.x < screens["search"]?.size.width ?? 0
-            _ = window.focus(on: window.value("searching").isTruthy && (found || !chat) ? "search" : "draft")
+            if window.value("searching").isTruthy && (found || !chat) { _ = window.focus(on: "search") } else if !focus(nested: ClientChatSearch.field) { _ = window.focus(on: "draft") }
         }
+    }
+
+    private func focus(nested name: String) -> Bool {
+        guard let screen = screens[name], screen.parent != nil else { return false }
+        return screen.focus(on: name)
     }
 
     private var isEditing: Bool { window?.editing == true || screens.values.contains(where: \.editing) }

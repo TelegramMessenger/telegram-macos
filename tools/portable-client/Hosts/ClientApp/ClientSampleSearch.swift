@@ -16,7 +16,7 @@ extension ClientSample {
                 }
             }
             found.sort { $0.index > $1.index }
-            return ClientSearchPage(messages: Array(found.prefix(count)), next: count < found.count ? .sample(count) : nil)
+            return ClientSearchPage(messages: Array(found.prefix(count)), next: count < found.count ? .sample(count) : nil, total: found.count)
         }
     }
 
@@ -43,7 +43,8 @@ extension ClientSample {
 
     private static func matches(_ location: SearchMessagesLocation, _ message: Message) -> Bool {
         switch location {
-        case let .peer(_, _, tags, _, _, _, _), let .general(_, _, tags, _, _, _, _), let .sentMedia(tags): return message.tags.isSuperset(of: tags ?? [])
+        case let .peer(_, _, tags, _, thread, _, _): return (thread == nil || message.threadId == thread) && message.tags.isSuperset(of: tags ?? [])
+        case let .general(_, _, tags, _, _, _, _), let .sentMedia(tags): return message.tags.isSuperset(of: tags ?? [])
         }
     }
 }

@@ -2,6 +2,8 @@ title "Telegram"
 meta background = "card"
 
 import text
+import "./chat.header.part.bar.loom"
+import "./chat.header.part.layout.loom"
 
 state stage = "loading"
 state chat = nil
@@ -22,6 +24,7 @@ state contacts = nil
 state place = nil
 state search = ""
 state finding = false
+state seek = false
 state settings = false
 state page = nil
 state modal = nil
@@ -71,6 +74,8 @@ on escape() {
         emit("escapeUnused")
     } else if page != nil {
         emit("pageClosed")
+    } else if seek && chat != nil {
+        emit("seekClosed")
     } else if quote != nil && chat != nil {
         emit("quoteClosed")
     } else if carried() != "" {
@@ -88,6 +93,12 @@ on escape() {
         emit("escapeUnused")
     }
 }
+
+on find() {
+    if chat != nil && page == nil && !covered() { emit("search") }
+}
+
+func headerButton(id) = ["id": id, "icon": id, "w": 30, "h": 30]
 
 func topicsHidden() = (chat.forum ?? "") != "" && (searching || settings || contacts != nil || place == nil || place.forum != chat.forum)
 
@@ -204,10 +215,10 @@ ZStack(alignment: .topLeading) {
                             finding = focused
                             if focused {
                                 searching = true
-                                emit("search", search)
+                                emit("found", search)
                             }
                         }
-                        .onChange { emit("search", search) }
+                        .onChange { emit("found", search) }
                     if !searching {
                         ZStack {
                             Icon(name: "theme:Icon_TabContacts:grayIcon").frame(width: 32, height: 32)
@@ -258,10 +269,15 @@ ZStack(alignment: .topLeading) {
                                 Label(text: chat.status, role: "caption", tone: "secondary").lineLimit(1)
                             }
                         }.justify(.center).fillWidth().fillHeight().id("chat-info").onTap { emit("chatInfo") }
-                        IconAction(image: "theme:Icon_ChatActions:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")
-                            .onTap { emit("chatMenu") }
+                        ChatHeaderGlass(width: headerClusterWidth(2), height: 40, tint: nil, appearance: nil) {
+                            HeaderCluster(p: ["buttons": [headerButton("search"), headerButton("menu")], "done": false, "duration": 0], width: headerClusterWidth(2), ns: "cluster|")
+                        }
                     }.padding(leading: 20, trailing: 12).frame(height: 50).fillWidth().id("header")
                     Divider().fillWidth()
+                    if seek {
+                        Media("screen:seek").fillWidth().frame(height: 40).id("seek")
+                        Divider().fillWidth()
+                    }
                     ZStack(alignment: .bottomTrailing) {
                         Media("screen:history").fillWidth().fillHeight().id("history")
                         if newest != nil {

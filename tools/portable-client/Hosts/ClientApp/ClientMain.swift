@@ -43,6 +43,7 @@ final class ClientMain {
     let pages: ClientPages
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
+    private var seek: ClientChatSearch?
     private(set) var history: ClientHistory?
     private var header = ClientChatHeader()
     private var drafts: [PeerAndThreadId: Draft] = [:]
@@ -327,6 +328,7 @@ final class ClientMain {
             media.stop()
             do {
                 header = ClientChatHeader()
+                seek = nil
                 keyboard = nil
                 app.show(["keyboard": .null])
                 let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
@@ -429,7 +431,7 @@ final class ClientMain {
         let value = arguments.first?.asString ?? ""
         switch name {
         case "send": submit()
-        case "search": find(value)
+        case "found": find(value)
         case "searchClosed": search = nil
         case "attach": attach()
         case "dropped": attach((arguments.first?.asList ?? []).compactMap { $0.asString.map { URL(fileURLWithPath: $0) } })
@@ -446,13 +448,27 @@ final class ClientMain {
         case "newest": history?.newest()
         case "keyboardToggle": keyboard?.toggle()
         case "chatInfo": if let peerId { pages.profile(peerId) }
-        case "chatMenu": chatMenu()
+        case "clusterMenu": chatMenu()
+        case "search": seekMessages()
+        case "seekClosed": seek = nil
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
         case "chatTopics": if let peerId { chats?.enter(.forum(peerId)) }
         case "placeBack": chats?.back()
         default: return pages.handle(name)
         }
         return true
+    }
+
+    func seekNext(older: Bool) -> Bool { seek?.enter(older: older) ?? false }
+
+    private func seekMessages() {
+        guard let place, let history else { return }
+        if seek != nil { return app.focus(ClientChatSearch.field) }
+        do {
+            seek = try ClientChatSearch(app, account: account, engine: engine, menus: menus, pages: pages, place: place) { [weak history] in history?.reveal($0) }
+        } catch {
+            Log.warn("\(error)")
+        }
     }
 
     private func find(_ text: String) {
@@ -825,6 +841,7 @@ extension ClientMain {
     private func close() {
         history?.type(false)
         history = nil
+        seek = nil
         keyboard = nil
         chats?.select(nil)
         pages.location.set(.single([:]))
