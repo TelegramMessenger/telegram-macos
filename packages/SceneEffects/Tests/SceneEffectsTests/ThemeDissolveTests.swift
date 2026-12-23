@@ -117,6 +117,12 @@ final class ThemeDissolveTests: XCTestCase {
             XCTAssertTrue(view.layer?.sublayers?.isEmpty ?? true)
             return run
         }
+        let interrupted = attach(false)
+        interrupted.displayOptionsChanged(reduceMotion: false)
+        XCTAssertTrue(interrupted.view.surface.superlayer === view.layer)
+        interrupted.displayOptionsChanged(reduceMotion: true)
+        XCTAssertNil(interrupted.view.surface.superlayer)
+        XCTAssertFalse(ThemeDissolve.cancel(in: window))
         style.sweep = 0.2
         let child = LoomHostView(frame: view.bounds)
         child.wantsLayer = true

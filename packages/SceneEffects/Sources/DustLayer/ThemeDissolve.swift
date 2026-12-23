@@ -24,6 +24,7 @@ final class ThemeDissolveRun {
         defer { lock.unlock() }
         return pacing.finished
     }
+    private var displayOptions: PlatformObservation?
     private var observers: [NSObjectProtocol] = []
 
     init(window: MacSnapshotWindow, contentView: MacSnapshotHost, image: LoomTextureSource, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) {
@@ -86,6 +87,9 @@ final class ThemeDissolveRun {
     func attach(to contentView: MacSnapshotHost, in window: MacSnapshotWindow) {
         view.attach(to: contentView)
         Self.active[windowID] = self
+        displayOptions = Platform.current.accessibility.observeDisplayOptions { [weak self] in
+            DispatchQueue.main.async { self?.displayOptionsChanged(reduceMotion: Platform.current.accessibility.reduceMotion) }
+        }
         let center = NotificationCenter.default
         for name in [Platform.current.application.notification(.windowDidResize), Platform.current.application.notification(.windowWillClose), Platform.current.application.notification(.windowDidChangeBacking)] {
             observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
@@ -98,6 +102,10 @@ final class ThemeDissolveRun {
         DispatchQueue.main.asyncAfter(deadline: .now() + plan.duration) { [weak self] in
             self?.finish()
         }
+    }
+
+    func displayOptionsChanged(reduceMotion: Bool) {
+        if reduceMotion { finish() }
     }
 
     private func startLink(display: UInt32?) -> Bool {
@@ -180,6 +188,8 @@ final class ThemeDissolveRun {
         let first = pacing.finish()
         lock.unlock()
         guard first else { return }
+        displayOptions?.cancel()
+        displayOptions = nil
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
         }
