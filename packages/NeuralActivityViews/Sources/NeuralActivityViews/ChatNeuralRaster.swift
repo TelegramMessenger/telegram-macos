@@ -1,4 +1,5 @@
 import Cocoa
+import NeuralActivityMotion
 
 final class ChatNeuralMask {
     let width: Int
@@ -7,13 +8,9 @@ final class ChatNeuralMask {
 
     init?(_ glyph: CGImage, rect: NSRect, pixelSize: CGSize, scale: CGFloat) {
         let width = max(1, Int(pixelSize.width)), height = max(1, Int(pixelSize.height))
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpace(name: CGColorSpace.linearGray)!, bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else {
-            return nil
-        }
-        context.scaleBy(x: scale, y: scale)
         let viewHeight = CGFloat(height) / scale
-        context.draw(glyph, in: CGRect(x: rect.minX, y: viewHeight - rect.maxY, width: rect.width, height: rect.height))
-        guard context.height == height, let bytes = ChatNeuralBitmap.packedRows(of: context, rowLength: width) else {
+        let target = CGRect(x: rect.minX, y: viewHeight - rect.maxY, width: rect.width, height: rect.height)
+        guard let bytes = ChatNeuralBitmap.rows(of: glyph, in: target, width: width, height: height, channels: 1, scale: scale, space: CGColorSpace(name: CGColorSpace.linearGray)!, alpha: .alphaOnly) else {
             return nil
         }
         self.width = width
@@ -70,8 +67,15 @@ struct ChatNeuralRasterOutput {
 }
 
 enum ChatNeuralBitmap {
-    static func packedRows(of context: CGContext, rowLength: Int) -> [UInt8]? {
-        let height = context.height, rowBytes = context.bytesPerRow
+    static func rows(of image: CGImage, in rect: CGRect, width: Int, height: Int, channels: Int, scale: CGFloat = 1, space: CGColorSpace, alpha: CGImageAlphaInfo) -> [UInt8]? {
+        let rowLength = width * channels
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: rowLength, space: space, bitmapInfo: alpha.rawValue), context.height == height else {
+            return nil
+        }
+        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        context.scaleBy(x: scale, y: scale)
+        context.draw(image, in: rect)
+        let rowBytes = context.bytesPerRow
         guard let data = context.data, rowLength > 0, height > 0, rowBytes >= rowLength else {
             return nil
         }
@@ -87,6 +91,22 @@ enum ChatNeuralBitmap {
             packed[row * rowLength ..< (row + 1) * rowLength] = source[row * rowBytes ..< row * rowBytes + rowLength]
         }
         return packed
+    }
+
+    static func pixels(of image: CGImage, space: CGColorSpace) -> NeuralPixels? {
+        let width = image.width, height = image.height
+        guard let bytes = rows(of: image, in: CGRect(x: 0, y: 0, width: width, height: height), width: width, height: height, channels: 4, space: space, alpha: .premultipliedLast) else {
+            return nil
+        }
+        return NeuralPixels(bytes: bytes, width: width, height: height)
+    }
+
+    static func image(_ pixels: NeuralPixels, space: CGColorSpace) -> CGImage? {
+        guard let provider = CGDataProvider(data: Data(pixels.bytes) as CFData) else {
+            return nil
+        }
+        let info = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
+        return CGImage(width: pixels.width, height: pixels.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: pixels.width * 4, space: space, bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 }
 
@@ -116,7 +136,7 @@ final class ChatNeuralRaster {
         }
     }
 
-    static let cutoff: Float = 1e-4
+    static let cutoff = NeuralMosaic.cutoff
     static let fullLimit = 160 * 160
 
     private var light: UnsafeMutablePointer<Float>?
