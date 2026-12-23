@@ -41,10 +41,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@akamevsworld](https://github.com/akamevsworld) | 1401 | Legend | 34 | 4 | 746 |
+| 7 | [@akamevsworld](https://github.com/akamevsworld) | 1451 | Legend | 34 | 4 | 796 |
 | 8 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1373 | Legend | 22 | 7 | 796 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 10 | [@yakushevhk](https://github.com/yakushevhk) | 665 | Legend | 51 | 1 | 177 |
+| 10 | [@yakushevhk](https://github.com/yakushevhk) | 675 | Legend | 52 | 1 | 177 |
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 12 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 13 | [@set-night](https://github.com/set-night) | 499 | Core | 22 | 0 | 135 |
