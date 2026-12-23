@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 461 | Core | 39 | 1 | 110 |
 | 11 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 12 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
-| 13 | [@vedma1337](https://github.com/vedma1337) | 368 | Core | 24 | 1 | 25 |
+| 13 | [@vedma1337](https://github.com/vedma1337) | 393 | Core | 25 | 1 | 25 |
 | 14 | [@akamevsworld](https://github.com/akamevsworld) | 364 | Core | 13 | 0 | 201 |
 | 15 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
 | 16 | [@TheStalin1](https://github.com/TheStalin1) | 320 | Core | 48 | 1 | – |
