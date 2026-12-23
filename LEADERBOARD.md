@@ -86,9 +86,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@Jevga22](https://github.com/Jevga22) | 331 | Core | 13 | 4 | 57 |
 | 50 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 51 | [@BayDACK777](https://github.com/BayDACK777) | 301 | Core | 9 | 5 | 3 |
-| 52 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
-| 53 | [@waitmyhomie](https://github.com/waitmyhomie) | 269 | Regular | 9 | 1 | 34 |
-| 54 | [@larrymandes](https://github.com/larrymandes) | 264 | Regular | 18 | 1 | 26 |
+| 52 | [@larrymandes](https://github.com/larrymandes) | 289 | Regular | 19 | 1 | 26 |
+| 53 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
+| 54 | [@waitmyhomie](https://github.com/waitmyhomie) | 269 | Regular | 9 | 1 | 34 |
 | 55 | [@RealMidnightman](https://github.com/RealMidnightman) | 250 | Regular | 4 | 4 | – |
 | 56 | [@roxyash](https://github.com/roxyash) | 238 | Regular | 10 | 2 | 6 |
 | 57 | [@ded-achtung](https://github.com/ded-achtung) | 231 | Regular | 8 | 1 | – |
