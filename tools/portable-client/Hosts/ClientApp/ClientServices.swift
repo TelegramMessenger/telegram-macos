@@ -2,9 +2,11 @@ import CLoomHost
 import ClientNative
 import ClientPlatform
 import Foundation
+import HostInput
 import IsolatedProcess
 import PlatformServices
 #if os(Linux)
+import LinuxPortal
 import PlatformLinux
 #elseif os(Windows)
 import PlatformWindows
@@ -44,7 +46,7 @@ enum ClientServices {
         workspace?.linkHandler = links
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace,
                                  notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) },
-                                 appearance: settings.map { PortalAppearance(bus: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
+                                 appearance: settings.map { PortalAppearance(bus: $0) }, input: idle.map { idle in HostInput(base: Platform.headless().input, idle: { idle.current }) },
                                  network: network.map { PortalNetwork(bus: $0, address: localAddress) })
     }
     #elseif os(Windows)
@@ -66,7 +68,7 @@ enum ClientServices {
         let workspace = WindowsWorkspace(shell: shell, base: Platform.headless().workspace)
         workspace.linkHandler = links
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace, pasteboard: pasteboard, screens: WindowsScreens(source: displays),
-                                 appearance: settings.map { WindowsAppearanceCenter(source: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
+                                 appearance: settings.map { WindowsAppearanceCenter(source: $0) }, input: idle.map { idle in HostInput(base: Platform.headless().input, idle: { idle.current }) },
                                  network: network.map { WindowsNetwork(source: $0, address: localAddress) }, captureDevices: WindowsCaptureDevices(microphone: microphone))
     }
     #else
@@ -83,17 +85,6 @@ enum ClientServices {
 }
 
 #if os(Linux) || os(Windows)
-private final class HostInput: DesktopInputHost {
-    let currentEvent: DesktopInputEvent? = nil, mouseLocation = CGPoint.zero, pressedMouseButtons = 0
-    let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, keyboardSelectionDidChange = Notification.Name("Platform.keyboardSelectionDidChange")
-    private let idle: () -> TimeInterval
-    var idleTime: TimeInterval { idle() }
-
-    init(_ idle: @escaping () -> TimeInterval) { self.idle = idle }
-
-    func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
-}
-
 private final class HostObservers {
     private let lock = NSLock()
     private var handlers: [UUID: () -> Void] = [:]

@@ -219,6 +219,7 @@ let package = Package(
         service("PlatformServices"),
         service("PlatformLinux", ["PlatformServices"]),
         service("PlatformWindows", ["PlatformServices"]),
+        service("HostInput", ["CLoomHost", "PlatformServices"]),
         module("ColorLiterals"),
         module("IdentifiedEquatable"),
         module("Strings", ["ColorLiterals", "IdentifiedEquatable", "PlatformServices"]),
@@ -250,7 +251,7 @@ let package = Package(
         .executableTarget(
             name: "ClientApp",
             dependencies: [
-                "AlbumGeometry", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
+                "AlbumGeometry", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "HostInput", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
                 "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", linux, windows,
             ],
             path: "Sources/ClientApp",
@@ -269,3 +270,10 @@ let package = Package(
     ],
     cxxLanguageStandard: .cxx20
 )
+
+#if os(Linux)
+package.targets.append(service("LinuxPortal", ["CLoomHost", "HostInput", "PlatformLinux", "PlatformServices"]))
+for target in package.targets where ["ClientApp", "ClientAppTests"].contains(target.name) {
+    target.dependencies.append("LinuxPortal")
+}
+#endif

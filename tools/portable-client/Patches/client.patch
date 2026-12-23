@@ -2762,6 +2762,57 @@
 +        }
 +    }
 +}
+--- a/host/gpui/src/desktop/window.rs
++++ b/host/gpui/src/desktop/window.rs
+@@ -64,7 +64,7 @@
+     static ATTEND: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
+     static IDENTITY: RefCell<Option<String>> = const { RefCell::new(None) };
+     static PASTE: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
+-    static PRESENCE: Cell<Option<extern "C" fn(bool, bool)>> = const { Cell::new(None) };
++    static PRESENCE: RefCell<Vec<extern "C" fn(bool, bool)>> = const { RefCell::new(Vec::new()) };
+     static SCROLL_CANCEL: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
+     static SCROLL_MODIFIERS: Cell<u32> = const { Cell::new(0) };
+     static LIFT: Cell<Option<extern "C" fn() -> bool>> = const { Cell::new(None) };
+@@ -615,7 +615,7 @@
+ pub fn load_fonts(_: &mut App) {}
+ 
+ fn report_presence(window: &Window) {
+-    if let Some(changed) = PRESENCE.get() {
++    for changed in PRESENCE.with_borrow(Vec::clone) {
+         changed(window.is_window_active(), window.is_visible());
+     }
+ }
+@@ -1010,7 +1010,7 @@
+ 
+ #[ffi_export]
+ pub fn loom_host_presence(changed: extern "C" fn(bool, bool)) {
+-    PRESENCE.set(Some(changed));
++    PRESENCE.with_borrow_mut(|listeners| listeners.push(changed));
+ }
+ 
+ #[ffi_export]
+@@ -1977,6 +1977,7 @@
+             SEEN.with_borrow_mut(|s| s.push((active, visible)));
+         }
+         loom_host_presence(seen);
++        loom_host_presence(seen);
+         let mut cx = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, gpui_platform::current_text_system());
+         let handle = cx.open_window(size(px(480.), px(320.)), screen_view);
+         cx.run_until_parked();
+@@ -1992,10 +1993,10 @@
+         assert!(PENDING.with_borrow(|p| p.activate && p.attention && !p.hide && !p.redraw));
+         cx.update_window(any, |_, window, cx| settle(window, cx)).unwrap();
+         cx.run_until_parked();
+-        assert_eq!(SEEN.take(), [(true, false)]);
++        assert_eq!(SEEN.take(), [(true, false); 2]);
+         assert!(PENDING.with_borrow(|p| !p.activate && !p.attention && !p.hide));
+         cx.simulate_window_visibility_change(any, gpui::WindowVisibility::Visible);
+-        assert_eq!(SEEN.take(), [(true, true)]);
+-        PRESENCE.set(None);
++        assert_eq!(SEEN.take(), [(true, true); 2]);
++        PRESENCE.take();
+     }
+ }
 --- a/host/media/Cargo.lock
 +++ b/host/media/Cargo.lock
 @@ -14,6 +14,12 @@

@@ -65,8 +65,8 @@ PORTABLE = {
 LOOM_COMMIT = "c46cc0d8b602ed2019d4a7eaa8f8ef03751014a9"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
 LOOM_TARGETS = ("LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomTiledImport", "LoomCore", "LoomCompiler")
-DESKTOP_ONLY = {"main.swift", "Bench.swift", "BenchPictures.swift", "Android.swift", "Cards.swift", "DemoScreens.swift", "DocumentAudio.swift", "DocumentTests.swift", "LinuxPlatform.swift", "WindowsPlatform.swift", "WindowsScreens.swift", "WindowsWorkspace.swift"}
-DESKTOP_SYSTEMS = {"LinuxPortal": "Linux", "WindowsClipboard": "Windows"}
+DESKTOP_TARGETS = ("CLoomHost", "HostInput", "LinuxPortal")
+DESKTOP_ONLY = {"main.swift", "Bench.swift", "BenchPictures.swift", "Android.swift", "Cards.swift", "DemoScreens.swift", "DocumentAudio.swift", "DocumentTests.swift"}
 WINDOWS_CLIPBOARD = {"Clipboard.swift", "Drop.swift", "Formats.swift", "Images.swift", "NativeOwner.swift", "WindowsPasteboard.swift"}
 
 APP = {
@@ -351,17 +351,16 @@ def build_app(base, cache):
     desktop = loom / "Devkit/desktop"
     for name in LOOM_TARGETS:
         copy(loom / "Sources" / name, base / "Sources" / name)
-    copy(desktop / "Sources/CLoomHost", base / "Sources/CLoomHost")
+    for name in DESKTOP_TARGETS:
+        copy(desktop / "Sources" / name, base / "Sources" / name)
     for name in ("gpui", "media"):
         copy(loom / "Devkit" / name, base / "host" / name)
     app = base / "Sources/ClientApp"
     for source in sorted((desktop / "Sources/LoomDesktop").glob("*.swift")):
         if source.name not in DESKTOP_ONLY:
             copy(source, app / "Desktop" / source.name)
-    for folder, system in DESKTOP_SYSTEMS.items():
-        for source in sorted((desktop / "Sources" / folder).glob("*.swift")):
-            if source.name not in DESKTOP_ONLY and (system != "Windows" or source.name in WINDOWS_CLIPBOARD):
-                write(app / "Desktop" / f"{folder}+{source.name}", f"#if os({system})\n{read(source)}#endif\n")
+    for name in sorted(WINDOWS_CLIPBOARD):
+        write(app / "Desktop" / f"WindowsClipboard+{name}", f"#if os(Windows)\n{read(desktop / 'Sources/WindowsClipboard' / name)}#endif\n")
     for name, source in APP.items():
         (app / name).parent.mkdir(parents=True, exist_ok=True)
         write(app / name, APP_IMPORTS.sub("", read(source)))
