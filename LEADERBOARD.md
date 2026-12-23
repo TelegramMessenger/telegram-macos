@@ -43,7 +43,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 8 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 9 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 616 | Legend | 12 | 3 | 301 |
+| 9 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 619 | Legend | 13 | 3 | 301 |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 572 | Core | 44 | 1 | 162 |
 | 11 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 12 | [@akamevsworld](https://github.com/akamevsworld) | 457 | Core | 21 | 0 | 175 |
@@ -87,7 +87,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 50 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 51 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
 | 52 | [@viteax](https://github.com/viteax) | 99 | Contributor | 8 | 0 | 10 |
-| 53 | [@MrJackcall](https://github.com/MrJackcall) | 96 | Contributor | 18 | 0 | 6 |
+| 53 | [@MrJackcall](https://github.com/MrJackcall) | 99 | Contributor | 18 | 0 | 9 |
 | 54 | [@waitmyhomie](https://github.com/waitmyhomie) | 85 | Contributor | 3 | 0 | 25 |
 | 55 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 56 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
