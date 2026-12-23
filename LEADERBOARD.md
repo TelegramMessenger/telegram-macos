@@ -82,7 +82,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@starsinc1708](https://github.com/starsinc1708) | 335 | Core | 52 | 0 | – |
 | 46 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 328 | Core | 11 | 4 | 9 |
 | 47 | [@ludislav](https://github.com/ludislav) | 326 | Core | 18 | 0 | 30 |
-| 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 312 | Core | 11 | 3 | 3 |
+| 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 315 | Core | 12 | 3 | 3 |
 | 49 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
 | 50 | [@Jevga22](https://github.com/Jevga22) | 256 | Regular | 12 | 3 | 57 |
 | 51 | [@LDY55](https://github.com/LDY55) | 253 | Regular | 15 | 1 | 81 |
