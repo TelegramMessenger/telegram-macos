@@ -48,6 +48,12 @@ public struct PlatformSavePanelRequest {
         (self.allowedFileExtensions, self.canCreateDirectories) = (allowedFileExtensions, canCreateDirectories)
         (self.directoryURL, self.message, self.prompt, self.appearanceName) = (directoryURL, message, prompt, appearanceName)
     }
+
+    public var withoutBidiControls: Self {
+        var request = self
+        request.nameFieldStringValue = String(String.UnicodeScalarView(nameFieldStringValue.unicodeScalars.map { $0.properties.isBidiControl ? "_" : $0 }))
+        return request
+    }
 }
 
 public enum PlatformPanelResult<Value> {

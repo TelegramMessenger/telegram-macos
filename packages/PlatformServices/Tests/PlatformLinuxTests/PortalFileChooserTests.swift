@@ -144,6 +144,13 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertNil(save(PlatformSavePanelRequest(allowedFileExtensions: ["tgskin"]), "t").options["current_name"])
     }
 
+    func testADisguisedNameShowsItsRealExtension() {
+        for (received, extensions, expected) in [("photo_\u{202E}gnp.js", nil, "photo__gnp.js"), ("photo\u{202E}gnp", ["sh"], "photo_gnp.sh")] as [(String, [String]?, String)] {
+            let request = save(PlatformSavePanelRequest(nameFieldStringValue: received, allowedFileExtensions: extensions), "t")
+            XCTAssertEqual(request.options["current_name"], .string(expected))
+        }
+    }
+
     private func open(_ request: PlatformOpenPanelRequest, _ name: String) -> PortalFileChooserRequest {
         PortalFileChooserRequest(open: request, host: .modal, token: "tg_" + name)
     }
