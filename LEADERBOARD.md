@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5609 | Legend | 271 | 16 | 289 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 5156 | Legend | 63 | 21 | 3447 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 5166 | Legend | 64 | 21 | 3447 |
 | 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3274 | Legend | 37 | 18 | 2130 |
 | 4 | [@kremnyi](https://github.com/kremnyi) | 3019 | Legend | 451 | 2 | 61 |
 | 5 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 2213 | Legend | 35 | 11 | 1285 |
@@ -60,7 +60,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@zetgame123](https://github.com/zetgame123) | 428 | Core | 24 | 2 | 140 |
 | 24 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 25 | [@null00x](https://github.com/null00x) | 399 | Core | 8 | 0 | 353 |
-| 26 | [@markovvii](https://github.com/markovvii) | 393 | Core | 15 | 1 | 118 |
+| 26 | [@markovvii](https://github.com/markovvii) | 396 | Core | 16 | 1 | 118 |
 | 27 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
 | 28 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
 | 29 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
