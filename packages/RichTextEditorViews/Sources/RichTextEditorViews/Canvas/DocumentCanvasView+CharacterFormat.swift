@@ -1,5 +1,4 @@
 import AppKit
-import CoreText
 import RichTextEditorCore
 
 @available(macOS 12, *)
