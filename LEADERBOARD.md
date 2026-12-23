@@ -177,3 +177,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 140 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
 | 141 | [@AlDtoll](https://github.com/AlDtoll) | 3 | Newcomer | 1 | 0 | – |
 | 142 | [@Kapuletti27](https://github.com/Kapuletti27) | 3 | Newcomer | 1 | 0 | – |
+| 143 | [@Andyov0](https://github.com/Andyov0) | 3 | Newcomer | 1 | 0 | – |
