@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 import IOSurface
 import BoundedMemory
 import ImageDecodeTransportNative
