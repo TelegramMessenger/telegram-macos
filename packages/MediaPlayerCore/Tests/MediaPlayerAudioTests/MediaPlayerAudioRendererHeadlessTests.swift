@@ -23,6 +23,8 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
             self.endsStream = endsStream
         }
 
+        var taken: Int { lock.withLock { next } }
+
         func take() -> PCMAudioResult {
             lock.withLock {
                 guard next < chunks.count else {
@@ -93,6 +95,17 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         let settled = DispatchSemaphore(value: 0)
         renderer.isOutputRunning { _ in settled.signal() }
         XCTAssertEqual(settled.wait(timeout: .now() + 4), .success)
+    }
+
+    private func fill(_ renderer: MediaPlayerAudioRenderer, from frames: Frames) {
+        var taken = -1
+        var unchanged = 0
+        while unchanged < 3 {
+            queue.sync {}
+            settle(renderer)
+            unchanged = frames.taken == taken ? unchanged + 1 : 0
+            taken = frames.taken
+        }
     }
 
     private func running(_ renderer: MediaPlayerAudioRenderer) -> Bool {
@@ -309,13 +322,13 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         let renderer = makeRenderer()
         play(renderer, at: 0)
         let total = 12 * 44100
-        renderer.beginRequestingFrames(queue: queue, takeFrame: Frames(chunks(from: 0, count: total, size: 1000)).take)
-        settle(renderer)
+        let frames = Frames(chunks(from: 0, count: total, size: 1000))
+        renderer.beginRequestingFrames(queue: queue, takeFrame: frames.take)
+        fill(renderer, from: frames)
         play(renderer)
         var played: [Int16] = []
         while played.count < total {
-            queue.sync {}
-            settle(renderer)
+            fill(renderer, from: frames)
             played += try render(4096).filter { $0 != 0 }
         }
         XCTAssertEqual(played, samples(0 ..< total))

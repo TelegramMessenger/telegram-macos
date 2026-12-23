@@ -184,7 +184,7 @@ public final class ChunkMediaPlayerV2 {
     private weak var playerNode: MediaPlayerSurface?
     
     private let renderSynchronizer: AVSampleBufferRenderSynchronizer?
-    private lazy var videoRenderer = self.playerNode?.videoLayer ?? AVSampleBufferDisplayLayer()
+    private lazy var videoRenderer = self.playerNode?.videoLayer as? AVSampleBufferDisplayLayer ?? AVSampleBufferDisplayLayer()
     private var audioRenderer: AVSampleBufferAudioRenderer?
     
     private var didNotifySentVideoFrames: Bool = false

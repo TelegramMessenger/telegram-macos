@@ -54,6 +54,9 @@ let package = Package(
             name: "MediaPlayerCoreTests",
             dependencies: [
                 "MediaPlayerCore",
+                "MediaPlayerAudio",
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
