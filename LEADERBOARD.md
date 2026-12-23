@@ -78,7 +78,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
 | 42 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 43 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 44 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 141 | Contributor | 9 | 0 | 34 |
+| 44 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 144 | Contributor | 10 | 0 | 34 |
 | 45 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 46 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
 | 47 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 137 | Contributor | 5 | 0 | 12 |
