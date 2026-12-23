@@ -43,6 +43,11 @@ public final class AssetByteLoader: NSObject, AVAssetResourceLoaderDelegate {
         (self.contentType, self.isWholeAvailable, self.open) = (contentType, isWholeAvailable, open)
     }
 
+    public convenience init(label: String, fileExtension: String, source: Source) {
+        let type = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, fileExtension as CFString, nil)?.takeRetainedValue() as String?
+        self.init(label: label, contentType: type, isWholeAvailable: true) { source }
+    }
+
     public func attach(to asset: AVURLAsset) {
         asset.resourceLoader.setDelegate(self, queue: queue)
     }
@@ -86,5 +91,22 @@ public final class AssetByteLoader: NSObject, AVAssetResourceLoaderDelegate {
         guard !request.isCancelled, !request.isFinished else { return }
         if offset >= end { request.finishLoading() }
         else { queue.async { [weak self] in self?.serve(request, from: source) } }
+    }
+}
+
+public enum AssetMetadata {
+    public static func tracks(in file: AssetFile) -> (duration: Double, audio: (duration: Double, start: Double)?, video: (size: CGSize, frameRate: Double)?) {
+        let asset = file.urlAsset
+        let video = asset.tracks(withMediaType: .video).first.map { ($0.naturalSize.applying($0.preferredTransform), Double($0.nominalFrameRate)) }
+        let audio = asset.tracks(withMediaType: .audio).first?.timeRange
+        return (asset.duration.seconds, audio.map { ($0.duration.seconds, $0.start.seconds) }, video)
+    }
+
+    public static func commonTags(in file: AssetFile, matching accept: (String) -> Bool) -> (title: String?, artist: String?) {
+        let metadata = file.urlAsset.commonMetadata
+        func text(_ identifier: AVMetadataIdentifier) -> String? {
+            AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: identifier).lazy.compactMap(\.stringValue).first(where: accept)
+        }
+        return (text(.commonIdentifierTitle), text(.commonIdentifierArtist))
     }
 }
