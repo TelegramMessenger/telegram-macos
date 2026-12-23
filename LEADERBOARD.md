@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@yakushevhk](https://github.com/yakushevhk) | 1180 | Legend | 65 | 5 | 243 |
 | 17 | [@scarexx](https://github.com/scarexx) | 1109 | Legend | 27 | 11 | 154 |
 | 18 | [@Asofwar](https://github.com/Asofwar) | 1064 | Legend | 27 | 6 | 227 |
-| 19 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 893 | Legend | 24 | 4 | 80 |
+| 19 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 918 | Legend | 25 | 4 | 80 |
 | 20 | [@markovvii](https://github.com/markovvii) | 878 | Legend | 27 | 6 | 121 |
 | 21 | [@Devilumen](https://github.com/Devilumen) | 812 | Legend | 18 | 8 | 3 |
 | 22 | [@null00x](https://github.com/null00x) | 787 | Legend | 14 | 5 | 353 |
