@@ -134,11 +134,7 @@ public final class CustomReactionEffect {
     }
 
     private static func burstCopies() -> [Value] {
-        let count = Int(ceil(ReactionBurstPattern.duration * 120)) + 1
-        return (0 ..< ReactionBurstPattern.copyCount).map { copy in
-            let samples = (0 ..< count).map { index in
-                ReactionBurstPattern.sample(copy: copy, frame: ReactionBurstPattern.frameCount * CGFloat(index) / CGFloat(count - 1))
-            }
+        ReactionBurstPattern.tracks.enumerated().map { copy, samples in
             return .record([
                 "id": .string("copy-\(copy)"),
                 "x": .list(samples.map { .double(Double($0.position.x)) }),
