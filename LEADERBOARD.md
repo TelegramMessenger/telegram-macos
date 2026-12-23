@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
-| 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2415 | Legend | 32 | 15 | 1456 |
+| 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2421 | Legend | 32 | 15 | 1462 |
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
@@ -48,8 +48,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 12 | [@set-night](https://github.com/set-night) | 544 | Core | 23 | 0 | 155 |
 | 13 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 14 | [@vedma1337](https://github.com/vedma1337) | 468 | Core | 27 | 1 | 50 |
-| 15 | [@Asofwar](https://github.com/Asofwar) | 449 | Core | 13 | 0 | 168 |
+| 14 | [@Asofwar](https://github.com/Asofwar) | 474 | Core | 14 | 0 | 168 |
+| 15 | [@vedma1337](https://github.com/vedma1337) | 468 | Core | 27 | 1 | 50 |
 | 16 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 17 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 18 | [@farmneft](https://github.com/farmneft) | 437 | Core | 3 | 1 | 359 |
