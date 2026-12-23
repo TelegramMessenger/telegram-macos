@@ -1,11 +1,10 @@
 {
-  "total": 119,
+  "total": 118,
   "packages": {
     "AIAssistantUI": 3,
     "AuthUI": 2,
     "AvatarEditorUI": 1,
     "CallVideoLayer": 3,
-    "ChatHeaderPanels": 1,
     "DocumentXPC": 6,
     "EntertainmentUI": 2,
     "GalleryUI": 8,
@@ -38,7 +37,6 @@
     "packages/CallVideoLayer/Sources/CallWindowTransition.swift": ["Cocoa"],
     "packages/CallVideoLayer/Sources/MetalCallVideoView.swift": ["QuartzCore"],
     "packages/CallVideoLayer/Sources/VideoSource.swift": ["CoreVideo", "MetalKit"],
-    "packages/ChatHeaderPanels/Sources/ChatHeaderPanels/CaptureExclusion/CaptureProtectedMask.swift": ["CoreVideo"],
     "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift": ["AppKit"],
     "packages/DocumentXPC/Sources/DocumentServer/DocumentSubjectLifting.swift": ["CoreVideo"],
     "packages/DocumentXPC/Sources/DocumentServer/DocumentSurfaceImage.swift": ["CoreVideo"],

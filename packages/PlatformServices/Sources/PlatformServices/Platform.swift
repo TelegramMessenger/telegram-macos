@@ -169,4 +169,5 @@ public protocol PlatformHost: AnyObject {
     func removeFromSuperview()
     func deliver(_ event: PlatformInputEvent)
     func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation
+    func protectFromCapture(_ enabled: Bool)
 }
