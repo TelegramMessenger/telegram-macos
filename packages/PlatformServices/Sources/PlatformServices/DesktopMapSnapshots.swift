@@ -1,26 +1,25 @@
 import Foundation
-import PlatformServices
 
-public struct LinuxMapTile: Hashable {
+public struct DesktopMapTile: Hashable {
     public let zoom: Int
     public let x: Int
     public let y: Int
 }
 
-public protocol LinuxMapTileTransport {
-    func load256RGBA(_ tile: LinuxMapTile, completion: @escaping ([UInt8]?) -> Void) -> PlatformObservation
+public protocol DesktopMapTileTransport {
+    func load256RGBA(_ tile: DesktopMapTile, completion: @escaping ([UInt8]?) -> Void) -> PlatformObservation
 }
 
-public final class LinuxMapSnapshots: PlatformMapSnapshots {
+public final class DesktopMapSnapshots: PlatformMapSnapshots {
     public typealias EncodeJPEG = (_ rgba: [UInt8], _ width: Int, _ height: Int, _ quality: Double) -> Data?
     public typealias Deliver = (@escaping () -> Void) -> Void
 
-    private let transport: LinuxMapTileTransport
+    private let transport: DesktopMapTileTransport
     private let encodeJPEG: EncodeJPEG
     private let deliver: Deliver
 
     public init(
-        transport: LinuxMapTileTransport,
+        transport: DesktopMapTileTransport,
         encodeJPEG: @escaping EncodeJPEG,
         deliver: @escaping Deliver = { DispatchQueue.global().async(execute: $0) }
     ) {
@@ -45,18 +44,18 @@ private struct TileCrop {
 private final class Snapshot {
     private let width: Int
     private let height: Int
-    private let encode: LinuxMapSnapshots.EncodeJPEG
-    private let deliver: LinuxMapSnapshots.Deliver
+    private let encode: DesktopMapSnapshots.EncodeJPEG
+    private let deliver: DesktopMapSnapshots.Deliver
     private let lock = NSLock()
     private var completion: ((Data?) -> Void)?
-    private var pending: [LinuxMapTile: [TileCrop]] = [:]
-    private var active: [LinuxMapTile: PlatformObservation] = [:]
+    private var pending: [DesktopMapTile: [TileCrop]] = [:]
+    private var active: [DesktopMapTile: PlatformObservation] = [:]
     private var pixels: [UInt8]
 
     init(
         _ request: PlatformMapSnapshotRequest,
-        _ encode: @escaping LinuxMapSnapshots.EncodeJPEG,
-        _ deliver: @escaping LinuxMapSnapshots.Deliver,
+        _ encode: @escaping DesktopMapSnapshots.EncodeJPEG,
+        _ deliver: @escaping DesktopMapSnapshots.Deliver,
         _ completion: @escaping (Data?) -> Void
     ) {
         width = Int(request.size.width.rounded())
@@ -84,7 +83,7 @@ private final class Snapshot {
             var column = 0
             while column < width {
                 let offset = (left + column) & (world - 1)
-                let tile = LinuxMapTile(zoom: zoom, x: offset / 256, y: y)
+                let tile = DesktopMapTile(zoom: zoom, x: offset / 256, y: y)
                 let crop = TileCrop(x: column - offset % 256, y: y * 256 - top, rows: row..<end)
                 pending[tile, default: []].append(crop)
                 column = crop.x + 256
@@ -98,7 +97,7 @@ private final class Snapshot {
         return (1 - asinh(tan(degrees * .pi / 180)) / .pi) / 2
     }
 
-    func start(_ transport: LinuxMapTileTransport) {
+    func start(_ transport: DesktopMapTileTransport) {
         let tiles = Array(pending.keys)
         if tiles.isEmpty { finish(nil) }
         for tile in tiles {
@@ -115,7 +114,7 @@ private final class Snapshot {
         }
     }
 
-    private func receive(_ bytes: [UInt8]?, for tile: LinuxMapTile) {
+    private func receive(_ bytes: [UInt8]?, for tile: DesktopMapTile) {
         lock.lock()
         guard let crops = pending.removeValue(forKey: tile) else {
             lock.unlock()
@@ -145,7 +144,7 @@ private final class Snapshot {
         finish(encode(pixels, width, height, 0.7))
     }
 
-    private func drain() -> [LinuxMapTile: PlatformObservation] {
+    private func drain() -> [DesktopMapTile: PlatformObservation] {
         pending.removeAll()
         defer { active.removeAll() }
         return active
