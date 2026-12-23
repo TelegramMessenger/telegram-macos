@@ -12,19 +12,15 @@ let audio: [Target] = [
         dependencies: ["MediaPlayerAudio", .product(name: "PlatformServices", package: "PlatformServices")]),
 ]
 
-#if !os(macOS)
-let package = Package(
-    name: "MediaPlayerCore",
-    products: [
-        .library(name: "MediaPlayerAudio", targets: ["MediaPlayerAudio"]),
-    ],
-    dependencies: [
-        .package(name: "PlatformServices", path: "../PlatformServices"),
-    ],
-    targets: audio
-)
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
-let package = Package(
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
+package = Package(
     name: "MediaPlayerCore",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -63,4 +59,15 @@ let package = Package(
             ]),
     ]
 )
-#endif
+} else {
+package = Package(
+    name: "MediaPlayerCore",
+    products: [
+        .library(name: "MediaPlayerAudio", targets: ["MediaPlayerAudio"]),
+    ],
+    dependencies: [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+    ],
+    targets: audio
+)
+}
