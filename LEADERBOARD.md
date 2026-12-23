@@ -35,7 +35,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5222 | Legend | 267 | 14 | 30 |
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5272 | Legend | 267 | 14 | 80 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1822 | Legend | 24 | 10 | 1151 |
@@ -46,7 +46,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 585 | Core | 45 | 1 | 165 |
 | 11 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 12 | [@akamevsworld](https://github.com/akamevsworld) | 457 | Core | 21 | 0 | 175 |
+| 12 | [@akamevsworld](https://github.com/akamevsworld) | 482 | Core | 22 | 0 | 175 |
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 444 | Core | 18 | 6 | 6 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 418 | Core | 26 | 1 | 25 |
@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@Asofwar](https://github.com/Asofwar) | 321 | Core | 10 | 0 | 115 |
 | 19 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 20 | [@Alkury](https://github.com/Alkury) | 277 | Regular | 17 | 2 | 3 |
-| 21 | [@atvrd](https://github.com/atvrd) | 266 | Regular | 22 | 0 | 6 |
+| 21 | [@atvrd](https://github.com/atvrd) | 269 | Regular | 23 | 0 | 6 |
 | 22 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 23 | [@zetgame123](https://github.com/zetgame123) | 247 | Regular | 20 | 1 | 69 |
 | 24 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
@@ -104,13 +104,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 67 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 68 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 69 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
-| 70 | [@ludislav](https://github.com/ludislav) | 40 | Newcomer | 6 | 0 | – |
-| 71 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
-| 72 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
-| 73 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
-| 74 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
-| 75 | [@LDY55](https://github.com/LDY55) | 31 | Newcomer | 3 | 0 | – |
-| 76 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 31 | Newcomer | 3 | 0 | – |
+| 70 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 44 | Newcomer | 3 | 0 | 13 |
+| 71 | [@ludislav](https://github.com/ludislav) | 40 | Newcomer | 6 | 0 | – |
+| 72 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
+| 73 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
+| 74 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
+| 75 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
+| 76 | [@LDY55](https://github.com/LDY55) | 31 | Newcomer | 3 | 0 | – |
 | 77 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 78 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
 | 79 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
