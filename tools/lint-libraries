@@ -12,6 +12,8 @@ sys.dont_write_bytecode = True
 
 BASELINE = "tools/lint-libraries.baseline.json"
 ALLOWLIST = "tools/lint-libraries.allow.json"
+BASE_REF = "loom"
+BASE_BRANCH = "origin/" + BASE_REF
 CAP = 500
 UPDATE = "python3 -B tools/lint-libraries --update-baseline"
 HINT = ("A screen library only reads engine data and runs side effects, in the shortest shared form: the typed bindings generated from "
@@ -97,16 +99,62 @@ def load_baseline(root):
         return None
 
 
+def present(root, revision):
+    result = subprocess.run(["git", "-C", root, "cat-file", "-e", revision],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return result.returncode == 0
+
+
+def mapping(value):
+    return value if isinstance(value, dict) else {}
+
+
+def github_event():
+    path = os.environ.get("GITHUB_EVENT_PATH")
+    if not path:
+        return {}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return mapping(json.load(handle))
+    except (OSError, ValueError):
+        return {}
+
+
+def fork_point(root, branch):
+    fork = git(root, "merge-base", branch, "HEAD").strip()
+    return "HEAD^" if fork == git(root, "rev-parse", "HEAD").strip() else fork
+
+
+def github_base(root):
+    payload = github_event()
+    base = mapping(mapping(payload.get("pull_request")).get("base"))
+    for revision in (base.get("sha"), payload.get("before")):
+        if isinstance(revision, str) and revision.strip("0") and present(root, revision):
+            return revision
+    ref = os.environ.get("GITHUB_BASE_REF", "").strip()
+    if ref and present(root, "origin/" + ref):
+        return fork_point(root, "origin/" + ref)
+    return None
+
+
 def base_revision(root, explicit):
     if explicit:
+        if not present(root, explicit):
+            raise RuntimeError(f"--base {explicit} is not a commit in this checkout")
         return explicit
     for key in ("CI_MERGE_REQUEST_DIFF_BASE_SHA", "CI_COMMIT_BEFORE_SHA"):
-        revision = os.environ.get(key)
-        if revision and revision.strip("0"):
+        revision = os.environ.get(key, "").strip()
+        if revision.strip("0") and present(root, revision):
             return revision
     if os.environ.get("CI_COMMIT_BEFORE_SHA"):
-        fork = git(root, "merge-base", "origin/" + os.environ.get("CI_DEFAULT_BRANCH", "main"), "HEAD").strip()
-        return "HEAD^" if fork == git(root, "rev-parse", "HEAD").strip() else fork
+        default = "origin/" + (os.environ.get("CI_DEFAULT_BRANCH") or "main")
+        if present(root, default):
+            return fork_point(root, default)
+    revision = github_base(root)
+    if revision:
+        return revision
+    if present(root, BASE_BRANCH):
+        return fork_point(root, BASE_BRANCH)
     return "HEAD"
 
 
@@ -279,7 +327,8 @@ def main(argv):
                                                                         "new ones within the limits and prune stale allowlist entries; never raises a ceiling")
     parser.add_argument("--accept-new", action="store_true", help="with --update-baseline: also record new libraries that carry banned patterns "
                                                                    "moved from another library (a rename or split); refused when a pattern total would grow")
-    parser.add_argument("--base", help=f"Git revision whose {BASELINE} also caps the ceilings (default: CI merge or push base, locally HEAD)")
+    parser.add_argument("--base", help=f"Git revision whose {BASELINE} also caps the ceilings (default: the GitLab or GitHub CI base, "
+                                       f"else {BASE_BRANCH} when present, else HEAD)")
     args = parser.parse_args(argv)
     root = os.path.abspath(args.root)
     started = time.time()
