@@ -172,3 +172,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 135 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
 | 136 | [@AlDtoll](https://github.com/AlDtoll) | 3 | Newcomer | 1 | 0 | – |
 | 137 | [@maximlafe](https://github.com/maximlafe) | 3 | Newcomer | 1 | 0 | – |
+| 138 | [@Kapuletti27](https://github.com/Kapuletti27) | 3 | Newcomer | 1 | 0 | – |
