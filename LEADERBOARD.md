@@ -63,8 +63,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@markovvii](https://github.com/markovvii) | 528 | Core | 21 | 1 | 121 |
 | 27 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 28 | [@Jiniys05](https://github.com/Jiniys05) | 516 | Core | 18 | 1 | – |
-| 29 | [@Sspozi](https://github.com/Sspozi) | 484 | Core | 16 | 3 | – |
-| 30 | [@MrJackcall](https://github.com/MrJackcall) | 482 | Core | 31 | 1 | 18 |
+| 29 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
+| 30 | [@Sspozi](https://github.com/Sspozi) | 484 | Core | 16 | 3 | – |
 | 31 | [@zetgame123](https://github.com/zetgame123) | 456 | Core | 25 | 2 | 143 |
 | 32 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
 | 33 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
