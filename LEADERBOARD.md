@@ -80,11 +80,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@ludislav](https://github.com/ludislav) | 401 | Core | 19 | 1 | 30 |
 | 44 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
 | 45 | [@starsinc1708](https://github.com/starsinc1708) | 373 | Core | 53 | 0 | – |
-| 46 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
-| 47 | [@ZHURIk29](https://github.com/ZHURIk29) | 340 | Core | 9 | 3 | 31 |
-| 48 | [@Jevga22](https://github.com/Jevga22) | 331 | Core | 13 | 4 | 57 |
-| 49 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 50 | [@Stolasbaby](https://github.com/Stolasbaby) | 318 | Core | 12 | 3 | 6 |
+| 46 | [@Stolasbaby](https://github.com/Stolasbaby) | 368 | Core | 13 | 4 | 6 |
+| 47 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
+| 48 | [@ZHURIk29](https://github.com/ZHURIk29) | 340 | Core | 9 | 3 | 31 |
+| 49 | [@Jevga22](https://github.com/Jevga22) | 331 | Core | 13 | 4 | 57 |
+| 50 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 51 | [@BayDACK777](https://github.com/BayDACK777) | 301 | Core | 9 | 5 | 3 |
 | 52 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
 | 53 | [@larrymandes](https://github.com/larrymandes) | 264 | Regular | 18 | 1 | 26 |
