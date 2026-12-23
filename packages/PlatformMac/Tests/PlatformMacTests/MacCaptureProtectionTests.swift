@@ -5,9 +5,10 @@ import XCTest
 @testable import PlatformMac
 
 @available(macOS 10.15, *)
-@MainActor final class MacCaptureProtectionTests: XCTestCase {
+final class MacCaptureProtectionTests: XCTestCase {
     private func host() throws -> (view: NSView, layer: CALayer) {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 40, height: 20))
+        view.layer = CALayer()
         view.wantsLayer = true
         return (view, try XCTUnwrap(view.layer))
     }
