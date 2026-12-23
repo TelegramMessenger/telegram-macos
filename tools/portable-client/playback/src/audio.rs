@@ -40,11 +40,17 @@ enum Coder {
     Opus(Box<OpusDecoder>, usize, Vec<i16>),
 }
 
+enum Position {
+    Playing(u64),
+    Seeking(u64),
+    Unknown,
+}
+
 pub struct Audio {
     input: Input,
     coder: Coder,
     pub duration: u64,
-    position: Option<u64>,
+    position: Position,
     pending: Vec<i16>,
     offset: usize,
     rate: u32,
@@ -94,17 +100,19 @@ impl Audio {
     }
 
     fn new(input: Input, coder: Coder, duration: u64) -> Self {
-        Self { input, coder, duration, position: Some(0), pending: Vec::new(), offset: 0, rate: OPUS_RATE, channels: 1, ended: false }
+        Self { input, coder, duration, position: Position::Playing(0), pending: Vec::new(), offset: 0, rate: OPUS_RATE, channels: 1, ended: false }
     }
 
     fn available(&self) -> usize {
         self.pending.len() - self.offset
     }
 
-    fn seek(&mut self, store: &Store, time: u64) -> bool {
+    fn seek(&mut self, time: u64) -> bool {
+        let buffered = (self.available() / self.channels) as u64 * 1_000_000 / u64::from(self.rate);
+        let forward = matches!(self.position, Position::Playing(at) if time.saturating_sub(at) > buffered + MP3_PREROLL);
         self.pending.clear();
         self.offset = 0;
-        self.position = None;
+        self.position = Position::Unknown;
         self.ended = false;
         match &mut self.coder {
             Coder::Plain(decoder, _) => decoder.reset(),
@@ -116,14 +124,12 @@ impl Audio {
                 true
             }
             Input::Format { reader, track, mp3, .. } => {
-                let target = if *mp3 { time.saturating_sub(MP3_PREROLL) } else { time };
-                let Some(time) = Time::try_from_secs_f64(target as f64 / 1e6) else { return false };
-                let mode = if *mp3 && self.duration > 0 && store.size() > crate::MAX_WHOLE { SeekMode::Coarse } else { SeekMode::Accurate };
-                let result = reader.seek(mode, SeekTo::Time { time, track_id: Some(*track) });
-                if *mp3 && matches!(mode, SeekMode::Accurate) && store.has_missing() {
-                    let _ = reader.seek(mode, SeekTo::Time { time: Time::ZERO, track_id: Some(*track) });
+                if *mp3 && forward {
+                    return true;
                 }
-                result.is_ok()
+                let target = if *mp3 { 0 } else { time };
+                let Some(time) = Time::try_from_secs_f64(target as f64 / 1e6) else { return false };
+                reader.seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(*track) }).is_ok()
             }
         }
     }
@@ -142,7 +148,7 @@ impl Audio {
                 }
                 let result = reader.next_packet();
                 if store.has_missing() {
-                    self.position = None;
+                    self.position = Position::Unknown;
                     return Err(());
                 }
                 match result {
@@ -159,15 +165,18 @@ impl Audio {
     }
 
     pub fn write_chunk(&mut self, store: &Store, from: u64, frames: usize) -> Step {
-        let near = self.position.is_some_and(|position| position.abs_diff(from) < 2000);
-        let mut skip = None;
-        if !near {
-            let found = self.seek(store, from);
+        let resume = match self.position {
+            Position::Playing(at) => at.abs_diff(from) < 2000,
+            Position::Seeking(at) => at == from,
+            Position::Unknown => false,
+        };
+        if !resume {
+            let found = self.seek(from);
             if store.has_missing() {
                 return Step::Missing;
             }
             self.ended = !found;
-            skip = Some(from);
+            self.position = Position::Seeking(from);
         }
         while self.available() < frames * self.channels && !self.ended {
             let (time, packet) = match self.packet(store) {
@@ -180,13 +189,18 @@ impl Audio {
                 Err(()) if matches!(self.input, Input::Samples { .. }) && self.available() != 0 => break,
                 Err(()) => return Step::Missing,
             };
-            self.decode_packet(&packet, time, &mut skip);
+            if matches!(self.input, Input::Format { mp3: true, .. })
+                && matches!(self.position, Position::Seeking(target) if target.saturating_sub(time) > MP3_PREROLL)
+            {
+                continue;
+            }
+            self.decode_packet(&packet, time);
         }
-        let start = self.position.unwrap_or(from);
+        let start = if let Position::Playing(at) = self.position { at } else { from };
         let count = self.available().min(frames * self.channels);
         let remaining = self.available() - count;
         let ended = self.ended && remaining == 0;
-        self.position = Some(start + (count / self.channels) as u64 * 1_000_000 / u64::from(self.rate));
+        self.position = Position::Playing(start + (count / self.channels) as u64 * 1_000_000 / u64::from(self.rate));
         let mut out = start_reply(32 + count * 2);
         put(&mut out, start);
         put(&mut out, ended.into());
@@ -205,14 +219,14 @@ impl Audio {
         Step::Reply(out)
     }
 
-    fn decode_packet(&mut self, packet: &Packet, time: u64, skip: &mut Option<u64>) {
+    fn decode_packet(&mut self, packet: &Packet, time: u64) {
         match &mut self.coder {
             Coder::Opus(decoder, channels, scratch) => {
                 let ch = *channels;
                 let count = decoder.decode(&packet.data, scratch, false).unwrap_or(0);
                 let trimmed = (packet.trim_start.get() as usize).min(count);
                 (self.rate, self.channels) = (OPUS_RATE, ch);
-                append_decoded(&mut self.pending, &mut self.position, self.rate, ch, &scratch[trimmed * ch..count * ch], time, skip);
+                append_decoded(&mut self.pending, &mut self.position, self.rate, ch, &scratch[trimmed * ch..count * ch], time);
             }
             Coder::Plain(decoder, scratch) => {
                 let Ok(buffer) = decoder.decode(packet) else { return };
@@ -222,7 +236,7 @@ impl Audio {
                 }
                 let out_channels = raw_channels.min(2);
                 (self.rate, self.channels) = (rate, out_channels);
-                if raw_channels <= 2 && skip.is_none() {
+                if raw_channels <= 2 && matches!(self.position, Position::Playing(_)) {
                     let count = buffer.samples_interleaved();
                     let old_len = self.pending.len();
                     self.pending.resize(old_len + count, 0);
@@ -238,20 +252,19 @@ impl Audio {
                     }
                     scratch.truncate(frame_count * 2);
                 }
-                append_decoded(&mut self.pending, &mut self.position, self.rate, out_channels, scratch, time, skip);
+                append_decoded(&mut self.pending, &mut self.position, self.rate, out_channels, scratch, time);
             }
         }
     }
 }
 
-fn append_decoded(pending: &mut Vec<i16>, position: &mut Option<u64>, rate: u32, channels: usize, samples: &[i16], time: u64, skip: &mut Option<u64>) {
-    if let Some(target) = skip.take() {
+fn append_decoded(pending: &mut Vec<i16>, position: &mut Position, rate: u32, channels: usize, samples: &[i16], time: u64) {
+    if let Position::Seeking(target) = *position {
         let early = (target.saturating_sub(time) as usize * rate as usize / 1_000_000).min(samples.len() / channels);
         if early * channels == samples.len() {
-            *skip = Some(target);
             return;
         }
-        *position = Some(time.max(target));
+        *position = Position::Playing(time.max(target));
         pending.extend_from_slice(&samples[early * channels..]);
     } else {
         pending.extend_from_slice(samples);

@@ -279,6 +279,67 @@ fn seeks_in_streaming_mp3_like_a_cached_file() {
 }
 
 #[test]
+fn seeks_to_samples_and_the_real_end_of_large_variable_bitrate_mp3() {
+    let music = include_bytes!("media/tone.mp3");
+    let first = places(music, &[0xff, 0xfb, 0x10, 0xc4])[0];
+    let mut tone = [0; 192];
+    tone[..104].copy_from_slice(&music[first..first + 104]);
+    tone[2] = 0x54;
+    let mut silence = [0; 960];
+    silence[..4].copy_from_slice(&[0xff, 0xfb, 0xe4, 0xc4]);
+    let mut tag = [0; 192];
+    tag[..4].copy_from_slice(&tone[..4]);
+    tag[21..29].copy_from_slice(b"Xing\0\0\0\x01");
+    tag[29..33].copy_from_slice(&96_000u32.to_be_bytes());
+
+    let id = 87;
+    let split = tag.len() + tone.len() * 48_000;
+    let size = split + silence.len() * 48_000;
+    let read = |offset: usize, length: usize| {
+        assert!(length <= 2 << 20 && offset + length <= size);
+        (offset..offset + length).map(|i| {
+            if i < tag.len() { tag[i] } else if i < split { tone[i % tone.len()] } else { silence[(i - split) % silence.len()] }
+        }).collect::<Vec<_>>()
+    };
+    let mut bytes = 0;
+    let start = request(1, id, &[&(size as u64).to_le_bytes(), &160u32.to_le_bytes(), &30u32.to_le_bytes()]);
+    let info = serve(id, start, |offset, length| {
+        bytes += length;
+        read(offset, length)
+    }).unwrap();
+    assert!(bytes <= 2 * BLOCK);
+    assert_eq!(word(&info, 2), 2_304_000_000);
+
+    let sound = |at: u64| request(5, id, &[&at.to_le_bytes(), &11_520u32.to_le_bytes()]);
+    let play = |at: u64, limit: usize| {
+        let mut total = 0;
+        let reply = serve(id, sound(at), |offset, length| {
+            total += length;
+            assert!(total <= limit, "read {total} bytes seeking to {at}");
+            read(offset, length)
+        }).unwrap();
+        assert_eq!((word(&reply, 0), word(&reply, 2), word(&reply, 3)), (at, 48_000, 1));
+        reply
+    };
+    play(0, 0);
+    let reference = play(240_000, 0);
+    assert!(reference[32..].iter().any(|v| *v != 0));
+    let partial = answer(&request(5, id, &[&15_000_000u64.to_le_bytes(), &96_000u32.to_le_bytes()])).unwrap();
+    assert_eq!(word(&partial, 0), 1);
+    assert!(play(15_600_000, BLOCK)[32..] == reference[32..]);
+    assert!(play(600_000_000, 8 << 20)[32..] == reference[32..]);
+    assert_eq!(word(&answer(&sound(2_303_990_000)).unwrap(), 0), 1);
+    assert!(play(120_000_000, 0)[32..] == reference[32..]);
+    let end = play(2_303_990_000, size);
+    assert_eq!((word(&end, 1), end.len()), (1, 32 + 480 * 2));
+    assert!(play(120_000_000, 4 << 20)[32..] == reference[32..]);
+    let middle = play(1_200_000_000, 16 << 20);
+    assert_eq!((word(&middle, 1), middle.len()), (0, reference.len()));
+    assert!(middle[32..].iter().all(|v| *v == 0));
+    answer(&request(6, id, &[])).unwrap();
+}
+
+#[test]
 fn seeks_near_the_end_of_an_ogg_without_scanning_the_file() {
     use symphonia::core::{checksum::Crc32, io::Monitor};
 
