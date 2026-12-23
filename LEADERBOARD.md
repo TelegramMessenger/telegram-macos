@@ -43,7 +43,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 4356 | Legend | 120 | 39 | 452 |
 | 7 | [@Zhelobov](https://github.com/Zhelobov) | 3265 | Legend | 66 | 42 | 9 |
 | 8 | [@vedma1337](https://github.com/vedma1337) | 2421 | Legend | 75 | 9 | 621 |
-| 9 | [@farmneft](https://github.com/farmneft) | 2243 | Legend | 47 | 18 | 346 |
+| 9 | [@farmneft](https://github.com/farmneft) | 2293 | Legend | 48 | 19 | 346 |
 | 10 | [@Stognushenko12](https://github.com/Stognushenko12) | 2122 | Legend | 59 | 21 | – |
 | 11 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
 | 12 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
