@@ -35,7 +35,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5350 | Legend | 269 | 15 | 83 |
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5553 | Legend | 269 | 15 | 286 |
 | 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 5031 | Legend | 60 | 21 | 3397 |
 | 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3264 | Legend | 36 | 18 | 2130 |
 | 4 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
@@ -66,10 +66,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
 | 30 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
 | 31 | [@markovvii](https://github.com/markovvii) | 281 | Regular | 9 | 1 | 112 |
-| 32 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
-| 33 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 34 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 35 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 196 | Regular | 7 | 0 | 21 |
+| 32 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 246 | Regular | 8 | 1 | 21 |
+| 33 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
+| 34 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 35 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
 | 36 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 37 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
 | 38 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
