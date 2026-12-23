@@ -1,5 +1,6 @@
 import Foundation
 import IsolatedProcess
+import IsolatedProcessNative
 import IsolatedServiceChecks
 import IsolatedServiceProbes
 import PlatformServices
@@ -175,6 +176,16 @@ final class IsolatedProcessTests: XCTestCase {
         XCTAssertEqual(refusal(), .failure(.unavailable))
         let checks = self.checks()
         XCTAssertEqual(checks.outcome(checks.makeService()), .success(Data([1])))
+    }
+
+    func testTheProcessStatusIsReadPastALongListOfGroups() throws {
+        let status = scratch.appendingPathComponent("status"), names = ["Threads:", "NoNewPrivs:", "Seccomp:", "Seccomp_filters:", "Missing:"]
+        for count in [0, 1000, 65536] {
+            let groups = (0..<count).map { "\(1_500_000_000 + $0) " }.joined()
+            try Data("Name:\tTelegram\nGroups:\t\(groups)\nThreads:\t1\nNoNewPrivs:\t1\nSeccomp:\t2\nSeccomp_filters:\t3\n".utf8).write(to: status)
+            XCTAssertEqual(names.map { isolated_process_status_value(status.path, $0) }, [1, 1, 2, 3, -1], "\(count) groups")
+        }
+        XCTAssertEqual(isolated_process_status_value(scratch.appendingPathComponent("missing").path, "Threads:"), -1)
     }
 
     func testTheInstalledPlatformParsesInTheSandbox() {
