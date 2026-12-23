@@ -22,7 +22,9 @@ final class ClientImage {
         if loom_image_show_video(id, shape, frame.planes, frame.planes.count) { (bytes, size) = (frame.width * frame.height * 4, frame.displaySize) }
     }
 
-    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii(), picture: CGRect? = nil) { _ = canvas.image(id, rect, picture: picture ?? rect, radii, time: 0, tint: nil) }
+    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii(), picture: CGRect? = nil, tint: Ink? = nil) {
+        _ = canvas.image(id, rect, picture: picture ?? rect, radii, time: 0, tint: tint)
+    }
 }
 
 struct ClientResource {

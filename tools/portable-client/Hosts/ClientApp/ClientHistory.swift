@@ -117,7 +117,7 @@ final class ClientHistory {
             self?.advance()
         }
         media.advanced = { [weak self] in self?.advance() }
-        screen.draw { [weak screen] name, canvas, rect in topics.draw(name, canvas, rect, on: screen) || media.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) }
+        screen.draw { [weak screen] name, canvas, rect in topics.draw(name, canvas, rect, on: screen) || media.draw(name, canvas, rect, on: screen, inlineInk: canvas.inlineInk) || avatars.draw(name, canvas, rect, on: screen) }
         screen.repainted = { [weak self] in self?.layout() }
         screen.resized = { [weak self] size in
             guard let self, abs(size.width - self.width) > 0.5 else { return }

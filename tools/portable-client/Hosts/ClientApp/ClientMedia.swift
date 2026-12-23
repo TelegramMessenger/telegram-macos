@@ -20,6 +20,7 @@ struct ClientItem {
     var original: ClientResource?
     var fileName = ""
     var isGuarded = false
+    var isSingleColor = false
     var bytes: Int64 = 0
     var tiny: Data?
     var duration = 0.0
@@ -40,6 +41,8 @@ struct ClientItem {
     var isAudio: Bool { kind == .voice || kind == .music }
     var isCard: Bool { isAudio || kind == .file }
     var isLooping: Bool { kind == .animation || kind == .sticker || kind == .round }
+
+    func inlineTint(_ ink: Ink?) -> Ink? { isSingleColor ? ink : nil }
 
     mutating func shrink(to width: CGFloat) {
         guard size.width > width else { return }
@@ -166,6 +169,7 @@ final class ClientMedia {
         item.fileName = file.fileName ?? Self.unnamed(item.isAudio ? "audio" : kind == .file ? "file" : "video", file.mimeType, message)
         for attribute in file.attributes {
             switch attribute {
+            case let .CustomEmoji(_, isSingleColor, _, _): item.isSingleColor = isSingleColor
             case let .Video(duration, _, _, _, _, _, _): item.duration = min(max(0, duration), 604_800)
             case let .Audio(_, duration, title, performer, waveform): (item.duration, item.title, item.performer, item.waveform) = (Double(duration), title ?? file.fileName ?? "", performer ?? "", waveform)
             default: break
@@ -266,11 +270,11 @@ final class ClientMedia {
         return String(parts[1])
     }
 
-    func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect, on screen: Screen?) -> Bool {
+    func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect, on screen: Screen?, inlineInk: Ink? = nil) -> Bool {
         if name.hasPrefix(Self.emoji) {
             let fallback = Self.emojiFallback(name) { id in
                 guard let item = customs[id] else { return false }
-                return draw(item, canvas, rect)
+                return draw(item, canvas, rect, tint: item.inlineTint(inlineInk))
             }
             if let fallback, let screen {
                 let font = FontSpec(size: rect.width / 1.25, weight: "regular")
@@ -307,13 +311,13 @@ final class ClientMedia {
     }
 
     @discardableResult
-    private func draw(_ item: ClientItem, _ canvas: Canvas, _ rect: CGRect, player: ClientPlayer? = nil) -> Bool {
+    private func draw(_ item: ClientItem, _ canvas: Canvas, _ rect: CGRect, player: ClientPlayer? = nil, tint: Ink? = nil) -> Bool {
         let radii = item.kind == .round ? Radii(Double(rect.width) / 2) : Radii(), edge = Double(max(rect.width, rect.height)) * Screen.scale
         if let player, player.film.draw(canvas, rect, radii, at: Int64(player.position * 1_000_000)) { return true }
         if item.isLooping, item.bytes <= Self.loopLimit, let motion = item.motion,
-           films.draw("\(item.key) \(Int(edge))", canvas, rect, radii, open: { pictures.file(motion).flatMap { Self.session($0, edge: edge) } }) { return true }
+           films.draw("\(item.key) \(Int(edge))", canvas, rect, radii, tint: tint, open: { pictures.file(motion).flatMap { Self.session($0, edge: edge) } }) { return true }
         guard let image = item.still.flatMap({ pictures.image($0, edge: edge) }) ?? item.tiny.flatMap(pictures.tiny) else { return false }
-        image.draw(canvas, rect, radii)
+        image.draw(canvas, rect, radii, tint: tint)
         return true
     }
 

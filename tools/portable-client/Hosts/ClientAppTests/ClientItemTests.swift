@@ -1,7 +1,33 @@
 @testable import ClientApp
+import Postbox
+import TelegramCore
 import XCTest
 
 final class ClientItemTests: XCTestCase {
+    func testOnlySingleColorEmojiFollowEachTextRun() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        try sample.chat("Design Review")
+        try sample.settle("history") { sample.history?.isLoading == false }
+        let history = try XCTUnwrap(sample.history), screen = history.screen, media = try XCTUnwrap(sample.app.main?.media)
+        for (id, token) in [(207, ""), (208, "palette.textBubble_incoming"), (209, "palette.textBubble_outgoing"), (210, "palette.linkBubble_incoming")] {
+            let message = try XCTUnwrap(history.message(MessageId(peerId: history.peerId, namespace: Namespaces.Message.Cloud, id: Int32(id))))
+            let side = message.flags.contains(.Incoming) ? "incoming" : "outgoing"
+            let runs = ClientParagraph.read(message, side: side, allowsLinks: true).flatMap(\.runs).filter { !$0.image.isEmpty }
+            XCTAssertEqual(runs.count, 4)
+            for run in runs {
+                var item: ClientItem?
+                let glyph = ClientMedia.emojiFallback(run.image) { file in
+                    item = media.custom(file, message)
+                    return false
+                }
+                XCTAssertEqual(glyph, run.text)
+                let emoji = try XCTUnwrap(item)
+                XCTAssertNil(emoji.inlineTint(nil))
+                XCTAssertEqual(emoji.inlineTint(screen.ink(run.color)), token.isEmpty ? nil : screen.ink(token))
+            }
+        }
+    }
+
     func testInlineEmojiKeepsItsGlyphUntilTheCustomFrameDraws() {
         for glyph in ["💎", "🧑🏽‍💻", "❤️", "🇮🇹", "1️⃣", "two words"] {
             var run = ClientRun(text: glyph, spoiler: true, color: "text")

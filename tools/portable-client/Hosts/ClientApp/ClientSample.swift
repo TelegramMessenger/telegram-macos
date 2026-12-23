@@ -38,7 +38,10 @@ enum ClientSample {
     ]
     static let emoji: Int64 = 8902
     private static let portrait: Int64 = 8900, thumbsUp: Int64 = 8901
-    private static let extras: [(id: Int64, file: String)] = [(portrait, "photo.jpg"), (thumbsUp, "thumbsup.tgs"), (emoji, "diamond.tgs"), (emoji + 1, "sticker.tgs"), (emoji + 2, "emoji.webm")]
+    private static let icons: [(glyph: String, file: String, type: String)] = [
+        ("💎", "diamond.tgs", "application/x-tgsticker"), ("🦆", "sticker.tgs", "application/x-tgsticker"), ("🎬", "emoji.webm", "video/webm"), ("🟧", "sticker.webp", "image/webp"),
+    ]
+    private static let monochrome = emoji + Int64(icons.count)
     private static let tiny = Data(base64Encoded: "ARkozrexmuIy8ezbnHLYp76dPGpZtmB1w2a0NGkRbRgzAfOTz+FWbplaJynIwOcUCuc+YwO5ppVfXNTytkMCoH0FDEzqFCRxbfwzTYFY47Zop7xbFzvRvYGikMu6fqKWkJRo2Yk5yDU0mrQS7g0DYIx1FZFFAF/7TZEcwzf99Cq00waQmIFU7A8moaKAFJJopKKAPw==")
 
     private static func file(_ id: Int64, _ type: String, space: Int32 = Namespaces.Media.LocalFile, resource: Int64? = nil, preview: TelegramMediaImageRepresentation? = nil, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
@@ -99,11 +102,14 @@ enum ClientSample {
     }
 
     private static func animate(_ transaction: Transaction) {
-        func sticker(_ id: Int64, _ space: Int32, _ attribute: TelegramMediaFileAttribute, type: String = "application/x-tgsticker") -> TelegramMediaFile {
-            file(id, type, space: space, [.FileName(fileName: "sticker.tgs"), attribute, .ImageSize(size: PixelDimensions(width: 512, height: 512))])
+        func sticker(_ id: Int64, _ space: Int32, _ attribute: TelegramMediaFileAttribute, type: String = "application/x-tgsticker", name: String = "sticker.tgs", resource: Int64? = nil) -> TelegramMediaFile {
+            file(id, type, space: space, resource: resource, [.FileName(fileName: name), attribute, .ImageSize(size: PixelDimensions(width: 512, height: 512))])
         }
-        for (id, type) in [(emoji, "application/x-tgsticker"), (emoji + 1, "application/x-tgsticker"), (emoji + 2, "video/webm")] {
-            transaction.storeMediaIfNotPresent(media: sticker(id, Namespaces.Media.CloudFile, .CustomEmoji(isPremium: false, isSingleColor: false, alt: "💎", packReference: nil), type: type))
+        for (index, icon) in icons.enumerated() {
+            for base in [emoji, monochrome] {
+                let attribute = TelegramMediaFileAttribute.CustomEmoji(isPremium: false, isSingleColor: base == monochrome, alt: icon.glyph, packReference: nil)
+                transaction.storeMediaIfNotPresent(media: sticker(base + Int64(index), Namespaces.Media.CloudFile, attribute, type: icon.type, name: icon.file, resource: emoji + Int64(index)))
+            }
         }
         let pack = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudAnimatedEmoji, id: 0)
         let info = StickerPackCollectionInfo(id: pack, flags: [], accessHash: 0, title: "Emoji", shortName: "emoji", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 1, count: 1)
@@ -271,6 +277,10 @@ enum ClientSample {
             let author: Int = index % 4 == 3 ? -1 : index % 5
             return message(Int32(index + 1), author, Int32(30_000 - index * 190), topics[index % topics.count] + ending, [(link, .Url)])
         }
+        func marks(_ base: Int64) -> [(String, MessageTextEntityType)] {
+            icons.enumerated().map { ($0.element.glyph, .CustomEmoji(stickerPack: nil, fileId: base + Int64($0.offset))) }
+        }
+        let symbols = icons.map(\.glyph).joined(separator: " "), preview = "Preview " + symbols
         let recent: [StoreMessage] = [
             message(201, 0, 296, "", action: .titleUpdated(title: "Design Review")),
             message(202, 0, 295, "Bold, italic, struck and mono all come from entities. The notes are here, or ask @mira about #spacing.",
@@ -278,7 +288,10 @@ enum ClientSample {
             message(203, 3, 290, "Rounded corners are final now\nDoes that include the sheets?", [("Rounded corners are final now", .BlockQuote(isCollapsed: false))], reply: 202),
             message(204, -1, 285, "They do. Same line of code:\nlet radius = 14", [("let radius = 14", .Pre(language: "swift"))], reply: 203, edited: true),
             message(205, 2, 200, "New layouts are out for every size", forward: news),
-            message(207, 1, 198, "Diamonds 💎, a duck 🦆 and a video 🎬 move inside the text", [("💎", .CustomEmoji(stickerPack: nil, fileId: emoji)), ("🦆", .CustomEmoji(stickerPack: nil, fileId: emoji + 1)), ("🎬", .CustomEmoji(stickerPack: nil, fileId: emoji + 2))]),
+            message(207, 1, 198, "The original icons " + symbols, marks(emoji)),
+            message(208, 1, 197, "Or should they match the text? " + symbols, marks(monochrome)),
+            message(209, -1, 196, "I like these " + symbols, marks(monochrome)),
+            message(210, 1, 195, preview, [(preview, .TextUrl(url: "https://telegram.org/faq"))] + marks(monochrome)),
             message(206, 2, 199, "", reply: 205, action: .pinnedMessageUpdated),
         ]
         return older + recent
@@ -295,7 +308,8 @@ enum ClientSample {
 
     static func adopt(_ account: UnauthorizedAccount, _ session: ClientSession, samples: URL) -> Signal<Void, NoError> {
         self.samples = samples
-        var files = extras
+        var files = [(portrait, "photo.jpg"), (thumbsUp, "thumbsup.tgs")]
+        for (index, icon) in icons.enumerated() { files.append((emoji + Int64(index), icon.file)) }
         for index in attachments.indices where !remote.contains(where: attachments[index].file.hasPrefix) {
             files.append((Int64(9000 + index), attachments[index].file))
             if attachments[index].file.hasPrefix("video") { files.append((Int64(9100 + index), "video.jpg")) }
