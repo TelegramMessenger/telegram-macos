@@ -57,14 +57,14 @@ public struct WindowsToast: Equatable {
     init(_ request: PlatformNotificationRequest, reply: PlatformNotificationReplyAction?, picture: URL?, tag: String, group: String, packagedSounds: [String: String]) {
         func arguments(_ action: WindowsToastAction) -> String { WindowsToastArguments(group: group, tag: tag, action: action).text }
         func button(_ title: String, _ action: WindowsToastAction, _ hint: String = "") -> String {
-            "<action content=\"\(Self.escaped(title, limit: FieldLimit.control))\" arguments=\"\(arguments(action))\" activationType=\"background\"\(hint)/>"
+            "<action content=\"\(Self.escaped(title, limit: FieldLimit.control, attribute: true))\" arguments=\"\(arguments(action))\" activationType=\"background\"\(hint)/>"
         }
         let texts = [(request.title, FieldLimit.heading), (request.subtitle ?? "", FieldLimit.heading), (request.body, FieldLimit.body)]
             .map { Self.escaped($0.0, limit: $0.1) }.filter { !$0.isEmpty }.map { "<text>\($0)</text>" }
         let logo = picture.flatMap(Self.source).map { "<image placement=\"appLogoOverride\" hint-crop=\"circle\" src=\"\($0)\"/>" } ?? ""
         var actions: [String] = []
         if let reply = reply {
-            let placeholder = Self.escaped(reply.placeholder, limit: FieldLimit.control)
+            let placeholder = Self.escaped(reply.placeholder, limit: FieldLimit.control, attribute: true)
             actions.append("<input id=\"\(Self.inputIdentifier)\" type=\"text\" placeHolderContent=\"\(placeholder)\"/>")
             actions.append(button(reply.buttonTitle, .reply, " hint-inputId=\"\(Self.inputIdentifier)\""))
         }
@@ -98,10 +98,14 @@ public struct WindowsToast: Equatable {
         return text.utf8.count <= FieldLimit.picture ? text : nil
     }
 
-    private static func escaped(_ text: String, limit: Int) -> String {
+    private static func escaped(_ text: String, limit: Int, attribute: Bool = false) -> String {
         var result = ""
         for character in text {
-            let piece = character.unicodeScalars.map(escaped).joined()
+            let piece = character.unicodeScalars.map { scalar in
+                if attribute && scalar == "\t" { return "&#9;" }
+                if attribute && scalar == "\n" { return "&#10;" }
+                return escaped(scalar)
+            }.joined()
             guard result.utf8.count + piece.utf8.count <= limit else { return result + "…" }
             result += piece
         }
@@ -114,7 +118,8 @@ public struct WindowsToast: Equatable {
         case "<": return "&lt;"
         case ">": return "&gt;"
         case "\"": return "&quot;"
-        case "\t", "\n", "\r": return String(scalar)
+        case "\r": return "&#13;"
+        case "\t", "\n": return String(scalar)
         case "\u{0}"..."\u{1F}", "\u{FFFE}", "\u{FFFF}": return ""
         default: return String(scalar)
         }

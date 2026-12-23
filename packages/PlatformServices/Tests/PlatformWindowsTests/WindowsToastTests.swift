@@ -70,6 +70,17 @@ final class WindowsToastTests: XCTestCase {
         """)
     }
 
+    func testToastPreservesLineEndingsAndControlLabelWhitespace() {
+        let text = "one\r\ntwo\tthree"
+        offerReply(placeholder: text, button: text)
+        var request = PlatformNotificationRequest(identifier: "a", title: text, body: text, categoryIdentifier: "reply")
+        request.dismissButtonTitle = text
+        let document = show(request)
+        XCTAssertEqual(document?.texts, [text, text])
+        XCTAssertEqual(document?.attributes("input").first?["placeHolderContent"], text)
+        XCTAssertEqual(document?.attributes("action").map { $0["content"] }, [text, text])
+    }
+
     func testTextIsShownAsWritten() {
         for text in ["<b>&amp;</b>", "Привет 🦋 東京", "שלום \"עולם\"", "one\ntwo\tthree", "]]> ' `"] {
             let document = show(PlatformNotificationRequest(identifier: "a", title: text, subtitle: text, body: text))
