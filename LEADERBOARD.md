@@ -40,7 +40,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 8951 | Legend | 638 | 46 | 61 |
 | 4 | [@idkemty](https://github.com/idkemty) | 8544 | Legend | 380 | 26 | 313 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 4492 | Legend | 75 | 27 | 2133 |
-| 6 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 4156 | Legend | 117 | 36 | 452 |
+| 6 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 4206 | Legend | 118 | 37 | 452 |
 | 7 | [@Zhelobov](https://github.com/Zhelobov) | 3265 | Legend | 66 | 42 | 9 |
 | 8 | [@vedma1337](https://github.com/vedma1337) | 2396 | Legend | 74 | 9 | 621 |
 | 9 | [@farmneft](https://github.com/farmneft) | 2243 | Legend | 47 | 18 | 346 |
