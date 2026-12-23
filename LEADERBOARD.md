@@ -39,8 +39,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
-| 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
-| 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1526 | Legend | 24 | 9 | 849 |
+| 5 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1654 | Legend | 24 | 9 | 977 |
+| 6 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 7 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 8 | [@akamevsworld](https://github.com/akamevsworld) | 1368 | Legend | 37 | 4 | 660 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
