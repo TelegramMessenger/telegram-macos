@@ -16,6 +16,7 @@ public protocol WindowsShellBus: AnyObject {
 }
 
 public final class WindowsWorkspace: PlatformWorkspace {
+    public var linkHandler: WindowsLinkHandler?
     private let shell: WindowsShellBus
     private let icons: WindowsFileIcons?
     private let events: WindowsSessionEvents?
@@ -164,7 +165,10 @@ public final class WindowsWorkspace: PlatformWorkspace {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
     }
 
-    public func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) { base.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
+    public func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
+        guard let linkHandler else { return base.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
+        linkHandler.register(scheme: scheme)
+    }
 
     private static func validExternalURI(from url: URL) -> String? {
         let string = url.absoluteString

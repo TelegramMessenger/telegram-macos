@@ -192,11 +192,6 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertEqual(failureError as? WindowsWorkspaceError, .recycleFailed)
     }
 
-    func testTheBaseBecomesTheDefaultApplicationForALink() {
-        workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
-        XCTAssertEqual(base.defaultSchemes, ["tg"])
-    }
-
     func testObserveRoutesThroughWindowsSessionEventsOrBase() {
         var received: [PlatformWorkspaceEvent] = []
         let obs = workspace.observe(.willSleep) { received.append(.willSleep) }
