@@ -4,8 +4,6 @@ import PlatformServices
 import LoomCore
 import FoundationUtils
 import LoomUI
-import Metal
-import MetalEngine
 import SceneEffects
 
 #if arch(arm64)
@@ -46,7 +44,7 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
     private var introEnded = false
     private var lightBackground = false
     private var snapshot: LoomElementSnapshot?
-    private var refractionTexture: MTLTexture?
+    private var refractionRegion: LoomTextureRegion?
 
     init(visuals: RefractiveVisuals) {
         self.visuals = visuals
@@ -103,7 +101,7 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
 
     func snapshotChanged(_ snapshot: LoomElementSnapshot?) {
         self.snapshot = snapshot
-        refractionTexture = nil
+        refractionRegion = nil
         updateRefraction()
     }
 
@@ -157,15 +155,15 @@ private final class WalletReceiveQrDiamondControl: LoomNativePlaybackControl, Lo
             diamond.updateRefractionSource(nil)
             return
         }
-        if refractionTexture == nil {
-            refractionTexture = walletDiamondRefractionTexture(PlatformImage(image))
+        if refractionRegion == nil {
+            refractionRegion = InteractiveDiamondView.refraction(image: PlatformImage(image))
         }
-        guard let texture = refractionTexture else {
+        guard var region = refractionRegion else {
             diamond.updateRefractionSource(nil)
             return
         }
-        let rect = snapshot.rect.offsetBy(dx: -cutout.midX, dy: -(cutout.midY + lift))
-        diamond.updateRefractionSource(.init(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: rect, preservesColors: true))
+        region.rect = snapshot.rect.offsetBy(dx: -cutout.midX, dy: -(cutout.midY + lift))
+        diamond.updateRefractionSource(region)
     }
 }
 #endif
