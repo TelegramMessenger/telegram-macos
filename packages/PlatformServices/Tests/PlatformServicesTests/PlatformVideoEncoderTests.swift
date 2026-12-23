@@ -13,6 +13,18 @@ final class PlatformVideoEncoderTests: XCTestCase {
         XCTAssertNil(Platform.headless().makeVideoFileExport(request))
     }
 
+    func testFileExportRetainsExactMillisecondTicks() throws {
+        let asset = NSObject()
+        let output = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("video.mp4")
+        let start = try XCTUnwrap(PlatformVideoTime(ticks: 1001, timescale: 1000))
+        let end = try XCTUnwrap(PlatformVideoTime(ticks: 2003, timescale: 1000))
+        let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: asset, composition: asset, output: output, startTime: start, endTime: end, maximumBytes: 1))
+        XCTAssertEqual(request.startTime, start)
+        XCTAssertEqual(request.endTime, end)
+        XCTAssertEqual(PlatformVideoTime(seconds: 0.0685, timescale: 1000)?.ticks, 68)
+        XCTAssertNil(PlatformVideoFileExportRequest(asset: asset, composition: asset, output: output, start: 0.0001, end: 0.0009, maximumBytes: 1))
+    }
+
     func testTimelineEnforcesFrameOrderAndExactEnd() throws {
         var timeline = PlatformVideoEncodingTimeline()
         let zero = try XCTUnwrap(PlatformVideoTime(ticks: 0, timescale: 30))
