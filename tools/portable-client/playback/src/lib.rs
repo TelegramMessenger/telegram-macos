@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod audio;
+mod edits;
 mod pictures;
 mod store;
 mod video;

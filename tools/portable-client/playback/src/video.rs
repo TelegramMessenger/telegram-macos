@@ -1,11 +1,11 @@
-use crate::{pictures::fit, store::Store};
+use crate::{edits::edited, pictures::fit, store::Store};
 use openh264::{
     OpenH264API,
     decoder::{DecodedYUV, Decoder, DecoderConfig, Flush},
     formats::YUVSource,
 };
 use re_mp4::{Mp4, Sample, StsdBoxContent};
-use std::{cmp::Reverse, collections::BinaryHeap, collections::VecDeque};
+use std::{cmp::Reverse, collections::BinaryHeap, collections::VecDeque, ops::Range};
 
 const MAX_SAMPLE: u64 = 8 << 20;
 const MAX_EDGE: usize = 4096;
@@ -42,13 +42,14 @@ pub struct Video {
 
 struct Queue {
     interval: u64,
-    times: BinaryHeap<Reverse<u64>>,
+    visible: Range<i64>,
+    times: BinaryHeap<Reverse<i64>>,
     ready: VecDeque<Frame>,
     shown: Option<u64>,
 }
 
-pub fn micros(units: i64, scale: u64) -> u64 {
-    (i128::from(units.max(0)) * 1_000_000 / i128::from(scale.max(1))) as u64
+pub fn micros(units: i64, scale: u64) -> i64 {
+    (i128::from(units) * 1_000_000 / i128::from(scale.max(1))) as i64
 }
 
 fn turn(matrix: [i32; 4]) -> u32 {
@@ -82,13 +83,14 @@ impl Video {
                 headers.extend_from_slice(&[0, 0, 0, 1]);
                 headers.extend_from_slice(&unit.bytes);
             }
-            let duration = track.samples.iter().map(|sample| micros(sample.composition_timestamp.saturating_add_unsigned(sample.duration), sample.timescale)).max()?;
+            let track = edited(mp4, trak, &track.samples);
+            let end = track.samples.iter().map(|sample| micros(sample.composition_timestamp.saturating_add_unsigned(sample.duration), sample.timescale)).max()?;
             return Some(Self {
                 size: fit(avc.width.into(), avc.height.into(), edge),
                 turn: turn([trak.tkhd.matrix.a, trak.tkhd.matrix.b, trak.tkhd.matrix.c, trak.tkhd.matrix.d]),
                 is_hd: avc.height >= 720 || avc.width >= 1280,
-                duration,
-                samples: track.samples.clone(),
+                duration: end.clamp(0, track.visible.end) as u64,
+                samples: track.samples,
                 headers,
                 prefix: usize::from(config.length_size_minus_one & 3) + 1,
                 decoder: decoder()?,
@@ -97,6 +99,7 @@ impl Video {
                 unit: Vec::new(),
                 queue: Queue {
                     interval: 1_000_000 / u64::from(fps.max(1)),
+                    visible: track.visible,
                     times: BinaryHeap::new(),
                     ready: VecDeque::new(),
                     shown: None,
@@ -108,12 +111,12 @@ impl Video {
         None
     }
 
-    fn time(&self, index: usize) -> u64 {
+    fn time(&self, index: usize) -> i64 {
         micros(self.samples[index].composition_timestamp, self.samples[index].timescale)
     }
 
     fn seek(&mut self, time: u64) -> Option<()> {
-        self.next = (0..self.samples.len()).rev().find(|&index| self.samples[index].is_sync && self.time(index) <= time).unwrap_or(0);
+        self.next = (0..self.samples.len()).rev().find(|&index| self.samples[index].is_sync && self.time(index) <= time as i64).unwrap_or(0);
         self.decoder = decoder()?;
         self.queue.times.clear();
         self.queue.ready.clear();
@@ -202,8 +205,11 @@ impl Video {
 impl Queue {
     fn wanted(&self, from: u64) -> bool {
         let Some(Reverse(start)) = self.times.peek() else { return false };
+        if !self.visible.contains(start) {
+            return false;
+        }
         let next = self.times.iter().map(|time| time.0).filter(|time| time > start).min().unwrap_or(start + 1);
-        next > from && self.shown.is_none_or(|shown| start + 2000 >= shown + self.interval)
+        next > from as i64 && self.shown.is_none_or(|shown| *start as u64 + 2000 >= shown + self.interval)
     }
 
     fn keep(&mut self, picture: &DecodedYUV<'_>, size: (u32, u32), from: u64, batch: &mut crate::Batch) {
@@ -212,6 +218,7 @@ impl Queue {
         if !wanted {
             return;
         }
+        let start = start as u64;
         let (width, height) = picture.dimensions();
         if width == 0 || height == 0 || width > MAX_EDGE || height > MAX_EDGE {
             return;
