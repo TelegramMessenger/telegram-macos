@@ -92,8 +92,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 112 | Contributor | 5 | 1 | 3 |
 | 56 | [@larrymandes](https://github.com/larrymandes) | 105 | Contributor | 12 | 0 | 20 |
 | 57 | [@ixorium1337](https://github.com/ixorium1337) | 104 | Contributor | 6 | 1 | – |
-| 58 | [@ludislav](https://github.com/ludislav) | 102 | Contributor | 8 | 0 | 12 |
-| 59 | [@savvax](https://github.com/savvax) | 101 | Contributor | 5 | 0 | 72 |
+| 58 | [@savvax](https://github.com/savvax) | 104 | Contributor | 6 | 0 | 72 |
+| 59 | [@ludislav](https://github.com/ludislav) | 102 | Contributor | 8 | 0 | 12 |
 | 60 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 61 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
 | 62 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
