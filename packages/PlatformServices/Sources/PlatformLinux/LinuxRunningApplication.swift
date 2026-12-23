@@ -88,15 +88,23 @@ final class LinuxRunningApplication: PlatformRunningApplication {
         }
         if let data = shell.readFile(root + "/cgroup") {
             for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
-                for unit in line.split(separator: "/").reversed() where unit.hasPrefix("app-") && unit.hasSuffix(".scope") {
-                    let parts = unit.dropFirst(4).dropLast(6).split(separator: "-", omittingEmptySubsequences: false)
-                    guard (2...3).contains(parts.count), parts.allSatisfy({ !$0.isEmpty }) else { continue }
-                    let rawID = parts[parts.count - 2]
-                    if let id = identifier(rawID.replacingOccurrences(of: "\\x2d", with: "-")) { return id }
+                for unit in line.split(separator: "/").reversed() {
+                    if let id = unitID(unit) { return id }
                 }
             }
         }
         return executable.flatMap(identifier)
+    }
+
+    private static func unitID(_ unit: Substring) -> String? {
+        guard unit.hasPrefix("app-"), let dot = unit.lastIndex(of: ".") else { return nil }
+        let isScope = unit[dot...] == ".scope"
+        guard isScope || unit[dot...] == ".service" else { return nil }
+        let name = unit[..<dot].dropFirst(4)
+        let parts = (isScope ? name : name.prefix { $0 != "@" }).split(separator: "-", omittingEmptySubsequences: false)
+        let fields = isScope ? parts.dropLast() : parts[...]
+        guard (1...2).contains(fields.count), parts.allSatisfy({ !$0.isEmpty }), let rawID = fields.last else { return nil }
+        return identifier(rawID.replacingOccurrences(of: "\\x2d", with: "-"))
     }
 
     private static func identifier(_ id: String) -> String? {

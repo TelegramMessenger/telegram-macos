@@ -70,6 +70,24 @@ final class LinuxRunningApplicationTests: XCTestCase {
         XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier)
     }
 
+    func testServiceUnitsNameTheApplication() {
+        shell.files["/proc/42/cmdline"] = "/usr/bin/okular\0"
+        for (unit, id) in [
+            ("app-org.kde.amarok.service", "org.kde.amarok"),
+            ("app-org.kde.okular@0123456789abcdef.service", "org.kde.okular"),
+            ("app-KDE-org.kde.okular@12345.service", "org.kde.okular"),
+            ("app-org.example.My\\x2dApp@autostart.service", "org.example.My-App"),
+            ("app-flatpak-org.telegram.desktop@a-b.service", "org.telegram.desktop"),
+        ] {
+            shell.files["/proc/42/cgroup"] = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/\(unit)\n"
+            XCTAssertEqual(workspace.frontmostApplication?.bundleIdentifier, id, unit)
+        }
+        for unit in ["app-@12345.service", "app-a-b-org.kde.okular@12345.service", "app--org.kde.okular.service", "org.kde.okular.service", "app-org.kde.okular.scope"] {
+            shell.files["/proc/42/cgroup"] = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/\(unit)\n"
+            XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier, unit)
+        }
+    }
+
     func testShellOwnsLookupEvenWhenBaseHasAnApplication() throws {
         let other = ProcessShell()
         other.currentPID = 100
