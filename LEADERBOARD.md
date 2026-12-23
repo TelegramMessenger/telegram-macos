@@ -95,8 +95,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 58 | [@viteax](https://github.com/viteax) | 199 | Regular | 10 | 1 | 10 |
 | 59 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
 | 60 | [@ded-achtung](https://github.com/ded-achtung) | 193 | Regular | 7 | 1 | – |
-| 61 | [@CBEPX](https://github.com/CBEPX) | 184 | Regular | 2 | 1 | 9 |
-| 62 | [@roxyash](https://github.com/roxyash) | 178 | Regular | 7 | 2 | 6 |
+| 61 | [@roxyash](https://github.com/roxyash) | 188 | Regular | 8 | 2 | 6 |
+| 62 | [@CBEPX](https://github.com/CBEPX) | 184 | Regular | 2 | 1 | 9 |
 | 63 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 64 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 65 | [@Zeosp](https://github.com/Zeosp) | 168 | Regular | 8 | 2 | 50 |
