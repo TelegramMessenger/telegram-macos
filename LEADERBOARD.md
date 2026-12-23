@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
-| 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2412 | Legend | 31 | 15 | 1456 |
+| 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2415 | Legend | 32 | 15 | 1456 |
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
@@ -61,35 +61,35 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
 | 25 | [@atvrd](https://github.com/atvrd) | 299 | Regular | 25 | 0 | 30 |
 | 26 | [@v0id-core](https://github.com/v0id-core) | 280 | Regular | 17 | 0 | 10 |
-| 27 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 227 | Regular | 5 | 0 | 102 |
-| 28 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
-| 29 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 30 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 206 | Regular | 33 | 1 | 9 |
-| 31 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 32 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
-| 33 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
-| 34 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
-| 35 | [@markovvii](https://github.com/markovvii) | 178 | Regular | 6 | 1 | 84 |
-| 36 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
-| 37 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 38 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 39 | [@Zeosp](https://github.com/Zeosp) | 165 | Regular | 7 | 2 | 50 |
-| 40 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 41 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
-| 42 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
-| 43 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
-| 44 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 45 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 141 | Contributor | 9 | 0 | 34 |
-| 46 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
-| 47 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
-| 48 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
-| 49 | [@MrJackcall](https://github.com/MrJackcall) | 133 | Contributor | 20 | 0 | 15 |
-| 50 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
-| 51 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
-| 52 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
-| 53 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
-| 54 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 55 | [@ludislav](https://github.com/ludislav) | 113 | Contributor | 8 | 0 | 23 |
+| 27 | [@ludislav](https://github.com/ludislav) | 252 | Regular | 8 | 0 | 162 |
+| 28 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 227 | Regular | 5 | 0 | 102 |
+| 29 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
+| 30 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 31 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 206 | Regular | 33 | 1 | 9 |
+| 32 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
+| 33 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
+| 34 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
+| 35 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
+| 36 | [@markovvii](https://github.com/markovvii) | 178 | Regular | 6 | 1 | 84 |
+| 37 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
+| 38 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
+| 39 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
+| 40 | [@Zeosp](https://github.com/Zeosp) | 165 | Regular | 7 | 2 | 50 |
+| 41 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
+| 42 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
+| 43 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
+| 44 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
+| 45 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
+| 46 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 141 | Contributor | 9 | 0 | 34 |
+| 47 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
+| 48 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
+| 49 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
+| 50 | [@MrJackcall](https://github.com/MrJackcall) | 133 | Contributor | 20 | 0 | 15 |
+| 51 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
+| 52 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
+| 53 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
+| 54 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
+| 55 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
 | 56 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 112 | Contributor | 5 | 1 | 3 |
 | 57 | [@larrymandes](https://github.com/larrymandes) | 105 | Contributor | 12 | 0 | 20 |
 | 58 | [@ixorium1337](https://github.com/ixorium1337) | 104 | Contributor | 6 | 1 | – |
