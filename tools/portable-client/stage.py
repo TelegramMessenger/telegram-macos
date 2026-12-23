@@ -78,6 +78,8 @@ APP = {
     "Folders/ChatListFilterMatching.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/ChatListFilterMatching.swift",
     "TonAmountFormat.swift": PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/TonAmountFormat.swift",
     **{f"{name}.swift": PACKAGES / f"FoundationUtils/Sources/FoundationUtils/{name}.swift" for name in ("DateAndTextExtensions", "LoginCodes")},
+    "Account/PasscodeSettings.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/PasscodeSettings.swift",
+    "Account/PasscodeStrengthEstimate.swift": PACKAGES / "FeatureScreensUI/Sources/FeatureScreensUI/Portable/PasscodeStrengthEstimate.swift",
 }
 APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|InAppSettings|InputDataUI|Localization|Strings|TelegramHelpers|ThemeSettings)\n", re.M)
 
@@ -93,7 +95,7 @@ DOCUMENTS = {
     "calendar.picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
-    "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
+    **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "app.peer_picker passcode.coldstart settings.passcode settings.passcode_settings".split()},
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
     "peer.info.member-rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "channel.admin.labels": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
@@ -329,7 +331,7 @@ def build_app(base, cache):
         mock.unlink()
     files.use_unix_newlines(output)
     copy(desktop / "windows/LoomDesktop.exe.manifest", output / "ClientApp.exe.manifest")
-    table = read(REPO / "Telegram-Mac/en.lproj/Localizable.strings", "utf-16")
+    table = read(REPO / "Telegram-Mac/en.lproj/Localizable.strings", "utf-16") + read(HERE / "Loom/client.strings")
     lines = (re.sub(r'"\s*=\s*"', '" = "', line.strip(), count=1) for line in table.splitlines())
     write(output / "assets/Localizable.strings", "\n".join(line for line in lines if re.fullmatch(r'".+" = ".*";', line)) + "\n")
     icons = output / "assets/icons"

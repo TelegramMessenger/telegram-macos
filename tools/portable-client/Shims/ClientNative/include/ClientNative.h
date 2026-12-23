@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "ClientSound.h"
+#include "ClientVault.h"
 
 struct MTEngine;
 struct pc_hash;

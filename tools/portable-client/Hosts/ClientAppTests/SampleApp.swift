@@ -1,4 +1,5 @@
 @testable import ClientApp
+import ClientSecurity
 import ClientTestSupport
 import ClientSession
 import Foundation
@@ -9,28 +10,39 @@ import TelegramCore
 import XCTest
 
 final class SampleApp {
-    private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history")]
+    private static let parts = [("lock", "lock"), ("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("contacts", "contacts"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history")]
+
+    private static let roots: URL = {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-roots")
+        try? FileManager.default.removeItem(at: folder)
+        return folder
+    }()
 
     let app: ClientApp
-    let account: Account
+    var account: Account { opened! }
+    private var opened: Account?
     private let root: URL
     var size = CGSize(width: 1100, height: 1600)
     private var time = 0.0
 
-    init(_ test: XCTestCase, _ options: [String] = [], opensSettings: Bool = true) throws {
+    init(_ test: XCTestCase, _ options: [String] = [], passcode: String? = nil, opensSettings: Bool = true) throws {
         _ = clientTestLogs
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-" + UUID().uuidString)
+        root = Self.roots.appendingPathComponent(UUID().uuidString)
         let documents = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/fixtures").standardized
-        app = try ClientApp(ClientOptions(["--root", root.path, "--documents", documents.path, "--sample"] + options))
+        let settings = try ClientOptions(["--root", root.path, "--documents", documents.path, "--sample"] + options)
+        if let passcode { try ClientVault(root: settings.root).enable(passcode) }
+        app = try ClientApp(settings)
         app.start()
+        if passcode == nil { try enter(test, opensSettings: opensSettings) }
+    }
+
+    func enter(_ test: XCTestCase, opensSettings: Bool = true) throws {
         guard case let .ready(account)? = test.first(app.session.state.get(), where: { if case .ready = $0 { true } else { false } }) else { throw Failure("no sample account") }
-        self.account = account
+        opened = account
         guard opensSettings else { return }
         try tap("settings-open")
         try settle("settings") { shows("privacy") }
     }
-
-    deinit { try? FileManager.default.removeItem(at: root) }
 
     var page: Screen? { app.screens["page"] }
     var title: String { shown("page", "title") }
@@ -79,7 +91,7 @@ final class SampleApp {
 
     private func find(_ name: String) -> (element: Element, center: CGPoint)? {
         for (part, place) in Self.parts {
-            guard let area = Self.find(place, app.window), let found = Self.find(name, app.screens[part]) else { continue }
+            guard let area = Self.find(place, app.window), let found = Self.find(name, part == "lock" ? app.lock.screen : app.screens[part]) else { continue }
             return (found.element, CGPoint(x: area.center.x - area.element.frame.width / 2 + found.center.x, y: area.center.y - area.element.frame.height / 2 + found.center.y))
         }
         return Self.find(name, app.window)
@@ -98,6 +110,17 @@ final class SampleApp {
     func texts() -> [String] {
         var texts: [String] = []
         for screen in [app.window] + Array(app.screens.values) { screen?.root.forEachDescendant { texts.append($0.style.text) } }
+        return texts
+    }
+
+    var visible: [String] {
+        var texts: [String] = []
+        func read(_ screen: Screen?) {
+            screen?.root.forEachDescendant { element in
+                if element.kind == .media { read(app.window?.embedded?(Painter.source(element))) } else if !element.style.text.isEmpty { texts.append(element.style.text) }
+            }
+        }
+        read(app.window)
         return texts
     }
 

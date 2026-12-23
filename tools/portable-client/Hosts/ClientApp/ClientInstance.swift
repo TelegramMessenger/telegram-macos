@@ -10,4 +10,6 @@ enum ClientInstance {
             DispatchQueue.main.async { ClientInstance.received(links) }
         }
     }
+
+    static func release() { client_instance_release() }
 }

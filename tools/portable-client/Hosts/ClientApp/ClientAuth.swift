@@ -143,4 +143,5 @@ final class ClientSecrets {
 
 struct ApplicationSharedPreferencesKeys {
     static let appConfiguration = applicationSpecificPreferencesKey(39)
+    static let passcodeSettings = applicationSpecificPreferencesKey(38)
 }

@@ -4,6 +4,8 @@ mod bignum;
 pub mod carriers;
 mod common_crypto;
 mod gzip;
+mod idle;
 mod memory;
 mod qr;
 mod sound;
+mod vault;

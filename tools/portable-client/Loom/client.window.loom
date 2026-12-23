@@ -4,6 +4,8 @@ meta background = "card"
 import text
 
 state stage = "loading"
+state locked = false
+state lockable = false
 state chat = nil
 state draft = ""
 state notice = ""
@@ -52,6 +54,8 @@ func leaveSearch() {
 on escape() {
     if dialog != nil {
         emit("answered", "cancel")
+    } else if locked {
+        emit("escapeUnused")
     } else if menu != nil {
         emit("menuClosed")
     } else if modal != nil {
@@ -148,7 +152,9 @@ component DialogButton(title, primary = false, destructive = false) {
 }
 
 ZStack(alignment: .topLeading) {
-    if stage == "auth" {
+    if locked {
+        Media("screen:lock").fillWidth().fillHeight().id("lock")
+    } else if stage == "auth" {
         Media("screen:auth").fillWidth().fillHeight().id("auth")
     } else if stage == "main" {
         HStack(spacing: 0) {
@@ -206,6 +212,12 @@ ZStack(alignment: .topLeading) {
                         }
                         .onChange { emit("search", search) }
                     if !searching {
+                        if lockable {
+                            ZStack {
+                                Icon(name: "theme:Icon_RichEditor_Lock:grayIcon").frame(width: 20, height: 20)
+                            }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("Passcode.SettingsViewController.LockTelegram"), role: "button").id("lock-now")
+                                .onTap { emit("lock") }
+                        }
                         ZStack {
                             Icon(name: "theme:Icon_TabContacts:grayIcon").frame(width: 32, height: 32)
                         }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("PeerList.Title.Contacts"), role: "button").id("contacts-open")
@@ -304,7 +316,7 @@ ZStack(alignment: .topLeading) {
             }
         }.fillWidth().fillHeight()
     }
-    if modal != nil {
+    if modal != nil && !locked {
         ZStack {
             Rect().fill("#00000055").fillWidth().fillHeight().id("modal-outside").onTap { emit("modalClosed") }
             VStack(spacing: 0) {
@@ -322,7 +334,7 @@ ZStack(alignment: .topLeading) {
             }.frame(width: 440, height: min(560, viewport.height - 40)).background("listBackground").cornerRadius(16).clip().id("modal")
         }.fillWidth().fillHeight()
     }
-    if menu != nil {
+    if menu != nil && !locked {
         ZStack(alignment: .topLeading) {
             Rect().fill(.clear).fillWidth().fillHeight().id("menu-outside").onTap { emit("menuClosed") }
             ScrollView {

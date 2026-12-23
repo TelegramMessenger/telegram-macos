@@ -1,0 +1,2 @@
+"PasscodeController.Text" = "To lock, click the lock above the chat list.\n\nNote: if you forget your local passcode, you'll need to log out of Telegram and log in again.";
+"Passcode.LockController.EraseConfirmation" = "This will log out of all accounts and erase Telegram's messages, media and other local data on this device. Telegram will then restart.";

@@ -126,6 +126,7 @@ int32_t client_unprotect(const uint8_t *data, int32_t count, uint8_t *result, in
 enum { instance_limit = 65536, path_limit = 4096 };
 
 static HANDLE instance;
+static HANDLE attending;
 static uint8_t sealed[instance_limit];
 static char handed[instance_limit];
 static void (*deliver)(const char *message);
@@ -164,10 +165,7 @@ bool client_instance(const char *folder, const char *message, void (*received)(c
     if (pipe != INVALID_HANDLE_VALUE) {
         instance = pipe;
         deliver = received;
-        HANDLE thread = CreateThread(NULL, 0, attend, NULL, 0, NULL);
-        if (thread != NULL) {
-            CloseHandle(thread);
-        }
+        attending = CreateThread(NULL, 0, attend, NULL, 0, NULL);
         return false;
     }
     char answer;
@@ -176,6 +174,16 @@ bool client_instance(const char *folder, const char *message, void (*received)(c
     int32_t protected = client_protect((const uint8_t *)message, size, letter, sizeof(letter));
     AllowSetForegroundWindow(ASFW_ANY);
     return protected > 0 && CallNamedPipeW(name, letter, (DWORD)protected, &answer, 1, &count, 2000) && count == 1;
+}
+
+void client_instance_release(void) {
+    if (attending != NULL) {
+        CancelSynchronousIo(attending);
+        WaitForSingleObject(attending, 2000);
+        CloseHandle(attending);
+        CloseHandle(instance);
+        attending = NULL;
+    }
 }
 
 bool client_shell_open(const uint16_t *target) {
@@ -230,6 +238,15 @@ bool client_registry_write(const uint16_t *key, const uint16_t *name, const uint
 
 void client_associations_changed(void) {
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
+}
+
+int64_t client_last_input(void) {
+    LASTINPUTINFO info = {.cbSize = sizeof(info)};
+    return GetLastInputInfo(&info) ? (int64_t)info.dwTime : -1;
+}
+
+uint64_t client_ticks(void) {
+    return GetTickCount64();
 }
 
 #endif

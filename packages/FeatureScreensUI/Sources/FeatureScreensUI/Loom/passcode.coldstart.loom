@@ -12,7 +12,7 @@ meta priority = "supreme"
 meta sensitive = true
 import ui
 
-state lock = ["coldStart": false, "touchId": false, "verifying": false, "recovery": nil, "canRetry": false]
+state lock = ["coldStart": false, "touchId": false, "verifying": false, "recovery": nil, "canRetry": false, "rejected": false, "wait": 0]
 state look = ["bubbled": false, "sameColors": false]
 
 func usesServiceLinkStyle(look) = look.backgroundMode == "gradient" || look.backgroundMode == "background" || look.sameColors == false
@@ -37,6 +37,8 @@ func recoveryText(reason, coldStart) =
     reason == "deviceKeyDamaged" ? l10n(coldStart ? "ColdStart.PasslockController.KeyDamaged" : "Passcode.LockController.KeyDamaged") :
     reason == "damaged" ? l10n(coldStart ? "ColdStart.PasslockController.EncryptionKeyDamaged" : "Passcode.LockController.EncryptionKeyDamaged") :
     l10n("ColdStart.Recovery.NotReady")
+
+func problem(lock) = (lock.wait ?? 0) > 0 ? l10n("PasscodeController.Cooldown_other", lock.wait) : lock.rejected == true ? l10n("PasscodeController.Error.Current") : ""
 
 func retryTitle(coldStart, reason, canRetry) = (canRetry && recoveryOffersRetry(reason)) ? l10n(coldStart ? "ColdStart.PasslockController.TryAgain" : "Passcode.LockController.TryAgain") : ""
 func recoveryActionTitle(kind) = l10n(kind == "reset" ? "ColdStart.Recovery.Reset" : "AppDelegate.Quit")
@@ -124,6 +126,11 @@ ZStack {
                 Spacer().frame(height: 86)
             }
             PasscodeEntry(verifying: lock.verifying)
+            if problem(lock) != "" {
+                ServicePill(visible: look.bubbled) {
+                    TintedLabel(text: problem(lock), font: 13, ink: "emptyChatServiceText").textAlign(.center).padding(leading: 10, top: 2, bottom: 3, trailing: 10)
+                }.margin(h: 10, top: 10).id("problem")
+            }
             if lock.touchId {
                 TouchIdBlock()
             }

@@ -1,3 +1,4 @@
+import ClientSecurity
 import ClientSession
 import ClientTestSupport
 import Foundation
@@ -17,7 +18,7 @@ final class ClientSessionTests: XCTestCase {
     }
 
     override func setUpWithError() throws {
-        session = try ClientSession(root: root.path, testing: true, version: "12.0", device: "Test", online: false)
+        session = try ClientSession(vault: ClientVault(root: root.path), testing: true, version: "12.0", device: "Test", online: false)
         session.start()
     }
 

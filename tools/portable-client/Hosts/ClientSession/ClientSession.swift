@@ -1,3 +1,4 @@
+import ClientSecurity
 import EncryptionProvider
 import Foundation
 import MTProtoRustEngine
@@ -52,6 +53,7 @@ public final class ClientSession {
     private let root: String
     private let testing: Bool
     private let online: Bool
+    private let locked: Signal<Bool, NoError>
     private let parameters: ValueBoxEncryptionParameters
     private let network: NetworkInitializationArguments
     private let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
@@ -65,14 +67,18 @@ public final class ClientSession {
     private var primary: AccountRecordId?
     private var authorizing: UnauthorizedAccount?
 
-    public init(root: String, testing: Bool, version: String, device: String, online: Bool = true) throws {
-        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
-        guard let parameters = try ClientStorageKey.load(root: root).parameters else {
-            throw ClientSessionError("the storage key in \(root) is damaged")
+    public init(vault: ClientVault, testing: Bool, version: String, device: String, online: Bool = true, locked: Signal<Bool, NoError> = .single(false)) throws {
+        guard let stored = vault.key else {
+            throw ClientSessionError("\(vault.root) is locked with a passcode")
         }
-        self.root = root
+        guard let key = ValueBoxEncryptionParameters.Key(data: stored.key), let salt = ValueBoxEncryptionParameters.Salt(data: stored.salt) else {
+            throw ClientSessionError("the storage key in \(vault.root) is damaged")
+        }
+        let parameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt)
+        self.root = vault.root
         self.testing = testing
         self.online = online
+        self.locked = locked
         self.parameters = parameters
         self.network = NetworkInitializationArguments(
             apiId: ClientCredentials.id,
@@ -84,7 +90,7 @@ public final class ClientSession {
             appData: .single(nil),
             externalRequestVerificationStream: .single([:]),
             externalRecaptchaRequestVerification: { _, _ in .complete() },
-            autolockDeadine: .single(nil),
+            autolockDeadine: locked |> map { $0 ? 0 : nil },
             encryptionProvider: PortableEncryptionProvider(),
             deviceModelName: device,
             useBetaFeatures: false,
@@ -93,13 +99,15 @@ public final class ClientSession {
         )
         initializeAccountManagement()
         self.manager = AccountManager<TelegramAccountManagerTypes>(
-            basePath: root + "/accounts-metadata",
+            basePath: vault.root + "/accounts-metadata",
             isTemporary: false,
             isReadOnly: false,
             useCaches: true,
             removeDatabaseOnError: true,
-            accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}),
-            encryptionParameters: parameters
+            accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { _, _ in vault.challenge }, finishInitialization: {}),
+            encryptionParameters: parameters,
+            loginKeyCipher: LoginKeyCipher(seal: { ClientSeal.seal($0, key: stored.key) }, open: { ClientSeal.open($0, key: stored.key) }),
+            sealsLoginKeys: true
         )
     }
 
@@ -148,6 +156,7 @@ public final class ClientSession {
     }
 
     public func start() {
+        let _ = manager.setLoginKeysSealed(true).start()
         cleanup.set(managedCleanupAccounts(networkArguments: network, accountManager: manager, rootPath: root, auxiliaryMethods: methods, encryptionParameters: parameters).start())
         let snapshots = manager.accountRecords() |> map { view in
             Records(accounts: Self.available(view.records), primary: view.currentRecord?.id,
@@ -181,6 +190,16 @@ public final class ClientSession {
     public func logout(_ id: AccountRecordId) {
         guard current.contains(where: { $0.account.id == id }) else { return }
         let _ = logoutFromAccount(id: id, accountManager: manager, alreadyLoggedOutRemotely: !online).start()
+    }
+
+    public func logoutAll() -> Signal<Void, NoError> {
+        let marked = manager.transaction { $0.getRecords().map(\.id) } |> mapToSignal { [manager, online] ids in
+            combineLatest(ids.map { logoutFromAccount(id: $0, accountManager: manager, alreadyLoggedOutRemotely: !online) }) |> map { _ in }
+        }
+        guard online else { return marked }
+        return marked |> mapToSignal { [manager] in
+            manager.accountRecords() |> filter { view in view.records.allSatisfy { Record($0.id, $0.attributes) != nil } } |> map { _ in }
+        } |> take(1)
     }
 
     private func update(_ snapshot: Records) {
@@ -256,7 +275,10 @@ public final class ClientSession {
                     account.network.shouldKeepConnection.set(.single(true))
                 }
             }
-            if online { account.shouldKeepOnlinePresence.set(.single(account === selected)) }
+            if online {
+                let isSelected = account === selected
+                account.shouldKeepOnlinePresence.set(locked |> map { isSelected && !$0 })
+            }
             let revoked = account.loggedOut |> filter { $0 } |> take(1) |> mapToSignal { [manager, online, id = account.id] _ in
                 logoutFromAccount(id: id, accountManager: manager, alreadyLoggedOutRemotely: !online)
             }
@@ -367,5 +389,11 @@ public final class ClientSession {
 
     public func signUp(account: UnauthorizedAccount, first: String, last: String) -> Signal<Void, SignUpError> {
         return signUpWithName(accountManager: self.manager, account: account, firstName: first, lastName: last, avatarData: nil, avatarVideo: nil, videoStartTimestamp: nil, forcedPasswordSetupNotice: { _ in nil }, simCheckRequiredNotice: { nil })
+    }
+}
+
+public extension ClientVault {
+    var challenge: PostboxAccessChallengeData {
+        return self.passcode.map { .secured(id: $0, kind: .alphanumeric) } ?? .none
     }
 }

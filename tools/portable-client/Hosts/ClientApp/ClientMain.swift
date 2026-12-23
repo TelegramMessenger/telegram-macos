@@ -65,7 +65,7 @@ final class ClientMain {
         avatars = ClientAvatars(labels, pictures: pictures)
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
-        pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null)), labels: labels, avatars: avatars)
+        pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), passcode: ClientPasscode(app.lock, manager: app.session.manager)), labels: labels, avatars: avatars)
         pages.chat = { [weak self] in self?.open($0) }
         pages.reveal = { [weak self] in self?.reveal($0) }
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
@@ -98,6 +98,12 @@ final class ClientMain {
         facts.dispose()
         limiting.dispose()
         countries.dispose()
+    }
+
+    func hide() {
+        history?.type(false)
+        media.stop()
+        pages.hide()
     }
 
     private var place: PeerAndThreadId? { history?.place }

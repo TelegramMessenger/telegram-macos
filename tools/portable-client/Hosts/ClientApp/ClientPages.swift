@@ -7,12 +7,13 @@ import TelegramCore
 
 final class ClientPages {
     private static let known: Set<String> = ["settings.privacy", "settings.privacy.selective", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
-                                             "settings.notificationsound"]
+                                             "settings.notificationsound", "settings.passcode_settings"]
     private static let sheets = ["contacts.add": "Modal.Create", "sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
     private static let offered: [String: Set<String>] = [
         "settings.root": ["addAccount", "headerLogout"],
         "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
     ]
+    static let passcode = "settings.passcode"
     private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications"]
 
     let destination = Promise<Value>(.null)
@@ -30,6 +31,7 @@ final class ClientPages {
         var peer: PeerId?
         var facts: ClientProfile?
         var title = ""
+        var done: String?
         var focus: [String] = []
     }
 
@@ -103,18 +105,19 @@ final class ClientPages {
     }
 
     func open(_ id: String, _ state: [String: Value] = [:]) {
+        if id == Self.passcode { return openPasscode(state) }
         guard Self.known.contains(id), id != "settings.notificationsound" || state["target"] != nil else { return unavailable() }
         if let screen = make(id, state) { push(Page(id: id, screen: screen)) }
     }
 
-    func push(_ id: String, _ state: [String: Value], title: String, focus: [String] = [], backend: (any LoomAppDataBackend)? = nil, _ published: @escaping (Value, Screen?) -> Void) {
+    func push(_ id: String, _ state: [String: Value], title: String, done: String? = nil, focus: [String] = [], backend: (any LoomAppDataBackend)? = nil, _ published: @escaping (Value, Screen?) -> Void = { _, _ in }) {
         let screen = make(id, state, backend: backend) { libraries in libraries.implementAction("ui.publish") { arguments, call in published(arguments.first ?? .null, call.origin as? Screen) } }
         guard let screen else { return }
         screen.emitted = { [weak self] name, _ in
             if name == "submit" { self?.act() }
             return name == "submit"
         }
-        push(Page(id: id, screen: screen, title: title, focus: focus))
+        push(Page(id: id, screen: screen, title: title, done: done, focus: focus))
     }
 
     private func push(_ page: Page) {
@@ -160,6 +163,12 @@ final class ClientPages {
     }
 
     func close(_ screen: Screen?) { if let screen, stack.last?.screen === screen { back() } }
+
+    func hide() {
+        closeModal()
+        leave(ClientTwoStep.Step.family)
+        if stack.last?.id == Self.passcode { back() }
+    }
 
     func closeModal() {
         modal = nil
@@ -224,7 +233,7 @@ final class ClientPages {
 
     private var action: (title: String, enabled: Bool, loading: Bool, id: Value?)? {
         let bar = stack.last?.screen.value("bar"), button = bar?.asList?.first?.fields
-        guard let item = button ?? bar?.fields, let title = item["title"]?.asString, item["hidden"]?.isTruthy != true else { return nil }
+        guard let item = button ?? bar?.fields, let title = item["title"]?.asString ?? stack.last?.done, item["hidden"]?.isTruthy != true else { return nil }
         return (labels.text(title), item["enabled"]?.isTruthy != false, item["loading"]?.isTruthy == true, button?["id"])
     }
 

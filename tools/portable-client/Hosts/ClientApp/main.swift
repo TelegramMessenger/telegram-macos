@@ -1,6 +1,6 @@
 import CLoomHost
 import ClientPlatform
-import ClientSession
+import ClientSecurity
 import Foundation
 import PlatformServices
 import SwiftSignalKit
@@ -66,8 +66,10 @@ do {
         try ClientScreens.compile(app)
         exit(0)
     }
-    try FileManager.default.createDirectory(atPath: options.root + "/logs", withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(atPath: options.root, withIntermediateDirectories: true)
     if !options.rest.contains("--shot"), ClientInstance.hand(options.links, in: options.root) { exit(0) }
+    try ClientEraser.finish(options.root)
+    try FileManager.default.createDirectory(atPath: options.root + "/logs", withIntermediateDirectories: true)
     Logger.setSharedLogger(Logger(rootPath: options.root, basePath: options.root + "/logs"))
     Logger.shared.logToConsole = false
     Logger.shared.logToFile = true

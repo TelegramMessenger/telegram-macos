@@ -82,6 +82,9 @@ final class ClientLinkTests: XCTestCase {
         let end = Date().addingTimeInterval(10)
         while received.count < 2, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         XCTAssertEqual(received, [links, []])
+        ClientInstance.release()
+        XCTAssertFalse(ClientInstance.hand([], in: folder.path))
+        XCTAssertTrue(ClientInstance.hand([], in: folder.path))
     }
     #endif
 

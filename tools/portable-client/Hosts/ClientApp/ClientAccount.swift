@@ -16,6 +16,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let avatars: ClientAvatars
     private let sample: Bool
     private let proxy: Signal<Value, NoError>
+    private let passcode: ClientPasscode
     private let sessions: ActiveSessionsContext
     private let web: WebSessionsContext
     private let blocked: BlockedPeersContext
@@ -33,8 +34,8 @@ final class ClientAccount: LoomAppDataBackend {
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
-    init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>) {
-        (self.account, self.labels, self.avatars, self.sample, self.proxy) = (account, labels, avatars, sample, proxy)
+    init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, passcode: ClientPasscode) {
+        (self.account, self.labels, self.avatars, self.sample, self.proxy, self.passcode) = (account, labels, avatars, sample, proxy, passcode)
         self.accounts = accounts
         engine = TelegramEngine(account: account)
         sessions = engine.privacy.activeSessions()
@@ -78,6 +79,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .location: return pages?.location.get()
         case .privacyState: return privacyState()
         case .privacyRule: return rules.value
+        case .passcodeSettings: return passcode.state
         case .sessions: return sample ? .single(ClientSample.sessions) : sessions.state |> map(environment.list)
         case let .session(id):
             return sample ? .single(ClientSample.session(id)) : sessions.state |> map { [environment] state in state.sessions.first { String($0.hash) == id }.map(environment.details) ?? .null }
@@ -126,12 +128,12 @@ final class ClientAccount: LoomAppDataBackend {
         if !sample, let known { privacy.set(.single(known) |> then(engine.privacy.requestAccountPrivacySettings() |> map(Optional.init))) }
         let web = sample ? Signal<Int, NoError>.single(0) : .single(0) |> then(web.state |> map { $0.sessions.count } |> distinctUntilChanged)
         let blocked: Signal<Int?, NoError> = sample ? .single(1) : .single(nil) |> then(blocked.state |> map { $0.totalCount } |> distinctUntilChanged)
-        return combineLatest(combineLatest(privacy.get(), twoStep.get(), content.get()), combineLatest(web, blocked, engine.peers.recentPeers(), sessionCount)) |> map { first, second in
-            let (privacy, twoStep, content) = first, (web, blocked, recent, sessions) = second
+        return combineLatest(combineLatest(privacy.get(), twoStep.get(), content.get(), passcode.isSet), combineLatest(web, blocked, engine.peers.recentPeers(), sessionCount)) |> map { first, second in
+            let (privacy, twoStep, content, passcode) = first, (web, blocked, recent, sessions) = second
             var suggestions = true
             if case .disabled = recent { suggestions = false }
             return [
-                "loaded": .bool(privacy != nil), "twoStepSet": twoStep.map { .bool($0) } ?? .null, "appStore": false, "passkeyOptions": [:], "passcode": false, "blocked": blocked.map { .int($0) } ?? .null, "security": ["sessions": .int(sessions)],
+                "loaded": .bool(privacy != nil), "twoStepSet": twoStep.map { .bool($0) } ?? .null, "appStore": false, "passkeyOptions": [:], "passcode": .bool(passcode), "blocked": blocked.map { .int($0) } ?? .null, "security": ["sessions": .int(sessions)],
                 "debug": false, "languageCode": .string(ClientLanguage.system.identifier), "privacy": privacy.map(Self.record) ?? .null, "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
                 "sensitiveContentEnabled": content.map { .bool($0.sensitiveContentEnabled) } ?? .null, "suggestions": .bool(suggestions), "webSessions": .bool(web > 0), "webSessionCount": .int(web),
             ]
@@ -221,7 +223,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .resetNotifications:
             categories.reset()
             run(resetPeerNotificationSettings(network: account.network))
-        default: if !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
+        default: if !categories.perform(request.fields), !passcode.perform(request.fields, call) { Log.note("no action: \(request.operation.rawValue)") }
         }
     }
 

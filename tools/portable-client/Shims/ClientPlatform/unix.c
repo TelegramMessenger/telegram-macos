@@ -67,6 +67,7 @@ void client_main_queue_drain(void) {
 enum { instance_limit = 65536 };
 
 static int instance;
+static int held = -1;
 static char handed[instance_limit];
 static void (*deliver)(const char *message);
 static const struct timeval patience = {.tv_sec = 2};
@@ -129,6 +130,7 @@ bool client_instance(const char *folder, const char *message, void (*received)(c
         close(guard);
         return is_running && hand(&address, message);
     }
+    held = guard;
     unlink(address.sun_path);
     deliver = received;
     instance = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
@@ -138,11 +140,20 @@ bool client_instance(const char *folder, const char *message, void (*received)(c
     }
     return false;
 }
+
+void client_instance_release(void) {
+    if (held >= 0) {
+        close(held);
+        held = -1;
+    }
+}
 #else
 bool client_instance(const char *folder, const char *message, void (*received)(const char *message)) {
     (void)folder, (void)message, (void)received;
     return false;
 }
+
+void client_instance_release(void) {}
 
 void client_main_queue_watch(void (*signal)(void)) {
     (void)signal;

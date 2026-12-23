@@ -1,3 +1,4 @@
+import ClientSecurity
 import ClientSession
 import Foundation
 import Postbox
@@ -26,7 +27,7 @@ Logger.setSharedLogger(Logger(rootPath: root, basePath: root + "/logs"))
 Logger.shared.logToConsole = false
 Logger.shared.logToFile = true
 
-let session = try ClientSession(root: root, testing: true, version: "12.0", device: "Portable client")
+let session = try ClientSession(vault: ClientVault(root: root), testing: true, version: "12.0", device: "Portable client")
 let phone = option("--phone")
 let code = option("--code")
 var requested = false
