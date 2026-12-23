@@ -98,7 +98,6 @@ func hasRecentTab() = data.mode == "status" ? count(data.recentStatus) > 0 || co
     : data.mode != "messageEffects"
 func hasSegmentsTab() = data.mode == "emoji" || data.mode == "stories"
 func installedTabs() = filterEq(packTabs(), "isInstalled", true)
-func featuredTabs() = filterEq(packTabs(), "isInstalled", false)
 func packRequiresPremium(pack) = packs.requiresPremium(pack, data.mode, data.userIsPremium, data.ignorePremium)
 func packTabBadge(tab) = packRequiresPremium(tab) ? "lock" : tab.isInstalled ? "" : "plus"
 func packHeaderLocked(section) = packs.headerLocked(section, data.mode, data.userIsPremium, data.ignorePremium)
@@ -146,9 +145,10 @@ func messageEffectSections(effects, searchValues) {
     let gap = count(animated) > 0 && count(stickers) > 0 ? [["id": "gap_1", "kind": "spacer", "height": 10]] : []
     return animatedSections + gap + stickerSections
 }
-func pickerSections() = data.mode == "messageEffects" ? messageEffectSections(data.messageEffects, searchActive() ? searchValues() ?? [] : nil)
+func pickerSections() = entrySections(browsePacks())
+func entrySections(entries) = data.mode == "messageEffects" ? messageEffectSections(data.messageEffects, searchActive() ? searchValues() ?? [] : nil)
     : searchActive() ? searchRows() + catalog.packSections(foundPacks())
-    : reactionRows() + statusRows() + recentRows() + unicodeRows() + catalog.giftSections(data.gifts) + catalog.packSections(browsePacks())
+    : reactionRows() + statusRows() + recentRows() + unicodeRows() + catalog.giftSections(data.gifts) + catalog.packSections(entries)
 func hasResults(sections) = any(sections, s => (s.kind == "unicodeBlock" || s.kind == "animatedBlock") && packs.itemCount(s) > 0)
 func collapseRows(section) = section.isStatusCap ? 5
     : section.packId != "" && packs.collapsible(section, data.mode, data.userIsPremium, data.ignorePremium) ? packs.packRows() : 0
@@ -162,17 +162,18 @@ func shownCount(section) = isCollapsed(section) ? max(0, collapseThreshold(secti
 func moreCount(section) = isCollapsed(section) ? max(0, section.totalCount - shownCount(section)) : 0
 func animatedHeight(section) {
     let cell = section.isBig ? 60 : 34
-    let cells = min(packs.itemCount(section), shownCount(section)) + (moreCount(section) > 0 ? 1 : 0)
+    let cells = collapseRows(section) == 0 ? packs.itemCount(section) : min(packs.itemCount(section), shownCount(section)) + (moreCount(section) > 0 ? 1 : 0)
     let titled = animatedTitle(section) != ""
     return (titled ? (packAction(section) == "" ? 34 : 47) : 0) + ceil(cells / animatedColumns(section.isBig)) * cell
 }
 func sectionHeight(section) = section.kind == "stickyHeader" ? 30 : section.kind == "statusBanner" ? 36 : section.kind == "spacer" ? section.height
     : section.kind == "unicodeBlock" ? ceil(count(section.items) / unicodeColumns()) * 34 : animatedHeight(section)
 func sectionTab(section) = startsWith(section.id, "set_") ? "pack_" + substring(section.id, 4) : (section.segmentId ?? 0) > 0 ? "segments" : "recent"
-func sectionEdges(sections) = reduce(sections, ["edges": [], "bottom": 0], (acc, section) => [
-    "edges": acc.edges + (section.kind == "spacer" ? [] : [["top": acc.bottom, "tab": sectionTab(section), "segment": section.segmentId ?? 0]]),
-    "bottom": acc.bottom + sectionHeight(section)
-]).edges
+func sectionEdges(sections) {
+    let tops = reduce(sections, [0], (acc, section) => acc + [acc[count(acc) - 1] + sectionHeight(section)])
+    return filter(map(sections, (section, index) => section.kind == "spacer" ? nil
+        : ["top": tops[index], "tab": sectionTab(section), "segment": section.segmentId ?? 0]), edge => edge != nil)
+}
 func edgePosition(edges, y, lower, upper) {
     let middle = floor((lower + upper) / 2)
     return lower >= upper ? lower : edges[middle].top <= y ? edgePosition(edges, y, middle + 1, upper) : edgePosition(edges, y, lower, middle)
@@ -226,8 +227,7 @@ on change(name) {
     if name == "data" {
         if data.ready { ready = true }
         reconcileTab()
-        let tabs = installedTabs()
-        if pendingPack != "" && any(tabs, tab => tab.id == pendingPack) {
+        if pendingPack != "" && any(installedTabs(), tab => tab.id == pendingPack) {
             showPack(pendingPack)
             pendingPack = ""
         }
@@ -532,7 +532,8 @@ component PackTabButton(tab, removable) {
     EmojiPackTab(tab: tab, removable: removable, selected: selected, badge: badge, selectionFill: selectionFill(), tabHighlightSize: tabHighlightSize(), isPopup: isPopup(), appearScale: appearScale(), appearAt: appearAt)
 }
 
-component TabsBar(footer) {
+component TabsBar(footer, entries) {
+    let tabs = catalog.packTabs(entries, data.mode, data.customTint)
     let segments = catalog.segmentTabs(data.segments)
     PickerSurface(fill: barFill(), footer: footer) { VStack(spacing: 0) {
         if footer && !usesPickerStyle() {
@@ -584,12 +585,14 @@ component TabsBar(footer) {
                         .onTap { emit("selectSegmentsTab") }
                 }
             }
-            for tab in installedTabs() key tab.id {
-                PackTabButton(tab: tab, removable: true)
-            }.onMove(hold: true) { emit("movePack", from, to) }
-            for tab in featuredTabs() key tab.id {
-                PackTabButton(tab: tab, removable: false)
-            }
+            List(.horizontal, spacing: 0) {
+                for tab in filterEq(tabs, "isInstalled", true) key tab.id {
+                    PackTabButton(tab: tab, removable: true)
+                }.onMove(hold: true) { emit("movePack", from, to) }.rowHeight(36)
+                for tab in filterEq(tabs, "isInstalled", false) key tab.id {
+                    PackTabButton(tab: tab, removable: false)
+                }.rowHeight(36)
+            }.frame(height: 36)
             Spacer().frame(width: 6, height: 36)
         }.frame(height: 36).fillWidth().margin(v: footer ? 4 : 5).accessibility(role: "tabGroup")
         if !footer && !usesPickerStyle() {
@@ -762,14 +765,15 @@ component SearchStatusOverlay() {
 }
 
 component PickerBody(footer) {
+    let entries = browsePacks()
     VStack(spacing: 0) {
         if !footer && !hideTabs() {
-            TabsBar(footer: false)
+            TabsBar(footer: false, entries: entries)
         }
         if inSearch() {
             SearchBar()
         }
-        let sections = pickerSections()
+        let sections = entrySections(entries)
         let edges = sectionEdges(sections)
         ZStack {
             ScrollView(offset: $offset) {
@@ -817,7 +821,7 @@ component PickerBody(footer) {
             }
         }.fillWidth().fillHeight()
         if footer && !hideTabs() {
-            TabsBar(footer: true)
+            TabsBar(footer: true, entries: entries)
         }
     }.fillWidth().fillHeight()
 }

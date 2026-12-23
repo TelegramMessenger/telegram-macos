@@ -1,5 +1,5 @@
 {
-  "total": 129,
+  "total": 128,
   "packages": {
     "AIAssistantUI": 5,
     "AuthUI": 2,
@@ -25,7 +25,6 @@
     "NeuralActivityViews": 3,
     "QrStudioUI": 8,
     "RichTextEditorViews": 32,
-    "StarsUI": 1,
     "StoriesUI": 2,
     "TelegramMedia": 1,
     "TelegramXPC": 1,
@@ -142,7 +141,6 @@
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Mapping/StyleSheet.swift": ["AppKit"],
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/RichTextEditorView.swift": ["AppKit"],
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/SyntaxHighlighting.swift": ["AppKit"],
-    "packages/StarsUI/Sources/StarsUI/PaymentsUI/PaymentWebInteractionController.swift": ["WebKit"],
     "packages/StoriesUI/Sources/StoriesUI/StoryCreationSession.swift": ["AppKit"],
     "packages/StoriesUI/Sources/StoriesUI/StoryMorphTransition.swift": ["Cocoa"],
     "packages/TelegramMedia/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift": ["Cocoa"],
@@ -322,7 +320,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"QuartzCore": 1, "types": 8},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": {"CoreGraphics": 1}
   },
-  "objc_total": 248,
+  "objc_total": 247,
   "objc": {
     "AIAssistantUI": 1,
     "AppAnalytics": 2,
@@ -364,7 +362,6 @@
     "PrivateCallScreen": 1,
     "RichTextEditorViews": 2,
     "SettingsUI": 4,
-    "StarsUI": 1,
     "StoriesUI": 9,
     "SwiftMath": 2,
     "TelegramCallsCore": 3,

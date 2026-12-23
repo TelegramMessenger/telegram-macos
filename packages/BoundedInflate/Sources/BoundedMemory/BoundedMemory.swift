@@ -1,5 +1,4 @@
 @_exported import BoundedMemoryNative
-import CoreGraphics
 import Foundation
 import IOSurface
 
