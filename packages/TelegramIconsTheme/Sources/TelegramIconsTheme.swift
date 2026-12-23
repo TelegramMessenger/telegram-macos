@@ -1,13 +1,4 @@
-import SwiftSignalKit
 import Foundation
-import CoreGraphics
-
-private final class IconSlotCache {
-    var items: [CGImage?]
-    init(count: Int) {
-        self.items = Array(repeating: nil, count: count)
-    }
-}
 
 public final class TelegramIconsTheme {
     public enum Key: Int, CaseIterable {
@@ -112,25 +103,25 @@ public final class TelegramIconsTheme {
         case galleryLivePhotoPlaying, chat_unsupported_papercut
     }
 
-    private let cached: Atomic<IconSlotCache>
-    private let resolve: (Key) -> CGImage
+    private let lock = NSLock()
+    private var cached = [AnyObject?](repeating: nil, count: Key.allCases.count)
+    private let resolve: (Key) -> AnyObject
 
-    public init(resolve: @escaping (Key) -> CGImage) {
-        self.cached = Atomic(value: IconSlotCache(count: Key.allCases.count))
+    public init(resolve: @escaping (Key) -> AnyObject) {
         self.resolve = resolve
     }
 
-    public subscript(_ key: Key) -> CGImage {
+    public func image(_ key: Key) -> AnyObject {
         let index = key.rawValue
-        if let image = cached.with({ $0.items[index] }) {
+        if let image = lock.withLock({ cached[index] }) {
             return image
         }
         let image = TelegramIconsDisplay.prepare(resolve(key))
-        return cached.with { store in
-            if let existing = store.items[index] {
+        return lock.withLock {
+            if let existing = cached[index] {
                 return existing
             }
-            store.items[index] = image
+            cached[index] = image
             return image
         }
     }

@@ -5,6 +5,7 @@
     {"path": "packages/PlatformMac/Sources/PlatformMac/Glass/MacGlassFactory.swift", "moved": true, "reason": "Owner 2026-12-20: liquid glass moves from LoomNative into PlatformMac as a one-time exception; LoomNative loses the same classes"},
     {"path": "packages/PlatformMac/Sources/PlatformMac/Glass/MacGlassGroup.swift", "moved": true, "reason": "Owner 2026-12-20: liquid glass moves from LoomNative into PlatformMac as a one-time exception; LoomNative loses the same classes"},
     {"path": "packages/PlatformMac/Sources/PlatformMac/Glass/MacGlassSurface.swift", "moved": true, "reason": "Owner 2026-12-20: liquid glass moves from LoomNative into PlatformMac as a one-time exception; LoomNative loses the same classes"},
+    {"path": "packages/PlatformMac/Sources/PlatformMac/MacDisplayImages.swift", "patterns": ["cg-drawing"], "reason": "colour-space conversion: copies an existing icon bitmap into the display colour space pixel for pixel"},
     {"path": "packages/*XPC/", "reason": "XPC client and render code: hands the app bounded, validated results"},
     {"path": "Telegram-Mac/", "patterns": ["appkit-import", "appkit-value", "cg-drawing"], "reason": "the app target is the platform layer: launch, hook installers and AppKit bridges"},
     {"path": "TelegramShare/", "patterns": ["appkit-import", "appkit-value", "cg-drawing"], "reason": "the share extension is its own AppKit process: it boots the account and the passcode check and hosts its Loom documents without the app's hosts"},

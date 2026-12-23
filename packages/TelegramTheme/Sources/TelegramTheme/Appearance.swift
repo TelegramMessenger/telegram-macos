@@ -578,6 +578,10 @@ public enum ThemeIconRoles {
     }
 }
 
+public extension TelegramIconsTheme {
+    subscript(_ key: Key) -> LoomPixelImage { image(key) as! LoomPixelImage }
+}
+
 #if !SHARE
 public func generateBundledIcons(from palette: ColorPalette, bubbled _: Bool) -> TelegramIconsTheme {
     let roles = ThemeIconRoles.current

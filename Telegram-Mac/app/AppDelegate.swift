@@ -1370,11 +1370,12 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     private func updateDisplayColorSpace() {
         let screens = Platform.current.screens
-        let screenColorSpace = (self.window.flatMap { screens.screen(for: $0.frame) } ?? screens.main)?.colorSpace?.cgColorSpace
+        let screen = self.window.flatMap { screens.screen(for: $0.frame) } ?? screens.main
+        let screenColorSpace = screen?.colorSpace?.cgColorSpace
         let windowColorSpace = WindowColorSpace.usesSRGB ? WindowColorSpace.sRGB : screenColorSpace
         setDisplayColorSpace(windowColorSpace)
         setDisplayColorSpace(screenColorSpace, target: .viewer)
-        TelegramIconsDisplay.setColorSpace(windowColorSpace)
+        TelegramIconsDisplay.setColorSpace(WindowColorSpace.usesSRGB ? PlatformColorSpace.sRGB : screen?.colorSpace)
     }
 
     private func updateRenderingVisibility() {

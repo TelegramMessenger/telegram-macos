@@ -22,6 +22,7 @@ public protocol PlatformServicing: AnyObject {
     var compositor: PlatformCompositor { get }
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
+    func displayImage(_ nativeImage: AnyObject, in colorSpace: PlatformColorSpace) -> AnyObject?
     func distanceString(meters: Double) -> String
     var geocoder: PlatformGeocoder { get }
     var biometricsAvailable: Bool { get }
@@ -31,6 +32,7 @@ public protocol PlatformServicing: AnyObject {
 
 public extension PlatformServicing {
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
+    func displayImage(_ nativeImage: AnyObject, in colorSpace: PlatformColorSpace) -> AnyObject? { nil }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var biometricsAvailable: Bool { false }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
