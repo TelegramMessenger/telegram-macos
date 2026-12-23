@@ -75,7 +75,7 @@ final class ClientEditing {
             return ordered.count == names.count && names.count == known.count ? answer(profiles.reorder(ordered, domain(peer(id)))) : .fail(.text("UnknownError"))
         case let .setVisibility(id, settings): return answer(change(peer(id), settings))
         case let .revokePublicName(id): return answer(profiles.setName(nil, domain(peer(id))), true)
-        case let .revokeInviteLink(id, _): return answer(profiles.revokeLink(peer(id)))
+        case let .revokeInviteLink(id, link) where link.isEmpty: return answer(profiles.revokeLink(peer(id)))
         default: return nil
         }
     }
@@ -161,7 +161,10 @@ extension ClientPages {
 
     private func openEditor(_ id: String, _ state: [String: Value] = [:]) {
         guard Self.editors.contains(id) else { return unavailable() }
-        if let screen = make(id, state, extend: { [weak self] in self?.connect($0) }) { push(id, screen) }
+        if let screen = make(id, state, extend: { [weak self] in
+            self?.connect($0)
+            if id == "channel.visibility" { self?.connectInvite($0) }
+        }) { push(id, screen) }
     }
 
     private func connect(_ libraries: LoomLibraries) {

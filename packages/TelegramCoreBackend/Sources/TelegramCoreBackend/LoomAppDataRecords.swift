@@ -56,27 +56,8 @@ struct LoomAppDataRecords {
             rightToLeftLanguage: catalog.rtl, rightToLeftInterface: rtl, ignoredCodes: settings.doNotTranslate.sorted(),
             translationLanguages: catalog.translations.map { LoomAppData.translationLanguage(language: $0.0, codes: $0.1, localizationKey: $0.2) })
     }
-    func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { Self.peerName(peer, id: id, avatar: avatarName(peer.id), fields: fields) }
-    static func name(_ peer: EnginePeer?) -> Value { peer.map { peerName($0, id: $0.id.toInt64(), avatar: nil, fields: [:]) } ?? .null }
-    private static func peerName(_ peer: EnginePeer, id: Int64, avatar: String?, fields: [String: Value]) -> Value {
-        var result = fields
-        result["id"] = .string(String(id))
-        if let avatar { result["avatar"] = .string(avatar) }
-        switch peer {
-        case let .user(user):
-            let details: [String: Value] = ["firstName": .optionalString(user.firstName), "lastName": .optionalString(user.lastName),
-                                            "phone": .optionalString(user.phone), "anonymous": .bool(user.id.isAnonymousSavedMessages)]
-            if avatar != nil { result["user"] = .record(details) } else {
-                result["user"] = true
-                result.merge(details) { _, value in value }
-            }
-        case let .channel(channel): result["title"] = .string(channel.title)
-        case let .legacyGroup(group): result["title"] = .string(group.title)
-        case let .community(community): result["title"] = .string(community.title)
-        case .secretChat: break
-        }
-        return .record(result)
-    }
+    func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { LoomAppDataInviteRecords.peerName(peer, id: id, avatar: avatarName(peer.id), fields: fields) }
+    static func name(_ peer: EnginePeer?) -> Value { peer.map { LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: nil, fields: [:]) } ?? .null }
     func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, contact: Bool = false, enrich: (inout LoomRecord) -> Void = { _ in }) -> Value {
         var kind = "user", firstName = "", lastName = "", title = "", phone = "", isUser = false, directMessages = false, paidMessageStars: Value = .null
         var monoforumId: Value = .null

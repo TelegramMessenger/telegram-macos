@@ -67,7 +67,17 @@ final class ClientAccount: LoomAppDataBackend {
         })
     }
 
+    private lazy var invites = ClientInviteLinks(account, engine: engine, avatars: avatars, sample: sample)
+
     func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+        if let signal = invites.read(request.fields) {
+            let disposable = (signal |> deliverOnMainQueue).start(next: emit)
+            return { disposable.dispose() }
+        }
+        if case let .config(key) = request.fields {
+            let disposable = (engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { LoomAppDataUpdate(ClientInviteLinks.configValue($0.data?[key])) } |> deliverOnMainQueue).start(next: emit)
+            return { disposable.dispose() }
+        }
         guard let values = read(request.fields) else { return {} }
         let disposable = (values |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate($0)) })
         return { disposable.dispose() }
@@ -184,7 +194,8 @@ final class ClientAccount: LoomAppDataBackend {
             .list(views.compactMap { view -> Value? in
                 guard let peer = peerViewMainPeer(view) else { return nil }
                 let user = peer as? TelegramUser
-                return ["id": .string(String(peer.id.toInt64())), "title": .string(labels.person(peer)), "status": .string(labels.status(view)), "statusColor": "secondary", "username": .string(peer.addressName ?? ""),
+                let kind = user.map { $0.botInfo == nil ? "user" : "bot" } ?? (labels.isGroup(peer) ? "group" : peer is TelegramChannel ? "channel" : "user")
+                return ["id": .string(String(peer.id.toInt64())), "kind": .string(kind), "title": .string(labels.person(peer)), "status": .string(labels.status(view)), "statusColor": "secondary", "username": .string(peer.addressName ?? ""),
                         "avatar": .string(avatars.name(peer)), "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
                         "bot": .bool(user?.botInfo != nil), "user": .bool(user != nil), "group": .bool(labels.isGroup(peer)), "channel": .bool(peer is TelegramChannel && !labels.isGroup(peer))]
             })
@@ -237,6 +248,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .resetNotifications:
             categories.reset()
             run(resetPeerNotificationSettings(network: account.network))
+        case .moreInviteLinks, .moreInviteImporters: invites.perform(request.fields)
         default: if !folders.perform(request, call), !settings.perform(request.fields), !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
         }
     }
@@ -251,6 +263,7 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
             return
         }
+        if invites.write(request.fields, call) { return }
         if settings.write(request.fields, call) || contacts.write(request.fields, call) { return }
         switch request.fields {
         case let .openSettingsHelp(kind, _):

@@ -253,7 +253,7 @@ final class ClientPages {
 
     private var title: String {
         guard let page = stack.last else { return "" }
-        return labels.text([page.title, page.screen.value("barTitle").asString ?? "", page.screen.title].first { !$0.isEmpty && $0 != page.id } ?? "")
+        return labels.text([page.title, page.screen.value("navTitle").asString ?? "", page.screen.value("barTitle").asString ?? "", page.screen.title].first { !$0.isEmpty && $0 != page.id } ?? "")
     }
 
     private var action: (title: String, enabled: Bool, loading: Bool, id: Value?)? {
@@ -375,10 +375,20 @@ final class ClientPages {
         done(value)
     }
 
+    func replaceModal(_ made: Screen, title: String = "", button: String? = nil, focus: [String] = [], size: CGSize = CGSize(width: 440, height: 560), tag: String) {
+        let previous = modals.popLast()?.done
+        show(made, title: title, button: button, focus: focus, size: size, isAbove: !modals.isEmpty) { result in
+            previous?(.list([.string(tag), result]))
+        }
+    }
+
     private func showModal() {
         guard let (made, title, key, size, _) = modal else { return }
-        let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString ?? ["modalTitle", "promptTitle"].compactMap { made.value($0).asString }.first { !$0.isEmpty }.map { labels.text($0) }
+        let button = made.value("primaryButton").fields ?? made.value("button").fields
+        let heading = made.value("heading").fields?["text"]?.asString ?? ["heading", "modalTitle", "promptTitle"].compactMap { made.value($0).asString }.first { !$0.isEmpty }.map { labels.text($0) }
+        let canSave = made.value("canSave")
+        let enabled = (button?["enabled"] ?? (canSave != .null ? canSave : made.value("valid"))) != false
         app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? false,
-                            "loading": button?["loading"] ?? false, "enabled": .bool((button?["enabled"] ?? made.value("valid")) != false), "width": .int(Int(size.width)), "height": .int(Int(size.height))]])
+                            "loading": button?["loading"] ?? false, "enabled": .bool(enabled), "width": .int(Int(size.width)), "height": .int(Int(size.height))]])
     }
 }
