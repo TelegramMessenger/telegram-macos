@@ -2,11 +2,9 @@ import Foundation
 import AVFoundation
 import Darwin
 import CoreImage
-import IOSurface
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
 import BoundedMemory
-import CoreServices
 
 enum MediaDecodeThumbnail {
     private static let context = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
