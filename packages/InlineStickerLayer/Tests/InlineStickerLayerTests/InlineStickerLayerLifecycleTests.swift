@@ -98,6 +98,21 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
         XCTAssertTrue((layer.contents as AnyObject?) === preview)
     }
 
+    func testLayerTakesTheStickerSizeNeverClipsAndReportsEachImage() {
+        let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: CGSize(width: 24, height: 18))
+        XCTAssertEqual(layer.frame, CGRect(x: 0, y: 0, width: 24, height: 18))
+        layer.masksToBounds = true
+        XCTAssertFalse(layer.masksToBounds)
+        var reported: [CGImage] = []
+        layer.contentDidUpdate = { reported.append($0) }
+        let images = [makeImage(red: 1), makeImage(red: 0.5)]
+        layer.contents = images[0]
+        layer.contents = nil
+        layer.contents = images[1]
+        XCTAssertEqual(reported.count, 2)
+        XCTAssertTrue(zip(reported, images).allSatisfy { $0 === $1 })
+    }
+
     func testDeinitOffMainDispatchesContextRemovalToMainThread() {
         let baseline = InlineStickerItemLayer.testCachedContextCount
         let animation = makeAnimation(id: 1003)
