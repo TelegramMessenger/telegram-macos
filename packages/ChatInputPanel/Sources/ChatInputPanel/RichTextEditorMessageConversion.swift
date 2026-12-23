@@ -821,7 +821,7 @@ private func latexSegments(in text: String) -> [LatexSegment] {
             if i + 1 < chars.count, chars[i + 1] == "$" {
                 if let end = findCloser("$", "$", from: i + 2, allowNewlines: true),
                    emitLatex(String(chars[(i + 2)..<end]).trimmingCharacters(in: .whitespacesAndNewlines), next: end + 2) { continue }
-            } else if let end = findCloser("$", nil, from: i + 1, allowNewlines: false) {
+            } else if let end = findCloser("$", nil, from: i + 1, allowNewlines: false), end + 1 == chars.count || !("0" ... "9").contains(chars[end + 1]) {
                 let content = String(chars[(i + 1)..<end])
                 if isInlineLatex(content), emitLatex(content.trimmingCharacters(in: .whitespaces), next: end + 1) { continue }
             }
