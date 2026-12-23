@@ -1,5 +1,4 @@
 import BoundedMemory
-import CoreMedia
 import Foundation
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
@@ -40,8 +39,8 @@ final class MediaDecodeHelperStream {
     private var pictureBytes = 0
     private var completeInput: Data?
     private var pendingVideo: MDDecodedFrame?
-    private var pendingAudio: MediaDecodeAudioRecord?
-    private var records: [MediaDecodeAudioRecord]?
+    private var pendingAudio: MediaDecodeAudioBatch.Packet?
+    private var records: [MediaDecodeAudioBatch.Packet]?
     private var audioEnd: Int32?
     private var hasStartedAudio = false
 
@@ -202,7 +201,7 @@ final class MediaDecodeHelperStream {
         guard let decoder else { return MediaDecodeAnswer(.rejected) }
         let info = MDDecoderGetInfo(decoder)
         records = hasStartedAudio ? [] : nil
-        var first: [MediaDecodeAudioRecord] = []
+        var first: [MediaDecodeAudioBatch.Packet] = []
         var status = Int32(MDDecodeFrame)
         while let record = nextRecord(decoder, info: info, status: &status) {
             guard records != nil else {
@@ -225,7 +224,7 @@ final class MediaDecodeHelperStream {
         return MediaDecodeAnswer(status == MDDecodeEnd ? .ended : status == MDDecodeBackpressure ? .busy : .rejected)
     }
 
-    private func nextRecord(_ decoder: OpaquePointer, info: MDMediaInfo, status: inout Int32) -> MediaDecodeAudioRecord? {
+    private func nextRecord(_ decoder: OpaquePointer, info: MDMediaInfo, status: inout Int32) -> MediaDecodeAudioBatch.Packet? {
         if let pendingAudio {
             self.pendingAudio = nil
             return pendingAudio
@@ -250,11 +249,11 @@ final class MediaDecodeHelperStream {
             audioEnd = status
             return nil
         }
-        return MediaDecodeAudioRecord(data: audio, pts: CMTime(value: frame.pts, timescale: frame.timescale), sampleCount: Int(frame.sampleCount))
+        return MediaDecodeAudioBatch.Packet(data: audio, sampleCount: Int(frame.sampleCount), ptsValue: frame.pts, ptsTimescale: frame.timescale)
     }
 
-    private func audioAnswer(_ records: [MediaDecodeAudioRecord]) -> MediaDecodeAnswer {
-        guard let decoder, let data = MediaDecodeAudioBatch.encode(records, channels: Int(MDDecoderGetInfo(decoder).channels)) else {
+    private func audioAnswer(_ records: [MediaDecodeAudioBatch.Packet]) -> MediaDecodeAnswer {
+        guard let decoder, let data = MediaDecodeAudioBatch.encodePackets(records, channels: Int(MDDecoderGetInfo(decoder).channels)) else {
             audioEnd = Int32(MDDecodeError)
             return MediaDecodeAnswer(.rejected)
         }
