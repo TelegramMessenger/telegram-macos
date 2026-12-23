@@ -60,9 +60,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@weeik28](https://github.com/weeik28) | 651 | Legend | 21 | 2 | 37 |
 | 24 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 25 | [@null00x](https://github.com/null00x) | 637 | Legend | 12 | 3 | 353 |
-| 26 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 27 | [@Jiniys05](https://github.com/Jiniys05) | 516 | Core | 18 | 1 | – |
-| 28 | [@markovvii](https://github.com/markovvii) | 503 | Core | 20 | 1 | 121 |
+| 26 | [@markovvii](https://github.com/markovvii) | 528 | Core | 21 | 1 | 121 |
+| 27 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 28 | [@Jiniys05](https://github.com/Jiniys05) | 516 | Core | 18 | 1 | – |
 | 29 | [@Sspozi](https://github.com/Sspozi) | 484 | Core | 16 | 3 | – |
 | 30 | [@MrJackcall](https://github.com/MrJackcall) | 482 | Core | 31 | 1 | 18 |
 | 31 | [@zetgame123](https://github.com/zetgame123) | 456 | Core | 25 | 2 | 143 |
