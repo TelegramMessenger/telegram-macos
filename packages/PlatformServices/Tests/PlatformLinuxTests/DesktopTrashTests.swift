@@ -98,15 +98,16 @@ final class DesktopTrashTests: XCTestCase {
     func testHomeTrashKeepsTheOriginalPathAndDate() throws {
         let path = root + "/home/Отчёт #1% draft.txt"
         try write(path, "hello")
+        let sourceURL = URL(fileURLWithPath: path)
         let before = Date().addingTimeInterval(-2)
         let result = recycle([path])
         XCTAssertNil(result.error)
-        let destination = try XCTUnwrap(result.moved[URL(fileURLWithPath: path)])
+        let destination = try XCTUnwrap(result.moved[sourceURL])
         XCTAssertEqual(destination.path, data + "/Trash/files/Отчёт #1% draft.txt")
         XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "hello")
         XCTAssertFalse(exists(path))
         let values = try info(data + "/Trash", "Отчёт #1% draft.txt")
-        XCTAssertEqual(values["Path"], path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()/")))
+        XCTAssertEqual(values["Path"], sourceURL.path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()/")))
         XCTAssertTrue(values["Path"]?.contains("%20%231%25%20") == true)
         let date = try XCTUnwrap(values["DeletionDate"])
         XCTAssertNotNil(date.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression))
