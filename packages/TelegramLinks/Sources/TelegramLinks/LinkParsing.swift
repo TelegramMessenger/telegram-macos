@@ -40,7 +40,7 @@ public let privateTelegramPeerPrefix = "_private_"
 public let legacyPassportUsername = "telegrampassport"
 
 private let largestLinkedPeerId: Int64 = 1 << 52
-private let validWallpaperRotations: Set<Int32> = [0, 45, 90, 135, 180, 225, 270, 310]
+private let validWallpaperRotations: Set<Int32> = [0, 45, 90, 135, 180, 225, 270, 315]
 private let voiceChatKeys: Set<String> = ["voicechat", "videochat", "livestream"]
 
 private func dropPrefix(_ string: String, _ prefix: String) -> String? {
@@ -406,6 +406,7 @@ private func parseWebMultiSegment(_ parts: [String], params: [String: String], f
         let post = lastIndex == 1 || parts[lastIndex].isEmpty ? nil : Int32(parts[lastIndex])
         let username = parts[1]
         let privateName = "\(privateTelegramPeerPrefix)\(username)"
+        if let comment = params["comment"]?.nsstring.intValue, let post { return .comments(link: urlString, username: privateName, threadId: post, commentId: comment) }
         if let thread = params["thread"]?.nsstring.intValue, let post { return .comments(link: urlString, username: privateName, threadId: thread, commentId: post) }
         if let topic = params["topic"]?.nsstring.intValue { return .topic(link: urlString, username: privateName, threadId: topic, commentId: post) }
         if parts.count == 4, let threadId = Int32(parts[2]) { return .topic(link: urlString, username: privateName, threadId: threadId, commentId: post) }
@@ -626,6 +627,7 @@ private struct SchemeLink {
         guard options.hasOpenInfo, let channel = vars["channel"] else { return nil }
         let name = privateTelegramPeerPrefix + channel
         let post = vars["post"]?.nsstring.intValue
+        if let comment = vars["comment"]?.nsstring.intValue, let post { return .comments(link: url, username: name, threadId: post, commentId: comment) }
         if let thread = vars["thread"]?.nsstring.intValue, let post { return .comments(link: url, username: name, threadId: thread, commentId: post) }
         if let topic = vars["topic"]?.nsstring.intValue { return .topic(link: url, username: name, threadId: topic, commentId: post) }
         return .followResolvedName(link: url, username: name, postId: post, forceProfile: flags.contains("profile"), action: schemeMediaAction(post: post, vars: vars))

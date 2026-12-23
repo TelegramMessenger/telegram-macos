@@ -93,6 +93,19 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertFalse(page.contains("src=\"stickers/d.tgs\""))
     }
 
+    func testAPollSaysWhetherItIsAnonymous() throws {
+        for (publicity, details) in [(TelegramMediaPollPublicity.anonymous, "Anonymous poll"), (.public, "Poll")] {
+            let poll = TelegramMediaPoll(
+                pollId: MediaId(namespace: 0, id: 1), publicity: publicity, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [],
+                options: [], correctAnswers: nil,
+                results: TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false),
+                isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0
+            )
+            let page = try String(decoding: exportedPage(textHtml: "", media: [.poll(poll)]), as: UTF8.self)
+            XCTAssertTrue(page.contains("<div class=\"question bold\">Lunch?</div>\n<div class=\"details\">\(details)</div>"))
+        }
+    }
+
     func testChecklistKeepsTitleItemsAndCompletion() throws {
         let todo = TelegramMediaTodo(
             flags: [], text: "Trip <b>&", textEntities: [],

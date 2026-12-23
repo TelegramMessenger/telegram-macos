@@ -65,6 +65,30 @@ final class DocumentTextCoreTests: XCTestCase {
         }
     }
 
+    func testBracketsBeforeAnInlineLinkStayOutOfItsText() throws {
+        let link = "[web](https://example.org)"
+        let cases = [
+            ("See [1] and \(link)", "See [1] and web", "web"),
+            ("[ ] \(link)", "[ ] web", "web"),
+            ("[[a](https://example.org)]", "[a]", "a"),
+            ("[a [b] c](https://example.org)", "a [b] c", "a [b] c"),
+        ]
+        for (source, text, label) in cases {
+            let parsed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(source.utf8), arriving: false, display: false), source)
+            XCTAssertEqual(parsed.text, text)
+            let range = try XCTUnwrap(parsed.entities.first).range
+            XCTAssertEqual(String(decoding: Array(parsed.text.utf16)[range], as: UTF16.self), label)
+            XCTAssertEqual(parsed.entities.count, 1)
+        }
+    }
+
+    func testManyBracketsBeforeAnInlineLinkAreReadOnce() throws {
+        let brackets = String(repeating: "[", count: 200_000)
+        let parsed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data((brackets + "web](https://example.org)").utf8), arriving: false, display: false))
+        XCTAssertEqual(parsed.text.utf16.count, 200_002)
+        XCTAssertEqual(parsed.entities.count, 1)
+    }
+
     func testRepresentativeMarkdownKeepsInlineMarkup() throws {
         let parsed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data("**bold** [web](https://example.org)".utf8), arriving: false, display: false))
         XCTAssertEqual(parsed.text, "bold web")
